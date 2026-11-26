@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"net"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -72,6 +74,77 @@ func TestPlanWebBindsOptInsAndExplicitListen(t *testing.T) {
 	}
 }
 
+// pickFreePort reserves a port on the all-interfaces wildcard and releases it.
+// The release leaves a window before the caller binds it again in which any
+// parallel test or process can take the port (observed in push 40 as
+// "bind: address already in use"), so callers go through withFreePort.
+func pickFreePort() (string, error) {
+	probe, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		return "", err
+	}
+	defer probe.Close()
+	_, port, _ := net.SplitHostPort(probe.Addr().String())
+	return port, nil
+}
+
+// withFreePort runs body with a picked port. If body reports that the port was
+// taken between the pick and its bind (EADDRINUSE, and only that), it is run
+// again with a freshly picked port. Any other error, and any assertion inside
+// body, is final.
+func withFreePort(t *testing.T, pick func() (string, error), body func(port string) error) {
+	t.Helper()
+	var err error
+	for attempt := 0; attempt < 10; attempt++ {
+		var port string
+		if port, err = pick(); err != nil {
+			t.Fatal(err)
+		}
+		if err = body(port); err == nil {
+			return
+		}
+		if !errors.Is(err, syscall.EADDRINUSE) {
+			t.Fatal(err)
+		}
+	}
+	t.Fatalf("no free port after 10 picks: %v", err)
+}
+
+// The race, made deterministic: a port that is picked and then taken before
+// the bind makes Listen fail with EADDRINUSE (what the old test hit), and
+// withFreePort recovers by picking again.
+func TestWithFreePortSurvivesPortTakenBetweenPickAndBind(t *testing.T) {
+	thief, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer thief.Close()
+	_, stolen, _ := net.SplitHostPort(thief.Addr().String())
+
+	if _, err := planWebBinds("", true, stolen, fakeIfaces()).Listen(); !errors.Is(err, syscall.EADDRINUSE) {
+		t.Fatalf("binding a taken port on the LAN opt-in wildcard should fail with EADDRINUSE (the old test's failure), got %v", err)
+	}
+
+	picks := 0
+	pick := func() (string, error) {
+		picks++
+		if picks == 1 {
+			return stolen, nil
+		}
+		return pickFreePort()
+	}
+	withFreePort(t, pick, func(port string) error {
+		lns, err := planWebBinds("", true, port, fakeIfaces()).Listen()
+		for _, l := range lns {
+			_ = l.Close()
+		}
+		return err
+	})
+	if picks != 2 {
+		t.Fatalf("expected one retry after the stolen port, picks=%d", picks)
+	}
+}
+
 // Real sockets: the default plan does not accept a connection on a
 // non-loopback, non-Tailscale address of this machine; the opt-in does.
 func TestWebBindDefaultRefusesLANAddressOptInAccepts(t *testing.T) {
@@ -79,47 +152,44 @@ func TestWebBindDefaultRefusesLANAddressOptInAccepts(t *testing.T) {
 	if lan == "" {
 		t.Skip("no non-loopback IPv4 address on this machine")
 	}
-	// Port 0 would give each address its own port; reserve one then reuse it.
-	probe, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, port, _ := net.SplitHostPort(probe.Addr().String())
-	_ = probe.Close()
-
-	def := planWebBinds("", false, port, fakeIfaces())
-	lns, err := def.Listen()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c, err := net.Dial("tcp", net.JoinHostPort(lan, port)); err == nil {
-		c.Close()
-		t.Fatalf("default bind accepted a connection on LAN address %s", lan)
-	}
-	if c, err := net.Dial("tcp", "127.0.0.1:"+port); err != nil {
-		t.Fatalf("default bind refused loopback: %v", err)
-	} else {
-		c.Close()
-	}
-	for _, l := range lns {
-		_ = l.Close()
-	}
-
-	opt := planWebBinds("", true, port, fakeIfaces())
-	lns, err = opt.Listen()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
+	// Port 0 would give each address its own port, so one port is picked and
+	// reused for the default and opt-in plans.
+	withFreePort(t, pickFreePort, func(port string) error {
+		def := planWebBinds("", false, port, fakeIfaces())
+		lns, err := def.Listen()
+		if err != nil {
+			return err
+		}
+		if c, err := net.Dial("tcp", net.JoinHostPort(lan, port)); err == nil {
+			c.Close()
+			t.Fatalf("default bind accepted a connection on LAN address %s", lan)
+		}
+		if c, err := net.Dial("tcp", "127.0.0.1:"+port); err != nil {
+			t.Fatalf("default bind refused loopback: %v", err)
+		} else {
+			c.Close()
+		}
 		for _, l := range lns {
 			_ = l.Close()
 		}
-	}()
-	c, err := net.Dial("tcp", net.JoinHostPort(lan, port))
-	if err != nil {
-		t.Fatalf("LAN opt-in refused LAN address %s: %v", lan, err)
-	}
-	c.Close()
+
+		opt := planWebBinds("", true, port, fakeIfaces())
+		lns, err = opt.Listen()
+		if err != nil {
+			return err
+		}
+		defer func() {
+			for _, l := range lns {
+				_ = l.Close()
+			}
+		}()
+		c, err := net.Dial("tcp", net.JoinHostPort(lan, port))
+		if err != nil {
+			t.Fatalf("LAN opt-in refused LAN address %s: %v", lan, err)
+		}
+		c.Close()
+		return nil
+	})
 }
 
 func firstLANIPv4(t *testing.T) string {
