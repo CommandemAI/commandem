@@ -69,9 +69,10 @@ import (
 // Device linking adds the link CLI row on both routes.
 // Admiral, profile, and the Launch squadron palette destination add three rows.
 // Orders and share add two CLI rows.
-const siteReferenceReviewedRowCount = "619"
-const siteReferenceAuthoredIdentitySHA256 = "716cc1ea62f3d8ac8571c21a64c1fba5b9091e9fe7336387375062de0432a28b"
-const siteReferenceServedIdentitySHA256 = "0501fa0ae6579e7814969d716123cf3c5864bd06dffc7afcea6018cdb73dc0a7"
+// Write-window coordination adds only the commandem window identity.
+const siteReferenceReviewedRowCount = "620"
+const siteReferenceAuthoredIdentitySHA256 = "358c078d28b29b1d0cb13bd9cb32da9d907c1e4e5ef96de525e6c2328f67f87e"
+const siteReferenceServedIdentitySHA256 = "b3b322133697e633c18800eec8f613ad7f0f50bd0e10e18aa04f9113c4b5d0fe"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
