@@ -129,3 +129,39 @@ func TestFromViewMapsQueueClaimsAndBlocked(t *testing.T) {
 		t.Fatal("blocked since must be unknown when the latest change was not to blocked")
 	}
 }
+
+func TestOwnerWaitFromSquadronBeats(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		status        squadron.Status
+		dead          bool
+		wait, silence time.Duration
+		want          string
+	}{
+		{"owner wait at 25m", squadron.StatusWaitingOwner, false, 25 * time.Minute, 25 * time.Minute, ""},
+		{"running at 25m", squadron.StatusRunning, false, 25 * time.Minute, 25 * time.Minute, "T7"},
+		{"owner wait at 40m", squadron.StatusWaitingOwner, false, 40 * time.Minute, 40 * time.Minute, ""},
+		{"blocked at 40m", squadron.StatusBlocked, false, 40 * time.Minute, 40 * time.Minute, "T5,T7"},
+		{"dead owner wait", squadron.StatusWaitingOwner, true, 25 * time.Minute, 25 * time.Minute, "T5,T7"},
+		{"owner wait expires despite fresh beats", squadron.StatusWaitingOwner, false, 12*time.Hour + time.Second, time.Minute, "T5,T7"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := squadron.Squadron{
+				ID: "sq-1", Title: "job", Project: "P", Coordinator: "a",
+				Members: []squadron.Member{
+					{ID: "a", PID: 100, Status: tc.status, HeartbeatAt: now.Add(-tc.silence)},
+					{ID: "b", PID: 101, Status: squadron.StatusRunning, HeartbeatAt: now},
+				},
+				Events: []squadron.Event{{At: now.Add(-tc.wait), Kind: squadron.EventStatusChange, Member: "a", Detail: string(tc.status)}},
+			}
+			v := squadron.Derive(&s, now, squadron.Deps{PIDAlive: func(pid int, _ string) bool { return pid != 100 || !tc.dead }})
+			var got []string
+			for _, e := range rules.EvaluateAdmiral(rules.AdmiralSnapshot{Now: now, Squadrons: []rules.AdmSquadron{FromView(v)}}) {
+				got = append(got, e.Trigger)
+			}
+			if strings.Join(got, ",") != tc.want {
+				t.Fatalf("triggers = %v, want %q", got, tc.want)
+			}
+		})
+	}
+}
