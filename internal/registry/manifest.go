@@ -342,6 +342,9 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 			return fmt.Errorf("validate existing roadmap (original preserved): %w", err)
 		}
 	}
+	if err := validateNewOwnerStepNotes(before.Missions, r.Missions); err != nil {
+		return err
+	}
 	if dropped := len(before.Missions) - len(r.Missions); dropped > 1 {
 		return fmt.Errorf("refusing roadmap rewrite that would drop %d Missions at once (%d -> %d); original preserved",
 			dropped, len(before.Missions), len(r.Missions))
