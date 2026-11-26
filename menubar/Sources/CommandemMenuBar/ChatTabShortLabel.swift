@@ -18,10 +18,6 @@ enum ChatTabShortLabel {
         var ordinalCandidatesExamined = 0
     }
     struct Resolution: Equatable { let labels: [Label]; let metrics: Metrics }
-    private struct Group {
-        var count = 0
-        var tokenCounts: [String: Int] = [:]
-    }
     private struct OrdinalPool: Hashable { let prefix: String; let digits: Int }
     private struct Cursor { let next: Int; let exhausted: Bool }
     private struct Ordinals {
@@ -67,11 +63,8 @@ enum ChatTabShortLabel {
         var metrics = Metrics()
         var custom: [String?] = []
         var bases: [String] = []
-        var tokens: [[String]] = []
-        var groups: [String: Group] = [:]
         custom.reserveCapacity(inputs.count)
         bases.reserveCapacity(inputs.count)
-        tokens.reserveCapacity(inputs.count)
         for input in inputs {
             metrics.inputVisits += 1
             let name: String?
@@ -82,20 +75,13 @@ enum ChatTabShortLabel {
             custom.append(name)
             let localModel = input.agent == "local" && name == nil
                 ? localModelName(input.modelLabel, metrics: &metrics) : nil
-            let normalizedAgent = input.agent == "local" ? localModel ?? "Local (no model)" : normalize(input.agentLabel)
-            bases.append(legacyCaption(normalizedAgent.isEmpty ? "Chat" : normalizedAgent, isFile: input.agent == "local"))
-            let rowTokens = name == nil && input.agent != "local"
-                ? modelTokens(input.modelLabel, agentLabel: input.agentLabel, metrics: &metrics) : []
-            tokens.append(rowTokens)
-            if name == nil {
-                // Modify dictionary values in place: copying a Group out then
-                // mutating its nested token dictionary would trigger COW copies.
-                groups[input.agent, default: Group()].count += 1
-                for token in Set(rowTokens.map { $0.lowercased() }) {
-                    metrics.tokenVisits += 1
-                    groups[input.agent, default: Group()].tokenCounts[token, default: 0] += 1
-                }
-            }
+            // The caption is the friendly model name; the tab icon already
+            // names the agent. Without a known model it falls back to the agent.
+            let normalizedAgent: String
+            if input.agent == "local" { normalizedAgent = localModel.map(prettyLocalModel) ?? "Local (no model)" }
+            else if name == nil, let model = friendlyModel(input.modelLabel, metrics: &metrics) { normalizedAgent = model }
+            else { normalizedAgent = normalize(input.agentLabel) }
+            bases.append(legacyCaption(normalizedAgent.isEmpty ? "Chat" : normalizedAgent, isFile: false))
         }
         let customCounts = Dictionary(custom.compactMap { $0 }.map { ($0, 1) }, uniquingKeysWith: +)
         var used = Set(custom.compactMap { $0 })
@@ -117,17 +103,7 @@ enum ChatTabShortLabel {
             }
             let base = bases[index]
             var chosen: String?
-            if let group = groups[input.agent], group.count > 1 {
-                for token in tokens[index].reversed() {
-                    metrics.tokenVisits += 1
-                    if group.tokenCounts[token.lowercased()] == 1 {
-                        let candidate = appending(" · " + token, to: base)
-                        if !used.contains(candidate) { chosen = candidate }
-                        break
-                    }
-                }
-            }
-            if chosen == nil, !used.contains(base) { chosen = base }
+            if !used.contains(base) { chosen = base }
             if chosen == nil { chosen = ordinals.take(for: base, used: used, metrics: &metrics) }
             let caption = chosen ?? base
             used.insert(caption)
@@ -150,15 +126,35 @@ enum ChatTabShortLabel {
     private static func appending(_ suffix: String, to agent: String) -> String {
         String(agent.prefix(max(1, 20 - suffix.count))) + suffix
     }
-    private static func modelTokens(_ value: String?, agentLabel: String, metrics: inout Metrics) -> [String] {
-        guard let value else { return [] }
+    /// The model's friendly name, or nil when the tab only knows "the provider
+    /// default" (no real model id), in which case the agent name is shown.
+    private static func friendlyModel(_ value: String?, metrics: inout Metrics) -> String? {
+        guard let value else { return nil }
         let inspected = value.utf16.prefix(129).count
         metrics.modelUTF16UnitsInspected += inspected
-        guard inspected <= 128 else { return [] }
-        let agent = normalize(agentLabel).lowercased()
-        return value.split { $0.isWhitespace || $0 == "-" || $0 == "_" || $0 == "/" }
-            .map(String.init)
-            .filter { !$0.isEmpty && $0.count <= 12 && $0.lowercased() != agent }
+        guard inspected <= 128 else { return nil }
+        let model = normalize(value)
+        let lower = model.lowercased()
+        if model.isEmpty || lower == "default" || lower == "auto" || lower.hasSuffix(" default")
+            || lower.hasSuffix("'s default") { return nil }
+        return model
+    }
+
+    /// "qwen3-coder:30b" -> "Qwen3 Coder 30B". Splits on - _ : /, capitalizes
+    /// each word, upper-cases size tokens (30b, 7m), keeps version tokens
+    /// (qwen3, 3.1) intact and drops the implicit "latest" tag. Pure.
+    static func prettyLocalModel(_ id: String) -> String {
+        let words = id.split(whereSeparator: { "-_:/ ".contains($0) }).map(String.init)
+            .filter { !$0.isEmpty && $0.lowercased() != "latest" }
+        let pretty = words.map { word -> String in
+            let lower = word.lowercased()
+            if let unit = lower.last, "bmkt".contains(unit), lower.count > 1,
+               lower.dropLast().allSatisfy({ $0.isNumber || $0 == "." }), lower.first?.isNumber == true {
+                return lower.dropLast() + unit.uppercased()
+            }
+            return word.prefix(1).uppercased() + word.dropFirst()
+        }
+        return pretty.isEmpty ? id : pretty.joined(separator: " ")
     }
 
     private static func localModelName(_ value: String?, metrics: inout Metrics) -> String? {
