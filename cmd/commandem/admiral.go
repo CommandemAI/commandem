@@ -298,8 +298,10 @@ func admiralSources() admiral.Sources {
 		}
 		return all, err
 	})
+	prefs, _ := support.LoadPreferencesReadOnly()
 	return admiral.Sources{
-		SupportDir: support.Dir(),
+		SupportDir:      support.Dir(),
+		LaneLiveMinutes: prefs.LaneLiveMinutes,
 		Squadrons: func() ([]rules.AdmSquadron, error) {
 			all, err := boards()
 			deps, now := squadronDepsFor(true), time.Now()
