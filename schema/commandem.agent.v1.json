@@ -3,6 +3,34 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Portable Commandem agent definition (schema \"commandem.agent\", version 1). Generated from internal/agentdef Go types by `go generate ./internal/agentdef/...`; do not hand-edit.",
   "properties": {
+    "delegation": {
+      "properties": {
+        "ask_for": {
+          "items": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "never_ask": {
+          "items": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "when": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "required": [
+        "when"
+      ],
+      "type": "object"
+    },
     "description": {
       "maxLength": 2048,
       "type": "string"

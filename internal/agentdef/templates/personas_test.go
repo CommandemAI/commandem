@@ -87,3 +87,29 @@ func TestPersonaReadOnlyPosture(t *testing.T) {
 		}
 	}
 }
+
+// TestBuiltInPersonasCarryValidAskNotes: the persona templates ship a
+// "how to ask this agent" note that validates and renders to one line.
+func TestBuiltInPersonasCarryValidAskNotes(t *testing.T) {
+	slugs := []string{"fable", "commander"}
+	for _, slug := range personaTemplateRoles {
+		slugs = append(slugs, slug)
+	}
+	for _, slug := range slugs {
+		doc, err := Store().LoadTemplate(slug)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := doc.Definition.Delegation
+		if n == nil {
+			t.Errorf("%s has no delegation note", slug)
+			continue
+		}
+		if err := agentdef.Validate(doc.Definition); err != nil {
+			t.Errorf("%s: %v", slug, err)
+		}
+		if n.OneLine() == "" {
+			t.Errorf("%s: empty one-line note", slug)
+		}
+	}
+}

@@ -45,6 +45,11 @@ role = "worker"
 [persona]
 role = "debugger"
 
+[delegation]
+when      = "a failing test or unexplained behavior"
+ask_for   = ["reproduce and name the cause", "a minimal fix with evidence"]
+never_ask = ["refactor unrelated code", "ship an unconfirmed guess"]
+
 [tools]
 allow = ["read", "grep", "glob", "edit", "write", "bash"]
 

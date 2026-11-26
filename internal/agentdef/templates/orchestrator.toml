@@ -48,6 +48,11 @@ role = "super"
 [persona]
 role = "orchestrator"
 
+[delegation]
+when      = "splitting a goal across agents and tracking the pieces"
+ask_for   = ["a plan with owners per piece", "a status roll-up"]
+never_ask = ["write or edit code yourself"]
+
 [tools]
 allow = ["read", "grep", "glob", "bash"]
 

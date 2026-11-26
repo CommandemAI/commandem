@@ -40,6 +40,11 @@ role = "super"
 [persona]
 role = "reviewer"
 
+[delegation]
+when      = "a read-only review of a diff or design"
+ask_for   = ["correctness and risk findings", "second opinions on done claims"]
+never_ask = ["write or edit code"]
+
 [tools]
 allow = [
   "read", "grep", "glob",
