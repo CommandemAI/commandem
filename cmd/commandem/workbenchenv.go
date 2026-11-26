@@ -16,21 +16,16 @@ import (
 	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
-type workbenchPorts struct {
-	Start int `json:"start"`
-	Count int `json:"count"`
-}
-
 // envOutcome is the additive `env` object in take --json.
 type envOutcome struct {
-	Ports      *workbenchPorts  `json:"ports,omitempty"`
-	Copied     []string         `json:"copied,omitempty"`
-	Skipped    []workbench.Skip `json:"skipped,omitempty"`
-	SetupRan   bool             `json:"setup_ran,omitempty"`
-	SetupOK    bool             `json:"setup_ok,omitempty"`
-	SetupError string           `json:"setup_error,omitempty"`
-	Error      string           `json:"error,omitempty"`
-	Log        string           `json:"log,omitempty"`
+	Ports      *workbench.PortBlock `json:"ports,omitempty"`
+	Copied     []string             `json:"copied,omitempty"`
+	Skipped    []workbench.Skip     `json:"skipped,omitempty"`
+	SetupRan   bool                 `json:"setup_ran,omitempty"`
+	SetupOK    bool                 `json:"setup_ok,omitempty"`
+	SetupError string               `json:"setup_error,omitempty"`
+	Error      string               `json:"error,omitempty"`
+	Log        string               `json:"log,omitempty"`
 
 	cfg workbench.EnvConfig
 	env []string
@@ -38,13 +33,6 @@ type envOutcome struct {
 
 func workbenchEnvStore() workbench.EnvStore {
 	return workbench.EnvStore{Dir: support.Dir()}
-}
-
-func workbenchPortsFor(base, agent string) *workbenchPorts {
-	if e, ok := workbenchEnvStore().Lookup(base, agent); ok && e.PortCount > 0 {
-		return &workbenchPorts{Start: e.PortStart, Count: e.PortCount}
-	}
-	return nil
 }
 
 // workbenchEnvPrepare does the fast, lock-safe part: copy ignored files and
@@ -71,7 +59,7 @@ func workbenchEnvPrepare(base *registry.ProjectConfig, agent, dir string) *envOu
 	}
 	out.env = slot.Environ()
 	if slot.PortCount > 0 {
-		out.Ports = &workbenchPorts{Start: slot.PortStart, Count: slot.PortCount}
+		out.Ports = &workbench.PortBlock{Start: slot.PortStart, Count: slot.PortCount}
 	}
 	rep, cerr := workbench.CopyIgnored(primary, dir, cfg.Copy)
 	out.Copied, out.Skipped = rep.Copied, rep.Skipped

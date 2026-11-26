@@ -1,6 +1,9 @@
 package workbench
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // Lookup observes only the exact requested agent workbench. Metadata and trunk
 // failures still propagate, as do errors observing the selected directory. An
@@ -37,4 +40,16 @@ func Lookup(repo, agent string) (*State, error) {
 		return &state, nil
 	}
 	return nil, nil
+}
+
+// LookupRequired resolves one workbench or reports how to create it.
+func LookupRequired(repo, agent string) (*State, error) {
+	state, err := Lookup(repo, agent)
+	if err != nil {
+		return nil, err
+	}
+	if state == nil {
+		return nil, fmt.Errorf("no workbench for %q; create it with `commandem workbench new %s`.", agent, agent)
+	}
+	return state, nil
 }
