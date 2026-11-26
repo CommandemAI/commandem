@@ -590,6 +590,9 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			if code := refuseUnattendedStepCompletion(t, next); code != 0 {
 				return code
 			}
+			if code := validateOwnerStepNote(t.Note, next); code != 0 {
+				return code
+			}
 			registry.SetTaskState(t, next)
 		}
 		if ts, _ := cmd.Flags().GetString("task-state"); ts != "" && newTaskIdx >= 0 && !strings.Contains(ts, "=") {
@@ -601,6 +604,9 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 				return 2
 			}
 			t := &missions[i].Tasks[newTaskIdx]
+			if code := validateOwnerStepNote(t.Note, state); code != 0 {
+				return code
+			}
 			registry.SetTaskState(t, state)
 			if state == registry.TaskStateAsk {
 				t.Asked = time.Now().UTC().Format(time.RFC3339)
@@ -638,6 +644,9 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 				return 2
 			}
 			if code := refuseUnattendedStepCompletion(&missions[i].Tasks[mIdx-1], state); code != 0 {
+				return code
+			}
+			if code := validateOwnerStepNote(missions[i].Tasks[mIdx-1].Note, state); code != 0 {
 				return code
 			}
 			registry.SetTaskState(&missions[i].Tasks[mIdx-1], state)
@@ -945,6 +954,17 @@ func roadmapOrdinaryMutationRequested(cmd *cobra.Command) bool {
 		}
 	}
 	return false
+}
+
+func validateOwnerStepNote(note, state string) int {
+	if state != registry.TaskStateAsk {
+		return 0
+	}
+	if _, err := ownerask.ParseStepNote(note); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: --task-note: %v\n", err)
+		return 2
+	}
+	return 0
 }
 
 // ownerStepFlagsGiven reports whether any owner-step-only task flag was passed.
