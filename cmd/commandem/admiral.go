@@ -33,10 +33,10 @@ func cmdAdmiral(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: "+format+"\n", a...)
 		return 2
 	}
-	max := map[string]int{"status": 1, "pause": 1, "resume": 1, "wakes": 1, "tick": 1, "mute": 2, "ack": 2, "deliver": 2}
+	max := map[string]int{"status": 1, "pause": 1, "resume": 1, "wakes": 1, "tick": 1, "mute": 2, "ack": 2, "deliver": 2, "steps": 1, "asked": 2, "relay": 1, "register": 1}
 	n, known := max[action]
 	if !known {
-		return bad("unknown %s action %q (status, pause, resume, wakes, ack, deliver, mute, tick)", admiral.Label, action)
+		return bad("unknown %s action %q (status, pause, resume, wakes, ack, deliver, mute, tick, steps, asked, relay, register)", admiral.Label, action)
 	}
 	if len(args) > n {
 		return bad("%s %s takes %d argument(s)", admiral.Label, action, n-1)
@@ -55,6 +55,18 @@ func cmdAdmiral(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 	switch action {
+	case "steps":
+		return admiralSteps(jsonOut)
+	case "asked":
+		anchor, _ := cmd.Flags().GetString("anchor")
+		chat, _ := cmd.Flags().GetString("chat")
+		return admiralAsked(args, anchor, chat, jsonOut)
+	case "relay":
+		dry, _ := cmd.Flags().GetBool("dry-run")
+		return admiralRelay(dry, jsonOut)
+	case "register":
+		chat, _ := cmd.Flags().GetString("chat")
+		return admiralRegister(chat, jsonOut)
 	case "status":
 		st := admiral.Gather(admiralSources())
 		if jsonOut {
@@ -187,6 +199,7 @@ func admiralWatch() *admiral.Watch {
 		Sources:       admiralSources,
 		Quota:         admiralQuotaLine,
 		FileOwnerStep: admiralFileOwnerStep,
+		Relay:         admiralRelayQuiet,
 		Notify: func(title, body string) error {
 			return routeNote(outbox.KindAdmiral, title, body, "")
 		},
@@ -319,10 +332,10 @@ func admiralSources() admiral.Sources {
 			}
 			return info
 		},
+		AnsweredSteps: admiralAnsweredSteps,
 		Unavailable: map[string]string{
-			"verifier":            "verifier records have no readable store yet (journal stage); T4 and T8 cannot fire",
-			"landing_policy":      "landing policy is slice S4; T9 cannot fire",
-			"owner_step_delivery": "answered-step delivery is not tracked yet (slice S10); T11 cannot fire",
+			"verifier":       "verifier records have no readable store yet (journal stage); T4 and T8 cannot fire",
+			"landing_policy": "landing policy is slice S4; T9 cannot fire",
 		},
 	}
 }

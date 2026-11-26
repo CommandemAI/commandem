@@ -46,6 +46,10 @@ type Watch struct {
 	// FileOwnerStep and Notify deliver the frequency alert. Either may be nil.
 	FileOwnerStep func(title, note string) error
 	Notify        func(title, body string) error
+	// Relay sends answered owner steps back to the lanes that raised them. It
+	// runs at the start of each tick, best effort, so an answer the app did not
+	// relay is retried and T11 reads fresh delivery records. Nil is skipped.
+	Relay func()
 }
 
 func (w *Watch) now() time.Time {
@@ -82,6 +86,9 @@ type AlertResult struct {
 func (w *Watch) Tick() (TickResult, error) {
 	if err := os.MkdirAll(w.Dir, 0o755); err != nil {
 		return TickResult{}, err
+	}
+	if w.Relay != nil {
+		w.Relay()
 	}
 	var res TickResult
 	var tickErr error

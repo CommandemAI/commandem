@@ -1,0 +1,284 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/support"
+)
+
+const (
+	origAddrOld = "claude@00000000-0000-4000-8000-0000000000a1"
+	origAddrNew = "claude@00000000-0000-4000-8000-0000000000a2"
+	admAddr     = "claude@00000000-0000-4000-8000-0000000000b1"
+)
+
+// writeLaneLedger writes the chat lane ledger the relay and the answer
+// detector resolve addresses through.
+func writeLaneLedger(t *testing.T, rows ...map[string]any) {
+	t.Helper()
+	p := support.Path("chat_processes.json")
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(rows)
+	if err := os.WriteFile(p, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func laneRow(addr, sid, project string) map[string]any {
+	return map[string]any{"address": addr, "session_id": sid, "project": project, "agent": "claude", "state": "idle"}
+}
+
+type admiralStepsWire struct {
+	AdmiralSteps struct {
+		Count    int    `json:"count"`
+		Awaiting int    `json:"awaiting"`
+		NextID   string `json:"next_id"`
+		Steps    []struct {
+			ID      string   `json:"id"`
+			TaskID  string   `json:"task_id"`
+			Project string   `json:"project"`
+			Kind    string   `json:"kind"`
+			Status  string   `json:"status"`
+			Origin  string   `json:"origin"`
+			AskedBy string   `json:"asked_by"`
+			Options []string `json:"options"`
+			Message string   `json:"message"`
+		} `json:"steps"`
+	} `json:"admiral_steps"`
+}
+
+func queueSteps(t *testing.T) admiralStepsWire {
+	t.Helper()
+	code, out, stderr := ownedReminderCLI(t, "admiral", "steps", "--json")
+	if code != 0 {
+		t.Fatalf("admiral steps: exit %d: %s", code, stderr)
+	}
+	var w admiralStepsWire
+	if err := json.Unmarshal([]byte(out), &w); err != nil {
+		t.Fatalf("invalid JSON %q: %v", out, err)
+	}
+	return w
+}
+
+func TestAdmiralStepsListsAcrossProjectsInAgeKindProjectOrder(t *testing.T) {
+	alpha, beta := ownerStepFixture(t)
+	addOwnerStep(t, "stepbeta", beta, "Buy the domain", "Options:\n- commandem.ai\n- commandem.app", "--step-kind", "decision")
+	addOwnerStep(t, "stepalpha", alpha, "Sign in to the console", "", "--step-kind", "task")
+	w := queueSteps(t)
+	s := w.AdmiralSteps
+	if s.Count != 2 || len(s.Steps) != 2 || s.Awaiting != 0 || s.NextID == "" {
+		t.Fatalf("queue: %+v", s)
+	}
+	if s.Steps[0].Project != "stepbeta" || s.Steps[0].Kind != "decision" || len(s.Steps[0].Options) != 2 || s.Steps[0].Status != "pending" {
+		t.Errorf("first row: %+v", s.Steps[0])
+	}
+	if s.NextID != s.Steps[0].ID {
+		t.Errorf("next %q want %q", s.NextID, s.Steps[0].ID)
+	}
+	if !strings.HasPrefix(s.Steps[0].Message, "@Admiral [commandem owner step "+s.Steps[0].TaskID+"]") ||
+		!strings.Contains(s.Steps[0].Message, "```options\ncommandem.ai\ncommandem.app\n```") {
+		t.Errorf("message: %q", s.Steps[0].Message)
+	}
+}
+
+func TestAdmiralStepsEmptyIsAnEmptyList(t *testing.T) {
+	ownerStepFixture(t)
+	w := queueSteps(t)
+	if w.AdmiralSteps.Count != 0 || w.AdmiralSteps.Steps == nil || w.AdmiralSteps.NextID != "" {
+		t.Errorf("%+v", w)
+	}
+}
+
+// admiralFlowFixture sets up one decision step raised by an original lane, an
+// Admiral chat transcript holding the posted step, and the lane ledger.
+func admiralFlowFixture(t *testing.T) (taskID, admDir, admSid string) {
+	t.Helper()
+	alpha, _ := ownerStepFixture(t)
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "standard")
+	t.Setenv("COMMANDEM_ADMIRAL_STEP_PROJECT", "stepalpha")
+	admDir = filepath.Join(os.Getenv("HOME"), "projects", "stepalpha")
+	// the original lane's transcript (session "orig-sess"), where the step was asked
+	origSid := writeAskTranscript(t, filepath.Join(os.Getenv("HOME"), "projects", "stepbeta"), [][3]string{{"o-ask", "assistant", "Which store?"}})
+	_ = origSid
+	writeLaneLedger(t, laneRow(origAddrOld, "11111111-2222-3333-4444-555555555555", "stepbeta"), laneRow(admAddr, "adm-sess-0001", "stepalpha"))
+	addOwnerStep(t, "stepalpha", alpha, "Pick the store", "Options:\n- Postgres\n- SQLite", "--step-kind", "decision", "--from-chat", origAddrOld, "--anchor", "uuid:o-ask")
+	w := queueSteps(t)
+	taskID = w.AdmiralSteps.Steps[0].TaskID
+	// the Admiral chat transcript: the app posted the step as a user turn
+	pdir := filepath.Join(os.Getenv("HOME"), ".claude", "projects", claude.EncodePath(admDir))
+	if err := os.MkdirAll(pdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	admSid = "adm-sess-0001"
+	if err := os.WriteFile(filepath.Join(pdir, admSid+".jsonl"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	appendTranscript(t, admDir, admSid, "u-post", "user", "Use the admiral subagent to handle this request:\n\n[commandem owner step "+taskID+"] Owner step from stepalpha: Pick the store")
+	appendTranscript(t, admDir, admSid, "a-echo", "assistant", "Pick the store?\n```options\nPostgres\nSQLite\n```")
+	return taskID, admDir, admSid
+}
+
+func TestAdmiralAskedReanchorsAndKeepsOrigin(t *testing.T) {
+	taskID, _, _ := admiralFlowFixture(t)
+	code, out, stderr := ownedReminderCLI(t, "admiral", "asked", taskID, "--anchor", "u-post", "--chat", admAddr, "--json")
+	if code != 0 {
+		t.Fatalf("asked: exit %d: %s", code, stderr)
+	}
+	if !strings.Contains(out, `"admiral_asked"`) {
+		t.Errorf("json key: %s", out)
+	}
+	w := queueSteps(t).AdmiralSteps
+	if len(w.Steps) != 1 || w.Steps[0].Status != "asked" || w.Steps[0].AskedBy != "admiral" || w.Steps[0].Origin != origAddrOld || w.Awaiting != 1 || w.NextID != "" {
+		t.Fatalf("after asked: %+v", w)
+	}
+	p := listOwnerSteps(t)
+	if p.OwnerSteps[0].ChatSession != admAddr || p.OwnerSteps[0].Anchor != "uuid:u-post" {
+		t.Errorf("step not re-anchored to the Admiral chat: %+v", p.OwnerSteps[0])
+	}
+	// asking twice is a no-op, and it still remembers the first chat as the origin
+	if code, _, stderr = ownedReminderCLI(t, "admiral", "asked", taskID, "--anchor", "u-post", "--chat", admAddr); code != 0 {
+		t.Fatalf("second asked: %d %s", code, stderr)
+	}
+	if w = queueSteps(t).AdmiralSteps; w.Steps[0].Origin != origAddrOld {
+		t.Errorf("origin lost on re-ask: %+v", w.Steps[0])
+	}
+}
+
+func TestAdmiralAskedLatestFindsThePostByMarker(t *testing.T) {
+	taskID, _, _ := admiralFlowFixture(t)
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "asked", taskID, "--anchor", "latest", "--chat", admAddr); code != 0 {
+		t.Fatalf("asked latest: %d %s", code, stderr)
+	}
+	if p := listOwnerSteps(t); p.OwnerSteps[0].Anchor != "uuid:u-post" {
+		t.Errorf("latest resolved to %q", p.OwnerSteps[0].Anchor)
+	}
+}
+
+func TestAdmiralAskedRefusals(t *testing.T) {
+	taskID, _, _ := admiralFlowFixture(t)
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "asked", taskID, "--chat", admAddr); code != 2 || !strings.Contains(stderr, "--anchor") {
+		t.Errorf("missing anchor: %d %s", code, stderr)
+	}
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "asked", "t-nope", "--anchor", "u-post", "--chat", admAddr); code == 0 || !strings.Contains(stderr, "no open owner step") {
+		t.Errorf("unknown step: %d %s", code, stderr)
+	}
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "asked", taskID, "--anchor", "latest", "--chat", "claude@00000000-0000-4000-8000-0000000000ff"); code == 0 {
+		t.Errorf("a chat that is not in the ledger must be refused: %s", stderr)
+	}
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "asked", taskID, "--anchor", "u-post", "--chat", admAddr); code != 1 || !strings.Contains(stderr, "refused") {
+		t.Errorf("unattended: %d %s", code, stderr)
+	}
+}
+
+// The wake line and the step post sit after the anchor but are not the owner.
+func TestAdmiralStepIgnoresWakesAndPostsAfterAnchorThenClosesAndRelays(t *testing.T) {
+	taskID, admDir, admSid := admiralFlowFixture(t)
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "asked", taskID, "--anchor", "u-post", "--chat", admAddr); code != 0 {
+		t.Fatalf("asked: %d %s", code, stderr)
+	}
+	appendTranscript(t, admDir, admSid, "u-wake", "user", "Use the admiral subagent to handle this request:\n\nLookout wake #4: 1 open escalation. Propose an action for each.")
+	appendTranscript(t, admDir, admSid, "u-post2", "user", "Use the admiral subagent to handle this request:\n\n[commandem owner step t-other] Owner step from stepbeta: x")
+	if p := stepAnswers(t); len(p.OwnerSteps) != 1 || len(p.ClosedSteps) != 0 {
+		t.Fatalf("a wake or a step post must not answer the step: %+v", p)
+	}
+	appendTranscript(t, admDir, admSid, "u-ans", "user", "SQLite")
+	p := stepAnswers(t)
+	if len(p.OwnerSteps) != 0 || len(p.ClosedSteps) != 1 || p.ClosedSteps[0].AnswerExcerpt != "SQLite" {
+		t.Fatalf("the owner's reply must close the decision: %+v", p)
+	}
+	// the app relaunched since the step was asked: the original lane has a new address
+	writeLaneLedger(t, laneRow(origAddrNew, "11111111-2222-3333-4444-555555555555", "stepbeta"), laneRow(admAddr, admSid, "stepalpha"))
+	code, out, stderr := ownedReminderCLI(t, "admiral", "relay", "--json")
+	if code != 0 {
+		t.Fatalf("relay: %d %s", code, stderr)
+	}
+	var rw struct {
+		Relay struct {
+			Relayed []struct {
+				StepID   string `json:"step_id"`
+				Status   string `json:"status"`
+				Lane     string `json:"lane"`
+				Attempts int    `json:"attempts"`
+			} `json:"relayed"`
+		} `json:"admiral_relay"`
+	}
+	if err := json.Unmarshal([]byte(out), &rw); err != nil || len(rw.Relay.Relayed) != 1 {
+		t.Fatalf("relay json %q: %v", out, err)
+	}
+	r := rw.Relay.Relayed[0]
+	if r.Status != "staged" || r.Lane != origAddrNew || r.Attempts != 1 {
+		t.Fatalf("relay row: %+v", r)
+	}
+	recs, _ := announce.List()
+	if len(recs) != 1 || recs[0].To != origAddrNew || !strings.Contains(recs[0].Message, "SQLite") || recs[0].Project != "stepbeta" {
+		t.Fatalf("staged note: %+v", recs)
+	}
+	// T11 sees the answer as not delivered (the transcript timestamps are old)
+	_, sOut, _ := ownedReminderCLI(t, "admiral", "status", "--json")
+	if !strings.Contains(sOut, `"T11"`) {
+		t.Errorf("T11 should fire while the note is staged but unconsumed: %s", sOut)
+	}
+	// the app consumes the note; the next relay run records the delivery
+	if err := announce.RemoveArchived(recs[0].ID, announce.ArchiveRouted); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = ownedReminderCLI(t, "admiral", "relay", "--json")
+	if code != 0 || !strings.Contains(out, `"delivered"`) {
+		t.Fatalf("second relay: %d %s", code, out)
+	}
+	if again, _, _ := ownedReminderCLI(t, "admiral", "relay", "--json"); again != 0 {
+		t.Fatal("third relay")
+	}
+	if recs, _ = announce.List(); len(recs) != 0 {
+		t.Errorf("a delivered answer is sent only once: %+v", recs)
+	}
+	_, sOut, _ = ownedReminderCLI(t, "admiral", "status", "--json")
+	if strings.Contains(sOut, `"T11"`) {
+		t.Errorf("T11 must clear once delivered: %s", sOut)
+	}
+	// sync --apply must not drop an undelivered relay record before it is sent
+	_ = fmt.Sprint()
+}
+
+func TestAdmiralRelayRefusesToSendToAStaleLane(t *testing.T) {
+	taskID, admDir, admSid := admiralFlowFixture(t)
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "asked", taskID, "--anchor", "u-post", "--chat", admAddr); code != 0 {
+		t.Fatalf("asked: %d %s", code, stderr)
+	}
+	appendTranscript(t, admDir, admSid, "u-ans", "user", "Postgres")
+	// the original lane is gone from the ledger; its old address now belongs to another session
+	writeLaneLedger(t, laneRow(origAddrOld, "99999999-0000-0000-0000-000000000000", "stepbeta"), laneRow(admAddr, admSid, "stepalpha"))
+	code, out, stderr := ownedReminderCLI(t, "admiral", "relay", "--json")
+	if code != 0 || !strings.Contains(out, `"failed"`) {
+		t.Fatalf("relay: %d %s %s", code, out, stderr)
+	}
+	if recs, _ := announce.List(); len(recs) != 0 {
+		t.Fatalf("nothing may be staged for a stale lane: %+v", recs)
+	}
+}
+
+func TestAdmiralSyncApplyKeepsUndeliveredRelay(t *testing.T) {
+	taskID, admDir, admSid := admiralFlowFixture(t)
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "asked", taskID, "--anchor", "u-post", "--chat", admAddr); code != 0 {
+		t.Fatalf("asked: %d %s", code, stderr)
+	}
+	appendTranscript(t, admDir, admSid, "u-ans", "user", "Postgres")
+	stepAnswers(t) // detection records the answer and the relay record
+	if code, _, stderr := ownedReminderCLI(t, "owner-steps", "--sync", "--apply"); code != 0 {
+		t.Fatalf("sync: %d %s", code, stderr)
+	}
+	b, _ := os.ReadFile(support.Path("owner_step_answers.json"))
+	if !strings.Contains(string(b), `"relay"`) {
+		t.Fatalf("sync dropped the undelivered relay record: %s", b)
+	}
+}
