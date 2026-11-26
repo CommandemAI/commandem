@@ -116,6 +116,8 @@ type Item struct {
 	AnsweredAt    string   `json:"answered_at,omitempty"`
 	AnswerExcerpt string   `json:"answer_excerpt,omitempty"`
 	AnchorNote    string   `json:"anchor_note,omitempty"`
+	AnswerStatus  string   `json:"answer_status,omitempty"`
+	AnswerNote    string   `json:"answer_note,omitempty"`
 	Question      string   `json:"question,omitempty"`
 	Options       []string `json:"options,omitempty"`
 }
