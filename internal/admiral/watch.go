@@ -148,6 +148,9 @@ func (w *Watch) tickLocked() (TickResult, error) {
 		l, h, e := loadPC, heavyBusy, loadErr
 		src.Load = func() (float64, int, error) { return l, h, e }
 	}
+	if src.Slots != nil {
+		st.BuildSlots = src.Slots()
+	}
 	t := now
 	st.LastTick = &t
 	if loadErr == nil && loadPC > LoadSkipLine {

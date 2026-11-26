@@ -111,7 +111,7 @@ var knownPrefs = []struct {
 	},
 	{
 		Key:  "build_slots",
-		Desc: "heavy builds allowed at once on this machine for `commandem slot run` (1-64; unset derives 1 under 24 GB RAM or under 10 performance cores, else 2; COMMANDEM_BUILD_SLOTS wins)",
+		Desc: "heavy builds allowed at once on this machine for `commandem slot run` (1-64; unset derives 1 under 24 GB RAM or under 10 performance cores, 2 above that, 3 from 64 GB and 12 performance cores, and the derived 3 floats between 2 and 4 by load; a set value is fixed; COMMANDEM_BUILD_SLOTS wins)",
 	},
 	{
 		Key:  "squadron_stale_minutes",

@@ -16,8 +16,8 @@ import (
 // The queue mutex serializes ticket registration and admission, never a build.
 // Each waiter keeps its ticket locked. Death releases that lock, allowing the
 // next admission to reap the abandoned ticket without PID or age guesses.
-func queueLock(ctx context.Context) (*os.File, error) {
-	dir := filepath.Join(Dir(), "queue")
+func queueLock(ctx context.Context, q string) (*os.File, error) {
+	dir := filepath.Join(Dir(), q)
 	if e := os.MkdirAll(dir, 0700); e != nil {
 		return nil, e
 	}
@@ -48,8 +48,8 @@ func queueLock(ctx context.Context) (*os.File, error) {
 }
 func closeQueue(f *os.File) { _ = filelock.Unlock(f); _ = f.Close() }
 
-func queueNames(own string) ([]string, error) {
-	dir := filepath.Join(Dir(), "queue")
+func queueNames(q, own string) ([]string, error) {
+	dir := filepath.Join(Dir(), q)
 	rows, e := os.ReadDir(dir)
 	if e != nil {
 		return nil, e
@@ -100,13 +100,13 @@ func queueNames(own string) ([]string, error) {
 	return names, nil
 }
 
-func registerWaiter(ctx context.Context) (*os.File, string, error) {
-	lock, e := queueLock(ctx)
+func registerWaiter(ctx context.Context, q string) (*os.File, string, error) {
+	lock, e := queueLock(ctx, q)
 	if e != nil {
 		return nil, "", e
 	}
 	defer closeQueue(lock)
-	names, e := queueNames("")
+	names, e := queueNames(q, "")
 	if e != nil {
 		return nil, "", e
 	}
@@ -119,7 +119,7 @@ func registerWaiter(ctx context.Context) (*os.File, string, error) {
 		}
 	}
 	name := fmt.Sprintf("wait-%020d", seq)
-	path := filepath.Join(Dir(), "queue", name)
+	path := filepath.Join(Dir(), q, name)
 	f, e := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 	if e != nil {
 		return nil, "", e
@@ -137,13 +137,28 @@ func registerWaiter(ctx context.Context) (*os.File, string, error) {
 // polling process happens to wake first. Older binaries do not participate in
 // FIFO until upgraded, but the same slot locks still enforce capacity.
 func AcquireQueued(ctx context.Context, n int, label, command string, onWait func([]SlotState, int)) (*Held, error) {
-	if n < 1 {
-		n = 1
+	return AcquireWith(ctx, Request{N: func() int { return n }, Label: label, Command: command, OnWait: onWait})
+}
+
+// Request is one admission request. N is read on every poll so a load-scaled
+// limit applies to this waiter's next attempt; a slot already held is never
+// revoked. Fast requests use the reserved fast slot and their own queue, so
+// they wait only behind other fast jobs.
+type Request struct {
+	N       func() int
+	Label   string
+	Command string
+	Fast    bool
+	OnWait  func([]SlotState, int)
+}
+
+// AcquireWith is AcquireQueued with the fast lane and a dynamic limit.
+func AcquireWith(ctx context.Context, req Request) (*Held, error) {
+	q := queueGeneral
+	if req.Fast {
+		q = queueFast
 	}
-	if n > MaxSlots {
-		n = MaxSlots
-	}
-	ticket, name, e := registerWaiter(ctx)
+	ticket, name, e := registerWaiter(ctx, q)
 	if e != nil {
 		return nil, e
 	}
@@ -153,14 +168,15 @@ func AcquireQueued(ctx context.Context, n int, label, command string, onWait fun
 		}
 	}()
 	cwd, _ := os.Getwd()
-	rec := Holder{PID: os.Getpid(), Label: label, Command: command, CWD: cwd, Since: time.Now()}
+	rec := Holder{PID: os.Getpid(), Label: req.Label, Command: req.Command, CWD: cwd, Since: time.Now()}
 	position := 0
 	for {
-		lock, e := queueLock(ctx)
+		n := clampSlots(req.N())
+		lock, e := queueLock(ctx, q)
 		if e != nil {
 			return nil, e
 		}
-		names, e := queueNames(name)
+		names, e := queueNames(q, name)
 		if e != nil {
 			closeQueue(lock)
 			return nil, e
@@ -172,10 +188,14 @@ func AcquireQueued(ctx context.Context, n int, label, command string, onWait fun
 		}
 		var held *Held
 		if pos == 1 {
-			held, e = tryAcquire(n, rec)
+			if req.Fast {
+				held, e = tryAcquireFast(rec)
+			} else {
+				held, e = tryAcquire(n, rec)
+			}
 		}
 		if held != nil {
-			e = os.Remove(filepath.Join(Dir(), "queue", name))
+			e = os.Remove(filepath.Join(Dir(), q, name))
 			if e != nil {
 				held.Release()
 				closeQueue(lock)
@@ -192,12 +212,15 @@ func AcquireQueued(ctx context.Context, n int, label, command string, onWait fun
 		}
 		if pos != position {
 			position = pos
-			if onWait != nil {
+			if req.OnWait != nil {
 				st, e := Status(n)
 				if e != nil {
 					return nil, e
 				}
-				onWait(st, pos)
+				if req.Fast {
+					st = []SlotState{FastStatus()}
+				}
+				req.OnWait(st, pos)
 			}
 		}
 		select {
@@ -207,3 +230,18 @@ func AcquireQueued(ctx context.Context, n int, label, command string, onWait fun
 		}
 	}
 }
+
+func clampSlots(n int) int {
+	if n < 1 {
+		return 1
+	}
+	if n > MaxSlots {
+		return MaxSlots
+	}
+	return n
+}
+
+const (
+	queueGeneral = "queue"
+	queueFast    = "queue-fast"
+)

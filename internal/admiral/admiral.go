@@ -54,6 +54,9 @@ type Status struct {
 	DeliveredSeq int    `json:"delivered_seq,omitempty"`
 	LastSkip     *Skip  `json:"last_skip,omitempty"`
 	Muted        []Mute `json:"muted,omitempty"`
+	// BuildSlots is the effective build-slot limit the watch last saw and when
+	// it last changed (load-adaptive slots).
+	BuildSlots *SlotsInfo `json:"build_slots,omitempty"`
 }
 
 // Mute is one trigger silenced until a time.
@@ -70,7 +73,9 @@ type Sources struct {
 	Squadrons  func() ([]rules.AdmSquadron, error)
 	Usage      func() ([]rules.AdmAccount, error)
 	Load       func() (loadPerCore float64, heavyBusy int, err error)
-	Verifier   func() ([]rules.AdmVerifierRecord, error)
+	// Slots reports the effective build-slot limit; optional.
+	Slots    func() *SlotsInfo
+	Verifier func() ([]rules.AdmVerifierRecord, error)
 	// Unavailable names why a source cannot be read yet (Name -> reason),
 	// used for sources whose backing store does not exist in this slice.
 	Unavailable map[string]string
@@ -164,6 +169,7 @@ func readState(dir string, st *Status, note func(string, error)) {
 	st.LastTick, st.NextWake, st.LandedToday = f.LastTick, f.NextWake, f.LandedToday
 	st.WakeSeq, st.DeliveredSeq = f.Seq, f.DeliveredSeq
 	st.LastSkip = f.LastSkip
+	st.BuildSlots = f.BuildSlots
 	now := st.GeneratedAt
 	for tr, until := range f.Mutes {
 		if until.After(now) {

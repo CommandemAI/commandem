@@ -450,7 +450,7 @@ def verify_staged(target, rules, fixtures, swift, identity):
     bad = metadata_findings(target, tracked, identity, exempt)
     results["metadata_check"] = bad == 0
     if swift != "skip":
-        lock = ["lockf", "-k", "/tmp/commandem-swift-build.lock"]
+        lock = slot_prefix()
         senv = dict(env, COMMANDEM_SWIFT_JOBS="4")
         steps = [("swift_resolve", ["./swiftpm.sh", "package", "resolve"])]
         if swift == "build":
@@ -460,6 +460,21 @@ def verify_staged(target, rules, fixtures, swift, identity):
             if not results[label]:
                 break
     return results
+
+
+def slot_prefix():
+    """Run Swift steps under a build slot (the old machine-wide lockf is gone:
+    each tree has its own .build). Empty when commandem lacks the slot verb."""
+    for cand in (shutil.which("commandem"), os.path.expanduser("~/go/bin/commandem")):
+        if cand and os.access(cand, os.X_OK):
+            try:
+                ok = subprocess.run([cand, "slot", "--help"], stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, timeout=20).returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                ok = False
+            if ok:
+                return [cand, "slot", "run", "--label", "release-public", "--priority", "background", "--"]
+    return []
 
 
 def stage(destination, entries):

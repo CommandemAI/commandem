@@ -175,7 +175,7 @@ Registry & hygiene:
   rename                 Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).
   roadmap                Show or edit a project's roadmap: its Campaigns and the Missions that support them.
   scan                   Scan a directory tree for git repos and register them in bulk.
-  slot                   Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), or show who holds them (`slot status`).
+  slot                   Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), show who holds them (`slot status`), or summarize wait and run times (`slot stats`).
   smartgroup             Filter-defined project groups: named expressions over snapshot fields (dirty, attention, tag:client, ahead>2) every shell renders as a sidebar section.
   tag                    Edit a project's tags in the registry index.
   tags                   List all tags in use across registered projects with counts.

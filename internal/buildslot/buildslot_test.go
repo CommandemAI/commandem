@@ -11,7 +11,10 @@ func TestDefaultSlotsRule(t *testing.T) {
 		m    Machine
 		want int
 	}{
-		{Machine{RAMBytes: 128 << 30, PerfCores: 12}, 2}, // this Mac
+		{Machine{RAMBytes: 128 << 30, PerfCores: 12}, 3}, // this Mac: 64 GB and 12 perf cores
+		{Machine{RAMBytes: 128 << 30, PerfCores: 16}, 3}, // fake 16-core, 128 GB
+		{Machine{RAMBytes: 128 << 30, PerfCores: 11}, 2}, // under 12 perf cores
+		{Machine{RAMBytes: 32 << 30, PerfCores: 16}, 2},  // under 64 GB
 		{Machine{RAMBytes: 16 << 30, PerfCores: 12}, 1},  // under 24 GB
 		{Machine{RAMBytes: 24 << 30, PerfCores: 8}, 1},   // under 10 perf cores
 		{Machine{RAMBytes: 24 << 30, PerfCores: 10}, 2},  // boundary is inclusive
@@ -27,7 +30,7 @@ func TestDefaultSlotsRule(t *testing.T) {
 func TestResolvePrecedence(t *testing.T) {
 	m := Machine{RAMBytes: 128 << 30, PerfCores: 12}
 	t.Setenv("COMMANDEM_BUILD_SLOTS", "")
-	if n, _ := Resolve(0, m); n != 2 {
+	if n, _ := Resolve(0, m); n != 3 {
 		t.Fatalf("default = %d", n)
 	}
 	if n, _ := Resolve(3, m); n != 3 {
