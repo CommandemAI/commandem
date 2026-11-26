@@ -6114,8 +6114,6 @@ enum ObserveBannerDismissals {
 struct ProjectDetailView: View {
     let project: CommandemProject
     let model: CommandemModel
-    /// Redraws the tab strip when a profile first arrives or is renamed.
-    @ObservedObject private var agentProfiles = AgentProfileDirectory.shared
 
     enum Tab: String, CaseIterable {
         case chat = "Chat", files = "Files", search = "Search",
@@ -6637,15 +6635,7 @@ struct ProjectDetailView: View {
         label: { id, _ in ChatAgentPrefs.label(agentFor(id)) },
         name: { id in ChatTabCaptionPrefs.name(for: chatNamespace(id)) },
         roleID: { id in ChatTabRolePrefs.role(project: project.name, preferenceKey: chatNamespace(id)) },
-        needsYou: chatTabNeedsYou, profile: chatTabProfile)
-    }
-
-    /// The tab's agent profile, matched by project and durable tab key from the
-    /// directory the Bridge keeps loaded. A cache read: no CLI call, no I/O. A
-    /// tab with no profile (not started, or none read yet) keeps its caption.
-    private func chatTabProfile(_ id: Int) -> ChatTabStrip.Item.Profile? {
-        AgentProfileDirectory.shared.row(project: project.name, preferenceKey: chatNamespace(id))
-            .map(ChatTabStrip.Item.Profile.init(row:))
+        needsYou: chatTabNeedsYou)
     }
 
     private func chatTabNeedsYou(_ id: Int) -> Bool {
