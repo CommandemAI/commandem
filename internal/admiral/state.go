@@ -85,13 +85,16 @@ type Skip struct {
 
 // StateFile is state.json.
 type StateFile struct {
-	Schema       int                  `json:"schema"`
-	State        string               `json:"state"`
-	LastTick     *time.Time           `json:"last_tick"`
-	NextWake     *time.Time           `json:"next_wake"`
-	LandedToday  int                  `json:"landed_today"`
-	Seq          int                  `json:"seq"`
-	DeliveredSeq int                  `json:"delivered_seq"`
+	Schema       int        `json:"schema"`
+	State        string     `json:"state"`
+	LastTick     *time.Time `json:"last_tick"`
+	NextWake     *time.Time `json:"next_wake"`
+	LandedToday  int        `json:"landed_today"`
+	Seq          int        `json:"seq"`
+	DeliveredSeq int        `json:"delivered_seq"`
+	// DeliverOff is the owner's switch for the app delivering wakes into the
+	// Admiral tab. Stored inverted so a state file without it means "on".
+	DeliverOff   bool                 `json:"deliver_off,omitempty"`
 	LastWakeAt   *time.Time           `json:"last_wake_at,omitempty"`
 	MinGapSecs   int                  `json:"min_gap_seconds,omitempty"`
 	Open         map[string]OpenEsc   `json:"open"`
