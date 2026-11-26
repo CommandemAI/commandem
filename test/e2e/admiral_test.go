@@ -237,3 +237,47 @@ func TestAdmiralNewerSchemaStateRefusedByWriters(t *testing.T) {
 		t.Fatalf("newer-schema state was rewritten: %s", b)
 	}
 }
+
+func TestAdmiralAckAndDeliver(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	dir := supportPath(c.home, "admiral")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "state.json"), []byte(`{"schema":1,"state":"watching","seq":3,"delivered_seq":0}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, stderr, code := c.run("admiral", "ack", "2", "--json")
+	if code != 0 || !strings.Contains(out, `"admiral_ack"`) || !strings.Contains(out, `"delivered_seq": 2`) {
+		t.Fatalf("ack 2: code=%d out=%q err=%q", code, out, stderr)
+	}
+	for _, args := range [][]string{{"admiral", "ack", "1"}, {"admiral", "ack", "9"}, {"admiral", "ack"}, {"admiral", "ack", "x"}} {
+		out, stderr, code := c.run(append(args, "--json")...)
+		if code == 0 || out != "" || !strings.HasPrefix(stderr, "commandem: ") {
+			t.Fatalf("%v must fail on stderr: code=%d out=%q err=%q", args, code, out, stderr)
+		}
+	}
+	out, _, code = c.run("admiral", "deliver", "--json")
+	if code != 0 || !strings.Contains(out, `"admiral_deliver"`) || !strings.Contains(out, `"on": true`) || !strings.Contains(out, `"delivered_seq": 2`) {
+		t.Fatalf("deliver read: code=%d out=%q", code, out)
+	}
+	if out, _, code = c.run("admiral", "deliver", "off"); code != 0 || out != "Admiral: wake delivery off\n" {
+		t.Fatalf("deliver off: code=%d out=%q", code, out)
+	}
+	if out, _, _ = c.run("admiral", "deliver", "--json"); !strings.Contains(out, `"on": false`) {
+		t.Fatalf("off must persist: %q", out)
+	}
+	for _, env := range []string{"COMMANDEM_AGENT_RUN=1", "COMMANDEM_PLUGIN=1"} {
+		out, stderr, code := c.runEnv([]string{env}, "admiral", "deliver", "on")
+		if code == 0 || out != "" || !strings.Contains(stderr, "refused") {
+			t.Fatalf("%s deliver on: code=%d out=%q err=%q", env, code, out, stderr)
+		}
+		if out, _, code := c.runEnv([]string{env}, "admiral", "deliver"); code != 0 || !strings.Contains(out, "off") {
+			t.Fatalf("%s: reading the switch is allowed: code=%d out=%q", env, code, out)
+		}
+	}
+	if out, _, _ = c.run("admiral", "deliver", "--json"); !strings.Contains(out, `"on": false`) {
+		t.Fatalf("a refused verb must write nothing: %q", out)
+	}
+}

@@ -4661,7 +4661,8 @@ final class CommandemChat {
             && matrixBridgeWrite == nil && !isMentionTurn
     }
 
-    func sendNamedAnnounce(_ text: String, automaticReason: ChatAutomaticReason = .operatorNote,
+    func sendNamedAnnounce(_ text: String, wire: String? = nil,
+                           automaticReason: ChatAutomaticReason = .operatorNote,
                            authorship: ChatPrivacyAuthorship = .relayed,
                            observation: AnnounceDeliveryObservation? = nil,
                            completion: @escaping @MainActor @Sendable (Bool) -> Void) {
@@ -4677,7 +4678,7 @@ final class CommandemChat {
         // reached the model while the receipt said delivered. A busy
         // steering-capable lane now takes it as a steer, and the receipt
         // (completion) fires only when the provider confirms.
-        send(text, tierRouted: true, authorship: authorship, automaticReason: automaticReason,
+        send(text, wire: wire, tierRouted: true, authorship: authorship, automaticReason: automaticReason,
              transportReceipt: completion, announceObservation: observation)
     }
 

@@ -128,10 +128,16 @@ enum AdmiralWakePacket {
     /// handle so the send routes to the super binding. Nil when nothing is open.
     static func draft(for status: AdmiralStatus, handle: String = AdmiralBranding.name) -> String? {
         guard !status.escalations.isEmpty else { return nil }
-        let n = status.escalations.count
-        var lines = ["@\(handle) wake: \(n) open escalation\(n == 1 ? "" : "s"). "
+        return packet(escalations: status.escalations, lead: "@\(handle) wake")
+    }
+
+    /// The shared packet: `lead` then the count line, then one block per
+    /// escalation. Check now and the delivered Lookout wake both use it.
+    static func packet(escalations: [AdmiralEscalation], lead: String) -> String {
+        let n = escalations.count
+        var lines = ["\(lead): \(n) open escalation\(n == 1 ? "" : "s"). "
             + "Propose an action for each, and say which you would take yourself and which need me."]
-        for (i, e) in status.escalations.prefix(maxListed).enumerated() {
+        for (i, e) in escalations.prefix(maxListed).enumerated() {
             lines.append("")
             lines.append("\(i + 1). [\(e.trigger) L\(e.level)] \(oneLine(e.project)): \(oneLine(e.subject))")
             if !e.evidence.isEmpty { lines.append("   Evidence: \(oneLine(e.evidence))") }
