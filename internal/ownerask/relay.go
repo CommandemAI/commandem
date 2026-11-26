@@ -20,6 +20,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/laneid"
 	"github.com/CommandemAI/commandem/internal/rules"
 )
 
@@ -70,40 +71,31 @@ type RelayEntry struct {
 	LastError   string `json:"last_error,omitempty"`
 }
 
-// ResolveLane returns the live address and project for a recorded lane. A lane
-// whose recorded address is live is used only when its session agrees (or no
-// session was recorded); otherwise the recorded session id finds the lane's
-// current address. Nothing live is an error, never a guess.
-func ResolveLane(addr, sessionID string, snap chatlanes.Snapshot) (string, string, error) {
+// ResolveLane re-resolves a recorded relay session against the current ledger.
+// An address-only record predates session capture and can only reach its exact
+// address when that row's process identity is still valid.
+func ResolveLane(addr, sessionID string, snap chatlanes.Snapshot, processMatches func(int, string) bool) (string, string, error) {
 	addr, sessionID = strings.TrimSpace(addr), strings.TrimSpace(sessionID)
-	val := func(p *string) string {
-		if p == nil {
+	project := func(lane chatlanes.Entry) string {
+		if lane.Project == nil {
 			return ""
 		}
-		return *p
-	}
-	if addr != "" {
-		for _, l := range snap.Lanes {
-			if !strings.EqualFold(val(l.Address), addr) {
-				continue
-			}
-			if (sessionID == "" || val(l.SessionID) == sessionID) && announce.ValidLaneAddress(val(l.Address)) {
-				return val(l.Address), val(l.Project), nil
-			}
-			break // the address now belongs to another session
-		}
+		return *lane.Project
 	}
 	if sessionID != "" {
-		for _, l := range snap.Lanes {
-			if val(l.SessionID) == sessionID && announce.ValidLaneAddress(val(l.Address)) {
-				return val(l.Address), val(l.Project), nil
-			}
+		lane, ok := laneid.Resolve(sessionID, snap.Lanes, processMatches)
+		if ok {
+			return *lane.Address, project(lane), nil
+		}
+		return "", "", fmt.Errorf("unresolved: session %s has no live lane that can be resolved uniquely in the lane ledger (recorded address %s)", sessionID, orDash(addr))
+	}
+	for _, lane := range snap.Lanes {
+		if lane.Address != nil && strings.EqualFold(*lane.Address, addr) &&
+			announce.ValidLaneAddress(*lane.Address) && laneid.MatchesProcess(lane, processMatches) {
+			return *lane.Address, project(lane), nil
 		}
 	}
-	if sessionID != "" {
-		return "", "", fmt.Errorf("the lane that asked (%s) has a stale address and session %s has no live lane in the lane ledger", orDash(addr), sessionID)
-	}
-	return "", "", fmt.Errorf("the lane that asked (%s) is not live in the lane ledger and no session id was recorded for it", orDash(addr))
+	return "", "", fmt.Errorf("unresolved: the lane that asked (%s) is not live in the lane ledger and no session id was recorded for it", orDash(addr))
 }
 
 func orDash(s string) string {
@@ -132,13 +124,14 @@ func RelayMessage(e RelayEntry) string {
 
 // RelayDeps injects every side effect so the flow is testable.
 type RelayDeps struct {
-	Now     func() time.Time
-	Lanes   func() chatlanes.Snapshot
-	Stage   func(announce.Record) error
-	Routed  func(id string) bool // the app consumed the note
-	Staged  func(id string) bool // the note is still waiting in the mailbox
-	Unstage func(id string)
-	NewID   func() string
+	Now            func() time.Time
+	ProcessMatches func(int, string) bool
+	Lanes          func() chatlanes.Snapshot
+	Stage          func(announce.Record) error
+	Routed         func(id string) bool // the app consumed the note
+	Staged         func(id string) bool // the note is still waiting in the mailbox
+	Unstage        func(id string)
+	NewID          func() string
 }
 
 // RelayResult is one entry's outcome of a run.
@@ -178,7 +171,7 @@ func RunRelayEntry(d RelayDeps, e *RelayEntry) RelayResult {
 		e.Attempts++
 		e.LastAttemptAt = now.Format(time.RFC3339)
 		// Re-resolve before EACH send.
-		addr, project, err := ResolveLane(e.Lane, e.SessionID, d.Lanes())
+		addr, project, err := ResolveLane(e.Lane, e.SessionID, d.Lanes(), d.ProcessMatches)
 		if err == nil {
 			if project == "" {
 				project = e.Project

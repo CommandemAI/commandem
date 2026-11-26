@@ -218,7 +218,8 @@ type relayRow struct {
 func relayDeps() ownerask.RelayDeps {
 	var routed map[string]bool
 	return ownerask.RelayDeps{
-		Now: time.Now,
+		Now:            time.Now,
+		ProcessMatches: admiralProcessMatches,
 		Lanes: func() chatlanes.Snapshot {
 			snap, _ := chatlanes.Read(support.InspectionPath("chat_processes.json"))
 			return snap

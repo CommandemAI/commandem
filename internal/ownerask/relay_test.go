@@ -12,35 +12,47 @@ import (
 
 func ptr(s string) *string { return &s }
 
+const fixtureProcessBirth = "fixture process start"
+
 func lane(addr, sid, project string) chatlanes.Entry {
-	return chatlanes.Entry{Address: ptr(addr), SessionID: ptr(sid), Project: ptr(project), Agent: ptr("claude")}
+	pid := int64(23)
+	return chatlanes.Entry{Address: ptr(addr), SessionID: ptr(sid), Project: ptr(project), Agent: ptr("claude"),
+		PID: &pid, Lstart: ptr(fixtureProcessBirth)}
+}
+
+func fixtureProcessMatches(pid int, birth string) bool {
+	return pid == 23 && birth == fixtureProcessBirth
 }
 
 func TestResolveLaneReResolvesStaleAddress(t *testing.T) {
 	snap := chatlanes.Snapshot{Lanes: []chatlanes.Entry{lane("claude@00000000-0000-4000-8000-00000000000a", "sess-1", "Commandem")}}
 	// the recorded address is stale (the app relaunched): the session id finds the live address
-	addr, proj, err := ResolveLane("claude@00000000-0000-4000-8000-00000000000b", "sess-1", snap)
+	addr, proj, err := ResolveLane("claude@00000000-0000-4000-8000-00000000000b", "sess-1", snap, fixtureProcessMatches)
 	if err != nil || addr != "claude@00000000-0000-4000-8000-00000000000a" || proj != "Commandem" {
 		t.Fatalf("session re-resolve: %q %q %v", addr, proj, err)
 	}
 	// the address is live and the session matches
 	snap = chatlanes.Snapshot{Lanes: []chatlanes.Entry{lane("claude@00000000-0000-4000-8000-00000000000c", "sess-1", "Commandem")}}
-	if addr, _, err = ResolveLane("claude@00000000-0000-4000-8000-00000000000c", "sess-1", snap); err != nil || addr != "claude@00000000-0000-4000-8000-00000000000c" {
+	if addr, _, err = ResolveLane("claude@00000000-0000-4000-8000-00000000000c", "sess-1", snap, fixtureProcessMatches); err != nil || addr != "claude@00000000-0000-4000-8000-00000000000c" {
 		t.Fatalf("live address: %q %v", addr, err)
 	}
 	// the address now belongs to a DIFFERENT session: never send to it
 	snap = chatlanes.Snapshot{Lanes: []chatlanes.Entry{lane("claude@00000000-0000-4000-8000-00000000000c", "sess-OTHER", "Commandem")}}
-	if addr, _, err = ResolveLane("claude@00000000-0000-4000-8000-00000000000c", "sess-1", snap); err == nil {
+	if addr, _, err = ResolveLane("claude@00000000-0000-4000-8000-00000000000c", "sess-1", snap, fixtureProcessMatches); err == nil {
 		t.Fatalf("address reused by another session must not resolve, got %q", addr)
 	}
 	// nothing live
-	if _, _, err = ResolveLane("claude@00000000-0000-4000-8000-00000000000e", "", chatlanes.Snapshot{}); err == nil {
+	if _, _, err = ResolveLane("claude@00000000-0000-4000-8000-00000000000e", "", chatlanes.Snapshot{}, fixtureProcessMatches); err == nil {
 		t.Fatal("a lane absent from the ledger must not resolve")
 	}
 	// an address with no recorded session still resolves when it is live
 	snap = chatlanes.Snapshot{Lanes: []chatlanes.Entry{lane("claude@00000000-0000-4000-8000-00000000000d", "sess-9", "P")}}
-	if addr, _, err = ResolveLane("claude@00000000-0000-4000-8000-00000000000d", "", snap); err != nil || addr != "claude@00000000-0000-4000-8000-00000000000d" {
+	if addr, _, err = ResolveLane("CLAUDE@00000000-0000-4000-8000-00000000000d", "", snap, fixtureProcessMatches); err != nil || addr != "claude@00000000-0000-4000-8000-00000000000d" {
 		t.Fatalf("no recorded session: %q %v", addr, err)
+	}
+	snap.Lanes[0].Lstart = ptr("old process start")
+	if addr, _, err = ResolveLane("claude@00000000-0000-4000-8000-00000000000d", "", snap, fixtureProcessMatches); err == nil || addr != "" {
+		t.Fatalf("address-only record resolved a stale process: %q %v", addr, err)
 	}
 }
 
@@ -76,8 +88,9 @@ type fakeRelay struct {
 
 func (f *fakeRelay) deps() RelayDeps {
 	return RelayDeps{
-		Now:   func() time.Time { return f.now },
-		Lanes: func() chatlanes.Snapshot { return f.snap },
+		Now:            func() time.Time { return f.now },
+		ProcessMatches: fixtureProcessMatches,
+		Lanes:          func() chatlanes.Snapshot { return f.snap },
 		Stage: func(r announce.Record) error {
 			if f.stageErr != nil {
 				return f.stageErr
@@ -131,6 +144,29 @@ func TestRunRelayRetriesOnceThenKeepsFailureVisible(t *testing.T) {
 	res := RunRelayEntry(f.deps(), &e)
 	if res.Status != RelayFailed || e.Attempts != 2 || e.DeliveredAt != "" || !strings.Contains(e.LastError, "disk full") {
 		t.Fatalf("one retry then failed: %+v %+v", res, e)
+	}
+}
+
+func TestRunRelayResolvesAgainAfterStageFailure(t *testing.T) {
+	e := relayEntry()
+	first := lane("claude@00000000-0000-4000-8000-00000000000a", e.SessionID, "Commandem")
+	second := lane("claude@00000000-0000-4000-8000-00000000000c", e.SessionID, "Commandem")
+	f := &fakeRelay{now: time.Date(2026, 11, 26, 10, 5, 0, 0, time.UTC),
+		snap: chatlanes.Snapshot{Lanes: []chatlanes.Entry{first}}}
+	deps := f.deps()
+	stage := deps.Stage
+	var targets []string
+	deps.Stage = func(rec announce.Record) error {
+		targets = append(targets, rec.To)
+		if len(targets) == 1 {
+			f.snap.Lanes = []chatlanes.Entry{second}
+			return errors.New("first staging attempt failed")
+		}
+		return stage(rec)
+	}
+	if res := RunRelayEntry(deps, &e); res.Status != RelayStaged || len(targets) != 2 ||
+		targets[0] != *first.Address || targets[1] != *second.Address || e.SentTo != *second.Address {
+		t.Fatalf("relay status=%+v, attempted targets=%v, final target=%q", res, targets, e.SentTo)
 	}
 }
 
