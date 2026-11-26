@@ -33,7 +33,7 @@ final class PlanningPreviewReviewTests: XCTestCase {
         XCTAssertEqual(decoded.preview.containerField, "body")
         XCTAssertEqual(decoded.preview.privateResources?.support, "supported")
         let text = String(PlanningPreviewDocument.build(decoded).characters)
-        for expected in ["Exact remote object: issue · 42", "managed_block", "m-parent00", "Container field: body", "supported", "not send approval"] {
+        for expected in ["Exact remote object: issue · 42", "managed_block", "m-parent00", "Container field: body", "supported", "Inspection only. Sending requires approval."] {
             XCTAssertTrue(text.contains(expected), expected)
         }
     }

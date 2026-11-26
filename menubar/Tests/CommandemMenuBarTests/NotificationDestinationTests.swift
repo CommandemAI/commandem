@@ -36,6 +36,7 @@ final class NotificationDestinationTests: XCTestCase {
             .fleet: NotificationDestination.project,
             .attention: NotificationDestination.project,
             .reminder: NotificationDestination.project,
+            .ownerStep: NotificationDestination.project,
             .review: NotificationDestination.reviews,
             .killed: NotificationDestination.projectDiff,
             .run: NotificationDestination.projectDiff,

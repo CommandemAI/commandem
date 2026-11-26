@@ -195,15 +195,18 @@ final class OverviewPolishReceivingTests: XCTestCase {
         XCTAssertLessThan(frame.height, 24,
             "Shared HomeCountBadge is the actual small-text healthy opposite; Overview primary figure alone changes")
     }
-    func testActualNeedsAndAgentsPrecedeTheSixTilesAtNarrowAndWideWidths() async throws {
+    // 16a1206e6 (docs/project-dashboard.md) puts the vitals tiles right under the
+    // header, then Needs you, Agents and Missions; the old order had the tiles third.
+    func testActualVitalsThenNeedsThenAgentsThenMissionsAtNarrowAndWideWidths() async throws {
         let model = try OverviewPolishFixtures.model(.needsYou)
         XCTAssertEqual(model.tiles.count, 6)
         for width in [CGFloat(700), CGFloat(980)] {
             try await mount(model: model, width: width, name: "baseline-or-fixed-order-\(Int(width))") { _, f in
+                XCTAssertLessThan(try XCTUnwrap(f["vitals"]).maxY, try XCTUnwrap(f["needs"]).minY + 1,
+                                  "OVERVIEW_ORDER: the vitals tiles lead the page")
                 XCTAssertLessThan(try XCTUnwrap(f["needs"]).maxY, try XCTUnwrap(f["agents"]).minY + 1,
-                                  "OVERVIEW_PRIORITY_ORDER: owner actions come first")
-                XCTAssertLessThan(try XCTUnwrap(f["agents"]).maxY, try XCTUnwrap(f["vitals"]).minY + 1)
-                XCTAssertLessThan(try XCTUnwrap(f["vitals"]).maxY, try XCTUnwrap(f["missions"]).minY + 1)
+                                  "OVERVIEW_PRIORITY_ORDER: owner actions precede agents")
+                XCTAssertLessThan(try XCTUnwrap(f["agents"]).maxY, try XCTUnwrap(f["missions"]).minY + 1)
             }
         }
     }
