@@ -34,6 +34,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/usagefleet"
 )
 
 // statusLineInput is the subset of Claude Code's statusLine stdin payload
@@ -297,29 +298,11 @@ func appendSeg(base, seg string) string {
 
 // claudeRealWindow is one ground-truth usage window (5h / 7d / per-model
 // weekly) from Claude Code's statusLine rate_limits payload.
-type claudeRealWindow struct {
-	UsedPercentage float64 `json:"used_percentage"`
-	Status         string  `json:"status,omitempty"`
-	// ResetsAt is the unix time this window next resets, AS OF CAPTURE. If it
-	// is now in the past, the window has reset since the harvest and the
-	// percentage is stale-across-reset (a pre-reset high shown as current --
-	// the 73%-vs-27% dogfood bug). loadClaudeRealUsage drops such a window.
-	ResetsAt int64 `json:"resets_at,omitempty"`
-}
-
-// claudeRealUsage is the ground-truth subscription usage `commandem
-// statusline` harvested -- the REAL numbers Claude shows in /usage, vs the
-// activity-derived estimate elsewhere in `commandem usage`. Surfaced under
-// the usage report's `claude` key so the menubar (a thin shell that only
-// reads `commandem usage --json`) can prefer it without reading state files.
-type claudeRealUsage struct {
-	CapturedAt     string            `json:"captured_at"`
-	Model          string            `json:"model,omitempty"`
-	FiveHour       *claudeRealWindow `json:"five_hour,omitempty"`
-	SevenDay       *claudeRealWindow `json:"seven_day,omitempty"`
-	SevenDayOpus   *claudeRealWindow `json:"seven_day_opus,omitempty"`
-	SevenDaySonnet *claudeRealWindow `json:"seven_day_sonnet,omitempty"`
-}
+// claudeRealWindow and claudeRealUsage live in internal/usagefleet.
+type (
+	claudeRealWindow = usagefleet.ClaudeWindow
+	claudeRealUsage  = usagefleet.ClaudeUsage
+)
 
 // loadClaudeRealUsage reads the rate_limits cached by `commandem statusline`.
 // Returns nil if absent/unreadable/empty -- the statusline isn't installed,
