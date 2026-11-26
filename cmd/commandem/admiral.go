@@ -286,6 +286,10 @@ func admiralFileOwnerStep(title, note string) error {
 	return nil
 }
 
+func admiralProcessMatches(pid int, birth string) bool {
+	return agents.PIDAlive(pid) && agents.ProcLstart(pid) == birth
+}
+
 func admiralSources() admiral.Sources {
 	boards := sync.OnceValues(func() ([]*squadron.Squadron, error) {
 		all, skipped, err := squadron.Open().ListReadOnly()
@@ -300,15 +304,12 @@ func admiralSources() admiral.Sources {
 			all, err := boards()
 			deps, now := squadronDepsFor(true), time.Now()
 			lanes, _ := chatlanes.Read(support.InspectionPath("chat_processes.json"))
-			processMatches := func(pid int, birth string) bool {
-				return agents.PIDAlive(pid) && agents.ProcLstart(pid) == birth
-			}
 			var out []rules.AdmSquadron
 			for _, sq := range all {
 				if sq.Closed() {
 					continue
 				}
-				out = append(out, admiral.FromView(squadron.Derive(sq, now, deps), lanes.Lanes, processMatches))
+				out = append(out, admiral.FromView(squadron.Derive(sq, now, deps), lanes.Lanes, admiralProcessMatches))
 			}
 			return out, err
 		},
