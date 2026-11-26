@@ -51,7 +51,7 @@ fi
 
 if [ "${SKIP_BUILD}" = 0 ]; then
   echo "beta-package: building the app (release, not installed)"
-  # build.sh holds a build slot itself (label menubar-build, background priority);
+  # build.sh holds a build slot itself (label menubar-build, normal priority);
   # the old machine-wide lockf is gone. Each tree has its own .build, and SwiftPM
   # serializes two invocations in the same .build on its own lock.
   COMMANDEM_SWIFT_JOBS="${COMMANDEM_SWIFT_JOBS:-4}" "${ROOT}/menubar/build.sh" release
