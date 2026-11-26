@@ -46,7 +46,16 @@ type OwnerStep struct {
 	// detection does not apply (no chat or no concrete anchor).
 	AnswerStatus string `json:"answer_status,omitempty"`
 	AnswerNote   string `json:"answer_note,omitempty"`
+	// Additive: set once the Admiral asked this step in its own chat. The Orig*
+	// fields keep the lane that raised it, for the relay of the answer.
+	AskedBy         string `json:"asked_by,omitempty"`
+	OrigChatSession string `json:"orig_chat_session,omitempty"`
+	OrigAnchor      string `json:"orig_anchor,omitempty"`
+	OrigSessionID   string `json:"orig_session_id,omitempty"`
 }
+
+// AskedByAdmiral is the AskedBy token for a step the Admiral asked.
+const AskedByAdmiral = "admiral"
 
 // Answer statuses.
 const (
@@ -161,6 +170,7 @@ func OwnerSteps(project string, missions []registry.Mission) []OwnerStep {
 				Asked: t.Asked, ChatSession: t.ChatSession, Anchor: t.Anchor,
 				AskExcerpt: t.AskExcerpt, AskExcerptAt: t.AskExcerptAt, AnchorNote: t.AnchorNote,
 				StepKind: NormalizeStepKind(t.StepKind), AnsweredAt: t.AnsweredAt, AnswerExcerpt: t.AnswerExcerpt,
+				AskedBy: t.AskedBy, OrigChatSession: t.OrigChatSession, OrigAnchor: t.OrigAnchor, OrigSessionID: t.OrigSessionID,
 			})
 		}
 	}
