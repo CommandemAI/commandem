@@ -4,7 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/swarmtemplate"
@@ -71,4 +74,34 @@ func swarmTemplatePrintOrders(w io.Writer, v swarmTemplatePreviewWorker) {
 	for _, line := range strings.Split(strings.TrimRight(o.Text, "\n"), "\n") {
 		fmt.Fprintf(w, "     | %s\n", line)
 	}
+}
+
+// deliveredOrders is an Orders text that was sent as a worker's first turn.
+type deliveredOrders struct {
+	ID, Text string
+}
+
+// deliveredFrom returns the Orders that went out with the worker's task, or
+// nil when the task was sent unchanged (preview, off, or a render error).
+func deliveredFrom(v *swarmTemplateOrdersView, dispatched string) *deliveredOrders {
+	if v == nil || v.Error != "" || v.Text == "" || dispatched != v.Text {
+		return nil
+	}
+	return &deliveredOrders{ID: v.ID, Text: v.Text}
+}
+
+// saveDeliveredOrders stores d under <support>/team_briefs and returns the id
+// to stamp on the worker. A failed save warns and returns "": the worker still
+// gets its Orders, but no record claims a stored copy that is not there.
+func saveDeliveredOrders(d *deliveredOrders, project string, now time.Time) string {
+	id, err := ordersStore().Save(d.Text, project, "", now)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: orders %s not stored: %v\n", d.ID, err)
+		return ""
+	}
+	return id
+}
+
+func ordersStore() *teambrief.Store {
+	return teambrief.NewStore(filepath.Join(support.Dir(), "team_briefs"))
 }

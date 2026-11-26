@@ -229,6 +229,9 @@ type Worker struct {
 	// PoolReason is the model-pool choice behind this worker's agent, model and
 	// account, in one line (additive; empty when no tier was resolved).
 	PoolReason string `json:"pool_reason,omitempty"`
+	// BriefID is the id of the Orders text delivered to this worker (additive;
+	// the text is stored under <support>/team_briefs/<id>.json).
+	BriefID string `json:"brief_id,omitempty"`
 	// Leader marks the squad leader of a template launch (additive; at most one).
 	Leader  bool        `json:"leader,omitempty"`
 	Task    string      `json:"task"`

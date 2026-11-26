@@ -24,7 +24,7 @@ import (
 )
 
 func init() {
-	swarmActions["template"] = swarmAction{run: swarmTemplateAction, usage: "swarm template [ls|show NAME|history NAME|save NAME (--file F|--from FULL_ID)|rm NAME --yes|default PROJECT [NAME|--clear]] [--json]"}
+	swarmActions["template"] = swarmAction{run: swarmTemplateAction, usage: "swarm template [ls|show NAME|history NAME|save NAME (--file F [--edges-mermaid M]|--from FULL_ID)|graph NAME|export NAME --mermaid|rm NAME --yes|default PROJECT [NAME|--clear]] [--json]"}
 	swarmActions["run"] = swarmAction{run: swarmTemplateRun, usage: "swarm run NAME [--version N] [--param k=v ...] [--execute --yes] [--json]"}
 }
 
@@ -68,13 +68,17 @@ func swarmTemplateAction(cmd *cobra.Command, args []string) int {
 	case "show":
 		allowed = []string{"version"}
 	case "save":
-		allowed = []string{"file", "from"}
+		allowed = []string{"file", "from", "edges-mermaid"}
+	case "graph":
+		allowed = []string{"version"}
+	case "export":
+		allowed = []string{"version", "mermaid"}
 	case "rm":
 		allowed = []string{"yes"}
 	case "default":
 		allowed = []string{"clear", "primary"}
 	default:
-		return swarmError(cmd, fmt.Errorf("unknown swarm template action %q; use ls, show, history, save, rm or default", action))
+		return swarmError(cmd, fmt.Errorf("unknown swarm template action %q; use ls, show, history, graph, export, save, rm or default", action))
 	}
 	if err := swarmTemplateFlags(cmd, allowed...); err != nil {
 		return swarmError(cmd, err)
@@ -134,6 +138,37 @@ func swarmTemplateAction(cmd *cobra.Command, args []string) int {
 			return swarmError(cmd, err)
 		}
 		return 0
+	case "graph", "export":
+		version, _ := cmd.Flags().GetInt("version")
+		t, v, _, err := store.LoadReadOnlyOrBuiltin(args[0], version)
+		if err != nil {
+			return swarmError(cmd, err)
+		}
+		g := t.Graph()
+		if action == "graph" {
+			if asJSON {
+				return swarmJSON(cmd, "graph", g)
+			}
+			return swarmTemplateGraphText(cmd, g)
+		}
+		if mm, _ := cmd.Flags().GetBool("mermaid"); !mm {
+			return swarmError(cmd, fmt.Errorf("swarm template export requires --mermaid (the only export format)"))
+		}
+		text, err := g.Mermaid()
+		if err != nil {
+			return swarmError(cmd, err)
+		}
+		if asJSON {
+			return swarmJSON(cmd, "mermaid", struct {
+				Name    string `json:"name"`
+				Version int    `json:"version"`
+				Text    string `json:"text"`
+			}{v.Name, v.Version, text})
+		}
+		if _, err = fmt.Fprint(cmd.OutOrStdout(), text); err != nil {
+			return swarmError(cmd, err)
+		}
+		return 0
 	case "history":
 		versions, problems, err := store.HistoryReadOnlyOrBuiltin(args[0])
 		if err != nil {
@@ -181,6 +216,11 @@ func swarmTemplateAction(cmd *cobra.Command, args []string) int {
 		if err != nil {
 			return swarmError(cmd, err)
 		}
+		if cmd.Flags().Changed("edges-mermaid") {
+			if raw, err = swarmTemplateApplyMermaid(cmd, args[0], raw, fileSet); err != nil {
+				return swarmError(cmd, err)
+			}
+		}
 		v, err := store.Save(args[0], raw)
 		if err != nil {
 			return swarmError(cmd, err)
@@ -222,6 +262,48 @@ func swarmTemplateAction(cmd *cobra.Command, args []string) int {
 // (the additive `squadron_template` key in its commandem.toml). The name must
 // resolve to a built-in or saved template before it is recorded; the write
 // reuses the manifest transaction and the cross-worktree refusal.
+func swarmTemplateGraphText(cmd *cobra.Command, g swarmtemplate.Graph) int {
+	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "NODE\tLAYER\tORDER\tX\tY")
+	for _, n := range g.Nodes {
+		fmt.Fprintf(w, "%s\t%d\t%d\t%d\t%d\n", n.ID, n.Layer, n.Order, n.X, n.Y)
+	}
+	fmt.Fprintln(w, "\nFROM\tKIND\tTO\tNOTE")
+	for _, e := range g.Edges {
+		note := e.Label
+		if e.Implied {
+			note = "implied"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", e.From, e.Kind, e.To, swarmSingleLine(note))
+	}
+	if err := w.Flush(); err != nil {
+		return swarmError(cmd, err)
+	}
+	return 0
+}
+
+// swarmTemplateApplyMermaid replaces the edge list of the saved source with
+// the Mermaid file's edges; the file must parse as the exported subset.
+func swarmTemplateApplyMermaid(cmd *cobra.Command, name string, raw []byte, haveFile bool) ([]byte, error) {
+	if !haveFile {
+		return nil, fmt.Errorf("swarm template save --edges-mermaid needs --file (the template whose edges it replaces)")
+	}
+	path, _ := cmd.Flags().GetString("edges-mermaid")
+	src, err := swarmTemplateSource(path)
+	if err != nil {
+		return nil, err
+	}
+	t, err := swarmtemplate.Parse(raw)
+	if err != nil {
+		return nil, err
+	}
+	edges, err := swarmtemplate.ImportMermaid(t, string(src))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return swarmtemplate.ReplaceEdges(raw, edges)
+}
+
 func swarmTemplateDefault(cmd *cobra.Command, args []string, asJSON bool) int {
 	clear, _ := cmd.Flags().GetBool("clear")
 	if len(args) < 1 || len(args) > 2 || (clear && len(args) != 1) {
@@ -479,6 +561,9 @@ type swarmTemplateCompiled struct {
 	// poolReasons is the tier choice line per worker (empty where none),
 	// recorded on the swarm worker and squadron member at launch.
 	poolReasons []string
+	// briefs is the Orders actually sent per worker (nil where the task went
+	// unchanged), stored at launch.
+	briefs []*deliveredOrders
 }
 
 func swarmTemplatePreviewPlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (swarmTemplatePreview, error) {
@@ -537,6 +622,7 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 			reason = pc.Reason
 		}
 		compiled.poolReasons = append(compiled.poolReasons, reason)
+		compiled.briefs = append(compiled.briefs, deliveredFrom(orders, dispatched))
 		if def != nil {
 			last := &result.Workers[len(result.Workers)-1]
 			last.Definition, last.Applied, last.Honoured, last.Unhonoured = &def.Pin, &def.Applied, def.Honoured, def.Unhonoured
@@ -774,6 +860,7 @@ func swarmTemplateExecute(cmd *cobra.Command, compiled swarmTemplateCompiled) in
 	spec := newSwarmSpec(swarm.OriginTemplate, p.Source.Name, "", "template: "+p.Source.Name)
 	spec.template = &ref
 	spec.poolReasons = compiled.poolReasons
+	spec.briefs = compiled.briefs
 	for i, w := range p.Workers {
 		if w.Leader {
 			spec.leader = i + 1

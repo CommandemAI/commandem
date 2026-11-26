@@ -195,7 +195,7 @@ var verbGroupID = map[string]string{
 	"release": "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
-	"enqueue": "agent", "launch": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "swarm": "agent", "squadron": "agent", "admiral": "agent", "share": "agent", "op": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "deployment": "agent", "a2a": "agent", "cap": "agent",
+	"enqueue": "agent", "launch": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "swarm": "agent", "squadron": "agent", "admiral": "agent", "orders": "agent", "share": "agent", "op": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "deployment": "agent", "a2a": "agent", "cap": "agent",
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "evidence": "agent", "debrief": "agent", "nudge": "agent",
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
@@ -1067,6 +1067,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("apply", false, "With import: write the items (the default is a dry run). Refused inside unattended runs and plugins.")
 				fs.Bool("json", false, "Emit {\"share_export\": {...}} or {\"share_import\": {applied, items}}.")
 			}, cmdShare),
+		leafCobra("orders [ls|show] [<id|member>]", "Orders: the handoff text a template launch sent each worker, stored by hash id. ls lists them; show prints one by id (tb-...), by member, or by squadron and member, with who holds it and whether the stored text still matches its id.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit a named JSON object: show {\"orders\": {id, created_at, project, verified, members, text}}; ls {\"orders_list\": [...]}.")
+			}, cmdOrders),
 		withLong(leafCobra("admiral [status|pause|resume|wakes|ack|deliver|mute|tick] [<arg>]", "The master orchestrator and its Lookout watch: status shows escalations firing now (T1 to T11), watch state and sources read; pause and resume stop and restart wakes; wakes lists them; ack <seq> records a wake as delivered to the Admiral chat; deliver [on|off] shows or sets whether the app delivers wakes automatically; mute silences one trigger for a while; tick --once runs one watch tick.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit a named JSON object: status {\"admiral\": {state, generated_at, last_tick, next_wake, landed_today, escalations, sources}}; pause/resume {\"admiral_control\"}; wakes {\"wakes\"}; ack {\"admiral_ack\"}; deliver {\"admiral_deliver\"}; mute {\"mute\"}; tick {\"tick\"}.")
