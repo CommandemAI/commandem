@@ -120,19 +120,26 @@ func reportEnv(out *envOutcome) {
 // A failure is reported but does not block removal (the safety refusals for
 // dirty or unmerged work come first, in DecideRemove).
 func workbenchEnvTeardown(base *registry.ProjectConfig, agent string, st *workbench.State) {
+	ran, err := runWorkbenchEnvTeardown(base, agent, st)
+	if ran && err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: TEARDOWN FAILED: %v. Removing the workbench anyway.\n", err)
+	}
+}
+
+func runWorkbenchEnvTeardown(base *registry.ProjectConfig, agent string, st *workbench.State) (bool, error) {
 	primary, err := workbench.PrimaryDir(base.WorkingDir)
 	if err != nil {
-		return
+		return false, err
 	}
 	cfg, err := workbench.ReadEnvConfig(primary)
 	if err != nil || cfg.Teardown == "" {
-		return
+		return false, err
 	}
 	es := workbenchEnvStore()
 	slot, _ := es.Lookup(base.Name, agent)
 	if err := workbench.RunScript(st.Dir, cfg.Teardown, slot.Environ(), cfg.Timeout(), es.LogPath(base.Name, agent), "teardown"); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: TEARDOWN FAILED: %v. Removing the workbench anyway.\n", err)
-		return
+		return true, err
 	}
 	fmt.Fprintf(os.Stderr, "commandem: teardown ok for %s.\n", agent)
+	return true, nil
 }

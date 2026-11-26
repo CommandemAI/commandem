@@ -4,10 +4,13 @@ Usage:
   commandem workbench [ls|new|take|land|rm|prune] [agent|provider] [<pattern>] [flags]
 
 Flags:
+      --abandoned               With ls: include workbenches whose derived state is abandoned.
       --apply                   With prune: remove eligible idle workbenches (dry-run otherwise).
       --force                   With rm: remove even with uncommitted or unlanded commits (discards them).
   -h, --help                    help for workbench
-      --json                    With ls, prune or take: emit machine-readable workbench state.
+      --json                    With ls, prune, take, or rm --keep-work: emit machine-readable workbench state.
+      --keep-work               With rm or prune: keep commits, staged work, and unignored files on a local keep/ branch before removing. Incompatible with --force.
+      --landed                  With ls: include workbenches whose derived state is landed.
       --member string           With take: record the squadron member ID in the owner lease.
       --mission string          With take: record the Mission ID or step reference in the owner lease.
       --older-than string       With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible. (default "48h")
@@ -15,4 +18,5 @@ Flags:
       --push                    With land: also push trunk after a successful fast-forward.
       --release string          With take: clear this slot's reservation and owner lease (e.g. claude-2).
       --rm rm                   With land: also remove the workbench afterward through the same safe path as rm (never --force).
+      --stale                   With ls: include workbenches whose derived state is stale.
       --task string             With take: record the workbench task in the owner lease.

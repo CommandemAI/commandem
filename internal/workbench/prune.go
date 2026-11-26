@@ -21,6 +21,8 @@ type PruneCandidate struct {
 	Eligible bool
 	Reason   string // why skipped; "" when Eligible
 	IdleFor  time.Duration
+	Snapshot State
+	KeepWork bool
 }
 
 // Candidates lists prune eligibility for every agent workbench under repo
@@ -28,6 +30,12 @@ type PruneCandidate struct {
 // the minimum idle duration prune requires. now is injected so callers
 // (and their tests) are deterministic.
 func Candidates(base, repo string, cwds []string, minIdle time.Duration, now time.Time) ([]PruneCandidate, error) {
+	return CleanupCandidates(base, repo, cwds, minIdle, now, false)
+}
+
+// CleanupCandidates applies the same cwd and age bars when a caller elects
+// to keep unlanded work before removal.
+func CleanupCandidates(base, repo string, cwds []string, minIdle time.Duration, now time.Time, keepWork bool) ([]PruneCandidate, error) {
 	benches, err := List(repo)
 	if err != nil {
 		return nil, err
@@ -39,11 +47,23 @@ func Candidates(base, repo string, cwds []string, minIdle time.Duration, now tim
 			idleFor = now.Sub(since)
 		}
 		busy := IsBusy(st.Dir, cwds)
-		eligible, reason := DecidePrune(st, busy, idleFor, minIdle)
+		var willKeep bool
+		var saveCheckErr error
+		if keepWork && !st.Missing {
+			willKeep, saveCheckErr = NeedsKeepWork(st)
+		}
+		check := st
+		if willKeep {
+			check.Dirty, check.Ahead = false, 0
+		}
+		eligible, reason := DecidePrune(check, busy, idleFor, minIdle)
+		if eligible && saveCheckErr != nil {
+			eligible, reason = false, "cannot verify worktree for keeping: "+saveCheckErr.Error()
+		}
 		out = append(out, PruneCandidate{
 			Base: base, Repo: repo, Agent: st.Agent, Project: ProjectFor(base, st.Agent),
 			Branch: st.Branch, Dir: st.Dir,
-			Eligible: eligible, Reason: reason, IdleFor: idleFor,
+			Eligible: eligible, Reason: reason, IdleFor: idleFor, Snapshot: st, KeepWork: willKeep,
 		})
 	}
 	return out, nil

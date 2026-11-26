@@ -1883,6 +1883,15 @@ section above or in `commandem <verb> -h`.
   `workspace.state` in JSON. The member's reported task status is separate.
   An exact lease holder's `squadron beat` can update lease task, block and
   mission with `--task`, `--blocked`, and `--mission`. A successful local `workbench land` clears the lease's block.
+  Use `ls --landed`, `--abandoned`, or `--stale` to filter the derived
+  state. Multiple filters include rows matching any chosen state.
+  `rm <agent> --keep-work` and `prune --keep-work --apply` retain the
+  existing commit history, the staged layer, and unignored working files
+  on a local `keep/` branch before removing the worktree. Git commit hooks
+  run normally. A failed hook, verification, or busy check stops removal.
+  Prune still requires a known process inventory and the configured idle
+  age. Its dry run never creates a keep branch. Recovery references appear
+  as `kept_branch` and `kept_head` in JSON.
   PRUNE (owner trigger 2026-10-13: 203
   Commandem workbenches / 453 GB accumulated once every lane started
   cutting one PER TASK instead of one durable lane per agent, with

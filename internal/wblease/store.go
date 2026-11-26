@@ -43,6 +43,15 @@ func (s Store) Delete(baseSlug, baseProject, slot string) error {
 	return err
 }
 
+// DeleteTake clears the exact acquisition observed before removal. A new
+// owner who took the same slot in the meantime keeps their lease.
+func (s Store) DeleteTake(baseSlug string, original Lease) error {
+	_, err := s.access(baseSlug, original.BaseProject, original.Slot, nil, true, func(current *Lease) bool {
+		return current.SameTake(original)
+	})
+	return err
+}
+
 func (s Store) access(baseSlug, baseProject, slot string, lease *Lease, remove bool, update func(*Lease) bool) (*Lease, error) {
 	if !filepath.IsAbs(s.dir) {
 		return nil, errors.New("workbench lease requires an absolute state directory")
@@ -99,6 +108,9 @@ func (s Store) access(baseSlug, baseProject, slot string, lease *Lease, remove b
 		return nil, errors.New("workbench lease slug already belongs to another base project")
 	}
 	if remove && old != nil {
+		if update != nil && !update(old) {
+			return old, nil
+		}
 		return nil, os.Remove(path)
 	}
 	if update != nil && old != nil {
