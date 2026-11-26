@@ -12,7 +12,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/CommandemAI/commandem/internal/admiral"
+	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/buildslot"
+	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/outbox"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/rules"
@@ -288,12 +290,16 @@ func admiralSources() admiral.Sources {
 				return nil, err
 			}
 			deps, now := squadronDepsFor(true), time.Now()
+			lanes, _ := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+			processMatches := func(pid int, birth string) bool {
+				return agents.PIDAlive(pid) && agents.ProcLstart(pid) == birth
+			}
 			var out []rules.AdmSquadron
 			for _, sq := range all {
 				if sq.Closed() {
 					continue
 				}
-				out = append(out, admiral.FromView(squadron.Derive(sq, now, deps)))
+				out = append(out, admiral.FromView(squadron.Derive(sq, now, deps), lanes.Lanes, processMatches))
 			}
 			if skipped > 0 {
 				return out, fmt.Errorf("%d squadron file(s) unreadable and skipped", skipped)
