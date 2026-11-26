@@ -531,7 +531,11 @@ func subcommands() []*cobra.Command {
 				fs.Bool("rm", false, "With land: also remove the workbench afterward through the same safe path as `rm` (never --force).")
 				fs.Bool("json", false, "With ls, prune or take: emit machine-readable workbench state.")
 				fs.Bool("apply", false, "With prune: remove eligible idle workbenches (dry-run otherwise).")
-				fs.String("release", "", "With take: clear the reservation on this slot (e.g. claude-2) instead of taking one.")
+				fs.String("release", "", "With take: clear this slot's reservation and owner lease (e.g. claude-2).")
+				fs.String("task", "", "With take: record the workbench task in the owner lease.")
+				fs.String("mission", "", "With take: record the Mission ID or step reference in the owner lease.")
+				fs.String("member", "", "With take: record the squadron member ID in the owner lease.")
+				fs.String("parent-session", "", "With take: record the sub-agent's parent session ID in the owner lease.")
 				fs.String("older-than", "48h", "With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible.")
 			}, cmdWorkbench)),
 		terminalCobra(),

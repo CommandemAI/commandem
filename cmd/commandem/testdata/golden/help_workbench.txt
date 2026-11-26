@@ -1,0 +1,18 @@
+Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`take` hands out a free pool slot; `land` returns each branch to trunk; `prune` removes idle ones).
+
+Usage:
+  commandem workbench [ls|new|take|land|rm|prune] [agent|provider] [<pattern>] [flags]
+
+Flags:
+      --apply                   With prune: remove eligible idle workbenches (dry-run otherwise).
+      --force                   With rm: remove even with uncommitted or unlanded commits (discards them).
+  -h, --help                    help for workbench
+      --json                    With ls, prune or take: emit machine-readable workbench state.
+      --member string           With take: record the squadron member ID in the owner lease.
+      --mission string          With take: record the Mission ID or step reference in the owner lease.
+      --older-than string       With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible. (default "48h")
+      --parent-session string   With take: record the sub-agent's parent session ID in the owner lease.
+      --push                    With land: also push trunk after a successful fast-forward.
+      --release string          With take: clear this slot's reservation and owner lease (e.g. claude-2).
+      --rm rm                   With land: also remove the workbench afterward through the same safe path as rm (never --force).
+      --task string             With take: record the workbench task in the owner lease.
