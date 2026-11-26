@@ -154,7 +154,7 @@ func TestArgvPrefixSeamWrapsTheShell(t *testing.T) {
 		}
 	}
 	if strings.TrimSpace(string(got)) != "/bin/sh -c sleep 20" {
-		t.Fatalf("prefix not applied: %q\n%s", got, argvPrefixDiagnosis(m, s.ID, wrapper, len(attached)))
+		t.Fatalf("prefix not applied: %q\n%s", got, argvPrefixDiagnosis(m, s.ID, wrapper, attached))
 	}
 	if _, err := m.CreateWith(ctx, "P", work, "/bin/sh", nil, StartOptions{ArgvPrefix: []string{"arch"}}); err == nil {
 		t.Fatal("relative prefix admitted")
@@ -239,7 +239,7 @@ func TestCompactionDropsOversizedRows(t *testing.T) {
 // shell until a display shows as (Attached) in screen -ls, and starts it anyway
 // only after a 20s cap, so an empty marker means either the attach never
 // registered in the launcher's polls or the holder never started.
-func argvPrefixDiagnosis(m Manager, id, wrapper string, attachBytes int) string {
+func argvPrefixDiagnosis(m Manager, id, wrapper string, attached []byte) string {
 	var b strings.Builder
 	run := func(name string, args ...string) string {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -250,13 +250,24 @@ func argvPrefixDiagnosis(m Manager, id, wrapper string, attachBytes int) string 
 		out, err := cmd.CombinedOutput()
 		return strings.TrimSpace(string(out)) + " (err=" + fmt.Sprint(err) + ")"
 	}
-	fmt.Fprintf(&b, "attach display bytes received: %d\n", attachBytes)
+	// 206 bytes was screen's "(Dead ???) ... no screen to be attached" text
+	// for this socket name length (push 26): quote it so it reads directly.
+	shown := attached
+	if len(shown) > 400 {
+		shown = shown[:400]
+	}
+	fmt.Fprintf(&b, "attach display bytes received: %d %q\n", len(attached), shown)
+	_, markerErr := os.Stat(m.attachMarkerPath(id))
+	fmt.Fprintf(&b, "attach marker present: %v\n", markerErr == nil)
 	fmt.Fprintf(&b, "screen -ls: %s\n", run(m.Screen, "-c", "/dev/null", "-ls"))
 	fi, err := os.Stat(wrapper)
 	fmt.Fprintf(&b, "wrapper executable: %v err=%v\n", fi != nil && fi.Mode()&0100 != 0, err)
 	rec, _ := os.ReadFile(filepath.Join(m.Root, id+".json"))
 	fmt.Fprintf(&b, "session record: %s\n", rec)
 	fmt.Fprintf(&b, "ps for session: %s\n", run("/bin/sh", "-c", "ps -axo pid,etime,command | grep -F "+id+" | grep -v grep"))
+	// The holder's window program (the launcher, or the shell it became):
+	// the SCREEN line above does not show whether the launcher still waits.
+	fmt.Fprintf(&b, "holder children: %s\n", run("/bin/sh", "-c", "ps -axo pid,ppid,etime,stat,command | awk -v roots=\"$(pgrep -f cmterm-"+id+" | tr '\\n' ' ')\" 'BEGIN{n=split(roots,r,\" \");for(i=1;i<=n;i++)keep[r[i]]=1} {row[NR]=$0;pp[NR]=$2;pd[NR]=$1} END{for(k=0;k<4;k++)for(i=1;i<=NR;i++)if(pp[i] in keep)keep[pd[i]]=1;for(i=1;i<=NR;i++)if(pp[i] in keep)print row[i]}'"))
 	fmt.Fprintf(&b, "ttys in /dev: %s\n", run("/bin/sh", "-c", "ls /dev/ttys* | wc -l"))
 	fmt.Fprintf(&b, "load: %s", run("/usr/bin/uptime"))
 	return b.String()
@@ -310,7 +321,7 @@ func TestLauncherStartsShellAfterBriefAttach(t *testing.T) {
 			return
 		}
 	}
-	t.Fatalf("shell never started after a brief attach\n%s", argvPrefixDiagnosis(m, s.ID, wrapper, 0))
+	t.Fatalf("shell never started after a brief attach\n%s", argvPrefixDiagnosis(m, s.ID, wrapper, nil))
 }
 
 // TestCloseBeforeAttachLeavesNoLauncher: closing a tab nobody attached to must

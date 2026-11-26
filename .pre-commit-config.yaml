@@ -81,7 +81,7 @@ repos:
       # package parallelism with the shared COMMANDEM_GO_JOBS/GOFLAGS cap.
       - id: go-test-all
         name: go test ./...
-        entry: scripts/git-hooks/go-test-capped.sh
+        entry: scripts/git-hooks/go-test-capped.sh --serial-split
         language: script
         pass_filenames: false
         require_serial: true

@@ -43,7 +43,7 @@ func attachCapture(t *testing.T, m Manager, project, work, id string, rows, cols
 	if err != nil {
 		// Name the cause: a holder that is gone differs from a probe that
 		// timed out under load (seen once in a full-suite run, unconvicted).
-		t.Fatalf("%v\n%s", err, argvPrefixDiagnosis(m, id, "", 0))
+		t.Fatalf("%v\n%s", err, argvPrefixDiagnosis(m, id, "", nil))
 	}
 	out := filepath.Join(t.TempDir(), "attach.out")
 	var buf bytes.Buffer
