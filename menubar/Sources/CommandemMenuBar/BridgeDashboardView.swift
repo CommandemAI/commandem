@@ -281,7 +281,7 @@ struct BridgeSquadronCard: View {
             let hidden = squadron.members.count - chips.count
             OverviewFlowLayout(spacing: 6) {
                 ForEach(chips) { entry in
-                    memberChip(entry.member)
+                    memberChip(entry)
                 }
                 if hidden > 0 {
                     Text("+\(hidden) more").font(.system(size: 11))
@@ -319,20 +319,21 @@ struct BridgeSquadronCard: View {
             .help(text)
     }
 
-    private func memberChip(_ m: SquadronMemberJSON) -> some View {
+    private func memberChip(_ entry: BridgeSquadronMember) -> some View {
+        let m = entry.member
         let tone = Self.tone(m)
         let who = [m.agent, m.model].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "/")
         let task = m.task.flatMap { $0.isEmpty ? nil : $0 } ?? "no task reported"
         return HStack(spacing: 5) {
             Circle().fill(appearance.dash(tone)).frame(width: 7, height: 7)
-            Text(BridgeDoc.clip(m.id, 24)).font(.system(size: 11, weight: .medium))
+            Text(entry.displayName.map { BridgeDoc.clip($0, 44) } ?? BridgeDoc.clip(m.id, 24)).font(.system(size: 11, weight: .medium))
             Text(BridgeDoc.memberStatusWord(m)).font(.system(size: 11)).opacity(0.8)
         }
         .foregroundStyle(appearance.dashInk(tone))
         .padding(.horizontal, 8).padding(.vertical, 3)
         .background(appearance.dash(tone).opacity(tone == .neutral ? 0.12 : 0.16), in: Capsule())
         .fixedSize()
-        .help([m.role, who.isEmpty ? nil : who, BridgeDoc.clip(task, BridgeDoc.taskCap), m.why].compactMap { $0 }
+        .help([entry.tagHelp, m.role, who.isEmpty ? nil : who, BridgeDoc.clip(task, BridgeDoc.taskCap), m.why].compactMap { $0 }
                 .filter { !$0.isEmpty }.joined(separator: "\n"))
         .accessibilityElement(children: .combine)
     }

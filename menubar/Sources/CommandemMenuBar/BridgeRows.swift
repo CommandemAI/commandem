@@ -64,6 +64,10 @@ struct BridgeSquadronMember: Equatable, Identifiable {
     let member: SquadronMemberJSON
     var run: AgentRunJSON? = nil
     var actions: [BridgeAction] = []
+    /// "Skipper (claude-4)" when the member has a profile; nil keeps the bare id.
+    var displayName: String? = nil
+    /// The profile's full tag set, for hover where a surface can show one.
+    var tagHelp: String? = nil
     var id: String { member.id }
 }
 
