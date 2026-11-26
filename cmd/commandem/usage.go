@@ -18,6 +18,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/sources/claude"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/usagefleet"
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 )
@@ -523,11 +524,11 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 			fmt.Fprintln(os.Stderr, "commandem: --fleet cannot be combined with --agent, --refresh or --analysis")
 			return 2
 		}
-		fleetTokenCacheRefresh, _ = cmd.Flags().GetBool("refresh-estimate")
+		usagefleet.TokenCacheRefresh, _ = cmd.Flags().GetBool("refresh-estimate")
 		now := time.Now()
 		var report fleetUsageReport
 		if cached, _ := cmd.Flags().GetBool("cached"); cached {
-			if fleetTokenCacheRefresh {
+			if usagefleet.TokenCacheRefresh {
 				fmt.Fprintln(os.Stderr, "commandem: --cached reads caches only and cannot be combined with --refresh-estimate")
 				return 2
 			}
