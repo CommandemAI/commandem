@@ -1,6 +1,7 @@
 package loadout
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -119,5 +120,40 @@ func TestPrivacyRefusesNonStandard(t *testing.T) {
 	}
 	if err := (Loadout{PrivacyMode: "standard"}).CheckPrivacy(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAskNoteRoundTripAndOldFileUnchanged(t *testing.T) {
+	p := write(t, `{"schema_version":1,"loadouts":[
+	 {"id":"a","name":"A","agent":"claude","ask":{"when":"audits","ask_for":["a diff review"],"never_ask":["write code"]}},
+	 {"id":"b","name":"B","agent":"codex"}]}`)
+	f, err := LoadFrom(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := f.Resolve("a")
+	if a.Ask == nil || a.Ask.When != "audits" || a.Ask.NeverAsk[0] != "write code" || a.AskInvalid != "" {
+		t.Fatalf("note not read: %+v", a)
+	}
+	b, _ := f.Resolve("b")
+	if b.Ask != nil || b.AskInvalid != "" {
+		t.Fatalf("a Loadout without a note must have none: %+v", b)
+	}
+	out, _ := json.Marshal(b)
+	if strings.Contains(string(out), "ask") {
+		t.Fatalf("no note must encode without the key: %s", out)
+	}
+}
+
+func TestAskNoteOverCapIsDroppedWithReasonAndLoadoutStillResolves(t *testing.T) {
+	long := strings.Repeat("w", 201)
+	p := write(t, `{"schema_version":1,"loadouts":[{"id":"a","name":"A","agent":"claude","ask":{"when":"`+long+`"}}]}`)
+	f, err := LoadFrom(p)
+	if err != nil {
+		t.Fatalf("a bad note must not make the file unreadable: %v", err)
+	}
+	a, err := f.Resolve("a")
+	if err != nil || a.Ask != nil || !strings.Contains(a.AskInvalid, "when exceeds 200") {
+		t.Fatalf("want dropped note with reason, got %+v %v", a, err)
 	}
 }
