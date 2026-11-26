@@ -537,10 +537,8 @@ func quickBuildScripts(cfg *registry.ProjectConfig, pluginNames []string) quick.
 	return quick.ScriptsSection{Section: quick.OK(), Items: items}
 }
 
-// shellQuote wraps a path for safe inclusion in a `sh -c` command -- a
-// single-quoted literal, with any embedded single quote escaped. Used only
-// for the plugin script's displayed/executed command (selfPath(), a path on
-// disk -- never caller-chosen text).
+// shellQuote wraps one argument as a single-quoted literal for sh, including
+// arguments that contain embedded single quotes.
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
