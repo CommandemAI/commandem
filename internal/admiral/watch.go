@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/store"
 )
 
@@ -24,8 +25,10 @@ const TickEvery = 60 * time.Second
 
 var triggerRE = regexp.MustCompile(`^T([1-9]|1[01])$`)
 
-// ValidTrigger reports whether s names one of T1..T11.
-func ValidTrigger(s string) bool { return triggerRE.MatchString(s) }
+// ValidTrigger reports whether s names a Lookout trigger.
+func ValidTrigger(s string) bool {
+	return triggerRE.MatchString(s) || s == rules.TriggerRegressedAfterPass
+}
 
 // Alert is one frequency alert, ready to file.
 type Alert struct {
@@ -509,7 +512,7 @@ const MaxMute = 30 * 24 * time.Hour
 // Mute silences one trigger for d.
 func (w *Watch) Mute(trigger string, d time.Duration) (time.Time, error) {
 	if !ValidTrigger(trigger) {
-		return time.Time{}, fmt.Errorf("unknown trigger %q (T1 to T11)", trigger)
+		return time.Time{}, fmt.Errorf("unknown trigger %q (T1 to T11 or %s)", trigger, rules.TriggerRegressedAfterPass)
 	}
 	if d <= 0 || d > MaxMute {
 		return time.Time{}, fmt.Errorf("--for must be between 1s and %s", MaxMute)

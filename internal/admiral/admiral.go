@@ -80,6 +80,8 @@ type Sources struct {
 	// AnsweredSteps lists owner steps the owner answered whose lane has not
 	// received the answer (T11).
 	AnsweredSteps func() ([]rules.AdmAnsweredStep, error)
+	// GateRegressions is optional and shares the read-only squadron snapshot.
+	GateRegressions func() ([]rules.AdmGateRegression, error)
 	// Unavailable names why a source cannot be read yet (Name -> reason),
 	// used for sources whose backing store does not exist in this slice.
 	Unavailable map[string]string
@@ -147,6 +149,11 @@ func Gather(src Sources) Status {
 	}
 
 	st := Status{GeneratedAt: now.UTC(), Escalations: rules.EvaluateAdmiral(snap), Sources: rows}
+	if src.GateRegressions != nil {
+		v, err := src.GateRegressions()
+		st.Escalations = append(st.Escalations, rules.GateRegressionTriggers(v)...)
+		note("squadron_gate_regressions", err)
+	}
 	if st.Escalations == nil {
 		st.Escalations = []Escalation{}
 	}

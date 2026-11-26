@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -143,22 +144,26 @@ func cmdAdmiral(cmd *cobra.Command, args []string) int {
 		return 0
 	case "mute":
 		if len(args) < 2 {
-			return bad("admiral mute needs a trigger (T1 to T11) and --for DURATION")
+			return bad("admiral mute needs a trigger (T1 to T11 or %s) and --for DURATION", rules.TriggerRegressedAfterPass)
 		}
 		forStr, _ := cmd.Flags().GetString("for")
 		d, err := time.ParseDuration(forStr)
 		if forStr == "" || err != nil {
 			return bad("admiral mute needs --for DURATION (for example 2h), got %q", forStr)
 		}
-		until, err := w.Mute(strings.ToUpper(args[1]), d)
+		trigger := strings.ToUpper(args[1])
+		if strings.EqualFold(args[1], rules.TriggerRegressedAfterPass) {
+			trigger = rules.TriggerRegressedAfterPass
+		}
+		until, err := w.Mute(trigger, d)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
 		}
 		if jsonOut {
-			return emitJSON(map[string]any{"mute": map[string]any{"trigger": strings.ToUpper(args[1]), "until": until}})
+			return emitJSON(map[string]any{"mute": map[string]any{"trigger": trigger, "until": until}})
 		}
-		fmt.Printf("%s: %s muted until %s\n", admiral.Label, strings.ToUpper(args[1]), until.Local().Format(time.RFC3339))
+		fmt.Printf("%s: %s muted until %s\n", admiral.Label, trigger, until.Local().Format(time.RFC3339))
 		return 0
 	case "wakes":
 		since, _ := cmd.Flags().GetInt("since")
@@ -282,13 +287,17 @@ func admiralFileOwnerStep(title, note string) error {
 }
 
 func admiralSources() admiral.Sources {
+	boards := sync.OnceValues(func() ([]*squadron.Squadron, error) {
+		all, skipped, err := squadron.Open().ListReadOnly()
+		if err == nil && skipped > 0 {
+			err = fmt.Errorf("%d squadron file(s) unreadable and skipped", skipped)
+		}
+		return all, err
+	})
 	return admiral.Sources{
 		SupportDir: support.Dir(),
 		Squadrons: func() ([]rules.AdmSquadron, error) {
-			all, skipped, err := squadron.Open().ListReadOnly()
-			if err != nil {
-				return nil, err
-			}
+			all, err := boards()
 			deps, now := squadronDepsFor(true), time.Now()
 			lanes, _ := chatlanes.Read(support.InspectionPath("chat_processes.json"))
 			processMatches := func(pid int, birth string) bool {
@@ -301,10 +310,11 @@ func admiralSources() admiral.Sources {
 				}
 				out = append(out, admiral.FromView(squadron.Derive(sq, now, deps), lanes.Lanes, processMatches))
 			}
-			if skipped > 0 {
-				return out, fmt.Errorf("%d squadron file(s) unreadable and skipped", skipped)
-			}
-			return out, nil
+			return out, err
+		},
+		GateRegressions: func() ([]rules.AdmGateRegression, error) {
+			all, err := boards()
+			return admiral.GateRegressions(all), err
 		},
 		Usage: func() ([]rules.AdmAccount, error) {
 			var out []rules.AdmAccount
