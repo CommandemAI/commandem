@@ -2,7 +2,6 @@ package buildslot
 
 import (
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 )
@@ -10,8 +9,8 @@ import (
 // Priority is a job's class: where it queues and how it runs.
 //
 // Mechanism (2026-11-25): with several builds running, the app competes with
-// them for CPU and I/O. Background work runs at background QoS so the system
-// favors the app and interactive work; fast work (pushes, landings, short
+// them for CPU. Background work is niced so the system favors the app and
+// interactive work (no background QoS: it throttled too hard); fast work (pushes, landings, short
 // focused tests) gets a reserved slot and is never demoted.
 type Priority string
 
@@ -39,59 +38,55 @@ var fastLabels = map[string]bool{
 	"focused-test": true, // a short, filtered test run
 }
 
+// backgroundLabels are jobs nobody waits on. Release builds and commit-gating
+// hooks are NOT here: a person or a commit waits on them. Evidence
+// (runs.jsonl, 2026-11-25): swift-test-focused under `taskpolicy -b` ran 53 s
+// once and 1919 s another time, against 202-237 s at normal priority; the
+// post-commit app build ran 44+ minutes while the owner waited on it.
 var backgroundLabels = map[string]bool{
-	"menubar-build":      true, // post-commit release app build
-	"build":              true, // menubar/build.sh default label
-	"swift-test-focused": true,
 	"swift-rerun-failed": true,
 	"harness-mutants":    true,
 }
 
 // DefaultPriority is the class a label gets when --priority is not given:
-// the fast set above, background for release builds and lane test runs
-// (a "test" or "go-test" label prefix included), normal otherwise.
+// the fast set above, background for unattended lane test runs (a "test" or
+// "go-test" label prefix), normal otherwise.
 func DefaultPriority(label string) Priority {
 	l := strings.ToLower(strings.TrimSpace(label))
 	switch {
 	case fastLabels[l]:
 		return PriorityFast
-	case backgroundLabels[l], strings.HasPrefix(l, "test"), strings.HasPrefix(l, "go-test"), strings.HasPrefix(l, "swift-test"):
+	case backgroundLabels[l], strings.HasPrefix(l, "test"), strings.HasPrefix(l, "go-test"):
 		return PriorityBackground
 	}
 	return PriorityNormal
 }
 
-// WrapArgv returns the command line that runs argv at the class's priority.
-// Only background changes anything. On macOS it is `taskpolicy -b` (background
-// QoS and throttled I/O, inherited by the child's descendants, no root); on
-// other Unix systems `nice -n 10`. When the tool is missing it returns argv
+// Mechanisms recorded in the run log.
+const (
+	MechanismNone = ""
+	MechanismNice = "nice10"
+)
+
+// WrapArgv returns the command line that runs argv at the class's priority,
+// and the mechanism applied. Only background changes anything: `nice -n 10`
+// on every Unix. It deliberately does not use macOS `taskpolicy -b`, whose
+// background QoS pins work to efficiency cores and throttles I/O (measured
+// 9x slowdowns on work people wait on). When nice is missing it returns argv
 // unchanged and ok=false so the caller can say so. lookPath is injectable.
-func WrapArgv(goos string, p Priority, argv []string, lookPath func(string) (string, error)) (wrapped []string, ok bool) {
+func WrapArgv(goos string, p Priority, argv []string, lookPath func(string) (string, error)) (wrapped []string, mechanism string, ok bool) {
 	if p != PriorityBackground {
-		return argv, true
+		return argv, MechanismNone, true
 	}
 	if lookPath == nil {
 		lookPath = exec.LookPath
 	}
-	var pre []string
-	switch goos {
-	case "darwin":
-		path := "/usr/sbin/taskpolicy"
-		if _, err := os.Stat(path); err != nil {
-			var lerr error
-			if path, lerr = lookPath("taskpolicy"); lerr != nil {
-				return argv, false
-			}
-		}
-		pre = []string{path, "-b"}
-	case "windows":
-		return argv, false
-	default:
-		path, err := lookPath("nice")
-		if err != nil {
-			return argv, false
-		}
-		pre = []string{path, "-n", "10"}
+	if goos == "windows" {
+		return argv, MechanismNone, false
 	}
-	return append(pre, argv...), true
+	path, err := lookPath("nice")
+	if err != nil {
+		return argv, MechanismNone, false
+	}
+	return append([]string{path, "-n", "10"}, argv...), MechanismNice, true
 }
