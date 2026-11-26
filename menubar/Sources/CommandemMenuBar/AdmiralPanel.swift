@@ -134,6 +134,7 @@ struct AdmiralToolbarButton: View {
 struct AdmiralPanelSurface<Chat: View>: View {
     @ObservedObject var store: AdmiralStatusStore
     @ObservedObject var deliverer: AdmiralWakeDeliverer
+    @ObservedObject var steps: AdmiralStepsStore = .shared
     let commandemPath: String?
     let deliver: @MainActor (String) -> Void
     let isPinned: Bool
@@ -160,6 +161,7 @@ struct AdmiralPanelSurface<Chat: View>: View {
             .padding(.horizontal, Space.md).padding(.top, Space.sm)
             AdmiralTabHeader(store: store, deliverer: deliverer, commandemPath: commandemPath,
                              deliver: deliver, compact: true)
+            AdmiralStepsSection(store: steps)
             escalations
             Divider()
             chat().frame(maxWidth: .infinity, maxHeight: .infinity)

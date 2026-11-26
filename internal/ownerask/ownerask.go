@@ -144,3 +144,7 @@ func lookup(ref string) (string, string) {
 	}
 	return "", ""
 }
+
+// LookupSession maps a chat address to (agent, session id) through the lane
+// ledger; a bare id is read as a Claude session id. Empty when unknown.
+func LookupSession(ref string) (string, string) { return lookup(ref) }

@@ -1,0 +1,259 @@
+package admiral
+
+// The Admiral's ask queue (Mission m-e35424b8; owner decision 2026-11-26): every
+// owner step from every project is resolved through the Admiral, one at a time,
+// and the answer is relayed to the lane that raised it. This file is the
+// deterministic part: which steps wait, in what order, which one is next, what
+// options they carry and the exact message the app posts. Nothing here calls a
+// model; the app only renders and posts what Go decides.
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/rules"
+)
+
+// Step statuses on the queue.
+const (
+	StepPending  = "pending"  // not yet asked in the Admiral chat
+	StepAsked    = "asked"    // posted in the Admiral chat, waiting for the owner
+	StepAnswered = "answered" // the owner replied (a task step stays open for confirmation)
+)
+
+// StepMarkPrefix opens every owner-step post. It is matched by the answer
+// detector (internal/sources/claude) so the post itself never counts as the
+// owner's reply; keep the two in step.
+const StepMarkPrefix = "[commandem owner step "
+
+// RelayGrace is how long an answered step may wait for its relay to be
+// delivered before T11 fires.
+const RelayGrace = 10 * time.Minute
+
+// maxOptions caps the options a step offers; maxNoteInMessage caps the note
+// copied into the post.
+const (
+	maxOptions       = 8
+	maxNoteInMessage = 1200
+)
+
+// StepRow is one queue row. Keys are additive-only.
+type StepRow struct {
+	ID           string   `json:"id"`
+	Project      string   `json:"project"`
+	TaskID       string   `json:"task_id"`
+	MissionID    string   `json:"mission_id"`
+	MissionTitle string   `json:"mission_title,omitempty"`
+	Title        string   `json:"title"`
+	Note         string   `json:"note,omitempty"`
+	Options      []string `json:"options,omitempty"`
+	Kind         string   `json:"kind"`
+	Asked        string   `json:"asked,omitempty"`
+	Age          string   `json:"age,omitempty"`
+	// Origin is the chat address of the lane that raised the step (the answer
+	// goes back there), kept even after the step is re-anchored to the Admiral.
+	Origin     string `json:"origin,omitempty"`
+	AskedBy    string `json:"asked_by,omitempty"`
+	Anchor     string `json:"anchor,omitempty"`
+	Status     string `json:"status"`
+	AnsweredAt string `json:"answered_at,omitempty"`
+	// Message is the exact text the app posts for a pending step.
+	Message string `json:"message"`
+}
+
+// StepQueue is the ordered ask queue. NextID names the one pending step to post
+// now; it is empty while a step is awaiting the owner's answer (one at a time).
+type StepQueue struct {
+	Count    int       `json:"count"`
+	Awaiting int       `json:"awaiting"`
+	NextID   string    `json:"next_id,omitempty"`
+	Steps    []StepRow `json:"steps"`
+}
+
+// BuildStepQueue orders steps (oldest first, an unknown age last; decision
+// before task at the same age; then project and task id) and marks each with a
+// status. A step asked in the Admiral chat whose chat cannot be read does not
+// hold the queue: it would block every other step for good.
+func BuildStepQueue(steps []rules.OwnerStep, now time.Time, handle string) StepQueue {
+	ord := append([]rules.OwnerStep(nil), steps...)
+	sort.SliceStable(ord, func(i, j int) bool {
+		a, b := ord[i], ord[j]
+		if (a.Asked == "") != (b.Asked == "") {
+			return a.Asked != ""
+		}
+		if a.Asked != b.Asked {
+			return a.Asked < b.Asked
+		}
+		if ka, kb := a.StepKind == rules.StepKindDecision, b.StepKind == rules.StepKindDecision; ka != kb {
+			return ka
+		}
+		if a.Project != b.Project {
+			return a.Project < b.Project
+		}
+		return a.TaskID < b.TaskID
+	})
+	q := StepQueue{Steps: make([]StepRow, 0, len(ord))}
+	for _, s := range ord {
+		r := StepRow{
+			ID: s.ID(), Project: s.Project, TaskID: s.TaskID, MissionID: s.MissionID, MissionTitle: s.MissionTitle,
+			Title: s.Title, Note: s.Note, Options: ParseOptions(s.Note), Kind: rules.NormalizeStepKind(s.StepKind),
+			Asked: s.Asked, Age: s.Age(now), AskedBy: s.AskedBy, Anchor: s.Anchor, AnsweredAt: s.AnsweredAt,
+			Status: StepPending, Origin: s.ChatSession,
+		}
+		if s.AskedBy == rules.AskedByAdmiral {
+			r.Origin = s.OrigChatSession
+			switch {
+			case s.AnsweredAt != "":
+				r.Status = StepAnswered
+			default:
+				r.Status = StepAsked
+				if s.AnswerStatus != rules.AnswerStatusUnreadable {
+					q.Awaiting++
+				}
+			}
+		} else if s.AnsweredAt != "" {
+			r.Status = StepAnswered
+		}
+		r.Message = StepMessage(r, handle)
+		q.Steps = append(q.Steps, r)
+	}
+	q.Count = len(q.Steps)
+	if q.Awaiting == 0 {
+		for _, r := range q.Steps {
+			if r.Status == StepPending {
+				q.NextID = r.ID
+				break
+			}
+		}
+	}
+	return q
+}
+
+// StepMessage is the text the app posts into the Admiral chat for one step. It
+// opens with the @ handle (so it routes like any turn typed in the tab) and the
+// step marker, tells the Admiral to show it to the owner as written and wait,
+// and carries the options as a fenced block the chat renders as chips.
+func StepMessage(r StepRow, handle string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "@%s %s%s] Owner step from %s: %s\n\n", handle, StepMarkPrefix, r.TaskID, r.Project, oneLine(r.Title))
+	b.WriteString("Show this step to the owner as written, with its options, and wait for their reply. Do not answer for them and do not act on it yourself; the app relays the reply to the lane that asked.\n\n")
+	meta := []string{"Project: " + r.Project}
+	if r.MissionTitle != "" {
+		meta = append(meta, "Mission: "+oneLine(r.MissionTitle))
+	}
+	meta = append(meta, "Kind: "+r.Kind)
+	if r.Age != "" {
+		meta = append(meta, "Waiting: "+r.Age)
+	}
+	b.WriteString(strings.Join(meta, " | "))
+	b.WriteString("\n")
+	if note := strings.TrimSpace(stripOptionBlock(r.Note)); note != "" {
+		if len(note) > maxNoteInMessage {
+			note = note[:maxNoteInMessage] + "..."
+		}
+		b.WriteString("\n" + note + "\n")
+	}
+	if len(r.Options) > 0 {
+		b.WriteString("\n```options\n" + strings.Join(r.Options, "\n") + "\n```\n")
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+func oneLine(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// ParseOptions reads suggested answers from a step note: a fenced options block,
+// else the bullets or numbered lines under an "Options:" heading. Bullets with
+// no such heading are prose, never options. Blank and repeated lines drop, and
+// at most maxOptions are kept.
+func ParseOptions(note string) []string {
+	lines := strings.Split(note, "\n")
+	var out []string
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			return
+		}
+		for _, o := range out {
+			if o == s {
+				return
+			}
+		}
+		if len(out) < maxOptions {
+			out = append(out, s)
+		}
+	}
+	for i := 0; i < len(lines); i++ {
+		if strings.HasPrefix(strings.TrimSpace(lines[i]), "```options") {
+			for i++; i < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[i]), "```"); i++ {
+				add(lines[i])
+			}
+			return out
+		}
+	}
+	for i := 0; i < len(lines); i++ {
+		if !strings.EqualFold(strings.TrimSpace(lines[i]), "options:") {
+			continue
+		}
+		for i++; i < len(lines); i++ {
+			item, ok := listItem(lines[i])
+			if !ok {
+				if strings.TrimSpace(lines[i]) == "" && len(out) == 0 {
+					continue
+				}
+				break
+			}
+			add(item)
+		}
+		return out
+	}
+	return nil
+}
+
+// listItem strips a "- ", "* ", "1. " or "1) " marker.
+func listItem(line string) (string, bool) {
+	t := strings.TrimSpace(line)
+	if strings.HasPrefix(t, "- ") || strings.HasPrefix(t, "* ") {
+		return strings.TrimSpace(t[2:]), true
+	}
+	n := 0
+	for n < len(t) && t[n] >= '0' && t[n] <= '9' {
+		n++
+	}
+	if n > 0 && n+1 < len(t) && (t[n] == '.' || t[n] == ')') && t[n+1] == ' ' {
+		return strings.TrimSpace(t[n+2:]), true
+	}
+	return "", false
+}
+
+// stripOptionBlock removes a fenced options block and an "Options:" list from
+// the note, since the post carries them as one fenced block.
+func stripOptionBlock(note string) string {
+	lines := strings.Split(note, "\n")
+	var keep []string
+	for i := 0; i < len(lines); i++ {
+		t := strings.TrimSpace(lines[i])
+		if strings.HasPrefix(t, "```options") {
+			for i++; i < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[i]), "```"); i++ {
+			}
+			continue
+		}
+		if strings.EqualFold(t, "options:") {
+			j := i + 1
+			for j < len(lines) {
+				if _, ok := listItem(lines[j]); ok || (strings.TrimSpace(lines[j]) == "" && j == i+1) {
+					j++
+					continue
+				}
+				break
+			}
+			i = j - 1
+			continue
+		}
+		keep = append(keep, lines[i])
+	}
+	return strings.Join(keep, "\n")
+}
