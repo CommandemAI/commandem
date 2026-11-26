@@ -363,6 +363,8 @@ type swarmTemplatePreviewWorker struct {
 	Unhonoured []agentdef.UnhonouredField `json:"unhonoured,omitempty"`
 	// LoadoutApplied is set only when a Loadout reaches this worker.
 	LoadoutApplied *swarmTemplateLoadoutView `json:"loadout_applied,omitempty"`
+	// Orders is the worker's handoff brief (team_briefs on or preview).
+	Orders *swarmTemplateOrdersView `json:"orders,omitempty"`
 }
 type swarmTemplatePreview struct {
 	Source             swarm.TemplateRef            `json:"source"`
@@ -445,6 +447,7 @@ func swarmTemplateRun(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(cmd.OutOrStdout(), "%d. %s%s [routing: %s] %s\n", i+1, w.Project, lead, w.RoutingStatus, w.Task)
 		swarmTemplatePrintDefinition(cmd.OutOrStdout(), w)
 		swarmTemplatePrintLoadout(cmd.OutOrStdout(), w)
+		swarmTemplatePrintOrders(cmd.OutOrStdout(), w)
 	}
 	for _, b := range result.LoadoutBlockers {
 		fmt.Fprintf(cmd.OutOrStdout(), "Execution would be refused (Loadout): %s\n", b)
@@ -506,8 +509,13 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 				result.LoadoutBlockers = append(result.LoadoutBlockers, fmt.Sprintf("worker %d: %v", len(result.Workers)+1, lerr))
 			}
 		}
-		compiled.assignments = append(compiled.assignments, projectAssignment{proj: c, task: task, route: route})
-		result.Workers = append(result.Workers, swarmTemplatePreviewWorker{Project: c.Name, Task: task, Routing: r, Verify: verify, RoutingStatus: "unvalidated", LoadoutApplied: lv})
+		idx := -1
+		if len(p.Workers) > 0 {
+			idx = len(result.Workers)
+		}
+		orders, dispatched := swarmTemplateBuildOrders(p, idx, task, mode.ReadOnly, verify)
+		compiled.assignments = append(compiled.assignments, projectAssignment{proj: c, task: dispatched, route: route})
+		result.Workers = append(result.Workers, swarmTemplatePreviewWorker{Project: c.Name, Task: task, Routing: r, Verify: verify, RoutingStatus: "unvalidated", LoadoutApplied: lv, Orders: orders})
 		if def != nil {
 			last := &result.Workers[len(result.Workers)-1]
 			last.Definition, last.Applied, last.Honoured, last.Unhonoured = &def.Pin, &def.Applied, def.Honoured, def.Unhonoured
