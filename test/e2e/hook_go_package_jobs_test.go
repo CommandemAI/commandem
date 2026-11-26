@@ -50,7 +50,20 @@ func pushJobsEntry(t *testing.T) (string, string) {
 }
 
 type pushJobsFixture struct {
-	home, work, bin, argv, pins, goflags, entry string
+	home, work, bin, argv, pins, goflags, listing, entry string
+}
+
+// The owned module the fake Go lists: the two whole-serial packages, a package
+// defining one serial-named test beside an ordinary one, an ordinary package
+// and one with no tests. Order is the order `go list ./...` prints.
+const pushJobsModule = "example.com/owned"
+
+var pushJobsPackages = []struct{ rel, source string }{
+	{"internal/shellinteg", "func TestLaunch(t *testing.T) {}\n"},
+	{"internal/terminals", "func TestHolder(t *testing.T) {}\n"},
+	{"mixed", "func TestTerminalOwnedHolder(t *testing.T) {}\nfunc TestOrdinary(t *testing.T) {}\n"},
+	{"notests", ""},
+	{"plain", "func TestPlain(t *testing.T) {}\n// func TestTerminalInAComment(t *testing.T) {}\n"},
 }
 
 func pushJobsNewFixture(t *testing.T) pushJobsFixture {
@@ -59,7 +72,8 @@ func pushJobsNewFixture(t *testing.T) pushJobsFixture {
 	home := t.TempDir()
 	f := pushJobsFixture{home: home, work: filepath.Join(home, "work"),
 		bin: filepath.Join(home, "bin"), argv: filepath.Join(home, "go-argv"),
-		pins: filepath.Join(home, "go-git-pins"), goflags: filepath.Join(home, "go-flags"), entry: entry}
+		pins: filepath.Join(home, "go-git-pins"), goflags: filepath.Join(home, "go-flags"),
+		listing: filepath.Join(home, "go-list"), entry: entry}
 	for _, dir := range []string{f.work, f.bin} {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			t.Fatal(err)
@@ -83,7 +97,29 @@ func pushJobsNewFixture(t *testing.T) pushJobsFixture {
 			t.Fatal(err)
 		}
 	}
+	var listing strings.Builder
+	for _, p := range pushJobsPackages {
+		dir := filepath.Join(f.work, p.rel)
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		listing.WriteString(pushJobsModule + "/" + p.rel + "\t" + dir)
+		if p.source != "" {
+			if err := os.WriteFile(filepath.Join(dir, "x_test.go"), []byte("package x\n\nimport \"testing\"\n\n"+p.source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			listing.WriteString("\tx_test.go")
+		}
+		listing.WriteString("\n")
+	}
+	if err := os.WriteFile(f.listing, []byte(listing.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
 	fake := `#!/bin/sh
+if [ "${1:-}" = list ]; then
+  if [ "${2:-}" = -m ]; then printf '%s\n' "` + pushJobsModule + `"; else cat "$COMMANDEM_HOOK_GO_LISTING"; fi
+  exit 0
+fi
 if [ "${1:-}" = env ]; then
   case "${2:-}" in
     GOCACHE) printf '%s\n' "${GOCACHE:-$HOME/go-cache}" ;;
@@ -93,7 +129,7 @@ if [ "${1:-}" = env ]; then
   esac
   exit 0
 fi
-printf '%s\n' "$@" > "$COMMANDEM_HOOK_GO_ARGV"
+{ printf '%s\n' "$@"; printf '%s\n' '<end>'; } >> "$COMMANDEM_HOOK_GO_ARGV"
 printf 'GIT_DIR=%s\nGIT_WORK_TREE=%s\nGIT_INDEX_FILE=%s\nGIT_OBJECT_DIRECTORY=%s\nGIT_COMMON_DIR=%s\nGIT_PREFIX=%s\n' "${GIT_DIR+x}" "${GIT_WORK_TREE+x}" "${GIT_INDEX_FILE+x}" "${GIT_OBJECT_DIRECTORY+x}" "${GIT_COMMON_DIR+x}" "${GIT_PREFIX+x}" > "$COMMANDEM_HOOK_GO_PINS"
 printf '%s' "${GOFLAGS-}" > "$COMMANDEM_HOOK_GO_FLAGS"
 if [ "${COMMANDEM_HOOK_GO_EXIT:-0}" != 0 ]; then
@@ -112,7 +148,7 @@ func (f pushJobsFixture) environment(extra ...string) []string {
 		"PATH=" + f.bin + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
 		"GIT_CONFIG_NOSYSTEM=1", "GH_TELEMETRY=0",
 		"COMMANDEM_HOOK_GO_ARGV=" + f.argv, "COMMANDEM_HOOK_GO_PINS=" + f.pins,
-		"COMMANDEM_HOOK_GO_FLAGS=" + f.goflags}, extra...)
+		"COMMANDEM_HOOK_GO_FLAGS=" + f.goflags, "COMMANDEM_HOOK_GO_LISTING=" + f.listing}, extra...)
 }
 
 func (f pushJobsFixture) run(t *testing.T, extra ...string) (int, string) {
@@ -137,8 +173,19 @@ func (f pushJobsFixture) requireArgs(t *testing.T, jobs string) {
 	if err != nil {
 		t.Fatalf("invalid instrument: actual fake Go received no invocation: %v", err)
 	}
-	got := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
-	want := []string{"test", "-p", jobs, "-timeout", "30m", "./..."}
+	var got [][]string
+	for _, call := range strings.Split(strings.TrimSuffix(string(raw), "<end>\n"), "<end>\n") {
+		got = append(got, strings.Split(strings.TrimSuffix(call, "\n"), "\n"))
+	}
+	// The serial step owns exactly what the parallel step leaves out: the
+	// whole terminal packages, and the serial-named tests of mixed packages.
+	const serial = "^(TestTerminal|TestMCPTerminal|TestSaveSkips)"
+	pkg := func(rel string) string { return pushJobsModule + "/" + rel }
+	want := [][]string{
+		{"test", "-p", jobs, "-timeout", "30m", "-skip", serial, pkg("mixed"), pkg("notests"), pkg("plain")},
+		{"test", "-p", "1", "-timeout", "30m", pkg("internal/shellinteg"), pkg("internal/terminals")},
+		{"test", "-p", "1", "-timeout", "30m", "-run", serial, pkg("mixed")},
+	}
 	t.Logf("OWNED_GO_ARGV %q", got)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("actual go-test-all argv = %q, want %q", got, want)

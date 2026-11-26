@@ -16,6 +16,17 @@ explicit test arguments are refused so they cannot override it silently.
 The check conservatively refuses cap-shaped tokens before `-args` / `--args`;
 write a regex such as `-run=-p` as one argument when that literal is needed.
 
+The full suite (the pre-push `go-test-all` hook, `make test`,
+`make test-go-recorded`) runs as `go-test-capped.sh --serial-split`: first
+every package except `internal/terminals` and `internal/shellinteg` at the
+package cap with `-skip '^(TestTerminal|TestMCPTerminal|TestSaveSkips)'`, then
+those two packages whole and the matching tests of the packages that define
+them, each at `-p 1`, so no other test binary runs beside a real screen holder
+(Mission m-df0336ef). The packages that define such tests are found from the
+source on every run, so a new `TestTerminal*` moves to the serial step rather
+than being skipped. Name a new real-screen test with one of those prefixes or
+put it in one of those packages.
+
 In a test binary, support path resolution refuses the startup home's default
 support and log directories before inspecting or migrating them. This also
 protects raw writers that bypass `store.WriteAtomic`. Use a temporary `HOME`
