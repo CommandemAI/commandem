@@ -78,7 +78,7 @@ func Render(report Report) ([]byte, error) {
 	return append(data, '\n'), nil
 }
 
-func (r Report) validate() error {
+func (r *Report) validate() error {
 	if r.Schema != Schema {
 		return fmt.Errorf("%s: expected schema %q, got %q", Schema, Schema, r.Schema)
 	}
@@ -110,6 +110,16 @@ func (r Report) validate() error {
 	if len(missing) > 0 {
 		return fmt.Errorf("%s: missing or blank required fields: %s", Schema, strings.Join(missing, ", "))
 	}
+	// Accept review-grade spellings from older reports and render the
+	// canonical READY vocabulary on the next write.
+	switch r.RedKind {
+	case "behavioral_red":
+		r.RedKind = RedBehavioral
+	case "compile_only_red":
+		r.RedKind = RedCompileOnly
+	case "no_check":
+		r.RedKind = RedNone
+	}
 	switch r.RedKind {
 	case RedBehavioral, RedCompileOnly:
 		if strings.TrimSpace(r.TestCommand) == "" {
@@ -117,7 +127,7 @@ func (r Report) validate() error {
 		}
 	case RedNone, "":
 	default:
-		return fmt.Errorf("%s: unsupported red_kind %q", Schema, r.RedKind)
+		return fmt.Errorf("%s: unsupported red_kind %q, allowed values: %s, %s, %s", Schema, r.RedKind, RedBehavioral, RedCompileOnly, RedNone)
 	}
 	return nil
 }
