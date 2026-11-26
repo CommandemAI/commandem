@@ -1,0 +1,19 @@
+{
+  "schema": "ready.v1",
+  "branch": "agent/codex-7",
+  "head": "a7123cb81069234f12e9042478e8b75e201992b3",
+  "merge_base": "f88f95cc8691d39472f8b2281a61db410b140c20",
+  "files": [
+    "internal/readyreport/report.go",
+    "docs/READY report.md"
+  ],
+  "red_then_green": {
+    "red_log": "evidence/ready report red.log",
+    "green_log": "evidence/ready report green.log"
+  },
+  "caveats": [
+    "Package checks only.",
+    "Notes can include \"quotes\".\nThe newline is preserved."
+  ],
+  "mission": "m-dba62cfd"
+}
