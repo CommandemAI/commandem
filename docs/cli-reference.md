@@ -1657,9 +1657,9 @@ List .claude/skills across projects + user level; `skills new <name> [<pattern>]
 | `--user` | With `new`: target the USER level (~/.claude/skills) instead of a project. |
 | `--yes` | Skip the multi-project write confirmation. |
 
-### `commandem squadron [new|join|beat|leave|ls|show|stop|close|link|rename|claim|done|queue|release] [<project>] [<id>]`
+### `commandem squadron [new|fanout|join|beat|leave|ls|show|stop|close|link|rename|claim|done|queue|release] [<project>] [<id>]`
 
-A group of agent lanes working one job. Lanes report progress, claim tasks from a squadron board, and stop through scoped controls.
+A group of agent lanes working one job. Fan out disjoint slices from a checked plan, report progress, claim tasks, and stop through scoped controls.
 
 | flag | meaning |
 |---|---|
@@ -1682,11 +1682,12 @@ A group of agent lanes working one job. Lanes report progress, claim tasks from 
 | `--cost` | With beat: dollars spent so far (reported, not measured). |
 | `--dir` | With join: the lane's workbench directory (default: the workbench cwd). |
 | `--done` | With leave: the lane claims it finished. |
-| `--dry-run` | With stop: show what would be stopped. |
+| `--dry-run` | With stop: show what would be stopped. With fanout: preview without taking slots (default). |
+| `--execute` | With fanout: take pooled slots and run the planned agents. |
 | `--fail-first-seen` | With beat: CLAIM that this check failed on the unchanged base. A claim never makes work verified. |
 | `--failed` | With done: report a failed attempt and its reason. |
 | `--in-process` | With join: the lane runs inside the coordinator's process. |
-| `--json` | Emit a named JSON object (squadron, squadrons, member, stop or queue). |
+| `--json` | Emit a named JSON object (squadron, squadrons, member, stop, queue or squadron_fanout). |
 | `--member` | With stop: stop only this member. |
 | `--mission` | With new or link: link a Mission (Project@m-id or m-id); its open tasks become the planned tasks members join with --task-ref. |
 | `--model` | With join/beat: model name. Join defaults to COMMANDEM_SQUADRON_MODEL; beat corrects it. Never inferred: an empty model reads "model not reported". |
@@ -1698,6 +1699,7 @@ A group of agent lanes working one job. Lanes report progress, claim tasks from 
 | `--resume` | With queue: enable or resume claims. |
 | `--role` | With join: free-text role (builder, auditor, research, ...). |
 | `--session` | With join/beat: a stable session identity (chat session id or address). If the pid ends but this session has a live chat process, the member reads restarted, not stopped. |
+| `--slices` | With fanout: path to the versioned JSON slice plan. |
 | `--squadron` | Squadron id, handle or name; exact, then unique prefix, then unique substring (default COMMANDEM_SQUADRON). |
 | `--status` | With join/beat: running, waiting_build_slot, waiting_owner, blocked, done or stopped. |
 | `--stopped` | With leave: the lane left without finishing, with the reason. |
