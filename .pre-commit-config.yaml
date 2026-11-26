@@ -56,6 +56,19 @@ repos:
         pass_filenames: true
         require_serial: true
         files: '(\.go$)|(^go\.(mod|sum)$)'
+      # CLI contract gate (Mission m-df0336ef): four pushes on 2026-11-25 failed
+      # 15 to 20 minutes into the pre-push suite on help goldens, the site
+      # reference pin and flag-placeholder tests that run in seconds alone.
+      # Runs only when a staged file registers a verb or flag, or is a help
+      # golden, docs/verb-index.md or gallery/reference-cli.json; see the
+      # script header. Skip: COMMANDEM_SKIP_CLI_GUARD=1.
+      - id: cli-surface-guard
+        name: CLI contract (goldens, verb docs, flag placeholders, site pin)
+        entry: scripts/git-hooks/cli-surface-guard.sh
+        language: script
+        pass_filenames: true
+        require_serial: true
+        files: '^(cmd/commandem/[^/]+\.go|cmd/commandem/testdata/golden/.*|docs/verb-index\.md|gallery/reference-cli\.json)$'
       # Staged at pre-push, not pre-commit (hooks-audit decision, owner
       # approved): the ~20s warm test run was ~85% of the parallel-session
       # stash-race window documented in docs/dev-workflow.md. Tests now gate every PUSH
