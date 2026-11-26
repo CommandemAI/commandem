@@ -226,6 +226,9 @@ type Worker struct {
 	Effort  string `json:"effort,omitempty"`
 	Account string `json:"account,omitempty"`
 	Loadout string `json:"loadout,omitempty"` // provenance label only; the app expands Loadouts
+	// PoolReason is the model-pool choice behind this worker's agent, model and
+	// account, in one line (additive; empty when no tier was resolved).
+	PoolReason string `json:"pool_reason,omitempty"`
 	// Leader marks the squad leader of a template launch (additive; at most one).
 	Leader  bool        `json:"leader,omitempty"`
 	Task    string      `json:"task"`
