@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/CommandemAI/commandem/internal/agentpicture"
 	"github.com/CommandemAI/commandem/internal/agentprofile"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/squadron"
@@ -138,6 +139,58 @@ func cmdProfile(cmd *cobra.Command, args []string) int {
 		}
 		fmt.Printf("%s (%s): name %s, picture %s\n", p.Name, p.ID, p.Name, pictureWords(p.Picture))
 		return 0
+	case "image-provider":
+		return profileImageProvider(cmd, args[1:], jsonOut)
+	case "generate":
+		if len(args) != 2 {
+			return fail(errors.New("generate needs one <id|name> and --prompt TEXT"))
+		}
+		// This verb spends money at a provider: never from an unattended run
+		// or a plugin. Best-effort like the other self-gates (the env is
+		// strippable); it raises the floor.
+		if os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1" {
+			return fail(errors.New("generate spends provider credits and is refused inside an unattended agent run or a plugin; run it yourself"))
+		}
+		prompt, _ := cmd.Flags().GetString("prompt")
+		dry, _ := cmd.Flags().GetBool("dry-run")
+		cfg, err := agentpicture.Load()
+		if err != nil {
+			return fail(err)
+		}
+		plan, err := agentpicture.PlanFor(cfg)
+		if err != nil {
+			return fail(err)
+		}
+		vs, err := views()
+		if err != nil {
+			return fail(err)
+		}
+		v, err := agentprofile.Resolve(vs, args[1])
+		if err != nil {
+			return fail(err)
+		}
+		if dry {
+			if jsonOut {
+				return emit("generation", map[string]any{"dry_run": true, "agent": v.ID, "plan": plan})
+			}
+			fmt.Printf("would generate a picture for %s with %s (%s, %s), about $%.3f\n%s\n",
+				v.Name, plan.Provider, plan.Model, plan.Size, plan.EstimatedUSD, plan.PriceSource)
+			return 0
+		}
+		res, err := agentpicture.Generate(cmd.Context(), cfg, v.ID, prompt)
+		if err != nil {
+			return fail(err)
+		}
+		p, err := ps.SetPicture(v.ID, agentprofile.Picture{Kind: agentprofile.PictureImage, Path: res.Path})
+		if err != nil {
+			return fail(err)
+		}
+		if jsonOut {
+			return emit("generation", map[string]any{"dry_run": false, "agent": v.ID, "plan": res.Plan,
+				"path": res.Path, "bytes": res.Bytes, "format": res.Format, "profile": p})
+		}
+		fmt.Printf("%s (%s): picture %s\n", p.Name, p.ID, pictureWords(p.Picture))
+		return 0
 	case "names":
 		file, _ := cmd.Flags().GetString("set-file")
 		reset, _ := cmd.Flags().GetBool("reset")
@@ -170,7 +223,7 @@ func cmdProfile(cmd *cobra.Command, args []string) int {
 		fmt.Printf("%d names (%s):\n%s\n", len(names), src, strings.Join(names, ", "))
 		return 0
 	}
-	return fail(fmt.Errorf("unknown action %q (ls, show, rename, set-picture, names)", args[0]))
+	return fail(fmt.Errorf("unknown action %q (ls, show, rename, set-picture, generate, image-provider, names)", args[0]))
 }
 
 func pictureWords(p agentprofile.Picture) string {
@@ -226,4 +279,58 @@ func liveChatLanes() []agentprofile.ChatLane {
 			PreferenceKey: val(e.PreferenceKey), State: e.State, Account: val(e.Account), Address: val(e.Address)})
 	}
 	return lanes
+}
+
+// profileImageProvider reads or sets the image provider setting. It never
+// takes or prints a key; the credential is a reference.
+func profileImageProvider(cmd *cobra.Command, rest []string, jsonOut bool) int {
+	fail := func(err error) int { fmt.Fprintf(os.Stderr, "commandem: profile: %v\n", err); return 1 }
+	cfg, err := agentpicture.Load()
+	if err != nil {
+		return fail(err)
+	}
+	f := cmd.Flags()
+	changed := len(rest) > 0 || f.Changed("model") || f.Changed("credential-ref") || f.Changed("command")
+	if len(rest) > 1 {
+		return fail(errors.New("image-provider takes one provider: none, gemini, openai or local"))
+	}
+	if changed {
+		if len(rest) == 1 {
+			cfg.Provider = rest[0]
+		}
+		if f.Changed("model") {
+			cfg.Model, _ = f.GetString("model")
+		}
+		if f.Changed("credential-ref") {
+			cfg.CredentialRef, _ = f.GetString("credential-ref")
+		}
+		if f.Changed("command") {
+			cfg.Command, _ = f.GetString("command")
+		}
+		if err := agentpicture.Save(cfg); err != nil {
+			return fail(err)
+		}
+	}
+	plan, perr := agentpicture.PlanFor(cfg)
+	out := map[string]any{"provider": cfg.Provider, "model": cfg.Model, "credential_ref": cfg.CredentialRef,
+		"command": cfg.Command, "ready": perr == nil, "path": agentpicture.Path()}
+	if perr == nil {
+		out["plan"] = plan
+	} else {
+		out["reason"] = perr.Error()
+	}
+	if jsonOut {
+		if err := json.NewEncoder(os.Stdout).Encode(map[string]any{"image_provider": out}); err != nil {
+			return fail(err)
+		}
+		return 0
+	}
+	fmt.Printf("image provider: %s\n", cfg.Provider)
+	if perr != nil {
+		fmt.Println(perr.Error())
+	} else {
+		fmt.Printf("model %s, about $%.3f per picture (%s)\n", plan.Model, plan.EstimatedUSD, plan.PriceSource)
+	}
+	fmt.Println("Generating a picture spends provider credits.")
+	return 0
 }

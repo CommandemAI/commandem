@@ -718,7 +718,7 @@ commandem agents [<pat>]        # list .claude/agents/*.md per project
                               #   name is normalized to a kebab-case
                               #   identifier) -- how the Commander fleet
                               #   orchestrator gets a name of your choosing.
-commandem profile [ls|show|rename|set-picture|names] [--json]
+commandem profile [ls|show|rename|set-picture|generate|image-provider|names] [--json]
                               # agent profiles: the name, picture, tags and
                               #   record of each agent; the stable id (claude-4)
                               #   stays underneath. `ls [query]` names unseen
@@ -734,8 +734,27 @@ commandem profile [ls|show|rename|set-picture|names] [--json]
                               #   `rename <id|name> <new>` refuses a duplicate;
                               #   `set-picture <id|name> robot|robot:<seed>|
                               #   <abs image path>`; `names [--set-file F|
-                              #   --reset]`. --json keys: profiles, profile,
-                              #   name_list. State: agent_profiles.json
+                              #   --reset]`. `image-provider [none|gemini|
+                              #   openai|local] [--model M] [--credential-ref
+                              #   REF] [--command PATH]` shows or sets the
+                              #   image provider (default none; REF is an env
+                              #   var name or keychain:/bitwarden:/op://
+                              #   reference, never a key; state:
+                              #   image_provider.json). `generate <id|name>
+                              #   --prompt TEXT [--dry-run]` plans the call
+                              #   (provider, model, size, estimated cost from
+                              #   a checked-in price table with its date)
+                              #   and otherwise calls the provider over HTTPS,
+                              #   saves a validated PNG/JPEG (8 MB cap) under
+                              #   agent-pictures/ and sets the picture. It
+                              #   spends credits: refused inside
+                              #   COMMANDEM_AGENT_RUN or COMMANDEM_PLUGIN.
+                              #   local runs `<command> <output file>` with
+                              #   the prompt on stdin. COMMANDEM_IMAGE_BASE_URL
+                              #   (loopback only) redirects calls for tests.
+                              #   --json keys: profiles, profile, name_list,
+                              #   image_provider, generation. State:
+                              #   agent_profiles.json
                               #   (additive, atomic, corrupt quarantined,
                               #   newer schema read-only).
 commandem search [flags] <query>
