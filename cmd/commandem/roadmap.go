@@ -234,8 +234,8 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	if migrateTaskIDs {
-		if strings.TrimSpace(args[0]) != cfg.Name {
-			fmt.Fprintf(os.Stderr, "commandem: --migrate-task-ids requires the exact project name %q, not a fuzzy pattern\n", cfg.Name)
+		if strings.TrimSpace(args[0]) != p.Name {
+			fmt.Fprintf(os.Stderr, "commandem: --migrate-task-ids requires the exact project name %q, not a fuzzy pattern\n", p.Name)
 			return 2
 		}
 		if roadmapOrdinaryMutationRequested(cmd) {

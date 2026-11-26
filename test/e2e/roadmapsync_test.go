@@ -230,7 +230,10 @@ func TestRoadmapGitHubSync(t *testing.T) {
 func TestRoadmapTaskIDMigrationIsDryRunFirstAndContentFree(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
-	dir := c.gitRepo("taskids")
+	dir := c.gitRepo("TaskIDs")
+	path := filepath.Join(dir, registry.ManifestName)
+	// The registered display name and manifest name can differ in case.
+	writeF(t, path, "name = \"taskids\"\n")
 	legacy := registry.Roadmap{Missions: []registry.Mission{{
 		Id: "m-1234abcd", Title: "Legacy checklist", Status: "now",
 		Tasks: []registry.MissionTask{{Title: "private task text"}, {Title: "second private task"}},
@@ -238,13 +241,14 @@ func TestRoadmapTaskIDMigrationIsDryRunFirstAndContentFree(t *testing.T) {
 	if err := registry.WriteRoadmap(dir, legacy); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, registry.ManifestName)
 	before := readFileOr(t, path)
-	if _, stderr, code := c.run("roadmap", "task", "--migrate-task-ids", "--json"); code != 2 || !strings.Contains(stderr, "exact project name") {
+	if _, stderr, code := c.run("roadmap", "IDs", "--migrate-task-ids", "--json"); code != 2 || !strings.Contains(stderr, "exact project name") {
 		t.Fatalf("fuzzy migration target = exit %d stderr=%s", code, stderr)
 	}
 
-	out, stderr, code := c.run("roadmap", "taskids", "--migrate-task-ids", "--json")
+	workbenchManifest := filepath.Join(c.gitRepo("TaskIDs-codex-1"), registry.ManifestName)
+	workbenchBefore := readFileOr(t, workbenchManifest)
+	out, stderr, code := c.run("roadmap", "TaskIDs", "--migrate-task-ids", "--json")
 	if code != 0 {
 		t.Fatalf("preview exit %d: %s", code, stderr)
 	}
@@ -262,9 +266,12 @@ func TestRoadmapTaskIDMigrationIsDryRunFirstAndContentFree(t *testing.T) {
 		t.Fatalf("preview = %+v", preview)
 	}
 
-	out, stderr, code = c.run("roadmap", "taskids", "--migrate-task-ids", "--apply", "--json")
+	out, stderr, code = c.run("roadmap", "TaskIDs", "--migrate-task-ids", "--apply", "--json")
 	if code != 0 {
 		t.Fatalf("apply exit %d: %s", code, stderr)
+	}
+	if after := readFileOr(t, workbenchManifest); after != workbenchBefore {
+		t.Fatal("task-id migration wrote the workbench manifest")
 	}
 	var applied taskIDMigrationJSON
 	if err := json.Unmarshal([]byte(out), &applied); err != nil {
@@ -286,13 +293,13 @@ func TestRoadmapTaskIDMigrationIsDryRunFirstAndContentFree(t *testing.T) {
 		t.Fatalf("persisted task ids = %+v", cfg.Missions[0].Tasks)
 	}
 
-	out, stderr, code = c.run("roadmap", "taskids", "--migrate-task-ids", "--json")
+	out, stderr, code = c.run("roadmap", "TaskIDs", "--migrate-task-ids", "--json")
 	if code != 0 || !strings.Contains(out, `"task_count": 0`) {
 		t.Fatalf("repeat preview = exit %d stderr=%s out=%s", code, stderr, out)
 	}
 
 	firstID, secondID := cfg.Missions[0].Tasks[0].Id, cfg.Missions[0].Tasks[1].Id
-	if _, stderr, code = c.run("roadmap", "taskids", "--set", "1", "--add-task", "third private task", "--json"); code != 0 {
+	if _, stderr, code = c.run("roadmap", "TaskIDs", "--set", "1", "--add-task", "third private task", "--json"); code != 0 {
 		t.Fatalf("direct task edit exit %d: %s", code, stderr)
 	}
 	cfg, err = registry.LoadManifest(dir)
