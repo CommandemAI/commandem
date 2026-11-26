@@ -1,7 +1,7 @@
 # Commandem Server: planned website intake
 
-Status: the intake pilot below is a PREVIEW. Everything above "Run Commandem
-Server" in this document is planned future work and is not built.
+Status: the single-owner intake described below is a PREVIEW. The design
+section describes future work, including shared workspaces and runners.
 
 ## Goal
 
@@ -58,13 +58,14 @@ receipt. Reusing the ID with changed bytes returns HTTP 409.
 Limits: events past `-rate-limit` per minute (default 60) return 429 with
 `Retry-After`; once `-max-records` records are stored (default 5000) new
 events return 507 and nothing is written. Each record carries `received_at`.
-A record that cannot be read is renamed to `<name>.corrupt` and read as empty,
-so one bad file never fails the list or blocks an event ID.
+A malformed record is quarantined to `<name>.corrupt`. The list still
+returns its other records. A later submission can stage that event ID again
+because the unreadable record could not establish a prior receipt.
 
 With `-operator-token-file` (a separate key from the source key), the owner can
 list pending-review metadata at `GET /v1/reviews/pending`. The list never
 includes message text.
 
-Not part of the preview: non-loopback listening, TLS, several sources or
-tenants, roles, a shared console, runners, accept or dismiss actions, and
-public status links.
+The single-owner preview covers intake and a metadata list. Organization
+deployments, shared workspaces, runners, and public status links are future
+work. See [the shared workspace and runner plan](server-shared-workspaces-and-runners.md).

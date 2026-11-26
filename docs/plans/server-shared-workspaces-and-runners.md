@@ -1,14 +1,13 @@
 # Commandem Server: planned shared workspaces and runners
 
-Status: PLANNED future work. Nothing in this document is built or shipped.
-The only part of Commandem Server that exists is the single-owner PREVIEW
-intake described in `website-workflow-gateway.md`. It has no roles, no shared
-workspaces, no runners and no organization support.
+Status: PLANNED. This document proposes organization-owned shared
+workspaces and runners. The single-owner PREVIEW covers
+[local event intake and review metadata](website-workflow-gateway.md).
 
 ## What is planned
 
-A later stage may let one small team share a workspace and let an owner choose
-where work runs. The design rule that already holds today stays: the owner's
+A later stage could let one small organization share a workspace and let an
+owner choose where work runs. The design rule that holds today: the owner's
 machine keeps tool execution, provider credentials and the approval decision.
 A server may carry a person's answer to an approval; it never computes or
 lifts a rule.
