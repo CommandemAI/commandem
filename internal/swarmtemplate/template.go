@@ -59,6 +59,9 @@ type Routing struct {
 }
 
 type Worker struct {
+	// ID names the worker for edges. Optional; the default is "w<N>"
+	// (1-based position). Additive.
+	ID      string `toml:"id,omitempty" json:"id,omitempty"`
 	Project string `toml:"project" json:"project"`
 	Task    string `toml:"task" json:"task"`
 	Role    string `toml:"role,omitempty" json:"role,omitempty"`
@@ -72,6 +75,9 @@ type Worker struct {
 	Verify  string `toml:"verify,omitempty" json:"verify,omitempty"`
 	// Leader marks the squad leader (at most one per template). Additive.
 	Leader bool `toml:"leader,omitempty" json:"leader,omitempty"`
+	// VerifyClass is "deliverable" or "invariant"; empty means derived
+	// (see EffectiveVerifyClass). Additive.
+	VerifyClass string `toml:"verify_class,omitempty" json:"verify_class,omitempty"`
 	// Definition references an agent definition ("project:<slug>" or
 	// "library:<slug>[@N]"). Raw string; resolution belongs to other packages.
 	Definition string `toml:"definition,omitempty" json:"definition,omitempty"`
@@ -86,6 +92,7 @@ type Template struct {
 	Task        Task             `toml:"task,omitempty" json:"task,omitempty"`
 	Routing     Routing          `toml:"routing,omitempty" json:"routing,omitempty"`
 	Workers     []Worker         `toml:"worker,omitempty" json:"workers,omitempty"`
+	Edges       []Edge           `toml:"edge,omitempty" json:"edges,omitempty"`
 	source      *Version
 }
 
@@ -215,6 +222,9 @@ func validate(t *Template) error {
 		if len(t.Targets.Projects) == 0 && strings.TrimSpace(t.Targets.Group) == "" && strings.TrimSpace(t.Targets.Tag) == "" {
 			return fmt.Errorf("template requires targets")
 		}
+	}
+	if err := validateEdges(t.Workers, t.Edges); err != nil {
+		return err
 	}
 	if err := validateDefinitions(t, true); err != nil {
 		return err
