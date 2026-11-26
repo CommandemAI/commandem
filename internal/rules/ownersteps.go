@@ -40,7 +40,20 @@ type OwnerStep struct {
 	AnsweredAt    string `json:"answered_at,omitempty"`
 	AnswerExcerpt string `json:"answer_excerpt,omitempty"`
 	ClosedBy      string `json:"closed_by,omitempty"`
+	// Additive: whether answer detection could read the asking chat. Status is
+	// "answered", "waiting" (chat readable, no owner reply yet) or "unreadable"
+	// (the step will not close by itself; Note is the reason code). Empty when
+	// detection does not apply (no chat or no concrete anchor).
+	AnswerStatus string `json:"answer_status,omitempty"`
+	AnswerNote   string `json:"answer_note,omitempty"`
 }
+
+// Answer statuses.
+const (
+	AnswerStatusAnswered   = "answered"
+	AnswerStatusWaiting    = "waiting"
+	AnswerStatusUnreadable = "unreadable"
+)
 
 // Step kinds and the closed-by token.
 const (
@@ -62,6 +75,11 @@ func NormalizeStepKind(k string) string {
 type Answer struct {
 	AnsweredAt string
 	Excerpt    string
+	// Note is a reason code when detection could not read the chat; the step
+	// then stays open with AnswerStatus "unreadable".
+	Note string
+	// Checked is true when detection ran for this step.
+	Checked bool
 }
 
 // ApplyAnswers merges detected answers (step ID -> Answer) into steps. A
@@ -71,8 +89,16 @@ type Answer struct {
 func ApplyAnswers(steps []OwnerStep, answers map[string]Answer) (open, closed []OwnerStep) {
 	for _, s := range steps {
 		if s.AnsweredAt == "" {
-			if a, ok := answers[s.ID()]; ok && a.AnsweredAt != "" {
-				s.AnsweredAt, s.AnswerExcerpt = a.AnsweredAt, a.Excerpt
+			if a, ok := answers[s.ID()]; ok {
+				switch {
+				case a.AnsweredAt != "":
+					s.AnsweredAt, s.AnswerExcerpt = a.AnsweredAt, a.Excerpt
+					s.AnswerStatus = AnswerStatusAnswered
+				case a.Note != "":
+					s.AnswerStatus, s.AnswerNote = AnswerStatusUnreadable, a.Note
+				case a.Checked:
+					s.AnswerStatus = AnswerStatusWaiting
+				}
 			}
 		}
 		if s.AnsweredAt != "" && s.StepKind == StepKindDecision {

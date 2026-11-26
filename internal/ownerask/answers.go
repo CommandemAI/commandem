@@ -25,6 +25,9 @@ type AnswerEntry struct {
 	// CheckedSize is the transcript size at the last unanswered check; it lets
 	// the next read skip an unchanged file with one stat.
 	CheckedSize int64 `json:"checked_size,omitempty"`
+	// Note is the reason the chat could not be read (anchor outside the read
+	// window, session gone, ...) so the card can say why it will not close.
+	Note string `json:"note,omitempty"`
 }
 
 // AnswersFile is <support>/owner_step_answers.json, keyed by owner step id

@@ -263,3 +263,128 @@ func TestRoadmapStepKindValidation(t *testing.T) {
 		t.Errorf("kind without ask state: exit %d, want 2", code)
 	}
 }
+
+func appendRawTranscript(t *testing.T, dir, sid string, rec map[string]any) {
+	t.Helper()
+	pdir := filepath.Join(os.Getenv("HOME"), ".claude", "projects", claude.EncodePath(dir))
+	line, _ := json.Marshal(rec)
+	f, err := os.OpenFile(filepath.Join(pdir, sid+".jsonl"), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	fmt.Fprintf(f, "%s\n", line)
+}
+
+// Real shapes seen in a Claude transcript: a lane note arrives as an ordinary
+// user line (promptSource "sdk", same as typed) led by the automatic marker; a
+// task notification is promptSource "system"; an image companion is isMeta.
+func TestOwnerStepIgnoresInjectedTurnsAndClosesOnOwnerTurn(t *testing.T) {
+	sid, dir := answerFixture(t, "decision", [][3]string{{"a-ask", "assistant", "Approve the plan?"}})
+	user := func(uuid, text string, extra map[string]any) {
+		rec := map[string]any{"type": "user", "uuid": uuid, "timestamp": "2026-11-25T11:00:00Z",
+			"promptSource": "sdk", "message": map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": text}}}}
+		for k, v := range extra {
+			rec[k] = v
+		}
+		appendRawTranscript(t, dir, sid, rec)
+	}
+	user("n-1", "⟳ commandem automatic v1: operator_note\n\n[operator from @commandem-side] Slice G is committed.", nil)
+	user("n-2", "[operator from @side] flattened note without the lead", nil)
+	user("n-3", "<task-notification>done</task-notification> background job finished", map[string]any{"promptSource": "system"})
+	user("n-4", "[Image: original 1004x2024]", map[string]any{"isMeta": true})
+	user("n-5", "This session is being continued from a previous conversation that ran out of context.", nil)
+	p := stepAnswers(t)
+	if len(p.OwnerSteps) != 1 || len(p.ClosedSteps) != 0 {
+		t.Fatalf("injected turns must not close the step: open=%+v closed=%+v", p.OwnerSteps, p.ClosedSteps)
+	}
+	user("u-real", "yes, go ahead", nil)
+	p = stepAnswers(t)
+	if len(p.ClosedSteps) != 1 || p.ClosedSteps[0].AnswerExcerpt != "yes, go ahead" {
+		t.Fatalf("the owner's own turn must close: %+v", p)
+	}
+}
+
+func TestOwnerStepReplyAnswersOnlyNewestOpenStepInChat(t *testing.T) {
+	sid, dir := answerFixture(t, "decision", [][3]string{{"a-ask", "assistant", "Approve the plan?"}})
+	appendTranscript(t, dir, sid, "a-ask2", "assistant", "Ship it too?")
+	addOwnerStep(t, "stepalpha", "m-0000000a", "Ship it", "", "--from-chat", sid, "--anchor", "uuid:a-ask2", "--step-kind", "decision")
+	appendTranscript(t, dir, sid, "u-1", "user", "yes ship")
+	p := stepAnswers(t)
+	if len(p.ClosedSteps) != 1 || len(p.OwnerSteps) != 1 {
+		t.Fatalf("one reply must close only the newest step: open=%+v closed=%+v", p.OwnerSteps, p.ClosedSteps)
+	}
+	earlier := p.OwnerSteps[0]
+	// Naming the earlier step explicitly answers it.
+	appendTranscript(t, dir, sid, "u-2", "user", "and for "+earlier.TaskID+" also yes")
+	p = stepAnswers(t)
+	if len(p.OwnerSteps) != 0 || len(p.ClosedSteps) != 2 {
+		t.Fatalf("an explicit task id must answer the earlier step: open=%+v closed=%+v", p.OwnerSteps, p.ClosedSteps)
+	}
+}
+
+func TestOwnerStepUnreadableAnchorSurfacesReason(t *testing.T) {
+	answerFixture(t, "decision", [][3]string{
+		{"u-0", "user", "chatter"},
+		{"other", "assistant", "not the anchor"},
+		{"u-1", "user", "yes"},
+	})
+	code, out, stderr := ownedReminderCLI(t, "owner-steps", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	var p struct {
+		OwnerSteps []struct {
+			AnswerStatus string `json:"answer_status"`
+			AnswerNote   string `json:"answer_note"`
+		} `json:"owner_steps"`
+	}
+	if err := json.Unmarshal([]byte(out), &p); err != nil || len(p.OwnerSteps) != 1 {
+		t.Fatalf("payload %q: %v", out, err)
+	}
+	if s := p.OwnerSteps[0]; s.AnswerStatus != "unreadable" || s.AnswerNote != "anchor_not_found" {
+		t.Errorf("want unreadable/anchor_not_found, got %+v", s)
+	}
+	// An unchanged file must keep the verdict (stat-only skip).
+	_, out, _ = ownedReminderCLI(t, "owner-steps", "--json")
+	if !strings.Contains(out, `"answer_note": "anchor_not_found"`) && !strings.Contains(out, `"answer_note":"anchor_not_found"`) {
+		t.Errorf("second read lost the reason: %s", out)
+	}
+}
+
+func TestOwnerStepWritesRefusedWhilePushHoldsSlot(t *testing.T) {
+	alpha, _ := ownerStepFixture(t)
+	dir := filepath.Join(os.Getenv("HOME"), "projects", "stepalpha")
+	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	addOwnerStep(t, "stepalpha", alpha, "Sign in", "")
+	t.Setenv("COMMANDEM_BUILD_SLOTS", "1")
+	held, err := buildslot.Acquire(context.Background(), 1, "push-main", "git push", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	released := false
+	defer func() {
+		if !released {
+			held.Release()
+		}
+	}()
+	p := stepAnswers(t)
+	if len(p.OwnerSteps) != 1 {
+		t.Fatalf("want one step: %+v", p)
+	}
+	id := p.OwnerSteps[0].TaskID
+	if code, _, stderr := ownedReminderCLI(t, "owner-steps", "--done", id); code == 0 || !strings.Contains(stderr, "push-main") {
+		t.Fatalf("--done must be refused during a push: %d %q", code, stderr)
+	}
+	if code, _, stderr := ownedReminderCLI(t, "roadmap", "stepalpha", "--set", "1", "--expect-id", alpha, "--add-task", "more"); code == 0 || !strings.Contains(stderr, "push-main") {
+		t.Fatalf("--add-task must be refused during a push: %d %q", code, stderr)
+	}
+	t.Setenv("COMMANDEM_ALLOW_DURING_PUSH", "1")
+	if code, _, stderr := ownedReminderCLI(t, "owner-steps", "--done", id); code != 0 {
+		t.Fatalf("the override must work: %d %s", code, stderr)
+	}
+	held.Release()
+	released = true
+}

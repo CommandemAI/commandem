@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -113,28 +114,59 @@ func detectOwnerAnswers(steps []rules.OwnerStep, dirs map[string]string, now tim
 	out := map[string]rules.Answer{}
 	side := ownerask.ReadAnswers()
 	updates := map[string]ownerask.AnswerEntry{}
+	// Open steps by chat: a reply answers only the newest open step whose
+	// anchor precedes it, so each check needs its chat-mates' anchors.
+	anchorsByChat := map[string][]string{}
+	for _, st := range steps {
+		if st.TaskID == "" || st.AnsweredAt != "" || st.ChatSession == "" || !strings.HasPrefix(st.Anchor, ownerask.AnchorPrefix) {
+			continue
+		}
+		k := strings.ToLower(strings.TrimSpace(st.ChatSession))
+		anchorsByChat[k] = append(anchorsByChat[k], st.Anchor)
+	}
 	for _, st := range steps {
 		if st.TaskID == "" || st.AnsweredAt != "" || st.ChatSession == "" || !strings.HasPrefix(st.Anchor, ownerask.AnchorPrefix) {
 			continue
 		}
 		prev, had := side.Answers[st.ID()]
 		if had && prev.Anchor == st.Anchor && prev.Answered {
-			out[st.ID()] = rules.Answer{AnsweredAt: prev.AnsweredAt, Excerpt: prev.Excerpt}
+			out[st.ID()] = rules.Answer{AnsweredAt: prev.AnsweredAt, Excerpt: prev.Excerpt, Checked: true}
 			continue
 		}
 		var prevSize int64
 		if had && prev.Anchor == st.Anchor {
 			prevSize = prev.CheckedSize
 		}
+		var others []string
+		for _, a := range anchorsByChat[strings.ToLower(strings.TrimSpace(st.ChatSession))] {
+			if a != st.Anchor {
+				others = append(others, a)
+			}
+		}
 		res := ownerask.FindAnswer(ownerask.AnswerOptions{
 			ChatRef: st.ChatSession, WorkingDir: dirs[st.Project], Anchor: st.Anchor,
-			PrivacyMode: os.Getenv("COMMANDEM_PRIVACY_MODE"), PrevSize: prevSize, Now: now})
+			PrivacyMode: os.Getenv("COMMANDEM_PRIVACY_MODE"), PrevSize: prevSize, Now: now,
+			TaskID: st.TaskID, OtherAnchors: others})
+		note := res.Note
+		if note == ownerask.NoteUnchanged && had && prev.Anchor == st.Anchor {
+			note = prev.Note // the file did not change, so the earlier verdict stands
+		}
+		if !ownerask.UnreadableNote(note) {
+			note = ""
+		}
 		switch {
 		case res.Answered:
-			out[st.ID()] = rules.Answer{AnsweredAt: res.AnsweredAt, Excerpt: res.Excerpt}
+			out[st.ID()] = rules.Answer{AnsweredAt: res.AnsweredAt, Excerpt: res.Excerpt, Checked: true}
 			updates[st.ID()] = ownerask.AnswerEntry{Answered: true, AnsweredAt: res.AnsweredAt, Excerpt: res.Excerpt, Anchor: st.Anchor}
-		case res.Size > 0 && res.Size != prevSize:
-			updates[st.ID()] = ownerask.AnswerEntry{Anchor: st.Anchor, CheckedSize: res.Size}
+		default:
+			out[st.ID()] = rules.Answer{Note: note, Checked: true}
+			size := res.Size
+			if size == 0 && had && prev.Anchor == st.Anchor {
+				size = prev.CheckedSize
+			}
+			if !had || prev.Anchor != st.Anchor || prev.Note != note || size != prev.CheckedSize {
+				updates[st.ID()] = ownerask.AnswerEntry{Anchor: st.Anchor, CheckedSize: size, Note: note}
+			}
 		}
 	}
 	if len(updates) > 0 {
@@ -320,6 +352,9 @@ func ownerStepDone(id, pattern string, jsonOut bool, now time.Time) int {
 	if rc := guardWriteTarget(p.WorkingDir, p.Name, false); rc != 0 {
 		return rc
 	}
+	if rc := guardPushSlot(p.WorkingDir); rc != 0 {
+		return rc
+	}
 	release, err := registry.LockRoadmap(p.WorkingDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: lock roadmap: %v\n", err)
@@ -423,6 +458,30 @@ func pushSlotHeld() (bool, error) {
 		return true, nil // pushes run in the reserved fast slot
 	}
 	return false, nil
+}
+
+// guardPushSlot refuses a repo write into a primary checkout while a Commandem
+// push holds the build slot: its pre-push suite fails on any file modified
+// mid-run. The coordinator can override with COMMANDEM_ALLOW_DURING_PUSH=1
+// (an env switch, not a flag, so the CLI surface and its pin stay unchanged). A linked worktree (a
+// workbench) is never at risk, so it is not guarded. Returns 0 to proceed.
+func guardPushSlot(workingDir string) int {
+	if os.Getenv("COMMANDEM_ALLOW_DURING_PUSH") == "1" {
+		return 0
+	}
+	if st, err := os.Stat(filepath.Join(workingDir, ".git")); err != nil || !st.IsDir() {
+		return 0
+	}
+	held, err := pushSlotHeld()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: could not read the build slots: %v\n", err)
+		return 1
+	}
+	if held {
+		fmt.Fprintf(os.Stderr, "commandem: a Commandem push holds the build slot %q; writing %s now would make its pre-push suite fail (files modified mid-run). Retry after the push finishes, or set COMMANDEM_ALLOW_DURING_PUSH=1 if you mean it.\n", pushSlotLabel, workingDir)
+		return 1
+	}
+	return 0
 }
 
 type ownerStepSyncChange struct {
