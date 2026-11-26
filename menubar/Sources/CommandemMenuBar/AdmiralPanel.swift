@@ -21,6 +21,7 @@ final class AdmiralPanelState: ObservableObject {
     @Published private(set) var isOpen = false
     @Published private(set) var isPinned = false
     @Published private(set) var width: Double = AdmiralPanelState.defaultWidth
+    @Published private(set) var size: AdmiralPanelSize = .pane
 
     private let defaults: UserDefaults
     private var windowID: String?
@@ -38,6 +39,20 @@ final class AdmiralPanelState: ObservableObject {
         if let k = key("open"), defaults.object(forKey: k) != nil { isOpen = defaults.bool(forKey: k) }
         if let k = key("pinned"), defaults.object(forKey: k) != nil { isPinned = defaults.bool(forKey: k) }
         if let k = key("width"), defaults.object(forKey: k) != nil { width = Self.clamp(defaults.double(forKey: k)) }
+        if let k = key("size"), let raw = defaults.string(forKey: k), let sz = AdmiralPanelSize(rawValue: raw) { size = sz }
+    }
+
+    /// The size control and shortcut. A closed panel opens at its current size
+    /// first; an open one moves to the next size. Written on the discrete action.
+    func cycleSize() {
+        guard isOpen else { open(); return }
+        setSize(size.next)
+    }
+
+    func setSize(_ new: AdmiralPanelSize) {
+        guard size != new else { return }
+        size = new
+        if let k = key("size") { defaults.set(new.rawValue, forKey: k) }
     }
 
     func open() { set(open: true) }
@@ -55,11 +70,13 @@ final class AdmiralPanelState: ObservableObject {
         if let k = key("width") { defaults.set(width, forKey: k) }
     }
 
-    /// Escape closes an unpinned open panel. Returns whether it handled the key.
+    /// Escape steps an unpinned open panel down one size (whole area, side
+    /// pane, strip) and closes it from the strip. A pinned panel ignores it.
+    /// Returns whether it handled the key.
     @discardableResult
     func escape() -> Bool {
         guard isOpen, !isPinned else { return false }
-        close()
+        if let smaller = size.smaller { setSize(smaller) } else { close() }
         return true
     }
 
@@ -135,6 +152,10 @@ struct AdmiralPanelSurface<Chat: View>: View {
     @ObservedObject var store: AdmiralStatusStore
     @ObservedObject var deliverer: AdmiralWakeDeliverer
     @ObservedObject var steps: AdmiralStepsStore = .shared
+    var size: AdmiralPanelSize = .pane
+    var containerWidth: Double = 1000
+    var setSize: (AdmiralPanelSize) -> Void = { _ in }
+    var sendFromStrip: (String) -> Void = { _ in }
     let commandemPath: String?
     let deliver: @MainActor (String) -> Void
     let isPinned: Bool
@@ -143,30 +164,53 @@ struct AdmiralPanelSurface<Chat: View>: View {
     @ViewBuilder let chat: () -> Chat
 
     var body: some View {
+        let layout = AdmiralPanelLayout.make(size: size, paneWidth: 400, containerWidth: containerWidth)
         VStack(spacing: 0) {
-            HStack(spacing: Space.sm) {
-                Spacer(minLength: 0)
-                Button { setPinned(!isPinned) } label: {
-                    Image(systemName: isPinned ? "pin.fill" : "pin")
+            controls
+            if layout.showsMiniStrip {
+                AdmiralMiniStrip(store: store, steps: steps, grow: { setSize(.pane) }, send: sendFromStrip)
+            } else {
+                AdmiralTabHeader(store: store, deliverer: deliverer, commandemPath: commandemPath,
+                                 deliver: deliver, compact: true)
+                if layout.sideBySide {
+                    HStack(spacing: 0) {
+                        chat().frame(maxWidth: .infinity, maxHeight: .infinity)
+                        Divider()
+                        VStack(spacing: 0) {
+                            AdmiralStepsSection(store: steps)
+                            escalations
+                            Spacer(minLength: 0)
+                        }
+                        .frame(width: AdmiralPanelLayout.wideSideWidth)
+                    }
+                } else {
+                    AdmiralStepsSection(store: steps)
+                    escalations
+                    Divider()
+                    chat().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .buttonStyle(.borderless)
-                .foregroundStyle(isPinned ? Color.accentColor : .secondary)
-                .accessibilityIdentifier("admiral.panel.pin")
-                .help(isPinned ? "Unpin: Escape closes the panel again" : "Pin: keep the panel open while you work")
-                Button(action: close) { Image(systemName: "xmark") }
-                    .buttonStyle(.borderless).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("admiral.panel.close")
-                    .help("Close (Escape, or Cmd-Shift-.)")
             }
-            .padding(.horizontal, Space.md).padding(.top, Space.sm)
-            AdmiralTabHeader(store: store, deliverer: deliverer, commandemPath: commandemPath,
-                             deliver: deliver, compact: true)
-            AdmiralStepsSection(store: steps)
-            escalations
-            Divider()
-            chat().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .accessibilityIdentifier("admiral.panel")
+    }
+
+    private var controls: some View {
+        HStack(spacing: Space.sm) {
+            AdmiralSizeControl(size: size, setSize: setSize)
+            Spacer(minLength: 0)
+            Button { setPinned(!isPinned) } label: {
+                Image(systemName: isPinned ? "pin.fill" : "pin")
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(isPinned ? Color.accentColor : .secondary)
+            .accessibilityIdentifier("admiral.panel.pin")
+            .help(isPinned ? "Unpin: Escape steps the panel down again" : "Pin: keep the panel open while you work")
+            Button(action: close) { Image(systemName: "xmark") }
+                .buttonStyle(.borderless).foregroundStyle(.secondary)
+                .accessibilityIdentifier("admiral.panel.close")
+                .help("Close (Cmd-Shift-.)")
+        }
+        .padding(.horizontal, Space.md).padding(.top, Space.sm)
     }
 
     @ViewBuilder private var escalations: some View {
@@ -196,10 +240,18 @@ struct AdmiralPanelHost<Content: View>: View {
 
     var body: some View {
         content()
-            .overlay(alignment: .trailing) {
-                if panel.isOpen { drawer.transition(.move(edge: .trailing)) }
+            .overlay {
+                if panel.isOpen {
+                    GeometryReader { geo in
+                        drawer(containerWidth: geo.size.width)
+                            .frame(width: geo.size.width, height: geo.size.height, alignment: .trailing)
+                    }
+                    .transition(.move(edge: .trailing))
+                }
             }
+            .background(sizeShortcut)
             .animation(Motion.animation(.easeInOut(duration: 0.18)), value: panel.isOpen)
+            .animation(Motion.animation(.easeInOut(duration: 0.18)), value: panel.size)
             .onAppear {
                 if windowID.isEmpty { windowID = UUID().uuidString }
                 panel.bind(windowID: windowID)
@@ -207,10 +259,19 @@ struct AdmiralPanelHost<Content: View>: View {
             }
     }
 
-    private var drawer: some View {
+    /// Cmd-Option-. cycles the size (Cmd-Shift-. toggles the panel). Kept in
+    /// this type, not in CommandemWindow, whose body is at the type-check ceiling.
+    private var sizeShortcut: some View {
+        Button("") { panel.cycleSize() }.keyboardShortcut(".", modifiers: [.command, .option])
+            .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+    }
+
+    private func drawer(containerWidth: Double) -> some View {
         let names = model.projects.map(\.name)
         let host = AdmiralTab.hostProject(in: names)
+        let layout = AdmiralPanelLayout.make(size: panel.size, paneWidth: liveWidth ?? panel.width, containerWidth: containerWidth)
         return HStack(spacing: 0) {
+            if layout.resizable {
             Rectangle().fill(Color.clear).frame(width: 6)
                 .contentShape(Rectangle())
                 .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
@@ -225,8 +286,12 @@ struct AdmiralPanelHost<Content: View>: View {
                         dragStart = nil; liveWidth = nil
                     })
                 .accessibilityIdentifier("admiral.panel.resize")
+            }
             AdmiralPanelSurface(
-                store: .shared, deliverer: .shared, commandemPath: model.commandemPath,
+                store: .shared, deliverer: .shared, size: panel.size, containerWidth: containerWidth,
+                setSize: { panel.setSize($0) },
+                sendFromStrip: { text in Task { _ = await AdmiralWakeWiring.sendHandoff("@\(AdmiralBranding.name) " + text) } },
+                commandemPath: model.commandemPath,
                 deliver: { text in
                     if let h = host, let ns = AdmiralTab.storedNamespace {
                         registry.chat(project: h, key: ns, agent: registry.viewState(project: h, key: ns).chatAgent).pendingDraft = text
@@ -242,9 +307,10 @@ struct AdmiralPanelHost<Content: View>: View {
                     Text("Starting \(AdmiralBranding.name)...").foregroundStyle(.secondary)
                 }
             }
-            .frame(width: liveWidth ?? panel.width)
+            .frame(width: layout.width.map { CGFloat($0) }, alignment: .trailing)
+            .frame(maxWidth: layout.width == nil ? .infinity : nil)
             .background(.regularMaterial)
-            .overlay(alignment: .leading) { Divider() }
+            .overlay(alignment: .leading) { AdmiralEdgeLine() }
             .shadow(color: .black.opacity(0.18), radius: 8, x: -2)
         }
         .background(escapeKey)
