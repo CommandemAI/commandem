@@ -575,7 +575,7 @@ func TestAgentdefSourceShowsRawDefinition(t *testing.T) {
 // doc's own named example ("compile per engine, e.g. Release Manager on
 // codex"). fable pins model.id="fable" (the project's own auditor model
 // alias, not a claude-prefixed id), so it also compiles cleanly everywhere.
-// commander pins model.id="claude-opus-4-8" (ported verbatim from its
+// commander pins model.id="claude-opus-5-5" (ported verbatim from its
 // source .claude/agents/commander.md), so --engine all compiles every other
 // engine and reports codex as a skipped target; asking for codex alone
 // still fails.

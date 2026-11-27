@@ -113,7 +113,7 @@ that actually need them — that cross-view IS the product.
 '''
 
 [model]
-id = "claude-opus-4-8"
+id = "claude-opus-5-5"
 
 [routing]
 engine = "claude"
