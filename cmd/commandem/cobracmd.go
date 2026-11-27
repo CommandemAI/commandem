@@ -524,7 +524,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leaf("remove", "Un-track a project from Commandem's registry (in-repo commandem.toml kept).", cmdRemove)),
 		withProjectCompletion(leaf("rename <project> <new-name>", "Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).", cmdRename)),
 		withProjectCompletion(leaf("icon <project> <emoji>", "Set a project's avatar emoji (or --clear for the monogram).", cmdIcon)),
-		withProjectCompletion(leafCobra("window [open|hold|release] [<project>]", "Coordinate a project's Git write window for pushes and workbench landings.",
+		withProjectCompletion(leafCobra("window [show|check|open|hold|release] [<project>]", "Coordinate a project's Git write window for pushes and workbench landings.",
 			func(fs *pflag.FlagSet) {
 				fs.String("reason", "", "Required explanation for opening, holding, or releasing the window.")
 				fs.String("ttl", "", "With hold: duration until the hold expires (default 2h).")
