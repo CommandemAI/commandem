@@ -627,6 +627,7 @@ Stage an operator note for live chat sessions or durable named tabs; inspect its
 | `--history` | Show durable stored/delivered/uncertain/drafted/skipped/expired outcomes without message bodies; stage nothing. |
 | `--idempotency-key` | With --to @name: a stable caller-chosen token; retrying the exact same send with the same key returns the already-staged note instead of creating a second one. |
 | `--json` | Emit staged records, receipts, history or the lane ledger snapshot as JSON (machine mode; no interactive confirm). |
+| `--kind` | Declare a note kind (status, ready, failure, decision, or question). Untagged notes use immediate handling. Valid READY reports use ready. |
 | `--lanes` | Inspect the persisted chat lane ledger snapshot; not verified live. Accepts only --json; stages nothing. |
 | `-n, --n` | With --history: maximum recent outcomes (0 = all). |
 | `--not-owner` | Never mark the note as the owner's, even from an interactive terminal. |

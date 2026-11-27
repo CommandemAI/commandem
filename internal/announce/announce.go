@@ -38,11 +38,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/readyreport"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 )
 
-// Record is one staged operator note for one project.
 // Roles are the closed set of sender role ids a note may carry. Keep in sync
 // with the app's OperatorNoteRoles table (the same ids MascotFace.personaImage
 // is keyed by).
@@ -58,6 +58,40 @@ func ValidRole(id string) bool {
 	return false
 }
 
+// Kind is a declared category for a staged note. The zero value keeps the
+// legacy immediate path for untagged notes.
+type Kind string
+
+const (
+	KindStatus   Kind = "status"
+	KindReady    Kind = "ready"
+	KindFailure  Kind = "failure"
+	KindDecision Kind = "decision"
+	KindQuestion Kind = "question"
+)
+
+// ValidKind reports whether a kind may be supplied explicitly.
+func ValidKind(kind Kind) bool {
+	switch kind {
+	case KindStatus, KindReady, KindFailure, KindDecision, KindQuestion:
+		return true
+	default:
+		return false
+	}
+}
+
+// ResolveKind identifies a well-formed READY using the same parser as the
+// reviewer. In particular, a READY cannot carry the batchable status kind.
+func ResolveKind(kind Kind, message string) Kind {
+	if strings.HasPrefix(strings.TrimSpace(message), "{") {
+		if _, err := readyreport.Parse([]byte(message)); err == nil {
+			return KindReady
+		}
+	}
+	return kind
+}
+
+// Record is one staged operator note for one project.
 type Record struct {
 	ID string `json:"id"`
 	// Project is the registered project name whose chat should receive the
@@ -67,6 +101,7 @@ type Record struct {
 	// marker is applied by the delivering app so live-send and pendingDraft
 	// are marked identically and the CLI stays a dumb stager.
 	Message string `json:"message"`
+	Kind    Kind   `json:"kind,omitempty"`
 	// Draft tees the note into the project's pendingDraft when the project
 	// has no live session (picked up next time its chat opens), instead of
 	// dropping it. False = skip a non-live project.
