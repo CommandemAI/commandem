@@ -150,6 +150,7 @@ type teamSpace struct {
 	owner  *teamkeys.DeviceKeys
 	seq    map[string]uint64
 	kit    string
+	code   string           // the recovery code shown once at org create
 	frozen *teamkeys.Signed // the leaver's frozen board
 	freeze string           // its freeze record
 }
@@ -219,6 +220,7 @@ func (m *matrixWorld) setupTeam(ws string, members []*user) *teamSpace {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ts.code = code
 	kit, err := ts.root.SealRecoveryKit(ws, code)
 	if err != nil {
 		t.Fatal(err)

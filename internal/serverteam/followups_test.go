@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/CommandemAI/commandem/internal/teamkeys"
 )
 
 // auditOf returns the audit log's entries for the given actions.
@@ -58,5 +60,77 @@ func TestRemovalAndRevocationAreAuditedDistinctly(t *testing.T) {
 	// Storing the owner's freeze record is its own action, not a freeze.
 	if lines := auditOf(t, e, "freeze.record.put"); len(lines) == 0 || !strings.Contains(lines[0].Object, ts.slot) {
 		t.Errorf("freeze record uploads are not audited as freeze.record.put: %+v", lines)
+	}
+}
+
+// (b) The recovery code and the co-owner wrap each restore the same pinned
+// root, and the server accepts what either signs: the pin never blocks
+// recovery.
+func TestRecoveryAndCoOwnerRestoreTheSamePinnedRoot(t *testing.T) {
+	m, ts := newC2World(t)
+	e := m.e
+	var pin struct {
+		RootPub []byte `json:"root_pub"`
+	}
+	json.Unmarshal(e.signed(ts.owner, "GET", wsPath(ts, "/root"), "").Body.Bytes(), &pin)
+
+	// The owner's Mac is lost: a new Mac enrolls, fetches the kit and opens
+	// it with the code.
+	fresh := m.e.enrollDevice(m.root)
+	var kit teamkeys.RecoveryKit
+	w := e.signed(fresh, "GET", wsPath(ts, "/recovery-kit"), "")
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &kit) != nil {
+		t.Fatalf("recovery kit: %d %s", w.Code, w.Body)
+	}
+	recovered, err := teamkeys.OpenRecoveryKit(&kit, ts.code, pin.RootPub)
+	if err != nil {
+		t.Fatalf("recovery code: %v", err)
+	}
+	// A co-owner was set up earlier: the root wrapped to a collaborator.
+	collab := m.users[RoleCollaborator]
+	cd := m.devs[collab.email]
+	wrap, err := ts.root.WrapRootKey(ts.id, cd.Public())
+	if err != nil {
+		t.Fatal(err)
+	}
+	coOwned, err := cd.UnwrapRootKey(wrap, pin.RootPub, ts.id)
+	if err != nil {
+		t.Fatalf("co-owner unwrap: %v", err)
+	}
+	if !bytes.Equal(recovered.Public(), pin.RootPub) || !bytes.Equal(coOwned.Public(), pin.RootPub) {
+		t.Fatal("a restored root differs from the pinned one")
+	}
+
+	// Each restored key signs the next roster and key packet, put from a
+	// device other than the one that pinned the root; the server accepts.
+	for _, c := range []struct {
+		name string
+		root *teamkeys.RootKey
+		dev  *teamkeys.DeviceKeys
+	}{{"recovery code, new Mac", recovered, fresh}, {"co-owner", coOwned, cd}} {
+		ts.roster.Version++
+		ts.roster.RootHolders = append(ts.roster.RootHolders, c.dev.ID())
+		if c.dev == fresh {
+			ts.roster.Members = append(ts.roster.Members, teamkeys.RosterMember{Subject: adminEmail + ".new", Role: "owner",
+				Devices: []teamkeys.RosterDevice{{DevicePublic: fresh.Public(), State: teamkeys.DeviceActive}}})
+		}
+		roster, err := c.root.SignRoster(ts.roster)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w := e.signed(c.dev, "PUT", wsPath(ts, "/roster"), wire(t, roster)); w.Code != http.StatusNoContent {
+			t.Fatalf("%s: roster refused: %d %s", c.name, w.Code, w.Body)
+		}
+		packet, err := c.root.BuildKeyPacket(ts.roster, ts.wk, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w := e.signed(c.dev, "PUT", wsPath(ts, "/keypackets"), wire(t, packet)); w.Code != http.StatusNoContent {
+			t.Fatalf("%s: key packet refused: %d %s", c.name, w.Code, w.Body)
+		}
+	}
+	// A wrong code restores nothing.
+	if _, err := teamkeys.OpenRecoveryKit(&kit, mustCode(t), pin.RootPub); err == nil {
+		t.Fatal("a wrong recovery code opened the kit")
 	}
 }
