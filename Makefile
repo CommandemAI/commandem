@@ -853,7 +853,7 @@ android-test: generate-contract-kotlin
 		echo "android-test: no connected device/emulator -- skipping instrumented tests (see android/README.md to start one)"; \
 	fi
 
-# Signed release bundle for Play (ai.commandem.android). Fails with a clear
+# Signed release bundle for Play (ai.commandem). Fails with a clear
 # message when the owner's upload key is not configured; see
 # scripts/android-release.sh for the environment variables and the gitignored
 # android/keystore.properties. Never uploads. `make android-release
