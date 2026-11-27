@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/teamboard"
 )
 
@@ -41,7 +43,7 @@ func writeOrgProject(t *testing.T, extra string) string {
 
 func TestOrgBoardProjectsOnlyAllowedFields(t *testing.T) {
 	dir := writeOrgProject(t, "")
-	board, _, err := orgBoardFor(dir, teamboard.Titles, false, nil)
+	board, _, err := orgBoardFor(dir, teamboard.Titles, false, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +55,7 @@ func TestOrgBoardProjectsOnlyAllowedFields(t *testing.T) {
 	if m.ID != "m-aaaaaaaa" || m.Title != "Ship the thing" || m.TasksDone != 1 || m.TasksTotal != 2 || m.OpenSteps != 1 || m.Steps[0].Title != "Pick the vendor" {
 		t.Fatalf("unexpected projection: %+v", m)
 	}
-	states, _, err := orgBoardFor(dir, teamboard.States, false, nil)
+	states, _, err := orgBoardFor(dir, teamboard.States, false, nil, nil)
 	if err != nil || states.Missions[0].Title != "" || states.Missions[0].Steps[0].Title != "" {
 		t.Fatalf("level states must carry no titles: %+v %v", states, err)
 	}
@@ -61,7 +63,7 @@ func TestOrgBoardProjectsOnlyAllowedFields(t *testing.T) {
 
 func TestOrgBoardRefusesRestrictedProjects(t *testing.T) {
 	for _, extra := range []string{"\n[privacy]\nclassification = \"restricted\"\n", "\n[privacy]\nrestricted_paths = [\"secrets/\"]\n"} {
-		if _, _, err := orgBoardFor(writeOrgProject(t, extra), teamboard.Titles, false, nil); err == nil {
+		if _, _, err := orgBoardFor(writeOrgProject(t, extra), teamboard.Titles, false, nil, nil); err == nil {
 			t.Fatalf("a restricted project must not be shareable (%q)", extra)
 		}
 	}
@@ -75,6 +77,47 @@ func TestOrgOnlyReadVerbsRunUnattended(t *testing.T) {
 	for v := range want {
 		if !orgReadOnlyVerbs[v] {
 			t.Fatalf("%s must run unattended", v)
+		}
+	}
+}
+
+func TestOrgRunsUseTheRunPrivacyField(t *testing.T) {
+	now := time.Now().UTC()
+	mk := func(id, project, privacy string) *agents.AgentRun {
+		r := &agents.AgentRun{RunID: id, Project: project, Phase: "done", Kind: "autopilot", Agent: "claude", Model: "sonnet",
+			StartedAt: now.Add(-time.Hour), EndedAt: now.Add(-time.Minute)}
+		r.MissionID, r.BaseProject, r.Privacy = "m-aaaaaaaa", project, privacy
+		return r
+	}
+	runs := orgRunInputs([]*agents.AgentRun{
+		mk("r-standard", "demo", agents.PrivacyStandard), mk("r-strict", "demo", agents.PrivacyStrict),
+		mk("r-incognito", "demo", agents.PrivacyIncognito), mk("r-unknown", "demo", ""), mk("r-other", "elsewhere", agents.PrivacyStandard),
+	}, "demo", map[string]float64{"r-standard": 2.5})
+	board, _, err := orgBoardFor(writeOrgProject(t, ""), teamboard.Titles, true, nil, runs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, r := range board.Runs {
+		ids = append(ids, r.RunID)
+	}
+	if len(ids) != 2 || !(ids[0] == "r-standard" || ids[1] == "r-standard") || strings.Contains(strings.Join(ids, ","), "incognito") ||
+		strings.Contains(strings.Join(ids, ","), "unknown") || strings.Contains(strings.Join(ids, ","), "other") {
+		t.Fatalf("only standard and strict runs of this project belong on the board: %v", ids)
+	}
+	for _, r := range board.Runs {
+		if r.RunID == "r-standard" && (r.CostUSD == nil || *r.CostUSD != 2.5 || r.MissionRef != "m-aaaaaaaa" || r.State != "done") {
+			t.Fatalf("standard run projected wrong: %+v", r)
+		}
+		if r.RunID == "r-strict" && r.CostUSD != nil {
+			t.Fatalf("a strict run never shares spend: %+v", r)
+		}
+	}
+	// With spend off no cost leaves the Mac.
+	off, _, _ := orgBoardFor(writeOrgProject(t, ""), teamboard.Titles, false, nil, runs)
+	for _, r := range off.Runs {
+		if r.CostUSD != nil {
+			t.Fatalf("spend is off but a cost was shared: %+v", r)
 		}
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/privacy"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/secrets"
@@ -21,8 +22,9 @@ import (
 // board. Titles are shared by default; `states` is the per-project opt-down.
 // Only trusted local state goes in: Mission ids, status, task counts and the
 // open owner steps. Notes, comments, designs and step excerpts never do.
-// Runs are not shared until the run record carries its privacy mode.
-func orgBoardFor(workingDir string, level teamboard.Level, memberSpend bool, projectSpend *bool) (teamboard.Board, []teamboard.OmittedTitle, error) {
+// Runs come from the run record: its privacy field decides (teamboard omits
+// incognito and unknown runs, and shares no spend from a strict one).
+func orgBoardFor(workingDir string, level teamboard.Level, memberSpend bool, projectSpend *bool, runs []teamboard.RunInput) (teamboard.Board, []teamboard.OmittedTitle, error) {
 	cfg, err := registry.LoadManifest(workingDir)
 	if err != nil {
 		return teamboard.Board{}, nil, fmt.Errorf("read the project's manifest: %w", err)
@@ -32,7 +34,7 @@ func orgBoardFor(workingDir string, level teamboard.Level, memberSpend bool, pro
 	case privacy.ClassificationConfidential, privacy.ClassificationRestricted:
 		restricted = true
 	}
-	in := teamboard.Input{}
+	in := teamboard.Input{Runs: runs}
 	for _, m := range cfg.Missions {
 		if m.Id == "" {
 			continue // a Mission with no durable id has no stable identity to share
@@ -110,7 +112,7 @@ func orgShareVerbs(ctx context.Context, env *teamclient.Env, cmd *cobra.Command,
 		if cur != nil {
 			spend = cur.Spend
 		}
-		board, omitted, err := orgBoardFor(p.WorkingDir, level, org.MemberSpend, spend)
+		board, omitted, err := orgBoardFor(p.WorkingDir, level, org.MemberSpend, spend, orgLoadRuns(p.Name))
 		if err != nil {
 			return orgFail(err)
 		}
@@ -176,7 +178,7 @@ func orgShareVerbs(ctx context.Context, env *teamclient.Env, cmd *cobra.Command,
 		return orgUsage("spend must be on, off or inherit, got %q", args[2])
 	}
 	level := teamboard.Level(cur.Level)
-	board, _, err := orgBoardFor(p.WorkingDir, level, org.MemberSpend, spend)
+	board, _, err := orgBoardFor(p.WorkingDir, level, org.MemberSpend, spend, orgLoadRuns(p.Name))
 	if err != nil {
 		return orgFail(err)
 	}
@@ -259,7 +261,7 @@ func orgPush(ctx context.Context, env *teamclient.Env, cmd *cobra.Command, args 
 		if code != 0 {
 			return code
 		}
-		board, _, err := orgBoardFor(p.WorkingDir, teamboard.Level(sh.Level), org.MemberSpend, sh.Spend)
+		board, _, err := orgBoardFor(p.WorkingDir, teamboard.Level(sh.Level), org.MemberSpend, sh.Spend, orgLoadRuns(p.Name))
 		if err != nil {
 			return orgFail(fmt.Errorf("project %s: %w", name, err))
 		}
@@ -300,4 +302,50 @@ func orgPush(ctx context.Context, env *teamclient.Env, cmd *cobra.Command, args 
 		fmt.Fprintf(os.Stderr, "commandem: note: key rotation has been pending since %s; the owner runs `commandem org rotate`.\n", res.RotationPendingSince)
 	}
 	return 0
+}
+
+// orgRunInputs maps this project's runs to board inputs. The run's own
+// privacy field (contract run_privacy) is passed through unchanged; a run
+// with none is "unknown" and teamboard omits it. Landed commit ids are not
+// shared: they need verified remote evidence this client does not gather.
+func orgRunInputs(runs []*agents.AgentRun, project string, costs map[string]float64) []teamboard.RunInput {
+	var out []teamboard.RunInput
+	for _, r := range runs {
+		owner := r.BaseProject
+		if owner == "" {
+			owner = r.Project
+		}
+		if owner != project {
+			continue
+		}
+		mode := r.Privacy
+		if mode == "" {
+			mode = agents.PrivacyUnknown
+		}
+		in := teamboard.RunInput{RunID: r.RunID, MissionRef: r.MissionID, Kind: r.Kind, State: string(r.Phase),
+			Agent: r.Agent, Model: r.Model, PrivacyMode: mode, Started: r.StartedAt, Ended: r.EndedAt}
+		if c, ok := costs[r.RunID]; ok {
+			cost := c
+			in.CostUSD = &cost
+		}
+		out = append(out, in)
+	}
+	return out
+}
+
+// orgLoadRuns reads the local run store and receipt costs for project.
+func orgLoadRuns(project string) []teamboard.RunInput {
+	store, err := agents.LoadStore()
+	if err != nil {
+		return nil
+	}
+	costs := map[string]float64{}
+	if receipts, err := agents.RecentReceipts(5000); err == nil {
+		for _, rc := range receipts {
+			if rc.RunID != "" && rc.CostUSD > 0 {
+				costs[rc.RunID] += rc.CostUSD
+			}
+		}
+	}
+	return orgRunInputs(store.ListRuns(), project, costs)
 }
