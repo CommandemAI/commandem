@@ -150,20 +150,20 @@ enum ChatTabShortLabel {
     static func brandFamily(agent: String, agentLabel: String, model: String) -> String? {
         let lower = model.lowercased()
         func has(_ word: String) -> Bool { lower.contains(word) }
+        func family(_ keys: [(String, String)]) -> String? {
+            for (key, name) in keys where has(key) { return agentLabel + " " + name }
+            return nil
+        }
+        let claude = [("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"), ("fable", "Fable")]
+        let google = [("flash-lite", "Flash Lite"), ("flash lite", "Flash Lite"), ("flash", "Flash"),
+                      ("pro", "Pro"), ("ultra", "Ultra"), ("nano", "Nano")]
         switch agent {
-        case "claude":
-            for family in ["opus", "sonnet", "haiku"] where has(family) {
-                return agentLabel + " " + family.prefix(1).uppercased() + family.dropFirst()
-            }
-            return nil
-        case "gemini":
-            for (key, name) in [("flash-lite", "Flash Lite"), ("flash lite", "Flash Lite"), ("flash", "Flash"),
-                                ("pro", "Pro"), ("ultra", "Ultra"), ("nano", "Nano")] where has(key) {
-                return agentLabel + " " + name
-            }
-            return nil
-        default:
-            return nil
+        case "claude": return family(claude)
+        case "gemini": return family(google)
+        // Antigravity serves Gemini, Claude and open models; its caption keeps
+        // the Antigravity name (the label passed in) plus the family word.
+        case "antigravity": return family(claude + google)
+        default: return nil
         }
     }
 
