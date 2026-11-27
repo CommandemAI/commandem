@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/CommandemAI/commandem/internal/secrets"
 	"github.com/CommandemAI/commandem/internal/sources/claude"
@@ -52,6 +53,12 @@ type AnswerOptions struct {
 	// one the owner was looking at), so a reply after another anchor is not
 	// this step's, unless it names this step.
 	OtherAnchors []string
+	// TaskStep marks a task-kind step. A task step is answered only by one of
+	// its Options or an explicit done phrase (TaskReplyCompletes), or by a
+	// reply that names it; the owner's other messages in the same chat are not
+	// answers (2026-11-27). A decision step keeps closing on any reply.
+	TaskStep bool
+	Options  []string
 }
 
 // AnswerResult is the outcome of one check. Size is the transcript size seen
@@ -127,6 +134,9 @@ func FindAnswer(o AnswerOptions) AnswerResult {
 		if t.Role != "user" || t.Injected || strings.TrimSpace(t.Text) == "" {
 			continue
 		}
+		if o.TaskStep && !namesStep(t.Text, o.TaskID) && !TaskReplyCompletes(t.Text, o.Options) {
+			continue
+		}
 		if at+1+i >= limit && !namesStep(t.Text, o.TaskID) {
 			continue
 		}
@@ -166,4 +176,72 @@ func answerExcerpt(text string) string {
 // namesStep reports whether a reply explicitly names the step by its task id.
 func namesStep(text, taskID string) bool {
 	return taskID != "" && strings.Contains(strings.ToLower(text), strings.ToLower(taskID))
+}
+
+// donePhrases are explicit "I did it" replies to a task step, matched as whole
+// word runs inside a short reply.
+var donePhrases = []string{
+	"done", "finished", "completed", "complete", "all set", "did it", "i did it",
+	"taken care of", "handled", "all done", "i've done it", "ive done it", "i have done it",
+	"it's done", "its done", "i'm done", "im done",
+}
+
+// maxCompletionWords bounds how long a reply may be and still count: a long
+// message that happens to contain "done" is conversation, not a completion.
+const maxCompletionWords = 12
+
+// TaskReplyCompletes reports whether an owner reply answers a task step: it
+// equals, starts with, or briefly mentions one of the step's options, or it is
+// a short explicit done phrase. Questions and negations never count.
+func TaskReplyCompletes(text string, options []string) bool {
+	norm := normalizeReply(text)
+	if norm == "" || strings.Contains(text, "?") {
+		return false
+	}
+	words := strings.Fields(norm)
+	for _, neg := range []string{"not", "never", "no", "haven't", "havent", "hasn't", "hasnt", "isn't", "isnt", "didn't", "didnt", "don't", "dont", "can't", "cant", "won't", "wont", "yet"} {
+		for _, w := range words {
+			if w == neg {
+				return false
+			}
+		}
+	}
+	for _, o := range options {
+		opt := normalizeReply(o)
+		if opt == "" {
+			continue
+		}
+		if norm == opt || strings.HasPrefix(norm, opt+" ") ||
+			(strings.Contains(" "+norm+" ", " "+opt+" ") && len(words) <= maxCompletionWords) {
+			return true
+		}
+	}
+	if len(words) > maxCompletionWords {
+		return false
+	}
+	padded := " " + norm + " "
+	for _, p := range donePhrases {
+		if strings.Contains(padded, " "+p+" ") {
+			return true
+		}
+	}
+	return false
+}
+
+// normalizeReply lower-cases, turns punctuation into spaces (keeping the
+// apostrophes inside contractions) and collapses runs of space.
+func normalizeReply(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r) || r == '\'' || r == '\u2019':
+			if r == '\u2019' {
+				r = '\''
+			}
+			b.WriteRune(r)
+		default:
+			b.WriteRune(' ')
+		}
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
 }

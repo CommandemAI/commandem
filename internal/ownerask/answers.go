@@ -15,6 +15,10 @@ import (
 // file stamped newer than this.
 const AnswersSchema = 1
 
+// AnswerRuleTaskStrict is the first answer rule under which a task step needs
+// an option or a done phrase.
+const AnswerRuleTaskStrict = 2
+
 // AnswerEntry is one step's detection state. Additive: new keys may be added,
 // none renamed.
 type AnswerEntry struct {
@@ -28,6 +32,13 @@ type AnswerEntry struct {
 	// Note is the reason the chat could not be read (anchor outside the read
 	// window, session gone, ...) so the card can say why it will not close.
 	Note string `json:"note,omitempty"`
+	// Rule is the answer rule an Answered entry was recorded under; absent
+	// (0) is the original rule, under which any reply answered a task step.
+	Rule int `json:"rule,omitempty"`
+	// Revoked says an earlier answer was withdrawn and why; RevokedAt is when.
+	// Additive; the entry is then unanswered again.
+	Revoked   string `json:"revoked,omitempty"`
+	RevokedAt string `json:"revoked_at,omitempty"`
 	// Relay is the answer's way back to the lane that raised the step, set when
 	// the Admiral asked the step (additive).
 	Relay *RelayEntry `json:"relay,omitempty"`
