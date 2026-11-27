@@ -176,6 +176,7 @@ platforms pass settings. A flag on the command line wins.
 | `--tls-cert`, `--tls-key` | `COMMANDEM_SERVER_TLS_CERT`, `COMMANDEM_SERVER_TLS_KEY` | One of TLS or proxy | The server ends TLS itself (TLS 1.2 or later) |
 | `--behind-proxy` | `COMMANDEM_SERVER_BEHIND_PROXY` | One of TLS or proxy | One reverse proxy ends TLS in front of the server |
 | `--proxy-ip-header` | `COMMANDEM_SERVER_PROXY_IP_HEADER` | With `--behind-proxy` | The one header that proxy sets with the client address |
+| `--trusted-proxies` | `COMMANDEM_SERVER_TRUSTED_PROXIES` | With `--behind-proxy`, when the proxy is on another host | Comma-separated addresses or networks of that proxy, for example `10.0.0.0/16`. Loopback is always trusted, so a tunnel on the same host needs none |
 | `--oidc-issuer` | `COMMANDEM_SERVER_OIDC_ISSUER` | Yes | Issuer URL, exactly as the provider publishes it |
 | `--oidc-client-id` | `COMMANDEM_SERVER_OIDC_CLIENT_ID` | Yes | Client ID registered with the provider |
 | `--oidc-client-secret-file` | `COMMANDEM_SERVER_OIDC_CLIENT_SECRET_FILE` or the value in `COMMANDEM_SERVER_OIDC_CLIENT_SECRET` | No | Omit for a public client that relies on PKCE alone |
@@ -214,12 +215,39 @@ The server never serves plain HTTP to people. Pick one.
 - **One proxy in front.** Give `--behind-proxy` and `--proxy-ip-header`. The
   server then listens in plain HTTP for that proxy only. It refuses any
   request that does not carry `X-Forwarded-Proto: https`, except
-  `GET /healthz`. It reads the client address from the last value of the one
-  header you named, which is the value the proxy next to the server added.
-  No other forwarding header is read.
+  `GET /healthz`. It believes the one header you named only when the
+  request comes from a trusted proxy: a loopback address (a tunnel such as
+  `cloudflared` on the same host), or an address in `--trusted-proxies` (a
+  platform proxy on another host). The header must hold exactly one
+  address; a list is refused. A request from any other peer, or without one
+  usable address, is refused with 403, so no client can choose the address
+  its rate limits are counted against. No other forwarding header is read.
+  This is the same rule as the account service (`internal/proxyaddr`).
+
+Behind a tunnel on the same host (the usual setup), every request comes from
+loopback. Set `--behind-proxy` with `--proxy-ip-header CF-Connecting-IP`, or
+every per-address limit (requests, wrong device codes) is shared by everyone.
+The server warns at startup when it listens only on loopback without
+`--behind-proxy`, and again on the first loopback request. When a request
+from an untrusted peer is refused, it logs that peer once, so a missing
+`--trusted-proxies` entry shows up in the log.
+
+```sh
+# cloudflared on the same host, forwarding to http://127.0.0.1:8080
+COMMANDEM_SERVER_LISTEN=127.0.0.1:8080
+COMMANDEM_SERVER_BEHIND_PROXY=true
+COMMANDEM_SERVER_PROXY_IP_HEADER=CF-Connecting-IP
+```
+
+`cmd/commandem-server/deploy/team/team.env.example` starts from these
+values. `CF-Connecting-IP` holds exactly one address; a header carrying a
+list of addresses is refused with 403.
 
 With a proxy, the server's port must be reachable only from the proxy.
 Anything that can reach the port directly can write those headers itself.
+In a container, the proxy on the host reaches the server from the Docker
+bridge gateway, not loopback: add that address (often `172.17.0.1`) to
+`--trusted-proxies`.
 
 ### Identity provider
 
@@ -393,7 +421,14 @@ primary_region = "iad"
 
 [env]
   COMMANDEM_SERVER_PUBLIC_URL = "https://commandem-example.fly.dev"
+  # Fly-Client-IP is one address, the client as Fly's proxy saw it
+  # (https://docs.fly.io/networking/request-headers); unverified until a real
+  # deploy. Do not use X-Forwarded-For here: on Fly it is a list, and a
+  # header carrying a list of addresses is refused with 403.
   COMMANDEM_SERVER_PROXY_IP_HEADER = "Fly-Client-IP"
+  # Fly's docs do not name the network its proxy connects from. Use the peer
+  # the server logs on its first refused request; do not guess wider.
+  COMMANDEM_SERVER_TRUSTED_PROXIES = "<fly proxy network>"
   COMMANDEM_SERVER_OIDC_ISSUER = "https://accounts.google.com"
   COMMANDEM_SERVER_OIDC_CLIENT_ID = "your-client-id"
   COMMANDEM_SERVER_ALLOWED_EMAIL_DOMAINS = "example.org"
@@ -457,8 +492,20 @@ services:
     envVars:
       - key: COMMANDEM_SERVER_PUBLIC_URL
         value: https://commandem-example.onrender.com
+      # Render's own guide names CF-Connecting-IP for public web services
+      # (https://render.com/articles/host-pocketbase-on-render), and
+      # Cloudflare documents it as one address
+      # (https://developers.cloudflare.com/fundamentals/reference/http-headers/).
+      # Unverified until a real deploy. Render appends to X-Forwarded-For, and
+      # a header carrying a list of addresses is refused with 403.
       - key: COMMANDEM_SERVER_PROXY_IP_HEADER
-        value: X-Forwarded-For
+        value: CF-Connecting-IP
+      # The network Render's public proxy connects from (Render's docs do not
+      # name it; use the peer the server logs). Never Render's private
+      # network: private-network callers bypass Cloudflare and can set
+      # CF-Connecting-IP to anything.
+      - key: COMMANDEM_SERVER_TRUSTED_PROXIES
+        value: <render proxy network>
       - key: COMMANDEM_SERVER_OIDC_ISSUER
         value: https://accounts.google.com
       - key: COMMANDEM_SERVER_OIDC_CLIENT_ID
@@ -498,8 +545,13 @@ Runner is not suitable: it has no persistent volume, so records, grants and
 the audit log would be lost on every deploy.
 
 - **Load balancer.** An HTTPS listener with an ACM certificate, forwarding to
-  a target group on port 8080 with health check path `/healthz`. The load
-  balancer adds the client address as the last `X-Forwarded-For` value.
+  a target group on port 8080 with health check path `/healthz`. By default
+  the load balancer appends the client address to any `X-Forwarded-For` the
+  client sent, and the server refuses a list. Set the load balancer
+  attribute `routing.http.xff_header_processing.mode` to `replace`, so the
+  header holds only the client address: a header carrying a list of
+  addresses is refused with 403. Put the VPC CIDR the load balancer runs in
+  into `COMMANDEM_SERVER_TRUSTED_PROXIES`. Unverified until a real deploy.
 - **Network.** The task's security group accepts port 8080 only from the
   load balancer's security group.
 - **Volume.** An EFS file system with encryption at rest, and an access point
@@ -527,6 +579,7 @@ the audit log would be lost on every deploy.
     "environment": [
       {"name": "COMMANDEM_SERVER_PUBLIC_URL", "value": "https://commandem.example.org"},
       {"name": "COMMANDEM_SERVER_PROXY_IP_HEADER", "value": "X-Forwarded-For"},
+      {"name": "COMMANDEM_SERVER_TRUSTED_PROXIES", "value": "<your VPC CIDR, for example 10.0.0.0/16>"},
       {"name": "COMMANDEM_SERVER_OIDC_ISSUER", "value": "https://accounts.google.com"},
       {"name": "COMMANDEM_SERVER_OIDC_CLIENT_ID", "value": "your-client-id"},
       {"name": "COMMANDEM_SERVER_ALLOWED_EMAIL_DOMAINS", "value": "example.org"},

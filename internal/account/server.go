@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"mime"
-	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -20,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/proxyaddr"
 	"github.com/CommandemAI/commandem/internal/serverteam"
 )
 
@@ -320,25 +320,10 @@ func (s *Server) record(actor, action, object, outcome string) error {
 	return s.audit.Append(serverteam.AuditEntry{Time: stamp(s.c.Now()), Actor: actor, Action: action, Object: object, Outcome: outcome})
 }
 
-// clientAddr trusts proxy metadata only from a loopback peer.
+// clientAddr trusts proxy metadata only from a loopback peer: the shared
+// rule (internal/proxyaddr) with no other trusted network.
 func (s *Server) clientAddr(r *http.Request) netip.Addr {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	peer, _ := netip.ParseAddr(host)
-	if !s.c.BehindProxy {
-		return peer
-	}
-	values := r.Header.Values(s.c.ProxyIPHeader)
-	if !peer.Unmap().IsLoopback() || len(values) != 1 {
-		return netip.Addr{}
-	}
-	addr, _ := netip.ParseAddr(strings.TrimSpace(values[0]))
-	if addr.Zone() != "" {
-		return netip.Addr{}
-	}
-	return addr.Unmap()
+	return proxyaddr.Rule{BehindProxy: s.c.BehindProxy, Header: s.c.ProxyIPHeader}.Client(r)
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {

@@ -33,9 +33,11 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/filelock"
+	"github.com/CommandemAI/commandem/internal/proxyaddr"
 	"github.com/CommandemAI/commandem/internal/workflowingress"
 )
 
@@ -91,6 +93,10 @@ type Config struct {
 	// client address. Requests the proxy did not mark as https are refused.
 	BehindProxy   bool
 	ProxyIPHeader string
+	// TrustedProxies lists proxy networks, besides loopback, whose
+	// ProxyIPHeader is believed (internal/proxyaddr): a platform proxy on
+	// another host. A tunnel on the same host (cloudflared) needs none.
+	TrustedProxies []string
 
 	UserRate, IPRate int // requests per minute; zero selects the default
 
@@ -128,6 +134,12 @@ type Server struct {
 	// codeGuesses limits wrong device confirmation codes (devices.go).
 	codeGuesses codeFailures
 	coalesce    auditCoalescer
+	// proxy is the client-address rule shared with the account service.
+	proxy proxyaddr.Rule
+	// loopbackWarned and untrustedWarned make the runtime proxy warnings
+	// appear once each.
+	loopbackWarned  sync.Once
+	untrustedWarned sync.Once
 	// started is when this process began; device requests signed earlier
 	// are refused because the replay cache is memory only.
 	started time.Time
@@ -177,6 +189,8 @@ func New(c Config) (*Server, error) {
 		return nil, errors.New("--behind-proxy requires --proxy-ip-header, the one header your proxy sets with the client address")
 	case !c.BehindProxy && c.ProxyIPHeader != "":
 		return nil, errors.New("--proxy-ip-header is only trusted with --behind-proxy")
+	case !c.BehindProxy && len(c.TrustedProxies) != 0:
+		return nil, errors.New("--trusted-proxies is only used with --behind-proxy")
 	case c.Ingress == nil || c.Reviews == nil:
 		return nil, errors.New("team mode requires the intake handler and review store")
 	}
@@ -251,7 +265,12 @@ func New(c Config) (*Server, error) {
 		c.HTTPClient = &http.Client{Timeout: 10 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
+	trusted, err := proxyaddr.ParseTrusted(c.TrustedProxies)
+	if err != nil {
+		return nil, err
+	}
 	s := &Server{c: c, origin: origin, claims: required,
+		proxy: proxyaddr.Rule{BehindProxy: c.BehindProxy, Header: c.ProxyIPHeader, Trusted: trusted},
 		perIP: newLimiter(c.IPRate, 50_000), perUser: newLimiter(c.UserRate, 10_000)}
 	if s.keys, err = deriveKeys(c.SessionKey); err != nil {
 		return nil, err
@@ -424,27 +443,12 @@ func googleIssuer(issuer string) bool {
 	return err == nil && strings.EqualFold(u.Hostname(), "accounts.google.com")
 }
 
-// clientAddr is the peer address, or in proxy mode the last value of the one
-// configured header: the entry the adjacent proxy appended, which the client
-// cannot choose. It falls back to the peer (the proxy) when the header is
-// missing, which limits everyone together rather than nobody.
-func (s *Server) clientAddr(r *http.Request) netip.Addr {
-	if s.c.BehindProxy {
-		values := r.Header.Values(s.c.ProxyIPHeader)
-		if len(values) > 0 {
-			parts := strings.Split(values[len(values)-1], ",")
-			if addr, err := netip.ParseAddr(strings.TrimSpace(parts[len(parts)-1])); err == nil {
-				return addr
-			}
-		}
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	addr, _ := netip.ParseAddr(host)
-	return addr
-}
+// clientAddr is the client address under the shared rule
+// (internal/proxyaddr): the peer when not behind a proxy; behind one, the
+// configured header's single address, believed only from a loopback peer
+// or one in --trusted-proxies, and otherwise the zero address, which
+// ServeHTTP refuses.
+func (s *Server) clientAddr(r *http.Request) netip.Addr { return s.proxy.Client(r) }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
@@ -473,6 +477,26 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "plain HTTP is refused; use https", http.StatusForbidden)
 			return
 		}
+		if !s.clientAddr(r).IsValid() {
+			// Not from a trusted proxy, or without exactly one client address
+			// in the configured header: a client cannot pick its own key.
+			peer := proxyaddr.Peer(r)
+			s.untrustedWarned.Do(func() {
+				reason := "it is not a trusted proxy (loopback or --trusted-proxies)"
+				if s.proxy.TrustsPeer(peer) {
+					reason = "its " + s.c.ProxyIPHeader + " header did not hold exactly one address"
+				}
+				fmt.Fprintf(s.c.Log, "commandem-server: refused a request from %s: %s. If that address is your proxy, add it to --trusted-proxies. Logged once.\n", peer, reason)
+			})
+			http.Error(w, "trusted proxy client address required", http.StatusForbidden)
+			return
+		}
+	} else if proxyaddr.Peer(r).Unmap().IsLoopback() {
+		s.loopbackWarned.Do(func() {
+			fmt.Fprintln(s.c.Log, "commandem-server: warning: every request comes from loopback (a tunnel such as cloudflared on this host?) "+
+				"and --behind-proxy is not set, so every per-address limit is shared by everyone. "+
+				"Set --behind-proxy with --proxy-ip-header CF-Connecting-IP (docs/server-deploy.md).")
+		})
 	}
 	if ok, wait := s.perIP.allow(ipKey(s.clientAddr(r)), s.c.Now()); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(wait))
@@ -947,4 +971,21 @@ func (s *Server) readAudit(w http.ResponseWriter, r *http.Request) {
 		page["next_before"] = next
 	}
 	writeJSON(w, http.StatusOK, page)
+}
+
+// LoopbackListenWarning is the startup warning for a server that listens only
+// on loopback without --behind-proxy: every request then comes from the
+// tunnel's loopback address, so per-address limits are shared by everyone.
+// It returns "" when there is nothing to warn about.
+func LoopbackListenWarning(listen string, behindProxy bool) string {
+	host, _, err := net.SplitHostPort(listen)
+	if behindProxy || err != nil {
+		return ""
+	}
+	addr, err := netip.ParseAddr(host)
+	if host != "localhost" && (err != nil || !addr.Unmap().IsLoopback()) {
+		return ""
+	}
+	return "commandem-server: warning: listening only on loopback (" + listen + ") without --behind-proxy. " +
+		"Behind a local tunnel? Set --behind-proxy with --proxy-ip-header CF-Connecting-IP, or every per-address limit is shared by everyone."
 }

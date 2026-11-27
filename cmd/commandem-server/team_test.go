@@ -320,6 +320,9 @@ func TestBehindProxyServesPlainHTTPOnlyForRequestsMarkedHTTPS(t *testing.T) {
 		if proto != "" {
 			req.Header.Set("X-Forwarded-Proto", proto)
 		}
+		// The proxy (here the loopback test client) also names the client:
+		// without one trusted client address the request is refused.
+		req.Header.Set("X-Forwarded-For", "198.51.100.7")
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -335,6 +338,89 @@ func TestBehindProxyServesPlainHTTPOnlyForRequestsMarkedHTTPS(t *testing.T) {
 	}
 	if code := get("https"); code != http.StatusUnauthorized {
 		t.Errorf("proxy says https: %d, want 401 (reached the session check)", code)
+	}
+}
+
+// The startup warning for a loopback-only listener without --behind-proxy,
+// and the --trusted-proxies flag reaching the server.
+func TestLoopbackListenWarningAndTrustedProxies(t *testing.T) {
+	o := teamFixture(t)
+	cert, key := o.tlsCert, o.tlsKey
+	var out strings.Builder
+	o.stderr = &out
+	o.listen = "127.0.0.1:0"
+	handler, _, err := buildTeam(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler.Close()
+	if !strings.Contains(out.String(), "--behind-proxy") {
+		t.Errorf("no startup warning for loopback without --behind-proxy: %q", out.String())
+	}
+	out.Reset()
+	o.tlsCert, o.tlsKey, o.behindProxy, o.proxyIPHeader = "", "", true, "CF-Connecting-IP"
+	handler, _, err = buildTeam(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler.Close()
+	if out.Len() != 0 {
+		t.Errorf("warned although behind a proxy: %q", out.String())
+	}
+	o.trustedProxies = "10.0.0.0/8, 172.17.0.1"
+	if handler, _, err = buildTeam(o); err != nil {
+		t.Fatalf("trusted proxies refused: %v", err)
+	}
+	handler.Close()
+	for _, bad := range []string{"0.0.0.0/0", "not-a-network"} {
+		o.trustedProxies = bad
+		if handler, _, err := buildTeam(o); err == nil {
+			handler.Close()
+			t.Errorf("--trusted-proxies %q accepted", bad)
+		}
+	}
+	o.trustedProxies, o.behindProxy, o.proxyIPHeader = "10.0.0.0/8", false, ""
+	o.tlsCert, o.tlsKey = cert, key
+	if handler, _, err := buildTeam(o); err == nil {
+		handler.Close()
+		t.Error("--trusted-proxies accepted without --behind-proxy")
+	}
+}
+
+// The shipped template runs behind cloudflared on the same host: loopback,
+// behind a proxy, and the header that names the client. Every key is a real
+// team-mode setting.
+func TestTeamEnvTemplateDefaults(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("deploy", "team", "team.env.example"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs := flag.NewFlagSet("test", flag.ContinueOnError)
+	teamFlags(fs)
+	got := map[string]string{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		name := strings.ToLower(strings.ReplaceAll(strings.TrimPrefix(key, envPrefix), "_", "-"))
+		if !ok || !strings.HasPrefix(key, envPrefix) || (fs.Lookup(name) == nil && name != "mode" && name != "listen" &&
+			name != "source" && name != "project" && name != "workflow") {
+			t.Errorf("template line %q is not a team-mode setting", line)
+		}
+		got[key] = value
+	}
+	for key, want := range map[string]string{envPrefix + "LISTEN": "127.0.0.1:8080", envPrefix + "BEHIND_PROXY": "true",
+		envPrefix + "PROXY_IP_HEADER": "CF-Connecting-IP", envPrefix + "MODE": "team"} {
+		if got[key] != want {
+			t.Errorf("template %s = %q, want %q", key, got[key], want)
+		}
+	}
+	for _, secretName := range []string{envSourceKey, envSessionKey, envClientSecret} {
+		if _, ok := got[secretName]; ok {
+			t.Errorf("template sets the secret %s", secretName)
+		}
 	}
 }
 
