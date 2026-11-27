@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/announce"
@@ -396,5 +397,74 @@ func TestAdmiralRelayHandledRefusals(t *testing.T) {
 	}
 	if !strings.Contains(t11Refs(t), "t-aaaa1111") {
 		t.Error("a refused call must not clear T11")
+	}
+}
+
+// strandedPostFixture posts the step the way the 2026-11-27 incident did: the
+// Admiral was mid-turn, so Claude Code embedded the message in a tool result
+// and no user turn carries the marker. at stamps the transcript line.
+func strandedPostFixture(t *testing.T, at string) (taskID string) {
+	t.Helper()
+	taskID, admDir, admSid := admiralFlowFixture(t)
+	// the app registers @admiral for the Admiral chat's tab; the watch finds
+	// the chat through that name
+	adm := laneRow(admAddr, admSid, "stepalpha")
+	adm["preferenceKey"] = "stepalpha\u0001admiral"
+	writeLaneLedger(t, laneRow(origAddrOld, "11111111-2222-3333-4444-555555555555", "stepbeta"), adm)
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "register", "--chat", admAddr); code != 0 {
+		t.Fatalf("register: %d %s", code, stderr)
+	}
+	pdir := filepath.Join(os.Getenv("HOME"), ".claude", "projects", claude.EncodePath(admDir))
+	// replace the fixture's user-turn post with the embedded one
+	line, _ := json.Marshal(map[string]any{
+		"type": "user", "uuid": "u-toolresult", "timestamp": at,
+		"message": map[string]any{"role": "user", "content": []any{map[string]any{
+			"type": "tool_result", "tool_use_id": "toolu_1",
+			"content": "[commandem owner step " + taskID + "] Owner step from stepalpha: Pick the store"}}},
+	})
+	if err := os.WriteFile(filepath.Join(pdir, admSid+".jsonl"), append(line, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return taskID
+}
+
+// Today's behavior, pinned: a post that only exists inside a tool result is
+// not a user turn, so recording it exits 1 on every retry.
+func TestAdmiralAskedCannotFindAPostEmbeddedInAToolResult(t *testing.T) {
+	taskID := strandedPostFixture(t, "2026-11-25T11:00:00Z")
+	code, _, stderr := ownedReminderCLI(t, "admiral", "asked", taskID, "--anchor", "latest", "--chat", admAddr)
+	if code != 1 || !strings.Contains(stderr, "not in the Admiral chat transcript") {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+}
+
+func t12Fires(t *testing.T) bool {
+	t.Helper()
+	_, out, _ := ownedReminderCLI(t, "admiral", "status", "--json")
+	return strings.Contains(out, `"trigger": "T12"`) || strings.Contains(out, `"trigger":"T12"`)
+}
+
+func TestAdmiralStrandedAskTriggerFiresPastGraceAndIsQuietInside(t *testing.T) {
+	// posted long ago, never recorded: the queue is blocked behind it
+	strandedPostFixture(t, "2026-11-25T11:00:00Z")
+	if !t12Fires(t) {
+		t.Fatal("a post older than the grace that was never recorded must raise T12")
+	}
+}
+
+func TestAdmiralStrandedAskTriggerQuietInsideTheGraceWindow(t *testing.T) {
+	strandedPostFixture(t, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339))
+	if t12Fires(t) {
+		t.Fatal("a fresh post is still inside the record window and must stay quiet")
+	}
+}
+
+func TestAdmiralStrandedAskTriggerClearsOnceTheAskIsRecorded(t *testing.T) {
+	taskID, _, _ := admiralFlowFixture(t) // a normal user-turn post
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "asked", taskID, "--anchor", "latest", "--chat", admAddr); code != 0 {
+		t.Fatalf("asked: %d %s", code, stderr)
+	}
+	if t12Fires(t) {
+		t.Fatal("a recorded ask is not stranded")
 	}
 }

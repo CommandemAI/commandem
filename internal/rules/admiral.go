@@ -9,7 +9,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/lanelive"
 )
 
-// Deterministic escalation triggers T1 to T11 for the master orchestrator
+// Deterministic escalation triggers T1 to T12 for the master orchestrator
 // (design-master-orchestrator section 6.1). Everything here is pure over a
 // snapshot a caller gathered; no model output feeds it and it reads nothing.
 // Each escalation carries a stable episode ID so a later watch can dedup.
@@ -26,6 +26,9 @@ const (
 	AdmiralFingerprintWindow = 24 * time.Hour   // T8
 	AdmiralLoadPerCoreLine   = 2.5              // T10: the watch backoff line
 	AdmiralHeavyBusy         = 3                // T10: more than this many busy heavy slots
+	// T12: how long a post may sit unrecorded. The app records a post within
+	// seconds (a few retries); ten minutes means the record is not coming.
+	AdmiralStrandedAskGrace = 10 * time.Minute
 )
 
 // AdmTask is one planned task on a squadron board.
@@ -90,6 +93,14 @@ type AdmAnsweredStep struct {
 	AnsweredAt                   time.Time
 }
 
+// AdmStrandedAsk is the next owner step to ask whose post reached the Admiral
+// chat (its marker is in the transcript) but was never recorded as asked. PostedAt
+// is the transcript time of that post; zero means unknown.
+type AdmStrandedAsk struct {
+	Project, StepID, Title string
+	PostedAt               time.Time
+}
+
 // AdmiralSnapshot is everything the triggers read. A field a source could
 // not supply stays empty, so its triggers stay quiet rather than guess.
 type AdmiralSnapshot struct {
@@ -100,6 +111,7 @@ type AdmiralSnapshot struct {
 	LimitedAccounts []AdmAccount
 	Landable        []AdmLandable
 	AnsweredSteps   []AdmAnsweredStep
+	StrandedAsks    []AdmStrandedAsk
 	LoadPerCore     float64
 	HeavyBusy       int
 }
@@ -227,6 +239,15 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 	// T11: an answered owner step never reached its lane.
 	for _, a := range s.AnsweredSteps {
 		add("T11", 0, a.Project, a.Title, "owner answered; "+orNone(a.Lane)+" has not received it", a.AnsweredAt, "step:"+a.StepID)
+	}
+	// T12: a posted owner step was never recorded, so the queue is blocked
+	// behind it. Quiet while the record can still land (inside the grace) and
+	// when the post time is unknown.
+	for _, a := range s.StrandedAsks {
+		if a.PostedAt.IsZero() || s.Now.Sub(a.PostedAt) <= AdmiralStrandedAskGrace {
+			continue
+		}
+		add("T12", 0, a.Project, a.Title, fmt.Sprintf("posted to the Admiral chat %s ago but never recorded as asked; every owner step waits behind it", dur(s.Now.Sub(a.PostedAt))), a.PostedAt, "step:"+a.StepID)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if ti, tj := trigNum(out[i].Trigger), trigNum(out[j].Trigger); ti != tj {
