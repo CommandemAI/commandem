@@ -15,6 +15,7 @@ final class WireVocabTests: XCTestCase {
         let bucket_labels: [String: BucketLabelJSON]
         let agent_phases: [String]
         let check_statuses: [String]
+        let directive_drift_states: [String]
         let monitor_statuses: [String]
         let stream_events: [String]
         // Audit H7 additions.
@@ -120,6 +121,7 @@ final class WireVocabTests: XCTestCase {
         XCTAssertEqual(AttentionBucket.attention.rawValue, "attention", "the wire value is frozen")
         assertSet("agent_phases", AgentPhase.allCases.map(\.rawValue), v.agent_phases)
         assertSet("check_statuses", CheckStatus.allCases.map(\.rawValue), v.check_statuses)
+        assertSet("directive_drift_states", DirectiveDriftState.allCases.map(\.rawValue), v.directive_drift_states)
         assertSet("monitor_statuses", MonitorStatus.allCases.map(\.rawValue), v.monitor_statuses)
         // Assert the PRODUCTION handled-events set (not a hand-typed copy
         // in the test) is a subset of the contract. Subset, not equality:
