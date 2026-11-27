@@ -28,6 +28,34 @@ type driftHealthOut struct {
 	} `json:"directive_drift"`
 }
 
+// openOtherFindings counts unresolved health.json findings that are not
+// directive_drift, for one project.
+func openOtherFindings(t *testing.T, c *cli, project string) int {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(supportPath(c.home), "health.json"))
+	if err != nil {
+		t.Fatalf("health.json: %v", err)
+	}
+	var hs struct {
+		Projects map[string]struct {
+			Findings []struct {
+				Check      string  `json:"check"`
+				ResolvedAt *string `json:"resolved_at"`
+			} `json:"findings"`
+		} `json:"projects"`
+	}
+	if err := json.Unmarshal(raw, &hs); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, f := range hs.Projects[project].Findings {
+		if f.ResolvedAt == nil && f.Check != "directive_drift" {
+			n++
+		}
+	}
+	return n
+}
+
 func driftHealth(t *testing.T, c *cli, project string) driftHealthOut {
 	t.Helper()
 	out, _, _ := c.run("health", project, "--check", "directive_drift", "--json")
@@ -44,6 +72,14 @@ func TestHealthDirectiveDrift(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
 	dir := c.gitRepo("alpha")
+
+	// A full audit first: a bare fixture has other open findings, which the
+	// one-check drift reads below must leave open.
+	c.run("health", "alpha", "--json")
+	others := openOtherFindings(t, c, "alpha")
+	if others == 0 {
+		t.Fatal("fixture must carry other open findings for the scoped-read check")
+	}
 
 	v := driftHealth(t, c, "alpha")
 	if len(v.Projects) != 1 || len(v.Projects[0].Checks) != 1 || v.Projects[0].Checks[0].State != "missing" {
@@ -86,5 +122,8 @@ func TestHealthDirectiveDrift(t *testing.T) {
 	st := driftHealth(t, c, "alpha").Projects[0].Checks[0]
 	if st.State != "deferred" || !strings.Contains(st.Message, "dirty_tracked_guidance") {
 		t.Fatalf("dirty tracked stale guidance must read deferred with its cause: %+v", st)
+	}
+	if got := openOtherFindings(t, c, "alpha"); got != others {
+		t.Fatalf("a directive_drift-only read changed other findings: %d -> %d", others, got)
 	}
 }
