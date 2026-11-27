@@ -146,6 +146,13 @@ func TestPrivacyGateSeamCoverage(t *testing.T) {
 		t.Fatal("seam discovery found nothing; the detector is broken, not the code")
 	}
 
+	// binRefPattern counts cliProbeCommand as a binary reference so the probe's
+	// per-platform exec files stay visible. If the type is renamed the pattern
+	// silently stops matching them, so fail loudly instead.
+	if !identifierInCommandemSource(t, root, probeCommandIdentifier) {
+		t.Fatalf("identifier %s no longer exists in cmd/commandem source: update binRefPattern and the spawnSeams entries for the probe exec files to the new name", probeCommandIdentifier)
+	}
+
 	var ungoverned []string
 	for rel, body := range found {
 		status, known := spawnSeams[rel]
@@ -179,4 +186,28 @@ func TestPrivacyGateSeamCoverage(t *testing.T) {
 	if len(stale) > 0 {
 		t.Fatalf("spawnSeams names files that no longer spawn a provider: %s", strings.Join(stale, ", "))
 	}
+}
+
+// probeCommandIdentifier is the type binRefPattern relies on (see above).
+const probeCommandIdentifier = "cliProbeCommand"
+
+// identifierInCommandemSource reports whether a non-test Go file under
+// cmd/commandem declares the type name.
+func identifierInCommandemSource(t *testing.T, root, name string) bool {
+	t.Helper()
+	declaration := regexp.MustCompile(`(?m)^type ` + regexp.QuoteMeta(name) + `\b`)
+	found := false
+	err := filepath.WalkDir(filepath.Join(root, "cmd", "commandem"), func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || found || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		if data, readErr := os.ReadFile(path); readErr == nil && declaration.Match(data) {
+			found = true
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return found
 }
