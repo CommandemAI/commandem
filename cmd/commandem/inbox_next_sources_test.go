@@ -150,3 +150,31 @@ func TestHiddenLaneRunRowsAreSkippedButDecisionsStay(t *testing.T) {
 		t.Errorf("an unreadable snapshot must not hide rows, got %d", len(res.Items))
 	}
 }
+
+// The asked:<project> row is per project, so it carries the redacted tail of
+// the asking message; the app marks only a chat whose transcript contains it.
+func TestAskedRowCarriesAskExcerptRedacted(t *testing.T) {
+	now := time.Now()
+	tail := "Use sk-ant-api03-" + strings.Repeat("a1B2c3D4", 6) + " ok?\nWhich approach do you want me to take?"
+	snap := &snapshot.Snapshot{Projects: []project.Project{{
+		Name: "p",
+		Claude: &project.ClaudeStatus{WaitingInput: true, WaitingSince: now.Add(-2 * time.Hour),
+			LastRole: "assistant", LastAssistantTail: tail},
+	}}}
+	res := gatherWaiting(context.Background(), fakeSources(nil, nil, snap, nil, nil), now, true)
+	var got *nextitem.Item
+	for i := range res.Items {
+		if res.Items[i].ID == "asked:p" {
+			got = &res.Items[i]
+		}
+	}
+	if got == nil {
+		t.Fatalf("no asked:p row in %+v", res.Items)
+	}
+	if got.Anchor != "last-ask" || !strings.Contains(got.AskExcerpt, "Which approach do you want me to take?") {
+		t.Fatalf("anchor %q excerpt %q", got.Anchor, got.AskExcerpt)
+	}
+	if strings.Contains(got.AskExcerpt, "sk-ant-api03") {
+		t.Fatalf("secret in excerpt: %q", got.AskExcerpt)
+	}
+}
