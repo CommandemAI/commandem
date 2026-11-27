@@ -48,6 +48,12 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	if cmd.Flags().Changed("receipt") {
 		return cmdAnnounceReceipt(cmd, args)
 	}
+	rawKind, _ := cmd.Flags().GetString("kind")
+	kind := announce.Kind(rawKind)
+	if cmd.Flags().Changed("kind") && !announce.ValidKind(kind) {
+		fmt.Fprintln(os.Stderr, "commandem: --kind must be one of status, ready, failure, decision, or question. No note was staged.")
+		return 2
+	}
 	squadronCoordinatorBeat() // the coordinator talking is alive; best-effort, silent
 	lanes, _ := cmd.Flags().GetBool("lanes")
 	if lanes {
@@ -57,6 +63,10 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	historyN, _ := cmd.Flags().GetInt("n")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	if history {
+		if kind != "" {
+			fmt.Fprintln(os.Stderr, "commandem: --kind is only for staging a note.")
+			return 2
+		}
 		to, _ := cmd.Flags().GetString("to")
 		if strings.HasPrefix(normalizeAnnounceAddress(to), "@") {
 			fmt.Fprintln(os.Stderr, "commandem: named announce and --history are incompatible; no note was stored.")
@@ -135,7 +145,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	if strings.HasPrefix(to, "@") {
-		return cmdAnnounceNamed(cmd, args, to, from, fromProject, fromName, role, fromOwner)
+		return cmdAnnounceNamed(cmd, args, to, from, fromProject, fromName, role, fromOwner, kind)
 	}
 	for _, address := range []string{to, from} {
 		if strings.Contains(address, "@") && !announce.ValidLaneAddress(address) {
@@ -183,6 +193,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: announce needs a message, e.g. `commandem announce --all \"pausing pushes, hold\"`.")
 		return 2
 	}
+	kind = announce.ResolveKind(kind, message)
 
 	projects, err := selectExecProjectsList(all, tag, group, theater, pattern, explicit)
 	if err != nil {
@@ -234,6 +245,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			ID:          newAnnounceID(),
 			Project:     p.Name,
 			Message:     message,
+			Kind:        kind,
 			Draft:       draft,
 			CreatedAt:   time.Now().UTC(),
 			To:          to,

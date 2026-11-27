@@ -159,7 +159,12 @@ func TestReleaseDeferredNeverReleasesOnUnknownOrStaleUsage(t *testing.T) {
 func TestReleaseDeferredMovesReadyNoteIntoLiveNamedMailboxUnchanged(t *testing.T) {
 	namedFixture(t)
 	bindFixture(t, "planner")
-	d := stageDeferredFixture(t, "ready", "codex")
+	d, err := StageDeferred("planner", Record{ID: "ready", Project: "Fixture", To: "@planner",
+		Message: "synthetic deferred note", Kind: KindQuestion, From: "codex@11111111-1111-4111-8111-111111111111"},
+		"codex", "", DefaultGateThreshold, namedNow())
+	if err != nil || d.Kind != KindQuestion {
+		t.Fatalf("deferred kind was not stored: %+v/%v", d, err)
+	}
 	now := namedNow().Add(time.Hour)
 	reader := fakeGateReader(map[string]GateObservation{
 		"codex\x00": {Agent: "codex", ObservedAt: now, Windows: []GateWindow{{Name: "weekly", UsedPercent: 10}}},
@@ -181,7 +186,7 @@ func TestReleaseDeferredMovesReadyNoteIntoLiveNamedMailboxUnchanged(t *testing.T
 	// project, preference key, message, options, outcome=stored, a FRESH
 	// 7-day expiry from release time -- so the app's existing drain treats
 	// it identically with no Swift change.
-	if n.ID != d.ID || n.Project != d.Project || n.PreferenceKey != d.PreferenceKey || n.Message != d.Message || n.From != d.From {
+	if n.ID != d.ID || n.Project != d.Project || n.PreferenceKey != d.PreferenceKey || n.Message != d.Message || n.From != d.From || n.Kind != d.Kind {
 		t.Fatalf("released note diverged from the deferred original: %+v vs %+v", n, d)
 	}
 	if n.Outcome != OutcomeStored || !n.ExpiresAt.Equal(now.Add(NamedTTL)) {
