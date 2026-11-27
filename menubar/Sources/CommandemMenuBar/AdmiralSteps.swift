@@ -101,6 +101,14 @@ final class AdmiralStepsStore: ObservableObject {
     var send: Sender
     /// The Admiral chat's address, nil until the chat exists.
     var chatAddress: @MainActor () -> String?
+    /// True when the Admiral chat is between turns. A step posted while the
+    /// Admiral runs a tool is folded into that tool's result by Claude Code
+    /// instead of arriving as a user turn, so the post never appears as one
+    /// and the ask can never be recorded (2026-11-27, t-342cb017). The queue
+    /// therefore posts only on idle and defers while the chat is busy.
+    var chatIdle: @MainActor () -> Bool
+    /// True while the next step waits for the chat to go idle.
+    @Published private(set) var deferredForBusy = false
     var recordRetries: Int
     var recordDelay: Duration
     var pollInterval: Duration
@@ -115,10 +123,12 @@ final class AdmiralStepsStore: ObservableObject {
     init(runner: @escaping Runner = { _ in CommandemExec.Result(ok: false, output: "", stderr: "not configured", exitCode: -1) },
          send: @escaping Sender = { _ in .failed("not configured") },
          chatAddress: @escaping @MainActor () -> String? = { nil },
+         chatIdle: @escaping @MainActor () -> Bool = { true },
          recordRetries: Int = 4, recordDelay: Duration = .seconds(2), pollInterval: Duration = .seconds(20)) {
         self.runner = runner
         self.send = send
         self.chatAddress = chatAddress
+        self.chatIdle = chatIdle
         self.recordRetries = recordRetries
         self.recordDelay = recordDelay
         self.pollInterval = pollInterval
@@ -167,7 +177,17 @@ final class AdmiralStepsStore: ObservableObject {
         // `q` predates the record: post nothing from it this poll.
         if recordedNow || !postedUnrecorded.isEmpty { return recordedNow }
         guard !q.nextID.isEmpty, !postedUnrecorded.contains(q.nextID),
-              let row = q.rows.first(where: { $0.id == q.nextID }), row.status == "pending" else { return false }
+              let row = q.rows.first(where: { $0.id == q.nextID }), row.status == "pending" else {
+            deferredForBusy = false
+            return false
+        }
+        // Idle only: a mid-turn post lands inside a tool result, not as a user
+        // turn, and could never be recorded. The next poll tries again.
+        guard chatIdle() else {
+            deferredForBusy = true
+            return false
+        }
+        deferredForBusy = false
         switch await send(row.message) {
         case .failed(let why):
             failure = "Could not post a step to \(AdmiralBranding.name): \(why)"
