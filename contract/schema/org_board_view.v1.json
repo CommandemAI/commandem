@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Commandem organization board view v1",
+  "description": "Local JSON display results for the org verb.",
+  "$defs": {
+    "org": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "workspace",
+        "server"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "workspace": {
+          "type": "string"
+        },
+        "server": {
+          "type": "string"
+        },
+        "device": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "type": "string"
+        },
+        "rotation_pending_since": {
+          "type": "string"
+        },
+        "pulled_at": {
+          "type": "string"
+        }
+      }
+    },
+    "board": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "board",
+        "device",
+        "epoch",
+        "published_at",
+        "schema_version",
+        "seq",
+        "slot",
+        "subject",
+        "workspace"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "workspace": {
+          "type": "string"
+        },
+        "slot": {
+          "type": "string"
+        },
+        "device": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "published_at": {
+          "type": "string"
+        },
+        "frozen_at": {
+          "type": "string"
+        },
+        "board": {
+          "$ref": "team_board.v1.json"
+        },
+        "newer_schema": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "org"
+      ],
+      "properties": {
+        "org": {
+          "$ref": "#/$defs/org"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "orgs"
+      ],
+      "properties": {
+        "orgs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/org"
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "board"
+      ],
+      "properties": {
+        "board": {
+          "$ref": "#/$defs/board"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "boards"
+      ],
+      "properties": {
+        "boards": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/board"
+          }
+        }
+      }
+    }
+  ]
+}
