@@ -595,7 +595,16 @@ commandem doctor --owner-eye    # OWNER'S-EYE presentation audit (Mission
                               #   `health` owner_eye signal (board+inbox
                               #   only) runs every health pass; --json
                               #   available.
-commandem health [<pat>]        # audit engineering hygiene (POLARIS-
+commandem health [<pat>]        # DIRECTIVE DRIFT (`directive_drift`, Mission m-b101887a): per project, the
+                              #   managed block in CLAUDE.md/AGENTS.md/GEMINI.md vs what `brief` would
+                              #   write now: current, stale, deferred (a sync is due but the writer
+                              #   refuses, e.g. dirty_tracked_guidance), missing. Workbenches are
+                              #   skipped. --json adds a top-level `directive_drift` object (counts +
+                              #   non-current projects) and a per-check `state`; the fleet list adds
+                              #   `account_parity` when a named Claude account home lacks settings.json,
+                              #   agents/ or project memory the default home has (report only).
+                              #   `brief --apply` deferrals are recorded as this finding at once.
+                              #   Audit hygiene (POLARIS-
                               #   READINESS: commandem.toml present + a
                               #   roadmap ([[mission]] or `ROADMAP` (internal, not in this repo)); plus
                               #   pre-commit, tests, linting, trunk-based,
