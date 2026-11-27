@@ -452,6 +452,18 @@ func findGrant(r Route, scoped Grant) (Grant, bool) {
 	return Grant{}, false
 }
 
+// HasConfiguredGrant checks the stored route and grant metadata without reading
+// the referenced item or creating a credential access receipt.
+func (s Store) HasConfiguredGrant(route Route, req Request) bool {
+	scoped, err := scope(req.Project, req.Root)
+	if err != nil || !callerAgentPattern.MatchString(req.Agent) {
+		return false
+	}
+	grant, ok := findGrant(route, scoped)
+	return ok && s.refusal(grant, req.Agent, req.RunID) == "" &&
+		(route.Presence != PresenceNeeded || !(req.Unattended || s.IsUnattended()))
+}
+
 var refusalErrors = map[string]string{
 	"agent_not_granted": "credential reference is not granted to this agent",
 	"grant_expired":     "credential grant has expired",

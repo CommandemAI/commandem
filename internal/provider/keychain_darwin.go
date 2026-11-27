@@ -38,6 +38,16 @@ func (w *boundedSecretWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// KeychainItemPresent checks only generic-password metadata. The command
+// must never use a switch that reads or displays the secret.
+func KeychainItemPresent(ctx context.Context, item string) bool {
+	if strings.TrimSpace(item) == "" {
+		return false
+	}
+	cmd := exec.CommandContext(ctx, "/usr/bin/security", "find-generic-password", "-s", keychainService, "-a", item)
+	return cmd.Run() == nil
+}
+
 // readKeychainCredential reads one generic-password account under Commandem's
 // fixed service. The secret is captured over a pipe, never placed in argv.
 func readKeychainCredential(item string) (string, error) {
