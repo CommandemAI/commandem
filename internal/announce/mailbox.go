@@ -37,6 +37,7 @@ type NamedRecord struct {
 	Project          string             `json:"project"`
 	PreferenceKey    string             `json:"preference_key"`
 	Message          string             `json:"message,omitempty"`
+	Kind             Kind               `json:"kind,omitempty"`
 	From             string             `json:"from,omitempty"`
 	FromProject      string             `json:"from_project,omitempty"`
 	FromName         string             `json:"from_name,omitempty"`
@@ -83,7 +84,7 @@ func stageNamedWithTrace(name string, r Record, now time.Time, trace *mailboxLoc
 	}
 	now = now.UTC()
 	n := NamedRecord{SchemaVersion: NamedSchemaVersion, ID: r.ID, Name: b.Name, Project: b.Project,
-		PreferenceKey: b.PreferenceKey, Message: r.Message, From: r.From, FromProject: r.FromProject, FromName: r.FromName, Role: r.Role, FromOwner: r.FromOwner,
+		PreferenceKey: b.PreferenceKey, Message: r.Message, Kind: r.Kind, From: r.From, FromProject: r.FromProject, FromName: r.FromName, Role: r.Role, FromOwner: r.FromOwner,
 		Options: r.Options, CreatedAt: now, ExpiresAt: now.Add(NamedTTL), Outcome: OutcomeStored,
 		IdempotencyKey: r.IdempotencyKey}
 	if err := ValidateNamedRecord(n); err != nil {
@@ -139,7 +140,9 @@ func findIdempotentNamedMatch(records []NamedRecord, n NamedRecord, now time.Tim
 		if now.After(old.ExpiresAt) {
 			continue // the identity this key covered has fully expired; a reuse is a new send
 		}
-		if old.Message != n.Message || old.From != n.From || old.FromProject != n.FromProject || !equalNamedOptions(old.Options, n.Options) {
+		if old.Message != n.Message || old.From != n.From || old.FromProject != n.FromProject ||
+			!equalNamedOptions(old.Options, n.Options) ||
+			ResolveKind(old.Kind, old.Message) != ResolveKind(n.Kind, n.Message) {
 			return NamedRecord{}, true, fmt.Errorf("announce: idempotency key %q was already used for a different note (id %s); choose a new key or omit it", n.IdempotencyKey, old.ID)
 		}
 		return old, true, nil

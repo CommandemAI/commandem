@@ -12,6 +12,9 @@ target lane. The
 watcher records each delivered/drafted/skipped/expired result; inspect
 them with `commandem announce --history` (or --history --json).
 
+Use --kind to label a staged note. Valid READY reports automatically use
+the ready kind. All kinds use the existing delivery path.
+
 `commandem announce --receipt <id>` reads one note's content-free lifecycle.
 App handoff and provider input acceptance do not establish a read.
 
@@ -77,6 +80,7 @@ Flags:
       --history                  Show durable stored/delivered/uncertain/drafted/skipped/expired outcomes without message bodies; stage nothing.
       --idempotency-key string   With --to @name: a stable caller-chosen token; retrying the exact same send with the same key returns the already-staged note instead of creating a second one.
       --json                     Emit staged records, receipts, history or the lane ledger snapshot as JSON (machine mode; no interactive confirm).
+      --kind string              Declare a note kind (status, ready, failure, decision, or question). Untagged notes use immediate handling. Valid READY reports use ready.
       --lanes                    Inspect the persisted chat lane ledger snapshot; not verified live. Accepts only --json; stages nothing.
   -n, --n int                    With --history: maximum recent outcomes (0 = all). (default 20)
       --not-owner                Never mark the note as the owner's, even from an interactive terminal.

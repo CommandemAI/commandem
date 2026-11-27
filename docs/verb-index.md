@@ -1228,6 +1228,10 @@ section above or in `commandem <verb> -h`.
   Other routing outcomes retain their own labels. App handoff and provider
   input acceptance are distinct from a read. Current producers record no
   read timestamps. For older archived outcomes use `announce --history --archived`.
+  Use `--kind` to label a staged note as `status`, `ready`, `failure`,
+  `decision`, or `question`. Valid `ready.v1` reports automatically use
+  `ready`. Untagged notes use immediate handling. Delivery follows the
+  existing path for every kind.
   Addressed notes generate reply commands with `--draft`, so a
   reply sends when its target lane is live and becomes a visible pending card
   when that lane is not live. Each live delivery SPENDS A TURN, so it confirms
