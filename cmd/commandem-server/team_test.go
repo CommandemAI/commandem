@@ -162,6 +162,38 @@ func TestTeamModeRefusesToStartWithoutItsConfig(t *testing.T) {
 	}
 }
 
+func TestTeamModeStartsWithOnlyAnExactEmailList(t *testing.T) {
+	o := teamFixture(t)
+	o.domains = ""
+	if handler, _, err := buildTeam(o); err == nil {
+		handler.Close()
+		t.Fatal("started with no domain, group or email list")
+	}
+	o.emails = "root@example.org, pat@example.org"
+	handler, _, err := buildTeam(o)
+	if err != nil {
+		t.Fatalf("exact email list alone refused: %v", err)
+	}
+	handler.Close()
+	o.emails = "root"
+	if handler, _, err := buildTeam(o); err == nil {
+		handler.Close()
+		t.Error("malformed allowed email accepted")
+	}
+	fs := flag.NewFlagSet("test", flag.ContinueOnError)
+	teamFlags(fs)
+	if fs.Lookup("allowed-emails") == nil {
+		t.Error("--allowed-emails is not a flag")
+	}
+	found := false
+	for _, name := range teamOnlyFlags {
+		found = found || name == "allowed-emails"
+	}
+	if !found {
+		t.Error("--allowed-emails is not listed as a team-only flag")
+	}
+}
+
 func TestTeamModeReadsFlagsFromEnvironment(t *testing.T) {
 	o := teamFixture(t)
 	t.Setenv(envPrefix+"MODE", "team")
