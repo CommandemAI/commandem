@@ -349,7 +349,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "DENY")
-	h.Set("Referrer-Policy", "no-referrer")
+	// same-origin: a same-origin form POST then carries its real Origin (under
+	// no-referrer browsers send "Origin: null", which the strict check below
+	// refuses), while any cross-origin navigation, such as the redirect to
+	// Google, GitHub or Apple, still carries no Referer.
+	h.Set("Referrer-Policy", "same-origin")
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Cache-Control", "no-store")
 
@@ -433,6 +437,7 @@ func (s *Server) signedIn(next http.HandlerFunc) http.HandlerFunc {
 			r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 			if c.cookie {
 				if reason := s.csrf(r, c.session); reason != "" {
+					s.record(c.account.ID, "csrf.refused", s.describeOrigin(r), reason)
 					http.Error(w, reason, http.StatusForbidden)
 					return
 				}
@@ -447,8 +452,8 @@ func (s *Server) signedIn(next http.HandlerFunc) http.HandlerFunc {
 // only a page from this origin has: the session's token, in the header or,
 // for the plain HTML forms, a form field.
 func (s *Server) csrf(r *http.Request, sess Session) string {
-	if origin := r.Header.Get("Origin"); origin != "" && origin != s.origin {
-		return "cross-origin request refused"
+	if reason := s.originRefusal(r); reason != "" {
+		return reason
 	}
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
 		return "cross-site request refused"
@@ -465,6 +470,48 @@ func (s *Server) csrf(r *http.Request, sess Session) string {
 	}
 	return ""
 }
+
+// originRefusal returns why the Origin header refuses a state-changing
+// request, or "". An absent Origin passes (the other checks and the token
+// still apply). Anything else must equal this service's origin exactly,
+// including the literal "null", which a browser sends only under
+// Referrer-Policy no-referrer or from a sandboxed or opaque context.
+func (s *Server) originRefusal(r *http.Request) string {
+	origin := r.Header.Get("Origin")
+	if origin == "" || origin == s.origin {
+		return ""
+	}
+	return "cross-origin request refused: received Origin " + s.describeOrigin(r) + ", expected " + s.origin
+}
+
+// describeOrigin names the request's Origin as scheme and host only, "null",
+// or "none", capped in length. Origins are not secret; nothing else from the
+// request is included.
+func (s *Server) describeOrigin(r *http.Request) string {
+	origin := r.Header.Get("Origin")
+	switch origin {
+	case "":
+		return "none"
+	case "null":
+		return "null"
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "unparseable"
+	}
+	out := u.Scheme + "://" + u.Host
+	if len(out) > 100 {
+		out = out[:100]
+	}
+	return strings.Map(func(r rune) rune {
+		if r < 0x21 || r > 0x7e {
+			return '?'
+		}
+		return r
+	}, out)
+}
+
+func confirmActor(*http.Request) string { return "" }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -726,8 +773,9 @@ func (s *Server) appConfirmPage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) appConfirmClick(w http.ResponseWriter, r *http.Request) {
 	now := s.c.Now()
 	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
-	if origin := r.Header.Get("Origin"); origin != "" && origin != s.origin {
-		http.Error(w, "cross-origin request refused", http.StatusForbidden)
+	if reason := s.originRefusal(r); reason != "" {
+		s.record(confirmActor(r), "csrf.refused", s.describeOrigin(r), reason)
+		http.Error(w, reason, http.StatusForbidden)
 		return
 	}
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
