@@ -107,15 +107,126 @@ func TestOwnerStepDecisionIgnoresReplyBeforeAnchorThenClosesOnLaterReply(t *test
 func TestOwnerStepTaskAnsweredStaysOpen(t *testing.T) {
 	answerFixture(t, "task", [][3]string{
 		{"a-ask", "assistant", "Sign in to App Store Connect and tell me when done"},
-		{"u-1", "user", "signed in"},
+		{"u-1", "user", "signed in, done"},
 	})
 	p := stepAnswers(t)
 	if len(p.OwnerSteps) != 1 || len(p.ClosedSteps) != 0 {
 		t.Fatalf("a task step must stay open: %+v", p)
 	}
 	s := p.OwnerSteps[0]
-	if s.StepKind != "task" || s.AnsweredAt == "" || s.AnswerExcerpt != "signed in" || s.ClosedBy != "" {
+	if s.StepKind != "task" || s.AnsweredAt == "" || s.AnswerExcerpt != "signed in, done" || s.ClosedBy != "" {
 		t.Errorf("task row: %+v", s)
+	}
+}
+
+// Owner report 2026-11-27: five task steps read "Answered, confirm done?"
+// because the owner's later, unrelated messages in the chat counted as replies.
+func TestOwnerStepTaskIsNotAnsweredByAnUnrelatedReply(t *testing.T) {
+	answerFixture(t, "task", [][3]string{
+		{"a-ask", "assistant", "Upload the Android bundle to Play internal testing"},
+		{"u-1", "user", "Which form does the Play Console want for the data safety section?"},
+		{"a-2", "assistant", "It wants the data safety form."},
+		{"u-2", "user", "ok, and the content rating?"},
+	})
+	p := stepAnswers(t)
+	if len(p.OwnerSteps) != 1 || p.OwnerSteps[0].AnsweredAt != "" {
+		t.Fatalf("an unrelated reply must not mark a task step answered: %+v", p.OwnerSteps)
+	}
+}
+
+func TestOwnerStepTaskIsAnsweredByADonePhraseAfterUnrelatedChatter(t *testing.T) {
+	sid, dir := answerFixture(t, "task", [][3]string{
+		{"a-ask", "assistant", "Upload the Android bundle"},
+		{"u-1", "user", "what is the content rating form?"},
+	})
+	if p := stepAnswers(t); p.OwnerSteps[0].AnsweredAt != "" {
+		t.Fatalf("unrelated chatter: %+v", p.OwnerSteps[0])
+	}
+	appendTranscript(t, dir, sid, "u-2", "user", "uploaded it, done")
+	p := stepAnswers(t)
+	if len(p.OwnerSteps) != 1 || p.OwnerSteps[0].AnsweredAt == "" || p.OwnerSteps[0].AnswerExcerpt != "uploaded it, done" {
+		t.Fatalf("a done phrase answers: %+v", p.OwnerSteps)
+	}
+}
+
+func TestOwnerStepTaskIsAnsweredByOneOfItsOptions(t *testing.T) {
+	alpha, _ := ownerStepFixture(t)
+	dir := filepath.Join(os.Getenv("HOME"), "projects", "stepalpha")
+	sid := writeAskTranscript(t, dir, [][3]string{
+		{"a-ask", "assistant", "Back up the keystore"},
+		{"u-1", "user", "backed up to the vault"},
+	})
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "standard")
+	addOwnerStep(t, "stepalpha", alpha, "Back up the keystore", "Options:\n- Backed up to the vault\n- Not now",
+		"--from-chat", sid, "--anchor", "uuid:a-ask", "--step-kind", "task")
+	p := stepAnswers(t)
+	if len(p.OwnerSteps) != 1 || p.OwnerSteps[0].AnsweredAt == "" {
+		t.Fatalf("an option answers a task step: %+v", p.OwnerSteps)
+	}
+}
+
+// A false answer recorded under the old rule (no rule stamp) is checked again
+// on the next read and withdrawn, with the reason and time on the record; a
+// relay that already reached its lane stays as history.
+func TestOwnerStepFalseTaskAnswerFromTheOldRuleIsRevoked(t *testing.T) {
+	answerFixture(t, "task", [][3]string{
+		{"a-ask", "assistant", "Upload the Android bundle"},
+		{"u-1", "user", "what is the content rating form?"},
+	})
+	first := stepAnswers(t) // learns the step id; the new rule leaves it unanswered
+	id := first.OwnerSteps[0].ID
+	if err := ownerask.MutateAnswers(func(f *ownerask.AnswersFile) bool {
+		f.Answers[id] = ownerask.AnswerEntry{Answered: true, AnsweredAt: "2026-11-25T10:00:01Z", Anchor: "uuid:a-ask",
+			Excerpt: "what is the content rating form?",
+			Relay:   &ownerask.RelayEntry{TaskID: first.OwnerSteps[0].TaskID, DeliveredAt: "2026-11-25T10:05:00Z", Lane: "claude@x"}}
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p := stepAnswers(t)
+	if len(p.OwnerSteps) != 1 || p.OwnerSteps[0].AnsweredAt != "" {
+		t.Fatalf("the stale answer must be withdrawn: %+v", p.OwnerSteps)
+	}
+	e := ownerask.ReadAnswers().Answers[id]
+	if e.Answered || e.Revoked == "" || e.RevokedAt == "" || e.Rule != ownerask.AnswerRuleTaskStrict {
+		t.Errorf("revocation must be recorded: %+v", e)
+	}
+	if e.Relay == nil || e.Relay.DeliveredAt == "" {
+		t.Errorf("a delivered relay stays as history: %+v", e.Relay)
+	}
+}
+
+func TestOwnerStepStaleTaskAnswerThatIsADonePhraseSurvivesTheRecheck(t *testing.T) {
+	answerFixture(t, "task", [][3]string{
+		{"a-ask", "assistant", "Upload the Android bundle"},
+		{"u-1", "user", "done, uploaded"},
+	})
+	id := stepAnswers(t).OwnerSteps[0].ID
+	if err := ownerask.MutateAnswers(func(f *ownerask.AnswersFile) bool {
+		f.Answers[id] = ownerask.AnswerEntry{Answered: true, AnsweredAt: "2026-11-25T10:00:01Z", Anchor: "uuid:a-ask", Excerpt: "done, uploaded",
+			Relay: &ownerask.RelayEntry{TaskID: "t-x", DeliveredAt: "2026-11-25T10:05:00Z", Lane: "claude@x"}}
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p := stepAnswers(t)
+	if len(p.OwnerSteps) != 1 || p.OwnerSteps[0].AnsweredAt == "" {
+		t.Fatalf("a valid answer survives: %+v", p.OwnerSteps)
+	}
+	if e := ownerask.ReadAnswers().Answers[id]; e.Revoked != "" || e.Rule != ownerask.AnswerRuleTaskStrict {
+		t.Errorf("restamped under the new rule, not revoked: %+v", e)
+	} else if e.Relay == nil || e.Relay.DeliveredAt != "2026-11-25T10:05:00Z" {
+		t.Errorf("the relay record must survive the recheck so the answer is not sent twice: %+v", e.Relay)
+	}
+}
+
+func TestOwnerStepDecisionStillClosesOnAnyReply(t *testing.T) {
+	answerFixture(t, "decision", [][3]string{
+		{"a-ask", "assistant", "Approve the plan?"},
+		{"u-1", "user", "let me think about the rollout order first"},
+	})
+	if p := stepAnswers(t); len(p.OwnerSteps) != 0 || len(p.ClosedSteps) != 1 {
+		t.Fatalf("a decision step keeps closing on the reply: %+v", p)
 	}
 }
 
@@ -130,7 +241,7 @@ func TestOwnerStepMissingKindReadsAsTask(t *testing.T) {
 func TestOwnerStepAnswerKeepsNoTextOutsideStandardPrivacy(t *testing.T) {
 	sid, dir := answerFixture(t, "task", [][3]string{{"a-ask", "assistant", "Sign in?"}})
 	t.Setenv("COMMANDEM_PRIVACY_MODE", "incognito")
-	appendTranscript(t, dir, sid, "u-1", "user", "private reply text")
+	appendTranscript(t, dir, sid, "u-1", "user", "done, private reply text")
 	p := stepAnswers(t)
 	if len(p.OwnerSteps) != 1 || p.OwnerSteps[0].AnsweredAt == "" || p.OwnerSteps[0].AnswerExcerpt != "" {
 		t.Fatalf("incognito must record the fact but no text: %+v", p.OwnerSteps)
