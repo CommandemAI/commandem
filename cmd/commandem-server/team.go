@@ -36,7 +36,7 @@ const (
 
 var teamOnlyFlags = []string{"data-dir", "public-url", "tls-cert", "tls-key", "behind-proxy", "proxy-ip-header",
 	"oidc-issuer", "oidc-client-id", "oidc-client-secret-file", "oidc-scopes", "session-key-file", "session-ttl",
-	"allowed-email-domains", "allowed-groups", "groups-claim", "required-claim", "admins", "user-rate-limit", "ip-rate-limit"}
+	"allowed-email-domains", "allowed-emails", "allowed-groups", "groups-claim", "required-claim", "admins", "user-rate-limit", "ip-rate-limit"}
 
 type teamOptions struct {
 	listen, sourceKeyFile string
@@ -51,6 +51,7 @@ type teamOptions struct {
 	sessionKeyFile           string
 	sessionTTL               time.Duration
 	domains, groups, admins  string
+	emails                   string
 	groupsClaim              string
 	requiredClaims           claimList
 	userRate, ipRate         int
@@ -72,6 +73,7 @@ func teamFlags(fs *flag.FlagSet) *teamOptions {
 	fs.StringVar(&o.sessionKeyFile, "session-key-file", "", "team mode: private file with the session signing key (at least 32 bytes)")
 	fs.DurationVar(&o.sessionTTL, "session-ttl", 0, "team mode: how long a sign-in lasts (default 8h, at most 24h)")
 	fs.StringVar(&o.domains, "allowed-email-domains", "", "team mode: comma-separated email domains allowed to sign in")
+	fs.StringVar(&o.emails, "allowed-emails", "", "team mode: comma-separated exact email addresses allowed to sign in (alone, or narrowing the domain and group lists)")
 	fs.StringVar(&o.groups, "allowed-groups", "", "team mode: comma-separated groups allowed to sign in")
 	fs.StringVar(&o.groupsClaim, "groups-claim", "", `team mode: ID token claim that lists groups (default "groups")`)
 	fs.Var(&o.requiredClaims, "required-claim", "team mode: name=value an ID token claim must equal, for example hd=example.org (repeat the flag, or separate pairs with commas)")
@@ -225,7 +227,7 @@ func buildTeam(o teamOptions) (*serverteam.Server, *tls.Config, error) {
 	handler, err := serverteam.New(serverteam.Config{
 		PublicURL: o.publicURL, DataDir: o.dataDir, Issuer: o.issuer, ClientID: o.clientID, ClientSecret: clientSecret,
 		Scopes: o.scopes, SessionKey: sessionKey, SessionTTL: o.sessionTTL,
-		AllowedDomains: splitList(o.domains), AllowedGroups: splitList(o.groups), GroupsClaim: o.groupsClaim,
+		AllowedDomains: splitList(o.domains), AllowedEmails: splitList(o.emails), AllowedGroups: splitList(o.groups), GroupsClaim: o.groupsClaim,
 		RequiredClaims: o.requiredClaims,
 		Admins:         splitList(o.admins), BehindProxy: o.behindProxy, ProxyIPHeader: o.proxyIPHeader,
 		UserRate: o.userRate, IPRate: o.ipRate, Ingress: intake, Reviews: reviews, HTTPClient: o.httpClient,

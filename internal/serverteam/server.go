@@ -71,7 +71,12 @@ type Config struct {
 	// both are set a person must satisfy both.
 	AllowedDomains []string
 	AllowedGroups  []string
-	GroupsClaim    string // default "groups"
+	// AllowedEmails is an exact-address allow list. It can stand alone (a
+	// small team on a shared domain) or narrow the other restrictions: when
+	// set, the signed-in address must be on it as well. Matching is on the
+	// normalized address, never a prefix or a domain.
+	AllowedEmails []string
+	GroupsClaim   string // default "groups"
 	// RequiredClaims are "name=value" pairs. Each named ID token claim must
 	// be a string equal to the value, or sign-in is refused. For Google this
 	// is how Workspace membership is proven: "hd=example.org".
@@ -99,19 +104,28 @@ type Config struct {
 
 // Server is the team-mode HTTP handler.
 type Server struct {
-	c       Config
-	origin  string
-	keys    keys
-	oidc    *oidcProvider
-	grants  *grantStore
-	audit   *auditLog
-	nonces  usedNonces
-	denied  deniedLimiter
-	claims  map[string]string
-	lock    *os.File // DataDir/.lock, held until Close
-	perIP   *limiter
-	perUser *limiter
-	mux     *http.ServeMux
+	c      Config
+	origin string
+	keys   keys
+	oidc   *oidcProvider
+	grants *grantStore
+	// workspaces holds shared-workspace routing records (workspaces.go).
+	workspaces *workspaceStore
+	// patterns lists every route registered on mux, so a test can refuse a
+	// route that has no entry in its authorization matrix.
+	patterns []string
+	// dropMembershipCheck names one workspace route whose membership check is
+	// skipped. Tests set it to prove the matrix goes red; it is never set in
+	// production.
+	dropMembershipCheck string
+	audit               *auditLog
+	nonces              usedNonces
+	denied              deniedLimiter
+	claims              map[string]string
+	lock                *os.File // DataDir/.lock, held until Close
+	perIP               *limiter
+	perUser             *limiter
+	mux                 *http.ServeMux
 }
 
 var emailShape = regexp.MustCompile(`^[^\s@<>"',;:\\/\x00-\x1f]+@[a-z0-9.-]+$`)
@@ -144,8 +158,8 @@ func New(c Config) (*Server, error) {
 		return nil, errors.New("team mode requires --oidc-issuer (an https URL) and --oidc-client-id")
 	case len(c.SessionKey) < 32:
 		return nil, errors.New("team mode requires a session key of at least 32 bytes")
-	case len(c.AllowedDomains) == 0 && len(c.AllowedGroups) == 0:
-		return nil, errors.New("team mode requires --allowed-email-domains or --allowed-groups; it will not admit every account the issuer knows")
+	case len(c.AllowedDomains) == 0 && len(c.AllowedGroups) == 0 && len(c.AllowedEmails) == 0:
+		return nil, errors.New("team mode requires --allowed-emails, --allowed-email-domains or --allowed-groups; it will not admit every account the issuer knows")
 	case len(c.Admins) == 0:
 		return nil, errors.New("team mode requires at least one --admins email")
 	case c.BehindProxy && !headerName.MatchString(c.ProxyIPHeader):
@@ -169,6 +183,15 @@ func New(c Config) (*Server, error) {
 		}
 		admins = append(admins, email)
 	}
+	allowedEmails := make([]string, 0, len(c.AllowedEmails))
+	for _, raw := range c.AllowedEmails {
+		email, ok := NormalizeEmail(raw)
+		if !ok {
+			return nil, fmt.Errorf("allowed email %q is not an email address", raw)
+		}
+		allowedEmails = append(allowedEmails, email)
+	}
+	c.AllowedEmails = allowedEmails
 	for i, domain := range c.AllowedDomains {
 		c.AllowedDomains[i] = strings.ToLower(strings.TrimSpace(domain))
 		if c.AllowedDomains[i] == "" || strings.ContainsAny(c.AllowedDomains[i], "@ */") {
@@ -237,25 +260,47 @@ func New(c Config) (*Server, error) {
 		s.lock.Close()
 		return nil, fmt.Errorf("audit log: %w", err)
 	}
+	var notes []string
+	if s.workspaces, notes, err = openWorkspaces(filepath.Join(c.DataDir, "workspaces")); err != nil {
+		s.lock.Close()
+		return nil, fmt.Errorf("workspaces: %w", err)
+	}
+	for _, note := range notes {
+		fmt.Fprintln(c.Log, "commandem-server:", note)
+	}
 	s.oidc = &oidcProvider{issuer: c.Issuer, clientID: c.ClientID, clientSecret: c.ClientSecret,
 		redirectURL: origin + "/auth/callback", scopes: c.Scopes, client: c.HTTPClient, now: c.Now}
 
 	mux := http.NewServeMux()
-	mux.Handle("POST /v1/events", c.Ingress)
+	handle := func(pattern string, h http.HandlerFunc) {
+		mux.HandleFunc(pattern, h)
+		s.patterns = append(s.patterns, pattern)
+	}
+	handle("POST /v1/events", c.Ingress.ServeHTTP)
 	// Adding a session route? Update sessionRoutes; the role test fails
 	// until the new route is in its matrix.
-	mux.HandleFunc("GET /auth/login", s.login)
-	mux.HandleFunc("GET /auth/callback", s.callback)
-	mux.HandleFunc("POST /auth/logout", s.signedIn(RoleNone, s.logout))
-	mux.HandleFunc("GET /v1/me", s.signedIn(RoleNone, s.me))
-	mux.HandleFunc("GET /v1/reviews/pending", s.signedIn(RoleViewer, s.pending))
-	mux.HandleFunc("GET /v1/reviews/{id}", s.signedIn(RoleViewer, s.review))
-	mux.HandleFunc("POST /v1/reviews/{id}/notes", s.signedIn(RoleCollaborator, s.note))
-	mux.HandleFunc("POST /v1/reviews/{id}/decision", s.signedIn(RoleApprover, s.decide))
-	mux.HandleFunc("GET /v1/admin/grants", s.signedIn(RoleAdmin, s.listGrants))
-	mux.HandleFunc("PUT /v1/admin/grants/{email}", s.signedIn(RoleAdmin, s.setGrant))
-	mux.HandleFunc("DELETE /v1/admin/grants/{email}", s.signedIn(RoleAdmin, s.revokeGrant))
-	mux.HandleFunc("GET /v1/admin/audit", s.signedIn(RoleAdmin, s.readAudit))
+	handle("GET /auth/login", s.login)
+	handle("GET /auth/callback", s.callback)
+	handle("POST /auth/logout", s.signedIn(RoleNone, s.logout))
+	handle("GET /v1/me", s.signedIn(RoleNone, s.me))
+	handle("GET /v1/reviews/pending", s.signedIn(RoleViewer, s.pending))
+	handle("GET /v1/reviews/{id}", s.signedIn(RoleViewer, s.review))
+	handle("POST /v1/reviews/{id}/notes", s.signedIn(RoleCollaborator, s.note))
+	handle("POST /v1/reviews/{id}/decision", s.signedIn(RoleApprover, s.decide))
+	handle("GET /v1/admin/grants", s.signedIn(RoleAdmin, s.listGrants))
+	handle("PUT /v1/admin/grants/{email}", s.signedIn(RoleAdmin, s.setGrant))
+	handle("DELETE /v1/admin/grants/{email}", s.signedIn(RoleAdmin, s.revokeGrant))
+	handle("GET /v1/admin/audit", s.signedIn(RoleAdmin, s.readAudit))
+	// Shared workspaces. Every {ws} route checks membership after the role:
+	// a person outside the workspace gets the same 404 as a missing id.
+	// Adding one? Add it to workspaceMatrix in matrix_test.go, or that test
+	// fails. /v1/workspaces/{ws}/audiences/... is reserved (404 for now).
+	handle("POST /v1/workspaces", s.signedIn(RoleAdmin, s.createWorkspace))
+	handle("GET /v1/workspaces", s.signedIn(RoleViewer, s.listWorkspaces))
+	handle("GET /v1/workspaces/{ws}", s.signedIn(RoleViewer, s.inWorkspace("GET /v1/workspaces/{ws}", s.getWorkspace)))
+	handle("PUT /v1/workspaces/{ws}/members/{email}", s.signedIn(RoleAdmin, s.inWorkspace("PUT /v1/workspaces/{ws}/members/{email}", s.addWorkspaceMember)))
+	handle("DELETE /v1/workspaces/{ws}/members/{email}", s.signedIn(RoleAdmin, s.inWorkspace("DELETE /v1/workspaces/{ws}/members/{email}", s.removeWorkspaceMember)))
+	handle("POST /v1/workspaces/{ws}/slots", s.signedIn(RoleAdmin, s.inWorkspace("POST /v1/workspaces/{ws}/slots", s.createSlot)))
 	s.mux = mux
 	return s, nil
 }
@@ -351,7 +396,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "DENY")
-	h.Set("Referrer-Policy", "no-referrer")
+	// same-origin, not no-referrer: under no-referrer a browser sends
+	// "Origin: null" on every non-GET request, which the CSRF check refuses
+	// (it broke sign-out). Same-origin posts now carry the real Origin; other
+	// sites still get no referrer.
+	h.Set("Referrer-Policy", "same-origin")
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Cache-Control", "no-store")
 
@@ -511,6 +560,9 @@ func (s *Server) admitted(claims idClaims, raw map[string]json.RawMessage) (stri
 		// An unverified email is whatever the person typed at the issuer, so
 		// it cannot carry a role or prove a domain.
 		return "", signInErr("the issuer did not provide a verified email")
+	}
+	if len(s.c.AllowedEmails) != 0 && !contains(s.c.AllowedEmails, email) {
+		return email, signInErr("email is not on the allow list")
 	}
 	if len(s.c.AllowedDomains) != 0 && !contains(s.c.AllowedDomains, email[strings.LastIndexByte(email, '@')+1:]) {
 		return email, signInErr("email domain is not allowed")
@@ -686,8 +738,11 @@ func (s *Server) audited(w http.ResponseWriter, r *http.Request, action, object 
 	if err := act(); err != nil {
 		entry.Outcome = "failed"
 		s.audit.append(entry)
+		var refused *statusError
 		if errors.Is(err, errConfigAdmin) {
 			http.Error(w, err.Error(), http.StatusConflict)
+		} else if errors.As(err, &refused) {
+			workspaceError(w, refused)
 		} else {
 			reviewError(w, err)
 		}
