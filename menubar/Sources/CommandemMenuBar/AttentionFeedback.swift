@@ -42,6 +42,29 @@ final class AttentionFeedback {
         _ = await CommandemExec.capture(commandemPath: path, args, stdin: stdin, timeout: 15)
     }
 
+    /// Reads the acknowledged turn keys. Replaceable so tests never spawn a process.
+    var reader: @Sendable ([String], String?) async -> String = { args, path in
+        await CommandemExec.capture(commandemPath: path, args, timeout: 15).output
+    }
+
+    /// Load the persisted "Not for me" keys once (at launch), off the main
+    /// thread; the render path never reads a file or spawns a process.
+    func loadAcknowledged(commandemPath: String?, markers: NeedsYouChatMarkers = .shared) {
+        let read = reader
+        Task.detached(priority: .utility) {
+            let out = await read(["attention-feedback", "acks", "--json"], commandemPath)
+            let keys = Self.parseAcknowledged(out)
+            await MainActor.run { markers.loadPersisted(keys) }
+        }
+    }
+
+    nonisolated static func parseAcknowledged(_ json: String) -> [String] {
+        struct Reply: Decodable { let acknowledged: [String]? }
+        guard let data = json.data(using: .utf8),
+              let r = try? JSONDecoder().decode(Reply.self, from: data) else { return [] }
+        return r.acknowledged ?? []
+    }
+
     /// Acknowledge or raise the flag locally (immediately, in memory) and hand
     /// the example to the Go recorder off the main thread.
     func submit(_ request: AttentionFeedbackRequest, messageID: UUID, commandemPath: String?,

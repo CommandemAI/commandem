@@ -1077,6 +1077,9 @@ struct CommandemApp: App {
                     // closed, so the Dock/menu-bar badges behave like Mail.
                     model.notificationCenter.start(model: model)
                     model.needsYouStore.startPolling(model: model)
+                    // "Not for me" dismissals survive a relaunch: read the Go corpus
+                    // once, off the main thread (AttentionFeedback.swift).
+                    AttentionFeedback.shared.loadAcknowledged(commandemPath: model.commandemPath)
                     // Render-storm watchdog (POLARIS_TRACE_RENDERS=1; no-op
                     // otherwise). Real-time surface is a background osascript
                     // notification (fires even while main is pegged); the flash
