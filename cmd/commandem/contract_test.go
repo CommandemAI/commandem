@@ -14,6 +14,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/activity"
 	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/brief"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/contract"
 	"github.com/CommandemAI/commandem/internal/debrief"
@@ -54,6 +55,7 @@ type wireVocab struct {
 	} `json:"bucket_labels"`
 	AgentPhases           []string `json:"agent_phases"`
 	CheckStatuses         []string `json:"check_statuses"`
+	DirectiveDriftStates  []string `json:"directive_drift_states"`
 	MonitorStatuses       []string `json:"monitor_statuses"`
 	StreamEvents          []string `json:"stream_events"`
 	ChatLaneStates        []string `json:"chat_lane_states"`
@@ -161,6 +163,10 @@ func TestGoVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "check_statuses",
 		[]string{string(health.StatusPass), string(health.StatusFail), string(health.StatusSkip)},
 		v.CheckStatuses)
+
+	assertSetEqual(t, "directive_drift_states",
+		[]string{string(brief.DriftCurrent), string(brief.DriftStale), string(brief.DriftDeferred), string(brief.DriftMissing)},
+		v.DirectiveDriftStates)
 
 	assertSetEqual(t, "monitor_statuses",
 		[]string{string(monitor.StatusUp), string(monitor.StatusDown), string(monitor.StatusUnknown)},
