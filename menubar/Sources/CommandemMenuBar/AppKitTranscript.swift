@@ -1326,6 +1326,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
         blm.needsYouRange = range
         if let old { blm.invalidateDisplay(forCharacterRange: old) }
         if let range { blm.invalidateDisplay(forCharacterRange: range) }
+        // The pill is drawn ABOVE the message's own rect, so invalidating the message
+        // alone left a ghost of a cleared pill (seen in the live dark window). The marker
+        // changes rarely, so repainting the visible text view is cheap and exact.
+        tv.setNeedsDisplay(tv.visibleRect)
     }
 
     /// Scroll a found message into view, once per target. Cheap and exact:

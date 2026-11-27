@@ -816,6 +816,108 @@ enum LiveSnapshot {
     }
 
 #if DEBUG
+    // MARK: Attention feedback (COMMANDEM_LIVE_SNAPSHOT_ONLY=attention-feedback)
+
+    @MainActor private static func allViews(_ root: NSView) -> [NSView] {
+        [root] + root.subviews.flatMap { allViews($0) }
+    }
+
+    @MainActor private static func click(at windowPoint: NSPoint, in window: NSWindow) {
+        let t = ProcessInfo.processInfo.systemUptime
+        guard let down = NSEvent.mouseEvent(with: .leftMouseDown, location: windowPoint, modifierFlags: [],
+                timestamp: t, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1),
+              let up = NSEvent.mouseEvent(with: .leftMouseUp, location: windowPoint, modifierFlags: [],
+                timestamp: t + 0.01, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 0)
+        else { return }
+        window.sendEvent(down)
+        window.sendEvent(up)
+    }
+
+    /// The real window in dark mode with a Needs you pill: click "Not for me" on the pill,
+    /// then hover another turn and click "Should have flagged me" on its menu. The real Go
+    /// recorder runs against the isolated COMMANDEM_SUPPORT_DIR; the corpus file and the
+    /// acks verb are read back at the end.
+    @MainActor private static func captureAttentionFeedback(model: CommandemModel) async -> Bool {
+        guard let project = model.projects.first?.name, let window = mainWindow() else { return false }
+        window.appearance = NSAppearance(named: .darkAqua)
+        // The app resolves the INSTALLED CLI (~/go/bin), which predates this verb until the next
+        // install from main. Point the recorder at the candidate build for this scenario only.
+        let cli = ProcessInfo.processInfo.environment["COMMANDEM_LIVE_CLI"] ?? model.commandemPath
+        AttentionFeedback.shared.runner = { args, stdin, _ in
+            _ = await CommandemExec.capture(commandemPath: cli, args, stdin: stdin, timeout: 15)
+        }
+        model.navigate(to: project)
+        ChatRegistry.shared.viewState(for: project).tab = .chat
+        let chat = ChatRegistry.shared.chat(for: project)
+        let ask = "Should I wait for you to create the App Store Connect record?"
+        let asking = CommandemChat.ChatMessage(role: "assistant", text: "I need the record first. " + ask)
+        let quiet = CommandemChat.ChatMessage(role: "assistant", text: "Meanwhile I will keep the build green and the branch rebased.")
+        chat.messages = [CommandemChat.ChatMessage(role: "user", text: "Can you set up the release?"), asking, quiet]
+        NeedsYouChatMarkers.shared.setMarkerForLiveScenario(project: project, anchor: NeedsYouAnchor.lastAsk, excerpt: ask)
+        var found: HoverTextView?
+        for _ in 0..<20 {
+            try? await Task.sleep(for: .milliseconds(500))
+            if let root = window.contentView, let v = allViews(root).compactMap({ $0 as? HoverTextView }).first, v.string.contains("keep the build green") {
+                found = v; break
+            }
+        }
+        guard let root = window.contentView, let htv = found, let blm = htv.layoutManager as? BubbleLayoutManager else {
+            let kinds = window.contentView.map { allViews($0).filter { $0 is NSTextView }.map { "\(type(of: $0)):\(($0 as? NSTextView)?.string.count ?? 0)" } } ?? []
+            log("attention: no transcript view with the fixture; text views=\(kinds) tab=\(ChatRegistry.shared.viewState(for: project).tab) msgs=\(chat.messages.count)")
+            return false
+        }
+        htv.display()
+        try? await Task.sleep(for: .seconds(1))
+        capture("live-attention-pill-dark")
+        guard let seg = blm.needsYouActionRect else { log("attention: the pill action was not painted"); return false }
+        let segPoint = htv.convert(NSPoint(x: seg.midX, y: seg.midY), to: nil)
+        let hit = window.contentView?.hitTest(window.contentView?.convert(segPoint, from: nil) ?? segPoint)
+        log("attention: pill action rect=\(seg) window point=\(segPoint) hitTest=\(hit.map { String(describing: type(of: $0)) } ?? "nil") isTranscript=\(hit === htv) acked before=\(NeedsYouChatMarkers.shared.acknowledgedTurns.count)")
+        click(at: segPoint, in: window)
+        try? await Task.sleep(for: .seconds(1))
+        log("attention: after click acked=\(NeedsYouChatMarkers.shared.acknowledgedTurns.count) chatIDs=\(chat.messages.map { $0.id.uuidString.prefix(4) }) asking=\(asking.id.uuidString.prefix(4))")
+        let cleared = NeedsYouChatMarkers.shared.visibleMessage(for: project, session: chat.sessionID, in: chat.messages) == nil
+        capture("live-attention-pill-cleared-dark")
+        log("attention: Not for me clicked; pill cleared=\(cleared)")
+
+        // Hover the quiet turn, then click "Should have flagged me" on its menu.
+        guard let range = (htv.string as NSString).range(of: "keep the build green") as NSRange?, range.location != NSNotFound,
+              let lm = htv.layoutManager, let tc = htv.textContainer else { return false }
+        let glyphs = lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        let r = lm.boundingRect(forGlyphRange: glyphs, in: tc)
+        let o = htv.textContainerOrigin
+        let hover = htv.convert(NSPoint(x: r.midX + o.x, y: r.midY + o.y), to: nil)
+        if let move = NSEvent.mouseEvent(with: .mouseMoved, location: hover, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 0, pressure: 0) {
+            window.sendEvent(move)
+            // A synthetic mouseMoved is not always routed to the tracking-area owner by
+            // sendEvent; deliver it to the transcript view's own handler as well.
+            htv.mouseMoved(with: move)
+        }
+        try? await Task.sleep(for: .milliseconds(600))
+        capture("live-attention-turnmenu-dark")
+        guard let button = allViews(root).first(where: { $0 is HoverBarButton && $0.toolTip == "Should have flagged me" }) else {
+            log("attention: the turn menu has no Should have flagged me button"); return false
+        }
+        click(at: button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil), in: window)
+        try? await Task.sleep(for: .seconds(1))
+        let raised = NeedsYouChatMarkers.shared.visibleMessage(for: project, session: chat.sessionID, in: chat.messages) == quiet.id
+        capture("live-attention-raised-dark")
+        log("attention: Should have flagged me clicked; pill raised=\(raised)")
+
+        // The real Go recorder wrote both verdicts; acks reads the dismissal back.
+        try? await Task.sleep(for: .seconds(2))
+        let support = ProcessInfo.processInfo.environment["COMMANDEM_SUPPORT_DIR"] ?? ""
+        let corpus = (try? String(contentsOfFile: support + "/attention_feedback.jsonl", encoding: .utf8)) ?? ""
+        let acks = await CommandemExec.capture(commandemPath: cli, ["attention-feedback", "acks", "--json"], timeout: 15).output
+        let key = NeedsYouChatMarkers.turnKey(session: chat.sessionID, message: asking)
+        let wrote = corpus.contains("\"label\":\"false_flag\"") && corpus.contains("\"label\":\"missed_ask\"")
+        let persisted = acks.contains(key)
+        log("attention: corpus has both labels=\(wrote) acks lists the dismissed turn=\(persisted) key=\(key)")
+        return cleared && raised && wrote && persisted
+    }
+
     @MainActor private static func captureMessageInfo(model: CommandemModel) async -> Bool {
         guard let project = model.projects.first?.name else { return false }
         model.navigate(to: project)
@@ -2852,6 +2954,13 @@ enum LiveSnapshot {
                       shots.allSatisfy({ $0.source == "composited" && $0.fraction >= WindowSelfCapture.completenessFloor })
                 else { log("DUAL_PANE_INVALID: scoped capture inventory incomplete"); exit(2) }
                 if status != 0 { exit(status) }
+                NSApp.terminate(nil)
+                return
+            }
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "attention-feedback" {
+                let passed = await captureAttentionFeedback(model: model)
+                log("attention feedback: " + (passed ? "both actions verified" : "FAILED"))
+                if !passed { exit(1) }
                 NSApp.terminate(nil)
                 return
             }
