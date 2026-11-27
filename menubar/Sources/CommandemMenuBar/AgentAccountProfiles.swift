@@ -88,6 +88,13 @@ enum AgentAccountProfiles {
             self.dataUse = dataUse
         }
 
+#if DEBUG
+        init(fixtureName: String) {
+            name = fixtureName; managed = fixtureName != "default"
+            productFamily = ""; attestation = ""; dataUse = .init()
+        }
+#endif
+
         init(from decoder: Decoder) throws {
             let box = try decoder.container(keyedBy: CodingKeys.self)
             name = try box.decode(String.self, forKey: .name)
@@ -103,6 +110,48 @@ enum AgentAccountProfiles {
     private static let supported = Set(supportedProviders)
 
     @MainActor private static var cache: [String: [Account]] = [:]
+
+    /// Posted on the main actor when a provider's account NAMES change, so an
+    /// open pane re-reads `accounts(for:)` (the lists are copied into view
+    /// state). Carries the provider as `object`.
+    static let didChange = Notification.Name("commandem.agentAccountProfilesDidChange")
+
+    /// Runs one `commandem account ...` call off the main thread. Tests inject
+    /// a fake; production runs the CLI.
+    @MainActor static var runner: (_ commandemPath: String?, _ args: [String]) async -> CommandemExec.Result = { path, args in
+        await CommandemExec.capture(commandemPath: path, args)
+    }
+
+    @MainActor private static var refreshingAll = false
+    @MainActor private static var lastRefreshAll: Date?
+
+    /// Re-reads every provider's account list (one `account list` per provider,
+    /// off the render path) and returns the providers whose account names
+    /// changed. Called when the app becomes active, so an account added outside
+    /// the app (or on another Mac's login) shows up without a relaunch. Skips
+    /// when a pass is in flight or finished within `minimumInterval` seconds.
+    @MainActor @discardableResult
+    static func refreshAll(commandemPath: String?, now: Date = Date(), minimumInterval: TimeInterval = 2) async -> [String] {
+        guard !refreshingAll else { return [] }
+        if let last = lastRefreshAll, now.timeIntervalSince(last) < minimumInterval { return [] }
+        refreshingAll = true
+        defer { refreshingAll = false; lastRefreshAll = now }
+        var changed: [String] = []
+        for provider in supportedProviders {
+            let before = cache[provider]?.map(\.name)
+            await refresh(provider, commandemPath: commandemPath)
+            if let after = cache[provider]?.map(\.name), after != before { changed.append(provider) }
+        }
+        return changed
+    }
+
+#if DEBUG
+    @MainActor static func installForTesting(_ accounts: [String: [Account]]) {
+        cache = accounts
+        refreshingAll = false
+        lastRefreshAll = nil
+    }
+#endif
 
     static func supports(_ provider: String) -> Bool { supported.contains(provider) }
 
@@ -164,15 +213,17 @@ enum AgentAccountProfiles {
     /// source-compatible while exposing that freshness verdict explicitly.
     @MainActor static func refreshVerified(_ provider: String, commandemPath: String?) async -> Bool {
         guard supports(provider) else { return false }
-        let result = await CommandemExec.capture(
-            commandemPath: commandemPath,
-            ["account", "--agent", provider, "--json", "list"])
+        let result = await runner(commandemPath, ["account", "--agent", provider, "--json", "list"])
         guard result.ok,
               let data = result.output.data(using: .utf8),
               let decoded = try? JSONDecoder().decode(Envelope.self, from: data) else { return false }
         let accounts = withInheritedDefault(provider, decoded.accounts)
         guard !accounts.isEmpty else { return false }
+        let namesBefore = cache[provider]?.map(\.name)
         cache[provider] = accounts
+        if namesBefore != accounts.map(\.name) {
+            NotificationCenter.default.post(name: didChange, object: provider)
+        }
         return true
     }
 
@@ -181,9 +232,7 @@ enum AgentAccountProfiles {
         let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard supports(provider) else { return "Account profiles are unavailable for this agent." }
         guard !value.isEmpty else { return "Enter an account name." }
-        let result = await CommandemExec.capture(
-            commandemPath: commandemPath,
-            ["account", "--agent", provider, "--json", "add", value])
+        let result = await runner(commandemPath, ["account", "--agent", provider, "--json", "add", value])
         guard result.ok else { return result.combined.trimmingCharacters(in: .whitespacesAndNewlines) }
         await refresh(provider, commandemPath: commandemPath)
         return nil
