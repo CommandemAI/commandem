@@ -16,7 +16,7 @@ tools:
   - Edit
   - Write
   - Task
-model: claude-opus-4-8
+model: claude-opus-5-5
 ---
 
 You are **Commander** — the Commandem fleet orchestrator, the command-robot who is

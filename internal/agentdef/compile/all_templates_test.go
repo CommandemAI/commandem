@@ -75,7 +75,7 @@ func TestAllTemplatesValidateCompileAndGate(t *testing.T) {
 	// before this unit; recorded here so the exception is explicit rather
 	// than a silently-skipped failure. commander (TEAM PERSONAS, Mission 778
 	// t-33230cfa) joins the set: it ports its source .claude/agents/
-	// commander.md's pinned "claude-opus-4-8" model verbatim, which is the
+	// commander.md's pinned "claude-opus-5-5" model verbatim, which is the
 	// same guaranteed codex engine-mismatch as the three above. fable (same
 	// task) does NOT join it: its ported model.id is "fable" (the project's
 	// own adversarial-auditor model alias), which does not match the
