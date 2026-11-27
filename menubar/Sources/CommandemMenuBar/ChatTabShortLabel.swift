@@ -151,7 +151,13 @@ enum ChatTabShortLabel {
         let lower = model.lowercased()
         func has(_ word: String) -> Bool { lower.contains(word) }
         func family(_ keys: [(String, String)]) -> String? {
-            for (key, name) in keys where has(key) { return agentLabel + " " + name }
+            for (key, name) in keys where has(key) {
+                let full = agentLabel + " " + name
+                // A caption holds 20 characters; "Antigravity Flash Lite" would
+                // lose its family to the ellipsis, so the longest family
+                // word is shortened ("Antigravity Lite").
+                return full.count <= 20 ? full : agentLabel + " " + (name.split(separator: " ").last.map(String.init) ?? name)
+            }
             return nil
         }
         let claude = [("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"), ("fable", "Fable")]

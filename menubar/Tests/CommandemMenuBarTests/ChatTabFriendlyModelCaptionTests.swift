@@ -37,6 +37,19 @@ final class ChatTabFriendlyModelCaptionTests: XCTestCase {
         XCTAssertFalse(result.dropLast().contains { $0.contains("Gemini") })
     }
 
+    /// Ids read (read-only) from stored Antigravity CLI conversation data in
+    /// ~/.gemini/antigravity-cli on 2026-11-26. Some are opaque placeholders.
+    func testAntigravityCaptionsForIdsSeenInStoredSessions() {
+        let ids = ["gemini-3.8-flash-medium", "gemini-3.8-flash-high", "gemini-3.8-flash-tiered", "gemini-3.5-flash-lite",
+                   "gemini-pro-default", "gemini-4-argon-medium", "claude-sonnet-4-6", "gpt-oss-120b-medium",
+                   "MODEL_OPENAI_GPT_OSS_120B_MEDIUM", "MODEL_PLACEHOLDER_M35"]
+        let caps = captions(ids.map { ("antigravity", $0) })
+        XCTAssertEqual(caps, ["Antigravity Flash", "Antigravity Flash 2", "Antigravity Flash 3", "Antigravity Lite",
+                              "Antigravity Pro", "Antigravity", "Antigravity Sonnet", "Antigravity 2",
+                              "Antigravity 3", "Antigravity 4"])
+        XCTAssertFalse(caps.contains { $0.contains("Gemini") })
+    }
+
     func testCodexOnItsDefaultIsStillCodex() {
         XCTAssertEqual(captions([("codex", "default")]), ["Codex"])
     }
