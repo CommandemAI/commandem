@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -29,15 +30,28 @@ func RunningCwds(ctx context.Context) []string {
 
 // RunningCwdsChecked distinguishes a known empty inventory from failure.
 // Automatic removal must use this form; unavailable is never evidence of idle.
+// CwdInventoryTimeout bounds the lsof snapshot. Package variable only so a test
+// can shorten it.
+//
+// Measured under 8 burners (load about 28): the snapshot took 11 ms idle, p95
+// 0.96 s, worst 3.2 s, so the old 5 s ceiling left 1.8 s of headroom and a busier
+// host would SIGKILL it. It is a read-only snapshot, and its failure refuses
+// removal and takes, so waiting longer is safe; 20 s is a ceiling, not a typical
+// cost.
+var CwdInventoryTimeout = 20 * time.Second
+
 func RunningCwdsChecked(ctx context.Context) ([]string, error) {
 	lsof, err := lsofPath()
 	if err != nil {
 		return nil, fmt.Errorf("process cwd inventory requires lsof: %w", err)
 	}
-	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	cctx, cancel := context.WithTimeout(ctx, CwdInventoryTimeout)
 	defer cancel()
 	out, err := exec.CommandContext(cctx, lsof, "-d", "cwd").Output()
 	if err != nil {
+		if errors.Is(cctx.Err(), context.DeadlineExceeded) {
+			return nil, fmt.Errorf("process cwd inventory timed out after %s (the host is busy); nothing was changed, retry shortly", CwdInventoryTimeout)
+		}
 		return nil, fmt.Errorf("read process cwd inventory: %w", err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
