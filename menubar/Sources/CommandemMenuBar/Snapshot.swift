@@ -2801,10 +2801,6 @@ enum Snapshot {
             renderChatTabSearchSamples(into: dir)
             return
         }
-        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "coordination" {
-            CoordinationTileFixture.render(into: dir)
-            return
-        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "dashboards" {
             unsetenv("COMMANDEM_SNAPSHOT_ONLY")
             renderDashboardSamples(into: dir)

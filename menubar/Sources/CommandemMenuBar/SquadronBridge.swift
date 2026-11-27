@@ -213,12 +213,19 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
         let member: String
         let reason: String
     }
+    struct AutoCloseDeferral: Decodable, Equatable {
+        let whole_tick: Bool
+        let load_per_core: Double?
+        let reconciliation_limit_per_core: Double?
+    }
+    var auto_close_deferred: AutoCloseDeferral? = nil
     var auto_close_ready: Bool? = nil
     var auto_close_queue_pending: Bool? = nil
     var auto_close_blockers: [AutoCloseBlocker]? = nil
     enum CodingKeys: String, CodingKey {
         case overlap_files, landing_order, origin_chat_tab, queue, planned_tasks, events
         case auto_close_ready, auto_close_queue_pending, auto_close_blockers
+        case auto_close_deferred
         case id, title, project, mission_ref, coordinator, origin_chat, created_at, finished_at, open, members, overlaps, summary, coordinator_silent
     }
     init(from d: Decoder) throws {
@@ -243,6 +250,7 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
         landing_order = try c.decodeIfPresent([SquadronLandingStepJSON].self, forKey: .landing_order) ?? []
         coordinator_silent = try c.decodeIfPresent(String.self, forKey: .coordinator_silent)
         auto_close_ready = try c.decodeIfPresent(Bool.self, forKey: .auto_close_ready)
+        auto_close_deferred = try c.decodeIfPresent(AutoCloseDeferral.self, forKey: .auto_close_deferred)
         auto_close_queue_pending = try c.decodeIfPresent(Bool.self, forKey: .auto_close_queue_pending)
         auto_close_blockers = try c.decodeIfPresent([AutoCloseBlocker].self, forKey: .auto_close_blockers)
     }
