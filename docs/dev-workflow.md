@@ -52,6 +52,14 @@ merge), and prints the offending commit ids. `COMMANDEM_SKIP_ROADMAP_CHECK=1`
 does not bypass it. Squash or reword the checkpoints on the branch first.
 Tests: `test/e2e/commitmsg_test.go`.
 
+The managed pre-commit hook checks the primary checkout's write window
+before an ordinary commit. `make hooks` installs the same check for raw Git
+merge commits and preserves an existing unrelated merge hook so you can
+chain the check from it. Linked workbench commits are exempt. Run
+`commandem window show PROJECT` to see the holder, reason, and expiry.
+Use `commandem workbench land` for a guarded fast-forward because Git does
+not call its merge-commit hook for a fast-forward.
+
 ## Hook build concurrency
 
 `make hooks` installs the tracked hook sources. The full Go push check,

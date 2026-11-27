@@ -275,3 +275,42 @@ func TestIdentityInventoryScope(t *testing.T) {
 		})
 	}
 }
+
+func TestPrivacySeamCoverageOnStagedGoPathChanges(t *testing.T) {
+	for _, change := range []string{"add", "delete", "rename", "modify", "docs only", "outside scope"} {
+		t.Run(change, func(t *testing.T) {
+			repo, script := fixture(t, "1")
+			source := "internal/agents/probe_unix.go"
+			body := "package agents\nimport \"os/exec\"\nfunc probe() { exec.Command(\"claude\", \"--version\") }\n"
+			switch change {
+			case "delete", "rename", "modify":
+				stage(t, repo, source, body)
+				git(t, repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@users.noreply.github.com",
+					"commit", "-qm", "test: seed provider probe")
+			}
+			switch change {
+			case "add":
+				stage(t, repo, source, body)
+			case "delete":
+				git(t, repo, "rm", "--", source)
+			case "rename":
+				git(t, repo, "mv", "--", source, "internal/agents/replacement_unix.go")
+			case "modify":
+				stage(t, repo, source, body+"// fixture\n")
+			case "docs only":
+				stage(t, repo, "docs/README.md", "fixture")
+			case "outside scope":
+				stage(t, repo, "tools/probe.go", body)
+			}
+			out, code := run(t, repo, script, nil, "--staged-deletions")
+			if change == "add" || change == "delete" || change == "rename" {
+				if code != 1 || !strings.Contains(out, "-run ^TestPrivacyGateSeamCoverage$ ./internal/privacygate") ||
+					strings.Count(out, "stub go test:") != 1 {
+					t.Fatalf("staged %s did not run the failing seam inventory check: exit %d\n%s", change, code, out)
+				}
+			} else if code != 0 || strings.Contains(out, "stub go test:") {
+				t.Fatalf("unrelated staged change started the runner: exit %d\n%s", code, out)
+			}
+		})
+	}
+}
