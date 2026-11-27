@@ -173,7 +173,7 @@ extension Snapshot {
                 let panelW = CGFloat(layout.width ?? Double(w))
                 shot("admiral-size-\(size.rawValue)-\(w)-\(scheme)", into: dir, size: CGSize(width: CGFloat(w), height: 620)) {
                     VStack(alignment: .leading, spacing: Space.sm) {
-                        Text("Commandem").font(.title2.bold())
+                        CommandemWordmark().font(.title2.bold())
                         Text("Work area behind the panel").font(.body).foregroundStyle(.secondary)
                     }
                     .padding(Space.md)
@@ -214,7 +214,7 @@ extension Snapshot {
             scene("panel-pinned-over-overview", pinned: true) { VStack(alignment: .leading) { Text("Overview").font(.title3.bold()); grid() }.padding(Space.md) }
             scene("panel-over-chat") {
                 VStack(alignment: .leading, spacing: Space.sm) {
-                    Text("Commandem").font(.title2.bold())
+                    CommandemWordmark().font(.title2.bold())
                     Text("You").font(.caption.bold()).foregroundStyle(.secondary)
                     Text("Land the toolbar change and tell me what is left.").font(.body)
                     Text("Assistant").font(.caption.bold()).foregroundStyle(.secondary)
@@ -238,7 +238,7 @@ extension Snapshot {
         shot("admiral-toolbar-badge-\(scheme)", into: dir, size: CGSize(width: 360, height: 44)) {
             HStack(spacing: 14) {
                 AdmiralToolbarButton(store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
-                                     panel: AdmiralPanelState(defaults: UserDefaults(suiteName: "admiral-snap")!))
+                                     panel: AdmiralPanelState(defaults: ScratchDefaults(suiteName: "admiral-snap")!))
                 Image(systemName: "bell")
                 Image(systemName: "ellipsis.circle")
             }

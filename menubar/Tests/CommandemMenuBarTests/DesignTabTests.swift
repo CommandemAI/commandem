@@ -156,7 +156,7 @@ final class DesignTabTests: XCTestCase {
 
     func testPrivacyModePolicyReadsTheProjectSetting() throws {
         let suite = "design-tab-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         XCTAssertTrue(DesignStorage.mayPersist(project: "P", defaults: defaults))
         PrivacyModePrefs.set(.incognito, project: "P", defaults: defaults)
