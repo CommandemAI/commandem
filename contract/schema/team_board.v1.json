@@ -1,0 +1,168 @@
+{
+  "$id": "https://commandem.app/contract/team_board.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Allowlisted client-side board projection sealed by the publisher before transport. Generated from internal/teamboard.Board; do not hand-edit.",
+  "properties": {
+    "missions": {
+      "items": {
+        "properties": {
+          "cost_usd": {
+            "type": "number"
+          },
+          "done_basis": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "known_by": {
+            "type": "string"
+          },
+          "open_steps": {
+            "type": "integer"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "stage_reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "properties": {
+                "answered_at": {
+                  "type": "string"
+                },
+                "asked": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "step_kind": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "state"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "tasks_done": {
+            "type": "integer"
+          },
+          "tasks_total": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "open_steps",
+          "status",
+          "steps",
+          "tasks_done",
+          "tasks_total"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "runs": {
+      "items": {
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "check_outcome": {
+            "type": "string"
+          },
+          "cost_usd": {
+            "type": "number"
+          },
+          "ended": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "landed_sha": {
+            "type": "string"
+          },
+          "mission_ref": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "started": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "state"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "schema_version": {
+      "type": "integer"
+    },
+    "usage": {
+      "items": {
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "weekly_used_pct": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "provider",
+          "weekly_used_pct"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "missions",
+    "runs",
+    "schema_version"
+  ],
+  "title": "Commandem shared board plaintext v1",
+  "type": "object"
+}
