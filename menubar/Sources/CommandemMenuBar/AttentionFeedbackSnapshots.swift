@@ -45,6 +45,12 @@ extension Snapshot {
             .init(symbol: "doc.on.doc", title: "Copy", action: "copy"),
             .init(symbol: "exclamationmark.bubble", title: "Should have flagged me", action: "attn-missed"),
         ], stamp: nil)
+        // Control: only symbols that shipped before attention feedback, in the same host.
+        let control = HoverBarSpec(id: msgs[1].id, items: [
+            .init(symbol: "doc.on.doc", title: "Copy", action: "copy"),
+            .init(symbol: "arrowshape.turn.up.left", title: "Reply", action: "reply"),
+            .init(symbol: "pencil", title: "Edit and rewind", action: "edit"),
+        ], stamp: nil)
         for dark in [true, false] {
             let theme = toolbarFixtureThemeForBar(dark: dark)
             ThemeStore.verificationOverride = theme
@@ -58,10 +64,11 @@ extension Snapshot {
                         .frame(height: 240)
                         .preferredColorScheme(dark ? .dark : .light)
                 }
-                shot("attention-turnmenu-\(scheme)", into: dir, size: CGSize(width: 320, height: 110)) {
+                shot("attention-turnmenu-\(scheme)", into: dir, size: CGSize(width: 320, height: 150)) {
                     VStack(alignment: .leading, spacing: 4) {
                         HoverBarHost(spec: flagged).frame(width: 300, height: 40)
                         HoverBarHost(spec: unflagged).frame(width: 300, height: 40)
+                        HoverBarHost(spec: control).frame(width: 300, height: 40)
                     }
                     .themedSurface(.base, fallback: Color.clear)
                     .preferredColorScheme(dark ? .dark : .light)
