@@ -156,9 +156,6 @@ func admiralAsked(args []string, anchor, chat string, jsonOut bool) int {
 	if rc := guardWriteTarget(p.WorkingDir, p.Name, false); rc != 0 {
 		return rc
 	}
-	if rc := guardPushSlot(p.WorkingDir); rc != 0 {
-		return rc
-	}
 	release, err := registry.LockRoadmap(p.WorkingDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: lock roadmap: %v\n", err)
