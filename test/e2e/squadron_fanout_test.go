@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/CommandemAI/commandem/internal/squadfanout"
 )
 
 func TestSquadronFanoutPreview(t *testing.T) {
@@ -153,7 +155,7 @@ printf '%s\n' '{"type":"result","subtype":"success","result":"AUTOPILOT_DONE","s
 		t.Fatal(err)
 	}
 	env := []string{"COMMANDEM_CLAUDE_BIN=" + fake, "COMMANDEM_AGENT_MEM_MB=0", "COMMANDEM_NO_ROADMAP_AUTOSYNC=1"}
-	out, stderr, code := c.runEnv(env, "squadron", "fanout", "alpha", "--slices", file, "--execute", "--json")
+	out, stderr, code := runFanoutWithLoad(t, c, "quiet", env, file)
 	if code != 0 {
 		t.Fatalf("fake fanout exit %d: %s\n%s", code, stderr, out)
 	}
@@ -214,7 +216,7 @@ exit 23
 		t.Fatal(err)
 	}
 	env := []string{"COMMANDEM_CLAUDE_BIN=" + fake, "COMMANDEM_AGENT_MEM_MB=0", "COMMANDEM_NO_ROADMAP_AUTOSYNC=1"}
-	out, stderr, code := c.runEnv(env, "squadron", "fanout", "alpha", "--slices", file, "--execute", "--json")
+	out, stderr, code := runFanoutWithLoad(t, c, "quiet", env, file)
 	if code == 0 || out != "" || !strings.Contains(stderr, "slice failed ended unsuccessfully") {
 		t.Fatalf("failed fake must refuse without a successful JSON result: %d, %s, %s", code, out, stderr)
 	}
@@ -243,7 +245,7 @@ func TestSquadronFanoutRollsBackAnIncompleteTake(t *testing.T) {
 	busy := filepath.Join(filepath.Dir(repo), "worktrees", "alpha-claude-2")
 	writeF(t, filepath.Join(busy, "private-fixture.txt"), "own work")
 	file := fanoutFile(t, fanoutSlice("first", "internal/first"), fanoutSlice("second", "internal/second"))
-	out, stderr, code := c.runEnv(fanoutTrap(t, c), "squadron", "fanout", "alpha", "--slices", file, "--execute", "--json")
+	out, stderr, code := runFanoutWithLoad(t, c, "quiet", fanoutTrap(t, c), file)
 	if code == 0 || out != "" || !strings.Contains(stderr, "could not take a workbench for slice second") {
 		t.Fatalf("partial allocation exit %d, stdout %q, stderr %q", code, out, stderr)
 	}
@@ -275,7 +277,7 @@ func TestSquadronFanoutRejectsMainChangedAfterPreflight(t *testing.T) {
 	fanoutGit(t, repo, "commit", "-qm", "add setup race fixture")
 	before := fanoutGit(t, repo, "rev-parse", "main")
 	file := fanoutFile(t, fanoutSlice("first", "internal/first"))
-	out, stderr, code := c.runEnv(fanoutTrap(t, c), "squadron", "fanout", "alpha", "--slices", file, "--execute", "--json")
+	out, stderr, code := runFanoutWithLoad(t, c, "quiet", fanoutTrap(t, c), file)
 	if code == 0 || out != "" || !strings.Contains(stderr, "main moved after the fanout freshness check") {
 		t.Fatalf("moving main did not block dispatch: %d, %s, %s", code, out, stderr)
 	}
@@ -288,4 +290,15 @@ func TestSquadronFanoutRejectsMainChangedAfterPreflight(t *testing.T) {
 	if _, err := os.Stat(supportPath(c.home, "workbenches", "alpha", "claude-1.json")); !os.IsNotExist(err) {
 		t.Errorf("moving main retained an unused lease: %v", err)
 	}
+}
+
+func TestSquadronFanoutRefusesHighLoadWithoutAllocating(t *testing.T) {
+	c, repo, _ := fanoutFixture(t)
+	file := fanoutFile(t, fanoutSlice("first", "internal/first"))
+	out, stderr, code := runFanoutWithLoad(t, c, "heavy", fanoutTrap(t, c), file)
+	want := fmt.Sprintf("machine load %.1f exceeds fanout capacity of %d", float64(squadfanout.MaxLoad+1), squadfanout.MaxLoad)
+	if code != 1 || out != "" || !strings.Contains(stderr, want) {
+		t.Fatalf("high-load fanout exit %d, stdout %q, stderr %q, want %q", code, out, stderr, want)
+	}
+	fanoutNoWork(t, c, repo)
 }
