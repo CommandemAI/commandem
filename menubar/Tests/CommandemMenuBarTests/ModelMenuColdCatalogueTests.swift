@@ -48,7 +48,39 @@ final class ModelMenuColdCatalogueTests: XCTestCase {
                 XCTAssertNoThrow(try FileManager.default.removeItem(at: directory))
             }
         }
-        try await body()
+        do { try await body() } catch { await drainLateRefreshes(state); throw error }
+        await drainLateRefreshes(state)
+    }
+    /// A mounted pill queues `Task { refreshCatalogue }` when its menu is made.
+    /// Such a task can start after the case that made it has returned. It then
+    /// takes the shared per-account `refreshing` slot of whichever case runs
+    /// next and holds it while it works against the earlier case's (deleted)
+    /// CLI, so the next case's own refresh is skipped and never retried.
+    /// Let those tasks start and finish before the catalogue is restored.
+    private func drainLateRefreshes(_ state: ClaudeModelCatalog) async {
+        try? await Task.sleep(nanoseconds: 50_000_000) // queued tasks start
+        let deadline = ProcessInfo.processInfo.systemUptime + 5
+        while state.isRefreshing(), ProcessInfo.processInfo.systemUptime < deadline {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+    }
+    /// Control for the drain: a refresh a case leaves queued must be finished
+    /// before the next case starts, or it holds that case's refresh slot.
+    func testALateRefreshFromAnEarlierCaseCannotHoldTheNextCasesSlot() async throws {
+        try await withColdClaude {
+            let state = ClaudeModelCatalog.shared
+            Task { @MainActor in
+                await state.refresh(commandemPath: "/nonexistent/late-pill-cli") { _, _ in
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    return .init(ok: false, output: "", stderr: "late", exitCode: 1)
+                }
+            }
+        }
+        try await withColdClaude {
+            try await Task.sleep(nanoseconds: 60_000_000)
+            XCTAssertFalse(ClaudeModelCatalog.shared.isRefreshing(),
+                           "LATE_REFRESH_HOLDS_NEXT_CASES_SLOT: an earlier case's refresh is still in flight")
+        }
     }
     func testColdClaudeAlwaysOffersBuiltInAliasFloor() async throws {
         try await withColdClaude {
