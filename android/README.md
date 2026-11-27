@@ -249,10 +249,10 @@ cd android
 ANDROID_SERIAL=emulator-5554 nice -n 10 ./gradlew connectedDebugAndroidTest \
   --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
-adb -s emulator-5554 pull /sdcard/Android/data/ai.commandem.android/files/screenshots ./captures
+adb -s emulator-5554 pull /sdcard/Android/data/ai.commandem/files/screenshots ./captures
 # After inspection, remove the test APKs from this emulator:
-adb -s emulator-5554 uninstall ai.commandem.android.test
-adb -s emulator-5554 uninstall ai.commandem.android
+adb -s emulator-5554 uninstall ai.commandem.test
+adb -s emulator-5554 uninstall ai.commandem
 ```
 
 Verify `adb -s emulator-5554 emu avd name` reports `commandem-test` before
@@ -272,7 +272,7 @@ your phone, enable USB debugging in Developer Options, accept the "Allow
 USB debugging" prompt on the phone). Uninstall with:
 
 ```bash
-adb uninstall ai.commandem.android
+adb uninstall ai.commandem
 ```
 
 `./gradlew installDebug` fails loudly if zero or more than one device is
@@ -348,7 +348,7 @@ android/
 ├── gradle/libs.versions.toml      - version catalog (one place to bump a dep)
 ├── gradle/wrapper/                - committed Gradle wrapper
 └── app/
-    ├── build.gradle.kts           - applicationId ai.commandem.android,
+    ├── build.gradle.kts           - applicationId ai.commandem,
     │                                 minSdk 26, targetSdk/compileSdk 36
     └── src/
         ├── main/
