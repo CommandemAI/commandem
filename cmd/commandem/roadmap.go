@@ -138,9 +138,6 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		if code := guardWriteTarget(wd, p.Name, primary); code != 0 {
 			return code
 		}
-		if code := guardPushSlot(wd); code != 0 {
-			return code
-		}
 		release, err := registry.LockRoadmap(wd)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: lock roadmap: %v\n", err)

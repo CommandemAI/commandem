@@ -4,8 +4,8 @@ import SwiftUI
 /// Fakes the owner-step verb so snapshots and tests never spawn a process.
 struct FakeYourStepRunner: YourStepRunner {
     var succeed = true
-    func done(project: String, taskID: String) async -> Bool { succeed }
-    func snooze(project: String, taskID: String, hours: Int) async -> Bool { succeed }
+    func done(project: String, taskID: String) async -> YourStepResult { succeed ? .success : .failure() }
+    func snooze(project: String, taskID: String, hours: Int) async -> YourStepResult { succeed ? .success : .failure() }
 }
 
 extension Snapshot {
