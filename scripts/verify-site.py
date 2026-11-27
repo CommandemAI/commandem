@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 REQUIRED = {
     "index.html", "gallery.html", "playground.html", "storefront.html",
-    "privacy.html", "security.html", "docs.html", "404.html", "_redirects", "_headers",
+    "privacy.html", "terms.html", "security.html", "docs.html", "404.html", "_redirects", "_headers",
     "sitemap.xml", "robots.txt", "manifest.webmanifest",
 }
 REQUIRED.update(pages(ROOT))
@@ -317,7 +317,7 @@ def main():
                            if line.strip() and not line.lstrip().startswith("#"))
     if "/*  /404.html  404" not in directives:
         errors.append("unknown routes do not have an explicit 404 contract")
-    for redundant in ("/privacy.html", "/security.html", "/playground.html"):
+    for redundant in ("/privacy.html", "/terms.html", "/security.html", "/playground.html"):
         if redundant in directives:
             errors.append(f"redirect contract overrides Pages clean URLs: {redundant}")
     headers = (DIST / "_headers").read_text() if (DIST / "_headers").is_file() else ""
