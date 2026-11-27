@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -37,14 +36,6 @@ type cliProbeCommand struct {
 }
 
 type cliProbeRunner func(context.Context, cliProbeCommand, io.Writer, io.Writer) error
-
-func execCLIProbe(ctx context.Context, command cliProbeCommand, stdout, stderr io.Writer) error {
-	cmd := exec.CommandContext(ctx, command.Binary, command.Args...)
-	cmd.Env = command.Env
-	cmd.Stdout, cmd.Stderr = stdout, stderr
-	cmd.WaitDelay = 100 * time.Millisecond
-	return cmd.Run()
-}
 
 // The shared cap bounds both pipes together, including concurrent writes.
 // Overflow cancels the owned command; no partial output becomes valid evidence.
