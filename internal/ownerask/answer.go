@@ -228,8 +228,15 @@ func ReplyMatchesOption(text string, options []string) bool {
 		}
 		if strings.HasPrefix(norm, opt+" ") ||
 			(strings.Contains(" "+norm+" ", " "+opt+" ") && len(words) <= maxCompletionWords) ||
-			(len(words) >= 2 && len([]rune(norm)) >= 12 && strings.HasPrefix(opt, norm)) ||
-			wordsCovered(words, opt) {
+			(len(words) >= 2 && len([]rune(norm)) >= 12 && strings.HasPrefix(opt, norm)) {
+			return true
+		}
+		// A shortened chip: the reply opens with the option's first clause. At
+		// least three words, so a one-word lead-in never counts. Paraphrase is
+		// deliberately not matched: a missed paraphrase costs one more tap, a
+		// false close silently misroutes a decision.
+		if clause := leadingClause(o); len(strings.Fields(clause)) >= 3 &&
+			(norm == clause || strings.HasPrefix(norm, clause+" ")) {
 			return true
 		}
 	}
@@ -243,34 +250,14 @@ var summonPrefix = regexp.MustCompile(`(?is)^\s*use the [a-z0-9_-]+ subagent to 
 
 func stripSummonPrefix(text string) string { return summonPrefix.ReplaceAllString(text, "") }
 
-// fillerWords carry no choice: a reply is judged on the words left.
-var fillerWords = map[string]bool{
-	"the": true, "a": true, "an": true, "to": true, "and": true, "or": true, "of": true, "on": true, "in": true,
-	"with": true, "so": true, "my": true, "i": true, "it": true, "is": true, "for": true, "that": true,
-	"as": true, "be": true, "we": true, "you": true, "me": true, "please": true, "yes": true, "ok": true,
-	"recommended": true, "option": true,
-}
-
-// wordsCovered reports whether a reply is the option said in other words: at
-// least three of its content words, and 70 percent of them, appear in the
-// option. The chip label the owner taps is often a shortened form of the note's
-// option text, so exact text cannot be required.
-func wordsCovered(replyWords []string, option string) bool {
-	in := map[string]bool{}
-	for _, w := range strings.Fields(option) {
-		in[w] = true
+// leadingClause is an option up to its first comma, semicolon, colon or
+// parenthesis: what a shortened chip keeps ("Drop the brand when cramped" for
+// "Drop the brand when cramped, so the family survives ...").
+func leadingClause(option string) string {
+	if i := strings.IndexAny(option, ",;:("); i > 0 {
+		option = option[:i]
 	}
-	content, hit := 0, 0
-	for _, w := range replyWords {
-		if fillerWords[w] {
-			continue
-		}
-		content++
-		if in[w] {
-			hit++
-		}
-	}
-	return content >= 3 && float64(hit) >= 0.7*float64(content)
+	return normalizeReply(option)
 }
 
 // TaskReplyCompletes reports whether an owner reply answers a task step: it
