@@ -19,6 +19,24 @@ final class ChatTabFriendlyModelCaptionTests: XCTestCase {
                                 "Gemini Pro", "Gemini Flash", "Qwen Coder"])
     }
 
+    func testClaudeFableHasItsOwnFamily() {
+        XCTAssertEqual(captions([("claude", "claude-fable-5-0"), ("claude", "Fable 5")]), ["Claude Fable", "Claude Fable 2"])
+    }
+
+    /// `agy models` needs a signed-in account, so no real id list is stored in
+    /// the repo; these are the id and display-label shapes its TSV carries
+    /// (an id column, then a label). The caption must name Antigravity, never
+    /// Gemini, whatever vendor family the model comes from.
+    func testAntigravityNamesAntigravityPlusFamilyNeverGemini() {
+        let result = captions([("antigravity", "gemini-3-pro-high"), ("antigravity", "Gemini 3 Flash"),
+                               ("antigravity", "claude-sonnet-4-5-thinking"), ("antigravity", "Claude Opus 4.5 (Thinking)"),
+                               ("antigravity", "gpt-oss-120b-medium"), ("antigravity", "default"),
+                               ("gemini", "gemini-3-pro")])
+        XCTAssertEqual(result, ["Antigravity Pro", "Antigravity Flash", "Antigravity Sonnet", "Antigravity Opus",
+                                "Antigravity", "Antigravity 2", "Gemini Pro"])
+        XCTAssertFalse(result.dropLast().contains { $0.contains("Gemini") })
+    }
+
     func testCodexOnItsDefaultIsStillCodex() {
         XCTAssertEqual(captions([("codex", "default")]), ["Codex"])
     }
