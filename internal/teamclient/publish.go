@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/store"
@@ -154,10 +156,17 @@ func (w *Workspace) sealAndSend(ctx context.Context, it PushItem, slot string) (
 		if errors.As(err, &ae) {
 			return PublishedBoard{}, err
 		}
-		// Offline: the server's sequence is unknown. The clock is above any
-		// earlier sequence this device sent, so the send still orders.
+		// Offline: the server's sequence is unknown, so the clock stands in.
 		seq = uint64(w.Env.Store.now().Unix())
 	}
+	// Never at or below a sequence this device already used, whatever the
+	// clock says: the counter is persisted, so a clock moved backward cannot
+	// produce a stale or duplicate sequence.
+	last := w.lastSeq(slot)
+	if seq <= last {
+		seq = last + 1
+	}
+	w.saveLastSeq(slot, seq)
 	doc, err := teamboard.Encode(it.Board)
 	if err != nil {
 		return PublishedBoard{}, err
@@ -217,6 +226,9 @@ func (w *Workspace) deleteOwnBoard(ctx context.Context, slot string) error {
 // CreateSlot asks the server for a new slot in the workspace.
 func (w *Workspace) CreateSlot(ctx context.Context) (string, error) {
 	resp, err := w.Client.Do(ctx, "POST", w.path("/slots"), []byte("{}"))
+	if IsStatus(err, http.StatusForbidden) {
+		return "", errors.New("create slot: the team server lets only the Admin role create a slot for now; ask an admin to share this project, or to change your role")
+	}
 	if err != nil {
 		return "", fmt.Errorf("create slot: %w", err)
 	}
@@ -291,4 +303,20 @@ func (e *Env) Unshare(ctx context.Context, label, project string) error {
 		}
 		return nil
 	})
+}
+
+func (w *Workspace) seqPath(slot string) string { return w.cachePath("seq", slot+".txt") }
+
+// lastSeq is the highest sequence this device sealed in slot, 0 if none.
+func (w *Workspace) lastSeq(slot string) uint64 {
+	raw, err := os.ReadFile(w.seqPath(slot))
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.ParseUint(strings.TrimSpace(string(raw)), 10, 64)
+	return n
+}
+
+func (w *Workspace) saveLastSeq(slot string, seq uint64) {
+	_ = store.WriteAtomic(w.seqPath(slot), []byte(strconv.FormatUint(seq, 10)+"\n"), 0o600)
 }

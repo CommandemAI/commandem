@@ -3,13 +3,18 @@ package teamclient
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/serverteam/serverteamtest"
 	"github.com/CommandemAI/commandem/internal/teamboard"
 	"github.com/CommandemAI/commandem/internal/teamclient/teamtest"
 	"github.com/CommandemAI/commandem/internal/teamkeys"
@@ -26,13 +31,20 @@ type mac struct {
 	email string
 }
 
-func newMac(t *testing.T, srv *teamtest.Server, email string) *mac {
+const ownerEmail = "owner@example.com"
+
+// newMac is one Mac with its own support directory. Everyone but the owner
+// (the server admin) is granted the collaborator role, as an admin would.
+func newMac(t *testing.T, srv *serverteamtest.Harness, email string) *mac {
 	t.Helper()
-	env := &Env{Store: NewStore(t.TempDir()), Poll: 5 * time.Millisecond, Wait: 300 * time.Millisecond}
+	if email != ownerEmail {
+		srv.Grant(email, "collaborator")
+	}
+	env := &Env{Store: NewStore(t.TempDir()), HTTP: srv.Client, Poll: 5 * time.Millisecond, Wait: 3 * time.Second}
 	return &mac{t: t, env: env, email: email}
 }
 
-func (m *mac) enroll(srv *teamtest.Server) *EnrollResult {
+func (m *mac) enroll(srv *serverteamtest.Harness) *EnrollResult {
 	m.t.Helper()
 	r, err := m.env.Enroll(context.Background(), srv.URL, m.email)
 	if err != nil {
@@ -47,7 +59,7 @@ func boardWith(title string) teamboard.Board {
 
 // org builds an owner A with members B and C admitted and joined.
 type org struct {
-	srv       *teamtest.Server
+	srv       *serverteamtest.Harness
 	a, b, c   *mac
 	ws        string
 	code      string
@@ -59,11 +71,9 @@ type org struct {
 
 func newOrg(t *testing.T, members ...string) *org {
 	t.Helper()
-	srv := teamtest.New(t)
-	srv.AutoConfirm = true
-	srv.Markers = []string{markerTitle, markerMsn}
+	srv := serverteamtest.New(t, ownerEmail)
 	o := &org{srv: srv, label: "acme", ctx: context.Background(), serverURL: srv.URL}
-	o.a = newMac(t, srv, "owner@example.com")
+	o.a = newMac(t, srv, ownerEmail)
 	res, err := o.a.env.Create(o.ctx, o.label, srv.URL, o.a.email)
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -89,6 +99,12 @@ func newOrg(t *testing.T, members ...string) *org {
 
 func (m *mac) share(o *org, project string) {
 	m.t.Helper()
+	// GAP (C2): POST /v1/workspaces/{ws}/slots needs the Admin role, so a
+	// collaborator cannot create the slot for their own project. Until C2
+	// lets a collaborator do it, a member who shares is made an admin.
+	if m.email != ownerEmail {
+		o.srv.Grant(m.email, "admin")
+	}
 	if _, err := m.env.Share(o.ctx, o.label, project, "titles", nil, false); err != nil {
 		m.t.Fatalf("share: %v", err)
 	}
@@ -112,8 +128,8 @@ func TestTwoMacsShareABoardAndServerSeesNoPlaintext(t *testing.T) {
 	if len(res.Boards) != 1 || res.Boards[0].Board.Missions[0].Title != markerTitle || res.Boards[0].Subject != o.a.email {
 		t.Fatalf("second Mac did not see the first Mac's board: %+v notes=%v", res.Boards, res.Notes)
 	}
-	if bytes.Contains(o.srv.StoredBytes(), []byte(markerTitle)) || bytes.Contains(o.srv.StoredBytes(), []byte(markerMsn)) {
-		t.Fatal("server bytes contain plaintext")
+	if found := o.srv.FindPlaintext(markerTitle, markerMsn); len(found) != 0 {
+		t.Fatalf("the real server stored plaintext: %v", found)
 	}
 	// A second push advances the sequence; the cache follows.
 	o.a.push(o, "alpha", boardWith(markerTitle+"2"))
@@ -124,10 +140,9 @@ func TestTwoMacsShareABoardAndServerSeesNoPlaintext(t *testing.T) {
 }
 
 func TestAdmitWithoutFingerprintOrWithWrongOneIsRefused(t *testing.T) {
-	srv := teamtest.New(t)
-	srv.AutoConfirm = true
+	srv := serverteamtest.New(t, ownerEmail)
 	ctx := context.Background()
-	a := newMac(t, srv, "owner@example.com")
+	a := newMac(t, srv, ownerEmail)
 	if _, err := a.env.Create(ctx, "acme", srv.URL, a.email); err != nil {
 		t.Fatal(err)
 	}
@@ -140,20 +155,39 @@ func TestAdmitWithoutFingerprintOrWithWrongOneIsRefused(t *testing.T) {
 	if _, err := a.env.Admit(ctx, "acme", b.email, other.Public().Fingerprint()); err == nil || !strings.Contains(err.Error(), "no device") {
 		t.Fatalf("wrong fingerprint must be refused, got %v", err)
 	}
-	// A server that swaps the pending device's key: the right fingerprint
-	// (what B's screen shows) no longer matches the keys listed.
-	srv.SwapDevicesFor = b.email
-	if _, err := a.env.Admit(ctx, "acme", b.email, enr.Fingerprint); err == nil {
-		t.Fatal("a swapped key must not be admitted")
-	}
-	// And the roster never changed.
 	w, _ := a.env.OpenWorkspace("acme")
 	if err := w.Sync(ctx); err != nil || w.Roster.Version != 1 {
 		t.Fatalf("roster moved after refused admits: v%d %v", w.Roster.Version, err)
 	}
-	srv.SwapDevicesFor = ""
 	if _, err := a.env.Admit(ctx, "acme", b.email, enr.Fingerprint); err != nil {
 		t.Fatalf("the honest admit must work: %v", err)
+	}
+}
+
+// A hostile server cannot be produced from the real handler, so this one
+// case keeps the fake: it lists another key for the invitee.
+func TestAdmitRefusesASwappedKey(t *testing.T) {
+	srv := teamtest.New(t)
+	srv.AutoConfirm = true
+	ctx := context.Background()
+	mk := func(email string) *Env {
+		return &Env{Store: NewStore(t.TempDir()), Poll: 5 * time.Millisecond, Wait: 300 * time.Millisecond}
+	}
+	a, b := mk("a"), mk("b")
+	if _, err := a.Create(ctx, "acme", srv.URL, "owner@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	enr, err := b.Enroll(ctx, srv.URL, "b@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.SwapDevicesFor = "b@example.com"
+	if _, err := a.Admit(ctx, "acme", "b@example.com", enr.Fingerprint); err == nil {
+		t.Fatal("a swapped key must not be admitted")
+	}
+	w, _ := a.OpenWorkspace("acme")
+	if err := w.Sync(ctx); err != nil || w.Roster.Version != 1 {
+		t.Fatalf("roster moved after a refused admit: %v", err)
 	}
 }
 
@@ -251,22 +285,19 @@ func TestRecoverRestoresRootOnAFreshMac(t *testing.T) {
 }
 
 func TestUnconfirmedDeviceWaitsThenSucceedsAfterConfirmation(t *testing.T) {
-	srv := teamtest.New(t)
-	m := newMac(t, srv, "x@example.com")
-	var url string
-	m.env.Notice = func(s string) { url += s }
+	srv := serverteamtest.New(t, ownerEmail)
+	srv.ConfirmDevices = false
+	m := newMac(t, srv, ownerEmail)
+	var notice string
+	m.env.Notice = func(s string) { notice += s }
 	m.env.Wait = 60 * time.Millisecond
 	if _, err := m.env.Enroll(context.Background(), srv.URL, m.email); !errors.Is(err, ErrNotConfirmed) {
 		t.Fatalf("want ErrNotConfirmed, got %v", err)
 	}
-	if !strings.Contains(url, "/devices/confirm?code=") {
-		t.Fatalf("the notice must show the stable confirm page: %q", url)
+	if !strings.Contains(notice, "/devices/confirm?code=") {
+		t.Fatalf("the notice must show the stable confirm page: %q", notice)
 	}
-	codes := srv.PendingCodes()
-	if len(codes) != 1 {
-		t.Fatalf("pending: %v", codes)
-	}
-	srv.Confirm(codes[0])
+	srv.Confirm(m.email, srv.Codes[m.email]) // the person's one browser step
 	if r, err := m.env.Enroll(context.Background(), srv.URL, m.email); err != nil || !r.Already {
 		t.Fatalf("after the confirmation: %+v %v", r, err)
 	}
@@ -281,17 +312,41 @@ func TestUnconfirmedDeviceWaitsThenSucceedsAfterConfirmation(t *testing.T) {
 }
 
 func TestSignedRequestsAreBoundToTheServerAndNotReplayable(t *testing.T) {
-	srv := teamtest.New(t)
-	srv.AutoConfirm = true
-	m := newMac(t, srv, "x@example.com")
-	m.enroll(srv)
+	one, two := serverteamtest.New(t, ownerEmail), serverteamtest.New(t, ownerEmail)
+	m := newMac(t, one, ownerEmail)
+	m.enroll(one)
+	m.enroll(two) // the same device is confirmed on both servers
 	dev, _, _ := m.env.Store.Device(false)
-	other := teamtest.New(t)
-	// A client signing for another origin is refused by this server.
-	c := NewClient(srv.URL, dev)
-	c.Server = other.URL // wrong audience
-	if _, err := c.Do(context.Background(), "GET", "/v1/workspaces", nil); err == nil {
-		t.Fatal("a request signed for another server must not be accepted")
+	send := func(h *serverteamtest.Harness, audience string, sig *teamkeys.RequestSignature) int {
+		s := sig
+		if s == nil {
+			v, err := dev.SignRequest(audience, "GET", "/v1/workspaces", nil, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			s = &v
+		}
+		req, _ := http.NewRequest("GET", h.URL+"/v1/workspaces", nil)
+		req.Header.Set(headerDevice, s.Device)
+		req.Header.Set(headerTime, strconv.FormatInt(s.Timestamp, 10))
+		req.Header.Set(headerNonce, base64.StdEncoding.EncodeToString(s.Nonce))
+		req.Header.Set(headerSignature, base64.StdEncoding.EncodeToString(s.Signature))
+		resp, err := h.Client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := send(two, one.URL, nil); code != http.StatusUnauthorized {
+		t.Fatalf("a request signed for another server must be refused, got %d", code)
+	}
+	v, _ := dev.SignRequest(one.URL, "GET", "/v1/workspaces", nil, time.Now())
+	if send(one, "", &v) != http.StatusOK {
+		t.Fatal("the first use must be accepted")
+	}
+	if code := send(one, "", &v); code != http.StatusUnauthorized {
+		t.Fatalf("a replayed request must be refused, got %d", code)
 	}
 }
 
@@ -373,4 +428,101 @@ func (e *Env) mustOrg(t *testing.T, label string) *OrgEntry {
 		t.Fatalf("org %s: %v", label, err)
 	}
 	return cfg.Orgs[label]
+}
+
+// members lists the server's member emails of the workspace.
+func (o *org) members(t *testing.T) []string {
+	t.Helper()
+	w, err := o.a.env.OpenWorkspace(o.label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := w.Client.Do(o.ctx, "GET", w.path(""), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Members []string `json:"members"`
+	}
+	_ = json.Unmarshal(resp.Body, &v)
+	return v.Members
+}
+
+func TestRefusedAdmitLeavesNoMembershipBehind(t *testing.T) {
+	o := newOrg(t)
+	b := newMac(t, o.srv, "b@example.com")
+	enr := b.enroll(o.srv)
+	wrong, _ := teamkeys.GenerateDevice()
+	if _, err := o.a.env.Admit(o.ctx, o.label, b.email, wrong.Public().Fingerprint()); err == nil {
+		t.Fatal("a wrong fingerprint must be refused")
+	}
+	if m := o.members(t); len(m) != 1 || m[0] != ownerEmail {
+		t.Fatalf("the refused admit left %v on the server's member list", m)
+	}
+	log, _ := os.ReadFile(filepath.Join(o.a.env.Store.Dir, publishLog))
+	if !strings.Contains(string(log), "admit_rollback") {
+		t.Fatalf("the rollback was not recorded: %s", log)
+	}
+	// A person who was already a member is never removed by a failed retry.
+	if _, err := o.a.env.Admit(o.ctx, o.label, b.email, enr.Fingerprint); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.a.env.Admit(o.ctx, o.label, b.email, wrong.Public().Fingerprint()); err == nil {
+		t.Fatal("a wrong fingerprint must be refused")
+	}
+	if m := o.members(t); len(m) != 2 {
+		t.Fatalf("an existing member was removed by a failed admit: %v", m)
+	}
+}
+
+func outboxSeq(t *testing.T, m *mac, ws, slot string) uint64 {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(m.env.Store.cacheDir(ws), "outbox", slot+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := teamkeys.ParseSigned(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := teamkeys.ReadBoardHeader(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h.Seq
+}
+
+func TestOfflineSequenceNeverGoesBackwardWithTheClock(t *testing.T) {
+	o := newOrg(t)
+	o.a.share(o, "alpha")
+	slot := o.a.env.mustOrg(t, o.label).Shares["alpha"].Slot
+	o.srv.Close()
+	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
+	var seqs []uint64
+	for _, at := range []time.Time{now, now.Add(-time.Hour), now, now.Add(time.Second * 5)} {
+		at := at
+		o.a.env.Store.Now = func() time.Time { return at }
+		if _, err := o.a.env.Push(o.ctx, o.label, []PushItem{{Project: "alpha", Board: boardWith("T")}}, false); err == nil {
+			t.Fatal("the server is down")
+		}
+		seqs = append(seqs, outboxSeq(t, o.a, o.ws, slot))
+	}
+	for i := 1; i < len(seqs); i++ {
+		if seqs[i] <= seqs[i-1] {
+			t.Fatalf("offline sequence went backward or repeated: %v", seqs)
+		}
+	}
+	if seqs[0] != uint64(now.Unix()) {
+		t.Fatalf("with no history the clock is the sequence: %v", seqs)
+	}
+}
+
+// Slot creation is Admin-only on the team server for now (the owner is being
+// asked whether Collaborators may create their own). The client says so.
+func TestCollaboratorSlotRefusalNamesTheAdminRule(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	_, err := o.b.env.Share(o.ctx, o.label, "beta", "titles", nil, false)
+	if err == nil || !strings.Contains(err.Error(), "Admin role") {
+		t.Fatalf("a collaborator's share must explain the Admin-only slot rule, got %v", err)
+	}
 }
