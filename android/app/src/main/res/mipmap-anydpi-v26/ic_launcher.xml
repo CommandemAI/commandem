@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Vector-only adaptive icon (fine at minSdk 26, which is exactly when
-     adaptive icons became available - no legacy raster mipmap fallback
-     needed). Placeholder mark; Mission 817 generates the real brand icon
-     from the shared design-token source. -->
+<!-- Vector-only adaptive icon (minSdk 26 is exactly when adaptive icons
+     arrived, so no raster mipmap fallback). Art: the brand robot from the iOS
+     AppIcon, redrawn as vector shapes. The monochrome layer drives Android 13
+     themed icons. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
+    <background android:drawable="@drawable/ic_launcher_background" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
 </adaptive-icon>
