@@ -135,9 +135,11 @@ window.addEventListener('load', () => setTimeout(() => {
   }
   const footer = document.querySelector('footer');
   if (page !== 'gallery.html') {
-    for (const href of ['/support', './feed.xml', '/privacy', '/security', '/docs']) {
+    for (const href of ['/support', './feed.xml', '/privacy', '/terms', '/security', '/docs']) {
       if (!footer || !footer.querySelector('a[href="' + href + '"]')) fail('footer link missing: ' + href);
     }
+    const privacy = footer && footer.querySelector('a[href="/privacy"]');
+    if (privacy && privacy.nextElementSibling?.getAttribute('href') !== '/terms') fail('Terms must follow Privacy in the footer');
   }
   if (document.querySelector('meta[name="commandem-content-source"]')) {
     if (!document.querySelector('main#main') || !document.querySelector('.skip')) fail('missing main/skip');
