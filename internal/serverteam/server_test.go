@@ -335,7 +335,7 @@ func TestSecurityHeadersOnEveryResponse(t *testing.T) {
 			!strings.Contains(h.Get("Content-Security-Policy"), "default-src 'none'") ||
 			!strings.Contains(h.Get("Content-Security-Policy"), "frame-ancestors 'none'") ||
 			h.Get("X-Content-Type-Options") != "nosniff" || h.Get("X-Frame-Options") != "DENY" ||
-			h.Get("Referrer-Policy") != "no-referrer" || !strings.Contains(h.Get("Cache-Control"), "no-store") {
+			h.Get("Referrer-Policy") != "same-origin" || !strings.Contains(h.Get("Cache-Control"), "no-store") {
 			t.Errorf("%s %s lacks security headers: %v", c.method, c.path, h)
 		}
 	}
@@ -636,5 +636,60 @@ func TestRestoreRefusesHostileArchives(t *testing.T) {
 	os.WriteFile(notGzip, []byte("not an archive"), 0o600)
 	if _, err := Restore(notGzip, filepath.Join(t.TempDir(), "d")); err == nil {
 		t.Error("restored from a file that is not an archive")
+	}
+}
+
+// Under Referrer-Policy no-referrer a browser sends "Origin: null" on every
+// non-GET request, which broke sign-out. same-origin keeps the real Origin on
+// same-origin posts and still sends none to other sites.
+func TestSameOriginFormPostCarriesRealOrigin(t *testing.T) {
+	e := newEnv(t)
+	admin := e.signIn(adminEmail)
+	if got := e.do(call{method: "GET", path: "/v1/me", as: admin}).Header().Get("Referrer-Policy"); got != "same-origin" {
+		t.Fatalf("Referrer-Policy = %q, want same-origin so same-origin posts carry their real Origin", got)
+	}
+	put := func(origin string) int {
+		return e.do(call{method: "PUT", path: "/v1/admin/grants/target@example.org", body: `{"role":"viewer"}`,
+			as: admin, header: map[string]string{"Origin": origin}}).Code
+	}
+	if code := put(testOrigin); code != http.StatusNoContent {
+		t.Errorf("same-origin post: %d, want 204", code)
+	}
+	for _, origin := range []string{"null", "https://evil.example", "http://commandem.example.org", testOrigin + ".evil.test"} {
+		if code := put(origin); code != http.StatusForbidden {
+			t.Errorf("Origin %q: %d, want 403", origin, code)
+		}
+	}
+}
+
+func TestExactEmailListAdmitsOnlyListedAddresses(t *testing.T) {
+	e := newEnv(t, func(c *Config) {
+		c.AllowedDomains = nil
+		c.AllowedEmails = []string{"Root@Example.org", "pat@example.org"}
+	})
+	e.signIn(adminEmail)
+	e.signIn("pat@example.org")
+	a := e.trySignIn("lee@example.org")
+	if a.result.Code == http.StatusSeeOther || findCookie(a.result, sessionCookie) != nil {
+		t.Fatalf("unlisted address on the same domain signed in: %d", a.result.Code)
+	}
+	if !strings.Contains(e.log.String(), "email is not on the allow list") {
+		t.Errorf("log does not name the cause: %s", e.log)
+	}
+}
+
+func TestExactEmailListValidation(t *testing.T) {
+	c := &clock{t: time.Now()}
+	issuer := newFakeIssuer(t, c)
+	cfg, _ := baseConfig(t, c, issuer, t.TempDir())
+	cfg.AllowedEmails = []string{"not-an-email"}
+	if srv, err := New(cfg); err == nil {
+		srv.Close()
+		t.Error("malformed allowed email accepted")
+	}
+	cfg.AllowedEmails, cfg.AllowedDomains = nil, nil
+	if srv, err := New(cfg); err == nil {
+		srv.Close()
+		t.Error("no domain, group or email list still started")
 	}
 }

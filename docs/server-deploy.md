@@ -90,8 +90,9 @@ platforms pass settings. A flag on the command line wins.
 | `--oidc-scopes` | `COMMANDEM_SERVER_OIDC_SCOPES` | No | Default `openid email` |
 | `--session-key-file` | `COMMANDEM_SERVER_SESSION_KEY_FILE` or the value in `COMMANDEM_SERVER_SESSION_KEY` | Yes | At least 32 random bytes. Signs session cookies |
 | `--session-ttl` | `COMMANDEM_SERVER_SESSION_TTL` | No | Default `8h`, at most `24h` |
-| `--allowed-email-domains` | `COMMANDEM_SERVER_ALLOWED_EMAIL_DOMAINS` | One of domains or groups | Comma-separated domains allowed to sign in |
-| `--allowed-groups` | `COMMANDEM_SERVER_ALLOWED_GROUPS` | One of domains or groups | Comma-separated groups allowed to sign in |
+| `--allowed-email-domains` | `COMMANDEM_SERVER_ALLOWED_EMAIL_DOMAINS` | One of domains, emails or groups | Comma-separated domains allowed to sign in |
+| `--allowed-emails` | `COMMANDEM_SERVER_ALLOWED_EMAILS` | One of domains, emails or groups | Comma-separated exact email addresses allowed to sign in. Alone it admits only those addresses, not their domain. Combined with domains or groups it narrows them: a person must be on the list and pass the others. The sign-in must still come back with a verified email. Every `--admins` address must be on the list too, or that admin cannot sign in |
+| `--allowed-groups` | `COMMANDEM_SERVER_ALLOWED_GROUPS` | One of domains, emails or groups | Comma-separated groups allowed to sign in |
 | `--groups-claim` | `COMMANDEM_SERVER_GROUPS_CLAIM` | No | ID token claim that lists groups. Default `groups` |
 | `--required-claim` | `COMMANDEM_SERVER_REQUIRED_CLAIM` | With the Google issuer and a domain list | `name=value`: an ID token claim that must be a string equal to the value, for example `hd=example.org`. Repeat the flag, or separate pairs with commas |
 | `--admins` | `COMMANDEM_SERVER_ADMINS` | Yes | Comma-separated emails that always hold Admin |
@@ -181,6 +182,7 @@ All state is under the data directory:
 |---|---|
 | `records/` | One JSON file per event, as in local mode. Includes the feedback text |
 | `team/grants.json` | Role grants |
+| `workspaces/<id>/workspace.json` | Routing records only: random ids and member emails. No names and no content. Same quarantine and schema rules as the grants file; a file with a newer schema is left untouched and not served |
 | `audit/audit.jsonl` | The audit log: one JSON line per action, append-only, mode 0600, synced to disk per line |
 
 A record or grants file whose content cannot be parsed is renamed to
