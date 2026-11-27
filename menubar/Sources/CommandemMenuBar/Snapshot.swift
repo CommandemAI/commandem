@@ -8079,6 +8079,22 @@ enum Snapshot {
                       url: "https://github.com/x/leakcheck/pull/42", node: nil, pattern: nil),
             ])
         }
+        // Mission m-b101887a: the directive-drift row (Go's counts, one row,
+        // "Sync when clean"), with a deferred cause, a stale and a missing project.
+        shot("43d-notification-directive-drift", into: dir, size: CGSize(width: 620, height: 200)) {
+            NotificationCenterView(model: m, onOpenProject: { _ in },
+                                   onOpenReview: { _, _ in }, preview: [
+                NotificationCenterView.directiveDriftItem(report: DirectiveDriftCheck.Report(
+                    counts: ["current": 40, "stale": 1, "deferred": 3, "missing": 1],
+                    projects: [
+                        .init(name: "pathem", state: "deferred", message: "deferred: a sync is due but was refused (dirty_tracked_guidance)"),
+                        .init(name: "leakcheck", state: "deferred", message: "deferred: a sync is due but was refused (dirty_tracked_guidance)"),
+                        .init(name: "gamesim", state: "deferred", message: "deferred: a sync is due but was refused (dirty_tracked_guidance)"),
+                        .init(name: "landscape-site", state: "stale", message: "stale"),
+                        .init(name: "notes", state: "missing", message: "missing"),
+                    ]))!,
+            ])
+        }
         trace("43c-notification-count-badge")
         shot("43c-notification-count-badge", into: dir, size: CGSize(width: 120, height: 70)) {
             HStack(spacing: 20) {
