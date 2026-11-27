@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -25,6 +26,8 @@ type matrixEntry struct {
 	// rootOnly: beyond the role, only a device in the roster's
 	// root_holders is served (the workspace owner's, here).
 	rootOnly bool
+	// form: sent as the browser sends the confirmation form.
+	form bool
 }
 
 const (
@@ -48,6 +51,10 @@ var workspaceMatrix = []matrixEntry{
 	// The one browser step, and device revocation (server-wide).
 	{pattern: "GET /devices/confirm", need: RoleViewer, prep: prepConfirmPage},
 	{pattern: "POST /v1/devices", need: RoleViewer, prep: prepConfirm},
+	{pattern: "POST /devices/confirm", need: RoleViewer, form: true, prep: func(m *matrixWorld, actor *user, _ string) (string, string) {
+		code := m.e.startEnroll(newSeededDevice(m.e.t).DeviceKeys, actor.email)
+		return ConfirmPath, url.Values{"code": {code}, "csrf_token": {actor.csrf}}.Encode()
+	}},
 	{pattern: "DELETE /v1/devices/{device}", need: RoleAdmin, prep: prepRevoke},
 	{pattern: "GET /v1/workspaces/{ws}/devices", need: RoleViewer, scoped: true, auth: authEither},
 	{pattern: "PUT /v1/workspaces/{ws}/root", need: RoleAdmin, scoped: true, auth: authDevice, prep: prepPin},
@@ -241,6 +248,10 @@ func (m *matrixWorld) violations(only ...string) []string {
 			}
 			if mode == authDevice {
 				return m.e.signed(m.deviceOf(u), method, path, body)
+			}
+			if rt.form {
+				return m.e.do(call{method: method, path: path, body: body, as: u,
+					header: map[string]string{"Content-Type": "application/x-www-form-urlencoded", csrfHeader: ""}})
 			}
 			return m.e.do(call{method: method, path: path, body: body, as: u})
 		}
