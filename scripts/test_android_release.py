@@ -26,7 +26,7 @@ class AndroidReleaseTests(unittest.TestCase):
         self.android = self.root / "android"
         (self.android / "app").mkdir(parents=True)
         (self.android / "app/build.gradle.kts").write_text(
-            'android { defaultConfig { applicationId = "ai.commandem.android" } }\n'
+            'android { defaultConfig { applicationId = "ai.commandem" } }\n'
         )
         self.argv_log = self.root / "gradle-argv.txt"
         gradlew = self.android / "gradlew"
@@ -130,11 +130,11 @@ class AndroidReleaseTests(unittest.TestCase):
 
     def test_refuses_a_different_application_id(self):
         (self.android / "app/build.gradle.kts").write_text(
-            'android { defaultConfig { applicationId = "ai.commandem" } }\n'
+            'android { defaultConfig { applicationId = "aiXcommandem" } }\n'
         )
         result = self.run_script(env=self.full_env())
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("ai.commandem.android", result.stderr)
+        self.assertIn("ai.commandem", result.stderr)
         self.assertFalse(self.argv_log.exists())
 
 
