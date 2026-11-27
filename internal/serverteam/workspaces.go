@@ -80,6 +80,7 @@ func (r workspaceRecord) clone() workspaceRecord {
 var (
 	errWorkspaceNotFound = &statusError{http.StatusNotFound, "workspace not found"}
 	errWorkspaceFull     = &statusError{http.StatusInsufficientStorage, "workspace limit reached"}
+	errLastManager       = &statusError{http.StatusConflict, "a workspace must keep at least one member who can manage it"}
 )
 
 // statusError is a refusal with the HTTP status it maps to.
@@ -240,10 +241,22 @@ func (w *workspaceStore) addMember(id, email, by string, now time.Time) (workspa
 	})
 }
 
-func (w *workspaceStore) removeMember(id, email string, now time.Time) (workspaceRecord, error) {
+// removeMember refuses to remove the last member who can manage the
+// workspace (manages reports the server role the route needs), so no
+// workspace is left that nobody can change.
+func (w *workspaceStore) removeMember(id, email string, now time.Time, manages func(string) bool) (workspaceRecord, error) {
 	return w.mutate(id, func(rec *workspaceRecord) error {
 		if _, ok := rec.Members[email]; !ok {
 			return nil
+		}
+		if manages(email) {
+			others := false
+			for other := range rec.Members {
+				others = others || (other != email && manages(other))
+			}
+			if !others {
+				return errLastManager
+			}
 		}
 		delete(rec.Members, email)
 		if rec.Removed == nil {
@@ -387,7 +400,7 @@ func (s *Server) removeWorkspaceMember(w http.ResponseWriter, r *http.Request, r
 		return
 	}
 	if s.audited(w, r, "workspace.member.remove", rec.ID+" "+email, func() error {
-		_, err := s.workspaces.removeMember(rec.ID, email, s.c.Now())
+		_, err := s.workspaces.removeMember(rec.ID, email, s.c.Now(), func(m string) bool { return s.grants.role(m).atLeast(RoleAdmin) })
 		return err
 	}) {
 		w.WriteHeader(http.StatusNoContent)

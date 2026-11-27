@@ -3,6 +3,7 @@ package serverteam
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,5 +124,44 @@ func TestWorkspaceFilesCorruptAndNewerSchema(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(newer); string(got) != string(future) {
 		t.Error("newer-schema file changed after a refused write")
+	}
+}
+
+func TestLastManagerCannotBeRemoved(t *testing.T) {
+	e := newEnv(t)
+	root := e.signIn(adminEmail)
+	ws := decodeView(t, e.do(call{method: "POST", path: "/v1/workspaces", body: `{}`, as: root}).Body.Bytes()).ID
+	del := func(email string) *httptest.ResponseRecorder {
+		return e.do(call{method: "DELETE", path: "/v1/workspaces/" + ws + "/members/" + email, as: root})
+	}
+	put := func(email string) {
+		if w := e.do(call{method: "PUT", path: "/v1/workspaces/" + ws + "/members/" + email, as: root}); w.Code != http.StatusNoContent {
+			t.Fatalf("add %s: %d", email, w.Code)
+		}
+	}
+	e.member(root, "viewer@example.org", RoleViewer)
+	e.member(root, "admin2@example.org", RoleAdmin)
+	put("viewer@example.org")
+
+	// The only manager (an admin) stays, even though a viewer is also a member.
+	w := del(adminEmail)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "a workspace must keep at least one member who can manage it") {
+		t.Fatalf("removing the last manager: %d %s", w.Code, w.Body)
+	}
+	if rec, _ := e.srv.workspaces.get(ws, adminEmail); len(rec.Removed) != 0 {
+		t.Error("refused removal still recorded")
+	}
+	// A non-manager can go.
+	if w := del("viewer@example.org"); w.Code != http.StatusNoContent {
+		t.Errorf("removing a non-manager: %d, want 204", w.Code)
+	}
+	// With a second manager the first can go; the second is then last.
+	put("admin2@example.org")
+	if w := del(adminEmail); w.Code != http.StatusNoContent {
+		t.Fatalf("removing one of two managers: %d %s", w.Code, w.Body)
+	}
+	admin2 := e.signIn("admin2@example.org")
+	if w := e.do(call{method: "DELETE", path: "/v1/workspaces/" + ws + "/members/admin2@example.org", as: admin2}); w.Code != http.StatusConflict {
+		t.Errorf("removing the new last manager: %d, want 409", w.Code)
 	}
 }
