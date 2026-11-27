@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -20,22 +19,7 @@ const squadronFixtureLoad = "COMMANDEM_C1_FIXTURE_LOAD"
 // Build an alternate fixture CLI that pins only the Lookout load observation.
 // The shipped binary and all other E2E commands use the real load source.
 var squadronLoadFixture = sync.OnceValues(func() (string, error) {
-	dir := filepath.Join(filepath.Dir(binPath), "squadron-load-fixture")
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		return "", err
-	}
-	source, err := filepath.Abs(filepath.Join("..", "..", "cmd", "commandem", "admiral.go"))
-	if err != nil {
-		return "", err
-	}
-	data, err := os.ReadFile(source)
-	if err != nil {
-		return "", err
-	}
 	const observe = "snap := sysmon.Read(0)"
-	if strings.Count(string(data), observe) != 1 {
-		return "", fmt.Errorf("expected one Lookout load observation in admiral.go")
-	}
 	const pin = `
 			switch os.Getenv("` + squadronFixtureLoad + `") {
 			case "quiet":
@@ -45,24 +29,12 @@ var squadronLoadFixture = sync.OnceValues(func() (string, error) {
 			case "whole":
 				snap.LoadPerCore = admiral.LoadSkipLine + 0.5
 			}`
-	fixture := filepath.Join(dir, "admiral.go")
-	if err := os.WriteFile(fixture, []byte(strings.Replace(string(data), observe, observe+pin, 1)), 0o600); err != nil {
-		return "", err
-	}
-	overlay, err := json.Marshal(map[string]any{"Replace": map[string]string{source: fixture}})
-	if err != nil {
-		return "", err
-	}
-	overlayPath := filepath.Join(dir, "overlay.json")
-	if err := os.WriteFile(overlayPath, overlay, 0o600); err != nil {
-		return "", err
-	}
-	binary := filepath.Join(dir, filepath.Base(binPath))
-	cmd := exec.Command("go", "build", "-p", "2", "-overlay", overlayPath, "-o", binary, "github.com/CommandemAI/commandem/cmd/commandem")
-	if output, err := cmd.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("build Lookout load fixture: %w\n%s", err, output)
-	}
-	return binary, nil
+	return buildCLIFixtureOverlay("squadron-load-fixture", filepath.Join("cmd", "commandem", "admiral.go"), func(source string) (string, error) {
+		if strings.Count(source, observe) != 1 {
+			return "", fmt.Errorf("expected one Lookout load observation in admiral.go")
+		}
+		return strings.Replace(source, observe, observe+pin, 1), nil
+	})
 })
 
 func tickSquadronWithLoad(t *testing.T, f takeLeaseFixture, load string) {
