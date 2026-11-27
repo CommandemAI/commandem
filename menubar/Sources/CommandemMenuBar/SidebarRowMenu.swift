@@ -174,6 +174,41 @@ enum SidebarRowMenu {
         return out
     }
 
+    /// Every verb the whole-selection menu can fire.
+    enum BulkAct {
+        case dismiss, snooze, openAgent, openCode, openCodeTogether, openTerminal
+        case group(String), newGroup, queueTask, clear, remove
+    }
+
+    /// The menu for a right-click on a row inside a multi-selection of 2+:
+    /// the checkbox bar's actions plus Remove. Pure, like `build`.
+    @MainActor
+    static func buildBulk(count: Int, groups: [String], perform act: @escaping (BulkAct) -> Void) -> [DeferredMenu.Item] {
+        typealias Item = DeferredMenu.Item
+        var out: [Item] = []
+        out.append(Item(title: "\(count) projects selected"))
+        out.append(.separator)
+        out.append(Item(title: "Dismiss \(count)", action: { act(.dismiss) }))
+        out.append(Item(title: "Snooze \(count) 24h", action: { act(.snooze) }))
+        out.append(.separator)
+        out.append(Item(title: "Open", submenu: [
+            Item(title: "In agent chat", action: { act(.openAgent) }),
+            Item(title: "In VS Code", action: { act(.openCode) }),
+            Item(title: "In VS Code (one window)", action: { act(.openCodeTogether) }),
+            Item(title: "In Terminal", action: { act(.openTerminal) }),
+        ]))
+        var grp: [Item] = groups.map { g in Item(title: g, action: { act(.group(g)) }) }
+        if grp.isEmpty { grp.append(Item(title: "No groups yet")) }
+        grp.append(.separator)
+        grp.append(Item(title: "New group…", action: { act(.newGroup) }))
+        out.append(Item(title: "Add to group", submenu: grp))
+        out.append(Item(title: "Queue a task…", action: { act(.queueTask) }))
+        out.append(.separator)
+        out.append(Item(title: "Clear selection", action: { act(.clear) }))
+        out.append(destructive(Item(title: SidebarMultiSelect.removeTitle(count: count), action: { act(.remove) })))
+        return out
+    }
+
     private static func destructive(_ i: DeferredMenu.Item) -> DeferredMenu.Item {
         var i = i; i.isDestructive = true; return i
     }
