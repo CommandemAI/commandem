@@ -4,8 +4,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -53,3 +55,38 @@ func TestCLIProbeLeavesNoStragglerAfterCancel(t *testing.T) {
 type discardWriter struct{}
 
 func (discardWriter) Write(p []byte) (int, error) { return len(p), nil }
+
+// The group kill must happen while the leader is still an unreaped zombie: after
+// the reap an empty group's id can be reused and the kill would hit an unrelated
+// process group. kill(pid, 0) succeeds on a zombie and fails once it is reaped.
+func TestCLIProbeKillsTheGroupBeforeReapingTheLeader(t *testing.T) {
+	bin, _ := writeStragglerCLI(t, t.TempDir(), "echo 'tool 1.2.3'\n")
+	var leaderAlive []bool
+	orig := killProbeGroup
+	killProbeGroup = func(pgid int) {
+		leaderAlive = append(leaderAlive, syscall.Kill(pgid, 0) == nil)
+		orig(pgid)
+	}
+	defer func() { killProbeGroup = orig }()
+	if err := execCLIProbe(context.Background(), cliProbeCommand{Binary: bin, Args: []string{"--version"}, Env: os.Environ()}, discardWriter{}, discardWriter{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(leaderAlive) == 0 {
+		t.Fatal("the group was never killed")
+	}
+	for i, alive := range leaderAlive {
+		if !alive {
+			t.Fatalf("group kill #%d ran after the leader was reaped (pid reuse hazard)", i+1)
+		}
+	}
+}
+
+func TestCLIProbeCancelReportsTheContextError(t *testing.T) {
+	bin, _ := writeStragglerCLI(t, t.TempDir(), "sleep 30\n")
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	err := execCLIProbe(ctx, cliProbeCommand{Binary: bin, Args: []string{"--version"}, Env: os.Environ()}, discardWriter{}, discardWriter{})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want deadline exceeded", err)
+	}
+}
