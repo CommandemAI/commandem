@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -181,5 +183,88 @@ func TestWrongConfirmationCodesAreRateLimited(t *testing.T) {
 	code = e.startEnroll(newSeededDevice(t).DeviceKeys, admin.email)
 	if c := confirm(admin, code, "192.0.2.3:1"); c != http.StatusCreated {
 		t.Errorf("after the window: %d", c)
+	}
+}
+
+const defaultCSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+
+// formPost sends the confirmation form the way a browser does.
+func formPost(e *env, u *user, fields url.Values, header map[string]string) *httptest.ResponseRecorder {
+	h := map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Origin": testOrigin, csrfHeader: ""}
+	for k, v := range header {
+		h[k] = v
+	}
+	return e.do(call{method: "POST", path: ConfirmPath, body: fields.Encode(), as: u, header: h})
+}
+
+// (d) One same-origin confirm button on the confirmation page.
+func TestConfirmationPageHasOneSameOriginButton(t *testing.T) {
+	m := newMatrixWorld(t)
+	e := m.e
+	viewer, admin := m.users[RoleViewer], m.users[RoleAdmin]
+	d := newSeededDevice(t).DeviceKeys
+	code := e.startEnroll(d, viewer.email)
+
+	page := e.do(call{method: "GET", path: ConfirmPath + "?code=" + code, as: viewer})
+	body := page.Body.String()
+	if page.Code != http.StatusOK || !strings.HasPrefix(page.Header().Get("Content-Type"), "text/html") ||
+		strings.Count(body, "<form") != 1 || !strings.Contains(body, `<form method="post" action="/devices/confirm">`) ||
+		!strings.Contains(body, `name="csrf_token" value="`+viewer.csrf+`"`) || !strings.Contains(body, `name="code" value="`+code+`"`) ||
+		!strings.Contains(body, d.Public().Fingerprint()) {
+		t.Fatalf("confirmation page does not render the form: %d %s\n%s", page.Code, page.Header(), body)
+	}
+	if got := page.Header().Get("Content-Security-Policy"); got != "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" {
+		t.Errorf("confirmation page CSP: %q", got)
+	}
+	// Every other answer keeps the default policy: no form may submit.
+	for _, w := range []*httptest.ResponseRecorder{
+		e.do(call{method: "GET", path: "/v1/me", as: viewer}),
+		e.do(call{method: "GET", path: ConfirmPath + "?code=" + code, as: viewer, header: map[string]string{"Accept": "application/json"}}),
+		e.do(call{method: "GET", path: ConfirmPath + "?code=AAAAA-AAAAA", as: viewer}),
+		e.do(call{method: "GET", path: "/healthz"}),
+	} {
+		if got := w.Header().Get("Content-Security-Policy"); got != defaultCSP {
+			t.Errorf("another page's CSP changed: %q", got)
+		}
+	}
+
+	good := url.Values{"code": {code}, "csrf_token": {viewer.csrf}}
+	refused := map[string]*httptest.ResponseRecorder{
+		"cross-origin": formPost(e, viewer, good, map[string]string{"Origin": "https://evil.example"}),
+		"null origin":  formPost(e, viewer, good, map[string]string{"Origin": "null"}),
+		"no origin":    formPost(e, viewer, good, map[string]string{"Origin": ""}),
+		"cross-site":   formPost(e, viewer, good, map[string]string{"Sec-Fetch-Site": "cross-site"}),
+		"wrong token":  formPost(e, viewer, url.Values{"code": {code}, "csrf_token": {admin.csrf}}, nil),
+		"no token":     formPost(e, viewer, url.Values{"code": {code}}, nil),
+	}
+	for name, w := range refused {
+		if w.Code != http.StatusForbidden {
+			t.Errorf("%s form POST: %d, want 403", name, w.Code)
+		}
+	}
+	if _, ok := e.srv.objects.device(d.ID()); ok {
+		t.Fatal("a refused POST confirmed the device")
+	}
+	// Wrong, someone else's and expired codes: the same 404 as the JSON path.
+	jsonMiss := e.do(call{method: "POST", path: "/v1/devices", body: `{"code":"AAAAA-AAAAA"}`, as: viewer})
+	for name, w := range map[string]*httptest.ResponseRecorder{
+		"wrong code":   formPost(e, viewer, url.Values{"code": {"AAAAA-AAAAA"}, "csrf_token": {viewer.csrf}}, nil),
+		"foreign code": formPost(e, admin, url.Values{"code": {code}, "csrf_token": {admin.csrf}}, nil),
+	} {
+		if w.Code != http.StatusNotFound || w.Body.String() != jsonMiss.Body.String() {
+			t.Errorf("%s: %d %q, want the JSON path's %d %q", name, w.Code, w.Body, jsonMiss.Code, jsonMiss.Body)
+		}
+	}
+	// The real button press.
+	if w := formPost(e, viewer, good, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "confirmed") {
+		t.Fatalf("form confirm: %d %s", w.Code, w.Body)
+	}
+	if dev, ok := e.srv.objects.device(d.ID()); !ok || dev.Email != viewer.email {
+		t.Fatalf("device not confirmed for the viewer: %+v", dev)
+	}
+	late := e.startEnroll(newSeededDevice(t).DeviceKeys, viewer.email)
+	e.clock.Advance(pendingTTL + time.Second)
+	if w := formPost(e, viewer, url.Values{"code": {late}, "csrf_token": {viewer.csrf}}, nil); w.Code != http.StatusNotFound || w.Body.String() != jsonMiss.Body.String() {
+		t.Errorf("expired code: %d %q", w.Code, w.Body)
 	}
 }
