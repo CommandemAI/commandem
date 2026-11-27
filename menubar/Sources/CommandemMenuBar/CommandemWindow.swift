@@ -562,6 +562,9 @@ struct CommandemWindowView: View {
     @State private var bulkSelected: Set<String> = []
     // Shift-click range anchor: the last row plain- or Cmd-clicked.
     @State private var multiAnchor: String?
+    // Group-reorder drag feedback. A reference in @State on purpose: only the
+    // header and row-drop leaves observe it, never this body.
+    @State private var groupDrag = SidebarGroupDragModel()
     @State private var showBulkTask = false
     @State private var bulkTaskText = ""
     @State private var createGroupPreselect: Set<String> = []
@@ -924,33 +927,53 @@ struct CommandemWindowView: View {
         let stored = mode == .groups ? windowPreferences.sidebarGroupOrderRaw : windowPreferences.sidebarTagOrderRaw
         let movableNames = displayed.filter { $0 != fb }
         let idx = movableNames.firstIndex(of: title)
-        // Every group that exists, search and filters ignored, so a move
-        // keeps hidden groups in their slots (read only when acted on).
-        func existing() -> [String] {
-            mode == .groups
-                ? groupProjectsByGroup(model.projects, groupFor: { model.effectiveGroup($0) }).map(\.group)
-                : groupProjectsByTag(model.projects).map(\.tag)
-        }
-        func write(_ order: [String]?) {
-            guard let order else { return }
-            let raw = SidebarGroupOrder.serialize(order)
-            if mode == .groups { windowPreferences.sidebarGroupOrderRaw = raw }
-            else { windowPreferences.sidebarTagOrderRaw = raw }
-        }
+        func write(_ order: [String]?) { writeGroupOrder(mode, order) }
+        func existing() -> [String] { existingGroupNames(mode) }
         return SidebarGroupHeader(
             title: title, mode: mode, movable: movable,
             canMoveUp: (idx ?? 0) > 0,
             canMoveDown: idx.map { $0 < movableNames.count - 1 } ?? false,
             hasStoredOrder: !stored.isEmpty,
+            displayed: displayed, drag: groupDrag,
             onMove: { write(SidebarGroupOrder.moving(title, by: $0, displayed: displayed, fallback: fb,
                                                      existing: existing(), stored: SidebarGroupOrder.parse(stored))) },
-            onDrop: { dragged in
-                let o = SidebarGroupOrder.reordering(dragged, before: title, displayed: displayed, fallback: fb,
-                                                       existing: existing(), stored: SidebarGroupOrder.parse(stored))
-                write(o)
-                return o != nil
-            },
+            onDrop: { dragged, slot in reorderGroups(mode, dragged, slot, displayed: displayed) },
             onReset: { write([]) })
+    }
+
+    // Every group that exists, search and filters ignored, so a move keeps
+    // hidden groups in their slots (read only when acted on).
+    private func existingGroupNames(_ mode: SidebarGroupOrder.Mode) -> [String] {
+        mode == .groups
+            ? groupProjectsByGroup(model.projects, groupFor: { model.effectiveGroup($0) }).map(\.group)
+            : groupProjectsByTag(model.projects).map(\.tag)
+    }
+
+    private func writeGroupOrder(_ mode: SidebarGroupOrder.Mode, _ order: [String]?) {
+        guard let order else { return }
+        let raw = SidebarGroupOrder.serialize(order)
+        if mode == .groups { windowPreferences.sidebarGroupOrderRaw = raw }
+        else { windowPreferences.sidebarTagOrderRaw = raw }
+    }
+
+    // The one preference write of a group drag, on the drop.
+    private func reorderGroups(_ mode: SidebarGroupOrder.Mode, _ dragged: String,
+                               _ slot: SidebarGroupOrder.Slot, displayed: [String]) -> Bool {
+        let stored = mode == .groups ? windowPreferences.sidebarGroupOrderRaw : windowPreferences.sidebarTagOrderRaw
+        let o = SidebarGroupOrder.reordering(dragged, slot: slot, displayed: displayed,
+                                             fallback: mode.fallbackName, existing: existingGroupNames(mode),
+                                             stored: SidebarGroupOrder.parse(stored))
+        writeGroupOrder(mode, o)
+        return o != nil
+    }
+
+    // A project row inside a Groups/Tags section that also accepts a group drop.
+    private func groupedRow(_ p: CommandemProject, _ mode: SidebarGroupOrder.Mode, group: String,
+                            projects: [CommandemProject], displayed: [String]) -> some View {
+        projectRow(p).modifier(SidebarGroupRowDrop(
+            mode: mode, group: group, index: projects.firstIndex { $0.id == p.id } ?? 0,
+            count: projects.count, displayed: displayed, drag: groupDrag,
+            onDrop: { dragged, slot in reorderGroups(mode, dragged, slot, displayed: displayed) }))
     }
 
     private func visible(_ ps: [CommandemProject]) -> [CommandemProject] {
@@ -3789,10 +3812,11 @@ struct CommandemWindowView: View {
                 }
             } else if sidebarGroup == "tags" {
                 let tagGroups = tagGroupedProjects
+                let tagNames = tagGroups.map(\.tag)
                 ForEach(tagGroups, id: \.tag) { group in
                     Section {
                         ForEach(group.projects) { p in
-                            projectRow(p)
+                            groupedRow(p, .tags, group: group.tag, projects: group.projects, displayed: tagNames)
                         }
                     } header: {
                         sidebarSectionHeader(.tags, group.tag, displayed: tagGroups.map(\.tag))
@@ -3800,10 +3824,11 @@ struct CommandemWindowView: View {
                 }
             } else if sidebarGroup == "groups" {
                 let groupGroups = groupGroupedProjects
+                let groupNames = groupGroups.map(\.group)
                 ForEach(groupGroups, id: \.group) { grp in
                     Section {
                         ForEach(grp.projects) { p in
-                            projectRow(p)
+                            groupedRow(p, .groups, group: grp.group, projects: grp.projects, displayed: groupNames)
                         }
                     } header: {
                         sidebarSectionHeader(.groups, grp.group, displayed: groupGroups.map(\.group))

@@ -92,6 +92,53 @@ enum SidebarGroupOrder {
         return merged(visible: order, existing: existing ?? displayed, stored: stored, fallback: fallback)
     }
 
+    // MARK: Drag feedback (pure)
+
+    /// Where a dragged group would land. `.end` means after the last movable
+    /// group (the fallback section, when shown, stays below).
+    enum Slot: Equatable {
+        case before(String)
+        case end
+    }
+
+    /// The insertion slot for a pointer over `group`: its header, or the upper
+    /// half of its rows, lands before it; the lower half of its rows lands
+    /// before the next group (or at the end). The fallback section always
+    /// means the end.
+    static func slot(over group: String, lowerHalf: Bool, displayed: [String],
+                     fallback: String) -> Slot {
+        if group == fallback { return .end }
+        guard lowerHalf else { return .before(group) }
+        let movable = displayed.filter { $0 != fallback }
+        guard let i = movable.firstIndex(of: group), i + 1 < movable.count else { return .end }
+        return .before(movable[i + 1])
+    }
+
+    /// Rows are not measured: a row in the first half of its group's rows is
+    /// the upper half. A single row reads as the upper half.
+    static func lowerHalf(rowIndex: Int, count: Int) -> Bool {
+        count > 1 && rowIndex * 2 >= count
+    }
+
+    /// The same full order `reordering` writes, for a slot.
+    static func reordering(_ name: String, slot: Slot, displayed: [String], fallback: String,
+                           existing: [String]? = nil, stored: [String] = []) -> [String]? {
+        let target: String?
+        switch slot {
+        case .before(let t): target = t
+        case .end: target = nil
+        }
+        return reordering(name, before: target, displayed: displayed, fallback: fallback,
+                          existing: existing, stored: stored)
+    }
+
+    /// True when dropping at `slot` would not change the order, so no
+    /// insertion line is drawn for it.
+    static func isNoOp(_ name: String, _ slot: Slot, displayed: [String], fallback: String) -> Bool {
+        guard let result = reordering(name, slot: slot, displayed: displayed, fallback: fallback) else { return true }
+        return result == displayed.filter { $0 != fallback }
+    }
+
     /// Drag payload text. The mode is part of it so a Tags header cannot be
     /// dropped on a Groups header.
     static func payload(mode: Mode, name: String) -> String {
@@ -106,20 +153,151 @@ enum SidebarGroupOrder {
     }
 }
 
-/// A group/tag section header with a drag handle and a Move menu. Rendering
-/// only: the window supplies the actions and owns the preference write.
-struct SidebarGroupHeader: View {
-    let title: String
+/// Drag state shared by the group headers and the rows under them, so the
+/// insertion line and the dimmed source can render without the window body
+/// reading it. Nothing is persisted here: the order is written only on a drop.
+@MainActor
+final class SidebarGroupDragModel: ObservableObject {
+    struct Dragged: Equatable {
+        let mode: SidebarGroupOrder.Mode
+        let name: String
+    }
+    @Published private(set) var dragging: Dragged?
+    @Published private(set) var slot: SidebarGroupOrder.Slot?
+    private var poll: Timer?
+    private var idleTicks = 0
+    private var stamp = 0
+
+    func begin(mode: SidebarGroupOrder.Mode, name: String) {
+        dragging = Dragged(mode: mode, name: name)
+        slot = nil
+        idleTicks = 0
+        poll?.invalidate()
+        // A drag that ends outside every target reports nothing to SwiftUI, so
+        // the model watches the mouse button itself (a hardware-state read, no
+        // blocking work) and clears after it has been up for two ticks.
+        let t = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tick() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        poll = t
+    }
+
+    func accepts(mode: SidebarGroupOrder.Mode) -> Bool { dragging?.mode == mode }
+
+    func hover(_ s: SidebarGroupOrder.Slot?) {
+        stamp += 1
+        if slot != s { slot = s }
+    }
+
+    /// The pointer left a target. Deferred briefly so moving between two
+    /// adjacent targets (header to row) does not flicker the line off.
+    func exited() {
+        let mark = stamp
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+            guard let self, self.stamp == mark else { return }
+            self.hover(nil)
+        }
+    }
+
+    func cancel() {
+        poll?.invalidate()
+        poll = nil
+        if dragging != nil { dragging = nil }
+        if slot != nil { slot = nil }
+    }
+
+    private func tick() {
+        if NSEvent.pressedMouseButtons & 1 == 0 {
+            idleTicks += 1
+            if idleTicks >= 2 { cancel() }
+        } else {
+            idleTicks = 0
+        }
+    }
+}
+
+/// Drops on a group header (`rowIndex` nil) or on one of the rows under it.
+struct SidebarGroupDropDelegate: DropDelegate {
     let mode: SidebarGroupOrder.Mode
-    /// False for the fallback section: no handle, no menu, but still a drop
-    /// target meaning "move to the end".
+    let group: String
+    let rowIndex: Int?
+    let rowCount: Int
+    let displayed: [String]
+    let drag: SidebarGroupDragModel
+    let onDrop: (String, SidebarGroupOrder.Slot) -> Bool
+
+    private var slot: SidebarGroupOrder.Slot {
+        SidebarGroupOrder.slot(
+            over: group,
+            lowerHalf: rowIndex.map { SidebarGroupOrder.lowerHalf(rowIndex: $0, count: rowCount) } ?? false,
+            displayed: displayed, fallback: mode.fallbackName)
+    }
+
+    func validateDrop(info: DropInfo) -> Bool {
+        MainActor.assumeIsolated { drag.accepts(mode: mode) }
+    }
+
+    func dropEntered(info: DropInfo) { update() }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        update()
+        return DropProposal(operation: .move)
+    }
+
+    func dropExited(info: DropInfo) {
+        MainActor.assumeIsolated { drag.exited() }
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        MainActor.assumeIsolated {
+            guard let d = drag.dragging, d.mode == mode else { return false }
+            let s = slot
+            drag.cancel()
+            return onDrop(d.name, s)
+        }
+    }
+
+    private func update() {
+        MainActor.assumeIsolated {
+            guard let d = drag.dragging, d.mode == mode else { return }
+            let s = slot
+            drag.hover(SidebarGroupOrder.isNoOp(d.name, s, displayed: displayed, fallback: mode.fallbackName) ? nil : s)
+        }
+    }
+}
+
+/// The accent line showing where the dragged group will land.
+struct SidebarGroupInsertionLine: View {
+    var body: some View {
+        HStack(spacing: 0) {
+            Circle().fill(Color.accentColor).frame(width: 6, height: 6)
+            Rectangle().fill(Color.accentColor).frame(height: 2)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// What the drag carries: the group's title in a small pill.
+struct SidebarGroupDragPill: View {
+    let title: String
+    var body: some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(Capsule().fill(Color.accentColor))
+    }
+}
+
+/// The header's look, with no gestures: the title, the handle affordance, the
+/// dimmed source state and the insertion line above it.
+struct SidebarGroupHeaderChrome: View {
+    let title: String
     let movable: Bool
-    let canMoveUp: Bool
-    let canMoveDown: Bool
-    let hasStoredOrder: Bool
-    var onMove: (Int) -> Void = { _ in }
-    var onDrop: (String) -> Bool = { _ in false }
-    var onReset: () -> Void = {}
+    var dimmed = false
+    var lineAbove = false
 
     var body: some View {
         HStack(spacing: 4) {
@@ -130,24 +308,97 @@ struct SidebarGroupHeader: View {
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(.tertiary)
                     .frame(width: 18, height: 14)
-                    .contentShape(Rectangle())
                     .help("Drag to reorder")
                     .accessibilityLabel("Reorder \(title)")
-                    .draggable(SidebarGroupOrder.payload(mode: mode, name: title))
             }
         }
+        .opacity(dimmed ? 0.35 : 1)
         .contentShape(Rectangle())
-        .dropDestination(for: String.self) { items, _ in
-            guard let text = items.first,
-                  let dragged = SidebarGroupOrder.name(fromPayload: text, mode: mode) else { return false }
-            return onDrop(dragged)
+        .overlay(alignment: .top) { if lineAbove { SidebarGroupInsertionLine() } }
+    }
+}
+
+/// Makes the whole header the drag source (the handle stays the visual cue).
+private struct SidebarGroupDragSource: ViewModifier {
+    let enabled: Bool
+    let mode: SidebarGroupOrder.Mode
+    let title: String
+    let drag: SidebarGroupDragModel
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .onDrag {
+                    drag.begin(mode: mode, name: title)
+                    return NSItemProvider(object: SidebarGroupOrder.payload(mode: mode, name: title) as NSString)
+                } preview: {
+                    SidebarGroupDragPill(title: title)
+                }
+                .onHover { inside in
+                    if inside { NSCursor.openHand.push() } else { NSCursor.pop() }
+                }
+        } else {
+            content
         }
-        .contextMenu {
-            if movable {
-                Button("Move group up") { onMove(-1) }.disabled(!canMoveUp)
-                Button("Move group down") { onMove(1) }.disabled(!canMoveDown)
+    }
+}
+
+/// A group/tag section header: the whole header drags, with a Move menu.
+/// Rendering only: the window supplies the actions and owns the preference
+/// write, which happens on the drop.
+struct SidebarGroupHeader: View {
+    let title: String
+    let mode: SidebarGroupOrder.Mode
+    /// False for the fallback section: no handle, no menu, but still a drop
+    /// target meaning "move to the end".
+    let movable: Bool
+    let canMoveUp: Bool
+    let canMoveDown: Bool
+    let hasStoredOrder: Bool
+    let displayed: [String]
+    @ObservedObject var drag: SidebarGroupDragModel
+    var onMove: (Int) -> Void = { _ in }
+    var onDrop: (String, SidebarGroupOrder.Slot) -> Bool = { _, _ in false }
+    var onReset: () -> Void = {}
+
+    var body: some View {
+        let isSource = drag.dragging == SidebarGroupDragModel.Dragged(mode: mode, name: title)
+        let line = drag.dragging?.mode == mode
+            && (drag.slot == .before(title) || (!movable && drag.slot == .end))
+        SidebarGroupHeaderChrome(title: title, movable: movable, dimmed: isSource, lineAbove: line)
+            .modifier(SidebarGroupDragSource(enabled: movable, mode: mode, title: title, drag: drag))
+            .onDrop(of: [.plainText], delegate: SidebarGroupDropDelegate(
+                mode: mode, group: title, rowIndex: nil, rowCount: 0, displayed: displayed,
+                drag: drag, onDrop: onDrop))
+            .contextMenu {
+                if movable {
+                    Button("Move group up") { onMove(-1) }.disabled(!canMoveUp)
+                    Button("Move group down") { onMove(1) }.disabled(!canMoveDown)
+                }
+                Button("Reset to alphabetical") { onReset() }.disabled(!hasStoredOrder)
             }
-            Button("Reset to alphabetical") { onReset() }.disabled(!hasStoredOrder)
-        }
+    }
+}
+
+/// A drop target on a project row inside a group: the upper half of the
+/// group's rows means before the group, the lower half after it.
+struct SidebarGroupRowDrop: ViewModifier {
+    let mode: SidebarGroupOrder.Mode
+    let group: String
+    let index: Int
+    let count: Int
+    let displayed: [String]
+    @ObservedObject var drag: SidebarGroupDragModel
+    let onDrop: (String, SidebarGroupOrder.Slot) -> Bool
+
+    func body(content: Content) -> some View {
+        // With no fallback section, "end" is the bottom of the last group.
+        let showEnd = drag.slot == .end && drag.dragging?.mode == mode
+            && group == displayed.last && group != mode.fallbackName && index == count - 1
+        content
+            .overlay(alignment: .bottom) { if showEnd { SidebarGroupInsertionLine() } }
+            .onDrop(of: [.plainText], delegate: SidebarGroupDropDelegate(
+                mode: mode, group: group, rowIndex: index, rowCount: count, displayed: displayed,
+                drag: drag, onDrop: onDrop))
     }
 }
