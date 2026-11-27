@@ -195,7 +195,12 @@ func (c *cli) runStdin(stdin string, args ...string) (string, string, int) {
 // (e.g. EDITOR for `prefs --edit`).
 func (c *cli) runEnv(extra []string, args ...string) (string, string, int) {
 	c.t.Helper()
-	cmd := exec.Command(binPath, args...)
+	return c.runEnvBinary(binPath, extra, args...)
+}
+
+func (c *cli) runEnvBinary(binary string, extra []string, args ...string) (string, string, int) {
+	c.t.Helper()
+	cmd := exec.Command(binary, args...)
 	cmd.Env = append(baseEnv(c.home), extra...)
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
