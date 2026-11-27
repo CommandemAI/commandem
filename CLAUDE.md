@@ -564,12 +564,25 @@ When you need something only the owner can give (a decision, an approval, a sign
 
 Why: owner questions were scattered across dozens of chats, and the owner could not see them in one place or know which chat was waiting.
 
+## Name things by what they are, not by their id
+
+When you mention a Mission, Campaign, task, branch, commit, batch or lane to the
+owner, lead with its name or a few words saying what it does ("the
+account-switch fix", "Mission: Chat never starts blind"). An id such as
+`m-ee802714`, `t-22966361` or `1675c7b15` may follow in backticks as a
+reference, never stand alone. Ids stay fine inside commands, commit trailers,
+agent briefs and machine output.
+
+Why: on 2026-11-27 the owner asked "why do you keep showing mission ids instead
+of mission names?" after a status report listed Missions and heads only by id,
+which cannot be read at a glance.
+
 ## Lessons from your own history
 
 Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
 
-- [2026-11-26; mem-e36782d490f2] Merge: owner steps are resolved through the Admiral Trigger: owner decision to route every owner step through the Admiral with answers relayed to the asking lane; the ...
-- [2026-11-26; mem-1ca1e3ddc02f] feat(admiral): resolve owner steps through the Admiral, relay answers Trigger: owner decision 2026-11-26, every owner step from every project is asked and answered ...
-- [2026-11-26; mem-980b7a7f0f91] docs(roadmap): withdraw the mistaken push-guard bug note Mission: m-e35424b8 Files changed: commit 11efcd1bcf36011ec4dac7080bdcd65a338ae7fc Author: Scarcrux ...
+- [2026-11-27; mem-bbddc15f6ba9] docs(roadmap): widen the chat continuity Mission to new tabs Trigger: the owner asked why a new chat tab loses all history when the session graph exists to relate work ...
+- [2026-11-27; mem-73621513ed70] docs(roadmap): file account-switch context continuity Mission Trigger: an account switch on 2026-11-27 dropped the context of every open chat. Evidence and mechanism ...
+- [2026-11-27; mem-9c6bcdcc971c] fix(agents): pin the commander persona to Opus 5.5 Trigger: the Admiral lane stopped answering on 2026-11-27 after the owner switched it to a fresh account. Evidence ...
 
 <!-- commandem:managed:end -->
