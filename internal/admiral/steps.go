@@ -64,7 +64,10 @@ type StepRow struct {
 }
 
 // StepQueue is the ordered ask queue. NextID names the one pending step to post
-// now; it is empty while a step is awaiting the owner's answer (one at a time).
+// now; it is empty while a DECISION is awaiting the owner's answer. An asked
+// task never holds the queue: tasks (sign-ups, uploads) take days, and counting
+// them kept every later decision from ever being asked (2026-11-27). Awaiting
+// counts the asked, unanswered decisions only.
 type StepQueue struct {
 	Count    int       `json:"count"`
 	Awaiting int       `json:"awaiting"`
@@ -109,7 +112,7 @@ func BuildStepQueue(steps []rules.OwnerStep, now time.Time, handle string) StepQ
 				r.Status = StepAnswered
 			default:
 				r.Status = StepAsked
-				if s.AnswerStatus != rules.AnswerStatusUnreadable {
+				if s.AnswerStatus != rules.AnswerStatusUnreadable && r.Kind == rules.StepKindDecision {
 					q.Awaiting++
 				}
 			}

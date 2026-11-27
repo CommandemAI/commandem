@@ -117,3 +117,61 @@ func TestStepMessageIsInjectedForAnswerDetection(t *testing.T) {
 		t.Errorf("em-dash in a user-facing string: %q", msg)
 	}
 }
+
+// 2026-11-27: six long-running owner tasks (sign-ups, uploads) were asked and
+// are days from done, and because every asked step counted as awaiting, no
+// later decision could ever be asked. Only a decision holds the queue.
+func askedBy(s rules.OwnerStep) rules.OwnerStep {
+	s.AskedBy = rules.AskedByAdmiral
+	s.OrigChatSession = "claude@abc"
+	return s
+}
+
+func TestStepQueueAskedTasksNeverBlockAPendingDecision(t *testing.T) {
+	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
+	var steps []rules.OwnerStep
+	for i, id := range []string{"t-1", "t-2", "t-3", "t-4", "t-5", "t-6"} {
+		steps = append(steps, askedBy(step("proj", id, "2026-11-2"+string(rune('0'+i%5))+"T10:00:00Z", rules.StepKindTask)))
+	}
+	decision := step("proj", "t-b4", "2026-11-27T09:00:00Z", rules.StepKindDecision)
+	steps = append(steps, decision)
+	q := BuildStepQueue(steps, now, "Admiral")
+	if q.Awaiting != 0 {
+		t.Errorf("asked tasks must not count as awaiting: %d", q.Awaiting)
+	}
+	if q.NextID != decision.ID() {
+		t.Fatalf("the pending decision must be next, got %q", q.NextID)
+	}
+	if q.Count != 7 {
+		t.Errorf("the asked tasks stay listed: %d", q.Count)
+	}
+	asked := 0
+	for _, r := range q.Steps {
+		if r.Kind == "task" && r.Status == StepAsked {
+			asked++
+		}
+	}
+	if asked != 6 {
+		t.Errorf("the six asked tasks keep their status (and Done buttons): %d", asked)
+	}
+}
+
+func TestStepQueueAnAskedDecisionStillBlocksAPendingTask(t *testing.T) {
+	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
+	d := askedBy(step("proj", "t-d", "2026-11-25T10:00:00Z", rules.StepKindDecision))
+	task := step("proj", "t-t", "2026-11-26T10:00:00Z", rules.StepKindTask)
+	q := BuildStepQueue([]rules.OwnerStep{d, task}, now, "Admiral")
+	if q.Awaiting != 1 || q.NextID != "" {
+		t.Fatalf("an unanswered decision holds everything: awaiting %d next %q", q.Awaiting, q.NextID)
+	}
+}
+
+func TestStepQueueAnAskedTaskDoesNotBlockAnotherPendingTask(t *testing.T) {
+	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
+	asked := askedBy(step("proj", "t-a", "2026-11-25T10:00:00Z", rules.StepKindTask))
+	pending := step("proj", "t-p", "2026-11-26T10:00:00Z", rules.StepKindTask)
+	q := BuildStepQueue([]rules.OwnerStep{asked, pending}, now, "Admiral")
+	if q.Awaiting != 0 || q.NextID != pending.ID() {
+		t.Fatalf("with nothing awaiting the pending task may go next: awaiting %d next %q", q.Awaiting, q.NextID)
+	}
+}
