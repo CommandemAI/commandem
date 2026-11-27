@@ -79,7 +79,7 @@ final class ChatTargetCaptionTests: XCTestCase {
                                      modelLabel: { _ in "Opus 5.5" }, effort: { effort[$0] ?? "default" },
                                      label: { _, _ in "Claude" }, name: { _ in .automatic })
         XCTAssertEqual(tabs.map(\.id), ids)
-        XCTAssertEqual(tabs.map(\.displayTitle), ["Claude", "Claude 2", "Claude 3"])
+        XCTAssertEqual(tabs.map(\.displayTitle), ["Claude Opus", "Claude Opus 2", "Claude Opus 3"])
         for (index, id) in ids.enumerated() {
             XCTAssertTrue(tabs[index].helpText.contains("Opus 5.5"))
             XCTAssertTrue(tabs[index].helpText.contains("Requested effort: " + effort[id]!))

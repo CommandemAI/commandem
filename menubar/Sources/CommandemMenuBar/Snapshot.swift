@@ -2746,6 +2746,13 @@ enum Snapshot {
 
     static func renderAll(into dir: String) {
 #if DEBUG
+        // COMMANDEM_SNAPSHOT_ONLY=chat-tab-captions: just the brand-plus-family
+        // caption strips (Claude, Codex, Gemini, Antigravity, local), both looks.
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "chat-tab-captions" {
+            setenv("COMMANDEM_SNAPSHOT_ONLY", "chat-tabs-brand-family", 1)
+            renderChatTabSearchSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "chat-message-info" {
             unsetenv("COMMANDEM_SNAPSHOT_ONLY")
             renderMessageInfoSamples(into: dir)

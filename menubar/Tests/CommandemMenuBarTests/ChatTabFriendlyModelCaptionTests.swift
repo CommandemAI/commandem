@@ -10,35 +10,74 @@ final class ChatTabFriendlyModelCaptionTests: XCTestCase {
                            modelLabel: { rows[$0].1 }, name: { names[$0] ?? .automatic }).map(\.displayTitle)
     }
 
-    func testScreenshotCases() {
-        let result = captions([("claude", "claude-opus-5-5"), ("codex", "default"), ("local", "qwen3-coder:30b")])
-        XCTAssertEqual(result, ["Opus 5.5", "Codex", "Qwen3 Coder 30B"])
-        XCTAssertFalse(result[0].hasPrefix("5."), "a bare version must never be a caption")
+    func testCaptionIsBrandPlusFamilyWithNoVersionOrSize() {
+        let result = captions([("claude", "claude-opus-5-5"), ("claude", "claude-sonnet-5-5"),
+                               ("claude", "claude-haiku-4-5"), ("codex", "gpt-5.1-codex"),
+                               ("gemini", "gemini-3-pro"), ("gemini", "gemini-2.5-flash"),
+                               ("local", "qwen3-coder:30b")])
+        XCTAssertEqual(result, ["Claude Opus", "Claude Sonnet", "Claude Haiku", "Codex",
+                                "Gemini Pro", "Gemini Flash", "Qwen Coder"])
     }
 
-    func testProductionLabelFormStillKeepsFamily() {
+    func testClaudeFableHasItsOwnFamily() {
+        XCTAssertEqual(captions([("claude", "claude-fable-5-0"), ("claude", "Fable 5")]), ["Claude Fable", "Claude Fable 2"])
+    }
+
+    /// `agy models` needs a signed-in account, so no real id list is stored in
+    /// the repo; these are the id and display-label shapes its TSV carries
+    /// (an id column, then a label). The caption must name Antigravity, never
+    /// Gemini, whatever vendor family the model comes from.
+    func testAntigravityNamesAntigravityPlusFamilyNeverGemini() {
+        let result = captions([("antigravity", "gemini-3-pro-high"), ("antigravity", "Gemini 3 Flash"),
+                               ("antigravity", "claude-sonnet-4-5-thinking"), ("antigravity", "Claude Opus 4.5 (Thinking)"),
+                               ("antigravity", "gpt-oss-120b-medium"), ("antigravity", "default"),
+                               ("gemini", "gemini-3-pro")])
+        XCTAssertEqual(result, ["Antigravity Pro", "Antigravity Flash", "Antigravity Sonnet", "Antigravity Opus",
+                                "Antigravity", "Antigravity 2", "Gemini Pro"])
+        XCTAssertFalse(result.dropLast().contains { $0.contains("Gemini") })
+    }
+
+    /// Ids read (read-only) from stored Antigravity CLI conversation data in
+    /// ~/.gemini/antigravity-cli on 2026-11-26. Some are opaque placeholders.
+    func testAntigravityCaptionsForIdsSeenInStoredSessions() {
+        let ids = ["gemini-3.8-flash-medium", "gemini-3.8-flash-high", "gemini-3.8-flash-tiered", "gemini-3.5-flash-lite",
+                   "gemini-pro-default", "gemini-4-argon-medium", "claude-sonnet-4-6", "gpt-oss-120b-medium",
+                   "MODEL_OPENAI_GPT_OSS_120B_MEDIUM", "MODEL_PLACEHOLDER_M35"]
+        let caps = captions(ids.map { ("antigravity", $0) })
+        XCTAssertEqual(caps, ["Antigravity Flash", "Antigravity Flash 2", "Antigravity Flash 3", "Antigravity Lite",
+                              "Antigravity Pro", "Antigravity", "Antigravity Sonnet", "Antigravity 2",
+                              "Antigravity 3", "Antigravity 4"])
+        XCTAssertFalse(caps.contains { $0.contains("Gemini") })
+    }
+
+    func testCodexOnItsDefaultIsStillCodex() {
+        XCTAssertEqual(captions([("codex", "default")]), ["Codex"])
+    }
+
+    func testProductionLabelFormGivesTheSameCaptions() {
         // Window code passes modelCaption output, already friendly.
-        XCTAssertEqual(captions([("claude", "Opus 5.5"), ("codex", "GPT-5.1 Codex")]), ["Opus 5.5", "GPT-5.1 Codex"])
+        XCTAssertEqual(captions([("claude", "Opus 5.5"), ("codex", "GPT-5.1 Codex"), ("gemini", "Gemini 3 Pro")]),
+                       ["Claude Opus", "Codex", "Gemini Pro"])
     }
 
-    func testSameFamilyTabsKeepFamilyAndAreDistinct() {
-        XCTAssertEqual(captions([("claude", "claude-opus-5-5"), ("claude", "claude-sonnet-5-5")]),
-                       ["Opus 5.5", "Sonnet 5.5"])
-        XCTAssertEqual(captions([("claude", "claude-opus-5-5"), ("claude", "claude-opus-5-5")]),
-                       ["Opus 5.5", "Opus 5.5 2"])
+    func testIdenticalCaptionsGetOrdinals() {
+        XCTAssertEqual(captions([("claude", "claude-opus-5-5"), ("claude", "claude-opus-4-1"), ("claude", "claude-sonnet-5-5")]),
+                       ["Claude Opus", "Claude Opus 2", "Claude Sonnet"])
+        XCTAssertEqual(captions([("local", "qwen2.5:14b"), ("local", "qwen3:14b")]), ["Qwen", "Qwen 2"])
     }
 
-    func testLocalIdsArePrettified() {
-        XCTAssertEqual(ChatTabShortLabel.prettyLocalModel("llama3.1:8b"), "Llama3.1 8B")
-        XCTAssertEqual(ChatTabShortLabel.prettyLocalModel("deepseek-coder-v2:16b"), "Deepseek Coder V2 16B")
-        XCTAssertEqual(ChatTabShortLabel.prettyLocalModel("qwen2.5_7b-instruct:latest"), "Qwen2.5 7B Instruct")
-        XCTAssertEqual(ChatTabShortLabel.prettyLocalModel("gpt-oss:20b"), "Gpt Oss 20B")
+    func testLocalIdsDropVersionAndSize() {
+        XCTAssertEqual(ChatTabShortLabel.prettyLocalModel("llama3.1:8b"), "Llama")
+        XCTAssertEqual(ChatTabShortLabel.prettyLocalModel("deepseek-coder-v2:16b"), "Deepseek Coder")
+        XCTAssertEqual(ChatTabShortLabel.prettyLocalModel("qwen2.5:14b"), "Qwen")
+        XCTAssertEqual(ChatTabShortLabel.prettyLocalModel("qwen2.5_7b-instruct:latest"), "Qwen Instruct")
+        XCTAssertEqual(ChatTabShortLabel.prettyLocalModel("gpt-oss:20b"), "Gpt Oss")
+        XCTAssertEqual(ChatTabShortLabel.prettyLocalModel("deepseek-r1:8b"), "Deepseek R1", "a name with a digit stays")
     }
 
     func testLongLocalCaptionDropsTheTailNotTheFamily() {
         let caption = captions([("local", "deepseek-coder-v2:16b")])[0]
-        XCTAssertTrue(caption.hasPrefix("Deepseek Coder"))
-        XCTAssertLessThanOrEqual(caption.count, 20)
+        XCTAssertEqual(caption, "Deepseek Coder")
     }
 
     func testCustomCaptionStillWins() {

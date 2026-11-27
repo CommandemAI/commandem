@@ -23,7 +23,7 @@ import XCTest
         let previous = ChatProviderModels.localCatalog; defer { ChatProviderModels.installLocalCatalogFixture(previous) }
         ChatProviderModels.installLocalCatalogFixture(notLoaded)
         let item = try XCTUnwrap(tab(configured: "qwen3:8b"))
-        XCTAssertEqual(item.displayTitle, "qwen3:8b")
+        XCTAssertEqual(item.displayTitle, "Qwen")
         XCTAssertEqual(ChatTabStrip.modelCaption(agent: "local", configured: "qwen3:8b"), "qwen3:8b")
         XCTAssertTrue(item.helpText.contains("selected; not yet confirmed by the local server"), item.helpText)
     }
@@ -32,7 +32,7 @@ import XCTest
         let previous = ChatProviderModels.localCatalog; defer { ChatProviderModels.installLocalCatalogFixture(previous) }
         ChatProviderModels.installLocalCatalogFixture(try catalog(models: ["qwen3:8b", "granite3.3:8b"]))
         let item = try XCTUnwrap(tab(configured: "granite3.3:8b"))
-        XCTAssertEqual(item.displayTitle, "granite3.3:8b")
+        XCTAssertEqual(item.displayTitle, "Granite")
         XCTAssertFalse(item.helpText.contains("not yet confirmed"), item.helpText)
     }
 
@@ -40,7 +40,7 @@ import XCTest
         let previous = ChatProviderModels.localCatalog; defer { ChatProviderModels.installLocalCatalogFixture(previous) }
         ChatProviderModels.installLocalCatalogFixture(try catalog(models: ["qwen3:8b"]))
         let item = try XCTUnwrap(tab(configured: "llama3.2:3b"))
-        XCTAssertEqual(item.displayTitle, "llama3.2:3b")
+        XCTAssertEqual(item.displayTitle, "Llama")
         XCTAssertTrue(item.helpText.contains("not yet confirmed"), item.helpText)
     }
 

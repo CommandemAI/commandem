@@ -28,8 +28,8 @@ final class ChatTabModelCaptionTests: XCTestCase {
                                       name: { _ in .automatic })
         XCTAssertEqual(items.map(\.id), ids)
         XCTAssertEqual(items.map(\.modelLabel), ["gpt-5.1-codex", "opus"])
-        XCTAssertEqual(items[0].displayTitle, "GPT-5.1 Codex")
-        XCTAssertEqual(items[1].displayTitle, "Opus")
+        XCTAssertEqual(items[0].displayTitle, "Codex")
+        XCTAssertEqual(items[1].displayTitle, "Claude Opus")
         XCTAssertTrue(items[0].helpText.contains("gpt-5.1-codex"))
         XCTAssertTrue(items[1].helpText.contains("opus"))
     }
@@ -47,7 +47,7 @@ final class ChatTabModelCaptionTests: XCTestCase {
         XCTAssertEqual(before[0], after[0])
         XCTAssertNotEqual(before[1], after[1])
         XCTAssertEqual(before.map(\.id), after.map(\.id))
-        XCTAssertEqual(after[1].displayTitle, "GPT-5.2 Codex")
+        XCTAssertEqual(after[1].displayTitle, "Codex 2")
         XCTAssertTrue(after[1].helpText.contains(selectedModel))
     }
 
