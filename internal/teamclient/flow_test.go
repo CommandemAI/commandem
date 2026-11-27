@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
@@ -427,4 +428,91 @@ func (e *Env) mustOrg(t *testing.T, label string) *OrgEntry {
 		t.Fatalf("org %s: %v", label, err)
 	}
 	return cfg.Orgs[label]
+}
+
+// members lists the server's member emails of the workspace.
+func (o *org) members(t *testing.T) []string {
+	t.Helper()
+	w, err := o.a.env.OpenWorkspace(o.label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := w.Client.Do(o.ctx, "GET", w.path(""), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Members []string `json:"members"`
+	}
+	_ = json.Unmarshal(resp.Body, &v)
+	return v.Members
+}
+
+func TestRefusedAdmitLeavesNoMembershipBehind(t *testing.T) {
+	o := newOrg(t)
+	b := newMac(t, o.srv, "b@example.com")
+	enr := b.enroll(o.srv)
+	wrong, _ := teamkeys.GenerateDevice()
+	if _, err := o.a.env.Admit(o.ctx, o.label, b.email, wrong.Public().Fingerprint()); err == nil {
+		t.Fatal("a wrong fingerprint must be refused")
+	}
+	if m := o.members(t); len(m) != 1 || m[0] != ownerEmail {
+		t.Fatalf("the refused admit left %v on the server's member list", m)
+	}
+	log, _ := os.ReadFile(filepath.Join(o.a.env.Store.Dir, publishLog))
+	if !strings.Contains(string(log), "admit_rollback") {
+		t.Fatalf("the rollback was not recorded: %s", log)
+	}
+	// A person who was already a member is never removed by a failed retry.
+	if _, err := o.a.env.Admit(o.ctx, o.label, b.email, enr.Fingerprint); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.a.env.Admit(o.ctx, o.label, b.email, wrong.Public().Fingerprint()); err == nil {
+		t.Fatal("a wrong fingerprint must be refused")
+	}
+	if m := o.members(t); len(m) != 2 {
+		t.Fatalf("an existing member was removed by a failed admit: %v", m)
+	}
+}
+
+func outboxSeq(t *testing.T, m *mac, ws, slot string) uint64 {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(m.env.Store.cacheDir(ws), "outbox", slot+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := teamkeys.ParseSigned(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := teamkeys.ReadBoardHeader(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h.Seq
+}
+
+func TestOfflineSequenceNeverGoesBackwardWithTheClock(t *testing.T) {
+	o := newOrg(t)
+	o.a.share(o, "alpha")
+	slot := o.a.env.mustOrg(t, o.label).Shares["alpha"].Slot
+	o.srv.Close()
+	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
+	var seqs []uint64
+	for _, at := range []time.Time{now, now.Add(-time.Hour), now, now.Add(time.Second * 5)} {
+		at := at
+		o.a.env.Store.Now = func() time.Time { return at }
+		if _, err := o.a.env.Push(o.ctx, o.label, []PushItem{{Project: "alpha", Board: boardWith("T")}}, false); err == nil {
+			t.Fatal("the server is down")
+		}
+		seqs = append(seqs, outboxSeq(t, o.a, o.ws, slot))
+	}
+	for i := 1; i < len(seqs); i++ {
+		if seqs[i] <= seqs[i-1] {
+			t.Fatalf("offline sequence went backward or repeated: %v", seqs)
+		}
+	}
+	if seqs[0] != uint64(now.Unix()) {
+		t.Fatalf("with no history the clock is the sequence: %v", seqs)
+	}
 }

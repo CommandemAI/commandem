@@ -392,9 +392,25 @@ func (e *Env) Admit(ctx context.Context, label, email, fingerprint string) (*Adm
 	// The server lists only the devices of workspace members, so the person
 	// is added to the server's list first. That grants access to ciphertext
 	// only; no key reaches them until the fingerprint below matches.
+	wasMember := w.serverMember(ctx, email)
 	if _, err := w.Client.Do(ctx, "PUT", w.path("/members/"+email), nil); err != nil {
 		return nil, fmt.Errorf("add %s to the workspace: %w", email, err)
 	}
+	// Until the roster names the device, a refused admit leaves nothing
+	// behind: the membership this call added is removed again, and the
+	// rollback is recorded here (the server audits the removal itself).
+	committed := false
+	defer func() {
+		if committed || wasMember {
+			return
+		}
+		_, derr := w.Client.Do(context.WithoutCancel(ctx), "DELETE", w.path("/members/"+email), nil)
+		outcome, detail := "ok", ""
+		if derr != nil {
+			outcome, detail = "error", limitText(derr.Error(), 200)
+		}
+		e.logPublish(publishEntry{Org: label, Project: email, Outcome: "admit_rollback_" + outcome, Error: detail})
+	}()
 	resp, err := w.Client.Do(ctx, "GET", w.path("/devices"), nil)
 	if err != nil {
 		return nil, fmt.Errorf("list devices: %w", err)
@@ -457,6 +473,7 @@ func (e *Env) Admit(ctx context.Context, label, email, fingerprint string) (*Adm
 	if err != nil {
 		return nil, err
 	}
+	committed = len(add) == 0
 	if len(add) == 0 {
 		// Already in the roster: make sure a packet for this roster exists
 		// (a previous admit may have stopped before storing it).
@@ -484,10 +501,31 @@ func (e *Env) Admit(ctx context.Context, label, email, fingerprint string) (*Adm
 		res.Devices = append(res.Devices, d.ID)
 	}
 	ro.Version++
+	committed = true
 	if err := w.publishRoster(ctx, ro, wk, prev); err != nil {
 		return nil, err
 	}
 	return res, nil
+}
+
+// serverMember reports whether email is already on the server's member list.
+func (w *Workspace) serverMember(ctx context.Context, email string) bool {
+	resp, err := w.Client.Do(ctx, "GET", w.path(""), nil)
+	if err != nil {
+		return true // unknown: never remove a membership this call may not have added
+	}
+	var v struct {
+		Members []string `json:"members"`
+	}
+	if json.Unmarshal(resp.Body, &v) != nil {
+		return true
+	}
+	for _, m := range v.Members {
+		if m == email {
+			return true
+		}
+	}
+	return false
 }
 
 // RemoveResult reports a removal.
