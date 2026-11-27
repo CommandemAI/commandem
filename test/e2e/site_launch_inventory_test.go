@@ -55,6 +55,7 @@ func siteLaunchReviewedHTMLFiles() []string {
 		"security.html",
 		"storefront.html",
 		"support.html",
+		"terms.html",
 		"troubleshooting.html",
 	}
 }
@@ -107,9 +108,9 @@ func validateSiteLaunchHTMLInventory(names []string) error {
 	return nil
 }
 
-// Frozen root-dist snapshot from main 572ce4bc5, compared with the authored
+// Reviewed root-dist snapshot including Terms, compared with the authored
 // publication inputs. TestSiteLaunchBrowser checks the current built inventory.
-const siteLaunchObserved43HTML = `404.html
+const siteLaunchObserved44HTML = `404.html
 capabilities.html
 contribute.html
 docs.html
@@ -151,12 +152,13 @@ research.html
 security.html
 storefront.html
 support.html
+terms.html
 troubleshooting.html`
 
 func TestSiteLaunchHTMLInventoryValidation(t *testing.T) {
 	t.Parallel()
-	actual := strings.Fields(siteLaunchObserved43HTML)
-	if len(actual) != 43 {
+	actual := strings.Fields(siteLaunchObserved44HTML)
+	if len(actual) != 44 {
 		t.Fatal("INVALID: recorded actual dist fixture lost a filename")
 	}
 	target := -1
@@ -175,7 +177,7 @@ func TestSiteLaunchHTMLInventoryValidation(t *testing.T) {
 	substitution := append([]string(nil), actual...)
 	substitution[target] = "unrelated.html"
 	if len(substitution) != len(actual) {
-		t.Fatal("INVALID: substitution must preserve the actual43 count")
+		t.Fatal("INVALID: substitution must preserve the actual44 count")
 	}
 	cases := []struct {
 		name      string
@@ -184,7 +186,7 @@ func TestSiteLaunchHTMLInventoryValidation(t *testing.T) {
 		extra     string
 		duplicate string
 	}{
-		{name: "actual43", input: actual},
+		{name: "actual44", input: actual},
 		{name: "missing-conversation-guide", input: missing, missing: "guide-conversations.html"},
 		{name: "extra-page", input: extra, extra: "unrelated.html"},
 		{name: "duplicate-page", input: duplicate, duplicate: "guide-conversations.html"},
@@ -195,7 +197,7 @@ func TestSiteLaunchHTMLInventoryValidation(t *testing.T) {
 			err := validateSiteLaunchHTMLInventory(tc.input)
 			if tc.missing == "" && tc.extra == "" && tc.duplicate == "" {
 				if err != nil {
-					t.Fatalf("actual reviewed43 must pass: %v", err)
+					t.Fatalf("actual reviewed44 must pass: %v", err)
 				}
 				return
 			}
