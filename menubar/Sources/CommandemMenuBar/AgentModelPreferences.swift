@@ -273,6 +273,11 @@ struct AgentModelSettingsView: View {
         }
         .frame(minWidth: 760, idealWidth: 860, minHeight: 560, idealHeight: 680)
         .background(Color(nsColor: .windowBackgroundColor))
+        .onReceive(NotificationCenter.default.publisher(for: AgentAccountProfiles.didChange)) { note in
+            guard (note.object as? String) == selectedAgent else { return }
+            let fresh = AgentAccountProfiles.accounts(for: selectedAgent)
+            if fresh != agentAccounts { agentAccounts = fresh }
+        }
         .task(id: selectedAgent) {
             if selectedAgent == "providers" || selectedAgent == "roles" || selectedAgent == "personas" {
                 return

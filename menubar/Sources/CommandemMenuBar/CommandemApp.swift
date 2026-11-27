@@ -1139,7 +1139,10 @@ struct CommandemApp: App {
                     NotificationCenter.default.addObserver(
                         forName: NSApplication.didBecomeActiveNotification,
                         object: nil, queue: .main) { _ in
-                            MainActor.assumeIsolated { AppUpdateWatch.recheck(model) }
+                            MainActor.assumeIsolated {
+                                AppUpdateWatch.recheck(model)
+                                refreshAgentAccountsOnActivation(model)
+                            }
                     }
                     // Honor the initial opt-in; re-point the login item if the
                     // bundle moved (e.g. into /Applications). Never re-enables a
@@ -2579,5 +2582,25 @@ extension FocusedValues {
     var commandemProject: String? {
         get { self[CommandemProjectFocusKey.self] }
         set { self[CommandemProjectFocusKey.self] = newValue }
+    }
+}
+
+
+/// The agent account lists were read once at launch, so an account added
+/// afterwards (in the app's own flow, which refreshes itself, or outside it)
+/// never reached the menus. Re-read them whenever the app becomes active: one
+/// `account list` per provider through the async runner, never in a view body,
+/// no file watcher. Billing is re-checked only for providers whose accounts
+/// changed.
+@MainActor
+func refreshAgentAccountsOnActivation(_ model: CommandemModel) {
+    Task { @MainActor in
+        let changed = await AgentAccountProfiles.refreshAll(commandemPath: model.commandemPath)
+        for provider in changed where AccountBillingStore.providers.contains(provider) {
+            await AccountBillingStore.refresh(
+                provider: provider,
+                accounts: AgentAccountProfiles.accounts(for: provider).map(\.name),
+                commandemPath: model.commandemPath)
+        }
     }
 }

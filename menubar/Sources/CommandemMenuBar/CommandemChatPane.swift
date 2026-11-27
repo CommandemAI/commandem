@@ -2462,6 +2462,13 @@ struct ChatPaneView: View {
                 }
             }
         }
+        // An account list refreshed elsewhere (app activation, the add flow)
+        // reaches this pane's menu without waiting for a task id to change.
+        .onReceive(NotificationCenter.default.publisher(for: AgentAccountProfiles.didChange)) { note in
+            guard (note.object as? String) == chatAgent else { return }
+            let fresh = AgentAccountProfiles.accounts(for: chatAgent)
+            if fresh != agentAccounts { agentAccounts = fresh }
+        }
         .task(id: "agent-account-catalog|\(chatAgent)|\(model.commandemPath ?? "")|\(agentAccount)") {
             guard AgentAccountProfiles.supports(chatAgent) else { return }
             await AgentAccountProfiles.refresh(chatAgent, commandemPath: model.commandemPath)

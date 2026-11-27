@@ -4076,6 +4076,22 @@ enum Snapshot {
             ProviderAccountView(provider: "codex", account: "default",
                                 projects: m.projects.map(\.name), commandemPath: nil)
         }
+#if DEBUG
+        // An account added after launch, once the activation refresh has read
+        // it: the Claude account list shows it beside the others.
+        for (suffix, scheme) in [("light", ColorScheme.light), ("midnight", ColorScheme.dark)] {
+            AgentAccountProfiles.installForTesting(["claude": ["default", "work", "added-after-launch"].map {
+                AgentAccountProfiles.Account(fixtureName: $0) }])
+            trace("26e2-account-added-after-launch-\(suffix)")
+            shot("26e2-account-added-after-launch-\(suffix)", into: dir, size: CGSize(width: 600, height: 760)) {
+                ProviderAccountView(provider: "claude", account: "default",
+                                    projects: m.projects.map(\.name), commandemPath: nil)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .preferredColorScheme(scheme)
+            }
+        }
+        AgentAccountProfiles.installForTesting([:])
+#endif
         trace("26f-agent-setup")
         shot("26f-agent-setup", into: dir, size: CGSize(width: 640, height: 720)) {
             AgentSetupView(identity: AgentSetupIdentity(provider: "claude", profile: "work",
