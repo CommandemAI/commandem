@@ -50,7 +50,8 @@ enum AdmiralStepsDecode {
 
 /// Wording, kept pure so a test can pin it.
 enum AdmiralStepsText {
-    static let maxShown = 6
+    /// Rows listed in the expanded document (one scrolled Text); the rest are summarized.
+    static let maxShown = 50
 
     static func header(_ q: AdmiralStepQueue) -> String {
         q.count == 1 ? "Your steps: 1 waiting" : "Your steps: \(q.count) waiting"
@@ -65,16 +66,26 @@ enum AdmiralStepsText {
     }
 
     /// One scrolled document, not a stack of composed rows.
-    static func document(_ q: AdmiralStepQueue) -> AttributedString {
+    static func document(_ q: AdmiralStepQueue, linkConfirm: Bool = false) -> AttributedString {
         var out = AttributedString()
         for r in q.rows.prefix(maxShown) {
             var title = AttributedString("\(r.project): \(r.title)\n")
             title.font = .callout
             out += title
-            var status = AttributedString(statusLine(r) + (r.age.isEmpty ? "" : " (\(r.age))") + "\n")
+            var status = AttributedString(statusLine(r) + (r.age.isEmpty ? "" : " (\(r.age))"))
             status.font = .caption
             status.foregroundColor = .secondary
             out += status
+            // The one-tap confirmation rides in the document as a link, not a stacked button.
+            if linkConfirm, r.status == "answered", r.kind != "decision",
+               let id = r.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+               let url = URL(string: "\(AdmiralStepsSection.confirmScheme)://confirm?id=\(id)") {
+                var confirm = AttributedString("  Confirm done")
+                confirm.font = .caption.bold()
+                confirm.link = url
+                out += confirm
+            }
+            out += AttributedString("\n")
         }
         let extra = q.rows.count - maxShown
         if extra > 0 { out += AttributedString("and \(extra) more\n") }
@@ -225,38 +236,5 @@ final class AdmiralStepsStore: ObservableObject {
 
     private func firstLine(_ s: String, fallback: String) -> String {
         s.split(whereSeparator: \.isNewline).first.map(String.init) ?? fallback
-    }
-}
-
-/// The "Your steps" section of the Admiral panel.
-struct AdmiralStepsSection: View {
-    @ObservedObject var store: AdmiralStepsStore
-
-    var body: some View {
-        if store.queue.count > 0 || store.failure != nil {
-            Divider()
-            VStack(alignment: .leading, spacing: Space.xs) {
-                Text(AdmiralStepsText.header(store.queue)).font(.caption.bold())
-                    .accessibilityIdentifier("admiral.steps.header")
-                if store.queue.count > 0 {
-                    Text(AdmiralStepsText.document(store.queue))
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("admiral.steps.list")
-                }
-                ForEach(AdmiralStepsText.confirmable(store.queue)) { row in
-                    Button("Confirm done: \(row.title)") { Task { await store.confirmDone(row) } }
-                        .controlSize(.small).lineLimit(1)
-                        .accessibilityIdentifier("admiral.steps.confirm.\(row.taskID)")
-                }
-                if let f = store.failure {
-                    Text(f).font(.caption).foregroundStyle(.orange).lineLimit(2)
-                        .accessibilityIdentifier("admiral.steps.failure")
-                }
-            }
-            .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityIdentifier("admiral.steps")
-        }
     }
 }

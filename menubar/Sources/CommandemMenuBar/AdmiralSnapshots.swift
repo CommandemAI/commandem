@@ -18,6 +18,9 @@ enum AdmiralSnapshotCatalog {
             for size in AdmiralPanelSize.allCases {
                 for w in sizeWidths { out.append("admiral-size-\(size.rawValue)-\(w)-\(scheme).png") }
             }
+            for state in ["collapsed", "expanded"] { out.append("admiral-collapse-\(state)-\(scheme).png") }
+            for state in ["collapsed", "steps-open", "escalations-open"] { out.append("admiral-collapse-pane400-\(state)-\(scheme).png") }
+            out.append("admiral-collapse-mini-\(scheme).png")
             out.append("admiral-toolbar-badge-\(scheme).png")
             out.append("admiral-badge-sizes-\(scheme).png")
             out.append("admiral-profile-page-\(scheme).png")
@@ -52,6 +55,7 @@ extension Snapshot {
             withAppearancePref(dark: dark) {
                 renderAdmiralPanelScenes(dark: dark, theme: theme, into: dir)
                 renderAdmiralSizeScenes(dark: dark, theme: theme, into: dir)
+                renderAdmiralCollapseScenes(dark: dark, theme: theme, into: dir)
                 for w in AdmiralSnapshotCatalog.widths {
                     let phases: [(String, AdmiralStatusStore.Phase)] = [
                         ("watching", .loaded(AdmiralSnapshotCatalog.fixture)),
@@ -138,12 +142,14 @@ extension Snapshot {
     }
 
     private static func panelSurface(pinned: Bool, width: CGFloat, steps: AdmiralStepsStore? = nil,
-                                     size: AdmiralPanelSize = .pane, containerWidth: Double = 1000) -> some View {
+                                     size: AdmiralPanelSize = .pane, containerWidth: Double = 1000,
+                                     startExpanded: Bool = false, startEscalationsExpanded: Bool = false) -> some View {
         let reply = Text("Two lanes are stalled in Pathem. I would restart the first and ask you about the second.")
             .font(.callout).padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
         return AdmiralPanelSurface(
             store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
             deliverer: AdmiralWakeDeliverer.fixture(on: true, undelivered: nil), steps: steps ?? AdmiralStepsStore(),
+            startExpanded: startExpanded, startEscalationsExpanded: startEscalationsExpanded,
             size: size, containerWidth: containerWidth,
             commandemPath: nil, deliver: { _ in }, isPinned: pinned, setPinned: { _ in }, close: {}) {
             VStack(alignment: .leading, spacing: Space.xs) {
@@ -264,7 +270,79 @@ extension Snapshot {
     }
 }
 
+extension Snapshot {
+    /// COMMANDEM_SNAPSHOT_ONLY=admiral-collapse: just the collapse scenes, both themes.
+    static func renderAdmiralCollapseSamples(into dir: String) {
+        let prior = ThemeStore.verificationOverride
+        defer { ThemeStore.verificationOverride = prior }
+        for dark in [true, false] {
+            let theme = toolbarFixtureThemeForBar(dark: dark)
+            ThemeStore.verificationOverride = theme
+            withAppearancePref(dark: dark) {
+                renderAdmiralCollapseScenes(dark: dark, theme: theme, into: dir)
+                renderAdmiralPaneWidthScenes(dark: dark, theme: theme, into: dir)
+            }
+        }
+    }
+
+    /// The owner's size: the PANE is about 400pt wide. Collapsed, steps open, escalations open, and the mini
+    /// strip, in a window as tall as the owner's (680pt), so the chat's remaining room is visible.
+    static func renderAdmiralPaneWidthScenes(dark: Bool, theme: LoadedTheme, into dir: String) {
+        let scheme = dark ? "dark" : "light"
+        let steps = AdmiralStepsStore()
+        steps.setQueueForPreview(AdmiralStepsSnapshotFixture.manyQueue)
+        let states: [(String, Bool, Bool)] = [("collapsed", false, false), ("steps-open", true, false), ("escalations-open", false, true)]
+        for (state, s, e) in states {
+            shot("admiral-collapse-pane400-\(state)-\(scheme)", into: dir, size: CGSize(width: 400, height: 680)) {
+                panelSurface(pinned: false, width: 400, steps: steps, startExpanded: s, startEscalationsExpanded: e)
+                    .themedSurface(.base, fallback: Color.clear).themedForeground()
+                    .tint(Color(hex: theme.accent))
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+        shot("admiral-collapse-mini-\(scheme)", into: dir, size: CGSize(width: 264, height: 680)) {
+            panelSurface(pinned: false, width: 264, steps: steps, size: .mini)
+                .themedSurface(.base, fallback: Color.clear).themedForeground()
+                .tint(Color(hex: theme.accent))
+                .preferredColorScheme(dark ? .dark : .light)
+        }
+    }
+
+    /// The owner's case: 26 steps waiting plus escalations at pane width, collapsed (the default) and expanded.
+    static func renderAdmiralCollapseScenes(dark: Bool, theme: LoadedTheme, into dir: String) {
+        let scheme = dark ? "dark" : "light"
+        let steps = AdmiralStepsStore()
+        steps.setQueueForPreview(AdmiralStepsSnapshotFixture.manyQueue)
+        for (state, expanded) in [("collapsed", false), ("expanded", true)] {
+            shot("admiral-collapse-\(state)-\(scheme)", into: dir, size: CGSize(width: 520, height: 700)) {
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .overlay(alignment: .trailing) {
+                        panelSurface(pinned: false, width: 400, steps: steps, startExpanded: expanded)
+                    }
+                    .themedSurface(.base, fallback: Color.clear).themedForeground()
+                    .tint(Color(hex: theme.accent))
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+}
+
 enum AdmiralStepsSnapshotFixture {
+    /// 26 waiting steps, 6 answered task steps awaiting one tap (the 2026-11-27 owner screenshot).
+    static let manyQueue: AdmiralStepQueue = {
+        let projects = ["Commandem", "Pathem", "Quantem", "Oralbiome", "Textem"]
+        let rows = (1...26).map { n -> AdmiralStepRow in
+            let confirm = n <= 6
+            return AdmiralStepRow(
+                id: "\(projects[n % 5]):m-\(n):t-\(n)", project: projects[n % 5], taskID: "t-\(n)",
+                title: confirm ? "Sign in to service \(n)" : "Decide item \(n)",
+                kind: confirm ? "task" : "decision", status: confirm ? "answered" : (n == 7 ? "asked" : "pending"),
+                age: "\(n)h", options: [], message: "")
+        }
+        return AdmiralStepQueue(count: 26, awaiting: 1, nextID: "", rows: rows)
+    }()
+
     /// One step asked and waiting, one answered task step to confirm, one queued.
     static let queue = AdmiralStepQueue(count: 3, awaiting: 1, nextID: "", rows: [
         AdmiralStepRow(id: "Pathem:m-1:t-1", project: "Pathem", taskID: "t-1", title: "Pick the storage backend",

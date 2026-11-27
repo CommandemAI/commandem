@@ -918,6 +918,69 @@ enum LiveSnapshot {
         return cleared && raised && wrote && persisted
     }
 
+    /// COMMANDEM_LIVE_SNAPSHOT_ONLY=admiral-collapse: the real window with the Admiral panel at pane size
+    /// and 26 waiting steps plus escalations. Starts collapsed (one line each); clicks each header and
+    /// checks the capped list appears. Harness-only data; the real stores are only previewed.
+    @MainActor private static func captureAdmiralCollapse(model: CommandemModel) async -> Bool {
+        guard let project = model.projects.first?.name, let window = mainWindow() else { return false }
+        window.appearance = NSAppearance(named: .darkAqua)
+        model.navigate(to: project)
+        model.pendingWindowCommand = AdmiralPanelState.sizeCommandPrefix + AdmiralPanelSize.pane.rawValue
+        try? await Task.sleep(for: .seconds(3))
+        // Preview AFTER the panel is open so the stores' own first polls cannot overwrite it.
+        AdmiralStepsStore.shared.setQueueForPreview(AdmiralStepsSnapshotFixture.manyQueue)
+        AdmiralStatusStore.shared.setPhaseForPreview(.loaded(AdmiralSnapshotCatalog.fixture))
+        try? await Task.sleep(for: .seconds(2))
+        // SwiftUI buttons inherit the panel's container identifier, so a header is found by its
+        // accessibility label (its summary text). Its frame is read from the live accessibility tree.
+        func label(_ n: NSObject) -> String { setupSelectorText(n, "accessibilityLabel") ?? "" }
+        func header(_ prefix: String) -> NSRect? {
+            guard let nodes = try? combinedNodes(window) else { return nil }
+            for n in nodes where label(n).hasPrefix(prefix) {
+                let ax: AnyObject = n
+                let f: NSRect? = (n as? NSView).map { window.convertToScreen($0.convert($0.bounds, to: nil)) }
+                    ?? (n as? any NSAccessibilityProtocol)?.accessibilityFrame() ?? ax.accessibilityFrame?()
+                if let f, f.width > 0, f.height > 0 { return f }
+            }
+            return nil
+        }
+        func center(_ f: NSRect) -> NSPoint { let w = window.convertFromScreen(f); return NSPoint(x: w.midX, y: w.midY) }
+        // The check must be able to FAIL: both headers must be fully ON SCREEN inside the window, and the
+        // gap between them is the height the steps section takes. One line (about 22pt) means collapsed;
+        // a list (160pt cap) opens it past 100pt. Forced-expanded sections fail the collapsed assertion.
+        let screen = window.convertToScreen(window.contentView?.bounds ?? .zero)
+        func onScreen(_ f: NSRect) -> Bool { screen.contains(f) }
+        var steps = header("26 steps waiting"), esc = header("2 escalations")
+        for _ in 0..<10 where steps == nil || esc == nil {
+            try? await Task.sleep(for: .milliseconds(500)); steps = header("26 steps waiting"); esc = header("2 escalations")
+        }
+        guard let s0 = steps, let e0 = esc else { log("admiral collapse: headers not found"); return false }
+        let gap0 = abs(s0.minY - e0.minY)
+        log("admiral collapse: collapsed steps=\(s0) esc=\(e0) gap=\(gap0) onScreen=\(onScreen(s0) && onScreen(e0))")
+        capture("live-admiral-collapsed-dark")
+        let collapsedOK = onScreen(s0) && onScreen(e0) && gap0 <= 40
+        click(at: center(s0), in: window)
+        try? await Task.sleep(for: .seconds(1))
+        guard let s1 = header("26 steps waiting"), let e1 = header("2 escalations") else { log("admiral collapse: headers lost after steps click"); return false }
+        // Opening the list pushes the escalations header down by the list height (160pt cap plus padding).
+        let drop = e0.minY - e1.minY
+        log("admiral collapse: steps open steps=\(s1) esc=\(e1) escalations header moved down \(drop)pt")
+        capture("live-admiral-steps-expanded-dark")
+        let stepsOK = onScreen(s1) && onScreen(e1) && drop >= 120 && drop <= 260
+        click(at: center(e1), in: window)
+        try? await Task.sleep(for: .seconds(1))
+        // Accordion: opening the escalations closes the steps (both open would overflow the pane).
+        let s2 = header("26 steps waiting"), e2 = header("2 escalations")
+        // Steps closed means its header is back where it started, one line high, and the escalations
+        // header is back at its collapsed position too (the opened escalations list sits BELOW it).
+        let accordion = (s2.map { onScreen($0) && $0.height < 40 && abs($0.minY - s0.minY) <= 4 } ?? false)
+            && (e2.map { onScreen($0) && abs($0.minY - e0.minY) <= 4 } ?? false)
+        capture("live-admiral-escalations-expanded-dark")
+        let bothOpen = accordion
+        log("admiral collapse: collapsed default=\(collapsedOK) steps opens a capped list=\(stepsOK) escalations open closes the steps (accordion)=\(accordion)")
+        return collapsedOK && stepsOK && bothOpen
+    }
+
     @MainActor private static func captureMessageInfo(model: CommandemModel) async -> Bool {
         guard let project = model.projects.first?.name else { return false }
         model.navigate(to: project)
@@ -2954,6 +3017,13 @@ enum LiveSnapshot {
                       shots.allSatisfy({ $0.source == "composited" && $0.fraction >= WindowSelfCapture.completenessFloor })
                 else { log("DUAL_PANE_INVALID: scoped capture inventory incomplete"); exit(2) }
                 if status != 0 { exit(status) }
+                NSApp.terminate(nil)
+                return
+            }
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "admiral-collapse" {
+                let passed = await captureAdmiralCollapse(model: model)
+                log("admiral collapse: " + (passed ? "default collapsed, each header opens its list" : "FAILED"))
+                if !passed { exit(1) }
                 NSApp.terminate(nil)
                 return
             }
