@@ -3,9 +3,11 @@ package e2e
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -16,8 +18,12 @@ import (
 // the browser disabled and a fast confirmation poll.
 func orgRun(t *testing.T, c *cli, extraEnv []string, stdin string, args ...string) (string, string, int) {
 	t.Helper()
-	cmd := exec.Command(binPath, append([]string{"org"}, args...)...)
-	cmd.Env = append(baseEnv(c.home), "COMMANDEM_ORG_NO_BROWSER=1", "COMMANDEM_ORG_POLL=10ms", "COMMANDEM_ORG_TEST_CA="+orgTestCA)
+	bin := orgTestBinary
+	if bin == "" {
+		bin = binPath
+	}
+	cmd := exec.Command(bin, append([]string{"org"}, args...)...)
+	cmd.Env = append(baseEnv(c.home), "COMMANDEM_ORG_NO_BROWSER=1", "COMMANDEM_ORG_POLL=10ms")
 	cmd.Env = append(cmd.Env, extraEnv...)
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
@@ -34,9 +40,25 @@ func orgRun(t *testing.T, c *cli, extraEnv []string, stdin string, args ...strin
 	return out.String(), errb.String(), code
 }
 
-// orgTestCA is the real test server's certificate, trusted by the binary
-// only because the e2e harness sets COMMANDEM_E2E=1.
-var orgTestCA string
+// orgTestBinary is a test-only build of the CLI whose org_roots.go (replaced
+// by a build overlay) trusts the test server's certificate. The stock binary
+// never trusts it.
+var orgTestBinary string
+
+func buildOrgTestBinary(t *testing.T, caPEM []byte) string {
+	t.Helper()
+	bin, err := buildCLIFixtureOverlay("org-test-ca-"+strings.ReplaceAll(t.Name(), "/", "-"), "cmd/commandem/org_roots.go", func(src string) (string, error) {
+		const marker = `var orgTrustedRootsPEM = ""`
+		if !strings.Contains(src, marker) {
+			return "", fmt.Errorf("org_roots.go no longer holds %q", marker)
+		}
+		return strings.Replace(src, marker, "var orgTrustedRootsPEM = "+strconv.Quote(string(caPEM)), 1), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bin
+}
 
 func orgJSONOut(t *testing.T, out string) map[string]json.RawMessage {
 	t.Helper()
@@ -55,11 +77,8 @@ func TestOrgBoardEndToEnd(t *testing.T) {
 	srv.Grant("b@example.com", "collaborator")
 	srv.Grant("x@example.com", "collaborator")
 	const marker = "ORG-E2E-TITLE-MARKER"
-	ca := filepath.Join(t.TempDir(), "ca.pem")
-	if err := os.WriteFile(ca, srv.CAPEM, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	orgTestCA = ca
+	orgTestBinary = buildOrgTestBinary(t, srv.CAPEM)
+	defer func() { orgTestBinary = "" }()
 	a, b := newCLI(t), newCLI(t)
 	mustOK := func(c *cli, env []string, stdin string, args ...string) string {
 		t.Helper()
@@ -228,5 +247,32 @@ func TestOrgBoardEndToEnd(t *testing.T) {
 	}
 	if st := orgJSONOut(t, mustOK(a, nil, "", "status", "--json")); !strings.Contains(string(st["orgs"]), org.Workspace) {
 		t.Fatalf("status --json: %v", st)
+	}
+}
+
+// A release build must not let the environment add a trusted certificate
+// authority: anyone who can set variables could then intercept org traffic.
+// The stock binary is run with every test-looking variable set; it must
+// still refuse the harness's self-signed certificate.
+func TestOrgIgnoresATestCAInTheEnvironment(t *testing.T) {
+	srv := serverteamtest.New(t, "owner@example.com")
+	ca := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(ca, srv.CAPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := newCLI(t)
+	cmd := exec.Command(binPath, "org", "enroll", srv.URL, "--email", "owner@example.com", "--no-browser", "--wait", "1s")
+	cmd.Env = append(baseEnv(c.home), "COMMANDEM_E2E=1", "COMMANDEM_ORG_TEST_CA="+ca, "SSL_CERT_FILE="+ca, "COMMANDEM_ORG_POLL=10ms")
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	err := cmd.Run()
+	if err == nil {
+		t.Fatalf("a release build trusted a certificate named in the environment: %s", out.String())
+	}
+	if !strings.Contains(errb.String(), "certificate") {
+		t.Fatalf("expected a certificate refusal, got: %s", errb.String())
+	}
+	if srv.Confirmed != 0 {
+		t.Fatal("a device was enrolled over an untrusted connection")
 	}
 }
