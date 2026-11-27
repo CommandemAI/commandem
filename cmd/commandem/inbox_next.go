@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/nextitem"
+	"github.com/CommandemAI/commandem/internal/ownerask"
 	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/secrets"
 	"github.com/CommandemAI/commandem/internal/snapshot"
@@ -207,6 +208,10 @@ func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs
 						// Go to chat: the last assistant message asks; show its
 						// question (and options as chips) on the row.
 						Anchor: rules.AnchorLastAsk,
+						// A project can have several chats (Claude, Codex, ...):
+						// the saved tail lets the app mark only the tab whose
+						// transcript contains the asking message.
+						AskExcerpt: ownerask.Excerpt(p.Claude.LastAssistantTail),
 					}.WithAsked(askedForRow(p.Claude.LastAssistantTail)))
 				}
 			}

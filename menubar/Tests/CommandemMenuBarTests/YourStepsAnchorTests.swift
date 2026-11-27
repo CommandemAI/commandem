@@ -23,6 +23,25 @@ final class YourStepsAnchorTests: XCTestCase {
         XCTAssertEqual(NeedsYouAnchor.resolve("latest", in: all), all[3].id, "old data still means the last assistant message")
     }
 
+    // The 6:19 PM false Needs you: "last-ask" is per project, so a Codex tab
+    // in the same project must not be marked by a Claude session's question.
+    func testLastAskMarksNothingInATabWithoutTheAskingText() {
+        let codex = [CommandemChat.ChatMessage(role: "user", text: "status?"),
+                     CommandemChat.ChatMessage(role: "assistant", text: "Status: the build is green and the branch is pushed.")]
+        XCTAssertNil(NeedsYouAnchor.resolve(NeedsYouAnchor.lastAsk, in: codex, excerpt: "Which approach do you want me to take, A or B?"))
+        XCTAssertNil(NeedsYouAnchor.resolve(NeedsYouAnchor.lastAsk, in: codex, excerpt: nil), "an absent excerpt must not fall back to the last message")
+        XCTAssertEqual(NeedsYouAnchor.jump(anchor: NeedsYouAnchor.lastAsk, excerpt: nil, anchorNote: nil, in: codex), .none)
+    }
+
+    func testLastAskMarksTheOptionsEndingTurnWhoseTailMatches() {
+        let tail = "Two ways to do it.\n\n```options\nShip now\nWait for review\n```"
+        let asking = CommandemChat.ChatMessage(role: "assistant", text: "Context first. " + tail)
+        let later = CommandemChat.ChatMessage(role: "assistant", text: "An unrelated later note about tests.")
+        let all = [CommandemChat.ChatMessage(role: "user", text: "go"), asking,
+                   CommandemChat.ChatMessage(role: "user", text: "hm"), later]
+        XCTAssertEqual(NeedsYouAnchor.resolve(NeedsYouAnchor.lastAsk, in: all, excerpt: tail), asking.id)
+    }
+
     func testMissingMessageShowsExcerptWithReasonInsteadOfDrifting() {
         let (all, _) = msgs()
         let compacted = [all[3]]
