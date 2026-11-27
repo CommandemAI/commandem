@@ -39,6 +39,10 @@ func TestLiveUsesOnlyVerifiedSessionActivity(t *testing.T) {
 			got := Observe(exact, lanes, func(id int, start string) bool {
 				return id == int(pid) && start == birth
 			})
+			verified := tc.session != nil && *tc.session == exact && tc.start != nil && *tc.start == birth
+			if got.Verified != verified {
+				t.Fatalf("verified process = %t, want %t", got.Verified, verified)
+			}
 			if got.Live(now, Window(0)) != tc.live {
 				t.Fatalf("Live for %+v = %t, want %t", got, !tc.live, tc.live)
 			}

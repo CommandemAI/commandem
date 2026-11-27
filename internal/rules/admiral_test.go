@@ -68,7 +68,7 @@ func TestAdmiralTriggers(t *testing.T) {
 		{"T7 coordinator silent", "T7",
 			admSq(func(q *AdmSquadron) {
 				q.Coordinator, q.CoordinatorSilentSeconds = "a", 21*60
-				q.Members = append(q.Members, AdmMember{ID: "b", Live: true})
+				q.Members = append(q.Members, AdmMember{ID: "b", Live: true, Status: "running", SessionVerified: true})
 			}),
 			admSq(func(q *AdmSquadron) { q.Coordinator, q.CoordinatorSilentSeconds = "a", 21*60 })},
 		{"T4 verifier twice", "T4",
@@ -143,7 +143,7 @@ func TestAdmiralT7RecentCoordinatorTurn(t *testing.T) {
 			s := admSq(func(q *AdmSquadron) {
 				q.Coordinator, q.CoordinatorSilentSeconds = "a", 25*60
 				q.CoordinatorActivity.LastTurnEnd = tc.lastTurn
-				q.Members = append(q.Members, AdmMember{ID: "b", Live: true})
+				q.Members = append(q.Members, AdmMember{ID: "b", Live: true, Status: "running", SessionVerified: true})
 			})
 			if got := admFires(s, "T7"); (len(got) != 0) != tc.fire {
 				t.Fatalf("T7 = %v, want firing %t", got, tc.fire)

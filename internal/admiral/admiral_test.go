@@ -2,6 +2,7 @@ package admiral
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,125 @@ import (
 )
 
 var now = time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+
+func TestT7CountsVerifiedNonterminalPeers(t *testing.T) {
+	project, address := "fixture-project", "codex@fixture-address"
+	worker, birth, wrongBirth := "worker-session", "worker-start", "reused-process"
+	pid, oldPID := int64(201), int64(202)
+	oldTurn := now.Add(-time.Hour).Format(time.RFC3339)
+	for _, tc := range []struct {
+		name, session string
+		status        squadron.Status
+		birth         string
+		dismissed     bool
+		left          bool
+		secondWorker  bool
+		want          string
+	}{
+		{name: "one verified idle worker among 29 done", session: worker, status: squadron.StatusRunning, birth: birth, want: "1 live member"},
+		{name: "two members can share an exact parent session", session: worker, status: squadron.StatusRunning, birth: birth, secondWorker: true, want: "2 live members"},
+		{name: "same project and address but different session", session: "other-session", status: squadron.StatusRunning, birth: birth},
+		{name: "no recorded session", status: squadron.StatusRunning, birth: birth},
+		{name: "reused pid", session: worker, status: squadron.StatusRunning, birth: wrongBirth},
+		{name: "stopped", session: worker, status: squadron.StatusStopped, birth: birth},
+		{name: "dismissed", session: worker, status: squadron.StatusRunning, birth: birth, dismissed: true},
+		{name: "departed", session: worker, status: squadron.StatusRunning, birth: birth, left: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := squadron.Squadron{ID: "s", Project: project, Coordinator: "lead"}
+			s.Members = append(s.Members, squadron.Member{
+				ID: "lead", SessionID: "leader-session", Status: squadron.StatusRunning, HeartbeatAt: now.Add(-25 * time.Minute),
+			})
+			for i := range 29 {
+				s.Members = append(s.Members, squadron.Member{
+					ID: fmt.Sprintf("done-%d", i), SessionID: worker, Status: squadron.StatusDone, HeartbeatAt: now,
+				})
+			}
+			m := squadron.Member{
+				ID: "worker", SessionID: tc.session, ChatAddress: address, Status: tc.status,
+				Dismissed: tc.dismissed, HeartbeatAt: now,
+			}
+			if tc.left {
+				m.LeftAt = &now
+			}
+			s.Members = append(s.Members, m)
+			if tc.secondWorker {
+				m.ID = "second-worker"
+				s.Members = append(s.Members, m)
+			}
+			other := "unrelated-session"
+			lanes := []chatlanes.Entry{
+				{SessionID: &worker, Project: &project, Address: &address, PID: &pid, Lstart: &tc.birth, State: chatlanes.StateIdle, LastTurnEnd: &oldTurn},
+				{SessionID: &other, Project: &project, Address: &address, PID: &oldPID, Lstart: &birth, State: chatlanes.StateBusy},
+			}
+			q := FromView(squadron.Derive(&s, now, squadron.Deps{}), lanes, func(p int, start string) bool {
+				return (p == int(pid) || p == int(oldPID)) && start == birth
+			})
+			var firing []rules.AdmiralEscalation
+			for _, e := range rules.EvaluateAdmiral(rules.AdmiralSnapshot{Now: now, Squadrons: []rules.AdmSquadron{q}}) {
+				if e.Trigger == "T7" {
+					firing = append(firing, e)
+				}
+			}
+			if tc.want == "" {
+				if len(firing) != 0 {
+					t.Errorf("T7 fired without a verified nonterminal peer: %+v", firing)
+				}
+				return
+			}
+			if len(firing) != 1 || !strings.HasSuffix(firing[0].Evidence, "with "+tc.want) {
+				t.Errorf("T7 = %+v, want %q", firing, tc.want)
+			}
+		})
+	}
+}
+
+func TestT7OwnerWaitRequiresVerifiedPeers(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		dead     bool
+		age      time.Duration
+		evidence string
+	}{
+		{"dead", true, 25 * time.Minute, "process died while waiting for the owner"},
+		{"expired", false, rules.AdmiralOwnerWaitLimit + time.Second, "waiting for the owner for"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, haveWorker := range []bool{false, true} {
+				s := squadron.Squadron{
+					ID: "s", Project: "fixture-project", Coordinator: "leader",
+					Members: []squadron.Member{
+						{ID: "leader", PID: 100, Status: squadron.StatusWaitingOwner, HeartbeatAt: now.Add(-tc.age)},
+						{ID: "worker", SessionID: "worker-session", Status: squadron.StatusRunning, HeartbeatAt: now},
+					},
+					Events: []squadron.Event{{At: now.Add(-tc.age), Kind: squadron.EventStatusChange, Member: "leader", Detail: "waiting_owner"}},
+				}
+				v := squadron.Derive(&s, now, squadron.Deps{PIDAlive: func(int, string) bool { return !tc.dead }})
+				var lanes []chatlanes.Entry
+				if haveWorker {
+					session, birth, pid := "worker-session", "worker-start", int64(201)
+					lanes = []chatlanes.Entry{{SessionID: &session, PID: &pid, Lstart: &birth, State: chatlanes.StateIdle}}
+				}
+				q := FromView(v, lanes, func(p int, birth string) bool { return p == 201 && birth == "worker-start" })
+				events := rules.EvaluateAdmiral(rules.AdmiralSnapshot{Now: now, Squadrons: []rules.AdmSquadron{q}})
+				byTrigger := map[string]string{}
+				for _, e := range events {
+					byTrigger[e.Trigger] = e.Evidence
+				}
+				if !strings.Contains(byTrigger["T5"], tc.evidence) {
+					t.Errorf("T5 lost owner-wait evidence with verified worker=%t: %+v", haveWorker, events)
+				}
+				if haveWorker {
+					if !strings.Contains(byTrigger["T7"], tc.evidence) || !strings.HasSuffix(byTrigger["T7"], "with 1 live member") {
+						t.Errorf("T7 lost owner-wait evidence or verified count: %+v", events)
+					}
+				} else if byTrigger["T7"] != "" {
+					t.Errorf("T7 fired for owner wait without a verified worker: %+v", events)
+				}
+			}
+		})
+	}
+}
 
 func okSources(dir string) Sources {
 	return Sources{
@@ -131,6 +251,17 @@ func TestFromViewMapsQueueClaimsAndBlocked(t *testing.T) {
 	}
 }
 
+const verifiedT7PeerSession = "verified-peer"
+
+func verifiedT7PeerRow() chatlanes.Entry {
+	session, birth, pid := verifiedT7PeerSession, "peer-birth", int64(321)
+	return chatlanes.Entry{SessionID: &session, PID: &pid, Lstart: &birth, State: chatlanes.StateIdle}
+}
+
+func verifiedT7PeerProcess(pid int, birth string) bool {
+	return pid == 321 && birth == "peer-birth"
+}
+
 func TestOwnerWaitFromSquadronBeats(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -153,7 +284,7 @@ func TestOwnerWaitFromSquadronBeats(t *testing.T) {
 				ID: "sq-1", Title: "job", Project: "P", Coordinator: "a",
 				Members: []squadron.Member{
 					{ID: "a", PID: 100, Status: tc.status, HeartbeatAt: now.Add(-tc.silence)},
-					{ID: "b", PID: 101, Status: squadron.StatusRunning, HeartbeatAt: now},
+					{ID: "b", PID: 101, SessionID: verifiedT7PeerSession, Status: squadron.StatusRunning, HeartbeatAt: now},
 				},
 				Events: []squadron.Event{{At: now.Add(-tc.wait), Kind: squadron.EventStatusChange, Member: "a", Detail: string(tc.status)}},
 			}
@@ -166,7 +297,7 @@ func TestOwnerWaitFromSquadronBeats(t *testing.T) {
 			}
 			v := squadron.Derive(&s, now, squadron.Deps{PIDAlive: func(pid int, _ string) bool { return pid != 100 || !tc.dead }})
 			var got []string
-			for _, e := range rules.EvaluateAdmiral(rules.AdmiralSnapshot{Now: now, Squadrons: []rules.AdmSquadron{FromView(v, nil, nil)}}) {
+			for _, e := range rules.EvaluateAdmiral(rules.AdmiralSnapshot{Now: now, Squadrons: []rules.AdmSquadron{FromView(v, []chatlanes.Entry{verifiedT7PeerRow()}, verifiedT7PeerProcess)}}) {
 				got = append(got, e.Trigger)
 			}
 			if strings.Join(got, ",") != tc.want {
@@ -227,11 +358,12 @@ func TestT7UsesConfiguredLaneWindow(t *testing.T) {
 				Coordinator: "lead", CoordinatorSilentSeconds: tc.grace * 60,
 				Members: []squadron.MemberView{
 					{Member: squadron.Member{ID: "lead", InProcess: true, SessionID: session}},
-					{Member: squadron.Member{ID: "peer"}},
+					{Member: squadron.Member{ID: "peer", SessionID: verifiedT7PeerSession, Status: squadron.StatusRunning}, Status: squadron.StatusRunning},
 				},
 			}
+			lanes = append(lanes, verifiedT7PeerRow())
 			q := FromView(v, lanes, func(id int, started string) bool {
-				return id == int(pid) && started == birth
+				return (id == int(pid) && started == birth) || verifiedT7PeerProcess(id, started)
 			})
 			src := okSources(t.TempDir())
 			src.LaneLiveMinutes = tc.minutes
@@ -280,11 +412,12 @@ func TestT7UsesOnlyTheRecordedLiveSession(t *testing.T) {
 				Coordinator: "lead", CoordinatorSilentSeconds: 25 * 60,
 				Members: []squadron.MemberView{
 					{Member: squadron.Member{ID: "lead", Agent: agent, SessionID: tc.recorded}},
-					{Member: squadron.Member{ID: "peer"}},
+					{Member: squadron.Member{ID: "peer", SessionID: verifiedT7PeerSession, Status: squadron.StatusRunning}, Status: squadron.StatusRunning},
 				},
 			}
+			lanes = append(lanes, verifiedT7PeerRow())
 			q := FromView(v, lanes, func(p int, start string) bool {
-				return tc.processMatches && p == int(pid) && start == birth
+				return (tc.processMatches && p == int(pid) && start == birth) || verifiedT7PeerProcess(p, start)
 			})
 			var fired bool
 			for _, e := range rules.EvaluateAdmiral(rules.AdmiralSnapshot{Now: now, Squadrons: []rules.AdmSquadron{q}}) {
