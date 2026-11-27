@@ -171,6 +171,7 @@ struct AdmiralPanelSurface<Chat: View>: View {
     @StateObject private var sections = AdmiralSectionsState()
     /// Snapshot seam: render the sections already expanded. Production leaves it false.
     var startExpanded = false
+    var startEscalationsExpanded = false
     var size: AdmiralPanelSize = .pane
     var containerWidth: Double = 1000
     var setSize: (AdmiralPanelSize) -> Void = { _ in }
@@ -213,6 +214,7 @@ struct AdmiralPanelSurface<Chat: View>: View {
         .accessibilityIdentifier("admiral.panel")
         .onAppear {
             if startExpanded { sections.setSteps(true) }
+            if startEscalationsExpanded { sections.setEscalations(true) }
         }
     }
 
