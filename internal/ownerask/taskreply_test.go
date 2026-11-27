@@ -104,3 +104,37 @@ func TestReplyMatchesTheInlineOptionsOfTheRealSteps(t *testing.T) {
 		}
 	}
 }
+
+// Admiral 2026-11-27: a missed paraphrase costs one more tap, a false close
+// silently misroutes a decision. An unrelated reply that reuses several of an
+// option's words must NOT close the decision.
+func TestReplyThatOnlyReusesAnOptionsWordsDoesNotMatch(t *testing.T) {
+	options := []string{
+		"make the AppKit view the default, since it is the one the render-performance work targets and already carries these features",
+		"port the pill and both actions to the SwiftUI view as well",
+		"drop the brand when cramped, so the family survives ('Sonnet', 'Flash'), with the full name on hover",
+	}
+	for _, reply := range []string{
+		"the default view should open on the strip, and AppKit is fine for the panel",
+		"I think the pill and both actions look fine already, view them later",
+		"when the panel is cramped the brand colors look off, and the full name is long",
+		"make the view the default size for the panel and the AppKit window",
+		"the AppKit view default, it already carries these features",
+		"drop it",
+	} {
+		if ReplyMatchesOption(reply, options) {
+			t.Errorf("a reply that only reuses option words must not match: %q", reply)
+		}
+	}
+	// what still matches: the option, its leading part, a shortened chip
+	for _, reply := range []string{
+		"Make the AppKit view the default",
+		"port the pill and both actions to the SwiftUI view as well",
+		`Drop the brand when cramped ("Sonnet", "Flash"), full name on hover (recommended)`,
+		"Drop the brand when cramped",
+	} {
+		if !ReplyMatchesOption(reply, options) {
+			t.Errorf("must match: %q", reply)
+		}
+	}
+}
