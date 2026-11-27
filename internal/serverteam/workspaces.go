@@ -56,8 +56,8 @@ type workspaceRecord struct {
 	CreatedAt string                     `json:"created_at"`
 	Members   map[string]workspaceMember `json:"members"`
 	Slots     []workspaceSlot            `json:"slots"`
-	// Removed holds each removed member's email and removal time. A later
-	// part reads it to freeze that member's boards instead of deleting them.
+	// Removed holds each removed member's email and removal time. Removal
+	// also freezes the member's boards in the workspace (objects.go).
 	Removed map[string]string `json:"removed,omitempty"`
 }
 
@@ -310,34 +310,23 @@ func viewOf(rec workspaceRecord) workspaceView {
 	return v
 }
 
-// inWorkspace wraps a handler on a /v1/workspaces/{ws}/... route. It runs
-// after the role check. Anyone who is not a member gets the same 404 as an id
-// that does not exist, so the response never says which workspaces exist.
-func (s *Server) inWorkspace(route string, next func(http.ResponseWriter, *http.Request, workspaceRecord)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		id, email := r.PathValue("ws"), who(r).session.Email
-		var rec workspaceRecord
-		var err error
-		switch {
-		case !workspaceID.MatchString(id):
-			err = errWorkspaceNotFound
-		case s.dropMembershipCheck == route:
-			// Test-only: the matrix test proves it notices a missing check.
-			s.workspaces.mu.RLock()
-			if cur, ok := s.workspaces.recs[id]; ok {
-				rec = cur.clone()
-			} else {
-				err = errWorkspaceNotFound
-			}
-			s.workspaces.mu.RUnlock()
-		default:
-			rec, err = s.workspaces.get(id, email)
+// memberOf is the membership rule shared by the session and device paths
+// (dual, deviceSigned): the workspace must exist and email be
+// a member, and every other case is the same missing-workspace error.
+func (s *Server) memberOf(route, id, email string) (workspaceRecord, error) {
+	switch {
+	case !workspaceID.MatchString(id):
+		return workspaceRecord{}, errWorkspaceNotFound
+	case s.dropMembershipCheck == route:
+		// Test-only: the matrix test proves it notices a missing check.
+		s.workspaces.mu.RLock()
+		defer s.workspaces.mu.RUnlock()
+		if cur, ok := s.workspaces.recs[id]; ok {
+			return cur.clone(), nil
 		}
-		if err != nil {
-			workspaceError(w, err)
-			return
-		}
-		next(w, r, rec)
+		return workspaceRecord{}, errWorkspaceNotFound
+	default:
+		return s.workspaces.get(id, email)
 	}
 }
 
@@ -400,8 +389,14 @@ func (s *Server) removeWorkspaceMember(w http.ResponseWriter, r *http.Request, r
 		return
 	}
 	if s.audited(w, r, "workspace.member.remove", rec.ID+" "+email, func() error {
-		_, err := s.workspaces.removeMember(rec.ID, email, s.c.Now(), func(m string) bool { return s.grants.role(m).atLeast(RoleAdmin) })
-		return err
+		now := s.c.Now()
+		if _, err := s.workspaces.removeMember(rec.ID, email, now, func(m string) bool { return s.grants.role(m).atLeast(RoleAdmin) }); err != nil {
+			return err
+		}
+		// Their boards here freeze: kept, never deleted (design 3.4, Q5).
+		// Their devices stop reaching this workspace through the membership
+		// rule; the devices themselves may still serve other workspaces.
+		return s.objects.freezeMember(rec.ID, email, now)
 	}) {
 		w.WriteHeader(http.StatusNoContent)
 	}
