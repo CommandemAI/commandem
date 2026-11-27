@@ -15,13 +15,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
-	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/notifications"
 	"github.com/CommandemAI/commandem/internal/ownerask"
 	"github.com/CommandemAI/commandem/internal/registry"
@@ -371,9 +369,6 @@ func ownerStepDone(id, pattern string, jsonOut bool, now time.Time) int {
 	if rc := guardWriteTarget(p.WorkingDir, p.Name, false); rc != 0 {
 		return rc
 	}
-	if rc := guardPushSlot(p.WorkingDir); rc != 0 {
-		return rc
-	}
 	release, err := registry.LockRoadmap(p.WorkingDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: lock roadmap: %v\n", err)
@@ -457,51 +452,13 @@ func ownerStepSnooze(id, pattern string, clear bool, forStr string, jsonOut bool
 // inside an app chat tab, so a step created there records where it came from.
 func ownerStepFromChatEnv() string { return strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS")) }
 
-// pushSlotLabel is the build-slot label of a Commandem push: its pre-push suite
-// runs under `slot run --label push-main`.
-const pushSlotLabel = "push-main"
-
-// pushSlotHeld reports whether a push holds a build slot right now.
-func pushSlotHeld() (bool, error) {
-	n, _ := resolveBuildSlots()
-	states, err := buildslot.Status(n)
-	if err != nil {
-		return false, err
-	}
-	for _, st := range states {
-		if st.Busy && st.Holder != nil && st.Holder.Label == pushSlotLabel {
-			return true, nil
-		}
-	}
-	if f := buildslot.FastStatus(); f.Busy && f.Holder != nil && f.Holder.Label == pushSlotLabel {
-		return true, nil // pushes run in the reserved fast slot
-	}
-	return false, nil
-}
-
-// guardPushSlot refuses a repo write into a primary checkout while a Commandem
-// push holds the build slot: its pre-push suite fails on any file modified
-// mid-run. The coordinator can override with COMMANDEM_ALLOW_DURING_PUSH=1
-// (an env switch, not a flag, so the CLI surface and its pin stay unchanged). A linked worktree (a
-// workbench) is never at risk, so it is not guarded. Returns 0 to proceed.
-func guardPushSlot(workingDir string) int {
-	if os.Getenv("COMMANDEM_ALLOW_DURING_PUSH") == "1" {
-		return 0
-	}
-	if st, err := os.Stat(filepath.Join(workingDir, ".git")); err != nil || !st.IsDir() {
-		return 0
-	}
-	held, err := pushSlotHeld()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: could not read the build slots: %v\n", err)
-		return 1
-	}
-	if held {
-		fmt.Fprintf(os.Stderr, "commandem: a Commandem push holds the build slot %q; writing %s now would make its pre-push suite fail (files modified mid-run). Retry after the push finishes, or set COMMANDEM_ALLOW_DURING_PUSH=1 if you mean it.\n", pushSlotLabel, workingDir)
-		return 1
-	}
-	return 0
-}
+// There is no push-slot guard on roadmap writes any more. It used to refuse a
+// primary-checkout write while a Commandem push held the build slot, because
+// the pre-push suite ran in the live checkout and failed on any file modified
+// mid-run. Since bf1cac82a scripts/git-hooks/pre-push runs the suite in an
+// exported clone of the pushed commit, so a live write cannot affect it, and
+// the refusal only blocked the owner (a Done click failed for the length of a
+// push). COMMANDEM_ALLOW_DURING_PUSH is still accepted and does nothing.
 
 type ownerStepSyncChange struct {
 	ID      string `json:"id"`
@@ -513,8 +470,7 @@ type ownerStepSyncChange struct {
 // ownerStepsSync writes detected answers from the support-dir sidecar into the
 // roadmap tasks: a decision becomes done (closed_by answer), a task gets the
 // answered fields only. Dry-run by default; --apply writes the repo, so it is
-// refused while a push holds the build slot (its pre-push suite fails on any
-// file modified mid-run) and inside an unattended run.
+// refused inside an unattended run.
 func ownerStepsSync(pattern string, apply, jsonOut bool, now time.Time) int {
 	open, closed, _, code := collectOwnerStepsAll(pattern, true, now)
 	if code != 0 {
@@ -537,13 +493,6 @@ func ownerStepsSync(pattern string, apply, jsonOut bool, now time.Time) int {
 	if apply {
 		if ownerStepsUnattended() {
 			fmt.Fprintln(os.Stderr, "commandem: `owner-steps --sync --apply` is refused inside an unattended agent run or a plugin.")
-			return 1
-		}
-		if held, err := pushSlotHeld(); err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: could not read the build slots: %v\n", err)
-			return 1
-		} else if held {
-			fmt.Fprintf(os.Stderr, "commandem: a Commandem push holds the build slot %q; writing the roadmap now would make its pre-push suite fail (files were modified by this hook). Run --sync --apply again after the push finishes.\n", pushSlotLabel)
 			return 1
 		}
 		for _, st := range targets {
