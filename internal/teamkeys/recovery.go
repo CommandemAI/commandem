@@ -5,6 +5,7 @@ import (
 	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
+	"fmt"
 	"strings"
 )
 
@@ -80,8 +81,12 @@ func (root *RootKey) SealRecoveryKit(workspace, code string) (*RecoveryKit, erro
 	}, nil
 }
 
-// OpenRecoveryKit restores the root key. A wrong code, a tampered kit, or a
-// kit whose key is not the pinned root all fail with ErrRecoveryRefused.
+// OpenRecoveryKit restores the root key. Every failure is ErrRecoveryRefused
+// and never returns a key. The kit is AES-256-GCM under the code-derived
+// key, with workspace and root public key as associated data, so a wrong
+// code or any changed byte of the kit also matches ErrDecrypt (an
+// authentication failure, not garbage). A kit that opens but holds another
+// root than the pinned one also matches ErrCommitMismatch.
 // Pass the pinned root public key; nil skips that check (first-time use).
 func OpenRecoveryKit(kit *RecoveryKit, code string, pinned ed25519.PublicKey) (*RootKey, error) {
 	if kit == nil {
@@ -103,18 +108,18 @@ func OpenRecoveryKit(kit *RecoveryKit, code string, pinned ed25519.PublicKey) (*
 		return nil, err
 	}
 	if len(kit.Nonce) != gcm.NonceSize() {
-		return nil, ErrRecoveryRefused
+		return nil, fmt.Errorf("%w: %w", ErrRecoveryRefused, ErrDecrypt)
 	}
 	seed, err := gcm.Open(nil, kit.Nonce, kit.Ciphertext, recoveryAAD(kit.Workspace, kit.RootPub))
 	if err != nil {
-		return nil, ErrRecoveryRefused
+		return nil, fmt.Errorf("%w: %w", ErrRecoveryRefused, ErrDecrypt)
 	}
 	root, err := RootFromSeed(seed)
 	if err != nil {
 		return nil, ErrRecoveryRefused
 	}
 	if !ctEqual(root.Public(), kit.RootPub) || (pinned != nil && !ctEqual(root.Public(), pinned)) {
-		return nil, ErrRecoveryRefused
+		return nil, fmt.Errorf("%w: %w", ErrRecoveryRefused, ErrCommitMismatch)
 	}
 	return root, nil
 }
