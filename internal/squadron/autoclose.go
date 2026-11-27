@@ -154,7 +154,19 @@ func (p AutoCloseProbe) reachable(head string) string {
 
 // Reason reports why this member cannot auto-close, or empty when both the
 // member's disposition and its Git ancestry are established.
+//
+// When the probe's time budget ran out, the blocker says so: on a busy host a git
+// call is killed or never started, which reads as "unverified" and cannot be told
+// from a workbench that really cannot be verified.
 func (p AutoCloseProbe) Reason(m Member) string {
+	reason := p.reason(m)
+	if reason != "" && p.ctx != nil && p.ctx.Err() != nil {
+		return reason + " (the check ran out of its time budget on a busy host; retry)"
+	}
+	return reason
+}
+
+func (p AutoCloseProbe) reason(m Member) string {
 	if m.Status != StatusDone {
 		g, ok := observeGit(p.ctx, m.WorkbenchDir)
 		if !ok || p.leaseState == nil || p.leaseState(g) != wblease.Landed {

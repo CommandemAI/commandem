@@ -15,7 +15,11 @@ import (
 	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
-const squadronCloseBudget = 2 * time.Second
+// squadronCloseBudget is a ceiling on one pass of read-only git checks, not a
+// typical cost. 2 s was exhausted under load (git killed mid-call or never
+// started; see the e2e flake record in m-625f8d30), so it is 10 s, and a view
+// starts the clock at its first check rather than before unrelated work.
+const squadronCloseBudget = 10 * time.Second
 
 type squadronCloseDeferral struct {
 	At                         time.Time `json:"at"`
@@ -93,9 +97,13 @@ func squadronCloseCheckoutMatches(s *squadron.Squadron) func(squadron.Member, st
 
 // squadronCloseView derives eligibility without changing the stored board.
 func squadronCloseView(s *squadron.Squadron, now time.Time, d squadron.Deps) squadron.View {
-	ctx, cancel := context.WithTimeout(context.Background(), squadronCloseBudget)
-	defer cancel()
-	probe := sync.OnceValue(func() squadron.AutoCloseProbe { return squadronCloseProbe(ctx, s, now) })
+	var cancel context.CancelFunc = func() {}
+	defer func() { cancel() }()
+	probe := sync.OnceValue(func() squadron.AutoCloseProbe {
+		var ctx context.Context
+		ctx, cancel = context.WithTimeout(context.Background(), squadronCloseBudget)
+		return squadronCloseProbe(ctx, s, now)
+	})
 	d.AutoClose = func(m squadron.Member) string { return probe().Reason(m) }
 	return squadron.Derive(s, now, d)
 }
