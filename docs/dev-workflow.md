@@ -52,6 +52,16 @@ merge), and prints the offending commit ids. `COMMANDEM_SKIP_ROADMAP_CHECK=1`
 does not bypass it. Squash or reword the checkpoints on the branch first.
 Tests: `test/e2e/commitmsg_test.go`.
 
+The `pre-push` hook also verifies Mission trailers per outgoing commit (only
+new commits, never history already on the remote): every `Mission: m-<id>`
+must name a Mission that exists at that commit, and a commit that adds or edits
+`.commandem/roadmap/missions/<id>.toml` must list `<id>` among its Mission
+trailers (several files, several trailer lines). The refusal names the expected
+id. A merge is judged by its own trailer only. Known limit: a commit that
+touches no Mission file and cites an id that exists (the 9359319ff shape) cannot
+be convicted deterministically and passes. Tests:
+`test/e2e/prepush_mission_trailer_test.go`.
+
 ## Hook build concurrency
 
 `make hooks` installs the tracked hook sources. The full Go push check,
