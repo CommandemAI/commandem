@@ -23,7 +23,7 @@ import (
 // TickEvery is the daemon's tick period.
 const TickEvery = 60 * time.Second
 
-var triggerRE = regexp.MustCompile(`^T([1-9]|1[01])$`)
+var triggerRE = regexp.MustCompile(`^T([1-9]|1[0-2])$`)
 
 // ValidTrigger reports whether s names a Lookout trigger.
 func ValidTrigger(s string) bool {
@@ -517,7 +517,7 @@ const MaxMute = 30 * 24 * time.Hour
 // Mute silences one trigger for d.
 func (w *Watch) Mute(trigger string, d time.Duration) (time.Time, error) {
 	if !ValidTrigger(trigger) {
-		return time.Time{}, fmt.Errorf("unknown trigger %q (T1 to T11 or %s)", trigger, rules.TriggerRegressedAfterPass)
+		return time.Time{}, fmt.Errorf("unknown trigger %q (T1 to T12 or %s)", trigger, rules.TriggerRegressedAfterPass)
 	}
 	if d <= 0 || d > MaxMute {
 		return time.Time{}, fmt.Errorf("--for must be between 1s and %s", MaxMute)

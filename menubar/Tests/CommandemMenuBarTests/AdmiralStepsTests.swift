@@ -39,10 +39,11 @@ final class AdmiralStepsTests: XCTestCase {
 
     final class Sink: @unchecked Sendable { var texts: [String] = [] }
 
-    private func make(_ v: Verbs, _ sink: Sink, address: String? = "claude@00000000-0000-4000-8000-000000000001") -> AdmiralStepsStore {
+    private func make(_ v: Verbs, _ sink: Sink, address: String? = "claude@00000000-0000-4000-8000-000000000001",
+                      idle: @escaping @MainActor () -> Bool = { true }) -> AdmiralStepsStore {
         AdmiralStepsStore(runner: { args in v.run(args) },
                           send: { text in sink.texts.append(text); return .accepted },
-                          chatAddress: { address }, recordRetries: 3, recordDelay: .milliseconds(1), pollInterval: .seconds(60))
+                          chatAddress: { address }, chatIdle: idle, recordRetries: 3, recordDelay: .milliseconds(1), pollInterval: .seconds(60))
     }
 
     func testPostsTheNextStepOnceRecordsItAndWaitsForTheAnswer() async {
@@ -55,6 +56,26 @@ final class AdmiralStepsTests: XCTestCase {
         XCTAssertEqual(sink.texts.count, 1, "an asked step is never posted again; the queue holds until it is answered")
         XCTAssertEqual(s.queue.rows.first?.status, "asked")
         XCTAssertEqual(v.calls.filter { $0.dropFirst().first == "register" }.count, 1, "the name is registered once per chat address")
+    }
+
+    /// 2026-11-27: a step posted while the Admiral ran a tool was embedded in a
+    /// tool result, never recorded, and blocked the queue. A busy chat defers;
+    /// the post goes out when the chat is idle.
+    func testABusyAdmiralChatDefersThePostAndItGoesOutOnIdle() async {
+        let v = Verbs(), sink = Sink()
+        var idle = false
+        let s = make(v, sink, idle: { idle })
+        _ = await s.pollOnce()
+        XCTAssertTrue(sink.texts.isEmpty, "nothing is posted while the Admiral is mid-turn")
+        XCTAssertTrue(s.deferredForBusy)
+        XCTAssertFalse(v.calls.contains { $0.dropFirst().first == "asked" })
+        _ = await s.pollOnce()
+        XCTAssertTrue(sink.texts.isEmpty, "still busy, still deferred")
+        idle = true
+        _ = await s.pollOnce()
+        XCTAssertEqual(sink.texts.count, 1, "the post goes out once the chat is idle")
+        XCTAssertFalse(s.deferredForBusy)
+        XCTAssertEqual(s.queue.rows.first?.status, "asked")
     }
 
     func testARecordThatLagsIsRetriedWithoutRepostingTheStep() async {
