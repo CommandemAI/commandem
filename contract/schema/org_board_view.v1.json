@@ -32,6 +32,16 @@
         },
         "pulled_at": {
           "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "owner",
+            "member"
+          ]
         }
       }
     },

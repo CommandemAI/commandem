@@ -219,7 +219,7 @@ var verbGroupID = map[string]string{
 	// Channels & servers
 	"control": "channels", "web": "channels", "node": "channels", "pair": "channels", "link": "channels", "webhook": "channels", "slack": "channels",
 	"notify": "channels", "triggers": "channels", "automations": "channels", "sync": "channels", "sync-state": "channels", "mcp": "channels",
-	"plugins": "channels",
+	"plugins": "channels", "org": "channels",
 	// Self-management
 	"version": "self", "update": "self", "backup": "self", "prefs": "self",
 	"man":   "self",
@@ -550,6 +550,23 @@ func subcommands() []*cobra.Command {
 				fs.String("older-than", "48h", "With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible.")
 			}, cmdWorkbench)),
 		terminalCobra(),
+		leafCobra("org [status|ls|enroll|create|join|admit|remove|rotate|recover|share|unshare|spend|push|pull|board] [<name>|<project>] [<org>|<email>]", "PREVIEW. Shared board for an organization on a team server: create or join one, admit and remove members, and publish this Mac's project boards encrypted. Confirm this Mac once in the browser; after that every request is signed by its device key, and no token or cookie is kept on disk. `share`, `unshare` and `spend` preview the exact plaintext and send nothing until --apply; `remove` and `rotate` prompt; `push` and `pull` act and take --dry-run where they send. Only status, ls, board, push and pull run inside an unattended agent run or plugin.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit JSON with a named top-level key (org, orgs, board or boards for views; device, servers, admit, remove, rotate, share or push for results).")
+				fs.String("server", "", "With enroll, create, join, recover: the team server address (https, or http for localhost only).")
+				fs.String("email", "", "With enroll and create: the email you sign in with on the team server.")
+				fs.String("fingerprint", "", "With admit: the device fingerprint the invitee read to you over a channel the server does not control (required).")
+				fs.String("root-fingerprint", "", "With join: the organization's root fingerprint the owner gave you over a channel the server does not control (required).")
+				fs.String("workspace", "", "With join and recover: the workspace id from the owner (org status shows it).")
+				fs.Bool("code-stdin", false, "With recover: read the recovery code from one line of stdin (never as an argument).")
+				fs.String("level", "", "With share: states (no titles), titles (default) or refs (titles and landed commit ids).")
+				fs.Bool("apply", false, "With share, unshare, spend: write and send (preview only otherwise).")
+				fs.Bool("dry-run", false, "With push: show what would be published and send nothing.")
+				fs.Bool("yes", false, "With remove and rotate: skip the confirmation (required with --json).")
+				fs.Bool("member", false, "With spend: set your default spend sharing for the whole organization instead of one project.")
+				fs.Bool("no-browser", false, "With enroll and create: print the confirmation page address instead of opening the browser.")
+				fs.Duration("wait", 0, "With enroll and create: how long to wait for the browser confirmation (default 10m).")
+			}, cmdOrg),
 		leafCobra("slot [run|status|stats] [-- <command>...]", "Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), show who holds them (`slot status`), or summarize wait and run times (`slot stats`).",
 			func(fs *pflag.FlagSet) {
 				fs.String("label", "", "With run: a name shown to waiters and in status.")
