@@ -8,6 +8,7 @@ package ownerask
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -58,7 +59,13 @@ type AnswerOptions struct {
 	// reply that names it; the owner's other messages in the same chat are not
 	// answers (2026-11-27). A decision step keeps closing on any reply.
 	TaskStep bool
-	Options  []string
+	// DecisionStep marks a decision step that has Options: it closes only on a
+	// reply matching one of them (ReplyMatchesOption) or naming the step, never
+	// on unrelated text (2026-11-27: a message about the panel size closed an
+	// unanswered pill decision). A decision with no options keeps closing on
+	// any reply, because nothing else can be matched.
+	DecisionStep bool
+	Options      []string
 }
 
 // AnswerResult is the outcome of one check. Size is the transcript size seen
@@ -137,6 +144,9 @@ func FindAnswer(o AnswerOptions) AnswerResult {
 		if o.TaskStep && !namesStep(t.Text, o.TaskID) && !TaskReplyCompletes(t.Text, o.Options) {
 			continue
 		}
+		if o.DecisionStep && len(o.Options) > 0 && !namesStep(t.Text, o.TaskID) && !ReplyMatchesOption(t.Text, o.Options) {
+			continue
+		}
 		if at+1+i >= limit && !namesStep(t.Text, o.TaskID) {
 			continue
 		}
@@ -190,10 +200,74 @@ var donePhrases = []string{
 // message that happens to contain "done" is conversation, not a completion.
 const maxCompletionWords = 12
 
+// ReplyMatchesOption reports whether an owner reply picks one of a step's
+// options: it equals one, starts with one, briefly mentions one, or is the
+// leading part of one (the owner typed "Drop the brand when cramped" for the
+// longer option). A very short option such as "Yes" or "No" matches only a
+// reply of at most three words that starts with it, so "no idea what size"
+// does not pick "No".
+func ReplyMatchesOption(text string, options []string) bool {
+	norm := normalizeReply(stripSummonPrefix(text))
+	if norm == "" {
+		return false
+	}
+	words := strings.Fields(norm)
+	for _, o := range options {
+		opt := normalizeReply(o)
+		if opt == "" {
+			continue
+		}
+		if norm == opt {
+			return true
+		}
+		if len([]rune(opt)) < 4 {
+			if len(words) <= 3 && words[0] == opt {
+				return true
+			}
+			continue
+		}
+		if strings.HasPrefix(norm, opt+" ") ||
+			(strings.Contains(" "+norm+" ", " "+opt+" ") && len(words) <= maxCompletionWords) ||
+			(len(words) >= 2 && len([]rune(norm)) >= 12 && strings.HasPrefix(opt, norm)) {
+			return true
+		}
+		// A shortened chip: the reply opens with the option's first clause. At
+		// least three words, so a one-word lead-in never counts. Paraphrase is
+		// deliberately not matched: a missed paraphrase costs one more tap, a
+		// false close silently misroutes a decision.
+		if clause := leadingClause(o); len(strings.Fields(clause)) >= 3 &&
+			(norm == clause || strings.HasPrefix(norm, clause+" ")) {
+			return true
+		}
+	}
+	return false
+}
+
+// summonPrefix is the wrapper the app puts on a turn addressed to a named
+// agent ("Use the commander subagent to handle this request:"); the owner's
+// words follow it.
+var summonPrefix = regexp.MustCompile(`(?is)^\s*use the [a-z0-9_-]+ subagent to handle this request:\s*`)
+
+func stripSummonPrefix(text string) string { return summonPrefix.ReplaceAllString(text, "") }
+
+// leadingClause is an option up to its first comma, semicolon, colon or
+// parenthesis: what a shortened chip keeps ("Drop the brand when cramped" for
+// "Drop the brand when cramped, so the family survives ...").
+func leadingClause(option string) string {
+	if i := strings.IndexAny(option, ",;:("); i > 0 {
+		option = option[:i]
+	}
+	return normalizeReply(option)
+}
+
 // TaskReplyCompletes reports whether an owner reply answers a task step: it
-// equals, starts with, or briefly mentions one of the step's options, or it is
-// a short explicit done phrase. Questions and negations never count.
+// picks one of the step's options, or it is a short explicit done phrase.
+// Questions and negations never count as a done phrase.
 func TaskReplyCompletes(text string, options []string) bool {
+	if ReplyMatchesOption(text, options) {
+		return true
+	}
+	text = stripSummonPrefix(text)
 	norm := normalizeReply(text)
 	if norm == "" || strings.Contains(text, "?") {
 		return false
@@ -204,16 +278,6 @@ func TaskReplyCompletes(text string, options []string) bool {
 			if w == neg {
 				return false
 			}
-		}
-	}
-	for _, o := range options {
-		opt := normalizeReply(o)
-		if opt == "" {
-			continue
-		}
-		if norm == opt || strings.HasPrefix(norm, opt+" ") ||
-			(strings.Contains(" "+norm+" ", " "+opt+" ") && len(words) <= maxCompletionWords) {
-			return true
 		}
 	}
 	if len(words) > maxCompletionWords {
