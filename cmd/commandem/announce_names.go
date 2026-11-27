@@ -207,9 +207,9 @@ func cmdAnnounceNameSet(cmd *cobra.Command, args []string) int {
 
 // Named records use a separate durable queue. They must never become legacy
 // broadcasts that an older app can skip or route to a preferred provider tab.
-func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, fromName, role string, fromOwner bool) int {
+func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, fromName, role string, fromOwner bool, kind announce.Kind) int {
 	invalid := false
-	allowed := map[string]bool{"to": true, "from": true, "options": true, "yes": true, "json": true, "dry-run": true, "when": true, "threshold": true, "idempotency-key": true, "role": true, "as-owner": true, "not-owner": true}
+	allowed := map[string]bool{"to": true, "from": true, "options": true, "yes": true, "json": true, "dry-run": true, "when": true, "threshold": true, "idempotency-key": true, "role": true, "as-owner": true, "not-owner": true, "kind": true}
 	for current := cmd; current != nil; current = current.Parent() {
 		for _, flags := range []*pflag.FlagSet{current.Flags(), current.InheritedFlags(), current.PersistentFlags()} {
 			flags.Visit(func(flag *pflag.Flag) {
@@ -221,7 +221,7 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, 
 	}
 	name := strings.TrimPrefix(to, "@")
 	if invalid || !announce.ValidName(name) || (strings.Contains(from, "@") && !announce.ValidLaneAddress(from)) {
-		fmt.Fprintln(os.Stderr, "commandem: named announce requires @name, a valid sender, and only --to/--from/--options/--when/--threshold/--idempotency-key/--role/--as-owner/--not-owner/--yes/--json/--dry-run; broadcasts and --draft are incompatible. No note was stored.")
+		fmt.Fprintln(os.Stderr, "commandem: named announce requires @name, a valid sender, and only --to/--from/--options/--when/--threshold/--idempotency-key/--role/--kind/--as-owner/--not-owner/--yes/--json/--dry-run; broadcasts and --draft are incompatible. No note was stored.")
 		return 2
 	}
 	// --when defers delivery until the named agent's OWN usage frees up
@@ -285,7 +285,7 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, 
 	options := announceOptions(optionsRaw)
 	idempotencyKey, _ := cmd.Flags().GetString("idempotency-key")
 	now := time.Now().UTC()
-	record := announce.Record{ID: newAnnounceID(), Project: binding.Project, Message: message, To: to, From: from, FromProject: fromProject, FromName: fromName, Role: role, FromOwner: fromOwner, Options: options, IdempotencyKey: idempotencyKey}
+	record := announce.Record{ID: newAnnounceID(), Project: binding.Project, Message: message, Kind: announce.ResolveKind(kind, message), To: to, From: from, FromProject: fromProject, FromName: fromName, Role: role, FromOwner: fromOwner, Options: options, IdempotencyKey: idempotencyKey}
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 
@@ -293,7 +293,7 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, 
 		return cmdAnnounceNamedDeferred(cmd, binding, record, deferAgent, threshold, now, dryRun, jsonOut)
 	}
 
-	prospective := announce.NamedRecord{SchemaVersion: announce.NamedSchemaVersion, ID: record.ID, Name: binding.Name, Project: binding.Project, PreferenceKey: binding.PreferenceKey, Message: message, From: from, FromProject: fromProject, FromName: fromName, Role: role, FromOwner: fromOwner, Options: options, CreatedAt: now, ExpiresAt: now.Add(announce.NamedTTL), Outcome: announce.OutcomeStored, IdempotencyKey: idempotencyKey}
+	prospective := announce.NamedRecord{SchemaVersion: announce.NamedSchemaVersion, ID: record.ID, Name: binding.Name, Project: binding.Project, PreferenceKey: binding.PreferenceKey, Message: message, Kind: record.Kind, From: from, FromProject: fromProject, FromName: fromName, Role: role, FromOwner: fromOwner, Options: options, CreatedAt: now, ExpiresAt: now.Add(announce.NamedTTL), Outcome: announce.OutcomeStored, IdempotencyKey: idempotencyKey}
 	if err := announce.ValidateNamedRecord(prospective); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: invalid named note: %v\n", err)
 		return 2

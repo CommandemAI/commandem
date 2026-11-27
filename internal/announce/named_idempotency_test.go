@@ -81,6 +81,30 @@ func TestNamedMailboxIdempotencyKeyReuseWithDifferentContentIsRefused(t *testing
 	}
 }
 
+func TestNamedMailboxIdempotencyIncludesKind(t *testing.T) {
+	namedFixture(t)
+	bindFixture(t, "planner")
+	record := Record{ID: "kind-attempt-1", Project: "Fixture", To: "@planner",
+		Message: "Fixture note", Kind: KindStatus, IdempotencyKey: "kind-retry"}
+	first, err := StageNamed("planner", record, namedNow())
+	if err != nil || first.Kind != KindStatus {
+		t.Fatalf("first send did not preserve its kind: %+v/%v", first, err)
+	}
+	record.ID = "kind-attempt-2"
+	replayed, err := StageNamed("planner", record, namedNow())
+	if err != nil || replayed.ID != first.ID {
+		t.Fatalf("same-kind retry did not resolve to original note: %+v/%v", replayed, err)
+	}
+	record.Kind = KindFailure
+	if _, err := StageNamed("planner", record, namedNow()); err == nil || !strings.Contains(err.Error(), "idempotency key") {
+		t.Fatalf("retry with changed kind must be refused, got %v", err)
+	}
+	notes, err := ListNamed()
+	if err != nil || len(notes) != 1 || notes[0].Kind != KindStatus {
+		t.Fatalf("retry changed the original note: %+v/%v", notes, err)
+	}
+}
+
 // TestNamedMailboxIdempotencyKeyIgnoredWhenAbsent proves the field is purely
 // additive: a plain send with no key behaves byte-for-byte as before and
 // two sends with the same content but no key stage two independent notes

@@ -85,6 +85,7 @@ type DeferredRecord struct {
 	Project       string             `json:"project"`
 	PreferenceKey string             `json:"preference_key"`
 	Message       string             `json:"message,omitempty"`
+	Kind          Kind               `json:"kind,omitempty"`
 	From          string             `json:"from,omitempty"`
 	FromProject   string             `json:"from_project,omitempty"`
 	FromName      string             `json:"from_name,omitempty"`
@@ -185,7 +186,7 @@ func StageDeferred(name string, r Record, agent, account string, threshold float
 	now = now.UTC()
 	d := DeferredRecord{
 		SchemaVersion: DeferredSchemaVersion, ID: r.ID, Name: b.Name, Project: b.Project,
-		PreferenceKey: b.PreferenceKey, Message: r.Message, From: r.From, FromProject: r.FromProject, FromName: r.FromName, Role: r.Role, FromOwner: r.FromOwner,
+		PreferenceKey: b.PreferenceKey, Message: r.Message, Kind: r.Kind, From: r.From, FromProject: r.FromProject, FromName: r.FromName, Role: r.Role, FromOwner: r.FromOwner,
 		Options: r.Options, Agent: agent, Account: strings.TrimSpace(account), Threshold: threshold,
 		CreatedAt: now, ExpiresAt: now.Add(DeferredTTL), Outcome: DeferredPending,
 	}
@@ -473,7 +474,7 @@ func releaseDeferredWithTrace(ctx context.Context, reader GateReader, now time.T
 			continue
 		}
 		if !existingIDs[d.ID] {
-			rec := Record{ID: d.ID, Project: d.Project, Message: d.Message, From: d.From, FromProject: d.FromProject, FromName: d.FromName, Role: d.Role, FromOwner: d.FromOwner, Options: d.Options}
+			rec := Record{ID: d.ID, Project: d.Project, Message: d.Message, Kind: d.Kind, From: d.From, FromProject: d.FromProject, FromName: d.FromName, Role: d.Role, FromOwner: d.FromOwner, Options: d.Options}
 			if _, err := stageNamedWithTrace(d.Name, rec, now, trace); err != nil {
 				report.Failed++
 				report.Results = append(report.Results, DeferredReleaseResult{ID: d.ID, Name: d.Name, Project: d.Project, Reason: fmt.Sprintf("release failed: %v", err)})
