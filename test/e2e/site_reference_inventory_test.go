@@ -72,7 +72,7 @@ import (
 // Write-window coordination adds only the commandem window identity.
 const siteReferenceReviewedRowCount = "621"
 const siteReferenceAuthoredIdentitySHA256 = "db08b0480c842383287729951fd15a8577c089c43d84968603e2dd019bcde410"
-const siteReferenceServedIdentitySHA256 = "b3b322133697e633c18800eec8f613ad7f0f50bd0e10e18aa04f9113c4b5d0fe"
+const siteReferenceServedIdentitySHA256 = "58e7e4642721d174fe9edccb8573d60de711562e460b0ea4182cde3074aa3a2e"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
