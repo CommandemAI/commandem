@@ -226,6 +226,9 @@ func (w *Workspace) deleteOwnBoard(ctx context.Context, slot string) error {
 // CreateSlot asks the server for a new slot in the workspace.
 func (w *Workspace) CreateSlot(ctx context.Context) (string, error) {
 	resp, err := w.Client.Do(ctx, "POST", w.path("/slots"), []byte("{}"))
+	if IsStatus(err, http.StatusForbidden) {
+		return "", errors.New("create slot: the team server lets only the Admin role create a slot for now; ask an admin to share this project, or to change your role")
+	}
 	if err != nil {
 		return "", fmt.Errorf("create slot: %w", err)
 	}
