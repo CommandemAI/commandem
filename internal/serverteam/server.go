@@ -337,6 +337,7 @@ func New(c Config) (*Server, error) {
 
 	handle("POST /v1/enroll", s.enroll)
 	handle("GET "+ConfirmPath, s.signedIn(RoleViewer, s.confirmPage))
+	handle("POST "+ConfirmPath, s.signedInWith(RoleViewer, s.formCSRF, s.confirmForm))
 	handle("POST /v1/devices", s.signedIn(RoleViewer, s.confirmDevice))
 	handle("DELETE /v1/devices/{device}", s.signedIn(RoleAdmin, s.revokeDevice))
 	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/devices", s.listDevices)
@@ -493,6 +494,13 @@ func who(r *http.Request) caller { return r.Context().Value(callerKey{}).(caller
 // check. The role is read from the grant store on every request, so a
 // revocation applies to the very next one.
 func (s *Server) signedIn(need Role, next http.HandlerFunc) http.HandlerFunc {
+	return s.signedInWith(need, s.csrf, next)
+}
+
+// signedInWith is signedIn with its CSRF check named: s.csrf for API calls
+// (a header only a same-origin page can set), s.formCSRF for the one HTML
+// form (a token field and a required same-origin Origin).
+func (s *Server) signedInWith(need Role, csrfCheck func(*http.Request, session) string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		now := s.c.Now()
 		cookie, err := r.Cookie(sessionCookie)
@@ -527,7 +535,7 @@ func (s *Server) signedIn(need Role, next http.HandlerFunc) http.HandlerFunc {
 		}
 		role := s.grants.role(sess.Email)
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			if reason := s.csrf(r, sess); reason != "" {
+			if reason := csrfCheck(r, sess); reason != "" {
 				http.Error(w, reason, http.StatusForbidden)
 				return
 			}
