@@ -780,13 +780,19 @@ def held_stdout(root, leader, journal, busy=False):
             raise Invalid("holder_readiness_short_write")
         os.close(write_ack)
         if busy:
-            child_journal.event("busy_writer_started", chunk_bytes=4096, interval_ms=10, maximum_seconds=35)
+            child_journal.event("busy_writer_started", chunk_bytes=4096, interval_ms=0, maximum_seconds=35)
             end = time.monotonic() + 35.0
             payload = b"x" * 4096  # Deliberately unfinished line; no extra event semantics.
+            # Continuous means the pipe is never empty at a reader's poll: the
+            # blocking write refills it the instant the reader drains it. A
+            # sleep here (10 ms gaps) let a fast reader drain the pipe, see
+            # "nothing readable and the leader has exited", and retire at once,
+            # which is the quiet-pipe path, not the busy-pipe grace this case
+            # exists to cover. A full pipe blocks this write; the reader
+            # retirement (or the owner's cleanup) is what releases it.
             while time.monotonic() < end:
                 if os.write(1, payload) != len(payload):
                     raise Invalid("busy_writer_short_write")
-                time.sleep(0.01)
             child_journal.event("busy_writer_bound_reached")
         block()
         os._exit(99)
