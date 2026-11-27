@@ -125,7 +125,9 @@ type Server struct {
 	objects   *teamObjects
 	enrolling pendingDevices
 	reqNonces requestNonces
-	coalesce  auditCoalescer
+	// codeGuesses limits wrong device confirmation codes (devices.go).
+	codeGuesses codeFailures
+	coalesce    auditCoalescer
 	// started is when this process began; device requests signed earlier
 	// are refused because the replay cache is memory only.
 	started time.Time
@@ -335,6 +337,7 @@ func New(c Config) (*Server, error) {
 
 	handle("POST /v1/enroll", s.enroll)
 	handle("GET "+ConfirmPath, s.signedIn(RoleViewer, s.confirmPage))
+	handle("POST "+ConfirmPath, s.signedInWith(RoleViewer, s.formCSRF, s.confirmForm))
 	handle("POST /v1/devices", s.signedIn(RoleViewer, s.confirmDevice))
 	handle("DELETE /v1/devices/{device}", s.signedIn(RoleAdmin, s.revokeDevice))
 	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/devices", s.listDevices)
@@ -345,6 +348,8 @@ func New(c Config) (*Server, error) {
 	device(RoleCollaborator, maxKeyBlob, "PUT /v1/workspaces/{ws}/keypackets", s.putKeyPacket)
 	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/keypackets", s.listKeyPackets)
 	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/keypackets/{epoch}", s.getKeyPacket)
+	device(RoleCollaborator, 16<<10, "PUT /v1/workspaces/{ws}/rewraps/{device}", s.putRewrap)
+	device(RoleViewer, 0, "GET /v1/workspaces/{ws}/rewraps", s.listRewraps)
 	device(RoleAdmin, maxKeyBlob, "PUT /v1/workspaces/{ws}/recovery-kit", s.putRecoveryKit)
 	dualRoute(RoleAdmin, 0, true, "GET /v1/workspaces/{ws}/recovery-kit", s.getRecoveryKit)
 	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/boards", s.listBoards)
@@ -491,6 +496,13 @@ func who(r *http.Request) caller { return r.Context().Value(callerKey{}).(caller
 // check. The role is read from the grant store on every request, so a
 // revocation applies to the very next one.
 func (s *Server) signedIn(need Role, next http.HandlerFunc) http.HandlerFunc {
+	return s.signedInWith(need, s.csrf, next)
+}
+
+// signedInWith is signedIn with its CSRF check named: s.csrf for API calls
+// (a header only a same-origin page can set), s.formCSRF for the one HTML
+// form (a token field and a required same-origin Origin).
+func (s *Server) signedInWith(need Role, csrfCheck func(*http.Request, session) string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		now := s.c.Now()
 		cookie, err := r.Cookie(sessionCookie)
@@ -525,7 +537,7 @@ func (s *Server) signedIn(need Role, next http.HandlerFunc) http.HandlerFunc {
 		}
 		role := s.grants.role(sess.Email)
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			if reason := s.csrf(r, sess); reason != "" {
+			if reason := csrfCheck(r, sess); reason != "" {
 				http.Error(w, reason, http.StatusForbidden)
 				return
 			}

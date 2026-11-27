@@ -68,6 +68,8 @@ type wsObjects struct {
 	kit     *storedBlob
 	boards  map[boardKey]*storedBlob
 	freezes map[boardKey]*storedBlob
+	// rewraps holds the latest member re-wrap per target device (keys.go).
+	rewraps map[string]*storedBlob
 }
 
 type teamObjects struct {
@@ -81,7 +83,7 @@ type teamObjects struct {
 
 func newWSObjects() *wsObjects {
 	return &wsObjects{packets: map[uint64]*storedBlob{},
-		boards: map[boardKey]*storedBlob{}, freezes: map[boardKey]*storedBlob{}}
+		boards: map[boardKey]*storedBlob{}, freezes: map[boardKey]*storedBlob{}, rewraps: map[string]*storedBlob{}}
 }
 
 // openObjects loads every workspace's objects. Problems are returned as
@@ -174,6 +176,18 @@ func openObjects(dir, devDir string) (*teamObjects, []string, error) {
 				var p storedBlob
 				if load(filepath.Join(base, "keypackets", it.Name()), &p, func() bool { return p.Epoch == epoch && p.Blob != "" }) {
 					ws.packets[epoch] = &p
+				}
+			}
+		}
+		if items, _ := os.ReadDir(filepath.Join(base, "rewraps")); items != nil {
+			for _, it := range items {
+				id := strings.TrimSuffix(it.Name(), ".json")
+				if !deviceIDShape.MatchString(id) || it.Name() != id+".json" {
+					continue
+				}
+				var b storedBlob
+				if load(filepath.Join(base, "rewraps", it.Name()), &b, func() bool { return b.Blob != "" && b.Device == id }) {
+					ws.rewraps[id] = &b
 				}
 			}
 		}
@@ -296,43 +310,52 @@ func (o *teamObjects) devicesOf(members map[string]workspaceMember) []deviceView
 	return out
 }
 
+// frozenBoard names one board a removal or revocation froze, for its audit
+// line.
+type frozenBoard struct{ ws, slot, device string }
+
+func (f frozenBoard) object() string { return f.ws + " " + f.slot + " " + f.device }
+
 // revoke ends a device everywhere and freezes its boards in every workspace
-// (design 3.4, device lost).
-func (o *teamObjects) revoke(id string, now time.Time) error {
+// (design 3.4, device lost). It returns the boards it froze.
+func (o *teamObjects) revoke(id string, now time.Time) ([]frozenBoard, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	d := o.devices[id]
 	if d == nil {
-		return &statusError{http.StatusNotFound, "device not found"}
+		return nil, &statusError{http.StatusNotFound, "device not found"}
 	}
 	if d.State != deviceRevoked {
 		next := *d
 		next.State, next.RevokedAt = deviceRevoked, stamp(now)
 		data, err := json.MarshalIndent(next, "", "  ")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := store.WriteAtomic(filepath.Join(o.devDir, id+".json"), append(data, '\n'), 0o600); err != nil {
-			return err
+			return nil, err
 		}
 		o.devices[id] = &next
 	}
+	var frozen []frozenBoard
 	for wsID, ws := range o.ws {
-		if err := o.freezeBoards(wsID, ws, func(key boardKey, _ *storedBlob) bool { return key.device == id }, now); err != nil {
-			return err
+		got, err := o.freezeBoards(wsID, ws, func(key boardKey, _ *storedBlob) bool { return key.device == id }, now)
+		frozen = append(frozen, got...)
+		if err != nil {
+			return frozen, err
 		}
 	}
-	return nil
+	return frozen, nil
 }
 
 // freezeMember freezes every board email published in workspace wsID
-// (design 3.4, member removed).
-func (o *teamObjects) freezeMember(wsID, email string, now time.Time) error {
+// (design 3.4, member removed) and returns the boards it froze.
+func (o *teamObjects) freezeMember(wsID, email string, now time.Time) ([]frozenBoard, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	ws := o.ws[wsID]
 	if ws == nil {
-		return nil
+		return nil, nil
 	}
 	return o.freezeBoards(wsID, ws, func(_ boardKey, b *storedBlob) bool { return b.Subject == email }, now)
 }
@@ -340,7 +363,8 @@ func (o *teamObjects) freezeMember(wsID, email string, now time.Time) error {
 // freezeBoards marks every board match selects frozen: kept, served (once
 // its freeze record verifies), never written or deleted again. Caller holds
 // mu.
-func (o *teamObjects) freezeBoards(wsID string, ws *wsObjects, match func(boardKey, *storedBlob) bool, now time.Time) error {
+func (o *teamObjects) freezeBoards(wsID string, ws *wsObjects, match func(boardKey, *storedBlob) bool, now time.Time) ([]frozenBoard, error) {
+	var frozen []frozenBoard
 	for key, b := range ws.boards {
 		if !match(key, b) || b.FrozenAt != "" {
 			continue
@@ -348,11 +372,13 @@ func (o *teamObjects) freezeBoards(wsID string, ws *wsObjects, match func(boardK
 		next := *b
 		next.FrozenAt = stamp(now)
 		if err := o.write(boardPath(wsID, key), next); err != nil {
-			return err
+			return frozen, err
 		}
 		ws.boards[key] = &next
+		frozen = append(frozen, frozenBoard{wsID, key.slot, key.device})
 	}
-	return nil
+	sort.Slice(frozen, func(i, j int) bool { return frozen[i].object() < frozen[j].object() })
+	return frozen, nil
 }
 
 func boardPath(wsID string, key boardKey) string {

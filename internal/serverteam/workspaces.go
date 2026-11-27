@@ -388,7 +388,8 @@ func (s *Server) removeWorkspaceMember(w http.ResponseWriter, r *http.Request, r
 		http.Error(w, "expected an email", http.StatusBadRequest)
 		return
 	}
-	if s.audited(w, r, "workspace.member.remove", rec.ID+" "+email, func() error {
+	var frozen []frozenBoard
+	ok = s.audited(w, r, "workspace.member.remove", rec.ID+" "+email, func() error {
 		now := s.c.Now()
 		if _, err := s.workspaces.removeMember(rec.ID, email, now, func(m string) bool { return s.grants.role(m).atLeast(RoleAdmin) }); err != nil {
 			return err
@@ -396,8 +397,12 @@ func (s *Server) removeWorkspaceMember(w http.ResponseWriter, r *http.Request, r
 		// Their boards here freeze: kept, never deleted (design 3.4, Q5).
 		// Their devices stop reaching this workspace through the membership
 		// rule; the devices themselves may still serve other workspaces.
-		return s.objects.freezeMember(rec.ID, email, now)
-	}) {
+		var err error
+		frozen, err = s.objects.freezeMember(rec.ID, email, now)
+		return err
+	})
+	s.auditFrozen(r, frozen)
+	if ok {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

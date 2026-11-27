@@ -231,7 +231,7 @@ func (s *Server) putFreeze(w http.ResponseWriter, r *http.Request, rec workspace
 		return
 	}
 	now := s.c.Now()
-	if s.audited(w, r, "board.freeze", rec.ID+" "+key.slot+" "+key.device, func() error {
+	if s.audited(w, r, "freeze.record.put", rec.ID+" "+key.slot+" "+key.device, func() error {
 		s.objects.mu.Lock()
 		defer s.objects.mu.Unlock()
 		ws := s.objects.at(rec.ID)
