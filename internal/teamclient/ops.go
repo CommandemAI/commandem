@@ -415,7 +415,7 @@ func (e *Env) Admit(ctx context.Context, label, email, fingerprint string) (*Adm
 	var matches []teamkeys.DevicePublic
 	seen := 0
 	for _, d := range list.Devices {
-		if d.Email != email || d.State != "active" {
+		if d.Email != email || d.State != teamkeys.DeviceActive {
 			continue
 		}
 		seen++
