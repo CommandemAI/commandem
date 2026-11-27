@@ -242,3 +242,77 @@ func TestWriteWindowRawHookWithOldOrMissingCommandem(t *testing.T) {
 		})
 	}
 }
+
+func TestWriteWindowShowAndCheck(t *testing.T) {
+	f, wt := newWorkbenchListFixture(t)
+	_, err := writeWindowStore(f).HoldWithOptions(writeWindowProject, "isolated fixture", writewindow.HoldOptions{
+		HolderSession: "holder-fixture", TTL: time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, stderr, code := f.run(t, wt, nil, "window", "show", "--json")
+	var view struct {
+		Window writewindow.Lease `json:"window"`
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &view) != nil || view.Window.HolderSession != "holder-fixture" ||
+		view.Window.State != writewindow.Held || view.Window.ExpiresAt.IsZero() || view.Window.Reason != "isolated fixture" {
+		t.Fatalf("show exit %d, stdout %q, stderr %q", code, out, stderr)
+	}
+	out, stderr, code = f.run(t, wt, nil, "window", "check")
+	if code == 0 || out != "" || !strings.Contains(stderr, "holder-fixture") || !strings.Contains(stderr, "isolated fixture") {
+		t.Fatalf("check exit %d, stdout %q, stderr %q", code, out, stderr)
+	}
+	if _, err := writeWindowStore(f).Release(writeWindowProject, "done"); err != nil {
+		t.Fatal(err)
+	}
+	if out, stderr, code := f.run(t, wt, nil, "window", "check"); code != 0 || out != "" || stderr != "" {
+		t.Fatalf("released check exit %d, stdout %q, stderr %q", code, out, stderr)
+	}
+}
+
+func TestWriteWindowPrimaryCommitAndMergeHooks(t *testing.T) {
+	f, wt := newWorkbenchListFixture(t)
+	// Start with Git's behavior when the hook is absent. The resulting
+	// commit or merge must fail the assertion that a hold prevents it.
+	for _, name := range []string{"pre-commit", "pre-merge-commit"} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "scripts", "git-hooks", "primary-write-window.sh"))
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if err == nil {
+			installWriteWindowHook(t, f.repo, name, raw)
+		}
+	}
+	_, err := writeWindowStore(f).HoldWithOptions(writeWindowProject, "primary mutation blocked", writewindow.HoldOptions{
+		HolderSession: "holder-fixture",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := writeWindowHookEnv(t, f)
+	base := keepGit(t, f.repo, "rev-parse", "HEAD")
+	out, err := runWriteWindowGit(t, f, f.repo, env, "commit", "--allow-empty", "-m", "held primary commit")
+	if err == nil || !strings.Contains(out, "primary mutation blocked") {
+		t.Errorf("primary commit was not held: %v %s", err, out)
+	}
+	out, err = runWriteWindowGit(t, f, wt, env, "commit", "--allow-empty", "-m", "linked fixture commit")
+	if err != nil {
+		t.Fatalf("linked commit was held: %v %s", err, out)
+	}
+	head := keepGit(t, wt, "rev-parse", "HEAD")
+	out, err = runWriteWindowGit(t, f, f.repo, env, "merge", "--no-ff", "-m", "held merge", head)
+	if err == nil || !strings.Contains(out, "primary mutation blocked") {
+		t.Errorf("primary merge was not held: %v %s", err, out)
+	}
+	if got := keepGit(t, f.repo, "rev-parse", "HEAD"); got != base {
+		t.Fatalf("primary HEAD moved during the hold: %s -> %s", base, got)
+	}
+	if _, err := writeWindowStore(f).Release(writeWindowProject, "done"); err != nil {
+		t.Fatal(err)
+	}
+	out, err = runWriteWindowGit(t, f, f.repo, env, "commit", "--no-edit")
+	if err != nil || keepGit(t, f.repo, "rev-parse", "HEAD") == base {
+		t.Fatalf("could not finish pending merge after release: %v %s", err, out)
+	}
+}
