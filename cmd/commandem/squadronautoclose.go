@@ -95,15 +95,34 @@ func squadronCloseCheckoutMatches(s *squadron.Squadron) func(squadron.Member, st
 	}
 }
 
+// squadronBudget is the time budget of one auto-close pass. Its clock starts
+// at the first Context call (the first check), not at construction.
+type squadronBudget struct {
+	once   sync.Once
+	ctx    context.Context
+	cancel context.CancelFunc
+}
+
+func newSquadronBudget() *squadronBudget { return &squadronBudget{} }
+
+// Context returns the pass's context, starting its clock on the first call.
+func (b *squadronBudget) Context() context.Context {
+	b.once.Do(func() { b.ctx, b.cancel = context.WithTimeout(context.Background(), squadronCloseBudget) })
+	return b.ctx
+}
+
+// Done releases the context if it was ever started.
+func (b *squadronBudget) Done() {
+	if b.cancel != nil {
+		b.cancel()
+	}
+}
+
 // squadronCloseView derives eligibility without changing the stored board.
 func squadronCloseView(s *squadron.Squadron, now time.Time, d squadron.Deps) squadron.View {
-	var cancel context.CancelFunc = func() {}
-	defer func() { cancel() }()
-	probe := sync.OnceValue(func() squadron.AutoCloseProbe {
-		var ctx context.Context
-		ctx, cancel = context.WithTimeout(context.Background(), squadronCloseBudget)
-		return squadronCloseProbe(ctx, s, now)
-	})
+	budget := newSquadronBudget()
+	defer budget.Done()
+	probe := sync.OnceValue(func() squadron.AutoCloseProbe { return squadronCloseProbe(budget.Context(), s, now) })
 	d.AutoClose = func(m squadron.Member) string { return probe().Reason(m) }
 	return squadron.Derive(s, now, d)
 }
@@ -119,9 +138,9 @@ func squadronLeaveWithAutoClose(s *squadron.Squadron, member string, done bool, 
 	if err := s.Leave(member, done, reason, now); err != nil || s.Closed() {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), squadronCloseBudget)
-	defer cancel()
-	probe := squadronCloseProbe(ctx, s, now)
+	budget := newSquadronBudget()
+	defer budget.Done()
+	probe := squadronCloseProbe(budget.Context(), s, now)
 	m := s.Member(member)
 	if head := probe.DepartureHead(*m); head != "" {
 		m.DepartureHead = head
@@ -152,8 +171,9 @@ func squadronAutoCloseSweep() {
 		return
 	}
 	now := time.Now()
-	ctx, cancel := context.WithTimeout(context.Background(), squadronCloseBudget)
-	defer cancel()
+	budget := newSquadronBudget()
+	defer budget.Done()
+	ctx := budget.Context() // the pass's first check follows immediately
 	start := int(now.Unix()/int64(admiral.TickEvery/time.Second)) % len(candidates)
 	for i := 0; i < min(len(candidates), 8) && ctx.Err() == nil; i++ {
 		s := candidates[(start+i)%len(candidates)]
