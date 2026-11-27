@@ -3,11 +3,13 @@ package e2e
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/CommandemAI/commandem/internal/teamclient/teamtest"
+	"github.com/CommandemAI/commandem/internal/serverteam/serverteamtest"
 )
 
 // orgRun runs `commandem org ...` for one Mac (its own private HOME) with
@@ -15,7 +17,7 @@ import (
 func orgRun(t *testing.T, c *cli, extraEnv []string, stdin string, args ...string) (string, string, int) {
 	t.Helper()
 	cmd := exec.Command(binPath, append([]string{"org"}, args...)...)
-	cmd.Env = append(baseEnv(c.home), "COMMANDEM_ORG_NO_BROWSER=1", "COMMANDEM_ORG_POLL=10ms")
+	cmd.Env = append(baseEnv(c.home), "COMMANDEM_ORG_NO_BROWSER=1", "COMMANDEM_ORG_POLL=10ms", "COMMANDEM_ORG_TEST_CA="+orgTestCA)
 	cmd.Env = append(cmd.Env, extraEnv...)
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
@@ -32,6 +34,10 @@ func orgRun(t *testing.T, c *cli, extraEnv []string, stdin string, args ...strin
 	return out.String(), errb.String(), code
 }
 
+// orgTestCA is the real test server's certificate, trusted by the binary
+// only because the e2e harness sets COMMANDEM_E2E=1.
+var orgTestCA string
+
 func orgJSONOut(t *testing.T, out string) map[string]json.RawMessage {
 	t.Helper()
 	var m map[string]json.RawMessage
@@ -42,13 +48,18 @@ func orgJSONOut(t *testing.T, out string) map[string]json.RawMessage {
 }
 
 // TestOrgBoardEndToEnd drives every org verb through the real binary
-// against the in-process fake of the team server's device-signed routes
-// (the agreed C2 contract; swap in the real handler when C2 lands).
+// against the REAL team server handler (internal/serverteam, behind a TLS
+// listener with a fake OIDC issuer; see serverteamtest).
 func TestOrgBoardEndToEnd(t *testing.T) {
-	srv := teamtest.New(t)
-	srv.AutoConfirm = true
+	srv := serverteamtest.New(t, "owner@example.com")
+	srv.Grant("b@example.com", "collaborator")
+	srv.Grant("x@example.com", "collaborator")
 	const marker = "ORG-E2E-TITLE-MARKER"
-	srv.Markers = []string{marker}
+	ca := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(ca, srv.CAPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	orgTestCA = ca
 	a, b := newCLI(t), newCLI(t)
 	mustOK := func(c *cli, env []string, stdin string, args ...string) string {
 		t.Helper()
@@ -154,8 +165,8 @@ func TestOrgBoardEndToEnd(t *testing.T) {
 	if !strings.Contains(string(ls["orgs"]), org.Workspace) {
 		t.Fatalf("ls --json: %s", ls["orgs"])
 	}
-	if bytes.Contains(srv.StoredBytes(), []byte(marker)) {
-		t.Fatal("the team server's stored bytes contain a plaintext title")
+	if found := srv.FindPlaintext(marker); len(found) != 0 {
+		t.Fatalf("the real team server stored a plaintext title: %v", found)
 	}
 
 	// spend: dry run writes nothing; --apply and --member write.

@@ -10,9 +10,12 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -37,6 +40,18 @@ func orgEnv(cmd *cobra.Command) *teamclient.Env {
 	if v := os.Getenv("COMMANDEM_ORG_POLL"); v != "" {
 		if d, err := time.ParseDuration(v); err == nil {
 			env.Poll = d
+		}
+	}
+	// Tests only: trust one extra certificate authority, so a client can
+	// reach a test team server over https. Ignored outside the e2e harness.
+	if ca := os.Getenv("COMMANDEM_ORG_TEST_CA"); ca != "" && os.Getenv("COMMANDEM_E2E") == "1" {
+		if pem, err := os.ReadFile(ca); err == nil {
+			pool, _ := x509.SystemCertPool()
+			if pool == nil {
+				pool = x509.NewCertPool()
+			}
+			pool.AppendCertsFromPEM(pem)
+			env.HTTP = &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
 		}
 	}
 	if w, _ := cmd.Flags().GetDuration("wait"); w > 0 {
