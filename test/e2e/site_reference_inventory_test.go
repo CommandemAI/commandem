@@ -70,8 +70,9 @@ import (
 // Admiral, profile, and the Launch squadron palette destination add three rows.
 // Orders and share add two CLI rows.
 // Write-window coordination adds only the commandem window identity.
-const siteReferenceReviewedRowCount = "621"
-const siteReferenceAuthoredIdentitySHA256 = "db08b0480c842383287729951fd15a8577c089c43d84968603e2dd019bcde410"
+// Teams client (PREVIEW) adds the commandem org identity.
+const siteReferenceReviewedRowCount = "622"
+const siteReferenceAuthoredIdentitySHA256 = "2b8b3f0e00aada609175d35ef36667f634e2e443510dc6412305536188b42f83"
 const siteReferenceServedIdentitySHA256 = "58e7e4642721d174fe9edccb8573d60de711562e460b0ea4182cde3074aa3a2e"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label

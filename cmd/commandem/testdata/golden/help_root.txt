@@ -195,6 +195,7 @@ Channels & servers:
   mcp                    Attach ANY MCP server to a project (`mcp add|ls|rm <project>`), serve a token-scoped read-only HTTP endpoint (`mcp remote add|ls|revoke|serve`; off by default, loopback), search the official MCP registry (`mcp search <query>`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).
   node                   Run the Outpost: this binary headless on your own always-on box (VPS/home server) -- hosts web + runner, clones repos, BYO subscription. Works with your Mac closed.
   notify                 Watch the attention bucket and send macOS notifications.
+  org                    PREVIEW. Shared board for an organization on a team server: create or join one, admit and remove members, and publish this Mac's project boards encrypted. Confirm this Mac once in the browser; after that every request is signed by its device key, and no token or cookie is kept on disk. `share`, `unshare` and `spend` preview the exact plaintext and send nothing until --apply; `remove` and `rotate` prompt; `push` and `pull` act and take --dry-run where they send. Only status, ls, board, push and pull run inside an unattended agent run or plugin.
   pair                   Pair a phone with the web surface: print a QR + one-time code that mints a per-device revocable token.
   plugins                List installed plugins, or browse/install/publish community plugins via a registry.
   slack                  Post attention-bucket changes to Slack via Incoming Webhook.
