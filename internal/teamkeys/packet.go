@@ -222,20 +222,39 @@ func (d *DeviceKeys) OpenRewrap(s *Signed, roster *Roster, p *KeyPacket) (Secret
 	if s == nil {
 		return SecretKey{}, ErrMalformed
 	}
-	var peek Rewrap
-	if err := decodeBody(s.Body, &peek); err != nil {
-		return SecretKey{}, err
-	}
-	by, _, ok := roster.Device(peek.By)
-	if !ok || by.State != DeviceActive {
-		return SecretKey{}, ErrNotInRoster
-	}
-	var rw Rewrap
-	if err := openBody(s, by.SignPub, ctxRewrap, &rw); err != nil {
+	rw, err := VerifyRewrap(s, roster)
+	if err != nil {
 		return SecretKey{}, err
 	}
 	if rw.Workspace != p.Workspace || rw.Epoch != p.Epoch {
 		return SecretKey{}, ErrWrongWorkspace
 	}
 	return d.openWKWrap(p, rw.Wrap)
+}
+
+// VerifyRewrap checks a re-wrap without opening it: it is signed by the
+// wrapping device it names, that device is active in roster, and it is for
+// roster's workspace. A server holding no key uses it to refuse forged
+// re-wraps; the recipient still checks the key against the root-signed
+// commitment when it opens one (OpenRewrap).
+func VerifyRewrap(s *Signed, roster *Roster) (*Rewrap, error) {
+	if s == nil || roster == nil {
+		return nil, ErrMalformed
+	}
+	var peek Rewrap
+	if err := decodeBody(s.Body, &peek); err != nil {
+		return nil, err
+	}
+	by, _, ok := roster.Device(peek.By)
+	if !ok || by.State != DeviceActive {
+		return nil, ErrNotInRoster
+	}
+	var rw Rewrap
+	if err := openBody(s, by.SignPub, ctxRewrap, &rw); err != nil {
+		return nil, err
+	}
+	if rw.Workspace != roster.Workspace {
+		return nil, ErrWrongWorkspace
+	}
+	return &rw, nil
 }

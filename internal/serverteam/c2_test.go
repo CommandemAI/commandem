@@ -761,6 +761,10 @@ func TestPlaintextNeverReachesTheServer(t *testing.T) {
 			envBody, _ := json.Marshal(env)
 			m.expect(e.signed(sd.DeviceKeys, "PUT", m.boardPath(ts, sd.DeviceKeys), wire(t, sd.signBoardBody(envBody))), http.StatusNoContent, "leaky board")
 		}
+		// A device admitted while the owner was away gets the key by re-wrap.
+		target := m.newcomer(ts)
+		m.expect(e.signed(m.devs[m.users[RoleCollaborator].email], "PUT", m.rewrapPath(ts, target),
+			m.rewrapBody(ts, m.devs[m.users[RoleCollaborator].email], target)), http.StatusNoContent, "rewrap")
 		// Read everything back, remove a member, freeze, back up.
 		for _, u := range []*user{m.root, m.users[RoleCollaborator]} {
 			e.signed(m.devs[u.email], "GET", wsPath(ts, "/boards"), "")
