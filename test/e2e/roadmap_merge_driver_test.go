@@ -66,6 +66,7 @@ func TestRoadmapMergeDriverRunsWithoutCommandemOnPATH(t *testing.T) {
 				}
 				for _, name := range []string{"Makefile", "scripts/git-hooks/post-commit",
 					"scripts/git-hooks/post-merge", "scripts/git-hooks/pre-push",
+					"scripts/git-hooks/primary-write-window.sh",
 					"scripts/git-hooks/commit-msg"} {
 					contents, err := os.ReadFile(filepath.Join("..", "..", name))
 					if err != nil {
@@ -99,6 +100,10 @@ func TestRoadmapMergeDriverRunsWithoutCommandemOnPATH(t *testing.T) {
 				t.Fatalf("install via %s: %v\n%s", via, err, out)
 			}
 			if via == "make hooks" {
+				hook := filepath.Join(repo, ".git", "hooks", "pre-merge-commit")
+				if info, err := os.Stat(hook); err != nil || info.Mode().Perm()&0100 == 0 {
+					t.Fatalf("make hooks did not install an executable pre-merge-commit: %v", err)
+				}
 				runGit("config", "core.hooksPath", "/dev/null") // Only exercise the merge driver.
 				if err := os.Remove(filepath.Join(repo, "commandem")); err != nil {
 					t.Fatal(err)
