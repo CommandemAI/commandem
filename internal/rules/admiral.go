@@ -68,6 +68,7 @@ type AdmSquadron struct {
 	Tasks                    []AdmTask
 	Members                  []AdmMember
 	Coordinator              string // member id; empty when none
+	CoordinatorSession       string // exact session observed by FromView
 	CoordinatorSilentSeconds int
 	CoordinatorActivity      lanelive.Activity
 }
