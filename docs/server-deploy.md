@@ -69,6 +69,81 @@ When older lines exist the response carries `next_before`. Pass it back as
 `before` to read the page before, and repeat until `next_before` is absent.
 Every line in the file can be reached this way.
 
+## Shared boards: devices, keys and boards (PREVIEW)
+
+The shared board lets members of a workspace read each other's live Mission
+state. The server stores ciphertext and routing metadata only: random
+workspace, slot and device ids, member emails, public keys, envelope
+numbers (version, epoch, sequence) and sizes. Names, titles and every board
+field are encrypted on the Macs; the server never holds a key.
+
+**Devices.** The browser is used once. The Mac runs `org enroll`, which
+posts `{"email": "<who confirms>", "statement": "<signed device statement>"}`
+to `POST /v1/enroll` (the statement is signed for this server's origin) and
+gets back a code and `confirm_url`, `https://<server>/devices/confirm?code=<code>`.
+That person signs in, checks that the code and fingerprint on the page match
+the Mac, and confirms with `POST /v1/devices` `{"code": "<code>"}` (CSRF and
+same origin, like every session write). A code is for the person the Mac
+named, expires after 15 minutes and works once.
+
+**Signed requests.** After that every org action from the Mac is signed by
+the device key, with no cookie or token on disk. Headers:
+`Commandem-Device`, `Commandem-Time` (Unix seconds), `Commandem-Nonce`
+(base64, at least 16 bytes) and `Commandem-Signature` (base64 Ed25519 from
+teamkeys `SignRequest`, over this server's origin, the method, the request
+path with its query, the SHA-256 of the body, the time and the nonce). Bodies
+are JSON with `Content-Type: application/json`. The server refuses a time
+more than 5 minutes off, a nonce it has seen, a request signed before it
+last started, and any `Origin` other than its own. The role is read from the
+grants on every request, exactly as for a session; a person outside a
+workspace gets the same 404 as a missing one.
+
+| Endpoint | Way in | Who | Stores |
+|---|---|---|---|
+| `POST /v1/enroll` | none | anyone | a pending statement in memory, 15 minutes |
+| `GET /devices/confirm?code=` | session | Viewer, the named person | nothing |
+| `POST /v1/devices` | session | Viewer, the named person | device record: public keys, email, statement |
+| `DELETE /v1/devices/{device}` | session | Admin | device revoked; its boards frozen |
+| `POST /v1/workspaces` | session or device | Admin | workspace record |
+| `GET /v1/workspaces`, `GET /v1/workspaces/{ws}` | session or device | Viewer, members | nothing |
+| `PUT`, `DELETE /v1/workspaces/{ws}/members/{email}` | session or device | Admin, members | member list; removal freezes that member's boards |
+| `POST /v1/workspaces/{ws}/slots` | session or device | Admin, members | a random slot id |
+| `GET /v1/workspaces/{ws}/devices` | session or device | Viewer, members | nothing |
+| `PUT /v1/workspaces/{ws}/root` | device | Admin, members | the root public key, pinned once |
+| `GET /v1/workspaces/{ws}/root` | session or device | Viewer, members | nothing |
+| `PUT /v1/workspaces/{ws}/roster` | device | Collaborator, members | the root-signed roster, exact bytes |
+| `GET /v1/workspaces/{ws}/roster` | session or device | Viewer, members | nothing |
+| `PUT /v1/workspaces/{ws}/keypackets` | device | Collaborator, members | the root-signed key packet, latest per epoch |
+| `GET /v1/workspaces/{ws}/keypackets`, `.../keypackets/{epoch}` | session or device | Viewer, members | nothing |
+| `PUT /v1/workspaces/{ws}/recovery-kit` | device | Admin, members | the sealed recovery kit |
+| `GET /v1/workspaces/{ws}/recovery-kit` | session or device | Admin, members | nothing |
+| `GET /v1/workspaces/{ws}/boards` | session or device | Viewer, members | nothing (carries an `ETag`) |
+| `GET /v1/workspaces/{ws}/boards/{slot}/{device}` | session or device | Viewer, members | nothing |
+| `PUT`, `DELETE /v1/workspaces/{ws}/boards/{slot}/{device}` | device | Collaborator, members, own board | the device-signed board, exact bytes |
+| `PUT /v1/workspaces/{ws}/freezes/{slot}/{device}` | device | Collaborator, members | the root-signed freeze record |
+| `GET /v1/workspaces/{ws}/freezes/{slot}/{device}` | session or device | Viewer, members | nothing |
+| `GET /v1/workspaces/{ws}/freezes/{slot}/{device}/pending` | device | Collaborator, members, root holders | nothing |
+
+The rules the server enforces without a key:
+
+- **Root pin.** An Admin's device pins the workspace root public key once.
+  Every roster, key packet and freeze record must verify under it, so a
+  member device cannot lock the owner out with a forged roster. A new root
+  needs a new workspace.
+- **Forward only.** A roster's version must go up and its epoch never down
+  (409 otherwise). A key packet must belong to the current roster; the
+  latest packet per epoch is kept and older epochs keep theirs.
+- **Boards.** One per slot and device, written only by that device, signed
+  by its roster key, at the roster's epoch, with a sequence above the stored
+  one. Over 1 MiB is refused with 413 and nothing is written. Sections the
+  server does not know are kept and returned unchanged.
+- **Removal freezes, never deletes.** Removing a member or revoking a device
+  freezes its boards: kept, never written or deleted again. A frozen board
+  is served only after a root-signed freeze record that matches its exact
+  bytes is stored. A root holder fetches those bytes and their digest from
+  the `.../pending` route to sign that record.
+- `/v1/workspaces/{ws}/audiences/...` is reserved and answers 404.
+
 ## Required configuration
 
 Team mode refuses to start if any required setting is missing. Every flag
@@ -183,6 +258,9 @@ All state is under the data directory:
 | `records/` | One JSON file per event, as in local mode. Includes the feedback text |
 | `team/grants.json` | Role grants |
 | `workspaces/<id>/workspace.json` | Routing records only: random ids and member emails. No names and no content. Same quarantine and schema rules as the grants file; a file with a newer schema is left untouched and not served |
+| `devices/<id>.json` | One confirmed device: public keys, email, state and its statement |
+| `workspaces/<id>/root.json`, `roster.json`, `keypackets/<epoch>.json`, `recovery-kit.json` | The pinned root public key and the exact signed or sealed blobs clients sent. Ciphertext and public envelopes only |
+| `workspaces/<id>/boards/<slot>/<device>.json`, `freezes/<slot>/<device>.json` | Boards (ciphertext, a frozen flag) and freeze records. A file that does not parse is quarantined and the rest still list |
 | `audit/audit.jsonl` | The audit log: one JSON line per action, append-only, mode 0600, synced to disk per line |
 
 A record or grants file whose content cannot be parsed is renamed to

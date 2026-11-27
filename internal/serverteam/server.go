@@ -120,12 +120,21 @@ type Server struct {
 	dropMembershipCheck string
 	audit               *auditLog
 	nonces              usedNonces
-	denied              deniedLimiter
-	claims              map[string]string
-	lock                *os.File // DataDir/.lock, held until Close
-	perIP               *limiter
-	perUser             *limiter
-	mux                 *http.ServeMux
+	// Team objects of shared workspaces (objects.go) and the state of
+	// device-signed requests (devices.go).
+	objects   *teamObjects
+	enrolling pendingDevices
+	reqNonces requestNonces
+	coalesce  auditCoalescer
+	// started is when this process began; device requests signed earlier
+	// are refused because the replay cache is memory only.
+	started time.Time
+	denied  deniedLimiter
+	claims  map[string]string
+	lock    *os.File // DataDir/.lock, held until Close
+	perIP   *limiter
+	perUser *limiter
+	mux     *http.ServeMux
 }
 
 var emailShape = regexp.MustCompile(`^[^\s@<>"',;:\\/\x00-\x1f]+@[a-z0-9.-]+$`)
@@ -268,6 +277,14 @@ func New(c Config) (*Server, error) {
 	for _, note := range notes {
 		fmt.Fprintln(c.Log, "commandem-server:", note)
 	}
+	if s.objects, notes, err = openObjects(filepath.Join(c.DataDir, "workspaces"), filepath.Join(c.DataDir, "devices")); err != nil {
+		s.lock.Close()
+		return nil, fmt.Errorf("workspace objects: %w", err)
+	}
+	for _, note := range notes {
+		fmt.Fprintln(c.Log, "commandem-server:", note)
+	}
+	s.started = c.Now()
 	s.oidc = &oidcProvider{issuer: c.Issuer, clientID: c.ClientID, clientSecret: c.ClientSecret,
 		redirectURL: origin + "/auth/callback", scopes: c.Scopes, client: c.HTTPClient, now: c.Now}
 
@@ -294,13 +311,49 @@ func New(c Config) (*Server, error) {
 	// Shared workspaces. Every {ws} route checks membership after the role:
 	// a person outside the workspace gets the same 404 as a missing id.
 	// Adding one? Add it to workspaceMatrix in matrix_test.go, or that test
-	// fails. /v1/workspaces/{ws}/audiences/... is reserved (404 for now).
-	handle("POST /v1/workspaces", s.signedIn(RoleAdmin, s.createWorkspace))
-	handle("GET /v1/workspaces", s.signedIn(RoleViewer, s.listWorkspaces))
-	handle("GET /v1/workspaces/{ws}", s.signedIn(RoleViewer, s.inWorkspace("GET /v1/workspaces/{ws}", s.getWorkspace)))
-	handle("PUT /v1/workspaces/{ws}/members/{email}", s.signedIn(RoleAdmin, s.inWorkspace("PUT /v1/workspaces/{ws}/members/{email}", s.addWorkspaceMember)))
-	handle("DELETE /v1/workspaces/{ws}/members/{email}", s.signedIn(RoleAdmin, s.inWorkspace("DELETE /v1/workspaces/{ws}/members/{email}", s.removeWorkspaceMember)))
-	handle("POST /v1/workspaces/{ws}/slots", s.signedIn(RoleAdmin, s.inWorkspace("POST /v1/workspaces/{ws}/slots", s.createSlot)))
+	// fails. /v1/workspaces/{ws}/audiences/... is reserved (404 for now):
+	// nothing below may match it.
+	// Every workspace route is served to a session and to a device-signed
+	// request with the same role and membership rules (dual), except the
+	// browser-only device confirmation and the device-only key and board
+	// writes, which need a blob signed on the Mac.
+	dualRoute := func(need Role, maxBody int64, scoped bool, pattern string, h deviceHandler) {
+		handle(pattern, s.dual(pattern, need, maxBody, scoped, h))
+	}
+	device := func(need Role, maxBody int64, pattern string, h deviceHandler) {
+		handle(pattern, s.deviceOnly(pattern, need, maxBody, h))
+	}
+	top := func(h http.HandlerFunc) deviceHandler {
+		return func(w http.ResponseWriter, r *http.Request, _ workspaceRecord, _ deviceRecord, _ []byte) { h(w, r) }
+	}
+	dualRoute(RoleAdmin, maxActionBody, false, "POST /v1/workspaces", top(s.createWorkspace))
+	dualRoute(RoleViewer, 0, false, "GET /v1/workspaces", top(s.listWorkspaces))
+	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}", asDevice(s.getWorkspace))
+	dualRoute(RoleAdmin, maxActionBody, true, "PUT /v1/workspaces/{ws}/members/{email}", asDevice(s.addWorkspaceMember))
+	dualRoute(RoleAdmin, maxActionBody, true, "DELETE /v1/workspaces/{ws}/members/{email}", asDevice(s.removeWorkspaceMember))
+	dualRoute(RoleAdmin, maxActionBody, true, "POST /v1/workspaces/{ws}/slots", asDevice(s.createSlot))
+
+	handle("POST /v1/enroll", s.enroll)
+	handle("GET "+ConfirmPath, s.signedIn(RoleViewer, s.confirmPage))
+	handle("POST /v1/devices", s.signedIn(RoleViewer, s.confirmDevice))
+	handle("DELETE /v1/devices/{device}", s.signedIn(RoleAdmin, s.revokeDevice))
+	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/devices", s.listDevices)
+	device(RoleAdmin, 4<<10, "PUT /v1/workspaces/{ws}/root", s.pinRoot)
+	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/root", s.getRoot)
+	device(RoleCollaborator, maxKeyBlob, "PUT /v1/workspaces/{ws}/roster", s.putRoster)
+	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/roster", s.getRoster)
+	device(RoleCollaborator, maxKeyBlob, "PUT /v1/workspaces/{ws}/keypackets", s.putKeyPacket)
+	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/keypackets", s.listKeyPackets)
+	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/keypackets/{epoch}", s.getKeyPacket)
+	device(RoleAdmin, maxKeyBlob, "PUT /v1/workspaces/{ws}/recovery-kit", s.putRecoveryKit)
+	dualRoute(RoleAdmin, 0, true, "GET /v1/workspaces/{ws}/recovery-kit", s.getRecoveryKit)
+	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/boards", s.listBoards)
+	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/boards/{slot}/{device}", s.getBoard)
+	device(RoleCollaborator, maxBoardBody, "PUT /v1/workspaces/{ws}/boards/{slot}/{device}", s.putBoard)
+	device(RoleCollaborator, 0, "DELETE /v1/workspaces/{ws}/boards/{slot}/{device}", s.deleteBoard)
+	device(RoleCollaborator, 64<<10, "PUT /v1/workspaces/{ws}/freezes/{slot}/{device}", s.putFreeze)
+	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/freezes/{slot}/{device}", s.getFreeze)
+	device(RoleCollaborator, 0, "GET /v1/workspaces/{ws}/freezes/{slot}/{device}/pending", s.pendingFreeze)
 	s.mux = mux
 	return s, nil
 }
@@ -477,16 +530,26 @@ func (s *Server) signedIn(need Role, next http.HandlerFunc) http.HandlerFunc {
 				return
 			}
 		}
-		if !role.atLeast(need) {
-			if need.atLeast(RoleCollaborator) {
-				// Refused attempts at actions that are audited when they succeed.
-				s.auditDenied(AuditEntry{Time: stamp(now), Actor: sess.Email, Role: string(role), Action: r.Pattern}, now)
-			}
-			http.Error(w, "your role does not allow this", http.StatusForbidden)
+		if !s.roleAllows(w, r, sess.Email, role, need, now) {
 			return
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller{sess, role})))
 	}
+}
+
+// roleAllows is the role rule shared by the session path (signedIn) and the
+// device path (deviceSigned): the role, read from the grant store on this
+// request, must be at least need. A refusal answers 403 and, for actions
+// that are audited when they succeed, writes a rate-limited denied line.
+func (s *Server) roleAllows(w http.ResponseWriter, r *http.Request, email string, role, need Role, now time.Time) bool {
+	if role.atLeast(need) {
+		return true
+	}
+	if need.atLeast(RoleCollaborator) {
+		s.auditDenied(AuditEntry{Time: stamp(now), Actor: email, Role: string(role), Action: r.Pattern}, now)
+	}
+	http.Error(w, "your role does not allow this", http.StatusForbidden)
+	return false
 }
 
 // auditDenied writes a "denied" line, at most a few per actor per window.
