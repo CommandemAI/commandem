@@ -8,7 +8,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strings"
@@ -101,6 +103,100 @@ func findAdmiralPost(dir, sid, taskID, wantUUID string) (string, error) {
 		return "", fmt.Errorf("anchor %s is not in the Admiral chat transcript", wantUUID)
 	}
 	return "", fmt.Errorf("the post for step %s is not in the Admiral chat transcript yet; retry in a moment", taskID)
+}
+
+// admiralPostMention returns when the step's marker last appears anywhere in
+// the Admiral chat transcript, as a user turn or embedded in a tool result
+// (the mid-turn delivery Claude Code folds into the running turn). A zero time
+// with ok false means the marker is not there. It reads one bounded tail.
+func admiralPostMention(dir, sid, taskID string) (time.Time, bool) {
+	path, ok := claude.SessionPath(dir, sid)
+	if !ok {
+		return time.Time{}, false
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return time.Time{}, false
+	}
+	defer f.Close()
+	const window = 8 << 20
+	info, err := f.Stat()
+	if err != nil {
+		return time.Time{}, false
+	}
+	start := int64(0)
+	if info.Size() > window {
+		start = info.Size() - window
+	}
+	buf := make([]byte, info.Size()-start)
+	if _, err := f.ReadAt(buf, start); err != nil && !errors.Is(err, io.EOF) {
+		return time.Time{}, false
+	}
+	marker := strings.ToLower(admiral.StepMarkPrefix + taskID + "]")
+	var newest time.Time
+	found := false
+	for _, line := range strings.Split(string(buf), "\n") {
+		if !strings.Contains(strings.ToLower(line), marker) {
+			continue
+		}
+		found = true
+		var rec struct {
+			Timestamp string `json:"timestamp"`
+		}
+		if json.Unmarshal([]byte(line), &rec) == nil {
+			if at, err := time.Parse(time.RFC3339, rec.Timestamp); err == nil && at.After(newest) {
+				newest = at
+			}
+		}
+	}
+	return newest, found
+}
+
+// admiralChatSession resolves the registered @admiral chat to its session.
+func admiralChatSession() string {
+	b, err := announce.LookupName(admiralRegisteredName)
+	if err != nil {
+		return ""
+	}
+	ledger, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+	if err != nil {
+		return ""
+	}
+	for _, l := range ledger.Lanes {
+		if l.Project != nil && l.PreferenceKey != nil && l.SessionID != nil &&
+			*l.Project == b.Project && *l.PreferenceKey == b.PreferenceKey {
+			return *l.SessionID
+		}
+	}
+	return ""
+}
+
+// admiralStrandedAsks feeds T12: the next owner step to ask, when its marker
+// is already in the Admiral chat transcript yet the step was never recorded as
+// asked. Read-only, nothing here writes.
+func admiralStrandedAsks() ([]rules.AdmStrandedAsk, error) {
+	now := time.Now()
+	open, _, _, code := collectOwnerStepsAll("", false, now)
+	if code != 0 {
+		return nil, fmt.Errorf("owner steps could not be read")
+	}
+	q := admiral.BuildStepQueue(open, now, admiral.Label)
+	if q.NextID == "" {
+		return nil, nil
+	}
+	sid, dir := admiralChatSession(), admiralChatDir()
+	if sid == "" || dir == "" {
+		return nil, nil
+	}
+	for _, r := range q.Steps {
+		if r.ID != q.NextID || r.Status != admiral.StepPending {
+			continue
+		}
+		if at, ok := admiralPostMention(dir, sid, r.TaskID); ok {
+			return []rules.AdmStrandedAsk{{Project: r.Project, StepID: r.ID, Title: r.Title, PostedAt: at}}, nil
+		}
+	}
+	return nil, nil
 }
 
 func admiralAsked(args []string, anchor, chat string, jsonOut bool) int {

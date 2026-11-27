@@ -151,3 +151,27 @@ func TestAdmiralT7RecentCoordinatorTurn(t *testing.T) {
 		})
 	}
 }
+
+// T12 (Admiral chat 2026-11-27): an owner step the Admiral chat received but
+// that was never recorded as asked keeps the whole queue blocked behind it, so
+// it escalates once the record is overdue, and stays quiet inside the grace.
+func TestT12StrandedAskFiresPastGraceAndStaysQuietInside(t *testing.T) {
+	stranded := func(age time.Duration) AdmiralSnapshot {
+		return AdmiralSnapshot{Now: admNow, StrandedAsks: []AdmStrandedAsk{{
+			Project: "alpha", StepID: "alpha:m-1:t-342", Title: "Approve the plan", PostedAt: admNow.Add(-age)}}}
+	}
+	got := admFires(stranded(AdmiralStrandedAskGrace+time.Minute), "T12")
+	if len(got) != 1 || got[0].SourceRef != "step:alpha:m-1:t-342" || got[0].ID != "T12:step:alpha:m-1:t-342" ||
+		got[0].Project != "alpha" || !strings.Contains(got[0].Evidence, "never recorded") {
+		t.Fatalf("past the grace: %+v", got)
+	}
+	if got[0].Since != admNow.Add(-AdmiralStrandedAskGrace-time.Minute) {
+		t.Errorf("since should be the post time: %v", got[0].Since)
+	}
+	if got := admFires(stranded(time.Minute), "T12"); len(got) != 0 {
+		t.Errorf("inside the grace must stay quiet: %+v", got)
+	}
+	if got := admFires(AdmiralSnapshot{Now: admNow, StrandedAsks: []AdmStrandedAsk{{Project: "alpha", StepID: "x"}}}, "T12"); len(got) != 0 {
+		t.Errorf("an unknown post time must stay quiet: %+v", got)
+	}
+}
