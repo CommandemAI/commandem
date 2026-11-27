@@ -696,6 +696,75 @@ struct CommandemWindowView: View {
         considerProjectSavedViewDefault()
         applyDefaultPanesIfNeeded() // no-ops if restore established a layout
         updateDisplayedChats()
+        registerChatTabSearchOthers()
+    }
+
+    /// Live-snapshot step for the tab search's cross-project jump: add a second
+    /// tab in another project, then choose it through the same hook the list
+    /// uses, so the assembled window really switches project and tab. Steps:
+    /// "jump" acts, "report" prints what the window ended on, "restore" goes
+    /// back. Harness only (LiveSnapshot.enabled), isolated support dir.
+    private func tabSearchOtherFixture(_ step: String) {
+        // stderr, unbuffered: the harness log keeps these lines even if the
+        // run is cut short (stdout to a file is block-buffered).
+        func note(_ text: String) { FileHandle.standardError.write(Data(("tab_search_other " + text + "\n").utf8)) }
+        // Every open main window's pendingWindowCommand observer runs this, so
+        // a two-window harness delivers each step to both windows (the
+        // 2026-11-27 log showed the jump from each of them, windows=2). The
+        // first window to see "jump" acts; report and restore then act only in
+        // the window that jumped, recognized by its selection being the
+        // target. A missing report line therefore means the jump failed.
+        if step == "jump" {
+            guard TabSearchLiveFixture.claim(step) else {
+                note("jump=ignored reason=another-window-already-handled windows=\(NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.count)")
+                return
+            }
+        } else if step == "report" || step == "restore" {
+            guard let expected = TabSearchLiveFixture.expected, selection == expected.project else { return }
+        }
+        switch step {
+        case "jump":
+            guard let current = selection,
+                  let target = model.projects.first(where: { $0.name != current })?.name else {
+                note("jump=skipped reason=no-selection-or-second-project selection=\(selection ?? "nil")"); return
+            }
+            let pane = ChatRegistry.storageKey(for: target)
+            let added = ChatTabStore.addTab(to: pane).selected
+            ChatTabStore.select(0, in: pane)
+            TabSearchLiveFixture.origin = current
+            TabSearchLiveFixture.expected = (target, added)
+            let candidates = ChatTabSearchOthers.candidates(excludingProject: current, projects: model.projects,
+                                                            registry: chatRegistry)
+            guard let row = ChatTabSearch.otherRows(candidates).pool
+                .first(where: { $0.project == target && $0.tabID == added }) else {
+                note("jump=failed reason=row-not-listed target=\(target) tab=\(added)"); return
+            }
+            note("jump=started from=\(current) target=\(target) tab=\(added) caption=\(row.caption)")
+            ChatTabSearchRegistry.openOther?(row)
+        case "report":
+            guard let (target, tab) = TabSearchLiveFixture.expected else { note("report=skipped"); return }
+            let stored = ChatTabStore.state(for: ChatRegistry.storageKey(for: target)).selected
+            note("report selection=\(selection ?? "nil") expected=\(target) storedTab=\(stored) expectedTab=\(tab) ok=\(selection == target && stored == tab)")
+        case "restore":
+            if let origin = TabSearchLiveFixture.origin { selection = origin }
+        default: break
+        }
+    }
+
+    /// Hands the tab search its window-level hooks: other projects' tabs, read
+    /// from memory when the list opens, and the project-then-tab switch.
+    private func registerChatTabSearchOthers() {
+        let registry = chatRegistry
+        ChatTabSearchRegistry.crossProject = { [model] pane in
+            ChatTabSearchOthers.candidates(excludingProject: ChatRegistry.projectName(forPaneKey: pane),
+                                           projects: model.projects, registry: registry)
+        }
+        ChatTabSearchRegistry.openOther = { row in
+            ChatTabSearchOthers.open(row, departingPane: selection.map { ChatRegistry.storageKey(for: $0) },
+                                     registry: registry, selectProject: { selection = $0 },
+                                     showChat: { registry.viewState(for: $0).tab = .chat },
+                                     refused: { model.flash("Preserve conflicting editor drafts before switching tabs.") })
+        }
     }
 
     // restoreSecondaryContent brings back the exact 2nd pane from the last
@@ -4499,6 +4568,8 @@ struct CommandemWindowView: View {
             case "chatTab:prev": cycleChatTab(-1)
             case "chatTab:next": cycleChatTab(1)
             case "chatTab:search": openChatTabSearch()
+            case let command where command.hasPrefix("tabSearchOther:") && LiveSnapshot.enabled:
+                tabSearchOtherFixture(String(command.dropFirst("tabSearchOther:".count)))
             case let c where c.hasPrefix("loadout:"): LoadoutShortcut.post(command: c, project: selection)
             case "project:prev": stepSelection(-1)
             case "guidedNew":
@@ -6124,6 +6195,18 @@ enum ObserveBannerDismissals {
     }
 }
 
+/// Harness-only memory for the tab search live step.
+@MainActor
+enum TabSearchLiveFixture {
+    static var origin: String?
+    static var expected: (project: String, tab: Int)?
+    private static var claimed: Set<String> = []
+    /// True for the first window to handle the step in this process.
+    static func claim(_ step: String) -> Bool {
+        claimed.insert(step).inserted
+    }
+}
+
 struct ProjectDetailView: View {
     let project: CommandemProject
     let model: CommandemModel
@@ -6292,12 +6375,11 @@ struct ProjectDetailView: View {
     }
 
     private func selectChatTab(_ tab: Int) {
-        guard chatTabs.ids.contains(tab), tab != chatTabs.selected else { return }
-        guard flushDepartingComposer(chatTabs.selected) else {
-            model.flash("Preserve conflicting editor drafts before switching tabs."); return
+        guard chatRegistry != nil else { return }
+        if ChatTabSelection.select(tab, inPane: state.prefKey, project: project.name,
+                                   registry: chatRegistry) == .refused {
+            model.flash("Preserve conflicting editor drafts before switching tabs.")
         }
-        prepareChatTab(tab)
-        ChatTabStore.select(tab, in: state.prefKey)
     }
 
     private func addChatTab() {

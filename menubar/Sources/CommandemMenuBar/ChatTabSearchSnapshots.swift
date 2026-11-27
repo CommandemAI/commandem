@@ -9,6 +9,24 @@ enum ChatTabSearchSnapshotCatalog {
         ["midnight", "light"].flatMap { scheme in ["980", "520"].map { "\(kind)-\(scheme)-\($0).png" } }
     } + ["midnight", "light"].map { "chat-tabs-brand-family-\($0)-1200.png" }
 
+    /// Other projects' tabs for the list's second section: live ones from two
+    /// projects plus recent ones, and one older than a week (searchable only).
+    static func otherTabs(now: Date) -> [ChatTabSearch.OtherTab] {
+        func tab(_ project: String, _ id: Int, _ title: String, _ agent: String, _ model: String,
+                 ago: TimeInterval, busy: Bool = false, needsYou: Bool = false, failed: Bool = false,
+                 color: String) -> ChatTabSearch.OtherTab {
+            let item = ChatTabStrip.Item(id: id, title: title, agent: agent, busy: busy, modelLabel: model,
+                                         needsYou: needsYou, failed: failed, lastActive: now.addingTimeInterval(-ago))
+            return .init(project: project, paneKey: project, tabID: id, item: item,
+                         avatar: ProjectAvatar(colorHex: color, monogram: String(project.prefix(1)), size: 14))
+        }
+        return [tab("Pathem", 0, ChatAgentPrefs.label("claude") + " Opus", "claude", "Opus 5.5", ago: 40, busy: true, color: "5278AB"),
+                tab("Pathem", 2, "Codex", "codex", "GPT-5.1 Codex", ago: 3 * 3600, color: "5278AB"),
+                tab("Quantem", 0, ChatAgentPrefs.label("claude") + " Sonnet", "claude", "Sonnet 5.5", ago: 600, needsYou: true, color: "AB7852"),
+                tab("Oralbiome", 1, "Gemini Pro", "gemini", "Gemini 3 Pro", ago: 2 * 86_400, failed: true, color: "6AAB52"),
+                tab("Oralbiome", 3, "Qwen Coder", "local", "qwen3-coder:30b", ago: 12 * 86_400, color: "6AAB52")]
+    }
+
     /// Brand plus family captions built through the real projection.
     static func brandFamilyItems() -> [ChatTabStrip.Item] {
         let rows: [(String, String)] = [("claude", "claude-opus-5-5"), ("claude", "claude-sonnet-5-5"),
@@ -64,7 +82,11 @@ extension Snapshot {
                         }
                     }
                     let icons = Dictionary(uniqueKeysWithValues: items.map { ($0.id, AgentIconImages.image(for: $0)) })
-                    let model = ChatTabSearchModel(rows: ChatTabSearch.rows(items: items, selected: 9), icons: icons,
+                    let others = ChatTabSearch.otherRows(ChatTabSearchSnapshotCatalog.otherTabs(now: Date()))
+                    var allIcons = icons
+                    for row in others.pool { allIcons[row.id] = AgentIconImages.image(for: row.item) }
+                    let model = ChatTabSearchModel(rows: ChatTabSearch.rows(items: Array(items.prefix(2)), selected: 0, project: "Commandem"),
+                                                   icons: allIcons, otherShown: others.shown, otherPool: others.pool,
                                                    onSelect: { _ in }, onClose: { _ in }, onDismiss: {})
                     shot("chat-tab-search-\(scheme)-\(width)", into: dir, size: CGSize(width: CGFloat(width), height: 520)) {
                         frame(ChatTabSearchView(model: model).background(.regularMaterial)

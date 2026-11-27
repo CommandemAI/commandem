@@ -2748,6 +2748,13 @@ enum Snapshot {
 #if DEBUG
         // COMMANDEM_SNAPSHOT_ONLY=chat-tab-captions: just the brand-plus-family
         // caption strips (Claude, Codex, Gemini, Antigravity, local), both looks.
+        // COMMANDEM_SNAPSHOT_ONLY=chat-tab-search-others: the tab search list with
+        // this project's tabs, the Other projects separator and grouped rows.
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "chat-tab-search-others" {
+            setenv("COMMANDEM_SNAPSHOT_ONLY", "chat-tab-search", 1)
+            renderChatTabSearchSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "chat-tab-captions" {
             setenv("COMMANDEM_SNAPSHOT_ONLY", "chat-tabs-brand-family", 1)
             renderChatTabSearchSamples(into: dir)

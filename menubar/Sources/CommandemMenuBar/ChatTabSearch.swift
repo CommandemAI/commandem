@@ -39,6 +39,113 @@ enum ChatTabSearch {
         /// Lower-cased text the filter matches against.
         let haystack: String
         let item: ChatTabStrip.Item
+        /// Set only for a tab of ANOTHER project (the "Other projects" section).
+        var project: String? = nil
+        var paneKey: String? = nil
+        /// The tab's id inside its own pane; `id` is a negative, list-unique
+        /// number for these rows so it cannot collide with this pane's ids.
+        var tabID: Int? = nil
+        var avatar: ProjectAvatar? = nil
+        var isOther: Bool { paneKey != nil }
+    }
+
+    /// One tab of another project, as the window's data source reports it.
+    /// Built only from in-memory state (tab store, chat registry, prefs).
+    struct OtherTab: Equatable {
+        let project: String
+        let paneKey: String
+        let tabID: Int
+        let item: ChatTabStrip.Item
+        var avatar: ProjectAvatar? = nil
+    }
+
+    /// Owner decision 2026-11-26: other projects list every live tab plus
+    /// tabs used in the last seven days, newest first, about 50 of them.
+    static let recentWindow: TimeInterval = 7 * 86_400
+    static let otherCap = 50
+
+    /// `shown` is the default list (live always, recent up to the cap,
+    /// grouped by project); `pool` is every candidate in memory, searched
+    /// when the user types. Row ids are -1, -2, ... in newest-first order.
+    static func otherRows(_ tabs: [OtherTab], now: Date = Date(), cap: Int = otherCap)
+        -> (shown: [Row], pool: [Row]) {
+        func activity(_ tab: OtherTab) -> Date {
+            tab.item.lastActive ?? (status(tab.item) == .idle ? .distantPast : now)
+        }
+        let sorted = tabs.enumerated().sorted { a, b in
+            let (x, y) = (activity(a.element), activity(b.element))
+            return x != y ? x > y : a.offset < b.offset
+        }.map(\.element)
+        var pool: [Row] = []
+        var shown: [Row] = []
+        var recentCount = 0
+        for (index, tab) in sorted.enumerated() {
+            let sub = subtitle(tab.item)
+            let hay = [tab.project, tab.item.title, tab.item.displayTitle, ChatAgentPrefs.label(tab.item.agent),
+                       tab.item.agent, tab.item.modelLabel ?? ""].joined(separator: " ").lowercased()
+            let row = Row(id: -(index + 1), caption: tab.item.title, subtitle: sub, status: status(tab.item),
+                          lastActive: tab.item.lastActive, selected: false, haystack: hay, item: tab.item,
+                          project: tab.project, paneKey: tab.paneKey, tabID: tab.tabID, avatar: tab.avatar)
+            pool.append(row)
+            let live = row.status != .idle
+            let recent = activity(tab) >= now.addingTimeInterval(-recentWindow)
+            if live { shown.append(row) } else if recent && recentCount < max(0, cap - shown.count) {
+                shown.append(row); recentCount += 1
+            }
+        }
+        return (groupedByProject(shown), pool)
+    }
+
+    /// Stable grouping: projects in order of their newest tab, tabs inside a
+    /// project keep their order.
+    static func groupedByProject(_ rows: [Row]) -> [Row] {
+        var order: [String] = []
+        var groups: [String: [Row]] = [:]
+        for row in rows {
+            let key = row.project ?? ""
+            if groups[key] == nil { order.append(key) }
+            groups[key, default: []].append(row)
+        }
+        return order.flatMap { groups[$0] ?? [] }
+    }
+
+    /// What the list draws: this project's rows, then a labeled separator,
+    /// then each other project's header and rows.
+    enum Entry: Identifiable, Equatable {
+        case divider
+        case project(name: String, avatar: ProjectAvatar?)
+        case row(Row)
+        var id: String {
+            switch self {
+            case .divider: return "divider"
+            case .project(let name, _): return "project:" + name
+            case .row(let row): return "row:\(row.id)"
+            }
+        }
+        var height: CGFloat {
+            switch self {
+            case .divider: return 28
+            case .project: return 24
+            case .row: return ChatTabSearchView.rowHeight
+            }
+        }
+    }
+
+    static func entries(for visible: [Row]) -> [Entry] {
+        var out: [Entry] = []
+        var lastProject: String?
+        var seenOther = false
+        for row in visible {
+            if row.isOther {
+                if !seenOther { out.append(.divider); seenOther = true }
+                if row.project != lastProject {
+                    out.append(.project(name: row.project ?? "", avatar: row.avatar))
+                    lastProject = row.project
+                }
+            }
+            out.append(.row(row))
+        }
+        return out
     }
 
     /// A gate the owner must answer outranks a failure, which outranks plain
@@ -59,10 +166,10 @@ enum ChatTabSearch {
         return parts.joined(separator: " \u{00B7} ")
     }
 
-    static func rows(items: [ChatTabStrip.Item], selected: Int) -> [Row] {
+    static func rows(items: [ChatTabStrip.Item], selected: Int, project: String = "") -> [Row] {
         items.map { item in
             let subtitle = subtitle(item)
-            let hay = [item.title, item.displayTitle, ChatAgentPrefs.label(item.agent), item.agent,
+            let hay = [project, item.title, item.displayTitle, ChatAgentPrefs.label(item.agent), item.agent,
                        item.modelLabel ?? "", item.filePath ?? ""].joined(separator: " ").lowercased()
             return Row(id: item.id, caption: item.title, subtitle: subtitle, status: status(item),
                        lastActive: item.lastActive, selected: item.id == selected, haystack: hay, item: item)
@@ -102,27 +209,43 @@ enum ChatTabSearch {
 final class ChatTabSearchModel: ObservableObject {
     @Published var query = "" { didSet { refilter() } }
     @Published private(set) var visible: [ChatTabSearch.Row]
+    @Published private(set) var entries: [ChatTabSearch.Entry] = []
     /// The highlighted tab id; arrow keys move it, Return switches to it.
     @Published private(set) var highlighted: Int?
     private var all: [ChatTabSearch.Row]
+    private let otherShown: [ChatTabSearch.Row]
+    private let otherPool: [ChatTabSearch.Row]
     let icons: [Int: NSImage]
     private let onSelect: (Int) -> Void
     private let onClose: (Int) -> Void
     private let onDismiss: () -> Void
+    private let onSelectOther: ((ChatTabSearch.Row) -> Void)?
 
+    /// `otherShown` is the default Other projects section, `otherPool` what a
+    /// typed query searches; both are already in memory, so typing does no
+    /// I/O and asks no data source for anything.
     init(rows: [ChatTabSearch.Row], icons: [Int: NSImage],
-         onSelect: @escaping (Int) -> Void, onClose: @escaping (Int) -> Void, onDismiss: @escaping () -> Void) {
+         otherShown: [ChatTabSearch.Row] = [], otherPool: [ChatTabSearch.Row] = [],
+         onSelect: @escaping (Int) -> Void, onClose: @escaping (Int) -> Void, onDismiss: @escaping () -> Void,
+         onSelectOther: ((ChatTabSearch.Row) -> Void)? = nil) {
         all = rows
-        visible = rows
+        self.otherShown = otherShown
+        self.otherPool = otherPool
+        visible = rows + otherShown
         self.icons = icons
         self.onSelect = onSelect
         self.onClose = onClose
         self.onDismiss = onDismiss
-        highlighted = rows.first(where: \.selected)?.id ?? rows.first?.id
+        self.onSelectOther = onSelectOther
+        highlighted = rows.first(where: \.selected)?.id ?? visible.first?.id
+        entries = ChatTabSearch.entries(for: visible)
     }
 
     private func refilter() {
-        visible = ChatTabSearch.filter(all, query: query)
+        let others = query.trimmingCharacters(in: .whitespaces).isEmpty ? otherShown
+            : ChatTabSearch.groupedByProject(Array(ChatTabSearch.filter(otherPool, query: query).prefix(ChatTabSearch.otherCap)))
+        visible = ChatTabSearch.filter(all, query: query) + others
+        entries = ChatTabSearch.entries(for: visible)
         if let highlighted, visible.contains(where: { $0.id == highlighted }) { return }
         highlighted = visible.first?.id
     }
@@ -140,7 +263,11 @@ final class ChatTabSearchModel: ObservableObject {
     }
 
     func choose(_ id: Int) {
-        onSelect(id)
+        if id < 0 {
+            if let row = otherPool.first(where: { $0.id == id }) { onSelectOther?(row) }
+        } else {
+            onSelect(id)
+        }
         onDismiss()
     }
 
@@ -183,12 +310,19 @@ struct ChatTabSearchView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(spacing: 0) {
-                            ForEach(model.visible) { row in
-                                ChatTabSearchRowView(row: row, icon: model.icons[row.id],
-                                                     highlighted: model.highlighted == row.id,
-                                                     choose: { model.choose(row.id) },
-                                                     close: { model.close(row.id) })
-                                    .id(row.id)
+                            ForEach(model.entries) { entry in
+                                switch entry {
+                                case .divider:
+                                    ChatTabSearchDividerView()
+                                case .project(let name, let avatar):
+                                    ChatTabSearchProjectHeader(name: name, avatar: avatar)
+                                case .row(let row):
+                                    ChatTabSearchRowView(row: row, icon: model.icons[row.id],
+                                                         highlighted: model.highlighted == row.id,
+                                                         choose: { model.choose(row.id) },
+                                                         close: { model.close(row.id) })
+                                        .id(row.id)
+                                }
                             }
                         }
                     }
@@ -200,8 +334,13 @@ struct ChatTabSearchView: View {
             }
         }
         .frame(width: Self.width)
-        .frame(height: Self.height(rows: model.visible.count))
+        .frame(height: Self.height(entries: model.entries, empty: model.visible.isEmpty))
         .onAppear { searchFocused = true }
+    }
+
+    static func height(entries: [ChatTabSearch.Entry], empty: Bool) -> CGFloat {
+        let content = entries.reduce(CGFloat(0)) { $0 + $1.height }
+        return 38 + (empty ? 56 : min(content, 8 * rowHeight))
     }
 
     static func height(rows: Int) -> CGFloat {
@@ -248,14 +387,16 @@ private struct ChatTabSearchRowView: View {
             ZStack(alignment: .trailing) {
                 Text(ChatTabSearch.since(row.lastActive)).font(.system(size: 11)).foregroundStyle(.secondary)
                     .opacity(hovering ? 0 : 1)
-                Button(action: close) {
-                    Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
-                        .frame(width: 18, height: 18)
+                if !row.isOther {
+                    Button(action: close) {
+                        Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
+                            .frame(width: 18, height: 18)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .opacity(hovering ? 1 : 0)
+                    .accessibilityLabel("Close \(row.caption)")
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .opacity(hovering ? 1 : 0)
-                .accessibilityLabel("Close \(row.caption)")
             }
         }
         .padding(.horizontal, 10)
@@ -269,12 +410,49 @@ private struct ChatTabSearchRowView: View {
     }
 }
 
+/// The labeled separator between this project's tabs and the others.
+private struct ChatTabSearchDividerView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Divider()
+            Text("Other projects").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                .padding(.horizontal, 10).padding(.top, 6)
+        }
+        .frame(height: 28, alignment: .top)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A project's badge and name above its tabs.
+private struct ChatTabSearchProjectHeader: View {
+    let name: String
+    let avatar: ProjectAvatar?
+    var body: some View {
+        HStack(spacing: 6) {
+            (avatar ?? ProjectAvatar(monogram: String(name.prefix(1)).uppercased(), size: 14))
+            Text(name).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 24)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// Finds the strip of a pane so a keyboard shortcut can open its tab search.
 /// Containers register on apply; entries are weak.
 @MainActor
 enum ChatTabSearchRegistry {
     private final class Box { weak var container: ChatTabBarContainerView?; init(_ c: ChatTabBarContainerView) { container = c } }
     private static var boxes: [String: Box] = [:]
+
+    /// Window-level hooks (set once by the window): the other projects' tabs
+    /// as seen from a pane, and what choosing one does. Read when the list
+    /// opens, never while typing.
+    static var crossProject: ((_ pane: String) -> [ChatTabSearch.OtherTab])?
+    static var openOther: ((ChatTabSearch.Row) -> Void)?
 
     static func register(_ container: ChatTabBarContainerView, pane: String) {
         guard !pane.isEmpty else { return }
