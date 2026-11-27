@@ -144,6 +144,12 @@ final class StreamAttemptTransport: @unchecked Sendable {
     }
     func drainStdout(_ chunk: (Data) async -> Void) async { await drain(stdout, stderr: false, chunk: chunk) }
     func drainStderr(_ chunk: (Data) -> Void) async { await drain(stderr, stderr: true) { chunk($0) } }
+    /// Test seam. True in production. A test that must prove the bounded
+    /// retirement (the grace) sets it false, so an inherited pipe that is empty
+    /// at some poll no longer lets the reader leave early; only the grace can
+    /// then end it. Read once per idle poll on the reader's own thread.
+    nonisolated(unsafe) static var retiresOnQuietPipeAfterExit = true
+
     private func drain(_ owned: Descriptor, stderr: Bool, chunk: (Data) async -> Void) async {
         guard let fd = owned.take() else { return }
         PipeReaderCensus.enter("stream")
@@ -164,7 +170,7 @@ final class StreamAttemptTransport: @unchecked Sendable {
             if ready == 0 {
                 // A leader may have exited while a descendant retains stdout.
                 // Closing our own read descriptor is not an observed pipe EOF.
-                if hasExited { return }
+                if hasExited, Self.retiresOnQuietPipeAfterExit { return }
                 // A cancelled task's sleep throws at once; fall back to one
                 // bounded blocking poll rather than spin.
                 do { try await Task.sleep(nanoseconds: 50_000_000) } catch { blockingWait = true }
@@ -178,7 +184,7 @@ final class StreamAttemptTransport: @unchecked Sendable {
             if count == 0 { diagnostics.record(stderr ? .stderrEOF : .stdoutEOF); return }
             if errno == EINTR { continue }
             if errno == EAGAIN || errno == EWOULDBLOCK {
-                if hasExited { return }
+                if hasExited, Self.retiresOnQuietPipeAfterExit { return }
                 continue
             }
             diagnostics.record(.readerFailed, reason: .readFailed, code: errno); requestStop(); return
