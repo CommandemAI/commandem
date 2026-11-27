@@ -593,29 +593,34 @@ extension ChatPaneView {
         return n
     }
 
-    // addClipboardImages appends image OBJECTS on the general
-    // pasteboard (a copied screenshot) plus any image FILE urls on it.
-    // Shared by the paperclip button and the ⌘V paste command.
+    // addClipboardImages: the paperclip button and the pane's Edit>Paste
+    // route. Images, image files and file promises on the general pasteboard
+    // attach through ComposerPaste, the same path as the composer's own Cmd-V.
     @discardableResult
     func addClipboardImages() -> Bool {
         guard chat.supportsAction("images", agent: chatAgent) else { return false }
-        let pb = NSPasteboard.general
-        var added = false
-        if let imgs = pb.readObjects(
-            forClasses: [NSImage.self], options: nil) as? [NSImage] {
-            for img in imgs {
-                if let b64 = Self.pngBase64(img) {
-                    chat.pendingImages.append(b64)
-                    added = true
-                }
-            }
+        switch ComposerPaste.handle(NSPasteboard.general, supportsImages: true, add: { chat.pendingImages.append($0) }) {
+        case .attached: return true
+        case .failed(let why): chat.notice = why; return false
+        case .unsupported, .notAttachment: return false
         }
-        if let urls = pb.readObjects(
-            forClasses: [NSURL.self], options: nil) as? [URL],
-            addImages(from: urls) > 0 {
-            added = true
+    }
+
+    /// Cmd-V in the composer. True when the pasteboard held an image and the
+    /// paste was handled here (attached, promised, or refused with a notice
+    /// saying why); false hands a text paste to the text view.
+    func pasteAttachments(from pb: NSPasteboard) -> Bool {
+        switch ComposerPaste.handle(pb, supportsImages: chat.supportsAction("images", agent: chatAgent),
+                                    add: { chat.pendingImages.append($0) }) {
+        case .notAttachment: return false
+        case .attached: return true
+        case .unsupported:
+            chat.notice = "This chat agent cannot take image attachments, so the pasted image was not attached."
+            return true
+        case .failed(let why):
+            chat.notice = why
+            return true
         }
-        return added
     }
 
     func attachImage() {
