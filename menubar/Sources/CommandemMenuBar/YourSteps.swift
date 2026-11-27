@@ -232,8 +232,8 @@ final class YourStepsController {
 // MARK: - Go to chat anchors and the transcript marker
 
 /// Resolves an anchor string to a message of the open transcript.
-/// "latest" and "last-ask" mean the last assistant message (the one that ended
-/// with the question); "src:<sourceID>" matches a source-bound history message;
+/// "latest" means the last assistant message; "last-ask" means the message whose
+/// text matches the saved excerpt (and nothing when none does); "src:<sourceID>" matches a source-bound history message;
 /// a UUID string matches a message id. Anything else falls back to the last
 /// assistant message, so a stale anchor still lands near the question.
 enum NeedsYouAnchor {
@@ -243,10 +243,16 @@ enum NeedsYouAnchor {
     /// falls back to "the last message": that drift is the defect it replaces.
     static let concretePrefix = "uuid:"
 
+    /// Go's anchor for a project whose last Claude session ended asking. It is
+    /// per PROJECT, not per chat, so it may only mark a message whose text
+    /// matches the saved excerpt: a tab without that text (a Codex tab in the
+    /// same project, say) shows no marker. Never the last-message fallback.
+    static let lastAsk = "last-ask"
+
     static func resolve(_ anchor: String?, in messages: [CommandemChat.ChatMessage],
                         excerpt: String? = nil) -> UUID? {
         guard let anchor, !anchor.isEmpty else { return nil }
-        if anchor.hasPrefix(concretePrefix) {
+        if anchor.hasPrefix(concretePrefix) || anchor == lastAsk {
             return matchExcerpt(excerpt, in: messages)
         }
         if anchor.hasPrefix("src:") {
