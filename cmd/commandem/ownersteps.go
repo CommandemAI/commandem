@@ -20,6 +20,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/CommandemAI/commandem/internal/admiral"
 	"github.com/CommandemAI/commandem/internal/notifications"
 	"github.com/CommandemAI/commandem/internal/ownerask"
 	"github.com/CommandemAI/commandem/internal/registry"
@@ -139,12 +140,18 @@ func detectOwnerAnswers(steps []rules.OwnerStep, dirs map[string]string, now tim
 			continue
 		}
 		prev, had := side.Answers[st.ID()]
+		taskStep := rules.NormalizeStepKind(st.StepKind) == rules.StepKindTask
 		if had && prev.Anchor == st.Anchor && prev.Answered {
-			out[st.ID()] = rules.Answer{AnsweredAt: prev.AnsweredAt, Excerpt: prev.Excerpt, Checked: true}
-			continue
+			// An answer recorded before the task-step rule (2026-11-27: any
+			// reply counted) is not trusted: it is checked again below, and
+			// revoked if the reply was not an option or a done phrase.
+			if !taskStep || prev.Rule >= ownerask.AnswerRuleTaskStrict {
+				out[st.ID()] = rules.Answer{AnsweredAt: prev.AnsweredAt, Excerpt: prev.Excerpt, Checked: true}
+				continue
+			}
 		}
 		var prevSize int64
-		if had && prev.Anchor == st.Anchor {
+		if had && prev.Anchor == st.Anchor && !prev.Answered {
 			prevSize = prev.CheckedSize
 		}
 		var others []string
@@ -156,7 +163,8 @@ func detectOwnerAnswers(steps []rules.OwnerStep, dirs map[string]string, now tim
 		res := ownerask.FindAnswer(ownerask.AnswerOptions{
 			ChatRef: st.ChatSession, WorkingDir: dirFor(st), Anchor: st.Anchor,
 			PrivacyMode: os.Getenv("COMMANDEM_PRIVACY_MODE"), PrevSize: prevSize, Now: now,
-			TaskID: st.TaskID, OtherAnchors: others})
+			TaskID: st.TaskID, OtherAnchors: others,
+			TaskStep: rules.NormalizeStepKind(st.StepKind) == rules.StepKindTask, Options: admiral.ParseOptions(st.Note)})
 		note := res.Note
 		if note == ownerask.NoteUnchanged && had && prev.Anchor == st.Anchor {
 			note = prev.Note // the file did not change, so the earlier verdict stands
@@ -167,12 +175,18 @@ func detectOwnerAnswers(steps []rules.OwnerStep, dirs map[string]string, now tim
 		switch {
 		case res.Answered:
 			out[st.ID()] = rules.Answer{AnsweredAt: res.AnsweredAt, Excerpt: res.Excerpt, Checked: true}
-			e := ownerask.AnswerEntry{Answered: true, AnsweredAt: res.AnsweredAt, Excerpt: res.Excerpt, Anchor: st.Anchor}
+			e := ownerask.AnswerEntry{Answered: true, AnsweredAt: res.AnsweredAt, Excerpt: res.Excerpt, Anchor: st.Anchor,
+				Rule: ownerask.AnswerRuleTaskStrict}
 			if st.AskedBy == rules.AskedByAdmiral && (st.OrigChatSession != "" || st.OrigSessionID != "") {
 				// Capture the way back to the asking lane now, so it survives
 				// the step being closed and removed from the roadmap.
 				e.Relay = &ownerask.RelayEntry{Project: st.Project, TaskID: st.TaskID, Title: st.Title, Kind: st.StepKind,
 					Lane: st.OrigChatSession, SessionID: st.OrigSessionID, AnsweredAt: res.AnsweredAt, Answer: res.Excerpt}
+			}
+			if had && prev.Anchor == st.Anchor && prev.Relay != nil {
+				// A rechecked answer keeps its relay record, delivered or not, so
+				// the answer is never sent to its lane a second time.
+				e.Relay = prev.Relay
 			}
 			updates[st.ID()] = e
 		default:
@@ -181,8 +195,19 @@ func detectOwnerAnswers(steps []rules.OwnerStep, dirs map[string]string, now tim
 			if size == 0 && had && prev.Anchor == st.Anchor {
 				size = prev.CheckedSize
 			}
-			if !had || prev.Anchor != st.Anchor || prev.Note != note || size != prev.CheckedSize {
-				updates[st.ID()] = ownerask.AnswerEntry{Anchor: st.Anchor, CheckedSize: size, Note: note}
+			switch {
+			case had && prev.Anchor == st.Anchor && prev.Answered:
+				// Revoke the false answer. The record says why and when; a relay
+				// that already reached its lane stays as history.
+				e := ownerask.AnswerEntry{Anchor: st.Anchor, CheckedSize: size, Note: note, Rule: ownerask.AnswerRuleTaskStrict,
+					Revoked:   "the recorded reply was not one of the step's options or a done phrase (task-step rule 2026-11-27)",
+					RevokedAt: now.UTC().Format(time.RFC3339)}
+				if prev.Relay != nil && prev.Relay.DeliveredAt != "" {
+					e.Relay = prev.Relay
+				}
+				updates[st.ID()] = e
+			case !had || prev.Anchor != st.Anchor || prev.Note != note || size != prev.CheckedSize:
+				updates[st.ID()] = ownerask.AnswerEntry{Anchor: st.Anchor, CheckedSize: size, Note: note, Rule: ownerask.AnswerRuleTaskStrict}
 			}
 		}
 	}
