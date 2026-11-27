@@ -258,6 +258,7 @@ func FromView(v squadron.View, lanes []chatlanes.Entry, processMatches func(int,
 			}
 			if isCoordinator {
 				q.CoordinatorActivity = activity
+				q.CoordinatorSession = m.SessionID
 			} else {
 				am.SessionVerified = activity.Verified
 			}
