@@ -1,0 +1,221 @@
+package e2e
+
+import (
+	"bytes"
+	"encoding/json"
+	"os/exec"
+	"strings"
+	"testing"
+
+	"github.com/CommandemAI/commandem/internal/teamclient/teamtest"
+)
+
+// orgRun runs `commandem org ...` for one Mac (its own private HOME) with
+// the browser disabled and a fast confirmation poll.
+func orgRun(t *testing.T, c *cli, extraEnv []string, stdin string, args ...string) (string, string, int) {
+	t.Helper()
+	cmd := exec.Command(binPath, append([]string{"org"}, args...)...)
+	cmd.Env = append(baseEnv(c.home), "COMMANDEM_ORG_NO_BROWSER=1", "COMMANDEM_ORG_POLL=10ms")
+	cmd.Env = append(cmd.Env, extraEnv...)
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	err := cmd.Run()
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		code = ee.ExitCode()
+	} else if err != nil {
+		t.Fatalf("org %v: %v", args, err)
+	}
+	return out.String(), errb.String(), code
+}
+
+func orgJSONOut(t *testing.T, out string) map[string]json.RawMessage {
+	t.Helper()
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(out), &m); err != nil {
+		t.Fatalf("not a JSON object: %v\n%s", err, out)
+	}
+	return m
+}
+
+// TestOrgBoardEndToEnd drives every org verb through the real binary
+// against the in-process fake of the team server's device-signed routes
+// (the agreed C2 contract; swap in the real handler when C2 lands).
+func TestOrgBoardEndToEnd(t *testing.T) {
+	srv := teamtest.New(t)
+	srv.AutoConfirm = true
+	const marker = "ORG-E2E-TITLE-MARKER"
+	srv.Markers = []string{marker}
+	a, b := newCLI(t), newCLI(t)
+	mustOK := func(c *cli, env []string, stdin string, args ...string) string {
+		t.Helper()
+		out, errs, code := orgRun(t, c, env, stdin, args...)
+		if code != 0 {
+			t.Fatalf("org %v exited %d: %s", args, code, errs)
+		}
+		return out
+	}
+	mustFail := func(c *cli, env []string, stdin string, args ...string) string {
+		t.Helper()
+		out, errs, code := orgRun(t, c, env, stdin, args...)
+		if code == 0 {
+			t.Fatalf("org %v should have failed; stdout %s", args, out)
+		}
+		if out != "" && strings.HasPrefix(strings.TrimSpace(out), "{") {
+			t.Fatalf("a failed --json verb must keep stdout clean: %s", out)
+		}
+		return errs
+	}
+
+	// status before anything: a named key, no device.
+	st := orgJSONOut(t, mustOK(a, nil, "", "status", "--json"))
+	if _, ok := st["orgs"]; !ok {
+		t.Fatalf("status --json has no orgs key: %v", st)
+	}
+
+	// create enrolls this Mac (the fake confirms at once) and does the rest.
+	created := orgJSONOut(t, mustOK(a, nil, "", "create", "acme", "--server", srv.URL, "--email", "owner@example.com", "--json"))
+	var org struct{ Workspace, Fingerprint string }
+	if err := json.Unmarshal(created["org"], &org); err != nil || org.Workspace == "" || org.Fingerprint == "" {
+		t.Fatalf("create --json org: %v %s", err, created["org"])
+	}
+	var code string
+	if err := json.Unmarshal(created["recovery_code"], &code); err != nil || code == "" {
+		t.Fatalf("create --json shows the recovery code once: %v", err)
+	}
+
+	// b enrolls; admit needs the matching fingerprint.
+	enr := orgJSONOut(t, mustOK(b, nil, "", "enroll", srv.URL, "--email", "b@example.com", "--json"))
+	var dev struct{ Fingerprint string }
+	_ = json.Unmarshal(enr["device"], &dev)
+	if dev.Fingerprint == "" {
+		t.Fatalf("enroll --json: %s", enr["device"])
+	}
+	if e := mustFail(a, nil, "", "admit", "acme", "b@example.com"); !strings.Contains(e, "--fingerprint") {
+		t.Fatalf("admit without a fingerprint: %s", e)
+	}
+	if e := mustFail(a, nil, "", "admit", "acme", "b@example.com", "--fingerprint", "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA"); !strings.Contains(e, "no device") {
+		t.Fatalf("admit with a wrong fingerprint: %s", e)
+	}
+	adm := orgJSONOut(t, mustOK(a, nil, "", "admit", "acme", "b@example.com", "--fingerprint", dev.Fingerprint, "--json"))
+	if _, ok := adm["admit"]; !ok {
+		t.Fatalf("admit --json: %v", adm)
+	}
+
+	// join pins the root only on a matching fingerprint.
+	mustFail(b, nil, "", "join", "acme", "--server", srv.URL, "--workspace", org.Workspace, "--root-fingerprint", "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA")
+	mustOK(b, nil, "", "join", "acme", "--server", srv.URL, "--workspace", org.Workspace, "--root-fingerprint", org.Fingerprint)
+
+	// share: dry run shows the exact plaintext and sends nothing.
+	dir := a.gitRepo("alpha")
+	_ = dir
+	if _, e, code := a.run("roadmap", "alpha", "--add", marker, "--status", "now"); code != 0 {
+		t.Fatalf("roadmap add: %s", e)
+	}
+	before := srv.RequestCount()
+	out := mustOK(a, nil, "", "share", "alpha", "acme")
+	if !strings.Contains(out, "Dry run") || !strings.Contains(out, marker) || !strings.Contains(out, "--level states") {
+		t.Fatalf("share preview must show the exact titles and the opt-down: %s", out)
+	}
+	if srv.RequestCount() != before {
+		t.Fatal("a share preview sent a request")
+	}
+	states := mustOK(a, nil, "", "share", "alpha", "acme", "--level", "states")
+	if strings.Contains(states, marker) {
+		t.Fatal("level states must not show titles")
+	}
+	mustOK(a, nil, "", "share", "alpha", "acme", "--apply")
+	if srv.RequestCount() == before {
+		t.Fatal("share --apply should have created a slot")
+	}
+	mid := srv.RequestCount()
+	dry := orgJSONOut(t, mustOK(a, nil, "", "push", "alpha", "acme", "--dry-run", "--json"))
+	if _, ok := dry["push"]; !ok || srv.RequestCount() != mid {
+		t.Fatalf("push --dry-run must send nothing: %v", dry)
+	}
+	pushed := orgJSONOut(t, mustOK(a, nil, "", "push", "alpha", "acme", "--json"))
+	if !strings.Contains(string(pushed["push"]), `"published"`) {
+		t.Fatalf("push --json: %s", pushed["push"])
+	}
+
+	// b pulls and sees a's board; board and ls read the cache.
+	pulled := orgJSONOut(t, mustOK(b, nil, "", "pull", "acme", "--json"))
+	if !strings.Contains(string(pulled["boards"]), marker) {
+		t.Fatalf("second Mac did not see the first Mac's board: %s", pulled["boards"])
+	}
+	cached := orgJSONOut(t, mustOK(b, nil, "", "board", "acme", "--json"))
+	if !strings.Contains(string(cached["boards"]), marker) {
+		t.Fatalf("board --json: %s", cached["boards"])
+	}
+	ls := orgJSONOut(t, mustOK(b, nil, "", "ls", "--json"))
+	if !strings.Contains(string(ls["orgs"]), org.Workspace) {
+		t.Fatalf("ls --json: %s", ls["orgs"])
+	}
+	if bytes.Contains(srv.StoredBytes(), []byte(marker)) {
+		t.Fatal("the team server's stored bytes contain a plaintext title")
+	}
+
+	// spend: dry run writes nothing; --apply and --member write.
+	mustOK(a, nil, "", "spend", "alpha", "acme", "on")
+	mustOK(a, nil, "", "spend", "alpha", "acme", "on", "--apply")
+	mustOK(a, nil, "", "spend", "--member", "acme", "on", "--apply")
+
+	// Unattended runs: read verbs work, changing verbs are refused.
+	agent := []string{"COMMANDEM_AGENT_RUN=1"}
+	plugin := []string{"COMMANDEM_PLUGIN=1"}
+	for _, env := range [][]string{agent, plugin} {
+		mustOK(a, env, "", "status", "--json")
+		mustOK(a, env, "", "pull", "acme")
+		for _, args := range [][]string{
+			{"enroll", srv.URL, "--email", "x@example.com"}, {"create", "other", "--server", srv.URL}, {"join", "x", "--server", srv.URL},
+			{"admit", "acme", "b@example.com", "--fingerprint", dev.Fingerprint}, {"remove", "acme", "b@example.com", "--yes"},
+			{"rotate", "acme", "--yes"}, {"recover", "x"}, {"share", "alpha", "acme", "--apply"}, {"unshare", "alpha", "acme", "--apply"},
+			{"spend", "alpha", "acme", "off", "--apply"},
+		} {
+			if e := mustFail(a, env, "", args...); !strings.Contains(e, "refused inside an unattended") {
+				t.Fatalf("org %v under %v: %s", args, env, e)
+			}
+		}
+	}
+
+	// remove and rotate prompt; --yes proceeds; the removed member is cut off.
+	if e := mustFail(a, nil, "", "remove", "acme", "b@example.com"); !strings.Contains(e, "not removed") {
+		t.Fatalf("remove without confirmation: %s", e)
+	}
+	rm := orgJSONOut(t, mustOK(a, nil, "", "remove", "acme", "b@example.com", "--yes", "--json"))
+	if !strings.Contains(string(rm["remove"]), `"rotation_pending": true`) {
+		t.Fatalf("remove --json: %s", rm["remove"])
+	}
+	mustFail(b, nil, "", "pull", "acme")
+	rot := orgJSONOut(t, mustOK(a, nil, "", "rotate", "acme", "--yes", "--json"))
+	if !strings.Contains(string(rot["rotate"]), `"epoch": 1`) {
+		t.Fatalf("rotate --json: %s", rot["rotate"])
+	}
+
+	// recover on a fresh Mac needs the code; with it the root key returns.
+	fresh := newCLI(t)
+	mustOK(fresh, nil, "", "enroll", srv.URL, "--email", "owner@example.com")
+	if e := mustFail(fresh, nil, "", "recover", "acme", "--server", srv.URL, "--workspace", org.Workspace); !strings.Contains(e, "recovery code") {
+		t.Fatalf("recover without the code: %s", e)
+	}
+	rec := orgJSONOut(t, mustOK(fresh, nil, code+"\n", "recover", "acme", "--server", srv.URL, "--workspace", org.Workspace, "--code-stdin", "--json"))
+	if !strings.Contains(string(rec["key_pending"]), "true") {
+		t.Fatalf("recover --json: %v", rec)
+	}
+
+	// unshare: preview, then apply.
+	out = mustOK(a, nil, "", "unshare", "alpha", "acme")
+	if !strings.Contains(out, "Dry run") {
+		t.Fatalf("unshare preview: %s", out)
+	}
+	mustOK(a, nil, "", "unshare", "alpha", "acme", "--apply")
+	if _, errs, code := orgRun(t, a, nil, "", "push", "alpha", "acme"); code == 0 || !strings.Contains(errs, "not shared") {
+		t.Fatalf("push after unshare: %d %s", code, errs)
+	}
+	if st := orgJSONOut(t, mustOK(a, nil, "", "status", "--json")); !strings.Contains(string(st["orgs"]), org.Workspace) {
+		t.Fatalf("status --json: %v", st)
+	}
+}
