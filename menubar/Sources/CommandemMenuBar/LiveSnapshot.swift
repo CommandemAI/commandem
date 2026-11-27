@@ -3079,6 +3079,18 @@ enum LiveSnapshot {
             model.pendingWindowCommand = AdmiralPanelState.sizeCommandPrefix + "closed"
             await settle(0.6)
 
+            // CROSS-PROJECT TAB SEARCH (owner decision 2026-11-26): choose a tab
+            // of ANOTHER project through the tab search's own hook in the real
+            // assembled window. The window must switch project and land on that
+            // tab; "report" prints ok=true/false, and the capture shows it.
+            model.pendingWindowCommand = "tabSearchOther:jump"
+            await settle(1.2)
+            model.pendingWindowCommand = "tabSearchOther:report"
+            await settle(0.3)
+            capture("live-01e-tab-search-other-project")
+            model.pendingWindowCommand = "tabSearchOther:restore"
+            await settle(0.8)
+
             // TOOLBAR STYLE (owner decision 2026-10-15, after
             // docs/toolbar-style-mockups.html): switch the style the SAME
             // way a user would -- writing ThemePrefs.toolbarStyleKey, the
