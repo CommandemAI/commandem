@@ -542,7 +542,7 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		report.LanesAtLimitCoverage = fleetLanesAtLimitCoverage(report.Rows, chats, sourceCoverage, now)
 		report.SameAccount = fleetSameAccount()
 		if jsonOut {
-			return emitJSON(report)
+			return emitJSON(fleetUsageWire(cmd.Context(), report))
 		}
 		printFleetUsage(report, now)
 		return 0

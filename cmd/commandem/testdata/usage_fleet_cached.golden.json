@@ -131,5 +131,6 @@
   },
   "lanes_at_limit": [],
   "lanes_at_limit_status": "missing",
-  "lanes_at_limit_coverage": "missing"
+  "lanes_at_limit_coverage": "missing",
+  "gemini_key_configured": false
 }
