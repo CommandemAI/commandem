@@ -88,6 +88,22 @@ func TestMain(m *testing.M) {
 		os.RemoveAll(dir)
 		os.Exit(1)
 	}
+	// Hermetic agent CLIs: stubs for every agent binary, so no test run
+	// executes an installed one (see hermetic_path_test.go).
+	if runtime.GOOS != "windows" {
+		_, codexErr := exec.LookPath("codex")
+		hostHasCodex = codexErr == nil
+		shim, err := setupHermeticShim(dir)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "e2e: hermetic shim:", err)
+			os.RemoveAll(dir)
+			os.Exit(1)
+		}
+		hermeticShimDir = shim
+		// Tests that build their own env from os.Getenv("PATH") inherit the
+		// hermetic PATH too; the build above already used the real one.
+		os.Setenv("PATH", hermeticPATH())
+	}
 	// Opt-in site browser roots share one process-wide mock-keychain
 	// Chrome launcher; see installSiteBrowserChrome.
 	cleanupChrome := installSiteBrowserChrome()
@@ -861,11 +877,12 @@ func TestPRVerbValidation(t *testing.T) {
 
 func TestRouteDeterministic(t *testing.T) {
 	t.Parallel()
-	// Requires codex to NOT be on PATH: if it is, openai is available
-	// (codex needs no API key), so the "only claude available" invariant
-	// doesn't hold and the chosen provider is legitimately not claude.
-	if _, err := exec.LookPath("codex"); err == nil {
-		t.Skip("codex is on PATH; openai provider is also available in this env")
+	// Requires codex to NOT be installed on the host: if it is, openai is
+	// available (the product finds codex outside PATH too, so a trimmed PATH
+	// does not hide it) and the "only claude available" invariant doesn't hold.
+	// hostHasCodex is read from the real PATH before the harness replaces it.
+	if hostHasCodex {
+		t.Skip("codex is installed on this host; openai provider is also available in this env")
 	}
 	c := newCLI(t)
 	// Minimal env: no API keys -> only claude (on PATH) is available, so the
