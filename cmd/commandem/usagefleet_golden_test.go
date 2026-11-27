@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -20,6 +21,9 @@ const fleetGoldenPath = "testdata/usage_fleet_cached.golden.json"
 func fleetGoldenReport(t *testing.T) []byte {
 	t.Helper()
 	fleetCachedTestEnv(t)
+	for _, name := range geminiKeyEnv {
+		t.Setenv(name, "")
+	}
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
 
 	// Claude default: both windows, resets far in the future of any real clock.
@@ -89,7 +93,7 @@ func fleetGoldenReport(t *testing.T) []byte {
 	report.LanesAtLimit, report.LanesAtLimitStatus = &lanes, lanesStatus
 	report.LanesAtLimitCoverage = fleetLanesAtLimitCoverage(report.Rows, chats, coverage, now)
 	report.SameAccount = fleetSameAccount()
-	b, err := json.MarshalIndent(report, "", "  ")
+	b, err := json.MarshalIndent(fleetUsageWire(context.Background(), report), "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
