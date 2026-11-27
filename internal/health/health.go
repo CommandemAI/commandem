@@ -1128,6 +1128,22 @@ func patternRelevant(workingDir, pattern string) bool {
 
 // ----- command entry ---------------------------------------------------
 
+// RunDriftCheck runs only the directive_drift check for one project: the
+// cheap read the app polls (`health --check directive_drift`) instead of the
+// whole audit. Workbenches and missing working dirs carry no check.
+func RunDriftCheck(c registry.ProjectConfig) Project {
+	hp := Project{ProjectName: c.Name, WorkingDir: c.WorkingDir}
+	if fi, err := os.Stat(c.WorkingDir); err != nil || !fi.IsDir() || brief.IsAgentWorkbenchConfig(c) {
+		return hp
+	}
+	r := checkDirectiveDrift(c.Name, c.WorkingDir)
+	hp.Checks, hp.Total = []Result{r}, 1
+	if r.Status == StatusPass {
+		hp.Passed = 1
+	}
+	return hp
+}
+
 // RunProjectChecks runs all health checks on a single project.
 func RunProjectChecks(c registry.ProjectConfig) Project {
 	hp := Project{
