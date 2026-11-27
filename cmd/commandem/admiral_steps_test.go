@@ -107,6 +107,11 @@ func TestAdmiralStepsEmptyIsAnEmptyList(t *testing.T) {
 // Admiral chat transcript holding the posted step, and the lane ledger.
 func admiralFlowFixture(t *testing.T) (taskID, admDir, admSid string) {
 	t.Helper()
+	return admiralFlowFixtureKind(t, "decision")
+}
+
+func admiralFlowFixtureKind(t *testing.T, kind string) (taskID, admDir, admSid string) {
+	t.Helper()
 	alpha, _ := ownerStepFixture(t)
 	t.Setenv("COMMANDEM_PRIVACY_MODE", "standard")
 	t.Setenv("COMMANDEM_ADMIRAL_STEP_PROJECT", "stepalpha")
@@ -115,7 +120,7 @@ func admiralFlowFixture(t *testing.T) (taskID, admDir, admSid string) {
 	origSid := writeAskTranscript(t, filepath.Join(os.Getenv("HOME"), "projects", "stepbeta"), [][3]string{{"o-ask", "assistant", "Which store?"}})
 	_ = origSid
 	writeLaneLedger(t, laneRow(origAddrOld, "11111111-2222-3333-4444-555555555555", "stepbeta"), laneRow(admAddr, "adm-sess-0001", "stepalpha"))
-	addOwnerStep(t, "stepalpha", alpha, "Pick the store", "Options:\n- Postgres\n- SQLite", "--step-kind", "decision", "--from-chat", origAddrOld, "--anchor", "uuid:o-ask")
+	addOwnerStep(t, "stepalpha", alpha, "Pick the store", "Options:\n- Postgres\n- SQLite", "--step-kind", kind, "--from-chat", origAddrOld, "--anchor", "uuid:o-ask")
 	w := queueSteps(t)
 	taskID = w.AdmiralSteps.Steps[0].TaskID
 	// the Admiral chat transcript: the app posted the step as a user turn
@@ -466,5 +471,28 @@ func TestAdmiralStrandedAskTriggerClearsOnceTheAskIsRecorded(t *testing.T) {
 	}
 	if t12Fires(t) {
 		t.Fatal("a recorded ask is not stranded")
+	}
+}
+
+// A task the Admiral asked is days from done and must not keep a later
+// decision from being asked; a decision asked and unanswered still holds.
+func TestAdmiralAskedTaskDoesNotBlockAPendingDecision(t *testing.T) {
+	taskID, _, _ := admiralFlowFixtureKind(t, "task")
+	beta := "m-0000000b" // created by the fixture
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "asked", taskID, "--anchor", "u-post", "--chat", admAddr); code != 0 {
+		t.Fatalf("asked: %d %s", code, stderr)
+	}
+	addOwnerStep(t, "stepbeta", beta, "Buy the domain", "Options:\n- commandem.ai\n- commandem.app", "--step-kind", "decision")
+	w := queueSteps(t).AdmiralSteps
+	if w.Awaiting != 0 || w.NextID == "" || len(w.Steps) != 2 {
+		t.Fatalf("an asked task must not hold the queue: %+v", w)
+	}
+	for _, r := range w.Steps {
+		if r.TaskID == taskID && (r.Status != "asked" || r.Kind != "task") {
+			t.Errorf("the task stays listed as asked: %+v", r)
+		}
+		if r.ID == w.NextID && r.Kind != "decision" {
+			t.Errorf("the pending decision is next: %+v", r)
+		}
 	}
 }
