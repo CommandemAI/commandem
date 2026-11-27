@@ -461,6 +461,7 @@ extension ChatPaneView {
                           },
                           contextMenuScopeKey: chat.composerRecallBinding,
                           onAttachImage: chat.supportsAction("images", agent: chatAgent) ? attachImage : nil,
+                          onPasteAttachments: { pasteAttachments(from: $0) },
                           onOpenQuickActions: { quickActionsOpen = true },
                           onDiscoverRecipes: { model.pendingWindowCommand = "discover" })
                 // No flex frame here: ComposerField now sizes itself

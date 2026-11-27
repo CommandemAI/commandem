@@ -1,0 +1,157 @@
+import AppKit
+import XCTest
+@testable import CommandemMenuBar
+
+/// Cmd-V of an image into the chat composer (roadmap t-60752dd0). Every case
+/// uses a private named pasteboard, never the real clipboard.
+@MainActor
+final class ComposerPasteTests: XCTestCase {
+    private var made: [NSPasteboard] = []
+    private var dirs: [URL] = []
+
+    override func tearDown() {
+        made.forEach { $0.releaseGlobally() }
+        dirs.forEach { try? FileManager.default.removeItem(at: $0) }
+        super.tearDown()
+    }
+
+    private func pasteboard() -> NSPasteboard {
+        let pb = NSPasteboard(name: NSPasteboard.Name("composer-paste-test-\(UUID().uuidString)"))
+        pb.clearContents()
+        made.append(pb)
+        return pb
+    }
+
+    private func tempDir() -> URL {
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent("composer-paste-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        dirs.append(d)
+        return d
+    }
+
+    private func imageReps() -> NSBitmapImageRep {
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 6, pixelsHigh: 4, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor.systemBlue.setFill()
+        NSRect(x: 0, y: 0, width: 6, height: 4).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        return rep
+    }
+
+    private func png() -> Data { imageReps().representation(using: .png, properties: [:])! }
+    private func tiff() -> Data { imageReps().tiffRepresentation! }
+
+    private func run(_ pb: NSPasteboard, supports: Bool = true) -> (ComposerPaste.Outcome, [String]) {
+        var added: [String] = []
+        let outcome = ComposerPaste.handle(pb, supportsImages: supports, add: { added.append($0) })
+        return (outcome, added)
+    }
+
+    /// The "before": the composer's text view reads no image type at all, so
+    /// Cmd-V with the text view focused did nothing. The fix does not change
+    /// this; it routes around it in `paste`.
+    func testTheTextViewItselfReadsNoImageType() {
+        let tv = ComposerTextView()
+        tv.isRichText = false
+        let types = tv.readablePasteboardTypes
+        XCTAssertFalse(types.contains(.png))
+        XCTAssertFalse(types.contains(.tiff))
+        XCTAssertFalse(types.contains(.rtfd))
+    }
+
+    func testScreenshotPNGDataAttaches() throws {
+        let pb = pasteboard()
+        pb.setData(png(), forType: .png)
+        let (outcome, added) = run(pb)
+        XCTAssertEqual(outcome, .attached(1))
+        XCTAssertEqual(added.count, 1)
+        XCTAssertNotNil(Data(base64Encoded: try XCTUnwrap(added.first)))
+    }
+
+    func testTIFFOnlyDataAttachesAndOneImageIsNeverAttachedTwice() {
+        let pb = pasteboard()
+        pb.setData(tiff(), forType: .tiff)
+        XCTAssertEqual(run(pb).0, .attached(1))
+        let both = pasteboard()
+        both.declareTypes([.png, .tiff], owner: nil)
+        both.setData(png(), forType: .png)
+        both.setData(tiff(), forType: .tiff)
+        let (outcome, added) = run(both)
+        XCTAssertEqual(outcome, .attached(1))
+        XCTAssertEqual(added.count, 1)
+    }
+
+    func testTextWithAnImageStaysATextPaste() {
+        let pb = pasteboard()
+        pb.declareTypes([.string, .png], owner: nil)
+        pb.setString("https://example.com/pic.png", forType: .string)
+        pb.setData(png(), forType: .png)
+        XCTAssertEqual(run(pb).0, .notAttachment)
+        let text = pasteboard()
+        text.setString("hello", forType: .string)
+        XCTAssertEqual(run(text).0, .notAttachment)
+    }
+
+    func testImageFileAttachesAndANonImageFileDoesNot() throws {
+        let dir = tempDir()
+        let image = dir.appendingPathComponent("shot.png")
+        try png().write(to: image)
+        let doc = dir.appendingPathComponent("notes.txt")
+        try "x".write(to: doc, atomically: true, encoding: .utf8)
+        let pb = pasteboard()
+        pb.writeObjects([image as NSURL])
+        XCTAssertEqual(run(pb).0, .attached(1))
+        let other = pasteboard()
+        other.writeObjects([doc as NSURL])
+        XCTAssertEqual(run(other).0, .notAttachment)
+    }
+
+    func testAnImageForAChatThatCannotTakeImagesIsRefusedNotDropped() {
+        let pb = pasteboard()
+        pb.setData(png(), forType: .png)
+        let (outcome, added) = run(pb, supports: false)
+        XCTAssertEqual(outcome, .unsupported)
+        XCTAssertTrue(added.isEmpty)
+    }
+
+    func testUnreadableImageDataSaysWhy() {
+        let pb = pasteboard()
+        pb.setData(Data("not an image".utf8), forType: .png)
+        guard case .failed(let why) = run(pb).0 else { return XCTFail("expected a failure") }
+        XCTAssertTrue(why.contains("public.png"), why)
+    }
+
+    /// A screenshot's floating thumbnail is a file promise. Receiving one
+    /// outside a drag raises NSInternalInconsistencyException, so a paste of
+    /// one is refused with a reason instead.
+    func testAFilePromiseOnThePasteboardIsRefusedWithAReason() {
+        final class Provider: NSObject, NSFilePromiseProviderDelegate {
+            func filePromiseProvider(_ p: NSFilePromiseProvider, fileNameForType t: String) -> String { "Screenshot.png" }
+            func filePromiseProvider(_ p: NSFilePromiseProvider, writePromiseTo url: URL, completionHandler: @escaping (Error?) -> Void) {
+                completionHandler(nil)
+            }
+        }
+        let provider = Provider()
+        let pb = pasteboard()
+        pb.writeObjects([NSFilePromiseProvider(fileType: "public.png", delegate: provider)])
+        guard case .failed(let why) = run(pb).0 else { return XCTFail("expected a refusal") }
+        XCTAssertTrue(why.contains("dropped"), why)
+        withExtendedLifetime(provider) {}
+    }
+
+    func testCmdVRoutesAnImageToTheHookAndReadsTheInjectedPasteboard() {
+        let tv = ComposerTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 40))
+        tv.isRichText = false
+        tv.string = "draft"
+        let pb = pasteboard()
+        pb.setData(png(), forType: .png)
+        tv.pasteboardSource = { pb }
+        var seen: NSPasteboard?
+        tv.onPasteAttachments = { seen = $0; return true }
+        tv.paste(nil)
+        XCTAssertTrue(seen === pb)
+        XCTAssertEqual(tv.string, "draft", "an image paste must not touch the draft text")
+    }
+}
