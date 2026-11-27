@@ -34,7 +34,7 @@ var pages = template.Must(template.New("pages").Parse(`
 <h2>What is stored</h2>
 <ul><li>Account id: {{.Account.ID}}</li><li>Created: {{.Account.Created}}</li>
 {{range .Account.Emails}}<li>Verified email: {{.}}</li>{{end}}
-{{range .Linked}}<li>Sign-in: {{.}}</li>{{end}}</ul>
+{{range .Linked}}<li>Linked: {{.}}</li>{{end}}</ul>
 {{if .Unlinked}}<h2>Add another way to sign in</h2>
 {{range .Unlinked}}<form method="post" action="/auth/link/{{.Name}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Link {{.Label}}</button></form>{{end}}{{end}}
 <h2>Sign out</h2>
