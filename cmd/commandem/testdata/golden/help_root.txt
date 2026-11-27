@@ -23,6 +23,7 @@ Usage:
 
 Status & observation:
   activity               Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional <pattern> scopes to one project; --news-json requires an exact registered name.
+  attention-feedback     Record the owner's verdict on an attention flag (Not for me, Should have flagged me), report weekly false flags per rule, and replay the local corpus through the attention rules. Never changes policy.
   board                  Read the cross-project message board (all, or one project's thread + what it's working on).
   chatsearch             Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini session.
   codescan               Scan projects' source CONTENT for dangerous patterns (eval/exec injection, unsafe deserialization, shell injection, XSS sinks, disabled TLS verification, weak crypto, hardcoded credentials). Critical/high findings raise attention.

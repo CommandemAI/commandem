@@ -213,7 +213,7 @@ var verbGroupID = map[string]string{
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "identity": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
-	"archive": "registry", "notes": "registry", "bisect": "registry", "window": "registry", "workbench": "registry", "slot": "registry", "terminal": "dispatch", "instructions": "registry",
+	"archive": "registry", "notes": "registry", "bisect": "registry", "window": "registry", "workbench": "registry", "slot": "registry", "terminal": "dispatch", "instructions": "registry", "attention-feedback": "status",
 	"vscode": "registry", "roadmap": "registry", "merge-driver": "registry", "manifest": "registry",
 	"redact": "registry",
 	// Channels & servers
@@ -1754,6 +1754,20 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("apply", false, "Record the changes (check), mark the file as yours (trust) or clear the alert (accept).")
 			}, cmdInstructions)),
+		leafCobra("attention-feedback [record|report|replay]",
+			"Record the owner's verdict on an attention flag (Not for me, Should have flagged me), report weekly false flags per rule, and replay the local corpus through the attention rules. Never changes policy.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.String("label", "", "With record: false_flag (Not for me) or missed_ask (Should have flagged me).")
+				fs.String("turn", "", "With record: the turn id (required).")
+				fs.String("agent", "", "With record: the chat's agent.")
+				fs.String("chat-project", "", "With record: the project the chat belongs to.")
+				fs.String("rule", "", "With record: the rule that fired (derived from the text when empty).")
+				fs.String("privacy", "standard", "With record: the chat's privacy mode; incognito and strict store no text.")
+				fs.Bool("ended-early", false, "With record: the turn ended early (limit, error or stop).")
+				fs.Bool("text-stdin", false, "With record: read the message text from stdin (redacted before it is stored).")
+				fs.Int("weeks", 4, "With report: how many weeks to count, including this one.")
+			}, cmdAttnFeedback),
 		withProjectCompletion(leafCobra("links [pattern]",
 			"Run each project's links_check_command + report broken links (--install schedules it).",
 			func(fs *pflag.FlagSet) {
