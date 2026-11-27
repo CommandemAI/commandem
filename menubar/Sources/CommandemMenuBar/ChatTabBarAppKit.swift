@@ -190,6 +190,7 @@ final class ChatTabBarContainerView: NSView {
     private var onAddCallback: (() -> Void)?
     private var searchOnSelect: ((Int) -> Void)?
     private var searchOnClose: ((Int) -> Void)?
+    private var searchPaneKey = ""
     private var searchPopover: NSPopover?
     private var searchModel: ChatTabSearchModel?
     private struct SelectedRevealState: Equatable {
@@ -298,6 +299,7 @@ final class ChatTabBarContainerView: NSView {
         onAddCallback = onAdd
         searchOnSelect = onSelect
         searchOnClose = onClose
+        searchPaneKey = paneKey
         ChatTabSearchRegistry.register(self, pane: paneKey)
         bar.apply(items: items, selected: selected, paneKey: paneKey, accent: accent, style: style,
                   dark: dark, canStartDrag: canStartDrag, onSelect: onSelect, onClose: onClose,
@@ -476,15 +478,27 @@ final class ChatTabBarContainerView: NSView {
         if let popover = searchPopover, popover.isShown { popover.close(); return false }
         let items = bar.chipViews.map(\.item)
         guard !items.isEmpty, window != nil else { return false }
-        let rows = ChatTabSearch.rows(items: items, selected: bar.selectedID)
-        let icons = bar.overflowIdentityImages(for: items, appearance: effectiveAppearance)
+        let rows = ChatTabSearch.rows(items: items, selected: bar.selectedID,
+                                      project: ChatRegistry.projectName(forPaneKey: searchPaneKey))
+        var icons = bar.overflowIdentityImages(for: items, appearance: effectiveAppearance)
+        // Other projects: one read of the window's in-memory data source when
+        // the list opens. Typing filters what was read here and asks for nothing.
+        var otherShown: [ChatTabSearch.Row] = []
+        var otherPool: [ChatTabSearch.Row] = []
+        if let source = ChatTabSearchRegistry.crossProject {
+            let built = ChatTabSearch.otherRows(source(searchPaneKey))
+            otherShown = built.shown
+            otherPool = built.pool
+            for row in otherPool { icons[row.id] = AgentIconImages.image(for: row.item) }
+        }
         let popover = NSPopover()
         popover.behavior = .transient
         popover.animates = false
-        let model = ChatTabSearchModel(rows: rows, icons: icons,
+        let model = ChatTabSearchModel(rows: rows, icons: icons, otherShown: otherShown, otherPool: otherPool,
             onSelect: { [weak self] id in self?.searchOnSelect?(id) },
             onClose: { [weak self] id in self?.searchOnClose?(id) },
-            onDismiss: { [weak popover] in popover?.close() })
+            onDismiss: { [weak popover] in popover?.close() },
+            onSelectOther: { row in ChatTabSearchRegistry.openOther?(row) })
         let host = NSHostingController(rootView: ChatTabSearchView(model: model))
         host.sizingOptions = [.preferredContentSize]
         popover.contentViewController = host
