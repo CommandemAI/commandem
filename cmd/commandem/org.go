@@ -42,17 +42,14 @@ func orgEnv(cmd *cobra.Command) *teamclient.Env {
 			env.Poll = d
 		}
 	}
-	// Tests only: trust one extra certificate authority, so a client can
-	// reach a test team server over https. Ignored outside the e2e harness.
-	if ca := os.Getenv("COMMANDEM_ORG_TEST_CA"); ca != "" && os.Getenv("COMMANDEM_E2E") == "1" {
-		if pem, err := os.ReadFile(ca); err == nil {
-			pool, _ := x509.SystemCertPool()
-			if pool == nil {
-				pool = x509.NewCertPool()
-			}
-			pool.AppendCertsFromPEM(pem)
-			env.HTTP = &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
+	if orgTrustedRootsPEM != "" {
+		// Only a test build (a build overlay replaces org_roots.go) gets here.
+		pool, _ := x509.SystemCertPool()
+		if pool == nil {
+			pool = x509.NewCertPool()
 		}
+		pool.AppendCertsFromPEM([]byte(orgTrustedRootsPEM))
+		env.HTTP = &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
 	}
 	if w, _ := cmd.Flags().GetDuration("wait"); w > 0 {
 		env.Wait = w

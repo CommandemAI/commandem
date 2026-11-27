@@ -516,3 +516,13 @@ func TestOfflineSequenceNeverGoesBackwardWithTheClock(t *testing.T) {
 		t.Fatalf("with no history the clock is the sequence: %v", seqs)
 	}
 }
+
+// Slot creation is Admin-only on the team server for now (the owner is being
+// asked whether Collaborators may create their own). The client says so.
+func TestCollaboratorSlotRefusalNamesTheAdminRule(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	_, err := o.b.env.Share(o.ctx, o.label, "beta", "titles", nil, false)
+	if err == nil || !strings.Contains(err.Error(), "Admin role") {
+		t.Fatalf("a collaborator's share must explain the Admin-only slot rule, got %v", err)
+	}
+}
