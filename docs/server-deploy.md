@@ -240,7 +240,8 @@ COMMANDEM_SERVER_PROXY_IP_HEADER=CF-Connecting-IP
 ```
 
 `cmd/commandem-server/deploy/team/team.env.example` starts from these
-values.
+values. `CF-Connecting-IP` holds exactly one address; a header carrying a
+list of addresses is refused with 403.
 
 With a proxy, the server's port must be reachable only from the proxy.
 Anything that can reach the port directly can write those headers itself.
@@ -420,9 +421,13 @@ primary_region = "iad"
 
 [env]
   COMMANDEM_SERVER_PUBLIC_URL = "https://commandem-example.fly.dev"
+  # Fly-Client-IP is one address, the client as Fly's proxy saw it
+  # (https://docs.fly.io/networking/request-headers); unverified until a real
+  # deploy. Do not use X-Forwarded-For here: on Fly it is a list, and a
+  # header carrying a list of addresses is refused with 403.
   COMMANDEM_SERVER_PROXY_IP_HEADER = "Fly-Client-IP"
-  # The network Fly's proxy connects from. Check Fly's current docs and the
-  # peer the server logs on its first refused request; do not guess wider.
+  # Fly's docs do not name the network its proxy connects from. Use the peer
+  # the server logs on its first refused request; do not guess wider.
   COMMANDEM_SERVER_TRUSTED_PROXIES = "<fly proxy network>"
   COMMANDEM_SERVER_OIDC_ISSUER = "https://accounts.google.com"
   COMMANDEM_SERVER_OIDC_CLIENT_ID = "your-client-id"
@@ -487,10 +492,18 @@ services:
     envVars:
       - key: COMMANDEM_SERVER_PUBLIC_URL
         value: https://commandem-example.onrender.com
+      # Render's own guide names CF-Connecting-IP for public web services
+      # (https://render.com/articles/host-pocketbase-on-render), and
+      # Cloudflare documents it as one address
+      # (https://developers.cloudflare.com/fundamentals/reference/http-headers/).
+      # Unverified until a real deploy. Render appends to X-Forwarded-For, and
+      # a header carrying a list of addresses is refused with 403.
       - key: COMMANDEM_SERVER_PROXY_IP_HEADER
-        value: X-Forwarded-For
-      # The network Render's proxy connects from (check Render's docs and the
-      # peer the server logs). The header must carry exactly one address.
+        value: CF-Connecting-IP
+      # The network Render's public proxy connects from (Render's docs do not
+      # name it; use the peer the server logs). Never Render's private
+      # network: private-network callers bypass Cloudflare and can set
+      # CF-Connecting-IP to anything.
       - key: COMMANDEM_SERVER_TRUSTED_PROXIES
         value: <render proxy network>
       - key: COMMANDEM_SERVER_OIDC_ISSUER
@@ -536,8 +549,9 @@ the audit log would be lost on every deploy.
   the load balancer appends the client address to any `X-Forwarded-For` the
   client sent, and the server refuses a list. Set the load balancer
   attribute `routing.http.xff_header_processing.mode` to `replace`, so the
-  header holds only the client address. Put the VPC CIDR the load balancer
-  runs in into `COMMANDEM_SERVER_TRUSTED_PROXIES`.
+  header holds only the client address: a header carrying a list of
+  addresses is refused with 403. Put the VPC CIDR the load balancer runs in
+  into `COMMANDEM_SERVER_TRUSTED_PROXIES`. Unverified until a real deploy.
 - **Network.** The task's security group accepts port 8080 only from the
   load balancer's security group.
 - **Volume.** An EFS file system with encryption at rest, and an access point
