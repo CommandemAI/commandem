@@ -45,7 +45,9 @@ var spawnSeams = map[string]seamStatus{
 		reason: "structured-output entrypoints (claudeProvider/openaiProvider.QueryStructured) are reached in production only through AsStructuredProvider's guardedStructured decorator, which calls guardedProvider.privacyCheck (llm.go) before delegating -- the same gate llm.go's Query path uses"},
 	"internal/actions/actions.go": {
 		reason: "commandem open hands the user their own terminal; Commandem sends no payload"},
-	"cmd/commandem/clis_safe_probe.go": {
+	"cmd/commandem/clis_safe_probe_exec_unix.go": {
+		reason: "registry-declared fixed version/help argv only; no project payload or model prompt, and vendor startup side effects are not certified absent"},
+	"cmd/commandem/clis_safe_probe_exec_other.go": {
 		reason: "registry-declared fixed version/help argv only; no project payload or model prompt, and vendor startup side effects are not certified absent"},
 	"cmd/commandem/clis_update_runtime.go": {
 		reason: "fixed ps process census; free version/help and profile-status probes delegate to audited probe/setupstate seams without a project payload or model prompt"},
@@ -73,7 +75,11 @@ var (
 	// Registry-resolved probes/updaters may construct an executable without
 	// importing a vendor bin helper in the same source file. Keep those moved
 	// constructors in the required inventory rather than silently losing them.
-	binRefPattern  = regexp.MustCompile(`\b(claudebin|codexbin|geminibin|antigravitybin|clitracking)\.`)
+	// cliProbeCommand is the registry-derived probe command (built only from a
+	// clitracking target by cliProbeRequest); the per-platform probe exec files
+	// receive it instead of naming the registry themselves, so naming the type
+	// counts as a binary reference. A rename of the type must update this.
+	binRefPattern  = regexp.MustCompile(`\b(claudebin|codexbin|geminibin|antigravitybin|clitracking)\.|\bcliProbeCommand\b`)
 	spawnPattern   = regexp.MustCompile(`\bexec\.Command(Context)?\(`)
 	gatePattern    = regexp.MustCompile(`privacygate\.Check|privacyPreflight`)
 	skippedDirName = map[string]bool{".git": true, ".build": true, "node_modules": true, "testdata": true}
