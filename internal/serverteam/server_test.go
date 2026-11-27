@@ -394,7 +394,11 @@ func TestRateLimitsPerAddressAndPerUser(t *testing.T) {
 }
 
 func TestBehindProxyRefusesPlainHTTPAndTrustsOneHeader(t *testing.T) {
-	e := newEnv(t, func(c *Config) { c.BehindProxy, c.ProxyIPHeader, c.IPRate = true, "Fly-Client-IP", 3 })
+	// The test peer (192.0.2.1) stands for a platform proxy on another host,
+	// so it is named in TrustedProxies; loopback would need no entry.
+	e := newEnv(t, func(c *Config) {
+		c.BehindProxy, c.ProxyIPHeader, c.TrustedProxies, c.IPRate = true, "Fly-Client-IP", []string{"192.0.2.0/24"}, 3
+	})
 	for name, proto := range map[string]string{"no header": "", "http": "http", "list": "https, http"} {
 		if w := e.do(call{method: "GET", path: "/v1/me", header: map[string]string{"X-Forwarded-Proto": proto}}); w.Code != http.StatusForbidden {
 			t.Errorf("X-Forwarded-Proto %s: %d, want 403", name, w.Code)
@@ -416,16 +420,21 @@ func TestBehindProxyRefusesPlainHTTPAndTrustsOneHeader(t *testing.T) {
 	if code := from("Fly-Client-IP", "198.51.100.8"); code != http.StatusUnauthorized {
 		t.Fatalf("another client: %d", code)
 	}
-	// Only the last value counts: a client-supplied prefix cannot pick the key.
-	if code := from("Fly-Client-IP", "10.9.9.9, 198.51.100.7"); code != http.StatusTooManyRequests {
-		t.Fatalf("forged prefix dodged the limit: %d", code)
+	// A client-supplied prefix cannot pick the key. Since the shared rule
+	// (internal/proxyaddr, as the account service) the header must hold
+	// exactly one address, so a list is refused outright rather than keyed
+	// on its last entry: stricter, and it fails closed.
+	if code := from("Fly-Client-IP", "10.9.9.9, 198.51.100.7"); code != http.StatusForbidden {
+		t.Fatalf("forged prefix: %d, want 403", code)
 	}
-	// Any other forwarding header is ignored: these all count against the proxy's own address.
+	// Any other forwarding header is ignored. Without the configured header
+	// there is no trusted client address, so the request is refused rather
+	// than counted against the proxy's own address (it used to share the
+	// proxy's bucket).
 	for i := 0; i < 3; i++ {
-		from("X-Forwarded-For", fmt.Sprintf("198.51.100.%d", 50+i))
-	}
-	if code := from("X-Forwarded-For", "198.51.100.99"); code != http.StatusTooManyRequests {
-		t.Fatalf("an unconfigured header was trusted: %d", code)
+		if code := from("X-Forwarded-For", fmt.Sprintf("198.51.100.%d", 50+i)); code != http.StatusForbidden {
+			t.Fatalf("an unconfigured header was trusted: %d, want 403", code)
+		}
 	}
 }
 
