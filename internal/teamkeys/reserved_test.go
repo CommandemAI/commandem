@@ -191,3 +191,47 @@ func TestKeyringPreservesUnknownKindBytes(t *testing.T) {
 		t.Fatalf("rewritten keyring is not JSON: %v", err)
 	}
 }
+
+// Every skip path is reported to the caller, never silent: a section with
+// an unknown id (even one the reader has a key for), a known section with
+// no key, an unknown envelope field and an unknown section header field.
+func TestEverySkipIsReported(t *testing.T) {
+	w := newWorld(t, "a")
+	aud, _ := NewSecretKey()
+	s, err := w.devs["a"].sealSections(w.header("a", "s", 1), []sectionInput{
+		{id: SectionMain, keyRef: KeyRefWorkspace, key: w.keys[0], plain: []byte("MAIN")},
+		{id: SectionSpend, keyRef: testAudience, key: aud, plain: []byte("SPEND")},
+		{id: "extra", keyRef: KeyRefWorkspace, key: w.keys[0], plain: []byte("EXTRA")},
+	}, randomNonce)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := editBody(t, s.Body, func(m map[string]any) {
+		m["spend_audience_hint"] = "aud-test"
+		m["sections"].([]any)[0].(map[string]any)["hint"] = "x"
+	})
+	b := &Signed{SchemaVersion: 1, Body: body, Signature: w.devs["a"].signCtx(ctxBoardSig, body)}
+
+	ob, err := BoardReader{Sections: []string{SectionMain, SectionSpend}, Keys: lookupOnly(w.keys[0])}.Open(b, w.roster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, sk := range ob.Skipped {
+		got[sk.ID] = sk.Reason
+	}
+	want := map[string]string{SectionSpend: SkipNoKey, "extra": SkipUnknownSection}
+	if len(got) != len(want) || got[SectionSpend] != want[SectionSpend] || got["extra"] != want["extra"] {
+		t.Fatalf("skipped %+v, want %v", ob.Skipped, want)
+	}
+	if len(ob.Sections) != 1 || ob.Sections[0].ID != SectionMain {
+		t.Fatalf("opened %+v", ob.Sections)
+	}
+	if len(ob.Sections)+len(ob.Skipped) != 3 {
+		t.Fatal("a section was neither opened nor reported")
+	}
+	wantFields := []string{"sections.main.hint", "spend_audience_hint"}
+	if len(ob.UnknownFields) != 2 || ob.UnknownFields[0] != wantFields[0] || ob.UnknownFields[1] != wantFields[1] {
+		t.Fatalf("unknown fields %v, want %v", ob.UnknownFields, wantFields)
+	}
+}

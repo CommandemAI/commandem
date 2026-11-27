@@ -58,6 +58,8 @@ type BoardEnvelope struct {
 
 func (e *BoardEnvelope) schema() int { return e.SchemaVersion }
 
+var knownSectionFields = map[string]bool{"id": true, "key_ref": true, "nonce": true, "ciphertext": true}
+
 var knownEnvelopeFields = map[string]bool{
 	"schema_version": true, "workspace": true, "slot": true, "subject": true,
 	"device": true, "seq": true, "epoch": true, "sections": true,
@@ -213,9 +215,14 @@ type OpenedBoard struct {
 	Header BoardHeader
 	// DeviceState is the publishing device's roster state. A removed
 	// device's board is only trustworthy with a matching freeze record.
-	DeviceState   string
-	Sections      []OpenedSection
-	Skipped       []SkippedSection
+	DeviceState string
+	Sections    []OpenedSection
+	// Skipped lists every section not opened, with its reason. Nothing
+	// is skipped silently.
+	Skipped []SkippedSection
+	// UnknownFields lists every field this reader does not know, sorted:
+	// envelope fields by name, section header fields as
+	// "sections.<id>.<field>". They are covered by the device signature.
 	UnknownFields []string
 }
 
@@ -260,15 +267,7 @@ func (br BoardReader) Open(s *Signed, roster *Roster) (*OpenedBoard, error) {
 		return nil, err
 	}
 	out := &OpenedBoard{Header: env.BoardHeader, DeviceState: dev.State}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(s.Body, &fields); err == nil {
-		for name := range fields {
-			if !knownEnvelopeFields[name] {
-				out.UnknownFields = append(out.UnknownFields, name)
-			}
-		}
-		sort.Strings(out.UnknownFields)
-	}
+	out.UnknownFields = unknownFields(s.Body)
 	known := map[string]bool{SectionMain: true}
 	if br.Sections != nil {
 		known = map[string]bool{}
@@ -313,6 +312,37 @@ func (br BoardReader) Open(s *Signed, roster *Roster) (*OpenedBoard, error) {
 		out.Sections = append(out.Sections, OpenedSection{ID: sec.ID, KeyRef: sec.KeyRef, Plaintext: plain})
 	}
 	return out, nil
+}
+
+// unknownFields names every envelope and section header field this
+// version does not know. The body already verified and decoded, so a
+// shape error here cannot happen; it is reported rather than dropped.
+func unknownFields(body []byte) []string {
+	var env map[string]json.RawMessage
+	if err := json.Unmarshal(body, &env); err != nil {
+		return []string{"(envelope not an object)"}
+	}
+	var out []string
+	for name := range env {
+		if !knownEnvelopeFields[name] {
+			out = append(out, name)
+		}
+	}
+	var secs []map[string]json.RawMessage
+	if err := json.Unmarshal(env["sections"], &secs); err != nil {
+		out = append(out, "sections.(not a list of objects)")
+	}
+	for _, sec := range secs {
+		var id string
+		_ = json.Unmarshal(sec["id"], &id)
+		for name := range sec {
+			if !knownSectionFields[name] {
+				out = append(out, "sections."+id+"."+name)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // WorkspaceKeys is the milestone 1 key lookup: "wk" resolves to the

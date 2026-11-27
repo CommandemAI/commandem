@@ -414,3 +414,58 @@ func TestRequestSignature(t *testing.T) {
 		t.Fatal("another device's key accepted")
 	}
 }
+
+// The recovery kit is unsigned, so it must be AEAD-sealed under the
+// code-derived key: any changed byte fails authentication loudly, a wrong
+// code fails, and a kit that opens is still checked against the pinned root.
+func TestRecoveryKitTamperFailsAuthentication(t *testing.T) {
+	root, _ := GenerateRoot()
+	code, _ := NewRecoveryCode()
+	kit, err := root.SealRecoveryKit("ws", code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusedAs := func(name string, k *RecoveryKit, c string, pinned []byte, want error) {
+		t.Helper()
+		got, err := OpenRecoveryKit(k, c, pinned)
+		if got != nil || !errors.Is(err, ErrRecoveryRefused) || !errors.Is(err, want) {
+			t.Fatalf("%s: got key %v, err %v; want %v", name, got != nil, err, want)
+		}
+	}
+	clone := func() *RecoveryKit {
+		c := *kit
+		c.Nonce = append([]byte(nil), kit.Nonce...)
+		c.Ciphertext = append([]byte(nil), kit.Ciphertext...)
+		c.RootPub = append([]byte(nil), kit.RootPub...)
+		return &c
+	}
+	for i := range kit.Ciphertext {
+		k := clone()
+		k.Ciphertext[i] ^= 0x01
+		refusedAs("ciphertext byte", k, code, nil, ErrDecrypt)
+	}
+	for i := range kit.Nonce {
+		k := clone()
+		k.Nonce[i] ^= 0x01
+		refusedAs("nonce byte", k, code, nil, ErrDecrypt)
+	}
+	for i := range kit.RootPub {
+		k := clone()
+		k.RootPub[i] ^= 0x01
+		refusedAs("root_pub byte", k, code, nil, ErrDecrypt)
+	}
+	k := clone()
+	k.Workspace = "wt"
+	refusedAs("workspace", k, code, nil, ErrDecrypt)
+	wrong, _ := NewRecoveryCode()
+	refusedAs("wrong code", kit, wrong, root.Public(), ErrDecrypt)
+	// A genuine kit for another root opens, then fails the pinned check.
+	other, _ := GenerateRoot()
+	otherKit, _ := other.SealRecoveryKit("ws", code)
+	refusedAs("kit for another root", otherKit, code, root.Public(), ErrCommitMismatch)
+	// The right code and the pinned root restore the same key.
+	got, err := OpenRecoveryKit(kit, code, root.Public())
+	if err != nil || !ctEqual(got.Public(), root.Public()) {
+		t.Fatalf("right code: %v", err)
+	}
+}
