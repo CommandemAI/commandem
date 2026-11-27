@@ -121,6 +121,13 @@
       "takes_project": true
     },
     {
+      "name": "attention-feedback",
+      "short": "Record the owner's verdict on an attention flag (Not for me, Should have flagged me), report weekly false flags per rule, and replay the local corpus through the attention rules. Never changes policy.",
+      "group": "status",
+      "group_title": "Status \u0026 observation",
+      "takes_project": false
+    },
+    {
       "name": "audit",
       "short": "Committee audit: fan one structured audit prompt out to a panel of independent model judges, then synthesize consensus/disagreements/unique findings. Dry-run by default; --execute spends (local/apple judges are free). See also: review, eval-codebase.",
       "group": "agent",

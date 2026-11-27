@@ -3766,6 +3766,10 @@ final class BubbleLayoutManager: NSLayoutManager {
     /// accent bar and a small "Needs you" label, drawn here during drawBackground
     /// so the transcript stays one document and the text storage is never touched.
     var needsYouRange: NSRange?
+    /// The clickable "Not for me" segment of the Needs you pill, in text-view
+    /// coordinates, set while drawing (nil when no pill is painted). Read by
+    /// HoverTextView.mouseDown; paint-only state, never part of the document.
+    var needsYouActionRect: NSRect?
     /// Draw origin captured in drawBackground, so fillBackgroundRectArray can
     /// compare the rects AppKit hands it against layout-space geometry.
     private var lastDrawOrigin: NSPoint = .zero
@@ -4076,6 +4080,23 @@ final class BubbleLayoutManager: NSLayoutManager {
                                   width: size.width + 12, height: size.height + 2)
                 NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2).fill()
                 label.draw(at: NSPoint(x: pill.minX + 6, y: pill.minY + 1), withAttributes: attrs)
+                // The action segment: "Not for me" clears this flag (the owner's
+                // verdict is recorded by Go; see AttentionFeedback.swift).
+                let action = "Not for me" as NSString
+                let aAttrs: [NSAttributedString.Key: Any] = [
+                    .font: NSFont.systemFont(ofSize: 10, weight: .medium), .foregroundColor: accent]
+                let aSize = action.size(withAttributes: aAttrs)
+                let seg = NSRect(x: pill.maxX + 4, y: pill.minY, width: aSize.width + 12, height: pill.height)
+                NSColor.textBackgroundColor.setFill()
+                NSBezierPath(roundedRect: seg, xRadius: seg.height / 2, yRadius: seg.height / 2).fill()
+                accent.setStroke()
+                let ring = NSBezierPath(roundedRect: seg.insetBy(dx: 0.5, dy: 0.5), xRadius: seg.height / 2, yRadius: seg.height / 2)
+                ring.lineWidth = 1
+                ring.stroke()
+                action.draw(at: NSPoint(x: seg.minX + 6, y: seg.minY + 1), withAttributes: aAttrs)
+                needsYouActionRect = seg
+            } else if needsYouRange == nil {
+                needsYouActionRect = nil
             }
         }
         super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
@@ -4959,8 +4980,16 @@ final class HoverTextView: TranscriptTextView {
     /// hit-test basis via glyphIndex), not characterIndexForInsertion, so the
     /// `.link` check agrees with the decision super already made at the
     /// marker/label boundary.
+    /// "Not for me" on the Needs you pill (wired by the transcript Coordinator).
+    var onNeedsYouNotForMe: (() -> Void)?
+
     override func mouseDown(with event: NSEvent) {
         let downPoint = convert(event.locationInWindow, from: nil)
+        if let rect = (layoutManager as? BubbleLayoutManager)?.needsYouActionRect,
+           rect.contains(downPoint), let tap = onNeedsYouNotForMe {
+            tap()
+            return
+        }
         let clicks = event.clickCount
         super.mouseDown(with: event)
         guard clicks == 1, selectedRange().length == 0, let ts = textStorage,

@@ -2036,7 +2036,7 @@ struct ChatPaneView: View {
                     onBrowseSavedHistory: savedHistoryPresentation?.isAvailable == true ? browseSavedHistoryFromOptionalRenderer : nil,
                     onOpenSavedActivity: openAppKitSavedActivity,
                     findScrollTarget: findScrollTarget,
-                    needsYouMessage: NeedsYouAnchor.resolve(NeedsYouChatMarkers.shared.marker(for: project)?.anchor, in: chat.messages, excerpt: NeedsYouChatMarkers.shared.marker(for: project)?.excerpt), // YourSteps.swift
+                    needsYouMessage: NeedsYouChatMarkers.shared.visibleMessage(for: project, in: chat.messages), // YourSteps.swift
                     bubbleColorName: bubbleColorName,
                     // Jump-to-latest: the callback flips only at the bottom
                     // boundary (not per scroll tick), and the token bump scrolls

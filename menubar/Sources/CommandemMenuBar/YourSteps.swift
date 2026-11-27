@@ -384,6 +384,33 @@ final class NeedsYouChatMarkers {
     private(set) var unresolvedReason: [String: String] = [:]
 
     func marker(for project: String) -> NeedsYouChatMarker? { byProject[project] }
+
+    /// Turns the owner marked "Not for me": their pill is cleared at once.
+    /// In memory, keyed by message id; the labeled example itself is stored by
+    /// the Go recorder (AttentionFeedback.swift).
+    private(set) var acknowledgedTurns: Set<UUID> = []
+    /// A turn the owner raised ("Should have flagged me"), per project.
+    private(set) var raisedTurn: [String: UUID] = [:]
+
+    func acknowledge(turn: UUID) {
+        if acknowledgedTurns.insert(turn).inserted {
+            raisedTurn = raisedTurn.filter { $0.value != turn }
+        }
+    }
+    func raise(turn: UUID, project: String) {
+        acknowledgedTurns.remove(turn)
+        if raisedTurn[project] != turn { raisedTurn[project] = turn }
+    }
+
+    /// The message this chat's Needs you pill sits on: a turn the owner raised,
+    /// else the project marker's message, never one the owner acknowledged.
+    func visibleMessage(for project: String, in messages: [CommandemChat.ChatMessage]) -> UUID? {
+        if let r = raisedTurn[project], messages.contains(where: { $0.id == r }) { return r }
+        let m = byProject[project]
+        guard let id = NeedsYouAnchor.resolve(m?.anchor, in: messages, excerpt: m?.excerpt),
+              !acknowledgedTurns.contains(id) else { return nil }
+        return id
+    }
     func token(for project: String) -> Int { jumpToken[project] ?? 0 }
     func branchToken(for project: String) -> Int { branchToken[project] ?? 0 }
     func reportUnresolved(project: String, reason: String?) {

@@ -403,6 +403,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
         /// Collapsed tool-call runs the user opened (keyed by run head id).
         var expandedRuns: Set<UUID> = []
         var actions: ChatRowActions?
+        /// The message the Needs you pill sits on (set each update).
+        var flaggedMessage: UUID?
         var messages: [CommandemChat.ChatMessage] = []
         var onShowAllHistory: (() -> Void)?
         var onBrowseSavedHistory: (() -> Void)?
@@ -630,6 +632,12 @@ struct AppKitTranscriptView: NSViewRepresentable {
             case "speak":
                 guard let speak = a.readAloud else { return false }
                 speak(m.text)
+            case Self.notForMeAction:
+                guard let feedback = a.attentionFeedback else { return false }
+                feedback(.falseFlag, m)
+            case Self.missedAskAction:
+                guard let feedback = a.attentionFeedback else { return false }
+                feedback(.missedAsk, m)
             case "reply": a.reply(m.text)
             case "notereply":
                 // Operator-note card: prefill the composer (never auto-send).
@@ -657,6 +665,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
 
         /// The hover bar's contents for one message: the same vocabulary as
         /// actionLine, as icons. nil (no actions wired) hides the bar.
+        static let notForMeAction = "attn-notforme"
+        static let missedAskAction = "attn-missed"
+
         func barSpec(for id: UUID) -> HoverBarSpec? {
             guard actions != nil, let m = message(id) else { return nil }
             var items: [HoverBarSpec.Item] = [
@@ -687,6 +698,15 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 // THIS is the site that caused the harm: it sat two controls
                 // from Copy, so a mis-click forked a 28k-line session into a
                 // near-empty branch that rendered blank and read as data loss.
+            }
+            // Attention feedback: the owner's verdict on the flag, never policy.
+            if m.role == "assistant", actions?.attentionFeedback != nil {
+                if flaggedMessage == id {
+                    items.append(.init(symbol: "bell.slash", title: "Not for me", action: Self.notForMeAction))
+                } else {
+                    items.append(.init(symbol: "exclamationmark.bubble", title: "Should have flagged me",
+                                       action: Self.missedAskAction))
+                }
             }
             if ChatMessageRow.shouldFold(m.text) {
                 items.append(.init(symbol: expanded.contains(id) ? "chevron.up" : "chevron.down",
@@ -1099,6 +1119,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
             htv.latestMessageText = { [weak c] in
                 c?.messages.last(where: { $0.role == "user" || $0.role == "assistant" })?.text
             }
+            htv.onNeedsYouNotForMe = { [weak c] in
+                guard let c, let id = c.flaggedMessage else { return }
+                _ = c.dispatch(Coordinator.notForMeAction, id: id)
+            }
             htv.onEmptyCopy = { [weak c] in c?.flashCopiedPublic() }
             // Double-click a tool image: open the original in the image pane.
             htv.onOpenImage = { [weak c] url in c?.actions?.openImage?(url) }
@@ -1294,7 +1318,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
     /// compares an in-memory range and invalidates display; no layout, no IO.
     private func applyNeedsYouMarker(tv: NSTextView, c: Coordinator) {
         guard let blm = tv.layoutManager as? BubbleLayoutManager else { return }
+        c.flaggedMessage = needsYouMessage
         let range = needsYouMessage.flatMap { c.ranges[$0] }
+        if range == nil { blm.needsYouActionRect = nil }
         guard blm.needsYouRange != range else { return }
         let old = blm.needsYouRange
         blm.needsYouRange = range

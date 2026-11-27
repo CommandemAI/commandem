@@ -67,6 +67,10 @@ struct ChatRowActions {
     /// untouched. nil = the hover bar simply omits the Share control, which is
     /// the right behavior for a fixture with no window to anchor a picker to.
     var share: ((String) -> Void)?
+    /// Attention feedback on an assistant turn: "Not for me" (label false_flag)
+    /// on a flagged one, "Should have flagged me" (missed_ask) on another.
+    /// nil in fixtures, so the hover bar omits the control.
+    var attentionFeedback: ((AttentionFeedbackLabel, CommandemChat.ChatMessage) -> Void)? = nil
     /// Speak an assistant response through the configured macOS system voice.
     /// Optional so inert fixtures and non-window surfaces do not grow audio
     /// behavior merely by constructing a row action bundle.
@@ -2596,6 +2600,13 @@ extension ChatPaneView {
             messageInfoTranscript: { chat.messages },
             share: { text in
                 ShareContent.present(text)
+            },
+            attentionFeedback: { label, m in
+                AttentionFeedback.shared.submit(
+                    AttentionFeedbackRequest(label: label, turnID: m.sourceID ?? m.id.uuidString,
+                                             agent: chatAgent, project: project,
+                                             privacy: privacyMode.rawValue, text: m.text),
+                    messageID: m.id, commandemPath: model.commandemPath)
             },
             readAloud: { text in
                 SpeechPlaybackController.shared.speak(

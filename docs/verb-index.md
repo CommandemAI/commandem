@@ -704,6 +704,9 @@ commandem context-inspect <run-or-session-id> [turn]
 commandem links [<pat>]         # run each project's links_check_command hook
 commandem instructions [<pat>] [--json]   # tracked instruction/memory files, trust, last change ({"instructions":[...]})
 commandem instructions check [<pat>] [--apply] [--json]   # outside edits with evidence-only attribution; dry run unless --apply ({"instruction_changes":[...]})
+commandem attention-feedback record --label false_flag|missed_ask --turn <id> [--agent A] [--chat-project P] [--rule R] [--privacy standard|incognito|strict] [--ended-early] [--text-stdin] [--json]   # the owner's verdict on an attention flag (Not for me / Should have flagged me); appends one redacted example to the local attention_feedback.jsonl, no text for incognito or strict; never changes policy ({"recorded":{...}})
+commandem attention-feedback report [--weeks N] [--json]   # false flags per week and rule ({"false_flags":[...],"weeks":N})
+commandem attention-feedback replay [--json]   # replay the stored corpus through the live attention rules; exits 1 below the 90% floor, advisory under 30 examples ({"replay":{...}})
 commandem instructions trust <pat> <file> [--apply]       # mark a clone's instruction file as yours (refused in an agent run)
 commandem instructions accept <event-id> [--apply] [--json]  # preview, or with --apply clear, an instruction-change attention item (refused in an agent run; {"accepted":{...},"applied":bool})
                               #   + report broken links. --json, --install

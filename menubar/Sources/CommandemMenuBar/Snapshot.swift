@@ -2798,6 +2798,10 @@ enum Snapshot {
             renderYourStepsSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "attention" {
+            renderAttentionFeedbackSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "inferred-chips" {
             renderInferredOptionChipsSample(into: dir)
             return
@@ -2929,6 +2933,7 @@ enum Snapshot {
         renderInferredOptionChipsSample(into: dir)
         renderInferredSectionTitlesSample(into: dir)
         renderYourStepsSamples(into: dir)
+        renderAttentionFeedbackSamples(into: dir)
         renderUserBubbleCodeSample(into: dir)
         renderOperatorNoteCards(into: dir)
         renderChatLookCohort(into: dir)
