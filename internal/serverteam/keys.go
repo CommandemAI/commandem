@@ -194,6 +194,94 @@ func (s *Server) getKeyPacket(w http.ResponseWriter, r *http.Request, rec worksp
 	s.serveBlob(w, rec.ID, func(ws *wsObjects) *storedBlob { return ws.packets[epoch] }, nil)
 }
 
+// putRewrap stores a member device's re-wrap of the current workspace key
+// for a device the roster admitted without a wrap (design 4.3, re-wrap on
+// request). The server holds no key, so it checks what it can: the re-wrap
+// is signed by the sending device, which is active in the roster; it is for
+// the target in the path, which is active in the roster and has no wrap in
+// the current key packet; and it is for the current epoch. The recipient
+// still checks the key against the root-signed commitment when it opens it.
+func (s *Server) putRewrap(w http.ResponseWriter, r *http.Request, rec workspaceRecord, dev deviceRecord, body []byte) {
+	target := r.PathValue("device")
+	signed, err := teamkeys.ParseSigned(body)
+	if err != nil || !wireOK(body) {
+		blobError(w, err)
+		return
+	}
+	now := s.c.Now()
+	if s.audited(w, r, "rewrap.put", rec.ID+" "+target, func() error {
+		s.objects.mu.Lock()
+		defer s.objects.mu.Unlock()
+		ws := s.objects.at(rec.ID)
+		if ws.root == nil {
+			return errNoRoot
+		}
+		if ws.parsed == nil {
+			return errNoRoster
+		}
+		rw, err := teamkeys.VerifyRewrap(signed, ws.parsed)
+		switch {
+		case errors.Is(err, teamkeys.ErrNotInRoster):
+			return &statusError{http.StatusForbidden, "the wrapping device is not active in the roster"}
+		case err != nil:
+			return keyError(err)
+		case rw.By != dev.ID:
+			return &statusError{http.StatusForbidden, "a device sends only re-wraps it made"}
+		case rw.Wrap.Device != target:
+			return &statusError{http.StatusBadRequest, "the re-wrap is for another device than the path names"}
+		}
+		if td, _, ok := ws.parsed.Device(target); !ok || td.State != teamkeys.DeviceActive {
+			return &statusError{http.StatusForbidden, "the target device is not active in the roster"}
+		}
+		if rw.Epoch != ws.parsed.Epoch {
+			return &statusError{http.StatusConflict, "the re-wrap is for epoch " + strconv.FormatUint(rw.Epoch, 10) +
+				", not the current one (" + strconv.FormatUint(ws.parsed.Epoch, 10) + "); pull and wrap the current key"}
+		}
+		if stored := ws.packets[rw.Epoch]; stored != nil {
+			ps, err := teamkeys.ParseSigned([]byte(stored.Blob))
+			if err != nil {
+				return err
+			}
+			p, err := teamkeys.VerifyKeyPacket(ps, ws.root.RootPub, rec.ID)
+			if err != nil {
+				return err
+			}
+			for _, wr := range p.Wraps {
+				if wr.Device == target {
+					return &statusError{http.StatusConflict, "the target already has a wrap in the current key packet"}
+				}
+			}
+		}
+		b := storedBlob{Schema: objectSchema, Blob: string(body), PutAt: stamp(now), PutBy: dev.Email, Epoch: rw.Epoch, Device: target}
+		if err := s.objects.write(filepath.Join(rec.ID, "rewraps", target+".json"), b); err != nil {
+			return err
+		}
+		ws.rewraps[target] = &b
+		return nil
+	}) {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// listRewraps returns the re-wraps addressed to the calling device for the
+// current epoch, so a device admitted while the owner was away gets the key.
+func (s *Server) listRewraps(w http.ResponseWriter, r *http.Request, rec workspaceRecord, dev deviceRecord, _ []byte) {
+	type item struct {
+		Epoch  uint64 `json:"epoch"`
+		Rewrap string `json:"rewrap"`
+		PutAt  string `json:"put_at"`
+	}
+	out := []item{}
+	s.objects.mu.Lock()
+	if ws := s.objects.ws[rec.ID]; ws != nil && ws.parsed != nil {
+		if b := ws.rewraps[dev.ID]; b != nil && b.Epoch == ws.parsed.Epoch {
+			out = append(out, item{b.Epoch, b.Blob, b.PutAt})
+		}
+	}
+	s.objects.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"schema_version": 1, "rewraps": out})
+}
+
 // putRecoveryKit stores the owner's sealed root key. It is not signed (its
 // AEAD under the recovery code is its integrity), so only an Admin may put
 // it, and its root key must be the pinned one.

@@ -326,3 +326,45 @@ func (m *matrixWorld) publish(ts *teamSpace, email, doc string) *httptest.Respon
 	body, d := m.boardBody(ts, email, doc)
 	return m.e.signed(d, "PUT", m.boardPath(ts, d), body)
 }
+
+// latestPacket reads and verifies the stored key packet of the roster epoch.
+func (m *matrixWorld) latestPacket(ts *teamSpace) *teamkeys.KeyPacket {
+	m.e.t.Helper()
+	w := m.e.signed(ts.owner, "GET", fmt.Sprintf("/v1/workspaces/%s/keypackets/%d", ts.id, ts.roster.Epoch), "")
+	s, err := teamkeys.ParseSigned(w.Body.Bytes())
+	if err != nil {
+		m.e.t.Fatalf("key packet: %d %s", w.Code, w.Body)
+	}
+	p, err := teamkeys.VerifyKeyPacket(s, ts.root.Public(), ts.id)
+	if err != nil {
+		m.e.t.Fatal(err)
+	}
+	return p
+}
+
+// newcomer admits a fresh device to the roster without a key packet for
+// it, as when the owner's Mac is asleep, and returns it.
+func (m *matrixWorld) newcomer(ts *teamSpace) *teamkeys.DeviceKeys {
+	m.e.t.Helper()
+	m.newcomers++
+	d := newSeededDevice(m.e.t).DeviceKeys
+	ts.roster.Members = append(ts.roster.Members, teamkeys.RosterMember{Subject: fmt.Sprintf("newcomer%d@example.org", m.newcomers), Role: "member",
+		Devices: []teamkeys.RosterDevice{{DevicePublic: d.Public(), State: teamkeys.DeviceActive}}})
+	m.bumpRoster(ts)
+	return d
+}
+
+// rewrapBody is actor's re-wrap of the workspace key to target, or an empty
+// object when actor cannot make one (not in that roster).
+func (m *matrixWorld) rewrapBody(ts *teamSpace, actor *teamkeys.DeviceKeys, target *teamkeys.DeviceKeys) string {
+	m.e.t.Helper()
+	s, err := actor.RewrapFor(ts.roster, m.latestPacket(ts), ts.wk, target.Public(), m.e.clock.Now())
+	if err != nil {
+		return "{}"
+	}
+	return wire(m.e.t, s)
+}
+
+func (m *matrixWorld) rewrapPath(ts *teamSpace, target *teamkeys.DeviceKeys) string {
+	return "/v1/workspaces/" + ts.id + "/rewraps/" + target.ID()
+}

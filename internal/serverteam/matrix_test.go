@@ -67,6 +67,13 @@ var workspaceMatrix = []matrixEntry{
 		prep: func(m *matrixWorld, _ *user, ws string) (string, string) {
 			return "/v1/workspaces/" + ws + "/keypackets/0", ""
 		}},
+	{pattern: "PUT /v1/workspaces/{ws}/rewraps/{device}", need: RoleCollaborator, scoped: true, auth: authDevice,
+		prep: func(m *matrixWorld, actor *user, ws string) (string, string) {
+			ts := m.team[ws]
+			target := m.newcomer(ts)
+			return m.rewrapPath(ts, target), m.rewrapBody(ts, m.deviceOf(actor), target)
+		}},
+	{pattern: "GET /v1/workspaces/{ws}/rewraps", need: RoleViewer, scoped: true, auth: authDevice},
 	{pattern: "PUT /v1/workspaces/{ws}/recovery-kit", need: RoleAdmin, scoped: true, auth: authDevice,
 		prep: func(m *matrixWorld, _ *user, ws string) (string, string) {
 			return "/v1/workspaces/" + ws + "/recovery-kit", m.team[ws].kit
@@ -158,6 +165,7 @@ type matrixWorld struct {
 	devs      map[string]*teamkeys.DeviceKeys // each person's confirmed device
 	leaver    *user
 	victims   int
+	newcomers int
 }
 
 // newTeamMatrixWorld is newMatrixWorld with both workspaces' team objects

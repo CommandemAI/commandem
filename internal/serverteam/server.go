@@ -348,6 +348,8 @@ func New(c Config) (*Server, error) {
 	device(RoleCollaborator, maxKeyBlob, "PUT /v1/workspaces/{ws}/keypackets", s.putKeyPacket)
 	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/keypackets", s.listKeyPackets)
 	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/keypackets/{epoch}", s.getKeyPacket)
+	device(RoleCollaborator, 16<<10, "PUT /v1/workspaces/{ws}/rewraps/{device}", s.putRewrap)
+	device(RoleViewer, 0, "GET /v1/workspaces/{ws}/rewraps", s.listRewraps)
 	device(RoleAdmin, maxKeyBlob, "PUT /v1/workspaces/{ws}/recovery-kit", s.putRecoveryKit)
 	dualRoute(RoleAdmin, 0, true, "GET /v1/workspaces/{ws}/recovery-kit", s.getRecoveryKit)
 	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/boards", s.listBoards)

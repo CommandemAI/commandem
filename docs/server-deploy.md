@@ -82,9 +82,13 @@ posts `{"email": "<who confirms>", "statement": "<signed device statement>"}`
 to `POST /v1/enroll` (the statement is signed for this server's origin) and
 gets back a code and `confirm_url`, `https://<server>/devices/confirm?code=<code>`.
 That person signs in, checks that the code and fingerprint on the page match
-the Mac, and confirms with `POST /v1/devices` `{"code": "<code>"}` (CSRF and
-same origin, like every session write). A code is for the person the Mac
-named, expires after 15 minutes and works once.
+the Mac, and presses the page's one confirm button (a same-origin form; this
+page alone allows `form-action 'self'`, and its POST must carry this
+server's `Origin` and the page's CSRF token). A web client can instead send
+`POST /v1/devices` `{"code": "<code>"}` with the CSRF header. A code is for
+the person the Mac named, expires after 15 minutes and works once. Ten wrong
+codes per person, or per address, in 15 minutes make every attempt wait
+(429 with `Retry-After`).
 
 **Signed requests.** After that every org action from the Mac is signed by
 the device key, with no cookie or token on disk. Headers:
@@ -101,7 +105,8 @@ workspace gets the same 404 as a missing one.
 | Endpoint | Way in | Who | Stores |
 |---|---|---|---|
 | `POST /v1/enroll` | none | anyone | a pending statement in memory, 15 minutes |
-| `GET /devices/confirm?code=` | session | Viewer, the named person | nothing |
+| `GET /devices/confirm?code=` | session | Viewer, the named person | nothing (HTML page with one confirm button; JSON on request) |
+| `POST /devices/confirm` | session, form | Viewer, the named person | device record, as `POST /v1/devices` |
 | `POST /v1/devices` | session | Viewer, the named person | device record: public keys, email, statement |
 | `DELETE /v1/devices/{device}` | session | Admin | device revoked; its boards frozen |
 | `POST /v1/workspaces` | session or device | Admin | workspace record |
@@ -115,6 +120,8 @@ workspace gets the same 404 as a missing one.
 | `GET /v1/workspaces/{ws}/roster` | session or device | Viewer, members | nothing |
 | `PUT /v1/workspaces/{ws}/keypackets` | device | Collaborator, members | the root-signed key packet, latest per epoch |
 | `GET /v1/workspaces/{ws}/keypackets`, `.../keypackets/{epoch}` | session or device | Viewer, members | nothing |
+| `PUT /v1/workspaces/{ws}/rewraps/{device}` | device | Collaborator, members, roster-active wrapper | a member's re-wrap of the current key for a roster device with no wrap |
+| `GET /v1/workspaces/{ws}/rewraps` | device | Viewer, members | nothing (the calling device's re-wraps, current epoch) |
 | `PUT /v1/workspaces/{ws}/recovery-kit` | device | Admin, members | the sealed recovery kit |
 | `GET /v1/workspaces/{ws}/recovery-kit` | session or device | Admin, members | nothing |
 | `GET /v1/workspaces/{ws}/boards` | session or device | Viewer, members | nothing (carries an `ETag`) |
@@ -142,6 +149,16 @@ The rules the server enforces without a key:
   is served only after a root-signed freeze record that matches its exact
   bytes is stored. A root holder fetches those bytes and their digest from
   the `.../pending` route to sign that record.
+- **Re-wrap on request.** A member device may wrap the current workspace
+  key for a device the roster admitted while the owner's Mac was away. The
+  server checks the re-wrap is signed by its sender, who is active in the
+  roster, for an active roster device with no wrap in the current packet,
+  at the current epoch. The recipient checks the key against the root's
+  commitment.
+- **Audit.** Removing a member and revoking a device each write their own
+  line, then one `board.freeze` line per board they froze. Storing the
+  owner's freeze record is `freeze.record.put`. Board publishes and reads
+  are coalesced to one line per person, board and hour.
 - `/v1/workspaces/{ws}/audiences/...` is reserved and answers 404.
 
 ## Required configuration

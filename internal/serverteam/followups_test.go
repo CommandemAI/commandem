@@ -268,3 +268,92 @@ func TestConfirmationPageHasOneSameOriginButton(t *testing.T) {
 		t.Errorf("expired code: %d %q", w.Code, w.Body)
 	}
 }
+
+// (e) Re-wrap on request (design 4.3): a member device wraps the current
+// workspace key for a device the roster admitted while the owner's Mac was
+// away; the newcomer fetches it and opens it against the root's commitment.
+func TestRewrapOnRequestRoutes(t *testing.T) {
+	m, ts := newC2World(t)
+	e := m.e
+	collab := m.users[RoleCollaborator]
+	cd := m.devs[collab.email]
+	target := m.newcomer(ts)
+	// The newcomer's own person confirms the device on the server.
+	nu := e.member(m.root, "newcomer1@example.org", RoleViewer)
+	e.enrollExisting(target, nu)
+	m.expect(e.signed(ts.owner, "PUT", wsPath(ts, "/members/newcomer1@example.org"), ""), http.StatusNoContent, "add newcomer")
+
+	body := m.rewrapBody(ts, cd, target)
+	if w := e.signed(cd, "PUT", m.rewrapPath(ts, target), body); w.Code != http.StatusNoContent {
+		t.Fatalf("rewrap: %d %s", w.Code, w.Body)
+	}
+	// The newcomer gets exactly its re-wrap and opens the key.
+	var got struct {
+		Rewraps []struct {
+			Epoch  uint64 `json:"epoch"`
+			Rewrap string `json:"rewrap"`
+		} `json:"rewraps"`
+	}
+	w := e.signed(target, "GET", wsPath(ts, "/rewraps"), "")
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got.Rewraps) != 1 || got.Rewraps[0].Rewrap != body {
+		t.Fatalf("newcomer's rewraps: %d %s", w.Code, w.Body)
+	}
+	signed, _ := teamkeys.ParseSigned([]byte(got.Rewraps[0].Rewrap))
+	key, err := target.OpenRewrap(signed, ts.roster, m.latestPacket(ts))
+	if err != nil || !key.Equal(ts.wk) {
+		t.Fatalf("newcomer opens the rewrap: %v", err)
+	}
+	// Another device sees none of it.
+	w = e.signed(cd, "GET", wsPath(ts, "/rewraps"), "")
+	if json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got.Rewraps) != 0 {
+		t.Errorf("another device sees the newcomer's rewrap: %s", w.Body)
+	}
+
+	put := func(d *teamkeys.DeviceKeys, path, body string) int { return e.signed(d, "PUT", path, body).Code }
+	// A wrapper the roster does not list (a member of the server workspace
+	// whose device the owner never admitted): refused.
+	stranger := m.e.enrollDevice(m.users[RoleAdmin])
+	if c := put(stranger, m.rewrapPath(ts, target), body); c != http.StatusForbidden {
+		t.Errorf("rewrap sent by a device that did not wrap it: %d, want 403", c)
+	}
+	// Signed by one device, claimed by another.
+	parsed, _ := teamkeys.ParseSigned([]byte(body))
+	forged := wire(t, newSeededDevice(t).signBoardBody(parsed.Body))
+	if c := put(cd, m.rewrapPath(ts, target), forged); c != http.StatusForbidden {
+		t.Errorf("forged rewrap signature: %d, want 403", c)
+	}
+	// A target that already has a wrap in the current packet: 409.
+	if c := put(cd, m.rewrapPath(ts, ts.owner), m.rewrapBody(ts, cd, ts.owner)); c != http.StatusConflict {
+		t.Errorf("rewrap for a device that has a wrap: %d, want 409", c)
+	}
+	// A target outside the roster: refused.
+	outsider := newSeededDevice(t).DeviceKeys
+	if c := put(cd, m.rewrapPath(ts, outsider), body); c != http.StatusBadRequest && c != http.StatusForbidden {
+		t.Errorf("rewrap for a device outside the roster: %d", c)
+	}
+	// The path names another target than the wrap: refused.
+	other := m.newcomer(ts)
+	if c := put(cd, m.rewrapPath(ts, other), body); c != http.StatusBadRequest {
+		t.Errorf("rewrap under another target's path: %d, want 400", c)
+	}
+	// After a rotation, a rewrap for the old epoch is stale: 409.
+	stale := m.rewrapBody(ts, cd, other)
+	prev := ts.wk
+	ts.wk, _ = teamkeys.NewSecretKey()
+	ts.roster.Version++
+	ts.roster.Epoch++
+	m.putRoster(ts)
+	m.expect(e.signed(ts.owner, "PUT", wsPath(ts, "/keypackets"), m.packetFor(ts, &prev)), http.StatusNoContent, "rotate")
+	if c := put(cd, m.rewrapPath(ts, other), stale); c != http.StatusConflict {
+		t.Errorf("stale-epoch rewrap: %d, want 409", c)
+	}
+	// And the newcomer's old-epoch rewrap is no longer listed.
+	w = e.signed(target, "GET", wsPath(ts, "/rewraps"), "")
+	if json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got.Rewraps) != 0 {
+		t.Errorf("old-epoch rewrap still listed: %s", w.Body)
+	}
+	// A viewer's device cannot put one.
+	if c := put(m.devs[m.users[RoleViewer].email], m.rewrapPath(ts, other), m.rewrapBody(ts, m.devs[m.users[RoleViewer].email], other)); c != http.StatusForbidden {
+		t.Errorf("viewer rewraps: %d, want 403", c)
+	}
+}
