@@ -461,6 +461,13 @@ final class NeedsYouChatMarkers {
         if next != byProject { byProject = next }
     }
 
+    #if DEBUG
+    /// Live-snapshot scenario only: put the Needs you marker on a project's chat.
+    func setMarkerForLiveScenario(project: String, anchor: String, excerpt: String) {
+        byProject[project] = NeedsYouChatMarker(itemID: "live:\(project)", anchor: anchor, excerpt: excerpt)
+    }
+    #endif
+
     func clear(itemID: String) {
         byProject = byProject.filter { $0.value.itemID != itemID }
     }
