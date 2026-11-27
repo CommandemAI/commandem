@@ -571,7 +571,7 @@ currently reading them breaks.
 
 **3. TypeScript + Kotlin generators (section 5).** `make
 generate-contract-ts` (`npx json-schema-to-typescript@15.0.3`, pinned)
-and `make generate-contract-kotlin` (`npx quicktype@23.0.170 --lang
+and `make generate-contract-kotlin` (`npx quicktype@24.0.0 --lang
 kotlin --framework kotlinx`, pinned) run against the checked-in
 `contract/schema/*.v1.json` files and write into the gitignored
 `contract/gen/{typescript,kotlin}/` tree -- both verified end to end

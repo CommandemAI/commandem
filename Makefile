@@ -917,20 +917,10 @@ generate-contract-ts:
 # Optional client properties preserve tolerant reads from older servers;
 # this does not relax the canonical schema or server validation. Adapters
 # supply presentation defaults; missing capability fields deny mutation.
+# The script stages output and replaces files only after every schema
+# generated; see scripts/generate-contract-kotlin.sh.
 generate-contract-kotlin:
-	@mkdir -p $(CONTRACT_GEN_DIR)/kotlin
-	@rm -f $(CONTRACT_GEN_DIR)/kotlin/*.kt
-	@for f in $(CONTRACT_SCHEMA_DIR)/*.v1.json; do \
-		name=$$(basename "$$f" .v1.json); \
-		echo "commandem: generating Kotlin for $$name"; \
-		npx --yes quicktype@23.0.170 "$$f" \
-			--src-lang schema --lang kotlin --framework kotlinx \
-			--package app.commandem.android.contract.$$name \
-			--all-properties-optional \
-			-o $(CONTRACT_GEN_DIR)/kotlin/$$name.kt \
-			|| { echo "commandem: quicktype failed for $$name (npx/network unavailable? see docs/design-api-contract.md section 5)" >&2; exit 1; }; \
-	done
-	@echo "commandem: wrote $(CONTRACT_GEN_DIR)/kotlin/*.kt"
+	@scripts/generate-contract-kotlin.sh $(CONTRACT_SCHEMA_DIR) $(CONTRACT_GEN_DIR)/kotlin
 	@echo "commandem: Android source set consumes app.commandem.android.contract.<payload>"
 
 # C# records for the WinUI 3 client (Mission m-eced4d8a), windows/
