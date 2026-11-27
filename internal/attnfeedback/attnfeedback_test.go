@@ -154,3 +154,17 @@ func TestEvaluateSkipsTextlessExamples(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+func TestAcknowledgedLatestVerdictWinsNewestFirst(t *testing.T) {
+	d := func(h int) time.Time { return t0.Add(time.Duration(h) * time.Hour) }
+	got := Acknowledged([]Example{
+		{TurnID: "a", Label: LabelFalseFlag, At: d(1)},
+		{TurnID: "b", Label: LabelFalseFlag, At: d(2)},
+		{TurnID: "b", Label: LabelMissedAsk, At: d(3)}, // the owner changed their mind
+		{TurnID: "c", Label: LabelFalseFlag, At: d(4)},
+		{TurnID: "a", Label: LabelFalseFlag, At: d(5)},
+	})
+	if len(got) != 2 || got[0] != "a" || got[1] != "c" {
+		t.Fatalf("Acknowledged = %v, want [a c]", got)
+	}
+}

@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// cmdAttnFeedback is `commandem attention-feedback [record|report|replay]`:
+// cmdAttnFeedback is `commandem attention-feedback [record|report|replay|acks]`:
 // the thin shell over internal/attnfeedback. It records the owner's verdict on
 // an attention flag (never changing policy), reports weekly false-flag counts
 // per rule, and replays the stored corpus through the live rules.
@@ -83,6 +83,20 @@ func cmdAttnFeedback(cmd *cobra.Command, args []string) int {
 			fmt.Printf("  %s  %-20s %d\n", r.Week, r.Rule, r.Count)
 		}
 		return 0
+	case "acks":
+		exs, err := attnfeedback.Load(path)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		ids := attnfeedback.Acknowledged(exs)
+		if jsonOut {
+			return printJSON(map[string]any{"acknowledged": ids})
+		}
+		for _, id := range ids {
+			fmt.Println(id)
+		}
+		return 0
 	case "replay":
 		exs, err := attnfeedback.Load(path)
 		if err != nil {
@@ -113,6 +127,6 @@ func cmdAttnFeedback(cmd *cobra.Command, args []string) int {
 		}
 		return 0
 	}
-	fmt.Fprintln(os.Stderr, "commandem: usage: commandem attention-feedback [record|report|replay]")
+	fmt.Fprintln(os.Stderr, "commandem: usage: commandem attention-feedback [record|report|replay|acks]")
 	return 2
 }

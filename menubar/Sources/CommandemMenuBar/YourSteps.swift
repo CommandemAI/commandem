@@ -386,16 +386,37 @@ final class NeedsYouChatMarkers {
     func marker(for project: String) -> NeedsYouChatMarker? { byProject[project] }
 
     /// Turns the owner marked "Not for me": their pill is cleared at once.
-    /// In memory, keyed by message id; the labeled example itself is stored by
-    /// the Go recorder (AttentionFeedback.swift).
+    /// `acknowledgedTurns` is this launch's immediate, per-message state;
+    /// `persistedKeys` is what the Go corpus remembers across relaunches, keyed
+    /// by session and message (see `turnKey`). The labeled example itself is
+    /// stored by the Go recorder (AttentionFeedback.swift).
     private(set) var acknowledgedTurns: Set<UUID> = []
+    private(set) var persistedKeys: Set<String> = []
     /// A turn the owner raised ("Should have flagged me"), per project.
     private(set) var raisedTurn: [String: UUID] = [:]
+
+    /// The stable identity of a turn across relaunches: the chat session plus
+    /// the message's source id, else a hash of its text tail (message UUIDs are
+    /// regenerated when a chat is reloaded).
+    static func turnKey(session: String?, message m: CommandemChat.ChatMessage) -> String {
+        let id: String
+        if !m.sourceID.isEmpty { id = m.sourceID }
+        else {
+            var h: UInt64 = 0xcbf29ce484222325
+            for b in NeedsYouAnchor.collapse(String(m.text.suffix(300))).utf8 { h = (h ^ UInt64(b)) &* 0x100000001b3 }
+            id = "t:" + String(h, radix: 16)
+        }
+        return (session ?? "") + "|" + id
+    }
 
     func acknowledge(turn: UUID) {
         if acknowledgedTurns.insert(turn).inserted {
             raisedTurn = raisedTurn.filter { $0.value != turn }
         }
+    }
+    func loadPersisted(_ keys: [String]) {
+        let next = Set(keys)
+        if next != persistedKeys { persistedKeys = next }
     }
     func raise(turn: UUID, project: String) {
         acknowledgedTurns.remove(turn)
@@ -403,14 +424,19 @@ final class NeedsYouChatMarkers {
     }
 
     /// The message this chat's Needs you pill sits on: a turn the owner raised,
-    /// else the project marker's message, never one the owner acknowledged.
-    func visibleMessage(for project: String, in messages: [CommandemChat.ChatMessage]) -> UUID? {
+    /// else the project marker's message, never one the owner acknowledged
+    /// (this launch or an earlier one).
+    func visibleMessage(for project: String, session: String? = nil,
+                        in messages: [CommandemChat.ChatMessage]) -> UUID? {
         if let r = raisedTurn[project], messages.contains(where: { $0.id == r }) { return r }
         let m = byProject[project]
         guard let id = NeedsYouAnchor.resolve(m?.anchor, in: messages, excerpt: m?.excerpt),
               !acknowledgedTurns.contains(id) else { return nil }
+        if !persistedKeys.isEmpty, let msg = messages.first(where: { $0.id == id }),
+           persistedKeys.contains(Self.turnKey(session: session, message: msg)) { return nil }
         return id
     }
+
     func token(for project: String) -> Int { jumpToken[project] ?? 0 }
     func branchToken(for project: String) -> Int { branchToken[project] ?? 0 }
     func reportUnresolved(project: String, reason: String?) {

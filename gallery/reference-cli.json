@@ -122,7 +122,7 @@
     },
     {
       "name": "attention-feedback",
-      "short": "Record the owner's verdict on an attention flag (Not for me, Should have flagged me), report weekly false flags per rule, and replay the local corpus through the attention rules. Never changes policy.",
+      "short": "Record the owner's verdict on an attention flag (Not for me, Should have flagged me), report weekly false flags per rule, replay the local corpus through the attention rules, and list the turns marked Not for me (acks). Never changes policy.",
       "group": "status",
       "group_title": "Status \u0026 observation",
       "takes_project": false

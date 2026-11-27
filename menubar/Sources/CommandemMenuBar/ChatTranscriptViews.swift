@@ -2603,7 +2603,7 @@ extension ChatPaneView {
             },
             attentionFeedback: { label, m in
                 AttentionFeedback.shared.submit(
-                    AttentionFeedbackRequest(label: label, turnID: m.sourceID ?? m.id.uuidString,
+                    AttentionFeedbackRequest(label: label, turnID: NeedsYouChatMarkers.turnKey(session: chat.sessionID, message: m),
                                              agent: chatAgent, project: project,
                                              privacy: privacyMode.rawValue, text: m.text),
                     messageID: m.id, commandemPath: model.commandemPath)

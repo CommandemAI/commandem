@@ -70,6 +70,14 @@ func TestAttentionFeedbackVerb(t *testing.T) {
 		t.Fatalf("replay: %v exit %d %s", err, code, out)
 	}
 
+	out, _, code = c.run("attention-feedback", "acks", "--json")
+	var acks struct {
+		Acknowledged []string `json:"acknowledged"`
+	}
+	if err := json.Unmarshal([]byte(out), &acks); err != nil || code != 0 || len(acks.Acknowledged) != 1 || acks.Acknowledged[0] != "turn-1" {
+		t.Fatalf("acks: %v exit %d %s (turn-1 is the false flag; turn-2 is a missed ask)", err, code, out)
+	}
+
 	if _, _, code = c.run("attention-feedback", "record", "--label", "bogus", "--turn", "x"); code != 2 {
 		t.Fatalf("bad label exit %d, want 2", code)
 	}

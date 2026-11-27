@@ -91,4 +91,52 @@ final class AttentionFeedbackTests: XCTestCase {
         markers.acknowledge(turn: UUID())
         XCTAssertEqual(markers.visibleMessage(for: "p", in: all), asking.id)
     }
+
+    // MARK: Persistence across a relaunch
+
+    func testTurnKeyIsStableWhenMessageUUIDsAreRegenerated() {
+        let a = CommandemChat.ChatMessage(role: "assistant", text: "Two ways to fix it. \(ask)")
+        let b = CommandemChat.ChatMessage(role: "assistant", text: "Two ways to fix it.   \(ask)")
+        XCTAssertNotEqual(a.id, b.id)
+        XCTAssertEqual(NeedsYouChatMarkers.turnKey(session: "s1", message: a),
+                       NeedsYouChatMarkers.turnKey(session: "s1", message: b),
+                       "a reloaded chat gives new UUIDs but the same turn")
+        XCTAssertNotEqual(NeedsYouChatMarkers.turnKey(session: "s1", message: a),
+                          NeedsYouChatMarkers.turnKey(session: "s2", message: a), "keyed by session too")
+    }
+
+    func testNotForMeSurvivesARelaunch() async {
+        // Launch 1: the owner dismisses; the request carries the stable key.
+        let (m1, all1, asking1) = fixture()
+        let key = NeedsYouChatMarkers.turnKey(session: "sess", message: asking1)
+        let req = AttentionFeedbackRequest(label: .falseFlag, turnID: key, agent: "claude",
+                                           project: "p", privacy: "standard", text: asking1.text)
+        let r = await submit(req, id: asking1.id, markers: m1)
+        XCTAssertTrue(r.args.contains(key))
+        XCTAssertNil(m1.visibleMessage(for: "p", session: "sess", in: all1))
+
+        // Launch 2: fresh markers and regenerated message ids; the Go corpus replays the key.
+        let (m2, all2, asking2) = fixture()
+        XCTAssertNotEqual(asking1.id, asking2.id)
+        XCTAssertEqual(m2.visibleMessage(for: "p", session: "sess", in: all2), asking2.id, "precondition: pill back before load")
+        let json = "{\"acknowledged\":[\"\(key)\"]}"
+        let feedback = AttentionFeedback()
+        let loaded = expectation(description: "acks read")
+        feedback.reader = { args, _ in
+            XCTAssertEqual(args, ["attention-feedback", "acks", "--json"])
+            return json
+        }
+        feedback.loadAcknowledged(commandemPath: "/bin/commandem", markers: m2)
+        // The load hops to the main actor to publish; poll the main actor, never block it.
+        for _ in 0..<100 where m2.persistedKeys.isEmpty { try? await Task.sleep(nanoseconds: 20_000_000) }
+        loaded.fulfill(); await fulfillment(of: [loaded], timeout: 1)
+        XCTAssertNil(m2.visibleMessage(for: "p", session: "sess", in: all2), "the dismissal survived the relaunch")
+        XCTAssertEqual(m2.visibleMessage(for: "p", session: "other", in: all2), asking2.id, "another session's turn is unaffected")
+    }
+
+    func testParseAcknowledgedToleratesGarbage() {
+        XCTAssertEqual(AttentionFeedback.parseAcknowledged("{\"acknowledged\":[\"a\",\"b\"]}"), ["a", "b"])
+        XCTAssertEqual(AttentionFeedback.parseAcknowledged("not json"), [])
+        XCTAssertEqual(AttentionFeedback.parseAcknowledged("{}"), [])
+    }
 }

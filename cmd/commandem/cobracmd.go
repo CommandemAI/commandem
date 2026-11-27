@@ -1754,8 +1754,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("apply", false, "Record the changes (check), mark the file as yours (trust) or clear the alert (accept).")
 			}, cmdInstructions)),
-		leafCobra("attention-feedback [record|report|replay]",
-			"Record the owner's verdict on an attention flag (Not for me, Should have flagged me), report weekly false flags per rule, and replay the local corpus through the attention rules. Never changes policy.",
+		leafCobra("attention-feedback [record|report|replay|acks]",
+			"Record the owner's verdict on an attention flag (Not for me, Should have flagged me), report weekly false flags per rule, replay the local corpus through the attention rules, and list the turns marked Not for me (acks). Never changes policy.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("label", "", "With record: false_flag (Not for me) or missed_ask (Should have flagged me).")

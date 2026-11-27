@@ -262,3 +262,40 @@ func Evaluate(examples []Example) Result {
 	r.Advisory = r.Replayed < AdvisoryBelow
 	return r
 }
+
+// MaxAcknowledged bounds how many turn ids Acknowledged returns (newest first).
+const MaxAcknowledged = 2000
+
+// Acknowledged returns the turn ids whose latest verdict is false_flag, newest
+// first and capped at MaxAcknowledged: the turns the owner told us were not
+// for them. A later missed_ask for the same turn wins. The shell reads this
+// once at launch so a "Not for me" survives a relaunch; it is a display
+// acknowledgement only and never feeds attention policy.
+func Acknowledged(examples []Example) []string {
+	latest := map[string]Example{}
+	for _, ex := range examples {
+		if prev, ok := latest[ex.TurnID]; !ok || !ex.At.Before(prev.At) {
+			latest[ex.TurnID] = ex
+		}
+	}
+	rows := make([]Example, 0, len(latest))
+	for _, ex := range latest {
+		if ex.Label == LabelFalseFlag {
+			rows = append(rows, ex)
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if !rows[i].At.Equal(rows[j].At) {
+			return rows[i].At.After(rows[j].At)
+		}
+		return rows[i].TurnID < rows[j].TurnID
+	})
+	if len(rows) > MaxAcknowledged {
+		rows = rows[:MaxAcknowledged]
+	}
+	out := make([]string, 0, len(rows))
+	for _, ex := range rows {
+		out = append(out, ex.TurnID)
+	}
+	return out
+}
