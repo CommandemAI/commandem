@@ -105,7 +105,7 @@ struct AdmiralStepsSection: View {
                         .frame(maxHeight: maxListHeight) // bounded scroller: one Text document, capped rows
                         .environment(\.openURL, OpenURLAction { url in
                             guard let id = Self.confirmID(from: url),
-                                  let row = store.queue.rows.first(where: { $0.id == id }) else { return .systemAction }
+                                  let row = store.queue.rows.first(where: { $0.id == id }) else { return .discarded } // only confirm links exist here; never hand any other URL to the system
                             Task { await store.confirmDone(row) }
                             return .handled
                         })
