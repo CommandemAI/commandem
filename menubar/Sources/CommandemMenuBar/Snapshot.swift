@@ -3668,7 +3668,7 @@ enum Snapshot {
         // empty pane shown when "start a terminal on open" is off.
         for (name, mode) in [("19a-terminal-tabs-light", "light"), ("19b-terminal-tabs-dark", "dark")] {
             let suite = "snapshot-terminal-\(UUID().uuidString)"
-            let d = UserDefaults(suiteName: suite)!
+            let d = ScratchDefaults(suiteName: suite)!
             d.set(mode, forKey: ThemePrefs.modeKey)
             shot(name, into: dir, size: CGSize(width: 720, height: 420)) {
                 TerminalTabView(project: "Terminal Preview \(mode)", workingDir: "/Users/dev/api-server",
@@ -10675,15 +10675,40 @@ enum Snapshot {
     static func shot(_ name: String, into dir: String,
                      size: CGSize,
                      @ViewBuilder _ view: () -> some View) {
+        // Each case runs in its own autorelease pool. renderAll is one long call
+        // with a single outer pool, so without this every case's NSHostingView,
+        // its SwiftUI/AttributeGraph graph and the CGImages from cacheDisplay stay
+        // alive until the process exits (m-625f8d30: 1,100 cases reached 30 GB
+        // footprint and aborted in AG::data::table::grow_region; with the pool
+        // 76 chat-look cases stay at 218 MB where they reached 4.1 GB).
+        autoreleasepool { shotCase(name, into: dir, size: size, view) }
+    }
+
+    private static func shotCase(_ name: String, into dir: String,
+                                 size: CGSize,
+                                 @ViewBuilder _ view: () -> some View) {
         // Dev knob: render only the cases whose name starts with this prefix
         // (COMMANDEM_SNAPSHOT_ONLY=home-redesign), skipping the rest before any
         // window or settle time is paid.
         if let only = ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"],
            !only.isEmpty, !name.hasPrefix(only) { return }
+        // Instrument (m-625f8d30): COMMANDEM_SNAPSHOT_RSS_LOG=<file> appends one
+        // line per case with phys_footprint before and after the render.
+        let rssLog = ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_RSS_LOG"]
+        let rssBefore = rssLog == nil ? 0 : SnapshotFootprint.bytes()
+        let rssStart = Date()
+        defer {
+            if let rssLog {
+                let after = SnapshotFootprint.bytes()
+                let line = "\(name)\t\(rssBefore)\t\(after)\t\(Int(Date().timeIntervalSince(rssStart) * 1000))\t\(SnapshotFootprint.liveHosts)\n"
+                SnapshotFootprint.append(line, to: rssLog)
+            }
+        }
         let root = view()
             .frame(width: size.width, height: size.height)
             .background(Color(nsColor: .windowBackgroundColor))
         let host = NSHostingView(rootView: AnyView(root))
+        SnapshotFootprint.track(host)
         host.frame = CGRect(origin: .zero, size: size)
         let offscreen = CGRect(x: -10000, y: -10000,
                                width: size.width, height: size.height)
@@ -11242,6 +11267,37 @@ extension Snapshot {
         shot("00z-agent-install-plan", into: dir, size: CGSize(width: 520, height: 400)) {
             AgentInstallPlanSheet(plan: plan, confirming: false, cancel: {}, confirm: {})
                 .background(Color(nsColor: .windowBackgroundColor))
+        }
+    }
+}
+
+
+/// Snapshot harness instrument: the process's phys_footprint (what the kernel
+/// charges the renderer), read without allocating. Used only when
+/// COMMANDEM_SNAPSHOT_RSS_LOG is set.
+enum SnapshotFootprint {
+    private final class Weak { weak var host: NSHostingView<AnyView>?; init(_ h: NSHostingView<AnyView>) { host = h } }
+    nonisolated(unsafe) private static var tracked: [Weak] = []
+    static func track(_ host: NSHostingView<AnyView>) { tracked.append(Weak(host)) }
+    /// How many hosting views from earlier cases are still alive (a leak if it grows).
+    static var liveHosts: Int { tracked.reduce(0) { $0 + ($1.host == nil ? 0 : 1) } }
+    static func bytes() -> UInt64 {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return kr == KERN_SUCCESS ? info.phys_footprint : 0
+    }
+
+    static func append(_ line: String, to path: String) {
+        guard let data = line.data(using: .utf8) else { return }
+        if let h = FileHandle(forWritingAtPath: path) {
+            h.seekToEndOfFile(); h.write(data); try? h.close()
+        } else {
+            FileManager.default.createFile(atPath: path, contents: data)
         }
     }
 }

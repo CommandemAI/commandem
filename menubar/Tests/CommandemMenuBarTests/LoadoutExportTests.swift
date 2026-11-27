@@ -43,7 +43,7 @@ final class LoadoutExportTests: XCTestCase {
         // Under XCTest the prefs override is set: the sync must not touch the real support directory.
         let real = CommandemSupportDir.resolved.appendingPathComponent(LoadoutExport.fileName)
         let before = try? Data(contentsOf: real)
-        let suite = UserDefaults(suiteName: "loadout-export-\(UUID().uuidString)")!
+        let suite = ScratchDefaults(suiteName: "loadout-export-\(UUID().uuidString)")!
         WorkModeStore.saveCustom([WorkMode(name: "Throwaway")], defaults: suite)
         XCTAssertEqual(try? Data(contentsOf: real), before)
     }

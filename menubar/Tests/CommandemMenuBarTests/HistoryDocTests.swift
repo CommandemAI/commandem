@@ -49,9 +49,9 @@ final class HistoryDocTests: XCTestCase {
         let s = String(d.text.characters)
         XCTAssertLessThan(s.count, DisplaySlice.rowCap + 200,
                           "one enormous turn is folded, exactly as the row did")
-        XCTAssertTrue(s.contains("resume in Chat for the full turn"),
+        XCTAssertTrue(s.contains("Resume in Chat for the full turn"),
                       "and the escape to the full text is still offered")
-        XCTAssertTrue(s.contains("200000 chars"), "with the honest size")
+        XCTAssertTrue(s.contains("200000 characters"), "with the honest size")
     }
 
     func testTotalBudgetBoundsTheTURNCOUNTNotJustEachTurn() {
