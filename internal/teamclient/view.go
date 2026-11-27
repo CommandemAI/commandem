@@ -19,6 +19,8 @@ type WorkspaceView struct {
 	SchemaVersion        int    `json:"schema_version"`
 	Workspace            string `json:"workspace"`
 	Server               string `json:"server"`
+	Label                string `json:"label,omitempty"`
+	Role                 string `json:"role,omitempty"`
 	Device               string `json:"device,omitempty"`
 	Fingerprint          string `json:"fingerprint,omitempty"`
 	RotationPendingSince string `json:"rotation_pending_since,omitempty"`
