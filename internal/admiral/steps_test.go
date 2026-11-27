@@ -175,3 +175,21 @@ func TestStepQueueAnAskedTaskDoesNotBlockAnotherPendingTask(t *testing.T) {
 		t.Fatalf("with nothing awaiting the pending task may go next: awaiting %d next %q", q.Awaiting, q.NextID)
 	}
 }
+
+func TestMatchOptionsReadsTheInlineFormAndLeavesParseOptionsAlone(t *testing.T) {
+	note := "Found it. Options: (1) recommended: make the AppKit view the default; (2) port the pill to SwiftUI (two renderers); (3) leave it as is. What happens next: a lane does it."
+	got := MatchOptions(note)
+	want := []string{"make the AppKit view the default", "port the pill to SwiftUI (two renderers)", "leave it as is"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("inline options: %q want %q", got, want)
+	}
+	if ParseOptions(note) != nil {
+		t.Errorf("what is posted must not change: %q", ParseOptions(note))
+	}
+	if g := MatchOptions("Options:\n- A\n- B"); !reflect.DeepEqual(g, []string{"A", "B"}) {
+		t.Errorf("bulleted options still win: %q", g)
+	}
+	if MatchOptions("No choices here.") != nil {
+		t.Error("no options")
+	}
+}

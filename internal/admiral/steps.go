@@ -9,6 +9,7 @@ package admiral
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -257,6 +258,43 @@ func ParseOptions(note string) []string {
 		return out
 	}
 	return nil
+}
+
+var inlineOptionMark = regexp.MustCompile(`\(\d+\)\s*`)
+
+// MatchOptions is the option list the answer detector matches a reply against:
+// ParseOptions, else the inline form agents write in prose, "Options: (1)
+// recommended: do X; (2) do Y; (3) do Z." A leading "recommended:" label and a
+// trailing "(recommended)" are dropped. It never changes what is posted.
+func MatchOptions(note string) []string {
+	if out := ParseOptions(note); len(out) > 0 {
+		return out
+	}
+	i := strings.Index(strings.ToLower(note), "options:")
+	if i < 0 {
+		return nil
+	}
+	rest := note[i+len("options:"):]
+	if j := strings.Index(strings.ToLower(rest), "what happens next:"); j >= 0 {
+		rest = rest[:j]
+	}
+	marks := inlineOptionMark.FindAllStringIndex(rest, -1)
+	var out []string
+	for k, m := range marks {
+		end := len(rest)
+		if k+1 < len(marks) {
+			end = marks[k+1][0]
+		}
+		opt := strings.TrimSpace(strings.Trim(strings.TrimSpace(rest[m[1]:end]), ";."))
+		if lower := strings.ToLower(opt); strings.HasPrefix(lower, "recommended:") {
+			opt = strings.TrimSpace(opt[len("recommended:"):])
+		}
+		opt = strings.TrimSpace(strings.TrimSuffix(opt, "(recommended)"))
+		if opt != "" && len(out) < maxOptions {
+			out = append(out, opt)
+		}
+	}
+	return out
 }
 
 // listItem strips a "- ", "* ", "1. " or "1) " marker.
