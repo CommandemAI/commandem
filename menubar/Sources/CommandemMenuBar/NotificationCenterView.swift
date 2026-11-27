@@ -159,11 +159,15 @@ final class NotificationCenterStore {
     /// `directiveSyncCheckInterval`). 0 means either "in sync" or "not
     /// checked yet"; both correctly produce no directive_sync NotifItem.
     private(set) var directiveSyncOutOfDateCount = 0
+    /// Go's `directive_drift` report (stale, deferred, missing per project),
+    /// polled on the same slow cadence as the count above. nil until read.
+    private(set) var directiveDrift: DirectiveDriftCheck.Report?
     @ObservationIgnored private var lastDirectiveSyncCheck = Date.distantPast
 #if DEBUG
     // Research traverses refresh without consulting owner preferences.
     // nil preserves ordinary app behavior; each fixture owns its store.
     @ObservationIgnored var directiveSyncModeForTesting: String?
+    func setDirectiveDriftForTesting(_ report: DirectiveDriftCheck.Report?) { directiveDrift = report }
 #endif
     /// Independent cadence (mirrors the Go side's own decoupled goroutine,
     /// `cmd/commandem/directivesync.go`): a fleet-wide `commandem brief`
@@ -240,7 +244,11 @@ final class NotificationCenterStore {
         // limited poll (DirectiveSyncCheck), not one of the fetch/model sources
         // merge() folds, and keeping merge() unaware of it keeps that function's
         // existing pure-merge tests untouched.
-        if let item = NotificationCenterView.directiveSyncItem(outOfDateCount: directiveSyncOutOfDateCount) {
+        // The drift row covers the same condition plus deferrals, so when it
+        // is present it replaces the count-only row rather than duplicating it.
+        if let drift = NotificationCenterView.directiveDriftItem(report: directiveDrift) {
+            out.append(drift)
+        } else if let item = NotificationCenterView.directiveSyncItem(outOfDateCount: directiveSyncOutOfDateCount) {
             out.append(item)
         }
         return NotificationCenterView.sortByUrgency(out)
@@ -366,6 +374,27 @@ final class NotificationCenterStore {
         guard directiveMode != "off" else { return }
         if let count = await DirectiveSyncCheck.check(commandemPath: model.commandemPath) {
             directiveSyncOutOfDateCount = count
+        }
+        if let report = await DirectiveDriftCheck.fetch(commandemPath: model.commandemPath) {
+            directiveDrift = report
+        }
+    }
+
+    /// Runs "Sync when clean": `brief --apply` per behind project, off the
+    /// main actor, then re-reads the drift report so the row shows what is
+    /// still behind (a project with dirty guidance stays, with its cause).
+    func syncDriftWhenClean(model: CommandemModel) {
+        let projects = directiveDrift?.syncCandidates ?? []
+        guard !projects.isEmpty else { return }
+        let path = model.commandemPath
+        Task { @MainActor [weak self, weak model] in
+            let outcome = await DirectiveDriftCheck.sync(commandemPath: path, projects: projects)
+            model?.flash(DirectiveDriftCheck.toast(outcome))
+            if let report = await DirectiveDriftCheck.fetch(commandemPath: path) {
+                self?.directiveDrift = report
+            }
+            self?.directiveSyncOutOfDateCount = 0
+            self?.onPresentationChange?()
         }
     }
 
@@ -819,7 +848,11 @@ struct NotificationCenterView: View {
                 case .system:
                     Button("Dismiss") { dismissSystem(it) }
                 case .directiveSync:
-                    Button("Sync now") { syncDirectives(it) }.buttonStyle(.borderedProminent)
+                    if it.id == Self.directiveDriftID {
+                        Button("Sync when clean") { syncDriftWhenClean(it) }.buttonStyle(.borderedProminent)
+                    } else {
+                        Button("Sync now") { syncDirectives(it) }.buttonStyle(.borderedProminent)
+                    }
                 case .reminder:
                     Button("Open project") { openNotificationProject(it) }
                     Button("Dismiss") { dismissReminder(it) }.buttonStyle(.borderedProminent)
@@ -1076,6 +1109,12 @@ struct NotificationCenterView: View {
     // so a fleet-wide apply is behaviorally equivalent). Optimistically
     // clears the count so the row disappears immediately; `runCaptured`
     // flashes the REAL result (never fabricates success).
+    private func syncDriftWhenClean(_ it: NotifItem) {
+        NotificationEvidence.record(item: it, stage: "acted", action: "sync")
+        store.syncDriftWhenClean(model: model)
+        reindex()
+    }
+
     private func syncDirectives(_ it: NotifItem) {
         NotificationEvidence.record(item: it, stage: "acted", action: "sync")
         model.runCaptured(["brief", "--apply"], path: model.commandemPath,
@@ -1330,6 +1369,27 @@ struct NotificationCenterView: View {
             detail: "Your standing directives changed.", age: "", ref: "directive_sync",
             url: nil, node: nil, pattern: nil,
             revision: "count:\(outOfDateCount)")
+    }
+
+    static let directiveDriftID = "directive_drift"
+
+    /// One fleet row for `directive_drift`: how many projects are behind the
+    /// standing directives and in which way. The words and counts are Go's;
+    /// this only lays them out. nil when nothing is behind or not yet read.
+    static func directiveDriftItem(report: DirectiveDriftCheck.Report?) -> NotifItem? {
+        guard let report, report.behind > 0 else { return nil }
+        let n = report.behind
+        var parts: [String] = []
+        let deferred = report.count(.deferred)
+        if deferred > 0 { parts.append("\(deferred) deferred (local guidance edits)") }
+        if report.count(.stale) > 0 { parts.append("\(report.count(.stale)) stale") }
+        if report.count(.missing) > 0 { parts.append("\(report.count(.missing)) missing") }
+        return NotifItem(
+            id: directiveDriftID, kind: .directiveSync, urgency: urgencyDirectiveSync,
+            project: "", title: "\(n) \(n == 1 ? "project is" : "projects are") behind on directives",
+            detail: parts.joined(separator: ", "), age: "", ref: report.syncCandidates.joined(separator: "\n"),
+            url: nil, node: nil, pattern: nil,
+            revision: "drift:\(report.count(.deferred)):\(report.count(.stale)):\(report.count(.missing))")
     }
 
     /// Only condition-bearing attention fields belong in notification
