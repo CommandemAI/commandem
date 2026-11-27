@@ -465,9 +465,23 @@ func (s *Server) listDevices(w http.ResponseWriter, r *http.Request, rec workspa
 // revokeDevice ends a device everywhere and freezes its boards.
 func (s *Server) revokeDevice(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("device")
-	if s.audited(w, r, "device.revoke", id, func() error {
-		return s.objects.revoke(id, s.c.Now())
-	}) {
+	var frozen []frozenBoard
+	ok := s.audited(w, r, "device.revoke", id, func() (err error) {
+		frozen, err = s.objects.revoke(id, s.c.Now())
+		return err
+	})
+	s.auditFrozen(r, frozen)
+	if ok {
 		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// auditFrozen writes one board.freeze line per board a removal or
+// revocation froze, by the person who caused it (design 3.5).
+func (s *Server) auditFrozen(r *http.Request, frozen []frozenBoard) {
+	c := who(r)
+	for _, f := range frozen {
+		s.audit.append(AuditEntry{Time: stamp(s.c.Now()), Actor: c.session.Email, Role: string(c.role),
+			Action: "board.freeze", Object: f.object(), Outcome: "ok"})
 	}
 }
