@@ -145,7 +145,11 @@ func detectOwnerAnswers(steps []rules.OwnerStep, dirs map[string]string, now tim
 			// An answer recorded before the task-step rule (2026-11-27: any
 			// reply counted) is not trusted: it is checked again below, and
 			// revoked if the reply was not an option or a done phrase.
-			if !taskStep || prev.Rule >= ownerask.AnswerRuleTaskStrict {
+			trusted := ownerask.AnswerRuleDecisionStrict
+			if taskStep {
+				trusted = ownerask.AnswerRuleTaskStrict
+			}
+			if prev.Rule >= trusted {
 				out[st.ID()] = rules.Answer{AnsweredAt: prev.AnsweredAt, Excerpt: prev.Excerpt, Checked: true}
 				continue
 			}
@@ -164,7 +168,9 @@ func detectOwnerAnswers(steps []rules.OwnerStep, dirs map[string]string, now tim
 			ChatRef: st.ChatSession, WorkingDir: dirFor(st), Anchor: st.Anchor,
 			PrivacyMode: os.Getenv("COMMANDEM_PRIVACY_MODE"), PrevSize: prevSize, Now: now,
 			TaskID: st.TaskID, OtherAnchors: others,
-			TaskStep: rules.NormalizeStepKind(st.StepKind) == rules.StepKindTask, Options: admiral.ParseOptions(st.Note)})
+			TaskStep:     rules.NormalizeStepKind(st.StepKind) == rules.StepKindTask,
+			DecisionStep: rules.NormalizeStepKind(st.StepKind) == rules.StepKindDecision,
+			Options:      admiral.MatchOptions(st.Note)})
 		note := res.Note
 		if note == ownerask.NoteUnchanged && had && prev.Anchor == st.Anchor {
 			note = prev.Note // the file did not change, so the earlier verdict stands
@@ -176,7 +182,7 @@ func detectOwnerAnswers(steps []rules.OwnerStep, dirs map[string]string, now tim
 		case res.Answered:
 			out[st.ID()] = rules.Answer{AnsweredAt: res.AnsweredAt, Excerpt: res.Excerpt, Checked: true}
 			e := ownerask.AnswerEntry{Answered: true, AnsweredAt: res.AnsweredAt, Excerpt: res.Excerpt, Anchor: st.Anchor,
-				Rule: ownerask.AnswerRuleTaskStrict}
+				Rule: ownerask.AnswerRuleDecisionStrict}
 			if st.AskedBy == rules.AskedByAdmiral && (st.OrigChatSession != "" || st.OrigSessionID != "") {
 				// Capture the way back to the asking lane now, so it survives
 				// the step being closed and removed from the roadmap.
@@ -199,15 +205,15 @@ func detectOwnerAnswers(steps []rules.OwnerStep, dirs map[string]string, now tim
 			case had && prev.Anchor == st.Anchor && prev.Answered:
 				// Revoke the false answer. The record says why and when; a relay
 				// that already reached its lane stays as history.
-				e := ownerask.AnswerEntry{Anchor: st.Anchor, CheckedSize: size, Note: note, Rule: ownerask.AnswerRuleTaskStrict,
-					Revoked:   "the recorded reply was not one of the step's options or a done phrase (task-step rule 2026-11-27)",
+				e := ownerask.AnswerEntry{Anchor: st.Anchor, CheckedSize: size, Note: note, Rule: ownerask.AnswerRuleDecisionStrict,
+					Revoked:   "the recorded reply was not one of the step's options, a done phrase or a reference to the step (answer rule 2026-11-27)",
 					RevokedAt: now.UTC().Format(time.RFC3339)}
 				if prev.Relay != nil && prev.Relay.DeliveredAt != "" {
 					e.Relay = prev.Relay
 				}
 				updates[st.ID()] = e
 			case !had || prev.Anchor != st.Anchor || prev.Note != note || size != prev.CheckedSize:
-				updates[st.ID()] = ownerask.AnswerEntry{Anchor: st.Anchor, CheckedSize: size, Note: note, Rule: ownerask.AnswerRuleTaskStrict}
+				updates[st.ID()] = ownerask.AnswerEntry{Anchor: st.Anchor, CheckedSize: size, Note: note, Rule: ownerask.AnswerRuleDecisionStrict}
 			}
 		}
 	}

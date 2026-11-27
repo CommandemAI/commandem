@@ -19,6 +19,10 @@ const AnswersSchema = 1
 // an option or a done phrase.
 const AnswerRuleTaskStrict = 2
 
+// AnswerRuleDecisionStrict is the rule under which a decision with options also
+// needs a matching reply. It is the current rule: every entry is stamped with it.
+const AnswerRuleDecisionStrict = 3
+
 // AnswerEntry is one step's detection state. Additive: new keys may be added,
 // none renamed.
 type AnswerEntry struct {

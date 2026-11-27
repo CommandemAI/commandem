@@ -188,7 +188,7 @@ func TestOwnerStepFalseTaskAnswerFromTheOldRuleIsRevoked(t *testing.T) {
 		t.Fatalf("the stale answer must be withdrawn: %+v", p.OwnerSteps)
 	}
 	e := ownerask.ReadAnswers().Answers[id]
-	if e.Answered || e.Revoked == "" || e.RevokedAt == "" || e.Rule != ownerask.AnswerRuleTaskStrict {
+	if e.Answered || e.Revoked == "" || e.RevokedAt == "" || e.Rule != ownerask.AnswerRuleDecisionStrict {
 		t.Errorf("revocation must be recorded: %+v", e)
 	}
 	if e.Relay == nil || e.Relay.DeliveredAt == "" {
@@ -213,20 +213,105 @@ func TestOwnerStepStaleTaskAnswerThatIsADonePhraseSurvivesTheRecheck(t *testing.
 	if len(p.OwnerSteps) != 1 || p.OwnerSteps[0].AnsweredAt == "" {
 		t.Fatalf("a valid answer survives: %+v", p.OwnerSteps)
 	}
-	if e := ownerask.ReadAnswers().Answers[id]; e.Revoked != "" || e.Rule != ownerask.AnswerRuleTaskStrict {
+	if e := ownerask.ReadAnswers().Answers[id]; e.Revoked != "" || e.Rule != ownerask.AnswerRuleDecisionStrict {
 		t.Errorf("restamped under the new rule, not revoked: %+v", e)
 	} else if e.Relay == nil || e.Relay.DeliveredAt != "2026-11-25T10:05:00Z" {
 		t.Errorf("the relay record must survive the recheck so the answer is not sent twice: %+v", e.Relay)
 	}
 }
 
-func TestOwnerStepDecisionStillClosesOnAnyReply(t *testing.T) {
+func TestOwnerStepDecisionWithoutOptionsStillClosesOnAnyReply(t *testing.T) {
 	answerFixture(t, "decision", [][3]string{
 		{"a-ask", "assistant", "Approve the plan?"},
 		{"u-1", "user", "let me think about the rollout order first"},
 	})
 	if p := stepAnswers(t); len(p.OwnerSteps) != 0 || len(p.ClosedSteps) != 1 {
 		t.Fatalf("a decision step keeps closing on the reply: %+v", p)
+	}
+}
+
+// Admiral 2026-11-27: a decision with options closes only on a reply that
+// picks one or names the step.
+func decisionWithOptions(t *testing.T, recs [][3]string) (sid, dir string) {
+	t.Helper()
+	alpha, _ := ownerStepFixture(t)
+	dir = filepath.Join(os.Getenv("HOME"), "projects", "stepalpha")
+	sid = writeAskTranscript(t, dir, recs)
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "standard")
+	addOwnerStep(t, "stepalpha", alpha, "Pill: AppKit or SwiftUI?",
+		"Options:\n- AppKit pill\n- SwiftUI pill\n- Drop the brand when cramped, full name on hover",
+		"--from-chat", sid, "--anchor", "uuid:a-ask", "--step-kind", "decision")
+	return sid, dir
+}
+
+func TestOwnerStepDecisionWithOptionsIsNotClosedByUnrelatedText(t *testing.T) {
+	sid, dir := decisionWithOptions(t, [][3]string{
+		{"a-ask", "assistant", "AppKit or SwiftUI for the pill?"},
+		{"u-1", "user", "make the panel a little wider on the right"},
+	})
+	if p := stepAnswers(t); len(p.OwnerSteps) != 1 || len(p.ClosedSteps) != 0 {
+		t.Fatalf("unrelated text must not close a decision with options: %+v", p)
+	}
+	appendTranscript(t, dir, sid, "u-2", "user", "go with the SwiftUI pill")
+	if p := stepAnswers(t); len(p.OwnerSteps) != 0 || len(p.ClosedSteps) != 1 {
+		t.Fatalf("an option-matching reply closes it: %+v", p)
+	}
+}
+
+func TestOwnerStepDecisionIsClosedByAReplyNamingTheStep(t *testing.T) {
+	sid, dir := decisionWithOptions(t, [][3]string{{"a-ask", "assistant", "AppKit or SwiftUI for the pill?"}})
+	id := stepAnswers(t).OwnerSteps[0].TaskID
+	appendTranscript(t, dir, sid, "u-1", "user", id+": whichever is faster to ship")
+	if p := stepAnswers(t); len(p.ClosedSteps) != 1 {
+		t.Fatalf("a reply that names the step answers it: %+v", p)
+	}
+}
+
+// Old-rule decision entries (no stamp) are checked again: the false close is
+// revoked, the genuine answer survives.
+func TestOwnerStepOldRuleDecisionAnswerRevokesWhenUnrelatedAndSurvivesWhenReal(t *testing.T) {
+	for _, tc := range []struct {
+		name, reply string
+		survives    bool
+	}{
+		{"unrelated", "make the panel a little wider on the right", false},
+		{"real answer typed as the start of the option", "Drop the brand when cramped", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			decisionWithOptions(t, [][3]string{
+				{"a-ask", "assistant", "AppKit or SwiftUI for the pill?"},
+				{"u-1", "user", tc.reply},
+			})
+			first := stepAnswers(t)
+			var id string
+			if len(first.OwnerSteps) == 1 {
+				id = first.OwnerSteps[0].ID
+			} else {
+				id = first.ClosedSteps[0].ID
+			}
+			if err := ownerask.MutateAnswers(func(f *ownerask.AnswersFile) bool {
+				f.Answers[id] = ownerask.AnswerEntry{Answered: true, AnsweredAt: "2026-11-25T10:00:01Z", Anchor: "uuid:a-ask",
+					Rule:  ownerask.AnswerRuleTaskStrict, // recorded before decisions were strict
+					Relay: &ownerask.RelayEntry{TaskID: "t-x", DeliveredAt: "2026-11-25T10:05:00Z", Lane: "claude@x"}}
+				return true
+			}); err != nil {
+				t.Fatal(err)
+			}
+			p := stepAnswers(t)
+			e := ownerask.ReadAnswers().Answers[id]
+			if tc.survives {
+				if len(p.ClosedSteps) != 1 || !e.Answered || e.Revoked != "" || e.Rule != ownerask.AnswerRuleDecisionStrict {
+					t.Fatalf("the real answer survives the recheck: closed=%d entry=%+v", len(p.ClosedSteps), e)
+				}
+				return
+			}
+			if len(p.OwnerSteps) != 1 || len(p.ClosedSteps) != 0 || e.Answered || e.Revoked == "" || e.RevokedAt == "" {
+				t.Fatalf("the false close is revoked and the step re-opens: open=%d closed=%d entry=%+v", len(p.OwnerSteps), len(p.ClosedSteps), e)
+			}
+			if e.Relay == nil || e.Relay.DeliveredAt == "" {
+				t.Errorf("a delivered relay stays as history: %+v", e.Relay)
+			}
+		})
 	}
 }
 
