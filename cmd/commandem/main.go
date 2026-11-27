@@ -24,6 +24,9 @@ func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--internal-write-window-preflight" {
 		os.Exit(gitPushWriteWindowPreflight())
 	}
+	if len(os.Args) == 3 && os.Args[1] == "window" && os.Args[2] == "check" {
+		os.Exit(gitLocalWriteWindowCheck())
+	}
 	if handled, code := tryProjectsDashboard(os.Args[1:]); handled {
 		os.Exit(code)
 	}
