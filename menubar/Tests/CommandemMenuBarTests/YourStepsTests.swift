@@ -15,11 +15,12 @@ private final class CallLog: @unchecked Sendable {
 private struct RecordingRunner: YourStepRunner {
     let log: CallLog
     var succeed = true
-    func done(project: String, taskID: String) async -> Bool {
-        log.record("done \(project) \(taskID)"); return succeed
+    var stderr = ""
+    func done(project: String, taskID: String) async -> YourStepResult {
+        log.record("done \(project) \(taskID)"); return succeed ? .success : .failure(stderr)
     }
-    func snooze(project: String, taskID: String, hours: Int) async -> Bool {
-        log.record("snooze \(project) \(taskID) \(hours)"); return succeed
+    func snooze(project: String, taskID: String, hours: Int) async -> YourStepResult {
+        log.record("snooze \(project) \(taskID) \(hours)"); return succeed ? .success : .failure(stderr)
     }
 }
 
@@ -71,6 +72,32 @@ final class YourStepsTests: XCTestCase {
         await c.markDone(s)
         XCTAssertEqual(c.visible([s]), [s], "a failed Done must not hide the step")
         XCTAssertNotNil(c.failure)
+    }
+
+    func testFailedVerbShowsTheVerbsOwnReason() async {
+        let c = YourStepsController(runner: RecordingRunner(log: CallLog(), succeed: false,
+            stderr: "commandem: a push holds the build slot\nsecond line\n"))
+        await c.markDone(step())
+        XCTAssertEqual(c.failure, "Could not update \"Create the record\": a push holds the build slot. Nothing was changed.")
+    }
+
+    func testRealRunnerCapturesStderrOfAFailingVerb() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("yoursteps-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let script = dir.appendingPathComponent("fake-commandem")
+        try "#!/bin/sh\necho 'commandem: roadmap is locked' >&2\nexit 1\n".write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        let c = YourStepsController(runner: CommandemYourStepRunner(commandemPath: script.path))
+        await c.markDone(step())
+        XCTAssertEqual(c.failure, "Could not update \"Create the record\": roadmap is locked. Nothing was changed.")
+    }
+
+    func testResultReasonFallsBackWhenStderrIsEmpty() async {
+        XCTAssertEqual(YourStepResult.failure("  \n").reason, "")
+        let c = YourStepsController(runner: RecordingRunner(log: CallLog(), succeed: false))
+        await c.markDone(step())
+        XCTAssertEqual(c.failure, "Could not update \"Create the record\". Nothing was changed.")
     }
 
     func testVerbArguments() {
@@ -159,7 +186,10 @@ final class YourStepsTests: XCTestCase {
         let a2 = CommandemChat.ChatMessage(role: "assistant", text: "Which region?")
         let msgs = [u, a1, a2]
         XCTAssertEqual(NeedsYouAnchor.resolve("latest", in: msgs), a2.id)
-        XCTAssertEqual(NeedsYouAnchor.resolve("last-ask", in: msgs), a2.id)
+        // last-ask is excerpt-only: no excerpt or a non-matching one marks nothing.
+        XCTAssertNil(NeedsYouAnchor.resolve("last-ask", in: msgs))
+        XCTAssertEqual(NeedsYouAnchor.resolve("last-ask", in: msgs, excerpt: "Which region?"), a2.id)
+        XCTAssertNil(NeedsYouAnchor.resolve("last-ask", in: msgs, excerpt: "A question no message contains"))
         XCTAssertEqual(NeedsYouAnchor.resolve("src:s-1", in: msgs), a1.id)
         XCTAssertEqual(NeedsYouAnchor.resolve(a1.id.uuidString, in: msgs), a1.id)
         XCTAssertEqual(NeedsYouAnchor.resolve("gone-message", in: msgs), a2.id, "a stale anchor lands on the last assistant message")

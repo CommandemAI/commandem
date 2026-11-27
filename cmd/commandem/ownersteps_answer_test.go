@@ -221,7 +221,7 @@ func TestOwnerStepsSyncTaskRecordsAnswerOnly(t *testing.T) {
 	}
 }
 
-func TestOwnerStepsSyncApplyRefusedWhilePushHoldsSlot(t *testing.T) {
+func TestOwnerStepsSyncApplySucceedsWhilePushHoldsSlot(t *testing.T) {
 	answerFixture(t, "decision", [][3]string{
 		{"a-ask", "assistant", "Approve?"},
 		{"u-1", "user", "yes"},
@@ -234,14 +234,13 @@ func TestOwnerStepsSyncApplyRefusedWhilePushHoldsSlot(t *testing.T) {
 	}
 	code, _, stderr := ownedReminderCLI(t, "owner-steps", "--sync", "--apply")
 	held.Release()
-	if code == 0 || !strings.Contains(stderr, "push-main") || !strings.Contains(stderr, "pre-push") {
-		t.Fatalf("apply must be refused with a reason: %d %q", code, stderr)
+	// The pre-push suite runs in an exported clone, so a held push slot no
+	// longer blocks a live-checkout roadmap write.
+	if code != 0 {
+		t.Fatalf("apply must succeed while a push holds the slot: %d %q", code, stderr)
 	}
-	if tk := roadmapTask(t); tk.TaskState() != registry.TaskStateAsk {
-		t.Errorf("refused apply wrote the roadmap: %+v", tk)
-	}
-	if code, _, stderr := ownedReminderCLI(t, "owner-steps", "--sync", "--apply"); code != 0 {
-		t.Fatalf("after the push finished apply must work: %d %s", code, stderr)
+	if tk := roadmapTask(t); tk.TaskState() == registry.TaskStateAsk {
+		t.Errorf("apply did not write the roadmap: %+v", tk)
 	}
 }
 
@@ -352,7 +351,7 @@ func TestOwnerStepUnreadableAnchorSurfacesReason(t *testing.T) {
 	}
 }
 
-func TestOwnerStepWritesRefusedWhilePushHoldsSlot(t *testing.T) {
+func TestOwnerStepWritesSucceedWhilePushHoldsSlot(t *testing.T) {
 	alpha, _ := ownerStepFixture(t)
 	dir := filepath.Join(os.Getenv("HOME"), "projects", "stepalpha")
 	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o700); err != nil {
@@ -375,15 +374,16 @@ func TestOwnerStepWritesRefusedWhilePushHoldsSlot(t *testing.T) {
 		t.Fatalf("want one step: %+v", p)
 	}
 	id := p.OwnerSteps[0].TaskID
-	if code, _, stderr := ownedReminderCLI(t, "owner-steps", "--done", id); code == 0 || !strings.Contains(stderr, "push-main") {
-		t.Fatalf("--done must be refused during a push: %d %q", code, stderr)
+	if code, _, stderr := ownedReminderCLI(t, "roadmap", "stepalpha", "--set", "1", "--expect-id", alpha, "--add-task", "more"); code != 0 {
+		t.Fatalf("--add-task must succeed during a push: %d %q", code, stderr)
 	}
-	if code, _, stderr := ownedReminderCLI(t, "roadmap", "stepalpha", "--set", "1", "--expect-id", alpha, "--add-task", "more"); code == 0 || !strings.Contains(stderr, "push-main") {
-		t.Fatalf("--add-task must be refused during a push: %d %q", code, stderr)
-	}
-	t.Setenv("COMMANDEM_ALLOW_DURING_PUSH", "1")
 	if code, _, stderr := ownedReminderCLI(t, "owner-steps", "--done", id); code != 0 {
-		t.Fatalf("the override must work: %d %s", code, stderr)
+		t.Fatalf("--done must succeed during a push: %d %q", code, stderr)
+	}
+	// The retired override stays accepted as a no-op.
+	t.Setenv("COMMANDEM_ALLOW_DURING_PUSH", "1")
+	if code, _, stderr := ownedReminderCLI(t, "roadmap", "stepalpha", "--set", "1", "--expect-id", alpha, "--add-task", "again"); code != 0 {
+		t.Fatalf("the no-op override must not break: %d %s", code, stderr)
 	}
 	held.Release()
 	released = true
