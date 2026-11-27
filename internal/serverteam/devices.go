@@ -1,0 +1,473 @@
+package serverteam
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/CommandemAI/commandem/internal/teamkeys"
+)
+
+// Devices and device-signed requests (design 3.2, 4.3; lane C5).
+//
+// The browser is used once: a signed-in person confirms the fingerprint of a
+// device their Mac enrolled. From then on every org action from that Mac is
+// a request signed by the device key over the audience (this server's
+// origin), method, path, body hash, time and a nonce. No bearer token or
+// cookie is kept on disk. A device belongs to one person (email) on this
+// server; which workspaces it reaches follows that person's membership, and
+// the root-signed roster decides which devices receive keys.
+//
+// The session path and the device path share their rules: roleAllows (the
+// role, read from the grant store on every request) and memberOf (the same
+// 404 for a non-member as for a missing workspace). dual serves a route
+// through either path, so a route cannot be stricter on one than the other.
+
+const (
+	headerDevice    = "Commandem-Device"
+	headerTime      = "Commandem-Time"
+	headerNonce     = "Commandem-Nonce"
+	headerSignature = "Commandem-Signature"
+
+	// requestSkew is how far a request's timestamp may be from the server
+	// clock. The nonce cache remembers each nonce for this long after its
+	// timestamp, which is the whole window in which the request verifies.
+	requestSkew = 5 * time.Minute
+
+	maxRequestNonces = 200_000
+	maxPending       = 1_000
+	pendingTTL       = 15 * time.Minute
+	maxDevices       = 2_000
+	maxDevicesPerUse = 20
+	maxEnrollBody    = 16 << 10
+)
+
+// requestNonces is the replay cache for device-signed requests. A nonce is
+// claimed only after the signature verifies, so an unauthenticated caller
+// cannot fill it. Keys are device id plus nonce; each entry lives until the
+// request's timestamp plus the skew, after which the timestamp check alone
+// refuses a replay. When full, it drops expired entries and otherwise fails
+// closed.
+type requestNonces struct {
+	mu   sync.Mutex
+	seen map[string]time.Time
+}
+
+func (n *requestNonces) claim(device string, nonce []byte, until, now time.Time) bool {
+	key := device + "\x00" + string(nonce)
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.seen == nil {
+		n.seen = map[string]time.Time{}
+	}
+	if exp, ok := n.seen[key]; ok && now.Before(exp) {
+		return false
+	}
+	if len(n.seen) >= maxRequestNonces {
+		for k, exp := range n.seen {
+			if !now.Before(exp) {
+				delete(n.seen, k)
+			}
+		}
+		if len(n.seen) >= maxRequestNonces {
+			return false
+		}
+	}
+	n.seen[key] = until
+	return true
+}
+
+// deviceRecord is one confirmed device. Public keys only (4.7).
+type deviceRecord struct {
+	Schema      int    `json:"schema_version"`
+	ID          string `json:"id"`
+	Email       string `json:"email"`
+	SignPub     []byte `json:"sign_pub"`
+	EncPub      []byte `json:"enc_pub"`
+	State       string `json:"state"` // active or revoked
+	ConfirmedAt string `json:"confirmed_at"`
+	RevokedAt   string `json:"revoked_at,omitempty"`
+	// Statement is the device's self-signed enrollment statement, kept so
+	// a workspace owner's Mac can check it before admitting the device.
+	Statement string `json:"statement"`
+}
+
+const (
+	deviceActive  = "active"
+	deviceRevoked = "revoked"
+)
+
+func (d deviceRecord) public() teamkeys.DevicePublic {
+	return teamkeys.DevicePublic{ID: d.ID, SignPub: d.SignPub, EncPub: d.EncPub}
+}
+
+type pendingDevice struct {
+	statement string
+	device    teamkeys.DevicePublic
+	email     string // the person the Mac said will confirm it
+	code      string
+	expires   time.Time
+}
+
+// pendingDevices holds enrollment statements nobody has confirmed yet, by
+// confirmation code. One device has at most one pending code.
+type pendingDevices struct {
+	mu sync.Mutex
+	m  map[string]pendingDevice
+}
+
+var codeAlphabet = "ABCDEFGHJKMNPQRSTVWXYZ23456789" // no 0/O, 1/I/L, U
+
+// newConfirmCode is ten characters from a 30-letter alphabet (49 bits),
+// shown as XXXXX-XXXXX on the Mac and on the confirmation page.
+func newConfirmCode() string {
+	out := make([]byte, 0, 11)
+	buf := make([]byte, 1)
+	for len(out) < 11 {
+		if len(out) == 5 {
+			out = append(out, '-')
+			continue
+		}
+		if _, err := rand.Read(buf); err != nil {
+			panic(err) // crypto/rand does not fail on supported platforms
+		}
+		// Rejection sampling: 240 is the largest multiple of 30 below 256,
+		// so every letter is equally likely.
+		if int(buf[0]) < 240 {
+			out = append(out, codeAlphabet[int(buf[0])%len(codeAlphabet)])
+		}
+	}
+	return string(out)
+}
+
+func normalizeCode(code string) string {
+	return strings.ToUpper(strings.NewReplacer("-", "", " ", "").Replace(code))
+}
+
+func (p *pendingDevices) put(d pendingDevice, now time.Time) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.m == nil {
+		p.m = map[string]pendingDevice{}
+	}
+	for code, old := range p.m {
+		if !now.Before(old.expires) || old.device.ID == d.device.ID {
+			delete(p.m, code) // expired, or replaced by this new request
+		}
+	}
+	if len(p.m) >= maxPending {
+		return &statusError{http.StatusServiceUnavailable, "too many devices are waiting for confirmation; try again later"}
+	}
+	p.m[normalizeCode(d.code)] = d
+	return nil
+}
+
+// lookup finds the pending device for code, only for the person it names.
+// A wrong, expired or someone else's code is the same not-found.
+func (p *pendingDevices) lookup(code, email string, now time.Time) (pendingDevice, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, ok := p.m[normalizeCode(code)]
+	return d, ok && now.Before(d.expires) && d.email == email
+}
+
+func (p *pendingDevices) drop(code string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.m, normalizeCode(code))
+}
+
+type deviceKey struct{}
+
+// strictOrigin refuses a request a browser marked as coming from another
+// site. Device clients send neither header; a page on another origin cannot
+// avoid sending them.
+func (s *Server) strictOrigin(r *http.Request) string {
+	if origin := r.Header.Get("Origin"); origin != "" && origin != s.origin {
+		return "cross-origin request refused"
+	}
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+		return "cross-site request refused"
+	}
+	return ""
+}
+
+type deviceHandler func(w http.ResponseWriter, r *http.Request, rec workspaceRecord, dev deviceRecord, body []byte)
+
+// deviceSigned serves a route to device-signed requests. In order: strict
+// origin; the body read under its cap (413, nothing done, when over); the
+// device must be confirmed and active (401); the signature must verify for
+// this server's origin, the timestamp lie in the window and not before this
+// process started, and the nonce be new (401); then the per-user limit, the
+// shared role rule (403) and, for a workspace route, the shared membership
+// rule (the missing-workspace 404). The body is handed on and also restored
+// to r.Body, so a handler written for the session path reads it unchanged.
+func (s *Server) deviceSigned(route string, need Role, maxBody int64, scoped bool, next deviceHandler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		now := s.c.Now()
+		if reason := s.strictOrigin(r); reason != "" {
+			http.Error(w, reason, http.StatusForbidden)
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+		if err != nil {
+			var tooBig *http.MaxBytesError
+			if errors.As(err, &tooBig) {
+				http.Error(w, fmt.Sprintf("request body is over the %d byte limit", maxBody), http.StatusRequestEntityTooLarge)
+				return
+			}
+			http.Error(w, "could not read the request body", http.StatusBadRequest)
+			return
+		}
+		sig, ok := parseRequestSignature(r)
+		if !ok {
+			http.Error(w, "sign the request with your device key ("+headerDevice+", "+headerTime+", "+headerNonce+", "+headerSignature+")", http.StatusUnauthorized)
+			return
+		}
+		dev, ok := s.objects.device(sig.Device)
+		if !ok || dev.State != deviceActive {
+			http.Error(w, "this device is not confirmed on this server, or was revoked", http.StatusUnauthorized)
+			return
+		}
+		if err := teamkeys.VerifyRequest(dev.public(), s.origin, r.Method, r.URL.RequestURI(), body, sig, now, requestSkew); err != nil {
+			if errors.Is(err, teamkeys.ErrRequestExpired) {
+				http.Error(w, "request time is outside the allowed window; check this Mac's clock", http.StatusUnauthorized)
+				return
+			}
+			http.Error(w, "device signature does not verify for this server", http.StatusUnauthorized)
+			return
+		}
+		if time.Unix(sig.Timestamp, 0).Before(s.started.Truncate(time.Second)) {
+			// The nonce cache is memory only: a request signed before this
+			// process started could be in a cache that no longer exists.
+			http.Error(w, "request was signed before the server restarted; sign it again", http.StatusUnauthorized)
+			return
+		}
+		if !s.reqNonces.claim(dev.ID, sig.Nonce, time.Unix(sig.Timestamp, 0).Add(requestSkew), now) {
+			http.Error(w, "request was already used (replay); sign a new one", http.StatusUnauthorized)
+			return
+		}
+		if allowed, wait := s.perUser.allow(dev.Email, now); !allowed {
+			w.Header().Set("Retry-After", strconv.Itoa(wait))
+			http.Error(w, "rate limit exceeded for this user", http.StatusTooManyRequests)
+			return
+		}
+		role := s.grants.role(dev.Email)
+		if !s.roleAllows(w, r, dev.Email, role, need, now) {
+			return
+		}
+		var rec workspaceRecord
+		if scoped {
+			if rec, err = s.memberOf(route, r.PathValue("ws"), dev.Email); err != nil {
+				workspaceError(w, err)
+				return
+			}
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		r.ContentLength = int64(len(body))
+		ctx := context.WithValue(r.Context(), callerKey{}, caller{session{Email: dev.Email}, role})
+		ctx = context.WithValue(ctx, deviceKey{}, dev)
+		next(w, r.WithContext(ctx), rec, dev, body)
+	}
+}
+
+// dual serves a route to a device-signed request when it carries the device
+// header, and otherwise to a signed-in session with its CSRF check. Both
+// paths apply the same role and membership rules. Writes from the session
+// path read their body from r.Body; deviceHandler's body argument is nil
+// there.
+func (s *Server) dual(route string, need Role, maxBody int64, scoped bool, next deviceHandler) http.HandlerFunc {
+	device := s.deviceSigned(route, need, maxBody, scoped, next)
+	session := s.signedIn(need, func(w http.ResponseWriter, r *http.Request) {
+		var rec workspaceRecord
+		if scoped {
+			var err error
+			if rec, err = s.memberOf(route, r.PathValue("ws"), who(r).session.Email); err != nil {
+				workspaceError(w, err)
+				return
+			}
+		}
+		next(w, r, rec, deviceRecord{}, nil)
+	})
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(headerDevice) != "" {
+			device(w, r)
+			return
+		}
+		session(w, r)
+	}
+}
+
+// deviceOnly serves a route to device-signed requests only: the action
+// needs a key the browser does not hold (a signed blob from the Mac).
+func (s *Server) deviceOnly(route string, need Role, maxBody int64, next deviceHandler) http.HandlerFunc {
+	return s.deviceSigned(route, need, maxBody, true, next)
+}
+
+// asDevice adapts a session-path handler (it reads r.Body) to dual.
+func asDevice(h func(http.ResponseWriter, *http.Request, workspaceRecord)) deviceHandler {
+	return func(w http.ResponseWriter, r *http.Request, rec workspaceRecord, _ deviceRecord, _ []byte) {
+		h(w, r, rec)
+	}
+}
+
+var b64std = base64.StdEncoding
+
+func parseRequestSignature(r *http.Request) (teamkeys.RequestSignature, bool) {
+	dev, ts, nonce, sig := r.Header.Get(headerDevice), r.Header.Get(headerTime), r.Header.Get(headerNonce), r.Header.Get(headerSignature)
+	if dev == "" || ts == "" || nonce == "" || sig == "" || len(dev) > 64 {
+		return teamkeys.RequestSignature{}, false
+	}
+	t, err := strconv.ParseInt(ts, 10, 64)
+	if err != nil {
+		return teamkeys.RequestSignature{}, false
+	}
+	n, err1 := b64std.DecodeString(nonce)
+	s, err2 := b64std.DecodeString(sig)
+	if err1 != nil || err2 != nil || len(n) < 16 || len(n) > 64 || len(s) != ed25519.SignatureSize {
+		return teamkeys.RequestSignature{}, false
+	}
+	return teamkeys.RequestSignature{Device: dev, Timestamp: t, Nonce: n, Signature: s}, true
+}
+
+// SignedRequestHeaders returns the headers a device client sets for a
+// request signed by teamkeys.DeviceKeys.SignRequest with this server's
+// origin as the audience and the request URI (path and query) as the path.
+func SignedRequestHeaders(sig teamkeys.RequestSignature) map[string]string {
+	return map[string]string{
+		headerDevice:    sig.Device,
+		headerTime:      strconv.FormatInt(sig.Timestamp, 10),
+		headerNonce:     b64std.EncodeToString(sig.Nonce),
+		headerSignature: b64std.EncodeToString(sig.Signature),
+	}
+}
+
+// ConfirmPath is the stable browser address the Mac opens for the one
+// browser step: GET ConfirmPath?code=<code>.
+const ConfirmPath = "/devices/confirm"
+
+var errNoPending = &statusError{http.StatusNotFound, "no device is waiting with that code for you; run enroll again on the Mac"}
+
+// enroll takes a device's self-signed statement, made for this server's
+// origin, with the email of the person who will confirm it, and returns a
+// confirmation code and the address to confirm it at. The answer is the
+// same whatever the email: it does not say who has an account.
+func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
+	if reason := s.strictOrigin(r); reason != "" {
+		http.Error(w, reason, http.StatusForbidden)
+		return
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxEnrollBody))
+	if err != nil {
+		http.Error(w, "enrollment request is too large", http.StatusRequestEntityTooLarge)
+		return
+	}
+	var in struct {
+		Email     string `json:"email"`
+		Statement string `json:"statement"`
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	email, emailOK := "", false
+	if d.Decode(&in) == nil {
+		email, emailOK = NormalizeEmail(in.Email)
+	}
+	signed, err := teamkeys.ParseSigned([]byte(in.Statement))
+	if !emailOK || err != nil || !utf8.ValidString(in.Statement) {
+		http.Error(w, `expected {"email": "<who confirms>", "statement": "<signed device statement>"}`, http.StatusBadRequest)
+		return
+	}
+	st, err := teamkeys.VerifyStatement(signed, s.origin)
+	if err != nil {
+		http.Error(w, "device statement does not verify, or was not made for "+s.origin, http.StatusBadRequest)
+		return
+	}
+	now := s.c.Now()
+	code := newConfirmCode()
+	if err := s.enrolling.put(pendingDevice{statement: in.Statement, device: st.Device, email: email, code: code, expires: now.Add(pendingTTL)}, now); err != nil {
+		workspaceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"schema_version": 1, "device": st.Device.ID,
+		"fingerprint": st.Device.Fingerprint(), "code": code, "expires_at": stamp(now.Add(pendingTTL)),
+		"confirm_url": s.origin + ConfirmPath + "?code=" + code})
+}
+
+// confirmPage is the one browser step's page. It shows the code and the
+// device fingerprint so the person can match both against the Mac. It is
+// plain text (the server serves no HTML); a web client asks for JSON.
+func (s *Server) confirmPage(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.enrolling.lookup(r.URL.Query().Get("code"), who(r).session.Email, s.c.Now())
+	if !ok {
+		workspaceError(w, errNoPending)
+		return
+	}
+	view := map[string]any{"schema_version": 1, "code": p.code, "device": p.device.ID, "fingerprint": p.device.Fingerprint(),
+		"email": p.email, "expires_at": stamp(p.expires), "confirm": "POST /v1/devices with {\"code\": \"" + p.code + "\"}"}
+	if accept := r.Header.Get("Accept"); strings.Contains(accept, "application/json") {
+		writeJSON(w, http.StatusOK, view)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	fmt.Fprintf(w, "Confirm a new device for %s\n\nCode:        %s\nFingerprint: %s\nDevice:      %s\nExpires:     %s\n\n"+
+		"Confirm only if the code and fingerprint match what your Mac shows.\n"+
+		"Confirm from the Commandem web client, which sends POST /v1/devices with this code.\n",
+		p.email, p.code, p.device.Fingerprint(), p.device.ID, stamp(p.expires))
+}
+
+// confirmDevice binds a pending device to the signed-in person who was
+// named at enroll, by the code both sides showed.
+func (s *Server) confirmDevice(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Code string `json:"code"`
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	now := s.c.Now()
+	email := who(r).session.Email
+	p, ok := s.enrolling.lookup(body.Code, email, now)
+	if !ok {
+		workspaceError(w, errNoPending)
+		return
+	}
+	if s.audited(w, r, "device.enroll", p.device.ID, func() error {
+		if err := s.objects.addDevice(deviceRecord{Schema: 1, ID: p.device.ID, Email: email, SignPub: p.device.SignPub,
+			EncPub: p.device.EncPub, State: deviceActive, ConfirmedAt: stamp(now), Statement: p.statement}); err != nil {
+			return err
+		}
+		s.enrolling.drop(body.Code)
+		return nil
+	}) {
+		writeJSON(w, http.StatusCreated, map[string]any{"schema_version": 1, "device": p.device.ID, "email": email,
+			"fingerprint": p.device.Fingerprint()})
+	}
+}
+
+// listDevices names the devices of the workspace's current members, with
+// their statements, for the owner's Mac to check before admitting them.
+func (s *Server) listDevices(w http.ResponseWriter, r *http.Request, rec workspaceRecord, _ deviceRecord, _ []byte) {
+	writeJSON(w, http.StatusOK, map[string]any{"schema_version": 1, "devices": s.objects.devicesOf(rec.Members)})
+}
+
+// revokeDevice ends a device everywhere and freezes its boards.
+func (s *Server) revokeDevice(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("device")
+	if s.audited(w, r, "device.revoke", id, func() error {
+		return s.objects.revoke(id, s.c.Now())
+	}) {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
