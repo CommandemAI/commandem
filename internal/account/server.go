@@ -349,7 +349,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "DENY")
-	h.Set("Referrer-Policy", "no-referrer")
+	// same-origin: a same-origin form POST then carries its real Origin (under
+	// no-referrer browsers send "Origin: null", which the strict check below
+	// refuses), while any cross-origin navigation, such as the redirect to
+	// Google, GitHub or Apple, still carries no Referer.
+	h.Set("Referrer-Policy", "same-origin")
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Cache-Control", "no-store")
 
@@ -469,18 +473,12 @@ func (s *Server) csrf(r *http.Request, sess Session) string {
 
 // originRefusal returns why the Origin header refuses a state-changing
 // request, or "". An absent Origin passes (the other checks and the token
-// still apply). "null" is what browsers send on a form POST when the page
-// carries Referrer-Policy: no-referrer, which every page here sets: the Fetch
-// standard's "append a request Origin header" step serializes the origin as
-// null for a non-GET navigation under that policy, even same-origin. So null
-// is not evidence of a foreign page. It passes this check only; the caller
-// still requires the session-bound token (OWASP CSRF guidance makes the
-// synchronizer token the primary defense and Origin a second layer) and
-// Sec-Fetch-Site, which a cross-site page cannot spoof, still refuses a
-// cross-site request in any browser that sends it.
+// still apply). Anything else must equal this service's origin exactly,
+// including the literal "null", which a browser sends only under
+// Referrer-Policy no-referrer or from a sandboxed or opaque context.
 func (s *Server) originRefusal(r *http.Request) string {
 	origin := r.Header.Get("Origin")
-	if origin == "" || origin == s.origin || origin == "null" {
+	if origin == "" || origin == s.origin {
 		return ""
 	}
 	return "cross-origin request refused: received Origin " + s.describeOrigin(r) + ", expected " + s.origin
