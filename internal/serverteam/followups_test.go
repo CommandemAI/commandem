@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/CommandemAI/commandem/internal/teamkeys"
 )
@@ -132,5 +133,53 @@ func TestRecoveryAndCoOwnerRestoreTheSamePinnedRoot(t *testing.T) {
 	// A wrong code restores nothing.
 	if _, err := teamkeys.OpenRecoveryKit(&kit, mustCode(t), pin.RootPub); err == nil {
 		t.Fatal("a wrong recovery code opened the kit")
+	}
+}
+
+// (c) Wrong confirmation codes are limited per person and per address, so
+// a code cannot be guessed; a few honest typos still let the right code in.
+func TestWrongConfirmationCodesAreRateLimited(t *testing.T) {
+	m := newMatrixWorld(t)
+	e := m.e
+	viewer, admin, approver := m.users[RoleViewer], m.users[RoleAdmin], m.users[RoleApprover]
+	confirm := func(u *user, code, remote string) int {
+		return e.do(call{method: "POST", path: "/v1/devices", body: `{"code":"` + code + `"}`, as: u, remote: remote}).Code
+	}
+	// A few typos, then the right code: confirmed.
+	code := e.startEnroll(newSeededDevice(t).DeviceKeys, viewer.email)
+	for i := 0; i < 3; i++ {
+		if c := confirm(viewer, "WRONG-CODE"+string(rune('A'+i)), "192.0.2.1:1"); c != http.StatusNotFound {
+			t.Fatalf("typo %d: %d", i, c)
+		}
+	}
+	if c := confirm(viewer, code, "192.0.2.1:1"); c != http.StatusCreated {
+		t.Fatalf("right code after typos: %d", c)
+	}
+	// Per person: past the limit, even a right code waits.
+	code = e.startEnroll(newSeededDevice(t).DeviceKeys, admin.email)
+	for i := 0; i < maxCodeFailures; i++ {
+		confirm(admin, "BADBA-DBAD"+string(rune('A'+i%26)), "192.0.2.2:1")
+	}
+	if c := confirm(admin, code, "192.0.2.3:1"); c != http.StatusTooManyRequests {
+		t.Errorf("person past the limit, from a new address: %d, want 429", c)
+	}
+	w := e.do(call{method: "GET", path: ConfirmPath + "?code=" + code, as: admin, remote: "192.0.2.4:1"})
+	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") == "" {
+		t.Errorf("confirmation page for a person past the limit: %d", w.Code)
+	}
+	// Per address: guesses spread over people from one address are limited.
+	for i := 0; i < maxCodeFailures; i++ {
+		u := []*user{viewer, approver}[i%2]
+		e.do(call{method: "GET", path: ConfirmPath + "?code=GUESS-" + string(rune('A'+i)), as: u, remote: "198.51.100.7:1"})
+	}
+	code = e.startEnroll(newSeededDevice(t).DeviceKeys, approver.email)
+	if c := confirm(approver, code, "198.51.100.7:2"); c != http.StatusTooManyRequests {
+		t.Errorf("address past the limit: %d, want 429", c)
+	}
+	// The window passes: the right code works again.
+	e.clock.Advance(codeFailureWindow + time.Second)
+	code = e.startEnroll(newSeededDevice(t).DeviceKeys, admin.email)
+	if c := confirm(admin, code, "192.0.2.3:1"); c != http.StatusCreated {
+		t.Errorf("after the window: %d", c)
 	}
 }

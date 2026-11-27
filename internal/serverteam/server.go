@@ -125,7 +125,9 @@ type Server struct {
 	objects   *teamObjects
 	enrolling pendingDevices
 	reqNonces requestNonces
-	coalesce  auditCoalescer
+	// codeGuesses limits wrong device confirmation codes (devices.go).
+	codeGuesses codeFailures
+	coalesce    auditCoalescer
 	// started is when this process began; device requests signed earlier
 	// are refused because the replay cache is memory only.
 	started time.Time

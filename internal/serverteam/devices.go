@@ -52,6 +52,11 @@ const (
 	maxDevices       = 2_000
 	maxDevicesPerUse = 20
 	maxEnrollBody    = 16 << 10
+
+	// Wrong confirmation codes allowed per person and per address in one
+	// window, before every attempt waits for the window to pass.
+	maxCodeFailures   = 10
+	codeFailureWindow = 15 * time.Minute
 )
 
 // requestNonces is the replay cache for device-signed requests. A nonce is
@@ -187,6 +192,82 @@ func (p *pendingDevices) drop(code string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	delete(p.m, normalizeCode(code))
+}
+
+// codeFailures counts wrong confirmation codes per person and per address.
+// Past maxCodeFailures in a window every attempt waits, so a 49-bit code
+// cannot be guessed and a person cannot be locked out from every address
+// by someone else spending only their own budget.
+type codeFailures struct {
+	mu sync.Mutex
+	m  map[string]*codeCount
+}
+
+type codeCount struct {
+	failures int
+	until    time.Time
+}
+
+const maxCodeKeys = 50_000
+
+// wait reports how many seconds any of keys must wait, or 0.
+func (c *codeFailures) wait(now time.Time, keys ...string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	longest := 0
+	for _, k := range keys {
+		if n := c.m[k]; n != nil && now.Before(n.until) && n.failures >= maxCodeFailures {
+			longest = max(longest, int(n.until.Sub(now).Seconds())+1)
+		}
+	}
+	return longest
+}
+
+func (c *codeFailures) fail(now time.Time, keys ...string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.m == nil {
+		c.m = map[string]*codeCount{}
+	}
+	if len(c.m) >= maxCodeKeys {
+		for k, n := range c.m {
+			if !now.Before(n.until) {
+				delete(c.m, k)
+			}
+		}
+	}
+	for _, k := range keys {
+		n := c.m[k]
+		if n == nil || !now.Before(n.until) {
+			if n == nil && len(c.m) >= maxCodeKeys {
+				continue // full of live entries: the per-IP limiter still applies
+			}
+			n = &codeCount{until: now.Add(codeFailureWindow)}
+			c.m[k] = n
+		}
+		n.failures++
+	}
+}
+
+// lookupCode is every confirmation-code check: the per-person and
+// per-address limit first, then the lookup, counting a miss against both.
+// It writes the refusal itself and reports whether to go on.
+func (s *Server) lookupCode(w http.ResponseWriter, r *http.Request, code string) (pendingDevice, bool) {
+	now := s.c.Now()
+	email := who(r).session.Email
+	keys := []string{"person " + email, "address " + ipKey(s.clientAddr(r))}
+	if wait := s.codeGuesses.wait(now, keys...); wait > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(wait))
+		http.Error(w, "too many wrong confirmation codes; wait and try again", http.StatusTooManyRequests)
+		return pendingDevice{}, false
+	}
+	p, ok := s.enrolling.lookup(code, email, now)
+	if !ok {
+		s.codeGuesses.fail(now, keys...)
+		workspaceError(w, errNoPending)
+		return pendingDevice{}, false
+	}
+	return p, true
 }
 
 type deviceKey struct{}
@@ -409,9 +490,8 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 // device fingerprint so the person can match both against the Mac. It is
 // plain text (the server serves no HTML); a web client asks for JSON.
 func (s *Server) confirmPage(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.enrolling.lookup(r.URL.Query().Get("code"), who(r).session.Email, s.c.Now())
+	p, ok := s.lookupCode(w, r, r.URL.Query().Get("code"))
 	if !ok {
-		workspaceError(w, errNoPending)
 		return
 	}
 	view := map[string]any{"schema_version": 1, "code": p.code, "device": p.device.ID, "fingerprint": p.device.Fingerprint(),
@@ -438,9 +518,8 @@ func (s *Server) confirmDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	now := s.c.Now()
 	email := who(r).session.Email
-	p, ok := s.enrolling.lookup(body.Code, email, now)
+	p, ok := s.lookupCode(w, r, body.Code)
 	if !ok {
-		workspaceError(w, errNoPending)
 		return
 	}
 	if s.audited(w, r, "device.enroll", p.device.ID, func() error {
