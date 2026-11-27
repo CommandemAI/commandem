@@ -43,6 +43,7 @@ type AdmMember struct {
 	Agent             string
 	Account           string
 	Live              bool
+	SessionVerified   bool   // the member's exact recorded chat session has a verified process
 	Status            string // running | waiting_build_slot | blocked | ...
 	Staleness         string // fresh | quiet | stale | dead
 	SilentSeconds     int
@@ -158,10 +159,10 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 			}
 		}
 		stale := time.Duration(AdmiralStaleFactor*staleMinutes(q.StaleMinutes)) * time.Minute
-		liveCount := 0
+		verifiedPeers := 0
 		for _, m := range q.Members {
-			if m.Live {
-				liveCount++
+			if m.ID != q.Coordinator && m.Live && m.SessionVerified && m.Status != "done" && m.Status != "stopped" {
+				verifiedPeers++
 			}
 		}
 		coordinatorWaiting := false
@@ -192,8 +193,8 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 				}
 				if evidence != "" {
 					add("T5", 0, q.Project, m.ID, evidence, since, mref)
-					if coordinator && liveCount > 1 {
-						add("T7", 0, q.Project, q.Title, fmt.Sprintf("coordinator (%s): %s", m.ID, evidence), since, sref+"/coordinator")
+					if coordinator && verifiedPeers > 0 {
+						add("T7", 0, q.Project, q.Title, fmt.Sprintf("coordinator (%s): %s with %s", m.ID, evidence, liveMemberCount(verifiedPeers)), since, sref+"/coordinator")
 					}
 				}
 			}
@@ -209,9 +210,9 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 		// T7 gives the coordinator the same window to report progress or act
 		// in chat. A beat defers escalation without establishing chat liveness.
 		silent := time.Duration(q.CoordinatorSilentSeconds) * time.Second
-		if q.Coordinator != "" && !coordinatorWaiting && liveCount > 1 && silent > liveWindow &&
+		if q.Coordinator != "" && !coordinatorWaiting && verifiedPeers > 0 && silent > liveWindow &&
 			!q.CoordinatorActivity.Live(s.Now, liveWindow) {
-			add("T7", 0, q.Project, q.Title, fmt.Sprintf("coordinator (%s) silent %s with %d live members", q.Coordinator, dur(silent), liveCount-1), s.Now.Add(-silent), sref+"/coordinator")
+			add("T7", 0, q.Project, q.Title, fmt.Sprintf("coordinator (%s) silent %s with %s", q.Coordinator, dur(silent), liveMemberCount(verifiedPeers)), s.Now.Add(-silent), sref+"/coordinator")
 		}
 	}
 	out = append(out, verifierTriggers(s)...)
@@ -234,6 +235,13 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 		return out[i].ID < out[j].ID
 	})
 	return out
+}
+
+func liveMemberCount(count int) string {
+	if count == 1 {
+		return "1 live member"
+	}
+	return fmt.Sprintf("%d live members", count)
 }
 
 func verifierTriggers(s AdmiralSnapshot) []AdmiralEscalation {

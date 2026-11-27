@@ -218,6 +218,7 @@ func FromView(v squadron.View, lanes []chatlanes.Entry, processMatches func(int,
 			claims[t.ClaimedBy] = append(claims[t.ClaimedBy], t.Ref)
 		}
 	}
+	activityBySession := map[string]lanelive.Activity{}
 	for _, m := range v.Members {
 		am := rules.AdmMember{
 			ID: m.ID, Agent: m.Agent, Account: m.Account, Live: m.Live() && !m.Dismissed,
@@ -236,9 +237,19 @@ func FromView(v squadron.View, lanes []chatlanes.Entry, processMatches func(int,
 				am.OwnerWaitingSince = m.HeartbeatAt
 			}
 		}
-		if am.Live && m.ID == q.Coordinator {
-			// In-process joins record the parent tab's session as SessionID.
-			q.CoordinatorActivity = lanelive.Observe(m.SessionID, lanes, processMatches)
+		isCoordinator := m.ID == q.Coordinator
+		if am.Live && (isCoordinator || (m.Status != squadron.StatusDone && m.Status != squadron.StatusStopped)) {
+			// In-process joins record the parent tab's exact session as SessionID.
+			activity, observed := activityBySession[m.SessionID]
+			if !observed {
+				activity = lanelive.Observe(m.SessionID, lanes, processMatches)
+				activityBySession[m.SessionID] = activity
+			}
+			if isCoordinator {
+				q.CoordinatorActivity = activity
+			} else {
+				am.SessionVerified = activity.Verified
+			}
 		}
 		q.Members = append(q.Members, am)
 	}
