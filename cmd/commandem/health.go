@@ -260,6 +260,9 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 			"projects":  displayResults,
 			"fleet":     fleet,
 			"owner_eye": ownerEye,
+			// Additive: per-state counts and the projects behind on the
+			// standing directives, over the full audited set.
+			"directive_drift": health.SummarizeDrift(projectResults),
 		}); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: encode json: %v\n", err)
 			return 1
