@@ -19,7 +19,7 @@ func TestAuditFanoutDeadlineDoesNotCacheQuietSuccess(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	t.Setenv("COMMANDEM_WORKSPACE", "")
-	t.Setenv("COMMANDEM_SNAPSHOT_TIMEOUT", "50ms")
+	t.Setenv("COMMANDEM_SNAPSHOT_TIMEOUT", "300ms") // well under the fake git's 1 s sleep, but long enough for the fake to start under load (50 ms lost the race 1 in 240 at 6x concurrency)
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, ".git"), 0700); err != nil {
 		t.Fatal(err)
