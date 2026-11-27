@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/hmac"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"io"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -52,6 +55,11 @@ const (
 	maxDevices       = 2_000
 	maxDevicesPerUse = 20
 	maxEnrollBody    = 16 << 10
+
+	// Wrong confirmation codes allowed per person and per address in one
+	// window, before every attempt waits for the window to pass.
+	maxCodeFailures   = 10
+	codeFailureWindow = 15 * time.Minute
 )
 
 // requestNonces is the replay cache for device-signed requests. A nonce is
@@ -187,6 +195,82 @@ func (p *pendingDevices) drop(code string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	delete(p.m, normalizeCode(code))
+}
+
+// codeFailures counts wrong confirmation codes per person and per address.
+// Past maxCodeFailures in a window every attempt waits, so a 49-bit code
+// cannot be guessed and a person cannot be locked out from every address
+// by someone else spending only their own budget.
+type codeFailures struct {
+	mu sync.Mutex
+	m  map[string]*codeCount
+}
+
+type codeCount struct {
+	failures int
+	until    time.Time
+}
+
+const maxCodeKeys = 50_000
+
+// wait reports how many seconds any of keys must wait, or 0.
+func (c *codeFailures) wait(now time.Time, keys ...string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	longest := 0
+	for _, k := range keys {
+		if n := c.m[k]; n != nil && now.Before(n.until) && n.failures >= maxCodeFailures {
+			longest = max(longest, int(n.until.Sub(now).Seconds())+1)
+		}
+	}
+	return longest
+}
+
+func (c *codeFailures) fail(now time.Time, keys ...string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.m == nil {
+		c.m = map[string]*codeCount{}
+	}
+	if len(c.m) >= maxCodeKeys {
+		for k, n := range c.m {
+			if !now.Before(n.until) {
+				delete(c.m, k)
+			}
+		}
+	}
+	for _, k := range keys {
+		n := c.m[k]
+		if n == nil || !now.Before(n.until) {
+			if n == nil && len(c.m) >= maxCodeKeys {
+				continue // full of live entries: the per-IP limiter still applies
+			}
+			n = &codeCount{until: now.Add(codeFailureWindow)}
+			c.m[k] = n
+		}
+		n.failures++
+	}
+}
+
+// lookupCode is every confirmation-code check: the per-person and
+// per-address limit first, then the lookup, counting a miss against both.
+// It writes the refusal itself and reports whether to go on.
+func (s *Server) lookupCode(w http.ResponseWriter, r *http.Request, code string) (pendingDevice, bool) {
+	now := s.c.Now()
+	email := who(r).session.Email
+	keys := []string{"person " + email, "address " + ipKey(s.clientAddr(r))}
+	if wait := s.codeGuesses.wait(now, keys...); wait > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(wait))
+		http.Error(w, "too many wrong confirmation codes; wait and try again", http.StatusTooManyRequests)
+		return pendingDevice{}, false
+	}
+	p, ok := s.enrolling.lookup(code, email, now)
+	if !ok {
+		s.codeGuesses.fail(now, keys...)
+		workspaceError(w, errNoPending)
+		return pendingDevice{}, false
+	}
+	return p, true
 }
 
 type deviceKey struct{}
@@ -405,30 +489,83 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 		"confirm_url": s.origin + ConfirmPath + "?code=" + code})
 }
 
-// confirmPage is the one browser step's page. It shows the code and the
-// device fingerprint so the person can match both against the Mac. It is
-// plain text (the server serves no HTML); a web client asks for JSON.
+// confirmPageCSP is the default policy with one change, for this page only:
+// its single form may submit to this origin.
+const confirmPageCSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+var confirmPageHTML = template.Must(template.New("confirm").Parse(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Confirm a device</title></head>
+<body>
+<h1>Confirm a new device for {{.Email}}</h1>
+<p>Code: <code>{{.Code}}</code></p>
+<p>Fingerprint: <code>{{.Fingerprint}}</code></p>
+<p>Device: <code>{{.Device}}</code>. This request expires at {{.Expires}}.</p>
+<p>Confirm only if the code and the fingerprint match what your Mac shows.</p>
+<form method="post" action="` + ConfirmPath + `"><input type="hidden" name="code" value="{{.Code}}"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">Confirm this device</button></form>
+</body></html>
+`))
+
+var confirmedHTML = template.Must(template.New("confirmed").Parse(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Device confirmed</title></head>
+<body><h1>Device confirmed</h1><p>Device <code>{{.Device}}</code> is confirmed for {{.Email}}. You can close this page and return to your Mac.</p></body></html>
+`))
+
+// confirmPage is the one browser step's page: the code and fingerprint to
+// match against the Mac, and one same-origin confirm button. A web client
+// asking for JSON gets the same facts as JSON.
 func (s *Server) confirmPage(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.enrolling.lookup(r.URL.Query().Get("code"), who(r).session.Email, s.c.Now())
+	p, ok := s.lookupCode(w, r, r.URL.Query().Get("code"))
 	if !ok {
-		workspaceError(w, errNoPending)
 		return
 	}
-	view := map[string]any{"schema_version": 1, "code": p.code, "device": p.device.ID, "fingerprint": p.device.Fingerprint(),
-		"email": p.email, "expires_at": stamp(p.expires), "confirm": "POST /v1/devices with {\"code\": \"" + p.code + "\"}"}
 	if accept := r.Header.Get("Accept"); strings.Contains(accept, "application/json") {
-		writeJSON(w, http.StatusOK, view)
+		writeJSON(w, http.StatusOK, map[string]any{"schema_version": 1, "code": p.code, "device": p.device.ID,
+			"fingerprint": p.device.Fingerprint(), "email": p.email, "expires_at": stamp(p.expires),
+			"confirm": "POST /v1/devices with {\"code\": \"" + p.code + "\"}"})
 		return
 	}
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	fmt.Fprintf(w, "Confirm a new device for %s\n\nCode:        %s\nFingerprint: %s\nDevice:      %s\nExpires:     %s\n\n"+
-		"Confirm only if the code and fingerprint match what your Mac shows.\n"+
-		"Confirm from the Commandem web client, which sends POST /v1/devices with this code.\n",
-		p.email, p.code, p.device.Fingerprint(), p.device.ID, stamp(p.expires))
+	w.Header().Set("Content-Security-Policy", confirmPageCSP)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	confirmPageHTML.Execute(w, map[string]string{"Email": p.email, "Code": p.code, "Fingerprint": p.device.Fingerprint(),
+		"Device": p.device.ID, "Expires": stamp(p.expires), "CSRF": s.keys.csrfToken(who(r).session)})
+}
+
+// formCSRF is the CSRF check for the confirmation form: a browser form
+// cannot set the API's header, so the token comes in a form field, and the
+// Origin header must be present and exactly this server ("null" and a
+// missing Origin are refused).
+func (s *Server) formCSRF(r *http.Request, sess session) string {
+	if r.Header.Get("Origin") != s.origin {
+		return "the confirmation form must be sent from " + s.origin
+	}
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+		return "cross-site request refused"
+	}
+	contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if contentType != "application/x-www-form-urlencoded" {
+		return "expected the confirmation form"
+	}
+	r.Body = http.MaxBytesReader(nil, r.Body, 4<<10)
+	if r.ParseForm() != nil || !hmac.Equal([]byte(r.PostForm.Get("csrf_token")), []byte(s.keys.csrfToken(sess))) {
+		return "missing or wrong csrf_token; reload the confirmation page"
+	}
+	return ""
+}
+
+// confirmForm is the confirm button's target.
+func (s *Server) confirmForm(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.lookupCode(w, r, r.PostForm.Get("code"))
+	if !ok {
+		return
+	}
+	if s.confirmPending(w, r, p) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		confirmedHTML.Execute(w, map[string]string{"Device": p.device.ID, "Email": p.email})
+	}
 }
 
 // confirmDevice binds a pending device to the signed-in person who was
-// named at enroll, by the code both sides showed.
+// named at enroll, by the code both sides showed (the API path).
 func (s *Server) confirmDevice(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Code string `json:"code"`
@@ -436,24 +573,27 @@ func (s *Server) confirmDevice(w http.ResponseWriter, r *http.Request) {
 	if !readBody(w, r, &body) {
 		return
 	}
-	now := s.c.Now()
-	email := who(r).session.Email
-	p, ok := s.enrolling.lookup(body.Code, email, now)
+	p, ok := s.lookupCode(w, r, body.Code)
 	if !ok {
-		workspaceError(w, errNoPending)
 		return
 	}
-	if s.audited(w, r, "device.enroll", p.device.ID, func() error {
-		if err := s.objects.addDevice(deviceRecord{Schema: 1, ID: p.device.ID, Email: email, SignPub: p.device.SignPub,
-			EncPub: p.device.EncPub, State: deviceActive, ConfirmedAt: stamp(now), Statement: p.statement}); err != nil {
-			return err
-		}
-		s.enrolling.drop(body.Code)
-		return nil
-	}) {
-		writeJSON(w, http.StatusCreated, map[string]any{"schema_version": 1, "device": p.device.ID, "email": email,
+	if s.confirmPending(w, r, p) {
+		writeJSON(w, http.StatusCreated, map[string]any{"schema_version": 1, "device": p.device.ID, "email": p.email,
 			"fingerprint": p.device.Fingerprint()})
 	}
+}
+
+// confirmPending stores the device for the signed-in person, audited.
+func (s *Server) confirmPending(w http.ResponseWriter, r *http.Request, p pendingDevice) bool {
+	email := who(r).session.Email
+	return s.audited(w, r, "device.enroll", p.device.ID, func() error {
+		if err := s.objects.addDevice(deviceRecord{Schema: 1, ID: p.device.ID, Email: email, SignPub: p.device.SignPub,
+			EncPub: p.device.EncPub, State: deviceActive, ConfirmedAt: stamp(s.c.Now()), Statement: p.statement}); err != nil {
+			return err
+		}
+		s.enrolling.drop(p.code)
+		return nil
+	})
 }
 
 // listDevices names the devices of the workspace's current members, with
@@ -465,9 +605,23 @@ func (s *Server) listDevices(w http.ResponseWriter, r *http.Request, rec workspa
 // revokeDevice ends a device everywhere and freezes its boards.
 func (s *Server) revokeDevice(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("device")
-	if s.audited(w, r, "device.revoke", id, func() error {
-		return s.objects.revoke(id, s.c.Now())
-	}) {
+	var frozen []frozenBoard
+	ok := s.audited(w, r, "device.revoke", id, func() (err error) {
+		frozen, err = s.objects.revoke(id, s.c.Now())
+		return err
+	})
+	s.auditFrozen(r, frozen)
+	if ok {
 		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// auditFrozen writes one board.freeze line per board a removal or
+// revocation froze, by the person who caused it (design 3.5).
+func (s *Server) auditFrozen(r *http.Request, frozen []frozenBoard) {
+	c := who(r)
+	for _, f := range frozen {
+		s.audit.append(AuditEntry{Time: stamp(s.c.Now()), Actor: c.session.Email, Role: string(c.role),
+			Action: "board.freeze", Object: f.object(), Outcome: "ok"})
 	}
 }
