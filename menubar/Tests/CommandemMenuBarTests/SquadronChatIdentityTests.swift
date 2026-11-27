@@ -180,7 +180,7 @@ final class SquadronChatIdentityTests: XCTestCase {
 
     func testChatUpdatesPreferenceIsPerTabAndDefaultsOn() throws {
         let suite = "squadron-chat-updates-\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         XCTAssertTrue(SquadronChatUpdates.enabled(tab: "first", defaults: defaults))
         SquadronChatUpdates.setEnabled(false, tab: "first", defaults: defaults)

@@ -237,7 +237,7 @@ struct AdmiralPanelSurface<Chat: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(Space.md)
             }
-            .frame(maxHeight: 150)
+            .frame(maxHeight: 150) // bounded-scroller: one Text document over at most AdmiralWakePacket.maxListed rows, no churn
             .accessibilityIdentifier("admiral.panel.escalations")
         }
     }

@@ -5,7 +5,7 @@ import XCTest
 final class TerminalAutoStartTests: XCTestCase {
     private func suite() -> UserDefaults {
         let name = "terminal-autostart-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: name)!
+        let d = ScratchDefaults(suiteName: name)!
         addTeardownBlock { d.removePersistentDomain(forName: name) }
         return d
     }
