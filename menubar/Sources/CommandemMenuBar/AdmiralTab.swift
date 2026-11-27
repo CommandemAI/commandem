@@ -200,6 +200,8 @@ enum AdmiralWakeWiring {
         steps.runner = d.runner
         steps.send = { text in await sendToAdmiralChat(text, seq: 0, projects: model.projects.map(\.name)) }
         steps.chatAddress = { chat(projects: model.projects.map(\.name))?.announceAddress }
+        // Stream state, not a guess: busy is true from the turn's start to its end.
+        steps.chatIdle = { chat(projects: model.projects.map(\.name)).map { !$0.busy } ?? false }
         steps.start()
     }
 
