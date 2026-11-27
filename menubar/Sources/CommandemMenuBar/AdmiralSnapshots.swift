@@ -19,6 +19,8 @@ enum AdmiralSnapshotCatalog {
                 for w in sizeWidths { out.append("admiral-size-\(size.rawValue)-\(w)-\(scheme).png") }
             }
             for state in ["collapsed", "expanded"] { out.append("admiral-collapse-\(state)-\(scheme).png") }
+            for state in ["collapsed", "steps-open", "escalations-open"] { out.append("admiral-collapse-pane400-\(state)-\(scheme).png") }
+            out.append("admiral-collapse-mini-\(scheme).png")
             out.append("admiral-toolbar-badge-\(scheme).png")
             out.append("admiral-badge-sizes-\(scheme).png")
             out.append("admiral-profile-page-\(scheme).png")
@@ -141,13 +143,14 @@ extension Snapshot {
 
     private static func panelSurface(pinned: Bool, width: CGFloat, steps: AdmiralStepsStore? = nil,
                                      size: AdmiralPanelSize = .pane, containerWidth: Double = 1000,
-                                     startExpanded: Bool = false) -> some View {
+                                     startExpanded: Bool = false, startEscalationsExpanded: Bool = false) -> some View {
         let reply = Text("Two lanes are stalled in Pathem. I would restart the first and ask you about the second.")
             .font(.callout).padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
         return AdmiralPanelSurface(
             store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
             deliverer: AdmiralWakeDeliverer.fixture(on: true, undelivered: nil), steps: steps ?? AdmiralStepsStore(),
-            startExpanded: startExpanded, size: size, containerWidth: containerWidth,
+            startExpanded: startExpanded, startEscalationsExpanded: startEscalationsExpanded,
+            size: size, containerWidth: containerWidth,
             commandemPath: nil, deliver: { _ in }, isPinned: pinned, setPinned: { _ in }, close: {}) {
             VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(spacing: 6) {
@@ -275,7 +278,33 @@ extension Snapshot {
         for dark in [true, false] {
             let theme = toolbarFixtureThemeForBar(dark: dark)
             ThemeStore.verificationOverride = theme
-            withAppearancePref(dark: dark) { renderAdmiralCollapseScenes(dark: dark, theme: theme, into: dir) }
+            withAppearancePref(dark: dark) {
+                renderAdmiralCollapseScenes(dark: dark, theme: theme, into: dir)
+                renderAdmiralPaneWidthScenes(dark: dark, theme: theme, into: dir)
+            }
+        }
+    }
+
+    /// The owner's size: the PANE is about 400pt wide. Collapsed, steps open, escalations open, and the mini
+    /// strip, in a window as tall as the owner's (680pt), so the chat's remaining room is visible.
+    static func renderAdmiralPaneWidthScenes(dark: Bool, theme: LoadedTheme, into dir: String) {
+        let scheme = dark ? "dark" : "light"
+        let steps = AdmiralStepsStore()
+        steps.setQueueForPreview(AdmiralStepsSnapshotFixture.manyQueue)
+        let states: [(String, Bool, Bool)] = [("collapsed", false, false), ("steps-open", true, false), ("escalations-open", false, true)]
+        for (state, s, e) in states {
+            shot("admiral-collapse-pane400-\(state)-\(scheme)", into: dir, size: CGSize(width: 400, height: 680)) {
+                panelSurface(pinned: false, width: 400, steps: steps, startExpanded: s, startEscalationsExpanded: e)
+                    .themedSurface(.base, fallback: Color.clear).themedForeground()
+                    .tint(Color(hex: theme.accent))
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+        shot("admiral-collapse-mini-\(scheme)", into: dir, size: CGSize(width: 264, height: 680)) {
+            panelSurface(pinned: false, width: 264, steps: steps, size: .mini)
+                .themedSurface(.base, fallback: Color.clear).themedForeground()
+                .tint(Color(hex: theme.accent))
+                .preferredColorScheme(dark ? .dark : .light)
         }
     }
 
