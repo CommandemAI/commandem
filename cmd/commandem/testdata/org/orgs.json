@@ -1,0 +1,13 @@
+{
+  "orgs": [
+    {
+      "schema_version": 1,
+      "workspace": "ws-fixture",
+      "server": "https://team.example",
+      "device": "dev-fixture",
+      "fingerprint": "fixture-root-fingerprint",
+      "rotation_pending_since": "2026-11-26T08:00:00Z",
+      "pulled_at": "2026-11-26T09:00:00Z"
+    }
+  ]
+}
