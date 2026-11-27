@@ -4866,6 +4866,22 @@ enum Snapshot {
             .listStyle(.sidebar)
         }
 
+        trace("07d2-sidebar-multiselect")
+        shot("07d2-sidebar-multiselect", into: dir, size: CGSize(width: 264, height: 240)) {
+            // m-8879fbac: Cmd/Shift-click multi-selection. Three rows are in
+            // the selection (tinted, multiSelected: true); one is outside.
+            List {
+                Section("Active") {
+                    ForEach(Array(["Atlas", "Beacon", "Cinder", "Delta"].enumerated()), id: \.offset) { i, n in
+                        ProjectRow(name: n, detail: i == 0 ? "3 commits ahead" : "", dotColor: i == 0 ? .blue : .secondary,
+                                   multiSelected: i != 2,
+                                   avatar: ProjectAvatar(monogram: String(n.prefix(1))))
+                    }
+                }
+            }
+            .listStyle(.sidebar)
+        }
+
         trace("07e-sidebar-row-hover")
         shot("07e-sidebar-row-hover", into: dir, size: CGSize(width: 264, height: 180)) {
             // 2026-10-15 owner report ("Screenshot 2026-10-15 at
