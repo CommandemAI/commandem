@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Adaptive-icon background only. The brand palette itself (and a real
-         Commandem mark) is Mission 817's "one design-token source generated
-         for Swift, CSS, Kotlin and C#" - this is a placeholder dark-teal
-         fill so the launcher icon is not a blank square in the meantime. -->
-    <color name="ic_launcher_background">#0B2B36</color>
-</resources>
