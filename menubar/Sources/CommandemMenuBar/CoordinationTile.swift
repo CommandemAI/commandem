@@ -63,7 +63,15 @@ enum CoordinationDocument {
             let suffix = more > 0 ? " (+\(more) more)" : ""
             return "Auto-close waiting · \(fact(blocker.member, cap: 42)) · \(fact(blocker.reason, cap: 100))\(suffix)"
         }
-        if squadron.auto_close_ready == true { return "Auto-close ready" }
+        if squadron.auto_close_ready == true {
+            guard let deferral = squadron.auto_close_deferred else { return "Auto-close ready" }
+            let reason = deferral.whole_tick ? "Lookout skipped the tick due to load" : "deferred by Lookout load"
+            var label = "Auto-close ready · \(reason)"
+            if let load = deferral.load_per_core, let limit = deferral.reconciliation_limit_per_core {
+                label += String(format: " (%.1f per core, reconciliation limit %.1f)", load, limit)
+            }
+            return label
+        }
         return "Auto-close status unknown"
     }
 

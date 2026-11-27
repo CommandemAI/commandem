@@ -80,6 +80,27 @@ extension CoordinationTileTests {
         XCTAssertTrue(lines.contains(where: { $0.hasPrefix("Auto-close waiting · builder · ") }))
     }
 
+    func testShowsLoadDeferralOnlyForAReadySquadron() throws {
+        for (wholeTick, load) in [(false, 3.2), (true, 6.5)] {
+            let tickLimit = wholeTick ? #","tick_limit_per_core":6.0"# : ""
+            let json = """
+            {"squadron":{"id":"sq-load","project":"Fixture","open":true,"auto_close_ready":true,
+              "auto_close_deferred":{"at":"2026-11-26T20:00:00Z","whole_tick":\(wholeTick),
+                "load_per_core":\(load),"reconciliation_limit_per_core":2.5\(tickLimit)}}}
+            """
+            var board = try XCTUnwrap(SquadronStore.decodeDetail(json, project: "Fixture", id: "sq-load"))
+            func lines() -> [String] {
+                CoordinationDocument.lines(.init(project: "Fixture", slots: [], squadron: .observed(board)))
+            }
+
+            let reason = wholeTick ? "Lookout skipped the tick due to load" : "deferred by Lookout load"
+            XCTAssertTrue(lines().contains("Auto-close ready · \(reason) (\(load) per core, reconciliation limit 2.5)"))
+            board.open = false
+            XCTAssertTrue(lines().contains("Squadron closed"))
+            XCTAssertFalse(lines().contains(where: { $0.hasPrefix("Auto-close ready") }))
+        }
+    }
+
     func testDistinguishesReadyClosedAndQueuedSquadrons() throws {
         let json = #"{"squadron":{"id":"sq-1234abcd","project":"Fixture","open":true,"auto_close_ready":true}}"#
         var board = try XCTUnwrap(SquadronStore.decodeDetail(json, project: "Fixture", id: "sq-1234abcd"))
