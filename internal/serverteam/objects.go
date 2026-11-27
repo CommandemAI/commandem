@@ -68,6 +68,8 @@ type wsObjects struct {
 	kit     *storedBlob
 	boards  map[boardKey]*storedBlob
 	freezes map[boardKey]*storedBlob
+	// rewraps holds the latest member re-wrap per target device (keys.go).
+	rewraps map[string]*storedBlob
 }
 
 type teamObjects struct {
@@ -81,7 +83,7 @@ type teamObjects struct {
 
 func newWSObjects() *wsObjects {
 	return &wsObjects{packets: map[uint64]*storedBlob{},
-		boards: map[boardKey]*storedBlob{}, freezes: map[boardKey]*storedBlob{}}
+		boards: map[boardKey]*storedBlob{}, freezes: map[boardKey]*storedBlob{}, rewraps: map[string]*storedBlob{}}
 }
 
 // openObjects loads every workspace's objects. Problems are returned as
@@ -174,6 +176,18 @@ func openObjects(dir, devDir string) (*teamObjects, []string, error) {
 				var p storedBlob
 				if load(filepath.Join(base, "keypackets", it.Name()), &p, func() bool { return p.Epoch == epoch && p.Blob != "" }) {
 					ws.packets[epoch] = &p
+				}
+			}
+		}
+		if items, _ := os.ReadDir(filepath.Join(base, "rewraps")); items != nil {
+			for _, it := range items {
+				id := strings.TrimSuffix(it.Name(), ".json")
+				if !deviceIDShape.MatchString(id) || it.Name() != id+".json" {
+					continue
+				}
+				var b storedBlob
+				if load(filepath.Join(base, "rewraps", it.Name()), &b, func() bool { return b.Blob != "" && b.Device == id }) {
+					ws.rewraps[id] = &b
 				}
 			}
 		}

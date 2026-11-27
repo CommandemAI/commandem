@@ -291,3 +291,42 @@ func TestRotationPending(t *testing.T) {
 		t.Fatal("still pending after rotation")
 	}
 }
+
+// VerifyRewrap is the check a server (which holds no key) makes on a
+// re-wrap: signed by its wrapping device, which is active in the roster.
+func TestVerifyRewrapWithoutTheKey(t *testing.T) {
+	w := newWorld(t, "a", "b")
+	w.addMember("e")
+	w.roster.Version++
+	w.signRoster()
+	p := w.packets[0]
+	rw, err := w.devs["b"].RewrapFor(w.roster, p, w.keys[0], w.devs["e"].Public(), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := VerifyRewrap(rw, w.roster)
+	if err != nil || got.By != w.devs["b"].ID() || got.Wrap.Device != w.devs["e"].ID() || got.Epoch != 0 {
+		t.Fatalf("valid rewrap: %v %+v", err, got)
+	}
+	for i := range rw.Body {
+		x := cloneSigned(rw)
+		x.Body[i] ^= 1
+		if _, err := VerifyRewrap(x, w.roster); err == nil {
+			t.Fatalf("body byte %d flipped and accepted", i)
+		}
+	}
+	// Claimed by b, signed by a: refused.
+	forged := &Signed{SchemaVersion: 1, Body: rw.Body, Signature: w.devs["a"].signCtx(ctxRewrap, rw.Body)}
+	if _, err := VerifyRewrap(forged, w.roster); !errors.Is(err, ErrBadSignature) {
+		t.Fatalf("rewrap signed by another device: %v", err)
+	}
+	// A wrapper that is removed, or not in the roster, is refused.
+	w.remove("b")
+	if _, err := VerifyRewrap(rw, w.roster); !errors.Is(err, ErrNotInRoster) {
+		t.Fatalf("rewrap by a removed device: %v", err)
+	}
+	other := newWorldIn(t, "ws-other", "z")
+	if _, err := VerifyRewrap(rw, other.roster); err == nil {
+		t.Fatal("rewrap for another workspace's roster accepted")
+	}
+}
