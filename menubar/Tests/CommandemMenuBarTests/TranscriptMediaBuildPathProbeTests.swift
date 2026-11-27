@@ -13,9 +13,9 @@ final class TranscriptMediaBuildPathProbeTests: XCTestCase {
 
     private final class TouchLog: @unchecked Sendable {
         private let lock = NSLock()
-        private var all: [(path: String, main: Bool)] = []
-        func note(_ path: String) { lock.lock(); all.append((path, Thread.isMainThread)); lock.unlock() }
-        var entries: [(path: String, main: Bool)] { lock.lock(); defer { lock.unlock() }; return all }
+        private var all: [(path: String, main: Bool, thread: String)] = []
+        func note(_ path: String) { lock.lock(); all.append((path, Thread.isMainThread, Thread.current.name ?? "")); lock.unlock() }
+        var entries: [(path: String, main: Bool, thread: String)] { lock.lock(); defer { lock.unlock() }; return all }
         func reset() { lock.lock(); all = []; lock.unlock() }
     }
 
@@ -166,7 +166,26 @@ final class TranscriptMediaBuildPathProbeTests: XCTestCase {
         XCTAssertEqual(TranscriptMedia.resolutionsInBackground, backgroundBefore)
         XCTAssertEqual(TranscriptMedia.resolutionsOnCaller, callerBefore)
         XCTAssertEqual(TranscriptMedia.pendingResolutionCount, 0)
-        XCTAssertTrue(touched.entries.isEmpty, "no file touched: \(touched.entries)")
+        // The build itself touches no file. It does start the display load of
+        // the now-known picture (`TranscriptMedia.request`), which stats the
+        // file on the load thread and may land before this line under load:
+        // that is the picture being shown, not a resolution. Anything else
+        // (the main thread, the resolution queue, a header read) is a touch
+        // the build must not make.
+        let loadThread = "commandem.transcript-media.load"
+        XCTAssertTrue(touched.entries.allSatisfy { !$0.main && $0.thread == loadThread },
+                      "only the picture's display load may touch the file: \(touched.entries)")
+    }
+
+    /// Control for the load-thread allowance above: a resolution touch is
+    /// recorded off the main thread but NOT on the load thread, so the
+    /// second-build assertion would flag it.
+    func testAResolutionTouchIsNotOnTheLoadThread() throws {
+        _ = TranscriptMedia.resolveForBuild("docs/shot.png", root: root.path)
+        waitForAnswers()
+        XCTAssertFalse(touched.entries.isEmpty, "control: the resolution touched the file")
+        XCTAssertTrue(touched.entries.allSatisfy { $0.thread != "commandem.transcript-media.load" },
+                      "resolution never runs on the load thread: \(touched.entries)")
     }
 
     func testTheRememberedSizesDropOnlyTheLeastRecentlyUsed() {
