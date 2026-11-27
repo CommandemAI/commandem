@@ -7,12 +7,14 @@ import SwiftUI
 enum ChatTabSearchSnapshotCatalog {
     static let names: [String] = ["chat-tabs-crowded", "chat-tab-search"].flatMap { kind in
         ["midnight", "light"].flatMap { scheme in ["980", "520"].map { "\(kind)-\(scheme)-\($0).png" } }
-    } + ["midnight", "light"].map { "chat-tabs-brand-family-\($0)-980.png" }
+    } + ["midnight", "light"].map { "chat-tabs-brand-family-\($0)-1200.png" }
 
     /// Brand plus family captions built through the real projection.
     static func brandFamilyItems() -> [ChatTabStrip.Item] {
         let rows: [(String, String)] = [("claude", "claude-opus-5-5"), ("claude", "claude-sonnet-5-5"),
-                                        ("codex", "gpt-5.1-codex"), ("local", "qwen3-coder:30b")]
+                                        ("claude", "claude-fable-5-0"), ("codex", "gpt-5.1-codex"),
+                                        ("gemini", "gemini-3-pro"), ("antigravity", "gemini-3.8-flash-medium"),
+                                        ("antigravity", "claude-sonnet-4-6"), ("local", "qwen3-coder:30b")]
         return ChatTabStrip.items(ids: Array(rows.indices), agent: { rows[$0].0 }, busy: { $0 == 1 },
                                   modelLabel: { rows[$0].1 }, name: { _ in .automatic })
     }
@@ -56,7 +58,7 @@ extension Snapshot {
                         frame(ChatTabStrip(items: items, selected: 9, onSelect: { _ in }, onClose: { _ in }, onAdd: {}))
                     }
                     if width == 980 {
-                        shot("chat-tabs-brand-family-\(scheme)-980", into: dir, size: CGSize(width: 980, height: 64)) {
+                        shot("chat-tabs-brand-family-\(scheme)-1200", into: dir, size: CGSize(width: 1200, height: 64)) {
                             frame(ChatTabStrip(items: ChatTabSearchSnapshotCatalog.brandFamilyItems(), selected: 0,
                                                onSelect: { _ in }, onClose: { _ in }, onAdd: {}))
                         }
