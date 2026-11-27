@@ -22,7 +22,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ANDROID_DIR="${COMMANDEM_ANDROID_DIR:-$ROOT/android}"
 PROPS="$ANDROID_DIR/keystore.properties"
-EXPECTED_ID="ai.commandem.android"
+EXPECTED_ID="ai.commandem"
 CHECK_ONLY=0
 
 fail() {
@@ -84,7 +84,7 @@ if [ "${#missing[@]}" -gt 0 ]; then
 fi
 [ -f "$keystore" ] || fail "keystore file not found at the configured path"
 
-grep -q "applicationId = \"$EXPECTED_ID\"" "$ANDROID_DIR/app/build.gradle.kts" ||
+grep -Fq "applicationId = \"$EXPECTED_ID\"" "$ANDROID_DIR/app/build.gradle.kts" ||
 	fail "app/build.gradle.kts does not set applicationId $EXPECTED_ID, the package registered in Play"
 
 if [ "$CHECK_ONLY" = 1 ]; then
