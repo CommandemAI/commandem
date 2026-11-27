@@ -1,11 +1,38 @@
 package announce
 
 import (
+	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 )
+
+func TestLegacyRecordBytesRoundTrip(t *testing.T) {
+	legacy := []byte(`{
+  "id": "1000-legacy",
+  "project": "fixture",
+  "message": "An untagged operator note.",
+  "created_at": "1970-01-01T00:16:40Z",
+  "author_pid": 12,
+  "options": [
+    "Continue",
+    "Pause"
+  ]
+}`)
+	var record Record
+	if err := json.Unmarshal(legacy, &record); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.MarshalIndent(record, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(encoded, legacy) {
+		t.Fatalf("legacy record bytes changed:\n%s", encoded)
+	}
+}
 
 // TestWriteListRemoveRoundTrip proves a staged record survives the store
 // round-trip with its fields intact, that List returns oldest-first (delivery

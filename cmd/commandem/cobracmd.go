@@ -603,6 +603,7 @@ func subcommands() []*cobra.Command {
 				fs.String("from", "", "Sending provider or exact chat address. Defaults to inherited $COMMANDEM_CHAT_ADDRESS, else $COMMANDEM_CHAT_AGENT.")
 				fs.String("options", "", "Suggested replies shown on the note, separated by | (e.g. \"yes|no|later\").")
 				fs.String("role", "", "Sender role shown on the note header (orchestrator|developer|debugger|reviewer|planner|tester|researcher). Defaults to the sending tab's own Role ($COMMANDEM_CHAT_ROLE); never guessed.")
+				fs.String("kind", "", "Declare a note kind (status, ready, failure, decision, or question). Untagged notes use immediate handling. Valid READY reports use ready.")
 				fs.Bool("as-owner", false, "Mark the note as sent by you, the owner (header \"[operator from the owner]\"). Refused from an agent, plugin or chat-tab context. A person at a terminal is marked automatically.")
 				fs.Bool("not-owner", false, "Never mark the note as the owner's, even from an interactive terminal.")
 				fs.String("when", "", "With --to @name: hold the note until this agent's own usage frees up, e.g. \"codex-available\" (claude|codex). Never delivered until then.")
@@ -621,6 +622,8 @@ func subcommands() []*cobra.Command {
 				"target lane. The\n"+
 				"watcher records each delivered/drafted/skipped/expired result; inspect\n"+
 				"them with `commandem announce --history` (or --history --json).\n\n"+
+				"Use --kind to label a staged note. Valid READY reports automatically use\n"+
+				"the ready kind. All kinds use the existing delivery path.\n\n"+
 				"`commandem announce --receipt <id>` reads one note's content-free lifecycle.\n"+
 				"App handoff and provider input acceptance do not establish a read.\n\n"+
 				"Permanent tab names: `announce name set <name> <provider@UUID>` binds\n"+
