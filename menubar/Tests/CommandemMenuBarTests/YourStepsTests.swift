@@ -186,7 +186,10 @@ final class YourStepsTests: XCTestCase {
         let a2 = CommandemChat.ChatMessage(role: "assistant", text: "Which region?")
         let msgs = [u, a1, a2]
         XCTAssertEqual(NeedsYouAnchor.resolve("latest", in: msgs), a2.id)
-        XCTAssertEqual(NeedsYouAnchor.resolve("last-ask", in: msgs), a2.id)
+        // last-ask is excerpt-only: no excerpt or a non-matching one marks nothing.
+        XCTAssertNil(NeedsYouAnchor.resolve("last-ask", in: msgs))
+        XCTAssertEqual(NeedsYouAnchor.resolve("last-ask", in: msgs, excerpt: "Which region?"), a2.id)
+        XCTAssertNil(NeedsYouAnchor.resolve("last-ask", in: msgs, excerpt: "A question no message contains"))
         XCTAssertEqual(NeedsYouAnchor.resolve("src:s-1", in: msgs), a1.id)
         XCTAssertEqual(NeedsYouAnchor.resolve(a1.id.uuidString, in: msgs), a1.id)
         XCTAssertEqual(NeedsYouAnchor.resolve("gone-message", in: msgs), a2.id, "a stale anchor lands on the last assistant message")
