@@ -167,6 +167,10 @@ struct AdmiralPanelSurface<Chat: View>: View {
     @ObservedObject var store: AdmiralStatusStore
     @ObservedObject var deliverer: AdmiralWakeDeliverer
     @ObservedObject var steps: AdmiralStepsStore = .shared
+    /// Both lists start collapsed to one line so the chat keeps the room.
+    @StateObject private var sections = AdmiralSectionsState()
+    /// Snapshot seam: render the sections already expanded. Production leaves it false.
+    var startExpanded = false
     var size: AdmiralPanelSize = .pane
     var containerWidth: Double = 1000
     var setSize: (AdmiralPanelSize) -> Void = { _ in }
@@ -192,21 +196,24 @@ struct AdmiralPanelSurface<Chat: View>: View {
                         chat().frame(maxWidth: .infinity, maxHeight: .infinity)
                         Divider()
                         VStack(spacing: 0) {
-                            AdmiralStepsSection(store: steps)
-                            escalations
+                            AdmiralStepsSection(store: steps, expanded: Binding(get: { sections.stepsExpanded }, set: { sections.setSteps($0) }), maxListHeight: 320)
+                            AdmiralEscalationsSection(store: store, expanded: Binding(get: { sections.escalationsExpanded }, set: { sections.setEscalations($0) }), maxListHeight: 280)
                             Spacer(minLength: 0)
                         }
                         .frame(width: AdmiralPanelLayout.wideSideWidth)
                     }
                 } else {
-                    AdmiralStepsSection(store: steps)
-                    escalations
+                    AdmiralStepsSection(store: steps, expanded: Binding(get: { sections.stepsExpanded }, set: { sections.setSteps($0) }))
+                    AdmiralEscalationsSection(store: store, expanded: Binding(get: { sections.escalationsExpanded }, set: { sections.setEscalations($0) }))
                     Divider()
                     chat().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
         .accessibilityIdentifier("admiral.panel")
+        .onAppear {
+            if startExpanded { sections.setSteps(true) }
+        }
     }
 
     private var controls: some View {
@@ -226,20 +233,6 @@ struct AdmiralPanelSurface<Chat: View>: View {
                 .help("Close (Cmd-Shift-.)")
         }
         .padding(.horizontal, Space.md).padding(.top, Space.sm)
-    }
-
-    @ViewBuilder private var escalations: some View {
-        if case .loaded(let s) = store.phase, !s.escalations.isEmpty {
-            Divider()
-            ScrollView {
-                Text(AdmiralEscalationText.document(s.escalations))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Space.md)
-            }
-            .frame(maxHeight: 150) // bounded-scroller: one Text document over at most AdmiralWakePacket.maxListed rows, no churn
-            .accessibilityIdentifier("admiral.panel.escalations")
-        }
     }
 }
 
