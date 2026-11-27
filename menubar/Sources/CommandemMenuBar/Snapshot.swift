@@ -7514,6 +7514,7 @@ enum Snapshot {
                                         newMarker: Date(timeIntervalSinceNow: -60),
                                         actions: noop,
                                         canRetry: true,
+                                        windowBase: 4,
                                         onShowAllHistory: {})
         }
 

@@ -14,7 +14,7 @@ func traceLinkEvent(_ message: @autoclosure () -> String) {
 
 // AppKitTranscriptView -- the DOCUMENT chat transcript. Behind
 // COMMANDEM_APPKIT_CHAT=1 or the `commandem.appkitChat` preference (Settings >
-// Chat > Chat rendering); default OFF.
+// Chat > Chat rendering); default ON (explicit false is honored).
 //
 // STAGE 2 SHIPPED (2026-08-18): the objection to this renderer was always
 // correct -- a document cannot hold an action bar, so 229x cost you every
@@ -1366,40 +1366,41 @@ struct AppKitTranscriptView: NSViewRepresentable {
 
     /// Whether the AppKit chat transcript is armed.
     ///
-    /// Still OFF by default -- stage 2's affordances (per-message action bar,
-    /// tool expanders, approval cards, find-in-chat, the show-earlier banner)
-    /// are NOT in this path yet, so it is a deliberate trade, not a silent
-    /// upgrade. But it is no longer env-only, and that mattered: the app is a
-    /// GUI process that inherits launchd's environment, never your shell's, so
-    /// an `export` was invisible to the running app and the only way to arm it
-    /// was launching the binary by hand from a terminal. The same lesson the
-    /// `model` pref learned.
+    /// ON by default since 2026-11-27 (owner decision): the Needs you pill,
+    /// the turn hover bar and the attention actions ("Not for me", "Should
+    /// have flagged me") exist only in this renderer, so everyone gets it.
+    /// The Settings > Chat > Chat rendering toggle stays so a user can switch
+    /// back. An earlier default-on on 2026-08-19 was reverted the same night
+    /// because nobody had read a render of this path; this flip is gated on
+    /// default-chat snapshots (opened, light, midnight), live snapshots and a
+    /// soak.
     ///
-    /// Precedence: an explicit env var still wins in BOTH directions (the
-    /// per-invocation hatch a probe or an arm needs), then the persisted
-    /// preference, then off.
+    /// Precedence: an explicit env var wins in BOTH directions (the
+    /// per-invocation hatch a probe needs), then a STORED preference (true or
+    /// false, so anyone who explicitly chose false keeps SwiftUI), then the
+    /// default, on. Presence is read with `object(forKey:)`, never
+    /// `bool(forKey:)`, which cannot tell unset from false.
     static let defaultsKey = "commandem.appkitChat"
+    static let defaultEnabled = true
 
-    /// DEFAULTED ON for four hours on 2026-08-19 and REVERTED the same night,
-    /// recorded so the reason survives: the owner's first look was "everything
-    /// is messed up and looks terrible", and they were right to say so -- the
-    /// flip shipped after a perf soak and a green suite but WITHOUT anyone
-    /// reading a single render of the document path (the off-screen chat
-    /// snapshots exercise the SwiftUI rows, not this branch). That violates
-    /// this project's own verify-visually doctrine, and the perf number does
-    /// not buy it back: a renderer earns default by looking right AND being
-    /// fast. It returns to default only after a real visual pass with fixture
-    /// snapshots of THIS branch, eyeballed. The controls (stage 2) and the
-    /// 215x measurement stand; opt in via Settings > Chat or
-    /// COMMANDEM_APPKIT_CHAT=1.
     static var enabled: Bool {
-        switch ProcessInfo.processInfo.commandemEnv("APPKIT_CHAT") {
+        resolveEnabled(env: ProcessInfo.processInfo.commandemEnv("APPKIT_CHAT"),
+                       defaults: TestPrefsOverride.defaults)
+    }
+
+    /// Pure resolution, split out so tests can drive it with a scratch suite.
+    static func resolveEnabled(env: String?, defaults: UserDefaults) -> Bool {
+        switch env {
         case "1": return true
         case "0": return false
         default:
-            return (TestPrefsOverride.defaults.object(forKey: defaultsKey) as? NSNumber)?.boolValue
-                ?? false
+            return storedPreference(defaults) ?? defaultEnabled
         }
+    }
+
+    /// The explicit stored choice, or nil when the pref was never set.
+    static func storedPreference(_ defaults: UserDefaults) -> Bool? {
+        (defaults.object(forKey: defaultsKey) as? NSNumber)?.boolValue
     }
 
     #if DEBUG
