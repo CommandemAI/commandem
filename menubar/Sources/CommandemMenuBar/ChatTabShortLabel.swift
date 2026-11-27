@@ -79,7 +79,10 @@ enum ChatTabShortLabel {
             // names the agent. Without a known model it falls back to the agent.
             let normalizedAgent: String
             if input.agent == "local" { normalizedAgent = localModel.map(prettyLocalModel) ?? "Local (no model)" }
-            else if name == nil, let model = friendlyModel(input.modelLabel, metrics: &metrics) { normalizedAgent = model }
+            else if name == nil, let model = friendlyModel(input.modelLabel, metrics: &metrics),
+                    let family = brandFamily(agent: input.agent, agentLabel: normalize(input.agentLabel), model: model) {
+                normalizedAgent = family
+            }
             else { normalizedAgent = normalize(input.agentLabel) }
             bases.append(legacyCaption(normalizedAgent.isEmpty ? "Chat" : normalizedAgent, isFile: false))
         }
@@ -140,18 +143,53 @@ enum ChatTabShortLabel {
         return model
     }
 
-    /// "qwen3-coder:30b" -> "Qwen3 Coder 30B". Splits on - _ : /, capitalizes
-    /// each word, upper-cases size tokens (30b, 7m), keeps version tokens
-    /// (qwen3, 3.1) intact and drops the implicit "latest" tag. Pure.
+    /// Owner decision 2026-11-26: a caption is brand plus family, no version
+    /// and no size ("Claude Opus", "Gemini Flash", "Codex"); the hover keeps
+    /// the full model id. Nil means the model names no family, so the caller
+    /// shows the agent label.
+    static func brandFamily(agent: String, agentLabel: String, model: String) -> String? {
+        let lower = model.lowercased()
+        func has(_ word: String) -> Bool { lower.contains(word) }
+        func family(_ keys: [(String, String)]) -> String? {
+            for (key, name) in keys where has(key) {
+                let full = agentLabel + " " + name
+                // A caption holds 20 characters; "Antigravity Flash Lite" would
+                // lose its family to the ellipsis, so the longest family
+                // word is shortened ("Antigravity Lite").
+                return full.count <= 20 ? full : agentLabel + " " + (name.split(separator: " ").last.map(String.init) ?? name)
+            }
+            return nil
+        }
+        let claude = [("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"), ("fable", "Fable")]
+        let google = [("flash-lite", "Flash Lite"), ("flash lite", "Flash Lite"), ("flash", "Flash"),
+                      ("pro", "Pro"), ("ultra", "Ultra"), ("nano", "Nano")]
+        switch agent {
+        case "claude": return family(claude)
+        case "gemini": return family(google)
+        // Antigravity serves Gemini, Claude and open models; its caption keeps
+        // the Antigravity name (the label passed in) plus the family word.
+        case "antigravity": return family(claude + google)
+        default: return nil
+        }
+    }
+
+    /// "qwen3-coder:30b" -> "Qwen Coder". Splits on - _ : /, capitalizes each
+    /// word, drops sizes (30b, 7m), pure versions (3.1, v2), a version glued
+    /// to the family word (qwen3, llama3.1) and the implicit "latest" tag.
+    /// A one-letter-plus-number name such as "r1" stays. Pure.
     static func prettyLocalModel(_ id: String) -> String {
         let words = id.split(whereSeparator: { "-_:/ ".contains($0) }).map(String.init)
             .filter { !$0.isEmpty && $0.lowercased() != "latest" }
-        let pretty = words.map { word -> String in
+        func numeric(_ t: Substring) -> Bool { t.first?.isNumber == true && t.allSatisfy { $0.isNumber || $0 == "." } }
+        let pretty = words.compactMap { word -> String? in
             let lower = word.lowercased()
             if let unit = lower.last, "bmkt".contains(unit), lower.count > 1,
-               lower.dropLast().allSatisfy({ $0.isNumber || $0 == "." }), lower.first?.isNumber == true {
-                return lower.dropLast() + unit.uppercased()
-            }
+               numeric(lower.dropLast()) { return nil }
+            if numeric(Substring(lower)) { return nil }
+            if lower.first == "v", lower.count > 1, numeric(lower.dropFirst()) { return nil }
+            let letters = word.prefix(while: { $0.isLetter })
+            let rest = word.dropFirst(letters.count)
+            if letters.count > 1, numeric(rest) { return letters.prefix(1).uppercased() + letters.dropFirst() }
             return word.prefix(1).uppercased() + word.dropFirst()
         }
         return pretty.isEmpty ? id : pretty.joined(separator: " ")
