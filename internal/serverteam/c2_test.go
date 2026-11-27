@@ -637,6 +637,15 @@ func TestRemovalFreezesBoardsAndNeverDeletes(t *testing.T) {
 	if w := e.signed(ts.owner, "PUT", wsPath(ts, "/freezes/"+ts.slot+"/"+d.ID()), wire(t, wrongBoard)); w.Code != http.StatusNotFound && w.Code != http.StatusConflict {
 		t.Errorf("freeze record for another board: %d", w.Code)
 	}
+	// The removed device's key can still sign: a substitute "last board" at
+	// the same slot, device and sequence, pinned by a genuine root-signed
+	// record, must not match what the server stored.
+	hdr, _ := teamkeys.ReadBoardHeader(board)
+	substitute, _ := d.SealBoard(hdr, ts.wk, []byte("forged last board"))
+	subRec, _ := ts.root.SignFreeze(substitute, e.clock.Now())
+	if w := e.signed(ts.owner, "PUT", wsPath(ts, "/freezes/"+ts.slot+"/"+d.ID()), wire(t, subRec)); w.Code != http.StatusConflict {
+		t.Errorf("freeze record for a substitute board: %d, want 409", w.Code)
+	}
 	rec, _ := ts.root.SignFreeze(board, e.clock.Now())
 	if w := e.signed(ts.owner, "PUT", wsPath(ts, "/freezes/"+ts.slot+"/"+d.ID()), wire(t, rec)); w.Code != http.StatusNoContent {
 		t.Fatalf("freeze record: %d %s", w.Code, w.Body)
