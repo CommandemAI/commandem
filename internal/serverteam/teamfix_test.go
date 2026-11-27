@@ -368,3 +368,17 @@ func (m *matrixWorld) rewrapBody(ts *teamSpace, actor *teamkeys.DeviceKeys, targ
 func (m *matrixWorld) rewrapPath(ts *teamSpace, target *teamkeys.DeviceKeys) string {
 	return "/v1/workspaces/" + ts.id + "/rewraps/" + target.ID()
 }
+
+// startEnrollVia is startEnroll for a device behind a tunnel.
+func (e *env) startEnrollVia(email, client string) string {
+	e.t.Helper()
+	d := newSeededDevice(e.t).DeviceKeys
+	body, _ := json.Marshal(map[string]string{"email": email, "statement": statement(e.t, e, d)})
+	w := e.do(call{method: "POST", path: "/v1/enroll", body: string(body), remote: "127.0.0.1:5000",
+		header: map[string]string{"CF-Connecting-IP": client}})
+	var got struct{ Code string }
+	if w.Code != http.StatusAccepted || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+		e.t.Fatalf("enroll via tunnel: %d %s", w.Code, w.Body)
+	}
+	return got.Code
+}
