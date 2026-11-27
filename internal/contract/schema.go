@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/CommandemAI/commandem/internal/teamboard"
 )
 
 //go:generate go run ./gen -out ../../contract/schema
@@ -40,6 +42,11 @@ type PayloadSpec struct {
 // section 2.
 func Payloads() []PayloadSpec {
 	return []PayloadSpec{
+		{
+			ID: "team_board", Title: "Commandem shared board plaintext v1",
+			Description: "Allowlisted client-side board projection sealed by the publisher before transport. Generated from internal/teamboard.Board; do not hand-edit.",
+			Type:        reflect.TypeOf(teamboard.Board{}),
+		},
 		{
 			ID: "project_news", Title: "commandem /api/project/news v1",
 			Description: "Authenticated exact-project recent retained activity snapshot; older paging is not supported. Generated from internal/contract.ProjectNewsResponse; do not hand-edit.",
