@@ -107,7 +107,7 @@ func TestCommanderTemplateHasNoGate(t *testing.T) {
 	if def.Multiagent == nil || def.Multiagent.Subagents == nil || !def.Multiagent.Subagents.Enabled {
 		t.Fatalf("commander template should enable subagent delegation (ported from its source's Task tool): %+v", def.Multiagent)
 	}
-	if def.Routing.Engine != "claude" || def.Model.ID != "claude-opus-4-8" {
+	if def.Routing.Engine != "claude" || def.Model.ID != "claude-opus-5-5" {
 		t.Fatalf("commander template engine/model drifted from its ported source: engine=%q model=%q", def.Routing.Engine, def.Model.ID)
 	}
 }
