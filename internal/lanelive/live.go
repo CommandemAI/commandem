@@ -21,9 +21,10 @@ func Window(minutes int) time.Duration {
 	return time.Duration(minutes) * time.Minute
 }
 
-// Activity is the busy state and latest recorded turn of the exact chat session.
+// Activity is the process verification and activity of the exact chat session.
 // Squadron progress beats never enter this observation.
 type Activity struct {
+	Verified    bool // at least one exact session row has a verified process
 	Busy        bool
 	LastTurnEnd time.Time
 }
@@ -40,6 +41,7 @@ func Observe(sessionID string, lanes []chatlanes.Entry, processMatches func(int,
 			!laneid.MatchesProcess(lane, processMatches) {
 			continue
 		}
+		result.Verified = true
 		result.Busy = result.Busy || lane.State == chatlanes.StateBusy
 		if lane.LastTurnEnd != nil {
 			ended, err := time.Parse(time.RFC3339, *lane.LastTurnEnd)
