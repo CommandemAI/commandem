@@ -10,9 +10,12 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -38,6 +41,15 @@ func orgEnv(cmd *cobra.Command) *teamclient.Env {
 		if d, err := time.ParseDuration(v); err == nil {
 			env.Poll = d
 		}
+	}
+	if orgTrustedRootsPEM != "" {
+		// Only a test build (a build overlay replaces org_roots.go) gets here.
+		pool, _ := x509.SystemCertPool()
+		if pool == nil {
+			pool = x509.NewCertPool()
+		}
+		pool.AppendCertsFromPEM([]byte(orgTrustedRootsPEM))
+		env.HTTP = &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
 	}
 	if w, _ := cmd.Flags().GetDuration("wait"); w > 0 {
 		env.Wait = w
