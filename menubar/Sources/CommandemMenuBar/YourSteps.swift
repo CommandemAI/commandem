@@ -143,8 +143,31 @@ struct YourStep: Identifiable, Equatable {
 /// The two owner actions. Production runs `commandem owner-steps`; tests
 /// substitute a fake and assert the call happened off the main thread.
 protocol YourStepRunner: Sendable {
-    func done(project: String, taskID: String) async -> Bool
-    func snooze(project: String, taskID: String, hours: Int) async -> Bool
+    func done(project: String, taskID: String) async -> YourStepResult
+    func snooze(project: String, taskID: String, hours: Int) async -> YourStepResult
+}
+
+/// Outcome of one owner-step verb run. `reason` is the verb's own stderr
+/// message (first line, `commandem: ` prefix stripped), empty when none.
+struct YourStepResult: Sendable, Equatable {
+    var ok: Bool
+    var reason: String = ""
+
+    static let success = YourStepResult(ok: true)
+    static func failure(_ stderr: String = "") -> YourStepResult {
+        YourStepResult(ok: false, reason: reasonLine(from: stderr))
+    }
+
+    /// First non-empty line of stderr with the `commandem: ` prefix removed.
+    static func reasonLine(from stderr: String) -> String {
+        for raw in stderr.split(whereSeparator: \.isNewline) {
+            var line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty { continue }
+            if line.hasPrefix("commandem: ") { line = String(line.dropFirst("commandem: ".count)) }
+            return line
+        }
+        return ""
+    }
 }
 
 struct CommandemYourStepRunner: YourStepRunner {
@@ -157,28 +180,37 @@ struct CommandemYourStepRunner: YourStepRunner {
         ["owner-steps", project, "--snooze", taskID, "--for", "\(hours)h"]
     }
 
-    func done(project: String, taskID: String) async -> Bool {
+    func done(project: String, taskID: String) async -> YourStepResult {
         await run(Self.doneArgs(project: project, taskID: taskID))
     }
-    func snooze(project: String, taskID: String, hours: Int) async -> Bool {
+    func snooze(project: String, taskID: String, hours: Int) async -> YourStepResult {
         await run(Self.snoozeArgs(project: project, taskID: taskID, hours: hours))
     }
 
-    private func run(_ args: [String]) async -> Bool {
-        guard let path = commandemPath else { return false }
+    private func run(_ args: [String]) async -> YourStepResult {
+        guard let path = commandemPath else { return .failure() }
         return await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
                 let p = Process()
                 p.executableURL = URL(fileURLWithPath: path)
                 p.arguments = args
                 p.standardOutput = FileHandle.nullDevice
-                p.standardError = FileHandle.nullDevice
+                let err = Pipe()
+                p.standardError = err
                 do {
                     try p.run()
+                    // Drain before waiting so a chatty child cannot fill the pipe.
+                    // Only the tail is kept: the verb's reason is a short line.
+                    let data = err.fileHandleForReading.readDataToEndOfFile()
                     p.waitUntilExit()
-                    cont.resume(returning: p.terminationStatus == 0)
+                    if p.terminationStatus == 0 {
+                        cont.resume(returning: .success)
+                    } else {
+                        let text = String(decoding: data.suffix(500), as: UTF8.self)
+                        cont.resume(returning: .failure(text))
+                    }
                 } catch {
-                    cont.resume(returning: false)
+                    cont.resume(returning: .failure())
                 }
             }
         }
@@ -215,16 +247,19 @@ final class YourStepsController {
         await act(step) { await self.runner.snooze(project: step.project, taskID: step.taskID, hours: hours) }
     }
 
-    private func act(_ step: YourStep, _ call: @escaping () async -> Bool) async {
+    private func act(_ step: YourStep, _ call: @escaping () async -> YourStepResult) async {
         hidden.insert(step.id)
         failure = nil
         // Done or snoozed: the marker in the chat clears with the card.
         NeedsYouChatMarkers.shared.clear(itemID: step.id)
-        if await call() {
+        let result = await call()
+        if result.ok {
             onChanged()
         } else {
             hidden.remove(step.id)
-            failure = "Could not update \"\(step.title)\". Nothing was changed."
+            failure = result.reason.isEmpty
+                ? "Could not update \"\(step.title)\". Nothing was changed."
+                : "Could not update \"\(step.title)\": \(result.reason). Nothing was changed."
         }
     }
 }
