@@ -22,6 +22,20 @@ struct ChatTabHoverSnapshot {
     let permanentNames: ChatTabNameLookup?
     /// Small qualifier under the model line (Local: configured but unconfirmed).
     let modelNote: String?
+    /// The full caption ("Claude Sonnet") when the chip shows only the family.
+    var caption: String? = nil
+
+    /// A copy that leads with `caption`; the chip adds it, the provider need not.
+    func withCaption(_ caption: String?) -> ChatTabHoverSnapshot {
+        var copy = ChatTabHoverSnapshot(project: project, agentLabel: agentLabel, modelLabel: modelLabel,
+            resolvedModelID: resolvedModelID, effortLabel: effortLabel, account: account, stateLabel: stateLabel,
+            lastActivity: lastActivity, contextDetail: contextDetail, turnCount: turnCount,
+            turnCountIsLowerBound: turnCountIsLowerBound, pendingApprovals: pendingApprovals,
+            weeklyQuota: weeklyQuota, requestedMode: requestedMode, permanentNames: permanentNames,
+            modelNote: modelNote)
+        copy.caption = caption
+        return copy
+    }
 
     init(project: String, agentLabel: String, modelLabel: String, resolvedModelID: String? = nil,
          effortLabel: String, account: String? = nil, stateLabel: String,
@@ -95,6 +109,9 @@ struct ChatTabHoverCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             Text(snapshot.project).font(Typography.projectName)
+            if let caption = snapshot.caption, !caption.isEmpty {
+                Text(caption).font(.caption).fontWeight(.medium)
+            }
             if let detail = Self.nameDetail(for: snapshot) {
                 Text(detail).font(.caption.monospaced())
                     .fixedSize(horizontal: false, vertical: true)

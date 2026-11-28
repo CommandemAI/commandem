@@ -1026,6 +1026,9 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         item.agent == "terminal" ? terminalIdentityImage : fileIdentityImage
     }
     private let titleField = NSTextField(labelWithString: "")
+    /// Brand plus family, and the family alone for a chip too narrow for it.
+    private var fullCaption = ""
+    private var familyCaption: String?
     private var selectedForAppearance = false
     private var pointerInside = false
     // Always created (never conditionally added post-init); `applySelection`
@@ -1243,7 +1246,9 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
                 workingIndicatorView.heightAnchor.constraint(equalToConstant: badge.diameter),
             ])
         }
-        titleField.stringValue = ChatTargetCaption.nativeLabel(item.displayTitle)
+        fullCaption = ChatTargetCaption.nativeLabel(item.displayTitle)
+        familyCaption = item.familyTitle.map { ChatTargetCaption.nativeLabel($0) }
+        titleField.stringValue = fullCaption
         titleField.font = .systemFont(ofSize: 12)
         titleField.textColor = .labelColor
         // The root-owned chat projection is already a short caption. Full
@@ -1298,6 +1303,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     }
     var workingIndicatorVisibleForTesting: Bool { workingIndicatorView.superview != nil && !workingIndicatorView.isHidden }
     var titleHiddenForTesting: Bool { titleField.isHidden }
+    var titleStringForTesting: String { titleField.stringValue }
     var titleFrameForTesting: NSRect { titleField.frame }
     var closeFrameForTesting: NSRect? { closeButton?.frame }
     var closeAlignmentRectForTesting: NSRect? { closeButton.map { $0.alignmentRect(forFrame: $0.frame) } }
@@ -1340,6 +1346,20 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         super.viewWillMove(toWindow: newWindow)
     }
 
+    /// A chip too narrow for brand plus family shows the family alone (owner
+    /// decision 2026-11-27), decided from the chip's own width so the choice
+    /// is stable and never feeds back through the title's size. One string
+    /// measurement per layout; no I/O.
+    override func layout() {
+        super.layout()
+        guard let family = familyCaption, !titleField.isHidden, bounds.width > 0 else { return }
+        let available = bounds.width - ChatTabWidthPlan.chipChromeWidth
+        let font = titleField.font ?? .systemFont(ofSize: 12)
+        let fullWidth = (fullCaption as NSString).size(withAttributes: [.font: font]).width
+        let wanted = fullWidth > available + 0.5 ? family : fullCaption
+        if titleField.stringValue != wanted { titleField.stringValue = wanted }
+    }
+
     override func mouseEntered(with event: NSEvent) {
         pointerInside = true
         updateCloseAppearance()
@@ -1359,7 +1379,9 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
                   let snapshot else { return }
             let anchor = window.convertPoint(toScreen: self.convert(NSPoint(x: self.bounds.midX,
                                                                            y: self.bounds.minY), to: nil))
-            ChatTabHoverCardController.shared.show(snapshot, owner: self.hoverOwner, near: anchor)
+            // The caption the strip may have shortened leads the card.
+            let shown = snapshot.withCaption(self.item.familyTitle != nil ? self.item.displayTitle : nil)
+            ChatTabHoverCardController.shared.show(shown, owner: self.hoverOwner, near: anchor)
         }
     }
 

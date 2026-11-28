@@ -116,6 +116,10 @@ struct ChatTabStrip: View {
         /// The chat's last stream event, nil before it started; tab search
         /// shows it as "5m ago". Read once per items build, never observed.
         var lastActive: Date? = nil
+        /// The family alone ("Sonnet", "Flash", "Coder"): what a chip too narrow
+        /// for brand plus family shows (owner decision 2026-11-27). Nil for a
+        /// custom caption, a file tab and a caption of one word.
+        var familyTitle: String? = nil
 
         /// Captions and detail have different budgets. Keep the full title for
         /// hover/accessibility, but never let one prompt or filename own the strip.
@@ -124,7 +128,14 @@ struct ChatTabStrip: View {
             return shortTitle ?? ChatTabShortLabel.legacyCaption(title)
         }
 
+        /// The hover text. When the chip may show the family alone, the full
+        /// caption leads it, so nothing is lost by the shortening.
         var helpText: String {
+            guard familyTitle != nil, filePath == nil else { return baseHelpText }
+            return displayTitle + "\n" + baseHelpText
+        }
+
+        private var baseHelpText: String {
             guard let filePath else {
                 if let localModelDetail {
                     return (customCaption ? title + "\n" : "") + localModelDetail + (needsYou ? "\nAwaiting approval" : busy ? "\nWorking" : "")
@@ -322,8 +333,21 @@ struct ChatTabStrip: View {
                          modelLabel: item.agent == "local" ? item.modelLabel
                              : item.modelLabel.map { modelCaption(agent: item.agent, configured: $0) })
         })
-        for (index, label) in zip(chatIndices, labels) { items[index].shortTitle = label.caption }
+        for (index, label) in zip(chatIndices, labels) {
+            items[index].shortTitle = label.caption
+            items[index].familyTitle = familyCaption(label.caption, custom: items[index].customCaption)
+        }
         return items
+    }
+
+    /// "Claude Sonnet" -> "Sonnet", "Qwen Coder" -> "Coder", "Claude Opus 2" ->
+    /// "Opus 2". Nil for a custom name, a one-word caption, or one that is not
+    /// a brand plus family ("Local (no model)", an ellipsized caption).
+    static func familyCaption(_ caption: String, custom: Bool) -> String? {
+        guard !custom, !caption.contains("("), !caption.contains("\u{2026}") else { return nil }
+        let words = caption.split(separator: " ")
+        guard words.count >= 2 else { return nil }
+        return words.dropFirst().joined(separator: " ")
     }
 
     /// A reported id outranks configuration and user aliases. Only numeric
