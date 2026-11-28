@@ -141,12 +141,18 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 		mu      sync.Mutex
 		results []indexedResult
 	)
+	// `--check directive_drift` alone (the app's poll) reads just that check,
+	// not the whole audit, and persists only that check's finding.
+	driftOnly := !apply && len(onlySet) == 1 && onlySet["directive_drift"]
 	g, _ := errgroup.WithContext(ctx)
 	g.SetLimit(sources.FanoutLimit)
 	for i, c := range configs {
 		i, c := i, c
 		g.Go(func() error {
 			hp := health.RunProjectChecks(c)
+			if driftOnly {
+				hp = health.RunDriftCheck(c)
+			}
 			mu.Lock()
 			results = append(results, indexedResult{idx: i, hp: hp})
 			mu.Unlock()
@@ -198,6 +204,17 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 		}
 		for _, hp := range projectResults {
 			prev := hs.Projects[hp.ProjectName]
+			if driftOnly {
+				if len(hp.Checks) == 0 {
+					continue
+				}
+				// A one-check read must not resolve the other checks' findings.
+				for _, c := range hp.Checks {
+					prev = health.MergeFinding(prev, c, now)
+				}
+				hs.Projects[hp.ProjectName] = prev
+				continue
+			}
 			hs.Projects[hp.ProjectName] = health.UpdateFindings(prev, hp.Checks, now)
 		}
 		// Drop history for projects that are no longer registered. The live
@@ -260,6 +277,9 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 			"projects":  displayResults,
 			"fleet":     fleet,
 			"owner_eye": ownerEye,
+			// Additive: per-state counts and the projects behind on the
+			// standing directives, over the full audited set.
+			"directive_drift": health.SummarizeDrift(projectResults),
 		}); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: encode json: %v\n", err)
 			return 1
