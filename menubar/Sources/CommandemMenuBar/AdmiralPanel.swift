@@ -21,10 +21,13 @@ final class AdmiralPanelState: ObservableObject {
     @Published private(set) var isOpen = false
     @Published private(set) var isPinned = false
     @Published private(set) var width: Double = AdmiralPanelState.defaultWidth
-    @Published private(set) var size: AdmiralPanelSize = .pane
+    /// STRIP (today's side pane) is the default when nothing is saved.
+    @Published private(set) var size: AdmiralPanelSize = .strip
+    @Published private(set) var side: AdmiralPanelSide = .right
 
     private let defaults: UserDefaults
     private var windowID: String?
+    private var defaultsObserver: NSObjectProtocol?
 
     init(defaults: UserDefaults = TestPrefsOverride.defaults) { self.defaults = defaults }
 
@@ -39,7 +42,27 @@ final class AdmiralPanelState: ObservableObject {
         if let k = key("open"), defaults.object(forKey: k) != nil { isOpen = defaults.bool(forKey: k) }
         if let k = key("pinned"), defaults.object(forKey: k) != nil { isPinned = defaults.bool(forKey: k) }
         if let k = key("width"), defaults.object(forKey: k) != nil { width = Self.clamp(defaults.double(forKey: k)) }
-        if let k = key("size"), let raw = defaults.string(forKey: k), let sz = AdmiralPanelSize(rawValue: raw) { size = sz }
+        // Size and side: this window's own saved choice, else the last choice made in any window
+        // (a window whose scene id did not survive a relaunch), else the Strip on the right.
+        // Reads only; a stored "mini" or the old "pane" reads as Strip without rewriting the file.
+        if let sz = key("size").flatMap({ AdmiralPanelSize.stored(defaults.string(forKey: $0)) })
+            ?? AdmiralPanelSize.stored(defaults.string(forKey: AdmiralPanelPrefs.lastSizeKey)) { size = sz }
+        if let sd = key("side").flatMap({ AdmiralPanelSide.stored(defaults.string(forKey: $0)) })
+            ?? AdmiralPanelSide.stored(defaults.string(forKey: AdmiralPanelPrefs.lastSideKey)) { side = sd }
+        if defaultsObserver == nil {
+            defaultsObserver = NotificationCenter.default.addObserver(
+                forName: AdmiralPanelPrefs.defaultsChanged, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.adoptDefaults() }
+            }
+        }
+    }
+
+    deinit { if let o = defaultsObserver { NotificationCenter.default.removeObserver(o) } }
+
+    /// Settings changed the default size or side: this window adopts it (a discrete change).
+    func adoptDefaults() {
+        if let sz = AdmiralPanelSize.stored(defaults.string(forKey: AdmiralPanelPrefs.lastSizeKey)) { setSize(sz, remember: false) }
+        if let sd = AdmiralPanelSide.stored(defaults.string(forKey: AdmiralPanelPrefs.lastSideKey)) { setSide(sd, remember: false) }
     }
 
     /// The size control and shortcut. A closed panel opens at its current size
@@ -49,25 +72,42 @@ final class AdmiralPanelState: ObservableObject {
         setSize(size.next)
     }
 
-    /// Window command prefix for the live-snapshot driver: "admiralSize:mini",
-    /// "admiralSize:pane", "admiralSize:wide" or "admiralSize:closed".
+    /// Window command prefix for the live-snapshot driver: "admiralSize:strip",
+    /// "admiralSize:half", "admiralSize:wide" or "admiralSize:closed" (a retired
+    /// "mini" or "pane" reads as the strip), and "admiralSide:left" / "admiralSide:right".
     static let sizeCommandPrefix = "admiralSize:"
+    static let sideCommandPrefix = "admiralSide:"
 
     /// Applies a size command; false when the text is not one.
     @discardableResult
     func apply(sizeCommand c: String) -> Bool {
+        if c.hasPrefix(Self.sideCommandPrefix) {
+            guard let sd = AdmiralPanelSide.stored(String(c.dropFirst(Self.sideCommandPrefix.count))) else { return false }
+            open(); setSide(sd)
+            return true
+        }
         guard c.hasPrefix(Self.sizeCommandPrefix) else { return false }
         let arg = String(c.dropFirst(Self.sizeCommandPrefix.count))
         if arg == "closed" { close(); return true }
-        guard let sz = AdmiralPanelSize(rawValue: arg) else { return false }
+        guard let sz = AdmiralPanelSize.stored(arg) else { return false }
         open(); setSize(sz)
         return true
     }
 
-    func setSize(_ new: AdmiralPanelSize) {
+    /// A discrete choice (header control, shortcut, Escape). Written only when the value
+    /// changes: this window's key, and the last-choice default new windows start from.
+    func setSize(_ new: AdmiralPanelSize, remember: Bool = true) {
         guard size != new else { return }
         size = new
         if let k = key("size") { defaults.set(new.rawValue, forKey: k) }
+        if remember { defaults.set(new.rawValue, forKey: AdmiralPanelPrefs.lastSizeKey) }
+    }
+
+    func setSide(_ new: AdmiralPanelSide, remember: Bool = true) {
+        guard side != new else { return }
+        side = new
+        if let k = key("side") { defaults.set(new.rawValue, forKey: k) }
+        if remember { defaults.set(new.rawValue, forKey: AdmiralPanelPrefs.lastSideKey) }
     }
 
     func open() { set(open: true) }
@@ -172,10 +212,11 @@ struct AdmiralPanelSurface<Chat: View>: View {
     /// Snapshot seam: render the sections already expanded. Production leaves it false.
     var startExpanded = false
     var startEscalationsExpanded = false
-    var size: AdmiralPanelSize = .pane
+    var size: AdmiralPanelSize = .strip
+    var side: AdmiralPanelSide = .right
     var containerWidth: Double = 1000
     var setSize: (AdmiralPanelSize) -> Void = { _ in }
-    var sendFromStrip: (String) -> Void = { _ in }
+    var setSide: (AdmiralPanelSide) -> Void = { _ in }
     let commandemPath: String?
     let deliver: @MainActor (String) -> Void
     let isPinned: Bool
@@ -187,28 +228,24 @@ struct AdmiralPanelSurface<Chat: View>: View {
         let layout = AdmiralPanelLayout.make(size: size, paneWidth: 400, containerWidth: containerWidth)
         VStack(spacing: 0) {
             controls
-            if layout.showsMiniStrip {
-                AdmiralMiniStrip(store: store, steps: steps, grow: { setSize(.pane) }, send: sendFromStrip)
-            } else {
-                AdmiralTabHeader(store: store, deliverer: deliverer, commandemPath: commandemPath,
-                                 deliver: deliver, compact: true)
-                if layout.sideBySide {
-                    HStack(spacing: 0) {
-                        chat().frame(maxWidth: .infinity, maxHeight: .infinity)
-                        Divider()
-                        VStack(spacing: 0) {
-                            AdmiralStepsSection(store: steps, expanded: Binding(get: { sections.stepsExpanded }, set: { sections.setSteps($0) }), maxListHeight: 320)
-                            AdmiralEscalationsSection(store: store, expanded: Binding(get: { sections.escalationsExpanded }, set: { sections.setEscalations($0) }), maxListHeight: 280)
-                            Spacer(minLength: 0)
-                        }
-                        .frame(width: AdmiralPanelLayout.wideSideWidth)
-                    }
-                } else {
-                    AdmiralStepsSection(store: steps, expanded: Binding(get: { sections.stepsExpanded }, set: { sections.setSteps($0) }))
-                    AdmiralEscalationsSection(store: store, expanded: Binding(get: { sections.escalationsExpanded }, set: { sections.setEscalations($0) }))
-                    Divider()
+            AdmiralTabHeader(store: store, deliverer: deliverer, commandemPath: commandemPath,
+                             deliver: deliver, compact: true)
+            if layout.sideBySide {
+                HStack(spacing: 0) {
                     chat().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Divider()
+                    VStack(spacing: 0) {
+                        AdmiralStepsSection(store: steps, expanded: Binding(get: { sections.stepsExpanded }, set: { sections.setSteps($0) }), maxListHeight: 320)
+                        AdmiralEscalationsSection(store: store, expanded: Binding(get: { sections.escalationsExpanded }, set: { sections.setEscalations($0) }), maxListHeight: 280)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(width: AdmiralPanelLayout.wideSideWidth)
                 }
+            } else {
+                AdmiralStepsSection(store: steps, expanded: Binding(get: { sections.stepsExpanded }, set: { sections.setSteps($0) }))
+                AdmiralEscalationsSection(store: store, expanded: Binding(get: { sections.escalationsExpanded }, set: { sections.setEscalations($0) }))
+                Divider()
+                chat().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .accessibilityIdentifier("admiral.panel")
@@ -220,7 +257,7 @@ struct AdmiralPanelSurface<Chat: View>: View {
 
     private var controls: some View {
         HStack(spacing: Space.sm) {
-            AdmiralSizeControl(size: size, setSize: setSize)
+            AdmiralSizeControl(size: size, setSize: setSize, side: side, setSide: setSide)
             Spacer(minLength: 0)
             Button { setPinned(!isPinned) } label: {
                 Image(systemName: isPinned ? "pin.fill" : "pin")
@@ -254,14 +291,15 @@ struct AdmiralPanelHost<Content: View>: View {
                 if panel.isOpen {
                     GeometryReader { geo in
                         drawer(containerWidth: geo.size.width)
-                            .frame(width: geo.size.width, height: geo.size.height, alignment: .trailing)
+                            .frame(width: geo.size.width, height: geo.size.height, alignment: panel.side.alignment)
                     }
-                    .transition(.move(edge: .trailing))
+                    .transition(.move(edge: panel.side.moveEdge))
                 }
             }
             .background(sizeShortcut)
             .animation(Motion.animation(.easeInOut(duration: 0.18)), value: panel.isOpen)
             .animation(Motion.animation(.easeInOut(duration: 0.18)), value: panel.size)
+            .animation(Motion.animation(.easeInOut(duration: 0.18)), value: panel.side)
             .onAppear {
                 if windowID.isEmpty { windowID = UUID().uuidString }
                 panel.bind(windowID: windowID)
@@ -280,27 +318,24 @@ struct AdmiralPanelHost<Content: View>: View {
         let names = model.projects.map(\.name)
         let host = AdmiralTab.hostProject(in: names)
         let layout = AdmiralPanelLayout.make(size: panel.size, paneWidth: liveWidth ?? panel.width, containerWidth: containerWidth)
-        return HStack(spacing: 0) {
-            if layout.resizable {
-            Rectangle().fill(Color.clear).frame(width: 6)
-                .contentShape(Rectangle())
-                .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
-                .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                    .onChanged { g in
-                        let base = dragStart ?? panel.width
-                        dragStart = base
-                        liveWidth = AdmiralPanelState.clamp(base - g.translation.width)
-                    }
-                    .onEnded { _ in
-                        if let w = liveWidth { panel.commitWidth(w) }
-                        dragStart = nil; liveWidth = nil
-                    })
-                .accessibilityIdentifier("admiral.panel.resize")
-            }
-            AdmiralPanelSurface(
-                store: .shared, deliverer: .shared, size: panel.size, containerWidth: containerWidth,
-                setSize: { panel.setSize($0) },
-                sendFromStrip: { text in Task { _ = await AdmiralWakeWiring.sendHandoff("@\(AdmiralBranding.name) " + text) } },
+        let side = panel.side
+        let handle = Rectangle().fill(Color.clear).frame(width: 6)
+            .contentShape(Rectangle())
+            .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { g in
+                    let base = dragStart ?? panel.width
+                    dragStart = base
+                    liveWidth = AdmiralPanelState.clamp(base + side.dragSign * g.translation.width)
+                }
+                .onEnded { _ in
+                    if let w = liveWidth { panel.commitWidth(w) }
+                    dragStart = nil; liveWidth = nil
+                })
+            .accessibilityIdentifier("admiral.panel.resize")
+        let surface = AdmiralPanelSurface(
+                store: .shared, deliverer: .shared, size: panel.size, side: side, containerWidth: containerWidth,
+                setSize: { panel.setSize($0) }, setSide: { panel.setSide($0) },
                 commandemPath: model.commandemPath,
                 deliver: { text in
                     if let h = host, let ns = AdmiralTab.storedNamespace {
@@ -317,11 +352,20 @@ struct AdmiralPanelHost<Content: View>: View {
                     Text("Starting \(AdmiralBranding.name)...").foregroundStyle(.secondary)
                 }
             }
-            .frame(width: layout.width.map { CGFloat($0) }, alignment: .trailing)
+            .frame(width: layout.width.map { CGFloat($0) }, alignment: side.alignment)
             .frame(maxWidth: layout.width == nil ? .infinity : nil)
             .background(.regularMaterial)
-            .overlay(alignment: .leading) { AdmiralEdgeLine() }
-            .shadow(color: .black.opacity(0.18), radius: 8, x: -2)
+            .overlay(alignment: side.innerAlignment) { AdmiralEdgeLine() }
+            .shadow(color: .black.opacity(0.18), radius: 8, x: side.shadowX)
+        // The resize handle sits on the panel's inner edge: left of a right dock, right of a left dock.
+        return HStack(spacing: 0) {
+            if side == .right {
+                if layout.resizable { handle }
+                surface
+            } else {
+                surface
+                if layout.resizable { handle }
+            }
         }
         .background(escapeKey)
     }
