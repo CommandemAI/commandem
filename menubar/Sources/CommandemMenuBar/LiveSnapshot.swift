@@ -925,7 +925,7 @@ enum LiveSnapshot {
         guard let project = model.projects.first?.name, let window = mainWindow() else { return false }
         window.appearance = NSAppearance(named: .darkAqua)
         model.navigate(to: project)
-        model.pendingWindowCommand = AdmiralPanelState.sizeCommandPrefix + AdmiralPanelSize.pane.rawValue
+        model.pendingWindowCommand = AdmiralPanelState.sizeCommandPrefix + AdmiralPanelSize.strip.rawValue
         try? await Task.sleep(for: .seconds(3))
         // Preview AFTER the panel is open so the stores' own first polls cannot overwrite it.
         AdmiralStepsStore.shared.setQueueForPreview(AdmiralStepsSnapshotFixture.manyQueue)
@@ -3135,15 +3135,20 @@ enum LiveSnapshot {
             // The Admiral panel in each size (Mission m-dba62cfd): the real
             // assembled window with the panel open, plus a click-through probe
             // that proves views outside the overlay still receive the click.
-            for size in AdmiralPanelSize.allCases {
-                model.pendingWindowCommand = AdmiralPanelState.sizeCommandPrefix + size.rawValue
-                await settle(1.2)
-                capture("live-admiral-\(size.rawValue)")
+            for side in AdmiralPanelSide.allCases {
+                model.pendingWindowCommand = AdmiralPanelState.sideCommandPrefix + side.rawValue
+                await settle(0.8)
+                for size in AdmiralPanelSize.allCases {
+                    model.pendingWindowCommand = AdmiralPanelState.sizeCommandPrefix + size.rawValue
+                    await settle(1.2)
+                    capture("live-admiral-\(side.rawValue)-\(size.rawValue)")
 #if DEBUG
-                await stateLedger.runState(.admiralClickThrough) { try await admiralClickThrough(size: size) }
+                    await stateLedger.runState(.admiralClickThrough) { try await admiralClickThrough(size: size) }
 #endif
+                }
             }
-            model.pendingWindowCommand = AdmiralPanelState.sizeCommandPrefix + AdmiralPanelSize.pane.rawValue
+            model.pendingWindowCommand = AdmiralPanelState.sideCommandPrefix + AdmiralPanelSide.right.rawValue
+            model.pendingWindowCommand = AdmiralPanelState.sizeCommandPrefix + AdmiralPanelSize.strip.rawValue
             await settle(0.8)
             capture("live-admiral-click-through")
             model.pendingWindowCommand = AdmiralPanelState.sizeCommandPrefix + "closed"
@@ -4491,7 +4496,8 @@ enum MainWindowSelection {
 #if DEBUG
 extension LiveSnapshot {
     /// Hit-tests AppKit views that lie OUTSIDE the open Admiral panel's frame
-    /// (the work area to its left in mini and pane, the sidebar in wide) and
+    /// (the uncovered work area beside a strip or pane, the sidebar in wide; the
+    /// panel may dock on either side) and
     /// requires the window to route a click at their center to them. An overlay
     /// that swallowed clicks would return the hosting view or another view.
     @MainActor
@@ -4505,9 +4511,11 @@ extension LiveSnapshot {
             return (n as AnyObject).accessibilityFrame?()
         }
         // The accessibility tree fills in lazily after the panel appears, so
-        // look a few times. The panel's left edge is the leftmost visible
-        // "admiral." control; it runs the full height of the work area.
+        // look a few times. The panel spans the leftmost to the rightmost small
+        // visible "admiral." control (size buttons at one end, pin and close at
+        // the other, 12pt of padding each); it runs the full height of the work area.
         var left: CGFloat?
+        var right: CGFloat?
         for _ in 0..<14 where left == nil {
             let nodes = try combinedNodes(win)
             let xs = nodes.compactMap { n -> CGFloat? in
@@ -4518,23 +4526,22 @@ extension LiveSnapshot {
                 return root.convert(win.convertFromScreen(f), from: nil).minX
             }
             left = xs.min()
+            right = nodes.compactMap { n -> CGFloat? in
+                guard let id = combinedID(n), id.hasPrefix("admiral."), combinedVisible(n, win), let f = screenFrame(n),
+                      f.width > 4, f.width <= 24, f.height > 4, f.height <= 24 else { return nil }
+                return root.convert(win.convertFromScreen(f), from: nil).maxX
+            }.max()
             if left == nil { try await Task.sleep(nanoseconds: 500_000_000) }
         }
-        if size != .pane, left == nil || size == .wide, let nodes = try? combinedNodes(win) {
+        if size != .strip, left == nil || size == .wide, let nodes = try? combinedNodes(win) {
             // Diagnostic: every visible admiral node and where it sits.
             for n in nodes {
                 guard let id = combinedID(n), id.hasPrefix("admiral."), combinedVisible(n, win), let f = screenFrame(n) else { continue }
                 log("admiral node \(id) frame=\(root.convert(win.convertFromScreen(f), from: nil).integral)")
             }
         }
-        // Mini's strip is a fixed width, so when its nodes are not exposed the
-        // layout gives the edge.
-        if left == nil, size == .mini {
-            left = root.bounds.maxX - CGFloat(AdmiralPanelLayout.miniWidth) + 12
-            log("admiral click-through mini: no admiral nodes exposed; using the layout's strip width")
-        }
         guard let left else { throw admiralProbeFailure(size, "admiral click-through: no admiral nodes visible in \(size.rawValue)") }
-        let panelRect = NSRect(x: left - 12, y: root.bounds.minY, width: root.bounds.maxX - left + 12, height: root.bounds.height)
+        let panelRect = NSRect(x: left - 12, y: root.bounds.minY, width: (right ?? root.bounds.maxX) - left + 24, height: root.bounds.height)
 
         var tested = 0, reached = 0
         var misses: [String] = []
