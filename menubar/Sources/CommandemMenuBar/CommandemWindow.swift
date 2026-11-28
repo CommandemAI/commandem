@@ -560,6 +560,11 @@ struct CommandemWindowView: View {
     // the detail pane / chat machinery is untouched.
     @State private var selectMode = false
     @State private var bulkSelected: Set<String> = []
+    // Shift-click range anchor: the last row plain- or Cmd-clicked.
+    @State private var multiAnchor: String?
+    // Group-reorder drag feedback. A reference in @State on purpose: only the
+    // header and row-drop leaves observe it, never this body.
+    @State private var groupDrag = SidebarGroupDragModel()
     @State private var showBulkTask = false
     @State private var bulkTaskText = ""
     @State private var createGroupPreselect: Set<String> = []
@@ -922,33 +927,53 @@ struct CommandemWindowView: View {
         let stored = mode == .groups ? windowPreferences.sidebarGroupOrderRaw : windowPreferences.sidebarTagOrderRaw
         let movableNames = displayed.filter { $0 != fb }
         let idx = movableNames.firstIndex(of: title)
-        // Every group that exists, search and filters ignored, so a move
-        // keeps hidden groups in their slots (read only when acted on).
-        func existing() -> [String] {
-            mode == .groups
-                ? groupProjectsByGroup(model.projects, groupFor: { model.effectiveGroup($0) }).map(\.group)
-                : groupProjectsByTag(model.projects).map(\.tag)
-        }
-        func write(_ order: [String]?) {
-            guard let order else { return }
-            let raw = SidebarGroupOrder.serialize(order)
-            if mode == .groups { windowPreferences.sidebarGroupOrderRaw = raw }
-            else { windowPreferences.sidebarTagOrderRaw = raw }
-        }
+        func write(_ order: [String]?) { writeGroupOrder(mode, order) }
+        func existing() -> [String] { existingGroupNames(mode) }
         return SidebarGroupHeader(
             title: title, mode: mode, movable: movable,
             canMoveUp: (idx ?? 0) > 0,
             canMoveDown: idx.map { $0 < movableNames.count - 1 } ?? false,
             hasStoredOrder: !stored.isEmpty,
+            displayed: displayed, drag: groupDrag,
             onMove: { write(SidebarGroupOrder.moving(title, by: $0, displayed: displayed, fallback: fb,
                                                      existing: existing(), stored: SidebarGroupOrder.parse(stored))) },
-            onDrop: { dragged in
-                let o = SidebarGroupOrder.reordering(dragged, before: title, displayed: displayed, fallback: fb,
-                                                       existing: existing(), stored: SidebarGroupOrder.parse(stored))
-                write(o)
-                return o != nil
-            },
+            onDrop: { dragged, slot in reorderGroups(mode, dragged, slot, displayed: displayed) },
             onReset: { write([]) })
+    }
+
+    // Every group that exists, search and filters ignored, so a move keeps
+    // hidden groups in their slots (read only when acted on).
+    private func existingGroupNames(_ mode: SidebarGroupOrder.Mode) -> [String] {
+        mode == .groups
+            ? groupProjectsByGroup(model.projects, groupFor: { model.effectiveGroup($0) }).map(\.group)
+            : groupProjectsByTag(model.projects).map(\.tag)
+    }
+
+    private func writeGroupOrder(_ mode: SidebarGroupOrder.Mode, _ order: [String]?) {
+        guard let order else { return }
+        let raw = SidebarGroupOrder.serialize(order)
+        if mode == .groups { windowPreferences.sidebarGroupOrderRaw = raw }
+        else { windowPreferences.sidebarTagOrderRaw = raw }
+    }
+
+    // The one preference write of a group drag, on the drop.
+    private func reorderGroups(_ mode: SidebarGroupOrder.Mode, _ dragged: String,
+                               _ slot: SidebarGroupOrder.Slot, displayed: [String]) -> Bool {
+        let stored = mode == .groups ? windowPreferences.sidebarGroupOrderRaw : windowPreferences.sidebarTagOrderRaw
+        let o = SidebarGroupOrder.reordering(dragged, slot: slot, displayed: displayed,
+                                             fallback: mode.fallbackName, existing: existingGroupNames(mode),
+                                             stored: SidebarGroupOrder.parse(stored))
+        writeGroupOrder(mode, o)
+        return o != nil
+    }
+
+    // A project row inside a Groups/Tags section that also accepts a group drop.
+    private func groupedRow(_ p: CommandemProject, _ mode: SidebarGroupOrder.Mode, group: String,
+                            projects: [CommandemProject], displayed: [String]) -> some View {
+        projectRow(p).modifier(SidebarGroupRowDrop(
+            mode: mode, group: group, index: projects.firstIndex { $0.id == p.id } ?? 0,
+            count: projects.count, displayed: displayed, drag: groupDrag,
+            onDrop: { dragged, slot in reorderGroups(mode, dragged, slot, displayed: displayed) }))
     }
 
     private func visible(_ ps: [CommandemProject]) -> [CommandemProject] {
@@ -2698,7 +2723,29 @@ struct CommandemWindowView: View {
     }
 
     private var userProjectSelection: Binding<String?> {
-        Binding(get: { selection }, set: { selectProjectFromUser($0) })
+        Binding(get: { selection }, set: { new in
+            // A Cmd/Shift-click is handled by the row's tap gesture
+            // (sidebarModifiedClick); List's own handling of it must not
+            // navigate or deselect underneath that.
+            if SidebarMultiSelect.click(flags: NSEvent.modifierFlags) != .plain, new != nil { return }
+            selectProjectFromUser(new)
+        })
+    }
+
+    // Cmd-click toggles a project into the multi-selection, Shift-click
+    // extends a range over the painted order. Navigation (selection, detail
+    // pane, chat) is untouched. Reuses bulkSelected.
+    private func sidebarModifiedClick(_ kind: SidebarMultiSelect.Click, on name: String) {
+        switch kind {
+        case .plain:
+            if !bulkSelected.isEmpty && !selectMode { bulkSelected.removeAll() }
+            multiAnchor = name
+        case .toggle:
+            bulkSelected = SidebarMultiSelect.toggle(bulkSelected, name: name, current: selection)
+            multiAnchor = name
+        case .range:
+            bulkSelected = SidebarMultiSelect.range(order: sidebarOrder, anchor: multiAnchor ?? selection, to: name)
+        }
     }
 
     // Existing command observer calls this for both waiting and ready. A
@@ -3765,10 +3812,11 @@ struct CommandemWindowView: View {
                 }
             } else if sidebarGroup == "tags" {
                 let tagGroups = tagGroupedProjects
+                let tagNames = tagGroups.map(\.tag)
                 ForEach(tagGroups, id: \.tag) { group in
                     Section {
                         ForEach(group.projects) { p in
-                            projectRow(p)
+                            groupedRow(p, .tags, group: group.tag, projects: group.projects, displayed: tagNames)
                         }
                     } header: {
                         sidebarSectionHeader(.tags, group.tag, displayed: tagGroups.map(\.tag))
@@ -3776,10 +3824,11 @@ struct CommandemWindowView: View {
                 }
             } else if sidebarGroup == "groups" {
                 let groupGroups = groupGroupedProjects
+                let groupNames = groupGroups.map(\.group)
                 ForEach(groupGroups, id: \.group) { grp in
                     Section {
                         ForEach(grp.projects) { p in
-                            projectRow(p)
+                            groupedRow(p, .groups, group: grp.group, projects: grp.projects, displayed: groupNames)
                         }
                     } header: {
                         sidebarSectionHeader(.groups, grp.group, displayed: groupGroups.map(\.group))
@@ -3847,6 +3896,7 @@ struct CommandemWindowView: View {
             VStack(spacing: 0) { sidebarMenu; sidebarNeedsYouLine }
         }
         .themedListBackground(.sidebar)
+        .onExitCommand { if !bulkSelected.isEmpty { bulkSelected.removeAll() } }
         .safeAreaInset(edge: .bottom) {
             if selectMode { bulkBar }
         }
@@ -5021,6 +5071,7 @@ struct CommandemWindowView: View {
                 group: model.effectiveGroup(p),
                 terminalLive: TerminalRegistry.shared.isLive(p.name),
                 boardUnread: p.boardUnread ?? 0,
+                multiSelected: bulkSelected.count >= 2 && bulkSelected.contains(p.name),
                 // "N workbenches" chip: a static count only, never shown for
                 // a project that doesn't have any (cachedWorkbenchCounts
                 // omits zero-count parents, see recomputeGroups).
@@ -5069,12 +5120,20 @@ struct CommandemWindowView: View {
                     // TapGesture can swallow the click before the List sees it,
                     // and the default "open" action is a no-op tab-wise -- so
                     // without this, single-click did nothing at all.
+                    let kind = SidebarMultiSelect.click(flags: NSEvent.modifierFlags)
+                    if kind != .plain {
+                        sidebarModifiedClick(kind, on: p.name)
+                        return
+                    }
+                    sidebarModifiedClick(.plain, on: p.name)
                     selectProjectFromUser(p.name)
                     applySidebarClick(sidebarSingleClick, to: p.name)
                 })
                 .simultaneousGesture(TapGesture(count: 2).onEnded {
                     // Defensive select: the row is selected even if the first
-                    // click landed on a hover button.
+                    // click landed on a hover button. A modified click was
+                    // already handled by the single-click gesture.
+                    guard SidebarMultiSelect.click(flags: NSEvent.modifierFlags) == .plain else { return }
                     selectProjectFromUser(p.name)
                     applySidebarClick(sidebarDoubleClick, to: p.name)
                 })
@@ -5178,6 +5237,43 @@ struct CommandemWindowView: View {
         }
     }
 
+    // Prompt once, then the ordinary `commandem remove <project>` per project,
+    // sequentially off the main thread, with one summary. A plain NSAlert (not
+    // new @State) for the same body type-check reason as the cloud prompt.
+    private func bulkRemove() {
+        let names = SidebarMultiSelect.ordered(bulkSelected, in: sidebarOrder)
+        guard !names.isEmpty, BulkRemovePrompt.confirm(names: names) else { return }
+        let path = model.commandemPath
+        bulkSelected.removeAll()
+        Task {
+            let summary = await BulkRemove.run(names: names) { name in
+                let r = await CommandemExec.capture(commandemPath: path, ["remove", name])
+                guard !r.ok else { return nil }
+                return String((r.combined.split(separator: "\n").first.map(String.init) ?? "failed").prefix(60))
+            }
+            model.flash(summary.message)
+            if !summary.removed.isEmpty { model.refreshProjectsFromStatus() }
+        }
+    }
+
+    private func performBulkMenu(_ act: SidebarRowMenu.BulkAct) {
+        switch act {
+        case .dismiss: bulkDismiss()
+        case .snooze: bulkSnooze()
+        case .openAgent: bulkOpen(.claude)
+        case .openCode: bulkOpen(.code)
+        case .openCodeTogether: bulkOpenCodeTogether()
+        case .openTerminal: bulkOpen(.terminal)
+        case .group(let g): bulkAddToGroup(g)
+        case .newGroup:
+            createGroupPreselect = bulkSelected
+            showCreateGroup = true
+        case .queueTask: showBulkTask = true
+        case .clear: bulkSelected.removeAll()
+        case .remove: bulkRemove()
+        }
+    }
+
     private func bulkQueue() {
         let task = bulkTaskText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !task.isEmpty else { return }
@@ -5222,6 +5318,7 @@ struct CommandemWindowView: View {
                     }
                 } label: { Label("Group", systemImage: "folder") }
                 Button { showBulkTask = true } label: { Label("Queue task", systemImage: "plus.circle") }
+                Button(role: .destructive) { bulkRemove() } label: { Label("Remove", systemImage: "trash") }
             }
             .disabled(bulkSelected.isEmpty)
             .labelStyle(.titleAndIcon)
@@ -5462,6 +5559,10 @@ struct CommandemWindowView: View {
     // off at open (gated on the Go-authoritative count so a project with
     // none never fires it) and mutates the cache from inside a Task.
     private func rowMenuItems(_ p: CommandemProject) -> [DeferredMenu.Item] {
+        if case .selection(let n) = SidebarMultiSelect.menuScope(row: p.name, selection: bulkSelected) {
+            return SidebarRowMenu.buildBulk(count: n, groups: availableGroups,
+                                            perform: { performBulkMenu($0) })
+        }
         var lanes: [(title: String, select: String)]?
         if (cachedWorkbenchCounts[p.name] ?? 0) > 0 {
             Task { @MainActor in
@@ -5849,7 +5950,7 @@ struct ProjectRow: View, Equatable {
             && a.terminalLive == b.terminalLive && a.avatar == b.avatar
             && a.boardUnread == b.boardUnread && a.workbenchCount == b.workbenchCount
             && a.workbenchesExpanded == b.workbenchesExpanded
-            && a.accessibilityExtra == b.accessibilityExtra
+            && a.accessibilityExtra == b.accessibilityExtra && a.multiSelected == b.multiSelected
     }
 
     let name: String
@@ -5880,6 +5981,10 @@ struct ProjectRow: View, Equatable {
     // small accent count badge next to the name. Default 0 keeps existing call
     // sites + tests valid.
     var boardUnread: Int = 0
+    // Part of a Cmd/Shift-click multi-selection of 2+ (the List draws only
+    // its single navigation highlight). Tinted here; in == so only rows whose
+    // flag flips re-render.
+    var multiSelected: Bool = false
     // Number of agent workbenches (`commandem workbench new`) registered
     // under this project, 0 when it has none. A STATIC count only, never
     // live state (ahead/behind/dirty) -- that distinction is the whole
@@ -6050,6 +6155,7 @@ struct ProjectRow: View, Equatable {
             Spacer()
         }
         .contentShape(Rectangle())
+        .background(SidebarMultiSelectTint(on: multiSelected))
         // Quick actions render as a TRAILING OVERLAY, never a flow sibling
         // (round 2 of the 2026-10-15 fix -- see actionsOverlay's doc
         // comment for why round 1's reserved-width approach was replaced).
