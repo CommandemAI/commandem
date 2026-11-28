@@ -605,7 +605,8 @@ struct ComposerField: NSViewRepresentable {
             dismissedTokenStart = nil
             let query = ns.substring(with: NSRange(location: r.location + 1, length: r.length - 1))
             let leading = ns.substring(to: r.location).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            let all = MentionCommands.entries(commander: agentMention, agents: agentMentions)
+            let all = MentionCommands.entries(commander: agentMention, agents: agentMentions,
+                                              admiral: AdmiralTab.chatExists)
                 + mentionDirectory.tabEntries(project: mentionProject)
             let ranked = MentionSuggestionRanker.rank(all, query: query,
                                                       counts: mentionFrequency.snapshot, leading: leading)

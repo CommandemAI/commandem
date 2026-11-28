@@ -145,7 +145,7 @@ func ensureAutoName(s AutoResumeSpec, now time.Time, trace *mailboxLockTrace) (N
 			return b, nil
 		}
 	}
-	return setNameWithTrace(NameBinding{Name: "auto-" + autoHash(s.Project, s.PreferenceKey), Project: s.Project, PreferenceKey: s.PreferenceKey, CreatedAt: now}, trace)
+	return setNameWithTrace(NameBinding{Name: "auto-" + autoHash(s.Project, s.PreferenceKey), Project: s.Project, PreferenceKey: s.PreferenceKey, CreatedAt: now}, trace, false)
 }
 
 // autoMailboxLock shares the existing nofollow, private-directory contract.
