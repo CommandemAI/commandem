@@ -548,10 +548,11 @@ func TestMissionStepVocabMatchesContract(t *testing.T) {
 // The Swift mirror is asserted by WireVocabTests.testSquadronVocab.
 func TestSquadronVocabMatchesContract(t *testing.T) {
 	var v struct {
-		Statuses   []string `json:"squadron_member_statuses"`
-		Staleness  []string `json:"squadron_staleness"`
-		Events     []string `json:"squadron_events"`
-		TaskStates []string `json:"squadron_task_states"`
+		Statuses        []string `json:"squadron_member_statuses"`
+		Staleness       []string `json:"squadron_staleness"`
+		Events          []string `json:"squadron_events"`
+		TaskStates      []string `json:"squadron_task_states"`
+		BoardTaskStates []string `json:"squadron_board_task_states"`
 	}
 	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
 	if err != nil {
@@ -571,6 +572,7 @@ func TestSquadronVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "squadron_staleness", stale, v.Staleness)
 	assertSetEqual(t, "squadron_events", squadron.EventKinds, v.Events)
 	assertSetEqual(t, "squadron_task_states", squadron.TaskStates, v.TaskStates)
+	assertSetEqual(t, "squadron_board_task_states", squadron.BoardTaskStates, v.BoardTaskStates)
 }
 
 // TestDebriefVocabMatchesContract pins internal/debrief's closed vocabularies

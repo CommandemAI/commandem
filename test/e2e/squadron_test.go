@@ -1279,3 +1279,32 @@ func TestSquadronJoinIfOpenReportsOutside(t *testing.T) {
 		t.Fatalf("tab join must record dispatch: %v", m)
 	}
 }
+
+// A Mission task added after launch reaches the board on a second link, and
+// the existing rows keep their holder. Unassigned tasks say so.
+func TestSquadronLinkSameMissionResyncsAndShowsHolders(t *testing.T) {
+	c := newCLI(t)
+	dir := c.gitRepo("alpha")
+	base := "name = \"alpha\"\n[[mission]]\nid = \"m-1234abcd\"\ntitle = \"Ship signing\"\nstatus = \"now\"\n" +
+		"[[mission.task]]\ntitle = \"Sign helpers\"\n[[mission.task]]\ntitle = \"Notarize pkg\"\n"
+	writeF(t, filepath.Join(dir, "commandem.toml"), base)
+	id := squadronNew(t, c, "alpha", "--mission", "m-1234abcd")
+	if _, e, code := c.run("squadron", "join", "--squadron", id, "--as", "w", "--task-ref", "1"); code != 0 {
+		t.Fatalf("join: %d %s", code, e)
+	}
+	writeF(t, filepath.Join(dir, "commandem.toml"), base+"[[mission.task]]\ntitle = \"Publish notes\"\n")
+	if _, e, code := c.run("squadron", "link", "alpha", id, "--mission", "m-1234abcd"); code != 0 {
+		t.Fatalf("link: %d %s", code, e)
+	}
+	planned, _ := squadronShowJSON(t, c, id)["planned_tasks"].([]any)
+	if len(planned) != 3 {
+		t.Fatalf("the new Mission task must reach the board: %v", planned)
+	}
+	first, third := planned[0].(map[string]any), planned[2].(map[string]any)
+	if first["holder"] != "w" || first["board_state"] != "claimed" {
+		t.Fatalf("resync lost the holder: %v", first)
+	}
+	if third["board_state"] != "pending" || third["unassigned"] != true {
+		t.Fatalf("an unassigned task must say so: %v", third)
+	}
+}
