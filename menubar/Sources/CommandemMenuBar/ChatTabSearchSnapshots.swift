@@ -8,6 +8,7 @@ enum ChatTabSearchSnapshotCatalog {
     static let names: [String] = ["chat-tabs-crowded", "chat-tab-search"].flatMap { kind in
         ["midnight", "light"].flatMap { scheme in ["980", "520"].map { "\(kind)-\(scheme)-\($0).png" } }
     } + ["midnight", "light"].map { "chat-tabs-brand-family-\($0)-1200.png" }
+        + ["midnight", "light"].map { "chat-tabs-brand-family-cramped-\($0)-520.png" }
 
     /// Other projects' tabs for the list's second section: live ones from two
     /// projects plus recent ones, and one older than a week (searchable only).
@@ -74,6 +75,13 @@ extension Snapshot {
                     let items = ChatTabSearchSnapshotCatalog.items()
                     shot("chat-tabs-crowded-\(scheme)-\(width)", into: dir, size: CGSize(width: CGFloat(width), height: 64)) {
                         frame(ChatTabStrip(items: items, selected: 9, onSelect: { _ in }, onClose: { _ in }, onAdd: {}))
+                    }
+                    if width == 520 {
+                        // Cramped: brand plus family does not fit, so chips show the family alone.
+                        shot("chat-tabs-brand-family-cramped-\(scheme)-520", into: dir, size: CGSize(width: 520, height: 64)) {
+                            frame(ChatTabStrip(items: ChatTabSearchSnapshotCatalog.brandFamilyItems(), selected: 0,
+                                               onSelect: { _ in }, onClose: { _ in }, onAdd: {}))
+                        }
                     }
                     if width == 980 {
                         shot("chat-tabs-brand-family-\(scheme)-1200", into: dir, size: CGSize(width: 1200, height: 64)) {
