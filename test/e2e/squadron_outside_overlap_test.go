@@ -14,7 +14,6 @@ import (
 func TestSquadronShowFlagsOutsideLaneOverlap(t *testing.T) {
 	c := newCLI(t)
 	c.gitRepo("alpha")
-	id := squadronNew(t, c, "alpha")
 	var dirs [3]string
 	for i := range dirs {
 		out, e, code := c.run("workbench", "take", "claude", "alpha")
@@ -23,6 +22,10 @@ func TestSquadronShowFlagsOutsideLaneOverlap(t *testing.T) {
 		}
 		dirs[i] = strings.TrimSpace(out)
 	}
+	// The squadron is created after the takes: a workbench taken while a squadron
+	// is open enrolls into it (enroll at dispatch), which would make the outside
+	// lane a member.
+	id := squadronNew(t, c, "alpha")
 	touch := func(dir, file string) {
 		writeF(t, filepath.Join(dir, file), "package main\n// "+file+"\n")
 		for _, a := range [][]string{{"add", "-A"}, {"-c", "user.email=t@e.com", "-c", "user.name=t", "commit", "-qm", "work " + file}} {
