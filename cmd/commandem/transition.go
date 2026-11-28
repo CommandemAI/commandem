@@ -232,18 +232,18 @@ func transitionSnapshot(request transitionplan.Request, privacyAcknowledged bool
 	}
 	_, projectIdentity := matrixProjects(configs)
 	registryID := matrixInventoryIdentity(projectIdentity, profiles)
-	index := loadMatrixIndex(matrixIndexPath())
-	state, reason := "unavailable", "index_missing"
-	if index.present && index.Registry == registryID {
-		state, reason = "cached", "cached_snapshot"
-	}
+	index, indexFile := loadMatrixIndexStatus(matrixIndexPath())
+	now := time.Now().UTC()
+	availability := matrixIndexAvailability(index, indexFile, registryID, now)
+	state, reason := availability.State, availability.Reason
 	revision := ""
 	if state != "unavailable" {
 		revision = matrixIndexRevision(index)
 	}
-	snapshot := transitionplan.Snapshot{Now: time.Now().UTC(), MatrixRevision: revision,
-		MatrixState: state, MatrixReason: reason, MatrixUpdatedAt: index.UpdatedAt,
-		Capabilities: transitionCapabilities(apiProfiles), Profiles: transitionProfiles(profiles, apiProfiles), Projects: transitionProjectRoutes(configs),
+	snapshot := transitionplan.Snapshot{Now: now, MatrixRevision: revision,
+		MatrixState: state, MatrixReason: reason, MatrixUpdatedAt: availability.UpdatedAt,
+		MatrixAgeSeconds: int64(availability.Age / time.Second),
+		Capabilities:     transitionCapabilities(apiProfiles), Profiles: transitionProfiles(profiles, apiProfiles), Projects: transitionProjectRoutes(configs),
 		Sessions: []transitionplan.SessionRecord{}}
 	if proof, proofErr := transitionPrivacyProof(request, configs, privacyAcknowledged); proofErr != nil {
 		return transitionplan.Snapshot{}, proofErr
