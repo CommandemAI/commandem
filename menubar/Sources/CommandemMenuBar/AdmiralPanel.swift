@@ -212,6 +212,8 @@ struct AdmiralPanelSurface<Chat: View>: View {
     /// Snapshot seam: render the sections already expanded. Production leaves it false.
     var startExpanded = false
     var startEscalationsExpanded = false
+    /// Snapshot seam: the status strip's problem detail already open.
+    var startShowingProblems = false
     var size: AdmiralPanelSize = .strip
     var side: AdmiralPanelSide = .right
     var containerWidth: Double = 1000
@@ -229,7 +231,8 @@ struct AdmiralPanelSurface<Chat: View>: View {
         VStack(spacing: 0) {
             controls
             AdmiralTabHeader(store: store, deliverer: deliverer, commandemPath: commandemPath,
-                             deliver: deliver, compact: true)
+                             deliver: deliver, compact: true, steps: steps,
+                             startShowingProblems: startShowingProblems)
             if layout.sideBySide {
                 HStack(spacing: 0) {
                     chat().frame(maxWidth: .infinity, maxHeight: .infinity)
