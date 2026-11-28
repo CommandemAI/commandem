@@ -154,4 +154,46 @@ final class ComposerPasteTests: XCTestCase {
         XCTAssertTrue(seen === pb)
         XCTAssertEqual(tv.string, "draft", "an image paste must not touch the draft text")
     }
+
+    // Durable screenshots (Mission m-4bd9e63b): a pasted TEXT path to a temp
+    // image is read at paste time and attached as bytes, so the Go cache
+    // keeps it after the source vanishes; other text stays text.
+    func testPastedTempImagePathIsReadAndAttachedAsBytes() throws {
+        let file = tempDir().appendingPathComponent("Screenshot 2026-11-27.png")
+        try png().write(to: file)
+        let pb = pasteboard()
+        pb.setString(file.path, forType: .string)
+        let (outcome, added) = run(pb)
+        XCTAssertEqual(outcome, .readTempImage(file))
+        XCTAssertTrue(added.isEmpty, "the read happens off the main thread, not inside handle")
+        let done = expectation(description: "loaded")
+        var b64: String?
+        ComposerPaste.loadTempImage(file) { b64 = $0; done.fulfill() }
+        wait(for: [done], timeout: 5)
+        XCTAssertEqual(Data(base64Encoded: try XCTUnwrap(b64)), try Data(contentsOf: file))
+    }
+
+    func testQuotedAndEscapedTempPathsResolve() throws {
+        let file = tempDir().appendingPathComponent("Screen Shot.png")
+        try png().write(to: file)
+        XCTAssertEqual(ComposerPaste.tempImagePath(fromText: "\"\(file.path)\"\n"), file)
+        XCTAssertEqual(ComposerPaste.tempImagePath(fromText: file.path.replacingOccurrences(of: " ", with: "\\ ")), file)
+    }
+
+    func testPathsOutsideTempDirsAndNonImagesStayText() throws {
+        XCTAssertFalse(ComposerPaste.isTempPath("/Users/someone/Pictures/a.png"))
+        XCTAssertTrue(ComposerPaste.isTempPath("/var/folders/ab/cd/T/TemporaryItems/NSIRD_screencaptureui_X/Shot.png"))
+        let pb = pasteboard()
+        pb.setString("/Users/someone/Pictures/a.png", forType: .string)
+        XCTAssertEqual(run(pb).0, .notAttachment)
+        let txt = tempDir().appendingPathComponent("notes.txt")
+        try Data("hi".utf8).write(to: txt)
+        pb.clearContents()
+        pb.setString(txt.path, forType: .string)
+        XCTAssertEqual(run(pb).0, .notAttachment)
+        let gone = tempDir().appendingPathComponent("missing.png")
+        pb.clearContents()
+        pb.setString(gone.path, forType: .string)
+        XCTAssertEqual(run(pb).0, .notAttachment, "a vanished file cannot be rescued; it stays text")
+    }
 }
