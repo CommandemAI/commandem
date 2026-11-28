@@ -507,7 +507,7 @@ func TestJournalClosedEnums(t *testing.T) {
 	cases := map[string][]string{
 		"Scope":                 {"global", "project"},
 		"Caller":                {"graph_all", "graph_project", "label_queue", "label_batch", "review_pack", "label_pair_identity"},
-		"Origin":                {"unknown"},
+		"Origin":                {"unknown", "reader_planner", "reader_bridge", "reader_sessions"},
 		"Coverage":              {"partial_unknown"},
 		"GraphResult":           {"returned", "failed"},
 		"Reason":                {"none", "registry_unavailable", "no_projects", "profile_inventory_unavailable", "index_lock_unavailable", "index_lock_not_acquired", "provider_root_inaccessible", "provider_root_unavailable", "provider_inventory_failed", "index_save_failed", "projection_lock_not_acquired", "projection_lock_unavailable", "projection_inventory_mismatch", "projection_save_failed", "unclassified"},

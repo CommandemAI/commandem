@@ -514,26 +514,54 @@ func loadCombinedSessionGraphObserved(cachedOnly bool, attempt *matrixRefreshAtt
 	}
 	_, projectIdentity := matrixProjects(configs)
 	registryID := matrixInventoryIdentity(projectIdentity, profiles)
+	var cachedIdx MatrixIndex
+	cachedFresh := true
+	cachedReason := matrixReasonCachedOnly
 	if cachedOnly {
-		idx := loadMatrixIndex(matrixIndexPath())
-		if !idx.present || idx.Registry != registryID {
-			return sessiongraph.Graph{}, 0, false, errors.New("no compatible cached Matrix index; refresh the Matrix once")
+		idx, file := loadMatrixIndexStatus(matrixIndexPath())
+		now := time.Now().UTC()
+		av := matrixIndexAvailability(idx, file, registryID, now)
+		if av.State == "unavailable" {
+			return sessiongraph.Graph{}, 0, false, fmt.Errorf("no compatible cached Matrix index (%s, age %s); refresh the Matrix once",
+				av.Reason, av.Age.Round(time.Second))
 		}
-		if g, projects, truncated, ok := cachedMatrixProjection(idx); ok {
-			g.Stats.RegistryUS = stats.RegistryUS
-			g.Stats.DedupUS = stats.DedupUS
-			g.Stats.DurationMS = time.Since(pipelineStarted).Milliseconds()
-			return g, projects, truncated, nil
+		cachedIdx = idx
+		fresh := ensureMatrixFresh(matrixOriginSessions, idx, configs, matrixFreshBudget)
+		missing := matrixMissingRoots(idx, configs, profiles)
+		if idx.Registry == registryID {
+			if g, projects, truncated, ok := cachedMatrixProjection(idx); ok {
+				g.Stats.RegistryUS = stats.RegistryUS
+				g.Stats.DedupUS = stats.DedupUS
+				g.Stats.IndexAgeSeconds = int64(av.Age / time.Second)
+				g.Stats.IndexMissingRoots = missing
+				if !fresh.Fresh {
+					// State stays "cached" (frozen shape); reason and age say stale.
+					g.Stats.IndexReason = matrixReasonStale
+				}
+				g.Stats.DurationMS = time.Since(pipelineStarted).Milliseconds()
+				return g, projects, truncated, nil
+			}
 		}
+		stats.IndexAgeSeconds = int64(av.Age / time.Second)
+		stats.IndexMissingRoots = missing
+		if idx.Registry != registryID {
+			cachedReason = matrixReasonRegistryChanged
+		}
+		cachedFresh = fresh.Fresh
 	}
 	projectsWithSessions := map[string]bool{}
 	truncated := false
 	var data []sessiongraph.SessionData
 	var featureHits, featureMisses int
 	if cachedOnly {
-		idx := loadMatrixIndex(matrixIndexPath())
+		idx := cachedIdx
 		stats.IndexState = "cached"
-		stats.IndexReason = "cached_only"
+		stats.IndexReason = cachedReason
+		if !cachedFresh {
+			if cachedReason == matrixReasonCachedOnly {
+				stats.IndexReason = matrixReasonStale
+			}
+		}
 		data, _, featureHits, featureMisses = projectMatrixIndex(idx, configs, profiles, nil, stats)
 	} else {
 		data, _, featureHits, featureMisses, err = refreshMatrixIndexObserved(matrixIndexPath(), configs, profiles, stats, attempt)
@@ -561,7 +589,7 @@ func loadCombinedSessionGraphObserved(cachedOnly bool, attempt *matrixRefreshAtt
 	sessiongraph.ApplyActiveModel(&g)
 	g.Stats.LearningUS = time.Since(learningStarted).Microseconds()
 	g.Stats.DurationMS = time.Since(pipelineStarted).Milliseconds()
-	if !cachedOnly && g.Stats.IndexState == "fresh" {
+	if !cachedOnly && (g.Stats.IndexState == "fresh" || g.Stats.IndexPublished) {
 		_ = saveMatrixProjectionObserved(matrixIndexPath(), registryID, g.Stats.IndexUpdatedAt, g,
 			len(projectsWithSessions), truncated, attempt)
 	}
