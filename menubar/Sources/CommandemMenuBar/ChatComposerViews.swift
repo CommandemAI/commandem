@@ -972,8 +972,11 @@ extension ChatPaneView {
     // second button) rather than reopened blind.
     @ViewBuilder
     private func composerActionButton(canSend: Bool) -> some View {
-        Group {
-            if chat.busy {
+        // The busy read lives in ComposerBusyGate's OWN body: this method runs
+        // while the isolated bar's content is built, outside the host's graph,
+        // so a read here is frozen by value until a key change (it never
+        // flipped to Stop after a send; owner report 2026-11-28).
+        ComposerBusyGate(chat: chat) {
                 Button {
                     stopGenerating()
                 } label: {
@@ -987,7 +990,7 @@ extension ChatPaneView {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Stop generating")
                 .help("Stop generating (keeps the session; the current reply is abandoned). Type a follow-up and press Return to send it as the next turn.")
-            } else {
+        } idle: {
                 let glyph: Color = canSend ? Color.white : Color.secondary
                 let fill: AnyShapeStyle = canSend
                     ? AnyShapeStyle(Color.accentColor)
@@ -1005,7 +1008,6 @@ extension ChatPaneView {
                 .help("⏎ send · ⇧⏎ newline")
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(!canSend)
-            }
         }
         // The composer bar is deliberately dense, especially when two project
         // panes share the window. SwiftUI otherwise compresses this trailing
@@ -1375,5 +1377,19 @@ private struct DefaultReplyChips: View {
             .padding(.horizontal, Space.md)
             .padding(.bottom, 3)
         }
+    }
+}
+
+/// Picks Stop or Send from `chat.busy` inside its own body, so the read is a
+/// subscription of the view that is actually mounted (inside the composer
+/// bar's isolation host) rather than a value captured when the bar's content
+/// was built.
+private struct ComposerBusyGate<Busy: View, Idle: View>: View {
+    let chat: CommandemChat
+    @ViewBuilder let busy: () -> Busy
+    @ViewBuilder let idle: () -> Idle
+
+    var body: some View {
+        if chat.busy { busy() } else { idle() }
     }
 }
