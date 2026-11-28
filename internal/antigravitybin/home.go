@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/CommandemAI/commandem/internal/childenv"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // overlayEntries are the paths a managed Antigravity home links back to the
@@ -28,12 +29,19 @@ func EnvAt(bin, home string) []string {
 		return Env(bin)
 	}
 	_ = EnsureHome(home)
+	// The support directory is derived from HOME, so resolve it against the
+	// real HOME before replacing it and hand it to the child explicitly.
+	// Otherwise a child commandem verb run by agy looks in the managed home.
+	supportDir := support.Dir()
 	env := []string{}
 	for _, kv := range childenv.WithoutServerTokens(Env(bin)) {
-		if strings.HasPrefix(kv, "HOME=") {
+		if strings.HasPrefix(kv, "HOME=") || (supportDir != "" && strings.HasPrefix(kv, "COMMANDEM_HOME=")) {
 			continue
 		}
 		env = append(env, kv)
+	}
+	if supportDir != "" {
+		env = append(env, "COMMANDEM_HOME="+supportDir)
 	}
 	return append(env, "HOME="+home)
 }

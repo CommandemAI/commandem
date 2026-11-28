@@ -165,6 +165,7 @@ commandem account --agent claude add work # isolated CLAUDE_CONFIG_DIR; Gemini p
 commandem account --agent gemini login work # native sign-in inside that profile's isolated GEMINI_CLI_HOME
 commandem account --agent antigravity add work # own HOME per profile (agy keeps state under $HOME/.gemini); git/ssh/gh config symlinked; sign-in separation UNVERIFIED
 commandem account --agent antigravity login work # launches agy's own sign-in in Terminal under that HOME; Commandem never completes it
+commandem account --agent antigravity status work --json # signed_in true/false from the read-only `agy models` probe under that HOME (no model turn); exit 1 when it cannot be told
 commandem chat <pat> --agent codex --account work # account selection also applies to Claude and Gemini chat/history
 commandem chat <pat> [--resume <id>]  # continue a prior session (History->Chat)
 commandem transition plan --json # resolve exact native resume vs reviewed Matrix bridge/handoff vs clean start before a pane/provider switch
