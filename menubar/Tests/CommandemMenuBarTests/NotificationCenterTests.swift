@@ -459,6 +459,50 @@ final class NotificationCenterTests: XCTestCase {
         XCTAssertEqual(many?.title, "3 projects need the latest directives")
     }
 
+    // Mission m-b101887a: the drift row. Counts and words are Go's, decoded
+    // from the real `health --json` shape; the row shows only what is behind.
+    func testDirectiveDriftReportDecodesTheGoShapeAndBuildsOneRow() throws {
+        let json = """
+        {"projects": [], "fleet": [], "directive_drift": {
+          "counts": {"current": 40, "stale": 1, "deferred": 2, "missing": 0},
+          "projects": [
+            {"name": "a", "state": "deferred", "message": "deferred: x", "fix_hint": "h"},
+            {"name": "b", "state": "deferred", "message": "deferred: x"},
+            {"name": "c", "state": "stale", "message": "stale: x"}]}}
+        """
+        let report = try XCTUnwrap(DirectiveDriftCheck.decode(Data(json.utf8)))
+        XCTAssertEqual(report.count(.deferred), 2)
+        XCTAssertEqual(report.syncCandidates, ["a", "b", "c"])
+        let item = try XCTUnwrap(NotificationCenterView.directiveDriftItem(report: report))
+        XCTAssertEqual(item.id, NotificationCenterView.directiveDriftID)
+        XCTAssertEqual(item.title, "3 projects are behind on directives")
+        XCTAssertEqual(item.detail, "2 deferred (local guidance edits), 1 stale")
+        XCTAssertEqual(item.ref.split(separator: "\n").map(String.init), ["a", "b", "c"])
+        XCTAssertNil(NotificationCenterView.directiveDriftItem(report: nil))
+        let none = DirectiveDriftCheck.Report(counts: ["current": 5], projects: [])
+        XCTAssertNil(NotificationCenterView.directiveDriftItem(report: none), "nothing behind, no row")
+        // A CLI that predates the object decodes to nil, never to a fake zero.
+        XCTAssertNil(DirectiveDriftCheck.decode(Data(#"{"projects": []}"#.utf8)))
+    }
+
+    @MainActor
+    func testDriftRowReplacesTheCountOnlyRow() throws {
+        let (store, defaults, suite) = isolatedStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = CommandemModel()
+        XCTAssertFalse(store.rawItems(model: model).contains { $0.kind == .directiveSync })
+        store.setDirectiveDriftForTesting(.init(
+            counts: ["deferred": 1],
+            projects: [.init(name: "a", state: "deferred", message: "m")]))
+        let rows = store.rawItems(model: model).filter { $0.kind == .directiveSync }
+        XCTAssertEqual(rows.map(\.id), [NotificationCenterView.directiveDriftID])
+    }
+
+    func testDriftSyncToastNamesWhatIsStillNotClean() {
+        XCTAssertEqual(DirectiveDriftCheck.toast(.init(synced: 2, refused: [])), "Synced 2 projects")
+        XCTAssertEqual(DirectiveDriftCheck.toast(.init(synced: 1, refused: ["a", "b"])), "Synced 1, 2 still not clean")
+    }
+
     @MainActor
     func testBoardReadIDsPublishThroughTheSharedStore() {
         let (store, defaults, suite) = isolatedStore()

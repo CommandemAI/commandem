@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/brief"
 	"github.com/CommandemAI/commandem/internal/claudemdaudit"
 	"github.com/CommandemAI/commandem/internal/experiment"
@@ -62,6 +63,9 @@ type Result struct {
 	Message string `json:"message"`
 	Fixable bool   `json:"fixable,omitempty"`
 	FixHint string `json:"fix_hint,omitempty"`
+	// State is an additive, check-specific word for checks whose outcome has
+	// more than pass/fail (directive_drift: current, stale, deferred, missing).
+	State string `json:"state,omitempty"`
 }
 
 // Project collects all check results for one project.
@@ -623,6 +627,100 @@ func checkAgentBrief(name, workingDir, filename string) Result {
 	return r
 }
 
+// checkDirectiveDrift reports whether this project's managed guidance block
+// matches what `commandem brief` would write now: current, stale, deferred
+// (a write is due but the writer refuses, typically dirty tracked guidance)
+// or missing. It reuses the brief composer and writer preflight, so the word
+// here is the word `brief --apply` acts on. Deterministic; no model output.
+//
+// Trigger: Mission m-b101887a. Evidence: a fleet `brief --apply` deferred 51
+// projects for dirty_tracked_guidance and only stdout said so, so agents ran
+// on stale directives. Change: the deferral is a failing health finding (so
+// it flows into attention) that names its cause.
+func checkDirectiveDrift(name, workingDir string) Result {
+	r := Result{Name: "directive_drift"}
+	directives, _, err := brief.LoadOrScaffoldDirectives()
+	if err != nil {
+		r.Status, r.Message = StatusSkip, "could not load directives"
+		return r
+	}
+	d := brief.ClassifyDrift(workingDir,
+		expectedBriefContentWithoutLessons(name, workingDir, directives),
+		expectedBriefContent(name, workingDir, directives))
+	r.State = string(d.State)
+	files := strings.Join(d.Files, ", ")
+	switch d.State {
+	case brief.DriftCurrent:
+		r.Status, r.Message = StatusPass, "current: managed block matches the standing directives"
+	case brief.DriftStale:
+		r.Status = StatusFail
+		r.Message = "stale: managed block differs from the standing directives (" + files + ")"
+		r.FixHint = "run `commandem brief --apply " + name + "`"
+	case brief.DriftMissing:
+		r.Status = StatusFail
+		r.Message = "missing: no managed block in " + files
+		r.FixHint = "run `commandem brief --apply " + name + "`"
+	default:
+		return DeferredDriftResult(name, d.Reason)
+	}
+	return r
+}
+
+// DeferredDriftResult is the directive_drift finding for a project whose sync
+// is due but refused. One constructor, so the health audit and `brief --apply`
+// produce byte-identical findings (same hash, one entry, not two).
+func DeferredDriftResult(name, reason string) Result {
+	r := Result{Name: "directive_drift", Status: StatusFail, State: string(brief.DriftDeferred),
+		Message: "deferred: a sync is due but was refused (" + reason + ")"}
+	if reason == "dirty_tracked_guidance" {
+		r.FixHint = "commit or discard the local guidance edits, then run `commandem brief --apply " + name + "`"
+	} else {
+		r.FixHint = "resolve the cause named above, then run `commandem brief --apply " + name + "`"
+	}
+	return r
+}
+
+// MergeFinding folds ONE check result into a project's findings without
+// touching the others (UpdateFindings replaces the whole set, which a
+// single-check writer must not do). A previous open finding of the same check
+// with a different hash is marked resolved; an identical one is kept.
+func MergeFinding(prev ProjectState, c Result, now time.Time) ProjectState {
+	next := prev
+	next.Findings = nil
+	have := false
+	h := findingHash(c.Name, c.Status, c.Message)
+	for _, f := range prev.Findings {
+		if f.Check == c.Name && f.ResolvedAt == nil {
+			if c.Status != StatusPass && f.Hash == h {
+				have = true
+			} else {
+				t := now
+				f.ResolvedAt = &t
+			}
+		}
+		next.Findings = append(next.Findings, f)
+	}
+	if c.Status != StatusPass && !have {
+		next.Findings = append(next.Findings, Finding{Check: c.Name, Status: c.Status, Message: c.Message, Hash: h, FirstSeen: now})
+	}
+	return next
+}
+
+// RecordFinding persists one check result into health.json under the shared
+// lock so a surface other than `health` (brief --apply) can raise attention
+// at once instead of waiting for the next audit. Best effort: it refuses to
+// rewrite a file stamped by a newer commandem.
+func RecordFinding(project string, c Result, now time.Time) error {
+	return store.WithLock(StatePath(), func() error {
+		hs := LoadState()
+		if hs.SchemaVersion > CurrentSchemaVersion {
+			return fmt.Errorf("health.json written by a newer commandem (v%d > v%d)", hs.SchemaVersion, CurrentSchemaVersion)
+		}
+		hs.Projects[project] = MergeFinding(hs.Projects[project], c, now)
+		return SaveState(hs)
+	})
+}
+
 // checkCLAUDEMDQuality grades the user-authored (non-managed) portion of a
 // project's CLAUDE.md/AGENTS.md via internal/claudemdaudit's deterministic
 // rubric: build/test commands present, stale path references, dead
@@ -1030,6 +1128,22 @@ func patternRelevant(workingDir, pattern string) bool {
 
 // ----- command entry ---------------------------------------------------
 
+// RunDriftCheck runs only the directive_drift check for one project: the
+// cheap read the app polls (`health --check directive_drift`) instead of the
+// whole audit. Workbenches and missing working dirs carry no check.
+func RunDriftCheck(c registry.ProjectConfig) Project {
+	hp := Project{ProjectName: c.Name, WorkingDir: c.WorkingDir}
+	if fi, err := os.Stat(c.WorkingDir); err != nil || !fi.IsDir() || brief.IsAgentWorkbenchConfig(c) {
+		return hp
+	}
+	r := checkDirectiveDrift(c.Name, c.WorkingDir)
+	hp.Checks, hp.Total = []Result{r}, 1
+	if r.Status == StatusPass {
+		hp.Passed = 1
+	}
+	return hp
+}
+
 // RunProjectChecks runs all health checks on a single project.
 func RunProjectChecks(c registry.ProjectConfig) Project {
 	hp := Project{
@@ -1074,11 +1188,18 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		checkTrunkBased(c.WorkingDir, ackedBranches),
 		checkGitClean(c.WorkingDir),
 		checkCLAUDEMDBrief(c.Name, c.WorkingDir),
+	}
+	// A workbench inherits its guidance from trunk, so it is never an
+	// independently stale project (brief skips it the same way).
+	if !brief.IsAgentWorkbenchConfig(c) {
+		checks = append(checks, checkDirectiveDrift(c.Name, c.WorkingDir))
+	}
+	checks = append(checks,
 		checkCLAUDEMDQuality(c.WorkingDir),
 		checkGitignore(c.WorkingDir),
 		checkLargeFiles(c.WorkingDir),
 		checkBackupStatus(c.WorkingDir),
-	}
+	)
 	checks = append(checks, checkResearchReproducibility(c.WorkingDir)...)
 
 	hp.Checks = checks
@@ -1143,11 +1264,41 @@ func FleetChecks() []Result {
 		r.Status = StatusFail
 		r.Message = "owner policy.toml unavailable, dispatch is refused in every project until repaired: " + err.Error()
 		r.FixHint = "repair the owner policy.toml named above, or move it aside to restore the shipped defaults"
-		return []Result{r}
+		return append([]Result{r}, accountParityChecks()...)
 	}
 	r.Status = StatusPass
 	r.Message = "owner policy.toml readable (a missing file means the shipped default)"
-	return []Result{r}
+	return append([]Result{r}, accountParityChecks()...)
+}
+
+// accountParityChecks reports named Claude account homes that lack what the
+// default home has (settings.json, agents/, project memory). Nothing is
+// returned when no named account exists, so a machine without accounts keeps
+// its fleet list unchanged. Report only: it never copies.
+func accountParityChecks() []Result {
+	if agentaccount.NamedClaudeAccounts() == 0 {
+		return nil
+	}
+	gaps, err := agentaccount.ClaudeParity()
+	if err != nil {
+		return []Result{{Name: "account_parity", Status: StatusSkip, Message: "could not compare Claude account homes"}}
+	}
+	if len(gaps) == 0 {
+		return []Result{{Name: "account_parity", Status: StatusPass, State: "current",
+			Message: "named Claude account homes match the default home"}}
+	}
+	var parts []string
+	for _, g := range gaps {
+		var what []string
+		what = append(what, g.Missing...)
+		if g.MemoryMissing > 0 {
+			what = append(what, fmt.Sprintf("memory for %d of %d projects", g.MemoryMissing, g.MemoryTotal))
+		}
+		parts = append(parts, g.Account+" lacks "+strings.Join(what, ", "))
+	}
+	return []Result{{Name: "account_parity", Status: StatusFail, State: "stale",
+		Message: strings.Join(parts, "; "),
+		FixHint: "compare the named account home with the default home (~/.claude) and copy what is missing; nothing is copied automatically"}}
 }
 
 func checkResearchReproducibility(workingDir string) []Result {

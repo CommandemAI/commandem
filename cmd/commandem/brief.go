@@ -6,10 +6,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/CommandemAI/commandem/internal/brief"
+	"github.com/CommandemAI/commandem/internal/health"
 	"github.com/CommandemAI/commandem/internal/lowpri"
 	"github.com/CommandemAI/commandem/internal/registry"
 )
@@ -193,6 +195,7 @@ func cmdBrief(cmd *cobra.Command, args []string) int {
 		plan, err := brief.PlanGuidance(c.WorkingDir, composed, mirrors, true)
 		if err != nil {
 			fmt.Printf("  deferred  %s  (%v)\n", c.Name, err)
+			noteBriefDeferral(c.Name, err, apply)
 			errs++
 			continue
 		}
@@ -212,6 +215,7 @@ func cmdBrief(cmd *cobra.Command, args []string) int {
 			changed += written
 			if err != nil {
 				fmt.Printf("  deferred  %s  (%v)\n", c.Name, err)
+				noteBriefDeferral(c.Name, err, apply)
 				errs++
 				continue
 			}
@@ -243,6 +247,19 @@ func cmdBrief(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// noteBriefDeferral raises a `brief --apply` refusal as a directive_drift
+// health finding, so it reaches attention and not only stdout. Only an explicit
+// apply records; a dry run must not write state. Best effort.
+func noteBriefDeferral(project string, err error, apply bool) {
+	reason := brief.GuidanceWriteReason(err)
+	if !apply || reason == "" {
+		return
+	}
+	if rerr := health.RecordFinding(project, health.DeferredDriftResult(project, reason), time.Now()); rerr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: could not record the deferral as a health finding: %v\n", rerr)
+	}
 }
 
 // loadOrScaffoldGroupDirectives loads a group's directives, scaffolding
