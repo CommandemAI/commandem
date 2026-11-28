@@ -251,6 +251,11 @@ func MatchElevatedTool(tool, command string) (friendly string, ok bool) {
 // construction. Pure + exported for unit testing.
 func MatchFloorTool(tool, command string) (friendly string, ok bool) {
 	cmd := guardCommand(command)
+	// Exact read-only agent CLI calls (help, version) are not a floor match
+	// (owner decision 2026-11-28); every other agent CLI form still is.
+	if tool == "Bash" && policy.ReadOnlyAgentCLI(cmd) {
+		return "", false
+	}
 	for _, entry := range RiskyToolDenylist {
 		if !HardFloor[entry] {
 			continue
