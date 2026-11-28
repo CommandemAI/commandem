@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func overlayFixture(t *testing.T) (managed, realHome string) {
@@ -90,5 +92,29 @@ func TestEnvAtReplacesHomeOnlyForANamedProfile(t *testing.T) {
 	def, plain := EnvAt(bin, ""), Env(bin)
 	if strings.Join(def, "\x00") != strings.Join(plain, "\x00") {
 		t.Fatal("default profile env must equal the unchanged Env(bin)")
+	}
+}
+
+// A named profile replaces HOME, and the support directory is derived from
+// HOME, so a child commandem verb run by agy would look in the managed home
+// and find an empty support dir. The child must be told where the owner's
+// support directory really is.
+func TestEnvAtExportsTheRealSupportDirForANamedProfile(t *testing.T) {
+	managed, realHome := overlayFixture(t)
+	t.Setenv("COMMANDEM_HOME", "")
+	t.Setenv("COMMANDEM_SUPPORT_DIR", "")
+	want := support.Dir()
+	if want == "" {
+		t.Fatal("test fixture must resolve a support dir")
+	}
+	_ = realHome
+	var got []string
+	for _, kv := range EnvAt("/tmp/fake/agy", managed) {
+		if strings.HasPrefix(kv, "COMMANDEM_HOME=") {
+			got = append(got, strings.TrimPrefix(kv, "COMMANDEM_HOME="))
+		}
+	}
+	if len(got) != 1 || got[0] != want {
+		t.Fatalf("named env COMMANDEM_HOME = %v, want [%s]", got, want)
 	}
 }
