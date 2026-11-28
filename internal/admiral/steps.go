@@ -66,6 +66,33 @@ type StepRow struct {
 	// never recorded as asked within the grace: the queue skips the step so
 	// one unrecordable post cannot hold every other owner step. It says why.
 	Stranded string `json:"stranded,omitempty"`
+	// Incomplete is set on a pending step that carries no options and no note:
+	// the owner would see only a title with nothing to choose or confirm. It is
+	// never posted; the Admiral returns it to the raising lane (ReturnMessage)
+	// and says so here. Additive.
+	Incomplete string `json:"incomplete,omitempty"`
+	// Stale is set on a pending step the Admiral will not ask on its own: filed
+	// over 14 days ago, or its project has had no commit or chat for 14 days.
+	// The step stays open and listed; this says why it is not asked. Additive.
+	Stale string `json:"stale,omitempty"`
+}
+
+// IncompleteNote is the visible reason an empty step is held back.
+const IncompleteNote = "no options and no note; held back from the owner and returned to the lane that raised it to add options or a note"
+
+// MaxReturns bounds how often an empty step is sent back to its lane.
+const MaxReturns = 2
+
+// ReturnMessage is the note the raising lane receives for an empty step.
+func ReturnMessage(r StepRow) string {
+	return fmt.Sprintf("Your owner step was not shown to the owner because it has no options and no note.\nStep: %s (%s, %s)\nAdd options (an options block) or a note saying what you need, with: commandem roadmap <project> --set N --task-note <task> ... , then it reaches the owner.",
+		oneLine(r.Title), r.Project, r.TaskID)
+}
+
+// isIncomplete reports a step the owner could not act on: nothing to choose
+// from and nothing explaining it.
+func isIncomplete(note stepnote.StepNote, options []string) bool {
+	return strings.TrimSpace(note.Text) == "" && len(note.Fields) == 0 && note.WhatHappensNext == "" && len(options) == 0
 }
 
 // StepQueue is the ordered ask queue. NextID names the one pending step to post
@@ -104,6 +131,13 @@ func StrandedNote(postedAt time.Time, now time.Time) string {
 // stays out of NextID (and carries a Stranded note) instead of holding the
 // whole queue forever.
 func BuildStepQueueWith(steps []rules.OwnerStep, now time.Time, handle string, stranded StrandedPost) StepQueue {
+	return BuildStepQueueActive(steps, now, handle, stranded, nil)
+}
+
+// BuildStepQueueActive is BuildStepQueueWith plus the stale filter: lastActivity
+// returns a project's newest commit or chat time (zero when unknown). It is
+// consulted only for pending steps that are not already stale by age.
+func BuildStepQueueActive(steps []rules.OwnerStep, now time.Time, handle string, stranded StrandedPost, lastActivity func(project string) time.Time) StepQueue {
 	ord := append([]rules.OwnerStep(nil), steps...)
 	sort.SliceStable(ord, func(i, j int) bool {
 		a, b := ord[i], ord[j]
@@ -151,13 +185,22 @@ func BuildStepQueueWith(steps []rules.OwnerStep, now time.Time, handle string, s
 			r.Fields, r.WhatHappensNext = note.Fields, note.WhatHappensNext
 			r.Options = ParseOptions(note.Text)
 			r.Message = stepMessage(r, handle, note.Text)
+			if r.Status == StepPending && isIncomplete(note, r.Options) {
+				r.Incomplete = IncompleteNote
+			}
+			if r.Status == StepPending {
+				r.Stale = rules.OwnerStepStaleReason(s, time.Time{}, now)
+				if r.Stale == "" && lastActivity != nil {
+					r.Stale = rules.OwnerStepStaleReason(s, lastActivity(s.Project), now)
+				}
+			}
 		}
 		q.Steps = append(q.Steps, r)
 	}
 	q.Count = len(q.Steps)
 	if q.Awaiting == 0 {
 		for i, r := range q.Steps {
-			if r.Status != StepPending || r.NoteError != "" {
+			if r.Status != StepPending || r.NoteError != "" || r.Incomplete != "" || r.Stale != "" {
 				continue
 			}
 			if stranded != nil {
