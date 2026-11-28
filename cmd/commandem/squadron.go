@@ -774,6 +774,10 @@ func squadronBeat(cmd *cobra.Command, rest []string) int {
 		}
 	}
 
+	if submission != nil && submission.Head != "" {
+		head := submission.Head
+		in.ReadyHead = &head
+	}
 	var warns []squadron.ClaimWarning
 	wrote := true
 	err = squadronUpdate(sq.ID, func(s *squadron.Squadron) error {

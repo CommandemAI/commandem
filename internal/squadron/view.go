@@ -128,6 +128,7 @@ type Deps struct {
 type MemberView struct {
 	Member
 	alive          bool   // any sign of life seen at derive time (pid, session, busy dir)
+	pidAlive       bool   // the recorded process (or its restarted session) is running
 	ReportedStatus Status `json:"reported_status"`
 	// Restarted is set when the recorded pid ended but the same session is
 	// running in a new process (NewPID); the member is not stopped.
@@ -162,6 +163,27 @@ type MemberView struct {
 	// Workspace is the member's workbench facts, gathered in Go for the app's
 	// expanded view. Additive; present only when observation was requested.
 	Workspace *Workspace `json:"workspace,omitempty"`
+
+	// Member truth (Mission m-1f383851): what proves the lane is alive comes
+	// from git and the process, not from beats alone. Shells show these words
+	// and never compute staleness themselves.
+	// LivenessSource is pid | commit | lease | beat | "" (nothing recent).
+	LivenessSource string `json:"liveness_source,omitempty"`
+	// LastSignalAt is the newest of the beat and the last commit.
+	LastSignalAt *time.Time `json:"last_signal_at,omitempty"`
+	// TaskOutdated is set when commits landed on the branch well after the
+	// last beat named the task, so the reported task text is likely old.
+	TaskOutdated bool `json:"task_outdated,omitempty"`
+	// Unlanded is the number of commits on the branch not on trunk; Landed is
+	// true when the branch has a commit and nothing is left to land.
+	Unlanded int  `json:"unlanded"`
+	Landed   bool `json:"landed,omitempty"`
+	// JobID names one job per row so a row can never fuse two jobs.
+	JobID string `json:"job_id,omitempty"`
+
+	// READY (Mission m-53dd5809): a verified READY report at the current head.
+	Ready         bool `json:"ready,omitempty"`
+	ReadyOutdated bool `json:"ready_outdated,omitempty"` // head moved past ReadyHead
 }
 
 // Overlap names members touching the same files or claiming the same unit.
@@ -212,6 +234,11 @@ type View struct {
 	LandingOrder  []LandingStep `json:"landing_order"`
 	Summary       Summary       `json:"summary"`
 	Events        []Event       `json:"events,omitempty"`
+
+	// Headline is the one-line card summary Go composes (READY first), and
+	// Ready lists the members it counts. Shells render both without deriving.
+	Headline string       `json:"headline,omitempty"`
+	Ready    []ReadyEntry `json:"ready,omitempty"`
 
 	AutoCloseReady        bool               `json:"auto_close_ready,omitempty"`
 	AutoCloseBlockers     []AutoCloseBlocker `json:"auto_close_blockers,omitempty"`
@@ -320,6 +347,8 @@ func Derive(s *Squadron, now time.Time, d Deps) View {
 	}
 	v.Summary.Overlap = len(v.Overlaps)
 	v.CoordinatorStaleness, v.CoordinatorSilentSeconds = coordinatorLiveness(s.Coordinator, v.Members, now, thr)
+	v.Ready = readyEntries(v.Members)
+	v.Headline = headline(v, s)
 	return v
 }
 
@@ -376,6 +405,7 @@ func deriveMember(m Member, now time.Time, thr time.Duration, d Deps) MemberView
 	mv.Restarted, mv.NewPID = l.Restarted, newPID
 	mv.Staleness = ComputeStaleness(m, now, thr, l)
 	mv.alive = l.Alive()
+	mv.pidAlive = l.PIDAlive || l.Restarted
 	if mv.Staleness == StalenessDead && m.Status != StatusDone && m.Status != StatusStopped {
 		mv.Status = StatusStopped
 	}
@@ -418,6 +448,7 @@ func deriveMember(m Member, now time.Time, thr time.Duration, d Deps) MemberView
 	if d.Workspace {
 		mv.Workspace = observeWorkspace(m, d)
 	}
+	applyMemberTruth(&mv, m, now, thr, d)
 	if m.Model != "" {
 		mv.ModelSource = "reported"
 	}
