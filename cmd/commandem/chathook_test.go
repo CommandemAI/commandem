@@ -386,7 +386,7 @@ func TestChatHookOwnerlessPolicyPrecedence(t *testing.T) {
 		{"explicit deny", "[policy]\ndeny=['Bash(git status:*)']\n", "Bash", "git status", "Explicit project/global deny"},
 		{"explicit ask", "[policy]\nask=['Bash(git status:*)']\n", "Bash", "git status", "Commandem is not running"},
 		{"invalid policy", "[policy\n", "Bash", "git status", "could not be verified"},
-		{"floor", "", "Bash", "claude --version", "hard-floor"},
+		{"floor", "", "Bash", "claude -p hi", "hard-floor"},
 		{"elevated", "", "Bash", "git push", "elevated"},
 		{"edit", "", "Edit", "", "Commandem is not running"},
 		{"redirect", "", "Bash", "git status > output", "Commandem is not running"},
