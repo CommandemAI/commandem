@@ -395,7 +395,7 @@ func seedSplitHookRoadmap(t *testing.T, home, repo string) {
 	writeF(t, filepath.Join(repo, dir, "missions/m-bbbbbbbb.toml"),
 		"schema = 1\norder = 1024\nid = \"m-bbbbbbbb\"\ntitle = \"First current task\"\nstatus = \"now\"\nissue = 12\n")
 	mustHookGit(t, home, repo, "add", "-A")
-	mustHookGit(t, home, repo, "commit", "-qm", "chore: split roadmap")
+	mustHookGit(t, home, repo, "commit", "-qm", "chore: split roadmap\n\nMission: m-aaaaaaaa\nMission: m-bbbbbbbb")
 }
 
 func TestPrePushSplitRoadmapBinding(t *testing.T) {
@@ -418,6 +418,6 @@ func TestPrePushSplitRoadmapBinding(t *testing.T) {
 	commitFile(t, home, work, "roadwork.go", "package main\n", "fix: change tracked by roadmap file")
 	stageFile(t, home, work, ".commandem/roadmap/missions/m-bbbbbbbb.toml",
 		"schema = 1\norder = 1024\nid = \"m-bbbbbbbb\"\ntitle = \"First current task\"\nstatus = \"done\"\nissue = 12\n")
-	mustHookGit(t, home, work, "commit", "-qm", "chore: roadmap")
+	mustHookGit(t, home, work, "commit", "-qm", "chore: roadmap\n\nMission: m-bbbbbbbb")
 	mustHookGit(t, home, work, "push", "-q", "origin", "main")
 }
