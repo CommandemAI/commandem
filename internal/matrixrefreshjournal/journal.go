@@ -98,7 +98,7 @@ func validRecord(r Record) bool {
 	if r.SchemaVersion != SchemaVersion || r.StartedAt.IsZero() || r.EndedAt.IsZero() || r.EndedAt.Before(r.StartedAt) || r.DurationMS < 0 {
 		return false
 	}
-	if !member(r.Scope, "global", "project") || !member(r.Caller, "graph_all", "graph_project", "label_queue", "label_batch", "review_pack", "label_pair_identity") || r.Origin != "unknown" || r.Coverage != "partial_unknown" || !member(r.GraphResult, "returned", "failed") {
+	if !member(r.Scope, "global", "project") || !member(r.Caller, "graph_all", "graph_project", "label_queue", "label_batch", "review_pack", "label_pair_identity") || !member(r.Origin, "unknown", "reader_planner", "reader_bridge", "reader_sessions") || r.Coverage != "partial_unknown" || !member(r.GraphResult, "returned", "failed") {
 		return false
 	}
 	if !member(r.Reason, "none", "registry_unavailable", "no_projects", "profile_inventory_unavailable", "index_lock_unavailable", "index_lock_not_acquired", "provider_root_inaccessible", "provider_root_unavailable", "provider_inventory_failed", "index_save_failed", "projection_lock_not_acquired", "projection_lock_unavailable", "projection_inventory_mismatch", "projection_save_failed", "unclassified") {

@@ -58,7 +58,7 @@ func beginMatrixRefresh(scope, caller string) *matrixRefreshAttempt {
 		publication = "not_applicable"
 	}
 	return &matrixRefreshAttempt{began: now, record: matrixrefreshjournal.Record{
-		SchemaVersion: 1, StartedAt: now.UTC(), Scope: scope, Caller: caller, Origin: "unknown", Coverage: "partial_unknown", GraphResult: "failed", Reason: "none", ErrorClass: "none_observed", InventoryPublication: publication, ProjectionPublication: publication,
+		SchemaVersion: 1, StartedAt: now.UTC(), Scope: scope, Caller: caller, Origin: matrixRefreshOriginFromEnv(), Coverage: "partial_unknown", GraphResult: "failed", Reason: "none", ErrorClass: "none_observed", InventoryPublication: publication, ProjectionPublication: publication,
 	}}
 }
 
@@ -207,4 +207,17 @@ func printMatrixRefreshSummary(w io.Writer, inspection matrixrefreshjournal.Insp
 		fmt.Fprintf(w, "last observed %s refresh: ended_at=%s caller=%s coverage=%s graph=%s inventory=%s projection=%s reason=%s\n",
 			latest.scope, r.EndedAt.UTC().Format(time.RFC3339Nano), r.Caller, r.Coverage, r.GraphResult, r.InventoryPublication, r.ProjectionPublication, r.Reason)
 	}
+}
+
+// matrixRefreshOriginEnv names who asked for a background refresh. A reader
+// that finds the index stale spawns the refresh with it set, so the journal row
+// says "reader_planner" instead of "unknown". Anything else stays "unknown".
+const matrixRefreshOriginEnv = "COMMANDEM_MATRIX_ORIGIN"
+
+func matrixRefreshOriginFromEnv() string {
+	switch origin := os.Getenv(matrixRefreshOriginEnv); origin {
+	case matrixOriginPlanner, matrixOriginBridge, matrixOriginSessions:
+		return origin
+	}
+	return "unknown"
 }
