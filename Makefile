@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package release-script-test package notarize package-cli notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test android-release android-release-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck push-relay-test
+.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package release-script-test package notarize package-cli notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots live-snapshots-vm your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test android-release android-release-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck push-relay-test
 
 # Release packaging (docs/dev-workflow.md "Packaging a release"). `package`
 # embeds a universal commandem into a copy of the built app, signs it with the
@@ -515,7 +515,7 @@ LIVEDIR ?= menubar/.live-snapshots
 # (sidebar, chat tabs, hover cards, agent menus) is skipped.
 LIVESUPPORT ?= $(CURDIR)/menubar/.live-support
 live-snapshots:
-	./scripts/frontmost_guard_test.sh
+	./scripts/activation_observer.sh build
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
 	./scripts/sign-debug.sh menubar/.build/debug/CommandemMenuBar
 	mkdir -p "$(LIVEDIR)"
@@ -526,19 +526,19 @@ live-snapshots:
 	livedir_abs="$$(cd "$(LIVEDIR)" && pwd)"; \
 	logfile="$$livedir_abs/live-snapshots.log"; \
 	: > "$$logfile"; \
+	obs="$$livedir_abs/activation-observer.log"; \
+	./scripts/activation_observer.sh start $$$$ "$$(pwd)/menubar/.build" "$$obs" || exit 1; \
 	COMMANDEM_SUPPORT_DIR="$(LIVESUPPORT)" COMMANDEM_LIVE_SNAPSHOT="$$livedir_abs" menubar/.build/debug/CommandemMenuBar >"$$logfile" 2>&1 & \
 	pid=$$!; killed=0; \
-	./scripts/frontmost_guard.sh $$pid "$$livedir_abs/frontmost-guard.txt" & guardpid=$$!; \
 	for i in $$(seq 1 $(LIVEHANG)); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; \
 	if kill -0 $$pid 2>/dev/null; then kill $$pid 2>/dev/null; killed=1; fi; \
 	status=0; \
 	if [ $$killed = 0 ]; then wait $$pid; status=$$?; fi; \
-	wait $$guardpid; guardstatus=$$?; \
-	echo "commandem: frontmost guard: $$(tail -1 "$$livedir_abs/frontmost-guard.txt")"; \
+	./scripts/activation_observer.sh stop "$$obs"; guardstatus=$$?; \
 	if [ $$guardstatus -ne 0 ]; then \
-	  echo "commandem: live-snapshots FAILED -- Commandem became the frontmost app and was killed."; \
+	  echo "commandem: live-snapshots FAILED -- activation observer verdict is not GREEN (exit $$guardstatus: 3 = the app activated and was killed, 2 = INCONCLUSIVE)."; \
 	  echo "  The live harness must never take the owner's desktop (no-activate mode,"; \
-	  echo "  directive 2026-11-28). See $$livedir_abs/frontmost-guard.txt and $$logfile."; \
+	  echo "  directive 2026-11-28). See $$obs and $$logfile."; \
 	  ./scripts/prefs_guard.py verify "$$guard"; exit 1; \
 	fi; \
 	./scripts/prefs_guard.py verify "$$guard" || exit 1; \
@@ -558,6 +558,13 @@ live-snapshots:
 	  echo "  COMMANDEM_LIVE_SNAPSHOT_ALLOW_INCOMPLETE=1 to accept the gap."; \
 	  exit $$status; \
 	fi
+# `make live-snapshots-vm` -- the same harness inside the Tart VM with activation
+# ON (vm-only checks run for real), headless, so the owner's desktop is never
+# touched (directive 2026-11-28). Builds the debug app, then scripts/vm-run.sh.
+# `make live-snapshots-vm PLANT=blank:live-07-chat-document` is the red control.
+live-snapshots-vm:
+	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
+	./scripts/live-snapshots-vm.sh
 # `make your-day` -- the owner's everyday flows against the REAL assembled app
 # with fake agents (test/fakeagents), isolated HOME/support/prefs, Midnight
 # theme. Report: menubar/.build/your-day/report-<timestamp>.json. See
