@@ -71,6 +71,10 @@ type StepRow struct {
 	// never posted; the Admiral returns it to the raising lane (ReturnMessage)
 	// and says so here. Additive.
 	Incomplete string `json:"incomplete,omitempty"`
+	// Stale is set on a pending step the Admiral will not ask on its own: filed
+	// over 14 days ago, or its project has had no commit or chat for 14 days.
+	// The step stays open and listed; this says why it is not asked. Additive.
+	Stale string `json:"stale,omitempty"`
 }
 
 // IncompleteNote is the visible reason an empty step is held back.
@@ -127,6 +131,13 @@ func StrandedNote(postedAt time.Time, now time.Time) string {
 // stays out of NextID (and carries a Stranded note) instead of holding the
 // whole queue forever.
 func BuildStepQueueWith(steps []rules.OwnerStep, now time.Time, handle string, stranded StrandedPost) StepQueue {
+	return BuildStepQueueActive(steps, now, handle, stranded, nil)
+}
+
+// BuildStepQueueActive is BuildStepQueueWith plus the stale filter: lastActivity
+// returns a project's newest commit or chat time (zero when unknown). It is
+// consulted only for pending steps that are not already stale by age.
+func BuildStepQueueActive(steps []rules.OwnerStep, now time.Time, handle string, stranded StrandedPost, lastActivity func(project string) time.Time) StepQueue {
 	ord := append([]rules.OwnerStep(nil), steps...)
 	sort.SliceStable(ord, func(i, j int) bool {
 		a, b := ord[i], ord[j]
@@ -177,13 +188,19 @@ func BuildStepQueueWith(steps []rules.OwnerStep, now time.Time, handle string, s
 			if r.Status == StepPending && isIncomplete(note, r.Options) {
 				r.Incomplete = IncompleteNote
 			}
+			if r.Status == StepPending {
+				r.Stale = rules.OwnerStepStaleReason(s, time.Time{}, now)
+				if r.Stale == "" && lastActivity != nil {
+					r.Stale = rules.OwnerStepStaleReason(s, lastActivity(s.Project), now)
+				}
+			}
 		}
 		q.Steps = append(q.Steps, r)
 	}
 	q.Count = len(q.Steps)
 	if q.Awaiting == 0 {
 		for i, r := range q.Steps {
-			if r.Status != StepPending || r.NoteError != "" || r.Incomplete != "" {
+			if r.Status != StepPending || r.NoteError != "" || r.Incomplete != "" || r.Stale != "" {
 				continue
 			}
 			if stranded != nil {

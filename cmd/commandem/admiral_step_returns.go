@@ -11,12 +11,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/admiral"
 	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/ownerask"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -135,5 +140,35 @@ func liveReturnDeps() admiralReturnDeps {
 		},
 		Match: admiralProcessMatches,
 		Stage: announce.Write,
+	}
+}
+
+// projectLastActivity returns each project's newest commit or chat time, read
+// only for a project the queue asks about and cached for the call. Unknown (not
+// a git repo, no transcripts) is the zero time, which never marks a step stale.
+func projectLastActivity() func(string) time.Time {
+	cache := map[string]time.Time{}
+	return func(name string) time.Time {
+		if t, ok := cache[name]; ok {
+			return t
+		}
+		var newest time.Time
+		if configs, err := registry.Load(); err == nil {
+			for _, c := range configs {
+				if c.Name != name || c.WorkingDir == "" {
+					continue
+				}
+				if out, err := exec.Command("git", "-C", c.WorkingDir, "log", "-1", "--format=%ct").Output(); err == nil {
+					if sec, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64); err == nil && sec > 0 {
+						newest = time.Unix(sec, 0)
+					}
+				}
+				if path, ok := claude.SessionDirMTime(c.WorkingDir); ok && path.After(newest) {
+					newest = path
+				}
+			}
+		}
+		cache[name] = newest
+		return newest
 	}
 }

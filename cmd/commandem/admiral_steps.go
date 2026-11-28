@@ -55,7 +55,7 @@ func admiralSteps(jsonOut bool) int {
 	if code != 0 {
 		return code
 	}
-	q := admiral.BuildStepQueueWith(open, now, admiral.Label, admiralStrandedLookup())
+	q := admiral.BuildStepQueueActive(open, now, admiral.Label, admiralStrandedLookup(), projectLastActivity())
 	annotateIncomplete(&q)
 	if jsonOut {
 		out := map[string]any{"admiral_steps": q}
@@ -74,6 +74,9 @@ func admiralSteps(jsonOut bool) int {
 		}
 		if r.Incomplete != "" {
 			fmt.Printf("           note: %s\n", r.Incomplete)
+		}
+		if r.Stale != "" {
+			fmt.Printf("           note: %s\n", r.Stale)
 		}
 	}
 	if q.NextID != "" {
@@ -250,7 +253,7 @@ func admiralStrandedAsks() ([]rules.AdmStrandedAsk, error) {
 	if lookup == nil {
 		return nil, nil
 	}
-	q := admiral.BuildStepQueueWith(open, now, admiral.Label, lookup)
+	q := admiral.BuildStepQueueActive(open, now, admiral.Label, lookup, projectLastActivity())
 	var out []rules.AdmStrandedAsk
 	for _, r := range q.Steps {
 		if r.Status != admiral.StepPending {
