@@ -311,6 +311,9 @@ type BuildStats struct {
 	// IndexAgeSeconds and IndexMissingRoots are additive reader evidence: how
 	// old the served index is, and which current projects or account roots it
 	// has never scanned ("project/<name>", "<provider>/<account>").
+	// IndexPublished is true when this run wrote a new inventory even though
+	// IndexState is not fresh (some roots failed and served retained entries).
+	IndexPublished    bool     `json:"-"`
 	IndexAgeSeconds   int64    `json:"index_age_seconds,omitempty"`
 	IndexMissingRoots []string `json:"index_missing_roots,omitempty"`
 	IndexLoadUS       int64    `json:"index_load_us"`
@@ -335,6 +338,9 @@ type ProfileBuildStats struct {
 	RootsScanned  int    `json:"roots_scanned"`
 	FilesScanned  int    `json:"files_scanned"`
 	SessionsFound int    `json:"sessions_found"`
+	// RootState is ok | inaccessible | unavailable | scan_failed. A root that
+	// is not ok served its previous entries.
+	RootState string `json:"root_state,omitempty"`
 }
 
 // AttachRoadmapRefs folds the local anchor ledger into existing graph nodes.
