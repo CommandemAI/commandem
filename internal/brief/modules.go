@@ -47,6 +47,7 @@ type ModuleConfig struct {
 	Lanes            Toggle `toml:"lanes"`
 	AmericanSpelling Toggle `toml:"american_spelling"`
 	ReplyHeadings    Toggle `toml:"reply_headings"`
+	FanOut           Toggle `toml:"fan_out"`
 }
 
 // Toggle is a plain on/off module.
