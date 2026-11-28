@@ -68,7 +68,7 @@ func TestAdmiralTriggers(t *testing.T) {
 		{"T7 coordinator silent", "T7",
 			admSq(func(q *AdmSquadron) {
 				q.Coordinator, q.CoordinatorSilentSeconds = "a", 21*60
-				q.Members = append(q.Members, AdmMember{ID: "b", Live: true, Status: "running", SessionVerified: true})
+				q.Members = append(q.Members, AdmMember{ID: "b", Live: true, Status: "running", SessionVerified: true, Staleness: "stale", SilentSeconds: 40 * 60})
 			}),
 			admSq(func(q *AdmSquadron) { q.Coordinator, q.CoordinatorSilentSeconds = "a", 21*60 })},
 		{"T4 verifier twice", "T4",
@@ -143,7 +143,7 @@ func TestAdmiralT7RecentCoordinatorTurn(t *testing.T) {
 			s := admSq(func(q *AdmSquadron) {
 				q.Coordinator, q.CoordinatorSilentSeconds = "a", 25*60
 				q.CoordinatorActivity.LastTurnEnd = tc.lastTurn
-				q.Members = append(q.Members, AdmMember{ID: "b", Live: true, Status: "running", SessionVerified: true})
+				q.Members = append(q.Members, AdmMember{ID: "b", Live: true, Status: "running", SessionVerified: true, Staleness: "stale", SilentSeconds: 40 * 60})
 			})
 			if got := admFires(s, "T7"); (len(got) != 0) != tc.fire {
 				t.Fatalf("T7 = %v, want firing %t", got, tc.fire)
@@ -173,5 +173,66 @@ func TestT12StrandedAskFiresPastGraceAndStaysQuietInside(t *testing.T) {
 	}
 	if got := admFires(AdmiralSnapshot{Now: admNow, StrandedAsks: []AdmStrandedAsk{{Project: "alpha", StepID: "x"}}}, "T12"); len(got) != 0 {
 		t.Errorf("an unknown post time must stay quiet: %+v", got)
+	}
+}
+
+// T7 waits while members work (Lookout wake #29, 2026-11-28, sq-550f25ad):
+// a coordinator that ended its turn to wait on a builder with a fresh beat is
+// legitimately waiting, so T7 holds. It fires once no member is working (work
+// waits on the coordinator), or the coordinator is dead or usage-limited.
+func TestAdmiralT7WaitsWhileMembersWork(t *testing.T) {
+	builder := func(stale string, silent int, status string) AdmMember {
+		return AdmMember{ID: "b", Agent: "claude", Account: "w", Live: true, SessionVerified: true,
+			Status: status, Staleness: stale, SilentSeconds: silent}
+	}
+	for _, tc := range []struct {
+		name    string
+		mut     func(*AdmSquadron)
+		limited bool
+		want    string // "" = must not fire; otherwise evidence substring
+	}{
+		{"idle coordinator, member beating", func(q *AdmSquadron) {
+			q.Members = append(q.Members, builder("fresh", 60, "running"))
+		}, false, ""},
+		{"member waiting on a build slot", func(q *AdmSquadron) {
+			q.Members = append(q.Members, builder("stale", 40*60, "waiting_build_slot"))
+		}, false, ""},
+		{"members idle past the window", func(q *AdmSquadron) {
+			q.Members = append(q.Members, builder("stale", 40*60, "running"))
+		}, false, "members finished or idle, waiting on the coordinator"},
+		{"members quiet past the window", func(q *AdmSquadron) {
+			q.Members = append(q.Members, builder("quiet", 25*60, "running"))
+		}, false, "members finished or idle, waiting on the coordinator"},
+		{"no members", func(q *AdmSquadron) {}, false, ""},
+		{"coordinator dead, member beating", func(q *AdmSquadron) {
+			q.Members[0].Staleness = "dead"
+			q.Members = append(q.Members, builder("fresh", 60, "running"))
+		}, false, "coordinator process is dead"},
+		{"coordinator usage-limited, member beating", func(q *AdmSquadron) {
+			q.Members[0].Agent, q.Members[0].Account = "claude", "lim"
+			q.Members = append(q.Members, builder("fresh", 60, "running"))
+		}, true, "coordinator account is at its limit"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := admSq(func(q *AdmSquadron) {
+				q.Coordinator, q.CoordinatorSilentSeconds = "a", 25*60
+				q.Members[0].SilentSeconds = 25 * 60
+				q.Members[0].Staleness = "quiet"
+				tc.mut(q)
+			})
+			if tc.limited {
+				s.LimitedAccounts = []AdmAccount{{"claude", "lim"}}
+			}
+			got := admFires(s, "T7")
+			if tc.want == "" {
+				if len(got) != 0 {
+					t.Fatalf("T7 must hold: %+v", got)
+				}
+				return
+			}
+			if len(got) != 1 || !strings.Contains(got[0].Evidence, tc.want) {
+				t.Fatalf("T7 = %+v, want evidence containing %q", got, tc.want)
+			}
+		})
 	}
 }
