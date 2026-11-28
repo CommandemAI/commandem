@@ -56,6 +56,7 @@ func admiralSteps(jsonOut bool) int {
 		return code
 	}
 	q := admiral.BuildStepQueueWith(open, now, admiral.Label, admiralStrandedLookup())
+	annotateIncomplete(&q)
 	if jsonOut {
 		out := map[string]any{"admiral_steps": q}
 		if len(errs) > 0 {
@@ -70,6 +71,9 @@ func admiralSteps(jsonOut bool) int {
 		fmt.Printf("%-10s %-12s %-9s %-8s %s\n", r.TaskID, r.Project, r.Status, r.Kind, r.Title)
 		if r.Stranded != "" {
 			fmt.Printf("           note: %s\n", r.Stranded)
+		}
+		if r.Incomplete != "" {
+			fmt.Printf("           note: %s\n", r.Incomplete)
 		}
 	}
 	if q.NextID != "" {
@@ -117,19 +121,26 @@ func findAdmiralPost(dir, sid, taskID, wantUUID string) (string, error) {
 // (the mid-turn delivery Claude Code folds into the running turn). A zero time
 // with ok false means the marker is not there. It reads one bounded tail.
 func admiralPostMention(dir, sid, taskID string) (time.Time, bool) {
+	at, _, ok := admiralPostMentionLine(dir, sid, taskID)
+	return at, ok
+}
+
+// admiralPostMentionLine is admiralPostMention plus the uuid of the newest
+// transcript record that carries the marker.
+func admiralPostMentionLine(dir, sid, taskID string) (time.Time, string, bool) {
 	path, ok := claude.SessionPath(dir, sid)
 	if !ok {
-		return time.Time{}, false
+		return time.Time{}, "", false
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return time.Time{}, false
+		return time.Time{}, "", false
 	}
 	defer f.Close()
 	const window = 8 << 20
 	info, err := f.Stat()
 	if err != nil {
-		return time.Time{}, false
+		return time.Time{}, "", false
 	}
 	start := int64(0)
 	if info.Size() > window {
@@ -137,10 +148,11 @@ func admiralPostMention(dir, sid, taskID string) (time.Time, bool) {
 	}
 	buf := make([]byte, info.Size()-start)
 	if _, err := f.ReadAt(buf, start); err != nil && !errors.Is(err, io.EOF) {
-		return time.Time{}, false
+		return time.Time{}, "", false
 	}
 	marker := strings.ToLower(admiral.StepMarkPrefix + taskID + "]")
 	var newest time.Time
+	uuid := ""
 	found := false
 	for _, line := range strings.Split(string(buf), "\n") {
 		if !strings.Contains(strings.ToLower(line), marker) {
@@ -149,14 +161,46 @@ func admiralPostMention(dir, sid, taskID string) (time.Time, bool) {
 		found = true
 		var rec struct {
 			Timestamp string `json:"timestamp"`
+			UUID      string `json:"uuid"`
 		}
 		if json.Unmarshal([]byte(line), &rec) == nil {
-			if at, err := time.Parse(time.RFC3339, rec.Timestamp); err == nil && at.After(newest) {
+			if at, err := time.Parse(time.RFC3339, rec.Timestamp); err == nil && !at.Before(newest) {
 				newest = at
+				if rec.UUID != "" {
+					uuid = rec.UUID
+				}
 			}
 		}
 	}
-	return newest, found
+	return newest, uuid, found
+}
+
+// findAdmiralEmbeddedPost anchors a step whose post reached the Admiral chat
+// inside a tool result (a mid-turn delivery), where no user turn carries the
+// marker. The anchor is the newest visible turn at or before the mention, else
+// the record itself, so the owner's reply is still the first user turn after it.
+func findAdmiralEmbeddedPost(dir, sid, taskID string) (string, bool) {
+	at, uuid, ok := admiralPostMentionLine(dir, sid, taskID)
+	if !ok || uuid == "" {
+		return "", false
+	}
+	if path, found := claude.SessionPath(dir, sid); found {
+		if turns, err := claude.VisibleTranscriptTail(path, 0, 8<<20); err == nil {
+			best := ""
+			for _, t := range turns {
+				if t.UUID == uuid {
+					return uuid, true
+				}
+				if t.UUID != "" && !t.TS.IsZero() && !t.TS.After(at) {
+					best = t.UUID
+				}
+			}
+			if best != "" {
+				return best, true
+			}
+		}
+	}
+	return uuid, true
 }
 
 // admiralChatSession resolves the registered @admiral chat to its session.
@@ -278,6 +322,13 @@ func admiralAsked(args []string, anchor, chat string, jsonOut bool) int {
 		want = ""
 	}
 	uuid, err := findAdmiralPost(dir, sid, step.TaskID, want)
+	if err != nil && want == "" {
+		// The post can arrive inside a tool result (a mid-turn delivery), never
+		// as a user turn; record it from there so the queue stops naming it.
+		if emb, ok := findAdmiralEmbeddedPost(dir, sid, step.TaskID); ok {
+			uuid, err = emb, nil
+		}
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -395,6 +446,10 @@ func admiralRelayRun(dry bool) ([]relayRow, int) {
 	open, closed, _, code := collectOwnerStepsAll("", true, now)
 	if code != 0 {
 		return nil, code
+	}
+	if !dry {
+		// Empty steps go back to the lane that raised them (bounded).
+		returnEmptySteps(admiral.BuildStepQueue(open, now, admiral.Label), liveReturnDeps())
 	}
 	live := map[string]bool{}
 	for _, s := range append(append([]rules.OwnerStep{}, open...), closed...) {
