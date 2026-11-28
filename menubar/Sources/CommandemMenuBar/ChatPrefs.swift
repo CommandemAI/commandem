@@ -1065,14 +1065,20 @@ enum ChatModelPrefs {
         globalModel(for: "claude")
     }
     static func globalModel(for agent: String) -> String {
-        TestPrefsOverride.defaults.string(forKey: agent == "claude" ? defaultKey : defaultKey + "." + agent)
-            ?? "default"
+        ChatModelOwnership.sanitized(
+            TestPrefsOverride.defaults.string(forKey: agent == "claude" ? defaultKey : defaultKey + "." + agent)
+                ?? "default", agent: agent)
     }
     static func setGlobalModel(_ model: String, for agent: String) {
+        // Another agent's model never becomes this agent's default.
+        guard ChatModelOwnership.accepts(model, agent: agent) else { return }
         TestPrefsOverride.defaults.set(model, forKey: agent == "claude" ? defaultKey : defaultKey + "." + agent)
     }
     static func explicitModel(for project: String, agent: String = "claude") -> String? {
-        key(project, agent: agent).read(TestPrefsOverride.defaults)
+        // A stored id from another agent's catalogue is ignored, never returned.
+        key(project, agent: agent).read(TestPrefsOverride.defaults).flatMap {
+            ChatModelOwnership.accepts($0, agent: agent) ? $0 : nil
+        }
     }
     static func clearModel(for project: String, agent: String = "claude") {
         key(project, agent: agent).clear(in: TestPrefsOverride.defaults)
@@ -1087,6 +1093,7 @@ enum ChatModelPrefs {
         return defaultModel
     }
     static func setModel(_ m: String, for project: String, agent: String = "claude", preferenceKey: String? = nil) {
+        guard ChatModelOwnership.accepts(m, agent: agent) else { return }
         let owner = preferenceKey ?? project
         key(owner, agent: agent).set(m, in: TestPrefsOverride.defaults)
     }
@@ -1523,8 +1530,20 @@ final class ProjectViewState: ObservableObject {
     @Published var chatMode: String {
         didSet { ChatModePrefs.setMode(chatMode, for: project, agent: chatAgent, preferenceKey: prefKey) }
     }
+    /// One line for the pane to show when a model was refused; the host shows
+    /// it on the tab's chat and clears it.
+    @Published var modelNotice: String?
     @Published var chatModel: String {
-        didSet { ChatModelPrefs.setModel(chatModel, for: project, agent: chatAgent, preferenceKey: prefKey) }
+        didSet {
+            // Never hold, persist or run another agent's model: restore the
+            // agent's own saved choice (or its default) and say so.
+            guard ChatModelOwnership.accepts(chatModel, agent: chatAgent) else {
+                modelNotice = ChatModelOwnership.notice(rejected: chatModel, agent: chatAgent)
+                chatModel = ChatModelPrefs.model(for: project, agent: chatAgent, preferenceKey: prefKey)
+                return
+            }
+            ChatModelPrefs.setModel(chatModel, for: project, agent: chatAgent, preferenceKey: prefKey)
+        }
     }
     @Published var chatEffort: String {
         didSet { ChatEffortPrefs.setEffort(chatEffort, for: project, agent: chatAgent, preferenceKey: prefKey) }

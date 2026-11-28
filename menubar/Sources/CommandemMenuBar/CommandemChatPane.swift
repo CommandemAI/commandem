@@ -2565,6 +2565,9 @@ struct ChatPaneView: View {
             // per-model limit. Settle the watch first so the picker change
             // below is not read as a fresh owner switch (a second restart).
             guard let applied, applied.model != chatModel else { return }
+            // Only this tab's own fallback: never another agent's or tab's.
+            if let agent = applied.agent, agent != chatAgent { return }
+            if let key = applied.key, !key.isEmpty, key != chatNamespace { return }
             settledModelWatch = (project, chatAgent, applied.model, chatEffort)
             chatModel = applied.model
         }

@@ -2895,6 +2895,13 @@ final class CommandemChat {
         // showing 11 of 152 messages, and nothing recorded which path fired).
         // #fileID/#line evaluate at the CALL site, so no caller changes.
         lastStartCaller = "\(callerFile):\(callerLine)"
+        // The last line of defense: whatever asked for this start, another
+        // agent's model is never handed to this agent's process.
+        var model = model
+        if !ChatModelOwnership.accepts(model, agent: agent) {
+            notice = ChatModelOwnership.notice(rejected: model, agent: agent)
+            model = "default"
+        }
         thinkingProvider = agent
         // The soak harness NEVER spawns sessions: it stresses layout with
         // typing + synthesized churn, and a real claude/codex spawn would
@@ -6489,6 +6496,11 @@ final class CommandemChat {
     struct ModelFallbackApplied: Equatable {
         let id = UUID()
         let model: String
+        /// The agent and tab the fallback ran for. A pane adopts the model only
+        /// for the same agent and tab, so a switch between tabs can never carry
+        /// one agent's fallback into another's picker.
+        var agent: String? = nil
+        var key: String? = nil
     }
     var modelFallbackApplied: ModelFallbackApplied?
 
@@ -6716,7 +6728,7 @@ final class CommandemChat {
         messages.append(ChatMessage(role: "system", text: automatic
             ? "\(limited) limit reached. Continued this turn on \(name). \(orderNote.map { $0 + " " } ?? "")\(name) stays selected for your next messages; switch back from the model menu."
             : "\(limited) limit reached. Retried this turn on \(name). \(name) is now selected."))
-        modelFallbackApplied = ModelFallbackApplied(model: target)
+        modelFallbackApplied = ModelFallbackApplied(model: target, agent: args.agent, key: registryPreferenceKey)
         if process != nil { stop() }
         let restartGeneration = self.generation
         let sid = sessionID
