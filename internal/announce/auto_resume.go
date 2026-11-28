@@ -53,6 +53,10 @@ type AutoResumeCheck struct {
 	ID      string `json:"id"`
 	Ready   bool   `json:"ready"`
 	Reason  string `json:"reason"`
+	// ObservedAt is when the usage reading behind the verdict was taken, so a
+	// log line can say how fresh the evidence was. Additive; omitted when no
+	// reading was consulted.
+	ObservedAt time.Time `json:"observed_at,omitempty"`
 }
 
 func autoResumeContext() error {
@@ -416,6 +420,7 @@ func checkAutoRecord(ctx context.Context, d DeferredRecord, reader GateReader, n
 		check.Reason = "automatic resume usage check cancelled"
 		return check
 	}
+	check.ObservedAt = obs.ObservedAt
 	check.Ready, check.Reason = EvaluateAutoResumeGate(d, obs, err, now)
 	return check
 }

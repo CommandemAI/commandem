@@ -42,6 +42,8 @@ type autoResumeResult struct {
 	Reason    string                     `json:"reason"`
 	Outcome   string                     `json:"outcome,omitempty"`
 	ExpiresAt time.Time                  `json:"expires_at,omitempty"`
+	// ObservedAt is when the usage reading behind a check was taken.
+	ObservedAt time.Time `json:"observed_at,omitempty"`
 }
 
 func withAnnounceAutoResume(parent *cobra.Command) *cobra.Command {
@@ -74,9 +76,13 @@ func cmdAnnounceAutoResume(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(cmd.ErrOrStderr(), "commandem: invalid auto-resume request.")
 		return 2
 	}
+	reader := announce.GateReader(autoResumeGateReader)
+	if request.Action == "check" || request.Action == "release" {
+		reader = autoResumeProbingReader(autoResumeGateReader, request.Spec.Binding, spawnUsageRefresh, time.Now)
+	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), 8*time.Second)
 	defer cancel()
-	result, err := executeAutoResumeRequest(ctx, request, autoResumeGateReader, time.Now())
+	result, err := executeAutoResumeRequest(ctx, request, reader, time.Now())
 	if err != nil {
 		// Store errors are categorical; never echo stdin or provider output.
 		fmt.Fprintln(cmd.ErrOrStderr(), "commandem: auto-resume operation refused; no continuation was sent.")
@@ -150,7 +156,7 @@ func executeAutoResumeRequest(ctx context.Context, request autoResumeRequest, re
 		} else {
 			check, err = announce.ReleaseAutoResume(ctx, request.ID, request.Spec, reader, now)
 		}
-		return autoResumeResult{ID: check.ID, Ready: check.Ready, Reason: check.Reason, Outcome: check.Outcome}, err
+		return autoResumeResult{ID: check.ID, Ready: check.Ready, Reason: check.Reason, Outcome: check.Outcome, ObservedAt: check.ObservedAt}, err
 	case "cancel":
 		if err := announce.CancelAutoResumeWithSource(request.ID, request.Spec, now, request.CancelSource); err != nil {
 			// A native claim may have won the cancellation race. Reconcile
