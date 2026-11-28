@@ -45,12 +45,24 @@ struct VoiceCommand: Identifiable, Equatable {
 
     var destructive: Bool { kind == .stopEverything }
 
+    /// Changes state without being destructive (owner decision 2026-11-28:
+    /// a lone "run" mis-heard from "runt" must not authorize these, so they
+    /// need a two-word phrase). Read-only commands keep the single words.
+    var changesState: Bool { kind == .snoozeProject || kind == .openProject }
+
     var spokenConfirmationPrompt: String {
         if destructive {
             return "I heard: \(title). Say confirm stop everything to run it, or say cancel."
         }
-        return "I heard: \(title). Say run to execute it, or say cancel."
+        return "I heard: \(title). Say \(confirmationHint) to execute it, or say cancel."
     }
+
+    /// What the listener tells the user to say, for status lines.
+    var confirmationHint: String {
+        destructive ? "confirm stop everything" : (changesState ? "run it" : "run")
+    }
+
+    var spokenReprompt: String { "Please say \(confirmationHint), or cancel." }
 
     /// Voice capture is dictation by default. Only an explicit wake phrase may
     /// enter command parsing (including the fuzzy local-model fallback), so an
@@ -100,6 +112,10 @@ struct VoiceCommand: Identifiable, Equatable {
         if cancellations.contains(phrase) { return .cancel }
         if command.destructive {
             return ["confirm stop everything", "confirm stop all agents"]
+                .contains(phrase) ? .execute : nil
+        }
+        if command.changesState {
+            return ["run it", "execute it", "do it", "go ahead"]
                 .contains(phrase) ? .execute : nil
         }
         return ["run", "run it", "yes", "confirm", "execute", "execute it",
