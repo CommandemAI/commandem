@@ -454,8 +454,11 @@ cli-docs:
 # So these are now sized for "the process is wedged", not "the render is slow",
 # and a kill is a hard FAILURE with a named cause rather than a quiet shrug.
 # Raise them when the set genuinely grows; the target will tell you to.
+# LIVEHANG went 180 -> 600 on 2026-11-27: pristine main was killed at 180s
+# after 48 states, while a LIVEHANG=900 run finished with 113 states, so the
+# set outgrew the bound (not a hang). 600s still names a wedged process.
 SNAPHANG ?= 300
-LIVEHANG ?= 180
+LIVEHANG ?= 600
 snapshots:
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug --jobs 2 --build-system native
 	mkdir -p "$(SNAPDIR)"

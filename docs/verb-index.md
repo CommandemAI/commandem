@@ -17,7 +17,8 @@ it to `./commandem-server`; it is not in the release bundle yet. See
 `commandem-server --mode team` (also a PREVIEW, not independently security
 reviewed) is one organization's own deployment: OIDC sign-in, the roles
 Viewer, Collaborator, Approver and Admin, an append-only audit log, and TLS or
-one trusted proxy. `commandem-server backup` and `commandem-server restore`
+one trusted proxy (loopback, or `--trusted-proxies` networks; the same
+client-address rule as the account service). `commandem-server backup` and `commandem-server restore`
 copy the data directory to and from one archive. Local mode stays the
 default. See `docs/server-deploy.md`.
 

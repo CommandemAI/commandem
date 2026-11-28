@@ -34,7 +34,7 @@ const (
 	envClientSecret = envPrefix + "OIDC_CLIENT_SECRET"
 )
 
-var teamOnlyFlags = []string{"data-dir", "public-url", "tls-cert", "tls-key", "behind-proxy", "proxy-ip-header",
+var teamOnlyFlags = []string{"data-dir", "public-url", "tls-cert", "tls-key", "behind-proxy", "proxy-ip-header", "trusted-proxies",
 	"oidc-issuer", "oidc-client-id", "oidc-client-secret-file", "oidc-scopes", "session-key-file", "session-ttl",
 	"allowed-email-domains", "allowed-emails", "allowed-groups", "groups-claim", "required-claim", "admins", "user-rate-limit", "ip-rate-limit"}
 
@@ -46,6 +46,7 @@ type teamOptions struct {
 	tlsCert, tlsKey          string
 	behindProxy              bool
 	proxyIPHeader            string
+	trustedProxies           string
 	issuer, clientID         string
 	clientSecretFile, scopes string
 	sessionKeyFile           string
@@ -56,6 +57,7 @@ type teamOptions struct {
 	requiredClaims           claimList
 	userRate, ipRate         int
 	httpClient               *http.Client // tests
+	stderr                   io.Writer    // warnings; nil means os.Stderr
 }
 
 func teamFlags(fs *flag.FlagSet) *teamOptions {
@@ -66,6 +68,7 @@ func teamFlags(fs *flag.FlagSet) *teamOptions {
 	fs.StringVar(&o.tlsKey, "tls-key", "", "team mode: private TLS key file (PEM)")
 	fs.BoolVar(&o.behindProxy, "behind-proxy", false, "team mode: TLS ends at one reverse proxy in front; requests it did not mark https are refused")
 	fs.StringVar(&o.proxyIPHeader, "proxy-ip-header", "", "team mode: the one header your proxy sets with the client address (with --behind-proxy)")
+	fs.StringVar(&o.trustedProxies, "trusted-proxies", "", "team mode: comma-separated proxy addresses or networks, besides loopback, whose --proxy-ip-header is believed (with --behind-proxy), for example 10.0.0.0/8")
 	fs.StringVar(&o.issuer, "oidc-issuer", "", "team mode: OIDC issuer URL")
 	fs.StringVar(&o.clientID, "oidc-client-id", "", "team mode: OIDC client ID")
 	fs.StringVar(&o.clientSecretFile, "oidc-client-secret-file", "", "team mode: private file with the OIDC client secret (omit for a public client)")
@@ -224,12 +227,19 @@ func buildTeam(o teamOptions) (*serverteam.Server, *tls.Config, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	if warning := serverteam.LoopbackListenWarning(o.listen, o.behindProxy); warning != "" {
+		w := o.stderr
+		if w == nil {
+			w = os.Stderr
+		}
+		fmt.Fprintln(w, warning)
+	}
 	handler, err := serverteam.New(serverteam.Config{
 		PublicURL: o.publicURL, DataDir: o.dataDir, Issuer: o.issuer, ClientID: o.clientID, ClientSecret: clientSecret,
 		Scopes: o.scopes, SessionKey: sessionKey, SessionTTL: o.sessionTTL,
 		AllowedDomains: splitList(o.domains), AllowedEmails: splitList(o.emails), AllowedGroups: splitList(o.groups), GroupsClaim: o.groupsClaim,
 		RequiredClaims: o.requiredClaims,
-		Admins:         splitList(o.admins), BehindProxy: o.behindProxy, ProxyIPHeader: o.proxyIPHeader,
+		Admins:         splitList(o.admins), BehindProxy: o.behindProxy, ProxyIPHeader: o.proxyIPHeader, TrustedProxies: splitList(o.trustedProxies),
 		UserRate: o.userRate, IPRate: o.ipRate, Ingress: intake, Reviews: reviews, HTTPClient: o.httpClient,
 	})
 	return handler, tlsConfig, err

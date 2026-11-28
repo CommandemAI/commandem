@@ -2804,6 +2804,10 @@ enum Snapshot {
             renderYourStepsSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "admiral-collapse" {
+            renderAdmiralCollapseSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "attention" {
             renderAttentionFeedbackSamples(into: dir)
             return
@@ -7523,6 +7527,7 @@ enum Snapshot {
                                         newMarker: Date(timeIntervalSinceNow: -60),
                                         actions: noop,
                                         canRetry: true,
+                                        windowBase: 4,
                                         onShowAllHistory: {})
         }
 
