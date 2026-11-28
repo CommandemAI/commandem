@@ -204,6 +204,85 @@ block_of() {
         /^# <<< (commandem|polaris) roadmap <<</ { inb = 0 }'
 }
 
+# MISSION TRAILER VERIFICATION (m-0cadd58d). The binding below only needs
+# SOME valid trailer on the push; it never asks whether a commit names the
+# RIGHT Mission (9359319ff, a brief change, was tagged m-ee802714; 6b1a889fe,
+# which created m-4a6e0068, was tagged m-92ecc379). Per outgoing commit, so
+# only new commits are judged and history already on the remote never is:
+#   (a) every `Mission: m-<id>` / `Mission-ID: m-<id>` names a Mission that
+#       exists at that commit (split file, or the legacy managed block).
+#       Numeric `Mission: N`, `Phase:` and `Ticket:` forms are legacy and
+#       are left to the binding check below.
+#   (b) a commit that adds or modifies .commandem/roadmap/missions/<id>.toml
+#       lists <id> among its Mission trailers; every touched id must be named.
+# Merge commits: only the merge's own trailer is read; diff-tree shows no
+# files for a merge, so the parents' files are never inspected twice.
+# Deterministic: git plumbing and grep only, no network, no model.
+mt_root=.commandem/roadmap/missions
+mt_fail=0
+while read -r mt_lref mt_lsha mt_rref mt_rsha; do
+    [ -z "${mt_lref:-}" ] && continue
+    [ "$mt_lsha" = "$zero" ] && continue
+    if [ "$mt_rsha" = "$zero" ]; then
+        mt_range=("$mt_lsha" --not --remotes)
+    else
+        mt_range=("$mt_rsha..$mt_lsha")
+    fi
+    for mt_sha in $(git rev-list "${mt_range[@]}" 2>/dev/null); do
+        mt_msg="$(git show -s --format=%B "$mt_sha" 2>/dev/null || true)"
+        mt_trailers="$(printf '%s\n' "$mt_msg" | grep -E '^(Mission|Mission-ID):' \
+            | grep -oE 'm-[0-9a-f]+' | sort -u || true)"
+        mt_touched="$(git diff-tree --root --no-commit-id --no-renames -r --name-only \
+            --diff-filter=AM "$mt_sha" -- "$mt_root" 2>/dev/null \
+            | sed -nE 's@^\.commandem/roadmap/missions/(m-[0-9a-f]+)\.toml$@\1@p' | sort -u || true)"
+        mt_problems=""
+        # (a) trailer ids must exist at this commit.
+        if [ -n "$mt_trailers" ]; then
+            mt_manifest=""
+            for m in commandem.toml polaris.toml; do
+                if git cat-file -e "$mt_sha:$m" 2>/dev/null; then mt_manifest="$m"; break; fi
+            done
+            mt_have_roadmap=0
+            if git cat-file -e "$mt_sha:.commandem/roadmap/roadmap.toml" 2>/dev/null || [ -n "$mt_manifest" ]; then
+                mt_have_roadmap=1
+            fi
+            if [ "$mt_have_roadmap" = 1 ]; then
+                mt_legacy=""
+                [ -n "$mt_manifest" ] && mt_legacy="$(git show "$mt_sha:$mt_manifest" 2>/dev/null \
+                    | grep -oE '^[[:space:]]*id[[:space:]]*=[[:space:]]*"m-[0-9a-f]+"' | grep -oE 'm-[0-9a-f]+' || true)"
+                for mt_id in $mt_trailers; do
+                    if git cat-file -e "$mt_sha:$mt_root/$mt_id.toml" 2>/dev/null; then continue; fi
+                    if printf '%s\n' "$mt_legacy" | grep -qx "$mt_id"; then continue; fi
+                    mt_problems="$mt_problems
+    trailer 'Mission: $mt_id' names no Mission at this commit ($mt_root/$mt_id.toml does not exist)."
+                done
+            fi
+        fi
+        # (b) every Mission file this commit adds or edits must be listed.
+        for mt_id in $mt_touched; do
+            if ! printf '%s\n' "$mt_trailers" | grep -qx "$mt_id"; then
+                mt_problems="$mt_problems
+    adds or edits $mt_root/$mt_id.toml but has no 'Mission: $mt_id' trailer (expected: Mission: $mt_id)."
+            fi
+        done
+        if [ -n "$mt_problems" ]; then
+            [ "$mt_fail" = 0 ] && echo "pre-push REFUSED ($mt_lref): Mission trailers name the wrong Mission." >&2
+            mt_fail=1
+            echo "  commit $(git log -1 --format='%h %s' "$mt_sha"):$mt_problems" >&2
+        fi
+    done
+done <<<"$push_stdin"
+if [ "$mt_fail" != 0 ]; then
+    {
+        echo ""
+        echo "Fix: git commit --amend, with one 'Mission: m-<id>' line per Mission the commit"
+        echo "creates or edits (a commit touching several Mission files lists all of them),"
+        echo "and only ids that exist. COMMANDEM_SKIP_ROADMAP_CHECK=1 git push ... is the"
+        echo "disclosed escape hatch."
+    } >&2
+    exit 1
+fi
+
 fail=0
 
 # stdin protocol: one line per ref being pushed. Reads from the saved
