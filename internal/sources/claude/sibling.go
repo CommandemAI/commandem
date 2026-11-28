@@ -239,3 +239,48 @@ func plainCopyTree(src, dst string) error {
 		return out.Close()
 	})
 }
+
+// MessageCount returns the number of user and assistant turns in the
+// transcript at path (0 when unreadable). It uses the same cached summary as
+// `commandem sessions`, so a repeat call on an unchanged file is cheap.
+func MessageCount(path string) int {
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0
+	}
+	return summarizeCached(path, info.ModTime(), info.Size()).Messages
+}
+
+// SameTranscript reports whether two transcript files hold identical bytes.
+func SameTranscript(a, b string) bool {
+	ia, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	ib, err := os.Stat(b)
+	if err != nil || ia.Size() != ib.Size() {
+		return false
+	}
+	fa, err := os.Open(a)
+	if err != nil {
+		return false
+	}
+	defer fa.Close()
+	fb, err := os.Open(b)
+	if err != nil {
+		return false
+	}
+	defer fb.Close()
+	bufA, bufB := make([]byte, 1<<20), make([]byte, 1<<20)
+	for {
+		na, ea := io.ReadFull(fa, bufA)
+		nb, eb := io.ReadFull(fb, bufB)
+		if na != nb || !bytes.Equal(bufA[:na], bufB[:nb]) {
+			return false
+		}
+		if ea != nil || eb != nil {
+			// Short reads end the file; sizes already matched.
+			return (ea == nil) == (eb == nil)
+		}
+	}
+}
