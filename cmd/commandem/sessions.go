@@ -515,6 +515,7 @@ func loadCombinedSessionGraphObserved(cachedOnly bool, attempt *matrixRefreshAtt
 	_, projectIdentity := matrixProjects(configs)
 	registryID := matrixInventoryIdentity(projectIdentity, profiles)
 	var cachedIdx MatrixIndex
+	cachedFresh := true
 	cachedReason := matrixReasonCachedOnly
 	if cachedOnly {
 		idx, file := loadMatrixIndexStatus(matrixIndexPath())
@@ -525,6 +526,7 @@ func loadCombinedSessionGraphObserved(cachedOnly bool, attempt *matrixRefreshAtt
 				av.Reason, av.Age.Round(time.Second))
 		}
 		cachedIdx = idx
+		fresh := ensureMatrixFresh(matrixOriginSessions, idx, configs, matrixFreshBudget)
 		missing := matrixMissingRoots(idx, configs, profiles)
 		if idx.Registry == registryID {
 			if g, projects, truncated, ok := cachedMatrixProjection(idx); ok {
@@ -532,6 +534,10 @@ func loadCombinedSessionGraphObserved(cachedOnly bool, attempt *matrixRefreshAtt
 				g.Stats.DedupUS = stats.DedupUS
 				g.Stats.IndexAgeSeconds = int64(av.Age / time.Second)
 				g.Stats.IndexMissingRoots = missing
+				if !fresh.Fresh {
+					// State stays "cached" (frozen shape); reason and age say stale.
+					g.Stats.IndexReason = matrixReasonStale
+				}
 				g.Stats.DurationMS = time.Since(pipelineStarted).Milliseconds()
 				return g, projects, truncated, nil
 			}
@@ -541,6 +547,7 @@ func loadCombinedSessionGraphObserved(cachedOnly bool, attempt *matrixRefreshAtt
 		if idx.Registry != registryID {
 			cachedReason = matrixReasonRegistryChanged
 		}
+		cachedFresh = fresh.Fresh
 	}
 	projectsWithSessions := map[string]bool{}
 	truncated := false
@@ -550,6 +557,11 @@ func loadCombinedSessionGraphObserved(cachedOnly bool, attempt *matrixRefreshAtt
 		idx := cachedIdx
 		stats.IndexState = "cached"
 		stats.IndexReason = cachedReason
+		if !cachedFresh {
+			if cachedReason == matrixReasonCachedOnly {
+				stats.IndexReason = matrixReasonStale
+			}
+		}
 		data, _, featureHits, featureMisses = projectMatrixIndex(idx, configs, profiles, nil, stats)
 	} else {
 		data, _, featureHits, featureMisses, err = refreshMatrixIndexObserved(matrixIndexPath(), configs, profiles, stats, attempt)

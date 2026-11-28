@@ -90,6 +90,7 @@ func buildTransitionHandback(runID string, observedAt time.Time, acknowledged bo
 		return transitionHandbackResult{}, err
 	}
 	idx := loadMatrixIndex(matrixIndexPath())
+	ensureMatrixFresh(matrixOriginBridge, idx, configs, matrixFreshBudget)
 	if !idx.present || idx.Projection == nil || !idx.Projection.IndexUpdatedAt.Equal(idx.UpdatedAt) {
 		return transitionHandbackResult{}, errors.New("Matrix must be refreshed before offering handback")
 	}
