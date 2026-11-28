@@ -164,7 +164,7 @@ func TestPrivacyContextClassifiedBeforeSDKWrite(t *testing.T) {
 					if !refused {
 						t.Fatal("missing correlated privacy refusal")
 					}
-					if _, err := os.Stat(chatImageDir()); !os.IsNotExist(err) {
+					if _, err := os.Stat(chatImageDir(opts.Project)); !os.IsNotExist(err) {
 						t.Fatal("refused context must not materialize its attachments")
 					}
 				} else {

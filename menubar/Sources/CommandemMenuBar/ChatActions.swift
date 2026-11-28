@@ -601,8 +601,17 @@ extension ChatPaneView {
         guard chat.supportsAction("images", agent: chatAgent) else { return false }
         switch ComposerPaste.handle(NSPasteboard.general, supportsImages: true, add: { chat.pendingImages.append($0) }) {
         case .attached: return true
+        case .readTempImage(let url): attachTempImage(url); return true
         case .failed(let why): chat.notice = why; return false
         case .unsupported, .notAttachment: return false
+        }
+    }
+
+    private func attachTempImage(_ url: URL) {
+        ComposerPaste.loadTempImage(url) { [chat] b64 in
+            if let b64 { chat.pendingImages.append(b64) } else {
+                chat.notice = "The pasted screenshot is gone already (\(url.lastPathComponent)). Paste the image itself."
+            }
         }
     }
 
@@ -614,6 +623,7 @@ extension ChatPaneView {
                                     add: { chat.pendingImages.append($0) }) {
         case .notAttachment: return false
         case .attached: return true
+        case .readTempImage(let url): attachTempImage(url); return true
         case .unsupported:
             chat.notice = "This chat agent cannot take image attachments, so the pasted image was not attached."
             return true
