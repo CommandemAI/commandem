@@ -730,6 +730,15 @@ func cmdCheckProviderAccount(ctx context.Context, agent string) int {
 }
 
 func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountName string) int {
+	if agent == "antigravity" {
+		// Read-only `agy models` probe under the profile's home; no model turn.
+		report, detail, ok := antigravityAccountReport(ctx, profileHome, accountName)
+		if !ok {
+			fmt.Fprintf(os.Stderr, "Antigravity sign-in could not be confirmed: %s\n", detail)
+			return 1
+		}
+		return emitJSON(report)
+	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	var command *exec.Cmd
