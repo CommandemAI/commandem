@@ -25,6 +25,10 @@ enum VoiceCaptureEndpoint {
 struct VoiceCaptureFinalizer {
     private(set) var partial = ""
     private(set) var completed = false
+    /// Dictation may fall back to the last partial when the recognizer errors
+    /// or never sends a final result. An authorization capture must not: a
+    /// partial is a guess that can still change (owner decision 2026-11-28).
+    var deliversPartialFallback = true
 
     mutating func reset() {
         partial = ""
@@ -43,11 +47,20 @@ struct VoiceCaptureFinalizer {
     }
 
     mutating func failed(_ message: String) -> VoiceCaptureOutcome {
-        deliverPartial(or: message)
+        guard deliversPartialFallback else { return failWithoutDelivery(message) }
+        return deliverPartial(or: message)
     }
 
     mutating func timedOut() -> VoiceCaptureOutcome {
-        deliverPartial(or: "No speech was detected. Check the selected microphone and try again.")
+        let message = "No speech was detected. Check the selected microphone and try again."
+        guard deliversPartialFallback else { return failWithoutDelivery(message) }
+        return deliverPartial(or: message)
+    }
+
+    private mutating func failWithoutDelivery(_ message: String) -> VoiceCaptureOutcome {
+        guard !completed else { return .none }
+        completed = true
+        return .fail(message)
     }
 
     private mutating func deliverPartial(or message: String) -> VoiceCaptureOutcome {
@@ -98,6 +111,7 @@ final class VoiceInput: ObservableObject {
     /// recognizer, publishing partial text as it goes. onFinal receives the
     /// best transcription when the user stops.
     func start(project: String? = nil, surface: String = "composer",
+               finalResultsOnly: Bool = false,
                onFinal: @escaping (String, String) -> Void) {
         guard !listening, !finishing else { return }
         cancel()
@@ -108,6 +122,7 @@ final class VoiceInput: ObservableObject {
         evidenceSurface = surface
         self.onFinal = onFinal
         finalizer.reset()
+        finalizer.deliversPartialFallback = !finalResultsOnly
         partial = ""
         error = ""
         // macOS does NOT reliably raise the Microphone TCC prompt just because
@@ -696,7 +711,8 @@ struct VoiceCommandPreview: View {
     @State private var running = false
     @State private var result = ""
     @State private var succeeded: Bool?
-    @State private var confirmationStatus = ""
+    @StateObject private var confirmationSession = VoiceConfirmationSession()
+    @State private var sessionConfigured = false
     @State private var confirmationAttempts = 0
     @State private var active = false
     @State private var terminalDecisionRecorded = false
@@ -787,6 +803,7 @@ struct VoiceCommandPreview: View {
                 recordDecision(outcome: "cancelled", source: "manual")
             }
             active = false
+            confirmationSession.close()
             confirmationVoice.cancelDeferred()
             speaker.stopDeferred()
         }
@@ -830,58 +847,56 @@ struct VoiceCommandPreview: View {
             return confirmationVoice.partial.isEmpty
                 ? (command.destructive
                    ? "Listening for “confirm stop everything” or “cancel”…"
-                   : "Listening for “run” or “cancel”…")
+                   : "Listening for “\(command.confirmationHint)” or “cancel”…")
                 : confirmationVoice.partial
         }
-        return confirmationStatus.isEmpty ? "Ready for spoken confirmation." : confirmationStatus
+        return confirmationSession.status.isEmpty ? "Ready for spoken confirmation." : confirmationSession.status
     }
 
     private func repeatAndListen() {
-        guard active, !running, result.isEmpty else { return }
-        confirmationVoice.cancel()
-        confirmationStatus = ""
-        speaker.speak(command.spokenConfirmationPrompt, project: project,
-                      surface: "confirmation", action: "confirmation_prompt") {
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 250_000_000)
-                guard active, !running, result.isEmpty else { return }
-                listenForConfirmation()
-            }
-        }
+        configureSession()
+        confirmationSession.begin()
     }
 
-    private func listenForConfirmation() {
-        confirmationStatus = command.destructive
-            ? "Listening for the full confirmation phrase…"
-            : "Listening for run or cancel…"
-        confirmationVoice.start(project: project, surface: "confirmation") { transcript, _ in
-            guard active, !running, result.isEmpty else { return }
-            switch VoiceCommand.confirmation(in: transcript, for: command) {
-            case .execute:
-                run(decisionSource: "spoken")
-            case .cancel:
-                recordDecision(outcome: "cancelled", source: "spoken")
-                dismiss(recordDecision: false)
-            case nil:
-                confirmationAttempts += 1
-                VoiceInteractionEvidence.record(
-                    id: evidenceID, stage: "decision", source: "spoken", surface: "confirmation",
-                    outcome: "unrecognized", action: command.kind.rawValue,
-                    attempt: confirmationAttempts, project: project)
-                confirmationStatus = "I heard “\(transcript)”, not run or cancel."
-                if confirmationAttempts < 2 {
-                    speaker.speak(command.destructive
-                                  ? "Please say confirm stop everything, or cancel."
-                                  : "Please say run, or cancel.", project: project,
-                                  surface: "confirmation", action: "confirmation_prompt") {
-                        Task { @MainActor in
-                            try? await Task.sleep(nanoseconds: 250_000_000)
-                            guard active, !running, result.isEmpty else { return }
-                            listenForConfirmation()
-                        }
-                    }
-                }
-            }
+    /// Wires the extracted confirmation loop to the real recognizer, speaker,
+    /// playback state and clock. Idempotent; the loop itself is
+    /// VoiceConfirmationSession and is tested without audio.
+    private func configureSession() {
+        guard !sessionConfigured else { return }
+        sessionConfigured = true
+        confirmationSession.configure(
+            command: command,
+            listener: VoiceInputConfirmationListener(voice: confirmationVoice, project: project),
+            speaker: PlaybackConfirmationSpeaker(controller: speaker, project: project),
+            playback: speaker,
+            clock: SystemConfirmationClock(),
+            actionable: { active && !running && result.isEmpty },
+            onDecision: handleDecision)
+    }
+
+    private func handleDecision(_ decision: VoiceConfirmationDecision) {
+        switch decision {
+        case .execute:
+            run(decisionSource: "spoken")
+        case .cancel:
+            recordDecision(outcome: "cancelled", source: "spoken")
+            dismiss(recordDecision: false)
+        case .unrecognized(_, let attempt):
+            confirmationAttempts = attempt
+            VoiceInteractionEvidence.record(
+                id: evidenceID, stage: "decision", source: "spoken", surface: "confirmation",
+                outcome: "unrecognized", action: command.kind.rawValue,
+                attempt: attempt, project: project)
+        case .timedOut:
+            VoiceInteractionEvidence.record(
+                id: evidenceID, stage: "decision", source: "spoken", surface: "confirmation",
+                outcome: "missed", action: command.kind.rawValue,
+                attempt: max(1, confirmationAttempts + 1), project: project)
+        case .discarded:
+            VoiceInteractionEvidence.record(
+                id: evidenceID, stage: "decision", source: "spoken", surface: "confirmation",
+                outcome: "unmatched", action: command.kind.rawValue,
+                attempt: max(1, confirmationAttempts + 1), project: project)
         }
     }
 
@@ -890,6 +905,7 @@ struct VoiceCommandPreview: View {
             recordDecision(outcome: "cancelled", source: "manual")
         }
         active = false
+        confirmationSession.close()
         confirmationVoice.cancel()
         speaker.stop()
         onDismiss()
