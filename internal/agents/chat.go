@@ -661,6 +661,10 @@ func chatArgs(eff policy.Effective, mode, resumeID string, fork bool, model, eff
 	}
 	a = append(a, modelArgs(model)...)
 	a = append(a, effortArgs(effort)...)
+	// Without this claude -p returns the thinking block with no text (Mission
+	// m-63b28826). The CLI falls back to "omitted" if the server rejects it, so
+	// missing text is never an error.
+	a = append(a, "--thinking-display", "summarized")
 	// Interactive approval: a PreToolUse hook injected via --settings.
 	// Inline JSON (verified to work in claude 2.1.50). Empty -> not
 	// enabled, exact prior argv.
