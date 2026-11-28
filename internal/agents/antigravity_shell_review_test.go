@@ -86,7 +86,7 @@ func TestAntigravityFullExportHistoryCompound(t *testing.T) {
 		{"literal", path, "commandem announce --history", "allow", 0},
 		{"keep existing search path", path + ":$PATH", "commandem announce --history", "allow", 0},
 		{"braced search path", path + ":${PATH}", "commandem announce --history", "allow", 0},
-		{"floor", path + ":$PATH", "echo x; claude --version", "deny", 0},
+		{"floor", path + ":$PATH", "echo x; claude -p x", "deny", 0},
 		{"unknown segment", path + ":$PATH", `"$PROGRAM" --history`, "deny", 1},
 		{"unknown assignment", path + ":$(printf /tmp)", "commandem announce --history", "deny", 1},
 	} {
