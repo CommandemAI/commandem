@@ -28,6 +28,7 @@ func freshStartSeed(provider string, opts ChatOpts, fresh bool, requested string
 	}
 	o := freshseed.Options{
 		WorkingDir:  opts.WorkingDir,
+		Project:     opts.Project,
 		ActiveHome:  opts.AgentHome,
 		TitlesOnly:  provider != "claude",
 		WorkingDirs: resumeCandidateDirs(opts.WorkingDir)[1:],
