@@ -341,6 +341,13 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	var decisions chan decisionLine
 	handoff := newSessionHandoffRecorder(opts, agent.Name())
 	resumeNotice, skippedResume := verifyProviderResumeOwnership(agent.Name(), &opts)
+	// A session recorded under another account of this provider is not copied
+	// (no verified portable resume); the chat starts fresh with the titles-only
+	// seed and ONE carry-over notice (mission m-ee802714).
+	var carry carryPlan
+	if skippedResume == "" {
+		carry = planProviderAccountResume(agent.Name(), &opts)
+	}
 	resumeID := opts.ResumeID
 	if resumeID == ResumeLatest {
 		resumeID = ""
@@ -555,8 +562,11 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	var freshSeed string
 	if agent.Name() != "local" {
 		var note string
-		freshSeed, note = freshStartSeed(agent.Name(), opts, resumeID == "", "")
-		if freshSeed != "" {
+		freshSeed, note = freshStartSeed(agent.Name(), opts, resumeID == "" || carry.Handled, "")
+		if carry.Handled {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), NoticeCategory: carry.Category,
+				Text: strings.TrimSpace(carry.Notice + note)})
+		} else if freshSeed != "" {
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: note})
 		}
 	}
