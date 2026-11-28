@@ -59,6 +59,16 @@ type AutoResumeCheck struct {
 	ObservedAt time.Time `json:"observed_at,omitempty"`
 }
 
+// autoResumeBackgroundAgentsNote tells the resumed turn what the limit did to
+// work it had running. Sub-agents and background commands die with the parent's
+// limit and never report back, so waiting on them would stall the resume. The
+// app cannot restart them itself; the parent can, from what they left behind.
+const autoResumeBackgroundAgentsNote = "This conversation was paused by a usage limit, and the limit has now reset. " +
+	"Any background agents, sub-agents or background commands you started before the pause were terminated at the limit and will not report back. " +
+	"Do not wait for them. First list what was in flight and check what each one left behind (commits, files, workbench state, task output). " +
+	"Then re-launch only the unfinished work from that saved progress and continue the task. " +
+	"If you were waiting on a decision from me, say what you need instead of guessing."
+
 func autoResumeContext() error {
 	if os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1" {
 		return errors.New("announce: automatic resume is refused in unattended or plugin contexts")
@@ -311,6 +321,7 @@ func StageAutoResume(spec AutoResumeSpec, lastAssistant string, now time.Time) (
 		return DeferredRecord{}, err
 	}
 	_, prompt := continuation.Compose("", continuation.Tail(lastAssistant))
+	prompt = prompt + "\n\n" + autoResumeBackgroundAgentsNote
 	id := AutoResumeID(spec)
 	for _, d := range records {
 		if d.ID == id {
