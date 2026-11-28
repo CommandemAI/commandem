@@ -1,86 +1,139 @@
 import SwiftUI
 
-// The Admiral panel's three sizes (Mission m-dba62cfd, owner decision
-// 2026-11-26): a narrow strip (mini), today's right drawer (pane) and the
-// whole work area (wide). Pure parts first so tests pin the cycle, Escape and
-// layout; the views below are kept in their own types, outside CommandemWindow
-// (its body is at the type-check ceiling).
+// The Admiral panel's three sizes and two dock sides (Missions m-dba62cfd and
+// the 2026-11-27 owner decision): STRIP (today's side pane, about 400pt, full
+// height; the default), PANE (about half the work area) and WHOLE AREA (the
+// detail column, sidebar kept). The tiny mini strip is gone: a saved "mini"
+// (or the old "pane", which was today's side pane) reads as Strip. The panel
+// docks on the right (today's default) or the left. Pure parts first so tests
+// pin the cycle, Escape, layout and persistence; the views below are kept in
+// their own types, outside CommandemWindow (its body is at the type-check
+// ceiling).
 
 enum AdmiralPanelSize: String, CaseIterable, Equatable {
-    case mini, pane, wide
+    /// Today's side pane, renamed. Stored value "strip".
+    case strip
+    /// About half the work area. Stored value "half" (never "pane": an old
+    /// saved "pane" meant the strip, and a stored word must not change meaning).
+    case half
+    /// The whole detail column.
+    case wide
 
-    /// Cycle order for the size control and the shortcut: mini, pane, wide, mini.
-    var next: AdmiralPanelSize {
-        switch self {
-        case .mini: return .pane
-        case .pane: return .wide
-        case .wide: return .mini
+    /// Reads a stored value, migrating the retired sizes: "mini" and the old
+    /// "pane" (today's side pane) both read as Strip. nil for anything else.
+    static func stored(_ raw: String?) -> AdmiralPanelSize? {
+        switch raw {
+        case "strip", "mini", "pane": return .strip
+        case "half": return .half
+        case "wide": return .wide
+        default: return nil
         }
     }
 
-    /// One size down for Escape: wide to pane, pane to mini; mini has nothing
-    /// below it and closes.
+    /// Cycle order for the size control and the shortcut: strip, pane, whole area, strip.
+    var next: AdmiralPanelSize {
+        switch self {
+        case .strip: return .half
+        case .half: return .wide
+        case .wide: return .strip
+        }
+    }
+
+    /// One size down for Escape: whole area to pane, pane to strip; the strip
+    /// has nothing below it and closes.
     var smaller: AdmiralPanelSize? {
         switch self {
-        case .wide: return .pane
-        case .pane: return .mini
-        case .mini: return nil
+        case .wide: return .half
+        case .half: return .strip
+        case .strip: return nil
         }
     }
 
     var title: String {
         switch self {
-        case .mini: return "Strip"
-        case .pane: return "Side pane"
+        case .strip: return "Strip"
+        case .half: return "Pane"
         case .wide: return "Whole area"
         }
     }
 
     var systemImage: String {
         switch self {
-        case .mini: return "sidebar.right"
-        case .pane: return "rectangle.righthalf.inset.filled"
+        case .strip: return "sidebar.right"
+        case .half: return "rectangle.righthalf.inset.filled"
         case .wide: return "rectangle.inset.filled"
         }
     }
 }
 
+/// Which edge of the work area the panel docks to.
+enum AdmiralPanelSide: String, CaseIterable, Equatable {
+    case right, left
+
+    static func stored(_ raw: String?) -> AdmiralPanelSide? { raw.flatMap(AdmiralPanelSide.init(rawValue:)) }
+
+    var title: String { self == .right ? "Dock right" : "Dock left" }
+    var systemImage: String { self == .right ? "sidebar.right" : "sidebar.left" }
+    /// The edge the panel's content faces away from (where its edge line draws).
+    var innerEdge: Edge.Set { self == .right ? .leading : .trailing }
+    var alignment: Alignment { self == .right ? .trailing : .leading }
+    var innerAlignment: Alignment { self == .right ? .leading : .trailing }
+    var moveEdge: Edge { self == .right ? .trailing : .leading }
+    /// +1 when dragging the inner edge toward the panel's own side makes it narrower.
+    var dragSign: Double { self == .right ? -1 : 1 }
+    var shadowX: CGFloat { self == .right ? -2 : 2 }
+}
+
+/// The remembered defaults: the last size and side the owner chose in ANY
+/// window. A window with no saved choice of its own (its scene id did not
+/// survive a relaunch, or it is new) opens with these, and the Settings
+/// pickers write them. Written only when a choice changes.
+enum AdmiralPanelPrefs {
+    static let lastSizeKey = "commandem.admiralPanel.last.size"
+    static let lastSideKey = "commandem.admiralPanel.last.side"
+    /// Posted (object: nothing) when Settings changes a default, so open panels adopt it.
+    static let defaultsChanged = Notification.Name("commandem.admiralPanel.defaultsChanged")
+}
+
 /// What each size lays out. Pure: width of the panel and which regions show.
 struct AdmiralPanelLayout: Equatable {
-    static let miniWidth: Double = 264
     static let wideSideWidth: Double = 340
     /// Below this the wide layout stacks the side column under the chat.
     static let wideSideBySideMinimum: Double = 700
+    /// The pane size's share of the work area.
+    static let halfShare: Double = 0.5
 
     /// nil means "fill the work area".
     let width: Double?
     let showsChat: Bool
     let showsSteps: Bool
     let showsEscalations: Bool
-    let showsMiniStrip: Bool
     let sideBySide: Bool
     let resizable: Bool
 
     static func make(size: AdmiralPanelSize, paneWidth: Double, containerWidth: Double) -> AdmiralPanelLayout {
         switch size {
-        case .mini:
-            return AdmiralPanelLayout(width: miniWidth, showsChat: false, showsSteps: false, showsEscalations: false,
-                                      showsMiniStrip: true, sideBySide: false, resizable: false)
-        case .pane:
-            return AdmiralPanelLayout(width: min(AdmiralPanelState.maxWidth, max(AdmiralPanelState.minWidth, paneWidth)), showsChat: true, showsSteps: true,
-                                      showsEscalations: true, showsMiniStrip: false, sideBySide: false, resizable: true)
+        case .strip:
+            return AdmiralPanelLayout(width: min(AdmiralPanelState.maxWidth, max(AdmiralPanelState.minWidth, paneWidth)),
+                                      showsChat: true, showsSteps: true, showsEscalations: true,
+                                      sideBySide: false, resizable: true)
+        case .half:
+            let w = min(max(AdmiralPanelState.minWidth, (containerWidth * halfShare).rounded()), max(AdmiralPanelState.minWidth, containerWidth))
+            return AdmiralPanelLayout(width: w, showsChat: true, showsSteps: true, showsEscalations: true,
+                                      sideBySide: false, resizable: false)
         case .wide:
             return AdmiralPanelLayout(width: nil, showsChat: true, showsSteps: true, showsEscalations: true,
-                                      showsMiniStrip: false, sideBySide: containerWidth >= wideSideBySideMinimum,
-                                      resizable: false)
+                                      sideBySide: containerWidth >= wideSideBySideMinimum, resizable: false)
         }
     }
 }
 
-/// The three-way size control in the panel header.
+/// The three-way size control in the panel header, plus the dock side.
 struct AdmiralSizeControl: View {
     let size: AdmiralPanelSize
     let setSize: (AdmiralPanelSize) -> Void
+    var side: AdmiralPanelSide = .right
+    var setSide: (AdmiralPanelSide) -> Void = { _ in }
 
     var body: some View {
         HStack(spacing: 2) {
@@ -92,74 +145,21 @@ struct AdmiralSizeControl: View {
                     .accessibilityIdentifier("admiral.panel.size.\(s.rawValue)")
                     .help("\(s.title). Cmd-Option-. cycles the size")
             }
+            Menu {
+                ForEach(AdmiralPanelSide.allCases, id: \.self) { d in
+                    Button { setSide(d) } label: {
+                        Label(d.title, systemImage: d == side ? "checkmark" : d.systemImage)
+                    }
+                    .accessibilityIdentifier("admiral.panel.side.\(d.rawValue)")
+                }
+            } label: { Image(systemName: side.systemImage) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Dock side")
+                .accessibilityIdentifier("admiral.panel.side")
+                .help("Dock the panel on the left or the right")
         }
         .accessibilityIdentifier("admiral.panel.size")
-    }
-}
-
-/// The mini strip: Lookout state, counts, the current step and a one-line
-/// composer. Tapping the header grows it to the side pane. No chat is mounted
-/// here; the one Admiral chat view is reused by the pane and wide sizes.
-struct AdmiralMiniStrip: View {
-    @ObservedObject var store: AdmiralStatusStore
-    @ObservedObject var steps: AdmiralStepsStore
-    let grow: () -> Void
-    let send: (String) -> Void
-    @State private var draft = ""
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.xs) {
-            Button(action: grow) {
-                HStack(spacing: Space.xs) {
-                    AdmiralBadgeView(size: 20)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(AdmiralBranding.name).font(.headline)
-                        Text(AdmiralMiniText.stateLine(store.phase)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
-            }
-            .buttonStyle(.plain)
-            .help("Grow to the side pane")
-            .accessibilityIdentifier("admiral.mini.grow")
-            Text(AdmiralMiniText.countsLine(escalations: store.openEscalationCount, steps: steps.queue.count))
-                .font(.caption.bold()).accessibilityIdentifier("admiral.mini.counts")
-            Text(AdmiralMiniText.currentStep(steps.queue))
-                .font(.callout).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("admiral.mini.step")
-            Spacer(minLength: 0)
-            TextField("Ask \(AdmiralBranding.name)", text: $draft)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit {
-                    let t = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !t.isEmpty else { return }
-                    send(t); draft = ""
-                }
-                .accessibilityIdentifier("admiral.mini.composer")
-        }
-        .padding(Space.md)
-        .accessibilityIdentifier("admiral.mini")
-    }
-}
-
-/// Wording for the strip, pure so a test can pin it.
-enum AdmiralMiniText {
-    static func stateLine(_ phase: AdmiralStatusStore.Phase) -> String {
-        switch phase {
-        case .loaded(let s): return AdmiralTile.stateTitle(s.state)
-        case .unavailable: return "Lookout unavailable"
-        case .idle, .loading: return "Checking"
-        }
-    }
-
-    static func countsLine(escalations: Int, steps: Int) -> String {
-        "\(escalations) escalation\(escalations == 1 ? "" : "s") · \(steps) step\(steps == 1 ? "" : "s")"
-    }
-
-    /// The step the owner is on: the asked one, else the first waiting.
-    static func currentStep(_ q: AdmiralStepQueue) -> String {
-        guard let r = q.rows.first(where: { $0.status == "asked" }) ?? q.rows.first else { return "No steps waiting." }
-        return "\(r.project): \(r.title)"
     }
 }
 
