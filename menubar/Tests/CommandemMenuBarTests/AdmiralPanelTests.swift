@@ -138,6 +138,17 @@ final class AdmiralPanelTests: XCTestCase {
                      "typed in the Admiral's own chat it is addressed as before")
     }
 
+    func testCommanderAliasInAProjectChatHandsOffLikeAdmiral() {
+        XCTAssertEqual(AdmiralTab.handoff("@commander check the lanes", fromProject: "Pathem", namespace: "Pathem"),
+                       "@Admiral [from project Pathem] check the lanes")
+        XCTAssertEqual(AdmiralTab.handoff("@Commander status", fromProject: "Pathem", namespace: "Pathem"),
+                       "@Admiral [from project Pathem] status")
+        XCTAssertNil(AdmiralTab.handoff("@commander", fromProject: "Pathem", namespace: "Pathem"), "a bare address has no task")
+        XCTAssertNil(AdmiralTab.handoff("ask the commander about it", fromProject: "Pathem", namespace: "Pathem"))
+        let ns = AdmiralTab.ensureNamespace(host: "Commandem")
+        XCTAssertNil(AdmiralTab.handoff("@commander status", fromProject: "Commandem", namespace: ns))
+    }
+
     func testAdmiralSummonInItsOwnChatSendsWithANotice() {
         let ns = AdmiralTab.ensureNamespace(host: "Commandem")
         // Own chat: no handoff (so the composer sends the turn as normal) and a notice.
