@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 13 themed-icon layer: alpha-only silhouette of the robot (ring head with the face cut out, eyes, antenna).
+     Geometry is the brand robot (ios AppIcon icon-1024.png) redrawn as simple
+     shapes in 1024px art space and mapped onto the 108dp adaptive canvas so
+     the antenna tip and head bottom sit on a circle of radius 33dp: the whole
+     robot stays inside the 66dp safe zone that every launcher mask keeps. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FF000000" android:pathData="M51.15,23.85 A2.85,2.85 0 1 0 56.85,23.85 A2.85,2.85 0 1 0 51.15,23.85 Z" />
+    <path android:fillColor="#FF000000" android:pathData="M53.05,26.59 L54.95,26.59 L54.95,35.02 L53.05,35.02 Z" />
+    <path android:fillColor="#FF000000" android:fillType="evenOdd" android:pathData="M50.31,34.5 L57.69,34.5 A24.78,24.78 0 0 1 82.47,59.28 L82.47,61.69 A24.78,24.78 0 0 1 57.69,86.47 L50.31,86.47 A24.78,24.78 0 0 1 25.53,61.69 L25.53,59.28 A24.78,24.78 0 0 1 50.31,34.5 Z M48.2,46.83 L59.8,46.83 A15.81,14.76 0 0 1 75.61,61.589999999999996 L75.61,64.44 A15.81,14.76 0 0 1 59.8,79.2 L48.2,79.2 A15.81,14.76 0 0 1 32.39,64.44 L32.39,61.589999999999996 A15.81,14.76 0 0 1 48.2,46.83 Z" />
+    <path android:fillColor="#FF000000" android:pathData="M40.61,60.33 L49.68,60.33 L49.68,62.64 A4.54,4.54 0 0 1 40.61,62.64 Z M58.22,60.33 L67.28,60.33 L67.28,62.65 A4.53,4.53 0 0 1 58.22,62.65 Z" />
+</vector>
