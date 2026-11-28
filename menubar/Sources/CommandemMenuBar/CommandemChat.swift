@@ -3816,6 +3816,25 @@ final class CommandemChat {
         }
     }
 
+    /// Whether the chat's LIVE session id may be reused for a restart on
+    /// `agent`/`account`. A live id belongs to the account that launched it:
+    /// Claude and the other providers keep history per account home, so
+    /// reusing it after A -> B -> A would hand A the wrong session. A
+    /// different account falls through to its own recorded session
+    /// (`resumeID` with the account-qualified preference key).
+    private static func normalizedAccount(_ a: String?) -> String {
+        guard let a, !a.isEmpty else { return "default" }
+        return a
+    }
+
+    static func liveSessionCarries(startedAgent: String?, startedAccount: String?,
+                                   agent: String, account: String,
+                                   startedProject: String, project: String) -> Bool {
+        startedAgent == agent
+            && normalizedAccount(startedAccount) == normalizedAccount(account)
+            && startedProject == project
+    }
+
     // A live ID belongs to the provider that launched it, not the newly
     // selected preference. Explicit New/History choices take precedence.
     func restartResume(agent: String, pick: SessionPick, project: String,
@@ -3824,9 +3843,11 @@ final class CommandemChat {
         let pref = AgentAccountPrefs.sessionPreferenceKey(base, agent: agent, account: account)
         let consumedFresh = pick == .fresh
             && ChatPickPrefs.pick(for: pref, agent: agent) == .auto
-        if (pick == .auto || consumedFresh), lastStartArgs?.agent == agent,
-           (agent != "codex" || lastStartArgs?.account == account),
-           startedProject == project, let sid = sessionID, !sid.isEmpty { return sid }
+        if (pick == .auto || consumedFresh),
+           Self.liveSessionCarries(startedAgent: lastStartArgs?.agent, startedAccount: lastStartArgs?.account,
+                                   agent: agent, account: account,
+                                   startedProject: startedProject, project: project),
+           let sid = sessionID, !sid.isEmpty { return sid }
         return Self.resumeID(agent: agent, pick: pick, project: project,
                              preferenceKey: pref)
     }
