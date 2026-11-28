@@ -794,3 +794,49 @@ extension NotificationCenterTests {
                           "a changed actionable condition must resurface")
     }
 }
+
+extension NotificationCenterTests {
+    private static func denial(_ ts: String, _ project: String, _ cmd: String) -> NotificationDenialRow {
+        NotificationDenialRow(id: ts + cmd, project: project, tool: "Bash", command: cmd, ts: ts)
+    }
+
+    private static func result(ok: Bool, out: String = "", err: String = "") -> CommandemExec.Result {
+        CommandemExec.Result(ok: ok, output: out, stderr: err, exitCode: ok ? 0 : 1)
+    }
+
+    @MainActor
+    func testAllowHereDismissesSamePatternRowsInThatProjectOnly() async {
+        let store = NotificationCenterStore()
+        store.denials = [Self.denial("t1", "demo", "curl a"), Self.denial("t2", "demo", "curl b"),
+                         Self.denial("t3", "other", "curl c"), Self.denial("t4", "demo", "rm x")]
+        var seen: [[String]] = []
+        let outcome = await store.allowDenial(pattern: "curl", project: "demo") { args in
+            seen.append(args); return Self.result(ok: true)
+        }
+        XCTAssertEqual(seen, [["policy", "add", "allow", "curl", "demo"]])
+        XCTAssertEqual(outcome, .allowed(resolved: ["t1curl a", "t2curl b"]))
+        XCTAssertEqual(store.dismissedDenials, ["t1curl a", "t2curl b"])
+    }
+
+    @MainActor
+    func testAllowEverywhereDismissesSamePatternRowsInEveryProject() async {
+        let store = NotificationCenterStore()
+        store.denials = [Self.denial("t1", "demo", "curl a"), Self.denial("t3", "other", "curl c"),
+                         Self.denial("t4", "demo", "rm x")]
+        _ = await store.allowDenial(pattern: "curl", project: nil) { args in
+            XCTAssertEqual(args, ["policy", "add", "allow", "curl"]); return Self.result(ok: true)
+        }
+        XCTAssertEqual(store.dismissedDenials, ["t1curl a", "t3curl c"])
+    }
+
+    @MainActor
+    func testFailedAllowKeepsRowsAndReturnsCLIErrorText() async {
+        let store = NotificationCenterStore()
+        store.denials = [Self.denial("t1", "gone", "curl a")]
+        let outcome = await store.allowDenial(pattern: "curl", project: "gone") { _ in
+            Self.result(ok: false, err: "commandem: no project matches \"gone\"\nusage: ...")
+        }
+        XCTAssertEqual(outcome, .failed("commandem: no project matches \"gone\""))
+        XCTAssertTrue(store.dismissedDenials.isEmpty)
+    }
+}
