@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "reviewed": "2026-11-26",
-  "source": "d6005588960d022b7750c97fb12f5bc4fdfd43d0",
+  "reviewed": "2026-11-28",
+  "source": "227cf84b922df92e24f6238ea7458d87a217d9af",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -1056,10 +1056,10 @@
       },
       "target": "reference-preferences.html#item-58"
     },
-    "control:SettingsWindow:Toggle:Render the transcript as a document (fast; visual pass still owed)": {
+    "control:SettingsWindow:Toggle:Render the transcript as a document": {
       "evidence": {
         "kind": "control",
-        "key": "Render the transcript as a document (fast; visual pass still owed)",
+        "key": "Render the transcript as a document",
         "type": "Toggle",
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
@@ -3441,6 +3441,44 @@
         "source": "menubar/Sources/CommandemMenuBar/ProductLanguage.swift"
       },
       "target": "reference-workspaces.html#review"
+    },
+    "control:SettingsWindow:Picker:Admiral panel side": {
+      "evidence": {
+        "kind": "control",
+        "key": "Admiral panel side",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-245"
+    },
+    "control:SettingsWindow:Picker:Admiral panel size": {
+      "evidence": {
+        "kind": "control",
+        "key": "Admiral panel size",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-246"
+    },
+    "preference:SettingsWindow:admiralPanelSideRaw": {
+      "evidence": {
+        "kind": "preference",
+        "key": "admiralPanelSideRaw",
+        "storage": "AdmiralPanelPrefs.lastSideKey",
+        "initializer": "AdmiralPanelSide.right.rawValue",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-247"
+    },
+    "preference:SettingsWindow:admiralPanelSizeRaw": {
+      "evidence": {
+        "kind": "preference",
+        "key": "admiralPanelSizeRaw",
+        "storage": "AdmiralPanelPrefs.lastSizeKey",
+        "initializer": "AdmiralPanelSize.strip.rawValue",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-248"
     }
   }
 }

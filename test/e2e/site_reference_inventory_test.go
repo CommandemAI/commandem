@@ -71,9 +71,9 @@ import (
 // Orders and share add two CLI rows.
 // Write-window coordination adds only the commandem window identity.
 // Teams client (PREVIEW) adds the commandem org identity.
-const siteReferenceReviewedRowCount = "622"
-const siteReferenceAuthoredIdentitySHA256 = "2b8b3f0e00aada609175d35ef36667f634e2e443510dc6412305536188b42f83"
-const siteReferenceServedIdentitySHA256 = "58e7e4642721d174fe9edccb8573d60de711562e460b0ea4182cde3074aa3a2e"
+const siteReferenceReviewedRowCount = "626"
+const siteReferenceAuthoredIdentitySHA256 = "e375bc703adae96d1948079bc1bdf69f312721302854ad107d457b7d10410f50"
+const siteReferenceServedIdentitySHA256 = "e31424046d40f2ee10c68dff2a4fdb47ad28f8ed430d8310bf45f0bbc32a0794"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 

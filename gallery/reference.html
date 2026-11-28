@@ -3,7 +3,7 @@
 <title>Commandem feature reference · Commandem Reference</title><meta name="description" content="Find every declared app surface, settings defaults and visible CLI command, with scope, safety and provider limits.">
 <link rel="canonical" href="https://commandem.ai/reference"><link rel="icon" href="./favicon.svg">
 <meta property="og:type" content="website"><meta property="og:title" content="Commandem feature reference"><meta property="og:description" content="Find every declared app surface, settings defaults and visible CLI command, with scope, safety and provider limits."><meta property="og:url" content="https://commandem.ai/reference"><meta property="og:image" content="https://commandem.ai/og-card.png"><meta name="twitter:card" content="summary_large_image">
-<meta name="commandem-content-reviewed" content="2026-11-26"><meta name="commandem-content-source" content="d6005588960d022b7750c97fb12f5bc4fdfd43d0"><meta name="commandem-content-release" content="pre-release">
+<meta name="commandem-content-reviewed" content="2026-11-28"><meta name="commandem-content-source" content="227cf84b922df92e24f6238ea7458d87a217d9af"><meta name="commandem-content-release" content="pre-release">
 <link rel="alternate" type="application/rss+xml" title="Commandem Journal" href="./feed.xml"><link rel="stylesheet" href="./content.css">
 <link rel="stylesheet" href="./site.css">
 <script defer src="./content.js"></script><script defer src="./reference.js"></script></head>
@@ -12,7 +12,7 @@
 
 <header><!--LAUNCH:PRE--><p class="kicker">Feature reference · pre-release</p><!--/LAUNCH:PRE--><!--LAUNCH:LIVE--><p class="kicker">Feature reference</p><!--/LAUNCH:LIVE-->
 <h1>Commandem feature reference</h1><p class="lede">Find every declared app surface, settings defaults and visible CLI command, with scope, safety and provider limits.</p>
-<!--LAUNCH:PRE--><p class="review">Reviewed November 26, 2026. This reflects the current source code, not a certified running build or a public release announcement.</p><!--/LAUNCH:PRE--><!--LAUNCH:LIVE--><p class="review">Reviewed November 26, 2026. This reflects the current source code, not a certified running build.</p><!--/LAUNCH:LIVE-->
+<!--LAUNCH:PRE--><p class="review">Reviewed November 28, 2026. This reflects the current source code, not a certified running build or a public release announcement.</p><!--/LAUNCH:PRE--><!--LAUNCH:LIVE--><p class="review">Reviewed November 28, 2026. This reflects the current source code, not a certified running build.</p><!--/LAUNCH:LIVE-->
 </header>
 <div class="layout"><article class="prose"><h2 id="find">Find a feature</h2><p>Search features, settings defaults and CLI summaries. Search stays local: no network request or saved query.</p>
 <div class="notice"><p><strong>Try a worked example:</strong> <a href="./reference-cli.html#example-documents">create a document workspace</a>, <a href="./reference-cli.html#example-sessions">find an account's conversations</a>, <a href="./reference-cli.html#example-chatsearch">search prior decisions</a>, <a href="./reference-cli.html#example-enqueue">stage a task</a>, <a href="./reference-cli.html#example-autopilot">run an isolated verified task</a> or <a href="./reference-cli.html#example-receipts">inspect receipts</a>. Each example states prerequisites, expected results and side effects. <a href="./reference-cli.html#worked-examples">Browse all twelve examples</a>.</p></div>
@@ -179,6 +179,8 @@
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-16">Unpin</a><p>Button in General settings controls</p>
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-16a">Reload saved (discard edits)</a><p>Button in General settings controls</p>
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-17">Accent</a><p>Picker in General settings controls</p>
+</li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-245">Admiral panel side</a><p>Picker in General settings controls</p>
+</li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-246">Admiral panel size</a><p>Picker in General settings controls</p>
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-18">Appearance</a><p>Picker in General settings controls</p>
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-19">Background</a><p>Picker in General settings controls</p>
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-20">Bubble color</a><p>Picker in General settings controls</p>
@@ -221,7 +223,7 @@
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-56">Launch at Login</a><p>Toggle in General settings controls</p>
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-57">Open in dual-pane by default</a><p>Toggle in General settings controls</p>
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-58">Quit when the window is closed</a><p>Toggle in General settings controls</p>
-</li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-59">Render the transcript as a document (fast; visual pass still owed)</a><p>Toggle in General settings controls</p>
+</li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-59">Render the transcript as a document</a><p>Toggle in General settings controls</p>
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-60">Show actions under each message</a><p>Toggle in General settings controls</p>
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-61">Show chat suggestion chips</a><p>Toggle in General settings controls</p>
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-62">Show hidden + ignored files</a><p>Toggle in General settings controls</p>
@@ -343,6 +345,8 @@
 </li></ul></details><details data-reference-group><summary>Source defaults (89)</summary><ul class="reference-results"><li data-reference-row data-kind="preference"><a href="./reference-preferences.html#item-72">accentName</a><p>Source initializer: &quot;system&quot;</p>
 </li><li data-reference-row data-kind="preference"><a href="./reference-preferences.html#item-73">agentModelCatalog</a><p>Source initializer: &quot;&quot;</p>
 </li><li data-reference-row data-kind="preference"><a href="./reference-preferences.html#item-74">agentName</a><p>Source initializer: AgentIdentityPrefs.defaultName</p>
+</li><li data-reference-row data-kind="preference"><a href="./reference-preferences.html#item-247">admiralPanelSideRaw</a><p>Source initializer: AdmiralPanelSide.right.rawValue</p>
+</li><li data-reference-row data-kind="preference"><a href="./reference-preferences.html#item-248">admiralPanelSizeRaw</a><p>Source initializer: AdmiralPanelSize.strip.rawValue</p>
 </li><li data-reference-row data-kind="preference"><a href="./reference-preferences.html#item-75">allowElevated</a><p>Source initializer: false</p>
 </li><li data-reference-row data-kind="preference"><a href="./reference-preferences.html#item-76">allowOverride</a><p>Source initializer: false</p>
 </li><li data-reference-row data-kind="preference"><a href="./reference-preferences.html#item-77">appearanceMode</a><p>Source initializer: &quot;system&quot;</p>
