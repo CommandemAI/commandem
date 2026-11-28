@@ -16,6 +16,7 @@ hang="${LIVEHANG:-2400}"
 rm -rf "$livedir"; mkdir -p "$livedir"
 envargs=(--env "LIVEHANG=$hang")
 [ -n "${PLANT:-}" ] && envargs+=(--env "COMMANDEM_LIVE_SNAPSHOT_PLANT=$PLANT")
+[ -n "${GUEST_QUIT_INSTALLED:-}" ] && envargs+=(--env "GUEST_QUIT_INSTALLED=$GUEST_QUIT_INSTALLED")
 [ -n "${ONLY:-}" ] && envargs+=(--env "COMMANDEM_LIVE_SNAPSHOT_ONLY=$ONLY")
 [ -n "${MIN_STATES:-}" ] && envargs+=(--env "COMMANDEM_LIVE_SNAPSHOT_MIN_STATES=$MIN_STATES")
 # CONTROL=activate-red: a normal activating launch under the external observer must go red.
@@ -46,6 +47,8 @@ n=$(ls -1 "$livedir"/*.png 2>/dev/null | wc -l | tr -d ' ')
 echo "commandem: --- CAPTURE SUMMARY ($log) ---"
 grep "CAPTURE SUMMARY\|INCOMPLETE\|FAILING:\|SKIP vm-only\|VM-ONLY SKIPPED\|PLANTED" "$log" \
   || echo "commandem: no CAPTURE SUMMARY line found in $log (did the app exit before reaching it?)"
+dn=$(ls -1 "$livedir"/diagnostics/hang_samples "$livedir"/diagnostics/crash-reports 2>/dev/null | grep -c '\.')
+echo "commandem: hang diagnostics copied to $livedir/diagnostics ($dn hang sample/crash report file(s); load.log has load per run)"
 echo "commandem: captured $n live window state(s) in the VM, copied to $livedir"
 if [ "${CONTROL:-}" = activate-red ]; then
   if [ $rc -eq 0 ]; then echo "commandem: CONTROL activate-red PASSED: the observer flagged the activating launch (red, as required)"; exit 0; fi
