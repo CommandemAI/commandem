@@ -236,6 +236,15 @@ func transitionSnapshot(request transitionplan.Request, privacyAcknowledged bool
 	now := time.Now().UTC()
 	availability := matrixIndexAvailability(index, indexFile, registryID, now)
 	state, reason := availability.State, availability.Reason
+	if state == "cached" && reason == matrixReasonCachedSnapshot {
+		// Stat-only freshness pass; a stale index is still served, labeled,
+		// while a detached refresh starts under the refresh lock.
+		if fresh := ensureMatrixFresh(matrixOriginPlanner, index, configs, matrixFreshBudget); !fresh.Fresh {
+			reason = matrixReasonStale
+		}
+	} else if state == "cached" {
+		ensureMatrixFresh(matrixOriginPlanner, index, configs, matrixFreshBudget)
+	}
 	revision := ""
 	if state != "unavailable" {
 		revision = matrixIndexRevision(index)

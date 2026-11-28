@@ -333,6 +333,7 @@ func currentBridgeEvidence(plan transitionplan.Plan, preview transitionplan.Brid
 		return transitionplan.CurrentBridgeEvidence{}, err
 	}
 	idx := loadMatrixIndex(matrixIndexPath())
+	ensureMatrixFresh(matrixOriginBridge, idx, configs, matrixFreshBudget)
 	current := transitionplan.CurrentBridgeEvidence{MatrixRevision: matrixIndexRevision(idx),
 		Candidates: map[string]transitionplan.Candidate{}, PrivacyProofs: map[string]transitionplan.BridgePrivacyProof{}}
 	request := transitionplan.Request{SchemaVersion: transitionplan.SchemaVersion, Destination: plan.Destination,
@@ -412,6 +413,7 @@ func buildTransitionPreviewWithCapture(plan transitionplan.Plan, acknowledged bo
 		return plan, transitionplan.BridgePreview{}, nil, err
 	}
 	idx := loadMatrixIndex(matrixIndexPath())
+	ensureMatrixFresh(matrixOriginBridge, idx, configs, matrixFreshBudget)
 	if !idx.present || matrixIndexRevision(idx) != plan.Matrix.Revision {
 		return plan, transitionplan.BridgePreview{}, nil, errors.New("Matrix inventory changed; refresh and rebuild the transition plan")
 	}
