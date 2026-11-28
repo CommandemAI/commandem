@@ -213,6 +213,47 @@ extension Snapshot {
     }
 }
 
+// Admiral skin (Mission m-dba62cfd): a relayed owner step drawn as an inset
+// accent card between ordinary turns, in Midnight and light.
+extension Snapshot {
+    @MainActor static func renderAdmiralRelayScene(dark: Bool, into dir: String) {
+        let suiteName = "snapshot-admiral-relay-" + UUID().uuidString
+        guard let defaults = ScratchDefaults(suiteName: suiteName) else { return }
+        let priorDefaults = TestPrefsOverride.active
+        TestPrefsOverride.active = defaults
+        defer {
+            TestPrefsOverride.active = priorDefaults
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+        func msg(_ role: String, _ text: String, minute: Double) -> CommandemChat.ChatMessage {
+            var m = CommandemChat.ChatMessage(role: role, text: text)
+            m.timestamp = Date().addingTimeInterval(-3600 + minute * 60)
+            return m
+        }
+        let step = "@Admiral [commandem owner step t-0a1b2c3d] Owner step from Pathem: Pick the release channel\n\n"
+            + "Show this step to the owner as written, with its options, and wait for their reply. Do not answer for them and do not act on it yourself; the app relays the reply to the lane that asked.\n\n"
+            + "Project: Pathem | Mission: Ship the registry | Kind: decision | Waiting: 2h\n\n"
+            + "The beta can go out on the stable channel or on a separate beta channel. Stable reaches everyone at once."
+        let messages = [
+            msg("user", "What is waiting on me?", minute: 0),
+            msg("assistant", "One owner step from Pathem, and two lanes that are quiet. The step first.", minute: 5),
+            msg("user", step, minute: 10),
+            msg("assistant", "Pick the release channel for Pathem: stable or a separate beta channel. Tell me which and I will relay it.", minute: 15),
+        ]
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        ChatStylePreset.bubbles.apply(to: defaults)
+        let values = ChatStylePreset.bubbles.values
+        let look = chatLook(for: nil, colour: .off)
+        shot("admiral-skin-relay-\(dark ? "dark" : "light")", into: dir, size: CGSize(width: 520, height: 520)) {
+            ChatLookFixtureView(messages: messages, values: values, look: look, dark: dark,
+                                defaults: defaults, actions: noop)
+        }
+    }
+}
+
 // Privacy redesign (Mission m-b09be8d3): the label chip in every look, the
 // refusal card in each state, and the Settings control. Part of renderAll, so
 // `make snapshots` and SnapshotTests cover them. No CLI, no real preference.

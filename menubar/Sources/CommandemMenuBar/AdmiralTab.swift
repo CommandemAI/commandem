@@ -87,6 +87,14 @@ enum AdmiralTab {
         return changed
     }
 
+    static let fleetPlaceholder = "Command the fleet..."
+
+    /// The composer's placeholder: in the Admiral's own chat the owner commands
+    /// the fleet; everywhere else the chat asks what is next for the project.
+    static func composerPlaceholder(namespace: String, project: String) -> String {
+        isTab(namespace: namespace) ? fleetPlaceholder : "What's next for \(project)?"
+    }
+
     /// The task when `text` addresses the Admiral by name at its start, else
     /// nil. `@Admiral` and its `@commander` alias both address the same agent,
     /// so the project-chat handoff and the own-chat notice share this one
@@ -126,14 +134,24 @@ struct AdmiralTabHeader: View {
     /// True in the side panel: the controls stack under the title so a narrow
     /// column does not clip them.
     var compact = false
+    /// The owner steps store the compact strip counts. Snapshot seam: a fixture.
+    @ObservedObject var steps: AdmiralStepsStore = .shared
+    /// Snapshot seam: the strip's problem detail already open.
+    var startShowingProblems = false
 
     var body: some View {
         Group {
             if compact {
-                VStack(alignment: .leading, spacing: Space.xs) {
+                // The side panel: the title row, then ONE status strip carrying the
+                // watch state, steps waiting, wake delivery and any problem badge.
+                VStack(alignment: .leading, spacing: 0) {
                     titleBlock
-                    HStack(spacing: Space.sm) { deliverToggle; Spacer(minLength: 0); checkNowButton }
+                        .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
+                    AdmiralStatusStrip(store: store, deliverer: deliverer, steps: steps,
+                                       commandemPath: commandemPath, deliver: deliver,
+                                       startShowingProblems: startShowingProblems)
                 }
+                .background(Color.accentColor.opacity(0.08))
             } else {
                 HStack(spacing: Space.sm) {
                     titleBlock
@@ -141,23 +159,24 @@ struct AdmiralTabHeader: View {
                     deliverToggle
                     checkNowButton
                 }
+                .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
             }
         }
-        .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
         .accessibilityIdentifier("admiral.tabHeader")
     }
 
     private var titleBlock: some View {
         HStack(spacing: Space.sm) {
-            AdmiralBadgeView(size: compact ? 28 : 24)
+            AdmiralBadgeView(size: compact ? 28 : 24, ring: compact ? Color.accentColor : nil)
             VStack(alignment: .leading, spacing: 1) {
-                Text(AdmiralBranding.name).font(.headline)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(compact ? 2 : 1)
-                if let u = deliverer.undelivered {
+                Text(AdmiralBranding.name).font(.headline).foregroundStyle(compact ? Color.accentColor : .primary)
+                if !compact { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                // The panel folds these into the strip's amber badge.
+                if !compact, let u = deliverer.undelivered {
                     Text("Wake #\(u.seq) undelivered: \(u.reason)")
                         .font(.caption).foregroundStyle(.orange).lineLimit(2)
                         .accessibilityIdentifier("admiral.undelivered")
-                } else if let err = deliverer.controlError {
+                } else if !compact, let err = deliverer.controlError {
                     Text(err).font(.caption).foregroundStyle(.orange).lineLimit(2)
                 }
             }
@@ -292,5 +311,39 @@ extension AdmiralWakeWiring {
             tries += 1
         }
         return outcome
+    }
+}
+
+/// In the Admiral's chat the composer strip shows an "Admiral" chip where a
+/// project chat shows its agent and model pill. The model is one tap away:
+/// the chip toggles the ordinary pill open beside it. Every other chat shows
+/// the pill unchanged.
+struct AdmiralComposerIdentity<Pill: View>: View {
+    let isAdmiral: Bool
+    @ViewBuilder let pill: () -> Pill
+    @State private var showsModel = false
+
+    var body: some View {
+        if isAdmiral {
+            HStack(spacing: 8) {
+                Button { showsModel.toggle() } label: {
+                    HStack(spacing: 4) {
+                        AdmiralBadgeView(size: 14)
+                        Text(AdmiralBranding.name).font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .composerChip()
+                .accessibilityLabel("\(AdmiralBranding.name). Show model.")
+                .accessibilityValue(showsModel ? "model shown" : "model hidden")
+                .accessibilityIdentifier("admiral.composer.chip")
+                .help("The \(AdmiralBranding.name) commands the fleet. Click to choose its model.")
+                if showsModel { pill() }
+            }
+        } else {
+            pill()
+        }
     }
 }
