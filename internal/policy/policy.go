@@ -645,6 +645,11 @@ func (e Effective) Test(command string) (string, Rule) {
 		if !tokenPrefix(cmd, pat) {
 			return
 		}
+		// Exact read-only agent CLI calls (help, version) are exempt from the
+		// shipped agent-binary floor only; owner and repository rules still win.
+		if r.Source == "floor" && tier == "deny" && ReadOnlyAgentCLI(command) {
+			return
+		}
 		// Equal Deny verdicts retain the explicit owner's authority instead
 		// of reporting only the earlier shipped floor. Longer owner matches
 		// still win before this tie rule; no specificity behavior changes.
@@ -791,4 +796,49 @@ func tokenPrefix(cmd, pat string) bool {
 		return false
 	}
 	return len(cmd) == len(pat) || cmd[len(pat)] == ' '
+}
+
+// ReadOnlyAgentCLI reports whether command is exactly one read-only form of
+// an agent CLI that cannot start a session: `<bin> --help|-h|--version|help`,
+// or `<bin> <subcommand> --help`, with no other arguments. Owner decision
+// 2026-11-28: the hard guardrail stays on every other agent CLI call. The
+// match is token-exact (only the binary name is case-folded), so redirects,
+// pipes, substitutions, assignments, wrappers, extra flags and paths all fail
+// it. Shell compounds are split into candidates by the callers, so each
+// segment is judged on its own. Shared by Effective.Test and
+// agentpolicy.MatchFloorTool so the gate and `policy test` agree.
+func ReadOnlyAgentCLI(command string) bool {
+	f := strings.Fields(command)
+	if len(f) < 2 || len(f) > 3 {
+		return false
+	}
+	switch strings.ToLower(f[0]) {
+	case "claude", "codex", "gemini", "agy":
+	default:
+		return false
+	}
+	for _, t := range f[1:] {
+		if !safeSubcommandToken(t) {
+			return false
+		}
+	}
+	if len(f) == 2 {
+		switch f[1] {
+		case "--help", "-h", "--version", "help":
+			return true
+		}
+		return false
+	}
+	return f[2] == "--help" && !strings.HasPrefix(f[1], "-")
+}
+
+// safeSubcommandToken admits plain words and the help/version flags only.
+func safeSubcommandToken(t string) bool {
+	for _, c := range t {
+		if c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_' {
+			continue
+		}
+		return false
+	}
+	return true
 }
