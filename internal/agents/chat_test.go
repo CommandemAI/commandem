@@ -1008,3 +1008,16 @@ func TestDriftAlarmIsNonTerminalNotice(t *testing.T) {
 		t.Fatalf("want a notice naming the type, got %+v", got[0])
 	}
 }
+
+// Mission m-63b28826: claude -p returns a thinking block with no text unless
+// --thinking-display summarized is passed (Admiral probe, n=1 per arm), so the
+// chat spawn always carries it, as one adjacent flag and value.
+func TestChatArgsAskForSummarizedThinking(t *testing.T) {
+	a := chatArgs(policy.EffectiveFor(""), "bypassPermissions", "", false, "", "high", "", false, false, AutonomyStandard)
+	for i := 0; i+1 < len(a); i++ {
+		if a[i] == "--thinking-display" && a[i+1] == "summarized" {
+			return
+		}
+	}
+	t.Fatalf("chat argv lacks --thinking-display summarized: %v", a)
+}
