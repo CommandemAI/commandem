@@ -10,7 +10,7 @@ import SwiftUI
 
 @MainActor
 enum AdmiralTab {
-    static let namespaceKey = "commandem.admiralTab.namespace"
+    nonisolated static let namespaceKey = "commandem.admiralTab.namespace"
     /// The window command the Bridge tile and any other entry point issue.
     static let windowCommand = "admiralTab"
     static let preferredHost = "Commandem"
@@ -19,6 +19,12 @@ enum AdmiralTab {
     /// registered, else the first project. Nil when there are none.
     static func hostProject(in names: [String]) -> String? {
         names.first(where: { $0 == preferredHost }) ?? names.first
+    }
+
+    /// True once the app has created the Admiral chat's namespace (it does at
+    /// launch). Safe to read from the composer's typing path: one defaults read.
+    nonisolated static var chatExists: Bool {
+        TestPrefsOverride.defaults.string(forKey: namespaceKey)?.isEmpty == false
     }
 
     static var storedNamespace: String? {
