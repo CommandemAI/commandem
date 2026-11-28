@@ -511,3 +511,20 @@ func TestAutoResumeLookupExactBindingAndExpiry(t *testing.T) {
 	}
 	assert(key, after, "")
 }
+
+// Mission m-e0113534: background agents die with the parent's limit, so the
+// staged resume message must tell the resumed turn not to wait on them.
+func TestStagedAutoResumeMessageTellsTurnNotToWaitOnDeadBackgroundAgents(t *testing.T) {
+	s, now := autoFixture(t)
+	d := autoStage(t, s, now)
+	for _, want := range []string{
+		"paused by a usage limit, and the limit has now reset",
+		"terminated at the limit and will not report back",
+		"Do not wait for them.",
+		"re-launch only the unfinished work",
+	} {
+		if !strings.Contains(d.Message, want) {
+			t.Errorf("staged message lacks %q:\n%s", want, d.Message)
+		}
+	}
+}
