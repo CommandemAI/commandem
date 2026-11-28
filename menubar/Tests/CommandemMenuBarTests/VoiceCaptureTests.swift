@@ -17,6 +17,25 @@ final class VoiceCaptureTests: XCTestCase {
         XCTAssertEqual(finalizer.partial, "hello from commandem")
     }
 
+    func testFinalOnlyCaptureNeverFallsBackToAPartial() {
+        var onError = VoiceCaptureFinalizer()
+        onError.deliversPartialFallback = false
+        onError.updatePartial("run")
+        XCTAssertEqual(onError.failed("boom"), .fail("boom"))
+
+        var onTimeout = VoiceCaptureFinalizer()
+        onTimeout.deliversPartialFallback = false
+        onTimeout.updatePartial("run")
+        guard case .fail = onTimeout.timedOut() else {
+            return XCTFail("a timeout must not deliver the last partial")
+        }
+
+        var onFinal = VoiceCaptureFinalizer()
+        onFinal.deliversPartialFallback = false
+        XCTAssertEqual(onFinal.final("run it"), .deliver("run it"))
+        XCTAssertEqual(onFinal.failed("late"), .none)
+    }
+
     func testFinalResultIsDeliveredExactlyOnce() {
         var finalizer = VoiceCaptureFinalizer()
 
