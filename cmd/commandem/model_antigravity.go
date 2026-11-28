@@ -131,3 +131,46 @@ func cmdModelAntigravity(jsonOut bool, home string) int {
 	}
 	return emitJSON(parseAntigravityModelCatalog(stdout.String()))
 }
+
+// antigravitySignedOutText matches the wording agy prints when its read-only
+// `models` probe is refused for lack of a sign-in. It decides only the
+// signed_out report; an unmatched failure stays "could not be confirmed".
+var antigravitySignedOutText = regexp.MustCompile(`(?i)(sign[ -]?in|log[ -]?in|logged out|not authenticated|unauthenticated|unauthorized|authenticate)`)
+
+// antigravityAccountReport reports sign-in for one Antigravity profile using
+// the read-only `agy models` probe under that profile's home: it spends no
+// model tokens. ok is false when the state cannot be told (a missing binary, a
+// timeout, an unrecognized failure), so the caller never guesses signed_in.
+func antigravityAccountReport(ctx context.Context, home, accountName string) (report map[string]any, detail string, ok bool) {
+	if home != "" {
+		if err := antigravitybin.EnsureHome(home); err != nil {
+			return nil, err.Error(), false
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cmd := antigravitybin.CommandAt(ctx, home, "models")
+	stdout := antigravityCatalogBuffer{limit: antigravityCatalogMaxBytes}
+	stderr := antigravityCatalogBuffer{limit: antigravityDiagnosticMaxBytes}
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	runErr := cmd.Run()
+	if ctx.Err() != nil {
+		return nil, "the probe timed out", false
+	}
+	report = map[string]any{"agent": "antigravity", "name": accountName}
+	if runErr == nil && !stdout.overflow {
+		if catalog := parseAntigravityModelCatalog(stdout.String()); catalog.CatalogStatus == "available" {
+			report["signed_in"] = true
+			report["model_count"] = len(catalog.Models)
+			return report, "", true
+		}
+	}
+	if antigravitySignedOutText.MatchString(stdout.String() + "\n" + stderr.String()) {
+		report["signed_in"] = false
+		return report, "", true
+	}
+	if runErr != nil {
+		return nil, runErr.Error(), false
+	}
+	return nil, "the model list was not in a recognized format", false
+}
