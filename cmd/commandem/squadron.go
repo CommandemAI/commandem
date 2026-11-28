@@ -985,6 +985,12 @@ func squadronShow(cmd *cobra.Command, rest []string) int {
 	if v.CoordinatorSilent != "" {
 		fmt.Println(v.CoordinatorSilent)
 	}
+	if v.AutoCloseAttention != "" {
+		fmt.Println("  attention: " + v.AutoCloseAttention)
+	}
+	if v.AutoCloseAbandoned {
+		fmt.Println("  auto-close: " + v.AutoCloseReason)
+	}
 	if v.Queue != nil {
 		switch {
 		case v.Queue.FinishedAt != nil:
