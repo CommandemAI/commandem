@@ -63,6 +63,7 @@ struct ChatNoticeRow<Details: View>: View, Equatable {
                 Text(item.title)
                     .lineLimit(item.kind == .quotaHold ? 2 : 1)
                     .truncationMode(.tail)
+                    .textSelection(.enabled)
                     .accessibilityLabel(item.title)
                 if let supportingText = item.supportingText {
                     Text(supportingText)

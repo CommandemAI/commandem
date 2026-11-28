@@ -394,6 +394,21 @@ func validSessionID(id string) bool {
 // out of the session dir.
 func SessionPath(workingDir, id string) (string, bool) { return SessionPathAt("", workingDir, id) }
 
+// SessionDirMTime is the modification time of the project's transcript
+// directory (one stat): the cheap "last chat" signal the owner-step stale
+// filter uses. ok is false when the directory does not exist.
+func SessionDirMTime(workingDir string) (time.Time, bool) {
+	dir, ok := sessionDirAt("", workingDir)
+	if !ok {
+		return time.Time{}, false
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return info.ModTime(), true
+}
+
 func SessionPathAt(configDir, workingDir, id string) (string, bool) {
 	dir, ok := sessionDirAt(configDir, workingDir)
 	if !ok || !validSessionID(id) {

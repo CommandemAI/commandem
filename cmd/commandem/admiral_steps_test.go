@@ -433,13 +433,20 @@ func strandedPostFixture(t *testing.T, at string) (taskID string) {
 	return taskID
 }
 
-// Today's behavior, pinned: a post that only exists inside a tool result is
-// not a user turn, so recording it exits 1 on every retry.
-func TestAdmiralAskedCannotFindAPostEmbeddedInAToolResult(t *testing.T) {
+// A post that only exists inside a tool result is not a user turn. It used to
+// exit 1 on every retry, so the step was never recorded and the queue kept
+// naming it (Cardem t-22966361, 2026-11-28). It records from the mention.
+func TestAdmiralAskedRecordsAPostEmbeddedInAToolResult(t *testing.T) {
 	taskID := strandedPostFixture(t, "2026-11-25T11:00:00Z")
 	code, _, stderr := ownedReminderCLI(t, "admiral", "asked", taskID, "--anchor", "latest", "--chat", admAddr)
-	if code != 1 || !strings.Contains(stderr, "not in the Admiral chat transcript") {
+	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if w := queueSteps(t).AdmiralSteps; len(w.Steps) != 1 || w.Steps[0].Status != "asked" {
+		t.Fatalf("step not recorded as asked: %+v", w)
+	}
+	if p := listOwnerSteps(t); p.OwnerSteps[0].Anchor != "uuid:u-toolresult" {
+		t.Errorf("anchor %q", p.OwnerSteps[0].Anchor)
 	}
 }
 
@@ -541,5 +548,38 @@ func TestAdmiralAskedFallsBackToTheRegisteredNameWhenTheAddressIsStale(t *testin
 	stale := "claude@00000000-0000-4000-8000-0000000000ff"
 	if code, _, stderr := ownedReminderCLI(t, "admiral", "asked", taskID, "--anchor", "latest", "--chat", stale); code != 0 {
 		t.Fatalf("a stale address must fall back to the registered chat: %d %s", code, stderr)
+	}
+}
+
+// Cardem t-22966361 had no options and no note: the owner saw a bare title.
+// The queue holds it back, the raising lane gets a bounded request to add one,
+// and the queue says so. Real roadmap state is never read (private HOME).
+func TestAdmiralEmptyStepIsHeldBackAndReturnedToItsLaneBounded(t *testing.T) {
+	alpha, _ := ownerStepFixture(t)
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "standard")
+	t.Setenv("COMMANDEM_ADMIRAL_STEP_PROJECT", "stepalpha")
+	writeLaneLedger(t, laneRow(origAddrOld, "11111111-2222-3333-4444-555555555555", "stepbeta"), laneRow(admAddr, "adm-sess-0001", "stepalpha"))
+	addOwnerStep(t, "stepalpha", alpha, "Bare title", "", "--from-chat", origAddrOld)
+	w := queueSteps(t).AdmiralSteps
+	if len(w.Steps) != 1 || w.NextID != "" {
+		t.Fatalf("an empty step must not be next: %+v", w)
+	}
+	if _, out, _ := ownedReminderCLI(t, "admiral", "steps", "--json"); !strings.Contains(out, `"incomplete"`) {
+		t.Fatalf("the queue must say why the step is held back: %s", out)
+	}
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "relay"); code != 0 {
+		t.Fatalf("relay: %d %s", code, stderr)
+	}
+	recs, _ := announce.List()
+	if len(recs) != 1 || recs[0].To != origAddrOld || !strings.Contains(recs[0].Message, "no options and no note") {
+		t.Fatalf("the raising lane must be asked to add options or a note: %+v", recs)
+	}
+	// Spaced and bounded: an immediate rerun sends nothing more.
+	ownedReminderCLI(t, "admiral", "relay")
+	if recs, _ = announce.List(); len(recs) != 1 {
+		t.Fatalf("returns are spaced apart: %d staged", len(recs))
+	}
+	if _, out, _ := ownedReminderCLI(t, "admiral", "steps", "--json"); !strings.Contains(out, "returned 1 of 2 times") {
+		t.Errorf("the return must be visible: %s", out)
 	}
 }

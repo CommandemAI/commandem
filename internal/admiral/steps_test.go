@@ -31,7 +31,8 @@ func TestParseOptions(t *testing.T) {
 }
 
 func step(project, task, asked, kind string) rules.OwnerStep {
-	return rules.OwnerStep{Project: project, MissionID: "m-1", TaskID: task, Title: "T " + task, Asked: asked, StepKind: kind}
+	return rules.OwnerStep{Project: project, MissionID: "m-1", TaskID: task, Title: "T " + task, Asked: asked, StepKind: kind,
+		Note: "Options:\n- Yes\n- No"}
 }
 
 func TestStepQueueOrderAgeKindProject(t *testing.T) {
@@ -191,5 +192,68 @@ func TestMatchOptionsReadsTheInlineFormAndLeavesParseOptionsAlone(t *testing.T) 
 	}
 	if MatchOptions("No choices here.") != nil {
 		t.Error("no options")
+	}
+}
+
+func TestEmptyStepIsHeldBackNotAsked(t *testing.T) {
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	empty := step("cardem", "t-empty", "2026-11-25T10:00:00Z", rules.StepKindDecision)
+	empty.Note = ""
+	full := step("pathem", "t-full", "2026-11-26T10:00:00Z", rules.StepKindDecision)
+	full.Note = "Which store?\nOptions:\n- Postgres\n- SQLite"
+	q := BuildStepQueue([]rules.OwnerStep{empty, full}, now, "admiral")
+	if q.NextID != full.ID() {
+		t.Fatalf("an empty step must not hold or take the queue: next=%q", q.NextID)
+	}
+	for _, r := range q.Steps {
+		if r.TaskID == "t-empty" && r.Incomplete == "" {
+			t.Errorf("the empty step must say why it is held back: %+v", r)
+		}
+		if r.TaskID == "t-full" && r.Incomplete != "" {
+			t.Errorf("a step with options is complete: %+v", r)
+		}
+	}
+	if !strings.Contains(ReturnMessage(q.Steps[0]), "add options") && !strings.Contains(ReturnMessage(q.Steps[0]), "Add options") {
+		t.Errorf("return message: %s", ReturnMessage(q.Steps[0]))
+	}
+	// A note without options is enough: the owner can read what is asked.
+	note := step("cardem", "t-note", "2026-11-25T10:00:00Z", rules.StepKindTask)
+	note.Note = "Sign in to the console."
+	if r := BuildStepQueue([]rules.OwnerStep{note}, now, "admiral").Steps[0]; r.Incomplete != "" {
+		t.Errorf("a note is enough: %+v", r)
+	}
+}
+
+func TestStaleStepsAreListedWithAReasonAndNeverNext(t *testing.T) {
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	old := step("cardem", "t-old", now.Add(-20*24*time.Hour).Format(time.RFC3339), rules.StepKindDecision)
+	quiet := step("dormant", "t-quiet", now.Add(-2*24*time.Hour).Format(time.RFC3339), rules.StepKindDecision)
+	unknown := step("newrepo", "t-unknown", "", rules.StepKindDecision)
+	fresh := step("live", "t-fresh", now.Add(-1*time.Hour).Format(time.RFC3339), rules.StepKindDecision)
+	activity := func(p string) time.Time {
+		switch p {
+		case "dormant":
+			return now.Add(-30 * 24 * time.Hour)
+		case "live":
+			return now.Add(-time.Hour)
+		}
+		return time.Time{} // unknown never makes a step stale
+	}
+	q := BuildStepQueueActive([]rules.OwnerStep{old, quiet, unknown, fresh}, now, "admiral", nil, activity)
+	got := map[string]string{}
+	for _, r := range q.Steps {
+		got[r.TaskID] = r.Stale
+	}
+	if !strings.Contains(got["t-old"], "older than 14 days") || !strings.Contains(got["t-quiet"], "inactive project") {
+		t.Errorf("stale reasons must be visible: %v", got)
+	}
+	if got["t-unknown"] != "" || got["t-fresh"] != "" {
+		t.Errorf("unknown activity and fresh steps are not stale: %v", got)
+	}
+	if q.Count != 4 {
+		t.Errorf("a stale step is never dropped: %d", q.Count)
+	}
+	if q.NextID == old.ID() || q.NextID == quiet.ID() {
+		t.Errorf("a stale step must never be next: %q", q.NextID)
 	}
 }

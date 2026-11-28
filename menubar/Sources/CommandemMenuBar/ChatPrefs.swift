@@ -900,6 +900,23 @@ enum ChatPickPrefs {
         return "commandem.chatPickByProvider.\(agent).\(p)"
     }
 
+    /// The pick a pane starts with. A pane (not the project's primary) with no
+    /// recorded session of its own starts a new conversation, so two panes never
+    /// attach to one transcript. Mission m-ee802714: a record under ANOTHER
+    /// account (the tab was recorded before an account switch) is still this
+    /// pane's conversation, so it must stay Auto and resume (copied and forked
+    /// into the active account); "fresh" there persisted a blank start on every
+    /// relaunch (the Admiral, 2026-11-28).
+    static func initialPick(project: String, prefKey: String, sessionPref: String,
+                            agent: String) -> SessionPick {
+        let hasOwn = ChatLiveSessionPrefs.id(
+            for: project, agent: agent, preferenceKey: sessionPref) != nil
+            || ChatLiveSessionPrefs.siblingAccountID(
+                for: project, agent: agent, preferenceKey: sessionPref) != nil
+        return pick(for: sessionPref, agent: agent,
+             fallback: prefKey != project && !hasOwn ? .fresh : .auto)
+    }
+
     static func pick(for project: String, agent: String? = nil,
                      fallback: SessionPick = .auto) -> SessionPick {
         // Claude adopts the historical pane key once. Other providers must
@@ -1585,11 +1602,8 @@ final class ProjectViewState: ObservableObject {
                 ? AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: prefKey) : "default"
             let sessionPref = AgentAccountPrefs.sessionPreferenceKey(
                 prefKey, agent: chatAgent, account: account)
-            let hasPaneSession = ChatLiveSessionPrefs.id(
-                for: project, agent: chatAgent, preferenceKey: sessionPref) != nil
-            chatPick = ChatPickPrefs.pick(
-                for: sessionPref, agent: chatAgent,
-                fallback: prefKey != project && !hasPaneSession ? .fresh : .auto)
+            chatPick = ChatPickPrefs.initialPick(
+                project: project, prefKey: prefKey, sessionPref: sessionPref, agent: chatAgent)
         }
     }
     @Published var chatWorkbench: Bool {
@@ -1716,10 +1730,8 @@ final class ProjectViewState: ObservableObject {
             pk, agent: agent, account: account)
         // Auto is persisted by removing the pick key. On relaunch, a pane
         // with its own saved session must resume it, even without a pick key.
-        let hasPaneSession = ChatLiveSessionPrefs.id(
-            for: project, agent: agent, preferenceKey: sessionPref) != nil
-        self.chatPick = ChatPickPrefs.pick(for: sessionPref, agent: agent,
-                                           fallback: pk != project && !hasPaneSession ? .fresh : .auto)
+        self.chatPick = ChatPickPrefs.initialPick(
+            project: project, prefKey: pk, sessionPref: sessionPref, agent: agent)
         AppResponsivenessEvidence.beginPaneLoad(
             project: project, paneKey: pk, pane: tab.rawValue)
         // "Use for all <Agent> chats" changed saved models; an open chat of
