@@ -2456,6 +2456,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("project", "", "With `audit`: only decisions for this project.")
 				fs.Bool("md", false, "With `audit`: emit an exportable Markdown decision log (what the agent did + why each call was allowed/denied).")
+				fs.String("agent", "", "With `audit`: only decisions made for this agent (for example antigravity).")
+				fs.String("by", "", "With `audit`: count matching decisions by cause, resolution, decision or mode instead of listing them.")
 				fs.String("revoke", "", "With `grants`: revoke this exact grant ID.")
 				fs.Bool("primary", false, "With add/rm/disable-floor/restore-floor on a project: proceed even though cwd is a different git worktree of the same repository than that project.")
 			}, cmdPolicy),
