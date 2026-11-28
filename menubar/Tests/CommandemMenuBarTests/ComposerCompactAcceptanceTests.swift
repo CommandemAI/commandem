@@ -302,6 +302,24 @@ final class ComposerCompactAcceptanceTests: XCTestCase {
         }
     }
 
+    /// Owner report 2026-11-28: after sending, the composer never showed Stop.
+    /// The mounted bar must follow `chat.busy` LIVE (idle -> busy -> idle) with
+    /// no key change, the way a real send flips it after the bar is mounted.
+    func testMountedComposerFollowsBusyLiveBetweenSendAndStop() throws {
+        try withComposer(width: 360) { fixture in
+            XCTAssertNoThrow(try action("Send message", fixture: fixture))
+            XCTAssertThrowsError(try action("Stop generating", fixture: fixture))
+            fixture.chat.busy = true
+            for _ in 0..<20 { fixture.settle() }
+            XCTAssertNoThrow(try action("Stop generating", fixture: fixture),
+                "a turn in flight must show Stop on the already-mounted bar")
+            fixture.chat.busy = false
+            for _ in 0..<20 { fixture.settle() }
+            XCTAssertNoThrow(try action("Send message", fixture: fixture),
+                "the end of the turn must bring Send back")
+        }
+    }
+
     func testWholeComposerModelMenuMutatesOnlyTheSuppliedBindingExactlyOnce() throws {
         try withComposer(width: 820) { fixture in
             let target = try selector(fixture)
