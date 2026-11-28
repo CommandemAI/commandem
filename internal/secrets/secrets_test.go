@@ -149,3 +149,103 @@ func TestRedactMasksBearerTokens(t *testing.T) {
 		t.Fatalf("bearer not masked: n=%d got=%q", n, got)
 	}
 }
+
+// tokBody builds n alphanumeric characters at runtime so no secret-shaped
+// literal sits in the source.
+func tokBody(n int) string {
+	const alpha = "aB3dE5gH7jK9mN1pQ2sT4vW6yZ8"
+	var b strings.Builder
+	for i := 0; b.Len() < n; i++ {
+		b.WriteByte(alpha[(i*7+3)%len(alpha)])
+	}
+	return b.String()
+}
+
+// TestRedactTokenLengthRanges pins that vendor tokens are masked across
+// realistic length ranges, not only the one length a vendor happened to use
+// when the pattern was written (a 38-char GitHub token once passed through).
+func TestRedactTokenLengthRanges(t *testing.T) {
+	cases := []struct {
+		name, prefix string
+		bodyLen      int
+		kind         string // expected mask kind; "" means must NOT be masked
+	}{
+		{"ghp-36", "ghp_", 36, "github-token"},
+		{"ghp-38", "ghp_", 38, "github-token"},
+		{"ghp-40", "ghp_", 40, "github-token"},
+		{"ghp-255", "ghp_", 255, "github-token"},
+		{"gho-38", "gho_", 38, "github-token"},
+		{"ghs-38", "ghs_", 38, "github-token"},
+		{"ghu-38", "ghu_", 38, "github-token"},
+		{"ghr-38", "ghr_", 38, "github-token"},
+		{"ghp-32", "ghp_", 32, "github-token"},
+		{"ghp-short", "ghp_", 8, ""},
+		{"ghx-38", "ghx_", 38, ""},
+		{"pat-82", "github_pat_", 82, "github-pat"},
+		{"pat-59", "github_pat_", 59, "github-pat"},
+		{"pat-120", "github_pat_", 120, "github-pat"},
+		{"pat-short", "github_pat_", 10, ""},
+		{"aws-20", "AKIA", 16, "aws-access-key"},
+		{"aws-21", "AKIA", 17, "aws-access-key"},
+		{"aws-24", "ASIA", 20, "aws-access-key"},
+		{"aws-short", "AKIA", 6, ""},
+		{"google-39", "AIza", 35, "google-key"},
+		{"google-45", "AIza", 41, "google-key"},
+		{"google-short", "AIza", 12, ""},
+		{"anthropic-20", "sk-ant-", 20, "anthropic-key"},
+		{"anthropic-108", "sk-ant-", 108, "anthropic-key"},
+		{"openai-48", "sk-", 48, "openai-key"},
+		{"openai-proj-164", "sk-proj-", 164, "openai-key"},
+		{"openai-short", "sk-", 8, ""},
+		{"stripe-24", "sk_live_", 24, "stripe-key"},
+		{"stripe-99", "sk_live_", 99, "stripe-key"},
+		{"slack-long", "xoxb-", 60, "slack-token"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			body := tokBody(c.bodyLen)
+			if c.kind == "aws-access-key" {
+				body = strings.ToUpper(body) // AWS key ids are upper-case only
+			}
+			tok := c.prefix + body
+			in := "log: value " + tok + " end"
+			out := Apply(in)
+			if c.kind == "" {
+				if out != in {
+					t.Fatalf("non-secret was masked: %q -> %q", in, out)
+				}
+				return
+			}
+			if !strings.Contains(out, "[redacted:"+c.kind+"]") {
+				t.Fatalf("want mask kind %s, got %q", c.kind, out)
+			}
+			if strings.Contains(out, tok[:len(c.prefix)+8]) {
+				t.Errorf("token body survived: %q", out)
+			}
+		})
+	}
+}
+
+func TestRedactBearerLengthRanges(t *testing.T) {
+	for _, n := range []int{16, 20, 38, 120, 400} {
+		in := "Authorization: Bearer " + tokBody(n)
+		out := Apply(in)
+		if strings.Contains(out, tokBody(n)[:12]) {
+			t.Errorf("bearer len %d survived: %q", n, out)
+		}
+	}
+	if in := "bearer of the news"; Apply(in) != in {
+		t.Errorf("ordinary words masked: %q", Apply(in))
+	}
+}
+
+func TestRedactOrdinaryWordsUntouched(t *testing.T) {
+	for _, in := range []string{
+		"the ghost_writer function", "github_patch_notes and sk-learn", "AKIAs are a thing",
+		"ghp_ is the prefix", "see risk_management_overview_document",
+	} {
+		if out := Apply(in); out != in {
+			t.Errorf("masked ordinary text: %q -> %q", in, out)
+		}
+	}
+}
