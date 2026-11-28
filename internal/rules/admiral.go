@@ -241,14 +241,14 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 	for _, a := range s.AnsweredSteps {
 		add("T11", 0, a.Project, a.Title, "owner answered; "+orNone(a.Lane)+" has not received it", a.AnsweredAt, "step:"+a.StepID)
 	}
-	// T12: a posted owner step was never recorded, so the queue is blocked
-	// behind it. Quiet while the record can still land (inside the grace) and
+	// T12: a posted owner step was never recorded, so the queue skips it
+	// after the grace. Quiet while the record can still land (inside the grace) and
 	// when the post time is unknown.
 	for _, a := range s.StrandedAsks {
 		if a.PostedAt.IsZero() || s.Now.Sub(a.PostedAt) <= AdmiralStrandedAskGrace {
 			continue
 		}
-		add("T12", 0, a.Project, a.Title, fmt.Sprintf("posted to the Admiral chat %s ago but never recorded as asked; every owner step waits behind it", dur(s.Now.Sub(a.PostedAt))), a.PostedAt, "step:"+a.StepID)
+		add("T12", 0, a.Project, a.Title, fmt.Sprintf("posted to the Admiral chat %s ago but never recorded as asked; the queue skips it so the other owner steps continue", dur(s.Now.Sub(a.PostedAt))), a.PostedAt, "step:"+a.StepID)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if ti, tj := trigNum(out[i].Trigger), trigNum(out[j].Trigger); ti != tj {
