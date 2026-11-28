@@ -515,6 +515,7 @@ LIVEDIR ?= menubar/.live-snapshots
 # (sidebar, chat tabs, hover cards, agent menus) is skipped.
 LIVESUPPORT ?= $(CURDIR)/menubar/.live-support
 live-snapshots:
+	./scripts/frontmost_guard_test.sh
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
 	./scripts/sign-debug.sh menubar/.build/debug/CommandemMenuBar
 	mkdir -p "$(LIVEDIR)"
@@ -527,14 +528,23 @@ live-snapshots:
 	: > "$$logfile"; \
 	COMMANDEM_SUPPORT_DIR="$(LIVESUPPORT)" COMMANDEM_LIVE_SNAPSHOT="$$livedir_abs" menubar/.build/debug/CommandemMenuBar >"$$logfile" 2>&1 & \
 	pid=$$!; killed=0; \
+	./scripts/frontmost_guard.sh $$pid "$$livedir_abs/frontmost-guard.txt" & guardpid=$$!; \
 	for i in $$(seq 1 $(LIVEHANG)); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; \
 	if kill -0 $$pid 2>/dev/null; then kill $$pid 2>/dev/null; killed=1; fi; \
 	status=0; \
 	if [ $$killed = 0 ]; then wait $$pid; status=$$?; fi; \
+	wait $$guardpid; guardstatus=$$?; \
+	echo "commandem: frontmost guard: $$(tail -1 "$$livedir_abs/frontmost-guard.txt")"; \
+	if [ $$guardstatus -ne 0 ]; then \
+	  echo "commandem: live-snapshots FAILED -- Commandem became the frontmost app and was killed."; \
+	  echo "  The live harness must never take the owner's desktop (no-activate mode,"; \
+	  echo "  directive 2026-11-28). See $$livedir_abs/frontmost-guard.txt and $$logfile."; \
+	  ./scripts/prefs_guard.py verify "$$guard"; exit 1; \
+	fi; \
 	./scripts/prefs_guard.py verify "$$guard" || exit 1; \
 	n=$$(ls -1 "$(LIVEDIR)"/*.png 2>/dev/null | wc -l | tr -d ' '); \
 	echo "commandem: --- CAPTURE SUMMARY ($$logfile) ---"; \
-	grep "CAPTURE SUMMARY\|INCOMPLETE\|FAILING:" "$$logfile" || echo "commandem: no CAPTURE SUMMARY line found in $$logfile (did the app exit before reaching it?)"; \
+	grep "CAPTURE SUMMARY\|INCOMPLETE\|FAILING:\|SKIP vm-only\|VM-ONLY SKIPPED" "$$logfile" || echo "commandem: no CAPTURE SUMMARY line found in $$logfile (did the app exit before reaching it?)"; \
 	if [ $$killed = 1 ]; then \
 	  echo "commandem: TRUNCATED -- killed after $(LIVEHANG)s with $$n state(s) in $(LIVEDIR). See $$logfile."; \
 	  exit 1; \
