@@ -814,6 +814,28 @@ enum ChatLiveSessionPrefs {
         return v
     }
 
+    /// The tab's recorded session under ANOTHER account, for a tab whose own
+    /// account has none: the unqualified (default account) record, else the
+    /// only other account's. The proxy copies it into the tab's account and forks
+    /// it, so a relaunch after an account switch keeps the conversation instead
+    /// of starting blind (mission m-ee802714). nil when the key is not
+    /// account-qualified, or the other records disagree.
+    static func siblingAccountID(for project: String, agent: String = "claude",
+                                 preferenceKey: String?) -> String? {
+        let marker = "#\(agent)-account:"
+        guard let pk = preferenceKey, let r = pk.range(of: marker) else { return nil }
+        let base = String(pk[..<r.lowerBound])
+        if let plain = id(for: project, agent: agent, preferenceKey: base) { return plain }
+        let prefix = key(project, agent: agent, preferenceKey: base) + marker
+        let own = key(project, agent: agent, preferenceKey: pk)
+        var found = Set<String>()
+        for (k, v) in TestPrefsOverride.defaults.dictionaryRepresentation()
+        where k.hasPrefix(prefix) && k != own {
+            if let id = v as? String, !id.isEmpty { found.insert(id) }
+        }
+        return found.count == 1 ? found.first : nil
+    }
+
     static func set(_ id: String, for project: String, agent: String = "claude",
                     preferenceKey: String? = nil) {
         TestPrefsOverride.defaults.set(id,

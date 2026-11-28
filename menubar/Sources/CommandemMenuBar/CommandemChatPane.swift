@@ -1856,7 +1856,8 @@ struct ChatPaneView: View {
 
         if source == .generic, chat.reconnectStatus == nil, chat.quotaHold == nil, chat.lastError == nil,
            let n = chat.paneNoticeOccurrence {
-            ChatNoticeBanner(notice: n, onDismiss: { guard canAct() else { return }; chat.dismissNotice(n) })
+            ChatNoticeBanner(notice: n, onDismiss: { guard canAct() else { return }; chat.dismissNotice(n) },
+                             onStartFresh: { guard canAct() else { return }; startFreshAfterRefusal() })
                 .equatable()
         }
 

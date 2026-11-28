@@ -49,4 +49,42 @@ final class AccountLastSessionTests: XCTestCase {
         XCTAssertEqual(CommandemChat.resumeID(agent: "claude", pick: .auto, project: project, preferenceKey: a), "session-a",
                        "A -> B -> A returns A's session")
     }
+
+    /// 2026-11-28: the Admiral tab's session was recorded under the unqualified
+    /// (default account) key; after the tab moved to a named account the
+    /// qualified key was empty, so a relaunch resolved to @latest and started a
+    /// fresh chat with no history. It must hand the old session to the proxy,
+    /// which copies and forks it into the new account.
+    func testRelaunchOnANewAccountFindsTheTabsSessionFromAnotherAccount() {
+        let project = "Commandem", pane = "Commandem\u{1}tab:23"
+        let named = AgentAccountPrefs.sessionPreferenceKey(pane, agent: "claude", account: "named")
+        ChatLiveSessionPrefs.set("old-default-session", for: project, agent: "claude", preferenceKey: pane)
+        XCTAssertEqual(CommandemChat.resumeID(agent: "claude", pick: .auto, project: project, preferenceKey: named),
+                       "old-default-session")
+        // Once the named account has its own record, that wins.
+        ChatLiveSessionPrefs.set("named-own", for: project, agent: "claude", preferenceKey: named)
+        XCTAssertEqual(CommandemChat.resumeID(agent: "claude", pick: .auto, project: project, preferenceKey: named),
+                       "named-own")
+    }
+
+    func testSiblingRecordIsNotGuessedWhenAccountsDisagree() {
+        let project = "Commandem", pane = "Commandem\u{1}tab:23"
+        let a = AgentAccountPrefs.sessionPreferenceKey(pane, agent: "claude", account: "A")
+        let b = AgentAccountPrefs.sessionPreferenceKey(pane, agent: "claude", account: "B")
+        let c = AgentAccountPrefs.sessionPreferenceKey(pane, agent: "claude", account: "C")
+        ChatLiveSessionPrefs.set("sa", for: project, agent: "claude", preferenceKey: a)
+        ChatLiveSessionPrefs.set("sb", for: project, agent: "claude", preferenceKey: b)
+        XCTAssertEqual(CommandemChat.resumeID(agent: "claude", pick: .auto, project: project, preferenceKey: c), "@latest")
+        // Another provider never borrows a Claude session.
+        XCTAssertNotEqual(CommandemChat.resumeID(agent: "codex", pick: .auto, project: project, preferenceKey: c), "sa")
+    }
+
+    func testLiveSessionCarriesAcrossAccountsOnlyWithoutAnOwnRecord() {
+        XCTAssertTrue(CommandemChat.liveSessionCarriesAcrossAccounts(
+            startedAgent: "claude", agent: "claude", startedProject: "P", project: "P", ownRecord: nil))
+        XCTAssertFalse(CommandemChat.liveSessionCarriesAcrossAccounts(
+            startedAgent: "claude", agent: "claude", startedProject: "P", project: "P", ownRecord: "mine"))
+        XCTAssertFalse(CommandemChat.liveSessionCarriesAcrossAccounts(
+            startedAgent: "codex", agent: "codex", startedProject: "P", project: "P", ownRecord: nil))
+    }
 }

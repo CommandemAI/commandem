@@ -3813,8 +3813,23 @@ final class CommandemChat {
             return ChatLiveSessionPrefs.id(for: project, agent: agent,
                                            preferenceKey: preferenceKey)
                 ?? (agent == "gemini" ? GeminiPendingSessionPrefs.resumable(for: project, preferenceKey: preferenceKey) : nil)
+                ?? (agent == "claude"
+                    ? ChatLiveSessionPrefs.siblingAccountID(for: project, agent: agent, preferenceKey: preferenceKey)
+                    : nil)
                 ?? (agent == "claude" ? "@latest" : nil)
         }
+    }
+
+    /// Whether a restart under a DIFFERENT account may hand the chat's live
+    /// Claude session id to the proxy. True only when the target account has no
+    /// session of its own for this tab: the proxy then copies and forks the
+    /// session into the target account (mission m-ee802714). With its own
+    /// record the account resumes that (A -> B -> A, 5e184b3a0).
+    static func liveSessionCarriesAcrossAccounts(startedAgent: String?, agent: String,
+                                                 startedProject: String, project: String,
+                                                 ownRecord: String?) -> Bool {
+        agent == "claude" && startedAgent == agent && startedProject == project
+            && (ownRecord ?? "").isEmpty
     }
 
     /// Whether the chat's LIVE session id may be reused for a restart on
@@ -3848,6 +3863,12 @@ final class CommandemChat {
            Self.liveSessionCarries(startedAgent: lastStartArgs?.agent, startedAccount: lastStartArgs?.account,
                                    agent: agent, account: account,
                                    startedProject: startedProject, project: project),
+           let sid = sessionID, !sid.isEmpty { return sid }
+        if pick == .auto || consumedFresh,
+           Self.liveSessionCarriesAcrossAccounts(
+               startedAgent: lastStartArgs?.agent, agent: agent,
+               startedProject: startedProject, project: project,
+               ownRecord: ChatLiveSessionPrefs.id(for: project, agent: agent, preferenceKey: pref)),
            let sid = sessionID, !sid.isEmpty { return sid }
         return Self.resumeID(agent: agent, pick: pick, project: project,
                              preferenceKey: pref)
@@ -8076,7 +8097,9 @@ final class CommandemChat {
             // Informational only: never touches busy/loading or the queue.
             // The proxy's drift alarm used to arrive as "error", which ended
             // the turn locally while claude was still working.
-            if let t = ev.text ?? ev.message, !t.isEmpty { notice = t }
+            if let t = ev.text ?? ev.message, !t.isEmpty {
+                noticeOccurrence = ChatNoticeOccurrence(text: t, category: ev.noticeCategory)
+            }
         case "ratelimit":
             guard let st = ev.rateStatus, !st.isEmpty else { break }
             rateLimit = RateLimit(

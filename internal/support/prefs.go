@@ -140,8 +140,16 @@ type Preferences struct {
 	// FreshChatContext controls the capped project context (shared memory and
 	// recent sessions) a fresh chat starts with. Nil inherits the built-in on
 	// default; a pointer preserves an explicit false through TOML round trips.
-	FreshChatContext *bool  `json:"fresh_chat_context,omitempty" toml:"fresh_chat_context,omitempty"`
-	NtfyTopic        string `json:"ntfy_topic,omitempty" toml:"ntfy_topic,omitempty"`
+	FreshChatContext *bool `json:"fresh_chat_context,omitempty" toml:"fresh_chat_context,omitempty"`
+	// CarryOverMode decides what a chat does with a session recorded under
+	// another account: "carry_over" (default) copies it and forks it, or resumes
+	// from its summary above CarryOverLimit; "full" always copies and forks;
+	// "digest" never copies and starts from a digest. Empty means carry_over.
+	CarryOverMode string `json:"carry_over_mode,omitempty" toml:"carry_over_mode,omitempty"`
+	// CarryOverLimit is the message count above which carry_over mode resumes
+	// from the session's last compaction summary. 0 means the built-in default.
+	CarryOverLimit int    `json:"carry_over_limit,omitempty" toml:"carry_over_limit,omitzero"`
+	NtfyTopic      string `json:"ntfy_topic,omitempty" toml:"ntfy_topic,omitempty"`
 	// SlackWebhookURL is a REFERENCE to the Slack Incoming Webhook URL, never
 	// the URL itself: `file:<absolute path>` or `keychain:<item>`. A webhook
 	// URL is a bearer secret (anyone holding it can post to the channel), and
@@ -798,6 +806,12 @@ func validatePreferences(p Preferences) error {
 		p.ChatResumePick != "commandem" && p.ChatResumePick != "recent" {
 		return fmt.Errorf("invalid chat_resume_pick %q (want \"commandem\" or \"recent\")", p.ChatResumePick)
 	}
+	if p.CarryOverMode != "" && !ValidCarryOverMode(p.CarryOverMode) {
+		return fmt.Errorf("invalid carry_over_mode %q (want %s)", p.CarryOverMode, strings.Join(CarryOverModes, "|"))
+	}
+	if p.CarryOverLimit < 0 {
+		return fmt.Errorf("invalid carry_over_limit %d (want a positive message count)", p.CarryOverLimit)
+	}
 	if p.FocusWindow != "" {
 		if d, err := time.ParseDuration(p.FocusWindow); err != nil || d <= 0 {
 			return fmt.Errorf("invalid focus_window %q (want a positive Go duration like 45m or 2h)", p.FocusWindow)
@@ -1004,6 +1018,8 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("promote_window_default", p.PromoteWindowDefault, cur.PromoteWindowDefault)
 	setStr("home_widgets", p.HomeWidgets, cur.HomeWidgets)
 	setStr("chat_resume_pick", p.ChatResumePick, cur.ChatResumePick)
+	setStr("carry_over_mode", p.CarryOverMode, cur.CarryOverMode)
+	setInt("carry_over_limit", p.CarryOverLimit, cur.CarryOverLimit)
 	setStr("ntfy_topic", p.NtfyTopic, cur.NtfyTopic)
 	setStr("slack_webhook_url", p.SlackWebhookURL, cur.SlackWebhookURL)
 	setStr("linear_team_id", p.LinearTeamID, cur.LinearTeamID)
@@ -1283,6 +1299,44 @@ func equalBoolPointers(a, b *bool) bool {
 		return a == nil && b == nil
 	}
 	return *a == *b
+}
+
+// Carry-over modes (contract/vocab.json chat_carry_over.modes; the first is the
+// default) and the default size limit in messages.
+const (
+	CarryOverModeCarry    = "carry_over"
+	CarryOverModeFull     = "full"
+	CarryOverModeDigest   = "digest"
+	CarryOverDefaultLimit = 3000
+)
+
+// CarryOverModes lists the allowed carry_over_mode values, default first.
+var CarryOverModes = []string{CarryOverModeCarry, CarryOverModeFull, CarryOverModeDigest}
+
+// ValidCarryOverMode reports whether m is an allowed carry_over_mode.
+func ValidCarryOverMode(m string) bool {
+	for _, v := range CarryOverModes {
+		if v == m {
+			return true
+		}
+	}
+	return false
+}
+
+// CarryOverModeResolved returns the effective mode; unset or unknown is carry_over.
+func (p Preferences) CarryOverModeResolved() string {
+	if ValidCarryOverMode(p.CarryOverMode) {
+		return p.CarryOverMode
+	}
+	return CarryOverModeCarry
+}
+
+// CarryOverLimitMessages returns the effective size limit in messages.
+func (p Preferences) CarryOverLimitMessages() int {
+	if p.CarryOverLimit > 0 {
+		return p.CarryOverLimit
+	}
+	return CarryOverDefaultLimit
 }
 
 // FreshChatContextEnabled resolves the fresh-chat context preference; unset is on.
