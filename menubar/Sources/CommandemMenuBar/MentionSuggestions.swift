@@ -41,8 +41,20 @@ struct MentionEntry: Equatable, Sendable, Identifiable {
 }
 
 enum MentionCommands {
-    static func entries(commander: String, agents: [String]) -> [MentionEntry] {
+    /// The reserved name of the Admiral chat (`commandem admiral register`).
+    static let admiralHandle = "admiral"
+
+    /// `admiral` is true when an Admiral chat exists: `@admiral` is then always
+    /// offered (labeled "Admiral"), whatever the Commander persona is called,
+    /// because the Admiral chat sits in its own panel and never appears in a
+    /// project's tab list. A typed `@admiral` routes through AdmiralTab.handoff.
+    static func entries(commander: String, agents: [String], admiral: Bool = false) -> [MentionEntry] {
         var out: [MentionEntry] = []
+        if admiral && commander.lowercased() != admiralHandle {
+            out.append(MentionEntry(handle: admiralHandle, kind: .command,
+                                    detail: "Send this to the Admiral chat",
+                                    caption: AdmiralBranding.name, leadingOnly: true))
+        }
         if !commander.isEmpty {
             out.append(MentionEntry(handle: commander, kind: .command, detail: "Summon the fleet orchestrator",
                                     leadingOnly: true))

@@ -11,6 +11,8 @@ final class AdmiralStepsTests: XCTestCase {
         private var _calls: [[String]] = []
         private var _askedFailures = 0
         private var _asked = false
+        private var _registerFailures = 0
+        var registerFailures: Int { get { lock.withLock { _registerFailures } } set { lock.withLock { _registerFailures = newValue } } }
         var calls: [[String]] { lock.withLock { _calls } }
         var askedFailures: Int { get { lock.withLock { _askedFailures } } set { lock.withLock { _askedFailures = newValue } } }
 
@@ -28,6 +30,7 @@ final class AdmiralStepsTests: XCTestCase {
                 _asked = true
                 return ok(#"{"admiral_asked":{}}"#)
             case "register":
+                if _registerFailures > 0 { _registerFailures -= 1; return .init(ok: false, output: "", stderr: "not in the ledger yet", exitCode: 1) }
                 return ok("{}")
             case "owner-steps":
                 return ok("{}")
@@ -88,6 +91,48 @@ final class AdmiralStepsTests: XCTestCase {
         _ = await s.pollOnce()
         XCTAssertEqual(sink.texts.count, 1, "the post is not repeated while only its record is missing")
         XCTAssertEqual(s.queue.rows.first?.status, "asked")
+    }
+
+    /// 2026-11-28: a post that could never be recorded held the queue in memory
+    /// for the whole launch (and Go named it next again after a relaunch, so it
+    /// was posted again). Past the give-up the store stops holding and never
+    /// reposts it.
+    func testAPostThatCannotBeRecordedStopsHoldingTheQueueAndIsNotReposted() async {
+        let v = Verbs(), sink = Sink()
+        v.askedFailures = 1000
+        let s = make(v, sink)
+        s.recordGiveUp = .zero
+        _ = await s.pollOnce()
+        XCTAssertEqual(sink.texts.count, 1)
+        _ = await s.pollOnce()
+        _ = await s.pollOnce()
+        XCTAssertEqual(sink.texts.count, 1, "an abandoned post is never repeated")
+        XCTAssertTrue(s.failure?.contains("could not be recorded") == true, "the skip is visible: \(s.failure ?? "nil")")
+    }
+
+    /// The name is registered again when a try fails (the ledger row can trail
+    /// the address right after a relaunch), a few times, then not every poll.
+    func testAFailedNameRegistrationIsRetriedAFewTimesThenStops() async {
+        let v = Verbs(), sink = Sink()
+        v.registerFailures = 1
+        let s = make(v, sink)
+        _ = await s.pollOnce()
+        _ = await s.pollOnce()
+        XCTAssertEqual(v.calls.filter { $0.dropFirst().first == "register" }.count, 2, "retried once, then bound")
+        _ = await s.pollOnce()
+        XCTAssertEqual(v.calls.filter { $0.dropFirst().first == "register" }.count, 2, "no more tries once bound")
+        let v2 = Verbs()
+        v2.registerFailures = 100
+        let s2 = make(v2, Sink())
+        for _ in 0..<6 { _ = await s2.pollOnce() }
+        XCTAssertEqual(v2.calls.filter { $0.dropFirst().first == "register" }.count, 3, "bounded retries")
+    }
+
+    func testAStrandedRowSaysItWasSkipped() {
+        let json = #"{"admiral_steps":{"count":1,"awaiting":0,"next_id":"","steps":[{"id":"a:m:t","project":"a","task_id":"t","title":"Pick","kind":"task","status":"pending","stranded":"posted 12m0s ago but never recorded as asked"}]}}"#
+        let q = AdmiralStepsDecode.queue(.init(ok: true, output: json, stderr: "", exitCode: 0))
+        XCTAssertEqual(q?.rows.first?.stranded.isEmpty, false)
+        XCTAssertEqual(q.map { AdmiralStepsText.statusLine($0.rows[0]) }, "Posted, not recorded; skipped for now")
     }
 
     func testNothingIsPostedWithoutAnAdmiralChat() async {
