@@ -16,11 +16,12 @@ enum AdmiralSnapshotCatalog {
             for w in widths { for scene in panelScenes { out.append("admiral-\(scene)-\(w)-\(scheme).png") } }
             for w in widths { out.append("admiral-steps-\(w)-\(scheme).png") }
             for size in AdmiralPanelSize.allCases {
-                for w in sizeWidths { out.append("admiral-size-\(size.rawValue)-\(w)-\(scheme).png") }
+                for side in AdmiralPanelSide.allCases {
+                    for w in sizeWidths { out.append("admiral-size-\(size.rawValue)-\(side.rawValue)-\(w)-\(scheme).png") }
+                }
             }
             for state in ["collapsed", "expanded"] { out.append("admiral-collapse-\(state)-\(scheme).png") }
             for state in ["collapsed", "steps-open", "escalations-open"] { out.append("admiral-collapse-pane400-\(state)-\(scheme).png") }
-            out.append("admiral-collapse-mini-\(scheme).png")
             out.append("admiral-toolbar-badge-\(scheme).png")
             out.append("admiral-badge-sizes-\(scheme).png")
             out.append("admiral-profile-page-\(scheme).png")
@@ -142,7 +143,8 @@ extension Snapshot {
     }
 
     private static func panelSurface(pinned: Bool, width: CGFloat, steps: AdmiralStepsStore? = nil,
-                                     size: AdmiralPanelSize = .pane, containerWidth: Double = 1000,
+                                     size: AdmiralPanelSize = .strip, side: AdmiralPanelSide = .right,
+                                     containerWidth: Double = 1000,
                                      startExpanded: Bool = false, startEscalationsExpanded: Bool = false) -> some View {
         let reply = Text("Two lanes are stalled in Pathem. I would restart the first and ask you about the second.")
             .font(.callout).padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
@@ -150,7 +152,7 @@ extension Snapshot {
             store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
             deliverer: AdmiralWakeDeliverer.fixture(on: true, undelivered: nil), steps: steps ?? AdmiralStepsStore(),
             startExpanded: startExpanded, startEscalationsExpanded: startEscalationsExpanded,
-            size: size, containerWidth: containerWidth,
+            size: size, side: side, containerWidth: containerWidth,
             commandemPath: nil, deliver: { _ in }, isPinned: pinned, setPinned: { _ in }, close: {}) {
             VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(spacing: 6) {
@@ -164,32 +166,47 @@ extension Snapshot {
         .frame(width: size == .wide ? nil : width)
         .frame(maxWidth: size == .wide ? .infinity : nil)
         .background(.regularMaterial)
-        .overlay(alignment: .leading) { AdmiralEdgeLine() }
-        .shadow(color: .black.opacity(0.18), radius: 8, x: -2)
+        .overlay(alignment: side.innerAlignment) { AdmiralEdgeLine() }
+        .shadow(color: .black.opacity(0.18), radius: 8, x: side.shadowX)
     }
 
-    /// One scene per panel size over a stand-in work area.
+    /// One scene per panel size and dock side over a stand-in sidebar and work area (the sidebar is
+    /// never covered, even by the whole-area size on the left).
     static func renderAdmiralSizeScenes(dark: Bool, theme: LoadedTheme, into dir: String) {
         let scheme = dark ? "dark" : "light"
         let steps = AdmiralStepsStore()
         steps.setQueueForPreview(AdmiralStepsSnapshotFixture.queue)
+        let sidebarW: CGFloat = 180
         for size in AdmiralPanelSize.allCases {
-            for w in AdmiralSnapshotCatalog.sizeWidths {
-                let layout = AdmiralPanelLayout.make(size: size, paneWidth: 400, containerWidth: Double(w))
-                let panelW = CGFloat(layout.width ?? Double(w))
-                shot("admiral-size-\(size.rawValue)-\(w)-\(scheme)", into: dir, size: CGSize(width: CGFloat(w), height: 620)) {
-                    VStack(alignment: .leading, spacing: Space.sm) {
-                        CommandemWordmark().font(.title2.bold())
-                        Text("Work area behind the panel").font(.body).foregroundStyle(.secondary)
+            for side in AdmiralPanelSide.allCases {
+                for w in AdmiralSnapshotCatalog.sizeWidths {
+                    let container = Double(w) - Double(sidebarW)
+                    let layout = AdmiralPanelLayout.make(size: size, paneWidth: 400, containerWidth: container)
+                    let panelW = CGFloat(layout.width ?? container)
+                    shot("admiral-size-\(size.rawValue)-\(side.rawValue)-\(w)-\(scheme)", into: dir,
+                         size: CGSize(width: CGFloat(w), height: 620)) {
+                        HStack(spacing: 0) {
+                            VStack(alignment: .leading, spacing: Space.sm) {
+                                Text("Sidebar").font(.headline)
+                                Text("soak-alpha").font(.callout); Text("soak-beta").font(.callout)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(Space.md).frame(width: sidebarW).frame(maxHeight: .infinity, alignment: .topLeading)
+                            .background(Color.secondary.opacity(0.12))
+                            VStack(alignment: .leading, spacing: Space.sm) {
+                                CommandemWordmark().font(.title2.bold())
+                                Text("Work area behind the panel").font(.body).foregroundStyle(.secondary)
+                            }
+                            .padding(Space.md)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .overlay(alignment: side.alignment) {
+                                panelSurface(pinned: false, width: panelW, steps: steps, size: size, side: side, containerWidth: container)
+                            }
+                        }
+                        .themedSurface(.base, fallback: Color.clear).themedForeground()
+                        .tint(Color(hex: theme.accent))
+                        .preferredColorScheme(dark ? .dark : .light)
                     }
-                    .padding(Space.md)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .overlay(alignment: .trailing) {
-                        panelSurface(pinned: false, width: panelW, steps: steps, size: size, containerWidth: Double(w))
-                    }
-                    .themedSurface(.base, fallback: Color.clear).themedForeground()
-                    .tint(Color(hex: theme.accent))
-                    .preferredColorScheme(dark ? .dark : .light)
                 }
             }
         }
@@ -285,8 +302,7 @@ extension Snapshot {
         }
     }
 
-    /// The owner's size: the PANE is about 400pt wide. Collapsed, steps open, escalations open, and the mini
-    /// strip, in a window as tall as the owner's (680pt), so the chat's remaining room is visible.
+    /// The owner's size: the PANE is about 400pt wide. Collapsed, steps open and escalations open, in a window as tall as the owner's (680pt), so the chat's remaining room is visible.
     static func renderAdmiralPaneWidthScenes(dark: Bool, theme: LoadedTheme, into dir: String) {
         let scheme = dark ? "dark" : "light"
         let steps = AdmiralStepsStore()
@@ -299,12 +315,6 @@ extension Snapshot {
                     .tint(Color(hex: theme.accent))
                     .preferredColorScheme(dark ? .dark : .light)
             }
-        }
-        shot("admiral-collapse-mini-\(scheme)", into: dir, size: CGSize(width: 264, height: 680)) {
-            panelSurface(pinned: false, width: 264, steps: steps, size: .mini)
-                .themedSurface(.base, fallback: Color.clear).themedForeground()
-                .tint(Color(hex: theme.accent))
-                .preferredColorScheme(dark ? .dark : .light)
         }
     }
 
