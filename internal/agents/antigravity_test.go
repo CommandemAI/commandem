@@ -19,8 +19,8 @@ func TestAntigravityFullAccessNotice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := out.String(); !strings.Contains(got, "Full access is active") ||
-		!strings.Contains(got, "--dangerously-skip-permissions") || strings.Contains(got, "terminal sandbox enabled") {
+	if got := out.String(); !strings.Contains(got, "Full access auto-approves all tools") ||
+		!strings.Contains(got, "disables the terminal sandbox") || strings.Contains(got, "terminal sandbox enabled") {
 		t.Fatalf("wrong full-access notice: %s", got)
 	}
 }
