@@ -397,6 +397,9 @@ func (s *Squadron) maybePauseQueue(now time.Time) bool {
 }
 
 func (s *Squadron) queueTerminal() bool {
+	if s.Queue == nil {
+		return s.manualBoardTerminal()
+	}
 	for _, task := range s.PlannedTasks {
 		if task.State != TaskDone && task.State != TaskFailed {
 			return false

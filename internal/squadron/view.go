@@ -288,6 +288,7 @@ func Derive(s *Squadron, now time.Time, d Deps) View {
 	for _, m := range s.Members {
 		v.Members = append(v.Members, deriveMember(m, now, thr, d))
 	}
+	v.PlannedTasks = s.boardTaskViews(v.Members)
 	v.AutoCloseReady, v.AutoCloseBlockers = deriveAutoClose(s, d.AutoClose)
 	v.AutoCloseQueuePending = d.AutoClose != nil && !s.Closed() && !s.queueTerminal()
 	v.AutoCloseReady = v.AutoCloseReady && !v.AutoCloseQueuePending
