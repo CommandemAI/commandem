@@ -269,3 +269,49 @@ final class ComposerMentionListTests: XCTestCase {
         XCTAssertEqual(notes, before, "typing in the @ list must not write UserDefaults")
     }
 }
+
+
+/// Owner report 2026-11-28: @admiral was not offered in the composer. The
+/// Admiral chat sits in its own panel, so no project tab list ever carried it.
+@MainActor
+final class MentionAdmiralEntryTests: XCTestCase {
+    private var suite = ""
+    private var defaults: UserDefaults!
+    private var previous: UserDefaults?
+
+    override func setUp() {
+        super.setUp()
+        suite = "commandem-mention-admiral-\(UUID().uuidString)"
+        defaults = ScratchDefaults(suiteName: suite)!
+        previous = TestPrefsOverride.active
+        TestPrefsOverride.active = defaults
+    }
+
+    override func tearDown() {
+        TestPrefsOverride.active = previous
+        defaults.removePersistentDomain(forName: suite)
+        super.tearDown()
+    }
+
+    func testAdmiralIsOfferedWhenTheChatExistsAndLabeledAdmiral() {
+        let all = MentionCommands.entries(commander: "Commander", agents: MentionRoute.agents, admiral: true)
+        let ranked = MentionSuggestionRanker.rank(all, query: "adm", counts: [:], leading: true)
+        XCTAssertEqual(ranked.map(\.handle), ["admiral"])
+        XCTAssertEqual(ranked.first?.caption, "Admiral")
+        XCTAssertEqual(ranked.first?.insertion, "@admiral ")
+        XCTAssertFalse(MentionSuggestionRanker.rank(all, query: "adm", counts: [:], leading: false).contains { $0.handle == "admiral" },
+                       "it routes only at the start of a message, like the other addresses")
+    }
+
+    func testNoAdmiralEntryWithoutAChatAndNoDuplicateWhenTheCommanderIsNamedAdmiral() {
+        XCTAssertFalse(MentionCommands.entries(commander: "Commander", agents: []).contains { $0.handle == "admiral" })
+        let named = MentionCommands.entries(commander: "Admiral", agents: [], admiral: true)
+        XCTAssertEqual(named.filter { $0.handle.lowercased() == "admiral" }.count, 1)
+    }
+
+    func testChatExistsFollowsTheStoredNamespace() {
+        XCTAssertFalse(AdmiralTab.chatExists)
+        AdmiralTab.ensureNamespace(host: "Commandem")
+        XCTAssertTrue(AdmiralTab.chatExists)
+    }
+}

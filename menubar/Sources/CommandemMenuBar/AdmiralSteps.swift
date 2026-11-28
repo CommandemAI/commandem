@@ -19,6 +19,9 @@ struct AdmiralStepRow: Equatable, Identifiable {
     let age: String
     let options: [String]
     let message: String
+    /// Go's note when the step's post reached the chat but was never recorded
+    /// and the queue moved past it. Empty otherwise.
+    var stranded: String = ""
 }
 
 struct AdmiralStepQueue: Equatable {
@@ -41,7 +44,7 @@ enum AdmiralStepsDecode {
             return AdmiralStepRow(id: str(s["id"]), project: str(s["project"]), taskID: str(s["task_id"]),
                                   title: str(s["title"]), kind: str(s["kind"]), status: str(s["status"]),
                                   age: str(s["age"]), options: ((s["options"] as? [Any]) ?? []).compactMap { $0 as? String },
-                                  message: str(s["message"]))
+                                  message: str(s["message"]), stranded: str(s["stranded"]))
         }
         return AdmiralStepQueue(count: (o["count"] as? Int) ?? rows.count, awaiting: (o["awaiting"] as? Int) ?? 0,
                                 nextID: str(o["next_id"]), rows: rows)
@@ -61,7 +64,7 @@ enum AdmiralStepsText {
         switch r.status {
         case "asked": return "Asked in this chat. Reply here."
         case "answered": return r.kind == "decision" ? "Answered" : "Answered, confirm done?"
-        default: return "Queued"
+        default: return r.stranded.isEmpty ? "Queued" : "Posted, not recorded; skipped for now"
         }
     }
 
@@ -123,11 +126,19 @@ final class AdmiralStepsStore: ObservableObject {
     var recordRetries: Int
     var recordDelay: Duration
     var pollInterval: Duration
+    /// How long a post may stay unrecorded before the queue stops holding for
+    /// it (matches Go's stranded grace). The post is never repeated; the row
+    /// carries Go's note and `failure` says it was skipped.
+    var recordGiveUp: Duration = .seconds(600)
 
     /// Steps whose post the chat accepted but whose `asked` record has not
     /// landed yet: only the record is retried, the post is never repeated.
     private var postedUnrecorded: Set<String> = []
+    private var postedAt: [String: ContinuousClock.Instant] = [:]
+    /// Posted, never recorded, given up on: never posted again this launch.
+    private var abandoned: Set<String> = []
     private var registeredAddress: String?
+    private var registerFailures = 0
     private var polling = false
     private var loop: Task<Void, Never>?
 
@@ -173,21 +184,38 @@ final class AdmiralStepsStore: ObservableObject {
             // once and not retried every poll.
             registeredAddress = address
             let r = await runner(["admiral", "register", "--chat", address])
-            if !r.ok { failure = firstLine(r.stderr, fallback: "Could not register the Admiral name.") }
+            if r.ok {
+                registerFailures = 0
+            } else {
+                failure = firstLine(r.stderr, fallback: "Could not register the Admiral name.")
+                // Retry on a later poll, a few times: the chat's ledger row can
+                // trail its address right after a relaunch.
+                registerFailures += 1
+                if registerFailures < 3 { registeredAddress = nil }
+            }
         }
         guard let q = AdmiralStepsDecode.queue(await runner(["admiral", "steps", "--json"])) else { return false }
         queue = q
         guard let address else { return false }
         // A post accepted earlier whose record failed: record it first.
         var recordedNow = false
-        for id in postedUnrecorded {
+        for id in Array(postedUnrecorded) {
+            if let at = postedAt[id], at.duration(to: .now) > recordGiveUp {
+                // Bounded retry: stop holding the queue for a post that cannot
+                // be recorded; say so instead of waiting forever.
+                postedUnrecorded.remove(id)
+                postedAt[id] = nil
+                abandoned.insert(id)
+                failure = "A step was posted but could not be recorded; the queue moved on. See its note in Your steps."
+                continue
+            }
             if let row = q.rows.first(where: { $0.id == id }) {
                 if await record(row, address: address) { recordedNow = true }
             } else { postedUnrecorded.remove(id) }
         }
         // `q` predates the record: post nothing from it this poll.
         if recordedNow || !postedUnrecorded.isEmpty { return recordedNow }
-        guard !q.nextID.isEmpty, !postedUnrecorded.contains(q.nextID),
+        guard !q.nextID.isEmpty, !postedUnrecorded.contains(q.nextID), !abandoned.contains(q.nextID),
               let row = q.rows.first(where: { $0.id == q.nextID }), row.status == "pending" else {
             deferredForBusy = false
             return false
@@ -206,6 +234,7 @@ final class AdmiralStepsStore: ObservableObject {
         case .accepted:
             failure = nil
             postedUnrecorded.insert(row.id)
+            postedAt[row.id] = .now
             return await record(row, address: address)
         }
     }
@@ -217,6 +246,8 @@ final class AdmiralStepsStore: ObservableObject {
             let r = await runner(["admiral", "asked", row.taskID, "--anchor", "latest", "--chat", address])
             if r.ok {
                 postedUnrecorded.remove(row.id)
+                postedAt[row.id] = nil
+                abandoned.remove(row.id)
                 if let q = AdmiralStepsDecode.queue(await runner(["admiral", "steps", "--json"])) { queue = q }
                 return true
             }

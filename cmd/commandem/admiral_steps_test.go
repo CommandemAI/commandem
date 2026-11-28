@@ -496,3 +496,50 @@ func TestAdmiralAskedTaskDoesNotBlockAPendingDecision(t *testing.T) {
 		}
 	}
 }
+
+// A post that can never be recorded (embedded in a tool result) used to hold
+// the whole owner-step queue: next_id kept naming it, the app re-posted it, and
+// every other step waited (2026-11-28, Cardem t-22966361). Past the grace the
+// queue now moves on and the row says why.
+func TestAdmiralQueueSkipsAStrandedPostPastTheGraceWithANote(t *testing.T) {
+	taskID := strandedPostFixture(t, "2026-11-25T11:00:00Z")
+	w := queueSteps(t).AdmiralSteps
+	if w.NextID != "" {
+		t.Fatalf("a post stranded past the grace must not stay next_id: %q", w.NextID)
+	}
+	_, out, _ := ownedReminderCLI(t, "admiral", "steps", "--json")
+	if !strings.Contains(out, `"stranded"`) || !strings.Contains(out, "never recorded as asked") {
+		t.Fatalf("the skipped step must carry a visible note: %s", out)
+	}
+	// another step is asked instead of waiting behind it
+	addOwnerStep(t, "stepalpha", "m-0000000a", "Second question", "Options:\n- A\n- B", "--step-kind", "decision")
+	w = queueSteps(t).AdmiralSteps
+	if w.NextID == "" || strings.Contains(w.NextID, taskID) {
+		t.Fatalf("the queue must move on to the other step, got %q (stranded %s)", w.NextID, taskID)
+	}
+}
+
+func TestAdmiralQueueKeepsAFreshPostNextInsideTheGrace(t *testing.T) {
+	taskID := strandedPostFixture(t, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339))
+	w := queueSteps(t).AdmiralSteps
+	if !strings.Contains(w.NextID, taskID) {
+		t.Fatalf("a fresh post is still inside the record window and stays next: %q", w.NextID)
+	}
+}
+
+// The stale-address half: the app passes the chat's address from before a
+// relaunch, which the ledger no longer lists. The registered @admiral name
+// still names the chat, so the ask is recorded instead of failing forever.
+func TestAdmiralAskedFallsBackToTheRegisteredNameWhenTheAddressIsStale(t *testing.T) {
+	taskID, _, admSid := admiralFlowFixture(t)
+	adm := laneRow(admAddr, admSid, "stepalpha")
+	adm["preferenceKey"] = "stepalpha\u0001admiral"
+	writeLaneLedger(t, laneRow(origAddrOld, "11111111-2222-3333-4444-555555555555", "stepbeta"), adm)
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "register", "--chat", admAddr); code != 0 {
+		t.Fatalf("register: %d %s", code, stderr)
+	}
+	stale := "claude@00000000-0000-4000-8000-0000000000ff"
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "asked", taskID, "--anchor", "latest", "--chat", stale); code != 0 {
+		t.Fatalf("a stale address must fall back to the registered chat: %d %s", code, stderr)
+	}
+}

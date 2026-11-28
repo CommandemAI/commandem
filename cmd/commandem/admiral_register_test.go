@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -95,5 +96,32 @@ func TestAdmiralNameCannotBeClaimedBySecondChatOrAnAgent(t *testing.T) {
 		if b.Name == "admiral" && b.PreferenceKey != admiralRegKey {
 			t.Errorf("name moved: %+v", b)
 		}
+	}
+}
+
+// Trigger 2026-11-28: @admiral stayed bound to the strip tab the Admiral used
+// to be (tab:23) after the chat moved to its own panel namespace, so the name
+// reached a dead tab and register failed "already bound" on every launch.
+func TestAdmiralRegisterMovesAStaleBindingToThePanelChat(t *testing.T) {
+	f := namedBaselineFixture(t)
+	admiralRegLedger(t, f)
+	raw, _ := json.Marshal(map[string]any{"schema_version": 1, "bindings": []map[string]any{
+		{"name": "admiral", "project": namedBaselineProject, "preference_key": namedBaselineProject + "\x01tab:23", "created_at": "2026-11-27T11:21:13Z"},
+		{"name": "alpha", "project": namedBaselineProject, "preference_key": namedBaselineKey, "created_at": "2026-10-25T00:00:00Z"},
+	}})
+	chatLanesWrite(t, filepath.Join(f.support, "announce_names.json"), raw)
+	if r := chatLanesRun(t, false, "admiral", "register", "--chat", admiralRegAddr); r.code != 0 {
+		t.Fatalf("register over a stale binding: %d %s", r.code, r.stderr)
+	}
+	got := map[string]string{}
+	for _, b := range namedCLIRegistry(t, f) {
+		got[b.Name] = b.PreferenceKey
+	}
+	if got["admiral"] != admiralRegKey || got["alpha"] != namedBaselineKey {
+		t.Fatalf("bindings after register: %+v", got)
+	}
+	// a plain tab still cannot take the name
+	if r := chatLanesRun(t, false, "admiral", "register", "--chat", admiralOtherAdr); r.code == 0 {
+		t.Fatalf("a non-Admiral tab must not take @admiral: %s", r.stdout)
 	}
 }

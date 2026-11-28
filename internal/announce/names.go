@@ -187,10 +187,20 @@ func validBinding(b NameBinding) bool {
 func SetName(b NameBinding) (NameBinding, error) {
 	trace := newMailboxLockTrace()
 	defer trace.flush()
-	return setNameWithTrace(b, trace)
+	return setNameWithTrace(b, trace, false)
 }
 
-func setNameWithTrace(b NameBinding, trace *mailboxLockTrace) (NameBinding, error) {
+// RebindName is SetName that moves an existing name to the new tab. It exists
+// for the one name the app itself owns (@admiral): the Admiral chat moved from
+// a strip tab to its own panel namespace, and a create-only name kept pointing
+// at the old tab. Callers must gate who may call it; announce does not.
+func RebindName(b NameBinding) (NameBinding, error) {
+	trace := newMailboxLockTrace()
+	defer trace.flush()
+	return setNameWithTrace(b, trace, true)
+}
+
+func setNameWithTrace(b NameBinding, trace *mailboxLockTrace, rebind bool) (NameBinding, error) {
 	if b.CreatedAt.IsZero() {
 		b.CreatedAt = time.Now().UTC()
 	}
@@ -210,12 +220,16 @@ func setNameWithTrace(b NameBinding, trace *mailboxLockTrace) (NameBinding, erro
 	if err != nil {
 		return NameBinding{}, err
 	}
-	for _, old := range bindings {
+	for i, old := range bindings {
 		if old.Name != b.Name {
 			continue
 		}
 		if old.Project != b.Project || old.PreferenceKey != b.PreferenceKey {
-			return NameBinding{}, errors.New("announce: lane name is already bound to a different tab")
+			if !rebind || old.AliasFor != "" {
+				return NameBinding{}, errors.New("announce: lane name is already bound to a different tab")
+			}
+			bindings = append(bindings[:i], bindings[i+1:]...)
+			break
 		}
 		return old, nil
 	}

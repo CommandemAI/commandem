@@ -29,6 +29,10 @@ import (
 // admiralRegisteredName is the stable @name agents use to reach the Admiral.
 const admiralRegisteredName = "admiral"
 
+// admiralPanelKeySuffix ends the preference key of the app's Admiral chat
+// namespace (host + "\x01admiral", menubar AdmiralTab.ensureNamespace).
+const admiralPanelKeySuffix = "\x01admiral"
+
 // admiralChatDir is the working directory whose transcripts hold the Admiral
 // chat: the host project (the one that files the Admiral's own steps).
 func admiralChatDir() string {
@@ -51,7 +55,7 @@ func admiralSteps(jsonOut bool) int {
 	if code != 0 {
 		return code
 	}
-	q := admiral.BuildStepQueue(open, now, admiral.Label)
+	q := admiral.BuildStepQueueWith(open, now, admiral.Label, admiralStrandedLookup())
 	if jsonOut {
 		out := map[string]any{"admiral_steps": q}
 		if len(errs) > 0 {
@@ -64,6 +68,9 @@ func admiralSteps(jsonOut bool) int {
 	}
 	for _, r := range q.Steps {
 		fmt.Printf("%-10s %-12s %-9s %-8s %s\n", r.TaskID, r.Project, r.Status, r.Kind, r.Title)
+		if r.Stranded != "" {
+			fmt.Printf("           note: %s\n", r.Stranded)
+		}
 	}
 	if q.NextID != "" {
 		fmt.Printf("Next to ask: %s\n", q.NextID)
@@ -171,32 +178,55 @@ func admiralChatSession() string {
 	return ""
 }
 
-// admiralStrandedAsks feeds T12: the next owner step to ask, when its marker
-// is already in the Admiral chat transcript yet the step was never recorded as
-// asked. Read-only, nothing here writes.
+// admiralStrandedLookup finds, for the step that would be asked next, when its
+// marker last reached the Admiral chat transcript. It reads the transcript only
+// for pending candidates, in queue order, and only when the @admiral name
+// resolves to a chat with a session.
+func admiralStrandedLookup() admiral.StrandedPost {
+	sid, dir := admiralChatSession(), admiralChatDir()
+	if sid == "" || dir == "" {
+		return nil
+	}
+	return func(r admiral.StepRow) (time.Time, bool) {
+		return admiralPostMention(dir, sid, r.TaskID)
+	}
+}
+
+// admiralStrandedAsks feeds T12: owner steps whose post is already in the
+// Admiral chat transcript yet were never recorded as asked. The queue skips
+// them (bounded retry) so the rest of the owner steps are not held; T12 keeps
+// them visible. Read-only, nothing here writes.
 func admiralStrandedAsks() ([]rules.AdmStrandedAsk, error) {
 	now := time.Now()
 	open, _, _, code := collectOwnerStepsAll("", false, now)
 	if code != 0 {
 		return nil, fmt.Errorf("owner steps could not be read")
 	}
-	q := admiral.BuildStepQueue(open, now, admiral.Label)
-	if q.NextID == "" {
+	lookup := admiralStrandedLookup()
+	if lookup == nil {
 		return nil, nil
 	}
-	sid, dir := admiralChatSession(), admiralChatDir()
-	if sid == "" || dir == "" {
-		return nil, nil
-	}
+	q := admiral.BuildStepQueueWith(open, now, admiral.Label, lookup)
+	var out []rules.AdmStrandedAsk
 	for _, r := range q.Steps {
-		if r.ID != q.NextID || r.Status != admiral.StepPending {
+		if r.Status != admiral.StepPending {
 			continue
 		}
-		if at, ok := admiralPostMention(dir, sid, r.TaskID); ok {
-			return []rules.AdmStrandedAsk{{Project: r.Project, StepID: r.ID, Title: r.Title, PostedAt: at}}, nil
+		if r.Stranded != "" {
+			if at, ok := lookup(r); ok {
+				out = append(out, rules.AdmStrandedAsk{Project: r.Project, StepID: r.ID, Title: r.Title, PostedAt: at})
+			}
+			continue
+		}
+		if r.ID == q.NextID {
+			// Inside the grace: not yet skipped, but reported so the trigger
+			// can stay quiet exactly until the grace passes.
+			if at, ok := lookup(r); ok {
+				out = append(out, rules.AdmStrandedAsk{Project: r.Project, StepID: r.ID, Title: r.Title, PostedAt: at})
+			}
 		}
 	}
-	return nil, nil
+	return out, nil
 }
 
 func admiralAsked(args []string, anchor, chat string, jsonOut bool) int {
@@ -223,6 +253,13 @@ func admiralAsked(args []string, anchor, chat string, jsonOut bool) int {
 		return code
 	}
 	agent, sid := ownerask.LookupSession(chat)
+	if sid == "" {
+		// The address the app passed went stale (a relaunch gives the chat a
+		// new one); the registered @admiral binding still names the chat.
+		if reg := admiralChatSession(); reg != "" {
+			agent, sid = "claude", reg
+		}
+	}
 	if sid == "" {
 		fmt.Fprintf(os.Stderr, "commandem: the chat %s is not in the lane ledger; no step was changed.\n", chat)
 		return 1
@@ -507,7 +544,15 @@ func admiralRegister(chat string, jsonOut bool) int {
 		fmt.Fprintln(os.Stderr, "commandem: the address must identify one unique tab with project and full preference key in the lane ledger; no name was changed.")
 		return 1
 	}
-	b, err := announce.SetName(announce.NameBinding{Name: admiralRegisteredName, Project: *matches[0].Project, PreferenceKey: *matches[0].PreferenceKey})
+	want := announce.NameBinding{Name: admiralRegisteredName, Project: *matches[0].Project, PreferenceKey: *matches[0].PreferenceKey}
+	b, err := announce.SetName(want)
+	if err != nil && strings.HasSuffix(want.PreferenceKey, admiralPanelKeySuffix) {
+		// The Admiral chat lives in its own panel namespace now; a binding made
+		// while it was a strip tab (2026-11-27: tab:23) names a dead tab and
+		// left @admiral and the step record pointing nowhere. Only the app's
+		// own Admiral namespace may take the name over.
+		b, err = announce.RebindName(want)
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: register @%s: %v\n", admiralRegisteredName, err)
 		return 1
