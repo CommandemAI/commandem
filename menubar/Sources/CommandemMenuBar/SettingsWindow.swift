@@ -323,6 +323,10 @@ struct SettingsWindowView: View {
     // Layout (mirrors the sidebar/menu live controls -- same key, so no drift).
     @AppStorage("commandem.sidebarCollapsed") private var sidebarCollapsed = false
     @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
+    // The Admiral panel's remembered size and dock side (also set from its header). A change here
+    // is adopted by open panels and is where new windows start.
+    @AppStorage(AdmiralPanelPrefs.lastSizeKey) private var admiralPanelSizeRaw = AdmiralPanelSize.strip.rawValue
+    @AppStorage(AdmiralPanelPrefs.lastSideKey) private var admiralPanelSideRaw = AdmiralPanelSide.right.rawValue
     @AppStorage("commandem.simpleLayout") private var simpleLayout = false
     @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = SecondPanePreference.defaultMode
     @AppStorage("commandem.sidebarSingleClick") private var sidebarSingleClick = "open"
@@ -903,6 +907,20 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .help("Setting the environment variable COMMANDEM_SIMPLE_LAYOUT=1 forces this on.")
 
+                Picker("Admiral panel size", selection: Binding(
+                    get: { AdmiralPanelSize.stored(admiralPanelSizeRaw) ?? .strip },
+                    set: { admiralPanelSizeRaw = $0.rawValue
+                           NotificationCenter.default.post(name: AdmiralPanelPrefs.defaultsChanged, object: nil) })) {
+                    ForEach(AdmiralPanelSize.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Picker("Admiral panel side", selection: Binding(
+                    get: { AdmiralPanelSide.stored(admiralPanelSideRaw) ?? .right },
+                    set: { admiralPanelSideRaw = $0.rawValue
+                           NotificationCenter.default.post(name: AdmiralPanelPrefs.defaultsChanged, object: nil) })) {
+                    ForEach(AdmiralPanelSide.allCases, id: \.self) { Text($0 == .right ? "Right" : "Left").tag($0) }
+                }
+                Text("Where the Admiral panel opens and which edge it docks to. The Strip is the narrow side column, Pane takes about half the work area, Whole area fills it and keeps the sidebar. Choosing in the panel header remembers it too.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle("Open in dual-pane by default", isOn: $dualPaneDefault)
                     .disabled(simpleLayout)
                 Picker("Default second pane", selection: $defaultSecondPane) {
@@ -1226,6 +1244,7 @@ struct SettingsWindowView: View {
         TranscriptLookPrefs.colourKey,
         ChatTabFallbackPrefs.key, AgentPickerPrefs.showAllKey,
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
+        AdmiralPanelPrefs.lastSizeKey, AdmiralPanelPrefs.lastSideKey,
         "commandem.tabBarIconsOnly", "commandem.chatTabIconsOnly", "commandem.tabIconSize", ThemePrefs.toolbarStyleKey,
         "commandem.quitOnWindowClose", TerminalPersistence.key, TerminalAutoStart.key,
         "commandem.roadmapCompanionHidden", "commandem.companionExpected",
