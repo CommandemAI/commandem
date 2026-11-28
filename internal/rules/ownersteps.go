@@ -206,3 +206,27 @@ func VisibleOwnerSteps(steps []OwnerStep, snoozedUntil map[string]time.Time, now
 	})
 	return out
 }
+
+// OwnerStepStaleAfter is how old a step (by its filed time) or how quiet its
+// project (no commit and no chat) may be before the Admiral stops asking it on
+// its own (owner decision 2026-11-28: a months-old step from a dormant project
+// was posted fresh in two Admiral sessions, Cardem t-22966361).
+const OwnerStepStaleAfter = 14 * 24 * time.Hour
+
+// OwnerStepStalePrefix opens every stale reason so a reader can tell the step
+// is still open and listed, only not auto-asked.
+const OwnerStepStalePrefix = "stale, not auto-asked: "
+
+// OwnerStepStaleReason reports why a pending step is not auto-asked, or "".
+// lastActivity is the project's newest commit or chat (zero when unknown, which
+// never marks a step stale). Deterministic; no model output.
+func OwnerStepStaleReason(s OwnerStep, lastActivity, now time.Time) string {
+	if t, err := time.Parse(time.RFC3339, s.Asked); err == nil && now.Sub(t) > OwnerStepStaleAfter {
+		return OwnerStepStalePrefix + "filed " + itoa(int(now.Sub(t).Hours()/24)) + " days ago (older than 14 days)"
+	}
+	if !lastActivity.IsZero() && now.Sub(lastActivity) > OwnerStepStaleAfter {
+		return OwnerStepStalePrefix + "no commits or chat in " + s.Project + " for " +
+			itoa(int(now.Sub(lastActivity).Hours()/24)) + " days (inactive project)"
+	}
+	return ""
+}

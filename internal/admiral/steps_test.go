@@ -223,3 +223,37 @@ func TestEmptyStepIsHeldBackNotAsked(t *testing.T) {
 		t.Errorf("a note is enough: %+v", r)
 	}
 }
+
+func TestStaleStepsAreListedWithAReasonAndNeverNext(t *testing.T) {
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	old := step("cardem", "t-old", now.Add(-20*24*time.Hour).Format(time.RFC3339), rules.StepKindDecision)
+	quiet := step("dormant", "t-quiet", now.Add(-2*24*time.Hour).Format(time.RFC3339), rules.StepKindDecision)
+	unknown := step("newrepo", "t-unknown", "", rules.StepKindDecision)
+	fresh := step("live", "t-fresh", now.Add(-1*time.Hour).Format(time.RFC3339), rules.StepKindDecision)
+	activity := func(p string) time.Time {
+		switch p {
+		case "dormant":
+			return now.Add(-30 * 24 * time.Hour)
+		case "live":
+			return now.Add(-time.Hour)
+		}
+		return time.Time{} // unknown never makes a step stale
+	}
+	q := BuildStepQueueActive([]rules.OwnerStep{old, quiet, unknown, fresh}, now, "admiral", nil, activity)
+	got := map[string]string{}
+	for _, r := range q.Steps {
+		got[r.TaskID] = r.Stale
+	}
+	if !strings.Contains(got["t-old"], "older than 14 days") || !strings.Contains(got["t-quiet"], "inactive project") {
+		t.Errorf("stale reasons must be visible: %v", got)
+	}
+	if got["t-unknown"] != "" || got["t-fresh"] != "" {
+		t.Errorf("unknown activity and fresh steps are not stale: %v", got)
+	}
+	if q.Count != 4 {
+		t.Errorf("a stale step is never dropped: %d", q.Count)
+	}
+	if q.NextID == old.ID() || q.NextID == quiet.ID() {
+		t.Errorf("a stale step must never be next: %q", q.NextID)
+	}
+}
