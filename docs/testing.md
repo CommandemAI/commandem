@@ -340,6 +340,90 @@ future `make live-snapshots` CAPTURE SUMMARY reports an INCOMPLETE state
 again -- the log will name the source used (`composited` vs
 `cacheDisplay`) and the exact fraction for that state.
 
+## The live-snapshot gate in the VM (`make live-snapshots-vm`)
+
+Owner directive 2026-11-28: **never take the owner's desktop for UI test
+runs.** macOS Spaces do not isolate focus or the frontmost app, so a harness
+that activates the app or makes a window key steals keyboard focus mid-work.
+So there are two live-snapshot gates:
+
+| Gate | Where | Activation | What it proves |
+|---|---|---|---|
+| `make live-snapshots` | host | never (no-activate mode) | window-level drawing for every state that is visible; key-window checks report `SKIP vm-only`, never PASS |
+| `make live-snapshots-vm` | Tart VM, headless | on (`COMMANDEM_LIVE_SNAPSHOT_ACTIVATE=1`) | the full harness, nothing may SKIP, key-window control must pass |
+
+`make live-snapshots-vm` builds the **debug** app on the host (`LiveSnapshot`
+is `#if DEBUG`), then `scripts/live-snapshots-vm.sh` calls `scripts/vm-run.sh`,
+which:
+
+1. waits for a free VM slot (macOS allows two running VMs; another lane may hold
+   both), boots the QA VM (default `commandem-tahoe27-qa`, macOS 27; `COMMANDEM_TEST_VM=commandem-sequoia-qa` selects macOS 15) with `tart run --no-graphics` (no window
+   on the host), waits for its IP and ssh;
+2. refuses a guest that is logged out, locked or showing the screensaver;
+3. copies in the debug app, its bundles and frameworks, the `commandem` CLI built
+   from this tree, and `scripts/`;
+4. runs `scripts/live-snapshots-guest.sh`, which launches the app into the
+   guest user's GUI session with `launchctl asuser`, not from the bare ssh
+   session;
+5. copies the PNGs and `live-snapshots.log` back to `menubar/.live-snapshots-vm/`
+   (`LIVEDIR=` overrides), prints the CAPTURE SUMMARY and exits nonzero on any
+   failure; stops the VM only if this run started it.
+
+Every step is bounded and fails with `commandem: vm-run FAILED at <step>: ...`
+(`preflight`, `vm-slot`, `boot`, `ssh`, `gui-session`, `stage`, `copy-in`, `run`,
+`copy-out`). Knobs: `COMMANDEM_TEST_VM` (alias `COMMANDEM_VM_NAME`; switch to the macOS 27 VM when it exists), `COMMANDEM_VM_USER`,
+`COMMANDEM_VM_PASSWORD` (default is the public default of the Cirrus base
+image and is never printed), `COMMANDEM_VM_KEY` (key-only guests; defaults to
+`~/Library/Application Support/commandem/vm-<name>/id_ed25519` when present), the `COMMANDEM_VM_*_TIMEOUT` set, `COMMANDEM_VM_KEEP=1`,
+`LIVEHANG`, `MIN_STATES`.
+
+### What makes the VM run green
+
+- The harness fails (not skips) when a window never opened, when fewer than the
+  declared minimum of states were captured (`COMMANDEM_LIVE_SNAPSHOT_MIN_STATES`,
+  default 100 with activation on), or when any check SKIPs with activation on.
+- The key-window control: the Discover filter must receive real key events as the
+  key window and the sentinel text `abc` must land. A run that never reached it,
+  or where it failed, is red.
+
+### Controls (a gate that cannot go red proves nothing)
+
+```bash
+make live-snapshots-vm PLANT=blank:live-07-chat-document   # planted blank must fail; only that capture INCOMPLETE
+CONTROL=activate-red ./scripts/live-snapshots-vm.sh        # an activating launch must be flagged by the observer
+```
+
+The planted run passes the control only when the run is red, exactly the planted
+capture is INCOMPLETE, and the other states are `ok` in the same run.
+
+### The host never activates: the activation observer
+
+`make live-snapshots` runs `scripts/activation_observer.swift` for the whole
+run. It logs every `NSWorkspace` didActivateApplication event and fails on any
+activation whose PID is a descendant of the recipe shell or whose executable is
+under `menubar/.build`. It never matches by app name (the owner's own Commandem
+runs). Fail-closed: an event it cannot identify, zero events seen, or an
+observer that died is INCONCLUSIVE (exit 2), never green; a violation kills the
+offender and exits 3. Verdict file: `<LIVEDIR>/activation-observer.log`.
+
+### The seven `scripts/verify-*.sh` probes
+
+They activate the app and send real clicks and keys, so on the host they
+**refuse** (exit 64) unless `COMMANDEM_IN_VM=1` or `COMMANDEM_ALLOW_HOST_ACTIVATE=1`
+(one deliberate host run). Run them in the VM:
+
+```bash
+./scripts/vm-run.sh -- ./scripts/verify-tab-click.sh --skip-build
+```
+
+Measured on macOS 27 (4 CPU): a full run takes about 13 minutes and captures 115 states.
+The guest has no git and no Vision runtime, so the fixture registry is seeded on
+the host and the Agent Setup check reads the accessibility tree (enabled in
+activation mode).
+
+Do not edit `vm-run.sh` or the live-snapshot scripts while a VM run is in
+progress: bash reads scripts incrementally and a mid-run edit corrupts the run.
+
 ## How the owner's everyday flows are tested (`make your-day`)
 
 `make your-day` drives the REAL assembled app (the signed debug executable,
