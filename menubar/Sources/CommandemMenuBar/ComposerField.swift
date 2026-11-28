@@ -74,6 +74,9 @@ struct ComposerField: NSViewRepresentable {
     // it retires an already-open menu when provider/account/session changes.
     var contextMenuScopeKey: String = ""
     var onAttachImage: (() -> Void)? = nil
+    /// Cmd-V hook: returns true when the pasteboard was an image paste and was
+    /// handled (attached, or refused with a notice); false leaves it to text paste.
+    var onPasteAttachments: ((NSPasteboard) -> Bool)? = nil
     var onOpenQuickActions: (() -> Void)? = nil
     var onDiscoverRecipes: (() -> Void)? = nil
 
@@ -90,6 +93,7 @@ struct ComposerField: NSViewRepresentable {
         tv.setAccessibilityHelp("Return sends. Shift-Return or Option-Return inserts a new line.")
         tv.delegate = context.coordinator
         tv.onSend = onSend
+        tv.onPasteAttachments = onPasteAttachments
         tv.onResignMentions = { [weak coordinator = context.coordinator] in coordinator?.hideMentionList() }
         tv.onRecall = onRecall
         tv.onRecallForward = onRecallForward
@@ -216,6 +220,7 @@ struct ComposerField: NSViewRepresentable {
             context.coordinator.lastPushed = text
         }
         tv.onSend = onSend
+        tv.onPasteAttachments = onPasteAttachments
         tv.onResignMentions = { [weak coordinator = context.coordinator] in coordinator?.hideMentionList() }
         tv.onRecall = onRecall
         tv.onRecallForward = onRecallForward
@@ -808,6 +813,15 @@ struct ComposerField: NSViewRepresentable {
 // @file / line-start-/command tokens through native completion.
 final class ComposerTextView: NSTextView {
     var onFocusChange: ((Bool) -> Void)?
+    /// See ComposerPaste: an image on the pasteboard attaches instead of pasting.
+    var onPasteAttachments: ((NSPasteboard) -> Bool)?
+    /// Test seam: the pasteboard Cmd-V reads. Production reads the general one.
+    var pasteboardSource: () -> NSPasteboard = { .general }
+
+    override func paste(_ sender: Any?) {
+        if let hook = onPasteAttachments, hook(pasteboardSource()) { return }
+        super.paste(sender)
+    }
     private var focusRevision: UInt64 = 0
     private var lastPublishedFocus: Bool?
 
