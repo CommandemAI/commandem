@@ -419,6 +419,7 @@
   "account_billing_kinds": ["subscription", "api_credits", "unknown"],
   "usage_limit_states": ["ok", "near", "at", "unknown"],
   "usage_cache_states": ["fresh", "stale", "empty"],
+  "matrix_index_reasons": ["index_missing", "registry_changed", "schema_mismatch", "projection_missing", "stale", "cached_snapshot", "cached_only"],
   "usage_lane_coverage_states": ["available", "missing", "invalid", "partial", "stale"],
   "announce_archive_kinds": ["staged", "named", "receipts", "trace"],
   "announce_archive_reasons": ["routed", "expired", "pruned", "rotated"],

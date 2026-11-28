@@ -144,19 +144,44 @@ func capMatrixTombstones(tombstones map[string]matrixTombstone) {
 }
 
 func loadMatrixIndex(path string) MatrixIndex {
+	idx, _ := loadMatrixIndexStatus(path)
+	return idx
+}
+
+// matrixIndexFile says why loadMatrixIndexStatus returned a non-present index.
+// Readers need the difference: an absent file means "refresh once", while an
+// unreadable or schema-mismatched file means a refresh must rebuild it.
+type matrixIndexFile struct {
+	State   string // absent | unreadable | schema_mismatch | ok
+	ModTime time.Time
+}
+
+func loadMatrixIndexStatus(path string) (MatrixIndex, matrixIndexFile) {
 	idx := MatrixIndex{Schema: matrixIndexSchema, TombstoneSchema: matrixTombstoneSchema,
 		Entries: map[string]matrixIndexEntry{}, Tombstones: map[string]matrixTombstone{}}
+	file := matrixIndexFile{State: "absent"}
 	if path == "" {
-		return idx
+		return idx, file
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return idx
+		if !errors.Is(err, fs.ErrNotExist) {
+			file.State = "unreadable"
+			if info, statErr := os.Stat(path); statErr == nil {
+				file.ModTime = info.ModTime()
+			}
+		}
+		return idx, file
 	}
+	if info, statErr := os.Stat(path); statErr == nil {
+		file.ModTime = info.ModTime()
+	}
+	file.State = "unreadable"
 	var loaded MatrixIndex
 	if json.Unmarshal(b, &loaded) != nil {
-		return idx
+		return idx, file
 	}
+	file.State = "schema_mismatch"
 	// Tombstones have an independent schema so an entry/parser schema rebuild
 	// does not erase deletion evidence.
 	if loaded.TombstoneSchema == matrixTombstoneSchema && loaded.Tombstones != nil {
@@ -164,8 +189,9 @@ func loadMatrixIndex(path string) MatrixIndex {
 		idx.Tombstones = loaded.Tombstones
 	}
 	if loaded.Schema != matrixIndexSchema || loaded.Entries == nil {
-		return idx
+		return idx, file
 	}
+	file.State = "ok"
 	// Entry and deletion-evidence schemas are independent. A valid entry
 	// inventory must not smuggle tombstones from an incompatible schema back
 	// through the early compatibility path above.
@@ -186,7 +212,7 @@ func loadMatrixIndex(path string) MatrixIndex {
 		}
 	}
 	loaded.present = true
-	return loaded
+	return loaded, file
 }
 
 func saveMatrixIndex(path string, idx MatrixIndex) error {
