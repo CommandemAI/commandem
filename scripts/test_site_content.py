@@ -174,7 +174,7 @@ class LaunchSectionTests(unittest.TestCase):
     def test_launch_switch_both_states(self):
         html = (self.ROOT / "gallery/index.html").read_text()
         pre = content.apply_launch_state(html, live=False)
-        self.assertIn("Public beta coming November 27", pre)
+        self.assertIn("Public beta coming in early December", pre)
         self.assertIn("Join the Discord", pre)
         self.assertIn("https://commandem.ai/discord", pre)
         self.assertIn("Follow @CommandemAI on X", pre)
@@ -284,7 +284,7 @@ class LaunchSectionTests(unittest.TestCase):
     def test_pre_launch_text_does_not_contradict_itself(self):
         for name in content.pages(self.ROOT):
             html = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=False)
-            if "Public beta coming November 27" in html:
+            if "Public beta coming in early December" in html:
                 self.assertNotIn("repository decision", html, name)
 
     def test_research_source_note_follows_launch_state(self):
