@@ -51,7 +51,7 @@ func TestT7CountsVerifiedNonterminalPeers(t *testing.T) {
 			}
 			m := squadron.Member{
 				ID: "worker", SessionID: tc.session, ChatAddress: address, Status: tc.status,
-				Dismissed: tc.dismissed, HeartbeatAt: now,
+				Dismissed: tc.dismissed, HeartbeatAt: now.Add(-time.Hour), // idle: work waits on the lead
 			}
 			if tc.left {
 				m.LeftAt = &now
@@ -81,7 +81,7 @@ func TestT7CountsVerifiedNonterminalPeers(t *testing.T) {
 				}
 				return
 			}
-			if len(firing) != 1 || !strings.HasSuffix(firing[0].Evidence, "with "+tc.want) {
+			if len(firing) != 1 || !strings.Contains(firing[0].Evidence, "with "+tc.want+"; none working") {
 				t.Errorf("T7 = %+v, want %q", firing, tc.want)
 			}
 		})
@@ -284,7 +284,7 @@ func TestOwnerWaitFromSquadronBeats(t *testing.T) {
 				ID: "sq-1", Title: "job", Project: "P", Coordinator: "a",
 				Members: []squadron.Member{
 					{ID: "a", PID: 100, Status: tc.status, HeartbeatAt: now.Add(-tc.silence)},
-					{ID: "b", PID: 101, SessionID: verifiedT7PeerSession, Status: squadron.StatusRunning, HeartbeatAt: now},
+					{ID: "b", PID: 101, SessionID: verifiedT7PeerSession, Status: squadron.StatusRunning, HeartbeatAt: now.Add(-time.Hour)},
 				},
 				Events: []squadron.Event{{At: now.Add(-tc.wait), Kind: squadron.EventStatusChange, Member: "a", Detail: string(tc.status)}},
 			}
