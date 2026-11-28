@@ -637,3 +637,40 @@ enum RunFailureKindVocab: String, CaseIterable {
     case agentMissing = "agent-missing"
     case checkFailed = "check-failed"
 }
+
+// Mirrors internal/agents approvaljournal.go: why an approval decision went the
+// way it did, and how it was settled, as written to policy_audit.jsonl rows
+// (`cause`, `causes`, `resolution`). Asserted against contract/vocab.json's
+// approval_causes and approval_resolutions by WireVocabTests.
+enum ApprovalCauseVocab: String, CaseIterable {
+    case denyRule = "deny_rule"
+    case askRule = "ask_rule"
+    case allowRule = "allow_rule"
+    case hardFloor = "hard_floor"
+    case policyUnavailable = "policy_unavailable"
+    case savedGrant = "saved_grant"
+    case sessionGrant = "session_grant"
+    case modeFull = "mode_full"
+    case modeAcceptEdits = "mode_accept_edits"
+    case modeDefault = "mode_default"
+    case modePlan = "mode_plan"
+    case unclassifiableShell = "unclassifiable_shell"
+    case gateControl = "gate_control"
+    case unscopedTarget = "unscoped_target"
+    case unknownTool = "unknown_tool"
+    case readOnlyTool = "read_only_tool"
+    case malformedRequest = "malformed_request"
+    case workspaceMismatch = "workspace_mismatch"
+    case ownerGone = "owner_gone"
+    case unknown
+}
+
+enum ApprovalResolutionVocab: String, CaseIterable {
+    case auto
+    case ownerDecision = "owner_decision"
+    case timeout
+    case chatEnded = "chat_ended"
+    case ownerGone = "owner_gone"
+    case cancelled
+    case providerSettled = "provider_settled"
+}

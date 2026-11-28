@@ -1469,6 +1469,8 @@ Fleet policy: editable never/ask-first/allowed command rules across every repo +
 
 | flag | meaning |
 |---|---|
+| `--agent` | With `audit`: only decisions made for this agent (for example antigravity). |
+| `--by` | With `audit`: count matching decisions by cause, resolution, decision or mode instead of listing them. |
 | `--json` | Emit machine-readable JSON. |
 | `--md` | With `audit`: emit an exportable Markdown decision log (what the agent did + why each call was allowed/denied). |
 | `--primary` | With add/rm/disable-floor/restore-floor on a project: proceed even though cwd is a different git worktree of the same repository than that project. |
