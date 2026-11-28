@@ -186,6 +186,12 @@ func TestCoordinationReadyBeatExactOwnerAndReplay(t *testing.T) {
 		}
 		readReadyEvidence(t, store, "ready-"+report.Head+".json")
 	}
+	// READY is a state on the member and the card headline, not free text
+	// (Mission m-53dd5809): the lane never reported done.
+	member := f.view(t)
+	if string(member["ready"]) != "true" || string(member["ready_head"]) != `"`+report.Head+`"` || string(member["status"]) == `"done"` {
+		t.Fatalf("beat --ready did not make the member READY: %v", member)
+	}
 	replacement := report
 	replacement.Caveats = []string{"different bytes for the same head"}
 	if out, stderr, code := f.beat(t, caller, "--ready", saveReadyFixture(t, replacement)); code == 0 || !strings.Contains(stderr, "different bytes") {
