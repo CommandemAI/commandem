@@ -18,15 +18,27 @@ const writeWindowHookProtocol = "commandem-write-window-preflight-v1"
 
 func cmdWindow(cmd *cobra.Command, args []string) int {
 	if len(args) < 1 || len(args) > 2 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem window open|hold|release [<project>] --reason REASON")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem window show|check|open|hold|release [<project>]")
 		return 2
 	}
 	action := args[0]
-	if action != "open" && action != "hold" && action != "release" {
+	if action != "show" && action != "check" && action != "open" && action != "hold" && action != "release" {
 		fmt.Fprintf(os.Stderr, "commandem: unknown window action %q\n", action)
 		return 2
 	}
 	flags := cmd.Flags()
+	if action == "show" || action == "check" {
+		if flags.Changed("reason") || flags.Changed("ttl") {
+			fmt.Fprintln(os.Stderr, "commandem: --reason and --ttl are for write window changes.")
+			return 2
+		}
+		project, code := requestedWindowProject(args[1:])
+		if code != 0 {
+			return code
+		}
+		jsonOut, _ := flags.GetBool("json")
+		return inspectWriteWindow(project, action, jsonOut)
+	}
 	reason, _ := flags.GetString("reason")
 	if strings.TrimSpace(reason) == "" {
 		fmt.Fprintln(os.Stderr, "commandem: --reason is required for window changes.")
@@ -71,6 +83,63 @@ func cmdWindow(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Printf("commandem: write window for %q is %s. %s\n", lease.Project, lease.State, lease.Reason)
 	return 0
+}
+
+func inspectWriteWindow(project, action string, jsonOut bool) int {
+	if action == "check" && !jsonOut {
+		if err := checkWriteWindow(project); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+	state := writewindow.New(support.InspectionPath("write-windows"))
+	var lease writewindow.Lease
+	var err error
+	if action == "check" {
+		lease, err = state.Check(project)
+	} else {
+		lease, err = state.Read(project)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if lease.Project == "" {
+		lease = writewindow.Lease{Project: project, State: writewindow.Open}
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"window": lease})
+	}
+	status := string(lease.State)
+	if lease.Expired {
+		status = "open (previous hold expired)"
+	}
+	fmt.Printf("Write window for %q is %s.\n", project, status)
+	if lease.HolderSession != "" {
+		fmt.Printf("Holder session %s\n", lease.HolderSession)
+	}
+	if lease.Reason != "" {
+		fmt.Printf("Reason %s\n", lease.Reason)
+	}
+	if !lease.ExpiresAt.IsZero() {
+		fmt.Printf("Expires %s\n", lease.ExpiresAt.UTC().Format(time.RFC3339))
+	}
+	return 0
+}
+
+// The Git hooks use the no-argument check from the checkout root.
+func gitLocalWriteWindowCheck() int {
+	dir, err := os.Getwd()
+	var project string
+	if err == nil {
+		project, err = registeredWindowRepo(dir)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: cannot check write window: %v\n", err)
+		return 1
+	}
+	return inspectWriteWindow(project, "check", false)
 }
 
 func requestedWindowProject(args []string) (string, int) {

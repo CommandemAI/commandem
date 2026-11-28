@@ -11,7 +11,8 @@
 # output goldens. The prefs catalog and Preferences definition also trigger
 # the scalar completeness check. Verb registrations and reference paths
 # check the site inventory. Startup and pre-push source paths select their
-# ordering and lockstep tests. Tests use the capped runner's private state.
+# ordering and lockstep tests. Added or deleted Go paths under cmd and internal
+# check the privacy seam inventory. Tests use the capped runner's private state.
 # The hook scans the index for deleted paths and for reference and pre-push
 # paths that pre-commit's filename filter does not pass.
 #
@@ -41,6 +42,7 @@ public_reason=""
 inventory_reason=""
 startup_reason=""
 lockstep_reason=""
+seam_reason=""
 classify_path() {
     local f="$1" blob="$2"
     case "$f" in
@@ -100,6 +102,10 @@ if [ "$scan_deletions" -eq 1 ]; then
             break
         fi
         IFS= read -r -d '' f || break
+        case "$change:$f" in
+            A:cmd/*.go|A:internal/*.go|D:cmd/*.go|D:internal/*.go)
+                seam_reason="${seam_reason:-$f}" ;;
+        esac
         if [ "$change" = D ]; then
             classify_path "$f" "HEAD:$f"
         else
@@ -110,7 +116,7 @@ if [ "$scan_deletions" -eq 1 ]; then
         fi
     done < <(
         git diff --cached --name-status --no-ext-diff --no-renames -z -- \
-            cmd/commandem internal/support internal/workbench docs/verb-index.md 'gallery/reference*' \
+            cmd internal docs/verb-index.md 'gallery/reference*' \
             scripts/git-hooks/pre-push internal/health/prepush_hook.sh &&
             printf '\0'
     )
@@ -120,7 +126,7 @@ if [ "$scan_deletions" -eq 1 ]; then
     fi
 fi
 
-if [ -z "$output_reason$prefs_reason$public_reason$inventory_reason$startup_reason$lockstep_reason" ]; then
+if [ -z "$output_reason$prefs_reason$public_reason$inventory_reason$startup_reason$lockstep_reason$seam_reason" ]; then
     if [ "${COMMANDEM_CLI_GUARD_DRYRUN:-}" = "1" ]; then
         echo skip
     elif [ "$scan_deletions" -eq 1 ]; then
@@ -163,6 +169,10 @@ fi
 if [ -n "$lockstep_reason" ]; then
     echo "cli-surface-guard: $lockstep_reason triggers the pre-push hook lockstep check" >&2
     "${runner[@]}" -run '^TestPrePushHookLockstep$' ./internal/health >>"$log" 2>&1 || status=1
+fi
+if [ -n "$seam_reason" ]; then
+    echo "cli-surface-guard: $seam_reason triggers the privacy seam inventory check" >&2
+    "${runner[@]}" -run '^TestPrivacyGateSeamCoverage$' ./internal/privacygate >>"$log" 2>&1 || status=1
 fi
 site_selector=""
 if [ -n "$public_reason" ]; then
@@ -223,6 +233,12 @@ if [ -n "$lockstep_reason" ]; then
     cat >&2 <<'EOF2'
   - Pre-push hook parity (TestPrePushHookLockstep): copy the reviewed canonical
     scripts/git-hooks/pre-push to internal/health/prepush_hook.sh and stage both.
+EOF2
+fi
+if [ -n "$seam_reason" ]; then
+    cat >&2 <<'EOF2'
+  - Privacy seam inventory (TestPrivacyGateSeamCoverage): review the moved,
+    added or removed provider spawn and its gate or explicit allowlist reason.
 EOF2
 fi
 echo 'Skip (disclosed, not for routine use): COMMANDEM_SKIP_CLI_GUARD=1.' >&2
