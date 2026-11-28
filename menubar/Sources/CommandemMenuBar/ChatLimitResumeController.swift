@@ -100,10 +100,14 @@ struct ChatLimitResumeReply: Decodable, Equatable, Sendable {
         let reason: String
         let outcome: String?
         let expiresAt: String?
+        /// When the usage reading the verdict rests on was taken. Additive;
+        /// absent from older binaries.
+        var observedAt: String? = nil
 
         enum CodingKeys: String, CodingKey {
             case id, name, ready, reason, outcome
             case expiresAt = "expires_at"
+            case observedAt = "observed_at"
         }
     }
     let schemaVersion: Int
@@ -277,6 +281,8 @@ final class ChatLimitResumeController {
         publish(.checking, detail: "Checking this agent's current usage.")
         do {
             let reply = try await client.perform(request(.check, spec: work.spec, id: id))
+            ChatTrace.note("LIMIT-RESUME check ready=\(reply.result.ready) reason=\(reply.result.reason) "
+                + "observedAt=\(reply.result.observedAt ?? "unknown")")
             guard isCurrent(work.token) else { return }
             guard enabled(work.spec.preferenceKey) else { await cancel(source: .optOut); return }
             if finishTerminal(reply, id: id) { return }
@@ -292,6 +298,7 @@ final class ChatLimitResumeController {
                 publish(.pending, detail: "Waiting for this conversation to be ready.")
             }
         } catch {
+            ChatTrace.note("LIMIT-RESUME check reason=request-failed observedAt=unknown")
             guard isCurrent(work.token) else { return }
             publish(.pending, detail: "Usage could not be checked. Nothing will start yet.")
         }

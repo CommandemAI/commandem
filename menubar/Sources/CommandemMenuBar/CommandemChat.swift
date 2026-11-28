@@ -5858,22 +5858,45 @@ final class CommandemChat {
         return trimmed.isEmpty || trimmed.lowercased() == "default" ? "default" : trimmed
     }
 
+    /// The first guard that keeps a limit hit from staging an automatic resume,
+    /// or nil when every guard passes. One definition serves the decision and
+    /// its log line, so the logged reason is the real one.
+    private func limitResumeStageSkipReason(now: Date) -> String? {
+        guard let args = lastStartArgs else { return "no-start-args" }
+        if args.commandemPath == nil { return "no-commandem-path" }
+        if isMentionTurn { return "mention-turn" }
+        if transportDir != nil { return "transport-dir" }
+        if args.privacyMode.usesEphemeralRetention { return "ephemeral-privacy" }
+        if KillSentinel.active { return "kill-sentinel" }
+        if capabilityProvider != args.agent { return "capability-provider-mismatch" }
+        if limitResumeObservedAccount != Self.limitResumeAccount(args.account) { return "account-unobserved" }
+        if limitResumeSpec != nil { return "episode-already-staged" }
+        if !heldSends.isEmpty { return "held-sends" }
+        if pendingResend != nil { return "pending-resend" }
+        if !["claude", "codex"].contains(args.agent) { return "agent-unsupported" }
+        if sessionID?.isEmpty ?? true { return "no-session" }
+        guard let reset = quotaHold?.resetsAt else { return "no-reset-time" }
+        if reset <= now { return "reset-in-past" }
+        if registryProject.isEmpty || registryPreferenceKey.isEmpty { return "unregistered-tab" }
+        if !ChatLimitResumePrefs.enabled(for: registryPreferenceKey) { return "tab-opted-out" }
+        if ProcessInfo.processInfo.environment["COMMANDEM_AGENT_RUN"] == "1" { return "agent-run" }
+        if ProcessInfo.processInfo.environment["COMMANDEM_PLUGIN"] == "1" { return "plugin" }
+        return nil
+    }
+
     private func stageLimitResumeIfEligible(now: Date) {
-        guard let args = lastStartArgs, args.commandemPath != nil else { return }
+        guard let args = lastStartArgs, args.commandemPath != nil else {
+            ChatTrace.note("LIMIT-RESUME stage-skip reason=\(limitResumeStageSkipReason(now: now) ?? "unknown") \(traceProject)")
+            return
+        }
         // Automatic retries of real interrupted turns are no longer authorized
         // by a clock alone, even if this episode is opted out or unreadable.
         limitResumeControlsAutomaticReset = true
-        guard !isMentionTurn, transportDir == nil, !args.privacyMode.usesEphemeralRetention,
-              !KillSentinel.active, capabilityProvider == args.agent,
-              limitResumeObservedAccount == Self.limitResumeAccount(args.account),
-              limitResumeSpec == nil, heldSends.isEmpty, pendingResend == nil,
-              ["claude", "codex"].contains(args.agent),
-              let session = sessionID, !session.isEmpty,
-              let reset = quotaHold?.resetsAt, reset > now,
-              !registryProject.isEmpty, !registryPreferenceKey.isEmpty,
-              ChatLimitResumePrefs.enabled(for: registryPreferenceKey),
-              ProcessInfo.processInfo.environment["COMMANDEM_AGENT_RUN"] != "1",
-              ProcessInfo.processInfo.environment["COMMANDEM_PLUGIN"] != "1" else { return }
+        if let reason = limitResumeStageSkipReason(now: now) {
+            ChatTrace.note("LIMIT-RESUME stage-skip reason=\(reason) \(traceProject)")
+            return
+        }
+        guard let session = sessionID, let reset = quotaHold?.resetsAt else { return } // proven by the guards above
         let formatter = ISO8601DateFormatter() // Unix-second provider resets; stable Go round trip.
         // Foundation can round the final fraction of a millisecond into the next second.
         let rejectedAt = Date(timeIntervalSince1970: now.timeIntervalSince1970.rounded(.down))
@@ -6111,7 +6134,8 @@ final class CommandemChat {
     // by one into the limit, each returning the same message -- the "~10
     // copies" report. Their bubbles stay queued in the transcript; their text
     // moves to heldSends so release can deliver them in order.
-    func enterQuotaHold(kind: ChatCapacityError.Kind, raw: String, midTurn: Bool = false, now: Date = Date()) {
+    func enterQuotaHold(kind: ChatCapacityError.Kind, raw: String, midTurn: Bool = false,
+                        selfStarted: Bool = false, now: Date = Date()) {
         let mayResume = kind == .limit && midTurn && !incognitoActive
         let reason = raw.split(separator: "\n").first.map(String.init) ?? raw
         let reset = rateLimit?.resetsAt ?? ChatCapacityError.resetDate(in: raw, now: now)
@@ -6151,7 +6175,18 @@ final class CommandemChat {
         }
         lastError = nil   // the hold banner is the one surface for this
         notice = farResetNotice
-        if mayResume { stageLimitResumeIfEligible(now: now) }
+        // Every hold records why it did or did not stage an automatic resume:
+        // the 2026-11-28 miss left no line for the branch that skipped it.
+        let resetText = quotaHold?.resetsAt.map { ISODateCache.string(from: $0) } ?? "none"
+        ChatTrace.note("QUOTA-HOLD enter kind=\(kind) midTurn=\(midTurn) busy=\(midTurn && !selfStarted) "
+            + "selfStarted=\(selfStarted) heldSends=\(heldSends.count) resetsAt=\(resetText) "
+            + "mayResume=\(mayResume) \(traceProject)")
+        if mayResume {
+            stageLimitResumeIfEligible(now: now)
+        } else {
+            let why = kind != .limit ? "not-a-limit" : (incognitoActive ? "incognito" : "not-mid-turn")
+            ChatTrace.note("LIMIT-RESUME stage-skip reason=\(why) \(traceProject)")
+        }
         scheduleHoldRelease()
         if !hadHold { scheduleAutomaticAccountSwitch(midTurn: midTurn) }
     }
@@ -6865,10 +6900,19 @@ final class CommandemChat {
     // is only the reply that was already in flight, so it always resumes
     // rather than stranding it at the passive notice.
     private func fireHoldRelease() {
-        guard limitResumeSpec == nil else { return }
-        if limitResumeControlsAutomaticReset && heldSends.isEmpty { return }
+        guard limitResumeSpec == nil else {
+            ChatTrace.note("QUOTA-HOLD fire path=controlled reason=episode-staged heldSends=\(heldSends.count) \(traceProject)")
+            return
+        }
+        if limitResumeControlsAutomaticReset && heldSends.isEmpty {
+            ChatTrace.note("QUOTA-HOLD fire path=controlled reason=episode-owns-reset heldSends=0 \(traceProject)")
+            return
+        }
         guard let cur = quotaHold else { return }
-        if cur.sendAtReset || (cur.midTurn && heldSends.isEmpty) {
+        let sends = cur.sendAtReset || (cur.midTurn && heldSends.isEmpty)
+        ChatTrace.note("QUOTA-HOLD fire path=\(sends ? "send" : "notice") midTurn=\(cur.midTurn) "
+            + "heldSends=\(heldSends.count) \(traceProject)")
+        if sends {
             releaseQuotaHold(dispatch: true, automaticReason: .quotaResume)
         } else {
             quotaHold = nil
@@ -9042,7 +9086,11 @@ enum ChatTrace {
         return ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
     }
 
+    /// Test observer for decision lines (the log itself is off under XCTest).
+    nonisolated(unsafe) static var sinkForTesting: ((String) -> Void)?
+
     static func note(_ msg: String) {
+        sinkForTesting?(msg)
         guard enabled else { return }
         let path = ThemeStore.supportDir.appendingPathComponent("chat_events.log").path
         let line = "\(ISODateCache.string(from: Date()))  \(msg)\n"
