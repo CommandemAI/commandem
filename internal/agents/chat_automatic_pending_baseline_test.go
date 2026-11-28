@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/imagecache"
 	"github.com/CommandemAI/commandem/internal/reseed"
 )
 
@@ -85,6 +86,7 @@ func automaticPendingPipeline(t *testing.T, input userTurn) automaticPendingObse
 	t.Setenv("HOME", filepath.Join(root, "home"))
 	t.Setenv("COMMANDEM_HOME", filepath.Join(root, "support"))
 	t.Setenv("POLARIS_HOME", filepath.Join(root, "support"))
+	t.Setenv("COMMANDEM_SUPPORT_DIR", filepath.Join(root, "support"))
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
 	t.Setenv("COMMANDEM_NO_DOTENV", "1")
 	t.Setenv("TMPDIR", filepath.Join(root, "tmp"))
@@ -213,7 +215,7 @@ func TestChatAutomaticPendingWhitespaceBaseline(t *testing.T) {
 
 func TestChatAutomaticPendingInvalidImagesBaseline(t *testing.T) {
 	got := automaticPendingPipeline(t, userTurn{Images: []string{"", "not-base64"}})
-	files, err := filepath.Glob(filepath.Join(got.root, "tmp", "polaris-chat-images", "*"))
+	files, err := filepath.Glob(filepath.Join(imagecache.Root(), "*"))
 	if err != nil || len(files) != 0 {
 		t.Fatal("INSTRUMENT_INVALID: invalid attachments unexpectedly materialized")
 	}
@@ -246,7 +248,11 @@ func TestChatAutomaticPendingValidImageBaseline(t *testing.T) {
 		t.Fatal("INSTRUMENT_INVALID: valid attachment lost its actual Read instruction")
 	}
 	path := strings.TrimSuffix(strings.TrimPrefix(text, prefix), "]")
-	dir := filepath.Join(got.root, "tmp", "polaris-chat-images")
+	// Pasted images live in the durable support-dir cache (m-4bd9e63b), not OS temp.
+	dir := imagecache.Root()
+	if !strings.HasPrefix(dir, filepath.Join(got.root, "support")) {
+		t.Fatal("INSTRUMENT_INVALID: image cache root is outside the private support dir")
+	}
 	rel, err := filepath.Rel(dir, path)
 	if err != nil || filepath.IsAbs(rel) || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		t.Fatal("INSTRUMENT_INVALID: materialized attachment escaped owned temp")
