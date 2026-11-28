@@ -79,20 +79,34 @@ final class SpeechPlaybackController: NSObject, ObservableObject, AVSpeechSynthe
     private var runs: [ObjectIdentifier: PlaybackRun] = [:]
     private var currentUtterance: AVSpeechUtterance?
 
-    override init() {
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         super.init()
         synthesizer.delegate = self
     }
 
+    struct Settings: Equatable { var voiceID: String; var rate: Double; var volume: Double }
+
+    /// Counts utterances started, so a listener can tell that speech played
+    /// during a capture window even if it ended before the result arrived.
+    private(set) var playbackStarts = 0
+
+    func currentSettings() -> Settings {
+        return Settings(
+            voiceID: defaults.string(forKey: SpeechPlaybackPrefs.voiceKey) ?? "",
+            rate: defaults.object(forKey: SpeechPlaybackPrefs.rateKey) as? Double
+                ?? SpeechPlaybackPrefs.defaultRate,
+            volume: defaults.object(forKey: SpeechPlaybackPrefs.volumeKey) as? Double
+                ?? SpeechPlaybackPrefs.defaultVolume)
+    }
+
     func speak(_ text: String, project: String? = nil, surface: String = "response",
                action: String = "read_aloud", onFinish: (() -> Void)? = nil) {
-        let defaults = UserDefaults.standard
+        let settings = currentSettings()
         speak(text,
-              voiceID: defaults.string(forKey: SpeechPlaybackPrefs.voiceKey) ?? "",
-              rate: defaults.object(forKey: SpeechPlaybackPrefs.rateKey) as? Double
-                    ?? SpeechPlaybackPrefs.defaultRate,
-              volume: defaults.object(forKey: SpeechPlaybackPrefs.volumeKey) as? Double
-                      ?? SpeechPlaybackPrefs.defaultVolume,
+              voiceID: settings.voiceID, rate: settings.rate, volume: settings.volume,
               project: project, surface: surface, action: action,
               onFinish: onFinish)
     }
@@ -119,6 +133,7 @@ final class SpeechPlaybackController: NSObject, ObservableObject, AVSpeechSynthe
             surface: surface, action: action, startedAt: .now, onFinish: onFinish)
         runs[ObjectIdentifier(utterance)] = run
         currentUtterance = utterance
+        playbackStarts += 1
         spokenPreview = spoken
         isPaused = false
         isSpeaking = true
