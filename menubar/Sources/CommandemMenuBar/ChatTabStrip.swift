@@ -482,5 +482,10 @@ struct ChatTabHost: View {
         }
         .onAppear { syncProviderChat(syncKey) }
         .onChange(of: syncKey) { next in syncProviderChat(next) }
+        .onChange(of: chatState.modelNotice) { text in
+            guard let text else { return }
+            visibleChat?.notice = text
+            chatState.modelNotice = nil
+        }
     }
 }
