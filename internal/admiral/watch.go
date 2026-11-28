@@ -187,6 +187,17 @@ func (w *Watch) tickLocked() (TickResult, error) {
 	if !res.HeavySkip && st.State != StatePaused && w.ReconcileSquadrons != nil {
 		w.ReconcileSquadrons()
 	}
+	var observed []rules.AdmSquadron
+	squadrons := src.Squadrons
+	if squadrons != nil {
+		src.Squadrons = func() ([]rules.AdmSquadron, error) {
+			rows, err := squadrons()
+			if err == nil {
+				observed = rows
+			}
+			return rows, err
+		}
+	}
 	status := Gather(src)
 	// Expire mutes, then drop muted triggers from the firing set.
 	for tr, until := range st.Mutes {
@@ -224,6 +235,9 @@ func (w *Watch) tickLocked() (TickResult, error) {
 	}
 
 	st.NextWake = nil
+	if len(pending) > 0 && st.State != StatePaused {
+		pending = w.triagePending(pending, st.Open, now, src.LaneLiveMinutes, observed, squadrons)
+	}
 	if len(pending) > 0 && st.State != StatePaused {
 		gap := st.MinGap()
 		if st.LastWakeAt != nil && now.Sub(*st.LastWakeAt) < gap {
