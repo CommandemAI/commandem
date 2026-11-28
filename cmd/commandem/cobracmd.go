@@ -1135,6 +1135,8 @@ func subcommands() []*cobra.Command {
 				fs.String("agent", "", "With join/beat: agent name (claude, codex, gemini, ...). Join defaults to COMMANDEM_SQUADRON_AGENT; beat corrects it.")
 				fs.String("model", "", "With join/beat: model name. Join defaults to COMMANDEM_SQUADRON_MODEL; beat corrects it. Never inferred: an empty model reads \"model not reported\".")
 				fs.String("account", "", "With join/beat: account the lane runs on.")
+				fs.String("enrolled-by", "", "With join: how the lane joined (dispatch, fanout, manual). Default manual.")
+				fs.Bool("if-open", false, "With join <project>: when the project has no single open squadron, report outside_squadron and exit 0 instead of failing.")
 				fs.String("chat-address", "", "With join/beat: the lane's live address for stop notes. With link --chat: the destination's live address, if available.")
 				fs.Bool("brief", false, "With ls --json: skip git observation (fast); git-derived fields are absent.")
 				fs.Int("closed-limit", 0, "With ls --all: include at most this many recently closed squadrons, plus all open squadrons.")

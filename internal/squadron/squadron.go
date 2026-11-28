@@ -165,6 +165,8 @@ type Member struct {
 	// BriefID is the id of the Orders text delivered to this member (additive;
 	// the text is stored under <support>/team_briefs/<id>.json).
 	BriefID string `json:"brief_id,omitempty"`
+	// EnrolledBy is how the lane joined: dispatch, fanout or manual (additive).
+	EnrolledBy string `json:"enrolled_by,omitempty"`
 	// Leader marks the squad leader (additive; set from a template launch).
 	Leader        bool     `json:"leader,omitempty"`
 	WorkbenchDir  string   `json:"workbench_dir,omitempty"`
