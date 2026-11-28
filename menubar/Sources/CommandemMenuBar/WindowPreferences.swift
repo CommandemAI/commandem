@@ -36,6 +36,13 @@ final class WindowPreferences {
     var hostAccentName: String { didSet { store(hostAccentName, key: ThemePrefs.accentKey) } }
     var hostThemeGen: Int { didSet { store(hostThemeGen, key: ThemeStore.generationKey) } }
 
+    /// The defaults keys that are per-window navigation, not shared settings.
+    static let navigationKeys: Set<String> = [
+        "commandem.lastSelection", "commandem.lastSecondary", "commandem.roadmapCompanionHidden",
+        "commandem.companionExpected", "commandem.sidebarCollapsed", "commandem.paneSplit",
+        "commandem.paneSplitVertical", "commandem.focusGroup", "commandem.lastProject",
+    ]
+
     init(defaults: UserDefaults = .standard, observe: Bool = true) {
         self.defaults = defaults
         lastSelectionRaw = defaults.string(forKey: "commandem.lastSelection") ?? ""
@@ -78,19 +85,20 @@ final class WindowPreferences {
 
     /// Internal for deterministic tests; the notification observer calls the
     /// same comparison path for live Settings and cross-process writes.
+    ///
+    /// Only APP-WIDE preferences reload here. Per-window navigation (the
+    /// selected project, second pane, companion state, sidebar collapse, split
+    /// and focus group) is written through to defaults as the seed for the NEXT
+    /// window and for relaunch, but is never pushed back into another open
+    /// window: reloading it made a second window mirror the first (owner test
+    /// 2026-11-28, Mission "Independent windows"). See `navigationKeys`.
     func reloadChangedValues() {
-        update(\.lastSelectionRaw, defaults.string(forKey: "commandem.lastSelection") ?? "")
         update(\.sidebarSingleClick, defaults.string(forKey: "commandem.sidebarSingleClick") ?? "open")
         update(\.sidebarDoubleClick, defaults.string(forKey: "commandem.sidebarDoubleClick") ?? "sidebar-files")
-        update(\.lastSecondaryRaw, defaults.string(forKey: "commandem.lastSecondary") ?? "")
-        update(\.roadmapCompanionHidden, Self.bool(defaults, "commandem.roadmapCompanionHidden", fallback: false))
-        update(\.companionExpectedRaw, defaults.string(forKey: "commandem.companionExpected") ?? "")
-        update(\.sidebarCollapsed, Self.bool(defaults, "commandem.sidebarCollapsed", fallback: false))
         update(\.dualPaneDefault, Self.bool(defaults, "commandem.dualPaneDefault", fallback: true))
         update(\.simpleLayoutPref, Self.bool(defaults, "commandem.simpleLayout", fallback: false))
         update(\.defaultSecondPane, defaults.string(forKey: "commandem.defaultSecondPane") ?? SecondPanePreference.defaultMode)
         update(\.hiddenRaw, defaults.string(forKey: "commandem.hiddenProjects") ?? "")
-        update(\.lastProject, defaults.string(forKey: "commandem.lastProject") ?? "")
         update(\.pinnedRaw, defaults.string(forKey: "commandem.pinnedProjects") ?? "")
         update(\.sortRaw, defaults.string(forKey: "commandem.sortMode") ?? "name")
         update(\.sidebarStatusRaw, defaults.string(forKey: "commandem.sidebarStatus") ?? "action")
@@ -98,9 +106,6 @@ final class WindowPreferences {
         update(\.sidebarGroupOrderRaw, defaults.string(forKey: SidebarGroupOrder.Mode.groups.key) ?? "")
         update(\.sidebarTagOrderRaw, defaults.string(forKey: SidebarGroupOrder.Mode.tags.key) ?? "")
         update(\.sidebarShowInfra, Self.bool(defaults, "commandem.sidebarShowInfra", fallback: false))
-        update(\.paneSplit, defaults.object(forKey: "commandem.paneSplit") == nil ? 0.5 : defaults.double(forKey: "commandem.paneSplit"))
-        update(\.paneSplitVertical, Self.bool(defaults, "commandem.paneSplitVertical", fallback: false))
-        update(\.focusGroup, defaults.string(forKey: "commandem.focusGroup") ?? "")
         update(\.hostAccentName, defaults.string(forKey: ThemePrefs.accentKey) ?? "system")
         update(\.hostThemeGen, defaults.integer(forKey: ThemeStore.generationKey))
     }

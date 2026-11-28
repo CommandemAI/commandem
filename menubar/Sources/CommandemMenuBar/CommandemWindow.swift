@@ -222,6 +222,9 @@ struct CommandemWindowView: View {
     // every defaults write; WindowPreferences compares first and publishes only
     // the key that actually changed.
     @State private var windowPreferences = WindowPreferences()
+    /// This window's own NSWindow, so a one-shot window command runs only in
+    /// the window the user is working in (WindowCommandRoute).
+    @State private var windowHandle = WindowHandle()
 
     private var lastSelectionRaw: String {
         get { windowPreferences.lastSelectionRaw }
@@ -687,6 +690,8 @@ struct CommandemWindowView: View {
             // chat auto-resumes, and the composer takes focus -- the full
             // "resume like the last session" launch.
             if selection == nil, !lastSelectionRaw.isEmpty,
+               WindowCommandRoute.seedsFromLastSelection(
+                   otherOpenWindows: MainWindowRegistry.shared.otherOpenWindows(besides: windowHandle)),
                model.projects.contains(where: { $0.name == lastSelectionRaw }) {
                 selection = lastSelectionRaw
                 // NAME the navigation (2026-08-09 field report: "the
@@ -2697,9 +2702,10 @@ struct CommandemWindowView: View {
 
     private var windowDragArea: WindowDragArea {
 #if DEBUG
-        WindowDragArea(appTestDriverGeneration: GuidedAppTestDriverSlice.enabled ? guidedAppTestDriverGeneration : nil)
+        WindowDragArea(handle: windowHandle,
+                       appTestDriverGeneration: GuidedAppTestDriverSlice.enabled ? guidedAppTestDriverGeneration : nil)
 #else
-        WindowDragArea()
+        WindowDragArea(handle: windowHandle)
 #endif
     }
 
@@ -4520,6 +4526,9 @@ struct CommandemWindowView: View {
             openMonitor(nil)
         }
         .onChange(of: observedPendingWindowCommand) { cmd in
+            // Independent windows: every open window sees the one shared
+            // command; only the one the user is in runs and clears it.
+            guard MainWindowRegistry.shared.handlesCommand(windowHandle) else { return }
 #if DEBUG
             let pendingHandler = GuidedAppTestDriverSlice.beginPendingCommandHandler(
                 model: model, generation: guidedAppTestDriverGeneration, command: cmd)
