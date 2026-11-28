@@ -44,6 +44,7 @@ var knownPrefs = []struct {
 	{Key: "require_mission", Desc: "Refuse a run launched with neither --mission nor --no-mission (default off: such a launch warns and proceeds)", Valid: []string{"true", "false"}},
 	{Key: "cli_auto_update", Desc: "Opt in to unattended CLI updates (off by default; never sends model prompts)", Valid: []string{"true", "false"}},
 	{Key: "cli_auto_update_agents", Desc: "Exact comma-separated standalone CLI target IDs; empty means all eligible targets only when cli_auto_update is true"},
+	{Key: "fresh_chat_context", Desc: "Start a fresh chat with capped project memory and recent sessions (default true)", Valid: []string{"true", "false"}},
 	{Key: "auto_resume_after_limit", Desc: "Automatically resume chats after a confirmed limit reset (default true)", Valid: []string{"true", "false"}},
 	{
 		Key: "privacy_owner_messages",
@@ -637,6 +638,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return ""
 	case "auto_resume_after_limit":
 		return strconv.FormatBool(prefs.AutoResumeAfterLimitEnabled())
+	case "fresh_chat_context":
+		return strconv.FormatBool(prefs.FreshChatContextEnabled())
 	case "chat_resume_pick":
 		return prefs.ChatResumePick
 	case "home_widgets":
@@ -904,6 +907,9 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.A2AEnabled = value == "true"
 	case "power_mode":
 		prefs.PowerMode = value == "true"
+	case "fresh_chat_context":
+		enabled := value == "true"
+		prefs.FreshChatContext = &enabled
 	case "auto_resume_after_limit":
 		enabled := value == "true" // knownPrefs.Valid already requires true|false
 		prefs.AutoResumeAfterLimit = &enabled
@@ -1083,6 +1089,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.PowerMode = false
 	case "auto_resume_after_limit":
 		prefs.AutoResumeAfterLimit = nil
+	case "fresh_chat_context":
+		prefs.FreshChatContext = nil
 	case "chat_resume_pick":
 		prefs.ChatResumePick = ""
 	case "home_widgets":
@@ -1238,7 +1246,7 @@ func prefsTemplateExample(key string) string {
 		return "10"
 	case "lane_live_minutes":
 		return strconv.Itoa(lanelive.DefaultMinutes)
-	case "auto_resume_after_limit":
+	case "auto_resume_after_limit", "fresh_chat_context":
 		return "true"
 	case "worker_mem_limit_mb", "attention_decay_hours":
 		return "0"

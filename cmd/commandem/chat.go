@@ -449,6 +449,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			Effort:                 effort,
 			Persona:                chatPersona,
 			PersonaNewConversation: os.Getenv("COMMANDEM_CHAT_PERSONA_NEW_CONVERSATION") == "1",
+			CarryOverSession:       os.Getenv("COMMANDEM_CHAT_CARRY_OVER_SESSION") == "1",
 			MemLimitMB:             resolveMemLimit(cfg),
 			InteractiveApproval:    approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1",
 			AllowElevated:          allowElevated || (grokEnvElevation && os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1"),
