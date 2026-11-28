@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -143,7 +144,9 @@ func cmdPolicy(cmd *cobra.Command, args []string) int {
 		}
 		project, _ := cmd.Flags().GetString("project")
 		md, _ := cmd.Flags().GetBool("md")
-		return policyAudit(n, jsonOut, project, md)
+		agent, _ := cmd.Flags().GetString("agent")
+		by, _ := cmd.Flags().GetString("by")
+		return policyAudit(n, jsonOut, project, md, agent, by)
 	case "test":
 		if len(args) < 2 {
 			fmt.Fprintln(os.Stderr, "commandem: `policy test` needs a command string, e.g. `commandem policy test \"git push origin dev\"`.")
@@ -733,7 +736,13 @@ func auditWhy(kind, decision string) string {
 	}
 }
 
-func policyAudit(n int, jsonOut bool, project string, md bool) int {
+func policyAudit(n int, jsonOut bool, project string, md bool, agent, by string) int {
+	switch by {
+	case "", "cause", "resolution", "decision", "mode":
+	default:
+		fmt.Fprintf(os.Stderr, "commandem: policy audit --by %q: want cause, resolution, decision or mode\n", by)
+		return 2
+	}
 	path := support.Path("policy_audit.jsonl")
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -751,6 +760,21 @@ func policyAudit(n int, jsonOut bool, project string, md bool) int {
 		Kind     string `json:"kind"`
 		Decision string `json:"decision"`
 		Reason   string `json:"reason"`
+		// Approval journal fields (additive; absent on pre-journal rows).
+		V          int      `json:"v,omitempty"`
+		ID         string   `json:"id,omitempty"`
+		Agent      string   `json:"agent,omitempty"`
+		Mode       string   `json:"mode,omitempty"`
+		Cause      string   `json:"cause,omitempty"`
+		Causes     []string `json:"causes,omitempty"`
+		Prompted   *bool    `json:"prompted,omitempty"`
+		Resolution string   `json:"resolution,omitempty"`
+		Decider    string   `json:"decider,omitempty"`
+		EvalMS     int64    `json:"eval_ms,omitempty"`
+		WaitMS     int64    `json:"wait_ms,omitempty"`
+		PreviewCut bool     `json:"preview_cut,omitempty"`
+		ArgsHash   string   `json:"args_hash,omitempty"`
+		Incognito  bool     `json:"incognito,omitempty"`
 	}
 	// Parse ALL lines first, THEN filter by project, THEN tail -- so `--project`
 	// returns the last N for that project, not N-across-all-then-filtered.
@@ -761,8 +785,50 @@ func policyAudit(n int, jsonOut bool, project string, md bool) int {
 			if project != "" && !strings.EqualFold(e.Project, project) {
 				continue
 			}
+			if agent != "" && !strings.EqualFold(e.Agent, agent) {
+				continue
+			}
 			all = append(all, e)
 		}
+	}
+	if by != "" {
+		counts := map[string]int{}
+		for _, e := range all {
+			k := ""
+			switch by {
+			case "cause":
+				k = e.Cause
+			case "resolution":
+				k = e.Resolution
+			case "decision":
+				k = e.Decision
+			case "mode":
+				k = e.Mode
+			}
+			if k == "" {
+				k = "unrecorded"
+			}
+			counts[k]++
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{"audit_counts": map[string]any{
+				"by": by, "agent": agent, "project": project, "total": len(all), "counts": counts}})
+		}
+		keys := make([]string, 0, len(counts))
+		for k := range counts {
+			keys = append(keys, k)
+		}
+		sort.Slice(keys, func(i, j int) bool {
+			if counts[keys[i]] != counts[keys[j]] {
+				return counts[keys[i]] > counts[keys[j]]
+			}
+			return keys[i] < keys[j]
+		})
+		fmt.Printf("Gate decisions by %s (%d total):\n\n", by, len(all))
+		for _, k := range keys {
+			fmt.Printf("  %-24s %d\n", k, counts[k])
+		}
+		return 0
 	}
 	entries := all
 	if len(entries) > n {
