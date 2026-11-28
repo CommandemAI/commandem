@@ -295,10 +295,7 @@ func TestMatrixIndexPreservesLastValidFileOnRefreshFailure(t *testing.T) {
 	home, cfg, profiles, _ := matrixFixture(t)
 	index := filepath.Join(home, "matrix-index.json")
 	_, _ = refreshFixture(t, index, cfg, profiles)
-	before, err := os.ReadFile(index)
-	if err != nil {
-		t.Fatal(err)
-	}
+	before := loadMatrixIndex(index)
 	// An unreadable/inaccessible root cannot silently erase the inventory.
 	bad := filepath.Join(profiles["codex"][0].Home, "sessions")
 	if err := os.RemoveAll(bad); err != nil {
@@ -315,12 +312,20 @@ func TestMatrixIndexPreservesLastValidFileOnRefreshFailure(t *testing.T) {
 	if len(data) != 3 || stats.IndexState != "stale" || stats.IndexReason != "codex_root_inaccessible" {
 		t.Fatalf("stale fallback data=%d stats=%+v", len(data), stats)
 	}
-	after, err := os.ReadFile(index)
-	if err != nil {
-		t.Fatal(err)
+	// Per-root isolation (U3): the failing root keeps its previous entries and
+	// is marked; the inventory itself is republished with all three entries.
+	after := loadMatrixIndex(index)
+	if len(after.Entries) != len(before.Entries) {
+		t.Fatalf("failed root dropped entries: %d -> %d", len(before.Entries), len(after.Entries))
 	}
-	if string(before) != string(after) {
-		t.Fatal("failed refresh replaced valid index")
+	marked := false
+	for _, p := range stats.Profiles {
+		if p.Provider == "codex" && p.RootState == "inaccessible" {
+			marked = true
+		}
+	}
+	if !marked {
+		t.Fatalf("codex root not marked inaccessible: %+v", stats.Profiles)
 	}
 }
 
@@ -528,8 +533,9 @@ func TestMatrixCacheCompatibilityIncludesProfileSet(t *testing.T) {
 	if before.Registry == afterIdentity {
 		t.Fatal("Profile change did not invalidate Matrix cache compatibility")
 	}
-	// If the first refresh under the new Profile set fails, the previous
-	// projection must not be served across that account-boundary change.
+	// If the first refresh under the new Profile set meets an unreadable root,
+	// that root is isolated (per-entry admission): it serves its retained
+	// entries, is marked, and the refresh reports stale rather than failing.
 	badRoot := filepath.Join(profiles["claude"][0].Home, "projects")
 	if err := os.RemoveAll(badRoot); err != nil {
 		t.Fatal(err)
@@ -538,8 +544,13 @@ func TestMatrixCacheCompatibilityIncludesProfileSet(t *testing.T) {
 		t.Fatal(err)
 	}
 	stats := &sessiongraph.BuildStats{}
-	if _, _, _, _, err := refreshMatrixIndex(index, cfg, profiles, stats); err == nil {
-		t.Fatal("incompatible pre-Profile-change cache was served after refresh failure")
+	if _, _, _, _, err := refreshMatrixIndex(index, cfg, profiles, stats); err != nil || stats.IndexState != "stale" {
+		t.Fatalf("isolated root failure: err=%v state=%s", err, stats.IndexState)
+	}
+	for _, p := range stats.Profiles {
+		if p.Provider == "codex" && p.Account == "work" {
+			t.Fatalf("a never-created account root must not appear: %+v", p)
+		}
 	}
 }
 

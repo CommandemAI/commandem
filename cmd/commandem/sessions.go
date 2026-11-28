@@ -577,7 +577,7 @@ func loadCombinedSessionGraphObserved(cachedOnly bool, attempt *matrixRefreshAtt
 	sessiongraph.ApplyActiveModel(&g)
 	g.Stats.LearningUS = time.Since(learningStarted).Microseconds()
 	g.Stats.DurationMS = time.Since(pipelineStarted).Milliseconds()
-	if !cachedOnly && g.Stats.IndexState == "fresh" {
+	if !cachedOnly && (g.Stats.IndexState == "fresh" || g.Stats.IndexPublished) {
 		_ = saveMatrixProjectionObserved(matrixIndexPath(), registryID, g.Stats.IndexUpdatedAt, g,
 			len(projectsWithSessions), truncated, attempt)
 	}

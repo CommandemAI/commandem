@@ -652,6 +652,20 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 		next.Entries[matrixEntryKey(e)] = e
 		return nil
 	}
+	// A failing account root is isolated: its previous entries are carried
+	// forward, it is marked in stats and the index, and every other root
+	// still publishes.
+	failedRoots := map[string]bool{}
+	var firstFailReason string
+	var firstFailCause error
+	rootFailed := func(provider, account, root, state, reason string, cause error) {
+		failedRoots[provider+"\x00"+account] = true
+		if firstFailReason == "" {
+			firstFailReason, firstFailCause = reason, cause
+		}
+		stats.Profiles = append(stats.Profiles, sessiongraph.ProfileBuildStats{Provider: provider, Account: account, RootState: state})
+		next.Roots = append(next.Roots, matrixRootRecord{Provider: provider, Account: account, Root: root, State: state})
+	}
 	for _, provider := range []string{"claude", "codex", "gemini"} {
 		for _, profile := range profiles[provider] {
 			var root string
@@ -671,13 +685,14 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 				if info, err := os.Stat(expected); errors.Is(err, fs.ErrNotExist) {
 					continue // deleted account root: old entries are tombstoned below
 				} else if err != nil || !info.IsDir() {
-					return staleResult(provider+"_root_inaccessible", fmt.Errorf("Matrix %s account %s root inaccessible: %s", provider, profile.Name, expected))
+					rootFailed(provider, profile.Name, expected, "inaccessible", provider+"_root_inaccessible", fmt.Errorf("Matrix %s account %s root inaccessible", provider, profile.Name))
+					continue
 				}
-				return staleResult(provider+"_root_unavailable", fmt.Errorf("Matrix %s account %s root could not be opened: %s", provider, profile.Name, expected))
+				rootFailed(provider, profile.Name, expected, "unavailable", provider+"_root_unavailable", fmt.Errorf("Matrix %s account %s root could not be opened", provider, profile.Name))
+				continue
 			}
 			availableAccounts[provider+"\x00"+profile.Name] = true
 			root = matrixCanonicalPath(root)
-			next.Roots = append(next.Roots, matrixRootRecord{Provider: provider, Account: profile.Name, Root: root, State: "ok"})
 			rootKey := provider + "\x00" + root
 			if seenRoots[rootKey] {
 				continue
@@ -757,8 +772,10 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 				})
 			}
 			if scanErr != nil {
-				return staleResult(provider+"_inventory_failed", fmt.Errorf("Matrix %s account %s inventory: %w", provider, profile.Name, scanErr))
+				rootFailed(provider, profile.Name, root, "scan_failed", provider+"_inventory_failed", fmt.Errorf("Matrix %s account %s inventory: %w", provider, profile.Name, scanErr))
+				continue
 			}
+			next.Roots = append(next.Roots, matrixRootRecord{Provider: provider, Account: profile.Name, Root: root, State: "ok"})
 			elapsed := time.Since(profileStarted).Microseconds()
 			features := stats.FeaturesUS - featuresBefore
 			if features > elapsed {
@@ -766,7 +783,20 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 			}
 			stats.InventoryUS += elapsed - features
 			stats.Profiles = append(stats.Profiles, sessiongraph.ProfileBuildStats{Provider: provider, Account: profile.Name,
-				InventoryUS: elapsed - features, FeaturesUS: features, RootsScanned: 1, FilesScanned: stats.FilesScanned - filesBefore})
+				InventoryUS: elapsed - features, FeaturesUS: features, RootsScanned: 1, FilesScanned: stats.FilesScanned - filesBefore, RootState: "ok"})
+		}
+	}
+	if len(failedRoots) > 0 {
+		have := map[string]bool{}
+		for _, e := range next.Entries {
+			have[e.Provider+"\x00"+e.Account+"\x00"+e.SourceKey] = true
+		}
+		for _, e := range previous.Entries {
+			if !failedRoots[e.Provider+"\x00"+e.Account] || have[e.Provider+"\x00"+e.Account+"\x00"+e.SourceKey] ||
+				!matrixEntryAdmitted(e, profiles) || matrixProjectFor(e.CWD, projects) == "" {
+				continue
+			}
+			next.Entries[matrixEntryKey(e)] = e
 		}
 	}
 	nextPaths := map[string]bool{}
@@ -800,6 +830,13 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 	stats.IndexState = "fresh"
 	attempt.inventoryPublished(path)
 	data, skipped, featureHits, featureMisses := projectMatrixIndex(next, configs, profiles, hitByPath, stats)
+	if firstFailReason != "" {
+		// The inventory was published, but some roots served retained entries.
+		stats.IndexState = "stale"
+		stats.IndexReason = firstFailReason
+		stats.IndexPublished = true
+		attempt.rootFailure(firstFailReason, firstFailCause)
+	}
 	return data, skipped, featureHits, featureMisses, nil
 }
 

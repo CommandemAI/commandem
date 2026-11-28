@@ -98,6 +98,18 @@ func (a *matrixRefreshAttempt) inventoryFailure(reason string, err error, retain
 	if retained {
 		a.record.InventoryPublication = "retained_previous"
 	}
+	a.failure(matrixClosedReason(reason), err)
+}
+
+// rootFailure records an isolated root failure on a refresh that still
+// published: the inventory is "published", the reason names the failed root.
+func (a *matrixRefreshAttempt) rootFailure(reason string, err error) {
+	if a != nil {
+		a.failure(matrixClosedReason(reason), err)
+	}
+}
+
+func matrixClosedReason(reason string) string {
 	closed := "unclassified"
 	switch reason {
 	case "lock_unavailable":
@@ -113,7 +125,7 @@ func (a *matrixRefreshAttempt) inventoryFailure(reason string, err error, retain
 	case "claude_inventory_failed", "codex_inventory_failed", "gemini_inventory_failed":
 		closed = "provider_inventory_failed"
 	}
-	a.failure(closed, err)
+	return closed
 }
 
 func (a *matrixRefreshAttempt) inventoryPublished(path string) {
