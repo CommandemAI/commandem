@@ -89,7 +89,7 @@ func TestAdmiralStepsListsAcrossProjectsInAgeKindProjectOrder(t *testing.T) {
 	if s.NextID != s.Steps[0].ID {
 		t.Errorf("next %q want %q", s.NextID, s.Steps[0].ID)
 	}
-	if !strings.HasPrefix(s.Steps[0].Message, "@Admiral [commandem owner step "+s.Steps[0].TaskID+"]") ||
+	if !strings.HasPrefix(s.Steps[0].Message, "[commandem owner step "+s.Steps[0].TaskID+"]") ||
 		!strings.Contains(s.Steps[0].Message, "```options\ncommandem.ai\ncommandem.app\n```") {
 		t.Errorf("message: %q", s.Steps[0].Message)
 	}
