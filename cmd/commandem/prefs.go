@@ -45,6 +45,8 @@ var knownPrefs = []struct {
 	{Key: "cli_auto_update", Desc: "Opt in to unattended CLI updates (off by default; never sends model prompts)", Valid: []string{"true", "false"}},
 	{Key: "cli_auto_update_agents", Desc: "Exact comma-separated standalone CLI target IDs; empty means all eligible targets only when cli_auto_update is true"},
 	{Key: "fresh_chat_context", Desc: "Start a fresh chat with capped project memory and recent sessions (default true)", Valid: []string{"true", "false"}},
+	{Key: "carry_over_mode", Desc: "What a chat does with a session recorded under another Claude account: carry_over (default; copy it and fork, or resume from its summary above carry_over_limit), full (always copy and fork), digest (never copy; start from a digest)", Valid: support.CarryOverModes},
+	{Key: "carry_over_limit", Desc: fmt.Sprintf("messages above which carry_over mode resumes a carried session from its last summary (default %d)", support.CarryOverDefaultLimit)},
 	{Key: "auto_resume_after_limit", Desc: "Automatically resume chats after a confirmed limit reset (default true)", Valid: []string{"true", "false"}},
 	{
 		Key: "privacy_owner_messages",
@@ -541,6 +543,12 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 	if key == "squadron_stop_without_asking" {
 		return strconv.FormatBool(prefs.SquadronStopWithoutAsking)
 	}
+	if key == "carry_over_mode" {
+		return prefs.CarryOverModeResolved()
+	}
+	if key == "carry_over_limit" {
+		return strconv.Itoa(prefs.CarryOverLimitMessages())
+	}
 	if key == "squadron_stale_minutes" {
 		if prefs.SquadronStaleMinutes > 0 {
 			return strconv.Itoa(prefs.SquadronStaleMinutes)
@@ -846,6 +854,17 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.SquadronClaimOverlapProceed = value == "true"
 	case "squadron_stop_without_asking":
 		prefs.SquadronStopWithoutAsking = value == "true"
+	case "carry_over_mode":
+		if !support.ValidCarryOverMode(value) {
+			return fmt.Errorf("invalid value %q for %s (want %s)", value, key, strings.Join(support.CarryOverModes, "|"))
+		}
+		prefs.CarryOverMode = value
+	case "carry_over_limit":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > 1000000 {
+			return fmt.Errorf("invalid value %q for %s (must be a message count from 1 to 1000000)", value, key)
+		}
+		prefs.CarryOverLimit = n
 	case "squadron_stale_minutes":
 		n, err := strconv.Atoi(value)
 		if err != nil || n < 1 || n > 1440 {
@@ -1026,6 +1045,14 @@ func prefsClear(prefs *support.Preferences, key string) error {
 	}
 	if key == "squadron_stale_minutes" {
 		prefs.SquadronStaleMinutes = 0
+		return nil
+	}
+	if key == "carry_over_mode" {
+		prefs.CarryOverMode = ""
+		return nil
+	}
+	if key == "carry_over_limit" {
+		prefs.CarryOverLimit = 0
 		return nil
 	}
 	if key == "lane_live_minutes" {
@@ -1244,6 +1271,8 @@ func prefsTemplateExample(key string) string {
 		return "false"
 	case "squadron_stale_minutes":
 		return "10"
+	case "carry_over_limit":
+		return strconv.Itoa(support.CarryOverDefaultLimit)
 	case "lane_live_minutes":
 		return strconv.Itoa(lanelive.DefaultMinutes)
 	case "auto_resume_after_limit", "fresh_chat_context":

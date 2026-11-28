@@ -2902,6 +2902,10 @@ enum Snapshot {
             renderModelBulkSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "carry-over" {
+            renderCarryOverSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "question-callout" {
             renderUserQuestionCallouts(into: dir)
             return
@@ -2918,6 +2922,7 @@ enum Snapshot {
         renderLimitSettingsSamples(into: dir)
         renderCLIInstallSamples(into: dir)
         renderModelBulkSamples(into: dir)
+        renderCarryOverSamples(into: dir)
         renderCommitIdentitySamples(into: dir)
 #endif
         renderBadgeIconSamples(into: dir)

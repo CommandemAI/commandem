@@ -36,6 +36,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/cliupdate"
 	"github.com/CommandemAI/commandem/internal/contextmanifest"
 	continuationpkg "github.com/CommandemAI/commandem/internal/continuation"
+	"github.com/CommandemAI/commandem/internal/handoffnote"
 	"github.com/CommandemAI/commandem/internal/imagecache"
 	"github.com/CommandemAI/commandem/internal/incognito"
 	"github.com/CommandemAI/commandem/internal/log"
@@ -1896,6 +1897,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// skippedPickNote records WHY a picked session was not resumed (it belongs
 	// to another project), emitted as a system message once the stream is up.
 	var skippedPickNote string
+	// carry is the account-switch carry-over decision for this chat start; its
+	// one notice replaces the re-seed ledger and fresh-seed notices.
+	var carry carryPlan
 	// oversizeRedirectFrom is the PICKED session id refused for belonging to
 	// another project; once the fresh session's id is known it is recorded as
 	// that pick's redirect (Store.SetOversizeRedirect).
@@ -1964,13 +1968,14 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			skippedPickNote = note
 			tlog("refused foreign resume " + clearedID[:min(8, len(clearedID))])
 		}
-		// ACCOUNT SWITCH GUARD: a pick the active account cannot see but a
-		// sibling account holds is never dropped silently (see accountResumeNotice).
+		// ACCOUNT SWITCH CARRY-OVER: a pick the active account cannot see but a
+		// sibling account holds is copied and forked (or resumed from its
+		// summary), never dropped silently (see planAccountResume).
 		if opts.ResumeID != "" && skippedPickNote == "" {
 			if profiles, perr := agentaccount.StorageProfiles("claude"); perr == nil {
-				if note := accountResumeNotice(&opts, profiles); note != "" {
-					skippedPickNote = note
-					tlog("account-switch resume notice")
+				carry = planAccountResume(&opts, profiles, loadCarryConfig())
+				if carry.Handled {
+					tlog("account-switch carry-over")
 				}
 			}
 		}
@@ -2293,6 +2298,10 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			Text: "Continuing in a new session; earlier messages above."})
 	}
 
+	if carry.Notice != "" {
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: carry.Notice, NoticeCategory: carry.Category})
+	}
+
 	// Disclosure when a pick was deliberately not resumed (foreign project).
 	if skippedPickNote != "" {
 		emit(ChatEvent{Event: "message", Role: "system",
@@ -2368,7 +2377,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 
 	rs := &reseedHolder{disabled: opts.Incognito}
 	if !opts.NoSeed {
-		rs.primeFromResume(opts.ResumeID, emit)
+		ledgerEmit := emit
+		if carry.Handled {
+			ledgerEmit = nil // the carry-over notice is the one disclosure
+		}
+		rs.primeFromResume(opts.ResumeID, ledgerEmit)
 		// Resume failed: carry where the picked conversation left off into the
 		// fresh session (its own summary + ledger, no model call) with the
 		// first turn.
@@ -2380,9 +2393,13 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			}
 		}
 	}
+	if carry.Seed != "" {
+		rs.set(carry.Seed + rs.take())
+	}
 	// A fresh start (new tab, or a resume that fell back to fresh) carries a
-	// capped project seed so the chat is not blind (mission m-ee802714).
-	if seed, note := freshStartSeed("claude", opts, requestedResume == "" || resumeFellBack, requestedResume); seed != "" {
+	// capped project seed so the chat is not blind (mission m-ee802714). A
+	// carry-over plan already decided this chat's context and notice.
+	if seed, note := freshStartSeed("claude", opts, !carry.Handled && (requestedResume == "" || resumeFellBack), requestedResume); seed != "" {
 		rs.set(rs.take() + seed)
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: note})
 	}
@@ -2476,6 +2493,15 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	reconnPolicy := reconnectPolicyFromEnv()
 	var liveSessionID string
 	var scanErr error
+	// Rolling handoff note (mission m-ee802714): refreshed at compaction, at
+	// idle and when the session ends. handoffSession tracks the id the stream
+	// reported so a compaction event (which carries none) can name it.
+	var handoffSession atomic.Value
+	defer func() {
+		if sentUserTurn.Load() && liveSessionID != "" {
+			recordHandoffNote(opts, liveSessionID, handoffnote.KindSessionEnd)
+		}
+	}()
 	reconnectAttempt := 0
 	for {
 		var finalTerminal *ChatEvent
@@ -2505,6 +2531,15 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			}
 			if e.Event == "session" {
 				opts.claudePersona.noteSession(e.Session)
+				handoffSession.Store(e.Session)
+			}
+			if sid, _ := handoffSession.Load().(string); sid != "" && !opts.Incognito {
+				switch {
+				case e.ContinuityReason == ContinuityCompaction:
+					go recordHandoffAfterCompaction(opts, sid)
+				case e.Event == "result":
+					go recordHandoffNote(opts, sid, handoffnote.KindIdle)
+				}
 			}
 			approvalAwareEmit(e)
 			if terminal {

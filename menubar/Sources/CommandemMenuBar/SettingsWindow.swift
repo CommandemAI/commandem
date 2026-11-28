@@ -579,6 +579,8 @@ struct SettingsWindowView: View {
 
                 ChatLimitResumeSettings(commandemPath: model.commandemPath)
 
+                ChatCarryOverSettings(commandemPath: model.commandemPath)
+
                 Picker("When a usage limit hits mid-chat", selection: $sendAtReset) {
                     Text("Wait, then send automatically").tag(true)
                     Text("Queue for me").tag(false)
