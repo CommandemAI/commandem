@@ -136,8 +136,12 @@ type Preferences struct {
 	// AutoResumeAfterLimit controls resuming an interrupted chat after its
 	// limit reset has been confirmed. Nil inherits the built-in on default;
 	// a pointer preserves an explicit false through JSON and TOML round trips.
-	AutoResumeAfterLimit *bool  `json:"auto_resume_after_limit,omitempty" toml:"auto_resume_after_limit,omitempty"`
-	NtfyTopic            string `json:"ntfy_topic,omitempty" toml:"ntfy_topic,omitempty"`
+	AutoResumeAfterLimit *bool `json:"auto_resume_after_limit,omitempty" toml:"auto_resume_after_limit,omitempty"`
+	// FreshChatContext controls the capped project context (shared memory and
+	// recent sessions) a fresh chat starts with. Nil inherits the built-in on
+	// default; a pointer preserves an explicit false through TOML round trips.
+	FreshChatContext *bool  `json:"fresh_chat_context,omitempty" toml:"fresh_chat_context,omitempty"`
+	NtfyTopic        string `json:"ntfy_topic,omitempty" toml:"ntfy_topic,omitempty"`
 	// SlackWebhookURL is a REFERENCE to the Slack Incoming Webhook URL, never
 	// the URL itself: `file:<absolute path>` or `keychain:<item>`. A webhook
 	// URL is a bearer secret (anyone holding it can post to the channel), and
@@ -1051,6 +1055,13 @@ func savePreferencesLocked(path string, p Preferences) error {
 			lines = tomledit.SetKey(lines, "auto_resume_after_limit", strconv.FormatBool(*p.AutoResumeAfterLimit))
 		}
 	}
+	if !equalBoolPointers(p.FreshChatContext, cur.FreshChatContext) {
+		if p.FreshChatContext == nil {
+			lines = tomledit.RemoveKey(lines, "fresh_chat_context")
+		} else {
+			lines = tomledit.SetKey(lines, "fresh_chat_context", strconv.FormatBool(*p.FreshChatContext))
+		}
+	}
 	// BOOL keys had NO writer at all: `prefs power_mode true` reported
 	// success, wrote nothing, and read back "(not set)" -- the silent
 	// non-persistence behind "power mode enabled but still denied"
@@ -1210,6 +1221,9 @@ func savePreferencesLocked(path string, p Preferences) error {
 	if !equalBoolPointers(check.AutoResumeAfterLimit, p.AutoResumeAfterLimit) {
 		return errors.New("refusing to update auto_resume_after_limit: settings key spelling cannot be safely edited; use prefs --edit to remove the root auto_resume_after_limit key, then retry.")
 	}
+	if !equalBoolPointers(check.FreshChatContext, p.FreshChatContext) {
+		return errors.New("refusing to update fresh_chat_context: settings key spelling cannot be safely edited; use prefs --edit to remove the root fresh_chat_context key, then retry.")
+	}
 	if check.CLIAutoUpdate != p.CLIAutoUpdate || check.CLIAutoUpdateAgents != p.CLIAutoUpdateAgents {
 		return errors.New("refusing to update CLI maintenance preferences: settings key spelling cannot be safely edited; use prefs --edit to remove the root cli_auto_update keys, then retry.")
 	}
@@ -1269,6 +1283,11 @@ func equalBoolPointers(a, b *bool) bool {
 		return a == nil && b == nil
 	}
 	return *a == *b
+}
+
+// FreshChatContextEnabled resolves the fresh-chat context preference; unset is on.
+func (p Preferences) FreshChatContextEnabled() bool {
+	return p.FreshChatContext == nil || *p.FreshChatContext
 }
 
 // AutoResumeAfterLimitEnabled resolves the canonical preference without

@@ -31,6 +31,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/claudebin"
 	"github.com/CommandemAI/commandem/internal/cliupdate"
 	"github.com/CommandemAI/commandem/internal/contextmanifest"
@@ -426,10 +427,13 @@ type ChatOpts struct {
 	Project              string // display name (lock + hello)
 	WorkingDir           string // claude runs here
 	AgentHome            string // selected account's vendor state root; empty inherits the process default
-	Account              string // non-secret profile name for attribution and slot isolation
-	AccountSource        string // admitted selection provenance; absent or unknown cannot bind a remedy
-	Mode                 string // claude permission mode; "" -> "default"
-	ResumeID             string // optional: resume a prior claude session id
+	// CarryOverSession (Admiral tab only) lets Chat copy a resume session that
+	// lives under a sibling account into this account, instead of only warning.
+	CarryOverSession bool
+	Account          string // non-secret profile name for attribution and slot isolation
+	AccountSource    string // admitted selection provenance; absent or unknown cannot bind a remedy
+	Mode             string // claude permission mode; "" -> "default"
+	ResumeID         string // optional: resume a prior claude session id
 	// PagedHistoryDisplay declares that this caller can consume source-paged
 	// Claude/Codex replay. False keeps the shipped legacy message replay for old
 	// clients. Only the CLI entry translates the exact environment version;
@@ -1960,6 +1964,16 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			skippedPickNote = note
 			tlog("refused foreign resume " + clearedID[:min(8, len(clearedID))])
 		}
+		// ACCOUNT SWITCH GUARD: a pick the active account cannot see but a
+		// sibling account holds is never dropped silently (see accountResumeNotice).
+		if opts.ResumeID != "" && skippedPickNote == "" {
+			if profiles, perr := agentaccount.StorageProfiles("claude"); perr == nil {
+				if note := accountResumeNotice(&opts, profiles); note != "" {
+					skippedPickNote = note
+					tlog("account-switch resume notice")
+				}
+			}
+		}
 	}
 	tlog("resolved @latest")
 	// The owner's explicit "start a new chat with this persona": a persona
@@ -2365,6 +2379,12 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 				}
 			}
 		}
+	}
+	// A fresh start (new tab, or a resume that fell back to fresh) carries a
+	// capped project seed so the chat is not blind (mission m-ee802714).
+	if seed, note := freshStartSeed("claude", opts, requestedResume == "" || resumeFellBack, requestedResume); seed != "" {
+		rs.set(rs.take() + seed)
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: note})
 	}
 	var roadmap *sessionRoadmapRecorder
 	if !opts.Incognito {

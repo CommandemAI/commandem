@@ -28,6 +28,18 @@ enum AdmiralTab {
 
     static func isTab(namespace: String) -> Bool { storedNamespace == namespace }
 
+    /// Env var the chat process reads (COMMANDEM_CHAT_CARRY_OVER_SESSION). Set
+    /// only for the Admiral tab: after an account switch the Go side copies the
+    /// Admiral's transcript from the sibling account instead of dropping it.
+    static let carryOverEnvKey = "COMMANDEM_CHAT_CARRY_OVER_SESSION"
+
+    /// Exports (or removes, so a stale inherited value never leaks) the
+    /// carry-over flag for the chat in `namespace`.
+    static func exportCarryOver(into env: inout [String: String], namespace: String) {
+        env.removeValue(forKey: carryOverEnvKey)
+        if isTab(namespace: namespace) { env[carryOverEnvKey] = "1" }
+    }
+
     /// The text to send for `text` typed in `namespace`: in the Admiral tab a
     /// turn that does not already name the agent is addressed to it.
     static func addressed(_ text: String, namespace: String) -> String {
