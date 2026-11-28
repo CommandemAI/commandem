@@ -317,6 +317,7 @@ final class SnapshotTests: XCTestCase {
         expected += LimitSettingsSnapshotCatalog.names
         expected += CommitIdentitySnapshotCatalog.names
         expected += ChatModelBulkSnapshotCatalog.names
+        expected += ChatCarryOverSnapshotCatalog.names
         expected += NativeStatusSnapshotCatalog.names
         expected.append("03g-created-project-default-destination.png")
         // Sidebar footer per look, state and scheme, plus the menu model as a list.
