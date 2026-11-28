@@ -87,4 +87,21 @@ final class AccountLastSessionTests: XCTestCase {
         XCTAssertFalse(CommandemChat.liveSessionCarriesAcrossAccounts(
             startedAgent: "codex", agent: "codex", startedProject: "P", project: "P", ownRecord: nil))
     }
+
+    /// 2026-11-28 (chat_events.log: PICK-SET auto->fresh at every relaunch): a
+    /// pane with no record under its active account started "fresh" even though
+    /// the same tab had a recorded session under another account, so the Admiral
+    /// never resumed. The sibling record keeps the pick on Auto.
+    func testPaneWithOnlyASiblingAccountRecordStaysAutoNotFresh() {
+        let project = "Commandem", pane = "Commandem\u{1}tab:23"
+        let named = AgentAccountPrefs.sessionPreferenceKey(pane, agent: "claude", account: "named")
+        XCTAssertEqual(ChatPickPrefs.initialPick(project: project, prefKey: pane, sessionPref: named, agent: "claude"),
+                       .fresh, "a pane with no record anywhere still starts new")
+        ChatLiveSessionPrefs.set("old-default-session", for: project, agent: "claude", preferenceKey: pane)
+        XCTAssertEqual(ChatPickPrefs.initialPick(project: project, prefKey: pane, sessionPref: named, agent: "claude"),
+                       .auto, "a sibling-account record is this pane's conversation: resume it")
+        let codex = AgentAccountPrefs.sessionPreferenceKey(pane, agent: "codex", account: "named")
+        XCTAssertEqual(ChatPickPrefs.initialPick(project: project, prefKey: pane, sessionPref: codex, agent: "codex"), .fresh,
+                       "another provider never counts a Claude record")
+    }
 }
