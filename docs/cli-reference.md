@@ -1885,7 +1885,16 @@ Sync Commandem awareness + standing directives into every project's CLAUDE.md (w
 | `--apply` | Write the changes (default: dry run, writes nothing). |
 | `--edit` | Open the directives source (directives.md) in $EDITOR, then exit. |
 | `--group` | Scope to one group's projects, and append that group's directives. |
+| `--body-file` | With --section-set/--section-add: file holding the section body, or - for stdin. |
+| `--expect-hash` | With a section write: the hash --sections returned; the write is refused (exit 3) if the file changed since. |
+| `--json` | With --sections or a section write: emit machine-readable output. |
 | `--mirrors` | Create missing AGENTS.md + GEMINI.md mirrors; existing mirrors always sync. |
+| `--section-add` | Append a new directives section with this title; needs --expect-hash and --body-file. |
+| `--section-delete` | Delete one directives section (id from --sections); needs --expect-hash and --yes. |
+| `--section-set` | Replace the body of one directives section (id from --sections); needs --expect-hash and --body-file; optional --title renames it. |
+| `--sections` | List the directives.md sections (id, title, body) and the file hash, then exit; with --json emits {"sections": [...], "hash": ...}. |
+| `--title` | With --section-set: a new title for the section. |
+| `--yes` | With --section-delete: confirm the deletion. |
 
 ### `commandem doctor`
 
