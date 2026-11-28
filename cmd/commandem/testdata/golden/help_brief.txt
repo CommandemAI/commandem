@@ -4,8 +4,17 @@ Usage:
   commandem brief [flags]
 
 Flags:
-      --apply          Write the changes (default: dry run, writes nothing).
-      --edit           Open the directives source (directives.md) in $EDITOR, then exit.
-      --group string   Scope to one group's projects, and append that group's directives.
-  -h, --help           help for brief
-      --mirrors        Create missing AGENTS.md + GEMINI.md mirrors; existing mirrors always sync.
+      --apply                   Write the changes (default: dry run, writes nothing).
+      --body-file string        With --section-set/--section-add: file holding the section body, or - for stdin.
+      --edit                    Open the directives source (directives.md) in $EDITOR, then exit.
+      --expect-hash string      With a section write: the hash --sections returned; the write is refused (exit 3) if the file changed since.
+      --group string            Scope to one group's projects, and append that group's directives.
+  -h, --help                    help for brief
+      --json                    With --sections or a section write: emit machine-readable output.
+      --mirrors                 Create missing AGENTS.md + GEMINI.md mirrors; existing mirrors always sync.
+      --section-add string      Append a new directives section with this title; needs --expect-hash and --body-file.
+      --section-delete string   Delete one directives section (id from --sections); needs --expect-hash and --yes.
+      --section-set string      Replace the body of one directives section (id from --sections); needs --expect-hash and --body-file; optional --title renames it.
+      --sections                List the directives.md sections (id, title, body) and the file hash, then exit; with --json emits {"sections": [...], "hash": ...}.
+      --title string            With --section-set: a new title for the section.
+      --yes                     With --section-delete: confirm the deletion.
