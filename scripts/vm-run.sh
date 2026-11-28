@@ -165,7 +165,7 @@ echo "commandem: vm-run: copying $(du -sh "$stage" | cut -f1) into the guest (ti
 # A freshly booted guest can drop a connection (banner timeout) while it is still settling: retry.
 prep_ok=0
 for _try in 1 2 3 4 5 6; do
-  if vssh 'rm -rf ~/commandem-vm/run && mkdir -p ~/commandem-vm/run ~/go/bin' 2>/dev/null; then prep_ok=1; break; fi
+  if vssh 'mkdir -p ~/commandem-vm/archive ~/go/bin; [ -d ~/commandem-vm/run ] && mv ~/commandem-vm/run ~/commandem-vm/archive/run-$(date +%Y%m%dT%H%M%S); ls -1dt ~/commandem-vm/archive/run-* 2>/dev/null | tail -n +4 | xargs rm -rf; mkdir -p ~/commandem-vm/run' 2>/dev/null; then prep_ok=1; break; fi
   sleep 10
 done
 [ $prep_ok = 1 ] || fail copy-in "could not prepare ~/commandem-vm/run in the guest after 6 tries"

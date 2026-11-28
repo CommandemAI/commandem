@@ -21,6 +21,22 @@ live="$root/live"; support="$root/live-support"; hang="${LIVEHANG:-2400}"
 mode="${GUEST_MODE:-full}"
 rm -rf "$live"; mkdir -p "$live"
 rm -f "$root/app.pid" "$root/app.status"
+diag="$live/diagnostics"; mkdir -p "$diag"
+# Contention evidence: the installed release app auto-launches at guest login (login item)
+# and shares the guest's 4 CPUs with the debug harness. Record what is running and the
+# load per core for the whole run. GUEST_QUIT_INSTALLED=1 quits the installed app first
+# (controlled variable for hang diagnosis).
+{ date -u +%FT%TZ; sysctl -n hw.ncpu; ps -axo pid,etime,pcpu,rss,command | grep -i '[c]ommandem' | cut -c1-160; } > "$diag/processes-before.txt" 2>&1
+if [ "${GUEST_QUIT_INSTALLED:-}" = 1 ]; then
+  osascript -e 'tell application "Commandem" to quit' >/dev/null 2>&1
+  pkill -f '/Applications/Commandem.app/' 2>/dev/null
+  for _ in $(seq 1 20); do pgrep -f '/Applications/Commandem.app/' >/dev/null || break; sleep 1; done
+  echo "guest: installed Commandem.app quit (GUEST_QUIT_INSTALLED=1)" >> "$diag/processes-before.txt"
+  # let the boot-time load settle before the run starts
+  for _ in $(seq 1 60); do l="$(uptime | sed 's/.*averages: *//; s/ .*//; s/,//')"; awk -v l="$l" 'BEGIN{exit !(l<1.5)}' && break; sleep 3; done
+fi
+( while :; do echo "$(date -u +%FT%TZ) ncpu=$(sysctl -n hw.ncpu) $(uptime | sed 's/.*load averages: *//') installed_app=$(pgrep -f '/Applications/Commandem.app/Contents/MacOS' | wc -l | tr -d ' ')"; sleep 5; done ) > "$diag/load.log" 2>&1 &
+loadpid=$!
 # The fixture registry is seeded on the host and staged in (the guest may have no git).
 if [ ! -d "$support/projects" ]; then
   rm -rf "$support"; mkdir -p "$support"
@@ -63,6 +79,16 @@ else
   status="$(cat "$root/app.status")"
 fi
 wait "$launcher" 2>/dev/null
+kill "$loadpid" 2>/dev/null
+# Hang evidence must survive the run (vm-run.sh fetches ./live): the watchdog's stack
+# samples, its log, its restart marker, and any crash reports.
+for f in hang_samples render_storms.log last_auto_restart; do [ -e "$support/$f" ] && cp -R "$support/$f" "$diag/" 2>/dev/null; done
+mkdir -p "$diag/installed-app"
+inst="$HOME/Library/Application Support/commandem"
+for f in hang_samples render_storms.log; do [ -e "$inst/$f" ] && cp -R "$inst/$f" "$diag/installed-app/" 2>/dev/null; done
+mkdir -p "$diag/crash-reports"
+find "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports -maxdepth 2 \( -name '*.ips' -o -name '*.crash' -o -name '*.hang' -o -name '*.spin' \) -exec cp {} "$diag/crash-reports/" \; 2>/dev/null
+ps -axo pid,etime,pcpu,rss,command | grep -i '[c]ommandem' | cut -c1-160 > "$diag/processes-after.txt" 2>&1
 n=$(ls -1 "$live"/*.png 2>/dev/null | wc -l | tr -d ' ')
 echo "guest: mode=$mode states=$n status=$status killed=$killed" > "$live/guest-result.txt"
 
