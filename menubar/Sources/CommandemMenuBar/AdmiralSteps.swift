@@ -135,8 +135,15 @@ final class AdmiralStepsStore: ObservableObject {
     /// landed yet: only the record is retried, the post is never repeated.
     private var postedUnrecorded: Set<String> = []
     private var postedAt: [String: ContinuousClock.Instant] = [:]
-    /// Posted, never recorded, given up on: never posted again this launch.
-    private var abandoned: Set<String> = []
+    /// Posted and not (yet) recorded as asked, or given up on: never posted
+    /// again. Persisted (additive key) so a relaunch cannot repost a step whose
+    /// record failed: Cardem t-22966361 was posted again after the 2026-11-28
+    /// relaunch because this lived only in memory (Mission m-92ecc379).
+    static let neverRepostKey = "commandem.admiralSteps.neverRepost"
+    private var abandoned: Set<String> {
+        get { Set(TestPrefsOverride.defaults.stringArray(forKey: Self.neverRepostKey) ?? []) }
+        set { TestPrefsOverride.defaults.set(newValue.sorted(), forKey: Self.neverRepostKey) }
+    }
     private var registeredAddress: String?
     private var registerFailures = 0
     private var polling = false
@@ -196,7 +203,17 @@ final class AdmiralStepsStore: ObservableObject {
         }
         guard let q = AdmiralStepsDecode.queue(await runner(["admiral", "steps", "--json"])) else { return false }
         queue = q
+        // Forget steps that left the queue (answered, closed or removed).
+        let ids = Set(q.rows.map(\.id))
+        let kept = abandoned.intersection(ids)
+        if kept != abandoned { abandoned = kept }
         guard let address else { return false }
+        // A post from before a relaunch whose record never landed: record it
+        // (never post it again). Bounded by Go's own stranded grace.
+        for row in q.rows where row.status == "pending" && abandoned.contains(row.id)
+            && !postedUnrecorded.contains(row.id) {
+            _ = await record(row, address: address, quiet: true)
+        }
         // A post accepted earlier whose record failed: record it first.
         var recordedNow = false
         for id in Array(postedUnrecorded) {
@@ -235,14 +252,16 @@ final class AdmiralStepsStore: ObservableObject {
             failure = nil
             postedUnrecorded.insert(row.id)
             postedAt[row.id] = .now
+            abandoned.insert(row.id) // persisted before the record, so a relaunch never reposts
             return await record(row, address: address)
         }
     }
 
     /// Records the post. The transcript can lag the chat's receipt, so a
     /// "not in the transcript yet" refusal is retried a few times.
-    private func record(_ row: AdmiralStepRow, address: String) async -> Bool {
-        for attempt in 0..<max(1, recordRetries) {
+    private func record(_ row: AdmiralStepRow, address: String, quiet: Bool = false) async -> Bool {
+        let attempts = quiet ? 1 : max(1, recordRetries)
+        for attempt in 0..<attempts {
             let r = await runner(["admiral", "asked", row.taskID, "--anchor", "latest", "--chat", address])
             if r.ok {
                 postedUnrecorded.remove(row.id)
@@ -251,9 +270,9 @@ final class AdmiralStepsStore: ObservableObject {
                 if let q = AdmiralStepsDecode.queue(await runner(["admiral", "steps", "--json"])) { queue = q }
                 return true
             }
-            if attempt + 1 < recordRetries { try? await Task.sleep(for: recordDelay) }
+            if attempt + 1 < attempts { try? await Task.sleep(for: recordDelay) }
         }
-        failure = "Posted a step but could not record it yet; will retry."
+        if !quiet { failure = "Posted a step but could not record it yet; will retry." }
         return false
     }
 

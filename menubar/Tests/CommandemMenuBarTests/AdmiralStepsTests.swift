@@ -6,6 +6,22 @@ import XCTest
 /// "Resolve with Admiral".
 @MainActor
 final class AdmiralStepsTests: XCTestCase {
+    private var suite = ""
+    private var defaults: UserDefaults!
+    private var oldDefaults: UserDefaults?
+
+    override func setUp() async throws {
+        suite = "admiral-steps-" + UUID().uuidString
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        oldDefaults = TestPrefsOverride.active
+        TestPrefsOverride.active = defaults
+    }
+
+    override func tearDown() async throws {
+        TestPrefsOverride.active = oldDefaults
+        defaults.removePersistentDomain(forName: suite)
+    }
+
     final class Verbs: @unchecked Sendable {
         private let lock = NSLock()
         private var _calls: [[String]] = []
@@ -108,6 +124,31 @@ final class AdmiralStepsTests: XCTestCase {
         _ = await s.pollOnce()
         XCTAssertEqual(sink.texts.count, 1, "an abandoned post is never repeated")
         XCTAssertTrue(s.failure?.contains("could not be recorded") == true, "the skip is visible: \(s.failure ?? "nil")")
+    }
+
+    /// 2026-11-28 13:02: Cardem t-22966361 was posted again after the relaunch
+    /// because the "never repost" set lived only in memory. A new store (the
+    /// relaunch) over the same preferences must not post a step that was posted.
+    func testAPostedStepIsNotRepostedAfterARelaunch() async {
+        let v = Verbs(), sink = Sink()
+        v.askedFailures = 1000
+        let first = make(v, sink)
+        first.recordGiveUp = .zero
+        _ = await first.pollOnce()
+        XCTAssertEqual(sink.texts.count, 1)
+        let relaunched = make(v, sink)
+        _ = await relaunched.pollOnce()
+        _ = await relaunched.pollOnce()
+        XCTAssertEqual(sink.texts.count, 1, "a relaunch must not repost a step whose record never landed")
+    }
+
+    func testTheNeverRepostSetForgetsAStepOnceItLeavesTheQueue() async {
+        defaults.set(["gone:m-9:t-9"], forKey: AdmiralStepsStore.neverRepostKey)
+        let v = Verbs(), sink = Sink()
+        let s = make(v, sink)
+        _ = await s.pollOnce()
+        XCTAssertEqual(defaults.stringArray(forKey: AdmiralStepsStore.neverRepostKey) ?? [], [] ,
+                       "ids no longer in the queue are pruned")
     }
 
     /// The name is registered again when a try fails (the ledger row can trail
