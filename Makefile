@@ -72,6 +72,7 @@ release-script-test:
 	@python3 scripts/test_windows_version.py
 	@python3 scripts/test_beta_package_feed.py
 	@python3 scripts/test_release_public.py
+	@scripts/land-test.sh
 	@python3 -m unittest scripts.test_android_release
 
 # Sparkle appcast for the archives in menubar/.build/appcast (copy each notarised zip there; run after
