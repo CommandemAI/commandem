@@ -72,6 +72,7 @@ release-script-test:
 	@python3 scripts/test_windows_version.py
 	@python3 scripts/test_beta_package_feed.py
 	@python3 scripts/test_release_public.py
+	@scripts/land-test.sh
 	@python3 -m unittest scripts.test_android_release
 
 # Sparkle appcast for the archives in menubar/.build/appcast (copy each notarised zip there; run after
@@ -457,8 +458,15 @@ cli-docs:
 # LIVEHANG went 180 -> 600 on 2026-11-27: pristine main was killed at 180s
 # after 48 states, while a LIVEHANG=900 run finished with 113 states, so the
 # set outgrew the bound (not a hang). 600s still names a wedged process.
-SNAPHANG ?= 300
-LIVEHANG ?= 600
+# Both went to 900 on 2026-11-28 (Mission m-03f8638e): a full
+# `make live-snapshots` took 650-740s and was killed at 600s, and
+# `make snapshots` was killed at its 300s default after 533 of 1216 views at
+# load 7-14 (full runs take about 700s). 900s leaves about 20% margin over the
+# slowest observed full run, and a wedged process is still killed (the kill
+# loop below is unchanged), so a hang still fails loudly as TRUNCATED. If the
+# set grows again, raise these or split the sequence rather than tuning to load.
+SNAPHANG ?= 900
+LIVEHANG ?= 900
 snapshots:
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug --jobs 2 --build-system native
 	mkdir -p "$(SNAPDIR)"
