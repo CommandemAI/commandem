@@ -10,13 +10,19 @@ import UniformTypeIdentifiers
 // responder, which is why a paste "sometimes worked". ComposerTextView.paste
 // now asks this file first; an attachable pasteboard is attached like a
 // dropped image (base64 PNG into the chat's pending images, which the Go
-// proxy writes under $TMPDIR/polaris-chat-images when the turn is sent), and
+// proxy stores in the durable chat-images cache when the turn is sent), and
 // every failure says why.
 enum ComposerPaste {
     enum Outcome: Equatable {
         /// Nothing attachable: plain text, a non-image file, an empty pasteboard.
         case notAttachment
         case attached(Int)
+        /// Pasted text was a path to a temp-dir image (a macOS screenshot
+        /// thumbnail, which vanishes when the capture UI closes). The caller
+        /// loads it with `loadTempImage`, off the main thread, and attaches
+        /// the bytes, so the Go side stores them durably (internal/imagecache)
+        /// and the chat never references the vanishing temp path.
+        case readTempImage(URL)
         /// An image is on the pasteboard but this chat cannot take images.
         case unsupported
         /// An image is on the pasteboard but could not be read; says why.
@@ -33,6 +39,39 @@ enum ComposerPaste {
         return png.base64EncodedString()
     }
 
+    /// True for locations the OS reaps: TMPDIR, /var/folders, /private/var/folders,
+    /// TemporaryItems and the screenshot UI's NSIRD_screencaptureui folders.
+    static func isTempPath(_ path: String) -> Bool {
+        let p = (path as NSString).standardizingPath
+        let tmp = (NSTemporaryDirectory() as NSString).standardizingPath
+        let markers = ["/var/folders/", "/private/var/folders/", "/TemporaryItems/", "NSIRD_screencaptureui"]
+        if !tmp.isEmpty, tmp != "/", p.hasPrefix(tmp + "/") { return true }
+        return markers.contains { p.contains($0) }
+    }
+
+    /// The image file a pasted text names, only when it is a single existing
+    /// image path in a temp location. Paths elsewhere stay ordinary text.
+    static func tempImagePath(fromText text: String) -> URL? {
+        var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.hasPrefix("\""), t.hasSuffix("\""), t.count > 1 { t = String(t.dropFirst().dropLast()) }
+        t = t.replacingOccurrences(of: "\\ ", with: " ")
+        if t.hasPrefix("file://"), let u = URL(string: t) { t = u.path }
+        guard t.hasPrefix("/"), !t.contains("\n"), isTempPath(t) else { return nil }
+        let url = URL(fileURLWithPath: t)
+        var isDir: ObjCBool = false
+        guard isImageFile(url), FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue else { return nil }
+        return url
+    }
+
+    /// Reads the file off the main thread and hands the base64 bytes to `done`
+    /// on the main actor (nil when the file is gone or unreadable).
+    static func loadTempImage(_ url: URL, done: @escaping @MainActor (String?) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let b64 = (try? Data(contentsOf: url, options: .mappedIfSafe)).flatMap { $0.isEmpty ? nil : $0.base64EncodedString() }
+            Task { @MainActor in done(b64) }
+        }
+    }
+
     private static func isImageFile(_ url: URL) -> Bool {
         (UTType(filenameExtension: url.pathExtension.lowercased()))?.conforms(to: .image) == true
     }
@@ -45,6 +84,10 @@ enum ComposerPaste {
             .filter(isImageFile)
         let promises = pb.readObjects(forClasses: [NSFilePromiseReceiver.self], options: nil) as? [NSFilePromiseReceiver] ?? []
         let raw = rawTypes.first { pb.data(forType: $0.0) != nil }
+        if files.isEmpty, promises.isEmpty, raw == nil, let s = pb.string(forType: .string),
+           let url = tempImagePath(fromText: s) {
+            return supportsImages ? .readTempImage(url) : .unsupported
+        }
         guard !files.isEmpty || !promises.isEmpty || raw != nil else { return .notAttachment }
         // Copied text with an image (a web page, a document) stays a text paste.
         if files.isEmpty, promises.isEmpty, let s = pb.string(forType: .string),

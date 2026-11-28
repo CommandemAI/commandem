@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/CommandemAI/commandem/internal/contextmanifest"
+	"github.com/CommandemAI/commandem/internal/imagecache"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/privacyreceipt"
 	"github.com/CommandemAI/commandem/internal/reseed"
@@ -347,6 +348,7 @@ func TestClaudeUserMessage(t *testing.T) {
 }
 
 func TestMaterializeImages(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
 	// "QUJD" is base64("ABC"). Empty + invalid entries are skipped,
 	// not fatal; valid ones land as real readable files.
 	paths, err := materializeImages([]string{"QUJD", "", "!!!not-b64"})
@@ -366,7 +368,19 @@ func TestMaterializeImages(t *testing.T) {
 	if filepath.Ext(paths[0]) != ".png" {
 		t.Errorf("path %q should end .png", paths[0])
 	}
-	_ = os.Remove(paths[0])
+	// Durable, not OS-purged temp: the path lives in the support-dir cache
+	// (the owner's "file does not exist" report, 2026-11-27) and is 0600.
+	if !strings.HasPrefix(paths[0], imagecache.Root()) {
+		t.Errorf("path %q not under cache root %q", paths[0], imagecache.Root())
+	}
+	if st, _ := os.Stat(paths[0]); st.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %v want 0600", st.Mode().Perm())
+	}
+	// Same image again dedupes to the same file.
+	again, _ := materializeImages([]string{"QUJD"})
+	if len(again) != 1 || again[0] != paths[0] {
+		t.Errorf("duplicate image not deduped: %v vs %v", again, paths)
+	}
 
 	// All-empty -> no files, no error.
 	if p, err := materializeImages([]string{"", ""}); err != nil || len(p) != 0 {

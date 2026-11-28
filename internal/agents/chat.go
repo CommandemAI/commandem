@@ -35,6 +35,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/cliupdate"
 	"github.com/CommandemAI/commandem/internal/contextmanifest"
 	continuationpkg "github.com/CommandemAI/commandem/internal/continuation"
+	"github.com/CommandemAI/commandem/internal/imagecache"
 	"github.com/CommandemAI/commandem/internal/incognito"
 	"github.com/CommandemAI/commandem/internal/log"
 	"github.com/CommandemAI/commandem/internal/mcpelicitation"
@@ -888,15 +889,18 @@ func (m *sidecarManager) handle(ctx context.Context, req sidecarRequest) {
 // teardown so a late sidecar_result isn't written to a closed stdout.
 func (m *sidecarManager) wait() { m.wg.Wait() }
 
-// chatImageDir is the per-host temp home for chat attachments. A
-// stable, identifiable subdir (not bare os.TempDir litter); the OS
-// reaps it. Files are not deleted per-turn because the agent reads
-// them asynchronously (often after the turn's first events).
-func chatImageDir() string {
-	return filepath.Join(os.TempDir(), "polaris-chat-images")
+// chatImageDir is the durable home for chat attachments: the support
+// directory's chat-images cache (internal/imagecache), not $TMPDIR, which the
+// OS purges so an image referenced later failed with "file does not exist"
+// (owner report 2026-11-27). Files are not deleted per-turn because the agent
+// reads them asynchronously; the cache's own size and age caps bound it.
+// Paths already written under the old $TMPDIR/polaris-chat-images are plain
+// strings in old transcripts and are read in place while they still exist.
+func chatImageDir(scope string) string {
+	return imagecache.ScopeDir(scope)
 }
 
-// materializeImages decodes base64 PNG attachments to real files and
+// materializeImages decodes base64 image attachments to real files and
 // returns their absolute paths. Empirically (claude 2.1.50) the CLI's
 // --input-format stream-json stdin does NOT ingest inline base64
 // `image` content blocks - the model receives text only and asks for
@@ -905,15 +909,16 @@ func chatImageDir() string {
 // on a claude upgrade (same discipline as the hook contract). A bad
 // single decode is skipped, not fatal to the turn.
 func materializeImages(b64s []string) ([]string, error) {
-	return materializeImagesAt("", b64s)
+	return materializeImagesAt("", "", b64s)
 }
 
-func materializeImagesAt(dir string, b64s []string) ([]string, error) {
+// materializeImagesAt writes into dir, or into the durable cache scope when
+// dir is empty. Names are content hashes, so a repeated image is one file.
+func materializeImagesAt(dir, scope string, b64s []string) ([]string, error) {
 	if dir == "" {
-		dir = chatImageDir()
+		dir = chatImageDir(scope)
 	}
 	var paths []string
-	var dirOK bool
 	for _, b64 := range b64s {
 		if b64 == "" {
 			continue
@@ -922,29 +927,11 @@ func materializeImagesAt(dir string, b64s []string) ([]string, error) {
 		if err != nil || len(data) == 0 {
 			continue
 		}
-		if !dirOK {
-			if err := os.MkdirAll(dir, 0o700); err != nil {
-				return nil, fmt.Errorf("chat image dir: %w", err)
-			}
-			dirOK = true
-		}
-		f, err := os.CreateTemp(dir, "img-*.png")
+		p, err := imagecache.Store(dir, data)
 		if err != nil {
-			return nil, fmt.Errorf("chat image temp: %w", err)
-		}
-		if _, err := f.Write(data); err != nil {
-			f.Close()
-			os.Remove(f.Name())
 			return nil, fmt.Errorf("chat image write: %w", err)
 		}
-		// Check Close: it can report a deferred write error, and a truncated
-		// image would make claude's Read tool fail downstream with a confusing
-		// error instead of a clean one here.
-		if err := f.Close(); err != nil {
-			os.Remove(f.Name())
-			return nil, fmt.Errorf("chat image close: %w", err)
-		}
-		paths = append(paths, f.Name())
+		paths = append(paths, p)
 	}
 	return paths, nil
 }
@@ -2929,7 +2916,7 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 			if opts.Incognito {
 				imageDir = filepath.Join(opts.incognitoRoot, "attachments")
 			}
-			paths, perr = materializeImagesAt(imageDir, t.Images)
+			paths, perr = materializeImagesAt(imageDir, opts.Project, t.Images)
 			if !continuationpkg.HasMeaningfulAutomaticInput(t.Text) && len(paths) == 0 {
 				return noMeaningfulInput
 			}
