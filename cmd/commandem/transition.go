@@ -372,6 +372,16 @@ func transitionWorkspace(cwd string, configs []registry.ProjectConfig) (string, 
 			matches = append(matches, match{config: config, exact: true})
 			continue
 		}
+		moved := false
+		for _, old := range config.PreviousPaths {
+			if matrixCanonicalPath(old) == target {
+				moved = true
+			}
+		}
+		if moved {
+			matches = append(matches, match{config: config})
+			continue
+		}
 		a, aErr := os.Stat(path)
 		b, bErr := os.Stat(target)
 		if aErr == nil && bErr == nil && os.SameFile(a, b) {

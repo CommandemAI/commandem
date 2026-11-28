@@ -590,8 +590,12 @@ type ProjectConfig struct {
 	BudgetTokensWeek  int64
 	Tags              []string
 	PinnedLinks       []string // per-project pinned URLs (docs/dashboards/tickets)
-	Campaigns         []Campaign
-	Missions          []Mission
+	// PreviousPaths are earlier working directories of this project (it was
+	// moved). Session history recorded under one still maps to the project.
+	// Additive; empty for every project that never moved.
+	PreviousPaths []string
+	Campaigns     []Campaign
+	Missions      []Mission
 	// RoadmapErr reports a partial or unavailable split roadmap. Manifest consumers still get the project.
 	RoadmapErr error `json:"-" toml:"-"`
 	Roadmap    RoadmapConfig
@@ -669,6 +673,7 @@ type tomlProject struct {
 	BudgetTokensWeek     int64                     `toml:"budget_tokens_week"`
 	Tags                 []string                  `toml:"tags"`
 	PinnedLinks          []string                  `toml:"pinned_links"`
+	PreviousPaths        []string                  `toml:"previous_paths,omitempty"`
 	Attention            AttentionConfig           `toml:"attention"`
 	Agent                string                    `toml:"agent"` // preferred agent CLI for `open` (P1)
 	SquadronTemplate     string                    `toml:"squadron_template"`
@@ -795,6 +800,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 			BudgetTokensWeek:     tp.BudgetTokensWeek,
 			Tags:                 tp.Tags,
 			PinnedLinks:          tp.PinnedLinks,
+			PreviousPaths:        expandAllHome(tp.PreviousPaths),
 			Attention:            tp.Attention,
 			Agent:                tp.Agent,
 			RoadmapDoc:           tp.RoadmapDoc,
@@ -890,4 +896,28 @@ func beaconProjectsDir() string {
 		return ""
 	}
 	return filepath.Join(home, "Documents", "Shared", "beacon", "projects")
+}
+
+func expandAllHome(paths []string) []string {
+	if len(paths) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(paths))
+	for _, p := range paths {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, support.ExpandHome(p))
+		}
+	}
+	return out
+}
+
+func collapseAllHome(paths []string) []string {
+	if len(paths) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(paths))
+	for _, p := range paths {
+		out = append(out, support.CollapseHome(p))
+	}
+	return out
 }

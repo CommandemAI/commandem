@@ -204,6 +204,7 @@ func loadManifest(repoPath string, roadmapWorkers int) (ProjectConfig, error) {
 	cfg := ProjectConfig{
 		Name:                 tp.Name,
 		WorkingDir:           tp.WorkingDir,
+		PreviousPaths:        expandAllHome(tp.PreviousPaths),
 		IconEmoji:            tp.IconEmoji,
 		CheckCommand:         tp.CheckCommand,
 		CheckIntervalMinutes: tp.CheckIntervalMinutes,
@@ -941,6 +942,7 @@ func Register(c ProjectConfig) (string, error) {
 		// Store the home-collapsed form ("~/Code/x") so the registry toml
 		// doesn't bake in "/Users/<name>" -- read-back expands it. (Privacy.)
 		WorkingDir:           support.CollapseHome(c.WorkingDir),
+		PreviousPaths:        collapseAllHome(c.PreviousPaths),
 		IconEmoji:            c.IconEmoji,
 		CheckCommand:         c.CheckCommand,
 		CheckIntervalMinutes: c.CheckIntervalMinutes,

@@ -333,6 +333,11 @@ type matrixProject struct {
 	name string
 	path string
 	info os.FileInfo
+	// previous are canonical earlier paths of the project (it was moved).
+	previous []string
+	// encodings are the Claude folder names this project (current or previous
+	// path, raw or canonical) can appear under.
+	encodings []string
 }
 
 func matrixProjects(configs []registry.ProjectConfig) ([]matrixProject, string) {
@@ -346,8 +351,17 @@ func matrixProjects(configs []registry.ProjectConfig) ([]matrixProject, string) 
 		}
 		path := matrixCanonicalPath(cfg.WorkingDir)
 		info, _ := os.Stat(path)
-		projects = append(projects, matrixProject{name: name, path: path, info: info})
+		var previous []string
+		encodings := []string{claude.EncodePath(cfg.WorkingDir), claude.EncodePath(path)}
+		for _, p := range cfg.PreviousPaths {
+			previous = append(previous, matrixCanonicalPath(p))
+			encodings = append(encodings, claude.EncodePath(p), claude.EncodePath(matrixCanonicalPath(p)))
+		}
+		projects = append(projects, matrixProject{name: name, path: path, info: info, previous: previous, encodings: encodings})
 		identity = append(identity, cfg.Name+"\x00"+name+"\x00"+path)
+		for _, p := range previous {
+			identity = append(identity, cfg.Name+"\x00previous\x00"+p)
+		}
 	}
 	sort.Strings(identity)
 	sum := sha256.Sum256([]byte(strings.Join(identity, "\n")))
@@ -362,8 +376,39 @@ func matrixClaudeCandidateDirs(configs []registry.ProjectConfig) map[string]bool
 		}
 		candidates[claude.EncodePath(cfg.WorkingDir)] = true
 		candidates[claude.EncodePath(matrixCanonicalPath(cfg.WorkingDir))] = true
+		for _, p := range cfg.PreviousPaths {
+			candidates[claude.EncodePath(p)] = true
+			candidates[claude.EncodePath(matrixCanonicalPath(p))] = true
+		}
 	}
 	return candidates
+}
+
+// matrixClaudeDirEvidence maps an encoded Claude projects folder name to a
+// project path, only where exactly one project (current or previous path)
+// encodes to that name. EncodePath is lossy, so an ambiguous name is dropped.
+func matrixClaudeDirEvidence(projects []matrixProject) map[string]string {
+	owners := map[string]map[string]string{}
+	add := func(encoded, name, path string) {
+		if owners[encoded] == nil {
+			owners[encoded] = map[string]string{}
+		}
+		owners[encoded][name] = path
+	}
+	for _, p := range projects {
+		for _, encoded := range p.encodings {
+			add(encoded, p.name, p.path)
+		}
+	}
+	out := map[string]string{}
+	for encoded, byName := range owners {
+		if len(byName) == 1 {
+			for _, path := range byName {
+				out[encoded] = path
+			}
+		}
+	}
+	return out
 }
 
 func matrixInventoryIdentity(projectIdentity string, profiles map[string][]agentaccount.Profile) string {
@@ -387,6 +432,11 @@ func matrixProjectFor(cwd string, projects []matrixProject) string {
 	for _, p := range projects {
 		if path == p.path {
 			return p.name
+		}
+		for _, old := range p.previous {
+			if path == old {
+				return p.name
+			}
 		}
 		if p.info == nil {
 			continue
@@ -532,6 +582,7 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 	projects, projectIdentity := matrixProjects(configs)
 	registryID := matrixInventoryIdentity(projectIdentity, profiles)
 	claudeCandidates := matrixClaudeCandidateDirs(configs)
+	dirEvidence := matrixClaudeDirEvidence(projects)
 	indexStarted := time.Now()
 	previous := loadMatrixIndex(path)
 	stats.IndexLoadUS = time.Since(indexStarted).Microseconds()
@@ -725,6 +776,11 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 							}
 							source := filepath.Join(root, dir.Name(), file.Name())
 							cwd := claude.MatrixWorkingDir(source)
+							if cwd == "" {
+								// No recorded cwd: the lossy folder name is accepted as
+								// evidence only when it names exactly one project.
+								cwd = dirEvidence[dir.Name()]
+							}
 							if matrixProjectFor(cwd, projects) == "" {
 								continue
 							}
