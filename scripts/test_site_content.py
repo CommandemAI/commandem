@@ -435,7 +435,7 @@ class LiveGateTests(unittest.TestCase):
     def test_live_release_entry_has_the_required_facts(self):
         for name in ("releases.html", "release-notes.html"):
             live = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=True)
-            for needle in ("1.2.0-beta.1", "November 27, 2026", "macOS 14", "Apple silicon", "notarized",
+            for needle in ("1.2.0-beta.1", "Early December 2026", "macOS 14", "Apple silicon", "notarized",
                            "__RELEASE_SHA256_DESKTOP__", "__RELEASE_SHA256_CLI__", "Commandem Desktop",
                            "Commandem CLI", "MIT licensed", "Gemini", "Ask and Deny", "Plan mode is unavailable",
                            "loopback", "Workflow SDK", "Grok", "experimental", "Copilot, OpenCode and Cursor"):
