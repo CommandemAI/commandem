@@ -1772,7 +1772,7 @@ section above or in `commandem <verb> -h`.
   that updates with the app, ids usable with `--enable/--disable`): ON for
   a fresh install -- `ask-options` (```options / ```options-multi chips),
   `workbench`, `roadmap`, `board` (scope board posts), `no-publish`,
-  `background-wait`, `rename-folder`, `american-spelling`, `reply-headings`; OFF by default -- `causal`,
+  `background-wait`, `rename-folder`, `american-spelling`, `reply-headings`, `fan-out` (parallel dispatch trigger); OFF by default -- `causal`,
   `validate-sample`, `lanes` (includes the plain-language operator-note
   bullet). EXISTING INSTALLS: a saved `directives-config.toml` that does
   not mention a bundled module leaves it OFF (upgrading never silently
