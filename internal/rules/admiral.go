@@ -222,10 +222,38 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 		}
 		// T7 gives the coordinator the same window to report progress or act
 		// in chat. A beat defers escalation without establishing chat liveness.
+		// A coordinator that ended its turn to wait on a working member is
+		// legitimately waiting (Lookout wake #29, sq-550f25ad, 2026-11-28), so
+		// a working peer (a fresh beat or a build-slot wait) holds T7 unless the coordinator cannot act: its
+		// process is dead or its account is at its limit.
 		silent := time.Duration(q.CoordinatorSilentSeconds) * time.Second
 		if q.Coordinator != "" && !coordinatorWaiting && verifiedPeers > 0 && silent > liveWindow &&
 			!q.CoordinatorActivity.Live(s.Now, liveWindow) {
-			add("T7", 0, q.Project, q.Title, fmt.Sprintf("coordinator (%s) silent %s with %s", q.Coordinator, dur(silent), liveMemberCount(verifiedPeers)), s.Now.Add(-silent), sref+"/coordinator")
+			working := 0
+			coordDead, coordLimited := false, false
+			for _, m := range q.Members {
+				if m.ID == q.Coordinator {
+					coordDead = m.Staleness == "dead"
+					coordLimited = m.Account != "" && limited[m.Agent+"\x00"+m.Account]
+					continue
+				}
+				if m.Live && m.SessionVerified && m.Status != "done" && m.Status != "stopped" &&
+					(m.Staleness == "fresh" || m.WaitingBuildSlot || m.Status == "waiting_build_slot") {
+					working++
+				}
+			}
+			why := ""
+			switch {
+			case coordDead:
+				why = "the coordinator process is dead"
+			case coordLimited:
+				why = "the coordinator account is at its limit"
+			case working == 0:
+				why = "none working: members finished or idle, waiting on the coordinator"
+			}
+			if why != "" {
+				add("T7", 0, q.Project, q.Title, fmt.Sprintf("coordinator (%s) silent %s with %s; %s", q.Coordinator, dur(silent), liveMemberCount(verifiedPeers), why), s.Now.Add(-silent), sref+"/coordinator")
+			}
 		}
 	}
 	out = append(out, verifierTriggers(s)...)
