@@ -467,5 +467,11 @@
   "announce_rename_notices": {
     "self": "This tab is now @{new}. @{old} still reaches it.",
     "others": "@{old} is now @{new}; @{old} still reaches it."
+  },
+  "fresh_chat_seed": {
+    "_comment": "A fresh chat starts with capped project memory and recent sessions (mission m-ee802714). preference_key is the settings key that turns it off (default on); notice_prefix opens the visible disclosure notice; header opens the seed block the agent receives.",
+    "preference_key": "fresh_chat_context",
+    "notice_prefix": "Started with context from",
+    "header": "## Context carried into this new chat"
   }
 }

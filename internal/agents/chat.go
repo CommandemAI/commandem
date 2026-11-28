@@ -2380,6 +2380,12 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			}
 		}
 	}
+	// A fresh start (new tab, or a resume that fell back to fresh) carries a
+	// capped project seed so the chat is not blind (mission m-ee802714).
+	if seed, note := freshStartSeed("claude", opts, requestedResume == "" || resumeFellBack, requestedResume); seed != "" {
+		rs.set(rs.take() + seed)
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: note})
+	}
 	var roadmap *sessionRoadmapRecorder
 	if !opts.Incognito {
 		roadmap = newSessionRoadmapRecorder(opts.Project, "claude", opts.Account)

@@ -549,6 +549,17 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		}
 	}
 	emit(ChatEvent{Event: "ready", Ts: nowRFC()})
+	// A fresh start carries the capped project seed on its first turn, with a
+	// visible notice (mission m-ee802714). The local agent keeps its own prompt
+	// budget, so it is excluded.
+	var freshSeed string
+	if agent.Name() != "local" {
+		var note string
+		freshSeed, note = freshStartSeed(agent.Name(), opts, resumeID == "", "")
+		if freshSeed != "" {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: note})
+		}
+	}
 
 	// Scan independently of vendor execution: Stop and sidecar controls must
 	// still be readable while a turn owns the subprocess. Pending user inputs
@@ -673,6 +684,11 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			}
 			turnSeq++
 			seq := turnSeq
+			turnPrompt := msg.Text
+			if freshSeed != "" {
+				turnPrompt = freshSeed + turnPrompt
+				freshSeed = ""
+			}
 			go func(roadmapRef, prompt string, sequence int, bridge *providerApprovalBridge) {
 				defer bridge.close()
 				// Publish the terminal only from the owner loop. Otherwise a
@@ -740,7 +756,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				// is still unlinking its approval entry.
 				bridge.close()
 				done <- completion{ownerContext: turnCtx, sid: next, err: err, terminal: terminal, roadmapRef: roadmapRef, copyTurn: copyTurn}
-			}(msg.RoadmapRef, msg.Text, seq, approvalBridge)
+			}(msg.RoadmapRef, turnPrompt, seq, approvalBridge)
 		}
 		// The queue head stays owned here until its disposition is known. A
 		// non-steering head blocks later requests, preserving old-client FIFO.
