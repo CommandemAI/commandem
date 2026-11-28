@@ -112,6 +112,14 @@ enum CheckStatus: String, CaseIterable {
     case skip
 }
 
+/// `directive_drift` health states (contract/vocab.json `directive_drift_states`).
+enum DirectiveDriftState: String, CaseIterable {
+    case current
+    case stale
+    case deferred
+    case missing
+}
+
 enum MonitorStatus: String, CaseIterable {
     case up
     case down
