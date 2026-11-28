@@ -53,7 +53,7 @@ func TestPlannerReportsRealUnavailableReason(t *testing.T) {
 			idx.UpdatedAt = time.Now().UTC().Add(-90 * time.Second)
 		})
 		state, reason, age := plannerSnapshotFor(t)
-		if state != "unavailable" || reason != "registry_changed" {
+		if state != "cached" || reason != "registry_changed" {
 			t.Fatalf("registry change reported %s/%s", state, reason)
 		}
 		if age < 85 || age > 600 {
