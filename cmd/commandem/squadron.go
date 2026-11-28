@@ -594,9 +594,30 @@ func squadronJoin(cmd *cobra.Command, rest []string) int {
 	if len(rest) == 1 {
 		pattern = rest[0]
 	}
-	sq, code := squadronResolveRef(cmd, "")
+	var sq *squadron.Squadron
+	if ref, _ := cmd.Flags().GetString("squadron"); ref == "" && os.Getenv("COMMANDEM_SQUADRON") == "" && pattern != "" {
+		// A lane enrolls by project alone: the project's single open squadron.
+		base, _, c := squadronBaseName(pattern)
+		if base == "" {
+			return c
+		}
+		var why string
+		if sq, why = soleOpenSquadron(squadron.Open(), base); sq == nil {
+			if ifOpen, _ := cmd.Flags().GetBool("if-open"); ifOpen {
+				if jsonOut {
+					return emitJSON(map[string]any{"outside_squadron": true, "reason": why})
+				}
+				fmt.Fprintf(os.Stderr, "commandem: outside any squadron (%s).\n", why)
+				return 0
+			}
+			return squadronErr(errors.New(why))
+		}
+	}
 	if sq == nil {
-		return code
+		var code int
+		if sq, code = squadronResolveRef(cmd, ""); sq == nil {
+			return code
+		}
 	}
 	if c := squadronCheckProject(pattern, sq); c != 0 {
 		return c
@@ -606,6 +627,15 @@ func squadronJoin(cmd *cobra.Command, rest []string) int {
 		return squadronUsage("a member name is required (--as NAME, COMMANDEM_SQUADRON_MEMBER, or run from a workbench)")
 	}
 	in := squadronJoinFromFlags(cmd, member)
+	in.EnrolledBy = "manual"
+	if v, _ := cmd.Flags().GetString("enrolled-by"); v != "" {
+		switch v {
+		case "dispatch", "fanout", "manual":
+			in.EnrolledBy = v
+		default:
+			return squadronUsage("--enrolled-by must be dispatch, fanout or manual")
+		}
+	}
 	var warns []squadron.ClaimWarning
 	err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error {
 		var err error
@@ -1466,37 +1496,72 @@ func squadronProcTable() (map[int]int, error) {
 
 // ---- workbench take auto-join (owner decision 6) --------------------------
 
-// squadronJoinOnTake registers the taker of a workbench slot as a member of the
-// squadron named by COMMANDEM_SQUADRON, named after the slot. Registration is a
-// courtesy: it never fails the take, and without the variable the squadron
-// file is untouched.
-func squadronJoinOnTake(baseName string, r takeResult) {
-	ref := os.Getenv("COMMANDEM_SQUADRON")
-	if ref == "" {
-		return
+// squadronEnrollment is how a dispatched lane relates to its project's
+// squadrons: joined to one, or outside every squadron (with the reason).
+type squadronEnrollment struct {
+	Squadron string // the squadron joined; empty when none
+	Outside  bool   // true when no single open squadron applied
+}
+
+// soleOpenSquadron returns the project's one open squadron. With none or
+// several it returns nil and a one-line reason (several is never guessed).
+func soleOpenSquadron(st *squadron.Store, project string) (*squadron.Squadron, string) {
+	all, _ := st.List()
+	var open []*squadron.Squadron
+	for _, s := range all {
+		if s.Project == project && !s.Closed() {
+			open = append(open, s)
+		}
 	}
+	switch len(open) {
+	case 0:
+		return nil, "no open squadron in " + project
+	case 1:
+		return open[0], ""
+	}
+	return nil, fmt.Sprintf("%d open squadrons in %s; set COMMANDEM_SQUADRON or use `commandem squadron join --squadron ID`", len(open), project)
+}
+
+// squadronJoinOnTake enrolls the taker of a workbench slot, named after the
+// slot. The squadron is COMMANDEM_SQUADRON when set; otherwise the project's
+// single open squadron (a lane started in a project with an open squadron
+// inherits it), else the dispatch says it is outside any squadron. Enrollment
+// is a courtesy: it never fails the take.
+func squadronJoinOnTake(baseName string, r takeResult) squadronEnrollment {
 	st := squadron.Open()
-	sq, err := st.Resolve(ref)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: note: COMMANDEM_SQUADRON=%s was not joined: %v\n", ref, err)
-		return
+	ref := os.Getenv("COMMANDEM_SQUADRON")
+	var sq *squadron.Squadron
+	if ref == "" {
+		var why string
+		if sq, why = soleOpenSquadron(st, baseName); sq == nil {
+			fmt.Fprintf(os.Stderr, "commandem: note: %s is outside any squadron (%s).\n", r.Agent, why)
+			return squadronEnrollment{Outside: true}
+		}
+	} else {
+		var err error
+		if sq, err = st.Resolve(ref); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: note: COMMANDEM_SQUADRON=%s was not joined: %v\n", ref, err)
+			return squadronEnrollment{Outside: true}
+		}
 	}
 	if sq.Project != baseName {
 		fmt.Fprintf(os.Stderr, "commandem: note: squadron %s belongs to %s, not %s; %s was not joined.\n", sq.ID, sq.Project, baseName, r.Agent)
-		return
+		return squadronEnrollment{Outside: true}
 	}
-	in := squadron.JoinInput{ID: r.Agent, Agent: r.Provider, Model: strings.TrimSpace(os.Getenv("COMMANDEM_SQUADRON_MODEL")), Dir: r.Dir, Branch: r.Branch, Role: os.Getenv("COMMANDEM_SQUADRON_ROLE"), Task: os.Getenv("COMMANDEM_SQUADRON_TASK")}
-	var warns []squadron.ClaimWarning
+	by := "fanout"
+	if ref == "" {
+		by = "dispatch"
+	}
+	in := squadron.JoinInput{EnrolledBy: by, SessionID: strings.TrimSpace(os.Getenv("COMMANDEM_SESSION_ID")), ChatAddress: strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS")), ID: r.Agent, Agent: r.Provider, Model: strings.TrimSpace(os.Getenv("COMMANDEM_SQUADRON_MODEL")), Dir: r.Dir, Branch: r.Branch, Role: os.Getenv("COMMANDEM_SQUADRON_ROLE"), Task: os.Getenv("COMMANDEM_SQUADRON_TASK")}
 	if err := st.Update(sq.ID, func(s *squadron.Squadron) error {
-		var err error
-		warns, err = s.Join(in, time.Now())
+		_, err := s.Join(in, time.Now())
 		return err
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: note: %s was not joined to %s: %v\n", r.Agent, sq.ID, err)
-		return
+		return squadronEnrollment{Outside: true}
 	}
-	_ = warns
 	fmt.Fprintf(os.Stderr, "commandem: joined squadron %s as %s.\n", sq.ID, r.Agent)
+	return squadronEnrollment{Squadron: sq.ID}
 }
 
 // squadronSessionProcess finds a live chat process for a member's stable

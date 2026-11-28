@@ -57,6 +57,11 @@ type takeResult struct {
 	// Env reports the [workbench] environment (ports, copied names, setup).
 	// Additive; absent when the project has no [workbench] section.
 	Env *envOutcome `json:"env,omitempty"`
+	// Squadron is the squadron the lane was enrolled in at hand-out (the
+	// project's single open one, or COMMANDEM_SQUADRON). OutsideSquadron is
+	// true when none applied. Both additive.
+	Squadron        string `json:"squadron,omitempty"`
+	OutsideSquadron bool   `json:"outside_squadron,omitempty"`
 }
 
 // reservationStore is the per-project reservation file under the support dir.
@@ -139,7 +144,11 @@ func releaseWorkbenchLocked(base *registry.ProjectConfig, store workbench.Reserv
 
 func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbench.Reservations, lease wblease.Lease, emit func(takeResult) int) int {
 	return workbenchTakeWithin(base, prov, store, lease, workbenchPoolSize(), func(r takeResult) int {
-		squadronJoinOnTake(base.Name, r)
+		if e := squadronJoinOnTake(base.Name, r); e.Squadron != "" {
+			r.Squadron = e.Squadron
+		} else if e.Outside {
+			r.OutsideSquadron = true
+		}
 		return emit(r)
 	})
 }
