@@ -80,7 +80,7 @@ cleanup() {
 trap cleanup EXIT
 COMMANDEM_HOME="$run_dir/support" COMMANDEM_SUPPORT_DIR="$run_dir/support" COMMANDEM_SOAK=1 \
 COMMANDEM_TABDRAG_ONLY=1 COMMANDEM_LIVE_COMPOSITE=0 \
-COMMANDEM_LIVE_SNAPSHOT="$run_dir/captures" \
+COMMANDEM_LIVE_SNAPSHOT_ACTIVATE=1 COMMANDEM_LIVE_SNAPSHOT="$run_dir/captures" \
     "$app/Contents/MacOS/Commandem" > "$run_dir/verification.log" 2>&1 &
 test_pid=$!
 for _ in $(seq 1 90); do

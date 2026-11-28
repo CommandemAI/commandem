@@ -4296,7 +4296,7 @@ struct CommandemWindowView: View {
             // another app. The legitimate activations are explicit on the open
             // paths -- launch (LaunchWindowOpener) and the tray's "Open Commandem
             // Window" (restoreFromTray) -- so this isn't lost.
-            if !isSnapshotting {
+            if !isSnapshotting && !LiveSnapshot.noActivate {
                 NSApp.setActivationPolicy(.regular)
             }
             appearedAt = Date()

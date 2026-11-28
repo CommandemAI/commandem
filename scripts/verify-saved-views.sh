@@ -17,7 +17,7 @@ cp menubar/Resources/Info.plist "$app/Contents/Info.plist"
 codesign --force --timestamp=none --sign - "$app" >/dev/null 2>&1
 trap 'defaults delete "$bundle_id" >/dev/null 2>&1 || true' EXIT
 COMMANDEM_SUPPORT_DIR="$run_dir/support" COMMANDEM_SOAK=1 \
-COMMANDEM_SAVED_VIEWS_ONLY=1 COMMANDEM_LIVE_COMPOSITE=1 COMMANDEM_LIVE_SNAPSHOT="$run_dir/captures" \
+COMMANDEM_SAVED_VIEWS_ONLY=1 COMMANDEM_LIVE_COMPOSITE=1 COMMANDEM_LIVE_SNAPSHOT_ACTIVATE=1 COMMANDEM_LIVE_SNAPSHOT="$run_dir/captures" \
     "$app/Contents/MacOS/Commandem" > "$run_dir/verification.log" 2>&1 &
 test_pid=$!
 for _ in $(seq 1 60); do

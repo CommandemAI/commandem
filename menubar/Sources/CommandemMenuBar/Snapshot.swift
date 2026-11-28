@@ -96,6 +96,10 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
         // quit here silently passed as exit 0 on its first run).
         if ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT") != nil
             || ProcessInfo.processInfo.commandemEnv("SOAK") != nil {
+            // No-activate live snapshots stay a background (accessory) app:
+            // windows still order on screen, but the app can never become
+            // frontmost on the owner's desktop.
+            if LiveSnapshot.noActivate { NSApp.setActivationPolicy(.accessory) }
             return
         }
         // Shares InstanceGuard.supportDir (CommandemApp.swift) rather than its

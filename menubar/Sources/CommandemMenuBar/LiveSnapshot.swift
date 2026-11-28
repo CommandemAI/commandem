@@ -358,7 +358,12 @@ struct LiveSnapshotStateLedger {
         case admiralClickThrough = "admiral-click-through"
     }
     private(set) var failedStates: [State] = []
-    @MainActor mutating func runState(_ state: State, action: () async throws -> Void) async {
+    /// `skip` names a reason this state cannot run in no-activate mode (for
+    /// example an occluded window has no drawn content or accessibility tree);
+    /// it is reported as SKIP, never as a pass and never as a failure.
+    @MainActor mutating func runState(_ state: State, skip: String? = nil,
+                                      action: () async throws -> Void) async {
+        if let skip { LiveSnapshot.skipVMOnly("\(state.rawValue): \(skip)"); return }
         do { try await action() }
         catch { failedStates.append(state) }
     }
@@ -409,6 +414,51 @@ enum LiveSnapshot {
         ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT").flatMap { $0.isEmpty ? nil : $0 }
     }
     static var enabled: Bool { dir != nil }
+
+    /// No-activate mode (owner directive 2026-11-28, "Never take the owner's
+    /// desktop for UI test runs"): the DEFAULT on the host. The harness never
+    /// activates the app, never makes a window key, and orders windows front
+    /// with `orderFrontRegardless`. Set COMMANDEM_LIVE_SNAPSHOT_ACTIVATE=1 only
+    /// inside a VM (Tart), where taking focus costs nobody anything; checks
+    /// that need a real key window run there and report SKIP on the host.
+    static var noActivate: Bool {
+        let env = ProcessInfo.processInfo.environment
+        // The seeded-demo capture already has its own no-activation path.
+        return enabled && env["COMMANDEM_LIVE_SNAPSHOT_ACTIVATE"] != "1"
+            && env["COMMANDEM_SEEDED_DEMO_CAPTURE"] == nil
+    }
+
+    /// Shows a harness-owned window: key and front in a VM, front only on the host.
+    @MainActor static func present(_ window: NSWindow) {
+        if noActivate { window.orderFrontRegardless() } else { window.makeKeyAndOrderFront(nil) }
+    }
+
+    /// Checks that genuinely need a key window (real key events through the
+    /// responder chain, NSApp.keyWindow). On the host they report SKIP and are
+    /// listed in the CAPTURE SUMMARY; a SKIP is never counted as a PASS.
+    @MainActor private(set) static var vmOnlySkipped: [String] = []
+    @MainActor static func skipVMOnly(_ name: String) {
+        vmOnlySkipped.append(name)
+        FileHandle.standardError.write(Data(
+            "commandem-livesnapshot: SKIP vm-only \(name): needs a key window; not run in no-activate mode\n".utf8))
+    }
+
+    /// On the host a window the user's other windows cover is occluded: AppKit
+    /// stops drawing it, so a composited capture is blank and its accessibility
+    /// tree is empty. That is a property of the desktop, not of the app, so such
+    /// states report SKIP (loudly, counted) instead of a false INCOMPLETE. A
+    /// window that is visible but blank (the planted control) is still red.
+    @MainActor static func hostOccluded(_ w: NSWindow?) -> Bool {
+        noActivate && !(w?.occlusionState.contains(.visible) ?? false)
+    }
+
+    /// Planted-bug controls (COMMANDEM_LIVE_SNAPSHOT_PLANT=blank:<capture-name>[,...]).
+    /// `blank:` blanks that one capture's window so the completeness check
+    /// MUST turn red; a control that stays green means the check proves nothing.
+    static func planted(_ key: String) -> Bool {
+        (ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_PLANT"] ?? "")
+            .split(separator: ",").contains { $0 == Substring(key) }
+    }
     static var operationPlanOnly: Bool {
 #if DEBUG
         OperationLiveFixture.active
@@ -1731,6 +1781,28 @@ enum LiveSnapshot {
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let dst = out.appendingPathComponent("\(name).png")
 
+        if hostOccluded(win) && !planted("blank:\(name)") {
+            skipVMOnly("capture \(name): window occluded on the host, nothing drawn to capture")
+            return
+        }
+
+        // Planted-bug control: blank this one window (transparent and content
+        // hidden, so neither the composited nor the cacheDisplay path can draw
+        // it). The completeness check must report it INCOMPLETE and fail the run.
+        if planted("blank:\(name)") {
+            let wasAlpha = win.alphaValue
+            win.alphaValue = 0
+            cv.isHidden = true
+            log("PLANTED blank:\(name) -- this capture must come out INCOMPLETE")
+            defer { win.alphaValue = wasAlpha; cv.isHidden = false }
+            captureBody(name, win, cv, dst)
+            return
+        }
+        captureBody(name, win, cv, dst)
+    }
+
+    @MainActor
+    private static func captureBody(_ name: String, _ win: NSWindow, _ cv: NSView, _ dst: URL) {
         if let cg = compositedImage(win) {
             let bitmap = NSBitmapImageRep(cgImage: cg)
             let fraction = WindowSelfCapture.opaqueSampleFraction(bitmap)
@@ -3156,7 +3228,7 @@ enum LiveSnapshot {
                     await settle(1.2)
                     capture("live-admiral-\(side.rawValue)-\(size.rawValue)")
 #if DEBUG
-                    await stateLedger.runState(.admiralClickThrough) { try await admiralClickThrough(size: size) }
+                    await stateLedger.runState(.admiralClickThrough, skip: hostOccluded(mainWindow()) ? "window occluded on the host (\(size.rawValue))" : nil) { try await admiralClickThrough(size: size) }
 #endif
                 }
             }
@@ -3227,7 +3299,7 @@ enum LiveSnapshot {
             await settle(0.4)
 
             // Operation preview is read-only. The live probe never saves a draft.
-            await stateLedger.runState(.operationPlan) {
+            await stateLedger.runState(.operationPlan, skip: hostOccluded(mainWindow()) ? "window occluded on the host" : nil) {
                 try await captureOperationPlan(model: model)
             }
 
@@ -4022,7 +4094,9 @@ enum LiveSnapshot {
                     }
                 }
                 func text(_ f: NSTextField) -> String { f.currentEditor()?.string ?? f.stringValue }
-                if let win = mainWindow() {
+                if noActivate {
+                    skipVMOnly("ESC-TEST discover filter (real key events, first responder)")
+                } else if let win = mainWindow() {
                     model.pendingWindowCommand = WorkPane.discover.command
                     await settle(2.5)
                     if let field = findField(win.contentView), win.makeFirstResponder(field) {
@@ -4069,7 +4143,9 @@ enum LiveSnapshot {
             await LiveSnapshotPaneChecks.idleCensus(model: model, pane: .monitor, view: "MonitorView")
             await LiveSnapshotPaneChecks.idleCensus(model: model, pane: .usage, view: "UsageView")
             await LiveSnapshotPaneChecks.idleCensus(model: model, pane: .activity, view: "GlobalActivityView")
-            if let win = mainWindow() { await LiveSnapshotPaneChecks.escapeChecks(model: model, window: win) }
+            if noActivate {
+                skipVMOnly("pane Esc checks (NSApp.keyWindow, real key path)")
+            } else if let win = mainWindow() { await LiveSnapshotPaneChecks.escapeChecks(model: model, window: win) }
             // The same three panes at the main window's 900x560 minimum.
             if let win = mainWindow() {
                 let original = win.frame
@@ -4256,12 +4332,16 @@ enum LiveSnapshot {
                 await settle(0.5)
                 capture(String(format: "live-%02d-settings-%@", i + 2, tab))
                 if tab == "agents" {
-                    do {
-                        try await captureAgentSetup()
-                    } catch {
-                        record("live-14-agent-setup", source: "none", fraction: 0)
-                        log("agent-setup capture FAILED: \(error.localizedDescription)")
-                        exit(1)
+                    if hostOccluded(mainWindow()) {
+                        skipVMOnly("agent-setup sheet (window occluded on the host)")
+                    } else {
+                        do {
+                            try await captureAgentSetup()
+                        } catch {
+                            record("live-14-agent-setup", source: "none", fraction: 0)
+                            log("agent-setup capture FAILED: \(error.localizedDescription)")
+                            exit(1)
+                        }
                     }
                 }
             }
@@ -4366,7 +4446,7 @@ enum LiveSnapshot {
             fleetSwarmsWindow.title = ProductWorkspace.fleet.title
             fleetSwarmsWindow.contentView = NSHostingView(rootView: swarmsView)
             fleetSwarmsWindow.center()
-            fleetSwarmsWindow.makeKeyAndOrderFront(nil)
+            LiveSnapshot.present(fleetSwarmsWindow)
             await settle(0.8) // window creation + first swarm-list poll tick
             // Same accepted cacheDisplay gap as live-11 above (see its
             // comment for the four-fix measurement); kept for consistency
@@ -4413,7 +4493,7 @@ enum LiveSnapshot {
             fleetLiveWindow.title = ProductWorkspace.fleet.title
             fleetLiveWindow.contentView = NSHostingView(rootView: liveView)
             fleetLiveWindow.center()
-            fleetLiveWindow.makeKeyAndOrderFront(nil)
+            LiveSnapshot.present(fleetLiveWindow)
             await settle(0.8)
             fleetLiveWindow.contentView?.layoutSubtreeIfNeeded()
             fleetLiveWindow.display()
@@ -4438,6 +4518,9 @@ enum LiveSnapshot {
                 let tag = o.fraction < WindowSelfCapture.completenessFloor ? "INCOMPLETE" : "ok        "
                 log("  \(tag) \(pct(o.fraction))% \(o.source.padding(toLength: 11, withPad: " ", startingAt: 0)) \(o.name)")
             }
+            log("VM-ONLY SKIPPED: \(vmOnlySkipped.count) check(s)"
+                + (vmOnlySkipped.isEmpty ? "" : ": " + vmOnlySkipped.joined(separator: "; "))
+                + (noActivate ? " (no-activate mode: nothing here counts as a pass)" : ""))
             log("STATE FAILURES: \(stateLedger.failedStates.count) state(s): \(stateLedger.failedStates.map(\.rawValue).joined(separator: ", "))")
             if !stateLedger.failedStates.isEmpty {
                 log("FAILING: a named state failed; allow-incomplete cannot override it")
