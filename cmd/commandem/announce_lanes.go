@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/CommandemAI/commandem/internal/squadron"
 	"os"
 	"sort"
 	"strconv"
@@ -200,8 +201,10 @@ func showAnnounceLanes(jsonOut bool) int {
 			OpenTabs             []chatlanes.OpenTab `json:"open_tabs"`
 			OpenTabsSourceStatus string              `json:"open_tabs_source_status"`
 			OpenTabsWarnings     []string            `json:"open_tabs_warnings"`
+			LaneSquadrons        []laneSquadron      `json:"lane_squadrons"`
 		}{Snapshot: snapshot, NamesSourceStatus: namesStatus, OpenTabs: open.Tabs,
-			OpenTabsSourceStatus: open.SourceStatus, OpenTabsWarnings: open.Warnings})
+			OpenTabsSourceStatus: open.SourceStatus, OpenTabsWarnings: open.Warnings,
+			LaneSquadrons: laneSquadrons(snapshot.Lanes, squadron.OpenAt(support.InspectionPath("squadrons")))})
 	}
 	fmt.Println("Chat lane ledger snapshot (not verified live).")
 	fmt.Printf("Source status: %s\n", snapshot.SourceStatus)
@@ -283,4 +286,49 @@ func announceLaneText(value string) string {
 		}
 		return r
 	}, value)
+}
+
+// laneSquadron says which squadron a ledger lane belongs to and how it got
+// there. enrolled_by is dispatch, fanout, manual, or none (outside any
+// squadron). Additive to `announce --lanes --json`.
+type laneSquadron struct {
+	Address      string `json:"address,omitempty"`
+	SessionID    string `json:"session_id,omitempty"`
+	SquadronID   string `json:"squadron_id,omitempty"`
+	SquadronName string `json:"squadron_name,omitempty"`
+	EnrolledBy   string `json:"enrolled_by"`
+}
+
+func laneSquadrons(lanes []chatlanes.Entry, st *squadron.Store) []laneSquadron {
+	all, _, _ := st.ListReadOnly()
+	out := make([]laneSquadron, 0, len(lanes))
+	for _, l := range lanes {
+		row := laneSquadron{EnrolledBy: "none"}
+		if l.Address != nil {
+			row.Address = *l.Address
+		}
+		if l.SessionID != nil {
+			row.SessionID = *l.SessionID
+		}
+	find:
+		for _, sq := range all {
+			if sq.Closed() {
+				continue
+			}
+			for _, m := range sq.Members {
+				if m.LeftAt != nil {
+					continue
+				}
+				if (row.SessionID != "" && m.SessionID == row.SessionID) || (row.Address != "" && m.ChatAddress == row.Address) {
+					row.SquadronID, row.SquadronName, row.EnrolledBy = sq.ID, sq.Title, m.EnrolledBy
+					if row.EnrolledBy == "" {
+						row.EnrolledBy = "manual"
+					}
+					break find
+				}
+			}
+		}
+		out = append(out, row)
+	}
+	return out
 }

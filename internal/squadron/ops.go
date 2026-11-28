@@ -62,6 +62,8 @@ type JoinInput struct {
 	InProcess   bool
 	BuildLabel  string
 	Status      Status // empty means running
+	// EnrolledBy records how the lane joined: dispatch, fanout or manual.
+	EnrolledBy string
 }
 
 // BeatInput carries the fields a beat may change. Nil pointers leave a field
@@ -190,6 +192,7 @@ func (s *Squadron) Join(in JoinInput, now time.Time) ([]ClaimWarning, error) {
 	setStr(&m.Loadout, in.Loadout)
 	setStr(&m.PoolReason, in.PoolReason)
 	setStr(&m.BriefID, in.BriefID)
+	setStr(&m.EnrolledBy, in.EnrolledBy)
 	if in.Leader {
 		m.Leader = true
 	}
