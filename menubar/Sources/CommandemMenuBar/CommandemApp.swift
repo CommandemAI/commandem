@@ -1190,6 +1190,16 @@ struct CommandemApp: App {
 #endif
 
     static func raiseOrOpen(_ openWindow: OpenWindowAction) {
+        // The live-snapshot harness on the host never activates the app or
+        // takes key focus (owner directive 2026-11-28); a VM opts back in
+        // with COMMANDEM_LIVE_SNAPSHOT_ACTIVATE=1.
+        if LiveSnapshot.noActivate {
+            raiseOrOpen(registry: .shared, prepare: {}, raise: { _ in }, open: {
+                openWindow(id: windowID)
+            }, activate: {}, capturePresentation: true,
+                showWithoutActivation: { $0.orderFrontRegardless() })
+            return
+        }
         if SeededDemoWorkspace.active {
             raiseOrOpen(registry: .shared, prepare: {}, raise: { _ in }, open: {
                 openWindow(id: windowID)
