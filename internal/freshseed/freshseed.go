@@ -27,6 +27,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/CommandemAI/commandem/internal/handoffnote"
 	"github.com/CommandemAI/commandem/internal/sessiongraph"
 	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
@@ -46,6 +47,7 @@ const (
 	MemoryFilesMax  = 6    // linked memory files read
 	MemoryTotalCap  = 6000 // whole memory section
 	SessionsMax     = 2    // prior sessions carried
+	HandoffCap      = 1800 // the project's rolling handoff note
 	SummaryCap      = 900  // a session's own compaction summary
 	TurnCap         = 200  // one carried exchange
 	TailTurnsMax    = 4    // final exchanges when there is no summary
@@ -57,7 +59,10 @@ const (
 
 // Options says where to look. Zero values are safe.
 type Options struct {
-	WorkingDir  string   // the project's working directory
+	WorkingDir string // the project's working directory
+	// Project names the project whose rolling handoff note leads the seed
+	// ("" carries no note). The note comes BEFORE the raw session digests.
+	Project     string
 	WorkingDirs []string // extra candidate dirs (primary checkout, workbenches)
 	// CanonicalHome is the shared-memory home (default ~/.claude).
 	CanonicalHome string
@@ -112,6 +117,10 @@ func Build(o Options) Result {
 			parts = append(parts, fmt.Sprintf("project memory (%d %s from %s)", n, plural(n, "file", "files"), from))
 		}
 	}
+	if text, when := handoffSection(o, now); text != "" {
+		sections = append(sections, text)
+		parts = append(parts, "the project handoff note ("+when+")")
+	}
 	if blocks, names := sessionSections(canon, o, dirs, now); len(blocks) > 0 {
 		sections = append(sections, blocks...)
 		res.Sessions = len(blocks)
@@ -127,6 +136,26 @@ func Build(o Options) Result {
 	res.Notice = NoticePrefix + " " + strings.Join(parts, " and ") +
 		". Turn this off with the " + PreferenceKey + " preference."
 	return res
+}
+
+// handoffSection renders the project's rolling handoff note. A chat on another
+// provider (TitlesOnly) gets only the deterministic facts (branch, commits,
+// roadmap Missions): the transcript-derived threads, in-flight work and plan
+// never cross to a provider that did not write the transcript.
+func handoffSection(o Options, now time.Time) (text, when string) {
+	if o.Project == "" {
+		return "", ""
+	}
+	n, err := handoffnote.Load(o.Project)
+	if err != nil && n.Project == "" {
+		return "", ""
+	}
+	body := handoffnote.Render(n, o.TitlesOnly, now)
+	if body == "" {
+		return "", ""
+	}
+	at, _ := time.Parse(time.RFC3339, n.UpdatedAt)
+	return clip("### Where the project stands (rolling handoff note)\n"+body, HandoffCap), ago(now, at)
 }
 
 func candidateDirs(o Options) []string {
