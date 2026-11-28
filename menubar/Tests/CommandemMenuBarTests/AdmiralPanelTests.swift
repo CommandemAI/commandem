@@ -191,3 +191,34 @@ final class AdmiralProfileTests: XCTestCase {
         XCTAssertEqual(AdmiralTile.make(phase: .idle, now: Date()).systemImage, AdmiralBadge.tileImageToken)
     }
 }
+
+/// The Admiral keeps its conversation across an account switch: only its tab
+/// asks the Go chat to carry the session over (ordinary chats get a notice).
+@MainActor
+final class AdmiralCarryOverEnvTests: XCTestCase {
+    private var suite = ""
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suite = "commandem-admiral-carry-\(UUID().uuidString)"
+        defaults = ScratchDefaults(suiteName: suite)!
+        TestPrefsOverride.active = defaults
+    }
+
+    override func tearDown() {
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suite)
+        super.tearDown()
+    }
+
+    func testOnlyTheAdmiralNamespaceExportsCarryOver() {
+        let ns = AdmiralTab.ensureNamespace(host: "Commandem")
+        var env = [AdmiralTab.carryOverEnvKey: "stale"]
+        AdmiralTab.exportCarryOver(into: &env, namespace: "SomeOtherChat")
+        XCTAssertNil(env[AdmiralTab.carryOverEnvKey], "a stale value is removed for ordinary chats")
+        AdmiralTab.exportCarryOver(into: &env, namespace: ns)
+        XCTAssertEqual(env[AdmiralTab.carryOverEnvKey], "1")
+        XCTAssertEqual(AdmiralTab.carryOverEnvKey, "COMMANDEM_CHAT_CARRY_OVER_SESSION")
+    }
+}
