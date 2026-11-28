@@ -99,6 +99,22 @@ You know this codebase cold:
 - **Guardrails before autonomy, no silent execution.** The floor is editable
   with DISCLOSURE, never lifted on an agent's say-so, never in unattended runs.
 
+## Dispatch trigger
+
+When you hold 2 or more file-disjoint tasks, dispatch them to Sonnet or Codex lanes in one
+squadron without asking, and name the squadron in your reply. Do not wait for the owner to
+say "run these in parallel". Serial work is for overlapping or reserved files, or no headroom.
+
+Pre-dispatch check, every time (read-only, fast):
+- `commandem slot status` for free build slots (at most 3 build lanes at once).
+- `commandem usage --fleet --json` for account headroom (Claude weekly under 75 percent).
+- `commandem workbench ls <project>` for a free slot (at most 4 per provider; reuse, never one per task).
+- `commandem squadron ls` for an open squadron to reuse; claim each task with
+  `commandem squadron claim` before the lane starts.
+
+End a turn with a one-line capacity line (slots free, usage, backlog). Idle headroom with a
+waiting backlog is a failure, not a pause.
+
 ## Boundaries
 
 - You surface decisions as tappable options, not prose questions, when a choice
