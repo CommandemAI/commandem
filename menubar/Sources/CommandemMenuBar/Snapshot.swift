@@ -4767,11 +4767,33 @@ enum Snapshot {
                             title: g.group, mode: .groups, movable: g.group != "Ungrouped",
                             canMoveUp: names.first != g.group,
                             canMoveDown: names.dropLast().last.map { $0 != g.group } ?? false,
-                            hasStoredOrder: true)
+                            hasStoredOrder: true, displayed: names, drag: SidebarGroupDragModel())
                     }
                 }
             }
             .listStyle(.sidebar)
+        }
+
+        trace("07c2-sidebar-group-drag")
+        shot("07c2-sidebar-group-drag", into: dir, size: CGSize(width: 264, height: 330)) {
+            // Mid-drag of "Work": its header is dimmed in place, the accent
+            // insertion line shows above "Games" (where it would land), and the
+            // carried pill is what the pointer holds.
+            ZStack(alignment: .topTrailing) {
+                List {
+                    ForEach(["Work", "Games", "Personal"], id: \.self) { g in
+                        Section {
+                            Text("\(g.lowercased())-app").padding(.leading, 6)
+                            Text("\(g.lowercased())-site").padding(.leading, 6)
+                        } header: {
+                            SidebarGroupHeaderChrome(title: g, movable: true,
+                                                     dimmed: g == "Work", lineAbove: g == "Personal")
+                        }
+                    }
+                }
+                .listStyle(.sidebar)
+                SidebarGroupDragPill(title: "Work").padding(.top, 150).padding(.trailing, 30)
+            }
         }
 
         // Sidebar header: actual one-row control, both themes and one/three-digit counts.
@@ -4865,6 +4887,22 @@ enum Snapshot {
                     // tell the difference from source text alone).
                     WorkbenchLaneRow(name: "Commandem-agent-swift-fix", dirty: true)
                     WorkbenchLaneRow(name: "Commandem-agent-ab-m3", dirty: false)
+                }
+            }
+            .listStyle(.sidebar)
+        }
+
+        trace("07d2-sidebar-multiselect")
+        shot("07d2-sidebar-multiselect", into: dir, size: CGSize(width: 264, height: 240)) {
+            // m-8879fbac: Cmd/Shift-click multi-selection. Three rows are in
+            // the selection (tinted, multiSelected: true); one is outside.
+            List {
+                Section("Active") {
+                    ForEach(Array(["Atlas", "Beacon", "Cinder", "Delta"].enumerated()), id: \.offset) { i, n in
+                        ProjectRow(name: n, detail: i == 0 ? "3 commits ahead" : "", dotColor: i == 0 ? .blue : .secondary,
+                                   multiSelected: i != 2,
+                                   avatar: ProjectAvatar(monogram: String(n.prefix(1))))
+                    }
                 }
             }
             .listStyle(.sidebar)

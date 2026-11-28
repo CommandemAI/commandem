@@ -565,6 +565,36 @@ final class NotificationCenterStore {
         onPresentationChange?()
     }
 
+    /// Outcome of an Allow click: the rows it resolved, or the CLI's own error.
+    enum PolicyAllowOutcome: Equatable {
+        case allowed(resolved: [String])
+        case failed(String)
+    }
+
+    /// Write an allow rule through `run` (the `commandem` argument runner) and,
+    /// only on success, dismiss every blocked row the rule now covers: rows
+    /// come from audit history, so without this the row outlives its fix.
+    /// "Here" resolves same-pattern rows of that project; "everywhere"
+    /// resolves same-pattern rows of every project. A failure keeps all rows
+    /// and returns the CLI's first stderr line (`commandem: ...`) verbatim.
+    func allowDenial(pattern: String, project: String?,
+                     run: ([String]) async -> CommandemExec.Result) async -> PolicyAllowOutcome {
+        var args = ["policy", "add", "allow", pattern]
+        if let project { args.append(project) }
+        let r = await run(args)
+        guard r.ok else {
+            let text = [r.stderr, r.output].lazy
+                .compactMap { $0.split(separator: "\n").first.map(String.init) }
+                .first ?? "exit \(r.exitCode)"
+            return .failed(text)
+        }
+        let ids = denials.filter {
+            $0.pattern == pattern && (project == nil || $0.project == project)
+        }.map(\.id)
+        for id in ids { dismissDenial(id) }
+        return .allowed(resolved: ids)
+    }
+
     private static func fetchDenials(commandemPath: String?) async -> [NotificationDenialRow]? {
         let r = await CommandemExec.capture(commandemPath: commandemPath,
                                             denialArguments)
@@ -1181,12 +1211,20 @@ struct NotificationCenterView: View {
         guard !pattern.isEmpty else { return }
         NotificationEvidence.record(item: it, stage: "acted",
                                     action: project == nil ? "allow_global" : "allow_here")
-        var args = ["policy", "add", "allow", pattern]
-        if let project { args.append(project) }
-        model.runCaptured(args, path: model.commandemPath,
-                          success: "Allowed \(pattern)" + (project.map { " in \($0)" } ?? " everywhere"),
-                          failure: "Policy write failed")
-        Task { await store.refresh(model: model, force: true) }
+        let path = model.commandemPath
+        Task {
+            let outcome = await store.allowDenial(pattern: pattern, project: project) { args in
+                await CommandemExec.capture(commandemPath: path, args)
+            }
+            switch outcome {
+            case .allowed:
+                model.flash("Allowed \(pattern)" + (project.map { " in \($0)" } ?? " everywhere"))
+            case .failed(let text):
+                model.flash("Policy write failed: \(text.prefix(140))")
+            }
+            await store.refresh(model: model, force: true)
+            reindex()
+        }
     }
 
     // Keep the highlight in range after an optimistic removal.

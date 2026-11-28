@@ -320,6 +320,14 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
         guard let resolved = CommandemExec.commandemBinaryPath(), let expectedPath = realpath(expectedCLI.path, nil) else { throw Self.invalid("private_cli_resolver") }
         defer { free(expectedPath) }; guard let actualPath = realpath(resolved, nil) else { throw Self.invalid("private_cli_identity") }; defer { free(actualPath) }
         guard String(cString: expectedPath) == String(cString: actualPath) else { throw Self.invalid("private_cli_identity") }
+        // The busy case must be won by the bounded retirement alone. With the
+        // quiet-pipe exit left on, a writer descheduled for one poll (any CPU
+        // load) lets the reader leave early and the case proves nothing; with
+        // it off, only the grace can end the reader, whatever the writer's
+        // speed. The quiet exit stays covered by the held-stdout case.
+        let quietExit = StreamAttemptTransport.retiresOnQuietPipeAfterExit
+        if selected == .busyHeldStdout { StreamAttemptTransport.retiresOnQuietPipeAfterExit = false }
+        defer { StreamAttemptTransport.retiresOnQuietPipeAfterExit = quietExit }
         stream.start()
         let original = try XCTUnwrap(stream.requesterCompletion)
         if selected == .wrongBirth {
@@ -389,16 +397,19 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
                 let armedAt = try XCTUnwrap(armed["monotonic_ns"] as? NSNumber).uint64Value
                 XCTAssertGreaterThan(armedAt, admittedAt, "Actual handler arming must follow native identity admission and parent permit")
             }
+            var exitObservedAtMS: Int64 = 0
+            var exitObserved = ProcessInfo.processInfo.systemUptime
             if selected == .heldStdout || selected == .busyHeldStdout {
                 let ended = try await Self.wait(seconds: 3) { try Self.permitOwnedPeers(root); return attempt.snapshot().processExited && attempt.snapshot().exitCode == 7 }
                 guard ended, (try Self.events(root)).contains(where: { $0["event"] as? String == "leader_exiting" && $0["holder_ready"] as? Bool == true }) else { throw Self.invalid("actual_leader_exit_and_holder") }
+                exitObserved = ProcessInfo.processInfo.systemUptime
             }
             if selected == .busyHeldStdout {
                 guard (try Self.events(root)).contains(where: { $0["event"] as? String == "busy_writer_started" }) else {
                     throw Self.invalid("actual_busy_holder_not_started")
                 }
                 let before = attempt.snapshot()
-                let bytesObserved = try await Self.wait(seconds: 1) { attempt.snapshot().stdoutBytes >= before.stdoutBytes + 16_384 }
+                let bytesObserved = try await Self.wait(seconds: 2) { attempt.snapshot().stdoutBytes >= before.stdoutBytes + 16_384 }
                 guard bytesObserved else { throw Self.invalid("actual_busy_holder_bytes_not_received") }
                 // Existing API: no new production symbol can make this RED.
                 // Natural leader exit must retire even a continuously readable
@@ -408,8 +419,17 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
                     return value.stdoutReaderReturned && value.stderrReaderReturned && value.readTaskAwaitFinished
                 }
                 let progress = attempt.snapshot()
-                if readersReturned, (progress.lastByteAgeMS ?? Int64.max) >= 100 {
-                    throw Self.invalid("busy_writer_gap_or_receiver_observation_delay")
+                let retiredAfter = ProcessInfo.processInfo.systemUptime - exitObserved
+                // The writer never pauses (see the fixture), so a reader that
+                // returns well before the 3 s grace left through the quiet
+                // pipe path, not the bounded retirement this case covers.
+                // This is a lower bound on elapsed time, which load can only
+                // lengthen. The previous check (last byte at least 100 ms old
+                // when this line runs) measured how late the 50 ms poll above
+                // woke on a loaded machine, because the reader has by then
+                // already retired and stopped receiving.
+                if readersReturned, retiredAfter < 2.0 {
+                    throw Self.invalid("busy_writer_gap_reader_retired_early")
                 }
                 XCTAssertTrue(readersReturned, "BUSY_INHERITED_WRITER_NOT_RETIRED")
                 XCTAssertFalse(progress.stdoutEOF, "Reader retirement is not pipe EOF")
@@ -780,13 +800,19 @@ def held_stdout(root, leader, journal, busy=False):
             raise Invalid("holder_readiness_short_write")
         os.close(write_ack)
         if busy:
-            child_journal.event("busy_writer_started", chunk_bytes=4096, interval_ms=10, maximum_seconds=35)
+            child_journal.event("busy_writer_started", chunk_bytes=4096, interval_ms=0, maximum_seconds=35)
             end = time.monotonic() + 35.0
             payload = b"x" * 4096  # Deliberately unfinished line; no extra event semantics.
+            # Continuous means the pipe is never empty at a reader's poll: the
+            # blocking write refills it the instant the reader drains it. A
+            # sleep here (10 ms gaps) let a fast reader drain the pipe, see
+            # "nothing readable and the leader has exited", and retire at once,
+            # which is the quiet-pipe path, not the busy-pipe grace this case
+            # exists to cover. A full pipe blocks this write; the reader
+            # retirement (or the owner's cleanup) is what releases it.
             while time.monotonic() < end:
                 if os.write(1, payload) != len(payload):
                     raise Invalid("busy_writer_short_write")
-                time.sleep(0.01)
             child_journal.event("busy_writer_bound_reached")
         block()
         os._exit(99)
