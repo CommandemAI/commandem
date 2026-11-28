@@ -167,6 +167,7 @@ func squadronAutoCloseSweep() {
 			candidates = append(candidates, s)
 		}
 	}
+	defer squadronAbandonSweep(st, boards)
 	if len(candidates) == 0 {
 		return
 	}
@@ -188,6 +189,35 @@ func squadronAutoCloseSweep() {
 				return squadron.ErrSkipWrite
 			}
 			return current.Close(now)
+		})
+		if err != nil {
+			log.Warnf("squadron auto-close %s: %v", s.ID, err)
+		}
+	}
+}
+
+// squadronAbandonSweep closes boards whose every lane is done, left, or silent
+// past its stale bound with no live process in the lane ledger. It needs no Git
+// facts, so it uses the brief deps and one process inventory for the pass. A
+// board with any live lane, or only a silent coordinator, is left open.
+func squadronAbandonSweep(st *squadron.Store, boards []*squadron.Squadron) {
+	now := time.Now()
+	var deps squadron.Deps
+	var depsOnce sync.Once
+	for _, s := range boards {
+		if s.Closed() || s.SchemaVersion > squadron.CurrentSchemaVersion || len(s.Members) == 0 {
+			continue
+		}
+		depsOnce.Do(func() { deps = squadronDepsFor(true) })
+		if !squadron.Derive(s, now, deps).AutoCloseAbandoned {
+			continue
+		}
+		err := st.Update(s.ID, func(current *squadron.Squadron) error {
+			v := squadron.Derive(current, now, deps)
+			if !v.AutoCloseAbandoned {
+				return squadron.ErrSkipWrite
+			}
+			return current.CloseAbandoned(now, v.AutoCloseReason)
 		})
 		if err != nil {
 			log.Warnf("squadron auto-close %s: %v", s.ID, err)

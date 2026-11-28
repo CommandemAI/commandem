@@ -127,6 +127,7 @@ type Deps struct {
 // stored in the file.
 type MemberView struct {
 	Member
+	alive          bool   // any sign of life seen at derive time (pid, session, busy dir)
 	ReportedStatus Status `json:"reported_status"`
 	// Restarted is set when the recorded pid ended but the same session is
 	// running in a new process (NewPID); the member is not stopped.
@@ -215,6 +216,14 @@ type View struct {
 	AutoCloseReady        bool               `json:"auto_close_ready,omitempty"`
 	AutoCloseBlockers     []AutoCloseBlocker `json:"auto_close_blockers,omitempty"`
 	AutoCloseQueuePending bool               `json:"auto_close_queue_pending,omitempty"`
+	// AutoCloseAbandoned is set when every lane is done, left, or silent past
+	// the stale bound with no live process, so the board may close without a
+	// Git-verified landing. AutoCloseReason is the text recorded on close.
+	AutoCloseAbandoned bool   `json:"auto_close_abandoned,omitempty"`
+	AutoCloseReason    string `json:"auto_close_reason,omitempty"`
+	// AutoCloseAttention is set when only the coordinator is silent: the board
+	// is never closed over it, a person decides.
+	AutoCloseAttention string `json:"auto_close_attention,omitempty"`
 
 	// CoordinatorSilent is set when the coordinator member is stale or dead.
 	CoordinatorSilent string `json:"coordinator_silent,omitempty"`
@@ -272,6 +281,7 @@ func Derive(s *Squadron, now time.Time, d Deps) View {
 	v.AutoCloseReady, v.AutoCloseBlockers = deriveAutoClose(s, d.AutoClose)
 	v.AutoCloseQueuePending = d.AutoClose != nil && !s.Closed() && !s.queueTerminal()
 	v.AutoCloseReady = v.AutoCloseReady && !v.AutoCloseQueuePending
+	v.AutoCloseAbandoned, v.AutoCloseReason, v.AutoCloseAttention = deriveAbandon(s, v.Members, now, thr, d)
 	v.Overlaps = overlaps(v.Members)
 	v.OverlapFiles = overlapFiles(v.Members, v.Overlaps)
 	v.LandingOrder = LandingOrder(v.Members)
@@ -365,6 +375,7 @@ func deriveMember(m Member, now time.Time, thr time.Duration, d Deps) MemberView
 	l, newPID := observeLiveness(m, d)
 	mv.Restarted, mv.NewPID = l.Restarted, newPID
 	mv.Staleness = ComputeStaleness(m, now, thr, l)
+	mv.alive = l.Alive()
 	if mv.Staleness == StalenessDead && m.Status != StatusDone && m.Status != StatusStopped {
 		mv.Status = StatusStopped
 	}
