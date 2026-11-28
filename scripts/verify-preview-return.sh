@@ -3,6 +3,7 @@
 # The app sends real mouse events to its rendered button; an unavailable target is
 # a retained BLOCKED result, not permission to substitute a state command.
 set -euo pipefail
+. "$(dirname "$0")/lib/refuse_host_activate.sh"
 umask 077
 cd "$(dirname "$0")/.."
 cd menubar

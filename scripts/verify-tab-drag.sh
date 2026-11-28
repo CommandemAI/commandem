@@ -29,6 +29,7 @@
 # blocked on some other machine's posture -- so a permission denial can
 # never silently read as "the drag doesn't work."
 set -euo pipefail
+. "$(dirname "$0")/lib/refuse_host_activate.sh"
 cd "$(dirname "$0")/.."
 if [ "${1:-}" != "--skip-build" ]; then
     (cd menubar && GOMAXPROCS=2 ./swiftpm.sh build --jobs 2 -c debug)

@@ -437,6 +437,9 @@ enum LiveSnapshot {
     /// responder chain, NSApp.keyWindow). On the host they report SKIP and are
     /// listed in the CAPTURE SUMMARY; a SKIP is never counted as a PASS.
     @MainActor private(set) static var vmOnlySkipped: [String] = []
+    /// Failed controls (for example the key-window control in the VM). Any entry fails the run.
+    @MainActor static var controlFailures: [String] = []
+    @MainActor static var keyControlPassed = false
     @MainActor static func skipVMOnly(_ name: String) {
         vmOnlySkipped.append(name)
         FileHandle.standardError.write(Data(
@@ -448,8 +451,29 @@ enum LiveSnapshot {
     /// tree is empty. That is a property of the desktop, not of the app, so such
     /// states report SKIP (loudly, counted) instead of a false INCOMPLETE. A
     /// window that is visible but blank (the planted control) is still red.
+    /// SwiftUI builds its accessibility tree only when an accessibility client is
+    /// attached. On a desktop another client usually is; in the clean QA VM none is,
+    /// so the checks that read the tree (Agent Setup sheet) saw nothing. This is the
+    /// switch XCTest flips for automation. It exists only in activation (VM) mode.
+    static func enableAutomationAccessibility() {
+        guard let h = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW),
+              let sym = dlsym(h, "_AXSSetAutomationEnabled") else {
+            FileHandle.standardError.write(Data("commandem-livesnapshot: automation accessibility switch unavailable\n".utf8))
+            return
+        }
+        typealias SetEnabled = @convention(c) (Bool) -> Void
+        unsafeBitCast(sym, to: SetEnabled.self)(true)
+        // What an AX client sets on an app: turns on the lazily built SwiftUI tree.
+        for attr in ["AXEnhancedUserInterface", "AXManualAccessibility"] {
+            _ = NSApp.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"),
+                              with: NSNumber(value: true), with: attr)
+        }
+        FileHandle.standardError.write(Data("commandem-livesnapshot: automation accessibility enabled (activation mode)\n".utf8))
+    }
+
+    /// A window that never opened (nil) is NOT occluded: it must FAIL, not SKIP.
     @MainActor static func hostOccluded(_ w: NSWindow?) -> Bool {
-        noActivate && !(w?.occlusionState.contains(.visible) ?? false)
+        noActivate && (w.map { !$0.occlusionState.contains(.visible) } ?? false)
     }
 
     /// Planted-bug controls (COMMANDEM_LIVE_SNAPSHOT_PLANT=blank:<capture-name>[,...]).
@@ -1795,6 +1819,10 @@ enum LiveSnapshot {
             cv.isHidden = true
             log("PLANTED blank:\(name) -- this capture must come out INCOMPLETE")
             defer { win.alphaValue = wasAlpha; cv.isHidden = false }
+            // The compositor applies the change asynchronously; without this the VM captured
+            // the pre-blank frame (100% opaque) and the control stayed green (found 2026-11-28).
+            cv.displayIfNeeded(); win.displayIfNeeded(); CATransaction.flush()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.6))
             captureBody(name, win, cv, dst)
             return
         }
@@ -2075,20 +2103,31 @@ enum LiveSnapshot {
     @MainActor
     private static func observedSetupDonePoint(in sheet: NSWindow, expectedTitle: String) async throws -> NSPoint? {
         guard let image = CGWindowListCreateImage(.null, .optionIncludingWindow,
-                  CGWindowID(sheet.windowNumber), [.boundsIgnoreFraming, .bestResolution]) else { return nil }
+                  CGWindowID(sheet.windowNumber), [.boundsIgnoreFraming, .bestResolution]) else {
+            log("agent-setup: pixel observation unavailable (CGWindowListCreateImage returned nil)")
+            return nil
+        }
         let frame = sheet.contentRect(forFrameRect: sheet.frame)
-        let button = try await Task.detached(priority: .utility) { () -> CGPoint? in
+        // OCR can be unavailable (a VM without the Vision runtime throws nilError). That is
+        // not a capture failure: the accessibility path (enabled in activation mode) is the
+        // other way to observe the sheet, and the caller times out loudly if neither works.
+        let button = (try? await Task.detached(priority: .utility) { () -> CGPoint? in
             let request = VNRecognizeTextRequest()
             request.usesCPUOnly = true
-            request.recognitionLevel = .fast
+            request.recognitionLevel = .accurate
             request.recognitionLanguages = ["en-US"]
-            try VNImageRequestHandler(cgImage: image).perform([request])
+            do { try VNImageRequestHandler(cgImage: image).perform([request]) }
+            catch {
+                FileHandle.standardError.write(Data("commandem-livesnapshot: agent-setup OCR failed: \(error)\n".utf8))
+                throw error
+            }
             let texts = request.results ?? []
+            FileHandle.standardError.write(Data("commandem-livesnapshot: agent-setup OCR saw \(texts.count) line(s): \(texts.prefix(40).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " | "))\n".utf8))
             let titles = texts.filter { $0.topCandidates(1).first?.string == expectedTitle }
             let done = texts.filter { $0.topCandidates(1).first?.string == "Done" && $0.boundingBox.midY > 0.85 }
             guard titles.count == 1, done.count == 1, let box = done.first?.boundingBox else { return nil }
             return CGPoint(x: box.midX, y: box.midY)
-        }.value
+        }.value) ?? nil
         guard let button, sheet.isVisible, sheet.contentRect(forFrameRect: sheet.frame) == frame else { return nil }
         return sheet.convertPoint(fromScreen: NSPoint(x: frame.minX + button.x * frame.width,
                                                       y: frame.minY + button.y * frame.height))
@@ -2158,7 +2197,7 @@ enum LiveSnapshot {
                     let nodes = try setupNodes(content)
                     let titles = nodes.filter { setupRole($0) == .staticText && setupTexts($0).contains(expectedTitle) }
                     let hasDone = (try? setupButton(in: sheet, identifier: "agent.setup.done")) != nil
-                    lastObservation += ", expected title matches=\(titles.count), Done present=\(hasDone)"
+                    lastObservation += ", expected title matches=\(titles.count), Done present=\(hasDone), ax nodes=\(nodes.count)"
                     if titles.count == 1 && hasDone {
                         reached = sheet
                         break
@@ -2941,6 +2980,7 @@ enum LiveSnapshot {
     static func run(model: CommandemModel) {
         guard enabled, !hasRun else { return }
         hasRun = true
+        if !noActivate { enableAutomationAccessibility() }
         Task { @MainActor in
             func settle(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
 #if DEBUG
@@ -4103,6 +4143,14 @@ enum LiveSnapshot {
                         for ch in "abc" { sendKey(String(ch), keyCode: 0, in: win); await settle(0.05) }
                         await settle(0.3)
                         log("ESC-TEST typed text='\(text(field))'")
+                        // Key-window control (audit 2026-11-28): proves the VM carries real key
+                        // events. The window must be key and the sentinel keystrokes must land.
+                        if win.isKeyWindow && text(field) == "abc" {
+                            keyControlPassed = true
+                            log("KEY-WINDOW CONTROL ok: window is key and the sentinel keystrokes landed")
+                        } else {
+                            controlFailures.append("key-window control: isKeyWindow=\(win.isKeyWindow) typed='\(text(field))' (expected key window and 'abc')")
+                        }
                         sendKey("\u{1b}", keyCode: 53, in: win)
                         await settle(0.5)
                         let after1 = findField(win.contentView)
@@ -4115,6 +4163,7 @@ enum LiveSnapshot {
                         log("ESC-TEST after third Esc: pane up=\(findField(win.contentView) != nil)")
                     } else {
                         log("ESC-TEST skipped: filter field not found or not focusable")
+                        controlFailures.append("key-window control: discover filter field not found or not focusable")
                     }
                     model.pendingWindowCommand = WorkPane.closeCommand
                     await settle(0.6)
@@ -4524,6 +4573,27 @@ enum LiveSnapshot {
             log("STATE FAILURES: \(stateLedger.failedStates.count) state(s): \(stateLedger.failedStates.map(\.rawValue).joined(separator: ", "))")
             if !stateLedger.failedStates.isEmpty {
                 log("FAILING: a named state failed; allow-incomplete cannot override it")
+                exit(1)
+            }
+            if !controlFailures.isEmpty {
+                log("FAILING: \(controlFailures.count) control(s) failed: \(controlFailures.joined(separator: "; "))")
+                exit(1)
+            }
+            if !noActivate && !keyControlPassed && ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == nil {
+                log("FAILING: the key-window control never ran, so this VM run proves nothing about key-window checks")
+                exit(1)
+            }
+            // Declared minimum (audit 2026-11-28): a run that captured almost
+            // nothing, or skipped checks it was supposed to run, is not green.
+            // In the VM (activation on) nothing may SKIP and at least
+            // COMMANDEM_LIVE_SNAPSHOT_MIN_STATES (default 100) states must exist.
+            let minStates = Int(ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_MIN_STATES"] ?? "") ?? (noActivate ? 0 : 100)
+            if outcomes.count < minStates {
+                log("FAILING: only \(outcomes.count) state(s) captured, below the declared minimum \(minStates)")
+                exit(1)
+            }
+            if !noActivate && !vmOnlySkipped.isEmpty {
+                log("FAILING: \(vmOnlySkipped.count) check(s) skipped with activation on; in the VM nothing may SKIP")
                 exit(1)
             }
             if stateLedger.mustFail(incompleteCount: incomplete.count, allowIncomplete: allowIncompleteCaptures) {

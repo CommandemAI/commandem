@@ -3,6 +3,7 @@
 # the real registry, or the installed Commandem bundle/CLI. Each run gets a
 # distinct app preference domain and a temporary Commandem support directory.
 set -euo pipefail
+. "$(dirname "$0")/lib/refuse_host_activate.sh"
 cd "$(dirname "$0")/.."
 cd menubar
 ./swiftpm.sh build --jobs 2 -c debug

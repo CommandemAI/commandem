@@ -9,6 +9,7 @@
 # so no CGEventPost warning here -- see ChatTabCycleLiveProbe's header for
 # why this level of input is sufficient for a menu-key-equivalent check).
 set -euo pipefail
+. "$(dirname "$0")/lib/refuse_host_activate.sh"
 cd "$(dirname "$0")/.."
 if [ "${1:-}" != "--skip-build" ]; then
     (cd menubar && GOMAXPROCS=2 ./swiftpm.sh build --jobs 2 -c debug)

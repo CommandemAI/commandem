@@ -4,6 +4,7 @@
 # already-running, actively-used installed Commandem.app. Same isolated
 # throwaway-bundle doctrine as verify-chat-autoscroll.sh / verify-saved-views.sh.
 set -euo pipefail
+. "$(dirname "$0")/lib/refuse_host_activate.sh"
 cd "$(dirname "$0")/.."
 if [ "${1:-}" != "--skip-build" ]; then
     (cd menubar && GOMAXPROCS=2 ./swiftpm.sh build --jobs 2 -c debug)

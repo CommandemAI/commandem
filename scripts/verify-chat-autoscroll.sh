@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run both production renderers in a real fixture window with private defaults.
 set -euo pipefail
+. "$(dirname "$0")/lib/refuse_host_activate.sh"
 umask 077
 cd "$(dirname "$0")/.."
 if [ "${1:-}" != "--skip-build" ]; then
