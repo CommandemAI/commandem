@@ -47,7 +47,12 @@ type MatrixIndex struct {
 	Entries         map[string]matrixIndexEntry `json:"entries"`
 	Tombstones      map[string]matrixTombstone  `json:"tombstones,omitempty"`
 	Projection      *matrixGraphProjection      `json:"projection,omitempty"`
-	present         bool
+	// Roots and ProjectPaths record what the last refresh covered (additive).
+	// Readers compare them with the current registry and profiles to report
+	// roots the index has never scanned, instead of discarding the index.
+	Roots        []matrixRootRecord `json:"roots,omitempty"`
+	ProjectPaths []string           `json:"project_paths,omitempty"`
+	present      bool
 }
 
 // matrixGraphProjection is the last complete read model. Keeping it beside the
@@ -61,6 +66,13 @@ type matrixGraphProjection struct {
 	Graph               sessiongraph.Graph `json:"graph"`
 	ProjectsWithSession int                `json:"projects_with_sessions"`
 	Truncated           bool               `json:"truncated"`
+}
+
+type matrixRootRecord struct {
+	Provider string `json:"provider"`
+	Account  string `json:"account"`
+	Root     string `json:"account_root"`
+	State    string `json:"root_state"`
 }
 
 type matrixIndexEntry struct {
@@ -144,19 +156,44 @@ func capMatrixTombstones(tombstones map[string]matrixTombstone) {
 }
 
 func loadMatrixIndex(path string) MatrixIndex {
+	idx, _ := loadMatrixIndexStatus(path)
+	return idx
+}
+
+// matrixIndexFile says why loadMatrixIndexStatus returned a non-present index.
+// Readers need the difference: an absent file means "refresh once", while an
+// unreadable or schema-mismatched file means a refresh must rebuild it.
+type matrixIndexFile struct {
+	State   string // absent | unreadable | schema_mismatch | ok
+	ModTime time.Time
+}
+
+func loadMatrixIndexStatus(path string) (MatrixIndex, matrixIndexFile) {
 	idx := MatrixIndex{Schema: matrixIndexSchema, TombstoneSchema: matrixTombstoneSchema,
 		Entries: map[string]matrixIndexEntry{}, Tombstones: map[string]matrixTombstone{}}
+	file := matrixIndexFile{State: "absent"}
 	if path == "" {
-		return idx
+		return idx, file
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return idx
+		if !errors.Is(err, fs.ErrNotExist) {
+			file.State = "unreadable"
+			if info, statErr := os.Stat(path); statErr == nil {
+				file.ModTime = info.ModTime()
+			}
+		}
+		return idx, file
 	}
+	if info, statErr := os.Stat(path); statErr == nil {
+		file.ModTime = info.ModTime()
+	}
+	file.State = "unreadable"
 	var loaded MatrixIndex
 	if json.Unmarshal(b, &loaded) != nil {
-		return idx
+		return idx, file
 	}
+	file.State = "schema_mismatch"
 	// Tombstones have an independent schema so an entry/parser schema rebuild
 	// does not erase deletion evidence.
 	if loaded.TombstoneSchema == matrixTombstoneSchema && loaded.Tombstones != nil {
@@ -164,8 +201,9 @@ func loadMatrixIndex(path string) MatrixIndex {
 		idx.Tombstones = loaded.Tombstones
 	}
 	if loaded.Schema != matrixIndexSchema || loaded.Entries == nil {
-		return idx
+		return idx, file
 	}
+	file.State = "ok"
 	// Entry and deletion-evidence schemas are independent. A valid entry
 	// inventory must not smuggle tombstones from an incompatible schema back
 	// through the early compatibility path above.
@@ -186,7 +224,7 @@ func loadMatrixIndex(path string) MatrixIndex {
 		}
 	}
 	loaded.present = true
-	return loaded
+	return loaded, file
 }
 
 func saveMatrixIndex(path string, idx MatrixIndex) error {
@@ -295,6 +333,11 @@ type matrixProject struct {
 	name string
 	path string
 	info os.FileInfo
+	// previous are canonical earlier paths of the project (it was moved).
+	previous []string
+	// encodings are the Claude folder names this project (current or previous
+	// path, raw or canonical) can appear under.
+	encodings []string
 }
 
 func matrixProjects(configs []registry.ProjectConfig) ([]matrixProject, string) {
@@ -308,8 +351,17 @@ func matrixProjects(configs []registry.ProjectConfig) ([]matrixProject, string) 
 		}
 		path := matrixCanonicalPath(cfg.WorkingDir)
 		info, _ := os.Stat(path)
-		projects = append(projects, matrixProject{name: name, path: path, info: info})
+		var previous []string
+		encodings := []string{claude.EncodePath(cfg.WorkingDir), claude.EncodePath(path)}
+		for _, p := range cfg.PreviousPaths {
+			previous = append(previous, matrixCanonicalPath(p))
+			encodings = append(encodings, claude.EncodePath(p), claude.EncodePath(matrixCanonicalPath(p)))
+		}
+		projects = append(projects, matrixProject{name: name, path: path, info: info, previous: previous, encodings: encodings})
 		identity = append(identity, cfg.Name+"\x00"+name+"\x00"+path)
+		for _, p := range previous {
+			identity = append(identity, cfg.Name+"\x00previous\x00"+p)
+		}
 	}
 	sort.Strings(identity)
 	sum := sha256.Sum256([]byte(strings.Join(identity, "\n")))
@@ -324,8 +376,39 @@ func matrixClaudeCandidateDirs(configs []registry.ProjectConfig) map[string]bool
 		}
 		candidates[claude.EncodePath(cfg.WorkingDir)] = true
 		candidates[claude.EncodePath(matrixCanonicalPath(cfg.WorkingDir))] = true
+		for _, p := range cfg.PreviousPaths {
+			candidates[claude.EncodePath(p)] = true
+			candidates[claude.EncodePath(matrixCanonicalPath(p))] = true
+		}
 	}
 	return candidates
+}
+
+// matrixClaudeDirEvidence maps an encoded Claude projects folder name to a
+// project path, only where exactly one project (current or previous path)
+// encodes to that name. EncodePath is lossy, so an ambiguous name is dropped.
+func matrixClaudeDirEvidence(projects []matrixProject) map[string]string {
+	owners := map[string]map[string]string{}
+	add := func(encoded, name, path string) {
+		if owners[encoded] == nil {
+			owners[encoded] = map[string]string{}
+		}
+		owners[encoded][name] = path
+	}
+	for _, p := range projects {
+		for _, encoded := range p.encodings {
+			add(encoded, p.name, p.path)
+		}
+	}
+	out := map[string]string{}
+	for encoded, byName := range owners {
+		if len(byName) == 1 {
+			for _, path := range byName {
+				out[encoded] = path
+			}
+		}
+	}
+	return out
 }
 
 func matrixInventoryIdentity(projectIdentity string, profiles map[string][]agentaccount.Profile) string {
@@ -349,6 +432,11 @@ func matrixProjectFor(cwd string, projects []matrixProject) string {
 	for _, p := range projects {
 		if path == p.path {
 			return p.name
+		}
+		for _, old := range p.previous {
+			if path == old {
+				return p.name
+			}
 		}
 		if p.info == nil {
 			continue
@@ -412,7 +500,7 @@ func projectMatrixIndex(idx MatrixIndex, configs []registry.ProjectConfig, profi
 	projects, _ := matrixProjects(configs)
 	var entries []matrixIndexEntry
 	for _, e := range idx.Entries {
-		if !e.Valid || matrixProjectFor(e.CWD, projects) == "" {
+		if !e.Valid || matrixProjectFor(e.CWD, projects) == "" || !matrixEntryAdmitted(e, profiles) {
 			continue
 		}
 		entries = append(entries, e)
@@ -494,6 +582,7 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 	projects, projectIdentity := matrixProjects(configs)
 	registryID := matrixInventoryIdentity(projectIdentity, profiles)
 	claudeCandidates := matrixClaudeCandidateDirs(configs)
+	dirEvidence := matrixClaudeDirEvidence(projects)
 	indexStarted := time.Now()
 	previous := loadMatrixIndex(path)
 	stats.IndexLoadUS = time.Since(indexStarted).Microseconds()
@@ -546,6 +635,10 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 	for key, tombstone := range previous.Tombstones {
 		next.Tombstones[key] = tombstone
 	}
+	for _, p := range projects {
+		next.ProjectPaths = append(next.ProjectPaths, p.path)
+	}
+	sort.Strings(next.ProjectPaths)
 	seenRoots := map[string]bool{}
 	activeAccounts := map[string]bool{}
 	availableAccounts := map[string]bool{}
@@ -610,6 +703,20 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 		next.Entries[matrixEntryKey(e)] = e
 		return nil
 	}
+	// A failing account root is isolated: its previous entries are carried
+	// forward, it is marked in stats and the index, and every other root
+	// still publishes.
+	failedRoots := map[string]bool{}
+	var firstFailReason string
+	var firstFailCause error
+	rootFailed := func(provider, account, root, state, reason string, cause error) {
+		failedRoots[provider+"\x00"+account] = true
+		if firstFailReason == "" {
+			firstFailReason, firstFailCause = reason, cause
+		}
+		stats.Profiles = append(stats.Profiles, sessiongraph.ProfileBuildStats{Provider: provider, Account: account, RootState: state})
+		next.Roots = append(next.Roots, matrixRootRecord{Provider: provider, Account: account, Root: root, State: state})
+	}
 	for _, provider := range []string{"claude", "codex", "gemini"} {
 		for _, profile := range profiles[provider] {
 			var root string
@@ -629,9 +736,11 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 				if info, err := os.Stat(expected); errors.Is(err, fs.ErrNotExist) {
 					continue // deleted account root: old entries are tombstoned below
 				} else if err != nil || !info.IsDir() {
-					return staleResult(provider+"_root_inaccessible", fmt.Errorf("Matrix %s account %s root inaccessible: %s", provider, profile.Name, expected))
+					rootFailed(provider, profile.Name, expected, "inaccessible", provider+"_root_inaccessible", fmt.Errorf("Matrix %s account %s root inaccessible", provider, profile.Name))
+					continue
 				}
-				return staleResult(provider+"_root_unavailable", fmt.Errorf("Matrix %s account %s root could not be opened: %s", provider, profile.Name, expected))
+				rootFailed(provider, profile.Name, expected, "unavailable", provider+"_root_unavailable", fmt.Errorf("Matrix %s account %s root could not be opened", provider, profile.Name))
+				continue
 			}
 			availableAccounts[provider+"\x00"+profile.Name] = true
 			root = matrixCanonicalPath(root)
@@ -667,6 +776,11 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 							}
 							source := filepath.Join(root, dir.Name(), file.Name())
 							cwd := claude.MatrixWorkingDir(source)
+							if cwd == "" {
+								// No recorded cwd: the lossy folder name is accepted as
+								// evidence only when it names exactly one project.
+								cwd = dirEvidence[dir.Name()]
+							}
 							if matrixProjectFor(cwd, projects) == "" {
 								continue
 							}
@@ -714,8 +828,10 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 				})
 			}
 			if scanErr != nil {
-				return staleResult(provider+"_inventory_failed", fmt.Errorf("Matrix %s account %s inventory: %w", provider, profile.Name, scanErr))
+				rootFailed(provider, profile.Name, root, "scan_failed", provider+"_inventory_failed", fmt.Errorf("Matrix %s account %s inventory: %w", provider, profile.Name, scanErr))
+				continue
 			}
+			next.Roots = append(next.Roots, matrixRootRecord{Provider: provider, Account: profile.Name, Root: root, State: "ok"})
 			elapsed := time.Since(profileStarted).Microseconds()
 			features := stats.FeaturesUS - featuresBefore
 			if features > elapsed {
@@ -723,7 +839,20 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 			}
 			stats.InventoryUS += elapsed - features
 			stats.Profiles = append(stats.Profiles, sessiongraph.ProfileBuildStats{Provider: provider, Account: profile.Name,
-				InventoryUS: elapsed - features, FeaturesUS: features, RootsScanned: 1, FilesScanned: stats.FilesScanned - filesBefore})
+				InventoryUS: elapsed - features, FeaturesUS: features, RootsScanned: 1, FilesScanned: stats.FilesScanned - filesBefore, RootState: "ok"})
+		}
+	}
+	if len(failedRoots) > 0 {
+		have := map[string]bool{}
+		for _, e := range next.Entries {
+			have[e.Provider+"\x00"+e.Account+"\x00"+e.SourceKey] = true
+		}
+		for _, e := range previous.Entries {
+			if !failedRoots[e.Provider+"\x00"+e.Account] || have[e.Provider+"\x00"+e.Account+"\x00"+e.SourceKey] ||
+				!matrixEntryAdmitted(e, profiles) || matrixProjectFor(e.CWD, projects) == "" {
+				continue
+			}
+			next.Entries[matrixEntryKey(e)] = e
 		}
 	}
 	nextPaths := map[string]bool{}
@@ -757,6 +886,13 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 	stats.IndexState = "fresh"
 	attempt.inventoryPublished(path)
 	data, skipped, featureHits, featureMisses := projectMatrixIndex(next, configs, profiles, hitByPath, stats)
+	if firstFailReason != "" {
+		// The inventory was published, but some roots served retained entries.
+		stats.IndexState = "stale"
+		stats.IndexReason = firstFailReason
+		stats.IndexPublished = true
+		attempt.rootFailure(firstFailReason, firstFailCause)
+	}
 	return data, skipped, featureHits, featureMisses, nil
 }
 

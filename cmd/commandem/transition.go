@@ -232,18 +232,28 @@ func transitionSnapshot(request transitionplan.Request, privacyAcknowledged bool
 	}
 	_, projectIdentity := matrixProjects(configs)
 	registryID := matrixInventoryIdentity(projectIdentity, profiles)
-	index := loadMatrixIndex(matrixIndexPath())
-	state, reason := "unavailable", "index_missing"
-	if index.present && index.Registry == registryID {
-		state, reason = "cached", "cached_snapshot"
+	index, indexFile := loadMatrixIndexStatus(matrixIndexPath())
+	now := time.Now().UTC()
+	availability := matrixIndexAvailability(index, indexFile, registryID, now)
+	state, reason := availability.State, availability.Reason
+	if state == "cached" && reason == matrixReasonCachedSnapshot {
+		// Stat-only freshness pass; a stale index is still served, labeled,
+		// while a detached refresh starts under the refresh lock.
+		if fresh := ensureMatrixFresh(matrixOriginPlanner, index, configs, matrixFreshBudget); !fresh.Fresh {
+			reason = matrixReasonStale
+		}
+	} else if state == "cached" {
+		ensureMatrixFresh(matrixOriginPlanner, index, configs, matrixFreshBudget)
 	}
 	revision := ""
 	if state != "unavailable" {
 		revision = matrixIndexRevision(index)
 	}
-	snapshot := transitionplan.Snapshot{Now: time.Now().UTC(), MatrixRevision: revision,
-		MatrixState: state, MatrixReason: reason, MatrixUpdatedAt: index.UpdatedAt,
-		Capabilities: transitionCapabilities(apiProfiles), Profiles: transitionProfiles(profiles, apiProfiles), Projects: transitionProjectRoutes(configs),
+	snapshot := transitionplan.Snapshot{Now: now, MatrixRevision: revision,
+		MatrixState: state, MatrixReason: reason, MatrixUpdatedAt: availability.UpdatedAt,
+		MatrixAgeSeconds:   int64(availability.Age / time.Second),
+		MatrixMissingRoots: matrixMissingRootsIfUsable(state, index, configs, profiles),
+		Capabilities:       transitionCapabilities(apiProfiles), Profiles: transitionProfiles(profiles, apiProfiles), Projects: transitionProjectRoutes(configs),
 		Sessions: []transitionplan.SessionRecord{}}
 	if proof, proofErr := transitionPrivacyProof(request, configs, privacyAcknowledged); proofErr != nil {
 		return transitionplan.Snapshot{}, proofErr
@@ -266,7 +276,7 @@ func transitionSnapshot(request transitionplan.Request, privacyAcknowledged bool
 			strings.Join([]string{entries[j].Provider, entries[j].Account, entries[j].Data.ID, entries[j].Path}, "\x00")
 	})
 	for _, entry := range entries {
-		if !entry.Valid {
+		if !entry.Valid || !matrixEntryAdmitted(entry, profiles) {
 			continue
 		}
 		project, workspace, ok := transitionWorkspace(entry.CWD, configs)
@@ -281,6 +291,13 @@ func transitionSnapshot(request transitionplan.Request, privacyAcknowledged bool
 		})
 	}
 	return snapshot, nil
+}
+
+func matrixMissingRootsIfUsable(state string, index MatrixIndex, configs []registry.ProjectConfig, profiles map[string][]agentaccount.Profile) []string {
+	if state == "unavailable" {
+		return nil
+	}
+	return matrixMissingRoots(index, configs, profiles)
 }
 
 func matrixIndexRevision(index MatrixIndex) string {
@@ -362,6 +379,16 @@ func transitionWorkspace(cwd string, configs []registry.ProjectConfig) (string, 
 		path := matrixCanonicalPath(config.WorkingDir)
 		if path == target {
 			matches = append(matches, match{config: config, exact: true})
+			continue
+		}
+		moved := false
+		for _, old := range config.PreviousPaths {
+			if matrixCanonicalPath(old) == target {
+				moved = true
+			}
+		}
+		if moved {
+			matches = append(matches, match{config: config})
 			continue
 		}
 		a, aErr := os.Stat(path)
