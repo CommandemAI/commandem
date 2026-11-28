@@ -36,6 +36,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/cliupdate"
 	"github.com/CommandemAI/commandem/internal/contextmanifest"
 	continuationpkg "github.com/CommandemAI/commandem/internal/continuation"
+	"github.com/CommandemAI/commandem/internal/handoffnote"
 	"github.com/CommandemAI/commandem/internal/imagecache"
 	"github.com/CommandemAI/commandem/internal/incognito"
 	"github.com/CommandemAI/commandem/internal/log"
@@ -2492,6 +2493,15 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	reconnPolicy := reconnectPolicyFromEnv()
 	var liveSessionID string
 	var scanErr error
+	// Rolling handoff note (mission m-ee802714): refreshed at compaction, at
+	// idle and when the session ends. handoffSession tracks the id the stream
+	// reported so a compaction event (which carries none) can name it.
+	var handoffSession atomic.Value
+	defer func() {
+		if sentUserTurn.Load() && liveSessionID != "" {
+			recordHandoffNote(opts, liveSessionID, handoffnote.KindSessionEnd)
+		}
+	}()
 	reconnectAttempt := 0
 	for {
 		var finalTerminal *ChatEvent
@@ -2521,6 +2531,15 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			}
 			if e.Event == "session" {
 				opts.claudePersona.noteSession(e.Session)
+				handoffSession.Store(e.Session)
+			}
+			if sid, _ := handoffSession.Load().(string); sid != "" && !opts.Incognito {
+				switch {
+				case e.ContinuityReason == ContinuityCompaction:
+					go recordHandoffAfterCompaction(opts, sid)
+				case e.Event == "result":
+					go recordHandoffNote(opts, sid, handoffnote.KindIdle)
+				}
 			}
 			approvalAwareEmit(e)
 			if terminal {

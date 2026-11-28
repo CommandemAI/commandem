@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/CommandemAI/commandem/internal/handoffnote"
 	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
@@ -200,5 +201,48 @@ func TestWireWordsMatchVocab(t *testing.T) {
 	}
 	if v.Seed.PreferenceKey != PreferenceKey || v.Seed.NoticePrefix != NoticePrefix || v.Seed.Header != Header {
 		t.Fatalf("vocab %+v drifted from Go constants", v.Seed)
+	}
+}
+
+func writeHandoff(t *testing.T, project string) {
+	t.Helper()
+	p := handoffnote.Path(project)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"schema":1,"project":"` + project + `","updated_at":"` + time.Now().UTC().Format(time.RFC3339) +
+		`","branch":"trunk","now_missions":["Ship the carry"],"threads":["HANDOFF-THREAD"],"in_flight":["HANDOFF-WAIT"],"plan":"HANDOFF-PLAN",` +
+		`"sources":[{"session":"abcdefgh1","kind":"compaction","at":"2026-11-28T10:00:00Z"}]}`
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBuildHandoffNoteLeadsTheSessionDigests(t *testing.T) {
+	f := newFix(t)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", filepath.Join(f.root, "support"))
+	writeHandoff(t, "proj")
+	f.session(t, f.canon, "new-one", "third question", "third answer", 10*time.Minute)
+	o := f.opts()
+	o.Project = "proj"
+	r := Build(o)
+	h, s := strings.Index(r.Text, "HANDOFF-PLAN"), strings.Index(r.Text, "Recent session")
+	if h < 0 || s < 0 || h > s {
+		t.Fatalf("handoff must come before the raw session digest (h=%d s=%d):\n%s", h, s, r.Text)
+	}
+	if !strings.Contains(r.Text, "HANDOFF-WAIT") || !strings.Contains(r.Notice, "handoff note") {
+		t.Fatalf("handoff content or notice missing: %q", r.Notice)
+	}
+}
+
+func TestBuildHandoffTitlesOnlyKeepsOnlyDeterministicFacts(t *testing.T) {
+	f := newFix(t)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", filepath.Join(f.root, "support"))
+	writeHandoff(t, "proj")
+	o := f.opts()
+	o.Project, o.TitlesOnly = "proj", true
+	r := Build(o)
+	if strings.Contains(r.Text, "HANDOFF-") || !strings.Contains(r.Text, "trunk") || !strings.Contains(r.Text, "Ship the carry") {
+		t.Fatalf("another provider must get facts only:\n%s", r.Text)
 	}
 }
