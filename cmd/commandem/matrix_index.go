@@ -47,7 +47,12 @@ type MatrixIndex struct {
 	Entries         map[string]matrixIndexEntry `json:"entries"`
 	Tombstones      map[string]matrixTombstone  `json:"tombstones,omitempty"`
 	Projection      *matrixGraphProjection      `json:"projection,omitempty"`
-	present         bool
+	// Roots and ProjectPaths record what the last refresh covered (additive).
+	// Readers compare them with the current registry and profiles to report
+	// roots the index has never scanned, instead of discarding the index.
+	Roots        []matrixRootRecord `json:"roots,omitempty"`
+	ProjectPaths []string           `json:"project_paths,omitempty"`
+	present      bool
 }
 
 // matrixGraphProjection is the last complete read model. Keeping it beside the
@@ -61,6 +66,13 @@ type matrixGraphProjection struct {
 	Graph               sessiongraph.Graph `json:"graph"`
 	ProjectsWithSession int                `json:"projects_with_sessions"`
 	Truncated           bool               `json:"truncated"`
+}
+
+type matrixRootRecord struct {
+	Provider string `json:"provider"`
+	Account  string `json:"account"`
+	Root     string `json:"account_root"`
+	State    string `json:"root_state"`
 }
 
 type matrixIndexEntry struct {
@@ -438,7 +450,7 @@ func projectMatrixIndex(idx MatrixIndex, configs []registry.ProjectConfig, profi
 	projects, _ := matrixProjects(configs)
 	var entries []matrixIndexEntry
 	for _, e := range idx.Entries {
-		if !e.Valid || matrixProjectFor(e.CWD, projects) == "" {
+		if !e.Valid || matrixProjectFor(e.CWD, projects) == "" || !matrixEntryAdmitted(e, profiles) {
 			continue
 		}
 		entries = append(entries, e)
@@ -572,6 +584,10 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 	for key, tombstone := range previous.Tombstones {
 		next.Tombstones[key] = tombstone
 	}
+	for _, p := range projects {
+		next.ProjectPaths = append(next.ProjectPaths, p.path)
+	}
+	sort.Strings(next.ProjectPaths)
 	seenRoots := map[string]bool{}
 	activeAccounts := map[string]bool{}
 	availableAccounts := map[string]bool{}
@@ -661,6 +677,7 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 			}
 			availableAccounts[provider+"\x00"+profile.Name] = true
 			root = matrixCanonicalPath(root)
+			next.Roots = append(next.Roots, matrixRootRecord{Provider: provider, Account: profile.Name, Root: root, State: "ok"})
 			rootKey := provider + "\x00" + root
 			if seenRoots[rootKey] {
 				continue

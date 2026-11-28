@@ -514,16 +514,32 @@ func loadCombinedSessionGraphObserved(cachedOnly bool, attempt *matrixRefreshAtt
 	}
 	_, projectIdentity := matrixProjects(configs)
 	registryID := matrixInventoryIdentity(projectIdentity, profiles)
+	var cachedIdx MatrixIndex
+	cachedReason := matrixReasonCachedOnly
 	if cachedOnly {
-		idx := loadMatrixIndex(matrixIndexPath())
-		if !idx.present || idx.Registry != registryID {
-			return sessiongraph.Graph{}, 0, false, errors.New("no compatible cached Matrix index; refresh the Matrix once")
+		idx, file := loadMatrixIndexStatus(matrixIndexPath())
+		now := time.Now().UTC()
+		av := matrixIndexAvailability(idx, file, registryID, now)
+		if av.State == "unavailable" {
+			return sessiongraph.Graph{}, 0, false, fmt.Errorf("no compatible cached Matrix index (%s, age %s); refresh the Matrix once",
+				av.Reason, av.Age.Round(time.Second))
 		}
-		if g, projects, truncated, ok := cachedMatrixProjection(idx); ok {
-			g.Stats.RegistryUS = stats.RegistryUS
-			g.Stats.DedupUS = stats.DedupUS
-			g.Stats.DurationMS = time.Since(pipelineStarted).Milliseconds()
-			return g, projects, truncated, nil
+		cachedIdx = idx
+		missing := matrixMissingRoots(idx, configs, profiles)
+		if idx.Registry == registryID {
+			if g, projects, truncated, ok := cachedMatrixProjection(idx); ok {
+				g.Stats.RegistryUS = stats.RegistryUS
+				g.Stats.DedupUS = stats.DedupUS
+				g.Stats.IndexAgeSeconds = int64(av.Age / time.Second)
+				g.Stats.IndexMissingRoots = missing
+				g.Stats.DurationMS = time.Since(pipelineStarted).Milliseconds()
+				return g, projects, truncated, nil
+			}
+		}
+		stats.IndexAgeSeconds = int64(av.Age / time.Second)
+		stats.IndexMissingRoots = missing
+		if idx.Registry != registryID {
+			cachedReason = matrixReasonRegistryChanged
 		}
 	}
 	projectsWithSessions := map[string]bool{}
@@ -531,9 +547,9 @@ func loadCombinedSessionGraphObserved(cachedOnly bool, attempt *matrixRefreshAtt
 	var data []sessiongraph.SessionData
 	var featureHits, featureMisses int
 	if cachedOnly {
-		idx := loadMatrixIndex(matrixIndexPath())
+		idx := cachedIdx
 		stats.IndexState = "cached"
-		stats.IndexReason = "cached_only"
+		stats.IndexReason = cachedReason
 		data, _, featureHits, featureMisses = projectMatrixIndex(idx, configs, profiles, nil, stats)
 	} else {
 		data, _, featureHits, featureMisses, err = refreshMatrixIndexObserved(matrixIndexPath(), configs, profiles, stats, attempt)

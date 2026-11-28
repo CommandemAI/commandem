@@ -190,6 +190,7 @@ type Snapshot struct {
 	MatrixReason          string                                       `json:"matrix_reason,omitempty"`
 	MatrixUpdatedAt       time.Time                                    `json:"matrix_updated_at,omitempty"`
 	MatrixAgeSeconds      int64                                        `json:"matrix_age_seconds,omitempty"`
+	MatrixMissingRoots    []string                                     `json:"matrix_missing_roots,omitempty"`
 	ScorerKind            string                                       `json:"scorer_kind,omitempty"`
 	ScorerVersion         string                                       `json:"scorer_version,omitempty"`
 	DeterministicFallback string                                       `json:"deterministic_fallback,omitempty"`
@@ -286,6 +287,7 @@ type MatrixState struct {
 	Reason                string                                       `json:"reason,omitempty"`
 	UpdatedAt             time.Time                                    `json:"updated_at,omitempty"`
 	AgeSeconds            int64                                        `json:"age_seconds,omitempty"`
+	MissingRoots          []string                                     `json:"missing_roots,omitempty"`
 	ScorerKind            string                                       `json:"scorer_kind"`
 	ScorerVersion         string                                       `json:"scorer_version"`
 	FallbackVersion       string                                       `json:"fallback_version"`
@@ -631,7 +633,7 @@ func basePlan(req Request, s Snapshot) Plan {
 		Decision: Decision{Basis: "safe_fallback", ReasonCodes: []string{}, Confidence: "unknown"},
 		Bridge:   Bridge{Delivery: Delivery{Budget: req.Budget, Retention: retention}, Candidates: []Candidate{}},
 		Handoff:  req.Handoff,
-		Matrix:   MatrixState{Revision: s.MatrixRevision, State: s.MatrixState, Reason: s.MatrixReason, UpdatedAt: s.MatrixUpdatedAt, AgeSeconds: s.MatrixAgeSeconds, ScorerKind: s.ScorerKind, ScorerVersion: s.ScorerVersion, FallbackVersion: s.DeterministicFallback, SimilarityObservation: contextmanifest.NormalizeMatrixSimilarityObservation(s.SimilarityObservation)},
+		Matrix:   MatrixState{Revision: s.MatrixRevision, State: s.MatrixState, Reason: s.MatrixReason, UpdatedAt: s.MatrixUpdatedAt, AgeSeconds: s.MatrixAgeSeconds, MissingRoots: s.MatrixMissingRoots, ScorerKind: s.ScorerKind, ScorerVersion: s.ScorerVersion, FallbackVersion: s.DeterministicFallback, SimilarityObservation: contextmanifest.NormalizeMatrixSimilarityObservation(s.SimilarityObservation)},
 		Privacy:  s.Privacy,
 		Warnings: []string{}, Errors: []StructuredError{},
 		Validation: Validation{MustMatchMatrixRevision: s.MatrixRevision, SourceRevisions: []string{}, DestinationProfile: req.Destination.Account, WorkspaceID: req.Destination.Workspace.ID},

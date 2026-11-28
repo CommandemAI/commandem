@@ -297,20 +297,25 @@ type BuildStats struct {
 	EmbeddingHits        int                 `json:"embedding_cache_hits"`
 	EmbeddingMisses      int                 `json:"embedding_cache_misses"`
 	// Cache load/admission observations, not graph quality or disk publication.
-	EmbeddingCache   *EmbeddingCacheObservation `json:"embedding_cache,omitempty"`
-	FeatureHits      int                        `json:"feature_cache_hits"`
-	FeatureMisses    int                        `json:"feature_cache_misses"`
-	IndexHits        int                        `json:"index_hits"`
-	IndexMisses      int                        `json:"index_misses"`
-	IndexEntries     int                        `json:"index_entries"`
-	IndexDeletes     int                        `json:"index_deletes"`
-	IndexTombstones  int                        `json:"index_tombstones"`
-	IndexState       string                     `json:"index_state"` // fresh | cached | stale
-	IndexReason      string                     `json:"index_reason,omitempty"`
-	IndexUpdatedAt   time.Time                  `json:"index_updated_at,omitempty"`
-	IndexLoadUS      int64                      `json:"index_load_us"`
-	IndexSaveUS      int64                      `json:"index_save_us"`
-	TranscriptParses int                        `json:"transcript_parses"`
+	EmbeddingCache  *EmbeddingCacheObservation `json:"embedding_cache,omitempty"`
+	FeatureHits     int                        `json:"feature_cache_hits"`
+	FeatureMisses   int                        `json:"feature_cache_misses"`
+	IndexHits       int                        `json:"index_hits"`
+	IndexMisses     int                        `json:"index_misses"`
+	IndexEntries    int                        `json:"index_entries"`
+	IndexDeletes    int                        `json:"index_deletes"`
+	IndexTombstones int                        `json:"index_tombstones"`
+	IndexState      string                     `json:"index_state"` // fresh | cached | stale
+	IndexReason     string                     `json:"index_reason,omitempty"`
+	IndexUpdatedAt  time.Time                  `json:"index_updated_at,omitempty"`
+	// IndexAgeSeconds and IndexMissingRoots are additive reader evidence: how
+	// old the served index is, and which current projects or account roots it
+	// has never scanned ("project/<name>", "<provider>/<account>").
+	IndexAgeSeconds   int64    `json:"index_age_seconds,omitempty"`
+	IndexMissingRoots []string `json:"index_missing_roots,omitempty"`
+	IndexLoadUS       int64    `json:"index_load_us"`
+	IndexSaveUS       int64    `json:"index_save_us"`
+	TranscriptParses  int      `json:"transcript_parses"`
 }
 
 // InventoryMetrics is collected at the provider reader boundary. FeatureUS

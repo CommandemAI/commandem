@@ -242,8 +242,9 @@ func transitionSnapshot(request transitionplan.Request, privacyAcknowledged bool
 	}
 	snapshot := transitionplan.Snapshot{Now: now, MatrixRevision: revision,
 		MatrixState: state, MatrixReason: reason, MatrixUpdatedAt: availability.UpdatedAt,
-		MatrixAgeSeconds: int64(availability.Age / time.Second),
-		Capabilities:     transitionCapabilities(apiProfiles), Profiles: transitionProfiles(profiles, apiProfiles), Projects: transitionProjectRoutes(configs),
+		MatrixAgeSeconds:   int64(availability.Age / time.Second),
+		MatrixMissingRoots: matrixMissingRootsIfUsable(state, index, configs, profiles),
+		Capabilities:       transitionCapabilities(apiProfiles), Profiles: transitionProfiles(profiles, apiProfiles), Projects: transitionProjectRoutes(configs),
 		Sessions: []transitionplan.SessionRecord{}}
 	if proof, proofErr := transitionPrivacyProof(request, configs, privacyAcknowledged); proofErr != nil {
 		return transitionplan.Snapshot{}, proofErr
@@ -266,7 +267,7 @@ func transitionSnapshot(request transitionplan.Request, privacyAcknowledged bool
 			strings.Join([]string{entries[j].Provider, entries[j].Account, entries[j].Data.ID, entries[j].Path}, "\x00")
 	})
 	for _, entry := range entries {
-		if !entry.Valid {
+		if !entry.Valid || !matrixEntryAdmitted(entry, profiles) {
 			continue
 		}
 		project, workspace, ok := transitionWorkspace(entry.CWD, configs)
@@ -281,6 +282,13 @@ func transitionSnapshot(request transitionplan.Request, privacyAcknowledged bool
 		})
 	}
 	return snapshot, nil
+}
+
+func matrixMissingRootsIfUsable(state string, index MatrixIndex, configs []registry.ProjectConfig, profiles map[string][]agentaccount.Profile) []string {
+	if state == "unavailable" {
+		return nil
+	}
+	return matrixMissingRoots(index, configs, profiles)
 }
 
 func matrixIndexRevision(index MatrixIndex) string {
