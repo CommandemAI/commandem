@@ -1239,6 +1239,26 @@ extension ChatPaneView {
         if let notice = AdmiralTab.ownChatNotice(text, namespace: chatNamespace) {
             chat.notice = notice
         }
+        // "@pathem-claude ..." names a live chat in ANOTHER project: relay it
+        // through the named announce path (bounded) instead of this chat.
+        if chat.pendingImages.isEmpty,
+           let relay = CrossProjectMention.parse(
+               text, entries: MentionDirectory.shared.crossProjectEntries(currentProject: project)) {
+            let original = draft
+            draft = ""
+            draftSaveTask?.cancel()
+            ChatDraftPrefs.setDraft("", for: chat.registryPreferenceKey.isEmpty
+                                    ? project : chat.registryPreferenceKey)
+            clearPromptQualityReview()
+            chat.notice = "Sending to @\(relay.entry.handle) (\(relay.entry.detail))..."
+            let path = model.commandemPath
+            Task { @MainActor in
+                let r = await CrossProjectMention.send(entry: relay.entry, message: relay.message, commandemPath: path)
+                chat.notice = r.notice
+                if !r.ok { draft = original }
+            }
+            return
+        }
         let roadmapRef = CommandemWeek.workRef(in: text)
         let summon = CommanderSummon.parse(text, agentName: AgentIdentityPrefs.name)
         let route = MentionRoute.parse(text, knownAgents: MentionRoute.agents)
