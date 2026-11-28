@@ -58,7 +58,7 @@ func beginMatrixRefresh(scope, caller string) *matrixRefreshAttempt {
 		publication = "not_applicable"
 	}
 	return &matrixRefreshAttempt{began: now, record: matrixrefreshjournal.Record{
-		SchemaVersion: 1, StartedAt: now.UTC(), Scope: scope, Caller: caller, Origin: "unknown", Coverage: "partial_unknown", GraphResult: "failed", Reason: "none", ErrorClass: "none_observed", InventoryPublication: publication, ProjectionPublication: publication,
+		SchemaVersion: 1, StartedAt: now.UTC(), Scope: scope, Caller: caller, Origin: matrixRefreshOriginFromEnv(), Coverage: "partial_unknown", GraphResult: "failed", Reason: "none", ErrorClass: "none_observed", InventoryPublication: publication, ProjectionPublication: publication,
 	}}
 }
 
@@ -98,6 +98,18 @@ func (a *matrixRefreshAttempt) inventoryFailure(reason string, err error, retain
 	if retained {
 		a.record.InventoryPublication = "retained_previous"
 	}
+	a.failure(matrixClosedReason(reason), err)
+}
+
+// rootFailure records an isolated root failure on a refresh that still
+// published: the inventory is "published", the reason names the failed root.
+func (a *matrixRefreshAttempt) rootFailure(reason string, err error) {
+	if a != nil {
+		a.failure(matrixClosedReason(reason), err)
+	}
+}
+
+func matrixClosedReason(reason string) string {
 	closed := "unclassified"
 	switch reason {
 	case "lock_unavailable":
@@ -113,7 +125,7 @@ func (a *matrixRefreshAttempt) inventoryFailure(reason string, err error, retain
 	case "claude_inventory_failed", "codex_inventory_failed", "gemini_inventory_failed":
 		closed = "provider_inventory_failed"
 	}
-	a.failure(closed, err)
+	return closed
 }
 
 func (a *matrixRefreshAttempt) inventoryPublished(path string) {
@@ -195,4 +207,17 @@ func printMatrixRefreshSummary(w io.Writer, inspection matrixrefreshjournal.Insp
 		fmt.Fprintf(w, "last observed %s refresh: ended_at=%s caller=%s coverage=%s graph=%s inventory=%s projection=%s reason=%s\n",
 			latest.scope, r.EndedAt.UTC().Format(time.RFC3339Nano), r.Caller, r.Coverage, r.GraphResult, r.InventoryPublication, r.ProjectionPublication, r.Reason)
 	}
+}
+
+// matrixRefreshOriginEnv names who asked for a background refresh. A reader
+// that finds the index stale spawns the refresh with it set, so the journal row
+// says "reader_planner" instead of "unknown". Anything else stays "unknown".
+const matrixRefreshOriginEnv = "COMMANDEM_MATRIX_ORIGIN"
+
+func matrixRefreshOriginFromEnv() string {
+	switch origin := os.Getenv(matrixRefreshOriginEnv); origin {
+	case matrixOriginPlanner, matrixOriginBridge, matrixOriginSessions:
+		return origin
+	}
+	return "unknown"
 }
