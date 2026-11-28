@@ -2898,7 +2898,7 @@ final class CommandemChat {
         // The last line of defense: whatever asked for this start, another
         // agent's model is never handed to this agent's process.
         var model = model
-        if !ChatModelOwnership.accepts(model, agent: agent) {
+        if !ChatModelOwnership.check(model, agent: agent, site: "start", key: registryPreferenceKey) {
             notice = ChatModelOwnership.notice(rejected: model, agent: agent)
             model = "default"
         }

@@ -1065,19 +1065,19 @@ enum ChatModelPrefs {
         globalModel(for: "claude")
     }
     static func globalModel(for agent: String) -> String {
-        ChatModelOwnership.sanitized(
-            TestPrefsOverride.defaults.string(forKey: agent == "claude" ? defaultKey : defaultKey + "." + agent)
-                ?? "default", agent: agent)
+        let stored = TestPrefsOverride.defaults.string(forKey: agent == "claude" ? defaultKey : defaultKey + "." + agent)
+            ?? "default"
+        return ChatModelOwnership.check(stored, agent: agent, site: "pref-read-global", key: "") ? stored : "default"
     }
     static func setGlobalModel(_ model: String, for agent: String) {
         // Another agent's model never becomes this agent's default.
-        guard ChatModelOwnership.accepts(model, agent: agent) else { return }
+        guard ChatModelOwnership.check(model, agent: agent, site: "pref-write-global", key: "") else { return }
         TestPrefsOverride.defaults.set(model, forKey: agent == "claude" ? defaultKey : defaultKey + "." + agent)
     }
     static func explicitModel(for project: String, agent: String = "claude") -> String? {
         // A stored id from another agent's catalogue is ignored, never returned.
         key(project, agent: agent).read(TestPrefsOverride.defaults).flatMap {
-            ChatModelOwnership.accepts($0, agent: agent) ? $0 : nil
+            ChatModelOwnership.check($0, agent: agent, site: "pref-read", key: project) ? $0 : nil
         }
     }
     static func clearModel(for project: String, agent: String = "claude") {
@@ -1093,8 +1093,8 @@ enum ChatModelPrefs {
         return defaultModel
     }
     static func setModel(_ m: String, for project: String, agent: String = "claude", preferenceKey: String? = nil) {
-        guard ChatModelOwnership.accepts(m, agent: agent) else { return }
         let owner = preferenceKey ?? project
+        guard ChatModelOwnership.check(m, agent: agent, site: "pref-write", key: owner) else { return }
         key(owner, agent: agent).set(m, in: TestPrefsOverride.defaults)
     }
 }
@@ -1537,7 +1537,7 @@ final class ProjectViewState: ObservableObject {
         didSet {
             // Never hold, persist or run another agent's model: restore the
             // agent's own saved choice (or its default) and say so.
-            guard ChatModelOwnership.accepts(chatModel, agent: chatAgent) else {
+            guard ChatModelOwnership.check(chatModel, agent: chatAgent, site: "state-set", key: prefKey) else {
                 modelNotice = ChatModelOwnership.notice(rejected: chatModel, agent: chatAgent)
                 chatModel = ChatModelPrefs.model(for: project, agent: chatAgent, preferenceKey: prefKey)
                 return
