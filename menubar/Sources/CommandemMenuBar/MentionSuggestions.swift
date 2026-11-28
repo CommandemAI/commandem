@@ -25,7 +25,7 @@ enum MentionRole: String, CaseIterable, Equatable, Sendable {
 }
 
 struct MentionEntry: Equatable, Sendable, Identifiable {
-    enum Kind: Sendable { case tab, command }
+    enum Kind: Sendable { case tab, command, lane }
     let handle: String          // without the leading "@"
     let kind: Kind
     var agent: String = ""      // provider id for the icon (tabs)
@@ -33,6 +33,8 @@ struct MentionEntry: Equatable, Sendable, Identifiable {
     var detail: String = ""
     var caption: String? = nil
     var preferenceKey: String? = nil
+    /// Owning project of a cross-project lane row (nil for this project's rows).
+    var project: String? = nil
     /// Commander and adapter addresses only route at the start of a message.
     var leadingOnly = false
     var id: String { handle.lowercased() }
@@ -83,6 +85,8 @@ enum MentionSuggestionRanker {
                 && seen.insert(e.id).inserted
         }
         return kept.sorted { a, b in
+            // Other projects' lanes follow this project's own rows.
+            if (a.kind == .lane) != (b.kind == .lane) { return b.kind == .lane }
             let ca = counts[a.id] ?? 0, cb = counts[b.id] ?? 0
             if ca != cb { return ca > cb }
             return a.handle.localizedCaseInsensitiveCompare(b.handle) == .orderedAscending
@@ -157,7 +161,7 @@ final class MentionDirectory: @unchecked Sendable {
     /// setting (ChatTabRolePrefs, the same value exported to the tab's chat
     /// process as COMMANDEM_CHAT_ROLE). Fresh instances (tests) have none.
     static let shared: MentionDirectory = {
-        let d = MentionDirectory()
+        let d = MentionDirectory(laneReader: .shared)
         d.roleProvider = { key in
             ChatTabRolePrefs.role(project: "", preferenceKey: key).flatMap(MentionRole.init(rawValue:))
         }
@@ -170,6 +174,9 @@ final class MentionDirectory: @unchecked Sendable {
     private var lastRefresh: [String: Date] = [:]
     private var inFlight = Set<String>()
     private let reader: ChatTabNameReader?
+    private let laneReader: CrossProjectLaneReader?
+    private var lanes: [MentionLane] = []
+    private var lanesInFlight = false
     /// Reads a tab's role, keyed by the tab's preferenceKey. `shared` wires it
     /// to the per-tab Role setting; nil means rows carry no role chip.
     var roleProvider: (@Sendable (_ preferenceKey: String) -> MentionRole?)?
@@ -185,7 +192,30 @@ final class MentionDirectory: @unchecked Sendable {
         lastRefresh.removeAll()
     }
 
-    init(reader: ChatTabNameReader? = nil) { self.reader = reader }
+    init(reader: ChatTabNameReader? = nil, laneReader: CrossProjectLaneReader? = nil) {
+        self.reader = reader
+        self.laneReader = laneReader
+    }
+
+    /// Other projects' live named lanes, from memory (render-path safe).
+    func crossProjectEntries(currentProject: String) -> [MentionEntry] {
+        lock.lock(); let l = lanes; lock.unlock()
+        return CrossProjectMention.entries(lanes: l, currentProject: currentProject)
+    }
+    func setLanes(_ new: [MentionLane]) { lock.lock(); lanes = new; lock.unlock() }
+
+    /// Off-main ledger read; a failed read drops stale rows rather than keep
+    /// offering chats that may be gone.
+    func refreshLanes(commandemPath: String) async {
+        guard let laneReader else { return }
+        lock.lock()
+        let started = !lanesInFlight
+        if started { lanesInFlight = true }
+        lock.unlock()
+        guard started else { return }
+        let read = await laneReader.lanes(commandemPath: commandemPath)
+        lock.lock(); lanes = read ?? []; lanesInFlight = false; lock.unlock()
+    }
 
     func tabEntries(project: String) -> [MentionEntry] {
         lock.lock(); defer { lock.unlock() }
@@ -216,6 +246,7 @@ final class MentionDirectory: @unchecked Sendable {
     func refresh(targets newTargets: [OpenChatTabName], force: Bool = false) async {
         guard let first = newTargets.first else { return }
         let project = first.project
+        await refreshLanes(commandemPath: first.commandemPath)
         lock.lock()
         targets[project] = newTargets
         let started = inFlight.insert(project).inserted

@@ -608,6 +608,7 @@ struct ComposerField: NSViewRepresentable {
             let all = MentionCommands.entries(commander: agentMention, agents: agentMentions,
                                               admiral: AdmiralTab.chatExists)
                 + mentionDirectory.tabEntries(project: mentionProject)
+                + mentionDirectory.crossProjectEntries(currentProject: mentionProject)
             let ranked = MentionSuggestionRanker.rank(all, query: query,
                                                       counts: mentionFrequency.snapshot, leading: leading)
             if mentionState.entries.isEmpty { mentionDirectory.refreshIfStale(project: mentionProject) }
