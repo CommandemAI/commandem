@@ -584,35 +584,81 @@ func TestSquadronNewFromMissionFillsOpenTasks(t *testing.T) {
 	}
 }
 
-func TestSquadronWorkbenchTakeAutoJoinsOnlyWithEnv(t *testing.T) {
+func TestSquadronWorkbenchTakeEnrollsInOpenSquadron(t *testing.T) {
 	c := newCLI(t)
 	c.gitRepo("alpha")
 	id := squadronNew(t, c, "alpha")
-	path := squadronFile(c, id)
 
-	before, _ := os.ReadFile(path)
-	if _, e, code := c.run("workbench", "take", "claude", "alpha"); code != 0 {
+	// No env: the project's single open squadron is inherited.
+	out, e, code := c.run("workbench", "take", "claude", "alpha", "--json")
+	if code != 0 {
 		t.Fatalf("take: %d %s", code, e)
 	}
-	after, _ := os.ReadFile(path)
-	if string(before) != string(after) {
-		t.Fatal("without COMMANDEM_SQUADRON the squadron file must be untouched")
+	var r struct {
+		Take map[string]any `json:"take"`
+	}
+	if err := json.Unmarshal([]byte(out), &r); err != nil || r.Take["squadron"] != id {
+		t.Fatalf("take must report the inherited squadron %s: %v %s", id, err, out)
+	}
+	if m := squadronMember(t, squadronShowJSON(t, c, id), "claude-1"); m["agent"] != "claude" || m["enrolled_by"] != "dispatch" {
+		t.Fatalf("an env-less take must enroll the lane: %v", m)
 	}
 
-	_, e, code := c.runEnv([]string{"COMMANDEM_SQUADRON=" + id, "COMMANDEM_TAKE_OWNER_PID=1"}, "workbench", "take", "codex", "alpha")
+	// Explicit env still joins.
+	_, e, code = c.runEnv([]string{"COMMANDEM_SQUADRON=" + id, "COMMANDEM_TAKE_OWNER_PID=1"}, "workbench", "take", "codex", "alpha")
 	if code != 0 {
 		t.Fatalf("take: %d %s", code, e)
 	}
 	m := squadronMember(t, squadronShowJSON(t, c, id), "codex-1")
+	if m["enrolled_by"] != "fanout" {
+		t.Fatalf("env enrollment is fanout: %v", m)
+	}
 	if m["agent"] != "codex" || m["workbench_dir"] == nil || m["git_branch"] != "agent/codex-1" {
 		t.Fatalf("take must join the slot's lane with its workbench and git state: %v", m)
+	}
+}
+
+func TestSquadronWorkbenchTakeSaysOutsideSquadron(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	out, e, code := c.run("workbench", "take", "claude", "alpha", "--json")
+	if code != 0 {
+		t.Fatalf("take: %d %s", code, e)
+	}
+	var r struct {
+		Take map[string]any `json:"take"`
+	}
+	if err := json.Unmarshal([]byte(out), &r); err != nil || r.Take["outside_squadron"] != true || r.Take["squadron"] != nil {
+		t.Fatalf("no open squadron must read outside_squadron: %v %s", err, out)
+	}
+	if !strings.Contains(e, "outside any squadron") {
+		t.Fatalf("stderr must say so: %q", e)
+	}
+
+	// Two open squadrons: never guess.
+	squadronNew(t, c, "alpha")
+	squadronNew(t, c, "alpha")
+	out, e, code = c.run("workbench", "take", "claude", "alpha", "--json")
+	if code != 0 || !strings.Contains(e, "2 open squadrons") || strings.Contains(out, `"squadron":`) {
+		t.Fatalf("ambiguous project must not enroll: %d %q %s", code, e, out)
+	}
+}
+
+func TestSquadronJoinByProjectInheritsOpenSquadron(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	id := squadronNew(t, c, "alpha")
+	if _, e, code := c.run("squadron", "join", "alpha", "--as", "chat-tab", "--task", "ad hoc"); code != 0 {
+		t.Fatalf("join by project: %d %s", code, e)
+	}
+	if m := squadronMember(t, squadronShowJSON(t, c, id), "chat-tab"); m["task"] != "ad hoc" {
+		t.Fatalf("project-only join must enroll in the open squadron: %v", m)
 	}
 }
 
 func TestSquadronDerivesGitOverlapAndSlotWait(t *testing.T) {
 	c := newCLI(t)
 	c.gitRepo("alpha")
-	id := squadronNew(t, c, "alpha")
 	var dirs [3]string
 	for i, agent := range []string{"claude-1", "claude-2", "claude-3"} {
 		out, e, code := c.run("workbench", "take", "claude", "alpha")
@@ -630,6 +676,9 @@ func TestSquadronDerivesGitOverlapAndSlotWait(t *testing.T) {
 			}
 		}
 	}
+	// Created after the takes so the pool slots are not auto-enrolled; the
+	// test's named members are the only ones compared.
+	id := squadronNew(t, c, "alpha")
 	touch(dirs[0], "shared.go")
 	touch(dirs[1], "shared.go")
 	touch(dirs[2], "disjoint.go") // the control: no overlap with either
@@ -1205,4 +1254,28 @@ func TestSquadronRecordsCallingChatSession(t *testing.T) {
 		t.Fatalf("beat: %d %s", code, e)
 	}
 	check("lead", "second", "codex@00000000-0000-4000-8000-000000000003")
+}
+
+func TestAnnounceLanesJSONCarriesLaneSquadrons(t *testing.T) {
+	c := newCLI(t)
+	out, e, code := c.run("announce", "--lanes", "--json")
+	if code != 0 || !strings.Contains(out, `"lane_squadrons"`) {
+		t.Fatalf("announce --lanes --json must carry lane_squadrons: %d %s %s", code, out, e)
+	}
+}
+
+func TestSquadronJoinIfOpenReportsOutside(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	out, e, code := c.run("squadron", "join", "alpha", "--as", "tab-1", "--if-open", "--json")
+	if code != 0 || !strings.Contains(out, `"outside_squadron": true`) && !strings.Contains(out, `"outside_squadron":true`) {
+		t.Fatalf("no open squadron with --if-open: %d %s %s", code, out, e)
+	}
+	id := squadronNew(t, c, "alpha")
+	if _, e, code := c.run("squadron", "join", "alpha", "--as", "tab-1", "--if-open", "--enrolled-by", "dispatch"); code != 0 {
+		t.Fatalf("join: %d %s", code, e)
+	}
+	if m := squadronMember(t, squadronShowJSON(t, c, id), "tab-1"); m["enrolled_by"] != "dispatch" {
+		t.Fatalf("tab join must record dispatch: %v", m)
+	}
 }
