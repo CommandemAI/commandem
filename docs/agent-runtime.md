@@ -69,6 +69,22 @@ and **no silent execution**:
   unchanged (full hard wall). This is the doctrine held, not loosened: an
   UNATTENDED agent still gets a hard wall (no human to gate); an interactive
   session gets a human-gated prompt instead of a silent wall.
+- Read-only agent CLI calls are not floor matches (OWNER DECISION 2026-11-28,
+  trigger: a Full-mode prompt for `claude --help | grep ...` from a coordinator
+  subagent). Every agent CLI (claude, codex, gemini, agy, ...) is a hard-floor
+  entry because a spawned agent inherits none of the run's wall. The exemption
+  is deterministic Go, `policy.ReadOnlyAgentCLI`, shared by
+  `agentpolicy.MatchFloorTool` (the gate) and `policy.Effective.Test`
+  (`commandem policy test`), and covers ONLY `<bin> --help`, `-h`, `--version`,
+  `help`, and `<bin> <subcommand> --help` for claude, codex, gemini and agy,
+  with no other argument. Compounds are judged per segment, so
+  `claude --help; claude -p x`, `claude --help | claude -p x`, redirects,
+  substitutions, `env`/assignment prefixes, absolute paths and shell wrappers
+  around a session call still hit the floor. An owner or repository deny of the
+  binary still wins. The exemption does not touch the native
+  `--disallowedTools` wall: where that wall is up (no armed override) the CLI
+  itself still refuses the call; it only removes the prompt where a gate
+  decides.
 - A THIRD named exception, the strongest and the most explicit (OWNER DECISION
   2026-07-26): `commandem chat --approve --allow-override` (env
   COMMANDEM_CHAT_ALLOW_OVERRIDE=1, prefs `chat_allow_override`) arms ONE-TIME
