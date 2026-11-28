@@ -1232,6 +1232,11 @@ extension ChatPaneView {
             }
             return
         }
+        // "@admiral ..." typed in the Admiral's own chat: nothing to hand off,
+        // so the turn sends below as normal; say so instead of staying silent.
+        if let notice = AdmiralTab.ownChatNotice(text, namespace: chatNamespace) {
+            chat.notice = notice
+        }
         let roadmapRef = CommandemWeek.workRef(in: text)
         let summon = CommanderSummon.parse(text, agentName: AgentIdentityPrefs.name)
         let route = MentionRoute.parse(text, knownAgents: MentionRoute.agents)

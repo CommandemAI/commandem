@@ -90,6 +90,18 @@ enum AdmiralTab {
               let task = CommanderSummon.parse(text, agentName: AdmiralBranding.name) else { return nil }
         return "@\(AdmiralBranding.name) [from project \(project)] " + task
     }
+
+    /// The brief notice shown when the owner addresses the Admiral by name in
+    /// the Admiral's own chat. The turn still sends as an ordinary message; the
+    /// notice only says why nothing was handed off. Nil everywhere else.
+    static func ownChatNotice(_ text: String, namespace: String) -> String? {
+        guard isTab(namespace: namespace) else { return nil }
+        // `@Admiral` and its `@commander` alias both address the same agent.
+        let addressed = CommanderSummon.parse(text, agentName: AdmiralBranding.name) != nil
+            || CommanderSummon.parse(text, agentName: "Commander") != nil
+        guard addressed else { return nil }
+        return "You're already talking to the \(AdmiralBranding.name). Sent here as a regular message."
+    }
 }
 
 /// The strip above the Admiral tab's chat: who this is, the state, Check now.
