@@ -1,0 +1,135 @@
+package agents
+
+import (
+	"strings"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/secrets"
+)
+
+// Approval journal vocabulary (Mission m-9f0d252a unit U1). Every terminal
+// approval decision writes one policy_audit.jsonl row that says WHY it went
+// the way it did, not just what the decision was. The cause and resolution
+// lists are wire vocabulary: contract/vocab.json approval_causes and
+// approval_resolutions, asserted on both the Go and Swift sides.
+const (
+	CauseDenyRule            = "deny_rule"
+	CauseAskRule             = "ask_rule"
+	CauseAllowRule           = "allow_rule"
+	CauseHardFloor           = "hard_floor"
+	CausePolicyUnavailable   = "policy_unavailable"
+	CauseSavedGrant          = "saved_grant"
+	CauseSessionGrant        = "session_grant"
+	CauseModeFull            = "mode_full"
+	CauseModeAcceptEdits     = "mode_accept_edits"
+	CauseModeDefault         = "mode_default"
+	CauseModePlan            = "mode_plan"
+	CauseUnclassifiableShell = "unclassifiable_shell"
+	CauseGateControl         = "gate_control"
+	CauseUnscopedTarget      = "unscoped_target"
+	CauseUnknownTool         = "unknown_tool"
+	CauseReadOnlyTool        = "read_only_tool"
+	CauseMalformedRequest    = "malformed_request"
+	CauseWorkspaceMismatch   = "workspace_mismatch"
+	CauseOwnerGone           = "owner_gone"
+	CauseUnknown             = "unknown"
+
+	ResolutionAuto            = "auto"
+	ResolutionOwnerDecision   = "owner_decision"
+	ResolutionTimeout         = "timeout"
+	ResolutionChatEnded       = "chat_ended"
+	ResolutionOwnerGone       = "owner_gone"
+	ResolutionCancelled       = "cancelled"
+	ResolutionProviderSettled = "provider_settled"
+
+	// auditSchemaV is the journal row schema stamped in the optional "v".
+	auditSchemaV = 2
+	// auditPreviewMaxRunes bounds the journal preview after redaction.
+	auditPreviewMaxRunes = 512
+)
+
+// AllApprovalCauses lists the cause vocabulary in declaration order. Pinned
+// against contract/vocab.json's approval_causes.
+func AllApprovalCauses() []string {
+	return []string{
+		CauseDenyRule, CauseAskRule, CauseAllowRule, CauseHardFloor,
+		CausePolicyUnavailable, CauseSavedGrant, CauseSessionGrant,
+		CauseModeFull, CauseModeAcceptEdits, CauseModeDefault, CauseModePlan,
+		CauseUnclassifiableShell, CauseGateControl, CauseUnscopedTarget,
+		CauseUnknownTool, CauseReadOnlyTool, CauseMalformedRequest,
+		CauseWorkspaceMismatch, CauseOwnerGone, CauseUnknown,
+	}
+}
+
+// AllApprovalResolutions lists the resolution vocabulary in declaration
+// order. Pinned against contract/vocab.json's approval_resolutions.
+func AllApprovalResolutions() []string {
+	return []string{
+		ResolutionAuto, ResolutionOwnerDecision, ResolutionTimeout,
+		ResolutionChatEnded, ResolutionOwnerGone, ResolutionCancelled,
+		ResolutionProviderSettled,
+	}
+}
+
+// journalRow is what one gate branch tells the journal about a decision.
+type journalRow struct {
+	ID         string
+	Agent      string
+	Mode       string
+	Project    string
+	Tool       string
+	Preview    string // raw; redacted and capped by writeApprovalJournal
+	Kind       string // "" -> "gate"
+	Decision   string
+	Reason     string
+	Cause      string
+	Causes     []string
+	Prompted   bool
+	Resolution string
+	Decider    string
+	Eval       time.Duration
+	Wait       time.Duration
+	Incognito  bool
+}
+
+// redactAuditPreview masks secrets in the whole text first (so a cut can
+// never split a token), then caps at auditPreviewMaxRunes. It reports
+// whether the cap shortened the text.
+func redactAuditPreview(s string) (string, bool) {
+	s = strings.TrimSpace(strings.ReplaceAll(secrets.Apply(s), "\n", " "))
+	rs := []rune(s)
+	if len(rs) > auditPreviewMaxRunes {
+		return string(rs[:auditPreviewMaxRunes]), true
+	}
+	return s, false
+}
+
+// writeApprovalJournal appends one journal row. Best effort: called after the
+// decision was sent, it never blocks or alters it. An incognito session keeps
+// only the args hash of the unredacted preview, as the rest of the audit does.
+func writeApprovalJournal(j journalRow) {
+	kind := j.Kind
+	if kind == "" {
+		kind = "gate"
+	}
+	prompted := j.Prompted
+	e := auditEntry{
+		Project: j.Project, Tool: j.Tool, Kind: kind, Decision: j.Decision, Reason: j.Reason,
+		V: auditSchemaV, ID: j.ID, Agent: j.Agent, Mode: j.Mode,
+		Cause: j.Cause, Causes: j.Causes, Prompted: &prompted,
+		Resolution: j.Resolution, Decider: j.Decider,
+		EvalMS: j.Eval.Milliseconds(), WaitMS: j.Wait.Milliseconds(),
+	}
+	if j.Incognito {
+		if j.Preview != "" {
+			e.ArgsHash = HashToolArgs(j.Preview)
+		}
+		e.Incognito = true
+	} else if j.Preview != "" {
+		e.Preview, e.PreviewCut = redactAuditPreview(j.Preview)
+	}
+	if e.Reason != "" {
+		e.Reason, _ = redactAuditPreview(e.Reason)
+	}
+	appendAudit(e)
+}

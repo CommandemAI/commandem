@@ -1818,6 +1818,21 @@ type auditEntry struct {
 	// argument-free call.
 	ArgsHash  string `json:"args_hash,omitempty"`
 	Incognito bool   `json:"incognito,omitempty"`
+
+	// Approval journal fields (schema v2, additive; every one optional so old
+	// readers and old rows are unaffected). See approvaljournal.go.
+	V          int      `json:"v,omitempty"`
+	ID         string   `json:"id,omitempty"`
+	Agent      string   `json:"agent,omitempty"`
+	Mode       string   `json:"mode,omitempty"`
+	Cause      string   `json:"cause,omitempty"`
+	Causes     []string `json:"causes,omitempty"`
+	Prompted   *bool    `json:"prompted,omitempty"`
+	Resolution string   `json:"resolution,omitempty"`
+	Decider    string   `json:"decider,omitempty"`
+	EvalMS     int64    `json:"eval_ms,omitempty"`
+	WaitMS     int64    `json:"wait_ms,omitempty"`
+	PreviewCut bool     `json:"preview_cut,omitempty"`
 }
 
 // audit writes one gate outcome, redacting tool arguments when the session is

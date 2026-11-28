@@ -465,6 +465,8 @@
     "restricted_project", "multiline", "control_chars", "too_long", "rate_limited", "expired",
     "tab_gone", "not_at_prompt", "sandboxed"
   ],
+  "approval_causes": ["deny_rule", "ask_rule", "allow_rule", "hard_floor", "policy_unavailable", "saved_grant", "session_grant", "mode_full", "mode_accept_edits", "mode_default", "mode_plan", "unclassifiable_shell", "gate_control", "unscoped_target", "unknown_tool", "read_only_tool", "malformed_request", "workspace_mismatch", "owner_gone", "unknown"],
+  "approval_resolutions": ["auto", "owner_decision", "timeout", "chat_ended", "owner_gone", "cancelled", "provider_settled"],
   "announce_rename_notices": {
     "self": "This tab is now @{new}. @{old} still reaches it.",
     "others": "@{old} is now @{new}; @{old} still reaches it."

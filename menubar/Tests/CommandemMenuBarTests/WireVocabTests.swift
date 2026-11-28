@@ -46,6 +46,8 @@ final class WireVocabTests: XCTestCase {
         let agentdef_persona_roles: [String]
         // Swarms workspace (Mission m-7aaf3a41) additions.
         let swarm_statuses: [String]
+        let approval_causes: [String]
+        let approval_resolutions: [String]
         let swarm_verdicts: [String]
         let swarm_worker_states: [String]
         let swarm_origins: [String]
@@ -259,6 +261,8 @@ extension WireVocabTests {
     // Go-side. Equality (not subset) -- each is a small, fully-declared set.
     func testSwarmVocab() throws {
         let v = try loadFixtureForExtension()
+        assertSetForExtension("approval_causes", ApprovalCauseVocab.allCases.map(\.rawValue), v.approval_causes)
+        assertSetForExtension("approval_resolutions", ApprovalResolutionVocab.allCases.map(\.rawValue), v.approval_resolutions)
         assertSetForExtension("swarm_statuses", SwarmStatusVocab.allCases.map(\.rawValue), v.swarm_statuses)
         assertSetForExtension("swarm_verdicts", SwarmVerdictVocab.allCases.map(\.rawValue), v.swarm_verdicts)
         assertSetForExtension("swarm_worker_states", SwarmWorkerStateVocab.allCases.map(\.rawValue), v.swarm_worker_states)

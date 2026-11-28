@@ -193,6 +193,31 @@ func (g *antigravityApprovalGate) deny(conn net.Conn, tool, reason string) {
 	writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
 }
 
+// journal writes the one approval-journal row for a terminal decision. It is
+// called AFTER the decision was sent and is best effort: it can never delay or
+// change the answer. The gate fills the constant fields.
+func (g *antigravityApprovalGate) journal(j journalRow) {
+	j.Agent = "antigravity"
+	j.Mode = g.mode
+	j.Project = g.project
+	j.Incognito = g.incognito
+	if len(j.Causes) == 0 && j.Cause != "" {
+		j.Causes = []string{j.Cause}
+	}
+	writeApprovalJournal(j)
+}
+
+// agyRawPreview is the unredacted one-line preview for a journal row;
+// writeApprovalJournal redacts and caps it.
+func agyRawPreview(p hookPayload) string {
+	if p.ToolName == "Bash" {
+		if c := bashCommand(p.ToolName, p.ToolInput); c != "" {
+			return c
+		}
+	}
+	return previewToolInput(p.ToolName, p.ToolInput)
+}
+
 func (g *antigravityApprovalGate) notifyDenied(tool, reason string) {
 	r, _ := secrets.Redact(strings.TrimSpace(strings.ReplaceAll(reason, "\n", " ")))
 	if rs := []rune(r); len(rs) > antigravityDenyNoticeMax {
@@ -215,7 +240,8 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	if timeout <= 0 {
 		timeout = permTimeout
 	}
-	conn.SetDeadline(time.Now().Add(timeout + 30*time.Second))
+	t0 := time.Now()
+	conn.SetDeadline(t0.Add(timeout + 30*time.Second))
 
 	r := bufio.NewReader(conn)
 	line, err := r.ReadBytes('\n')
@@ -224,31 +250,42 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	}
 	var p hookPayload
 	if json.Unmarshal(line, &p) != nil || p.ToolName == "" {
-		g.deny(conn, "unknown", "commandem: unreadable antigravity permission request")
+		reason := "commandem: unreadable antigravity permission request"
+		g.deny(conn, "unknown", reason)
+		g.journal(journalRow{Tool: "unknown", Decision: "deny", Reason: reason,
+			Cause: CauseMalformedRequest, Resolution: ResolutionAuto, Eval: time.Since(t0)})
 		return
 	}
 	if !antigravityWorkspaceMatches(p.Cwd, g.workingDir) {
-		g.deny(conn, p.ToolName, "commandem: workspace mismatch; refusing to approve a tool call for a different project")
+		reason := "commandem: workspace mismatch; refusing to approve a tool call for a different project"
+		g.deny(conn, p.ToolName, reason)
+		g.journal(journalRow{ID: p.ToolUseID, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "deny", Reason: reason,
+			Cause: CauseWorkspaceMismatch, Resolution: ResolutionAuto, Eval: time.Since(t0)})
 		return
 	}
 
 	// Allowlisted read-only tools (MapAntigravityToolCall -> "Read") pass
-	// without a card or an audit row. Other tools reach floor/deny checks,
+	// without a card; each still writes one journal row. Other tools reach floor/deny checks,
 	// grants and mode; Full access can auto-allow ordinary non-floor calls.
 	if p.ToolName == "Read" {
 		writeDecision(conn, permDecision{Decision: "allow"})
+		g.journal(journalRow{ID: p.ToolUseID, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "allow",
+			Cause: CauseReadOnlyTool, Resolution: ResolutionAuto, Eval: time.Since(t0)})
 		return
 	}
 
 	if antigravityTouchesHookConfig(g.workingDir, p) {
-		g.deny(conn, p.ToolName, "commandem: the Antigravity hook config (.agents/hooks.json) cannot be modified by an agent in any mode")
+		reason := "commandem: the Antigravity hook config (.agents/hooks.json) cannot be modified by an agent in any mode"
+		g.deny(conn, p.ToolName, reason)
+		g.journal(journalRow{ID: p.ToolUseID, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "deny", Reason: reason,
+			Cause: CauseGateControl, Resolution: ResolutionAuto, Eval: time.Since(t0)})
 		return
 	}
 
 	// Plan is read-only, enforced here and nowhere else: agy's native plan
 	// flag is inert. No card, no grant, no mode-dependent path.
 	if g.mode == "plan" {
-		g.planDecide(conn, p)
+		g.planDecide(conn, p, t0)
 		return
 	}
 
@@ -282,8 +319,9 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		// card could offer that this gate would honor.
 		reason := "commandem: hard-guardrail command; Antigravity approvals have no override arm"
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
-		appendAudit(auditEntry{Project: g.project, Tool: p.ToolName, Preview: cmd, Kind: "override", Decision: "deny", Reason: reason})
 		g.deny(conn, p.ToolName, reason)
+		g.journal(journalRow{ID: id, Tool: p.ToolName, Preview: cmd, Kind: "override", Decision: "deny", Reason: reason,
+			Cause: CauseHardFloor, Resolution: ResolutionAuto, Eval: time.Since(t0)})
 		return
 	}
 
@@ -311,6 +349,8 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		if sharedDenied(g.workingDir, policyActions) {
 			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 			g.deny(conn, p.ToolName, "Explicit project/global deny rule")
+			g.journal(journalRow{ID: id, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "deny", Reason: "Explicit project/global deny rule",
+				Cause: CauseDenyRule, Resolution: ResolutionAuto, Eval: time.Since(t0)})
 			return
 		}
 		if !oneCallOnly {
@@ -321,6 +361,8 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 			if allowErr == nil && grantMatch.allowed {
 				recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
 				writeDecision(conn, permDecision{Decision: "allow", Reason: "Matching shared permission"})
+				g.journal(journalRow{ID: id, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "allow", Reason: "Matching shared permission",
+					Cause: CauseSavedGrant, Resolution: ResolutionAuto, Eval: time.Since(t0)})
 				return
 			}
 		}
@@ -335,6 +377,9 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 			reason += " This run is unattended; a fresh owner approval cannot be requested."
 		}
 		g.deny(conn, p.ToolName, reason)
+		g.journal(journalRow{ID: id, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "deny", Reason: reason,
+			Cause: CausePolicyUnavailable, Causes: []string{CausePolicyUnavailable, CauseSavedGrant},
+			Resolution: ResolutionOwnerGone, Eval: time.Since(t0)})
 		return
 	}
 	// Full is not consent to skip explicit owner or repository Ask rules.
@@ -362,10 +407,38 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 			reason += " No live owner decision receiver is available."
 		}
 		g.deny(conn, p.ToolName, reason)
+		g.journal(journalRow{ID: id, Tool: p.ToolName, Preview: agyRawPreview(p), Kind: "ask", Decision: "deny", Reason: reason,
+			Cause: CauseAskRule, Causes: []string{CauseAskRule, CausePolicyUnavailable},
+			Resolution: ResolutionOwnerGone, Eval: time.Since(t0)})
 		return
 	}
 	if inactiveGrantReason != "" {
 		askNote, isPolicyAsk = inactiveGrantReason, true
+	}
+	// Every reason this call is (or is not) prompted, most decisive first. The
+	// first is the primary cause; all are journaled.
+	var causes []string
+	if isPolicyAsk {
+		causes = append(causes, CauseAskRule)
+	}
+	if protectedControl {
+		causes = append(causes, CauseGateControl)
+	}
+	if shell.Uncertain {
+		causes = append(causes, CauseUnclassifiableShell)
+	}
+	if other {
+		causes = append(causes, CauseUnknownTool)
+	}
+	if unscopedEdit {
+		causes = append(causes, CauseUnscopedTarget)
+	}
+	modeCause := CauseModeDefault
+	switch g.mode {
+	case "bypassPermissions":
+		modeCause = CauseModeFull
+	case "acceptEdits":
+		modeCause = CauseModeAcceptEdits
 	}
 	switch {
 	case !isPolicyAsk && g.mode == "bypassPermissions" && !shell.Uncertain && !protectedControl:
@@ -374,13 +447,29 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		// before this branch; explicit policy Ask still requires owner consent.
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 		writeDecision(conn, permDecision{Decision: "allow"})
+		g.journal(journalRow{ID: id, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "allow",
+			Cause: modeCause, Causes: append([]string{modeCause}, causes...), Resolution: ResolutionAuto, Eval: time.Since(t0)})
 		return
 	case !isPolicyAsk && g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName) && !uncertainEdit && !protectedControl:
 		// Concrete mapped edits apply without a prompt; unresolved targets
 		// and shell commands still require an explicit decision.
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 		writeDecision(conn, permDecision{Decision: "allow"})
+		g.journal(journalRow{ID: id, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "allow",
+			Cause: modeCause, Causes: append([]string{modeCause}, causes...), Resolution: ResolutionAuto, Eval: time.Since(t0)})
 		return
+	}
+	if len(causes) == 0 {
+		causes = []string{modeCause}
+	}
+	// prompted writes the journal row for a call that reached the owner (or
+	// tried to); wait covers the time from the card to the outcome.
+	evalDone := time.Since(t0)
+	promptedAt := time.Now()
+	prompted := func(decision, reason, resolution, decider string) {
+		g.journal(journalRow{ID: id, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: decision, Reason: reason,
+			Cause: causes[0], Causes: causes, Prompted: true, Resolution: resolution, Decider: decider,
+			Eval: evalDone, Wait: time.Since(promptedAt)})
 	}
 
 	preview := previewToolInput(p.ToolName, p.ToolInput)
@@ -432,6 +521,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 			recordApproval(evidence, "resolved", "deny", "session_end", "", "provider")
 			g.emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: id})
 			g.deny(conn, p.ToolName, "commandem: chat ended before you decided")
+			prompted("deny", "commandem: chat ended before you decided", ResolutionChatEnded, "")
 			return
 		case <-timer.C:
 			recordApproval(evidence, "expired", "timeout", "timeout", "", "provider")
@@ -439,11 +529,13 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 			g.emit(ChatEvent{Event: "message", Role: "system", Ts: nowRFC(),
 				Text: fmt.Sprintf("permission prompt for %s timed out - denied", p.ToolName)})
 			g.deny(conn, p.ToolName, "commandem: approval timed out")
+			prompted("deny", "commandem: approval timed out", ResolutionTimeout, "")
 			return
 		case d, ok := <-g.decisions:
 			if !ok {
 				recordApproval(evidence, "resolved", "deny", "provider", "", "provider")
 				g.deny(conn, p.ToolName, "commandem: approval channel closed")
+				prompted("deny", "commandem: approval channel closed", ResolutionCancelled, "")
 				return
 			}
 			if d.ConfirmID != id {
@@ -462,6 +554,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 					reason = "commandem: denied"
 				}
 				g.deny(conn, p.ToolName, reason)
+				prompted("deny", reason, ResolutionOwnerDecision, d.Source)
 				return
 			}
 			if !oneCallOnly && d.Scope != "" && len(actions) > 0 {
@@ -475,6 +568,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 			}
 			recordApproval(evidence, "resolved", "allow", d.Source, d.Scope, "shared_registry")
 			writeDecision(conn, permDecision{Decision: "allow"})
+			prompted("allow", "", ResolutionOwnerDecision, d.Source)
 			return
 		}
 	}
@@ -636,12 +730,17 @@ func antigravityTouchesHookConfig(root string, p hookPayload) bool {
 // and read-only shell pass; every other call (all file writes and edits, any
 // shell command not classified read-only, unrecognized or state-changing
 // tools) is denied with a plan-mode reason.
-func (g *antigravityApprovalGate) planDecide(conn net.Conn, p hookPayload) {
+func (g *antigravityApprovalGate) planDecide(conn net.Conn, p hookPayload, t0 time.Time) {
 	if p.ToolName == "Bash" && antigravityPlanReadOnlyShell(bashCommand(p.ToolName, p.ToolInput)) {
 		writeDecision(conn, permDecision{Decision: "allow"})
+		g.journal(journalRow{ID: p.ToolUseID, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "allow",
+			Cause: CauseModePlan, Resolution: ResolutionAuto, Eval: time.Since(t0)})
 		return
 	}
-	g.deny(conn, p.ToolName, "commandem: plan mode is read-only; "+p.ToolName+" is not permitted (switch to Default or Accept edits to change files)")
+	reason := "commandem: plan mode is read-only; " + p.ToolName + " is not permitted (switch to Default or Accept edits to change files)"
+	g.deny(conn, p.ToolName, reason)
+	g.journal(journalRow{ID: p.ToolUseID, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "deny", Reason: reason,
+		Cause: CauseModePlan, Resolution: ResolutionAuto, Eval: time.Since(t0)})
 }
 
 // runAntigravityPlanTurn enforces Plan for Antigravity with Commandem's own

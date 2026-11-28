@@ -281,6 +281,25 @@ func TestFailureKindsMatchContract(t *testing.T) {
 	assertSetEqual(t, "tool_failure_kinds", agents.AllFailureKinds(), v.ToolFailureKinds)
 }
 
+// TestApprovalJournalVocabMatchesContract pins the approval journal's cause
+// and resolution lists (internal/agents/approvaljournal.go) against
+// contract/vocab.json; the Swift side asserts the same file in WireVocabTests.
+func TestApprovalJournalVocabMatchesContract(t *testing.T) {
+	var v struct {
+		Causes      []string `json:"approval_causes"`
+		Resolutions []string `json:"approval_resolutions"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	assertSetEqual(t, "approval_causes", agents.AllApprovalCauses(), v.Causes)
+	assertSetEqual(t, "approval_resolutions", agents.AllApprovalResolutions(), v.Resolutions)
+}
+
 // TestSuggestionActionKindsMatchContract pins internal/rules'
 // AllSuggestActionKinds() (the closed vocabulary StatusProject/StreamProject's
 // additive `action.kind` field draws from -- see docs/design-api-contract.md's
