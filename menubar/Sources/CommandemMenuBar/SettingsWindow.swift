@@ -798,17 +798,16 @@ struct SettingsWindowView: View {
             }
             }
             if showsTab("chat-defaults") { Section("Chat rendering") {
-                // The escape hatch for the freeze class the campaign could not
-                // close at the view level. Named honestly, including what it
-                // costs, because an opt-in that hides its trade is a trap.
-                Toggle("Render the transcript as a document (fast; visual pass still owed)",
+                // The default renderer. The toggle stays so a user can switch
+                // back to the message-view transcript.
+                Toggle("Render the transcript as a document",
                        isOn: Binding(
                         get: {
-                            (TestPrefsOverride.defaults.object(
-                                forKey: AppKitTranscriptView.defaultsKey) as? NSNumber)?.boolValue ?? false
+                            AppKitTranscriptView.storedPreference(TestPrefsOverride.defaults)
+                                ?? AppKitTranscriptView.defaultEnabled
                         },
                         set: { TestPrefsOverride.defaults.set($0, forKey: AppKitTranscriptView.defaultsKey) }))
-                Text("Draws the whole conversation as one text document instead of a stack of message views. Measured 229x cheaper to scroll on the same content, and the chat pane is where most freezes happen. Copy, Reply, Edit, Resend, Retry, tool expansion, open-file, share, show-earlier and find all work here. Conversation styles, bubble colors, corner radius and fonts apply to this document too. The rendering choice takes effect on the next launch; appearance changes apply without restarting.")
+                Text("On by default. Draws the whole conversation as one text document instead of a stack of message views, and it is the only view with the Needs you pill, the turn hover bar and the attention actions. Turn it off to use message views instead. Measured 229x cheaper to scroll on the same content, and the chat pane is where most freezes happen. Copy, Reply, Edit, Resend, Retry, tool expansion, open-file, share, show-earlier and find all work here. Conversation styles, bubble colors, corner radius and fonts apply to this document too. The rendering choice takes effect on the next launch; appearance changes apply without restarting.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             }

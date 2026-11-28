@@ -1,0 +1,74 @@
+import AppKit
+import UniformTypeIdentifiers
+
+// Pasting an image into the chat composer (owner-reported 2026-11-27).
+//
+// The composer is an NSTextView with isRichText = false, which reads no image
+// type from the pasteboard: Cmd-V of a screenshot (public.png / public.tiff
+// image data) was a silent no-op while the text view had focus. The SwiftUI
+// `.onPasteCommand` on the pane only runs when the text view is NOT the first
+// responder, which is why a paste "sometimes worked". ComposerTextView.paste
+// now asks this file first; an attachable pasteboard is attached like a
+// dropped image (base64 PNG into the chat's pending images, which the Go
+// proxy writes under $TMPDIR/polaris-chat-images when the turn is sent), and
+// every failure says why.
+enum ComposerPaste {
+    enum Outcome: Equatable {
+        /// Nothing attachable: plain text, a non-image file, an empty pasteboard.
+        case notAttachment
+        case attached(Int)
+        /// An image is on the pasteboard but this chat cannot take images.
+        case unsupported
+        /// An image is on the pasteboard but could not be read; says why.
+        case failed(String)
+    }
+
+    private static let rawTypes: [(NSPasteboard.PasteboardType, String)] = [
+        (.png, "public.png"), (.tiff, "public.tiff"), (NSPasteboard.PasteboardType("public.jpeg"), "public.jpeg"),
+    ]
+
+    static func pngBase64(_ image: NSImage) -> String? {
+        guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+              let png = rep.representation(using: .png, properties: [:]) else { return nil }
+        return png.base64EncodedString()
+    }
+
+    private static func isImageFile(_ url: URL) -> Bool {
+        (UTType(filenameExtension: url.pathExtension.lowercased()))?.conforms(to: .image) == true
+    }
+
+    /// The pasteboard's image sources, most specific first: image files, then
+    /// file promises (refused with a reason), then raw image data. Only the first kind found is used,
+    /// so one image is never attached twice.
+    static func handle(_ pb: NSPasteboard, supportsImages: Bool, add: (String) -> Void) -> Outcome {
+        let files = (pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? [])
+            .filter(isImageFile)
+        let promises = pb.readObjects(forClasses: [NSFilePromiseReceiver.self], options: nil) as? [NSFilePromiseReceiver] ?? []
+        let raw = rawTypes.first { pb.data(forType: $0.0) != nil }
+        guard !files.isEmpty || !promises.isEmpty || raw != nil else { return .notAttachment }
+        // Copied text with an image (a web page, a document) stays a text paste.
+        if files.isEmpty, promises.isEmpty, let s = pb.string(forType: .string),
+           !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .notAttachment }
+        guard supportsImages else { return .unsupported }
+
+        if !files.isEmpty {
+            var added = 0
+            for url in files {
+                if let image = NSImage(contentsOf: url), let b64 = pngBase64(image) { add(b64); added += 1 }
+            }
+            return added > 0 ? .attached(added) : .failed("The pasted image file could not be read.")
+        }
+        if !promises.isEmpty {
+            // NSFilePromiseReceiver.receivePromisedFiles raises
+            // NSInternalInconsistencyException outside a drag operation
+            // (found by test, 2026-11-27): a promise cannot be pasted, only
+            // dropped. Say so instead of crashing or doing nothing.
+            return .failed("A screenshot file promise can only be dropped, not pasted. Drag the screenshot onto the chat, or copy the image itself.")
+        }
+        if let (type, label) = raw, let data = pb.data(forType: type) {
+            if let image = NSImage(data: data), let b64 = pngBase64(image) { add(b64); return .attached(1) }
+            return .failed("The pasted image could not be read (\(label), \(data.count) bytes).")
+        }
+        return .notAttachment
+    }
+}
