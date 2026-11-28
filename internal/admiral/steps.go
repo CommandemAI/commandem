@@ -62,6 +62,10 @@ type StepRow struct {
 	AnsweredAt string `json:"answered_at,omitempty"`
 	// Message is the exact text the app posts for a pending step.
 	Message string `json:"message"`
+	// Stranded is set when the step's post reached the Admiral chat but was
+	// never recorded as asked within the grace: the queue skips the step so
+	// one unrecordable post cannot hold every other owner step. It says why.
+	Stranded string `json:"stranded,omitempty"`
 }
 
 // StepQueue is the ordered ask queue. NextID names the one pending step to post
@@ -81,6 +85,25 @@ type StepQueue struct {
 // status. A step asked in the Admiral chat whose chat cannot be read does not
 // hold the queue: it would block every other step for good.
 func BuildStepQueue(steps []rules.OwnerStep, now time.Time, handle string) StepQueue {
+	return BuildStepQueueWith(steps, now, handle, nil)
+}
+
+// StrandedPost reports when a pending step's post last reached the Admiral
+// chat, and whether it did. It is consulted only for the step that would be
+// asked next, so a caller may read a transcript inside it.
+type StrandedPost func(StepRow) (time.Time, bool)
+
+// StrandedNote is the visible reason a step was skipped.
+func StrandedNote(postedAt time.Time, now time.Time) string {
+	return "posted to the Admiral chat " + now.Sub(postedAt).Round(time.Minute).String() +
+		" ago but never recorded as asked; skipped so the other owner steps continue (record it with `commandem admiral asked`)"
+}
+
+// BuildStepQueueWith is BuildStepQueue with a bounded retry: a pending step
+// whose post is already in the Admiral chat for longer than the stranded grace
+// stays out of NextID (and carries a Stranded note) instead of holding the
+// whole queue forever.
+func BuildStepQueueWith(steps []rules.OwnerStep, now time.Time, handle string, stranded StrandedPost) StepQueue {
 	ord := append([]rules.OwnerStep(nil), steps...)
 	sort.SliceStable(ord, func(i, j int) bool {
 		a, b := ord[i], ord[j]
@@ -133,11 +156,18 @@ func BuildStepQueue(steps []rules.OwnerStep, now time.Time, handle string) StepQ
 	}
 	q.Count = len(q.Steps)
 	if q.Awaiting == 0 {
-		for _, r := range q.Steps {
-			if r.Status == StepPending && r.NoteError == "" {
-				q.NextID = r.ID
-				break
+		for i, r := range q.Steps {
+			if r.Status != StepPending || r.NoteError != "" {
+				continue
 			}
+			if stranded != nil {
+				if at, ok := stranded(r); ok && !at.IsZero() && now.Sub(at) > rules.AdmiralStrandedAskGrace {
+					q.Steps[i].Stranded = StrandedNote(at, now)
+					continue
+				}
+			}
+			q.NextID = r.ID
+			break
 		}
 	}
 	return q
