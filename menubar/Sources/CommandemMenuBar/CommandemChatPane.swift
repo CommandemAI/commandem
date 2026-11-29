@@ -2629,11 +2629,7 @@ struct ChatPaneView: View {
             matrixBridgePreview = nil
             guard AgentAccountPrefs.supports(newAgent) else { agentAccount = "default"; return }
             agentAccount = ProfileDefaultAccountSwitch.account(agent: newAgent, for: project, preferenceKey: base)
-            pick = ChatPickPrefs.pick(
-                for: AgentAccountPrefs.sessionPreferenceKey(base, agent: newAgent,
-                                                             account: agentAccount),
-                agent: newAgent,
-                fallback: base == project ? .auto : .fresh)
+            pick = ChatPickPrefs.pickAfterSwitch(project: project, base: base, agent: newAgent, account: agentAccount)
         }
         .onChange(of: agentAccount) { newAccount in
             if accountMovedBySwitch {
@@ -2646,11 +2642,7 @@ struct ChatPaneView: View {
                 return
             }
             let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
-            pick = ChatPickPrefs.pick(
-                for: AgentAccountPrefs.sessionPreferenceKey(base, agent: chatAgent,
-                                                             account: newAccount),
-                agent: chatAgent,
-                fallback: base == project ? .auto : .fresh)
+            pick = ChatPickPrefs.pickAfterSwitch(project: project, base: base, agent: chatAgent, account: newAccount)
         }
         .onChange(of: chat.busy) { isBusy in
             if isBusy { cancelHistoryRecallFetch() }

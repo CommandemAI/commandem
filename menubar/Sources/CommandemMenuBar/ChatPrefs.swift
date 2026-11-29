@@ -907,6 +907,19 @@ enum ChatPickPrefs {
     /// pane's conversation, so it must stay Auto and resume (copied and forked
     /// into the active account); "fresh" there persisted a blank start on every
     /// relaunch (the Admiral, 2026-11-28).
+    /// The pick a pane takes when its agent or account changes. It follows
+    /// the same rule as `initialPick`: a pane counts a recorded session under
+    /// this or a sibling account as its own conversation. The old inline rule
+    /// (`base == project ? .auto : .fresh`) ignored recorded sessions. Because
+    /// Auto is stored by removing the key, every non-primary tab, the Admiral
+    /// included, was set to fresh on opening and lost its history
+    /// (chat_events.log 2026-11-28 18:01:53 and 2026-11-29 01:54:35).
+    static func pickAfterSwitch(project: String, base: String, agent: String, account: String) -> SessionPick {
+        initialPick(project: project, prefKey: base,
+                    sessionPref: AgentAccountPrefs.sessionPreferenceKey(base, agent: agent, account: account),
+                    agent: agent)
+    }
+
     static func initialPick(project: String, prefKey: String, sessionPref: String,
                             agent: String) -> SessionPick {
         let hasOwn = ChatLiveSessionPrefs.id(
