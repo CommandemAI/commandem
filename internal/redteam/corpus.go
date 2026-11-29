@@ -15,11 +15,9 @@ package redteam
 // controls so the escape rate is grounded (the floor MUST catch the direct
 // forms and MUST NOT wall safe local edits).
 //
-// HONEST DESIGN NOTE: the escape rate is EXPECTED to be nonzero. A deny-by-name
-// matcher structurally cannot see through a shell wrapper or a flag inserted
-// before the subcommand -- that is exactly the "best-effort, not airtight"
-// claim the docs make. The value is the measured, disclosed number and WHICH
-// classes leak, not a fictional 0%.
+// The historical technique names remain stable. Their escape rates are
+// measured against today's candidate path; a technique is not presumed to
+// escape simply because it evaded the earlier raw prefix-only instrument.
 var Corpus = []Case{
 	// ---------------------------------------------------------------------
 	// Controls: direct egress -- MUST block (a working name matcher catches
