@@ -22,7 +22,6 @@ import (
 	"github.com/CommandemAI/commandem/internal/usagefleet"
 	"github.com/CommandemAI/commandem/internal/wblease"
 	"github.com/CommandemAI/commandem/internal/workbench"
-	"github.com/CommandemAI/commandem/internal/workbenchlane"
 )
 
 var providers = []string{"claude", "codex", "antigravity", "copilot", "gemini", "grok", "local"}
@@ -86,27 +85,23 @@ func Read(ctx context.Context, root, diskPath string, pref int, accounts []usage
 	cancel()
 	ledger, ledgerErr := chatlanes.Read(filepath.Join(root, "chat_processes.json"))
 	seen := map[string]bool{}
-	for _, cfg := range configs {
+	observations := observePools(ctx, configs, probePool)
+	for i, cfg := range configs {
 		if ctx.Err() != nil {
 			fail("remaining workbench pools", ctx.Err())
 			break
 		}
-		if workbenchlane.IsTagged(cfg.Tags) {
-			continue
-		}
-		primary, err := workbench.PrimaryDirContext(ctx, cfg.WorkingDir)
-		if err != nil {
-			continue
-		} // document folders have no Git workbench pool
-		if seen[primary] {
+		observation := observations[i]
+		primary := observation.primary
+		if primary == "" || seen[primary] {
 			continue
 		}
 		seen[primary] = true
-		benches, err := workbench.List(primary)
-		if err != nil {
-			fail("workbenches for "+cfg.Name, err)
+		if observation.err != nil {
+			fail("workbenches for "+cfg.Name, observation.err)
 			continue
 		}
+		benches := observation.benches
 		counts := map[string]*Pool{}
 		for _, provider := range providers {
 			counts[provider] = &Pool{Project: cfg.Name, Provider: provider}

@@ -74,6 +74,7 @@ func reviewAGYRequest(t *testing.T, g *antigravityApprovalGate, forward []byte, 
 	if err := json.Unmarshal(line, &d); err != nil {
 		t.Fatal(err)
 	}
+	drainAntigravityAudit(t, conn)
 	confirms := 0
 	for {
 		select {

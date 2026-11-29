@@ -426,6 +426,7 @@ func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool, archived 
 		return 1
 	}
 	now := time.Now().UTC()
+	stagedExact, stagedExactSource := announce.PendingExactReceipts(now, limit)
 	named, err := announce.NamedReceipts(now)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: read named announce outcomes: %v\n", err)
@@ -481,14 +482,16 @@ func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool, archived 
 	}
 	if jsonOut {
 		payload := map[string]any{
-			"delivery_statuses":       deliveryStatuses,
-			"delivery_source_status":  deliverySource,
-			"waiting_tabs":            waitingTabs,
-			"open_tabs_source_status": openTabs.SourceStatus,
-			"open_tabs_warnings":      openTabs.Warnings,
-			"schema_version":          announce.ReceiptSchemaVersion,
-			"receipts":                receipts,
-			"deferred":                deferred,
+			"staged_exact":               stagedExact,
+			"staged_exact_source_status": stagedExactSource,
+			"delivery_statuses":          deliveryStatuses,
+			"delivery_source_status":     deliverySource,
+			"waiting_tabs":               waitingTabs,
+			"open_tabs_source_status":    openTabs.SourceStatus,
+			"open_tabs_warnings":         openTabs.Warnings,
+			"schema_version":             announce.ReceiptSchemaVersion,
+			"receipts":                   receipts,
+			"deferred":                   deferred,
 		}
 		if archived {
 			payload["archived"] = archivedRows
@@ -507,7 +510,16 @@ func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool, archived 
 			}
 		}()
 	}
-	if len(receipts) == 0 && len(deferred) == 0 && !archived {
+	if len(stagedExact) > 0 {
+		fmt.Println("Staged exact-lane notes (provider acceptance is not confirmed):")
+		for _, note := range stagedExact {
+			fmt.Printf("  %s  staged  %s  id=%s\n", note.StagedAt.Format(time.RFC3339), note.Project, note.ID)
+		}
+	}
+	if stagedExactSource != "available" {
+		fmt.Printf("Staged exact-lane observation: %s.\n", stagedExactSource)
+	}
+	if len(receipts) == 0 && len(deferred) == 0 && len(stagedExact) == 0 && !archived {
 		fmt.Println("No announce outcome receipts recorded yet.")
 		return 0
 	}
