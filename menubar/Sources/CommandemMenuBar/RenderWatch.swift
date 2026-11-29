@@ -712,6 +712,7 @@ enum RenderWatch {
         }
         #if DEBUG
         HarnessStallOnset.startIfHarness()
+        HarnessRunLoopSpans.startIfHarness()
         #endif
         let st = stallThreshold > 0 ? "\(stallThreshold)s" : "off"
         log("on (storm threshold \(threshold)/s, stall threshold \(st), hang threshold \(ht), auto-restart \(rt))")

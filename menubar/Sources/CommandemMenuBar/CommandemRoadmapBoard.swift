@@ -645,6 +645,9 @@ enum CommandemRoadmapBoard {
     // ("#455") searchable alongside its project, title, status, and note.
     // This stays pure so discoverability does not depend on SwiftUI rendering.
     static func cards(_ cards: [Mission], in status: String, matching query: String) -> [Mission] {
+        HarnessPhase.time("cards(in:matching:)") { cardsUntimed(cards, in: status, matching: query) }
+    }
+    private static func cardsUntimed(_ cards: [Mission], in status: String, matching query: String) -> [Mission] {
         let terms = query
             .split(whereSeparator: { $0.isWhitespace })
             .map { String($0) }
