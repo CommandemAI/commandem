@@ -169,9 +169,14 @@ final class ChatLimitResumeController {
         var nextCheckAt: Date
         var nextDeliveryCheckAt: Date = .distantPast
         var providerReadyDeadline: Date? = nil
+        /// First post-reset check in this process; the 15 minute deadline runs from it.
+        var firstCheckAt: Date? = nil
     }
 
     private(set) var pending: Pending?
+    /// True once the pending resume gave up 15 minutes after its first check.
+    private(set) var deadlineExpired = false
+    static let checkDeadline: TimeInterval = 15 * 60
     /// A genuine unconfirmed/terminal cancellation warning, separate from an
     /// explanation of an already-cleaned scheduling failure.
     private(set) var cancellationIssue: String?
@@ -227,6 +232,7 @@ final class ChatLimitResumeController {
               rejected <= now, rejected < reset else { return }
         let id = client.recordID(spec)
         guard !id.isEmpty else { return }
+        deadlineExpired = false
         token &+= 1
         let current = token
         cancellationSource = nil
@@ -277,6 +283,13 @@ final class ChatLimitResumeController {
         }
         guard pending?.phase == .pending, now >= work.resetAt,
               now >= work.nextCheckAt else { return }
+        if let first = work.firstCheckAt, now.timeIntervalSince(first) >= Self.checkDeadline {
+            deadlineExpired = true
+            await retireAndCancel(work.token, spec: work.spec, id: id, source: .deadline,
+                detail: "Automatic resume gave up 15 minutes after the reset. Send Continue to pick up.")
+            return
+        }
+        if work.firstCheckAt == nil { episode?.firstCheckAt = now }
         episode?.nextCheckAt = now.addingTimeInterval(60)
         publish(.checking, detail: "Checking this agent's current usage.")
         do {

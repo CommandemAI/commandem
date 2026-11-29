@@ -871,6 +871,13 @@ final class CommandemChat {
     // This is the "agent stops the loop by asking" graceful stop the prompt
     // below was always meant to trigger but nothing actually detected.
     private var turnToolUses = 0
+    /// Set by any live provider output, cleared when the turn ends. A turn
+    /// claude starts itself (background task notifications) is open here while
+    /// `busy` is false, because busy only follows an app send.
+    @ObservationIgnored private var providerTurnOpen = false
+    /// The owner pressed Stop during this turn: a limit that ends it is not an
+    /// interrupted reply to resume.
+    @ObservationIgnored private var ownerInterruptedTurn = false
     // Mirrors nudge.go's defaultNudge: continue, and if blocked, ASK concisely
     // rather than guess -- so the agent stops the loop by asking when it needs
     // a real decision, the graceful stop for an interactive session.
@@ -5235,6 +5242,7 @@ final class CommandemChat {
     // event that follows (result/error) clears `busy` the usual way; the
     // session stays alive and resumable. A no-op if nothing is running.
     func interrupt() {
+        ownerInterruptedTurn = true
         if let key = unsentStorageKey { ChatTurnGuardPrefs.set(.stopped, for: key) } // the owner stopped this turn on purpose
         guard let stdin, process?.isRunning == true else { return }
         let line = Data("{\"interrupt\":true}\n".utf8)
@@ -5429,6 +5437,7 @@ final class CommandemChat {
                 cancelLimitResume(source: limitResumeCancelSource)
             }
             holdReleaseItem?.cancel(); holdReleaseItem = nil
+            providerTurnOpen = false; ownerInterruptedTurn = false
             if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
             wakeObserver = nil
             limitResumeControlsAutomaticReset = false
@@ -5918,8 +5927,10 @@ final class CommandemChat {
         autoContinueQuotaResumeItem?.cancel(); autoContinueQuotaResumeItem = nil
         autoContinueQuotaResetAt = nil
         idleNudgeItem?.cancel(); idleNudgeItem = nil
+        let lastAssistant = ContinuationPrompt.lastAssistantText(messages)
         Task { [weak self] in
-            await controller.stage(spec, now: now)
+            await controller.stage(spec, now: now, lastAssistant: lastAssistant)
+            ChatTrace.note("LIMIT-RESUME staged=\(controller.pending != nil) \(self?.traceProject ?? "")")
             guard let self, self.limitResumeSpec == spec else { return }
             if controller.pending == nil {
                 self.limitResumeSpec = nil
@@ -5935,6 +5946,7 @@ final class CommandemChat {
     }
 
     func cancelLimitResume(disableForTab: Bool = false, source: ChatLimitResumeCancelSource = .manualStop) {
+        if limitResumeSpec != nil { ChatTrace.note("LIMIT-RESUME cancel source=\(source) \(traceProject)") }
         if disableForTab, !registryPreferenceKey.isEmpty {
             ChatLimitResumePrefs.setEnabled(false, for: registryPreferenceKey)
         }
@@ -5980,6 +5992,7 @@ final class CommandemChat {
 #if DEBUG
         if let probe = limitResumeRestartForTesting { return probe(spec) }
 #endif
+        ChatTrace.note("LIMIT-RESUME restart \(traceProject)")
         holdReleaseItem?.cancel(); holdReleaseItem = nil
         quotaHold = nil
         limitResumeInternalLifecycle = true
@@ -6001,6 +6014,16 @@ final class CommandemChat {
         guard matchesLimitResume(binding: spec.binding, id: id) else { cancelLimitResume(source: .bindingChange); return }
         await controller.tick(now: now)
         guard limitResumeSpec == spec else { return }
+        if controller.deadlineExpired {
+            // Give up visibly: the episode gave up, and so does its hold.
+            limitResumeSpec = nil
+            limitResumeControlsAutomaticReset = false
+            holdReleaseItem?.cancel(); holdReleaseItem = nil
+            quotaHold = nil
+            notice = "The limit has reset. Send Continue to pick up."
+            ChatTrace.note("LIMIT-RESUME deadline-cancel \(traceProject)")
+            return
+        }
         if controller.pending == nil {
             limitResumeSpec = nil
             if quotaHold == nil, let issue = controller.cancellationIssue { notice = issue }
@@ -6135,7 +6158,8 @@ final class CommandemChat {
     // copies" report. Their bubbles stay queued in the transcript; their text
     // moves to heldSends so release can deliver them in order.
     func enterQuotaHold(kind: ChatCapacityError.Kind, raw: String, midTurn: Bool = false,
-                        selfStarted: Bool = false, now: Date = Date()) {
+                        busyAtHit: Bool? = nil, turnOpen: Bool = false, selfStarted: String? = nil,
+                        ownerInterrupt: Bool = false, now: Date = Date()) {
         let mayResume = kind == .limit && midTurn && !incognitoActive
         let reason = raw.split(separator: "\n").first.map(String.init) ?? raw
         let reset = rateLimit?.resetsAt ?? ChatCapacityError.resetDate(in: raw, now: now)
@@ -6178,8 +6202,8 @@ final class CommandemChat {
         // Every hold records why it did or did not stage an automatic resume:
         // the 2026-11-28 miss left no line for the branch that skipped it.
         let resetText = quotaHold?.resetsAt.map { ISODateCache.string(from: $0) } ?? "none"
-        ChatTrace.note("QUOTA-HOLD enter kind=\(kind) midTurn=\(midTurn) busy=\(midTurn && !selfStarted) "
-            + "selfStarted=\(selfStarted) heldSends=\(heldSends.count) resetsAt=\(resetText) "
+        ChatTrace.note("QUOTA-HOLD enter kind=\(kind) midTurn=\(midTurn) busy=\(busyAtHit ?? (midTurn && selfStarted == nil)) "
+            + "turnOpen=\(turnOpen) selfStarted=\(selfStarted ?? "none") ownerInterrupt=\(ownerInterrupt) heldSends=\(heldSends.count) resetsAt=\(resetText) "
             + "mayResume=\(mayResume) \(traceProject)")
         if mayResume {
             stageLimitResumeIfEligible(now: now)
@@ -6905,7 +6929,14 @@ final class CommandemChat {
             return
         }
         if limitResumeControlsAutomaticReset && heldSends.isEmpty {
-            ChatTrace.note("QUOTA-HOLD fire path=controlled reason=episode-owns-reset heldSends=0 \(traceProject)")
+            // Staging was attempted but no episode exists (a guard failed or it
+            // ended). Nobody else will act at the reset, so say so rather than
+            // going silent (the 2026-11-28 miss).
+            ChatTrace.note("QUOTA-HOLD fire path=controlled reason=no-episode-notice heldSends=0 \(traceProject)")
+            limitResumeControlsAutomaticReset = false
+            holdReleaseItem?.cancel(); holdReleaseItem = nil
+            quotaHold = nil
+            notice = "The limit has reset. Send Continue to pick up."
             return
         }
         guard let cur = quotaHold else { return }
@@ -7348,6 +7379,7 @@ final class CommandemChat {
         if consumeSavedHistoryEvent(ev) { return }
         switch ev.event {
         case "hello":
+            providerTurnOpen = false; ownerInterruptedTurn = false
             historyHelloMatches = lastStartArgs.map { args in
                 ["codex", "claude"].contains(args.agent) && ev.provider == args.agent
                     && ev.project == args.project && ev.account == args.account
@@ -7678,13 +7710,13 @@ final class CommandemChat {
                 }
             } else {
                 flushHistory()
-                if let t = ev.text { appendThinking(t); scheduleRender(); noteFirstOutput() }
+                if let t = ev.text { providerTurnOpen = true; appendThinking(t); scheduleRender(); noteFirstOutput() }
             }
         case "delta":
             if loading { loading = false }
             flushHistory()
             commitThinking()
-            if let t = ev.text { streamingBuf += t; scheduleRender() }
+            if let t = ev.text { providerTurnOpen = true; streamingBuf += t; scheduleRender() }
             noteFirstOutput()
         case "message":
             if let continuity = Self.cacheContinuity(reason: ev.continuityReason, ts: ev.ts) {
@@ -7749,7 +7781,7 @@ final class CommandemChat {
                     quotaHold?.hits += 1
                     break
                 }
-                if role == "assistant" { commitThinking() }
+                if role == "assistant" { if !historical { providerTurnOpen = true }; commitThinking() }
                 let row = ChatMessage(role: role, text: text, timestamp: ts)
                 liveBuf.append(row)
                 if role == "assistant", busy { latestTurnReplyForInfo = row.id }
@@ -7765,7 +7797,7 @@ final class CommandemChat {
             let hist = ev.historical ?? false
             // Count LIVE tool uses in this turn (not historical replay) so
             // auto-continue can tell a working turn from a talk-only one.
-            if !hist { turnToolUses += 1 }
+            if !hist { turnToolUses += 1; providerTurnOpen = true }
             let tid = ev.toolID ?? ""
             var m = ChatMessage(
                 role: "tool", text: "", historical: hist,
@@ -7825,6 +7857,7 @@ final class CommandemChat {
                 scheduleRender()  // coalesced: commits on the render tick
             }
         case "tool_result":
+            if !(ev.historical ?? false) { providerTurnOpen = true }
             attachToolResult(
                 id: ev.toolID ?? "", text: ev.text ?? "",
                 isError: ev.toolError ?? false,
@@ -7871,6 +7904,7 @@ final class CommandemChat {
             promptTokens = ev.promptTokens ?? 0
             outputTokens = ev.outputTokens ?? 0
         case "result":
+            providerTurnOpen = false; ownerInterruptedTurn = false
             modelFallbackUsedThisTurn = false
             accountSwitchEpisode = AccountSwitchEpisode() // a completed turn ends the episode
             noteTurnCompleted(outputChars: (ev.text ?? "").count + streamingBuf.count)
@@ -8059,13 +8093,27 @@ final class CommandemChat {
                 // (not one merely queued behind it), i.e. the limit cut off
                 // a reply mid-flight. enterQuotaHold needs that to decide
                 // whether there is an interrupted reply to resume at reset.
-                let midTurn = busy
+                //
+                // A turn claude started itself (task notifications from
+                // background agents) is open without busy: count live provider
+                // output as mid-turn too (tier A). A live limit error on a
+                // connected chat with nothing open and no hold yet is also one
+                // (tier B, zero output). An owner Stop is neither.
+                let wasBusy = busy
+                let turnOpen = providerTurnOpen
+                let ownerStopped = ownerInterruptedTurn
+                let zeroOutput = !wasBusy && !turnOpen && connected && quotaHold == nil
+                    && !(ev.historical ?? false)
+                let midTurn = !ownerStopped && (wasBusy || turnOpen || zeroOutput)
+                let origin: String? = (!wasBusy && midTurn) ? (turnOpen ? "turn_open" : "zero_output") : nil
                 loading = false
                 streamingBuf = ""; thinkingBuf = ""; flushRender()
                 busy = false
+                providerTurnOpen = false; ownerInterruptedTurn = false
                 pendingConfirm = nil
                 clearSteering()
-                enterQuotaHold(kind: kind, raw: raw, midTurn: midTurn)
+                enterQuotaHold(kind: kind, raw: raw, midTurn: midTurn, busyAtHit: wasBusy,
+                               turnOpen: turnOpen, selfStarted: origin, ownerInterrupt: ownerStopped)
                 break  // NOT advanceQueue: nothing may drain into the limit
             }
             if let invalid = invalidModelSelectionState(raw: raw) {
@@ -8151,14 +8199,20 @@ final class CommandemChat {
                 type: ev.rateType ?? "",
                 resetsAt: ev.resetsAt.flatMap { eventTSFormatter.date(from: $0) },
                 overage: ev.overage ?? false)
-            if st == "rejected", busy || quotaHold?.midTurn == true {
-                let interrupted = busy || quotaHold?.midTurn == true
+            if st == "rejected", busy || providerTurnOpen || quotaHold?.midTurn == true {
+                let wasBusy = busy
+                let turnOpen = providerTurnOpen
+                let ownerStopped = ownerInterruptedTurn
+                let interrupted = !ownerStopped && (busy || turnOpen || quotaHold?.midTurn == true)
                 loading = false
                 streamingBuf = ""; thinkingBuf = ""; flushRender()
                 busy = false
+                providerTurnOpen = false; ownerInterruptedTurn = false
                 pendingConfirm = nil
                 clearSteering()
-                enterQuotaHold(kind: .limit, raw: "Provider usage limit reached.", midTurn: interrupted)
+                enterQuotaHold(kind: .limit, raw: "Provider usage limit reached.", midTurn: interrupted,
+                               busyAtHit: wasBusy, turnOpen: turnOpen,
+                               selfStarted: (!wasBusy && turnOpen) ? "turn_open" : nil, ownerInterrupt: ownerStopped)
             }
         default:
             break
