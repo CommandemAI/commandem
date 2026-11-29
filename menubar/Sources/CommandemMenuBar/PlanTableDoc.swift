@@ -286,7 +286,8 @@ enum PlanTableDoc {
 @MainActor enum PlanTableMemo {
     private static var entry: (key: Int, built: PlanMissionsDoc.Built)?
     static func built(key: Int, _ build: () -> PlanMissionsDoc.Built) -> PlanMissionsDoc.Built {
-        if let e = entry, e.key == key { return e.built }
+        if let e = entry, e.key == key { HarnessPhase.count("PlanTableMemo.hit"); return e.built }
+        HarnessPhase.count("PlanTableMemo.miss")
         let b = build()
         entry = (key, b)
         return b

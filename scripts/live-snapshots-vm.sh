@@ -59,7 +59,7 @@ if [ $rc -eq 0 ] && [ -z "${CONTROL:-}" ] && [ -z "${ONLY:-}" ] && ! grep -q 'CA
 fi
 n=$(ls -1 "$livedir"/*.png 2>/dev/null | wc -l | tr -d ' ')
 echo "commandem: --- CAPTURE SUMMARY ($log) ---"
-grep "CAPTURE SUMMARY\|INCOMPLETE\|FAILING:\|SKIP vm-only\|VM-ONLY SKIPPED\|PRECONDITION SKIPPED\|PHASE-TIMES\|PLANTED\|PLANT NOT DELIVERED\|PLAN-MOUNT\|PLAN-MOUNT-LIMIT\|PLAN-IDLE-BASELINE\|PLAN-DASH\|DASH-STRIP" "$log" \
+grep "CAPTURE SUMMARY\|INCOMPLETE\|FAILING:\|SKIP vm-only\|VM-ONLY SKIPPED\|PRECONDITION SKIPPED\|PHASE-TIMES\|PLAN-MOUNT-PHASES\|PLANTED\|PLANT NOT DELIVERED\|PLAN-MOUNT\|PLAN-MOUNT-LIMIT\|PLAN-IDLE-BASELINE\|PLAN-DASH\|DASH-STRIP" "$log" \
   || echo "commandem: no CAPTURE SUMMARY line found in $log (did the app exit before reaching it?)"
 dn=$(ls -1 "$livedir"/diagnostics/hang_samples "$livedir"/diagnostics/crash-reports 2>/dev/null | grep -c '\.')
 echo "commandem: hang diagnostics copied to $livedir/diagnostics ($dn hang sample/crash report file(s); load.log has load per run)"

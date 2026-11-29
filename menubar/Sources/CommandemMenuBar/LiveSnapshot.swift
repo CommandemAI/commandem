@@ -922,8 +922,11 @@ enum LiveSnapshot {
         let plant = PlanMountProbe.plantSeconds(env["COMMANDEM_LIVE_SNAPSHOT_PLANT"])
         PlanMountProbe.armedBlock = plant
         let mountLoad = load()
+        HarnessPhase.reset()
         model.pendingWindowCommand = WorkPane.plan.command
         let mount = await PlanMountProbe.measure(seconds: 4.0)
+        // Phase timers and counts for THIS mount only (reset just before the open); inclusive and nested.
+        log("PLAN-MOUNT-PHASES " + (HarnessPhase.summary().isEmpty ? "none recorded" : HarnessPhase.summary()))
         log("PLAN-MOUNT max main-thread gap \(f(mount.maxGap))s in 4s after open, fixture=1522, load \(mountLoad) -> \(load())")
         log("PLAN-MOUNT-SUM sum of gaps over 50ms \(f(mount.sumOver))s in 4s after open, ticks=\(mount.ticks)")
         let limitVerdict = PlanMountProbe.limitVerdict(gap: mount.maxGap, limit: PlanMountProbe.limitSeconds(env: env))
