@@ -74,6 +74,14 @@ else
     fi
 fi
 
+# Bind source-changing product commits at filing time, before push.
+needs_mission='^(feat|fix|perf)(\([a-z0-9._/-]+\))?!?: '
+if [[ "$subject" =~ $needs_mission ]] && { [ -f commandem.toml ] || [ -f polaris.toml ]; }; then
+    if ! printf '%s\n' "$body" | grep -qE '^Mission: (m-[a-z0-9]+|[0-9]+)$'; then
+        errors+=("rule: feat/fix/perf commits need a Mission: trailer naming their roadmap work.")
+    fi
+fi
+
 if [ "${#errors[@]}" -gt 0 ]; then
     {
         echo "commit-msg REFUSED: commit message breaks the repo conventions (CLAUDE.md, Hard rules > Commits)."

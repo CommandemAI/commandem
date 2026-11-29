@@ -43,6 +43,46 @@ set -uo pipefail
 # the repo (or worktree) top level, where normal discovery is correct.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
+# PUSH SERIALIZATION: keep the claim until the owning git process exits,
+# not merely until this hook finishes its checks.
+python3 - "$(git rev-parse --git-common-dir)/commandem-push.lock" "$PPID" <<'PYLOCK'
+import fcntl, json, os, subprocess, sys, time
+path, owner = sys.argv[1], int(sys.argv[2])
+def birth(pid):
+    r = subprocess.run(['ps', '-o', 'lstart=', '-p', str(pid)], capture_output=True, text=True, env={**os.environ, 'LC_ALL': 'C', 'TZ': 'UTC'})
+    return r.stdout.strip() if r.returncode == 0 else ''
+stamp = birth(owner)
+if not stamp:
+    sys.exit('pre-push: cannot verify owning Git process')
+started = time.monotonic()
+announced = False
+while True:
+    with open(path, 'a+', encoding='utf8') as file:
+        os.chmod(path, 0o600)
+        fcntl.flock(file, fcntl.LOCK_EX)
+        file.seek(0)
+        raw = file.read()
+        try:
+            held = json.loads(raw) if raw else {}
+        except ValueError:
+            sys.exit('pre-push: corrupt push owner record; inspect ' + path)
+        if held.get('pid') == owner and held.get('birth') == stamp:
+            break  # Repeat checks by the same owning Git process are reentrant.
+        if not held or not birth(held['pid']) or birth(held['pid']) != held['birth']:
+            file.seek(0); file.truncate()
+            json.dump({'pid': owner, 'birth': stamp}, file)
+            file.flush(); os.fsync(file.fileno())
+            break
+        if not announced:
+            print('pre-push: waiting for Git push pid ' + str(held['pid']), file=sys.stderr, flush=True)
+            announced = True
+    if time.monotonic() - started > 3600:
+        sys.exit('pre-push: timed out waiting for concurrent push')
+    time.sleep(0.2)
+PYLOCK
+[ "$?" -eq 0 ] || exit 1
+# END PUSH SERIALIZATION
+
 # HOOK TIMING (2026-11-12, build-optimization findings): commit-time and
 # pre-push cost were estimates because no hook logged its own duration. One
 # tab-separated line per run goes to <git common dir>/commandem-hook/

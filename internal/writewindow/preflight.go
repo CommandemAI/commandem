@@ -9,12 +9,15 @@ import (
 // Check reads the same lease as Read, with an immediate refusal if a writer
 // has the lock. A hook must neither wait on a wedged writer nor guess that
 // an unobserved window is open.
-func (s Store) Check(project string) (Lease, error) {
+func (s Store) Check(project string, callerSession ...string) (Lease, error) {
 	lease, err := s.access(project, "", "", HoldOptions{}, tryReadLock)
 	if err != nil {
 		return lease, err
 	}
 	if lease.State == Held && !lease.Expired {
+		if len(callerSession) > 0 && callerSession[0] != "" && callerSession[0] == lease.HolderSession {
+			return lease, nil
+		}
 		return lease, heldError(lease)
 	}
 	return lease, nil
