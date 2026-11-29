@@ -642,7 +642,11 @@ func (e Effective) Test(command string) (string, Rule) {
 		} else {
 			pat = strings.ToLower(FriendlyName(r.Entry))
 		}
-		if !tokenPrefix(cmd, pat) {
+		subject := cmd
+		if r.Source == "floor" {
+			subject = ExecForm(cmd)
+		}
+		if !tokenPrefix(subject, pat) {
 			return
 		}
 		// Exact read-only agent CLI calls (help, version) are exempt from the
@@ -841,4 +845,35 @@ func safeSubcommandToken(t string) bool {
 		return false
 	}
 	return true
+}
+
+// ExecForm reduces a command segment to the form the floor matches by prefix:
+// the program's base name, and for git, its global options removed
+// (`git -C dir push` becomes `git push`). It reads no shell syntax beyond
+// whitespace; callers split compounds first. A word that is not a plain path
+// is left untouched. Shared by the gate (agentpolicy) and Effective.Test so
+// `policy test` and the gate agree.
+func ExecForm(command string) string {
+	fields := strings.Fields(command)
+	if len(fields) == 0 {
+		return command
+	}
+	if i := strings.LastIndex(fields[0], "/"); i >= 0 && i+1 < len(fields[0]) {
+		fields[0] = fields[0][i+1:]
+	}
+	if strings.EqualFold(fields[0], "git") {
+		i := 1
+		for i < len(fields) && strings.HasPrefix(fields[i], "-") {
+			switch fields[i] {
+			case "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path":
+				if i+1 < len(fields) {
+					i += 2
+					continue
+				}
+			}
+			i++
+		}
+		fields = append(fields[:1], fields[i:]...)
+	}
+	return strings.Join(fields, " ")
 }
