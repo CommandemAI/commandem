@@ -2402,7 +2402,7 @@ enum LiveSnapshot {
     /// document. The pill check needs the document more than 48 pt taller than the
     /// viewport; the two-message seed never got there, so that state skipped on every
     /// run (fable audit 2026-11-29).
-    /// COMMANDEM_LIVE_SNAPSHOT_SEED_TURNS overrides the turn count (red control: 1 must skip).
+    /// COMMANDEM_LIVE_SNAPSHOT_SEED_TURNS overrides the turn count (red control: 0 must skip; 1 already scrolls).
     static func longTranscript(endingAt end: Date, turns: Int? = nil) -> [CommandemChat.ChatMessage] {
         let turns = turns ?? Int(ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_SEED_TURNS"] ?? "") ?? 40
         return (0..<turns).flatMap { i -> [CommandemChat.ChatMessage] in
