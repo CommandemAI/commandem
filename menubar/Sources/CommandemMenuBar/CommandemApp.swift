@@ -224,6 +224,7 @@ final class MainWindowRegistry {
         table.allObjects.filter { $0.isVisible || $0.isMiniaturized }
     }
     func first() -> NSWindow? { liveWindows().first }
+    func isRegistered(_ w: NSWindow) -> Bool { table.contains(w) }
     /// Any main window still registered, visible or not. willClose removes a
     /// really closed window, so this is the "not closed" census.
     var hasRegisteredWindows: Bool { !table.allObjects.isEmpty }
@@ -287,31 +288,42 @@ private struct WindowFrameAutosaver: NSViewRepresentable {
 // clicks (they're controls), while a click-drag on the bar background performs a
 // window drag.
 struct WindowDragArea: NSViewRepresentable {
+    /// Receives the hosting NSWindow so the owning view can tell which window
+    /// it is (independent windows: see WindowCommandRoute).
+    var handle: WindowHandle? = nil
 #if DEBUG
     var appTestDriverGeneration: UUID? = nil
 #endif
     func makeNSView(context: Context) -> NSView {
         let view = DragNSView()
+        view.handle = handle
 #if DEBUG
         view.setAppTestDriverGeneration(appTestDriverGeneration)
 #endif
         return view
     }
     func updateNSView(_ nsView: NSView, context: Context) {
+        (nsView as? DragNSView)?.handle = handle
 #if DEBUG
         (nsView as? DragNSView)?.setAppTestDriverGeneration(appTestDriverGeneration)
 #endif
     }
     private final class DragNSView: NSView {
+        var handle: WindowHandle? {
+            didSet { MainActor.assumeIsolated { handle?.window = window } }
+        }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            MainActor.assumeIsolated { handle?.window = window }
+#if DEBUG
+            GuidedAppTestDriverSlice.updateWindowBinding(generation: appTestDriverGeneration, view: self)
+#endif
+        }
 #if DEBUG
         private var appTestDriverGeneration: UUID?
         func setAppTestDriverGeneration(_ generation: UUID?) {
             appTestDriverGeneration = generation
             GuidedAppTestDriverSlice.updateWindowBinding(generation: generation, view: self)
-        }
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            GuidedAppTestDriverSlice.updateWindowBinding(generation: appTestDriverGeneration, view: self)
         }
 #endif
         override func mouseDown(with event: NSEvent) {

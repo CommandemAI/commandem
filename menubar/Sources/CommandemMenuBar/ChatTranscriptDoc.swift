@@ -751,6 +751,12 @@ enum TranscriptDoc {
                     ]))
                 break
             }
+            // A relayed fleet item (an owner step the app posted in the Admiral's
+            // chat) is an inset accent card, not an owner bubble.
+            if isUser, let relay = FleetRelayCard.parse(presentation.body) {
+                out.append(fleetRelayFragment(relay, m: m, style: style, grouped: grouped, expanded: expandedBody))
+                break
+            }
             // Operator notes paint as a compact card; the model input is
             // untouched (display only). Unrecognised shapes fall through.
             // Parse the FULL body: the reply hint ReplyRoute peels is what

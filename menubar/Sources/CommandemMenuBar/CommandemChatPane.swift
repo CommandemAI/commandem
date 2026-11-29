@@ -1248,20 +1248,22 @@ struct ChatPaneView: View {
                 // scrolls rather than clips -- the SAME overflow idiom this
                 // app's own toolbar/tab-strip already uses (ChatTabBarHost).
                 HStack(spacing: 8) {
-                    ComposerProviderPill(agent: agentPickerBinding, model: $chatModel,
-                                         commandemPath: model.commandemPath,
-                                         account: agentAccount,
-                                         profileItems: AgentAccountProfiles.supports(chatAgent)
-                                             ? { profileMenuItems() } : nil,
-                                         canHandoff: chat.hasMessages,
-                                         onHandoff: beginAgentHandoff,
-                                         onOpenSettings: { model.openSettings(.agents) },
-                                         compact: compact,
-                                         mode: $mode, chat: chat, commandemModel: model,
-                                         onOpenSecuritySettings: { model.openSettings(.security) },
-                                         effort: $chatEffort, pendingProfile: pendingAgentAccount,
-                                         accountSelection: $agentAccount,
-                                         project: project)
+                    AdmiralComposerIdentity(isAdmiral: AdmiralTab.isTab(namespace: chatNamespace)) {
+                        ComposerProviderPill(agent: agentPickerBinding, model: $chatModel,
+                                             commandemPath: model.commandemPath,
+                                             account: agentAccount,
+                                             profileItems: AgentAccountProfiles.supports(chatAgent)
+                                                 ? { profileMenuItems() } : nil,
+                                             canHandoff: chat.hasMessages,
+                                             onHandoff: beginAgentHandoff,
+                                             onOpenSettings: { model.openSettings(.agents) },
+                                             compact: compact,
+                                             mode: $mode, chat: chat, commandemModel: model,
+                                             onOpenSecuritySettings: { model.openSettings(.security) },
+                                             effort: $chatEffort, pendingProfile: pendingAgentAccount,
+                                             accountSelection: $agentAccount,
+                                             project: project)
+                    }
                         .layoutPriority(1)
                     if privacyHeaderControlVisible { privacyHeaderControl(compact: compact) }
                     workbenchControls(compact: true)

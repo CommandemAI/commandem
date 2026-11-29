@@ -50,7 +50,7 @@ final class WindowPreferencesTests: XCTestCase {
         let prefs = WindowPreferences(defaults: defaults, observe: false)
         let changes = ChangeCounter()
         withObservationTracking {
-            _ = prefs.sidebarCollapsed
+            _ = prefs.dualPaneDefault
         } onChange: {
             changes.increment()
         }
@@ -59,9 +59,9 @@ final class WindowPreferencesTests: XCTestCase {
         prefs.reloadChangedValues()
         XCTAssertEqual(changes.read(), 0, "an unrelated defaults write must not dirty the observed property")
 
-        defaults.set(true, forKey: "commandem.sidebarCollapsed")
+        defaults.set(false, forKey: "commandem.dualPaneDefault")
         prefs.reloadChangedValues()
         XCTAssertEqual(changes.read(), 1)
-        XCTAssertTrue(prefs.sidebarCollapsed)
+        XCTAssertFalse(prefs.dualPaneDefault)
     }
 }
