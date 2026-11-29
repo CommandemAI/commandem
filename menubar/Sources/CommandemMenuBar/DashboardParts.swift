@@ -214,8 +214,13 @@ struct DashCompactStrip<Tile: View>: View {
     }
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            ForEach((1...max(1, min(tiles.count + 1, 8))).reversed(), id: \.self) { c in layout(columns: c) }
+        if let c = DashStripDiagnostics.forcedColumns {
+            layout(columns: c).onAppear { DashStripDiagnostics.noteMounted(tiles: tiles.count) }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                ForEach((1...max(1, min(tiles.count + 1, 8))).reversed(), id: \.self) { c in layout(columns: c) }
+            }
+            .onAppear { DashStripDiagnostics.noteMounted(tiles: tiles.count) }
         }
     }
 

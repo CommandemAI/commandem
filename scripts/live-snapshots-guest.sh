@@ -35,6 +35,39 @@ if [ "${GUEST_QUIT_INSTALLED:-}" = 1 ]; then
   # let the boot-time load settle before the run starts
   for _ in $(seq 1 60); do l="$(uptime | sed 's/.*averages: *//; s/ .*//; s/,//')"; awk -v l="$l" 'BEGIN{exit !(l<1.5)}' && break; sleep 3; done
 fi
+# GUEST_STOP_MEDIAANALYSISD=1 (Mission m-aa38f554, arms C-E): keep mediaanalysisd stopped for the
+# whole run. First try to boot out its user agent (it respawns under launchd, so the result is
+# logged); if the agent will not go, a background `pkill -STOP` loop re-stops it every second.
+# diagnostics/mediaanalysisd.log records what was tried; diagnostics/ps-1s.log is the per-second
+# ps census (top CPU rows plus every mediaanalysisd/sample row) that the experiment reads as
+# delivery proof: no mediaanalysisd row above 1% CPU around the mount.
+stoppid=""
+if [ "${GUEST_STOP_MEDIAANALYSISD:-}" = 1 ]; then
+  uid0="$(id -u)"
+  for label in com.apple.mediaanalysisd com.apple.mediaanalysisd.service; do
+    launchctl bootout "gui/$uid0/$label" >> "$diag/mediaanalysisd.log" 2>&1 \
+      && echo "bootout gui/$uid0/$label: ok" >> "$diag/mediaanalysisd.log" \
+      || echo "bootout gui/$uid0/$label: failed (see above)" >> "$diag/mediaanalysisd.log"
+  done
+  sleep 1
+  if pgrep -x mediaanalysisd >/dev/null; then
+    echo "bootout did not remove it: falling back to a pkill -STOP loop (1 s)" >> "$diag/mediaanalysisd.log"
+    ( while :; do pkill -STOP -x mediaanalysisd 2>/dev/null; sleep 1; done ) >/dev/null 2>&1 &
+    stoppid=$!
+  else
+    echo "mediaanalysisd not running after bootout" >> "$diag/mediaanalysisd.log"
+  fi
+fi
+# 1 s ps log around the mount (cheap enough to run always when asked; set GUEST_PS_LOG=1 or stopping).
+pspid=""
+if [ "${GUEST_PS_LOG:-}" = 1 ] || [ "${GUEST_STOP_MEDIAANALYSISD:-}" = 1 ]; then
+  ( while :; do
+      echo "== $(date -u +%FT%TZ)"
+      ps -axo pid,state,pcpu,comm | awk 'NR>1 && ($3+0 >= 5 || $4 ~ /mediaanalysisd|\/sample$/)' | sort -k3 -nr | head -12
+      sleep 1
+    done ) > "$diag/ps-1s.log" 2>&1 &
+  pspid=$!
+fi
 ( while :; do echo "$(date -u +%FT%TZ) ncpu=$(sysctl -n hw.ncpu) $(uptime | sed 's/.*load averages: *//') installed_app=$(pgrep -f '/Applications/Commandem.app/Contents/MacOS' | wc -l | tr -d ' ')"; sleep 5; done ) > "$diag/load.log" 2>&1 &
 loadpid=$!
 # The fixture registry is seeded on the host and staged in (the guest may have no git).
@@ -51,6 +84,9 @@ uid="$(id -u)"; user="$(id -un)"
   echo "echo \$\$ > '$root/app.pid'"
   echo "export COMMANDEM_SUPPORT_DIR='$support' COMMANDEM_HOME='$support' COMMANDEM_LIVE_SNAPSHOT='$live' COMMANDEM_LIVE_SNAPSHOT_ACTIVATE=1"
   [ -n "${COMMANDEM_LIVE_SNAPSHOT_PLANT:-}" ] && echo "export COMMANDEM_LIVE_SNAPSHOT_PLANT='$COMMANDEM_LIVE_SNAPSHOT_PLANT'"
+  [ -n "${COMMANDEM_LIVE_SNAPSHOT_PLAN_COLLAPSED:-}" ] && echo "export COMMANDEM_LIVE_SNAPSHOT_PLAN_COLLAPSED='$COMMANDEM_LIVE_SNAPSHOT_PLAN_COLLAPSED'"
+  [ -n "${COMMANDEM_HANG_NO_SAMPLE:-}" ] && echo "export COMMANDEM_HANG_NO_SAMPLE='$COMMANDEM_HANG_NO_SAMPLE'"
+  [ -n "${COMMANDEM_DASH_STRIP_COLUMNS:-}" ] && echo "export COMMANDEM_DASH_STRIP_COLUMNS='$COMMANDEM_DASH_STRIP_COLUMNS'"
   [ -n "${COMMANDEM_LIVE_SNAPSHOT_MIN_STATES:-}" ] && echo "export COMMANDEM_LIVE_SNAPSHOT_MIN_STATES='$COMMANDEM_LIVE_SNAPSHOT_MIN_STATES'"
   [ -n "${COMMANDEM_LIVE_SNAPSHOT_ONLY:-}" ] && echo "export COMMANDEM_LIVE_SNAPSHOT_ONLY='$COMMANDEM_LIVE_SNAPSHOT_ONLY'"
   echo "'$repo/menubar/.build/debug/CommandemMenuBar' > '$log' 2>&1"
@@ -80,6 +116,8 @@ else
 fi
 wait "$launcher" 2>/dev/null
 kill "$loadpid" 2>/dev/null
+[ -n "$stoppid" ] && { kill "$stoppid" 2>/dev/null; pkill -CONT -x mediaanalysisd 2>/dev/null; }
+[ -n "$pspid" ] && kill "$pspid" 2>/dev/null
 # Hang evidence must survive the run (vm-run.sh fetches ./live): the watchdog's stack
 # samples, its log, its restart marker, and any crash reports.
 for f in hang_samples render_storms.log last_auto_restart; do [ -e "$support/$f" ] && cp -R "$support/$f" "$diag/" 2>/dev/null; done
