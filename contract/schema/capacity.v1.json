@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lane capacity response v1",
+  "type": "object",
+  "required": [
+    "capacity"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "capacity": {
+      "$ref": "#/$defs/Report"
+    }
+  },
+  "$defs": {
+    "Build": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slot",
+        "lane",
+        "pid",
+        "label",
+        "since"
+      ],
+      "properties": {
+        "slot": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lane": {
+          "type": "string"
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "label": {
+          "type": "string"
+        },
+        "since": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "Pool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "project",
+        "provider",
+        "existing",
+        "reusable",
+        "free",
+        "cap"
+      ],
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "existing": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reusable": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "free": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cap": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "Account": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "account",
+        "weekly_used_pct",
+        "verdict",
+        "reason"
+      ],
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "weekly_used_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "as_of": {
+          "type": "string"
+        },
+        "resets_at": {
+          "type": "string"
+        },
+        "verdict": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "Squadron": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "project",
+        "title"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      }
+    },
+    "Report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "generated_at",
+        "verdict",
+        "reason",
+        "build_slots",
+        "free_build_slots",
+        "running_builds",
+        "load_per_core",
+        "free_disk_bytes",
+        "workbenches",
+        "open_squadrons",
+        "accounts",
+        "unavailable",
+        "build_lane_cap",
+        "build_lanes_verdict",
+        "vm_headroom_verdict",
+        "vm_headroom_reason"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "verdict": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "build_slots": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "free_build_slots": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "running_builds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Build"
+          }
+        },
+        "load_per_core": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "free_disk_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "workbenches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Pool"
+          }
+        },
+        "open_squadrons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Squadron"
+          }
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Account"
+          }
+        },
+        "unavailable": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "build_lane_cap": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "build_lanes_verdict": {
+          "type": "string"
+        },
+        "vm_headroom_verdict": {
+          "type": "string"
+        },
+        "vm_headroom_reason": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
