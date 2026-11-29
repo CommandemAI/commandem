@@ -101,7 +101,7 @@ func landingReadiness(m MemberView) (bool, string) {
 		return false, "uncommitted changes"
 	case m.Status == StatusWaitingBuildSlot:
 		return false, "waiting for a build slot"
-	case m.Status != StatusDone:
+	case m.Status != StatusDone && !m.Ready:
 		return false, "not done yet (" + string(m.Status) + ")"
 	case m.Ahead == 0:
 		return false, "nothing committed to land"
