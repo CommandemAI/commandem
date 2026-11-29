@@ -86,6 +86,12 @@ func TestAdmiralTriggers(t *testing.T) {
 		{"T11 undelivered answer", "T11",
 			AdmiralSnapshot{Now: admNow, AnsweredSteps: []AdmAnsweredStep{{Project: "P", StepID: "s", Title: "t", Lane: "a"}}},
 			AdmiralSnapshot{Now: admNow}},
+		{"T13 empty step returned twice", "T13",
+			AdmiralSnapshot{Now: admNow, EmptySteps: []AdmEmptyStep{{Project: "P", StepID: "s", Title: "t", Returns: 2, LastReturnAt: admNow.Add(-time.Hour)}}},
+			AdmiralSnapshot{Now: admNow, EmptySteps: []AdmEmptyStep{{Project: "P", StepID: "s", Title: "t", Returns: 1, LastReturnAt: admNow.Add(-time.Hour)}}}},
+		{"T13 waits for the lane after the second return", "T13",
+			AdmiralSnapshot{Now: admNow, EmptySteps: []AdmEmptyStep{{Project: "P", StepID: "s", Title: "t", Returns: 2, LastReturnAt: admNow.Add(-2 * AdmiralEmptyStepWait)}}},
+			AdmiralSnapshot{Now: admNow, EmptySteps: []AdmEmptyStep{{Project: "P", StepID: "s", Title: "t", Returns: 2, LastReturnAt: admNow.Add(-time.Minute)}}}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

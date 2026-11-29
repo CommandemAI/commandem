@@ -394,19 +394,33 @@ func validSessionID(id string) bool {
 // out of the session dir.
 func SessionPath(workingDir, id string) (string, bool) { return SessionPathAt("", workingDir, id) }
 
-// SessionDirMTime is the modification time of the project's transcript
-// directory (one stat): the cheap "last chat" signal the owner-step stale
-// filter uses. ok is false when the directory does not exist.
-func SessionDirMTime(workingDir string) (time.Time, bool) {
-	dir, ok := sessionDirAt("", workingDir)
-	if !ok {
-		return time.Time{}, false
+// LatestTranscriptMTime is the newest transcript (.jsonl) modification time
+// for the project's working dir across the given account homes: the "last
+// chat" signal the owner-step stale filter uses. A directory mtime moves only
+// when an entry is added or removed, never when a transcript is appended to,
+// and each account has its own home, so this reads file times in every home.
+// ok is false when no home holds a transcript.
+func LatestTranscriptMTime(workingDir string, homes []string) (time.Time, bool) {
+	var newest time.Time
+	for _, home := range homes {
+		dir, ok := sessionDirAt(home, workingDir)
+		if !ok {
+			continue
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
+				continue
+			}
+			if info, err := e.Info(); err == nil && info.ModTime().After(newest) {
+				newest = info.ModTime()
+			}
+		}
 	}
-	info, err := os.Stat(dir)
-	if err != nil {
-		return time.Time{}, false
-	}
-	return info.ModTime(), true
+	return newest, !newest.IsZero()
 }
 
 func SessionPathAt(configDir, workingDir, id string) (string, bool) {

@@ -9,7 +9,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/lanelive"
 )
 
-// Deterministic escalation triggers T1 to T12 for the master orchestrator
+// Deterministic escalation triggers T1 to T13 for the master orchestrator
 // (design-master-orchestrator section 6.1). Everything here is pure over a
 // snapshot a caller gathered; no model output feeds it and it reads nothing.
 // Each escalation carries a stable episode ID so a later watch can dedup.
@@ -26,6 +26,10 @@ const (
 	AdmiralFingerprintWindow = 24 * time.Hour   // T8
 	AdmiralLoadPerCoreLine   = 2.5              // T10: the watch backoff line
 	AdmiralHeavyBusy         = 3                // T10: more than this many busy heavy slots
+	// T13: an empty owner step sent back to its lane this many times is still
+	// empty; it waits this long after the last return for the lane to answer.
+	AdmiralEmptyStepReturns = 2
+	AdmiralEmptyStepWait    = 30 * time.Minute
 	// T12: how long a post may sit unrecorded. The app records a post within
 	// seconds (a few retries); ten minutes means the record is not coming.
 	AdmiralStrandedAskGrace = 10 * time.Minute
@@ -102,6 +106,14 @@ type AdmStrandedAsk struct {
 	PostedAt               time.Time
 }
 
+// AdmEmptyStep is an owner step with no options and no note that was sent back
+// to its raising lane Returns times; LastReturnAt is the latest send (T13).
+type AdmEmptyStep struct {
+	Project, StepID, Title string
+	Returns                int
+	LastReturnAt           time.Time
+}
+
 // AdmiralSnapshot is everything the triggers read. A field a source could
 // not supply stays empty, so its triggers stay quiet rather than guess.
 type AdmiralSnapshot struct {
@@ -113,6 +125,7 @@ type AdmiralSnapshot struct {
 	Landable        []AdmLandable
 	AnsweredSteps   []AdmAnsweredStep
 	StrandedAsks    []AdmStrandedAsk
+	EmptySteps      []AdmEmptyStep
 	LoadPerCore     float64
 	HeavyBusy       int
 }
@@ -277,6 +290,14 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 			continue
 		}
 		add("T12", 0, a.Project, a.Title, fmt.Sprintf("posted to the Admiral chat %s ago but never recorded as asked; the queue skips it so the other owner steps continue", dur(s.Now.Sub(a.PostedAt))), a.PostedAt, "step:"+a.StepID)
+	}
+	// T13: an empty step was returned to its lane the bounded number of times
+	// and is still empty, so the queue holds it with nobody left to fix it.
+	for _, e := range s.EmptySteps {
+		if e.Returns < AdmiralEmptyStepReturns || e.LastReturnAt.IsZero() || s.Now.Sub(e.LastReturnAt) <= AdmiralEmptyStepWait {
+			continue
+		}
+		add("T13", 0, e.Project, e.Title, fmt.Sprintf("owner step has no options and no note; sent back to its lane %d times and still empty, so it is held from you. Add options or a note, or close it", e.Returns), e.LastReturnAt, "step:"+e.StepID)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if ti, tj := trigNum(out[i].Trigger), trigNum(out[j].Trigger); ti != tj {

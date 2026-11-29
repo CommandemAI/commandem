@@ -176,6 +176,17 @@ final class AdmiralStepsTests: XCTestCase {
         XCTAssertEqual(q.map { AdmiralStepsText.statusLine($0.rows[0]) }, "Posted, not recorded; skipped for now")
     }
 
+    func testStaleAndIncompleteRowsShowTheirReasons() {
+        let json = #"{"admiral_steps":{"count":2,"awaiting":0,"next_id":"","steps":[{"id":"a:m:t1","project":"a","task_id":"t1","title":"Old","kind":"task","status":"pending","stale":"stale, not auto-asked: filed 20 days ago (older than 14 days)"},{"id":"a:m:t2","project":"a","task_id":"t2","title":"Empty","kind":"decision","status":"pending","incomplete":"no options and no note; held back (returned 2 of 2 times)"}]}}"#
+        let q = AdmiralStepsDecode.queue(.init(ok: true, output: json, stderr: "", exitCode: 0))
+        XCTAssertEqual(q?.rows[0].stale, "stale, not auto-asked: filed 20 days ago (older than 14 days)")
+        XCTAssertEqual(q.map { AdmiralStepsText.statusLine($0.rows[0]) }, "Stale, not auto-asked: filed 20 days ago (older than 14 days)")
+        XCTAssertEqual(q.map { AdmiralStepsText.statusLine($0.rows[1]) }, "Held back: no options and no note; held back (returned 2 of 2 times)")
+        let all = AdmiralStepsSnapshotFixture.reasonsQueue.rows.map { AdmiralStepsText.statusLine($0) }.joined()
+        XCTAssertFalse(all.contains("\u{2014}"))
+        XCTAssertTrue(all.contains("Stale") && all.contains("Held back"))
+    }
+
     func testNothingIsPostedWithoutAnAdmiralChat() async {
         let v = Verbs(), sink = Sink()
         let s = make(v, sink, address: nil)
