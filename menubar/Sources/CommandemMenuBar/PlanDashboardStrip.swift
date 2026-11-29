@@ -28,6 +28,7 @@ struct PlanDashboardStrip: View {
     static let spacing: CGFloat = Space.sm
 
     var body: some View {
+        let _ = HarnessPhase.count("body.PlanDashboardStrip")
         OverviewAppearanceBoundary(appearanceOverride: nil) {
             VStack(alignment: .leading, spacing: Self.spacing) {
                 header.frame(height: Self.headerHeight)
