@@ -102,3 +102,17 @@ slice is called complete.
 Confidence is high that this closes the invisible-outcome mechanism because
 the receipt is written by the only process that knows the routing result. It
 does not prove provider response visibility or action after a live send.
+
+### Exact-lane notes waiting in storage
+
+History adds `staged_exact` (content-free `ReceiptView` rows) and
+`staged_exact_source_status`. These rows say only that an exact-lane note is
+stored locally; they never claim that a provider accepted it. A terminal
+receipt supersedes a leftover staging file. Rows are newest first and obey the
+history limit. Invalid source files make the observation partial and are left
+untouched.
+
+Announce's automatic coordinator heartbeat uses a nonblocking squadron update.
+If another writer holds that record, the CLI discloses the skipped heartbeat
+and continues staging the note. A best-effort heartbeat cannot hold delivery
+staging hostage to a paused writer or handle migration.
