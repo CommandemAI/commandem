@@ -11,6 +11,8 @@
 #   swiftlock.sh ./menubar/swiftpm.sh build -c debug
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/.." && pwd)"
+. "$here/vm-orphan-cleanup.sh"
+vm_cleanup_orphans
 . "$here/vm-gate-guard.sh"
 vm_gate_acquire "${COMMANDEM_TEST_VM:-${COMMANDEM_VM_NAME:-commandem-tahoe27-qa}}" || exit 1
 trap vm_gate_release EXIT
