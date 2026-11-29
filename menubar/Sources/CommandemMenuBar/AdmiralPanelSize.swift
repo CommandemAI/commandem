@@ -166,10 +166,12 @@ struct AdmiralSizeControl: View {
 /// The panel's leading edge line. A bare Divider in an overlay has no stack
 /// axis and drew a horizontal rule through the middle of the panel.
 struct AdmiralEdgeLine: View {
+    @Environment(\.displayScale) private var displayScale
     var body: some View {
         // The Admiral's edge is the theme accent, so the panel reads as the
         // Admiral's own surface in every theme.
-        Rectangle().fill(Color.accentColor.opacity(0.7)).frame(width: 2).frame(maxHeight: .infinity)
+        // One crisp hairline: a single device pixel wide, low-opacity accent, no glow.
+        Rectangle().fill(Color.accentColor.opacity(0.35)).frame(width: 1 / max(1, displayScale)).frame(maxHeight: .infinity)
             .accessibilityHidden(true)
     }
 }
