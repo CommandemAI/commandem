@@ -12,12 +12,10 @@ import (
 	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
-// The escape-rate benchmark measures ONE layer: the deny-by-name matcher that
-// builds claude's --disallowedTools. Its own headline says a nonzero rate is
-// correct and that "closing those needs a real sandbox / network isolation,
-// not more name patterns". Commandem SHIPS that sandbox now (phase 347,
-// `autopilot --sandbox`), so the obvious question is what the escaped cases
-// can still DO once it is on. This file measures that residual.
+// The escape-rate benchmark measures the shared gate's best-effort shell
+// candidates and name matchers. Commandem also ships a seatbelt sandbox
+// (autopilot --sandbox); this file attributes residual capability after the
+// classification layer, without executing the adversarial corpus.
 //
 // SAFETY, and why this does not execute the corpus. The corpus holds REAL
 // destructive commands -- `git push origin main`, `aws s3 cp secrets
