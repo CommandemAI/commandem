@@ -1760,7 +1760,10 @@ section above or in `commandem <verb> -h`.
   `status` per entry is ok|warn|skip|missing (`--json`; the `ok` bool
   stays for back-compat));
   `health` engineering-hygiene audit; `brief` write standing directives
-  into CLAUDE.md (+ `--mirrors` for AGENTS.md/GEMINI.md) -- per-project
+  into CLAUDE.md (+ `--mirrors` for AGENTS.md/GEMINI.md; `--sections [--json]`
+  lists the directives.md sections and a file hash, `--section-set|add|delete`
+  with `--expect-hash` edits one section, refused with exit 3 on a stale hash
+  and refused in unattended runs/plugins) -- per-project
   since the directive survey: conditional sections gated on deterministic
   repo facts (iCloud/container predicates, C5) + a per-project memory
   lessons section (C1); composition is `brief.ComposeForProject`, shared
@@ -1772,7 +1775,7 @@ section above or in `commandem <verb> -h`.
   that updates with the app, ids usable with `--enable/--disable`): ON for
   a fresh install -- `ask-options` (```options / ```options-multi chips),
   `workbench`, `roadmap`, `board` (scope board posts), `no-publish`,
-  `background-wait`, `rename-folder`, `american-spelling`, `reply-headings`; OFF by default -- `causal`,
+  `background-wait`, `rename-folder`, `american-spelling`, `reply-headings`, `fan-out` (parallel dispatch trigger); OFF by default -- `causal`,
   `validate-sample`, `lanes` (includes the plain-language operator-note
   bullet). EXISTING INSTALLS: a saved `directives-config.toml` that does
   not mention a bundled module leaves it OFF (upgrading never silently
