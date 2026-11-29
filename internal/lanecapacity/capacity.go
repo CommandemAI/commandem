@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/usagefleet"
+	"github.com/CommandemAI/commandem/internal/vmowner"
 )
 
 const WorkbenchCap = 4
@@ -76,6 +77,9 @@ type Report struct {
 	BuildLanesVerdict string     `json:"build_lanes_verdict"`
 	VMHeadroomVerdict string     `json:"vm_headroom_verdict"`
 	VMHeadroomReason  string     `json:"vm_headroom_reason"`
+	// VMs lists running Tart VMs with whether the runner that booted or reused
+	// each is still alive (internal/vmowner). Additive; read-only.
+	VMs []vmowner.VM `json:"vms,omitempty"`
 }
 
 func Derive(r Report, now time.Time) Report {
