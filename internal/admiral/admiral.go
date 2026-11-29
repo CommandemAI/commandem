@@ -85,6 +85,9 @@ type Sources struct {
 	// StrandedAsks lists the next owner step whose post reached the Admiral
 	// chat without being recorded (T12).
 	StrandedAsks func() ([]rules.AdmStrandedAsk, error)
+	// EmptySteps lists empty owner steps already returned to their lane the
+	// bounded number of times (T13).
+	EmptySteps func() ([]rules.AdmEmptyStep, error)
 	// GateRegressions is optional and shares the read-only squadron snapshot.
 	GateRegressions func() ([]rules.AdmGateRegression, error)
 	// Unavailable names why a source cannot be read yet (Name -> reason),
@@ -159,6 +162,14 @@ func Gather(src Sources) Status {
 		note("owner_step_post", err)
 	} else {
 		missing("owner_step_post")
+	}
+
+	if src.EmptySteps != nil {
+		v, err := src.EmptySteps()
+		snap.EmptySteps = v
+		note("owner_step_returns", err)
+	} else {
+		missing("owner_step_returns")
 	}
 
 	st := Status{GeneratedAt: now.UTC(), Escalations: rules.EvaluateAdmiral(snap), Sources: rows}
