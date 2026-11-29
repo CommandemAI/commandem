@@ -922,6 +922,9 @@ enum LiveSnapshot {
         let plant = PlanMountProbe.plantSeconds(env["COMMANDEM_LIVE_SNAPSHOT_PLANT"])
         PlanMountProbe.armedBlock = plant
         let mountLoad = load()
+        let mountStart = Date().timeIntervalSince1970
+        let guestLoad = mountLoad.split(separator: "/").first.map(String.init) ?? "unknown"
+        log("PLAN-MOUNT-START epoch=\(mountStart) guest_load_1=\(guestLoad) guest_cores=\(ProcessInfo.processInfo.processorCount)")
         model.pendingWindowCommand = WorkPane.plan.command
         let mount = await PlanMountProbe.measure(seconds: 4.0)
         log("PLAN-MOUNT max main-thread gap \(f(mount.maxGap))s in 4s after open, fixture=1522, load \(mountLoad) -> \(load())")
@@ -931,7 +934,7 @@ enum LiveSnapshot {
         log("PLAN-DASH collapsed=\(collapsed ? 1 : 0)")
         if let strip = DashStripDiagnostics.mountedLine { log(strip) }
         var ok = true
-        if limitVerdict.exceeded && !noActivate { ok = false }
+        if limitVerdict.exceeded && !noActivate && env["COMMANDEM_PLAN_MOUNT_HOST_GATE"] != "1" { ok = false }
         if let plant {
             if let fired = PlanMountProbe.firedBlock {
                 log("PLANTED plan-mount-block \(plant) (blocked main \(f(fired.actual))s inside the mount)")
@@ -4548,6 +4551,9 @@ enum LiveSnapshot {
                 defaults.set("all", forKey: "commandem.plan.scope")
                 RoadmapBoardView.harnessCards = PlanLoadFixture.missions()
                 let mountLoad = planLoad()
+                let mountStart = Date().timeIntervalSince1970
+                let guestLoad = mountLoad.split(separator: "/").first.map(String.init) ?? "unknown"
+                log("PLAN-MOUNT-START epoch=\(mountStart) guest_load_1=\(guestLoad) guest_cores=\(ProcessInfo.processInfo.processorCount)")
                 model.pendingWindowCommand = WorkPane.plan.command
                 // Max gap between 20ms main-actor ticks while the pane mounts.
                 let mountStats = await PlanMountProbe.measure(seconds: 4.0)
@@ -4557,7 +4563,7 @@ enum LiveSnapshot {
                 let limitVerdict = PlanMountProbe.limitVerdict(
                     gap: worstGap, limit: PlanMountProbe.limitSeconds(env: ProcessInfo.processInfo.environment))
                 log(limitVerdict.line)
-                if limitVerdict.exceeded && !noActivate {
+                if limitVerdict.exceeded && !noActivate && ProcessInfo.processInfo.environment["COMMANDEM_PLAN_MOUNT_HOST_GATE"] != "1" {
                     controlFailures.append("PLAN-MOUNT over its limit: \(limitVerdict.line)")
                 }
                 capture("live-16-plan-pane-default")
