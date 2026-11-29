@@ -11,6 +11,9 @@
 #   swiftlock.sh ./menubar/swiftpm.sh build -c debug
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/.." && pwd)"
+. "$here/vm-gate-guard.sh"
+vm_gate_acquire "${COMMANDEM_TEST_VM:-${COMMANDEM_VM_NAME:-commandem-tahoe27-qa}}" || exit 1
+trap vm_gate_release EXIT
 livedir="${LIVEDIR:-$repo/menubar/.live-snapshots-vm}"
 hang="${LIVEHANG:-2400}"
 rm -rf "$livedir"; mkdir -p "$livedir"
@@ -34,7 +37,7 @@ envargs+=(--env "COMMANDEM_BUILD_COMMIT=$stamp")
 [ "${CONTROL:-}" = activate-red ] && envargs+=(--env "GUEST_MODE=activate-red" --env "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow")
 "$here/activation_observer.sh" build || exit 1
 # Seed the fixture registry here (the guest may have no git) and point it at the guest path.
-seed="$(mktemp -d /tmp/commandem-live-seed.XXXXXX)"; trap 'rm -rf "$seed"' EXIT
+seed="$(mktemp -d /tmp/commandem-live-seed.XXXXXX)"; trap 'rm -rf "$seed"; vm_gate_release' EXIT
 guest_support="/Users/${COMMANDEM_VM_USER:-admin}/commandem-vm/run/live-support"
 "$here/soak-seed-registry.sh" "$seed/live-support" >/dev/null || { echo "commandem: live-snapshots-vm FAILED: could not seed the fixture registry" >&2; exit 1; }
 sed -i '' "s|$seed/live-support|$guest_support|g" "$seed"/live-support/projects/*.toml
