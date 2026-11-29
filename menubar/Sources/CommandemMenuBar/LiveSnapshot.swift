@@ -2022,19 +2022,32 @@ enum LiveSnapshot {
                                                       y: frame.minY + button.y * frame.height))
     }
 
-    @MainActor
-    private static func pressObservedSetupDone(_ point: NSPoint, in sheet: NSWindow) throws {
+    /// Builds the down/up pair for a synthetic click at `point` in `sheet`.
+    static func setupClickEvents(at point: NSPoint, windowNumber: Int) -> (down: NSEvent, up: NSEvent)? {
         let time = ProcessInfo.processInfo.systemUptime
         guard let down = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [],
-                timestamp: time, windowNumber: sheet.windowNumber,
+                timestamp: time, windowNumber: windowNumber,
                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1),
               let up = NSEvent.mouseEvent(with: .leftMouseUp, location: point, modifierFlags: [],
-                timestamp: time + 0.01, windowNumber: sheet.windowNumber,
-                context: nil, eventNumber: 1, clickCount: 1, pressure: 0) else {
+                timestamp: time + 0.01, windowNumber: windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 0) else { return nil }
+        return (down, up)
+    }
+
+    @MainActor
+    static func pressObservedSetupDone(_ point: NSPoint, in sheet: NSWindow,
+                                       post: ((NSEvent) -> Void)? = nil) throws {
+        guard let (down, up) = setupClickEvents(at: point, windowNumber: sheet.windowNumber) else {
             throw setupCaptureFailure("could not construct a click at the observed Done button")
         }
-        sheet.sendEvent(down)
-        sheet.sendEvent(up)
+        // Never sendEvent synchronously: a control's mouse-down tracking
+        // (NSControlTrackMouse) waits for the mouse-up, and with the up only
+        // sent after sendEvent returns it waits forever (macOS 15). Queue
+        // both on the application and return, so the run loop delivers them
+        // in order.
+        let post = post ?? { NSApp.postEvent($0, atStart: false) }
+        post(down)
+        post(up)
     }
 
     @MainActor
