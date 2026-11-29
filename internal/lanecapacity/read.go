@@ -168,12 +168,19 @@ func Read(ctx context.Context, root, diskPath string, pref int, accounts []usage
 			r.OpenSquadrons = append(r.OpenSquadrons, Squadron{ID: sq.ID, Project: sq.Project, Title: sq.Title})
 		}
 	}
-	for _, a := range accounts {
-		if a.Kind != "subscription" || a.Window != "7d" {
-			continue
+	starts := map[int]string{}
+	r.Accounts = accountLaneCounts(accountSnapshots(accounts), ledger, func(pid int, birth string) bool {
+		if ctx.Err() != nil {
+			return false
 		}
-		r.Accounts = append(r.Accounts, Account{Provider: a.Provider, Account: a.Account, UsedPct: a.UsedPct, AsOf: a.AsOf, ResetsAt: a.ResetsAt})
-	}
+		actual, seen := starts[pid]
+		if !seen {
+			actual = workbench.ProcessStart(pid)
+			starts[pid] = actual
+		}
+		return actual == birth
+	})
+
 	return Derive(r, now)
 }
 
