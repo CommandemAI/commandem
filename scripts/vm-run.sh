@@ -174,6 +174,9 @@ EXTRA_NAMES="${extra_names[*]:-}" bounded "$COPY_T" bash -c 'tar cf - -C "$1" re
 bounded 60 bash -c 'tar cf - -C "$1/go" bin | SSH_ASKPASS="$2" SSH_ASKPASS_REQUIRE=force DISPLAY=none ssh "${@:4}" "$3" "tar xf - -C ~/go"' _ "$stage" "$askpass" "$VMUSER@$ip" "${sshopts[@]}" \
   || fail copy-in "copying the commandem CLI into the guest failed"
 vssh 'xattr -cr ~/commandem-vm/run >/dev/null 2>&1; codesign --force --sign - ~/commandem-vm/run/repo/menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1; true'
+# Every gate runs silently in the guest; the host never calls osascript.
+vssh 'env COMMANDEM_IN_VM=1 bash ~/commandem-vm/run/repo/scripts/vm-guest-audio.sh' \
+  || fail guest-audio "could not mute and verify guest output before the test run"
 
 # --- run ---
 envstr="COMMANDEM_IN_VM=1"
