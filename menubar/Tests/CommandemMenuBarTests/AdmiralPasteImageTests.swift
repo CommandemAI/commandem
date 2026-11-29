@@ -131,4 +131,27 @@ final class AdmiralPasteImageTests: XCTestCase {
         let n = try await hostedPastedImageCount(namespace: ns, panel: true)
         XCTAssertEqual(n, 1)
     }
+
+    /// Mission m-85506ede: Edit > Paste validation decides whether Cmd-V reaches
+    /// `paste`. A plain-text NSTextView reports it disabled for an image-only
+    /// pasteboard, so the key was swallowed (reproduced in the VM gate).
+    func testEditPasteIsEnabledForAnImageOnlyPasteboard() {
+        _ = NSApplication.shared
+        let board = NSPasteboard(name: NSPasteboard.Name("admiral-paste-validate-\(UUID().uuidString)"))
+        pasteboards.append(board)
+        board.clearContents()
+        board.setData(png(), forType: .png)
+        let editor = ComposerTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 40))
+        editor.isRichText = false
+        editor.pasteboardSource = { board }
+        let item = NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editor.onPasteAttachments = { _ in true }
+        XCTAssertTrue(editor.validateUserInterfaceItem(item), "an attachable image enables Edit > Paste")
+        XCTAssertTrue(ComposerPaste.hasAttachment(board))
+        board.clearContents()
+        board.setString("plain text", forType: .string)
+        XCTAssertFalse(ComposerPaste.hasAttachment(board), "text stays an ordinary paste")
+        board.clearContents()
+        XCTAssertFalse(ComposerPaste.hasAttachment(board), "an empty pasteboard attaches nothing")
+    }
 }
