@@ -2,6 +2,7 @@ package admiral
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -312,6 +313,21 @@ func TestMuteSilencesATriggerUntilItExpires(t *testing.T) {
 	}
 	if _, err := r.w.Mute("T3", 0); err == nil {
 		t.Fatal("zero duration must be refused")
+	}
+}
+
+// Every documented trigger T1 to T13 can be muted; T0 and T14 are not triggers.
+func TestMuteAcceptsEveryDocumentedTrigger(t *testing.T) {
+	for i := 1; i <= 13; i++ {
+		id := fmt.Sprintf("T%d", i)
+		if !ValidTrigger(id) {
+			t.Errorf("%s is a documented trigger but ValidTrigger refuses it", id)
+		}
+	}
+	for _, id := range []string{"T0", "T14", "T99", "t1", "T"} {
+		if ValidTrigger(id) {
+			t.Errorf("%q must not be a valid trigger", id)
+		}
 	}
 }
 
