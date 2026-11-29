@@ -76,6 +76,26 @@ enum ComposerPaste {
         (UTType(filenameExtension: url.pathExtension.lowercased()))?.conforms(to: .image) == true
     }
 
+    /// True when `handle` would treat the pasteboard as an attachment (image
+    /// file, file promise, raw image data or a temp-image path), without
+    /// decoding anything. Edit > Paste validation asks this: NSTextView with
+    /// isRichText = false reports Paste disabled for an image-only pasteboard,
+    /// so AppKit consumed Cmd-V before ComposerTextView.paste ever ran
+    /// (Mission m-85506ede, reproduced in the macOS 27 VM gate).
+    static func hasAttachment(_ pb: NSPasteboard) -> Bool {
+        if pb.canReadObject(forClasses: [NSFilePromiseReceiver.self], options: nil) { return true }
+        let hasFiles = ((pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? [])
+            .contains(where: isImageFile)
+        let hasRaw = rawTypes.contains { pb.availableType(from: [$0.0]) != nil }
+        if hasFiles { return true }
+        if let s = pb.string(forType: .string) {
+            if tempImagePath(fromText: s) != nil { return true }
+            // Copied text with an image stays a text paste (see handle).
+            if !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
+        }
+        return hasRaw
+    }
+
     /// The pasteboard's image sources, most specific first: image files, then
     /// file promises (refused with a reason), then raw image data. Only the first kind found is used,
     /// so one image is never attached twice.
