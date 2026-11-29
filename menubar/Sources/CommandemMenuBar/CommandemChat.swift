@@ -7067,10 +7067,17 @@ final class CommandemChat {
                 messages.remove(at: i)
             }
         }
+        // Owner decision 2026-11-28: a message the owner typed stays the owner's
+        // when a reset releases it. Only a held send that was itself automatic
+        // keeps its own automatic label; the release trigger never relabels it.
+        if automaticReason != nil, batch.contains(where: { $0.automaticReason == nil }) {
+            messages.append(ChatMessage(role: "system",
+                text: "Your message was held until the usage limit reset, and is being sent now."))
+        }
         for h in batch {
             carryTurnEvidenceForRetry(from: h.id)
             send(h.text, images: h.images, wire: h.wire, roadmapRef: h.roadmapRef, force: true,
-                 authorship: h.authorship, automaticReason: automaticReason ?? h.automaticReason)
+                 authorship: h.authorship, automaticReason: h.automaticReason)
         }
     }
 
