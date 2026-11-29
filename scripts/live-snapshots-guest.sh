@@ -68,7 +68,7 @@ if [ "${GUEST_PS_LOG:-}" = 1 ] || [ "${GUEST_STOP_MEDIAANALYSISD:-}" = 1 ]; then
     done ) > "$diag/ps-1s.log" 2>&1 &
   pspid=$!
 fi
-( while :; do echo "$(date -u +%FT%TZ) ncpu=$(sysctl -n hw.ncpu) $(uptime | sed 's/.*load averages: *//') installed_app=$(pgrep -f '/Applications/Commandem.app/Contents/MacOS' | wc -l | tr -d ' ')"; sleep 5; done ) > "$diag/load.log" 2>&1 &
+( while :; do echo "$(date -u +%FT%TZ) ncpu=$(sysctl -n hw.ncpu) $(uptime | sed 's/.*load averages: *//') installed_app=$(pgrep -f '/Applications/Commandem.app/Contents/MacOS' | wc -l | tr -d ' ')"; ps -axo pid,etime,pcpu,rss,command | grep -i '[c]ommandem' | cut -c1-160 > "$diag/processes-during-last.txt" 2>&1; sleep 5; done ) > "$diag/load.log" 2>&1 &
 loadpid=$!
 # The fixture registry is seeded on the host and staged in (the guest may have no git).
 if [ ! -d "$support/projects" ]; then
@@ -83,6 +83,8 @@ uid="$(id -u)"; user="$(id -un)"
   echo '#!/bin/sh'
   echo "echo \$\$ > '$root/app.pid'"
   echo "export COMMANDEM_SUPPORT_DIR='$support' COMMANDEM_HOME='$support' COMMANDEM_LIVE_SNAPSHOT='$live' COMMANDEM_LIVE_SNAPSHOT_ACTIVATE=1"
+  [ -n "${COMMANDEM_BUILD_COMMIT:-}" ] && echo "export COMMANDEM_BUILD_COMMIT='$COMMANDEM_BUILD_COMMIT'"
+  [ -n "${COMMANDEM_LIVE_SNAPSHOT_SEED_TURNS:-}" ] && echo "export COMMANDEM_LIVE_SNAPSHOT_SEED_TURNS='$COMMANDEM_LIVE_SNAPSHOT_SEED_TURNS'"
   [ -n "${COMMANDEM_LIVE_SNAPSHOT_PLANT:-}" ] && echo "export COMMANDEM_LIVE_SNAPSHOT_PLANT='$COMMANDEM_LIVE_SNAPSHOT_PLANT'"
   [ -n "${COMMANDEM_LIVE_SNAPSHOT_PLAN_COLLAPSED:-}" ] && echo "export COMMANDEM_LIVE_SNAPSHOT_PLAN_COLLAPSED='$COMMANDEM_LIVE_SNAPSHOT_PLAN_COLLAPSED'"
   [ -n "${COMMANDEM_HANG_NO_SAMPLE:-}" ] && echo "export COMMANDEM_HANG_NO_SAMPLE='$COMMANDEM_HANG_NO_SAMPLE'"
@@ -125,8 +127,23 @@ mkdir -p "$diag/installed-app"
 inst="$HOME/Library/Application Support/commandem"
 for f in hang_samples render_storms.log; do [ -e "$inst/$f" ] && cp -R "$inst/$f" "$diag/installed-app/" 2>/dev/null; done
 mkdir -p "$diag/crash-reports"
-find "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports -maxdepth 2 \( -name '*.ips' -o -name '*.crash' -o -name '*.hang' -o -name '*.spin' \) -exec cp {} "$diag/crash-reports/" \; 2>/dev/null
-ps -axo pid,etime,pcpu,rss,command | grep -i '[c]ommandem' | cut -c1-160 > "$diag/processes-after.txt" 2>&1
+# Only reports written during THIS run (newer than the app wrapper, which is written just
+# before the launch) and only Commandem's own: the first main run copied two 13.5 h old
+# reports for other processes (Dock, a jetsam event) and called them hang diagnostics.
+find "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports -maxdepth 2 \
+  \( -name '*ommandem*.ips' -o -name '*ommandem*.crash' -o -name '*ommandem*.hang' -o -name '*ommandem*.spin' \) \
+  -newer "$root/app-wrapper.sh" -exec cp {} "$diag/crash-reports/" \; 2>/dev/null
+# The app has exited by now, so grepping for it here always came back empty. Say so, list
+# what is still running (top CPU) so the file is evidence, and keep the last in-run census.
+{
+  echo "== after run $(date -u +%FT%TZ): app status=$status killed=$killed"
+  echo "-- commandem processes still alive (none expected):"
+  ps -axo pid,etime,pcpu,rss,command | grep -i '[c]ommandem' | cut -c1-160
+  echo "-- top CPU processes now:"
+  ps -axo pid,etime,pcpu,rss,command | sort -k3 -nr | head -12 | cut -c1-160
+  echo "-- last in-run census (processes-during-last.txt):"
+  cat "$diag/processes-during-last.txt" 2>/dev/null
+} > "$diag/processes-after.txt" 2>&1
 n=$(ls -1 "$live"/*.png 2>/dev/null | wc -l | tr -d ' ')
 echo "guest: mode=$mode states=$n status=$status killed=$killed" > "$live/guest-result.txt"
 

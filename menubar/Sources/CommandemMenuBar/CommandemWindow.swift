@@ -2774,6 +2774,7 @@ struct CommandemWindowView: View {
         showGuidedNew = false
         homeActive = false
         weekActive = false
+        RenderWatch.markPane("")
         workPane = nil
         settingsActive = false
         needsYouActive = false
@@ -2861,6 +2862,7 @@ struct CommandemWindowView: View {
 
     private func closeWorkPane() {
         guard workPane != nil else { return }
+        RenderWatch.markPane("")
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { workPane = nil }
     }
 
@@ -2868,6 +2870,7 @@ struct CommandemWindowView: View {
     // re-evaluation that changes nothing rebuilds nothing. `workPaneContentKey`
     // must change whenever a pane's content should be rebuilt.
     @ViewBuilder private func workPaneContent(_ pane: WorkPane) -> some View {
+        let _ = RenderWatch.markPane(pane.rawValue)
         SuperPaneChrome(title: pane.title, icon: pane.icon, host: workPaneHost,
                         contentKey: workPaneContentKey(pane)) {
             workPaneBody(pane)
