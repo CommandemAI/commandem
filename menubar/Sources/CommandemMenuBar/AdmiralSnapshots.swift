@@ -311,6 +311,16 @@ extension Snapshot {
             .themedSurface(.base, fallback: Color.clear)
             .preferredColorScheme(dark ? .dark : .light)
         }
+        shot("admiral-size-controls-\(scheme)", into: dir, size: CGSize(width: 220, height: 80)) {
+            VStack(spacing: Space.sm) {
+                AdmiralSizeControl(size: .strip, setSize: { _ in }, side: .right)
+                AdmiralSizeControl(size: .half, setSize: { _ in }, side: .left)
+            }
+            .padding(Space.md)
+            .themedSurface(.base, fallback: Color.clear).themedForeground()
+            .tint(Color(hex: theme.accent))
+            .preferredColorScheme(dark ? .dark : .light)
+        }
         shot("admiral-badge-sizes-\(scheme)", into: dir, size: CGSize(width: 260, height: 90)) {
             HStack(alignment: .bottom, spacing: Space.md) {
                 ForEach([16, 18, 20, 28, 36, 72], id: \.self) { AdmiralBadgeView(size: CGFloat($0)) }
