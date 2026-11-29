@@ -2506,6 +2506,8 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			recordHandoffNote(opts, liveSessionID, handoffnote.KindSessionEnd)
 		}
 	}()
+	subagentEnroll := newSubagentEnroller(opts, emit, func() string { sid, _ := handoffSession.Load().(string); return sid })
+	defer subagentEnroll.Close()
 	reconnectAttempt := 0
 	for {
 		var finalTerminal *ChatEvent
@@ -2550,7 +2552,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 				traceClaudeTurn(opts, "terminal_emit_returned", "", e.Event, pending.Load())
 			}
 		}
-		liveSessionID, scanErr = pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, ChatPrivacy(opts), finalOwnerEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap, switcher)
+		liveSessionID, scanErr = pumpOutputObserved(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, ChatPrivacy(opts), finalOwnerEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap, subagentEnroll.Observe, switcher)
 		// Freeze the accepted-work state at this disconnect. Input accepted
 		// later during backoff must not manufacture a recovery continuation.
 		hadPendingAtDisconnect := pending.Load() > 0
@@ -3328,6 +3330,13 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, e
 // claude's completed messages into the sidecar context tail. Returns the
 // live session id and any scanner error.
 func pumpOutput(stdout io.Reader, workingDir, project, account, privacy string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail, rs *reseedHolder, rec *refusalRecorder, handoff *sessionHandoffRecorder, roadmap *sessionRoadmapRecorder, switchers ...*modelSwitcher) (string, error) {
+	return pumpOutputObserved(stdout, workingDir, project, account, privacy, emit, pending, agentStore, tail, rs, rec, handoff, roadmap, nil, switchers...)
+}
+
+// pumpOutputObserved is pumpOutput plus a raw-line observer: it sees every
+// stream line before mapping and must not block (the sub-agent enroller only
+// parses and queues).
+func pumpOutputObserved(stdout io.Reader, workingDir, project, account, privacy string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail, rs *reseedHolder, rec *refusalRecorder, handoff *sessionHandoffRecorder, roadmap *sessionRoadmapRecorder, observe func([]byte), switchers ...*modelSwitcher) (string, error) {
 	var switcher *modelSwitcher
 	if len(switchers) > 0 {
 		switcher = switchers[0]
@@ -3343,6 +3352,9 @@ func pumpOutput(stdout io.Reader, workingDir, project, account, privacy string, 
 	sc.Buffer(make([]byte, 0, 64*1024), maxStreamLineBytes)
 	for sc.Scan() {
 		raw := sc.Bytes()
+		if observe != nil {
+			observe(raw)
+		}
 		if ev, ok := switcher.handleResponse(raw, time.Now()); ok {
 			emit(ev)
 			continue

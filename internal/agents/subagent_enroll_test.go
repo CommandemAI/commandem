@@ -1,0 +1,45 @@
+package agents
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/squadron"
+)
+
+// The Claude stream pump must hand every raw line to the sub-agent enroller:
+// a background Agent start joins the sole open squadron and the READY
+// notification marks the member READY at the SHA it names.
+func TestPumpOutputEnrollsBackgroundSubagents(t *testing.T) {
+	st := squadron.OpenAt(t.TempDir())
+	sq := squadron.New("lane work", "Proj", time.Now())
+	if err := st.Create(sq); err != nil {
+		t.Fatal(err)
+	}
+	var stream strings.Builder
+	for _, f := range []string{"agent_start.jsonl", "notify_ready.jsonl"} {
+		b, err := os.ReadFile(filepath.Join("..", "squadron", "testdata", "subagent", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		stream.Write(b)
+	}
+	e := &squadron.SubagentEnroller{Store: st, Project: "Proj"}
+	var pending atomic.Int32
+	if _, err := pumpOutputObserved(strings.NewReader(stream.String()), t.TempDir(), "Proj", "", "",
+		func(ChatEvent) {}, &pending, nil, nil, nil, nil, nil, nil, e.Observe); err != nil {
+		t.Fatal(err)
+	}
+	e.Close()
+	got, err := st.Load(sq.ID)
+	if err != nil || len(got.Members) != 1 {
+		t.Fatalf("the pump must enroll the background agent: %v %+v", err, got)
+	}
+	if m := got.Members[0]; m.ReadyHead != "6f05c22b1" || m.EnrolledBy != "dispatch" {
+		t.Fatalf("READY notification must reach the member: %+v", m)
+	}
+}
