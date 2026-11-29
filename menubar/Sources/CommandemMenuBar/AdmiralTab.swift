@@ -167,7 +167,7 @@ struct AdmiralTabHeader: View {
 
     private var titleBlock: some View {
         HStack(spacing: Space.sm) {
-            AdmiralBadgeView(size: compact ? 28 : 24, ring: compact ? Color.accentColor : nil)
+            AdmiralBadgeView(size: compact ? 28 : 24)
             VStack(alignment: .leading, spacing: 1) {
                 Text(AdmiralBranding.name).font(.headline).foregroundStyle(compact ? Color.accentColor : .primary)
                 if !compact { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
