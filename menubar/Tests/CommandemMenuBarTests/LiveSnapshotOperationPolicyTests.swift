@@ -75,3 +75,27 @@ final class LiveSnapshotOperationPolicyTests: XCTestCase {
     }
 
 }
+
+/// Precondition skips (fable audit 2026-11-29): the jump-to-latest pill state skipped on every
+/// clean run because the seeded chat was two messages long, and nothing counted the skip.
+final class LiveSnapshotPreconditionSkipTests: XCTestCase {
+    func testAnUnlistedSkipIsReportedAndAListedOneIsNot() {
+        let skipped = ["live-07c-chat-jump-pill", "live-08-project-switcher"]
+        XCTAssertEqual(LiveSnapshot.unlistedPreconditionSkips(skipped, known: [:]), skipped)
+        XCTAssertEqual(LiveSnapshot.unlistedPreconditionSkips(
+            skipped, known: ["live-08-project-switcher": "needs two recent projects"]),
+            ["live-07c-chat-jump-pill"])
+        XCTAssertTrue(LiveSnapshot.unlistedPreconditionSkips([], known: [:]).isEmpty)
+    }
+    func testNoPreconditionSkipIsKnownSkippableWithoutAReason() {
+        for (name, why) in LiveSnapshot.knownSkippablePreconditions {
+            XCTAssertFalse(why.trimmingCharacters(in: .whitespaces).isEmpty, "\(name) needs a written reason")
+        }
+    }
+    func testSeededTranscriptIsLongEnoughToScroll() {
+        let msgs = LiveSnapshot.longTranscript(endingAt: Date())
+        XCTAssertGreaterThanOrEqual(msgs.count, 60, "the pill state needs a document taller than the viewport")
+        XCTAssertEqual(Set(msgs.map(\.id)).count, msgs.count)
+        XCTAssertTrue(msgs.contains { $0.role == "assistant" && $0.text.contains("\n") })
+    }
+}

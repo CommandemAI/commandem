@@ -440,6 +440,22 @@ enum LiveSnapshot {
     /// Failed controls (for example the key-window control in the VM). Any entry fails the run.
     @MainActor static var controlFailures: [String] = []
     @MainActor static var keyControlPassed = false
+    /// States whose PRECONDITION was absent (no scrollable transcript, fewer than two
+    /// recent projects). They are counted on their own CAPTURE SUMMARY line; the VM
+    /// gate fails on any that is not listed in `knownSkippablePreconditions`.
+    @MainActor private(set) static var preconditionSkipped: [String] = []
+    /// State name -> why that state may legitimately skip. Empty on purpose: a skip
+    /// is a hole in coverage (the jump-to-latest pill skipped on every clean run for
+    /// weeks and nobody saw it), so an entry needs a written reason.
+    static let knownSkippablePreconditions: [String: String] = [:]
+    @MainActor static func skipPrecondition(_ name: String, why: String) {
+        preconditionSkipped.append(name)
+        log("skip \(name): \(why)")
+    }
+    /// Pure so a test can drive it: the skipped names with no listed reason.
+    static func unlistedPreconditionSkips(_ skipped: [String], known: [String: String]) -> [String] {
+        skipped.filter { known[$0] == nil }
+    }
     @MainActor static func skipVMOnly(_ name: String) {
         vmOnlySkipped.append(name)
         FileHandle.standardError.write(Data(
@@ -929,6 +945,46 @@ enum LiveSnapshot {
 
     /// COMMANDEM_LIVE_SNAPSHOT_ONLY=probes: the assembled chat pane with the Probes chip, the chat-options
     /// overlay with and without a pane banner, and a pending probe notice above the composer.
+    /// The jump-to-latest pill state: scrolls the mounted chat transcript away from the bottom
+    /// and captures. A transcript too short to scroll is a counted precondition skip, which the
+    /// VM gate fails on. COMMANDEM_LIVE_SNAPSHOT_ONLY=jump-pill runs just this state.
+    @MainActor private static func captureJumpPill() async {
+        func settle(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+        func findScrollView(_ root: NSView) -> NSScrollView? {
+            if let scroll = root as? NSScrollView, scroll.documentView is HoverTextView {
+                return scroll
+            }
+            for subview in root.subviews {
+                if let found = findScrollView(subview) { return found }
+            }
+            return nil
+        }
+        if let win = mainWindow(), let content = win.contentView,
+           let scroll = findScrollView(content), let doc = scroll.documentView,
+           doc.bounds.height > scroll.contentView.bounds.height + 48 {
+            let target = NSPoint(x: 0, y: (doc.bounds.height - scroll.contentView.bounds.height) * 0.4)
+            scroll.contentView.scroll(to: target)
+            scroll.reflectScrolledClipView(scroll.contentView)
+            await settle(0.5)   // the pill's own onScrolledUpChanged + SwiftUI re-render
+            capture("live-07c-chat-jump-pill")
+            // Restore: the user's real pane must not end this run
+            // scrolled away from where they left it.
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: doc.bounds.height))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            await settle(0.3)
+        } else {
+            // Skip WITHOUT recording (the project-switcher precedent
+            // above, "MRU has <2 entries"): an absent precondition
+            // (a short transcript, or AppKitTranscriptView disabled)
+            // is a disclosed skip, not a captured-but-blank state --
+            // recording it would count it toward the CAPTURE
+            // SUMMARY's incomplete total and fail the run over a
+            // state that was never attempted.
+            skipPrecondition("live-07c-chat-jump-pill",
+                             why: "no scrollable AppKit transcript found (short transcript or AppKitTranscriptView disabled)")
+        }
+    }
+
     @MainActor private static func captureProbes(model: CommandemModel) async {
         func settle(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
         guard let name = model.projects.map(\.name).max(by: { a, b in
@@ -2338,6 +2394,29 @@ enum LiveSnapshot {
     // found those sections appeared in NO capture, live or off-screen -- the
     // exact gap every shipped-broken home regression went through. Harness-
     // only: run() is guarded by `enabled`, and the process self-terminates.
+    /// Enough transcript to overflow the chat pane at any window size the harness uses
+    /// (40 turns, several lines each), so the jump-to-latest pill state has a scrollable
+    /// document. The pill check needs the document more than 48 pt taller than the
+    /// viewport; the two-message seed never got there, so that state skipped on every
+    /// run (fable audit 2026-11-29).
+    /// COMMANDEM_LIVE_SNAPSHOT_SEED_TURNS overrides the turn count (red control: 1 must skip).
+    static func longTranscript(endingAt end: Date, turns: Int? = nil) -> [CommandemChat.ChatMessage] {
+        let turns = turns ?? Int(ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_SEED_TURNS"] ?? "") ?? 40
+        return (0..<turns).flatMap { i -> [CommandemChat.ChatMessage] in
+            let t = end.addingTimeInterval(Double(i - turns) * 6)
+            return [
+                .init(role: "user", text: "Step \(i + 1): check the next item on the list and tell me what you find.",
+                      timestamp: t),
+                .init(role: "assistant",
+                      text: "Item \(i + 1) checked. The fixture output matched the expectation on the first pass.\n\n"
+                          + "- the inputs were read once and compared against the stored baseline\n"
+                          + "- nothing outside the working directory was touched\n"
+                          + "- the follow-up for item \(i + 2) is queued behind this one",
+                      timestamp: t.addingTimeInterval(3)),
+            ]
+        }
+    }
+
     @MainActor
     private static func seedFixtureChats(model: CommandemModel) {
         let names = model.projects.prefix(2).map(\.name)
@@ -2351,7 +2430,7 @@ enum LiveSnapshot {
                 .init(role: "assistant",
                       text: "Added the badge and linked the workflow file; running the linter next to confirm nothing broke.",
                       timestamp: now.addingTimeInterval(-470)),
-            ]
+            ] + longTranscript(endingAt: now.addingTimeInterval(-300))
         }
         if names.count > 1 {
             let c = ChatRegistry.shared.chat(for: names[1])
@@ -3231,6 +3310,20 @@ enum LiveSnapshot {
             }
 #endif
             // Probes chip, chat options and notice row in the real window. Harness-only.
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "jump-pill" {
+                if let name = model.projects.map(\.name).max(by: { a, b in
+                    (ChatRegistry.shared.existingChat(for: a)?.messages.count ?? 0)
+                        < (ChatRegistry.shared.existingChat(for: b)?.messages.count ?? 0) }) {
+                    model.navigate(to: name)
+                    ChatRegistry.shared.viewState(for: name).tab = .chat
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                    await captureJumpPill()
+                }
+                log("PRECONDITION SKIPPED: \(preconditionSkipped.count) state(s): \(preconditionSkipped.joined(separator: "; "))")
+                if !preconditionSkipped.isEmpty { exit(1) }
+                NSApp.terminate(nil)
+                return
+            }
             if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "probes" {
                 await captureProbes(model: model)
                 NSApp.terminate(nil)
@@ -3461,39 +3554,7 @@ enum LiveSnapshot {
                 // resulting PNG showed no pill at all despite "wrote" logging
                 // successfully (a real false-positive this comment-level
                 // precision fixes).
-                func findScrollView(_ root: NSView) -> NSScrollView? {
-                    if let scroll = root as? NSScrollView, scroll.documentView is HoverTextView {
-                        return scroll
-                    }
-                    for subview in root.subviews {
-                        if let found = findScrollView(subview) { return found }
-                    }
-                    return nil
-                }
-                if let win = mainWindow(), let content = win.contentView,
-                   let scroll = findScrollView(content), let doc = scroll.documentView,
-                   doc.bounds.height > scroll.contentView.bounds.height + 48 {
-                    let target = NSPoint(x: 0, y: (doc.bounds.height - scroll.contentView.bounds.height) * 0.4)
-                    scroll.contentView.scroll(to: target)
-                    scroll.reflectScrolledClipView(scroll.contentView)
-                    await settle(0.5)   // the pill's own onScrolledUpChanged + SwiftUI re-render
-                    capture("live-07c-chat-jump-pill")
-                    // Restore: the user's real pane must not end this run
-                    // scrolled away from where they left it.
-                    scroll.contentView.scroll(to: NSPoint(x: 0, y: doc.bounds.height))
-                    scroll.reflectScrolledClipView(scroll.contentView)
-                    await settle(0.3)
-                } else {
-                    // Skip WITHOUT recording (the project-switcher precedent
-                    // above, "MRU has <2 entries"): an absent precondition
-                    // (a short transcript, or AppKitTranscriptView disabled)
-                    // is a disclosed skip, not a captured-but-blank state --
-                    // recording it would count it toward the CAPTURE
-                    // SUMMARY's incomplete total and fail the run over a
-                    // state that was never attempted.
-                    log("skip live-07c-chat-jump-pill: no scrollable AppKit transcript found "
-                        + "(short transcript or AppKitTranscriptView disabled)")
-                }
+                await captureJumpPill()
 
                 // Mission 662: the same pane with a second chat tab open,
                 // assembled at the real width (a window-level structural
@@ -3862,7 +3923,7 @@ enum LiveSnapshot {
                 ProjectSwitcherState.shared.close()
                 await settle(0.3)
             } else {
-                log("skip project-switcher: MRU has \(mru.count) entries (<2)")
+                skipPrecondition("live-08-project-switcher", why: "MRU has \(mru.count) entries (<2)")
             }
 
             // AGENT BUILDER sheet (Mission m-ad137ec2 task t-04075665, U1):
@@ -4633,6 +4694,8 @@ enum LiveSnapshot {
             log("VM-ONLY SKIPPED: \(vmOnlySkipped.count) check(s)"
                 + (vmOnlySkipped.isEmpty ? "" : ": " + vmOnlySkipped.joined(separator: "; "))
                 + (noActivate ? " (no-activate mode: nothing here counts as a pass)" : ""))
+            log("PRECONDITION SKIPPED: \(preconditionSkipped.count) state(s)"
+                + (preconditionSkipped.isEmpty ? "" : ": " + preconditionSkipped.joined(separator: "; ")))
             log("STATE FAILURES: \(stateLedger.failedStates.count) state(s): \(stateLedger.failedStates.map(\.rawValue).joined(separator: ", "))")
             if !stateLedger.failedStates.isEmpty {
                 log("FAILING: a named state failed; allow-incomplete cannot override it")
@@ -4653,6 +4716,12 @@ enum LiveSnapshot {
             let minStates = Int(ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_MIN_STATES"] ?? "") ?? (noActivate ? 0 : 100)
             if outcomes.count < minStates {
                 log("FAILING: only \(outcomes.count) state(s) captured, below the declared minimum \(minStates)")
+                exit(1)
+            }
+            let unlisted = unlistedPreconditionSkips(preconditionSkipped, known: knownSkippablePreconditions)
+            if !noActivate && !unlisted.isEmpty {
+                log("FAILING: \(unlisted.count) state(s) skipped for an absent precondition and not listed as known-skippable: "
+                    + unlisted.joined(separator: ", "))
                 exit(1)
             }
             if !noActivate && !vmOnlySkipped.isEmpty {
