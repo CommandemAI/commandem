@@ -198,6 +198,13 @@
       "takes_project": false
     },
     {
+      "name": "capacity",
+      "short": "Report room to start a lane from build slots, disk, workbenches and cached weekly usage.",
+      "group": "status",
+      "group_title": "Status & observation",
+      "takes_project": false
+    },
+    {
       "name": "chat",
       "short": "Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|antigravity|goose for a resume-per-turn session).",
       "group": "dispatch",
