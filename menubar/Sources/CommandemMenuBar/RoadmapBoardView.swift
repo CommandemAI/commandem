@@ -267,9 +267,9 @@ struct RoadmapBoardView: View {
     private var dashboardScope: PlanDashboard.Scope { projectScope.map { .project($0) } ?? .fleet }
 
     private func recomputeDashboard() {
-        let next = PlanDashboard.derive(cards: cards, activeNow: activeNow,
+        let next = HarnessPhase.time("recomputeDashboard") { PlanDashboard.derive(cards: cards, activeNow: activeNow,
                                         missionLastRun: missionLastRun, scope: dashboardScope,
-                                        now: previewNow ?? Date())
+                                        now: previewNow ?? Date()) }
         if next != dashboard { dashboard = next }
     }
 
@@ -285,6 +285,7 @@ struct RoadmapBoardView: View {
     }
 
     @ViewBuilder private var dashboardStrip: some View {
+        let _ = HarnessPhase.count("getter.dashboardStrip")
         PlanDashboardStrip(
             summary: dashboard, filter: dashFilter, collapsed: dashboardCollapsed, working: working,
             onToggleCollapsed: { dashboardCollapsed.toggle() },
@@ -303,6 +304,9 @@ struct RoadmapBoardView: View {
     /// default Active scope by the Done Missions and changes nothing else, so
     /// Table, Kanban, Timeline and Dependencies keep their exact scope.
     private func scopedCards(includingDone: Bool) -> [CommandemRoadmapBoard.Mission] {
+        HarnessPhase.time("scopedCards") { scopedCardsUntimed(includingDone: includingDone) }
+    }
+    private func scopedCardsUntimed(includingDone: Bool) -> [CommandemRoadmapBoard.Mission] {
         var scoped: [CommandemRoadmapBoard.Mission]
         if let project = projectScope {
             // Project tab: this project's Missions, the caller's sort, the typed
@@ -494,6 +498,7 @@ struct RoadmapBoardView: View {
     /// otherwise falls back to two rows (smallest wins: ViewThatFits), so
     /// nothing runs off the right edge at the main window's 900pt minimum.
     @ViewBuilder private var planHeader: some View {
+        let _ = HarnessPhase.count("getter.planHeader")
         if inPane {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Space.sm) {
@@ -603,6 +608,7 @@ struct RoadmapBoardView: View {
     var body: some View {
         let _ = RenderWatch.tick("RoadmapBoardView")
         let _ = RenderWatch.tick("RoadmapBoard")
+        let _ = HarnessPhase.count("body.RoadmapBoardView")
         let _ = installRowActions()
         let _ = PlanMountProbe.fireArmedBlock() // harness plant (nil-checked, one-shot)
         VStack(alignment: .leading, spacing: Space.md) {
@@ -1263,6 +1269,7 @@ struct RoadmapBoardView: View {
     /// horizontally from `planPaneMinContentWidth` down instead of clipping.
     static let planPaneMinContentWidth: CGFloat = 940
     @ViewBuilder private var planBody: some View {
+        let _ = HarnessPhase.count("getter.planBody")
         if inPane {
             ScrollView(.horizontal) {
                 planRow.containerRelativeFrame(.horizontal) { width, _ in
@@ -1274,7 +1281,8 @@ struct RoadmapBoardView: View {
         }
     }
 
-    private var planRow: some View {
+    private var planRow: some View { HarnessPhase.time("getter.planRow") { planRowUntimed } }
+    private var planRowUntimed: some View {
         HStack(spacing: 0) {
             scopeRail
             Divider()
@@ -1539,7 +1547,9 @@ struct RoadmapBoardView: View {
         inputs.limit = tableLimit
         // Quantized so a drag does not rebuild the document on every point.
         inputs.width = (width / 8).rounded(.down) * 8
-        let built = PlanTableMemo.built(key: PlanTableDoc.key(inputs)) { PlanTableDoc.build(inputs) }
+        let built = PlanTableMemo.built(key: HarnessPhase.time("PlanTableDoc.key") { PlanTableDoc.key(inputs) }) {
+            HarnessPhase.time("PlanTableDoc.build(miss)") { PlanTableDoc.build(inputs) }
+        }
         let total = groups.reduce(0) { $0 + $1.cards.count }
         return VStack(alignment: .leading, spacing: 0) {
             PlanMissionsDocView(
@@ -1744,7 +1754,7 @@ struct RoadmapBoardView: View {
     }
 
     private var planProjects: [String] {
-        Array(Set(cards.filter { $0.status != "done" }.map(\.project))).sorted()
+        HarnessPhase.time("planProjects") { Array(Set(cards.filter { $0.status != "done" }.map(\.project))).sorted() }
     }
 
     // Every distinct theater any card on the WHOLE board declares (unfiltered
@@ -1756,7 +1766,8 @@ struct RoadmapBoardView: View {
         CommandemRoadmapBoard.knownTheaters(cards)
     }
 
-    private var scopeRail: some View {
+    private var scopeRail: some View { HarnessPhase.time("getter.scopeRail") { scopeRailUntimed } }
+    private var scopeRailUntimed: some View {
         ScrollView {
             // bounded-scroller: the rail is a finite index of scopes/projects,
             // while mission rows live in the virtualized table beside it.
@@ -1822,6 +1833,9 @@ struct RoadmapBoardView: View {
     }
 
     private func scopeButton(_ title: String, key: String, icon: String, count: Int?) -> some View {
+        HarnessPhase.time("scopeRail.button(count: \(count == nil ? "nil" : "n"))") { scopeButtonUntimed(title, key: key, icon: icon, count: count) }
+    }
+    private func scopeButtonUntimed(_ title: String, key: String, icon: String, count: Int?) -> some View {
         Button {
             scopeKey = key
         } label: {
