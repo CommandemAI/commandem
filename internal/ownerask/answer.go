@@ -64,8 +64,9 @@ type AnswerOptions struct {
 	// on unrelated text (2026-11-27: a message about the panel size closed an
 	// unanswered pill decision). A decision with no options keeps closing on
 	// any reply, because nothing else can be matched.
-	DecisionStep bool
-	Options      []string
+	DecisionStep    bool
+	OptionsExpected bool // The note advertises choices; an unparsed list must fail closed.
+	Options         []string
 }
 
 // AnswerResult is the outcome of one check. Size is the transcript size seen
@@ -82,6 +83,9 @@ type AnswerResult struct {
 // the step's chat transcript, reading one bounded tail window. It never fails:
 // every failure is a Note.
 func FindAnswer(o AnswerOptions) AnswerResult {
+	if o.DecisionStep && o.OptionsExpected && len(o.Options) == 0 {
+		return AnswerResult{Note: "options_unparsed"}
+	}
 	if !strings.HasPrefix(o.Anchor, AnchorPrefix) || len(o.Anchor) == len(AnchorPrefix) {
 		return AnswerResult{Note: NoteNoConcreteAnchor}
 	}
