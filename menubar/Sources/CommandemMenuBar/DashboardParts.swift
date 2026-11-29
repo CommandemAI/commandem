@@ -200,11 +200,25 @@ enum DashStripItem: Equatable {
 }
 
 /// A short tile strip: compact tiles, never more than two rows while
-/// collapsed. The column count comes from `ViewThatFits` over one candidate
-/// layout per column count, so nothing reads a geometry or keeps state.
+/// collapsed. The column count is derived once from the measured width
+/// (`columns(width:tiles:)`), so one layout is built per pass. It replaces an
+/// outer `ViewThatFits` over eight candidate layouts, which laid out every
+/// tile eight times at mount (Mission m-aa38f554: 3.3 s of 4.0 s).
 /// `expanded` is the caller's (a SceneStorage, so it persists per window).
 struct DashCompactStrip<Tile: View>: View {
     static var minimumTileWidth: CGFloat { 140 }
+    /// Columns that fit `width`, at most one per tile plus the toggle slot and
+    /// never more than 8: the most `c` with `c` minimum cells and `c - 1` gaps
+    /// inside the width, else 1. This is what the old outer `ViewThatFits`
+    /// over 8...1 candidates chose, computed once instead of laid out 8 times.
+    static func mostColumns(tiles: Int) -> Int { max(1, min(tiles + 1, 8)) }
+    static func columns(width: CGFloat, tiles: Int) -> Int {
+        let most = mostColumns(tiles: tiles)
+        guard width.isFinite else { return most }
+        let fit = Int(((min(width, 10_000) + Space.sm) / (minimumTileWidth + Space.sm)).rounded(.down))
+        return max(1, min(most, fit))
+    }
+
     let tiles: [OverviewTile]
     @Binding var expanded: Bool
     let tile: (OverviewTile) -> Tile
@@ -213,18 +227,24 @@ struct DashCompactStrip<Tile: View>: View {
         self.tiles = tiles; self._expanded = expanded; self.tile = tile
     }
 
+    /// The column count from the measured width. It starts at a typical
+    /// count and is replaced after the first layout; a resize that keeps the
+    /// same count writes nothing and re-renders nothing.
+    @State private var measured = 3
+
     var body: some View {
-        if let c = DashStripDiagnostics.forcedColumns {
-            layout(columns: c).onAppear { DashStripDiagnostics.noteMounted(tiles: tiles.count) }
-        } else {
-            ViewThatFits(in: .horizontal) {
-                ForEach((1...max(1, min(tiles.count + 1, 8))).reversed(), id: \.self) { c in layout(columns: c) }
-            }
+        let _ = DashStripDiagnostics.noteBody()
+        let forced = DashStripDiagnostics.forcedColumns
+        layout(columns: forced ?? min(measured, Self.mostColumns(tiles: tiles.count)))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: Int.self, of: { [count = tiles.count] in
+                Self.columns(width: $0.size.width, tiles: count)
+            }, action: { if forced == nil, measured != $0 { measured = $0 } })
             .onAppear { DashStripDiagnostics.noteMounted(tiles: tiles.count) }
-        }
     }
 
     private func layout(columns c: Int) -> some View {
+        DashStripDiagnostics.noteLayoutBuild()
         let items = DashStripItem.items(count: tiles.count, columns: c, expanded: expanded)
         let rows = stride(from: 0, to: items.count, by: c).map { Array(items[$0..<min($0 + c, items.count)]) }
         return VStack(alignment: .leading, spacing: Space.sm) {
