@@ -232,9 +232,14 @@ func StepMessage(r StepRow, handle string) string {
 	return stepMessage(r, handle, note.Text)
 }
 
+// stepMessage composes the post. It carries no "@name" mention: the app sends
+// it into the Admiral chat, which addresses the agent itself, and a leading "@"
+// would only be a second routing hint (Mission m-dba62cfd). handle stays in the
+// signature for callers; the answer-detection marker opens the text.
 func stepMessage(r StepRow, handle, prose string) string {
+	_ = handle
 	var b strings.Builder
-	fmt.Fprintf(&b, "@%s %s%s] Owner step from %s: %s\n\n", handle, StepMarkPrefix, r.TaskID, r.Project, oneLine(r.Title))
+	fmt.Fprintf(&b, "%s%s] Owner step from %s: %s\n\n", StepMarkPrefix, r.TaskID, r.Project, oneLine(r.Title))
 	b.WriteString("Show this step to the owner as written, with its options, and wait for their reply. Do not answer for them and do not act on it yourself; the app relays the reply to the lane that asked.\n\n")
 	meta := []string{"Project: " + r.Project}
 	if r.MissionTitle != "" {

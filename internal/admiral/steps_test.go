@@ -93,7 +93,7 @@ func TestStepMessageCarriesIDOptionsAndOrigin(t *testing.T) {
 	s.ChatSession = "claude@lane1"
 	q := BuildStepQueue([]rules.OwnerStep{s}, time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC), "Admiral")
 	m := q.Steps[0].Message
-	for _, want := range []string{"@Admiral [commandem owner step t-9]", "alpha", "T t-9", "```options\nPostgres\nSQLite\n```", "Do not answer"} {
+	for _, want := range []string{"[commandem owner step t-9]", "alpha", "T t-9", "```options\nPostgres\nSQLite\n```", "Do not answer"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("message lacks %q:\n%s", want, m)
 		}
@@ -108,8 +108,11 @@ func TestStepMessageCarriesIDOptionsAndOrigin(t *testing.T) {
 func TestStepMessageIsInjectedForAnswerDetection(t *testing.T) {
 	r := StepRow{Project: "p", TaskID: "t-1", Title: "x", Kind: "decision"}
 	msg := StepMessage(r, "Admiral")
-	wire := "Use the admiral subagent to handle this request:\n\n" + strings.TrimPrefix(msg, "@Admiral ")
-	for _, text := range []string{msg, wire} {
+	wire := "Use the admiral subagent to handle this request:\n\n" + msg
+	// Transcripts written before the mention was dropped still carry it.
+	legacy := "@Admiral " + msg // must be built from the new text, not doubled
+	legacyWire := "Use the admiral subagent to handle this request:\n\n" + legacy
+	for _, text := range []string{msg, wire, legacy, legacyWire} {
 		if !claude.IsInjectedUserText(text) {
 			t.Errorf("step post not excluded as injected: %q", text)
 		}
@@ -255,5 +258,22 @@ func TestStaleStepsAreListedWithAReasonAndNeverNext(t *testing.T) {
 	}
 	if q.NextID == old.ID() || q.NextID == quiet.ID() {
 		t.Errorf("a stale step must never be next: %q", q.NextID)
+	}
+}
+
+// Mission m-dba62cfd: the Admiral tab and sendToAdmiralChat address the agent
+// themselves (AdmiralTab.addressed, CommanderSummon.parse(...) ?? text), so a
+// step post needs no "@Admiral " mention to reach it, and must not start with
+// "@": that would route it as a summon of whatever name followed.
+func TestStepMessageNeedsNoMention(t *testing.T) {
+	for _, handle := range []string{"Admiral", "Commander", "Pilot"} {
+		r := StepRow{Project: "p", TaskID: "t-1", Title: "x", Kind: "decision"}
+		msg := StepMessage(r, handle)
+		if strings.HasPrefix(msg, "@") || strings.Contains(strings.SplitN(msg, "\n", 2)[0], "@") {
+			t.Errorf("handle %q: step post opens with a mention: %q", handle, msg)
+		}
+		if !strings.HasPrefix(msg, StepMarkPrefix+"t-1] Owner step from p: x") {
+			t.Errorf("handle %q: post must open with the answer-detection marker: %q", handle, msg)
+		}
 	}
 }
