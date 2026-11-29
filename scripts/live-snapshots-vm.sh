@@ -18,6 +18,11 @@ envargs=(--env "LIVEHANG=$hang")
 [ -n "${PLANT:-}" ] && envargs+=(--env "COMMANDEM_LIVE_SNAPSHOT_PLANT=$PLANT")
 [ -n "${GUEST_QUIT_INSTALLED:-}" ] && envargs+=(--env "GUEST_QUIT_INSTALLED=$GUEST_QUIT_INSTALLED")
 [ -n "${ONLY:-}" ] && envargs+=(--env "COMMANDEM_LIVE_SNAPSHOT_ONLY=$ONLY")
+# Plan-mount experiment (Mission m-aa38f554): treatment switches forwarded into the guest.
+[ -n "${HANG_NO_SAMPLE:-}" ] && envargs+=(--env "COMMANDEM_HANG_NO_SAMPLE=$HANG_NO_SAMPLE")
+[ -n "${DASH_STRIP_COLUMNS:-}" ] && envargs+=(--env "COMMANDEM_DASH_STRIP_COLUMNS=$DASH_STRIP_COLUMNS")
+[ -n "${PLAN_COLLAPSED:-}" ] && envargs+=(--env "COMMANDEM_LIVE_SNAPSHOT_PLAN_COLLAPSED=$PLAN_COLLAPSED")
+[ -n "${GUEST_STOP_MEDIAANALYSISD:-}" ] && envargs+=(--env "GUEST_STOP_MEDIAANALYSISD=$GUEST_STOP_MEDIAANALYSISD")
 [ -n "${MIN_STATES:-}" ] && envargs+=(--env "COMMANDEM_LIVE_SNAPSHOT_MIN_STATES=$MIN_STATES")
 # CONTROL=activate-red: a normal activating launch under the external observer must go red.
 [ "${CONTROL:-}" = activate-red ] && envargs+=(--env "GUEST_MODE=activate-red" --env "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow")
@@ -45,7 +50,7 @@ if [ $rc -eq 0 ] && [ -z "${CONTROL:-}" ] && [ -z "${ONLY:-}" ] && ! grep -q 'CA
 fi
 n=$(ls -1 "$livedir"/*.png 2>/dev/null | wc -l | tr -d ' ')
 echo "commandem: --- CAPTURE SUMMARY ($log) ---"
-grep "CAPTURE SUMMARY\|INCOMPLETE\|FAILING:\|SKIP vm-only\|VM-ONLY SKIPPED\|PLANTED" "$log" \
+grep "CAPTURE SUMMARY\|INCOMPLETE\|FAILING:\|SKIP vm-only\|VM-ONLY SKIPPED\|PLANTED\|PLANT NOT DELIVERED\|PLAN-MOUNT\|PLAN-IDLE-BASELINE\|PLAN-DASH\|DASH-STRIP" "$log" \
   || echo "commandem: no CAPTURE SUMMARY line found in $log (did the app exit before reaching it?)"
 dn=$(ls -1 "$livedir"/diagnostics/hang_samples "$livedir"/diagnostics/crash-reports 2>/dev/null | grep -c '\.')
 echo "commandem: hang diagnostics copied to $livedir/diagnostics ($dn hang sample/crash report file(s); load.log has load per run)"
@@ -53,6 +58,17 @@ echo "commandem: captured $n live window state(s) in the VM, copied to $livedir"
 if [ "${CONTROL:-}" = activate-red ]; then
   if [ $rc -eq 0 ]; then echo "commandem: CONTROL activate-red PASSED: the observer flagged the activating launch (red, as required)"; exit 0; fi
   echo "commandem: CONTROL activate-red FAILED: the activating launch was not flagged" >&2; exit 1
+fi
+if [ "${PLANT:-}" != "${PLANT#plan-mount-block:}" ]; then
+  # Planted plan-mount block (the experiment's discriminating control): the log must say
+  # PLANTED, and PLAN-MOUNT must read back at least the planted seconds.
+  secs="${PLANT#plan-mount-block:}"
+  got="$(grep -o 'PLAN-MOUNT max main-thread gap [0-9.]*' "$log" | awk '{print $NF}')"
+  if [ $rc -eq 0 ] && grep -q "PLANTED plan-mount-block" "$log" && [ -n "$got" ] \
+     && awk -v g="$got" -v s="$secs" 'BEGIN{exit !(g >= s - 0.1)}'; then
+    echo "commandem: CONTROL plan-mount-block PASSED: planted ${secs}s, PLAN-MOUNT read back ${got}s"; exit 0
+  fi
+  echo "commandem: CONTROL plan-mount-block FAILED: planted ${secs}s, PLAN-MOUNT read ${got:-nothing}, run exit=$rc" >&2; exit 1
 fi
 if [ -n "${PLANT:-}" ]; then
   # Planted-blank control: the run must be red, and ONLY the planted capture may be INCOMPLETE.

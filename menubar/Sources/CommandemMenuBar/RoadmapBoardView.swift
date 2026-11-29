@@ -601,6 +601,7 @@ struct RoadmapBoardView: View {
         let _ = RenderWatch.tick("RoadmapBoardView")
         let _ = RenderWatch.tick("RoadmapBoard")
         let _ = installRowActions()
+        let _ = PlanMountProbe.fireArmedBlock() // harness plant (nil-checked, one-shot)
         VStack(alignment: .leading, spacing: Space.md) {
             if !inProject { planHeader }
 
