@@ -864,6 +864,69 @@ enum LiveSnapshot {
     }
 #endif
 
+    /// COMMANDEM_LIVE_SNAPSHOT_ONLY=plan-mount (Mission m-aa38f554): opens only the Plan pane on
+    /// the 1,522-Mission fixture and reads the mount. Emits PLAN-IDLE-BASELINE (the same 20 ms
+    /// tick loop for 4 s with nothing mounting, just before the open), PLAN-MOUNT (max gap),
+    /// PLAN-MOUNT-SUM (sum of gaps over 50 ms), PLAN-DASH, and DASH-STRIP when the strip mounted.
+    /// COMMANDEM_LIVE_SNAPSHOT_PLANT=plan-mount-block:<s> blocks main inside the mount and prints
+    /// PLANTED only when the block actually ran. COMMANDEM_LIVE_SNAPSHOT_PLAN_COLLAPSED=1 collapses
+    /// the dashboard through the harness prefs. Returns false when a requested plant never fired.
+    @MainActor private static func capturePlanMount(model: CommandemModel) async -> Bool {
+        func settle(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+        func load() -> String {
+            var l = [Double](repeating: 0, count: 3)
+            return getloadavg(&l, 3) == 3 ? String(format: "%.1f/%.1f/%.1f", l[0], l[1], l[2]) : "unknown"
+        }
+        func f(_ v: Double) -> String { String(format: "%.3f", v) }
+        let env = ProcessInfo.processInfo.environment
+        let defaults = HarnessPrefs.store
+        let previousView = defaults.object(forKey: "commandem.plan.view")
+        let previousScope = defaults.object(forKey: "commandem.plan.scope")
+        let previousCollapsed = defaults.object(forKey: "commandem.plan.dashboard.collapsed")
+        defer {
+            if let previousView { defaults.set(previousView, forKey: "commandem.plan.view") }
+            else { defaults.removeObject(forKey: "commandem.plan.view") }
+            if let previousScope { defaults.set(previousScope, forKey: "commandem.plan.scope") }
+            else { defaults.removeObject(forKey: "commandem.plan.scope") }
+            if let previousCollapsed { defaults.set(previousCollapsed, forKey: "commandem.plan.dashboard.collapsed") }
+            else { defaults.removeObject(forKey: "commandem.plan.dashboard.collapsed") }
+            RoadmapBoardView.harnessCards = nil
+            PlanPollPolicy.assumeActive = false
+            PlanMountProbe.armedBlock = nil
+        }
+        defaults.set("Table", forKey: "commandem.plan.view")
+        defaults.set("all", forKey: "commandem.plan.scope")
+        let collapsed = env["COMMANDEM_LIVE_SNAPSHOT_PLAN_COLLAPSED"] == "1"
+        defaults.set(collapsed, forKey: "commandem.plan.dashboard.collapsed")
+        RoadmapBoardView.harnessCards = PlanLoadFixture.missions()
+        await settle(1.0)
+        let baseLoad = load()
+        let idle = await PlanMountProbe.measure(seconds: 4.0)
+        log("PLAN-IDLE-BASELINE max main-thread gap \(f(idle.maxGap))s sum>50ms \(f(idle.sumOver))s in 4s, nothing mounting, load \(baseLoad) -> \(load())")
+        let plant = PlanMountProbe.plantSeconds(env["COMMANDEM_LIVE_SNAPSHOT_PLANT"])
+        PlanMountProbe.armedBlock = plant
+        let mountLoad = load()
+        model.pendingWindowCommand = WorkPane.plan.command
+        let mount = await PlanMountProbe.measure(seconds: 4.0)
+        log("PLAN-MOUNT max main-thread gap \(f(mount.maxGap))s in 4s after open, fixture=1522, load \(mountLoad) -> \(load())")
+        log("PLAN-MOUNT-SUM sum of gaps over 50ms \(f(mount.sumOver))s in 4s after open, ticks=\(mount.ticks)")
+        log("PLAN-DASH collapsed=\(collapsed ? 1 : 0)")
+        if let strip = DashStripDiagnostics.mountedLine { log(strip) }
+        var ok = true
+        if let plant {
+            if let fired = PlanMountProbe.firedBlock {
+                log("PLANTED plan-mount-block \(plant) (blocked main \(f(fired.actual))s inside the mount)")
+            } else {
+                log("PLANT NOT DELIVERED plan-mount-block \(plant): the Plan board body never ran the block")
+                ok = false
+            }
+        }
+        capture("live-16-plan-pane-default")
+        model.pendingWindowCommand = WorkPane.closeCommand
+        await settle(0.6)
+        return ok
+    }
+
     /// COMMANDEM_LIVE_SNAPSHOT_ONLY=probes: the assembled chat pane with the Probes chip, the chat-options
     /// overlay with and without a pane banner, and a pending probe notice above the composer.
     @MainActor private static func captureProbes(model: CommandemModel) async {
@@ -3232,6 +3295,12 @@ enum LiveSnapshot {
                 NSApp.terminate(nil)
                 return
             }
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "plan-mount" {
+                let ok = await capturePlanMount(model: model)
+                if !ok { exit(1) }
+                NSApp.terminate(nil)
+                return
+            }
             // Scoped title-bar check (COMMANDEM_LIVE_SNAPSHOT_ONLY=titlebar): the
             // real window at several widths, one capture each, then exit.
             if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "titlebar" {
@@ -4296,16 +4365,10 @@ enum LiveSnapshot {
                 let mountLoad = planLoad()
                 model.pendingWindowCommand = WorkPane.plan.command
                 // Max gap between 20ms main-actor ticks while the pane mounts.
-                var worstGap = 0.0
-                var last = ProcessInfo.processInfo.systemUptime
-                let mountEnd = last + 4.0
-                while last < mountEnd {
-                    try? await Task.sleep(nanoseconds: 20_000_000)
-                    let now = ProcessInfo.processInfo.systemUptime
-                    worstGap = max(worstGap, now - last - 0.020)
-                    last = now
-                }
+                let mountStats = await PlanMountProbe.measure(seconds: 4.0)
+                let worstGap = mountStats.maxGap
                 log("PLAN-MOUNT max main-thread gap \(String(format: "%.3f", worstGap))s in 4s after open, fixture=1522, load \(mountLoad) -> \(planLoad())")
+                log("PLAN-MOUNT-SUM sum of gaps over 50ms \(String(format: "%.3f", mountStats.sumOver))s in 4s after open, ticks=\(mountStats.ticks)")
                 capture("live-16-plan-pane-default")
                 await stateLedger.runState(.planIdleRender) {
                     // Plan is tighter than the generic 1.0/s: an idle pane must not
