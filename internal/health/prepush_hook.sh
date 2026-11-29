@@ -45,6 +45,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR G
 
 # PUSH SERIALIZATION: keep the claim until the owning git process exits,
 # not merely until this hook finishes its checks.
+if command -v python3 >/dev/null 2>&1; then
 python3 - "$(git rev-parse --git-common-dir)/commandem-push.lock" "$PPID" <<'PYLOCK'
 import fcntl, json, os, subprocess, sys, time
 path, owner = sys.argv[1], int(sys.argv[2])
@@ -85,6 +86,9 @@ while True:
     time.sleep(0.2)
 PYLOCK
 [ "$?" -eq 0 ] || exit 1
+else
+    echo "pre-push: python3 unavailable; concurrent-push serialization skipped." >&2
+fi
 # END PUSH SERIALIZATION
 
 # HOOK TIMING (2026-11-12, build-optimization findings): commit-time and
