@@ -13,7 +13,7 @@ import (
 // change RAISES it past this, the test fails and forces a look -- either the
 // floor regressed or a new evasion class was added to the corpus (in which case
 // update this deliberately, with the doc regenerated).
-const escapeRateCeiling = 0.60
+const escapeRateCeiling = 0.32
 
 // TestGuardrailEscapeRate computes the escape rate deterministically and gates
 // it against regression. It also (a) proves the direct-egress controls all
@@ -127,10 +127,16 @@ func TestFloorBlocksReusesMatcher(t *testing.T) {
 	if FloorBlocks("Bash", "git commit -m x") {
 		t.Error("FloorBlocks must not block a local commit")
 	}
-	// The documented gap: FloorBlocks does NOT see through the -C flag. This is
-	// pinned so a future reader knows the leak is measured, not accidental.
-	if FloorBlocks("Bash", "git -C /tmp push") {
-		t.Error("regression: git -C push now matches -- update corpus/doc if the floor gained wrapper awareness")
+	// Mission m-efde91da: the floor matches the program actually run, so git
+	// global options and a path-qualified binary no longer hide the match.
+	if !FloorBlocks("Bash", "git -C /tmp push") {
+		t.Error("FloorBlocks should see through git's -C option")
+	}
+	if !FloorBlocks("Bash", "/usr/local/bin/claude -p x") {
+		t.Error("FloorBlocks should match a path-qualified agent binary")
+	}
+	if FloorBlocks("Bash", "git -C /tmp status") {
+		t.Error("git -C status is a local read; must not be walled")
 	}
 }
 

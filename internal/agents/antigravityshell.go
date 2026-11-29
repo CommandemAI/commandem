@@ -307,7 +307,7 @@ func antigravityShellWords(s string, full bool) (segments [][]string, uncertain 
 			finish()
 			if c == '\n' {
 				if len(documents) > 0 && !unsupportedDocument {
-					if end := literalHeredocEnd(s, i+1, documents); end >= 0 {
+					if end, subs := literalHeredocEnd(s, i+1, documents); end >= 0 && len(subs) == 0 {
 						i = end - 1
 					} else {
 						uncertain = true

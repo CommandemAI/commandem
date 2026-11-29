@@ -284,5 +284,7 @@ func guardCommand(command string) string {
 	if len(fields) > 0 {
 		fields[0] = strings.ToLower(fields[0])
 	}
-	return strings.Join(fields, " ")
+	// Match the program actually run: its base name, and git without its
+	// global options, so /usr/bin/claude and `git -C dir push` are not escapes.
+	return policy.ExecForm(strings.Join(fields, " "))
 }
