@@ -631,3 +631,35 @@ func TestProjectLastActivityReadsNamedAccountTranscriptMTime(t *testing.T) {
 		t.Fatalf("named-account transcript append must count as activity, got %v", got)
 	}
 }
+
+// An empty step returned twice used to stay held with nothing visible.
+func TestAdmiralEmptyStepReturnedTwiceRaisesT13(t *testing.T) {
+	alpha, _ := ownerStepFixture(t)
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "standard")
+	t.Setenv("COMMANDEM_ADMIRAL_STEP_PROJECT", "stepalpha")
+	addOwnerStep(t, "stepalpha", alpha, "Bare title", "")
+	w := queueSteps(t).AdmiralSteps
+	if len(w.Steps) != 1 {
+		t.Fatalf("steps: %+v", w)
+	}
+	t13 := func() bool {
+		_, out, _ := ownedReminderCLI(t, "admiral", "status", "--json")
+		return strings.Contains(out, `"trigger": "T13"`) || strings.Contains(out, `"trigger":"T13"`)
+	}
+	write := func(count int, at time.Time) {
+		f := admiralReturnsFile{SchemaVersion: admiralReturnsSchema, Returns: map[string]admiralReturnEntry{
+			w.Steps[0].ID: {Count: count, LastAt: at.UTC().Format(time.RFC3339)}}}
+		b, _ := json.Marshal(f)
+		if err := os.WriteFile(admiralReturnsPath(), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(1, time.Now().Add(-3*time.Hour))
+	if t13() {
+		t.Fatal("one return is still inside the bounded retries")
+	}
+	write(2, time.Now().Add(-3*time.Hour))
+	if !t13() {
+		t.Fatal("an empty step returned twice must escalate visibly")
+	}
+}
