@@ -9,14 +9,18 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"os"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/lanecapacity"
 	"github.com/CommandemAI/commandem/internal/llm"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/sysmon"
+	"github.com/spf13/cobra"
 )
 
 type planResourceCapacity struct {
@@ -174,3 +178,62 @@ func planRunUsesCompute(phase string) bool {
 
 func intPointer(value int) *int           { return &value }
 func floatPointer(value float64) *float64 { return &value }
+
+// cmdCapacity reports a passive snapshot. It never starts a provider probe or
+// changes an allocation. A later caller must still acquire its own resources.
+func cmdCapacity(cmd *cobra.Command, args []string) int {
+	if len(args) != 0 {
+		fmt.Fprintln(os.Stderr, "commandem: capacity takes no positional arguments")
+		return 2
+	}
+	now := time.Now()
+	prefs, err := support.LoadPreferences()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: preferences: %v\n", err)
+		return 1
+	}
+	root := support.InspectionPath()
+	ctx, cancel := context.WithTimeout(cmd.Context(), 15*time.Second)
+	defer cancel()
+	rows := lanecapacity.UsageRows(now, loadClaudeRealUsageForAccount)
+	diskPath, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	report := lanecapacity.Read(ctx, root, diskPath, prefs.BuildSlots, rows, now)
+	if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
+		return emitJSON(map[string]any{"capacity": report})
+	}
+	fmt.Printf("Capacity %s. %s\n", report.Verdict, report.Reason)
+	fmt.Printf("Build slots %d free of %d, %d builds running\n", report.FreeBuildSlots, report.BuildSlots, len(report.RunningBuilds))
+	for _, b := range report.RunningBuilds {
+		fmt.Printf("  %s slot %d: %s (pid %d)\n", b.Lane, b.Slot, b.Label, b.PID)
+	}
+	if report.LoadPerCore != nil {
+		fmt.Printf("Load %.2f per core\n", *report.LoadPerCore)
+	}
+	if report.FreeDiskBytes != nil {
+		fmt.Printf("Disk %.1f GiB available\n", float64(*report.FreeDiskBytes)/(1<<30))
+	}
+	fmt.Printf("Build lane cap %d: %s\n", report.BuildLaneCap, report.BuildLanesVerdict)
+	fmt.Printf("VM headroom %s. %s\n", report.VMHeadroomVerdict, report.VMHeadroomReason)
+	for _, p := range report.Workbenches {
+		fmt.Printf("%s %s workbenches: %d free (%d existing, %d reusable, cap %d)\n", p.Project, p.Provider, p.Free, p.Existing, p.Reusable, p.Cap)
+	}
+	fmt.Printf("Open squadrons %d\n", len(report.OpenSquadrons))
+	for _, sq := range report.OpenSquadrons {
+		fmt.Printf("  %s: %s\n", sq.Project, sq.Title)
+	}
+	for _, a := range report.Accounts {
+		used := "not reported"
+		if a.UsedPct != nil {
+			used = fmt.Sprintf("%.0f%%", *a.UsedPct)
+		}
+		fmt.Printf("%s/%s weekly %s: %s. %s\n", a.Provider, a.Account, used, a.Verdict, a.Reason)
+	}
+	for _, why := range report.Unavailable {
+		fmt.Printf("Unavailable %s\n", why)
+	}
+	return 0
+}
