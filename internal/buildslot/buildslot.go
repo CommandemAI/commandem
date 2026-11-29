@@ -133,6 +133,7 @@ type Holder struct {
 	PID     int       `json:"pid"`
 	Label   string    `json:"label,omitempty"`
 	Command string    `json:"command,omitempty"`
+	Session string    `json:"session,omitempty"` // chat session that asked for the slot
 	CWD     string    `json:"cwd,omitempty"`
 	Since   time.Time `json:"since"`
 }

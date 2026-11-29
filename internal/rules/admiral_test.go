@@ -242,3 +242,20 @@ func TestAdmiralT7WaitsWhileMembersWork(t *testing.T) {
 		})
 	}
 }
+
+// A coordinator whose session holds or waits on a build slot is working on a
+// long build or test, so T7 holds even with idle members.
+func TestAdmiralT7HoldsWhileCoordinatorUsesBuildSlot(t *testing.T) {
+	for _, slot := range []bool{false, true} {
+		s := admSq(func(q *AdmSquadron) {
+			q.Coordinator, q.CoordinatorSilentSeconds = "a", 25*60
+			q.Members[0].SilentSeconds, q.Members[0].Staleness = 25*60, "quiet"
+			q.Members = append(q.Members, AdmMember{ID: "b", Live: true, SessionVerified: true,
+				Status: "running", Staleness: "stale", SilentSeconds: 40 * 60})
+			q.CoordinatorBuildSlot = slot
+		})
+		if got := admFires(s, "T7"); (len(got) != 0) == slot {
+			t.Fatalf("build slot=%t: T7 = %+v", slot, got)
+		}
+	}
+}

@@ -1,0 +1,55 @@
+{
+ "id": "sq-wake32",
+ "project": "fixture-project",
+ "coordinator": "commandem-coord",
+ "created_at": "2026-11-29T17:36:14.369869Z",
+ "members": [
+  {
+   "id": "commandem-coord",
+   "session_id": "coord-session",
+   "status": "running",
+   "heartbeat_at": "2026-11-29T17:36:14.818726Z",
+   "joined_at": "2026-11-29T17:36:14.369869Z"
+  },
+  {
+   "id": "plan-board-residual",
+   "agent": "claude",
+   "session_id": "coord-session",
+   "status": "running",
+   "heartbeat_at": "2026-11-29T17:36:14.558821Z",
+   "joined_at": "2026-11-29T17:36:14.558821Z"
+  },
+  {
+   "id": "release-build-check",
+   "agent": "claude",
+   "session_id": "coord-session",
+   "status": "running",
+   "heartbeat_at": "2026-11-29T17:36:18.342726Z",
+   "joined_at": "2026-11-29T17:36:18.342726Z"
+  },
+  {
+   "id": "admiral-paste-vm",
+   "agent": "claude",
+   "session_id": "coord-session",
+   "status": "done",
+   "heartbeat_at": "2026-11-29T17:38:53.187105Z",
+   "joined_at": "2026-11-29T17:36:21.222436Z"
+  },
+  {
+   "id": "bg-agent-enroll",
+   "agent": "claude",
+   "session_id": "coord-session",
+   "status": "done",
+   "heartbeat_at": "2026-11-29T17:40:00Z",
+   "joined_at": "2026-11-29T17:39:00.234317Z"
+  },
+  {
+   "id": "batch-m",
+   "agent": "claude",
+   "session_id": "coord-session",
+   "status": "running",
+   "heartbeat_at": "2026-11-29T17:40:00Z",
+   "joined_at": "2026-11-29T17:48:30.90666Z"
+  }
+ ]
+}

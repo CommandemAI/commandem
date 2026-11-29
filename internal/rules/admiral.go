@@ -75,6 +75,9 @@ type AdmSquadron struct {
 	CoordinatorSession       string // exact session observed by FromView
 	CoordinatorSilentSeconds int
 	CoordinatorActivity      lanelive.Activity
+	// CoordinatorBuildSlot is true while the coordinator's session holds or
+	// waits on a build slot: a long build or test is work, not silence.
+	CoordinatorBuildSlot bool
 }
 
 // AdmVerifierRecord is one verifier outcome for a Mission's check.
@@ -240,7 +243,7 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 		// a working peer (a fresh beat or a build-slot wait) holds T7 unless the coordinator cannot act: its
 		// process is dead or its account is at its limit.
 		silent := time.Duration(q.CoordinatorSilentSeconds) * time.Second
-		if q.Coordinator != "" && !coordinatorWaiting && verifiedPeers > 0 && silent > liveWindow &&
+		if q.Coordinator != "" && !coordinatorWaiting && !q.CoordinatorBuildSlot && verifiedPeers > 0 && silent > liveWindow &&
 			!q.CoordinatorActivity.Live(s.Now, liveWindow) {
 			working := 0
 			coordDead, coordLimited := false, false
