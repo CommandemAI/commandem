@@ -219,12 +219,14 @@ func MarkHandled(id, by, note string, now time.Time) (string, RelayEntry, error)
 	var stepID string
 	var out RelayEntry
 	var found, answered bool
+	var reason string
 	err := MutateAnswers(func(f *AnswersFile) bool {
 		for k, e := range f.Answers {
 			if k != id && !strings.HasSuffix(k, ":"+id) {
 				continue
 			}
 			found = true
+			reason = e.Note
 			if !e.Answered || e.Relay == nil {
 				continue
 			}
@@ -245,7 +247,9 @@ func MarkHandled(id, by, note string, now time.Time) (string, RelayEntry, error)
 	switch {
 	case err != nil:
 		return "", RelayEntry{}, err
-	case !found || !answered:
+	case found && !answered:
+		return "", RelayEntry{}, fmt.Errorf("owner step %q has no answered Admiral relay (answer status: %s); no relay to settle", id, reason)
+	case !found:
 		return "", RelayEntry{}, fmt.Errorf("owner step %q was never answered through the Admiral, so there is no relay to settle", id)
 	}
 	return stepID, out, nil
