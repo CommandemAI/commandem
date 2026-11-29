@@ -245,6 +245,9 @@ struct RoadmapBoardView: View {
         columnCache[status] ?? []
     }
     private func recomputeColumns() {
+        HarnessPhase.time("recomputeColumns") { recomputeColumnsUntimed() }
+    }
+    private func recomputeColumnsUntimed() {
         var next: [String: [CommandemRoadmapBoard.Mission]] = [:]
         for status in CommandemRoadmapBoard.columns {
             next[status] = CommandemRoadmapBoard.cards(scopedCards, in: status, matching: searchText)
@@ -603,7 +606,7 @@ struct RoadmapBoardView: View {
         let _ = installRowActions()
         let _ = PlanMountProbe.fireArmedBlock() // harness plant (nil-checked, one-shot)
         VStack(alignment: .leading, spacing: Space.md) {
-            if !inProject { planHeader }
+            if !inProject { planHeader.harnessPhase("planHeader.ViewThatFits") }
 
             if !inProject, !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 searchResults
@@ -1519,7 +1522,8 @@ struct RoadmapBoardView: View {
     /// The Table as ONE document (PlanTableDoc; the affordance ledger is there and
     /// in the roadmap Mission note). `tableLimit` is the "Show more" step.
     private var tableView: some View {
-        GeometryReader { geo in tableContent(width: geo.size.width) }
+        GeometryReader { geo in HarnessPhase.time("tableContent.build") { tableContent(width: geo.size.width) } }
+            .harnessPhase("tableContent.layout")
     }
 
     private func tableContent(width: CGFloat) -> some View {
