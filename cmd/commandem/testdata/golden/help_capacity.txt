@@ -1,0 +1,8 @@
+Report room to start a lane from build slots, disk, workbenches and cached weekly usage.
+
+Usage:
+  commandem capacity [flags]
+
+Flags:
+  -h, --help   help for capacity
+      --json   Emit a named capacity object.
