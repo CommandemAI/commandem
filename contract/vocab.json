@@ -367,6 +367,7 @@
   "squadron_staleness": ["fresh", "quiet", "stale", "dead"],
   "squadron_events": ["created", "joined", "task_changed", "status_changed", "stale", "claim_overlap", "stopped", "left_done", "left_stopped", "closed", "queue_claim", "queue_completion", "queue_blocked", "queue_pause", "queue_finish", "origin_chat_move"],
   "squadron_task_states": ["pending", "claimed", "done", "failed"],
+  "squadron_board_task_states": ["pending", "claimed", "ready", "landed", "failed"],
   "team_brief_author_kinds": ["admiral", "squad_leader", "squadron_launch", "owner", "agent"],
   "team_brief_ref_kinds": ["file", "mission", "commit", "receipt", "url", "handoff"],
   "team_brief_relations": ["lead", "report", "peer", "reviewer", "reviewed_by", "feeds", "fed_by"],

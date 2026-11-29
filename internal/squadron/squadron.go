@@ -146,6 +146,13 @@ type PlannedTask struct {
 	DoneAt    *time.Time `json:"done_at,omitempty"`
 	Result    string     `json:"result,omitempty"`
 	Check     string     `json:"check,omitempty"`
+
+	// Derived on the view only, never stored (see boardTaskViews).
+	BoardState     string `json:"board_state,omitempty"`
+	Holder         string `json:"holder,omitempty"`
+	HolderAddress  string `json:"holder_address,omitempty"`
+	MissionTaskRef string `json:"mission_task_ref,omitempty"`
+	Unassigned     bool   `json:"unassigned,omitempty"`
 }
 
 // Member is one lane. Fields here are REPORTED; derived values live on

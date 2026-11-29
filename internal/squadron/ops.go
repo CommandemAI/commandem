@@ -201,6 +201,7 @@ func (s *Squadron) Join(in JoinInput, now time.Time) ([]ClaimWarning, error) {
 	setStr(&m.WorkbenchDir, in.Dir)
 	setStr(&m.Branch, in.Branch)
 	setStr(&m.TaskRef, in.TaskRef)
+	s.noteAssignment(m.ID, in.TaskRef, now)
 	setStr(&m.PIDStarted, in.PIDStarted)
 	setStr(&m.RunID, in.RunID)
 	setStr(&m.ChatAddress, in.ChatAddress)
@@ -283,6 +284,7 @@ func (s *Squadron) Beat(in BeatInput, now time.Time) (changed bool, warns []Clai
 	}
 	if in.TaskRef != nil && *in.TaskRef != m.TaskRef {
 		m.TaskRef = *in.TaskRef
+		s.noteAssignment(m.ID, m.TaskRef, now)
 		changed = true
 	}
 	status := in.Status
@@ -444,6 +446,12 @@ func (s *Squadron) LinkMission(ref string, tasks []PlannedTask) error {
 	}
 	if s.Queue != nil && (tasks != nil || ref != s.MissionRef) {
 		return fmt.Errorf("the Mission board cannot be replaced after the task queue has been configured")
+	}
+	if tasks != nil && ref == s.MissionRef && len(s.PlannedTasks) > 0 {
+		// Linking the same Mission again picks up tasks added since, and keeps
+		// every existing row with its holder.
+		_, err := s.ResyncMission(tasks)
+		return err
 	}
 	s.MissionRef = ref
 	if tasks != nil {

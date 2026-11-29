@@ -121,6 +121,10 @@ type Deps struct {
 	// AutoClose reports why a settled member's Git disposition blocks closure.
 	// Nil skips the check, as in brief and other read-only fast views.
 	AutoClose func(Member) string
+	// ProjectLanes lists the project's live workbench lanes with unlanded work
+	// (see OutsideOverlaps). Nil means not observable: only member-to-member
+	// overlaps are derived.
+	ProjectLanes func(project string) []LaneTouch
 }
 
 // MemberView is a member with its derived fields. Derived values are never
@@ -192,6 +196,12 @@ type Overlap struct {
 	Claims   []string `json:"claims,omitempty"`
 	Paths    []string `json:"paths,omitempty"`
 	Reserved []string `json:"reserved,omitempty"`
+	// OtherKind is member (both lanes are on this squadron) or outside_lane (the
+	// other lane is a live workbench of the project that is not a member).
+	// OtherLane names the outside lane; Reason is the line a surface shows.
+	OtherKind string `json:"other_kind,omitempty"`
+	OtherLane string `json:"other_lane,omitempty"`
+	Reason    string `json:"reason,omitempty"`
 }
 
 // Summary counts the live members by effective status and overlay.
@@ -305,11 +315,13 @@ func Derive(s *Squadron, now time.Time, d Deps) View {
 	for _, m := range s.Members {
 		v.Members = append(v.Members, deriveMember(m, now, thr, d))
 	}
+	v.PlannedTasks = s.boardTaskViews(v.Members)
 	v.AutoCloseReady, v.AutoCloseBlockers = deriveAutoClose(s, d.AutoClose)
 	v.AutoCloseQueuePending = d.AutoClose != nil && !s.Closed() && !s.queueTerminal()
 	v.AutoCloseReady = v.AutoCloseReady && !v.AutoCloseQueuePending
 	v.AutoCloseAbandoned, v.AutoCloseReason, v.AutoCloseAttention = deriveAbandon(s, v.Members, now, thr, d)
 	v.Overlaps = overlaps(v.Members)
+	v.Overlaps = append(v.Overlaps, OutsideOverlaps(v.Members, s.Project, d.ProjectLanes)...)
 	v.OverlapFiles = overlapFiles(v.Members, v.Overlaps)
 	v.LandingOrder = LandingOrder(v.Members)
 	v.Handle = s.Handle
@@ -546,6 +558,8 @@ func overlaps(ms []MemberView) []Overlap {
 			}
 			if len(o.Claims) > 0 || len(o.Paths) > 0 || len(o.Reserved) > 0 {
 				sort.Strings(o.Paths)
+				o.OtherKind = OverlapMember
+				o.Reason = memberReason(a.ID, b.ID, o)
 				out = append(out, o)
 			}
 		}
