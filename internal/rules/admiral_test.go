@@ -259,3 +259,30 @@ func TestAdmiralT7HoldsWhileCoordinatorUsesBuildSlot(t *testing.T) {
 		}
 	}
 }
+
+// A member recorded on an at-limit account cannot act even with no claim
+// (T6 used to need a claim, so an unclaimed lane on a spent account was
+// invisible). Finished or departed members stay quiet.
+func TestAdmiralT6SurfacesUnclaimedMemberOnLimitedAccount(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		status  string
+		live    bool
+		account string
+		fire    bool
+	}{
+		{"running, no claim, at limit", "running", true, "spent", true},
+		{"done", "done", true, "spent", false},
+		{"left", "running", false, "spent", false},
+		{"other account", "running", true, "fine", false},
+		{"unknown account", "running", true, "", false},
+	} {
+		s := admSq(func(q *AdmSquadron) {
+			q.Members[0] = AdmMember{ID: "a", Agent: "claude", Account: tc.account, Live: tc.live, Status: tc.status, Staleness: "fresh"}
+		})
+		s.LimitedAccounts = []AdmAccount{{"claude", "spent"}}
+		if got := admFires(s, "T6"); (len(got) != 0) != tc.fire {
+			t.Errorf("%s: T6 = %+v, want fire=%t", tc.name, got, tc.fire)
+		}
+	}
+}
