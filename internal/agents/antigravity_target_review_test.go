@@ -5,6 +5,7 @@ package agents
 import (
 	"bufio"
 	"encoding/json"
+	"io"
 	"net"
 	"strings"
 	"testing"
@@ -49,16 +50,24 @@ func targetDraftReply(t *testing.T, gate *antigravityApprovalGate, forward []byt
 		t.Fatal(err)
 	}
 	defer connection.Close()
-	if err := connection.SetDeadline(time.Now().Add(time.Second)); err != nil {
+	if err := connection.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	wire := append(append([]byte(nil), forward...), '\n')
 	if _, err := connection.Write(wire); err != nil {
 		t.Fatal(err)
 	}
-	line, err := bufio.NewReader(connection).ReadBytes('\n')
+	br := bufio.NewReader(connection)
+	line, err := br.ReadBytes('\n')
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Same cause as fcCall: the gate replies first, then appends its audit
+	// row, and closes the connection only when the handler returns. Wait for
+	// EOF so no write lands under COMMANDEM_HOME/HOME after the test returns
+	// (t.TempDir RemoveAll: "directory not empty").
+	if _, err := io.Copy(io.Discard, br); err != nil {
+		t.Fatalf("gate did not finish after its reply: %v", err)
 	}
 	var reply permDecision
 	if err := json.Unmarshal(line, &reply); err != nil {
