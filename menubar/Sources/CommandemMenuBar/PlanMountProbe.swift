@@ -26,6 +26,25 @@ struct PlanMountGapStats: Equatable {
 }
 
 enum PlanMountProbe {
+    /// The PLAN-MOUNT gate limit, seconds of main-thread gap while the Plan pane mounts (the VM
+    /// gate, activation on). Chosen from data (Mission m-03f8638e, 2026-11-29): macOS 27 guest
+    /// readings are 1.037, 1.0 to 1.3 and 1.185 s on the 1522-Mission fixture, so 2.0 s clears the
+    /// worst reading by about 1.5x and leaves room for load noise; the known regression, 22.4 s
+    /// on the macOS 15 guest, and the host's 1.6 to 5.3 s are far over it. Not a target: the mount
+    /// is still slow, the gate only stops it getting worse unseen. Override:
+    /// COMMANDEM_PLAN_MOUNT_LIMIT_SECONDS.
+    static let defaultLimitSeconds = 2.0
+    static func limitSeconds(env: [String: String]) -> Double {
+        if let v = env["COMMANDEM_PLAN_MOUNT_LIMIT_SECONDS"], let d = Double(v), d > 0, d.isFinite { return d }
+        return defaultLimitSeconds
+    }
+    /// The summary line; `exceeded` fails the gate. Pure.
+    static func limitVerdict(gap: Double, limit: Double) -> (line: String, exceeded: Bool) {
+        let exceeded = gap > limit
+        return ("PLAN-MOUNT-LIMIT max gap \(String(format: "%.3f", gap))s vs limit \(String(format: "%.3f", limit))s: "
+                + (exceeded ? "EXCEEDED" : "ok"), exceeded)
+    }
+
     /// Runs the 20 ms tick loop for `seconds` on the main actor and returns the
     /// gap statistics. Uses systemUptime (monotonic, survives guest clock jumps).
     @MainActor static func measure(seconds: Double) async -> PlanMountGapStats {
