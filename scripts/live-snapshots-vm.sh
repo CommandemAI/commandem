@@ -15,6 +15,12 @@ livedir="${LIVEDIR:-$repo/menubar/.live-snapshots-vm}"
 hang="${LIVEHANG:-2400}"
 rm -rf "$livedir"; mkdir -p "$livedir"
 envargs=(--env "LIVEHANG=$hang")
+# Stamp the commit into the guest run (the SwiftPM debug binary has no Info.plist, so every
+# log line read build=unknown+debug). "+dirty" when tracked files differ from HEAD.
+stamp="$(git -C "$repo" rev-parse --short=9 HEAD 2>/dev/null || echo unknown)"
+git -C "$repo" diff --quiet HEAD -- 2>/dev/null || stamp="$stamp-dirty"
+envargs+=(--env "COMMANDEM_BUILD_COMMIT=$stamp")
+[ -n "${SEED_TURNS:-}" ] && envargs+=(--env "COMMANDEM_LIVE_SNAPSHOT_SEED_TURNS=$SEED_TURNS")
 [ -n "${PLANT:-}" ] && envargs+=(--env "COMMANDEM_LIVE_SNAPSHOT_PLANT=$PLANT")
 [ -n "${GUEST_QUIT_INSTALLED:-}" ] && envargs+=(--env "GUEST_QUIT_INSTALLED=$GUEST_QUIT_INSTALLED")
 [ -n "${ONLY:-}" ] && envargs+=(--env "COMMANDEM_LIVE_SNAPSHOT_ONLY=$ONLY")

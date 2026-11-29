@@ -1972,6 +1972,16 @@ enum RenderWatch {
         return "[pid=\(pid) build=\(c)\(debug ? "+debug" : "")]"
     }
 
+    /// The commit this process was built from: the bundle's CommandemGitCommit, else the
+    /// COMMANDEM_BUILD_COMMIT the VM gate stamps in (a SwiftPM debug binary has no
+    /// Info.plist, so every harness log line read build=unknown+debug). Pure.
+    static func buildCommit(info: [String: Any]?, env: [String: String]) -> String? {
+        for raw in [info?["CommandemGitCommit"] as? String, env["COMMANDEM_BUILD_COMMIT"]] {
+            if let v = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty { return v }
+        }
+        return nil
+    }
+
     private static let processTag: String = {
         #if DEBUG
         let debug = true
@@ -1979,7 +1989,7 @@ enum RenderWatch {
         let debug = false
         #endif
         return lineTag(pid: ProcessInfo.processInfo.processIdentifier,
-                       commit: Bundle.main.infoDictionary?["CommandemGitCommit"] as? String,
+                       commit: buildCommit(info: Bundle.main.infoDictionary, env: ProcessInfo.processInfo.environment),
                        debug: debug)
     }()
 

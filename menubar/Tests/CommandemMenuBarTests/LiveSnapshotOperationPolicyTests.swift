@@ -114,3 +114,14 @@ final class RenderWatchStallLabelTests: XCTestCase {
         XCTAssertFalse(RenderWatch.contextForCrash().contains("+pane:"))
     }
 }
+
+final class RenderWatchBuildStampTests: XCTestCase {
+    func testStampedEnvNamesTheBuildWhenThereIsNoBundlePlist() {
+        XCTAssertEqual(RenderWatch.buildCommit(info: nil, env: ["COMMANDEM_BUILD_COMMIT": "abc123def"]), "abc123def")
+        XCTAssertEqual(RenderWatch.buildCommit(info: ["CommandemGitCommit": "fromplist"],
+                                               env: ["COMMANDEM_BUILD_COMMIT": "abc123def"]), "fromplist")
+        XCTAssertNil(RenderWatch.buildCommit(info: [:], env: [:]))
+        XCTAssertEqual(RenderWatch.lineTag(pid: 7, commit: RenderWatch.buildCommit(info: nil, env: ["COMMANDEM_BUILD_COMMIT": "abc"]), debug: true),
+                       "[pid=7 build=abc+debug]")
+    }
+}
