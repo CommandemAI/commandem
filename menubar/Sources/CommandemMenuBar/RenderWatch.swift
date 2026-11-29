@@ -209,6 +209,28 @@ enum RenderWatch {
         return 0
     }
 
+    /// The Work pane (plan, monitor, ...) on screen over the detail tab, "" when none.
+    /// The detail tab keeps rendering behind an open Work pane, so a stall in the Plan
+    /// board read "detail:Chat" (fable audit 2026-11-29). Reports name both.
+    private static var lastPane = ""
+
+    @discardableResult
+    static func markPane(_ pane: String) -> Int {
+        guard enabled else { return 0 }
+        lock.lock()
+        lastPane = pane
+        lock.unlock()
+        return 0
+    }
+
+    /// "detail:Chat" alone, or "detail:Chat+pane:plan" when a Work pane is open. Pure.
+    static func composeContext(detail: String, pane: String) -> String {
+        pane.isEmpty ? detail : "\(detail)+pane:\(pane)"
+    }
+
+    /// Must be called with `lock` held.
+    private static var contextLabelLocked: String { composeContext(detail: lastContext, pane: lastPane) }
+
     /// When the CURRENTLY-OUTSTANDING heartbeat was enqueued, or nil when main
     /// has serviced everything (i.e. it is responsive).
     ///
@@ -613,7 +635,7 @@ enum RenderWatch {
     static func contextForCrash() -> String {
         guard lock.try() else { return "unknown(lock held)" }
         defer { lock.unlock() }
-        return lastContext.isEmpty ? "unknown" : lastContext
+        return lastContext.isEmpty ? "unknown" : contextLabelLocked
     }
 
     /// persist() is private and main-agnostic; the crash path needs the same
@@ -1005,7 +1027,7 @@ enum RenderWatch {
                           starved: starved)
         if deferRestart { restartDeferLogged = true }
         if recover { recovering = true }
-        let ctxForRecover = lastContext
+        let ctxForRecover = contextLabelLocked
         let liveVerdictForLog = liveMainVerdict
         let sampleVerdictForLog = sampleMainVerdict
         let episodeStarved = starved
@@ -1030,7 +1052,7 @@ enum RenderWatch {
             alreadyRecovering: wasRecovering, restart: recover)
 
         if stallSample {
-            lock.lock(); let ctx = lastContext; let top = topViewsLocked(3); lock.unlock()
+            lock.lock(); let ctx = contextLabelLocked; let top = topViewsLocked(3); lock.unlock()
             let s = String(format: "%.1f", since)
             log("STALL main thread busy \(s)s in pane '\(ctx)' -- evaluating stack capture request")
             // PERSIST AT DETECTION, not only on recovery. The recovery-side
@@ -1070,7 +1092,7 @@ enum RenderWatch {
 
         if report {
             let s = String(format: "%.1f", since)
-            lock.lock(); let ctx = lastContext; let top = topViewsLocked(3); lock.unlock()
+            lock.lock(); let ctx = contextLabelLocked; let top = topViewsLocked(3); lock.unlock()
             let why = top.isEmpty
                 ? "no body evals recorded this window; layout, blocking or contention remain possible"
                 : "busiest views this window: " + top
@@ -1160,7 +1182,7 @@ enum RenderWatch {
             let wasReported = hangReported
             let wasModal = episodeModal
             episodeModal = false
-            let ctx = lastContext
+            let ctx = contextLabelLocked
             beatSentAt = nil
             hangReported = false
             recovering = false
