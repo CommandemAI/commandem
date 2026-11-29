@@ -330,6 +330,12 @@ func squadronDepsFor(brief bool) squadron.Deps {
 			return (hasDir || hasSession) && (!hasDir || cwdsOK) && (!hasSession || lanesOK)
 		},
 		Git: gitOf,
+		ProjectLanes: func(project string) []squadron.LaneTouch {
+			if brief {
+				return nil // brief views skip git; outside lanes need it
+			}
+			return projectLanes(project, gitOf)
+		},
 		SlotWait: func(m squadron.Member) (int, int, bool) {
 			waitOnce.Do(func() { waiters = squadron.ReadWaiters(squadron.DefaultWaitersDir(), agents.PIDAlive) })
 			return squadron.WaitFor(waiters, m)
@@ -1102,6 +1108,10 @@ func squadronShow(cmd *cobra.Command, rest []string) int {
 		fmt.Printf("  auto-close waiting for %s: %s\n", b.Member, b.Reason)
 	}
 	for _, o := range v.Overlaps {
+		if o.Reason != "" {
+			fmt.Printf("  ! OVERLAP %s\n", o.Reason)
+			continue
+		}
 		fmt.Printf("  ! OVERLAP %s: claims %v paths %v reserved %v\n", strings.Join(o.Members, " and "), o.Claims, o.Paths, o.Reserved)
 	}
 	return 0
