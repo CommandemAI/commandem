@@ -1868,6 +1868,14 @@ func HashToolArgs(args string) string {
 // decision path (the audit is a record, not a gate).
 func appendAudit(e auditEntry) {
 	e.TS = time.Now().UTC().Format(time.RFC3339)
+	// The raw tool argument (a Bash command line) may hold a secret: mask it
+	// and cap it like the approval journal (mission m-196ed80f).
+	if e.Preview != "" {
+		var cut bool
+		e.Preview, cut = redactAuditPreview(e.Preview)
+		e.PreviewCut = e.PreviewCut || cut
+	}
+	e.Reason = secrets.Apply(e.Reason)
 	b, err := json.Marshal(e)
 	if err != nil {
 		return

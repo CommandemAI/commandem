@@ -10,12 +10,14 @@ enum ChatCarryOverMode: String, CaseIterable, Codable, Hashable {
     case carryOver = "carry_over"
     case full
     case digest
+    case never
 
     var label: String {
         switch self {
         case .carryOver: return "Carry over (copy, fork, summary above the limit)"
         case .full: return "Always carry the full session"
         case .digest: return "Digest only (never copy)"
+        case .never: return "Never (copy and seed nothing)"
         }
     }
 
@@ -27,6 +29,8 @@ enum ChatCarryOverMode: String, CaseIterable, Codable, Hashable {
             return "Always copy and fork the whole session, however long it is. Large sessions are slow to load."
         case .digest:
             return "Never copy a session between accounts. The chat starts from a digest of where it left off."
+        case .never:
+            return "Nothing is copied or carried between accounts, and new chats are not seeded from earlier sessions. The chat starts fresh and says so."
         }
     }
 }
