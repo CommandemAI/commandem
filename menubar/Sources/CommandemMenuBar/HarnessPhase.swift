@@ -9,8 +9,11 @@ import SwiftUI
 
 #if DEBUG
 enum HarnessPhase {
-    /// True only in a harness process (live snapshots, snapshots, soak).
-    static let active: Bool = RenderWatch.isHarnessProcess(ProcessInfo.processInfo.environment)
+    private static let envActive: Bool = RenderWatch.isHarnessProcess(ProcessInfo.processInfo.environment)
+    /// Offscreen unit tests (Mission m-aa38f554) switch recording on without a harness env.
+    nonisolated(unsafe) static var forced = false
+    /// True only in a harness process (live snapshots, snapshots, soak) or when a test forces it.
+    static var active: Bool { forced || envActive }
     private static let lock = NSLock()
     private static var stats: [String: (n: Int, total: Double, max: Double)] = [:]
 
@@ -20,6 +23,18 @@ enum HarnessPhase {
         s.n += 1; s.total += seconds; s.max = Swift.max(s.max, seconds)
         stats[name] = s
         lock.unlock()
+    }
+
+    /// A pure event count (body evaluations, memo hits): no wall time.
+    static func count(_ name: String) {
+        guard active else { return }
+        record(name, seconds: 0)
+    }
+
+    /// Frozen copy for tests: name -> (n, total seconds).
+    static func snapshot() -> [String: (n: Int, total: Double)] {
+        lock.lock(); defer { lock.unlock() }
+        return stats.mapValues { ($0.n, $0.total) }
     }
 
     static func time<T>(_ name: String, _ body: () -> T) -> T {
@@ -54,6 +69,44 @@ struct HarnessTimedLayout: Layout {
 extension View {
     @ViewBuilder func harnessPhase(_ name: String) -> some View {
         if HarnessPhase.active { HarnessTimedLayout(name: name) { self } } else { self }
+    }
+}
+
+/// Run-loop span attribution (Mission m-aa38f554). The phase timers above only see code that
+/// calls them; a Plan mount of ~1 s whose named phases sum to ~0.1 s has its time somewhere
+/// they do not reach. Each main run-loop turn is split in two: DISPATCH (after the loop wakes,
+/// up to the first before-waiting observer: blocks, timers, sources, so view-body evaluation
+/// and state changes) and COMMIT (from there to the last before-waiting observer: the
+/// CoreAnimation/SwiftUI transaction commit, so layout and display). Recorded only for turns of
+/// at least 5 ms, under rl.dispatch and rl.commit, plus the *.long rows for turns of 100 ms+.
+enum HarnessRunLoopSpans {
+    private static var started = false
+    private static var afterWaiting = 0.0
+    private static var dispatchEnd = 0.0
+    private static var armed = false
+
+    static func startIfHarness() {
+        guard HarnessPhase.active, !started else { return }
+        started = true
+        func now() -> Double { ProcessInfo.processInfo.systemUptime }
+        func observer(_ activity: CFRunLoopActivity, order: CFIndex, _ handler: @escaping () -> Void) {
+            let o = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, activity.rawValue, true, order) { _, _ in handler() }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes)
+        }
+        observer(.afterWaiting, order: CFIndex.min) { afterWaiting = now(); armed = true }
+        // A nested or freshly entered loop works before it ever sleeps: no afterWaiting yet.
+        observer(.beforeTimers, order: CFIndex.min) { if !armed { afterWaiting = now(); armed = true } }
+        observer(.beforeWaiting, order: CFIndex.min) { dispatchEnd = now() }
+        observer(.beforeWaiting, order: CFIndex.max) {
+            guard armed, HarnessPhase.active else { return }
+            armed = false
+            let end = now()
+            let dispatch = dispatchEnd - afterWaiting, commit = end - dispatchEnd
+            if dispatch >= 0.005 { HarnessPhase.record("rl.dispatch(turns>=5ms)", seconds: dispatch) }
+            if commit >= 0.005 { HarnessPhase.record("rl.commit(turns>=5ms)", seconds: commit) }
+            if dispatch >= 0.1 { HarnessPhase.record("rl.dispatch.long(turns>=100ms)", seconds: dispatch) }
+            if commit >= 0.1 { HarnessPhase.record("rl.commit.long(turns>=100ms)", seconds: commit) }
+        }
     }
 }
 
@@ -102,6 +155,7 @@ enum HarnessStallOnset {
 #else
 enum HarnessPhase {
     @inline(__always) static func time<T>(_ name: String, _ body: () -> T) -> T { body() }
+    @inline(__always) static func count(_ name: String) {}
     static func summary() -> String { "" }
     static func reset() {}
 }
