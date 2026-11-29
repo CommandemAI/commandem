@@ -234,6 +234,10 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 			// T6: a claim holder's account cannot act.
 			if len(m.Claims) > 0 && limited[m.Agent+"\x00"+m.Account] {
 				add("T6", 1, q.Project, m.ID, fmt.Sprintf("holds %s on %s account %q, which is at its limit", strings.Join(m.Claims, ","), m.Agent, m.Account), time.Time{}, mref)
+			} else if len(m.Claims) == 0 && m.ID != q.Coordinator && m.Account != "" && limited[m.Agent+"\x00"+m.Account] &&
+				m.Status != "done" && m.Status != "stopped" {
+				// The lane holds no claim, but it cannot act on a spent account.
+				add("T6", 1, q.Project, m.ID, fmt.Sprintf("is on %s account %q, which is at its limit, so it cannot act", m.Agent, m.Account), time.Time{}, mref)
 			}
 		}
 		// T7 gives the coordinator the same window to report progress or act
