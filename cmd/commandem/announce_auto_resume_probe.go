@@ -25,10 +25,22 @@ const (
 	autoResumeProbeMax      = 5
 )
 
+// autoResumeProbeSchema stamps the sidecar. A file stamped newer than this is
+// never rewritten. The pre-stamp single-episode shape (no schema_version) is
+// read as empty: one extra probe at worst, never a lost cap.
+const autoResumeProbeSchema = 1
+
+// autoResumeProbeAccount is one account's probe budget. The cooldown is per
+// account (the probe refreshes that account's usage for every limited chat on
+// it); attempts are counted per episode.
+type autoResumeProbeAccount struct {
+	LastAt   time.Time      `json:"last_at"`
+	Episodes map[string]int `json:"episodes"`
+}
+
 type autoResumeProbeState struct {
-	Episode  string    `json:"episode"`
-	Attempts int       `json:"attempts"`
-	LastAt   time.Time `json:"last_at"`
+	SchemaVersion int                               `json:"schema_version"`
+	Accounts      map[string]autoResumeProbeAccount `json:"accounts"`
 }
 
 func autoResumeProbePath() string { return filepath.Join(support.Dir(), "auto_resume_probe.json") }
@@ -45,34 +57,63 @@ func appendAutoResumeLog(fields map[string]any) {
 	_ = store.AppendLineCapped(autoResumeLogPath(), line, 0o600, 2000)
 }
 
-// autoResumeProbeDecision applies the cooldown and the per-episode cap and
-// returns "spawned", "cooldown", "exhausted" or "spawn_failed", plus the
-// attempts used. The sidecar keeps the counts across the app's separate
-// check invocations.
-func autoResumeProbeDecision(path, episode string, now time.Time, spawn func() error) (string, int) {
+// autoResumeProbeDecision applies the per-account cooldown and the
+// per-episode cap and returns "spawned", "cooldown", "exhausted",
+// "spawn_failed" or "state_newer", plus the attempts used for the episode. The
+// sidecar keeps the counts across the app's separate check invocations; the
+// read-modify-write runs under a lock so concurrent checks cannot both pass.
+func autoResumeProbeDecision(path, account, episode string, now time.Time, spawn func() error) (string, int) {
+	release, err := store.Lock(path)
+	if err != nil {
+		return "cooldown", 0 // cannot serialize: skip this tick rather than risk a double spawn
+	}
+	status, attempts, doSpawn := autoResumeProbeLocked(path, account, episode, now)
+	release()
+	if !doSpawn {
+		return status, attempts
+	}
+	if err := spawn(); err != nil {
+		return "spawn_failed", attempts
+	}
+	return "spawned", attempts
+}
+
+func autoResumeProbeLocked(path, account, episode string, now time.Time) (string, int, bool) {
 	var st autoResumeProbeState
 	if b, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(b, &st)
+		if json.Unmarshal(b, &st) != nil {
+			_, _ = store.QuarantineCorrupt(path)
+			st = autoResumeProbeState{}
+		}
 	}
-	if st.Episode != episode {
-		st = autoResumeProbeState{Episode: episode}
+	if st.SchemaVersion > autoResumeProbeSchema {
+		return "state_newer", 0, false
 	}
-	if st.Attempts >= autoResumeProbeMax {
-		return "exhausted", st.Attempts
+	if st.SchemaVersion < autoResumeProbeSchema {
+		st = autoResumeProbeState{} // pre-stamp single-episode shape
 	}
-	if !st.LastAt.IsZero() && now.Sub(st.LastAt) < autoResumeProbeCooldown {
-		return "cooldown", st.Attempts
+	st.SchemaVersion = autoResumeProbeSchema
+	if st.Accounts == nil {
+		st.Accounts = map[string]autoResumeProbeAccount{}
+	}
+	acc := st.Accounts[account]
+	if acc.Episodes == nil {
+		acc.Episodes = map[string]int{}
+	}
+	if acc.Episodes[episode] >= autoResumeProbeMax {
+		return "exhausted", acc.Episodes[episode], false
+	}
+	if !acc.LastAt.IsZero() && now.Sub(acc.LastAt) < autoResumeProbeCooldown {
+		return "cooldown", acc.Episodes[episode], false
 	}
 	// Record BEFORE the spawn so a failing spawn still respects the budget.
-	st.Attempts++
-	st.LastAt = now
+	acc.Episodes[episode]++
+	acc.LastAt = now
+	st.Accounts[account] = acc
 	if b, err := json.Marshal(st); err == nil {
 		_ = store.WriteAtomic(path, b, 0o600)
 	}
-	if err := spawn(); err != nil {
-		return "spawn_failed", st.Attempts
-	}
-	return "spawned", st.Attempts
+	return "spawned", acc.Episodes[episode], true
 }
 
 // autoResumeProbingReader wraps the gate reader. Before the reset, for other
@@ -94,7 +135,7 @@ func autoResumeProbingReader(base announce.GateReader, b announce.AutoResumeBind
 			appendAutoResumeLog(entry)
 			return obs, err
 		}
-		status, attempts := autoResumeProbeDecision(autoResumeProbePath(), b.Episode, t, func() error { return spawn(b.Account) })
+		status, attempts := autoResumeProbeDecision(autoResumeProbePath(), b.Account, b.Episode, t, func() error { return spawn(b.Account) })
 		entry["probe"], entry["attempts"] = status, attempts
 		appendAutoResumeLog(entry)
 		return obs, err
