@@ -18,14 +18,19 @@ def processes():
         fields = line.split(None, 2)
         if len(fields) != 3 or not fields[0].isdigit() or not fields[1].isdigit():
             raise ValueError("process inventory is incomplete")
-        rows.append(shlex.split(fields[2]))
+        rows.append((int(fields[0]), int(fields[1]), shlex.split(fields[2])))
     if not rows:
         raise ValueError("process inventory is empty")
     return rows
 
 def owner_present(rows, vm, ip):
-    for args in rows:
+    live_pids = {pid for pid, _, _ in rows}
+    for pid, parent, args in rows:
+        if pid in (os.getpid(), os.getppid()):
+            continue
         names = [Path(arg).name for arg in args]
+        if "tart" in names and "run" in args and vm in args and parent > 1 and parent in live_pids:
+            return True
         if "vm-run.sh" in names or "live-snapshots-vm.sh" in names:
             declared = [arg.split("=", 1)[-1] for arg in args if "commandem-" in arg and NAME.fullmatch(arg.split("=", 1)[-1])]
             if not declared or vm in declared:
@@ -70,7 +75,7 @@ def cleanup():
             run(["tart", "stop", vm])
             print(f"commandem: VM cleanup stopped {vm}: no gate lock or live vm-run/SSH owner")
         except (OSError, ValueError, subprocess.SubprocessError) as error:
-            print(f"commandem: VM cleanup kept {vm}: owner check or stop failed ({type(error).__name__})")
+            print(f"commandem: VM cleanup unqualified for {vm}: owner check or stop failed ({type(error).__name__})")
         finally:
             try:
                 if pidfile.read_text().strip() == str(os.getpid()):
