@@ -6,6 +6,8 @@ import (
 	"math"
 	"sort"
 	"time"
+
+	"github.com/CommandemAI/commandem/internal/usagefleet"
 )
 
 const WorkbenchCap = 4
@@ -32,13 +34,24 @@ type Pool struct {
 	Cap      int    `json:"cap"`
 }
 type Account struct {
-	Provider string   `json:"provider"`
-	Account  string   `json:"account"`
-	UsedPct  *float64 `json:"weekly_used_pct"`
-	AsOf     string   `json:"as_of,omitempty"`
-	ResetsAt string   `json:"resets_at,omitempty"`
-	Verdict  string   `json:"verdict"`
-	Reason   string   `json:"reason"`
+	Provider         string   `json:"provider"`
+	Account          string   `json:"account"`
+	UsedPct          *float64 `json:"weekly_used_pct"`
+	AsOf             string   `json:"as_of,omitempty"`
+	ResetsAt         string   `json:"resets_at,omitempty"`
+	Verdict          string   `json:"verdict"`
+	Reason           string   `json:"reason"`
+	WeeklyEvidence   string   `json:"weekly_evidence,omitempty"`
+	FiveHourUsedPct  *float64 `json:"five_hour_used_pct"`
+	FiveHourAsOf     string   `json:"five_hour_as_of,omitempty"`
+	FiveHourResetsAt string   `json:"five_hour_resets_at,omitempty"`
+	FiveHourEvidence string   `json:"five_hour_evidence,omitempty"`
+	FiveHourSource   string   `json:"five_hour_source,omitempty"`
+	FiveHourStatus   string   `json:"five_hour_status"`
+	FiveHourReason   string   `json:"five_hour_reason"`
+	LiveLanes        *int     `json:"live_lanes"`
+	LiveLaneCoverage string   `json:"live_lane_coverage"`
+	HelpersCoverage  string   `json:"helpers_coverage"`
 }
 type Squadron struct {
 	ID      string `json:"id"`
@@ -126,6 +139,8 @@ func Derive(r Report, now time.Time) Report {
 		a.Verdict, a.Reason = "unknown", "Weekly usage is not reported."
 		stamp, err := time.Parse(time.RFC3339, a.AsOf)
 		switch {
+		case a.UsedPct == nil && a.WeeklyEvidence == usagefleet.EvidenceNotApplicable:
+			a.Verdict, a.Reason = "available", "This account is reported to have no weekly quota window."
 		case a.UsedPct == nil:
 		case math.IsNaN(*a.UsedPct) || math.IsInf(*a.UsedPct, 0) || *a.UsedPct < 0:
 		case err != nil || stamp.After(now) || now.Sub(stamp) > time.Hour:
@@ -133,24 +148,38 @@ func Derive(r Report, now time.Time) Report {
 		case *a.UsedPct >= accountCutoff(a.Provider):
 			a.Verdict, a.Reason = "busy", fmt.Sprintf("Weekly usage has reached the %.0f percent stop threshold.", accountCutoff(a.Provider))
 		default:
+			a.Verdict, a.Reason = "available", "Weekly headroom is reported."
+		}
+		if a.Verdict == "available" {
 			room := false
 			for _, p := range r.Workbenches {
 				if p.Provider == a.Provider && p.Free > 0 {
 					room = true
 				}
 			}
-			a.Verdict, a.Reason = "available", "Weekly headroom and a workbench are available."
 			if !room {
 				a.Verdict, a.Reason = "busy", "No free workbench is reported for this provider."
 			}
+		}
+		a.FiveHourStatus, a.FiveHourReason = fiveHourVerdict(*a, now)
+		if a.FiveHourStatus == "busy" {
+			a.Verdict, a.Reason = "busy", a.FiveHourReason
+		} else if a.Verdict == "available" && (a.FiveHourStatus == "unknown" || a.FiveHourStatus == "stale") {
+			a.Verdict, a.Reason = "unknown", a.FiveHourReason
+		}
+		if a.LiveLaneCoverage == "" {
+			a.LiveLaneCoverage = "unknown"
+		}
+		if a.HelpersCoverage == "" {
+			a.HelpersCoverage = "unknown"
 		}
 		eligible = eligible || a.Verdict == "available"
 		unknown = unknown || a.Verdict == "unknown"
 	}
 	if r.Verdict == "available" && !eligible {
-		r.Verdict, r.Reason = "busy", "No account has both weekly headroom and a free workbench."
+		r.Verdict, r.Reason = "busy", "No account has both quota headroom and a free workbench."
 		if unknown || len(r.Accounts) == 0 {
-			r.Verdict, r.Reason = "unknown", "No account has confirmed weekly headroom and a free workbench."
+			r.Verdict, r.Reason = "unknown", "No account has confirmed quota headroom and a free workbench."
 		}
 	}
 	sort.Slice(r.Workbenches, func(i, j int) bool {
