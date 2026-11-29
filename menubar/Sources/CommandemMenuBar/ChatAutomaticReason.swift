@@ -112,6 +112,18 @@ enum ChatAutomaticReason: String, Codable, Hashable {
                 accessibilityCaption: marker.reason.accessibilityCaption + " (reported, unverified)",
                 body: marker.body, reportedByReplayMarker: true, reason: marker.reason)
         }
-        return Presentation(caption: nil, body: text, reportedByReplayMarker: false)
+        return Presentation(caption: nil, body: hidingAdmiralAddress(text), reportedByReplayMarker: false)
+    }
+
+    /// The owner's turn without the routing mention `AdmiralTab.addressed`
+    /// adds to every turn typed in the Admiral tab. Display only: the stored
+    /// and sent text keep it. Bracketed forms (owner-step posts, project
+    /// handoffs) are matched on the prefix elsewhere and stay as they are.
+    static func hidingAdmiralAddress(_ text: String) -> String {
+        let prefix = "@\(AdmiralBranding.name) "
+        guard text.hasPrefix(prefix) else { return text }
+        let rest = text.dropFirst(prefix.count)
+        guard !rest.isEmpty, rest.first != "[" else { return text }
+        return String(rest)
     }
 }
