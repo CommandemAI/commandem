@@ -925,8 +925,11 @@ enum LiveSnapshot {
         let mountStart = Date().timeIntervalSince1970
         let guestLoad = mountLoad.split(separator: "/").first.map(String.init) ?? "unknown"
         log("PLAN-MOUNT-START epoch=\(mountStart) guest_load_1=\(guestLoad) guest_cores=\(ProcessInfo.processInfo.processorCount)")
+        HarnessPhase.reset()
         model.pendingWindowCommand = WorkPane.plan.command
         let mount = await PlanMountProbe.measure(seconds: 4.0)
+        // Phase timers and counts for THIS mount only (reset just before the open); inclusive and nested.
+        log("PLAN-MOUNT-PHASES " + (HarnessPhase.summary().isEmpty ? "none recorded" : HarnessPhase.summary()))
         log("PLAN-MOUNT max main-thread gap \(f(mount.maxGap))s in 4s after open, fixture=1522, load \(mountLoad) -> \(load())")
         log("PLAN-MOUNT-SUM sum of gaps over 50ms \(f(mount.sumOver))s in 4s after open, ticks=\(mount.ticks)")
         let limitVerdict = PlanMountProbe.limitVerdict(gap: mount.maxGap, limit: PlanMountProbe.limitSeconds(env: env))

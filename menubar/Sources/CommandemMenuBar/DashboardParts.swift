@@ -136,6 +136,7 @@ struct DashCompactTileCard: View {
     @Environment(\.overviewAppearance) private var appearance
 
     var body: some View {
+        let _ = HarnessPhase.count("body.DashCompactTileCard")
         let quiet = OverviewTilePresentation.isQuiet(tile)
         let support = OverviewTilePresentation.support(tile)
         let valueColor = quiet ? appearance.secondary
@@ -170,6 +171,7 @@ struct DashCompactTileCard: View {
                     .lineLimit(1).minimumScaleFactor(0.6)
             }
         }
+        .harnessPhase("dashTile.ViewThatFits")
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .overviewCardSurface(tone: tile.tone)
         .frame(height: Self.height)
@@ -234,6 +236,7 @@ struct DashCompactStrip<Tile: View>: View {
 
     var body: some View {
         let _ = DashStripDiagnostics.noteBody()
+        let _ = HarnessPhase.count("body.DashCompactStrip")
         let forced = DashStripDiagnostics.forcedColumns
         layout(columns: forced ?? min(measured, Self.mostColumns(tiles: tiles.count)))
             .frame(maxWidth: .infinity, alignment: .leading)

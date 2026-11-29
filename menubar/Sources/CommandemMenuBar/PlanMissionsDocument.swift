@@ -566,6 +566,9 @@ struct PlanMissionsDocView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
+        HarnessPhase.time("PlanMissionsDocView.makeNSView") { makeNSViewUntimed() }
+    }
+    private func makeNSViewUntimed() -> NSScrollView {
         let storage = NSTextStorage()
         let layout = DecoratedLayoutManager()
         let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
@@ -598,6 +601,7 @@ struct PlanMissionsDocView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let tv = scroll.documentView as? PlanMissionsTextView else { return }
+        HarnessPhase.count("PlanMissionsDocView.updateNSView")
         let coordinator = context.coordinator
         tv.onSelect = onSelect; tv.onOpen = onOpen; tv.menuItems = menuItems
         tv.onToggle = onToggle; tv.selectedID = selectedID; tv.labels = built.labels
@@ -607,7 +611,7 @@ struct PlanMissionsDocView: NSViewRepresentable {
         let key = ObjectIdentifier(built.text).hashValue ^ built.text.length
         if context.coordinator.key != key {
             context.coordinator.key = key
-            tv.textStorage?.setAttributedString(built.text)
+            HarnessPhase.time("PlanMissionsDocView.setAttributedString") { tv.textStorage?.setAttributedString(built.text) }
             // A caret at the END (where setAttributedString leaves it) makes
             // becoming first responder scroll the list to its last line.
             tv.setSelectedRange(NSRange(location: 0, length: 0))

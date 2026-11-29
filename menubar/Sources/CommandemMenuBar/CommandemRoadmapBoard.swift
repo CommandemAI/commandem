@@ -645,10 +645,13 @@ enum CommandemRoadmapBoard {
     // ("#455") searchable alongside its project, title, status, and note.
     // This stays pure so discoverability does not depend on SwiftUI rendering.
     static func cards(_ cards: [Mission], in status: String, matching query: String) -> [Mission] {
+        HarnessPhase.time("cards(in:matching:)") { cardsUntimed(cards, in: status, matching: query) }
+    }
+    private static func cardsUntimed(_ cards: [Mission], in status: String, matching query: String) -> [Mission] {
         let terms = query
             .split(whereSeparator: { $0.isWhitespace })
             .map { String($0) }
-        return cards
+        let matched = cards
             .filter { card in
                 guard card.status == status else { return false }
                 guard !terms.isEmpty else { return true }
@@ -660,11 +663,30 @@ enum CommandemRoadmapBoard {
                     haystack.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil
                 }
             }
-            .sorted { lhs, rhs in
-                let projectOrder = lhs.project.localizedCaseInsensitiveCompare(rhs.project)
-                if projectOrder == .orderedSame { return lhs.index > rhs.index }
-                return projectOrder == .orderedAscending
-            }
+        return sortedByProjectThenNewest(matched)
+    }
+
+    /// Project order (locale-aware, case-insensitive), then the newest Mission first. The locale
+    /// compare runs once per DISTINCT project, never per card pair: sorting ~1,000 Missions with
+    /// the compare inside the comparator made ~10k ICU compares per column, a measurable part of
+    /// the Plan mount (Mission m-aa38f554). Projects that compare equal share a rank, so the
+    /// order is the same one the per-pair compare gave.
+    static func sortedByProjectThenNewest(
+        _ cards: [Mission],
+        compare: (String, String) -> ComparisonResult = { $0.localizedCaseInsensitiveCompare($1) }
+    ) -> [Mission] {
+        let distinct = Array(Set(cards.map(\.project))).sorted { compare($0, $1) == .orderedAscending }
+        var rank: [String: Int] = [:]
+        var current = 0
+        for (i, project) in distinct.enumerated() {
+            if i > 0, compare(distinct[i - 1], project) != .orderedSame { current += 1 }
+            rank[project] = current
+        }
+        return cards.sorted { lhs, rhs in
+            let l = rank[lhs.project] ?? 0, r = rank[rhs.project] ?? 0
+            if l == r { return lhs.index > rhs.index }
+            return l < r
+        }
     }
 
     /// Ranked jump targets for the board's search field. Search is deliberately
