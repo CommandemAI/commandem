@@ -30,3 +30,40 @@ final class LoginItemTests: XCTestCase {
         XCTAssertEqual(repairs, [false, true])
     }
 }
+
+/// Launch must not block on SMAppService (a synchronous launchd XPC call):
+/// the status read and any re-register run off the main thread.
+final class LoginItemOffMainTests: XCTestCase {
+    func testReconcileRunsRepairOffMainAndCompletesOnMain() {
+        let suite = "LoginItemOffMainTests." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "loginItem.wanted")
+        let done = expectation(description: "reconcile completed")
+        var repairOnMain: Bool?
+        var completionOnMain: Bool?
+        var repairs = 0
+        XCTAssertTrue(Thread.isMainThread)
+        LoginItem.reconcileAtLaunchOffMain(
+            defaults: defaults, bundlePath: "/Applications/Commandem.app",
+            repair: { _ in repairs += 1; repairOnMain = Thread.isMainThread },
+            completion: { completionOnMain = Thread.isMainThread; done.fulfill() })
+        wait(for: [done], timeout: 5)
+        XCTAssertEqual(repairs, 1)
+        XCTAssertEqual(repairOnMain, false, "LOGIN_ITEM_STATUS_MUST_NOT_RUN_ON_MAIN")
+        XCTAssertEqual(completionOnMain, true, "LOGIN_ITEM_RESULT_PUBLISHED_ON_MAIN")
+    }
+
+    func testReconcileDoesNothingWithoutOptIn() {
+        let suite = "LoginItemOffMainTests." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let done = expectation(description: "reconcile completed")
+        var repairs = 0
+        LoginItem.reconcileAtLaunchOffMain(
+            defaults: defaults, bundlePath: "/Applications/Commandem.app",
+            repair: { _ in repairs += 1 }, completion: { done.fulfill() })
+        wait(for: [done], timeout: 5)
+        XCTAssertEqual(repairs, 0)
+    }
+}

@@ -28,7 +28,13 @@ enum LoginItem {
     /// by setEnabled (which reconcileAtLaunch also routes through). An
     /// external flip in System Settings shows after relaunch -- the price
     /// of never doing IPC in a render path.
-    private static var cachedEnabled: Bool?
+    // Guarded by a lock: the launch reconcile now writes it off main.
+    private static let cacheLock = NSLock()
+    private static var cache: Bool?
+    private static var cachedEnabled: Bool? {
+        get { cacheLock.lock(); defer { cacheLock.unlock() }; return cache }
+        set { cacheLock.lock(); defer { cacheLock.unlock() }; cache = newValue }
+    }
     static var isEnabled: Bool {
         if let c = cachedEnabled { return c }
         let v = SMAppService.mainApp.status == .enabled
@@ -58,8 +64,21 @@ enum LoginItem {
     /// Repair an existing opt-in after an install move or lost registration.
     /// Only the Settings toggle records new consent.
     static func reconcileAtLaunch() {
-        reconcileAtLaunch(defaults: .standard, bundlePath: Bundle.main.bundlePath,
-                          repair: repairRegistration)
+        reconcileAtLaunchOffMain(defaults: .standard, bundlePath: Bundle.main.bundlePath,
+                                 repair: repairRegistration)
+    }
+
+    /// SMAppService.status is a synchronous XPC round-trip, and the repair
+    /// reads it (and may re-register). Run the whole reconcile on `queue`
+    /// and publish completion on main, so app launch never blocks on launchd.
+    static func reconcileAtLaunchOffMain(defaults d: UserDefaults, bundlePath here: String,
+                                         queue: DispatchQueue = .global(qos: .utility),
+                                         repair: @escaping (Bool) -> Void,
+                                         completion: @escaping () -> Void = {}) {
+        queue.async {
+            reconcileAtLaunch(defaults: d, bundlePath: here, repair: repair)
+            DispatchQueue.main.async(execute: completion)
+        }
     }
 
     static func reconcileAtLaunch(defaults d: UserDefaults, bundlePath here: String,
