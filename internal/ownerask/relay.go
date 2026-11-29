@@ -227,6 +227,12 @@ func MarkHandled(id, by, note string, now time.Time) (string, RelayEntry, error)
 			}
 			found = true
 			reason = e.Note
+			if reason == "" {
+				reason = "not_answered"
+				if e.Answered && e.Relay == nil {
+					reason = "answered_without_relay"
+				}
+			}
 			if !e.Answered || e.Relay == nil {
 				continue
 			}
