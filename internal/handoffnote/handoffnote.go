@@ -27,6 +27,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/secrets"
 	"github.com/CommandemAI/commandem/internal/sources/claude"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
@@ -412,7 +413,9 @@ func extractFromTranscript(path string) (extraction, bool) {
 		return extraction{}, false
 	}
 	if sum, ok := claude.LastCompactSummaryTail(path, summaryScan); ok {
-		ex := fromSummary(sum)
+		// Redact before extraction so a clip cannot cut a token below the
+		// detector's length (mission m-17cf3691).
+		ex := fromSummary(secrets.Apply(sum))
 		if len(ex.Threads)+len(ex.InFlight) > 0 || ex.Plan != "" {
 			return ex, true
 		}
@@ -422,6 +425,9 @@ func extractFromTranscript(path string) (extraction, bool) {
 		return extraction{}, false
 	}
 	var ex extraction
+	for i := range turns {
+		turns[i].Text = secrets.Apply(turns[i].Text)
+	}
 	for i := len(turns) - 1; i >= 0; i-- {
 		t := turns[i]
 		if t.Role == "user" && len(ex.Threads) == 0 {
