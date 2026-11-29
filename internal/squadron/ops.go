@@ -92,6 +92,8 @@ type BeatInput struct {
 	Model       *string
 	Account     *string
 	ChatAddress *string
+	// ReadyHead marks the member READY at this head (a verified READY report).
+	ReadyHead *string
 }
 
 func cleanList(in []string) []string {
@@ -311,6 +313,10 @@ func (s *Squadron) Beat(in BeatInput, now time.Time) (changed bool, warns []Clai
 	}
 	if in.SessionID != nil && *in.SessionID != m.SessionID {
 		m.SessionID, changed = *in.SessionID, true
+	}
+	if in.ReadyHead != nil && *in.ReadyHead != "" && *in.ReadyHead != m.ReadyHead {
+		t := now.UTC()
+		m.ReadyHead, m.ReadyAt, changed = *in.ReadyHead, &t, true
 	}
 	var c1, c2 bool
 	m.Claims, c1 = mergeList(m.Claims, claims)

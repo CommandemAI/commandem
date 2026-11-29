@@ -213,6 +213,10 @@ type Member struct {
 	LastPassHead         string          `json:"last_pass_head,omitempty"`
 	LastPassGateRevision string          `json:"last_pass_gate_revision,omitempty"`
 	GateRegression       *GateRegression `json:"gate_regression,omitempty"`
+	// ReadyHead is the head a verified `squadron beat --ready` report named.
+	// READY is a first-class state: it no longer needs status done.
+	ReadyHead string     `json:"ready_head,omitempty"`
+	ReadyAt   *time.Time `json:"ready_at,omitempty"`
 }
 
 // Span is one stretch of a member reporting one status.
