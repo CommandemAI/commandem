@@ -100,7 +100,7 @@ func queueNames(q, own string) ([]string, error) {
 	return names, nil
 }
 
-func registerWaiter(ctx context.Context, q string) (*os.File, string, error) {
+func registerWaiter(ctx context.Context, q, session string) (*os.File, string, error) {
 	lock, e := queueLock(ctx, q)
 	if e != nil {
 		return nil, "", e
@@ -129,6 +129,9 @@ func registerWaiter(ctx context.Context, q string) (*os.File, string, error) {
 		_ = os.Remove(path)
 		return nil, "", e
 	}
+	if session != "" {
+		_, _ = f.WriteAt([]byte(session), 0)
+	}
 	return f, name, nil
 }
 
@@ -149,6 +152,7 @@ type Request struct {
 	Label   string
 	Command string
 	Fast    bool
+	Session string // chat session stamped on the ticket and the holder record
 	OnWait  func([]SlotState, int)
 }
 
@@ -158,7 +162,7 @@ func AcquireWith(ctx context.Context, req Request) (*Held, error) {
 	if req.Fast {
 		q = queueFast
 	}
-	ticket, name, e := registerWaiter(ctx, q)
+	ticket, name, e := registerWaiter(ctx, q, req.Session)
 	if e != nil {
 		return nil, e
 	}
@@ -168,7 +172,7 @@ func AcquireWith(ctx context.Context, req Request) (*Held, error) {
 		}
 	}()
 	cwd, _ := os.Getwd()
-	rec := Holder{PID: os.Getpid(), Label: req.Label, Command: req.Command, CWD: cwd, Since: time.Now()}
+	rec := Holder{PID: os.Getpid(), Label: req.Label, Command: req.Command, Session: req.Session, CWD: cwd, Since: time.Now()}
 	position := 0
 	for {
 		n := clampSlots(req.N())
@@ -245,3 +249,45 @@ const (
 	queueGeneral = "queue"
 	queueFast    = "queue-fast"
 )
+
+// ActiveSessions returns the chat sessions that hold a build slot or wait in
+// a queue for one. Rows without a session stamp are ignored.
+func ActiveSessions(n int) map[string]bool {
+	out := map[string]bool{}
+	if states, err := Status(n); err == nil {
+		for _, s := range states {
+			if s.Busy && s.Holder != nil && s.Holder.Session != "" {
+				out[s.Holder.Session] = true
+			}
+		}
+	}
+	for _, q := range []string{queueGeneral, queueFast} {
+		rows, err := os.ReadDir(filepath.Join(Dir(), q))
+		if err != nil {
+			continue
+		}
+		for _, row := range rows {
+			if !strings.HasPrefix(row.Name(), "wait-") {
+				continue
+			}
+			f, err := os.OpenFile(filepath.Join(Dir(), q, row.Name()), os.O_RDWR, 0600)
+			if err != nil {
+				continue
+			}
+			// A ticket whose waiter died is unlocked: not waiting.
+			if free, err := filelock.TryLock(f); err != nil || free {
+				if free {
+					_ = filelock.Unlock(f)
+				}
+				f.Close()
+				continue
+			}
+			b, _ := os.ReadFile(f.Name())
+			f.Close()
+			if id := strings.TrimSpace(string(b)); id != "" {
+				out[id] = true
+			}
+		}
+	}
+	return out
+}

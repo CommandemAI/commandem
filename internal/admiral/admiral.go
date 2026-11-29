@@ -241,6 +241,15 @@ func FromView(v squadron.View, lanes []chatlanes.Entry, processMatches func(int,
 		}
 	}
 	activityBySession := map[string]lanelive.Activity{}
+	// In-process joins record the parent tab's session, so a member whose
+	// session equals the coordinator's is the coordinator's own chat, not a
+	// separate peer (Lookout wake 32, 2026-11-29).
+	coordinatorSession := ""
+	for _, m := range v.Members {
+		if m.ID == q.Coordinator {
+			coordinatorSession = m.SessionID
+		}
+	}
 	for _, m := range v.Members {
 		am := rules.AdmMember{
 			ID: m.ID, Agent: m.Agent, Account: m.Account, Live: m.Live() && !m.Dismissed,
@@ -271,7 +280,7 @@ func FromView(v squadron.View, lanes []chatlanes.Entry, processMatches func(int,
 				q.CoordinatorActivity = activity
 				q.CoordinatorSession = m.SessionID
 			} else {
-				am.SessionVerified = activity.Verified
+				am.SessionVerified = activity.Verified && (coordinatorSession == "" || m.SessionID != coordinatorSession)
 			}
 		}
 		q.Members = append(q.Members, am)

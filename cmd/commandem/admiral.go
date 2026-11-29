@@ -309,11 +309,15 @@ func admiralSources() admiral.Sources {
 			deps, now := squadronDepsFor(true), time.Now()
 			lanes, _ := chatlanes.Read(support.InspectionPath("chat_processes.json"))
 			var out []rules.AdmSquadron
+			n, _ := resolveBuildSlots()
+			slotSessions := buildslot.ActiveSessions(n)
 			for _, sq := range all {
 				if sq.Closed() {
 					continue
 				}
-				out = append(out, admiral.FromView(squadron.Derive(sq, now, deps), lanes.Lanes, admiralProcessMatches))
+				q := admiral.FromView(squadron.Derive(sq, now, deps), lanes.Lanes, admiralProcessMatches)
+				q.CoordinatorBuildSlot = q.CoordinatorSession != "" && slotSessions[q.CoordinatorSession]
+				out = append(out, q)
 			}
 			return out, err
 		},

@@ -204,6 +204,7 @@ func slotRun(label, prioFlag string, argv []string) int {
 			Label:   label,
 			Command: strings.Join(argv, " "),
 			Fast:    prio == buildslot.PriorityFast,
+			Session: writeWindowCallerSession(),
 			OnWait: func(st []buildslot.SlotState, position int) {
 				fmt.Fprintf(os.Stderr, "commandem: waiting for a build slot; queue position %d", position)
 				for _, s := range st {
