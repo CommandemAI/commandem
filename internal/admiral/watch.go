@@ -245,6 +245,14 @@ func (w *Watch) tickLocked() (TickResult, error) {
 			st.NextWake = &nw
 		} else {
 			rec := WakeRecord{V: 1, Seq: st.Seq + 1, At: now, Escalations: pending, Coalesced: len(pending)}
+			for _, e := range pending {
+				if notes := RelatedNotes(e, relatedNoteLimit); len(notes) > 0 {
+					if rec.Related == nil {
+						rec.Related = map[string][]RelatedNote{}
+					}
+					rec.Related[e.ID] = notes
+				}
+			}
 			if err := appendWake(w.Dir, rec); err != nil {
 				return res, err
 			}
@@ -555,6 +563,9 @@ func WakesText(ws []WakeRecord) string {
 		fmt.Fprintf(&b, "wake %d at %s: %d escalation(s)\n", w.Seq, w.At.Local().Format(time.RFC3339), len(w.Escalations))
 		for _, e := range w.Escalations {
 			fmt.Fprintf(&b, "  %s L%d %s %s: %s\n", e.Trigger, e.Level, orDash(e.Project), e.Subject, e.Evidence)
+			for _, n := range w.Related[e.ID] {
+				fmt.Fprintf(&b, "    related note %s (%s): %s\n", n.ID, n.CreatedAt.Format("2006-01-02"), n.Text)
+			}
 		}
 	}
 	return b.String()
