@@ -3,19 +3,17 @@ package admiral
 import (
 	"github.com/CommandemAI/commandem/internal/ownerask"
 	"os"
-	"strings"
 	"testing"
 )
 
 func TestCanaryPipeOptionsRejectUnrelatedReply(t *testing.T) {
-	raw, err := os.ReadFile("../../.commandem/roadmap/missions/m-bfc9147b.toml")
+	// Frozen copy of the t-ce7ac1bb note (Mission m-bfc9147b, 2026-11-29), so
+	// later roadmap edits cannot change the incident this test pins.
+	raw, err := os.ReadFile("testdata/t-ce7ac1bb-note.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Exact incident note, without binding the fixture to changing answer state.
-	start := strings.Index(string(raw), "Criteria are written first")
-	end := strings.Index(string(raw)[start:], "\"\n")
-	note := string(raw)[start : start+end]
+	note := string(raw)
 	for _, options := range [][]string{ParseOptions(note), MatchOptions(note)} {
 		if len(options) != 3 {
 			t.Fatalf("want three canary choices, got %q", options)
