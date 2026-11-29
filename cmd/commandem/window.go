@@ -97,7 +97,7 @@ func inspectWriteWindow(project, action string, jsonOut bool) int {
 	var lease writewindow.Lease
 	var err error
 	if action == "check" {
-		lease, err = state.Check(project)
+		lease, err = state.Check(project, writeWindowCallerSession())
 	} else {
 		lease, err = state.Read(project)
 	}
@@ -220,7 +220,7 @@ func checkWriteWindow(project string) error {
 	// Inspection follows the existing support root without migrating or
 	// creating unrelated startup state in an installed Git hook.
 	store := writewindow.New(support.InspectionPath("write-windows"))
-	lease, err := store.Check(project)
+	lease, err := store.Check(project, writeWindowCallerSession())
 	if err != nil {
 		return fmt.Errorf("write window check for %s: %w", project, err)
 	}
@@ -248,4 +248,12 @@ func gitPushWriteWindowPreflight() int {
 		return 1
 	}
 	return 0
+}
+
+// Resolve the same identity used when holding a window; an address alone is not identity.
+func writeWindowCallerSession() string {
+	if session := strings.TrimSpace(os.Getenv("COMMANDEM_SESSION_ID")); session != "" {
+		return session
+	}
+	return squadronCallerSession(os.Getenv("COMMANDEM_CHAT_ADDRESS"))
 }
