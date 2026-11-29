@@ -186,7 +186,7 @@ var verbGroupID = map[string]string{
 	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status", "gitguard": "status",
 	"board": "status",
 	"stash": "status", "reviews": "status", "inbox": "status", "deps": "status", "time": "status", "pr": "agent",
-	"digest": "status", "week": "status", "plan": "status", "gate": "status", "limits": "status", "privacy": "status", "cost": "status", "tokens": "status", "waste": "status", "projects": "status",
+	"capacity": "status", "digest": "status", "week": "status", "plan": "status", "gate": "status", "limits": "status", "privacy": "status", "cost": "status", "tokens": "status", "waste": "status", "projects": "status",
 	// Dispatch
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
 	"run": "dispatch", "stop": "dispatch", "exec": "dispatch", "announce": "dispatch", "steer": "dispatch", "next": "dispatch", "ask": "dispatch",
@@ -1922,6 +1922,8 @@ func subcommands() []*cobra.Command {
 				fs.String("uncommit", "", "Remove a roadmap Mission using <project>@m-id or legacy <project>#<n>.")
 				fs.Bool("rollover", false, "Carry unfinished prior-week commitments into the current Week (explicit; never automatic).")
 			}, cmdWeek),
+		leafCobra("capacity", "Report room to start a lane from build slots, disk, workbenches and cached weekly usage.",
+			func(fs *pflag.FlagSet) { fs.Bool("json", false, "Emit a named capacity object.") }, cmdCapacity),
 		leafCobra("plan",
 			"Cross-project planning snapshot: roadmaps, Week commitments, needs-you work, and provider capacity.",
 			func(fs *pflag.FlagSet) {

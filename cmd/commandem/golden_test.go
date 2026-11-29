@@ -87,6 +87,7 @@ func normalizePolarisHome(home, out string) string {
 var goldenCases = []goldenCase{
 	// ---- Root help -------------------------------------------------------
 	// cobra auto-generates this from cobracmd.go; stable per commit.
+	{name: "help_capacity", args: []string{"capacity", "--help"}},
 	{name: "help_root", args: []string{"--help"}},
 
 	// ---- Verb help (representative spread across all 6 groups) -----------

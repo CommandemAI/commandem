@@ -2231,3 +2231,11 @@ section above or in `commandem <verb> -h`.
 - **Storage.** `<support>/commit-identity.toml` (mode 0600, beside `directives-config.toml`), written with `store.WriteAtomic`, stamped `schema_version = 1`. Fields are additive. A corrupt file is quarantined to `.corrupt` and read as `leave`; a file stamped with a newer schema is read and never rewritten.
 - **Refusals.** `--apply` and `--show-emails` are refused inside `COMMANDEM_AGENT_RUN` and `COMMANDEM_PLUGIN` with clean stdout; the read-only plan and the counts-only scan stay available. `--scan` cannot be combined with `--apply`.
 - **JSON.** `--json` is `{"identity": {...}}` with `settings`, `fleet_email`, `noreply_email`, `detected`, `directive`, `changed`, `saved`, `dry_run`, and one of `plan` or `scan` (plus `global` with `--global`, and `effective` with a pattern). `COMMANDEM_GH_BIN` pins the gh binary for tests.
+
+
+### Lane capacity
+
+- `commandem capacity [--json]` observes build slots and running builds,
+  load per core, disk space, provider workbench pools, open squadrons, and
+  cached weekly account usage. The named `capacity` object uses schema version
+  1. Unknown or stale sources stay unknown. This snapshot allocates nothing.
