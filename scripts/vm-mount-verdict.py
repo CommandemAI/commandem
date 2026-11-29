@@ -38,6 +38,9 @@ def evaluate(log, samples):
     starts = re.findall(r"PLAN-MOUNT-START epoch=([0-9.]+) guest_load_1=([0-9.]+) guest_cores=([0-9]+)", log)
     measures = re.findall(r"PLAN-MOUNT-LIMIT max gap ([0-9.]+)s vs limit ([0-9.]+)s:", log)
     if not measures:
+        if "PLAN-MOUNT-START" in log or "PLAN-MOUNT-LIMIT" in log:
+            print("commandem: PLAN-MOUNT-VERDICT INCONCLUSIVE: incomplete mount measurement")
+            return INCONCLUSIVE
         return 0  # A selected snapshot cohort may contain no Plan mount.
     if len(starts) != len(measures):
         print("commandem: PLAN-MOUNT-VERDICT INCONCLUSIVE: mount-start load evidence missing or ambiguous")
