@@ -126,11 +126,23 @@ func (st *Store) backfill(sq *Squadron) *Squadron {
 // commandem wrote, and writes nothing when fn returns an error. fn may return
 // ErrSkipWrite to leave the file untouched with no error.
 func (st *Store) Update(id string, fn func(*Squadron) error) error {
+	return st.update(id, fn, false)
+}
+
+// ErrStoreBusy means a best-effort mutation was skipped without waiting.
+var ErrStoreBusy = errors.New("squadron record is locked by another writer")
+
+// TryUpdate uses the same atomic update as Update but never waits for its lock.
+func (st *Store) TryUpdate(id string, fn func(*Squadron) error) error {
+	return st.update(id, fn, true)
+}
+
+func (st *Store) update(id string, fn func(*Squadron) error, nonblocking bool) error {
 	p, err := st.path(id)
 	if err != nil {
 		return err
 	}
-	return store.WithLock(p, func() error {
+	mutate := func() error {
 		s, err := read(p)
 		if err != nil {
 			return err
@@ -146,7 +158,19 @@ func (st *Store) Update(id string, fn func(*Squadron) error) error {
 			return err
 		}
 		return write(p, s)
-	})
+	}
+	if nonblocking {
+		release, ok, err := store.TryLock(p)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return ErrStoreBusy
+		}
+		defer release()
+		return mutate()
+	}
+	return store.WithLock(p, mutate)
 }
 
 // ErrSkipWrite is returned by an Update callback to skip persisting.
