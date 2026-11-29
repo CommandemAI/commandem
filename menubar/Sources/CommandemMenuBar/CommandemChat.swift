@@ -3088,6 +3088,13 @@ final class CommandemChat {
                                   workbench: workbench, noSeed: noSeed,
                                   privacyMode: privacyMode)
         releaseQuotaHoldIfTargetNotCovered()
+        // A pane restart cancels the timer in stop() but preserves its hold
+        // and queued owner messages. Re-arm only after the new target has
+        // passed the existing binding/privacy guards and uncovered holds clear.
+        if quotaHold != nil {
+            scheduleHoldRelease()
+            ChatTrace.note("QUOTA-HOLD rearm path=start timer_armed=\(holdReleaseItem != nil) \(quotaHoldTraceIdentity) \(traceProject)")
+        }
         // Restore full-auto ACROSS RELAUNCH/REBOOT: if this project's chat had
         // auto-continue armed, re-arm it. Only a genuine RESUME (not a fresh /
         // forked session) may also fire ONE continuation once the session
@@ -5436,6 +5443,9 @@ final class CommandemChat {
             } else {
                 cancelLimitResume(source: limitResumeCancelSource)
             }
+            if quotaHold != nil {
+                ChatTrace.note("QUOTA-HOLD suspend path=stop \(quotaHoldTraceIdentity) \(traceProject)")
+            }
             holdReleaseItem?.cancel(); holdReleaseItem = nil
             providerTurnOpen = false; ownerInterruptedTurn = false
             if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
@@ -6204,7 +6214,7 @@ final class CommandemChat {
         let resetText = quotaHold?.resetsAt.map { ISODateCache.string(from: $0) } ?? "none"
         ChatTrace.note("QUOTA-HOLD enter kind=\(kind) midTurn=\(midTurn) busy=\(busyAtHit ?? (midTurn && selfStarted == nil)) "
             + "turnOpen=\(turnOpen) selfStarted=\(selfStarted ?? "none") ownerInterrupt=\(ownerInterrupt) heldSends=\(heldSends.count) resetsAt=\(resetText) "
-            + "mayResume=\(mayResume) \(traceProject)")
+            + "mayResume=\(mayResume) \(quotaHoldTraceIdentity) \(traceProject)")
         if mayResume {
             stageLimitResumeIfEligible(now: now)
         } else {
@@ -6917,6 +6927,12 @@ final class CommandemChat {
         }
     }
 
+    // Project alone cannot distinguish simultaneous holds in sibling tabs.
+    // IDs only: never record message text or provider credentials here.
+    private var quotaHoldTraceIdentity: String {
+        "key=\(registryPreferenceKey.debugDescription) session=\(sessionID?.debugDescription ?? "none")"
+    }
+
     // Fires at the reset, from either the wall-time timer or the wake
     // recheck. A mid-turn interruption with nothing queued has no "held
     // message" decision to honor -- Wait-then-send / Queue-for-me both
@@ -6925,14 +6941,14 @@ final class CommandemChat {
     // rather than stranding it at the passive notice.
     private func fireHoldRelease() {
         guard limitResumeSpec == nil else {
-            ChatTrace.note("QUOTA-HOLD fire path=controlled reason=episode-staged heldSends=\(heldSends.count) \(traceProject)")
+            ChatTrace.note("QUOTA-HOLD fire path=controlled reason=episode-staged heldSends=\(heldSends.count) \(quotaHoldTraceIdentity) \(traceProject)")
             return
         }
         if limitResumeControlsAutomaticReset && heldSends.isEmpty {
             // Staging was attempted but no episode exists (a guard failed or it
             // ended). Nobody else will act at the reset, so say so rather than
             // going silent (the 2026-11-28 miss).
-            ChatTrace.note("QUOTA-HOLD fire path=controlled reason=no-episode-notice heldSends=0 \(traceProject)")
+            ChatTrace.note("QUOTA-HOLD fire path=controlled reason=no-episode-notice heldSends=0 \(quotaHoldTraceIdentity) \(traceProject)")
             limitResumeControlsAutomaticReset = false
             holdReleaseItem?.cancel(); holdReleaseItem = nil
             quotaHold = nil
@@ -6942,7 +6958,7 @@ final class CommandemChat {
         guard let cur = quotaHold else { return }
         let sends = cur.sendAtReset || (cur.midTurn && heldSends.isEmpty)
         ChatTrace.note("QUOTA-HOLD fire path=\(sends ? "send" : "notice") midTurn=\(cur.midTurn) "
-            + "heldSends=\(heldSends.count) \(traceProject)")
+            + "heldSends=\(heldSends.count) \(quotaHoldTraceIdentity) \(traceProject)")
         if sends {
             releaseQuotaHold(dispatch: true, automaticReason: .quotaResume)
         } else {
@@ -8447,6 +8463,7 @@ final class CommandemChat {
          limitResumeSpec != nil, privacyReadySuppressionGeneration == generation, pendingDemotionContext != nil)
     }
 
+    var hasScheduledQuotaReleaseForTesting: Bool { holdReleaseItem != nil && wakeObserver != nil }
     func fireLimitResetForTesting() { fireHoldRelease() }
     func reconcileHistoryForTesting() { reconcileHistory() }
     // The real spawned process's pid, so a test can prove a tab move never
