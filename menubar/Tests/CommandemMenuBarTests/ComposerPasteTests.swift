@@ -169,7 +169,9 @@ final class ComposerPasteTests: XCTestCase {
         let done = expectation(description: "loaded")
         var b64: String?
         ComposerPaste.loadTempImage(file) { b64 = $0; done.fulfill() }
-        wait(for: [done], timeout: 5)
+        // Event-driven; the ceiling only bounds a hang. 5 s failed when the
+        // background read queue was starved under machine load.
+        wait(for: [done], timeout: 60)
         XCTAssertEqual(Data(base64Encoded: try XCTUnwrap(b64)), try Data(contentsOf: file))
     }
 

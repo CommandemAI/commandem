@@ -171,7 +171,9 @@ final class ModelMenuColdCatalogueTests: XCTestCase {
             guard Thread.isMainThread else { return false }
             return MainActor.assumeIsolated { predicate() }
         }, object: nil)
-        await fulfillment(of: [ready], timeout: 3)
+        // Generous ceiling only: the expectation returns the moment the predicate
+        // holds, so a loaded machine (3 s failed at load ~380) just waits longer.
+        await fulfillment(of: [ready], timeout: 60)
     }
     func testColdMountedClaudeComposerLoadsActualFakeCatalogueWithoutSettings() async throws {
         let cli = try fakeCLI()
@@ -189,7 +191,13 @@ final class ModelMenuColdCatalogueTests: XCTestCase {
             let input = Inputs(agent: "claude")
             try await withMounted(input, cli: cli) { host in
                 _ = try coordinator(host).makePrimaryMenu()
-                await waitFor { cli.recordedCalls().contains("model --agent claude --json") }
+                // The CLI call being recorded only says the script started; the
+                // catalogue publishes its choices after the output is parsed.
+                // Wait for the published state the rows are built from.
+                await waitFor {
+                    cli.recordedCalls().contains("model --agent claude --json")
+                        && ClaudeModelCatalog.choices.contains("fixture-claude-discovered")
+                }
                 let rows = try modelRows(coordinator(host).makePrimaryMenu())
                 print("MODEL_MENU_ACTUAL agent=claude calls=\(cli.recordedCalls()) rows=\(rows.map(\.title))")
                 XCTAssertTrue(rows.contains { $0.title == "fixture-claude-discovered" }, "COLD_COMPOSER_IGNORED_AVAILABLE_CLAUDE_CATALOGUE")
