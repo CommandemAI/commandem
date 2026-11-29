@@ -22,6 +22,11 @@ struct AdmiralStepRow: Equatable, Identifiable {
     /// Go's note when the step's post reached the chat but was never recorded
     /// and the queue moved past it. Empty otherwise.
     var stranded: String = ""
+    /// Go's reason when it will not ask the step on its own (filed long ago, or its
+    /// project has been quiet). Empty otherwise.
+    var stale: String = ""
+    /// Go's reason when it holds the step back because it has no options and no note.
+    var incomplete: String = ""
 }
 
 struct AdmiralStepQueue: Equatable {
@@ -44,7 +49,8 @@ enum AdmiralStepsDecode {
             return AdmiralStepRow(id: str(s["id"]), project: str(s["project"]), taskID: str(s["task_id"]),
                                   title: str(s["title"]), kind: str(s["kind"]), status: str(s["status"]),
                                   age: str(s["age"]), options: ((s["options"] as? [Any]) ?? []).compactMap { $0 as? String },
-                                  message: str(s["message"]), stranded: str(s["stranded"]))
+                                  message: str(s["message"]), stranded: str(s["stranded"]),
+                                  stale: str(s["stale"]), incomplete: str(s["incomplete"]))
         }
         return AdmiralStepQueue(count: (o["count"] as? Int) ?? rows.count, awaiting: (o["awaiting"] as? Int) ?? 0,
                                 nextID: str(o["next_id"]), rows: rows)
@@ -64,7 +70,11 @@ enum AdmiralStepsText {
         switch r.status {
         case "asked": return "Asked in this chat. Reply here."
         case "answered": return r.kind == "decision" ? "Answered" : "Answered, confirm done?"
-        default: return r.stranded.isEmpty ? "Queued" : "Posted, not recorded; skipped for now"
+        default:
+            if !r.stranded.isEmpty { return "Posted, not recorded; skipped for now" }
+            if !r.incomplete.isEmpty { return "Held back: " + r.incomplete }
+            if !r.stale.isEmpty { return r.stale.prefix(1).uppercased() + r.stale.dropFirst() }
+            return "Queued"
         }
     }
 
