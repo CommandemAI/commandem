@@ -48,6 +48,10 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR G
 python3 - "$(git rev-parse --git-common-dir)/commandem-push.lock" "$PPID" <<'PYLOCK'
 import fcntl, json, os, subprocess, sys, time
 path, owner = sys.argv[1], int(sys.argv[2])
+# Direct hook probes have no owning Git push to serialize.
+parent = subprocess.run(['ps', '-o', 'comm=', '-p', str(owner)], capture_output=True, text=True)
+if parent.returncode == 0 and os.path.basename(parent.stdout.strip()) not in ('git', 'git.exe'):
+    sys.exit(0)
 def birth(pid):
     r = subprocess.run(['ps', '-o', 'lstart=', '-p', str(pid)], capture_output=True, text=True, env={**os.environ, 'LC_ALL': 'C', 'TZ': 'UTC'})
     return r.stdout.strip() if r.returncode == 0 else ''
