@@ -78,6 +78,8 @@ type StepRow struct {
 }
 
 // IncompleteNote is the visible reason an empty step is held back.
+const MalformedOptionsNote = "advertised choices could not be parsed; returned to the lane to supply an options block"
+
 const IncompleteNote = "no options and no note; held back from the owner and returned to the lane that raised it to add options or a note"
 
 // MaxReturns bounds how often an empty step is sent back to its lane.
@@ -85,6 +87,10 @@ const MaxReturns = 2
 
 // ReturnMessage is the note the raising lane receives for an empty step.
 func ReturnMessage(r StepRow) string {
+	if r.Incomplete == MalformedOptionsNote {
+		return fmt.Sprintf("Your owner step was not shown because its advertised choices could not be parsed.\nStep: %s (%s, %s)\nAdd a fenced options block, then it can reach the owner.", oneLine(r.Title), r.Project, r.TaskID)
+	}
+
 	return fmt.Sprintf("Your owner step was not shown to the owner because it has no options and no note.\nStep: %s (%s, %s)\nAdd options (an options block) or a note saying what you need, with: commandem roadmap <project> --set N --task-note <task> ... , then it reaches the owner.",
 		oneLine(r.Title), r.Project, r.TaskID)
 }
@@ -187,6 +193,9 @@ func BuildStepQueueActive(steps []rules.OwnerStep, now time.Time, handle string,
 			r.Message = stepMessage(r, handle, note.Text)
 			if r.Status == StepPending && isIncomplete(note, r.Options) {
 				r.Incomplete = IncompleteNote
+			}
+			if r.Status == StepPending && r.Kind == rules.StepKindDecision && strings.Contains(strings.ToLower(note.Text), "options") && len(MatchOptions(note.Text)) == 0 {
+				r.Incomplete = MalformedOptionsNote
 			}
 			if r.Status == StepPending {
 				r.Stale = rules.OwnerStepStaleReason(s, time.Time{}, now)
