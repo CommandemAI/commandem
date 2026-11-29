@@ -529,6 +529,14 @@ enum RenderWatch {
         var lastStallSampleAt: Date?
         private(set) var captureActive = false
 
+        var lastOnsetAt: Date?
+        /// Harness onset claim: one capture at a time, and not within 5 s of the last onset one.
+        mutating func claimOnset(now: Date) -> Bool {
+            guard !captureActive else { return false }
+            if let last = lastOnsetAt, now.timeIntervalSince(last) < 5 { return false }
+            captureActive = true; lastOnsetAt = now
+            return true
+        }
         mutating func completeEpisode() { episodeSampled = false }
         mutating func completeCapture() { captureActive = false }
 
@@ -563,6 +571,20 @@ enum RenderWatch {
         if request == .requested { captureSelfSample(context: context) }
         return request
     }
+
+    #if DEBUG
+    /// Harness-only (HarnessStallOnset): stack-sample a stall `sinceSeconds` after it began.
+    static func requestOnsetSample(sinceSeconds: Double) {
+        lock.lock()
+        let ctx = contextLabelLocked
+        let claimed = sampleBudget.claimOnset(now: Date())
+        lock.unlock()
+        let line = String(format: "STALL onset %.2fs pane=%@ sample=%@ phases=[%@]", sinceSeconds, ctx,
+                          claimed ? "requested" : "skipped(busy or <5s since last)", HarnessPhase.summary())
+        log(line); persist(line)
+        if claimed { captureSelfSample(context: "onset-" + ctx) }
+    }
+    #endif
 
     /// tick records one body evaluation of `view`. Cheap (a locked dict bump);
     /// a no-op when disabled.
@@ -688,6 +710,9 @@ enum RenderWatch {
                                  body: "A freeze recurred right after restarting. Auto-restart is off this session.")
             }
         }
+        #if DEBUG
+        HarnessStallOnset.startIfHarness()
+        #endif
         let st = stallThreshold > 0 ? "\(stallThreshold)s" : "off"
         log("on (storm threshold \(threshold)/s, stall threshold \(st), hang threshold \(ht), auto-restart \(rt))")
         #if DEBUG
