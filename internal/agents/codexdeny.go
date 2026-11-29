@@ -133,6 +133,7 @@ func splitCommandCandidates(command string, fine bool) []string {
 	var stack []context
 	var quote, close byte
 	var documents []literalHeredoc
+	var extra []string
 	unsupportedHeader, opaqueSyntax, comment := false, false, false
 	marked := []byte(command)
 	for i := 0; i < len(command); i++ {
@@ -178,7 +179,7 @@ func splitCommandCandidates(command string, fine bool) []string {
 			comment = true
 		}
 		if !comment && (strings.HasPrefix(command[i:], "((") || strings.HasPrefix(command[i:], "[[") ||
-			!fine && (c == '`' || strings.HasPrefix(command[i:], "$("))) {
+			!fine && strings.HasPrefix(command[i:], "$((")) {
 			opaqueSyntax = true
 		}
 		if !comment && strings.HasPrefix(command[i:], "<<") {
@@ -187,7 +188,7 @@ func splitCommandCandidates(command string, fine bool) []string {
 				continue
 			}
 			doc, ok := readLiteralHeredoc(command[i+2:])
-			if !ok || close != 0 {
+			if !ok || close == '`' {
 				unsupportedHeader = true
 			} else {
 				documents = append(documents, doc)
@@ -197,11 +198,14 @@ func splitCommandCandidates(command string, fine bool) []string {
 		}
 		if c == '\n' {
 			if !unsupportedHeader && !opaqueSyntax && len(documents) != 0 {
-				if end := literalHeredocEnd(command, i+1, documents); end >= 0 {
+				if end, subs := literalHeredocEnd(command, i+1, documents); end >= 0 {
 					// The raw candidate keeps its full action for exact policy
 					// matches. Suppress only the generated body candidates.
+					// Body text is data; an expansion in an unquoted body is
+					// not, so its executable substitutions stay candidates.
 					clear(marked[i:end])
 					i = end - 1
+					extra = append(extra, subs...)
 				}
 			}
 			documents = documents[:0]
@@ -225,7 +229,11 @@ func splitCommandCandidates(command string, fine bool) []string {
 			}
 		}
 	}
-	return strings.Split(string(marked), "\x00")
+	out := strings.Split(string(marked), "\x00")
+	for _, sub := range extra {
+		out = append(out, splitCommandCandidates(sub, true)...)
+	}
+	return out
 }
 
 type literalHeredoc struct {
@@ -269,10 +277,14 @@ func readLiteralHeredoc(tail string) (literalHeredoc, bool) {
 	return doc, n == len(tail) || strings.ContainsRune(" \t\n;|&()<>", rune(tail[n]))
 }
 
-// literalHeredocEnd returns the end of a complete group of literal bodies.
-// For unquoted documents, preserve the existing scanner whenever there may
-// be expansions. Command substitutions in those bodies can execute.
-func literalHeredocEnd(command string, start int, docs []literalHeredoc) int {
+// literalHeredocEnd returns the end of a complete group of bodies, plus the
+// bodies of any command substitutions an unquoted document can execute. A
+// quoted document is pure data. An unquoted one expands, so only its $(...)
+// and backtick bodies are returned for inspection; the surrounding text is
+// data. A backslash continuation can hide the delimiter, so it falls back to
+// the existing scanner (end -1).
+func literalHeredocEnd(command string, start int, docs []literalHeredoc) (int, []string) {
+	var subs []string
 	for _, doc := range docs {
 		for {
 			line, _, hasNewline := strings.Cut(command[start:], "\n")
@@ -286,12 +298,53 @@ func literalHeredocEnd(command string, start int, docs []literalHeredoc) int {
 			if line == doc.delimiter {
 				break
 			}
-			if !hasNewline || !doc.quoted && (strings.ContainsAny(line, "$`") || strings.HasSuffix(line, "\\")) {
-				return -1
+			if !hasNewline || !doc.quoted && strings.HasSuffix(line, "\\") {
+				return -1, nil
+			}
+			if !doc.quoted && strings.ContainsAny(line, "$`") {
+				subs = append(subs, heredocSubstitutions(line)...)
 			}
 		}
 	}
-	return start
+	return start, subs
+}
+
+// heredocSubstitutions extracts the bodies of $(...) and `...` in one line of
+// an unquoted heredoc. A substitution that spans lines is not tracked here:
+// its first line is returned and the rest stays data, an accepted gap that
+// the native sandbox covers (the floor is best-effort lexical recognition).
+func heredocSubstitutions(line string) []string {
+	var out []string
+	for i := 0; i < len(line); i++ {
+		switch {
+		case line[i] == '\\':
+			i++
+		case line[i] == '`':
+			if j := strings.IndexByte(line[i+1:], '`'); j >= 0 {
+				out = append(out, line[i+1:i+1+j])
+				i += j + 1
+			} else {
+				return append(out, line[i+1:])
+			}
+		case line[i] == '$' && i+1 < len(line) && line[i+1] == '(':
+			depth, j := 1, i+2
+			for ; j < len(line) && depth > 0; j++ {
+				switch line[j] {
+				case '(':
+					depth++
+				case ')':
+					depth--
+				}
+			}
+			if depth == 0 {
+				out = append(out, line[i+2:j-1])
+			} else {
+				out = append(out, line[i+2:])
+			}
+			i = j - 1
+		}
+	}
+	return out
 }
 
 // literalExecPrefixTail removes one supported literal execution prefix. It
@@ -304,7 +357,47 @@ func literalExecPrefixTail(command string) (string, bool) {
 		return "", false
 	}
 	skip := 1
+	if simpleAssignmentWord(fields[0]) {
+		rest := strings.TrimSpace(command[len(fields[0]):])
+		return rest, rest != ""
+	}
 	switch filepath.Base(fields[0]) {
+	case "sudo", "doas":
+		// Value-less flags are skipped; -u/-g/-C/-D/-h/-p/-r/-t/-T take one
+		// value. An unknown flag leaves the command opaque.
+		for skip < len(fields) && strings.HasPrefix(fields[skip], "-") && fields[skip] != "--" {
+			switch fields[skip] {
+			case "-n", "-E", "-H", "-S", "-b", "-k", "-A", "-B", "-P", "-K":
+				skip++
+			case "-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-T":
+				skip += 2
+			default:
+				return "", false
+			}
+		}
+		if skip < len(fields) && fields[skip] == "--" {
+			skip++
+		}
+		if skip >= len(fields) {
+			return "", false
+		}
+	case "xargs":
+		// The target program is the first word that is not an option or an
+		// option value. Value-taking options consume the next word.
+		for skip < len(fields) && strings.HasPrefix(fields[skip], "-") && fields[skip] != "--" {
+			switch fields[skip] {
+			case "-n", "-I", "-P", "-L", "-s", "-d", "-E", "-a":
+				skip += 2
+			default:
+				skip++
+			}
+		}
+		if skip < len(fields) && fields[skip] == "--" {
+			skip++
+		}
+		if skip >= len(fields) {
+			return "", false
+		}
 	case "command":
 		if fields[skip] == "-p" {
 			skip++
@@ -417,4 +510,20 @@ func unwrapShellCommand(cmd string) (string, bool) {
 		return strings.ReplaceAll(rest[1:len(rest)-1], `\"`, `"`), true
 	}
 	return rest, rest != ""
+}
+
+// simpleAssignmentWord reports a leading NAME=value shell assignment whose
+// value has no quoting or expansion. Anything richer stays opaque.
+func simpleAssignmentWord(word string) bool {
+	name, value, ok := strings.Cut(word, "=")
+	if !ok || name == "" {
+		return false
+	}
+	for i := range name {
+		c := name[i]
+		if c != '_' && !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && !(i > 0 && c >= '0' && c <= '9') {
+			return false
+		}
+	}
+	return !strings.ContainsAny(value, "'\"\\$`|&;<>*?[]{}()")
 }
