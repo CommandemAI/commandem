@@ -1,4 +1,6 @@
 import XCTest
+import SwiftUI
+import AppKit
 @testable import CommandemMenuBar
 
 /// Offscreen logic for the Plan-mount experiment (Mission m-aa38f554): gap math,
@@ -62,10 +64,63 @@ final class PlanMountProbeTests: XCTestCase {
 
     func testDashStripLineDescribesBothModes() {
         XCTAssertEqual(DashStripDiagnostics.line(tiles: 8, forced: nil),
-                       "DASH-STRIP mode=fit columns=auto candidates=8 tiles=8")
+                       "DASH-STRIP mode=fit columns=auto candidates=1 tiles=8")
         XCTAssertEqual(DashStripDiagnostics.line(tiles: 8, forced: 4),
                        "DASH-STRIP mode=fixed columns=4 candidates=1 tiles=8")
-        XCTAssertEqual(DashStripDiagnostics.candidates(tiles: 20, forced: nil), 8)
+        XCTAssertEqual(DashStripDiagnostics.candidates(tiles: 20, forced: nil), 1)
         XCTAssertEqual(DashStripDiagnostics.candidates(tiles: 0, forced: nil), 1)
+    }
+}
+
+/// One layout per pass, and the column count the old outer `ViewThatFits`
+/// would have chosen (Mission m-aa38f554).
+@MainActor
+final class DashStripColumnsTests: XCTestCase {
+    private func tiles(_ n: Int) -> [OverviewTile] {
+        (0..<n).map { OverviewTile(id: "t\($0)", label: "Tile \($0)", value: "\($0)", detail: nil, systemImage: "circle") }
+    }
+
+    /// What the old strip chose: an 8..1 `ViewThatFits` of candidates whose
+    /// minimum width is `c` cells of `minimumTileWidth` plus the gaps. Each
+    /// candidate is `c` points tall, so the fitted height names the choice.
+    private func oldChoice(width: CGFloat, candidates: Int) -> Int {
+        let root = ViewThatFits(in: .horizontal) {
+            ForEach((1...max(1, candidates)).reversed(), id: \.self) { c in
+                HStack(spacing: Space.sm) {
+                    ForEach(0..<c, id: \.self) { _ in
+                        Color.clear.frame(minWidth: DashCompactStrip<Text>.minimumTileWidth,
+                                          idealWidth: DashCompactStrip<Text>.minimumTileWidth,
+                                          maxWidth: .infinity, minHeight: CGFloat(c), maxHeight: CGFloat(c))
+                    }
+                }
+            }
+        }.frame(width: width)
+        let host = NSHostingView(rootView: root)
+        host.frame = NSRect(x: 0, y: 0, width: width, height: 100)
+        host.layoutSubtreeIfNeeded()
+        return Int(host.fittingSize.height.rounded())
+    }
+
+    func testChosenColumnsMatchTheOldViewThatFitsAtEveryWidth() {
+        for tileCount in [8, 5, 2, 0] {
+            let candidates = max(1, min(tileCount + 1, 8))
+            for w in stride(from: CGFloat(60), through: 1600, by: 7) + [139, 140, 147, 148, 295, 296, 900, 1100, 1400] {
+                XCTAssertEqual(DashCompactStrip<Text>.columns(width: w, tiles: tileCount),
+                               oldChoice(width: w, candidates: candidates),
+                               "tiles \(tileCount) width \(w)")
+            }
+        }
+    }
+
+    func testStripBuildsOneLayoutPerPass() {
+        DashStripDiagnostics.resetCounts()
+        let strip = DashCompactStrip(tiles: tiles(8), expanded: .constant(false)) { t in Text(t.label) }
+            .frame(width: 1100)
+        let host = NSHostingView(rootView: strip)
+        host.frame = NSRect(x: 0, y: 0, width: 1100, height: 300)
+        host.layoutSubtreeIfNeeded()
+        let c = DashStripDiagnostics.counts
+        XCTAssertGreaterThan(c.passes, 0)
+        XCTAssertEqual(c.builds, c.passes, "one row layout per body pass, never one per candidate column count")
     }
 }
