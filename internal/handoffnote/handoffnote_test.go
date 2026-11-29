@@ -216,3 +216,30 @@ func TestSizeIsCapped(t *testing.T) {
 		}
 	}
 }
+
+// The note is transcript-derived and is re-injected into new chats and read by
+// other providers, so a secret in the transcript must not reach the stored file
+// (mission m-17cf3691). The token is built at runtime so no literal lands in
+// the repo.
+func TestUpdateRedactsSecretsFromTranscript(t *testing.T) {
+	token := "sk-ant-" + strings.Repeat("abcDEF0123", 4)
+	work := env(t)
+	summary := strings.Replace(summaryText, "Writing the handoff package.", "Writing the handoff package with key "+token+".", 1)
+	for name, tp := range map[string]string{
+		"summary": transcript(t, t.TempDir(), summary, [2]string{"user", "hi"}),
+		"tail": transcript(t, t.TempDir(), "",
+			[2]string{"user", "use this key " + token + " for the call"},
+			[2]string{"assistant", "Plan: rotate " + token + "\nStill waiting for the reviewer to reply with " + token}),
+	} {
+		if err := Update(Input{Project: "proj", WorkingDir: work, Session: "s", Transcript: tp, Kind: KindSessionEnd}); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(Path("proj"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), token) || strings.Contains(string(raw), "abcDEF0123") {
+			t.Fatalf("%s: the stored note carries a planted token:\n%s", name, raw)
+		}
+	}
+}
