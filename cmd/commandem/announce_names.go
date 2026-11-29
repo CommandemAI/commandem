@@ -209,7 +209,7 @@ func cmdAnnounceNameSet(cmd *cobra.Command, args []string) int {
 // broadcasts that an older app can skip or route to a preferred provider tab.
 func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, fromName, role string, fromOwner bool, kind announce.Kind) int {
 	invalid := false
-	allowed := map[string]bool{"to": true, "from": true, "options": true, "yes": true, "json": true, "dry-run": true, "when": true, "threshold": true, "idempotency-key": true, "role": true, "as-owner": true, "not-owner": true, "kind": true}
+	allowed := map[string]bool{"to": true, "from": true, "options": true, "yes": true, "json": true, "dry-run": true, "when": true, "threshold": true, "idempotency-key": true, "role": true, "as-owner": true, "not-owner": true, "kind": true, "message-file": true}
 	for current := cmd; current != nil; current = current.Parent() {
 		for _, flags := range []*pflag.FlagSet{current.Flags(), current.InheritedFlags(), current.PersistentFlags()} {
 			flags.Visit(func(flag *pflag.Flag) {
@@ -221,7 +221,7 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, 
 	}
 	name := strings.TrimPrefix(to, "@")
 	if invalid || !announce.ValidName(name) || (strings.Contains(from, "@") && !announce.ValidLaneAddress(from)) {
-		fmt.Fprintln(os.Stderr, "commandem: named announce requires @name, a valid sender, and only --to/--from/--options/--when/--threshold/--idempotency-key/--role/--kind/--as-owner/--not-owner/--yes/--json/--dry-run; broadcasts and --draft are incompatible. No note was stored.")
+		fmt.Fprintln(os.Stderr, "commandem: named announce requires @name, a valid sender, and only --to/--from/--options/--when/--threshold/--idempotency-key/--role/--kind/--message-file/--as-owner/--not-owner/--yes/--json/--dry-run; broadcasts and --draft are incompatible. No note was stored.")
 		return 2
 	}
 	// --when defers delivery until the named agent's OWN usage frees up
@@ -254,7 +254,18 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, 
 		return 1
 	}
 	var message string
+	fileMessage, hasFile, ferr := announceMessageFromFile(cmd)
+	if ferr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v; no note was stored.\n", ferr)
+		return 2
+	}
 	switch {
+	case hasFile:
+		if len(args) > 1 || (len(args) == 1 && args[0] != binding.Project) {
+			fmt.Fprintln(os.Stderr, "commandem: with --message-file, pass at most the exact bound project; no note was stored.")
+			return 2
+		}
+		message = fileMessage
 	case len(args) == 1:
 		message = strings.TrimSpace(args[0])
 	case len(args) >= 2:

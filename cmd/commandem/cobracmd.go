@@ -627,6 +627,7 @@ func subcommands() []*cobra.Command {
 				fs.IntP("n", "n", 20, "With --history: maximum recent outcomes (0 = all).")
 				fs.String("to", "", "Deliver to this provider (claude, codex, ...), one exact live provider@UUID, or store locally for permanent @name (seven-day expiry).")
 				fs.String("from", "", "Sending provider or exact chat address. Defaults to inherited $COMMANDEM_CHAT_ADDRESS, else $COMMANDEM_CHAT_AGENT.")
+				fs.String("message-file", "", "Read the message from this file, or - for stdin, so a long brief never sits on the command line. Pass only the project pattern as the argument.")
 				fs.String("options", "", "Suggested replies shown on the note, separated by | (e.g. \"yes|no|later\").")
 				fs.String("role", "", "Sender role shown on the note header (orchestrator|developer|debugger|reviewer|planner|tester|researcher). Defaults to the sending tab's own Role ($COMMANDEM_CHAT_ROLE); never guessed.")
 				fs.String("kind", "", "Declare a note kind (status, ready, failure, decision, or question). Untagged notes use immediate handling. Valid READY reports use ready.")

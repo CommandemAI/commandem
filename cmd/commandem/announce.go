@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strings"
@@ -176,9 +177,24 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 
 	explicit := splitProjectsList(projectsCSV)
 	broadcast := all || group != "" || tag != "" || theater != "" || len(explicit) > 0
+	fileMessage, hasFile, ferr := announceMessageFromFile(cmd)
+	if ferr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v. No note staged.\n", ferr)
+		return 2
+	}
 	var pattern string
 	var msgArgs []string
-	if broadcast {
+	if hasFile {
+		// The brief comes from the file or stdin, so no word on the command
+		// line is message text: only the project pattern may remain.
+		if (broadcast && len(args) != 0) || (!broadcast && len(args) != 1) {
+			fmt.Fprintln(os.Stderr, "commandem: with --message-file, pass only the project pattern (none for a broadcast); the message comes from the file. No note staged.")
+			return 2
+		}
+		if !broadcast {
+			pattern = args[0]
+		}
+	} else if broadcast {
 		msgArgs = args
 	} else {
 		if len(args) < 2 {
@@ -189,6 +205,9 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		msgArgs = args[1:]
 	}
 	message := strings.TrimSpace(strings.Join(msgArgs, " "))
+	if hasFile {
+		message = fileMessage
+	}
 	if message == "" {
 		fmt.Fprintln(os.Stderr, "commandem: announce needs a message, e.g. `commandem announce --all \"pausing pushes, hold\"`.")
 		return 2
@@ -618,4 +637,37 @@ func printArchivedHistory(rows []archivedHistoryRow, skipped int) {
 	if skipped > 0 {
 		fmt.Printf("  %d corrupt archive line(s) were skipped and left untouched.\n", skipped)
 	}
+}
+
+// announceMessageMaxBytes bounds a --message-file brief. Long briefs belong in
+// a file so they never sit on a command line the shell floor must read.
+const announceMessageMaxBytes = 256 * 1024
+
+// announceMessageFromFile reads the --message-file brief: a path, or "-" for
+// stdin. The text is data: it is never parsed as a command.
+func announceMessageFromFile(cmd *cobra.Command) (string, bool, error) {
+	if !cmd.Flags().Changed("message-file") {
+		return "", false, nil
+	}
+	path, _ := cmd.Flags().GetString("message-file")
+	if strings.TrimSpace(path) == "" {
+		return "", false, fmt.Errorf("--message-file needs a path, or - for stdin")
+	}
+	var r io.Reader = os.Stdin
+	if path != "-" {
+		f, err := os.Open(path)
+		if err != nil {
+			return "", false, fmt.Errorf("read --message-file: %v", err)
+		}
+		defer f.Close()
+		r = f
+	}
+	raw, err := io.ReadAll(io.LimitReader(r, announceMessageMaxBytes+1))
+	if err != nil {
+		return "", false, fmt.Errorf("read --message-file: %v", err)
+	}
+	if len(raw) > announceMessageMaxBytes {
+		return "", false, fmt.Errorf("--message-file is larger than %d bytes", announceMessageMaxBytes)
+	}
+	return strings.TrimSpace(string(raw)), true, nil
 }
