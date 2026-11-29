@@ -17,10 +17,12 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/admiral"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/ownerask"
 	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/sources/claude"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
@@ -163,12 +165,51 @@ func projectLastActivity() func(string) time.Time {
 						newest = time.Unix(sec, 0)
 					}
 				}
-				if path, ok := claude.SessionDirMTime(c.WorkingDir); ok && path.After(newest) {
-					newest = path
+				if t, ok := claude.LatestTranscriptMTime(support.ExpandHome(c.WorkingDir), claudeStorageHomes()); ok && t.After(newest) {
+					newest = t
 				}
 			}
 		}
 		cache[name] = newest
 		return newest
 	}
+}
+
+// claudeStorageHomes lists every Claude account home on disk (the default and
+// each named account), so activity in any account counts.
+func claudeStorageHomes() []string {
+	var homes []string
+	if profiles, err := agentaccount.StorageProfiles("claude"); err == nil {
+		for _, p := range profiles {
+			if p.Home != "" {
+				homes = append(homes, p.Home)
+			}
+		}
+	}
+	return homes
+}
+
+// admiralEmptySteps feeds T13: empty owner steps already sent back to their
+// lane the bounded number of times. Read-only.
+func admiralEmptySteps() ([]rules.AdmEmptyStep, error) {
+	now := time.Now()
+	open, _, _, code := collectOwnerStepsAll("", false, now)
+	if code != 0 {
+		return nil, fmt.Errorf("owner steps could not be read")
+	}
+	q := admiral.BuildStepQueue(open, now, admiral.Label)
+	f := readAdmiralReturns()
+	var out []rules.AdmEmptyStep
+	for _, r := range q.Steps {
+		if r.Incomplete == "" {
+			continue
+		}
+		e := f.Returns[r.ID]
+		if e.Count < rules.AdmiralEmptyStepReturns {
+			continue
+		}
+		at, _ := time.Parse(time.RFC3339, e.LastAt)
+		out = append(out, rules.AdmEmptyStep{Project: r.Project, StepID: r.ID, Title: r.Title, Returns: e.Count, LastReturnAt: at})
+	}
+	return out, nil
 }
