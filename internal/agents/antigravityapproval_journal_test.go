@@ -50,7 +50,7 @@ func TestAntigravityJournalUncertainShellInFullIsPrompted(t *testing.T) {
 		t.Fatal("no card for an unclassifiable shell command in Full access")
 	}
 	decisions <- decisionLine{ConfirmID: "tu-unc", Decision: "allow", Source: "chat"}
-	if d := readDecision(t, conn); d.Decision != "allow" {
+	if d := readAntigravityDecision(t, conn); d.Decision != "allow" {
 		t.Fatalf("decision = %q", d.Decision)
 	}
 	rows := journalRows(t, 1)
@@ -68,7 +68,7 @@ func TestAntigravityJournalReadOnlyToolAllowIsRecorded(t *testing.T) {
 	g, _, _ := newTestAntigravityGate(t, "default")
 	conn := dialAntigravityHook(t, g, `{"tool_name":"Read","tool_input":{"file_path":"README.md"},"tool_use_id":"tu-ro"}`)
 	defer conn.Close()
-	if d := readDecision(t, conn); d.Decision != "allow" {
+	if d := readAntigravityDecision(t, conn); d.Decision != "allow" {
 		t.Fatalf("decision = %q", d.Decision)
 	}
 	rows := journalRows(t, 1)
@@ -93,7 +93,7 @@ func TestAntigravityJournalEveryBranchWritesOneRow(t *testing.T) {
 			g, _, _ := newTestAntigravityGate(t, c.mode)
 			conn := dialAntigravityHook(t, g, c.payload)
 			defer conn.Close()
-			if d := readDecision(t, conn); d.Decision != c.decision {
+			if d := readAntigravityDecision(t, conn); d.Decision != c.decision {
 				t.Fatalf("decision = %q, want %q", d.Decision, c.decision)
 			}
 			rows := journalRows(t, 1)
@@ -111,7 +111,7 @@ func TestAntigravityJournalRedactsAndCapsPreview(t *testing.T) {
 	b, _ := json.Marshal(map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": cmd}, "tool_use_id": "tu-sec"})
 	conn := dialAntigravityHook(t, g, string(b))
 	defer conn.Close()
-	readDecision(t, conn)
+	readAntigravityDecision(t, conn)
 	rows := journalRows(t, 1)
 	if len(rows) != 1 {
 		t.Fatalf("rows = %v", rows)
@@ -131,7 +131,7 @@ func TestAntigravityJournalIncognitoKeepsOnlyHash(t *testing.T) {
 	g.incognito = true
 	conn := dialAntigravityHook(t, g, `{"tool_name":"Bash","tool_input":{"command":"echo secret-plan"},"tool_use_id":"tu-inc"}`)
 	defer conn.Close()
-	readDecision(t, conn)
+	readAntigravityDecision(t, conn)
 	rows := journalRows(t, 1)
 	if len(rows) != 1 || rows[0]["preview"] != nil || rows[0]["args_hash"] == nil || rows[0]["incognito"] != true {
 		t.Fatalf("rows = %v", rows)

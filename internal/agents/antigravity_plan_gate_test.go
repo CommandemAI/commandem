@@ -20,7 +20,7 @@ func planGateDecision(t *testing.T, g *antigravityApprovalGate, payload string) 
 	t.Helper()
 	c := dialAntigravityHook(t, g, payload)
 	defer c.Close()
-	return readDecision(t, c)
+	return readAntigravityDecision(t, c)
 }
 
 func TestAntigravityPlanGateDeniesEveryMutatingTool(t *testing.T) {
@@ -63,7 +63,7 @@ func TestAntigravityDefaultModeStillCardsWrites(t *testing.T) {
 	defer c.Close()
 	waitConfirm(t, ev)
 	decisions <- decisionLine{ConfirmID: "d1", Decision: "allow"}
-	if d := readDecision(t, c); d.Decision != "allow" {
+	if d := readAntigravityDecision(t, c); d.Decision != "allow" {
 		t.Fatalf("default write after approval = %q", d.Decision)
 	}
 }
@@ -113,6 +113,7 @@ func TestFakeAgyHelper(t *testing.T) {
 		_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
 		var d permDecision
 		_ = json.NewDecoder(c).Decode(&d)
+		drainAntigravityAudit(t, c)
 		out[label] = d.Decision
 		if d.Decision == "allow" && effect != nil {
 			effect()
