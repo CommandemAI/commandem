@@ -6,6 +6,7 @@ enum RelaunchRequester: String, Sendable {
     case button
     case autoUpdate = "auto-update"
     case cli
+    case url
     case unknown
 }
 
