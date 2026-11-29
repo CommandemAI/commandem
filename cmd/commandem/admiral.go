@@ -144,7 +144,7 @@ func cmdAdmiral(cmd *cobra.Command, args []string) int {
 		return 0
 	case "mute":
 		if len(args) < 2 {
-			return bad("admiral mute needs a trigger (T1 to T12 or %s) and --for DURATION", rules.TriggerRegressedAfterPass)
+			return bad("admiral mute needs a trigger (T1 to T13 or %s) and --for DURATION", rules.TriggerRegressedAfterPass)
 		}
 		forStr, _ := cmd.Flags().GetString("for")
 		d, err := time.ParseDuration(forStr)
@@ -359,6 +359,7 @@ func admiralSources() admiral.Sources {
 		},
 		AnsweredSteps: admiralAnsweredSteps,
 		StrandedAsks:  admiralStrandedAsks,
+		EmptySteps:    admiralEmptySteps,
 		Unavailable: map[string]string{
 			"verifier":       "verifier records have no readable store yet (journal stage); T4 and T8 cannot fire",
 			"landing_policy": "landing policy is slice S4; T9 cannot fire",

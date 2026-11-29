@@ -205,6 +205,10 @@ extension Snapshot {
                 Text(AdmiralTab.fleetPlaceholder).foregroundStyle(.secondary)
             }.padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
         }
+        frame("steps-reasons", size: CGSize(width: 420, height: 170)) {
+            Text(AdmiralStepsText.document(AdmiralStepsSnapshotFixture.reasonsQueue))
+                .padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
+        }
         renderAdmiralRelayScene(dark: dark, into: dir)
     }
 
@@ -390,6 +394,15 @@ enum AdmiralStepsSnapshotFixture {
         }
         return AdmiralStepQueue(count: 26, awaiting: 1, nextID: "", rows: rows)
     }()
+
+    /// A stale step and a held-back empty step, each showing Go's reason on its row.
+    static let reasonsQueue = AdmiralStepQueue(count: 2, awaiting: 0, nextID: "", rows: [
+        AdmiralStepRow(id: "Pathem:m-4:t-4", project: "Pathem", taskID: "t-4", title: "Rotate the staging key",
+                       kind: "task", status: "pending", age: "20d", options: [], message: "",
+                       stale: "stale, not auto-asked: filed 20 days ago (older than 14 days)"),
+        AdmiralStepRow(id: "Quantem:m-5:t-5", project: "Quantem", taskID: "t-5", title: "Pick a baseline",
+                       kind: "decision", status: "pending", age: "1d", options: [], message: "",
+                       incomplete: "no options and no note; held back from the owner and returned to the lane that raised it (returned 2 of 2 times)")])
 
     /// One step asked and waiting, one answered task step to confirm, one queued.
     static let queue = AdmiralStepQueue(count: 3, awaiting: 1, nextID: "", rows: [
