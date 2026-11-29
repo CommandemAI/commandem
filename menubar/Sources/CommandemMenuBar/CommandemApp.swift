@@ -1354,6 +1354,15 @@ struct CommandemApp: App {
             }
             return
         }
+        // commandem://relaunch -- the scriptable twin of the Relaunch button. Same
+        // admission and chat pause; writes diagnostics/relaunch-receipt.json that
+        // the new process completes with its pid and start time.
+        if RelaunchRoute.isRelaunch(url) {
+            RelaunchReceipt.request(supportDir: ThemeStore.supportDir, pid: ProcessInfo.processInfo.processIdentifier, requester: .url)
+            ChatTrace.note("RELAUNCH-STEP url-route requester=url")
+            AppUpdateWatch.relaunch(requester: .url)
+            return
+        }
         // commandem://diagnostics/input-state -- appends one input-state record
         // plus a window capture; works with no menus (Mission 1150).
         if WindowDiagnosticRoute.isInputState(url) {

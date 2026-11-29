@@ -142,6 +142,11 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             // Users of the old chat presets keep their look (see ChatLookMigration).
             ChatLookMigration.migrateIfNeeded(TestPrefsOverride.defaults)
             AppResponsivenessEvidence.didFinishLaunching()
+            if let done = RelaunchReceipt.completeIfPending(
+                supportDir: ThemeStore.supportDir, pid: ProcessInfo.processInfo.processIdentifier,
+                startedAt: RelaunchReceipt.currentProcessStart() ?? Date()) {
+                ChatTrace.note("RELAUNCH-STEP receipt-completed old=\(done.oldPid) new=\(done.newPid ?? 0) requester=\(done.requester)")
+            }
             MouseHitLogger.install()
             closeCommandemTerminalWindows()
             MainActor.assumeIsolated { DeviceLinkWatcher.start() }
@@ -194,9 +199,11 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
         ChatTrace.note("RELAUNCH-STEP should-terminate-entered")
         if env.commandemEnv("SNAPSHOT") != nil || env.commandemEnv("LIVE_SNAPSHOT") != nil
             || env.commandemEnv("SOAK") != nil {
+            QuitTrace.note(.decision, detail: "terminateNow reason=harness-env")
             return .terminateNow
         }
         AppResponsivenessEvidence.terminationRequested()
+        QuitTrace.note(.decision, detail: "terminateLater reason=stop-chats-and-terminals-first")
         MainActor.assumeIsolated {
             ChatLastRead.flushAll()
             ChatRegistry.shared.stopAllForQuit {
@@ -212,6 +219,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
                     CommandemStream.active?.stop()
                     CommandemStream.active = nil
                     closeCommandemTerminalWindows()
+                    QuitTrace.note(.reply, detail: "reply=true")
                     NSApp.reply(toApplicationShouldTerminate: true)
                 }
             }
@@ -235,6 +243,8 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor
     static func cleanupForTermination() {
+        QuitTrace.note(.willTerminate)
+        defer { QuitTrace.note(.lastLine, detail: "cleanup-done") }
         AppResponsivenessEvidence.willTerminate()
         // Coalesced read bookmarks reach disk here (see ChatLastRead).
         ChatLastRead.flushAll()
