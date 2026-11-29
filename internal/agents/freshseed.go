@@ -23,7 +23,10 @@ func freshStartSeed(provider string, opts ChatOpts, fresh bool, requested string
 	if !fresh || opts.Fork || opts.Incognito || opts.NoSeed || ChatPrivacy(opts) != PrivacyStandard {
 		return "", ""
 	}
-	if prefs, err := support.LoadPreferencesReadOnly(); err == nil && !prefs.FreshChatContextEnabled() {
+	if prefs, err := support.LoadPreferencesReadOnly(); err == nil &&
+		(!prefs.FreshChatContextEnabled() || prefs.CarryOverModeResolved() == support.CarryOverModeNever) {
+		// carry_over_mode never: nothing is seeded from other sessions or
+		// accounts (mission m-17cf3691).
 		return "", ""
 	}
 	o := freshseed.Options{

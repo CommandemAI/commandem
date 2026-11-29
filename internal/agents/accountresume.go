@@ -73,6 +73,8 @@ type carryPlan struct {
 //	  with no summary it falls back to the fresh-chat seed.
 //	full: always copy and fork, whatever the size.
 //	digest: never copy; start from a digest of the session.
+//	never: copy nothing and seed nothing across accounts; the chat starts
+//	  fresh and the notice says so.
 //
 // Nothing is copied when the id lives under several accounts with different
 // content, when the target already holds different content, or when the chat is
@@ -112,6 +114,12 @@ func planAccountResume(opts *ChatOpts, profiles []agentaccount.Profile, cfg carr
 	}
 	if to == "" {
 		to = "default"
+	}
+	if cfg.Mode == support.CarryOverModeNever {
+		opts.ResumeID = ""
+		return carryPlan{Handled: true, Category: CarryChoiceCategory, Notice: fmt.Sprintf(
+			"This session belongs to your %q account. Carry-over is set to never, so nothing was copied or carried and this chat started fresh. Switch back to %q to resume it.",
+			names[found[0].Home], names[found[0].Home])}
 	}
 	id := opts.ResumeID
 	short := id[:min(8, len(id))]

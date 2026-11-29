@@ -129,15 +129,23 @@ func TestBuildSessionsAcrossAccountHomesNewestFirstAndExcluded(t *testing.T) {
 
 func TestBuildTitlesOnlyCarriesNoTranscriptText(t *testing.T) {
 	f := newFix(t)
-	f.session(t, f.canon, "s1", "plan the release", "SECRET-ANSWER-TEXT", time.Hour)
+	// The session has no explicit title, so its title falls back to the first
+	// user message. That text, the answers and the memory must all stay home.
+	f.session(t, f.canon, "s1", "USER-FIRST-MESSAGE-TEXT", "SECRET-ANSWER-TEXT", time.Hour)
+	f.memory(t, f.canon, "- MEMORY-FACT-TEXT\n", nil)
 	o := f.opts()
 	o.TitlesOnly = true
 	r := Build(o)
-	if !strings.Contains(r.Text, "plan the release") {
-		t.Fatalf("title expected:\n%s", r.Text)
+	if r.Sessions != 1 || !strings.Contains(r.Text, "Recent session") {
+		t.Fatalf("a neutral session label expected:\n%s", r.Text)
 	}
-	if strings.Contains(r.Text, "SECRET-ANSWER-TEXT") {
-		t.Fatal("a cross-provider seed must not carry transcript text")
+	for _, bad := range []string{"USER-FIRST-MESSAGE-TEXT", "SECRET-ANSWER-TEXT", "MEMORY-FACT-TEXT"} {
+		if strings.Contains(r.Text, bad) {
+			t.Fatalf("a cross-provider seed must not carry %q:\n%s", bad, r.Text)
+		}
+	}
+	if r.MemoryFiles != 0 {
+		t.Fatalf("memory files = %d, want none cross-provider", r.MemoryFiles)
 	}
 }
 

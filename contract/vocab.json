@@ -482,7 +482,7 @@
     "_comment": "Cross-account chat carry-over (mission m-ee802714). mode_key and limit_key are settings keys; modes are the allowed carry_over_mode values (first is the default); default_limit is the message count above which a carried session resumes from its last summary instead; notice_category and choice_category ride a chat notice event (notice_category field); start_fresh_label is the notice action that restarts the chat with no carried context.",
     "mode_key": "carry_over_mode",
     "limit_key": "carry_over_limit",
-    "modes": ["carry_over", "full", "digest"],
+    "modes": ["carry_over", "full", "digest", "never"],
     "default_limit": 3000,
     "notice_category": "carry_over",
     "choice_category": "carry_over_choice",
