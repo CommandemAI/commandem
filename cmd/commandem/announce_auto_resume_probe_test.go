@@ -63,12 +63,12 @@ func TestAutoResumeProbeSixthAttemptIsExhausted(t *testing.T) {
 	spawns := 0
 	var status string
 	for i := 0; i < 6; i++ {
-		status, _ = autoResumeProbeDecision(path, "e1", now.Add(time.Duration(i)*3*time.Minute), func() error { spawns++; return nil })
+		status, _ = autoResumeProbeDecision(path, "default", "e1", now.Add(time.Duration(i)*3*time.Minute), func() error { spawns++; return nil })
 	}
 	if status != "exhausted" || spawns != 5 {
 		t.Fatalf("status=%s spawns=%d", status, spawns)
 	}
-	if status, _ := autoResumeProbeDecision(path, "e2", now.Add(time.Hour), func() error { spawns++; return nil }); status != "spawned" {
+	if status, _ := autoResumeProbeDecision(path, "default", "e2", now.Add(time.Hour), func() error { spawns++; return nil }); status != "spawned" {
 		t.Fatalf("a new episode must get its own budget: %s", status)
 	}
 }
@@ -99,5 +99,63 @@ func TestAutoResumeProbeFailureLeavesGateHeldAndLogsWithoutText(t *testing.T) {
 	log, rerr := os.ReadFile(filepath.Join(root, "auto_resume.log"))
 	if rerr != nil || !strings.Contains(string(log), `"probe":"spawn_failed"`) || !strings.Contains(string(log), `"episode":"e9"`) {
 		t.Fatalf("log=%q err=%v", log, rerr)
+	}
+}
+
+// Two limited chats on one account alternate episodes. The cooldown is per
+// account, so the second episode must not spawn inside the first's window,
+// and each episode keeps its own cap.
+func TestAutoResumeProbeTwoEpisodesOneAccountShareCooldown(t *testing.T) {
+	root := probeFixture(t)
+	path := filepath.Join(root, "p.json")
+	now := time.Now()
+	spawns := 0
+	sp := func() error { spawns++; return nil }
+	for i, ep := range []string{"eA", "eB", "eA", "eB"} {
+		autoResumeProbeDecision(path, "acct", ep, now.Add(time.Duration(i)*10*time.Second), sp)
+	}
+	if spawns != 1 {
+		t.Fatalf("spawns inside 2 minutes = %d, want 1", spawns)
+	}
+	// Past the cooldown each episode still counts attempts separately.
+	for i := 0; i < 10; i++ {
+		ep := []string{"eA", "eB"}[i%2]
+		autoResumeProbeDecision(path, "acct", ep, now.Add(time.Duration(i+1)*3*time.Minute), sp)
+	}
+	if spawns != 10 { // eA spent one attempt earlier, so its fifth loop attempt is capped
+		t.Fatalf("spawns=%d, want 10", spawns)
+	}
+	if st, _ := autoResumeProbeDecision(path, "acct", "eA", now.Add(time.Hour), sp); st != "exhausted" {
+		t.Fatalf("eA should be exhausted after 5 attempts, got %s", st)
+	}
+	// A different account has its own cooldown.
+	if st, _ := autoResumeProbeDecision(path, "other", "eA", now.Add(time.Hour), sp); st != "spawned" {
+		t.Fatalf("other account: %s", st)
+	}
+}
+
+func TestAutoResumeProbeStateSchemaAndCorruption(t *testing.T) {
+	root := probeFixture(t)
+	path := filepath.Join(root, "p.json")
+	now := time.Now()
+	spawn := func() error { return nil }
+	if err := os.WriteFile(path, []byte(`{"schema_version":99,"accounts":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := autoResumeProbeDecision(path, "a", "e", now, spawn); st != "state_newer" {
+		t.Fatalf("newer schema must not be rewritten: %s", st)
+	}
+	if b, _ := os.ReadFile(path); !strings.Contains(string(b), "99") {
+		t.Fatal("newer-schema file was rewritten")
+	}
+	os.WriteFile(path, []byte("{not json"), 0o600)
+	if st, _ := autoResumeProbeDecision(path, "a", "e", now, spawn); st != "spawned" {
+		t.Fatalf("corrupt file reads as empty: %s", st)
+	}
+	if _, err := os.Stat(path + ".corrupt"); err != nil {
+		t.Fatal("corrupt file not quarantined")
+	}
+	if b, _ := os.ReadFile(path); !strings.Contains(string(b), `"schema_version":1`) {
+		t.Fatalf("state not stamped: %s", b)
 	}
 }
