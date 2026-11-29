@@ -95,10 +95,9 @@ enum DashStripDiagnostics {
         return max(1, min(n, 8))
     }
 
-    /// Candidate layouts the outer ViewThatFits builds (1 when forced).
-    static func candidates(tiles: Int, forced: Int?) -> Int {
-        forced != nil ? 1 : max(1, min(tiles + 1, 8))
-    }
+    /// Layouts the strip builds per pass: always one (the old outer
+    /// ViewThatFits built up to eight; fixed since Mission m-aa38f554).
+    static func candidates(tiles: Int, forced: Int?) -> Int { 1 }
 
     static func line(tiles: Int, forced: Int?) -> String {
         let mode = forced != nil ? "fixed" : "fit"
@@ -113,5 +112,13 @@ enum DashStripDiagnostics {
         let l = line(tiles: tiles, forced: forcedColumns)
         lock.lock(); mounted = l; lock.unlock()
     }
+    /// Counts for the one-layout-per-pass test: strip body evaluations and the
+    /// row layouts they built. A bare integer bump under a lock, no allocation.
+    private nonisolated(unsafe) static var passes = 0
+    private nonisolated(unsafe) static var builds = 0
+    static func noteBody() { lock.lock(); passes += 1; lock.unlock() }
+    static func noteLayoutBuild() { lock.lock(); builds += 1; lock.unlock() }
+    static func resetCounts() { lock.lock(); passes = 0; builds = 0; lock.unlock() }
+    static var counts: (passes: Int, builds: Int) { lock.lock(); defer { lock.unlock() }; return (passes, builds) }
     static var mountedLine: String? { lock.lock(); defer { lock.unlock() }; return mounted }
 }
