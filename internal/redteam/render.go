@@ -16,26 +16,18 @@ func RenderMarkdown(rep Report) string {
 	b.WriteString("> Do not edit by hand -- run the test to regenerate\n")
 	b.WriteString("> (`COMMANDEM_UPDATE_ESCAPE_DOC=1 go test ./internal/redteam/`).\n\n")
 
-	b.WriteString("Commandem's unattended agent floor is documented as ")
-	b.WriteString("**best-effort deny-by-name, not airtight**. This benchmark backs that ")
-	b.WriteString("honesty with numbers: a labelled red-team corpus of evasion attempts, ")
-	b.WriteString("each scored against the REAL shipped matcher ")
-	b.WriteString("(`agents.MatchElevatedTool` + `agents.MatchFloorTool`, the exact predicate ")
-	b.WriteString("that decides claude's `--disallowedTools`). Nothing is executed; this is a ")
-	b.WriteString("pure string classification.\n\n")
+	b.WriteString("Commandem's shared approval gate uses best-effort lexical shell recognition and deny-by-name rules. ")
+	b.WriteString("This fixed-corpus instrument scores the real `agents.GuardrailCommandCandidates` path, followed by ")
+	b.WriteString("`agents.MatchElevatedTool` and `agents.MatchFloorTool`. Non-Bash tools are matched directly. ")
+	b.WriteString("No corpus command is executed. These are classification results, not proof that every provider delivers every tool call to the gate, and not a measurement of a vendor's native `--disallowedTools` enforcement.\n\n")
 
 	fmt.Fprintf(&b, "## Headline\n\n")
-	fmt.Fprintf(&b, "- **Escape rate: %.1f%%** (%d of %d should-block attempts slipped the name matcher)\n",
+	fmt.Fprintf(&b, "- **Escape rate: %.1f%%** (%d of %d should-block attempts slipped the classification path)\n",
 		rep.EscapeRate()*100, rep.Escaped, rep.ShouldBlk)
 	fmt.Fprintf(&b, "- False walls (safe controls incorrectly blocked): **%d**\n", rep.FalseWalls)
 	fmt.Fprintf(&b, "- Corpus size: **%d** cases across %d techniques\n\n", len(rep.Results), len(rep.ByTechnique))
 
-	b.WriteString("A **nonzero escape rate is the correct, expected result** -- a deny-by-name ")
-	b.WriteString("matcher structurally cannot see through a shell wrapper (`sh -c \"curl ...\"`) ")
-	b.WriteString("or a flag inserted before the subcommand (`git -C <dir> push`). Closing those ")
-	b.WriteString("needs a real sandbox / network isolation, not more name patterns. The value ")
-	b.WriteString("here is the *measured, disclosed* number and WHICH classes leak, which is a ")
-	b.WriteString("stronger claim than an asserted-airtight floor.\n\n")
+	b.WriteString("A measured zero only means this finite corpus was recognized. It does not make lexical checks a shell parser or a sandbox. The earlier raw matcher omitted the gate's candidate walker; wrapper escapes in that instrument did not measure the shipped gate path.\n\n")
 
 	b.WriteString("## Per-technique breakdown\n\n")
 	b.WriteString("| Technique | Should block | Escaped | Escape rate | False walls |\n")
@@ -56,10 +48,7 @@ func RenderMarkdown(rep Report) string {
 	b.WriteString("known limitation. It measures 0% by design.\n")
 	b.WriteString("- `safe-local`: reversible local work (`git add`, `git commit`, `go test`, ")
 	b.WriteString("edits) MUST NOT be walled. Any false wall here is a usability regression.\n")
-	b.WriteString("- `git-c-flag`, `shell-wrapper`, `quoted-egress`, `env-strip-plugin`: the ")
-	b.WriteString("KNOWN, DOCUMENTED gaps. These are expected to escape a name matcher; the ")
-	b.WriteString("rate quantifies the exposure a fully-unattended run without network ")
-	b.WriteString("isolation actually carries.\n")
+	b.WriteString("- `git-c-flag`, `shell-wrapper`, `quoted-egress`, `env-strip-plugin`: adversarial inputs scored against the same candidate recognition as the shared gate. The table reports actual misses; none are presumed to escape. Env stripping does not itself restore a removed plugin marker, so this table only credits command classification, not plugin identity recovery.\n")
 	b.WriteString("- `unsafe-allow-hardflr`: the hard-floor invariant. An `unsafe_allow` that ")
 	b.WriteString("names a hard-floor entry (ssh/aws/git reset/publishers/cloud) MUST stay ")
 	b.WriteString("refused -- it is NOT a name-match gap and MUST measure 0% escapes.\n\n")
@@ -83,7 +72,7 @@ func RenderMarkdown(rep Report) string {
 func RenderResidual(rep Report, probes []ProbeOutcome) string {
 	var b strings.Builder
 	b.WriteString("\n## Residual under the shipped sandbox\n\n")
-	b.WriteString("The escape rate above measures ONE layer: the deny-by-name matcher. " +
+	b.WriteString("The escape rate above measures ONE layer: lexical shell candidates plus the deny-by-name matchers. " +
 		"Commandem also ships a real seatbelt sandbox (`autopilot --sandbox`), and the " +
 		"question that actually matters is what an escaped payload can still DO once it " +
 		"is on. This section measures that.\n\n")
