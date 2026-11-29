@@ -282,3 +282,31 @@ func TestCarryWireWordsMatchVocab(t *testing.T) {
 		t.Fatalf("vocab %+v drifted from the Go constants", v.C)
 	}
 }
+
+// never mode (mission m-17cf3691): nothing is copied or seeded across accounts.
+func TestPlanAccountResumeNeverCopiesAndSeedsNothing(t *testing.T) {
+	work, old, cur, profiles := acctFixture(t)
+	acctPut(t, old, work, acctBody(4, "SUMMARY-MARKER"))
+	opts := &ChatOpts{WorkingDir: work, AgentHome: cur, ResumeID: acctSessID}
+	plan := planAccountResume(opts, profiles, carryConfig{Mode: "never", Limit: 3000})
+	if _, ok := claude.SessionPathAt(cur, work, acctSessID); ok || opts.ResumeID != "" || opts.Fork {
+		t.Fatalf("never must not copy or resume: resume=%q fork=%v", opts.ResumeID, opts.Fork)
+	}
+	if !plan.Handled || plan.Seed != "" || strings.Contains(plan.Notice, "SUMMARY-MARKER") {
+		t.Fatalf("never must seed nothing and mark the plan handled: %+v", plan)
+	}
+	if !strings.Contains(plan.Notice, "never") || !strings.Contains(plan.Notice, `"old"`) {
+		t.Fatalf("the notice must say nothing was carried and from where: %q", plan.Notice)
+	}
+}
+
+func TestFreshStartSeedNeverModeSeedsNothing(t *testing.T) {
+	work := freshSeedEnv(t)
+	if err := support.SavePreferences(support.Preferences{CarryOverMode: "never"}); err != nil {
+		t.Fatal(err)
+	}
+	acct := filepath.Join(filepath.Dir(work), "acct")
+	if text, note := freshStartSeed("claude", ChatOpts{WorkingDir: work, AgentHome: acct}, true, ""); text != "" || note != "" {
+		t.Fatalf("never mode must seed nothing: %q / %q", text, note)
+	}
+}
