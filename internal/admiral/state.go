@@ -211,6 +211,9 @@ type WakeRecord struct {
 	Escalations []Escalation `json:"escalations"`
 	// Coalesced is how many escalations were merged into this wake.
 	Coalesced int `json:"coalesced"`
+	// Related carries past notes found by a deterministic memory lookup, keyed
+	// by escalation id. Context only: no rule or policy reads it.
+	Related map[string][]RelatedNote `json:"related,omitempty"`
 }
 
 // ReadWakes returns every readable wake with seq above since, in order. A torn
