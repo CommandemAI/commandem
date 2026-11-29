@@ -2434,6 +2434,7 @@ enum LiveSnapshot {
                       text: "Added the badge and linked the workflow file; running the linter next to confirm nothing broke.",
                       timestamp: now.addingTimeInterval(-470)),
             ] + longTranscript(endingAt: now.addingTimeInterval(-300))
+            log("seeded chat '\(first)': \(c.messages.count) message(s) (SEED_TURNS=\(ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_SEED_TURNS"] ?? "default"))")
         }
         if names.count > 1 {
             let c = ChatRegistry.shared.chat(for: names[1])
