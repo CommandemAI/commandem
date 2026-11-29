@@ -104,4 +104,18 @@ final class AccountLastSessionTests: XCTestCase {
         XCTAssertEqual(ChatPickPrefs.initialPick(project: project, prefKey: pane, sessionPref: codex, agent: "codex"), .fresh,
                        "another provider never counts a Claude record")
     }
+
+    /// An agent or account change in a non-primary pane (the Admiral tab) must
+    /// keep a pane with a recorded session on Auto, not persist fresh.
+    func testAccountSwitchInATabWithARecordedSessionStaysAuto() {
+        let project = "Commandem", pane = "Commandem\u{1}tab:23"
+        XCTAssertEqual(ChatPickPrefs.pickAfterSwitch(project: project, base: pane, agent: "claude", account: "named"),
+                       .fresh, "a tab with no record anywhere still starts new")
+        let named = AgentAccountPrefs.sessionPreferenceKey(pane, agent: "claude", account: "named")
+        ChatLiveSessionPrefs.set("admiral-session", for: project, agent: "claude", preferenceKey: named)
+        XCTAssertEqual(ChatPickPrefs.pickAfterSwitch(project: project, base: pane, agent: "claude", account: "named"),
+                       .auto, "its own account record: resume it")
+        XCTAssertEqual(ChatPickPrefs.pickAfterSwitch(project: project, base: pane, agent: "claude", account: "other"),
+                       .auto, "a sibling-account record: resume it")
+    }
 }
