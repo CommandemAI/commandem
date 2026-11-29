@@ -79,7 +79,7 @@ func TestAntigravityGateExactlyOneCardThenAllowExecutesOnce(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("could not send decision")
 	}
-	d := readDecision(t, conn)
+	d := readAntigravityDecision(t, conn)
 	if d.Decision != "allow" {
 		t.Fatalf("decision = %q, want allow", d.Decision)
 	}
@@ -94,7 +94,7 @@ func TestAntigravityGateDenyDecisionDenies(t *testing.T) {
 	defer conn.Close()
 	waitConfirm(t, ev)
 	decisions <- decisionLine{ConfirmID: "tu-deny", Decision: "deny", Reason: "no"}
-	d := readDecision(t, conn)
+	d := readAntigravityDecision(t, conn)
 	if d.Decision != "deny" {
 		t.Fatalf("decision = %q, want deny", d.Decision)
 	}
@@ -110,7 +110,7 @@ func TestAntigravityGateStaleDecisionIgnoredThenRealOneApplies(t *testing.T) {
 	// mistakenly applied to the pending request.
 	decisions <- decisionLine{ConfirmID: "tu-other-stale", Decision: "allow"}
 	decisions <- decisionLine{ConfirmID: "tu-real", Decision: "deny"}
-	d := readDecision(t, conn)
+	d := readAntigravityDecision(t, conn)
 	if d.Decision != "deny" {
 		t.Fatalf("decision = %q, want deny (the stale id must not have resolved this request)", d.Decision)
 	}
@@ -135,7 +135,7 @@ func TestAntigravityGateTimeoutDeniesLeavingNoDecisionPending(t *testing.T) {
 	conn := dialAntigravityHook(t, g, `{"tool_name":"Bash","tool_input":{"command":"echo hi"},"tool_use_id":"tu-timeout"}`)
 	defer conn.Close()
 	waitConfirm(t, ev)
-	d := readDecision(t, conn)
+	d := readAntigravityDecision(t, conn)
 	if d.Decision != "deny" {
 		t.Fatalf("decision = %q, want deny on timeout", d.Decision)
 	}
@@ -159,7 +159,7 @@ func TestAntigravityGateContextCancelDenies(t *testing.T) {
 	defer conn.Close()
 	waitConfirm(t, ev)
 	cancel() // the chat turn ended before a human decided
-	d := readDecision(t, conn)
+	d := readAntigravityDecision(t, conn)
 	if d.Decision != "deny" {
 		t.Fatalf("decision = %q, want deny on cancellation", d.Decision)
 	}
@@ -169,7 +169,7 @@ func TestAntigravityGateMalformedPayloadDenies(t *testing.T) {
 	g, _, _ := newTestAntigravityGate(t, "default")
 	conn := dialAntigravityHook(t, g, `not json at all`)
 	defer conn.Close()
-	d := readDecision(t, conn)
+	d := readAntigravityDecision(t, conn)
 	if d.Decision != "deny" {
 		t.Fatalf("decision = %q, want deny for a malformed payload", d.Decision)
 	}
@@ -179,7 +179,7 @@ func TestAntigravityGateWorkspaceMismatchDenies(t *testing.T) {
 	g, _, _ := newTestAntigravityGate(t, "default")
 	conn := dialAntigravityHook(t, g, `{"cwd":"/somewhere/else","tool_name":"Bash","tool_input":{"command":"echo hi"},"tool_use_id":"tu-wrongproj"}`)
 	defer conn.Close()
-	d := readDecision(t, conn)
+	d := readAntigravityDecision(t, conn)
 	if d.Decision != "deny" {
 		t.Fatalf("decision = %q, want deny for a workspace mismatch", d.Decision)
 	}
@@ -189,7 +189,7 @@ func TestAntigravityGateHardFloorDeniesWithoutACard(t *testing.T) {
 	g, _, ev := newTestAntigravityGate(t, "default")
 	conn := dialAntigravityHook(t, g, `{"tool_name":"Bash","tool_input":{"command":"ssh user@host"},"tool_use_id":"tu-floor"}`)
 	defer conn.Close()
-	d := readDecision(t, conn)
+	d := readAntigravityDecision(t, conn)
 	if d.Decision != "deny" {
 		t.Fatalf("decision = %q, want deny for a hard-floor remote-shell command", d.Decision)
 	}
@@ -226,7 +226,7 @@ func TestAntigravityGateExplicitProjectDenyRuleDeniesWithoutACard(t *testing.T) 
 
 	conn := dialAntigravityHook(t, g, `{"tool_name":"Bash","tool_input":{"command":"rm -rf /"},"tool_use_id":"tu-denyrule"}`)
 	defer conn.Close()
-	d := readDecision(t, conn)
+	d := readAntigravityDecision(t, conn)
 	if d.Decision != "deny" {
 		t.Fatalf("decision = %q, want deny for an explicit project deny rule", d.Decision)
 	}
@@ -243,7 +243,7 @@ func TestAntigravityGateBypassModeAutoAllowsNonFloorTools(t *testing.T) {
 	g, _, ev := newTestAntigravityGate(t, "bypassPermissions")
 	conn := dialAntigravityHook(t, g, `{"tool_name":"Bash","tool_input":{"command":"echo hi"},"tool_use_id":"tu-bypass"}`)
 	defer conn.Close()
-	d := readDecision(t, conn)
+	d := readAntigravityDecision(t, conn)
 	if d.Decision != "allow" {
 		t.Fatalf("decision = %q, want allow (Full access auto-approves)", d.Decision)
 	}
@@ -264,7 +264,7 @@ func TestAntigravityGateBypassModeStillDeniesHardFloor(t *testing.T) {
 	g, _, _ := newTestAntigravityGate(t, "bypassPermissions")
 	conn := dialAntigravityHook(t, g, `{"tool_name":"Bash","tool_input":{"command":"ssh user@host"},"tool_use_id":"tu-bypass-floor"}`)
 	defer conn.Close()
-	d := readDecision(t, conn)
+	d := readAntigravityDecision(t, conn)
 	if d.Decision != "deny" {
 		t.Fatalf("decision = %q, want deny: Full access must never lift the hard floor", d.Decision)
 	}
@@ -279,7 +279,7 @@ func TestAntigravityGateBypassModeAllowsALiftableFloorCommand(t *testing.T) {
 	g, _, _ := newTestAntigravityGate(t, "bypassPermissions")
 	conn := dialAntigravityHook(t, g, `{"tool_name":"Bash","tool_input":{"command":"git push origin main --force"},"tool_use_id":"tu-bypass-liftable"}`)
 	defer conn.Close()
-	d := readDecision(t, conn)
+	d := readAntigravityDecision(t, conn)
 	if d.Decision != "allow" {
 		t.Fatalf("decision = %q, want allow (a liftable, non-hard-floor command)", d.Decision)
 	}
@@ -291,7 +291,7 @@ func TestAntigravityGateAcceptEditsAutoAllowsEditsButNotBash(t *testing.T) {
 	// Edit-shaped: auto-approved, no card.
 	connEdit := dialAntigravityHook(t, g, `{"tool_name":"Write","tool_input":{"file_path":"x.txt","content":"hi"},"tool_use_id":"tu-edit"}`)
 	defer connEdit.Close()
-	d := readDecision(t, connEdit)
+	d := readAntigravityDecision(t, connEdit)
 	if d.Decision != "allow" {
 		t.Fatalf("Write under acceptEdits: decision = %q, want allow", d.Decision)
 	}
@@ -301,7 +301,7 @@ func TestAntigravityGateAcceptEditsAutoAllowsEditsButNotBash(t *testing.T) {
 	defer connBash.Close()
 	waitConfirm(t, ev)
 	decisions <- decisionLine{ConfirmID: "tu-bash", Decision: "allow"}
-	d = readDecision(t, connBash)
+	d = readAntigravityDecision(t, connBash)
 	if d.Decision != "allow" {
 		t.Fatalf("Bash under acceptEdits after approval: decision = %q", d.Decision)
 	}
