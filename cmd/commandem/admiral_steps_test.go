@@ -12,6 +12,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/ownerask"
+	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/sources/claude"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -581,5 +582,52 @@ func TestAdmiralEmptyStepIsHeldBackAndReturnedToItsLaneBounded(t *testing.T) {
 	}
 	if _, out, _ := ownedReminderCLI(t, "admiral", "steps", "--json"); !strings.Contains(out, "returned 1 of 2 times") {
 		t.Errorf("the return must be visible: %s", out)
+	}
+}
+
+// Convicted by the 2026-11-28 audit: the stale-activity signal read only the
+// default Claude home and a directory mtime, so a project chatted in under a
+// named account (and any append to an existing transcript) looked dormant.
+func TestProjectLastActivityReadsNamedAccountTranscriptMTime(t *testing.T) {
+	ownerStepFixture(t)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	cfgs, err := registry.Load()
+	if err != nil || len(cfgs) == 0 {
+		t.Fatalf("registry: %v", err)
+	}
+	var wd, name string
+	for _, c := range cfgs {
+		if c.Name == "stepalpha" {
+			wd, name = c.WorkingDir, c.Name
+		}
+	}
+	acct := filepath.Join(t.TempDir(), "named")
+	reg := fmt.Sprintf(`{"profiles":[{"name":"work","home":%q}]}`, acct)
+	if err := os.MkdirAll(support.Path("agent-accounts", "claude"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(support.Path("agent-accounts", "claude", "accounts.json"), []byte(reg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(acct, "projects", claude.EncodePath(wd))
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	tr := filepath.Join(dir, "s1.jsonl")
+	if err := os.WriteFile(tr, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The directory is old; only the transcript append is recent.
+	old := time.Now().Add(-40 * 24 * time.Hour)
+	recent := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(tr, recent, recent); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(dir, old, old); err != nil {
+		t.Fatal(err)
+	}
+	got := projectLastActivity()(name)
+	if got.Before(recent.Add(-time.Minute)) {
+		t.Fatalf("named-account transcript append must count as activity, got %v", got)
 	}
 }

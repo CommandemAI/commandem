@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/admiral"
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/ownerask"
@@ -163,12 +164,26 @@ func projectLastActivity() func(string) time.Time {
 						newest = time.Unix(sec, 0)
 					}
 				}
-				if path, ok := claude.SessionDirMTime(c.WorkingDir); ok && path.After(newest) {
-					newest = path
+				if t, ok := claude.LatestTranscriptMTime(support.ExpandHome(c.WorkingDir), claudeStorageHomes()); ok && t.After(newest) {
+					newest = t
 				}
 			}
 		}
 		cache[name] = newest
 		return newest
 	}
+}
+
+// claudeStorageHomes lists every Claude account home on disk (the default and
+// each named account), so activity in any account counts.
+func claudeStorageHomes() []string {
+	var homes []string
+	if profiles, err := agentaccount.StorageProfiles("claude"); err == nil {
+		for _, p := range profiles {
+			if p.Home != "" {
+				homes = append(homes, p.Home)
+			}
+		}
+	}
+	return homes
 }
