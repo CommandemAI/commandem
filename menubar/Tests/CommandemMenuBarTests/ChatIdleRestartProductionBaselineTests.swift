@@ -824,15 +824,18 @@ extension ChatIdleRestartProductionBaselineTests {
                     "genuine owner payload held before reason-trigger release")
     }
 
-    func testAutomaticQuotaResetHeldReleaseDisclosesResetReason() async throws {
+    func testAutomaticQuotaResetHeldReleaseKeepsOwnerLabelWithHeldNote() async throws {
         let payload = "synthetic automatically released held owner payload"
         try prepareHeldReasonPayload(payload)
         chat.armSendAtReset(true)
         try require(chat.quotaHold?.sendAtReset == true, "private reset dispatch explicitly armed")
         let received = try await observe({ self.chat.fireLimitResetForTesting() }, completed: false)
         print("QUOTA_HELD_REASON_BASELINE kind=automatic admitted=true receivers_joined=1 frame_count=\(received.count)")
-        XCTAssertEqual(received, ["⟳ commandem automatic v1: quota_resume\n\n" + payload],
-                       "QUOTA_AUTOMATIC_HELD_RELEASE_MUST_DISCLOSE_RESET_REASON")
+        // Owner decision 2026-11-28: an owner-typed message held at a limit keeps
+        // the owner's label when released at reset; the transcript notes the hold.
+        XCTAssertEqual(received, [payload], "QUOTA_HELD_OWNER_MESSAGE_KEEPS_OWNER_LABEL_AT_RESET")
+        XCTAssertTrue(chat.messages.contains { $0.role == "system" && $0.text.contains("held until the usage limit reset") },
+                      "QUOTA_HELD_OWNER_MESSAGE_SHOWS_HELD_UNTIL_RESET_NOTE")
     }
 
     func testManualQuotaHeldReleaseRemainsExactOwnerPayload() async throws {
@@ -849,7 +852,7 @@ extension ChatIdleRestartProductionBaselineTests {
         chat.armSendAtReset(true)
         let first = try await observe({ self.chat.fireLimitResetForTesting() }, completed: false)
         // Untreated baseline expectation; matching must explicitly migrate only this first-frame equality.
-        XCTAssertEqual(first, ["⟳ commandem automatic v1: quota_resume\n\n" + firstPayload], "QUOTA_MATCHING_AUTOMATIC_RELEASE_EXACT_REASON_BYTES")
+        XCTAssertEqual(first, [firstPayload], "QUOTA_HELD_OWNER_MESSAGE_KEEPS_OWNER_LABEL_AT_RESET")
         try require(chat.heldCount == 0 && chat.quotaHold == nil && chat.pendingResend == nil && !chat.isRunning,
                     "first reset release consumed before a distinct owner request")
         // A joined EOF receiver leaves its Process object installed. End that fixture
