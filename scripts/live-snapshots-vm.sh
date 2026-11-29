@@ -19,7 +19,7 @@ trap vm_gate_release EXIT
 livedir="${LIVEDIR:-$repo/menubar/.live-snapshots-vm}"
 hang="${LIVEHANG:-2400}"
 rm -rf "$livedir"; mkdir -p "$livedir"
-envargs=(--env "LIVEHANG=$hang")
+envargs=(--env "LIVEHANG=$hang" --env "COMMANDEM_PLAN_MOUNT_HOST_GATE=1")
 # Stamp the commit into the guest run (the SwiftPM debug binary has no Info.plist, so every
 # log line read build=unknown+debug). "+dirty" when tracked files differ from HEAD.
 stamp="$(git -C "$repo" rev-parse --short=9 HEAD 2>/dev/null || echo unknown)"
@@ -43,9 +43,20 @@ seed="$(mktemp -d /tmp/commandem-live-seed.XXXXXX)"; trap 'rm -rf "$seed"; vm_ga
 guest_support="/Users/${COMMANDEM_VM_USER:-admin}/commandem-vm/run/live-support"
 "$here/soak-seed-registry.sh" "$seed/live-support" >/dev/null || { echo "commandem: live-snapshots-vm FAILED: could not seed the fixture registry" >&2; exit 1; }
 sed -i '' "s|$seed/live-support|$guest_support|g" "$seed"/live-support/projects/*.toml
+# Keep a host sample spanning the actual guest mount, rather than using
+# host load at boot or after the VM has stopped.
+host_load="$seed/host-load.jsonl"
+python3 "$here/vm-mount-verdict.py" sample "$host_load" &
+host_load_pid=$!
+trap 'kill "$host_load_pid" 2>/dev/null; wait "$host_load_pid" 2>/dev/null; rm -rf "$seed"; vm_gate_release' EXIT
 start=$SECONDS
 "$here/vm-run.sh" --stage-extra "$seed/live-support" --run-timeout $((hang + 120)) "${envargs[@]}" --fetch "live:$livedir" -- ./scripts/live-snapshots-guest.sh
 rc=$?
+kill "$host_load_pid" 2>/dev/null
+wait "$host_load_pid" 2>/dev/null
+host_load_pid=""
+mkdir -p "$livedir/diagnostics"
+cp "$host_load" "$livedir/diagnostics/host-load.jsonl"
 echo "commandem: vm run took $((SECONDS - start))s (exit $rc)"
 log="$livedir/live-snapshots.log"
 if [ ! -f "$log" ]; then
@@ -66,6 +77,14 @@ grep "CAPTURE SUMMARY\|INCOMPLETE\|FAILING:\|SKIP vm-only\|VM-ONLY SKIPPED\|PREC
 dn=$(ls -1 "$livedir"/diagnostics/hang_samples "$livedir"/diagnostics/crash-reports 2>/dev/null | grep -c '\.')
 echo "commandem: hang diagnostics copied to $livedir/diagnostics ($dn hang sample/crash report file(s); load.log has load per run)"
 echo "commandem: captured $n live window state(s) in the VM, copied to $livedir"
+mount_rc=0
+python3 "$here/vm-mount-verdict.py" check "$log" "$livedir/diagnostics/host-load.jsonl" | tee "$livedir/diagnostics/plan-mount-verdict.log"
+mount_rc=${PIPESTATUS[0]}
+if [ "$rc" -eq 0 ] && [ "$mount_rc" -eq 75 ]; then
+  echo "commandem: live-snapshots-vm INCONCLUSIVE: Plan mount needs qualified host load (exit 75)."
+  exit 75
+fi
+if [ "$mount_rc" -ne 0 ] && [ "$rc" -eq 0 ]; then rc=$mount_rc; fi
 if [ "${CONTROL:-}" = activate-red ]; then
   if [ $rc -eq 0 ]; then echo "commandem: CONTROL activate-red PASSED: the observer flagged the activating launch (red, as required)"; exit 0; fi
   echo "commandem: CONTROL activate-red FAILED: the activating launch was not flagged" >&2; exit 1

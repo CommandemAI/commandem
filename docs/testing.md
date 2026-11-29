@@ -342,6 +342,15 @@ again -- the log will name the source used (`composited` vs
 
 ## The live-snapshot gate in the VM (`make live-snapshots-vm`)
 
+The VM wrapper records host load every half second. Both Plan mount paths
+record their start time and guest 1-minute load. The host verdict joins the
+last host sample preceding that start, with a maximum age of three seconds.
+Above 1.0 host load per core, the mount limit is INCONCLUSIVE and the wrapper
+returns 75. Missing load evidence also returns 75. At or below that threshold,
+the existing mount limit determines pass or failure. Other capture failures
+keep their failure status. See `diagnostics/host-load.jsonl` and
+`diagnostics/plan-mount-verdict.log` in the returned artifact directory.
+
 Owner directive 2026-11-28: **never take the owner's desktop for UI test
 runs.** macOS Spaces do not isolate focus or the frontmost app, so a harness
 that activates the app or makes a window key steals keyboard focus mid-work.
