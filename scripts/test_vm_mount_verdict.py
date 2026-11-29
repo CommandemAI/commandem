@@ -33,6 +33,15 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(module.evaluate(log, [{"at": 90, "load_1": 1, "cores": 16}]), 75)
             self.assertEqual(module.evaluate(log, [{"at": 101, "load_1": 1, "cores": 16}]), 75)
 
+    def test_incomplete_mount_evidence_is_inconclusive(self):
+        import contextlib
+        import io
+        for log, expected in [("other cohort", 0),
+                              ("PLAN-MOUNT-START epoch=100", 75),
+                              ("PLAN-MOUNT-LIMIT max gap nan", 75)]:
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(module.evaluate(log, []), expected)
+
     def test_cli_exit_codes(self):
         import json
         import subprocess
