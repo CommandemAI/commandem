@@ -1,0 +1,1 @@
+{"type":"user","message":{"role":"user","content":"<task-notification>\n<task-id>ae3fe24d42f0a6b22</task-id>\n<tool-use-id>toolu_019oiV3Ma71ctDCZNQLPSkKQ</tool-use-id>\n<status>failed</status>\n<summary>Agent \"Fix 1\" failed: API error</summary>\n</task-notification>"}}
