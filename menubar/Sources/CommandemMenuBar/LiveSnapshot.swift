@@ -4705,6 +4705,7 @@ enum LiveSnapshot {
                 + (noActivate ? " (no-activate mode: nothing here counts as a pass)" : ""))
             log("PRECONDITION SKIPPED: \(preconditionSkipped.count) state(s)"
                 + (preconditionSkipped.isEmpty ? "" : ": " + preconditionSkipped.joined(separator: "; ")))
+            log("PHASE-TIMES " + (HarnessPhase.summary().isEmpty ? "none recorded" : HarnessPhase.summary()))
             log("STATE FAILURES: \(stateLedger.failedStates.count) state(s): \(stateLedger.failedStates.map(\.rawValue).joined(separator: ", "))")
             if !stateLedger.failedStates.isEmpty {
                 log("FAILING: a named state failed; allow-incomplete cannot override it")

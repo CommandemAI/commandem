@@ -139,3 +139,25 @@ final class PlanMountLimitTests: XCTestCase {
         XCTAssertEqual(PlanMountProbe.limitSeconds(env: ["COMMANDEM_PLAN_MOUNT_LIMIT_SECONDS": "x"]), 2.0)
     }
 }
+
+#if DEBUG
+final class HarnessPhaseTests: XCTestCase {
+    func testRecordAccumulatesPerPhaseAndResets() {
+        HarnessPhase.reset()
+        HarnessPhase.record("recomputeColumns", seconds: 0.2)
+        HarnessPhase.record("recomputeColumns", seconds: 0.4)
+        XCTAssertTrue(HarnessPhase.summary().contains("recomputeColumns n=2 total=0.600s max=0.400s"))
+        HarnessPhase.reset()
+        XCTAssertEqual(HarnessPhase.summary(), "")
+    }
+    func testOnsetBudgetClaimsOncePerWindowAndNotWhileCaptureActive() {
+        var b = RenderWatch.SampleBudget()
+        let t = Date()
+        XCTAssertTrue(b.claimOnset(now: t))
+        XCTAssertFalse(b.claimOnset(now: t.addingTimeInterval(1)), "capture still active")
+        b.completeCapture()
+        XCTAssertFalse(b.claimOnset(now: t.addingTimeInterval(2)), "inside the 5 s window")
+        XCTAssertTrue(b.claimOnset(now: t.addingTimeInterval(6)))
+    }
+}
+#endif
