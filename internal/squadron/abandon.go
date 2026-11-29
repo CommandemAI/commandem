@@ -25,6 +25,14 @@ func deriveAbandon(s *Squadron, members []MemberView, now time.Time, thr time.Du
 		return false, "", ""
 	}
 	bound := thr + AbandonGrace
+	// While the app is down or has just relaunched no lane can beat, so
+	// silence is not evidence of abandonment until the bound has passed since
+	// the quit or restart (sq-e1b1de3b, 2026-11-29).
+	if d.AppDisruption != nil {
+		if at := d.AppDisruption(); !at.IsZero() && now.Sub(at) < bound {
+			return false, "", ""
+		}
+	}
 	var gone []string // unsettled members that are provably abandoned
 	for _, m := range members {
 		if !m.Live() || m.Status == StatusDone {
