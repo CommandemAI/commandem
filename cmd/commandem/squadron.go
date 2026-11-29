@@ -29,6 +29,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/applife"
 	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/missionevidence"
@@ -330,6 +331,9 @@ func squadronDepsFor(brief bool) squadron.Deps {
 			return (hasDir || hasSession) && (!hasDir || cwdsOK) && (!hasSession || lanesOK)
 		},
 		Git: gitOf,
+		AppDisruption: func() time.Time {
+			return applife.Disruption(filepath.Join(support.Dir(), "app_lifecycle_state.json"))
+		},
 		ProjectLanes: func(project string) []squadron.LaneTouch {
 			if brief {
 				return nil // brief views skip git; outside lanes need it

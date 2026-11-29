@@ -125,6 +125,10 @@ type Deps struct {
 	// (see OutsideOverlaps). Nil means not observable: only member-to-member
 	// overlaps are derived.
 	ProjectLanes func(project string) []LaneTouch
+	// AppDisruption returns when the app last started or quit (zero when
+	// unknown). Lanes cannot beat while the app is down or just relaunched, so
+	// the abandon sweep waits out its bound from that moment.
+	AppDisruption func() time.Time
 }
 
 // MemberView is a member with its derived fields. Derived values are never

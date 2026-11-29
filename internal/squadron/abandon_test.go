@@ -114,3 +114,32 @@ func TestAbandonedClosedBoardAndCloseRecordsReason(t *testing.T) {
 		t.Fatal("a closed board is never ready again")
 	}
 }
+
+// sq-e1b1de3b (2026-11-29): the app quit at 18:41:55Z, every lane went quiet
+// with it, and the abandon sweep at 18:51:30Z closed the board over lanes that
+// were only waiting for the relaunch. The sweep must wait out its bound from
+// the quit (or the restart) before it counts silence as abandonment.
+func TestAbandonedWaitsOutAnAppQuit(t *testing.T) {
+	quit := time.Date(2026, 11, 29, 18, 41, 55, 0, time.UTC)
+	tick := time.Date(2026, 11, 29, 18, 51, 30, 0, time.UTC)
+	start := tick.Add(-(StaleThreshold(0) + AbandonGrace + time.Hour)) // lanes joined long before
+	s := New("t", "Proj", start)
+	s.Coordinator = "coord"
+	for _, id := range []string{"coord", "a"} {
+		if _, err := s.Join(JoinInput{ID: id, Task: "work"}, start); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := inventory(false)
+	if !Derive(s, tick, d).AutoCloseAbandoned {
+		t.Fatal("control: without an app disruption the silent board closes")
+	}
+	d.AppDisruption = func() time.Time { return quit }
+	if Derive(s, tick, d).AutoCloseAbandoned {
+		t.Fatal("the app quit 10 minutes ago; the board must stay open")
+	}
+	later := quit.Add(StaleThreshold(0) + AbandonGrace + time.Minute)
+	if !Derive(s, later, d).AutoCloseAbandoned {
+		t.Fatal("after the bound has passed since the quit, abandonment counts again")
+	}
+}
