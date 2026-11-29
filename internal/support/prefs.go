@@ -1304,11 +1304,12 @@ const (
 	CarryOverModeCarry    = "carry_over"
 	CarryOverModeFull     = "full"
 	CarryOverModeDigest   = "digest"
+	CarryOverModeNever    = "never"
 	CarryOverDefaultLimit = 3000
 )
 
 // CarryOverModes lists the allowed carry_over_mode values, default first.
-var CarryOverModes = []string{CarryOverModeCarry, CarryOverModeFull, CarryOverModeDigest}
+var CarryOverModes = []string{CarryOverModeCarry, CarryOverModeFull, CarryOverModeDigest, CarryOverModeNever}
 
 // ValidCarryOverMode reports whether m is an allowed carry_over_mode.
 func ValidCarryOverMode(m string) bool {
