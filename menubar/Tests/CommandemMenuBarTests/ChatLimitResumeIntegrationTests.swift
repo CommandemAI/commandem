@@ -175,6 +175,93 @@ final class ChatLimitResumeIntegrationTests: XCTestCase {
         }
     }
 
+    // Mission m-e0113534: a turn claude started itself (task notifications from
+    // background agents) is open at the provider but never marked busy by an app
+    // send. A limit that ends it must still stage the resume.
+    private func limitError(_ fixture: Fixture) throws {
+        fixture.chat.rateLimit = .init(status: "rejected", type: "five_hour", resetsAt: fixture.reset, overage: false)
+        try fixture.event(["event": "error", "message": "You've hit your usage limit."])
+    }
+
+    private func stageCount(_ fixture: Fixture) async -> Int {
+        await fixture.client.requests().filter { $0.action == .stage }.count
+    }
+
+    func testSelfStartedTurnWithToolEventsHittingLimitStagesOnce() async throws {
+        try await withFixture { fixture, _ in
+            XCTAssertFalse(fixture.chat.busy)
+            try fixture.event(["event": "tool", "tool": "Agent", "tool_id": "t1", "tool_input": "{}"])
+            XCTAssertFalse(fixture.chat.busy, "no app send happened")
+            try limitError(fixture)
+            XCTAssertEqual(fixture.chat.quotaHold?.midTurn, true)
+            try await waitRequest(fixture.client, .stage)
+            try limitError(fixture)
+            let staged = await stageCount(fixture)
+            XCTAssertEqual(staged, 1)
+        }
+    }
+
+    func testZeroOutputLimitOnConnectedChatStagesOnce() async throws {
+        try await withFixture { fixture, _ in
+            fixture.chat.connected = true
+            XCTAssertFalse(fixture.chat.busy)
+            try limitError(fixture)
+            try await waitRequest(fixture.client, .stage)
+            let staged = await stageCount(fixture)
+            XCTAssertEqual(staged, 1)
+        }
+    }
+
+    func testOwnerInterruptedTurnDoesNotStage() async throws {
+        try await withFixture { fixture, _ in
+            fixture.chat.connected = true
+            try fixture.event(["event": "delta", "text": "working"])
+            fixture.chat.interrupt()
+            try limitError(fixture)
+            XCTAssertNotNil(fixture.chat.quotaHold)
+            XCTAssertEqual(fixture.chat.quotaHold?.midTurn, false)
+            let staged = await stageCount(fixture)
+            XCTAssertEqual(staged, 0)
+        }
+    }
+
+    func testIdleRejectedRateLimitDoesNotStage() async throws {
+        try await withFixture { fixture, _ in
+            XCTAssertFalse(fixture.chat.busy)
+            try fixture.event(["event": "ratelimit", "rate_status": "rejected", "rate_type": "five_hour",
+                               "resets_at": ISO8601DateFormatter().string(from: fixture.reset), "overage": false])
+            XCTAssertNil(fixture.chat.quotaHold)
+            let staged = await stageCount(fixture)
+            XCTAssertEqual(staged, 0)
+        }
+    }
+
+    func testFailedStagingGuardShowsAResetNoticeInsteadOfGoingSilent() async throws {
+        try await withFixture { fixture, _ in
+            fixture.chat.setSessionIDForTesting(nil) // a staging guard now fails
+            fixture.chat.busy = true
+            try limitError(fixture)
+            XCTAssertNotNil(fixture.chat.quotaHold)
+            fixture.chat.fireLimitResetForTesting()
+            XCTAssertNil(fixture.chat.quotaHold, "a hold nobody controls must not outlive its reset")
+            XCTAssertEqual(fixture.chat.notice, "The limit has reset. Send Continue to pick up.")
+        }
+    }
+
+    func testPendingResumeCancelsFifteenMinutesAfterFirstCheckWithANotice() async throws {
+        try await withFixture { fixture, _ in
+            let controller = try await stage(fixture)
+            await fixture.client.setCheck(.notReady)
+            await fixture.chat.tickLimitResume(now: fixture.reset.addingTimeInterval(1))
+            XCTAssertEqual(controller.pending?.phase, .pending)
+            await fixture.chat.tickLimitResume(now: fixture.reset.addingTimeInterval(1 + 15 * 60 + 61))
+            try await waitRequest(fixture.client, .cancel)
+            try await waitPhase(controller, nil)
+            XCTAssertEqual(fixture.chat.notice, "The limit has reset. Send Continue to pick up.")
+            XCTAssertNil(fixture.chat.quotaHold)
+        }
+    }
+
     func testRejectionJustBeforeWholeSecondStagesResume() async throws {
         try await withFixture { fixture, _ in
             let boundary = Date(timeIntervalSince1970: 1_795_473_760)
@@ -290,7 +377,10 @@ final class ChatLimitResumeIntegrationTests: XCTestCase {
                 XCTAssertTrue(fixture.restarts.isEmpty)
                 XCTAssertNil(fixture.chat.pendingResend)
                 XCTAssertNil(fixture.chat.processIdentifierForTesting)
-                XCTAssertNotNil(fixture.chat.quotaHold, "opt-out must not re-enable the legacy timer")
+                // Opt-out still never continues by itself, and no longer waits
+                // silently: the reset says what to do (Mission m-e0113534).
+                XCTAssertNil(fixture.chat.quotaHold, "a hold nobody controls must not outlive its reset")
+                XCTAssertEqual(fixture.chat.notice, "The limit has reset. Send Continue to pick up.")
             }
         }
     }
