@@ -74,8 +74,8 @@ type Options struct {
 	// SkipMemory leaves memory out because the agent already auto-loads it
 	// from the same canonical home (Claude under ~/.claude).
 	SkipMemory bool
-	// TitlesOnly carries each session's title and age but none of its
-	// transcript text. Used when the new chat runs on a different provider than
+	// TitlesOnly carries each session's account and age but none of its title,
+	// transcript text or the project memory. Used when the new chat runs on a different provider than
 	// the one that wrote the transcript, so no conversation text crosses it.
 	TitlesOnly bool
 	// ExcludeSessions are session ids never carried (the chat's own).
@@ -110,7 +110,9 @@ func Build(o Options) Result {
 	var parts []string // notice fragments
 	res := Result{}
 
-	if !o.SkipMemory {
+	// A chat on another provider gets no memory: the memory is the Claude
+	// owner's notes and must not cross providers (mission m-1e4d50a3).
+	if !o.SkipMemory && !o.TitlesOnly {
 		if text, n, from := memorySection(canon, o.Homes, dirs); text != "" {
 			sections = append(sections, text)
 			res.MemoryFiles = n
@@ -303,14 +305,18 @@ func sessionSections(canon string, o Options, dirs []string, now time.Time) (blo
 
 func sessionBlock(c candidate, now time.Time) string {
 	var b strings.Builder
+	if c.titlesOnly {
+		// The session title may be the first user message (the Claude source
+		// falls back to it), so a cross-provider seed names the session only by
+		// account and age (mission m-1e4d50a3).
+		fmt.Fprintf(&b, "### Recent session\n(account %s, %s, %d messages)", c.acct, ago(now, c.s.LastActivity), c.s.Messages)
+		return b.String()
+	}
 	title := strings.TrimSpace(oneLine(c.s.Title))
 	if title == "" {
 		title = "(untitled)"
 	}
 	fmt.Fprintf(&b, "### Recent session: %s\n(account %s, %s, %d messages)\n", clip(title, 120), c.acct, ago(now, c.s.LastActivity), c.s.Messages)
-	if c.titlesOnly {
-		return strings.TrimSpace(b.String())
-	}
 	if sum, ok := claude.LastCompactSummaryTail(c.s.Path, summaryScanByte); ok && strings.TrimSpace(sum) != "" {
 		b.WriteString("Where it left off (its own last summary):\n" + clip(strings.TrimSpace(sum), SummaryCap) + "\n")
 	} else {

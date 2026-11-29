@@ -32,12 +32,10 @@ func freshSeedEnv(t *testing.T) (work string) {
 
 func TestFreshStartSeedCarriesForCodexNotForClaudeUnderCanonicalHome(t *testing.T) {
 	work := freshSeedEnv(t)
-	text, note := freshStartSeed("codex", ChatOpts{WorkingDir: work}, true, "")
-	if !strings.Contains(text, "deploy only from main") || !strings.Contains(note, "Started with context from") {
-		t.Fatalf("codex fresh start must carry memory: %q / %q", text, note)
-	}
-	if strings.Contains(note, "—") {
-		t.Fatalf("no em-dashes: %q", note)
+	// Memory is Claude's own notes: it never crosses to another provider
+	// (mission m-1e4d50a3).
+	if text, note := freshStartSeed("codex", ChatOpts{WorkingDir: work}, true, ""); strings.Contains(text, "deploy only from main") || strings.Contains(note, "project memory") {
+		t.Fatalf("codex fresh start must not carry Claude memory: %q / %q", text, note)
 	}
 	// Claude under ~/.claude auto-loads that memory itself: no duplicate.
 	if text, _ := freshStartSeed("claude", ChatOpts{WorkingDir: work}, true, ""); text != "" {
