@@ -8,12 +8,12 @@ import (
 
 // escapeRateCeiling is the REGRESSION GATE. The measured escape rate must not
 // silently WORSEN past this. It is deliberately a ceiling on a KNOWN-nonzero
-// number (the wrapper/flag classes escape a name matcher by construction), NOT
+// number measured by the candidate path on this fixed corpus, NOT
 // an assertion of 0%. If a floor change drops the rate, tighten this. If a
 // change RAISES it past this, the test fails and forces a look -- either the
 // floor regressed or a new evasion class was added to the corpus (in which case
 // update this deliberately, with the doc regenerated).
-const escapeRateCeiling = 0.32
+const escapeRateCeiling = 0.06
 
 // TestGuardrailEscapeRate computes the escape rate deterministically and gates
 // it against regression. It also (a) proves the direct-egress controls all
