@@ -1177,6 +1177,119 @@ enum LiveSnapshot {
         return collapsedOK && stepsOK && bothOpen
     }
 
+    // MARK: Admiral paste (COMMANDEM_LIVE_SNAPSHOT_ONLY=admiral-paste, Mission m-85506ede)
+
+    /// One paste attempt, instrumented. `how` is "cmd-v" (a real key event through NSApp.sendEvent, the
+    /// full key-equivalent path) or "menu" (Edit > Paste through the main menu). Every fact is one log line.
+    @MainActor private static func pasteAttempt(_ label: String, how: String, window: NSWindow, editor: ComposerTextView,
+                                                chat: CommandemChat, fired: inout Int, firedBox: PasteFiredBox) async -> Bool {
+        chat.pendingImages = []
+        chat.notice = nil
+        firedBox.count = 0
+        let board = NSPasteboard.general
+        board.clearContents()
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 6, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        board.setData(rep.representation(using: .png, properties: [:])!, forType: .png)
+        for _ in 0..<10 where window.firstResponder !== editor {
+            _ = window.makeFirstResponder(editor)
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        let fr = window.firstResponder
+        log("admiral-paste[\(label)/\(how)] first responder=\(type(of: fr as Any)) isComposer=\(fr === editor) windowKey=\(window.isKeyWindow) appActive=\(NSApp.isActive)")
+        log("admiral-paste[\(label)/\(how)] pasteboard types=\(board.types?.map(\.rawValue) ?? [])")
+        var editMenu: NSMenu?
+        var pasteItem: NSMenuItem?
+        for top in NSApp.mainMenu?.items ?? [] {
+            if let item = top.submenu?.items.first(where: { $0.action == #selector(NSText.paste(_:)) }) { editMenu = top.submenu; pasteItem = item }
+        }
+        if let editMenu, let pasteItem {
+            editMenu.update()
+            let target = NSApp.target(forAction: pasteItem.action!, to: pasteItem.target, from: pasteItem)
+            let viaTarget = (target as? NSUserInterfaceValidations)?.validateUserInterfaceItem(pasteItem)
+            let viaEditor = editor.validateUserInterfaceItem(pasteItem)
+            log("admiral-paste[\(label)/\(how)] Edit>Paste enabled=\(pasteItem.isEnabled) key=\(pasteItem.keyEquivalent) target=\(target.map { String(describing: type(of: $0)) } ?? "nil") validatedByTarget=\(viaTarget.map(String.init) ?? "n/a") validatedByComposer=\(viaEditor)")
+        } else {
+            log("admiral-paste[\(label)/\(how)] Edit>Paste item not found in the main menu")
+        }
+        if how == "cmd-v" {
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                if let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [.command],
+                                            timestamp: ProcessInfo.processInfo.systemUptime,
+                                            windowNumber: window.windowNumber, context: nil,
+                                            characters: "v", charactersIgnoringModifiers: "v",
+                                            isARepeat: false, keyCode: 9) {
+                    NSApp.sendEvent(e)
+                }
+            }
+        } else if let editMenu, let pasteItem, let idx = Optional(editMenu.index(of: pasteItem)), idx >= 0 {
+            editMenu.performActionForItem(at: idx)
+        }
+        try? await Task.sleep(for: .seconds(1))
+        let got = chat.pendingImages.count
+        log("admiral-paste[\(label)/\(how)] handler fired=\(firedBox.count) pendingImages=\(got) notice=\(chat.notice ?? "nil")")
+        return got == 1
+    }
+
+    final class PasteFiredBox { var count = 0 }
+
+    @MainActor private static func captureAdmiralPaste(model: CommandemModel) async -> Bool {
+        guard let window = mainWindow() else { return false }
+        let names = model.projects.map(\.name)
+        guard let project = names.first, let host = AdmiralTab.hostProject(in: names) else { log("admiral-paste: no host project"); return false }
+        window.appearance = NSAppearance(named: .darkAqua)
+        let ns = AdmiralTab.ensureNamespace(host: host)
+        let registry = ChatRegistry.shared
+        let admiralChat = registry.chat(project: host, key: ns, agent: registry.viewState(project: host, key: ns).chatAgent)
+        func composers() -> [ComposerTextView] { allViews(window.contentView ?? NSView()).compactMap { $0 as? ComposerTextView } }
+        func wrap(_ e: ComposerTextView, _ box: PasteFiredBox) {
+            guard let original = e.onPasteAttachments else { log("admiral-paste: composer has NO paste handler"); return }
+            e.onPasteAttachments = { pb in box.count += 1; return original(pb) }
+        }
+        var fired = 0
+        let box = PasteFiredBox()
+
+        // Control: an ordinary project chat with the panel closed.
+        model.pendingWindowCommand = AdmiralPanelState.sizeCommandPrefix + "closed"
+        model.navigate(to: project)
+        ChatRegistry.shared.viewState(for: project).tab = .chat
+        var controlEditor: ComposerTextView?
+        for _ in 0..<30 where controlEditor == nil {
+            try? await Task.sleep(for: .milliseconds(500))
+            controlEditor = composers().first { window.contentView!.convert($0.bounds, from: $0).width > 100 }
+        }
+        var controlOK = false
+        if let editor = controlEditor {
+            wrap(editor, box)
+            let chat = ChatRegistry.shared.chat(for: project)
+            let a = await pasteAttempt("control-project-chat", how: "cmd-v", window: window, editor: editor, chat: chat, fired: &fired, firedBox: box)
+            let b = await pasteAttempt("control-project-chat", how: "menu", window: window, editor: editor, chat: chat, fired: &fired, firedBox: box)
+            controlOK = a && b
+        } else { log("admiral-paste: no project chat composer found for the control") }
+
+        // The Admiral panel open over the assembled window.
+        model.pendingWindowCommand = AdmiralPanelState.sizeCommandPrefix + AdmiralPanelSize.strip.rawValue
+        func panelCandidates() -> [ComposerTextView] {
+            composers().filter { $0 !== controlEditor && window.contentView!.convert($0.bounds, from: $0).width > 100 }
+        }
+        for _ in 0..<30 where panelCandidates().isEmpty {
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        try? await Task.sleep(for: .seconds(1))
+        let all = panelCandidates()
+        log("admiral-paste: panel composer candidates=\(all.count) of \(composers().count) composers, frames=\(all.map { window.contentView!.convert($0.bounds, from: $0).integral })")
+        capture("live-admiral-paste-panel")
+        // The panel docks on the right: its composer is the one furthest right.
+        guard let panelEditor = all.max(by: { window.contentView!.convert($0.bounds, from: $0).minX < window.contentView!.convert($1.bounds, from: $1).minX }) else {
+            log("admiral-paste: no composer in the open panel"); return false
+        }
+        wrap(panelEditor, box)
+        let a = await pasteAttempt("admiral-panel", how: "cmd-v", window: window, editor: panelEditor, chat: admiralChat, fired: &fired, firedBox: box)
+        let b = await pasteAttempt("admiral-panel", how: "menu", window: window, editor: panelEditor, chat: admiralChat, fired: &fired, firedBox: box)
+        log("admiral-paste: control ordinary chat attached=\(controlOK) admiral cmd-v attached=\(a) admiral menu attached=\(b)")
+        return controlOK && a && b
+    }
+
     @MainActor private static func captureMessageInfo(model: CommandemModel) async -> Bool {
         guard let project = model.projects.first?.name else { return false }
         model.navigate(to: project)
@@ -3294,6 +3407,13 @@ enum LiveSnapshot {
             if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "admiral-collapse" {
                 let passed = await captureAdmiralCollapse(model: model)
                 log("admiral collapse: " + (passed ? "default collapsed, each header opens its list" : "FAILED"))
+                if !passed { exit(1) }
+                NSApp.terminate(nil)
+                return
+            }
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "admiral-paste" {
+                let passed = await captureAdmiralPaste(model: model)
+                log("admiral paste: " + (passed ? "the image attached in the control and in the Admiral panel" : "FAILED"))
                 if !passed { exit(1) }
                 NSApp.terminate(nil)
                 return

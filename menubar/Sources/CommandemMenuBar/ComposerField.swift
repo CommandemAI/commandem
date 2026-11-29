@@ -824,6 +824,16 @@ final class ComposerTextView: NSTextView {
         if let hook = onPasteAttachments, hook(pasteboardSource()) { return }
         super.paste(sender)
     }
+
+    /// Edit > Paste (and so Cmd-V) is enabled for an attachable image even though
+    /// this plain-text view reads no image type. Without this the menu item is
+    /// disabled for an image-only pasteboard and AppKit swallows Cmd-V before
+    /// `paste` runs (Mission m-85506ede).
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(NSText.paste(_:)), onPasteAttachments != nil,
+           ComposerPaste.hasAttachment(pasteboardSource()) { return true }
+        return super.validateUserInterfaceItem(item)
+    }
     private var focusRevision: UInt64 = 0
     private var lastPublishedFocus: Bool?
 
