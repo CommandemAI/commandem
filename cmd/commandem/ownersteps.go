@@ -168,9 +168,10 @@ func detectOwnerAnswers(steps []rules.OwnerStep, dirs map[string]string, now tim
 			ChatRef: st.ChatSession, WorkingDir: dirFor(st), Anchor: st.Anchor,
 			PrivacyMode: os.Getenv("COMMANDEM_PRIVACY_MODE"), PrevSize: prevSize, Now: now,
 			TaskID: st.TaskID, OtherAnchors: others,
-			TaskStep:     rules.NormalizeStepKind(st.StepKind) == rules.StepKindTask,
-			DecisionStep: rules.NormalizeStepKind(st.StepKind) == rules.StepKindDecision,
-			Options:      admiral.MatchOptions(st.Note)})
+			TaskStep:        rules.NormalizeStepKind(st.StepKind) == rules.StepKindTask,
+			DecisionStep:    rules.NormalizeStepKind(st.StepKind) == rules.StepKindDecision,
+			OptionsExpected: strings.Contains(strings.ToLower(st.Note), "options"),
+			Options:         admiral.MatchOptions(st.Note)})
 		note := res.Note
 		if note == ownerask.NoteUnchanged && had && prev.Anchor == st.Anchor {
 			note = prev.Note // the file did not change, so the earlier verdict stands

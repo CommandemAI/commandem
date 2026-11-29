@@ -319,6 +319,21 @@ func ParseOptions(note string) []string {
 			return out
 		}
 	}
+	// Inline pipe choices share the same display and answer vocabulary.
+	if i := strings.Index(strings.ToLower(note), "options:"); i >= 0 {
+		rest := strings.SplitN(note[i+len("options:"):], "\n", 2)[0]
+		for _, stop := range []string{"next step:", "what happens next:"} {
+			if j := strings.Index(strings.ToLower(rest), stop); j >= 0 {
+				rest = rest[:j]
+			}
+		}
+		if strings.Contains(rest, "|") {
+			for _, item := range strings.Split(rest, "|") {
+				add(strings.TrimRight(strings.TrimSpace(item), "."))
+			}
+			return out
+		}
+	}
 	for i := 0; i < len(lines); i++ {
 		if !strings.EqualFold(strings.TrimSpace(lines[i]), "options:") {
 			continue
