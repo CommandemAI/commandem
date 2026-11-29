@@ -68,6 +68,9 @@ func cmdBrief(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: brief accepts at most one exact project name")
 		return 1
 	}
+	if briefSectionsRequested(cmd) {
+		return cmdBriefSections(cmd)
+	}
 	apply, _ := cmd.Flags().GetBool("apply")
 	group, _ := cmd.Flags().GetString("group")
 	mirrors, _ := cmd.Flags().GetBool("mirrors")

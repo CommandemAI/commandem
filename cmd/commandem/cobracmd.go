@@ -408,10 +408,19 @@ func subcommands() []*cobra.Command {
 				fs.Bool("edit", false, "Open the directives source (directives.md) in $EDITOR, then exit.")
 				fs.String("group", "", "Scope to one group's projects, and append that group's directives.")
 				fs.Bool("mirrors", false, "Create missing AGENTS.md + GEMINI.md mirrors; existing mirrors always sync.")
+				fs.Bool("sections", false, "List the directives.md sections (id, title, body) and the file hash, then exit; with --json emits {\"sections\": [...], \"hash\": ...}.")
+				fs.String("section-set", "", "Replace the body of one directives section (id from --sections); needs --expect-hash and --body-file; optional --title renames it.")
+				fs.String("section-add", "", "Append a new directives section with this title; needs --expect-hash and --body-file.")
+				fs.String("section-delete", "", "Delete one directives section (id from --sections); needs --expect-hash and --yes.")
+				fs.String("expect-hash", "", "With a section write: the hash --sections returned; the write is refused (exit 3) if the file changed since.")
+				fs.String("body-file", "", "With --section-set/--section-add: file holding the section body, or - for stdin.")
+				fs.String("title", "", "With --section-set: a new title for the section.")
+				fs.Bool("yes", false, "With --section-delete: confirm the deletion.")
+				fs.Bool("json", false, "With --sections or a section write: emit machine-readable output.")
 			}, cmdBrief),
 		leafCobra("onboard", "Configure the standard directive modules (privacy/secrets/finish/commit) that `brief` propagates.",
 			func(fs *pflag.FlagSet) {
-				fs.String("enable", "", "Enable a module by id (core: privacy|secrets|finish|commit; bundled: ask-options|workbench|roadmap|board|no-publish|background-wait|rename-folder|american-spelling|reply-headings|causal|validate-sample|lanes).")
+				fs.String("enable", "", "Enable a module by id (core: privacy|secrets|finish|commit; bundled: ask-options|workbench|roadmap|board|no-publish|background-wait|rename-folder|american-spelling|reply-headings|fan-out|causal|validate-sample|lanes).")
 				fs.String("disable", "", "Disable a module by id (same ids as --enable; run `onboard` to list them).")
 				fs.String("set", "", "Set a param: <module>.<param>=<value> (privacy.pseudonym=..., finish.tests=local|remote).")
 				fs.Bool("preview", false, "Print the rendered directive text for the enabled modules.")
