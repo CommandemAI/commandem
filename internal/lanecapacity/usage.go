@@ -12,7 +12,7 @@ import (
 func UsageRows(now time.Time, claudeUsage func(string) *usagefleet.ClaudeUsage) []usagefleet.Row {
 	var claude []usagefleet.ClaudeAccount
 	for _, p := range usagefleet.Profiles("claude") {
-		claude = append(claude, usagefleet.ClaudeAccount{Name: p.Name, Usage: claudeUsage(p.Name), Written: usagefleet.ModTime(agents.ClaudeRealUsagePath(p.Name))})
+		claude = append(claude, usagefleet.ClaudeAccount{Name: p.Name, Usage: claudeUsage(p.Name), Shape: agents.LoadWindowShape(p.Name, now), Written: usagefleet.ModTime(agents.ClaudeRealUsagePath(p.Name))})
 	}
 	profiles, err := agentaccount.StorageProfiles("codex")
 	var codex []usagefleet.CodexAccount

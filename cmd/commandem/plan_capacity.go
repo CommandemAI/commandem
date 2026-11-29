@@ -231,6 +231,20 @@ func cmdCapacity(cmd *cobra.Command, args []string) int {
 			used = fmt.Sprintf("%.0f%%", *a.UsedPct)
 		}
 		fmt.Printf("%s/%s weekly %s: %s. %s\n", a.Provider, a.Account, used, a.Verdict, a.Reason)
+		short := "not reported"
+		if a.FiveHourUsedPct != nil {
+			short = fmt.Sprintf("%.0f%%", *a.FiveHourUsedPct)
+		}
+		if a.FiveHourStatus == "not_applicable" {
+			short = "not applicable"
+		}
+		live := "not reported"
+		if a.LiveLanes != nil {
+			live = fmt.Sprint(*a.LiveLanes)
+		}
+		fmt.Printf("  Five-hour %s: %s. %s\n", short, a.FiveHourStatus, a.FiveHourReason)
+		fmt.Printf("  Live chat lanes %s (%s); native helper count is not reported.\n", live, a.LiveLaneCoverage)
+
 	}
 	for _, why := range report.Unavailable {
 		fmt.Printf("Unavailable %s\n", why)

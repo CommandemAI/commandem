@@ -114,6 +114,50 @@
         },
         "reason": {
           "type": "string"
+        },
+        "weekly_evidence": {
+          "type": "string"
+        },
+        "five_hour_as_of": {
+          "type": "string"
+        },
+        "five_hour_resets_at": {
+          "type": "string"
+        },
+        "five_hour_evidence": {
+          "type": "string"
+        },
+        "five_hour_source": {
+          "type": "string"
+        },
+        "five_hour_status": {
+          "type": "string"
+        },
+        "five_hour_reason": {
+          "type": "string"
+        },
+        "live_lane_coverage": {
+          "type": "string"
+        },
+        "helpers_coverage": {
+          "type": "string",
+          "description": "Unknown when native chat-started helpers have no authoritative individual ledger rows; never inferred from arbitrary child processes."
+        },
+        "five_hour_used_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "live_lanes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Distinct recorded chat processes with verified PID and birth time, including idle processes; not a complete native-helper count."
         }
       }
     },

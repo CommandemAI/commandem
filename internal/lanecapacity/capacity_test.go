@@ -39,7 +39,7 @@ func TestCapacityVerdicts(t *testing.T) {
 			usage := 83.
 			r := Report{BuildSlots: 2, LoadPerCore: &load, FreeDiskBytes: &disk,
 				Workbenches: []Pool{{Project: "fixture", Provider: "codex"}},
-				Accounts:    []Account{{Provider: "codex", Account: "fixture", UsedPct: &usage, AsOf: now.Format(time.RFC3339)}}}
+				Accounts:    []Account{{Provider: "codex", Account: "fixture", UsedPct: &usage, AsOf: now.Format(time.RFC3339), FiveHourEvidence: "not_applicable"}}}
 			tc.change(&r)
 			got := Derive(r, now)
 			if got.Verdict != tc.want {
@@ -56,7 +56,7 @@ func TestVMHeadroomIsSeparate(t *testing.T) {
 		disk := gb << 30
 		r := Derive(Report{BuildSlots: 2, LoadPerCore: &load, FreeDiskBytes: &disk,
 			Workbenches: []Pool{{Project: "fixture", Provider: "codex"}},
-			Accounts:    []Account{{Provider: "codex", UsedPct: &used, AsOf: now.Format(time.RFC3339)}}}, now)
+			Accounts:    []Account{{Provider: "codex", UsedPct: &used, AsOf: now.Format(time.RFC3339), FiveHourEvidence: "not_applicable"}}}, now)
 		vm := "busy"
 		if gb >= 60 {
 			vm = "available"
