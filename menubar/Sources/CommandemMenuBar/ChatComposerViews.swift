@@ -409,7 +409,7 @@ extension ChatPaneView {
                                   // this setter: this is the owner typing.
                                   ComposerDraftProvenance.typed(key: chatNamespace, text: value, previous: draft)
                                   draft = value
-                              }), placeholder: "What's next for \(project)?",
+                              }), placeholder: AdmiralTab.composerPlaceholder(namespace: chatNamespace, project: project),
                           isEnabled: chat.pendingConfirm == nil,
                           slashCommands: chat.slashCommands,
                           workingDir: projectWorkingDir,

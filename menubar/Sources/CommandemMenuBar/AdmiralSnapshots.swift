@@ -22,6 +22,7 @@ enum AdmiralSnapshotCatalog {
             }
             for state in ["collapsed", "expanded"] { out.append("admiral-collapse-\(state)-\(scheme).png") }
             for state in ["collapsed", "steps-open", "escalations-open"] { out.append("admiral-collapse-pane400-\(state)-\(scheme).png") }
+            for state in ["strip", "half", "composer", "relay"] { out.append("admiral-skin-\(state)-\(scheme).png") }
             out.append("admiral-toolbar-badge-\(scheme).png")
             out.append("admiral-badge-sizes-\(scheme).png")
             out.append("admiral-profile-page-\(scheme).png")
@@ -57,6 +58,7 @@ extension Snapshot {
                 renderAdmiralPanelScenes(dark: dark, theme: theme, into: dir)
                 renderAdmiralSizeScenes(dark: dark, theme: theme, into: dir)
                 renderAdmiralCollapseScenes(dark: dark, theme: theme, into: dir)
+                renderAdmiralSkinScenes(dark: dark, theme: theme, into: dir)
                 for w in AdmiralSnapshotCatalog.widths {
                     let phases: [(String, AdmiralStatusStore.Phase)] = [
                         ("watching", .loaded(AdmiralSnapshotCatalog.fixture)),
@@ -145,13 +147,15 @@ extension Snapshot {
     private static func panelSurface(pinned: Bool, width: CGFloat, steps: AdmiralStepsStore? = nil,
                                      size: AdmiralPanelSize = .strip, side: AdmiralPanelSide = .right,
                                      containerWidth: Double = 1000,
-                                     startExpanded: Bool = false, startEscalationsExpanded: Bool = false) -> some View {
+                                     startExpanded: Bool = false, startEscalationsExpanded: Bool = false,
+                                     deliverer: AdmiralWakeDeliverer? = nil, showProblems: Bool = false) -> some View {
         let reply = Text("Two lanes are stalled in Pathem. I would restart the first and ask you about the second.")
             .font(.callout).padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
         return AdmiralPanelSurface(
             store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
-            deliverer: AdmiralWakeDeliverer.fixture(on: true, undelivered: nil), steps: steps ?? AdmiralStepsStore(),
+            deliverer: deliverer ?? AdmiralWakeDeliverer.fixture(on: true, undelivered: nil), steps: steps ?? AdmiralStepsStore(),
             startExpanded: startExpanded, startEscalationsExpanded: startEscalationsExpanded,
+            startShowingProblems: showProblems,
             size: size, side: side, containerWidth: containerWidth,
             commandemPath: nil, deliver: { _ in }, isPinned: pinned, setPinned: { _ in }, close: {}) {
             VStack(alignment: .leading, spacing: Space.xs) {
@@ -168,6 +172,40 @@ extension Snapshot {
         .background(.regularMaterial)
         .overlay(alignment: side.innerAlignment) { AdmiralEdgeLine() }
         .shadow(color: .black.opacity(0.18), radius: 8, x: side.shadowX)
+    }
+
+    /// The Admiral skin (Mission m-dba62cfd): the panel at strip and half width with the status strip's
+    /// amber badge open, the composer's Admiral chip and placeholder, and a relayed owner step.
+    static func renderAdmiralSkinScenes(dark: Bool, theme: LoadedTheme, into dir: String) {
+        let scheme = dark ? "dark" : "light"
+        let steps = AdmiralStepsStore()
+        steps.setQueueForPreview(AdmiralStepsSnapshotFixture.queue)
+        let problem = AdmiralWakeDeliverer.fixture(on: false, undelivered: .init(seq: 7, reason: "the Admiral chat is not running"))
+        func frame<V: View>(_ name: String, size: CGSize, @ViewBuilder _ content: () -> V) {
+            let body = content()
+            shot("admiral-skin-\(name)-\(scheme)", into: dir, size: size) {
+                body
+                    .themedSurface(.base, fallback: Color.clear).themedForeground()
+                    .tint(Color(hex: theme.accent))
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+        frame("strip", size: CGSize(width: 420, height: 520)) {
+            panelSurface(pinned: false, width: 400, steps: steps, size: .strip, deliverer: problem, showProblems: true)
+        }
+        frame("half", size: CGSize(width: 980, height: 520)) {
+            Color.clear.overlay(alignment: .trailing) {
+                panelSurface(pinned: false, width: 400, steps: steps, size: .half, containerWidth: 980,
+                             deliverer: problem, showProblems: true)
+            }
+        }
+        frame("composer", size: CGSize(width: 420, height: 90)) {
+            VStack(alignment: .leading, spacing: Space.sm) {
+                AdmiralComposerIdentity(isAdmiral: true) { Text("Claude Opus 5").font(.caption).composerChip() }
+                Text(AdmiralTab.fleetPlaceholder).foregroundStyle(.secondary)
+            }.padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        renderAdmiralRelayScene(dark: dark, into: dir)
     }
 
     /// One scene per panel size and dock side over a stand-in sidebar and work area (the sidebar is

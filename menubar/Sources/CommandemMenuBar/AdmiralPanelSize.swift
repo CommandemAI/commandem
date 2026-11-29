@@ -167,7 +167,9 @@ struct AdmiralSizeControl: View {
 /// axis and drew a horizontal rule through the middle of the panel.
 struct AdmiralEdgeLine: View {
     var body: some View {
-        Rectangle().fill(Color.secondary.opacity(0.35)).frame(width: 1).frame(maxHeight: .infinity)
+        // The Admiral's edge is the theme accent, so the panel reads as the
+        // Admiral's own surface in every theme.
+        Rectangle().fill(Color.accentColor.opacity(0.7)).frame(width: 2).frame(maxHeight: .infinity)
             .accessibilityHidden(true)
     }
 }
