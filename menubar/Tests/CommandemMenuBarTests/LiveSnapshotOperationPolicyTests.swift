@@ -99,3 +99,18 @@ final class LiveSnapshotPreconditionSkipTests: XCTestCase {
         XCTAssertTrue(msgs.contains { $0.role == "assistant" && $0.text.contains("\n") })
     }
 }
+
+/// Stall labels name the Work pane doing the work, not only the detail tab behind it.
+final class RenderWatchStallLabelTests: XCTestCase {
+    func testLabelNamesBothTheDetailTabAndTheOpenWorkPane() {
+        XCTAssertEqual(RenderWatch.composeContext(detail: "detail:Chat", pane: "plan"), "detail:Chat+pane:plan")
+        XCTAssertEqual(RenderWatch.composeContext(detail: "detail:Chat", pane: ""), "detail:Chat")
+    }
+    func testMarkPaneReachesTheLabelAndClearsOnClose() {
+        RenderWatch.mark("detail:Chat")
+        RenderWatch.markPane("plan")
+        XCTAssertTrue(RenderWatch.contextForCrash().hasSuffix("+pane:plan"))
+        RenderWatch.markPane("")
+        XCTAssertFalse(RenderWatch.contextForCrash().contains("+pane:"))
+    }
+}
