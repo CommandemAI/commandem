@@ -171,6 +171,24 @@ var extraModules = []extraModule{
 			"ordinary sentences, so the format has to come from the agent.",
 	},
 	{
+		ID: "fan-out", Heading: "Fan out by default: dispatch parallel work without being asked", DefaultOn: true,
+		get: func(c *ModuleConfig) *Toggle { return &c.FanOut },
+		Body: "When you hold 2 or more file-disjoint tasks, dispatch them to Sonnet or Codex lanes in one " +
+			"squadron without asking, then report the squadron by name. Do not wait for the owner to say " +
+			"\"run these in parallel\".\n\n" +
+			"- **Stay inside the caps.** At most 3 build lanes at once, at most 4 workbenches per provider, " +
+			"Claude weekly usage under 75 percent, and load and disk headroom on the machine.\n" +
+			"- **Check before you dispatch.** `commandem slot status`, `commandem usage --fleet --json`, " +
+			"`commandem workbench ls <project>` and `commandem squadron ls`. Reuse an open squadron and " +
+			"claim each task with `commandem squadron claim` first.\n" +
+			"- **Go serial only for a reason.** Overlapping files, reserved files, or no headroom. Say which " +
+			"one in a sentence.\n" +
+			"- **Idle is a failure too.** Having idle headroom with a waiting backlog means work you should " +
+			"have dispatched.\n\n" +
+			"Why: the owner kept having to ask for parallel agents, because no standing instruction told an " +
+			"agent to fan out, so agents defaulted to serial work.",
+	},
+	{
 		ID: "causal", Heading: "Causal design: every change explains itself",
 		get: func(c *ModuleConfig) *Toggle { return &c.Causal },
 		Body: "Work here is causal: design, code and process changes carry a reconstructable chain -- " +
