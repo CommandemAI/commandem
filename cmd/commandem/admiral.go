@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/CommandemAI/commandem/internal/usagefleet"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -326,13 +327,8 @@ func admiralSources() admiral.Sources {
 			return admiral.GateRegressions(all), err
 		},
 		Usage: func() ([]rules.AdmAccount, error) {
-			var out []rules.AdmAccount
-			for _, r := range readFleetUsageNoProbe(time.Now()).Rows {
-				if r.Kind == "subscription" && r.Account != "" && r.LimitState == fleetLimitAt {
-					out = append(out, rules.AdmAccount{Agent: r.Provider, Account: r.Account})
-				}
-			}
-			return out, nil
+			now := time.Now()
+			return admiralLimitedAccounts(readFleetUsageNoProbe(now).Rows, now), nil
 		},
 		Load: func() (float64, int, error) {
 			snap := sysmon.Read(0)
@@ -369,4 +365,31 @@ func admiralSources() admiral.Sources {
 			"landing_policy": "landing policy is slice S4; T9 cannot fire",
 		},
 	}
+}
+
+// admiralUsageMaxAge bounds how old a usage row may be and still count as
+// "at its limit". A row from 2026-11-27 once kept T6 firing two days later.
+const admiralUsageMaxAge = 6 * time.Hour
+
+// admiralLimitedAccounts lists the accounts whose subscription row says at
+// limit. A row older than admiralUsageMaxAge, or whose window already reset, is
+// not evidence about now.
+func admiralLimitedAccounts(rows []usagefleet.Row, now time.Time) []rules.AdmAccount {
+	var out []rules.AdmAccount
+	for _, r := range rows {
+		if r.Kind != "subscription" || r.Account == "" || r.LimitState != fleetLimitAt {
+			continue
+		}
+		if r.Freshness != nil && time.Duration(*r.Freshness)*time.Second > admiralUsageMaxAge {
+			continue
+		}
+		if at, err := time.Parse(time.RFC3339, r.AsOf); err == nil && now.Sub(at) > admiralUsageMaxAge {
+			continue
+		}
+		if reset, err := time.Parse(time.RFC3339, r.ResetsAt); err == nil && !reset.After(now) {
+			continue
+		}
+		out = append(out, rules.AdmAccount{Agent: r.Provider, Account: r.Account})
+	}
+	return out
 }

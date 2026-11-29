@@ -587,12 +587,45 @@ func squadronJoinFromFlags(cmd *cobra.Command, member string) squadron.JoinInput
 	if in.SessionID == "" {
 		in.SessionID = squadronCallerSession(in.ChatAddress)
 	}
+	if in.Account == "" {
+		if snap, err := chatlanes.Read(support.InspectionPath("chat_processes.json")); err == nil {
+			in.Account = squadronLaneAccount(snap.Lanes, in.SessionID, in.ChatAddress)
+		}
+	}
 	if in.Dir == "" {
 		if _, d := squadronCwdLane(); d != "" {
 			in.Dir = d
 		}
 	}
 	return in
+}
+
+// squadronLaneAccount returns the account the lane's chat was started on, from
+// the lane ledger, matched by exact session and then by address. It returns ""
+// when the ledger has no row, the row records no account, or the rows disagree.
+func squadronLaneAccount(lanes []chatlanes.Entry, session, address string) string {
+	match := func(ok func(chatlanes.Entry) bool) string {
+		account := ""
+		for _, l := range lanes {
+			if !ok(l) {
+				continue
+			}
+			if l.Account == nil || *l.Account == "" || (account != "" && account != *l.Account) {
+				return ""
+			}
+			account = *l.Account
+		}
+		return account
+	}
+	if session != "" {
+		if a := match(func(l chatlanes.Entry) bool { return l.SessionID != nil && *l.SessionID == session }); a != "" {
+			return a
+		}
+	}
+	if address != "" {
+		return match(func(l chatlanes.Entry) bool { return l.Address != nil && *l.Address == address })
+	}
+	return ""
 }
 
 func squadronJoin(cmd *cobra.Command, rest []string) int {
