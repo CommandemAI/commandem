@@ -8,6 +8,7 @@ package agents
 import (
 	"bufio"
 	"encoding/json"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -49,9 +50,19 @@ func fcCall(t *testing.T, gate *antigravityApprovalGate, decisions chan decision
 	if _, err := c.Write(append(append([]byte(nil), forward...), '\n')); err != nil {
 		t.Fatal(err)
 	}
-	line, err := bufio.NewReader(c).ReadBytes('\n')
+	br := bufio.NewReader(c)
+	line, err := br.ReadBytes('\n')
 	if err != nil {
 		t.Fatal(err)
+	}
+	// The gate writes its reply BEFORE it appends the approval journal row
+	// (best effort, after the decision), and closes the connection only when
+	// the handler returns. Drain to EOF so the handler has finished writing
+	// under COMMANDEM_HOME before the test returns; otherwise the late
+	// append races t.TempDir's RemoveAll ("directory not empty") under load.
+	// The deadline above bounds the wait.
+	if _, err := io.Copy(io.Discard, br); err != nil {
+		t.Fatalf("gate did not finish after its reply: %v", err)
 	}
 	var res fcResult
 	if err := json.Unmarshal(line, &res.reply); err != nil {
