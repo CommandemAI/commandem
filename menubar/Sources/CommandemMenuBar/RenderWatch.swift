@@ -209,6 +209,28 @@ enum RenderWatch {
         return 0
     }
 
+    /// The Work pane (plan, monitor, ...) on screen over the detail tab, "" when none.
+    /// The detail tab keeps rendering behind an open Work pane, so a stall in the Plan
+    /// board read "detail:Chat" (fable audit 2026-11-29). Reports name both.
+    private static var lastPane = ""
+
+    @discardableResult
+    static func markPane(_ pane: String) -> Int {
+        guard enabled else { return 0 }
+        lock.lock()
+        lastPane = pane
+        lock.unlock()
+        return 0
+    }
+
+    /// "detail:Chat" alone, or "detail:Chat+pane:plan" when a Work pane is open. Pure.
+    static func composeContext(detail: String, pane: String) -> String {
+        pane.isEmpty ? detail : "\(detail)+pane:\(pane)"
+    }
+
+    /// Must be called with `lock` held.
+    private static var contextLabelLocked: String { composeContext(detail: lastContext, pane: lastPane) }
+
     /// When the CURRENTLY-OUTSTANDING heartbeat was enqueued, or nil when main
     /// has serviced everything (i.e. it is responsive).
     ///
@@ -507,6 +529,14 @@ enum RenderWatch {
         var lastStallSampleAt: Date?
         private(set) var captureActive = false
 
+        var lastOnsetAt: Date?
+        /// Harness onset claim: one capture at a time, and not within 5 s of the last onset one.
+        mutating func claimOnset(now: Date) -> Bool {
+            guard !captureActive else { return false }
+            if let last = lastOnsetAt, now.timeIntervalSince(last) < 5 { return false }
+            captureActive = true; lastOnsetAt = now
+            return true
+        }
         mutating func completeEpisode() { episodeSampled = false }
         mutating func completeCapture() { captureActive = false }
 
@@ -541,6 +571,20 @@ enum RenderWatch {
         if request == .requested { captureSelfSample(context: context) }
         return request
     }
+
+    #if DEBUG
+    /// Harness-only (HarnessStallOnset): stack-sample a stall `sinceSeconds` after it began.
+    static func requestOnsetSample(sinceSeconds: Double) {
+        lock.lock()
+        let ctx = contextLabelLocked
+        let claimed = sampleBudget.claimOnset(now: Date())
+        lock.unlock()
+        let line = String(format: "STALL onset %.2fs pane=%@ sample=%@ phases=[%@]", sinceSeconds, ctx,
+                          claimed ? "requested" : "skipped(busy or <5s since last)", HarnessPhase.summary())
+        log(line); persist(line)
+        if claimed { captureSelfSample(context: "onset-" + ctx) }
+    }
+    #endif
 
     /// tick records one body evaluation of `view`. Cheap (a locked dict bump);
     /// a no-op when disabled.
@@ -613,7 +657,7 @@ enum RenderWatch {
     static func contextForCrash() -> String {
         guard lock.try() else { return "unknown(lock held)" }
         defer { lock.unlock() }
-        return lastContext.isEmpty ? "unknown" : lastContext
+        return lastContext.isEmpty ? "unknown" : contextLabelLocked
     }
 
     /// persist() is private and main-agnostic; the crash path needs the same
@@ -666,6 +710,9 @@ enum RenderWatch {
                                  body: "A freeze recurred right after restarting. Auto-restart is off this session.")
             }
         }
+        #if DEBUG
+        HarnessStallOnset.startIfHarness()
+        #endif
         let st = stallThreshold > 0 ? "\(stallThreshold)s" : "off"
         log("on (storm threshold \(threshold)/s, stall threshold \(st), hang threshold \(ht), auto-restart \(rt))")
         #if DEBUG
@@ -1005,7 +1052,7 @@ enum RenderWatch {
                           starved: starved)
         if deferRestart { restartDeferLogged = true }
         if recover { recovering = true }
-        let ctxForRecover = lastContext
+        let ctxForRecover = contextLabelLocked
         let liveVerdictForLog = liveMainVerdict
         let sampleVerdictForLog = sampleMainVerdict
         let episodeStarved = starved
@@ -1030,7 +1077,7 @@ enum RenderWatch {
             alreadyRecovering: wasRecovering, restart: recover)
 
         if stallSample {
-            lock.lock(); let ctx = lastContext; let top = topViewsLocked(3); lock.unlock()
+            lock.lock(); let ctx = contextLabelLocked; let top = topViewsLocked(3); lock.unlock()
             let s = String(format: "%.1f", since)
             log("STALL main thread busy \(s)s in pane '\(ctx)' -- evaluating stack capture request")
             // PERSIST AT DETECTION, not only on recovery. The recovery-side
@@ -1070,7 +1117,7 @@ enum RenderWatch {
 
         if report {
             let s = String(format: "%.1f", since)
-            lock.lock(); let ctx = lastContext; let top = topViewsLocked(3); lock.unlock()
+            lock.lock(); let ctx = contextLabelLocked; let top = topViewsLocked(3); lock.unlock()
             let why = top.isEmpty
                 ? "no body evals recorded this window; layout, blocking or contention remain possible"
                 : "busiest views this window: " + top
@@ -1160,7 +1207,7 @@ enum RenderWatch {
             let wasReported = hangReported
             let wasModal = episodeModal
             episodeModal = false
-            let ctx = lastContext
+            let ctx = contextLabelLocked
             beatSentAt = nil
             hangReported = false
             recovering = false
@@ -1950,6 +1997,16 @@ enum RenderWatch {
         return "[pid=\(pid) build=\(c)\(debug ? "+debug" : "")]"
     }
 
+    /// The commit this process was built from: the bundle's CommandemGitCommit, else the
+    /// COMMANDEM_BUILD_COMMIT the VM gate stamps in (a SwiftPM debug binary has no
+    /// Info.plist, so every harness log line read build=unknown+debug). Pure.
+    static func buildCommit(info: [String: Any]?, env: [String: String]) -> String? {
+        for raw in [info?["CommandemGitCommit"] as? String, env["COMMANDEM_BUILD_COMMIT"]] {
+            if let v = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty { return v }
+        }
+        return nil
+    }
+
     private static let processTag: String = {
         #if DEBUG
         let debug = true
@@ -1957,7 +2014,7 @@ enum RenderWatch {
         let debug = false
         #endif
         return lineTag(pid: ProcessInfo.processInfo.processIdentifier,
-                       commit: Bundle.main.infoDictionary?["CommandemGitCommit"] as? String,
+                       commit: buildCommit(info: Bundle.main.infoDictionary, env: ProcessInfo.processInfo.environment),
                        debug: debug)
     }()
 

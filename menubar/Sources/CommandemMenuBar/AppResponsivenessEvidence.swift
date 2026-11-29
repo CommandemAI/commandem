@@ -16,7 +16,7 @@ enum AppResponsivenessEvidence {
             return Release(
                 version: token(info["CFBundleShortVersionString"] as? String, fallback: "0.0.0"),
                 build: token(info["CFBundleVersion"] as? String, fallback: "0"),
-                revision: token(info["CommandemGitCommit"] as? String, fallback: "unknown"))
+                revision: token(RenderWatch.buildCommit(info: info, env: ProcessInfo.processInfo.environment), fallback: "unknown"))
         }
 
         private static func token(_ value: String?, fallback: String) -> String {

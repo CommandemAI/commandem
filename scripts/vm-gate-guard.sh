@@ -1,0 +1,37 @@
+#!/bin/bash
+# Guard for `make live-snapshots-vm`: one gate run per VM at a time. Source this file and call
+#   vm_gate_acquire <vm-name>    (returns 0 and holds the lock, or prints why and returns 1)
+# Two runs on one VM collided on 2026-11-29: the second reused the first's running VM and the
+# first's cleanup then stopped it under the second. Two detections:
+#   1. a lock directory /tmp/commandem-vm-gate-<vm>.lock holding the owner's pid (this script);
+#   2. any other process whose command line matches $VM_GATE_PGREP_PATTERN (default
+#      live-snapshots-vm.sh), which also catches a run started from an older script without a lock.
+# COMMANDEM_VM_GATE_WAIT=<seconds> waits for the other run instead of refusing at once.
+vm_gate_acquire() {
+  local vm="$1" lock="${VM_GATE_LOCK_DIR:-/tmp}/commandem-vm-gate-$1.lock"
+  local pat="${VM_GATE_PGREP_PATTERN:-live-snapshots-vm.sh}"
+  local deadline=$((SECONDS + ${COMMANDEM_VM_GATE_WAIT:-0})) why=""
+  while :; do
+    why=""
+    if [ -d "$lock" ]; then
+      local owner; owner="$(cat "$lock/pid" 2>/dev/null)"
+      if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then why="lock $lock is held by pid $owner"; else rm -rf "$lock"; fi
+    fi
+    if [ -z "$why" ]; then
+      local other; other="$(pgrep -f "$pat" 2>/dev/null | grep -vx "$$" | head -1)"
+      [ -n "$other" ] && why="another live-snapshots-vm run is active (pid $other)"
+    fi
+    if [ -z "$why" ] && mkdir "$lock" 2>/dev/null; then
+      echo "$$" > "$lock/pid"
+      VM_GATE_HELD="$lock"
+      return 0
+    fi
+    [ -z "$why" ] && why="could not take $lock"
+    if [ $SECONDS -ge $deadline ]; then
+      echo "commandem: live-snapshots-vm REFUSED: $why. One gate run per VM ($vm); wait for it to finish, or set COMMANDEM_VM_GATE_WAIT=<seconds> to wait." >&2
+      return 1
+    fi
+    sleep 5
+  done
+}
+vm_gate_release() { [ -n "${VM_GATE_HELD:-}" ] && rm -rf "$VM_GATE_HELD"; VM_GATE_HELD=""; }

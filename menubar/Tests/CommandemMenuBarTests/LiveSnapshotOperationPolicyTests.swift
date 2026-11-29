@@ -75,3 +75,89 @@ final class LiveSnapshotOperationPolicyTests: XCTestCase {
     }
 
 }
+
+/// Precondition skips (fable audit 2026-11-29): the jump-to-latest pill state skipped on every
+/// clean run because the seeded chat was two messages long, and nothing counted the skip.
+final class LiveSnapshotPreconditionSkipTests: XCTestCase {
+    func testAnUnlistedSkipIsReportedAndAListedOneIsNot() {
+        let skipped = ["live-07c-chat-jump-pill", "live-08-project-switcher"]
+        XCTAssertEqual(LiveSnapshot.unlistedPreconditionSkips(skipped, known: [:]), skipped)
+        XCTAssertEqual(LiveSnapshot.unlistedPreconditionSkips(
+            skipped, known: ["live-08-project-switcher": "needs two recent projects"]),
+            ["live-07c-chat-jump-pill"])
+        XCTAssertTrue(LiveSnapshot.unlistedPreconditionSkips([], known: [:]).isEmpty)
+    }
+    func testNoPreconditionSkipIsKnownSkippableWithoutAReason() {
+        for (name, why) in LiveSnapshot.knownSkippablePreconditions {
+            XCTAssertFalse(why.trimmingCharacters(in: .whitespaces).isEmpty, "\(name) needs a written reason")
+        }
+    }
+    func testSeededTranscriptIsLongEnoughToScroll() {
+        let msgs = LiveSnapshot.longTranscript(endingAt: Date())
+        XCTAssertGreaterThanOrEqual(msgs.count, 60, "the pill state needs a document taller than the viewport")
+        XCTAssertEqual(Set(msgs.map(\.id)).count, msgs.count)
+        XCTAssertTrue(msgs.contains { $0.role == "assistant" && $0.text.contains("\n") })
+    }
+}
+
+/// Stall labels name the Work pane doing the work, not only the detail tab behind it.
+final class RenderWatchStallLabelTests: XCTestCase {
+    func testLabelNamesBothTheDetailTabAndTheOpenWorkPane() {
+        XCTAssertEqual(RenderWatch.composeContext(detail: "detail:Chat", pane: "plan"), "detail:Chat+pane:plan")
+        XCTAssertEqual(RenderWatch.composeContext(detail: "detail:Chat", pane: ""), "detail:Chat")
+    }
+    func testMarkPaneReachesTheLabelAndClearsOnClose() {
+        RenderWatch.mark("detail:Chat")
+        RenderWatch.markPane("plan")
+        XCTAssertTrue(RenderWatch.contextForCrash().hasSuffix("+pane:plan"))
+        RenderWatch.markPane("")
+        XCTAssertFalse(RenderWatch.contextForCrash().contains("+pane:"))
+    }
+}
+
+final class RenderWatchBuildStampTests: XCTestCase {
+    func testStampedEnvNamesTheBuildWhenThereIsNoBundlePlist() {
+        XCTAssertEqual(RenderWatch.buildCommit(info: nil, env: ["COMMANDEM_BUILD_COMMIT": "abc123def"]), "abc123def")
+        XCTAssertEqual(RenderWatch.buildCommit(info: ["CommandemGitCommit": "fromplist"],
+                                               env: ["COMMANDEM_BUILD_COMMIT": "abc123def"]), "fromplist")
+        XCTAssertNil(RenderWatch.buildCommit(info: [:], env: [:]))
+        XCTAssertEqual(RenderWatch.lineTag(pid: 7, commit: RenderWatch.buildCommit(info: nil, env: ["COMMANDEM_BUILD_COMMIT": "abc"]), debug: true),
+                       "[pid=7 build=abc+debug]")
+    }
+}
+
+final class PlanMountLimitTests: XCTestCase {
+    func testMeasuredMacOS27ReadingsPassAndTheKnownRegressionFails() {
+        let limit = PlanMountProbe.limitSeconds(env: [:])
+        for gap in [1.037, 1.185, 1.3] { XCTAssertFalse(PlanMountProbe.limitVerdict(gap: gap, limit: limit).exceeded, "\(gap)") }
+        XCTAssertTrue(PlanMountProbe.limitVerdict(gap: 22.371, limit: limit).exceeded)
+        XCTAssertTrue(PlanMountProbe.limitVerdict(gap: 2.5, limit: limit).line.hasSuffix("EXCEEDED"))
+    }
+    func testLimitOverrideAndBadValues() {
+        XCTAssertEqual(PlanMountProbe.limitSeconds(env: ["COMMANDEM_PLAN_MOUNT_LIMIT_SECONDS": "3.5"]), 3.5)
+        XCTAssertEqual(PlanMountProbe.limitSeconds(env: ["COMMANDEM_PLAN_MOUNT_LIMIT_SECONDS": "-1"]), 2.0)
+        XCTAssertEqual(PlanMountProbe.limitSeconds(env: ["COMMANDEM_PLAN_MOUNT_LIMIT_SECONDS": "x"]), 2.0)
+    }
+}
+
+#if DEBUG
+final class HarnessPhaseTests: XCTestCase {
+    func testRecordAccumulatesPerPhaseAndResets() {
+        HarnessPhase.reset()
+        HarnessPhase.record("recomputeColumns", seconds: 0.2)
+        HarnessPhase.record("recomputeColumns", seconds: 0.4)
+        XCTAssertTrue(HarnessPhase.summary().contains("recomputeColumns n=2 total=0.600s max=0.400s"))
+        HarnessPhase.reset()
+        XCTAssertEqual(HarnessPhase.summary(), "")
+    }
+    func testOnsetBudgetClaimsOncePerWindowAndNotWhileCaptureActive() {
+        var b = RenderWatch.SampleBudget()
+        let t = Date()
+        XCTAssertTrue(b.claimOnset(now: t))
+        XCTAssertFalse(b.claimOnset(now: t.addingTimeInterval(1)), "capture still active")
+        b.completeCapture()
+        XCTAssertFalse(b.claimOnset(now: t.addingTimeInterval(2)), "inside the 5 s window")
+        XCTAssertTrue(b.claimOnset(now: t.addingTimeInterval(6)))
+    }
+}
+#endif

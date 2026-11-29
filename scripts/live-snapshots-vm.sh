@@ -11,10 +11,19 @@
 #   swiftlock.sh ./menubar/swiftpm.sh build -c debug
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/.." && pwd)"
+. "$here/vm-gate-guard.sh"
+vm_gate_acquire "${COMMANDEM_TEST_VM:-${COMMANDEM_VM_NAME:-commandem-tahoe27-qa}}" || exit 1
+trap vm_gate_release EXIT
 livedir="${LIVEDIR:-$repo/menubar/.live-snapshots-vm}"
 hang="${LIVEHANG:-2400}"
 rm -rf "$livedir"; mkdir -p "$livedir"
 envargs=(--env "LIVEHANG=$hang")
+# Stamp the commit into the guest run (the SwiftPM debug binary has no Info.plist, so every
+# log line read build=unknown+debug). "+dirty" when tracked files differ from HEAD.
+stamp="$(git -C "$repo" rev-parse --short=9 HEAD 2>/dev/null || echo unknown)"
+git -C "$repo" diff --quiet HEAD -- 2>/dev/null || stamp="$stamp-dirty"
+envargs+=(--env "COMMANDEM_BUILD_COMMIT=$stamp")
+[ -n "${SEED_TURNS:-}" ] && envargs+=(--env "COMMANDEM_LIVE_SNAPSHOT_SEED_TURNS=$SEED_TURNS")
 [ -n "${PLANT:-}" ] && envargs+=(--env "COMMANDEM_LIVE_SNAPSHOT_PLANT=$PLANT")
 [ -n "${GUEST_QUIT_INSTALLED:-}" ] && envargs+=(--env "GUEST_QUIT_INSTALLED=$GUEST_QUIT_INSTALLED")
 [ -n "${ONLY:-}" ] && envargs+=(--env "COMMANDEM_LIVE_SNAPSHOT_ONLY=$ONLY")
@@ -28,7 +37,7 @@ envargs=(--env "LIVEHANG=$hang")
 [ "${CONTROL:-}" = activate-red ] && envargs+=(--env "GUEST_MODE=activate-red" --env "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow")
 "$here/activation_observer.sh" build || exit 1
 # Seed the fixture registry here (the guest may have no git) and point it at the guest path.
-seed="$(mktemp -d /tmp/commandem-live-seed.XXXXXX)"; trap 'rm -rf "$seed"' EXIT
+seed="$(mktemp -d /tmp/commandem-live-seed.XXXXXX)"; trap 'rm -rf "$seed"; vm_gate_release' EXIT
 guest_support="/Users/${COMMANDEM_VM_USER:-admin}/commandem-vm/run/live-support"
 "$here/soak-seed-registry.sh" "$seed/live-support" >/dev/null || { echo "commandem: live-snapshots-vm FAILED: could not seed the fixture registry" >&2; exit 1; }
 sed -i '' "s|$seed/live-support|$guest_support|g" "$seed"/live-support/projects/*.toml
@@ -50,7 +59,7 @@ if [ $rc -eq 0 ] && [ -z "${CONTROL:-}" ] && [ -z "${ONLY:-}" ] && ! grep -q 'CA
 fi
 n=$(ls -1 "$livedir"/*.png 2>/dev/null | wc -l | tr -d ' ')
 echo "commandem: --- CAPTURE SUMMARY ($log) ---"
-grep "CAPTURE SUMMARY\|INCOMPLETE\|FAILING:\|SKIP vm-only\|VM-ONLY SKIPPED\|PLANTED\|PLANT NOT DELIVERED\|PLAN-MOUNT\|PLAN-IDLE-BASELINE\|PLAN-DASH\|DASH-STRIP" "$log" \
+grep "CAPTURE SUMMARY\|INCOMPLETE\|FAILING:\|SKIP vm-only\|VM-ONLY SKIPPED\|PRECONDITION SKIPPED\|PHASE-TIMES\|PLANTED\|PLANT NOT DELIVERED\|PLAN-MOUNT\|PLAN-MOUNT-LIMIT\|PLAN-IDLE-BASELINE\|PLAN-DASH\|DASH-STRIP" "$log" \
   || echo "commandem: no CAPTURE SUMMARY line found in $log (did the app exit before reaching it?)"
 dn=$(ls -1 "$livedir"/diagnostics/hang_samples "$livedir"/diagnostics/crash-reports 2>/dev/null | grep -c '\.')
 echo "commandem: hang diagnostics copied to $livedir/diagnostics ($dn hang sample/crash report file(s); load.log has load per run)"
@@ -64,7 +73,9 @@ if [ "${PLANT:-}" != "${PLANT#plan-mount-block:}" ]; then
   # PLANTED, and PLAN-MOUNT must read back at least the planted seconds.
   secs="${PLANT#plan-mount-block:}"
   got="$(grep -o 'PLAN-MOUNT max main-thread gap [0-9.]*' "$log" | awk '{print $NF}')"
-  if [ $rc -eq 0 ] && grep -q "PLANTED plan-mount-block" "$log" && [ -n "$got" ] \
+  # A planted block over the PLAN-MOUNT limit is expected to turn the run red: the limit gate fired.
+  limit_red=0; [ $rc -ne 0 ] && grep -q "PLAN-MOUNT-LIMIT .*EXCEEDED" "$log" && limit_red=1
+  if { [ $rc -eq 0 ] || [ $limit_red = 1 ]; } && grep -q "PLANTED plan-mount-block" "$log" && [ -n "$got" ] \
      && awk -v g="$got" -v s="$secs" 'BEGIN{exit !(g >= s - 0.1)}'; then
     echo "commandem: CONTROL plan-mount-block PASSED: planted ${secs}s, PLAN-MOUNT read back ${got}s"; exit 0
   fi
