@@ -281,6 +281,43 @@
         },
         "vm_headroom_reason": {
           "type": "string"
+        },
+        "vms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/VM"
+          }
+        }
+      }
+    },
+    "VM": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vm",
+        "owner"
+      ],
+      "properties": {
+        "vm": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string",
+          "enum": [
+            "alive",
+            "dead",
+            "unknown"
+          ]
+        },
+        "owner_pid": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "label": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
         }
       }
     }
