@@ -20,6 +20,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/llm"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/sysmon"
+	"github.com/CommandemAI/commandem/internal/vmowner"
 	"github.com/spf13/cobra"
 )
 
@@ -202,6 +203,7 @@ func cmdCapacity(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	report := lanecapacity.Read(ctx, root, diskPath, prefs.BuildSlots, rows, now)
+	report.VMs = vmowner.Live(root)
 	if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
 		return emitJSON(map[string]any{"capacity": report})
 	}
@@ -220,6 +222,13 @@ func cmdCapacity(cmd *cobra.Command, args []string) int {
 	fmt.Printf("VM headroom %s. %s\n", report.VMHeadroomVerdict, report.VMHeadroomReason)
 	for _, p := range report.Workbenches {
 		fmt.Printf("%s %s workbenches: %d free (%d existing, %d reusable, cap %d)\n", p.Project, p.Provider, p.Free, p.Existing, p.Reusable, p.Cap)
+	}
+	for _, v := range report.VMs {
+		detail := ""
+		if v.Label != "" {
+			detail = " (" + v.Label + ")"
+		}
+		fmt.Printf("VM %s: owner %s%s\n", v.VM, v.Owner, detail)
 	}
 	fmt.Printf("Open squadrons %d\n", len(report.OpenSquadrons))
 	for _, sq := range report.OpenSquadrons {

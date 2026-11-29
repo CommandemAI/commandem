@@ -26,12 +26,16 @@
 #                           that key is used and password auth is off.
 #   COMMANDEM_VM_BOOT_TIMEOUT (180) COMMANDEM_VM_SSH_TIMEOUT (240)
 #   COMMANDEM_VM_COPY_TIMEOUT (300) COMMANDEM_VM_STOP_TIMEOUT (90)
+#   COMMANDEM_VM_LABEL      owner-record label (default: the command's basename)
 #   COMMANDEM_VM_KEEP=1     leave the VM running when this run started it
 #
 # Exit: the guest command's status; 70 boot/ssh/copy/stop harness failures
 # (each message starts "commandem: vm-run FAILED at <step>").
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/.." && pwd)"
+# Owner record per VM (pid, start time, label, session): see vm-owner.sh. Absent in
+# the guest copy of scripts/, where vm-run.sh is never run, so the source is soft.
+[ -f "$here/vm-owner.sh" ] && . "$here/vm-owner.sh"
 VM="${COMMANDEM_TEST_VM:-${COMMANDEM_VM_NAME:-commandem-tahoe27-qa}}"
 VMUSER="${COMMANDEM_VM_USER:-admin}"
 BOOT_T="${COMMANDEM_VM_BOOT_TIMEOUT:-180}"; SSH_T="${COMMANDEM_VM_SSH_TIMEOUT:-240}"
@@ -60,6 +64,7 @@ askpass="$work/askpass.sh"
 printf '#!/bin/sh\nprintf "%%s\\n" "${COMMANDEM_VM_PASSWORD:-admin}"\n' > "$askpass"; chmod 700 "$askpass"
 started_vm=0; vmpid=""
 cleanup() {
+  command -v vm_owner_remove >/dev/null && vm_owner_remove
   if [ "$started_vm" = 1 ] && [ "${COMMANDEM_VM_KEEP:-}" != 1 ]; then
     bounded "$STOP_T" tart stop "$VM" >/dev/null 2>&1 \
       || echo "commandem: vm-run WARNING: tart stop $VM did not finish in ${STOP_T}s; check 'tart list'" >&2
@@ -94,6 +99,7 @@ tart list 2>/dev/null | awk -v n="$VM" '$1=="local" && $2==n {f=1} END{exit !f}'
 state="$(tart list 2>/dev/null | awk -v n="$VM" '$1=="local" && $2==n {print $NF}')"
 if [ "$state" = running ]; then
   echo "commandem: vm-run: $VM already running; reusing it and leaving it running"
+  command -v vm_owner_write >/dev/null && vm_owner_write "$VM" "${COMMANDEM_VM_LABEL:-${cmd[0]##*/}}" 1
 else
   # macOS allows two running VMs; another lane (for example the Pathem lane's
   # sequoia-qa) may hold both slots. Wait for a free one instead of failing.
@@ -109,7 +115,11 @@ else
     nohup tart run --no-graphics "$VM" > "$work/tart-run.log" 2>&1 &
     vmpid=$!
     sleep 6
-    if kill -0 "$vmpid" 2>/dev/null; then started_vm=1; break; fi
+    if kill -0 "$vmpid" 2>/dev/null; then
+      started_vm=1
+      command -v vm_owner_write >/dev/null && vm_owner_write "$VM" "${COMMANDEM_VM_LABEL:-${cmd[0]##*/}}" 0
+      break
+    fi
     # tart exited at once. A slot race with another lane is retried; anything else is a real failure.
     if grep -q 'exceeds the system limit' "$work/tart-run.log" 2>/dev/null; then
       [ $SECONDS -lt $slot_deadline ] || fail vm-slot "both Tart VM slots stayed taken: $(running_vms)"
