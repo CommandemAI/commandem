@@ -1715,22 +1715,26 @@ func squadronRename(cmd *cobra.Command, rest []string) int {
 // squadronCoordinatorBeat refreshes the coordinator's heartbeat from a verb the
 // coordinator runs anyway (workbench land, announce). It acts only when
 // COMMANDEM_SQUADRON_MEMBER names the squadron's coordinator, so a builder's
-// verb never beats for the coordinator. Best-effort and silent.
+// verb never beats for the coordinator. Best-effort; lock contention is disclosed.
 func squadronCoordinatorBeat() {
 	ref, member := os.Getenv("COMMANDEM_SQUADRON"), os.Getenv("COMMANDEM_SQUADRON_MEMBER")
-	if ref == "" || member == "" {
+	if !squadron.IsID(ref) || member == "" {
 		return
 	}
 	st := squadron.Open()
-	sq, err := st.Resolve(ref)
-	if err != nil || sq.Closed() || sq.Coordinator != member || sq.Member(member) == nil {
-		return
-	}
-	_ = st.Update(sq.ID, func(s *squadron.Squadron) error {
+	// Ambient squadron references are IDs. Do not Resolve/Load here: older
+	// records backfill handles under a blocking lock before a note is staged.
+	err := st.TryUpdate(ref, func(s *squadron.Squadron) error {
+		if s.Closed() || s.Coordinator != member || s.Member(member) == nil {
+			return squadron.ErrSkipWrite
+		}
 		changed, _, err := s.Beat(squadron.BeatInput{ID: member}, time.Now())
 		if err != nil || !changed {
 			return squadron.ErrSkipWrite
 		}
 		return nil
 	})
+	if errors.Is(err, squadron.ErrStoreBusy) {
+		fmt.Fprintln(os.Stderr, "commandem: coordinator heartbeat skipped: squadron record is locked; announce staging can continue, provider delivery is not confirmed.")
+	}
 }
