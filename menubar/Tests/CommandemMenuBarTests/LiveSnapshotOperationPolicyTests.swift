@@ -125,3 +125,17 @@ final class RenderWatchBuildStampTests: XCTestCase {
                        "[pid=7 build=abc+debug]")
     }
 }
+
+final class PlanMountLimitTests: XCTestCase {
+    func testMeasuredMacOS27ReadingsPassAndTheKnownRegressionFails() {
+        let limit = PlanMountProbe.limitSeconds(env: [:])
+        for gap in [1.037, 1.185, 1.3] { XCTAssertFalse(PlanMountProbe.limitVerdict(gap: gap, limit: limit).exceeded, "\(gap)") }
+        XCTAssertTrue(PlanMountProbe.limitVerdict(gap: 22.371, limit: limit).exceeded)
+        XCTAssertTrue(PlanMountProbe.limitVerdict(gap: 2.5, limit: limit).line.hasSuffix("EXCEEDED"))
+    }
+    func testLimitOverrideAndBadValues() {
+        XCTAssertEqual(PlanMountProbe.limitSeconds(env: ["COMMANDEM_PLAN_MOUNT_LIMIT_SECONDS": "3.5"]), 3.5)
+        XCTAssertEqual(PlanMountProbe.limitSeconds(env: ["COMMANDEM_PLAN_MOUNT_LIMIT_SECONDS": "-1"]), 2.0)
+        XCTAssertEqual(PlanMountProbe.limitSeconds(env: ["COMMANDEM_PLAN_MOUNT_LIMIT_SECONDS": "x"]), 2.0)
+    }
+}

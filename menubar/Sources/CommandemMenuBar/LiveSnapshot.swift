@@ -926,9 +926,12 @@ enum LiveSnapshot {
         let mount = await PlanMountProbe.measure(seconds: 4.0)
         log("PLAN-MOUNT max main-thread gap \(f(mount.maxGap))s in 4s after open, fixture=1522, load \(mountLoad) -> \(load())")
         log("PLAN-MOUNT-SUM sum of gaps over 50ms \(f(mount.sumOver))s in 4s after open, ticks=\(mount.ticks)")
+        let limitVerdict = PlanMountProbe.limitVerdict(gap: mount.maxGap, limit: PlanMountProbe.limitSeconds(env: env))
+        log(limitVerdict.line)
         log("PLAN-DASH collapsed=\(collapsed ? 1 : 0)")
         if let strip = DashStripDiagnostics.mountedLine { log(strip) }
         var ok = true
+        if limitVerdict.exceeded && !noActivate { ok = false }
         if let plant {
             if let fired = PlanMountProbe.firedBlock {
                 log("PLANTED plan-mount-block \(plant) (blocked main \(f(fired.actual))s inside the mount)")
@@ -4430,6 +4433,12 @@ enum LiveSnapshot {
                 let worstGap = mountStats.maxGap
                 log("PLAN-MOUNT max main-thread gap \(String(format: "%.3f", worstGap))s in 4s after open, fixture=1522, load \(mountLoad) -> \(planLoad())")
                 log("PLAN-MOUNT-SUM sum of gaps over 50ms \(String(format: "%.3f", mountStats.sumOver))s in 4s after open, ticks=\(mountStats.ticks)")
+                let limitVerdict = PlanMountProbe.limitVerdict(
+                    gap: worstGap, limit: PlanMountProbe.limitSeconds(env: ProcessInfo.processInfo.environment))
+                log(limitVerdict.line)
+                if limitVerdict.exceeded && !noActivate {
+                    controlFailures.append("PLAN-MOUNT over its limit: \(limitVerdict.line)")
+                }
                 capture("live-16-plan-pane-default")
                 await stateLedger.runState(.planIdleRender) {
                     // Plan is tighter than the generic 1.0/s: an idle pane must not
