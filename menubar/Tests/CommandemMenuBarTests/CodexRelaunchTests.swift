@@ -101,11 +101,13 @@ final class CodexRelaunchTests: XCTestCase {
                                             project: project, preferenceKey: pref))
     }
 
-    /// Switching a pane's account continues that pane's conversation (owner
-    /// decision, Mission m-ee802714, 33d670e38): the same pane's record under
-    /// the default account carries over to the "work" account, and the pick
-    /// stays Auto so it resumes.
-    func testSamePaneOtherAccountRecordCarriesOver() {
+    /// Switching a pane's account keeps the pick Auto (owner decision, Mission
+    /// m-ee802714, 33d670e38): the same pane's record under the default account
+    /// counts as the pane's own, so the pane is not forced to .fresh. The
+    /// sibling-account resume id itself is Claude-only (CommandemChat.resumeID),
+    /// so a Codex pane resumes nothing from another account's record and never
+    /// the primary pane's thread.
+    func testSamePaneOtherAccountRecordKeepsAutoPickWithoutCodexResume() {
         let project = "codex-carry-over-" + UUID().uuidString
         defer { clean(project) }
         let namespace = ChatRegistry.storageKey(for: project, secondary: true)
@@ -116,10 +118,9 @@ final class CodexRelaunchTests: XCTestCase {
         let restored = ProjectViewState(project: project, prefKey: namespace)
         XCTAssertEqual(restored.chatPick, .auto)
         let pref = AgentAccountPrefs.sessionPreferenceKey(namespace, agent: "codex", account: "work")
-        XCTAssertEqual(CommandemChat.resumeID(agent: "codex", pick: restored.chatPick,
-                                              project: project, preferenceKey: pref),
-                       "default-profile-thread",
-                       "the carried record is this pane's, never the primary pane's primary-thread")
+        XCTAssertNil(CommandemChat.resumeID(agent: "codex", pick: restored.chatPick,
+                                            project: project, preferenceKey: pref),
+                     "sibling-account carry-over is Claude-only; Codex must not adopt the primary pane's thread")
     }
 
     func testExplicitFreshAndHistoryChoicesStillOverrideSavedSession() {
