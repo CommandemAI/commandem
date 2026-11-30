@@ -310,6 +310,30 @@ func (o *teamObjects) devicesOf(members map[string]workspaceMember) []deviceView
 	return out
 }
 
+// revokeAllFor ends every active device of email, as revoke does for one.
+// It is the other half of an Admin revoking a person's grant: a device key
+// confirmed under the old binding must not outlive it.
+func (o *teamObjects) revokeAllFor(email string, now time.Time) ([]frozenBoard, error) {
+	o.mu.Lock()
+	var ids []string
+	for id, d := range o.devices {
+		if d.Email == email && d.State == deviceActive {
+			ids = append(ids, id)
+		}
+	}
+	o.mu.Unlock()
+	sort.Strings(ids)
+	var frozen []frozenBoard
+	for _, id := range ids {
+		got, err := o.revoke(id, now)
+		frozen = append(frozen, got...)
+		if err != nil {
+			return frozen, err
+		}
+	}
+	return frozen, nil
+}
+
 // frozenBoard names one board a removal or revocation froze, for its audit
 // line.
 type frozenBoard struct{ ws, slot, device string }
