@@ -38,6 +38,15 @@ type listItem struct {
 	// project's [workbench] section asks for ports).
 	Ports *PortBlock `json:"ports,omitempty"`
 
+	// Slot is the pool slot named by the worktree's folder, whatever its
+	// branch. Additive.
+	Slot string `json:"slot,omitempty"`
+	// InUse is true when the slot holds uncommitted changes, unlanded
+	// commits or a running process; OwnerKnown is false when no lease names
+	// a session or process that holds it. Both additive.
+	InUse      bool  `json:"in_use,omitempty"`
+	OwnerKnown *bool `json:"owner_known,omitempty"`
+
 	Lease *wblease.Lease `json:"lease,omitempty"`
 	Owner *listOwner     `json:"owner"`
 	Task  string         `json:"task"`
@@ -98,7 +107,7 @@ func liveReservations(reservations Reservations, benches []State) map[string]str
 
 // WriteList renders Git and lease observations for a project's workbenches.
 func WriteList(w io.Writer, project, repo string, reservations Reservations, env EnvStore, leases LeaseViews, states []wblease.State, jsonOut bool) error {
-	benches, err := List(repo)
+	benches, err := ListFor(repo, project)
 	if err != nil {
 		return err
 	}
@@ -128,7 +137,11 @@ func WriteList(w io.Writer, project, repo string, reservations Reservations, env
 			Agent: b.Agent, Branch: b.Branch, Dir: b.Dir, Trunk: b.Trunk,
 			Dirty: b.Dirty, Ahead: b.Ahead, Behind: b.Behind, Summary: b.Summary(), LandedBy: b.LandedBy,
 			Missing: b.Missing, Reserved: reserved[b.Agent], Ports: env.portBlock(project, b.Agent),
-			Lease: lease, Task: v.Task, State: v.State, Reason: v.Reason,
+			Lease: lease, Task: v.Task, State: v.State, Reason: v.Reason, Slot: b.Slot,
+		}
+		if !b.Missing && (b.Dirty || b.Ahead > 0 || (facts != nil && facts.Busy)) {
+			known := lease != nil && (lease.Owner.SessionID != "" || lease.Owner.PID > 0)
+			item.InUse, item.OwnerKnown = true, &known
 		}
 		if v.Owner.Agent != "" || v.Owner.Account != "" {
 			item.Owner = &listOwner{Agent: v.Owner.Agent, Account: v.Owner.Account, Session: v.Owner.SessionID}
@@ -167,6 +180,9 @@ func WriteList(w io.Writer, project, repo string, reservations Reservations, env
 			details = append(details, "task: "+item.Task)
 		}
 		details = append(details, "state: "+string(item.State))
+		if item.InUse && item.OwnerKnown != nil && !*item.OwnerKnown {
+			details = append(details, "in use, owner unknown")
+		}
 		if item.Reason != "" {
 			details = append(details, "held: "+item.Reason)
 		}
