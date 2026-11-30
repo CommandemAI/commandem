@@ -74,9 +74,10 @@ final class ComposerProviderPillProfileTests: XCTestCase {
         // pop(_:) calls this SAME production builder. Avoid modal menu
         // tracking, posted HID, moving the pointer, or activating any app.
         let menu = coordinator.makePrimaryMenu()
-        XCTAssertTrue(menu.items.contains { $0.isSectionHeader && $0.title == "Agent" })
-        XCTAssertTrue(menu.items.contains { $0.isSectionHeader && $0.title == "Model" })
-        XCTAssertTrue(menu.items.contains { $0.title == ChatAgentPrefs.label(provider) })
+        XCTAssertTrue(menu.items.contains { $0.isSectionHeader && $0.title == "Model (this chat)" })
+        let agentMenu = try XCTUnwrap(menu.submenu("Agent: " + ChatAgentPrefs.label(provider)),
+                                      "the root names the current agent and opens the agent list")
+        XCTAssertTrue(agentMenu.items.contains { $0.title == ChatAgentPrefs.label(provider) })
         XCTAssertNil(model.commandemPath)
         XCTAssertFalse(chat.connected)
         try check(menu)
@@ -86,11 +87,9 @@ final class ComposerProviderPillProfileTests: XCTestCase {
 
     private func assertDefaultProfile(provider: String, width: CGFloat) throws {
         try withMenu(provider: provider, width: width) { menu in
-            let profileIndex = try XCTUnwrap(menu.items.firstIndex {
-                $0.isSectionHeader && $0.title == "Profile"
-            }, "default Profile must remain reachable from the production merged picker")
-            let following = menu.items.dropFirst(profileIndex + 1)
-                .prefix { !$0.isSectionHeader && !$0.isSeparatorItem }
+            let account = try XCTUnwrap(menu.submenu("Account: default"),
+                "default Profile must remain reachable from the production merged picker")
+            let following = account.items.prefix { !$0.isSectionHeader && !$0.isSeparatorItem }
             let row = try XCTUnwrap(following.first { $0.title == "default" },
                                    "the default account must be an actual native menu row")
             XCTAssertEqual(row.state, .on)
@@ -120,12 +119,12 @@ final class ComposerProviderPillProfileTests: XCTestCase {
     }
     func testUnsupportedLocalProviderHasNoProfileSectionInWideHeader() throws {
         try withMenu(provider: "local", width: 980) { menu in
-            XCTAssertFalse(menu.items.contains { $0.isSectionHeader && $0.title == "Profile" })
+            XCTAssertNil(menu.submenu("Account:"))
         }
     }
     func testUnsupportedLocalProviderHasNoProfileSectionInCompactHeader() throws {
         try withMenu(provider: "local", width: 420) { menu in
-            XCTAssertFalse(menu.items.contains { $0.isSectionHeader && $0.title == "Profile" })
+            XCTAssertNil(menu.submenu("Account:"))
         }
     }
 }

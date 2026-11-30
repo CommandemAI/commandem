@@ -122,4 +122,46 @@ enum ClaudeModelMenu {
             return .model(id: id, title: title, checked: checked)
         }
     }
+
+    struct Choice: Equatable {
+        let id: String
+        let title: String
+        let checked: Bool
+    }
+
+    /// The same admitted rows, grouped for a short root menu: the default and
+    /// the rolling aliases, then pinned versions by family (newest first), then
+    /// literal IDs that match no known shape.
+    struct Layout: Equatable {
+        var latest: [Choice] = []
+        var pinned: [(family: String, rows: [Choice])] = []
+        var unknown: [Choice] = []
+        static func == (l: Layout, r: Layout) -> Bool {
+            l.latest == r.latest && l.unknown == r.unknown
+                && l.pinned.map(\.family) == r.pinned.map(\.family)
+                && l.pinned.map(\.rows) == r.pinned.map(\.rows)
+        }
+    }
+
+    static func layout(choices: [String], selected: String, aliasLabels: [String: String]) -> Layout {
+        var out = Layout()
+        var inPinned = false
+        for row in rows(choices: choices, selected: selected, aliasLabels: aliasLabels) {
+            switch row {
+            case let .heading(title): if title == "Pinned versions" { inPinned = true }
+            case .separator: break
+            case let .model(id, title, checked):
+                let choice = Choice(id: id, title: title, checked: checked)
+                if !inPinned { out.latest.append(choice) }
+                else if let pinned = parsePinnedID(id) {
+                    if let index = out.pinned.firstIndex(where: { $0.family == pinned.family }) {
+                        out.pinned[index].rows.append(choice)
+                    } else {
+                        out.pinned.append((pinned.family, [choice]))
+                    }
+                } else { out.unknown.append(choice) }
+            }
+        }
+        return out
+    }
 }

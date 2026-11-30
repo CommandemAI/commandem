@@ -11439,6 +11439,106 @@ extension Snapshot {
         shot("00z-agent-picker-current-missing", into: dir, size: CGSize(width: 420, height: 380)) {
             panel("Tab already uses Gemini: shown even though missing", showAll: false, selected: "gemini")
         }
+        renderChatOptionsMenuSamples(into: dir)
+    }
+
+    /// The chat options menu: its short root and each submenu, drawn from the
+    /// SAME `ComposerProviderPill.menuItems` the composer opens with. Row data
+    /// and wording, not native menu chrome (an NSMenu cannot render off-screen).
+    static func renderChatOptionsMenuSamples(into dir: String) {
+        let state = ClaudeModelCatalog.shared, saved = state.snapshotForTesting()
+        state.resetForTesting(directory: nil)
+        defer { state.restoreForTesting(saved) }
+        let ids = ["claude-fable-5-2", "claude-opus-4-1-20250805", "claude-opus-4-5", "claude-sonnet-4-5",
+                   "claude-haiku-4-5", "claude-3-7-sonnet-20250219", "fixture-custom-model"]
+        _ = state.accept(Data((#"{"catalog":["# + ids.map { #"{"id":"\#($0)"}"# }.joined(separator: ",") + "]}").utf8))
+        func context(_ agent: String, model: String) -> ComposerProviderPill.MenuContext {
+            var c = ComposerProviderPill.MenuContext(agent: agent, model: model, account: "default", preferencesRaw: "")
+            c.profileItems = [
+                .init(title: "default", checked: true, action: {}),
+                .init(title: "work (after current turn)", action: {}),
+                .separator,
+                .init(title: "New chats", isHeader: true),
+                .init(title: "Use default as the default for new chats", action: {}),
+                .separator,
+                .init(title: "Account & sign-in\u{2026}", action: {}),
+            ]
+            c.mode = .constant("default")
+            c.chat = CommandemChat()
+            c.effort = .constant("high")
+            c.canHandoff = true
+            c.onHandoff = { _ in }
+            c.supportsCustomModel = true
+            c.installed = { $0 == "gemini" ? false : true }
+            return c
+        }
+        func panel(_ title: String, _ rows: [DeferredMenu.Item]) -> some View {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.caption).foregroundStyle(.secondary).padding(.bottom, 8)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, item in
+                        if item.isSeparator {
+                            Divider().padding(.vertical, 4)
+                        } else if item.isHeader {
+                            Text(item.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                .padding(.horizontal, 12).padding(.vertical, 5)
+                        } else if item.customView != nil {
+                            Text("[\(item.title) slider]").font(.system(size: 12)).foregroundStyle(.secondary)
+                                .padding(.horizontal, 32).padding(.vertical, 6)
+                        } else {
+                            HStack(alignment: .top, spacing: 6) {
+                                Text(item.checked ? "\u{2713}" : " ").frame(width: 14)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(item.title).font(.system(size: 13))
+                                        .foregroundStyle(item.disabled ? .secondary : .primary)
+                                    if let sub = item.subtitle {
+                                        Text(sub).font(.system(size: 11)).foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer(minLength: 8)
+                                if item.submenu != nil { Text("\u{25B8}").foregroundStyle(.secondary) }
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 3)
+                        }
+                    }
+                }
+                .padding(.vertical, 6)
+                .frame(width: 400, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor)))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.3)))
+            }
+            .padding(16)
+        }
+        let claude = ComposerProviderPill.menuItems(context("claude", model: "claude-opus-4-1-20250805"))
+        shot("00z-chat-options-root-claude", into: dir, size: CGSize(width: 440, height: 560)) {
+            panel("Root, Claude, a pinned model selected (\(claude.count) rows)", claude)
+        }
+        func sub(_ prefix: String) -> [DeferredMenu.Item] { claude.first { $0.title.hasPrefix(prefix) }?.submenu ?? [] }
+        shot("00z-chat-options-pinned", into: dir, size: CGSize(width: 440, height: 520)) {
+            panel("Pinned versions", sub("Pinned versions"))
+        }
+        shot("00z-chat-options-effort", into: dir, size: CGSize(width: 440, height: 260)) {
+            panel("Effort: High", sub("Effort:"))
+        }
+        shot("00z-chat-options-agent", into: dir, size: CGSize(width: 440, height: 440)) {
+            panel("Agent: Claude", sub("Agent:"))
+        }
+        shot("00z-chat-options-account", into: dir, size: CGSize(width: 440, height: 240)) {
+            panel("Account: default", sub("Account:"))
+        }
+        shot("00z-chat-options-access", into: dir, size: CGSize(width: 440, height: 220)) {
+            panel("Access", sub("Access:"))
+        }
+        var many = context("gemini", model: "default")
+        var config = AgentModelCatalogConfig()
+        var provider = AgentModelCatalogConfig.Provider()
+        provider.customModels = (1...12).map { "fixture-model-\($0)" }
+        config.providers["gemini"] = provider
+        many.preferencesRaw = AgentModelPreferences.encode(config)
+        let gemini = ComposerProviderPill.menuItems(many)
+        shot("00z-chat-options-root-gemini", into: dir, size: CGSize(width: 440, height: 480)) {
+            panel("Root, Gemini, 12 models: first 8, then More models", gemini)
+        }
     }
 
     static func renderAgentInstallSamples(into dir: String) {

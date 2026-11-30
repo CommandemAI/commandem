@@ -257,9 +257,19 @@ final class ComposerCompactAcceptanceTests: XCTestCase {
                     "each visible footer action needs its own nonoverlapping hit area")
             }
         }
-        XCTAssertTrue(target.title.contains(expectedAgent), "compact target must remain readable, not an icon alone")
+        // Chip tiers (owner 2026-11-29): 560 pt and up keeps agent, model and
+        // effort; narrower drops the agent name once a model is set and the
+        // default effort drops its suffix.
+        let narrow = ComposerStripMetrics.isCompact(width: fixture.host.frame.width)
+        XCTAssertFalse(target.title.trimmingCharacters(in: .whitespaces).isEmpty, "compact target must remain readable, not an icon alone")
+        if narrow {
+            XCTAssertFalse(target.title.hasPrefix(expectedAgent + " "), "the narrow chip drops the agent name: \(target.title)")
+        } else {
+            XCTAssertTrue(target.title.contains(expectedAgent), "the wide chip keeps the agent name")
+        }
         XCTAssertTrue(target.title.contains(expectedModel), "selected model retains visible space at narrow width")
-        XCTAssertTrue(target.title.contains(" · "), "composer separates full reasoning with the owner-selected dot")
+        XCTAssertEqual(target.title.contains(" · "), !narrow || fixture.input.effort != "default",
+                       "composer separates a shown effort with the owner-selected dot")
         let naturalWidth = try XCTUnwrap(target.cell).cellSize.width
         guard naturalWidth.isFinite, naturalWidth > 1 else {
             throw InvalidObserver.unavailable("native selector cell did not provide its natural title/image width")
@@ -283,9 +293,8 @@ final class ComposerCompactAcceptanceTests: XCTestCase {
         try withComposer(width: 820, profile: "synthetic") { fixture in
             try assertGeometry(fixture, actionName: "Send message")
             let target = try selector(fixture)
-            let rows = try menu(target).items
-            let start = try XCTUnwrap(rows.firstIndex { $0.isSectionHeader && $0.title == "Profile" })
-            let profiles = rows.dropFirst(start + 1).prefix { !$0.isSectionHeader && !$0.isSeparatorItem }
+            let account = try XCTUnwrap(try menu(target).submenu("Account:"), "accounts live under an Account submenu")
+            let profiles = account.items.prefix { !$0.isSectionHeader && !$0.isSeparatorItem }
             XCTAssertEqual(profiles.first { $0.state == .on }?.title, "synthetic")
             XCTAssertFalse(try views(fixture.host).compactMap { $0 as? NSButton }.contains {
                 $0.accessibilityLabel()?.hasPrefix("Agent account ") == true
@@ -347,9 +356,7 @@ final class ComposerCompactAcceptanceTests: XCTestCase {
     func testWholeComposerModelMenuMutatesOnlyTheSuppliedBindingExactlyOnce() throws {
         try withComposer(width: 820) { fixture in
             let target = try selector(fixture)
-            let rows = try menu(target).items
-            let start = try XCTUnwrap(rows.firstIndex { $0.isSectionHeader && $0.title == "Model" })
-            let models = rows.dropFirst(start + 1).prefix { !$0.isSectionHeader && !$0.isSeparatorItem }
+            let models = try menu(target).modelGroup().filter { !$0.isSectionHeader && !$0.isSeparatorItem }
             let other = try XCTUnwrap(models.first { $0.state == .off && $0.isEnabled && $0.action != nil })
             XCTAssertTrue(fixture.input.modelWrites.isEmpty)
             let original = fixture.input.model
@@ -359,7 +366,7 @@ final class ComposerCompactAcceptanceTests: XCTestCase {
             XCTAssertNotEqual(fixture.input.model, original)
             for _ in 0..<20 { fixture.settle() }
             let rebuilt = try menu(try selector(fixture))
-            XCTAssertEqual(rebuilt.items.first { $0.title == other.title }?.state, .on)
+            XCTAssertEqual(rebuilt.modelGroup().first { $0.title == other.title }?.state, .on)
             XCTAssertEqual(fixture.input.agent, "claude")
             XCTAssertEqual(fixture.input.effort, "high")
             XCTAssertFalse(fixture.chat.connected)
@@ -373,7 +380,7 @@ final class ComposerCompactAcceptanceTests: XCTestCase {
             try assertGeometry(fixture, actionName: "Send message",
                                expectedAgent: "Codex", expectedModel: "GPT-6.1-Sol")
             let target = try selector(fixture)
-            XCTAssertEqual(target.title, "Codex GPT-6.1-Sol · High")
+            XCTAssertEqual(target.title, "GPT-6.1-Sol · High", "narrow tier drops the agent name")
             XCTAssertTrue(target.accessibilityLabel()?.contains("gpt-6.1-sol") == true)
             XCTAssertTrue(fixture.input.modelWrites.isEmpty)
             XCTAssertFalse(fixture.chat.connected)
@@ -385,12 +392,13 @@ final class ComposerCompactAcceptanceTests: XCTestCase {
             fixture.input.effort = "default"
             for _ in 0..<20 { fixture.settle() }
             try assertGeometry(fixture, actionName: "Send message")
-            XCTAssertTrue(try selector(fixture).title.contains("· Default reasoning"))
+            XCTAssertFalse(try selector(fixture).title.contains("Default reasoning"), "the narrow tier drops the default effort suffix")
+            XCTAssertFalse(try selector(fixture).title.contains(" · "))
             let longModel = String(repeating: "synthetic-model-", count: 12)
             fixture.input.model = longModel
             for _ in 0..<20 { fixture.settle() }
             let target = try selector(fixture)
-            XCTAssertTrue(target.title.hasSuffix("· Default reasoning"))
+            XCTAssertFalse(target.title.contains("Default reasoning"))
             print("clean_model_observation input=\(fixture.input.model) title=\(target.title) AX=\(target.accessibilityLabel() ?? "<nil>")")
             XCTAssertTrue(target.title.contains("synthetic"), "the actual selector must receive the changed model before its accessibility description is graded")
             XCTAssertTrue(target.accessibilityLabel()?.contains(longModel) == true)
