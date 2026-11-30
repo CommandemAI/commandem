@@ -52,6 +52,10 @@ type OwnerStep struct {
 	OrigChatSession string `json:"orig_chat_session,omitempty"`
 	OrigAnchor      string `json:"orig_anchor,omitempty"`
 	OrigSessionID   string `json:"orig_session_id,omitempty"`
+	// ChatSessionID is the provider session of the chat that raised the step
+	// (additive), so a step the Admiral posted but never recorded can still be
+	// relayed to its lane.
+	ChatSessionID string `json:"chat_session_id,omitempty"`
 }
 
 // AskedByAdmiral is the AskedBy token for a step the Admiral asked.
@@ -171,6 +175,7 @@ func OwnerSteps(project string, missions []registry.Mission) []OwnerStep {
 				AskExcerpt: t.AskExcerpt, AskExcerptAt: t.AskExcerptAt, AnchorNote: t.AnchorNote,
 				StepKind: NormalizeStepKind(t.StepKind), AnsweredAt: t.AnsweredAt, AnswerExcerpt: t.AnswerExcerpt,
 				AskedBy: t.AskedBy, OrigChatSession: t.OrigChatSession, OrigAnchor: t.OrigAnchor, OrigSessionID: t.OrigSessionID,
+				ChatSessionID: t.ChatSessionID,
 			})
 		}
 	}

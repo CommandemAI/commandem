@@ -663,3 +663,34 @@ func TestAdmiralEmptyStepReturnedTwiceRaisesT13(t *testing.T) {
 		t.Fatal("an empty step returned twice must escalate visibly")
 	}
 }
+
+// An owner step whose post reached the Admiral chat but was never recorded as
+// asked still gets the owner's typed answer matched and relayed to its lane.
+// Before: detection read only the asking lane's chat (transcript_missing or
+// never answered), so t-0c946a2d, t-4ffdc66d and t-861d6b03 were hand-relayed.
+func TestAdmiralAnswerToAnUnrecordedPostIsMatchedAndRelayed(t *testing.T) {
+	taskID, admDir, admSid := admiralFlowFixture(t)
+	adm := laneRow(admAddr, admSid, "stepalpha")
+	adm["preferenceKey"] = "stepalpha\u0001admiral"
+	writeLaneLedger(t, laneRow(origAddrOld, "11111111-2222-3333-4444-555555555555", "stepbeta"), adm)
+	if code, _, stderr := ownedReminderCLI(t, "admiral", "register", "--chat", admAddr); code != 0 {
+		t.Fatalf("register: %d %s", code, stderr)
+	}
+	// no `admiral asked` here: the post was never recorded
+	if p := stepAnswers(t); len(p.OwnerSteps) != 1 || len(p.ClosedSteps) != 0 {
+		t.Fatalf("no reply yet, the step must stay open: %+v", p)
+	}
+	appendTranscript(t, admDir, admSid, "u-ans", "user", "SQLite")
+	p := stepAnswers(t)
+	if len(p.OwnerSteps) != 0 || len(p.ClosedSteps) != 1 || p.ClosedSteps[0].AnswerExcerpt != "SQLite" {
+		t.Fatalf("a reply to an unrecorded post must close the decision: %+v", p)
+	}
+	code, out, stderr := ownedReminderCLI(t, "admiral", "relay", "--json")
+	if code != 0 || !strings.Contains(out, `"staged"`) {
+		t.Fatalf("relay: %d %s %s", code, out, stderr)
+	}
+	recs, _ := announce.List()
+	if len(recs) != 1 || recs[0].To != origAddrOld || !strings.Contains(recs[0].Message, "SQLite") || !strings.Contains(recs[0].Message, taskID) {
+		t.Fatalf("staged note: %+v", recs)
+	}
+}

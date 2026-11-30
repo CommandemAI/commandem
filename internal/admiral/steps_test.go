@@ -277,3 +277,30 @@ func TestStepMessageNeedsNoMention(t *testing.T) {
 		}
 	}
 }
+
+// The Resolve with Admiral button posts the clicked step, so every row says
+// whether it can be posted and, if not, why in plain words.
+func TestStepRowsSayWhyTheyCannotBePosted(t *testing.T) {
+	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	ok := step("p", "t-1", "2026-11-25T10:00:00Z", rules.StepKindDecision)
+	ok.Note = "Options:\n- A\n- B"
+	asked := step("p", "t-2", "2026-11-25T11:00:00Z", rules.StepKindDecision)
+	asked.Note = "Options:\n- A\n- B"
+	asked.AskedBy = rules.AskedByAdmiral
+	empty := step("p", "t-3", "2026-11-25T12:00:00Z", rules.StepKindDecision)
+	empty.Note = ""
+	q := BuildStepQueue([]rules.OwnerStep{ok, asked, empty}, now, "Admiral")
+	got := map[string]string{}
+	for _, r := range q.Steps {
+		got[r.TaskID] = r.Unpostable
+	}
+	if got["t-1"] != "" {
+		t.Errorf("a complete pending step is postable, got %q", got["t-1"])
+	}
+	if !strings.HasPrefix(got["t-2"], "Step not postable: ") || !strings.Contains(got["t-2"], "already") {
+		t.Errorf("asked step: %q", got["t-2"])
+	}
+	if !strings.HasPrefix(got["t-3"], "Step not postable: ") {
+		t.Errorf("a step with nothing to show: %q", got["t-3"])
+	}
+}

@@ -227,4 +227,38 @@ final class AdmiralStepsTests: XCTestCase {
         XCTAssertFalse(all.contains("\u{2014}"))
         XCTAssertTrue(all.contains("Pathem: Pick the storage backend"))
     }
+
+    // MARK: - Resolve with Admiral posts the clicked step
+
+    private static let twoRows = #"{"admiral_steps":{"count":3,"awaiting":0,"next_id":"alpha:m-1:t-1","steps":[{"id":"alpha:m-1:t-1","project":"alpha","task_id":"t-1","title":"Old","kind":"decision","status":"pending","message":"OLD POST"},{"id":"beta:m-2:t-2","project":"beta","task_id":"t-2","title":"Clicked","kind":"decision","status":"pending","message":"CLICKED POST"},{"id":"beta:m-2:t-3","project":"beta","task_id":"t-3","title":"Asked","kind":"decision","status":"asked","unpostable":"Step not postable: it was already asked in the Admiral chat. Reply there.","message":"X"}]}}"#
+
+    private func resolveStore(_ sink: Sink, json: String, idle: Bool = true, address: String? = "claude@00000000-0000-4000-8000-000000000001") -> AdmiralStepsStore {
+        AdmiralStepsStore(runner: { args in
+            .init(ok: true, output: args.dropFirst().first == "steps" ? json : "{}", stderr: "", exitCode: 0)
+        }, send: { text in sink.texts.append(text); return .accepted },
+           chatAddress: { address }, chatIdle: { idle }, recordRetries: 1, recordDelay: .milliseconds(1), pollInterval: .seconds(60))
+    }
+
+    func testResolvePostsTheClickedStepNotTheOldest() async {
+        let sink = Sink()
+        let s = resolveStore(sink, json: Self.twoRows)
+        let r = await s.resolve(project: "beta", taskID: "t-2")
+        XCTAssertEqual(r, .posted)
+        XCTAssertEqual(sink.texts, ["CLICKED POST"])
+    }
+
+    func testResolveSaysWhyItCannotPost() async {
+        let sink = Sink()
+        let asked = await resolveStore(sink, json: Self.twoRows).resolve(project: "beta", taskID: "t-3")
+        XCTAssertEqual(asked, .refused("Step not postable: it was already asked in the Admiral chat. Reply there."))
+        let gone = await resolveStore(sink, json: Self.twoRows).resolve(project: "beta", taskID: "t-9")
+        XCTAssertEqual(gone, .refused("Nothing to post: that step is no longer waiting."))
+        let none = await resolveStore(sink, json: #"{"admiral_steps":{"count":0,"awaiting":0,"next_id":"","steps":[]}}"#).resolve(project: "beta", taskID: "t-2")
+        XCTAssertEqual(none, .refused("Nothing to post: no owner steps are waiting."))
+        guard case .refused(let busy) = await resolveStore(sink, json: Self.twoRows, idle: false).resolve(project: "beta", taskID: "t-2") else {
+            return XCTFail("a mid-turn Admiral must refuse")
+        }
+        XCTAssertTrue(busy.hasPrefix("Admiral busy"), busy)
+        XCTAssertTrue(sink.texts.isEmpty, "nothing is posted on a refusal")
+    }
 }

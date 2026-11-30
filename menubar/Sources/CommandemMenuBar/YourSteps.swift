@@ -225,6 +225,8 @@ final class YourStepsController {
     /// Ids hidden the moment the owner acts, before the next list read lands.
     private(set) var hidden: Set<String> = []
     private(set) var failure: String?
+    /// Shows a plain line in the group (a refusal from Resolve with Admiral).
+    func showNotice(_ text: String) { failure = text }
     @ObservationIgnored private let runner: any YourStepRunner
     @ObservationIgnored var onChanged: () -> Void
 
@@ -678,11 +680,14 @@ struct BridgeYourSteps: View {
                                                 excerpt: step.askExcerpt, itemID: step.id)
             ChatRegistry.shared.viewState(for: step.project).tab = .chat
             onOpenProject(step.project)
-        }, onResolve: { _ in
-            // The Admiral asks steps from every project one at a time, so this
-            // opens its panel and nudges the queue; the step is posted there.
+        }, onResolve: { step in
+            // Posts the clicked step (not the oldest); a refusal is shown as
+            // its plain reason on the step list.
             AdmiralWakeWiring.openPanel()
-            Task { await AdmiralStepsStore.shared.pollOnce() }
+            Task {
+                let outcome = await AdmiralStepsStore.shared.resolve(project: step.project, taskID: step.taskID)
+                if case .refused(let why) = outcome { (controller ?? placeholder).showNotice(why) }
+            }
         }, onBranch: { step in
             NeedsYouChatMarkers.shared.requestBranch(project: step.project, anchor: step.anchor, excerpt: step.askExcerpt)
             ChatRegistry.shared.viewState(for: step.project).tab = .chat
