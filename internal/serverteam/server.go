@@ -359,6 +359,8 @@ func New(c Config) (*Server, error) {
 	handle("POST "+ConfirmPath, s.signedInWith(RoleViewer, s.formCSRF, s.confirmForm))
 	handle("POST /v1/devices", s.signedIn(RoleViewer, s.confirmDevice))
 	handle("DELETE /v1/devices/{device}", s.signedIn(RoleAdmin, s.revokeDevice))
+	handle("GET /v1/me/devices", s.signedIn(RoleNone, s.myDevices))
+	handle("DELETE /v1/me/devices/{device}", s.signedIn(RoleNone, s.revokeMyDevice))
 	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/devices", s.listDevices)
 	device(RoleAdmin, 4<<10, "PUT /v1/workspaces/{ws}/root", s.pinRoot)
 	dualRoute(RoleViewer, 0, true, "GET /v1/workspaces/{ws}/root", s.getRoot)

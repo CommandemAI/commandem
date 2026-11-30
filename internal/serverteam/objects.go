@@ -334,6 +334,20 @@ func (o *teamObjects) revokeAllFor(email string, now time.Time) ([]frozenBoard, 
 	return frozen, nil
 }
 
+// devicesOfPerson names one person's devices, newest state included.
+func (o *teamObjects) devicesOfPerson(email string) []deviceView {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	out := []deviceView{}
+	for _, d := range o.devices {
+		if d.Email == email {
+			out = append(out, deviceView{d.ID, d.Email, d.SignPub, d.EncPub, d.public().Fingerprint(), d.State, d.ConfirmedAt, d.RevokedAt, d.Statement})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
 // frozenBoard names one board a removal or revocation froze, for its audit
 // line.
 type frozenBoard struct{ ws, slot, device string }
