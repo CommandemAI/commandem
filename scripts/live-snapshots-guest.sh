@@ -26,7 +26,7 @@ diag="$live/diagnostics"; mkdir -p "$diag"
 # and shares the guest's 4 CPUs with the debug harness. Record what is running and the
 # load per core for the whole run. GUEST_QUIT_INSTALLED=1 quits the installed app first
 # (controlled variable for hang diagnosis).
-{ date -u +%FT%TZ; sysctl -n hw.ncpu; ps -axo pid,etime,pcpu,rss,command | grep -i '[c]ommandem' | cut -c1-160; } > "$diag/processes-before.txt" 2>&1
+{ date -u +%FT%TZ; /usr/sbin/sysctl -n hw.ncpu; ps -axo pid,etime,pcpu,rss,command | grep -i '[c]ommandem' | cut -c1-160; } > "$diag/processes-before.txt" 2>&1
 if [ "${GUEST_QUIT_INSTALLED:-}" = 1 ]; then
   osascript -e 'tell application "Commandem" to quit' >/dev/null 2>&1
   pkill -f '/Applications/Commandem.app/' 2>/dev/null
@@ -68,7 +68,7 @@ if [ "${GUEST_PS_LOG:-}" = 1 ] || [ "${GUEST_STOP_MEDIAANALYSISD:-}" = 1 ]; then
     done ) > "$diag/ps-1s.log" 2>&1 &
   pspid=$!
 fi
-( while :; do echo "$(date -u +%FT%TZ) ncpu=$(sysctl -n hw.ncpu) $(uptime | sed 's/.*load averages: *//') installed_app=$(pgrep -f '/Applications/Commandem.app/Contents/MacOS' | wc -l | tr -d ' ')"; ps -axo pid,etime,pcpu,rss,command | grep -i '[c]ommandem' | cut -c1-160 > "$diag/processes-during-last.txt" 2>&1; sleep 5; done ) > "$diag/load.log" 2>&1 &
+( while :; do echo "$(date -u +%FT%TZ) ncpu=$(/usr/sbin/sysctl -n hw.ncpu) $(uptime | sed 's/.*load averages: *//') installed_app=$(pgrep -f '/Applications/Commandem.app/Contents/MacOS' | wc -l | tr -d ' ')"; ps -axo pid,etime,pcpu,rss,command | grep -i '[c]ommandem' | cut -c1-160 > "$diag/processes-during-last.txt" 2>&1; sleep 5; done ) > "$diag/load.log" 2>&1 &
 loadpid=$!
 # The fixture registry is seeded on the host and staged in (the guest may have no git).
 if [ ! -d "$support/projects" ]; then

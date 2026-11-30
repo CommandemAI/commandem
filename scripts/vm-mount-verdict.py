@@ -28,8 +28,8 @@ def sample(path):
     with path.open("a", buffering=1) as out:
         while True:
             try:
-                load_text = subprocess.check_output(["sysctl", "-n", "vm.loadavg"], text=True, timeout=2)
-                cores = int(subprocess.check_output(["sysctl", "-n", "hw.ncpu"], text=True, timeout=2))
+                load_text = subprocess.check_output(["/usr/sbin/sysctl", "-n", "vm.loadavg"], text=True, timeout=2)
+                cores = int(subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.ncpu"], text=True, timeout=2))
                 load = float(load_text.strip("{} \n").split()[0])
                 out.write(json.dumps({"at": time.time(), "load_1": load, "cores": cores}) + "\n")
             except (OSError, ValueError, subprocess.SubprocessError):
