@@ -41,6 +41,7 @@ import androidx.navigation.navArgument
 import app.commandem.android.data.AccessModeStore
 import app.commandem.android.data.InMemoryAccessModeStore
 import app.commandem.android.data.OwnerGate
+import app.commandem.android.data.PairingScanner
 import app.commandem.android.data.CommandemApi
 import app.commandem.android.data.Connection
 import app.commandem.android.data.CredentialStore
@@ -88,6 +89,7 @@ fun CommandemNavHost(
     accessModeStore: AccessModeStore = remember { InMemoryAccessModeStore() },
     ownerGate: OwnerGate = rememberUnavailableOwnerGate(),
     demoApiFactory: (() -> CommandemApi)? = null,
+    scanner: PairingScanner? = null,
 ) {
     var inDemo by rememberSaveable { mutableStateOf(false) }
     val demoApi = remember(inDemo) { if (inDemo) demoApiFactory?.invoke() else null }
@@ -108,6 +110,7 @@ fun CommandemNavHost(
                 if (demoApi == null) accessModeStore else remember { InMemoryAccessModeStore() },
                 if (demoApi == null) ownerGate else rememberUnavailableOwnerGate(),
                 demoApi, onTryDemo = if (demoApiFactory == null) null else { { inDemo = true } },
+                scanner = scanner,
             )
         }
     }
@@ -125,6 +128,7 @@ private fun CommandemNavigation(
     ownerGate: OwnerGate,
     demoApi: CommandemApi?,
     onTryDemo: (() -> Unit)?,
+    scanner: PairingScanner?,
 ) {
     val navController = rememberNavController()
     var connection by remember { mutableStateOf(if (demoApi == null) credentialStore.load() else null) }
@@ -163,6 +167,7 @@ private fun CommandemNavigation(
                 testConnection = { candidate -> apiFactory(candidate).status() },
                 pair = { baseUrl, code, name, pin -> pairDevice(baseUrl, code, name, pin) },
                 onTryDemo = onTryDemo,
+                scanner = scanner,
                 onConnected = { candidate ->
                     credentialStore.save(candidate)
                     connection = candidate

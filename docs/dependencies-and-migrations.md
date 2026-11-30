@@ -96,6 +96,10 @@ Stage 2 grammars (2026-11-17): tree-sitter-go 0.25.0, tree-sitter-swift 0.7.4-wi
 
 `androidx.biometric:biometric` 1.1.0 (2026-11-24), Apache 2.0, pinned in `android/gradle/libs.versions.toml`. It backs the optional owner check before Full access and remembered approvals in the Android app. The platform has no equivalent across the app's API floor: `android.hardware.biometrics.BiometricPrompt` starts at API 28 and takes an authenticator set only from API 30, while the app supports API 26. Detail is in `android/README.md` under "Why `androidx.biometric`".
 
+### Android dependency: play-services-code-scanner
+
+`com.google.android.gms:play-services-code-scanner` 16.1.0 (2026-11-30), pinned in `android/gradle/libs.versions.toml`. It backs the "Scan QR" button on the Android setup screen, so a phone pairs by scanning the QR from `commandem pair`, as the iPhone does. Reason: neither the platform nor AndroidX decodes QR codes from a live camera. The AndroidX route is CameraX plus a decoder (ML Kit bundled or zxing), which means a CAMERA permission prompt, a camera preview screen of our own and a larger APK. Google's code scanner module runs the scan UI inside Google Play services, so the app declares no CAMERA permission and ships no camera code. Cost: it needs Google Play services on the phone; where it is missing the button shows a message and the typed code still works. The scanner sits behind the `PairingScanner` interface so tests fake it. A real camera scan is not exercised by the headless emulator tests.
+
 ### Swift (menubar app) dependency: Sparkle 2
 
 - `https://github.com/sparkle-project/Sparkle`, product `Sparkle`, pinned

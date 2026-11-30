@@ -19,6 +19,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import app.commandem.android.data.ApiException
 import app.commandem.android.data.Connection
 import app.commandem.android.data.PairingPayload
+import app.commandem.android.data.PairingScanner
 import app.commandem.android.data.SpkiPin
 import app.commandem.android.model.PairResult
 import kotlinx.coroutines.launch
@@ -39,8 +41,8 @@ import kotlinx.coroutines.launch
 /**
  * First-run (and re-auth) config. The PRIMARY path is a one-time pairing
  * code (`commandem pair`'s "Manual entry: URL + Code" fallback -- the
- * SAME code a scanned QR encodes, typed instead of scanned; QR CAMERA
- * scanning itself is deferred, see android/README.md). "Advanced: manual
+ * SAME code a scanned QR encodes, typed instead of scanned; "Scan QR"
+ * reads it through [scanner] when one is supplied). "Advanced: manual
  * token" is the fallback [testConnection] flow P1 shipped, kept for a
  * static `--token-file` token (`commandem web`'s own token, not a paired
  * device's).
@@ -60,6 +62,8 @@ fun SetupScreen(
     },
     onConnected: (Connection) -> Unit,
     onTryDemo: (() -> Unit)? = null,
+    scanner: PairingScanner? = null,
+    pairingLink: PairingPayload? = null,
 ) {
     var pairUrl by remember { mutableStateOf("") }
     var pairCode by remember { mutableStateOf("") }
@@ -72,6 +76,38 @@ fun SetupScreen(
     var testing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+
+    fun startPair(baseUrl: String, code: String, enteredPin: String) {
+        pairError = null
+        pairing = true
+        scope.launch {
+            try {
+                // Canonical form, or a clear error for a pin
+                // that was mistyped. Never "no pin" by accident.
+                val pin = SpkiPin.normalize(enteredPin)
+                val result = pair(baseUrl, code, deviceDisplayName(), pin)
+                pairing = false
+                onConnected(Connection(baseUrl = baseUrl, token = result.token, pin = pin))
+            } catch (e: ApiException) {
+                pairing = false
+                pairError = e.message ?: "Could not pair."
+            } catch (e: Exception) {
+                pairing = false
+                pairError = e.message ?: "Could not pair."
+            }
+        }
+    }
+
+    // A pairing link opened from outside the app (a commandem:// link or a
+    // pair link) fills the form; the person still taps Pair.
+    LaunchedEffect(pairingLink) {
+        if (pairingLink != null) {
+            pairUrl = pairingLink.url
+            pairCode = pairingLink.code
+            pairPin = pairingLink.pin.orEmpty()
+            pairError = null
+        }
+    }
 
     Scaffold(modifier = modifier) { padding ->
         Column(
@@ -95,6 +131,34 @@ fun SetupScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (scanner != null) {
+                Button(
+                    enabled = !pairing,
+                    onClick = {
+                        pairError = null
+                        scope.launch {
+                            val scanned = try {
+                                scanner.scan()
+                            } catch (e: Exception) {
+                                pairError = "The QR scanner is not available on this device. Enter the code by hand."
+                                return@launch
+                            }
+                            // Cancelled: leave the form as it was.
+                            if (scanned == null) return@launch
+                            val link = PairingPayload.parse(scanned)
+                            if (link == null) {
+                                pairError = "That QR is not a Commandem pairing code. Run `commandem pair` on your Mac."
+                                return@launch
+                            }
+                            pairUrl = link.url
+                            pairCode = link.code
+                            pairPin = link.pin.orEmpty()
+                            startPair(link.url, link.code, link.pin.orEmpty())
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("setup.scan"),
+                ) { Text("Scan QR") }
+            }
             OutlinedTextField(
                 value = pairUrl,
                 onValueChange = { entered ->
@@ -144,29 +208,7 @@ fun SetupScreen(
             }
             Button(
                 enabled = !pairing && pairUrl.isNotBlank() && pairCode.isNotBlank(),
-                onClick = {
-                    pairError = null
-                    pairing = true
-                    val baseUrl = pairUrl.trim()
-                    val code = pairCode.trim()
-                    val enteredPin = pairPin
-                    scope.launch {
-                        try {
-                            // Canonical form, or a clear error for a pin
-                            // that was mistyped. Never "no pin" by accident.
-                            val pin = SpkiPin.normalize(enteredPin)
-                            val result = pair(baseUrl, code, deviceDisplayName(), pin)
-                            pairing = false
-                            onConnected(Connection(baseUrl = baseUrl, token = result.token, pin = pin))
-                        } catch (e: ApiException) {
-                            pairing = false
-                            pairError = e.message ?: "Could not pair."
-                        } catch (e: Exception) {
-                            pairing = false
-                            pairError = e.message ?: "Could not pair."
-                        }
-                    }
-                },
+                onClick = { startPair(pairUrl.trim(), pairCode.trim(), pairPin) },
                 modifier = Modifier.testTag("setup.pair"),
             ) {
                 if (pairing) {

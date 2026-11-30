@@ -50,6 +50,10 @@ material3AdaptiveNavigationSuite = "1.3.2"
 # androidx library is the supported way to cover 26 to 29. 1.1.0 is the
 # current stable release.
 biometric = "1.1.0"
+# play-services-code-scanner: Google's code scanner module, used by the Scan QR
+# button on the setup screen. It runs the camera in Google Play services' own
+# UI, so this app declares no CAMERA permission. See docs/dependencies-and-migrations.md.
+codeScanner = "16.1.0"
 junit = "4.13.2"
 androidxJunit = "1.2.1"
 espressoCore = "3.6.1"
@@ -77,6 +81,7 @@ androidx-material3-adaptive-layout = { group = "androidx.compose.material3.adapt
 androidx-material3-adaptive-navigation = { group = "androidx.compose.material3.adaptive", name = "adaptive-navigation", version.ref = "material3Adaptive" }
 androidx-material3-adaptive-navigation-suite = { group = "androidx.compose.material3", name = "material3-adaptive-navigation-suite", version.ref = "material3AdaptiveNavigationSuite" }
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
+play-services-code-scanner = { group = "com.google.android.gms", name = "play-services-code-scanner", version.ref = "codeScanner" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
