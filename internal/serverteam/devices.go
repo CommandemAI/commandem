@@ -99,9 +99,14 @@ func (n *requestNonces) claim(device string, nonce []byte, until, now time.Time)
 
 // deviceRecord is one confirmed device. Public keys only (4.7).
 type deviceRecord struct {
-	Schema      int    `json:"schema_version"`
-	ID          string `json:"id"`
-	Email       string `json:"email"`
+	Schema int    `json:"schema_version"`
+	ID     string `json:"id"`
+	Email  string `json:"email"`
+	// Subject is the issuer account that confirmed the device. The device
+	// stops working if the email is later bound to a different subject
+	// (an Admin revoked and re-granted it). Added later: older records
+	// carry none and are checked by the revoke-on-regrant rule alone.
+	Subject     string `json:"subject,omitempty"`
 	SignPub     []byte `json:"sign_pub"`
 	EncPub      []byte `json:"enc_pub"`
 	State       string `json:"state"` // active or revoked
@@ -348,6 +353,10 @@ func (s *Server) deviceSigned(route string, need Role, maxBody int64, scoped boo
 			http.Error(w, "rate limit exceeded for this user", http.StatusTooManyRequests)
 			return
 		}
+		if bound := s.grants.subject(dev.Email); bound != "" && dev.Subject != "" && dev.Subject != bound {
+			http.Error(w, "this device was confirmed by a different account for that address; enroll it again", http.StatusUnauthorized)
+			return
+		}
 		role := s.grants.role(dev.Email)
 		if !s.roleAllows(w, r, dev.Email, role, need, now) {
 			return
@@ -587,7 +596,7 @@ func (s *Server) confirmDevice(w http.ResponseWriter, r *http.Request) {
 func (s *Server) confirmPending(w http.ResponseWriter, r *http.Request, p pendingDevice) bool {
 	email := who(r).session.Email
 	return s.audited(w, r, "device.enroll", p.device.ID, func() error {
-		if err := s.objects.addDevice(deviceRecord{Schema: 1, ID: p.device.ID, Email: email, SignPub: p.device.SignPub,
+		if err := s.objects.addDevice(deviceRecord{Schema: 1, ID: p.device.ID, Email: email, Subject: who(r).session.Subject, SignPub: p.device.SignPub,
 			EncPub: p.device.EncPub, State: deviceActive, ConfirmedAt: stamp(s.c.Now()), Statement: p.statement}); err != nil {
 			return err
 		}
