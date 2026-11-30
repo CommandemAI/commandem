@@ -470,4 +470,124 @@ final class AppRelaunchWorkAdmissionRecoveryTests: XCTestCase {
         }
     }
 
+
+    // MARK: relaunch journal (Mission m-d881024a, stage 1)
+
+    private func journal() -> [RelaunchJournal.Event] { RelaunchJournal.read(supportDir: ThemeStore.supportDir) }
+
+    func testURLRelaunchWithABusyChatAndNoGrantWritesARefusedJournalLine() async throws {
+        try await withFixture { fixture in
+            let chat = try fixture.chat(busy: true)
+            AppUpdateWatch.relaunchFromURL()
+            let prompted = await wait { fixture.prompts == 1 }
+            XCTAssertTrue(prompted)
+            let events = journal()
+            XCTAssertEqual(events.map(\.outcome), [.requested, .refused], "\(events)")
+            let refused = try XCTUnwrap(events.last)
+            XCTAssertEqual(refused.requester, "url")
+            XCTAssertEqual(refused.origin, .agent)
+            XCTAssertEqual(refused.reason, "needs-owner")
+            XCTAssertEqual(refused.v, RelaunchJournal.schema)
+            XCTAssertEqual(refused.oldPid, ProcessInfo.processInfo.processIdentifier)
+            XCTAssertEqual(Set(events.map(\.requestId)).count, 1, "one request id across the transitions")
+            let row = try XCTUnwrap(refused.chats.first { $0.tabKey == chat.registryPreferenceKey })
+            XCTAssertTrue(row.busy)
+            XCTAssertEqual(fixture.launches, 0, "stage 1 adds no force path: the owner prompt still decides")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: receiptURL().path))
+            fixture.answer(false)
+        }
+    }
+
+    func testClickingNotNowWritesADeclinedJournalLineAndLogsIt() async throws {
+        try await withOwnedParent { parent in
+            try await withFixture { fixture in
+                fixture.realParent = parent
+                fixture.presentationVisible = true
+                _ = try fixture.chat(busy: true)
+                AppUpdateWatch.relaunch(requester: .button)
+                let alert = try await requireOwnedConfirmation(parent)
+                XCTAssertEqual(journal().map(\.outcome), [.requested, .deferred], "an owner request waits on the prompt")
+                alert.buttons[0].performClick(nil)
+                let closed = await wait { AppUpdateWatch.activeRelaunchConfirmationForTesting == nil }
+                XCTAssertTrue(closed)
+                let events = journal()
+                XCTAssertEqual(events.map(\.outcome), [.requested, .deferred, .declined], "\(events)")
+                XCTAssertEqual(events.last?.origin, .owner)
+                XCTAssertTrue(fixture.logs.contains { $0.hasPrefix("relaunch-work declined") }, "\(fixture.logs)")
+                XCTAssertEqual(fixture.launches, 0)
+            }
+        }
+    }
+
+    func testAdmittedRelaunchWritesAdmittedAndNextLaunchWritesCompletedWithTheNewPid() async throws {
+        try await withFixture { fixture in
+            _ = try fixture.chat(busy: false, live: true)
+            fixture.launchResult = true
+            AppUpdateWatch.relaunch(requester: .button)
+            let launched = await wait { fixture.launches == 1 }
+            XCTAssertTrue(launched)
+            let events = journal()
+            XCTAssertEqual(events.map(\.outcome), [.requested, .admitted], "\(events)")
+            let admitted = try XCTUnwrap(events.last)
+            XCTAssertEqual(admitted.requester, "button")
+            XCTAssertEqual(admitted.origin, .owner)
+            XCTAssertEqual(admitted.chats.count, 1)
+            XCTAssertNil(admitted.newPid)
+            let me = ProcessInfo.processInfo.processIdentifier
+            XCTAssertNil(RelaunchJournal.completeIfAdmitted(supportDir: ThemeStore.supportDir, pid: me),
+                         "the old process must not complete its own request")
+            let done = try XCTUnwrap(RelaunchJournal.completeIfAdmitted(supportDir: ThemeStore.supportDir, pid: me &+ 1))
+            XCTAssertEqual(done.outcome, .completed)
+            XCTAssertEqual(done.newPid, me &+ 1)
+            XCTAssertEqual(done.oldPid, me)
+            XCTAssertEqual(done.requestId, admitted.requestId)
+            XCTAssertNil(RelaunchJournal.completeIfAdmitted(supportDir: ThemeStore.supportDir, pid: me &+ 2),
+                         "a completed request is not completed twice")
+            XCTAssertEqual(journal().map(\.outcome), [.requested, .admitted, .completed])
+            RelaunchProgress.shared.inProgress = false // the fixture's helper "succeeded"; nothing ends this process
+        }
+    }
+
+    func testHelperFailureWritesFailedAndNeverCompletes() async throws {
+        try await withFixture { fixture in
+            _ = try fixture.chat(busy: false, live: true)
+            fixture.launchResult = false
+            AppUpdateWatch.relaunch(requester: .button)
+            _ = await wait { fixture.failures.count == 1 }
+            XCTAssertEqual(journal().map(\.outcome), [.requested, .admitted, .failed])
+            XCTAssertNil(RelaunchJournal.completeIfAdmitted(supportDir: ThemeStore.supportDir,
+                                                            pid: ProcessInfo.processInfo.processIdentifier &+ 1))
+        }
+    }
+
+    func testTimeoutWritesExpiredAndPreflightRefusalWritesRefused() async throws {
+        try await withFixture(timeout: 0.2) { fixture in
+            _ = try fixture.chat(busy: true)
+            AppUpdateWatch.relaunch()
+            _ = await wait { fixture.refusals.count == 1 }
+            XCTAssertEqual(journal().last?.outcome, .expired)
+            XCTAssertEqual(journal().last?.reason, "timeout")
+        }
+        try await withFixture { fixture in
+            _ = try fixture.chat(busy: false, live: true)
+            fixture.preflightFailure = RelaunchFailure(code: "not_an_app_bundle", reason: "fixture")
+            AppUpdateWatch.relaunch(requester: .button)
+            _ = await wait { fixture.failures.count == 1 }
+            XCTAssertEqual(journal().last?.outcome, .refused)
+            XCTAssertEqual(journal().last?.reason, "not_an_app_bundle")
+        }
+    }
+
+    // Pending: the VM tests of the unattended-relaunch design (tests 3 to 12) need the grant and
+    // wait stages, which are not built yet. Listed so they are not lost.
+    func testPendingVMTests3To12() throws {
+        throw XCTSkip("""
+            pending VM tests 3-12 of the unattended-relaunch design (later stages): \
+            3 idle-window grant admits; 4 busy chat holds until idle; 5 N-minute expiry writes expired; \
+            6 agent below auto mode refused needs-owner; 7 agent in auto mode admitted without owner grant; \
+            8 grant is single-use; 9 chat busy again at the idle edge re-defers; 10 relaunch survives \
+            detached chats and completes; 11 failed helper restarts chats and journals failed; \
+            12 journal and receipt agree after a real relaunch.
+            """)
+    }
 }
