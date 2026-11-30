@@ -51,6 +51,10 @@ data class ChatEvent (
     val elevatedNote: String? = null,
 
     val elicitation: Elicitation? = null,
+
+    @SerialName("error_class")
+    val errorClass: String? = null,
+
     val event: String? = null,
 
     @SerialName("failure_kind")
