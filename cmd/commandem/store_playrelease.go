@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,6 +32,8 @@ type playReleaseOpts struct {
 	JSON       bool
 	ReceiptDir string
 }
+
+const playBackoffEnv = "COMMANDEM_PLAY_BACKOFF_MS"
 
 const playReleaseHoldNote = "Play may hold this release until you click Publish changes in Play Console (managed publishing)."
 
@@ -109,6 +112,9 @@ func runPlayRelease(o playReleaseOpts, stdin io.Reader, stdout, stderr io.Writer
 	c := playstore.NewClient(sa, pkg, &http.Client{Timeout: 10 * time.Minute})
 	if base := os.Getenv(playAPIBaseEnv); base != "" {
 		c.BaseURL, c.UploadURL = base, base
+	}
+	if ms, err := strconv.Atoi(os.Getenv(playBackoffEnv)); err == nil && ms > 0 { // test seam
+		c.Backoff = time.Duration(ms) * time.Millisecond
 	}
 	req := playstore.ReleaseRequest{BundlePath: o.Bundle, Track: o.Track, Notes: o.Notes,
 		ExpectedKeySHA256: cfg.UploadKeySHA256, Execute: o.Execute}

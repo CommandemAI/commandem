@@ -122,6 +122,37 @@ type Client struct {
 	HTTP      *http.Client
 	sa        ServiceAccount
 	token     string
+	// Attempts bounds tries of an idempotent step that answers HTTP 503, and
+	// Backoff is the first wait (doubled each retry). Zero means the defaults.
+	Attempts int
+	Backoff  time.Duration
+}
+
+const (
+	defaultAttempts = 4
+	defaultBackoff  = time.Second
+)
+
+// retry503 runs an idempotent step, retrying only an HTTP 503 (the service
+// said it is unavailable, so nothing was applied) with doubling backoff. Do
+// not wrap a step that is not safe to repeat (bundles.upload, edits.commit).
+func (c *Client) retry503(step func() error) error {
+	n, wait := c.Attempts, c.Backoff
+	if n <= 0 {
+		n = defaultAttempts
+	}
+	if wait <= 0 {
+		wait = defaultBackoff
+	}
+	for i := 1; ; i++ {
+		err := step()
+		var ae *APIError
+		if err == nil || !errors.As(err, &ae) || ae.Status != 503 || i >= n {
+			return err
+		}
+		time.Sleep(wait)
+		wait *= 2
+	}
 }
 
 // NewClient builds a client; hc may be nil.
@@ -241,7 +272,7 @@ func (c *Client) editsURL() string {
 // InsertEdit opens an edit (edits.insert).
 func (c *Client) InsertEdit() (string, error) {
 	var out struct{ ID string }
-	if err := c.do("POST", c.editsURL(), "application/json", []byte("{}"), &out); err != nil {
+	if err := c.retry503(func() error { return c.do("POST", c.editsURL(), "application/json", []byte("{}"), &out) }); err != nil {
 		return "", err
 	}
 	if out.ID == "" {
@@ -252,7 +283,7 @@ func (c *Client) InsertEdit() (string, error) {
 
 // DeleteEdit discards an uncommitted edit.
 func (c *Client) DeleteEdit(id string) error {
-	return c.do("DELETE", c.editsURL()+"/"+url.PathEscape(id), "", nil, nil)
+	return c.retry503(func() error { return c.do("DELETE", c.editsURL()+"/"+url.PathEscape(id), "", nil, nil) })
 }
 
 // Commit publishes an edit.
