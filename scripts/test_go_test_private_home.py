@@ -156,6 +156,7 @@ class GoTestPrivateHomeTests(unittest.TestCase):
             else:
                 self.assertNotIn(b"OWNED_FAKE_GO_TEST_DELIVERED", out)
             return {"test": tests[0] if tests else None, "calls": calls, "exit": child.returncode, "stderr": err,
+                    "tmp_after": sorted(x.name for x in (decoy / "tmp").iterdir()),
                     "decoy": str(decoy), "support": str(support), "policy_before": before,
                     "policy_after": policy.read_bytes(), "expected_caches": expected_caches,
                     "rm_calls": rm_calls.read_text().splitlines() if rm_calls.exists() else []}
@@ -253,6 +254,19 @@ class GoTestPrivateHomeTests(unittest.TestCase):
                 result = self.run_case(tail=tail)
                 self.assertEqual(result["exit"], 0)
                 self.assertEqual(result["test"]["argv"], ["test", "-p", "4", *tail])
+
+    def test_private_root_is_gone_and_caches_stay_outside_it_on_pass_and_failure(self):
+        # 2026-11-30 disk audit: private homes holding go/pkg/mod and
+        # Library/Caches/go-build (about 700 MB each) piled up in $TMPDIR. The
+        # wrapper must pin the shared caches before HOME moves and leave no
+        # directory behind, even when the Go run fails.
+        for code in (0, 17):
+            result = self.run_case(exit_code=code)
+            self.assertEqual(result["tmp_after"], [], "private test root left behind (exit %d)" % code)
+            home = str(Path(result["test"]["environment"]["COMMANDEM_HOME"]).parent)  # private root
+            for key in ("GOCACHE", "GOMODCACHE", "GOPATH"):
+                value = result["test"]["environment"][key]
+                self.assertFalse(value.startswith(home), "%s points inside the private HOME: %s" % (key, value))
 
     def test_cleanup_refusal_fails_an_otherwise_successful_go_run(self):
         result = self.run_case(fail_cleanup=True)
