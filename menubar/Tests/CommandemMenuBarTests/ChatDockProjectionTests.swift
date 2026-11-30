@@ -75,5 +75,13 @@ import XCTest
             [.approval, .limit, .turnFailed, .turnFailed, .recovery, .recovery, .recovery])
         XCTAssertEqual(items[0].action, .init(kind: .approve, title: "Approve & proceed"))
     }
+
+    func testActionFailureIsABlockedSendWithDismiss() {
+        let items = ChatDockProjection.items(.init(actionFailure: "Couldn't rewind; sent as a new message instead"))
+        XCTAssertEqual(items.map(\.source), [.actionFailure])
+        XCTAssertEqual(items[0].cls, .blockedSend)
+        XCTAssertEqual(items[0].message, "Couldn't rewind; sent as a new message instead")
+        XCTAssertEqual(items[0].action, .init(kind: .dismiss, title: "Dismiss"))
+    }
 }
 #endif

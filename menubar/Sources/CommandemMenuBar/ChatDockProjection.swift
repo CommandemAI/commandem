@@ -4,17 +4,17 @@ import Foundation
 /// the 2026-11-30 chat error design; classes for approvals, blocked sends,
 /// sign-in and recovery join in later slices.
 enum ChatDockClass: String, Equatable {
-    case approval, limit, connection, turnFailed, recovery
+    case approval, blockedSend, limit, connection, turnFailed, recovery
 }
 
 /// Where an item came from. Each source yields at most one item.
 enum ChatDockSource: String, Equatable {
-    case planReady, limitResume, quotaHold, modelLimit, capacity, reconnect, launchFailure, lastError
+    case planReady, actionFailure, limitResume, quotaHold, modelLimit, capacity, reconnect, launchFailure, lastError
     case flaggedRefusal, restoredUnsent, interrupted, peerNote
 }
 
 struct ChatDockAction: Equatable {
-    enum Kind: Equatable { case approve, review, cancelResume, openUsage, switchAccount(String), resolveModelLimit, retry, retryNow }
+    enum Kind: Equatable { case approve, dismiss, review, cancelResume, openUsage, switchAccount(String), resolveModelLimit, retry, retryNow }
     var kind: Kind
     var title: String
 }
@@ -39,6 +39,8 @@ struct ChatDockInput: Equatable {
     var reconnectReason: String?
     var lastError: String?
     var planReady = false
+    /// A side effect the owner asked for failed (rewind, branch).
+    var actionFailure: String?
     /// Headline when the provider declined the turn.
     var flaggedRefusal: String?
     var restoredUnsentCount = 0
@@ -58,6 +60,10 @@ enum ChatDockProjection {
             out.append(.init(source: .planReady, cls: .approval, title: "Plan ready",
                              message: "Approve it to switch to editing and send the plan.",
                              action: .init(kind: .approve, title: "Approve & proceed")))
+        }
+        if let failure = input.actionFailure {
+            out.append(.init(source: .actionFailure, cls: .blockedSend, title: "That didn't work",
+                             message: failure, action: .init(kind: .dismiss, title: "Dismiss")))
         }
         if let s = input.limitResume {
             out.append(.init(source: .limitResume, cls: .limit, title: s.title, message: s.line,
