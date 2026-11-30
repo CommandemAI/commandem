@@ -10,12 +10,50 @@ import XCTest
 /// private pasteboard through the text view's own paste.
 @MainActor
 final class AdmiralPasteImageTests: XCTestCase {
+    @MainActor
+    private final class ImageDragInfo: NSObject, @preconcurrency NSDraggingInfo {
+        let draggingDestinationWindow: NSWindow?
+        let draggingPasteboard: NSPasteboard
+        let draggingLocation: NSPoint
+        let draggingSource: Any?
+        let draggingSourceOperationMask: NSDragOperation = .copy
+        let draggedImageLocation: NSPoint = .zero
+        let draggedImage: NSImage? = nil
+        let draggingSequenceNumber = 1
+        var draggingFormation: NSDraggingFormation = .none
+        var animatesToDestination = false
+        var numberOfValidItemsForDrop = 1
+        var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+
+        init(window: NSWindow, pasteboard: NSPasteboard, point: NSPoint, source: NSView) {
+            draggingDestinationWindow = window
+            draggingPasteboard = pasteboard
+            draggingLocation = point
+            draggingSource = source
+        }
+
+        func slideDraggedImage(to screenPoint: NSPoint) {}
+        override func namesOfPromisedFilesDropped(atDestination dropDestination: URL) -> [String]? { nil }
+        func resetSpringLoading() {}
+        func enumerateDraggingItems(options enumOpts: NSDraggingItemEnumerationOptions,
+                                    for view: NSView?, classes classArray: [AnyClass],
+                                    searchOptions: [NSPasteboard.ReadingOptionKey: Any],
+                                    using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+    }
+
+
     private var pasteboards: [NSPasteboard] = []
     private var suite: String?
+    private var imageFiles: [URL] = []
+    private final class ImagePromise: NSObject, NSFilePromiseProviderDelegate {
+        func filePromiseProvider(_ provider: NSFilePromiseProvider, fileNameForType type: String) -> String { "Screenshot.png" }
+        func filePromiseProvider(_ provider: NSFilePromiseProvider, writePromiseTo url: URL, completionHandler: @escaping (Error?) -> Void) { completionHandler(nil) }
+    }
 
     override func tearDown() async throws {
         pasteboards.forEach { $0.releaseGlobally() }
         pasteboards = []
+        imageFiles.forEach { try? FileManager.default.removeItem(at: $0) }
         TestPrefsOverride.active = nil
         if let suite { UserDefaults().removePersistentDomain(forName: suite) }
         try await super.tearDown()
@@ -81,7 +119,7 @@ final class AdmiralPasteImageTests: XCTestCase {
 
     /// The production wiring: the Admiral drawer's ChatTabHost (and an ordinary
     /// chat tab's) mounted through the real registry, with the hosted composer.
-    private func hostedPastedImageCount(namespace: String, panel: Bool) async throws -> Int {
+    private func hostedPastedImageCount(namespace: String, panel: Bool, dropping: Bool = false, fileAndPromise: Bool = false) async throws -> Int {
         _ = NSApplication.shared
         return try await ChatRegistry.withIsolatedRegistryForTesting { registry in
             let model = CommandemModel(); model.commandemPath = "/usr/bin/false"
@@ -112,9 +150,27 @@ final class AdmiralPasteImageTests: XCTestCase {
             let board = NSPasteboard(name: NSPasteboard.Name("admiral-paste-test-\(UUID().uuidString)"))
             pasteboards.append(board)
             board.clearContents()
-            board.setData(png(), forType: .png)
-            editor.pasteboardSource = { board }
-            editor.paste(nil)
+            let promise = ImagePromise()
+            if fileAndPromise {
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("admiral-drop-\(UUID().uuidString).png")
+                try png().write(to: url)
+                imageFiles.append(url)
+                board.writeObjects([url as NSURL, NSFilePromiseProvider(fileType: "public.png", delegate: promise)])
+            } else {
+                board.setData(png(), forType: .png)
+            }
+            defer { withExtendedLifetime(promise) {} }
+            if dropping {
+                let drag = ImageDragInfo(window: window, pasteboard: board,
+                                         point: editor.convert(NSPoint(x: 4, y: 4), to: nil), source: host)
+                _ = editor.draggingEntered(drag)
+                _ = editor.prepareForDragOperation(drag)
+                _ = editor.performDragOperation(drag)
+                editor.concludeDragOperation(drag)
+            } else {
+                editor.pasteboardSource = { board }
+                editor.paste(nil)
+            }
             return chat.pendingImages.count
         }
     }
@@ -130,6 +186,30 @@ final class AdmiralPasteImageTests: XCTestCase {
         let ns = AdmiralTab.ensureNamespace(host: "Synthetic project")
         let n = try await hostedPastedImageCount(namespace: ns, panel: true)
         XCTAssertEqual(n, 1)
+    }
+
+    // Calls the native destination, not paste(), so a paste-only fix cannot
+    // satisfy this control. No HID, visible window, or real clipboard is used.
+    func testHostedAdmiralComposerTakesADroppedImage() async throws {
+        isolateDefaults()
+        let ns = AdmiralTab.ensureNamespace(host: "Synthetic project")
+        let count = try await hostedPastedImageCount(namespace: ns, panel: true, dropping: true)
+        XCTAssertEqual(count, 1)
+    }
+
+    func testHostedOrdinaryComposerTakesADroppedImage() async throws {
+        isolateDefaults()
+        let count = try await hostedPastedImageCount(namespace: "Synthetic project\u{1}tab:23", panel: false, dropping: true)
+        XCTAssertEqual(count, 1)
+    }
+
+    func testHostedAdmiralComposerPastesAndDropsAFileURLWithAPromise() async throws {
+        isolateDefaults()
+        let ns = AdmiralTab.ensureNamespace(host: "Synthetic project")
+        for dropping in [false, true] {
+            let count = try await hostedPastedImageCount(namespace: ns, panel: true, dropping: dropping, fileAndPromise: true)
+            XCTAssertEqual(count, 1, "dropping=\(dropping)")
+        }
     }
 
     /// Mission m-85506ede: Edit > Paste validation decides whether Cmd-V reaches
