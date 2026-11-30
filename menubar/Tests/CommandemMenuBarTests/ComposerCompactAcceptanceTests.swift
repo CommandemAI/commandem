@@ -283,9 +283,8 @@ final class ComposerCompactAcceptanceTests: XCTestCase {
         try withComposer(width: 820, profile: "synthetic") { fixture in
             try assertGeometry(fixture, actionName: "Send message")
             let target = try selector(fixture)
-            let rows = try menu(target).items
-            let start = try XCTUnwrap(rows.firstIndex { $0.isSectionHeader && $0.title == "Profile" })
-            let profiles = rows.dropFirst(start + 1).prefix { !$0.isSectionHeader && !$0.isSeparatorItem }
+            let account = try XCTUnwrap(try menu(target).submenu("Account:"), "accounts live under an Account submenu")
+            let profiles = account.items.prefix { !$0.isSectionHeader && !$0.isSeparatorItem }
             XCTAssertEqual(profiles.first { $0.state == .on }?.title, "synthetic")
             XCTAssertFalse(try views(fixture.host).compactMap { $0 as? NSButton }.contains {
                 $0.accessibilityLabel()?.hasPrefix("Agent account ") == true
@@ -323,9 +322,7 @@ final class ComposerCompactAcceptanceTests: XCTestCase {
     func testWholeComposerModelMenuMutatesOnlyTheSuppliedBindingExactlyOnce() throws {
         try withComposer(width: 820) { fixture in
             let target = try selector(fixture)
-            let rows = try menu(target).items
-            let start = try XCTUnwrap(rows.firstIndex { $0.isSectionHeader && $0.title == "Model" })
-            let models = rows.dropFirst(start + 1).prefix { !$0.isSectionHeader && !$0.isSeparatorItem }
+            let models = try menu(target).modelGroup().filter { !$0.isSectionHeader && !$0.isSeparatorItem }
             let other = try XCTUnwrap(models.first { $0.state == .off && $0.isEnabled && $0.action != nil })
             XCTAssertTrue(fixture.input.modelWrites.isEmpty)
             let original = fixture.input.model
@@ -335,7 +332,7 @@ final class ComposerCompactAcceptanceTests: XCTestCase {
             XCTAssertNotEqual(fixture.input.model, original)
             for _ in 0..<20 { fixture.settle() }
             let rebuilt = try menu(try selector(fixture))
-            XCTAssertEqual(rebuilt.items.first { $0.title == other.title }?.state, .on)
+            XCTAssertEqual(rebuilt.modelGroup().first { $0.title == other.title }?.state, .on)
             XCTAssertEqual(fixture.input.agent, "claude")
             XCTAssertEqual(fixture.input.effort, "high")
             XCTAssertFalse(fixture.chat.connected)

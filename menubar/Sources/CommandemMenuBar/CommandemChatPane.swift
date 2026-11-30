@@ -1175,15 +1175,12 @@ struct ChatPaneView: View {
     }
 
     /// Both the conditional chip and merged picker use the same deferred-switch actions.
+    /// The Account submenu: the accounts first, then what a choice means for
+    /// new chats, then the sign-in and management entry.
     private func profileMenuItems() -> [DeferredMenu.Item] {
         let expected = agentSetupContext
         let epoch = agentSetupEpoch
-        var items: [DeferredMenu.Item] = [
-            .init(title: "Account & sign-in…", action: {
-                openAgentSetup(expected: expected, epoch: epoch)
-            }, toolTip: "Manage the active \(expected.provider) account \(expected.profile). Opening does not start sign-in."),
-        ]
-        items += agentAccounts.map { account in
+        var items: [DeferredMenu.Item] = agentAccounts.map { account in
             DeferredMenu.Item(
                 title: account.name + (pendingAgentAccount == account.name ? " (after current turn)" : ""),
                 checked: account.name == (pendingAgentAccount ?? agentAccount)) {
@@ -1191,6 +1188,7 @@ struct ChatPaneView: View {
             }
         }
         items.append(.separator)
+        items.append(.init(title: "New chats", isHeader: true))
         items.append(.init(title: "Use \(agentAccount) as the default for new chats") {
             ProfileDefaultAccountSwitch.select(provider: chatAgent, account: agentAccount, model: model)
         })
@@ -1203,6 +1201,10 @@ struct ChatPaneView: View {
                 requestAgentAccount(inherited, clearOverride: true)
             })
         }
+        items.append(.separator)
+        items.append(.init(title: "Account & sign-in…", action: {
+            openAgentSetup(expected: expected, epoch: epoch)
+        }, toolTip: "Manage the active \(expected.provider) account \(expected.profile). Opening does not start sign-in."))
         return items
     }
 

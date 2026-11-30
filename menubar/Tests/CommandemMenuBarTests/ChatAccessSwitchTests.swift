@@ -110,9 +110,12 @@ final class ChatAccessSwitchTests: XCTestCase {
         let coord = try XCTUnwrap(button.target as? DeferredMenu.Coordinator)
         let menu = coord.makePrimaryMenu()
 
-        XCTAssertTrue(menu.items.contains { $0.isSectionHeader && $0.title == "Access: Default" })
-        let fullItem: NSMenuItem = try XCTUnwrap(menu.items.first(where: { $0.title == "Full access" }))
-        let defaultItem: NSMenuItem = try XCTUnwrap(menu.items.first(where: { $0.title == "Default" }))
+        // The root keeps one "Access: X" row; the modes live in its submenu.
+        XCTAssertEqual(menu.items.filter { $0.title == "Access: Default" && $0.submenu != nil }.count, 1)
+        XCTAssertNil(menu.items.first { $0.title == "Full access" }, "mode rows are not on the short root")
+        let access = try XCTUnwrap(menu.submenu("Access: Default"))
+        let fullItem: NSMenuItem = try XCTUnwrap(access.items.first(where: { $0.title == "Full access" }))
+        let defaultItem: NSMenuItem = try XCTUnwrap(access.items.first(where: { $0.title == "Default" }))
         XCTAssertEqual(defaultItem.state, NSControl.StateValue.on)
         XCTAssertEqual(fullItem.state, NSControl.StateValue.off)
 

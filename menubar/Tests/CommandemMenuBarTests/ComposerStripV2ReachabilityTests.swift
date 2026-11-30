@@ -92,21 +92,22 @@ final class ComposerStripV2ReachabilityTests: XCTestCase {
     func testProviderMenuRetainsProfileModelAndModeWhileOwningEffort() throws {
         try withComposer(width: 820) { buttons, _ in
             let button = try XCTUnwrap(buttons.first { $0.accessibilityLabel()?.hasPrefix("Agent, ") == true })
-            let rows = try self.menu(button).items
-            XCTAssertTrue(rows.contains { $0.isSectionHeader && $0.title == "Profile" })
-            XCTAssertTrue(rows.contains { $0.isSectionHeader && $0.title == "Model" })
-            XCTAssertTrue(rows.contains { $0.isSectionHeader && $0.title == "Agent" })
-            XCTAssertTrue(rows.contains { $0.isSectionHeader && $0.title == "Effort" })
-            XCTAssertTrue(rows.contains { $0.isSectionHeader && ($0.title == "Mode" || $0.title.hasPrefix("Access: ")) })
-            XCTAssertTrue(rows.contains { $0.title == "default" && $0.state == .on })
-            XCTAssertTrue(rows.contains { $0.title == ChatProviderModels.label("opus", agent: "claude") && $0.state == .on })
+            let menu = try self.menu(button)
+            let rows = menu.items
+            XCTAssertNotNil(menu.submenu("Account:"))
+            XCTAssertTrue(rows.contains { $0.isSectionHeader && $0.title == "Model (this chat)" })
+            XCTAssertNotNil(menu.submenu("Agent:"))
+            XCTAssertNotNil(menu.submenu("Effort:"))
+            XCTAssertNotNil(menu.submenu("Access: "), "Access stays a submenu row of this menu")
+            XCTAssertTrue(menu.allItems.contains { $0.title == "default" && $0.state == .on })
+            XCTAssertTrue(menu.modelGroup().contains { $0.title == ChatProviderModels.label("opus", agent: "claude") && $0.state == .on })
         }
     }
     func testUnifiedNativeEffortSliderChangesTheExistingPaneBinding() throws {
         try withComposer(width: 360) { buttons, value in
             let button = try XCTUnwrap(buttons.first { $0.accessibilityLabel()?.hasPrefix("Agent, ") == true })
             let menu = try self.menu(button)
-            let editor = try XCTUnwrap(menu.items.compactMap { $0.view as? ComposerEffortSliderView }.first)
+            let editor = try XCTUnwrap(menu.allItems.compactMap { $0.view as? ComposerEffortSliderView }.first)
             XCTAssertEqual(editor.levels, ChatProviderModels.efforts(for: "claude", model: "opus", account: "default"))
             XCTAssertEqual(editor.valueLabel.stringValue, "High")
             XCTAssertEqual(value.effort, "high", "opening the menu must not mutate the binding")
@@ -116,7 +117,7 @@ final class ComposerStripV2ReachabilityTests: XCTestCase {
             XCTAssertTrue(editor.slider.sendAction(try XCTUnwrap(editor.slider.action), to: editor.slider.target))
             XCTAssertEqual(value.effort, expected, "the real native action must change the same pane binding")
             let rebuilt = try self.menu(button)
-            let refreshed = try XCTUnwrap(rebuilt.items.compactMap { $0.view as? ComposerEffortSliderView }.first)
+            let refreshed = try XCTUnwrap(rebuilt.allItems.compactMap { $0.view as? ComposerEffortSliderView }.first)
             XCTAssertEqual(refreshed.valueLabel.stringValue, ComposerEffortSliderView.label(expected, agent: "claude"))
             XCTAssertEqual(refreshed.slider.doubleValue, Double(index))
         }

@@ -81,9 +81,8 @@ final class AgentSetupEntryBaselineTests: XCTestCase {
             throw Invalid.admission("INSTRUMENT_INVALID_SETUP_ENTRY: expected one production merged picker")
         }
         let menu = coordinator.makePrimaryMenu()
-        guard menu.items.contains(where: { $0.isSectionHeader && $0.title == "Agent" }),
-              menu.items.contains(where: { $0.isSectionHeader && $0.title == "Model" }),
-              menu.items.contains(where: { $0.title == ChatAgentPrefs.label(provider) }),
+        guard menu.items.contains(where: { $0.isSectionHeader && $0.title == "Model (this chat)" }),
+              menu.submenu("Agent:")?.items.contains(where: { $0.title == ChatAgentPrefs.label(provider) }) == true,
               model.commandemPath == nil, model.projects.isEmpty, !chat.connected,
               !window.isKeyWindow, !window.isMainWindow else {
             throw Invalid.admission("INSTRUMENT_INVALID_SETUP_ENTRY: production menu or isolated owner admission failed")
@@ -96,14 +95,11 @@ final class AgentSetupEntryBaselineTests: XCTestCase {
     }
 
     private func profileRows(_ menu: NSMenu) throws -> [NSMenuItem] {
-        let headers = menu.items.indices.filter {
-            menu.items[$0].isSectionHeader && menu.items[$0].title == "Profile"
+        let accounts = menu.items.filter { $0.title.hasPrefix("Account:") && $0.submenu != nil }
+        guard accounts.count == 1, let submenu = accounts.first?.submenu else {
+            throw Invalid.admission("INSTRUMENT_INVALID_SETUP_ENTRY: expected exactly one Account submenu")
         }
-        guard headers.count == 1, let start = headers.first else {
-            throw Invalid.admission("INSTRUMENT_INVALID_SETUP_ENTRY: expected exactly one Profile group")
-        }
-        // Internal separators belong to Profile; the next section ends it.
-        return Array(menu.items.dropFirst(start + 1).prefix { !$0.isSectionHeader })
+        return submenu.items
     }
 
     private func assertDirectSignIn(provider: String, width: CGFloat) throws {
@@ -164,8 +160,8 @@ final class AgentSetupEntryBaselineTests: XCTestCase {
     func testUnsupportedLocalHasNoProfileGroupOrSubscriptionSignInEntry() throws {
         for width in [CGFloat(980), CGFloat(420)] {
             try withMenu(provider: "local", width: width) { menu in
-                XCTAssertFalse(menu.items.contains { $0.isSectionHeader && $0.title == "Profile" })
-                XCTAssertFalse(menu.items.contains { $0.title == "Account & sign-in…" })
+                XCTAssertNil(menu.submenu("Account:"))
+                XCTAssertFalse(menu.allItems.contains { $0.title == "Account & sign-in…" })
             }
         }
     }

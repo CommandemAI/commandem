@@ -83,8 +83,9 @@ import XCTest
         let host = NSHostingView(rootView: ComposerProviderPill(agent: .constant("claude"), model: .constant("default"), commandemPath: nil))
         host.frame = NSRect(x: 0, y: 0, width: 700, height: 80); host.layoutSubtreeIfNeeded()
         let menu = try nativeCoordinator(host).makePrimaryMenu()
-        XCTAssertTrue(menu.items.contains { $0.title == "owned-last-good" })
-        XCTAssertTrue(menu.items.contains { !$0.isEnabled && $0.title.contains("Could not refresh") && $0.title.contains("cached model choices") })
+        let pinned = try XCTUnwrap(menu.submenu("Pinned versions"), "pinned and unknown models live under Pinned versions")
+        XCTAssertTrue(pinned.items.contains { $0.title == "owned-last-good" })
+        XCTAssertTrue(pinned.items.contains { !$0.isEnabled && $0.title.contains("Could not refresh") && $0.title.contains("cached model choices") })
     }
 
 }
