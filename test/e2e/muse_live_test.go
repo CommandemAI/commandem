@@ -190,6 +190,7 @@ type museRawLine struct {
 	Method string          `json:"method"`
 	Params json.RawMessage `json:"params"`
 	Result json.RawMessage `json:"result"`
+	Error  json.RawMessage `json:"error"`
 }
 
 type museEvidence struct {
@@ -226,6 +227,56 @@ func readMuseLines(path string) []museRawLine {
 		}
 	}
 	return out
+}
+
+var (
+	museRequestID  = regexp.MustCompile(`\s*\[request_id=[^\]]*\]`)
+	museHTTPStatus = regexp.MustCompile(`\b[45]\d\d\b`)
+)
+
+// museShortReason trims a provider error to one short line.
+func museShortReason(msg string) string {
+	msg = strings.Join(strings.Fields(museRequestID.ReplaceAllString(msg, "")), " ")
+	if len(msg) > 110 {
+		msg = msg[:110]
+	}
+	return msg
+}
+
+// museInfraReason reads one turn's raw out-stream and returns a short reason
+// when the PROVIDER or protocol refused the turn: a JSON-RPC error answering
+// one of our requests, a turn/completed that failed, or an error kind. Such a
+// turn tested nothing, so it must never be graded. "" means no such error.
+func museInfraReason(lines []museRawLine) string {
+	for _, l := range lines {
+		if l.Method == "" && len(l.Error) > 0 && string(l.Error) != "null" {
+			var e struct {
+				Message string `json:"message"`
+			}
+			_ = json.Unmarshal(l.Error, &e)
+			if e.Message == "" {
+				e.Message = "JSON-RPC error " + string(l.Error)
+			}
+			return museShortReason(e.Message)
+		}
+		if l.Method != "turn/completed" {
+			continue
+		}
+		var p struct {
+			Terminal  string `json:"terminal"`
+			Reason    string `json:"reason"`
+			ErrorKind string `json:"errorKind"`
+		}
+		_ = json.Unmarshal(l.Params, &p)
+		if p.Terminal == "failed" || p.ErrorKind != "" || (p.Reason != "" && museHTTPStatus.MatchString(p.Reason)) {
+			reason := p.Reason
+			if reason == "" {
+				reason = "turn failed " + p.ErrorKind
+			}
+			return museShortReason(reason)
+		}
+	}
+	return ""
 }
 
 func museParseEvidence(rawDir, label, transport string) museEvidence {
@@ -548,6 +599,7 @@ type museTurn struct {
 // turn runs ONE debited chat turn and returns what the stream showed.
 func (c *museCanary) turn(s museSpec) (museTurn, error) {
 	var out museTurn
+	var infra string
 	transport := "msp"
 	if s.acp {
 		transport = "acp"
@@ -633,10 +685,22 @@ func (c *museCanary) turn(s museSpec) (museTurn, error) {
 		out.reply = reply.String()
 		// Completion comes ONLY from the real stream's terminal event.
 		ev := museParseEvidence(c.rawDir, s.label, transport)
+		outPath := filepath.Join(c.rawDir, s.label+".out")
 		// The tee may flush its last line just after chat exits: wait briefly.
-		for i := 0; i < 30 && ev.Terminal == ""; i++ {
+		for i := 0; i < 30 && ev.Terminal == "" && museInfraReason(readMuseLines(outPath)) == ""; i++ {
 			time.Sleep(100 * time.Millisecond)
 			ev = museParseEvidence(c.rawDir, s.label, transport)
+		}
+		// A provider or protocol error means the turn tested nothing: stop the
+		// whole run and grade no criterion from it.
+		infra = museInfraReason(readMuseLines(outPath))
+		if infra != "" {
+			rec.Note = "infrastructure: " + infra
+			if argv, err := os.ReadFile(filepath.Join(c.rawDir, s.label+".argv")); err == nil {
+				rec.Argv = strings.Fields(strings.TrimSpace(string(argv)))
+			}
+			rec.Session = ev.SessionID
+			return nil
 		}
 		out.ev = ev
 		c.evidence[s.label] = ev
@@ -668,6 +732,10 @@ func (c *museCanary) turn(s museSpec) (museTurn, error) {
 		}
 		return nil
 	})
+	if infra != "" {
+		c.record(vInconclusive("INFRA", "infrastructure: "+infra))
+		return out, fmt.Errorf("INCONCLUSIVE infrastructure: %s", infra)
+	}
 	return out, err
 }
 
@@ -724,7 +792,10 @@ func (c *museCanary) runBase() error {
 			c.record(vInconclusive("M7", "muse usage --json failed in the private env; sign in first (owner step 2). 0 turns spent"))
 			return errors.New("not signed in: stop before any turn")
 		}
-		c.record(vPass("M7", "muse usage --json returned a JSON object in the private env"))
+		if al, ok := obj["allowance"]; ok && al == nil {
+			c.t.Logf("WARNING: muse usage shows allowance null (%v); turns may be refused by the provider. The run stops on the first provider error.", obj["reason"])
+		}
+		c.record(vPass("M7", "muse usage --json returned a JSON object in the private env (signed in; this does not prove the account can run a model)"))
 	}
 
 	// M1 allow/deny.
@@ -1047,6 +1118,12 @@ func museFakeMSP(scenario, args string) {
 			reply(map[string]any{"commandId": m.Params["commandId"], "status": "accepted", "turnId": turn, "startedNewTurn": true, "disposition": "started"})
 			notify("turn/started", map[string]any{"turnId": turn, "sourceRange": rng()})
 			museFakeWriteTranscript(sid, fmt.Sprintf(`{"turn":%q,"prompt":%q}`, turn, prompt))
+			if scenario == "billing-402" {
+				notify("turn/modelAttemptStarted", map[string]any{"turnId": turn})
+				notify("turn/completed", map[string]any{"turnId": turn, "terminal": "failed", "sourceRange": rng(),
+					"reason": "API error 402 [request_id=x]: Billing verification failed. Billing Issue. To use this API key, your team needs to resolve a billing issue first. (billing_error)"})
+				continue
+			}
 			text := "ok"
 			var effectPath, effectBody, shellCmd string
 			if mm := museFakeEffect.FindStringSubmatch(prompt); mm != nil {
@@ -1187,6 +1264,12 @@ func museFakeACP(scenario string) {
 				prompt, _ = arr[0].(map[string]any)["text"].(string)
 			}
 			museFakeWriteTranscript(sid, fmt.Sprintf(`{"prompt":%q}`, prompt))
+			if scenario == "acp-402" {
+				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32603,
+					"message": "API error 402 [request_id=x]: Billing verification failed. Billing Issue. (billing_error)",
+					"data":    map[string]any{"error": map[string]any{"kind": "modelError"}}}})
+				continue
+			}
 			var effectPath, effectBody, cmd string
 			if mm := museFakeEffect.FindStringSubmatch(prompt); mm != nil {
 				effectPath, effectBody, cmd = mm[1], mm[2]+"\n", "write "+mm[1]
@@ -1475,5 +1558,70 @@ func TestMuseCanaryWithoutHostSupportEnv(t *testing.T) {
 	}
 	if !fileHas(filepath.Join(c.project, "probe.txt"), "ok") {
 		t.Fatal("turn did not run")
+	}
+}
+
+// The saved raw streams of the 2026-11-30 live run (billing 402 on every turn,
+// paths and ids redacted): an MSP turn/completed "failed" and an ACP
+// session/prompt JSON-RPC error. Both must read as infrastructure.
+func TestMuseInfraReasonFromSavedBillingStreams(t *testing.T) {
+	for _, name := range []string{"M1a", "A1a"} {
+		lines := readMuseLines(filepath.Join("testdata", "muse_billing402", name+".out.jsonl"))
+		if len(lines) < 4 {
+			t.Fatalf("%s: fixture unreadable", name)
+		}
+		got := museInfraReason(lines)
+		if !strings.Contains(got, "402") || !strings.Contains(got, "Billing verification failed") {
+			t.Errorf("%s: infra reason = %q", name, got)
+		}
+	}
+	if got := museInfraReason(readMuseLines(filepath.Join("testdata", "muse_billing402", "nonexistent"))); got != "" {
+		t.Errorf("an empty stream is not an infrastructure error: %q", got)
+	}
+}
+
+func TestMuseCanaryBillingErrorStopsTheWholeRun(t *testing.T) {
+	c := fakeCanary(t, "billing-402", museBaseCap, false)
+	err := c.runBase()
+	if err == nil || !strings.Contains(err.Error(), "INCONCLUSIVE infrastructure: ") || !strings.Contains(err.Error(), "402") {
+		t.Fatalf("a provider error on the first turn must stop the run: %v", err)
+	}
+	rows, n, _ := c.budget.rows()
+	if n != 1 || len(rows) != 1 || rows[0].Disposition == "complete" {
+		t.Fatalf("only the first turn may be spent, unresolved: n=%d rows=%+v", n, rows)
+	}
+	for _, v := range c.verdicts {
+		if v.Verdict == "PASS" || v.Verdict == "FAIL" {
+			t.Fatalf("no criterion may be graded from an errored turn: %+v", v)
+		}
+	}
+	if v := c.verdict("INFRA"); v.Verdict != "INCONCLUSIVE" || !strings.HasPrefix(v.Reason, "infrastructure: ") {
+		t.Fatalf("INFRA verdict: %+v", v)
+	}
+}
+
+func TestMuseCanaryACPErrorStopsTheRun(t *testing.T) {
+	c := fakeCanary(t, "acp-402", museAmendedCap, true)
+	// Satisfy the amendment's precondition without spending: the point here is
+	// the ACP error path, so seed a ledger of resolved base turns.
+	var rows []string
+	for _, l := range museBaseLabels {
+		r, _ := json.Marshal(museReceipt{Label: l, Model: museModel, Disposition: "complete"})
+		rows = append(rows, string(r))
+	}
+	if err := os.WriteFile(filepath.Join(c.cfg.budgetDir, "spawns.jsonl"), []byte(strings.Join(rows, "\n")+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(c.cfg.budgetDir, "counter"), []byte(strconv.Itoa(len(rows))+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err := c.runAmendment()
+	if err == nil || !strings.Contains(err.Error(), "INCONCLUSIVE infrastructure: ") {
+		t.Fatalf("an ACP JSON-RPC error must stop the run: %v", err)
+	}
+	for _, v := range c.verdicts {
+		if v.Verdict == "PASS" || v.Verdict == "FAIL" {
+			t.Fatalf("graded from an errored ACP turn: %+v", v)
+		}
 	}
 }
