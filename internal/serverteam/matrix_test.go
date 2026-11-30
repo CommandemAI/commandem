@@ -150,7 +150,7 @@ var otherPatterns = []string{
 	"POST /v1/events", "GET /auth/login", "GET /auth/callback", "POST /auth/logout", "GET /v1/me",
 	"GET /v1/reviews/pending", "GET /v1/reviews/{id}", "POST /v1/reviews/{id}/notes", "POST /v1/reviews/{id}/decision",
 	"GET /v1/admin/grants", "PUT /v1/admin/grants/{email}", "DELETE /v1/admin/grants/{email}", "GET /v1/admin/audit",
-	"POST /v1/enroll",
+	"POST /v1/enroll", "GET /v1/me/devices", "DELETE /v1/me/devices/{device}",
 }
 
 type matrixWorld struct {

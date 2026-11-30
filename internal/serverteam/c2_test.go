@@ -234,11 +234,11 @@ func TestEnrollmentNeedsAPersonToConfirm(t *testing.T) {
 	confirm := func(u *user, code string) int {
 		return e.do(call{method: "POST", path: "/v1/devices", body: fmt.Sprintf(`{"code":%q}`, code), as: u}).Code
 	}
-	// The page is session-gated and shows the same code and fingerprint.
+	// The page is session-gated; it asks for the code and does not echo it.
 	if w := e.do(call{method: "GET", path: ConfirmPath + "?code=" + got.Code}); w.Code != http.StatusUnauthorized {
 		t.Errorf("confirmation page without a session: %d", w.Code)
 	}
-	if w := page(viewer, strings.ToLower(got.Code)); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), got.Code) || !strings.Contains(w.Body.String(), got.Fingerprint) {
+	if w := page(viewer, strings.ToLower(got.Code)); w.Code != http.StatusOK || strings.Contains(w.Body.String(), got.Code) || !strings.Contains(w.Body.String(), `name="code"`) {
 		t.Errorf("confirmation page: %d %s", w.Code, w.Body)
 	}
 	// Someone else's session: neither the page nor the confirmation.

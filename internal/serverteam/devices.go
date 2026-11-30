@@ -132,6 +132,11 @@ type pendingDevice struct {
 	email     string // the person the Mac said will confirm it
 	code      string
 	expires   time.Time
+	// addr and requested say where and when the unauthenticated enroll
+	// request came from; the confirmation page shows them to the person
+	// asked to confirm.
+	addr      string
+	requested time.Time
 }
 
 // pendingDevices holds enrollment statements nobody has confirmed yet, by
@@ -489,7 +494,8 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 	}
 	now := s.c.Now()
 	code := newConfirmCode()
-	if err := s.enrolling.put(pendingDevice{statement: in.Statement, device: st.Device, email: email, code: code, expires: now.Add(pendingTTL)}, now); err != nil {
+	if err := s.enrolling.put(pendingDevice{statement: in.Statement, device: st.Device, email: email, code: code, expires: now.Add(pendingTTL),
+		addr: ipKey(s.clientAddr(r)), requested: now}, now); err != nil {
 		workspaceError(w, err)
 		return
 	}
@@ -502,15 +508,27 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 // its single form may submit to this origin.
 const confirmPageCSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
-var confirmPageHTML = template.Must(template.New("confirm").Parse(`<!doctype html>
+// The confirmation is two typed steps so that a link cannot confirm
+// anything: the page a link opens only asks for the code the Mac shows, and
+// the page with the confirm button exists only as the answer to a typed code.
+var confirmEntryHTML = template.Must(template.New("confirm-entry").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Confirm a device</title></head>
 <body>
 <h1>Confirm a new device for {{.Email}}</h1>
-<p>Code: <code>{{.Code}}</code></p>
+<p>Type the code your Mac shows. Do not confirm a device you did not start enrolling yourself.</p>
+<form method="post" action="` + ConfirmPath + `"><label>Code <input type="text" name="code" autocomplete="off" autocapitalize="characters" required></label><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">Look up this device</button></form>
+</body></html>
+`))
+
+var confirmDetailsHTML = template.Must(template.New("confirm-details").Parse(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Confirm a device</title></head>
+<body>
+<h1>Confirm a new device for {{.Email}}</h1>
 <p>Fingerprint: <code>{{.Fingerprint}}</code></p>
-<p>Device: <code>{{.Device}}</code>. This request expires at {{.Expires}}.</p>
-<p>Confirm only if the code and the fingerprint match what your Mac shows.</p>
-<form method="post" action="` + ConfirmPath + `"><input type="hidden" name="code" value="{{.Code}}"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">Confirm this device</button></form>
+<p>Device: <code>{{.Device}}</code>.</p>
+<p>The request to enroll it came from address <code>{{.Addr}}</code> at {{.Requested}}. This request expires at {{.Expires}}.</p>
+<p>Confirm only if the fingerprint matches what your Mac shows and you started this yourself. A confirmed device keeps your role until you or an Admin revoke it.</p>
+<form method="post" action="` + ConfirmPath + `"><input type="hidden" name="code" value="{{.Code}}"><input type="hidden" name="confirm" value="1"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">Confirm this device</button></form>
 </body></html>
 `))
 
@@ -530,13 +548,15 @@ func (s *Server) confirmPage(w http.ResponseWriter, r *http.Request) {
 	if accept := r.Header.Get("Accept"); strings.Contains(accept, "application/json") {
 		writeJSON(w, http.StatusOK, map[string]any{"schema_version": 1, "code": p.code, "device": p.device.ID,
 			"fingerprint": p.device.Fingerprint(), "email": p.email, "expires_at": stamp(p.expires),
+			"requested_from": p.addr, "requested_at": stamp(p.requested),
 			"confirm": "POST /v1/devices with {\"code\": \"" + p.code + "\"}"})
 		return
 	}
 	w.Header().Set("Content-Security-Policy", confirmPageCSP)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	confirmPageHTML.Execute(w, map[string]string{"Email": p.email, "Code": p.code, "Fingerprint": p.device.Fingerprint(),
-		"Device": p.device.ID, "Expires": stamp(p.expires), "CSRF": s.keys.csrfToken(who(r).session)})
+	// A link must never carry the code onward or offer the button: the code
+	// is typed by the person, from their own Mac's screen.
+	confirmEntryHTML.Execute(w, map[string]string{"Email": p.email, "CSRF": s.keys.csrfToken(who(r).session)})
 }
 
 // formCSRF is the CSRF check for the confirmation form: a browser form
@@ -565,6 +585,15 @@ func (s *Server) formCSRF(r *http.Request, sess session) string {
 func (s *Server) confirmForm(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.lookupCode(w, r, r.PostForm.Get("code"))
 	if !ok {
+		return
+	}
+	if r.PostForm.Get("confirm") != "1" {
+		// A typed code only earns the details and the confirm button.
+		w.Header().Set("Content-Security-Policy", confirmPageCSP)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		confirmDetailsHTML.Execute(w, map[string]string{"Email": p.email, "Code": p.code, "Fingerprint": p.device.Fingerprint(),
+			"Device": p.device.ID, "Addr": p.addr, "Requested": stamp(p.requested), "Expires": stamp(p.expires),
+			"CSRF": s.keys.csrfToken(who(r).session)})
 		return
 	}
 	if s.confirmPending(w, r, p) {
@@ -610,6 +639,33 @@ func (s *Server) confirmPending(w http.ResponseWriter, r *http.Request, p pendin
 func (s *Server) listDevices(w http.ResponseWriter, r *http.Request, rec workspaceRecord, _ deviceRecord, _ []byte) {
 	writeJSON(w, http.StatusOK, map[string]any{"schema_version": 1, "devices": s.objects.devicesOf(rec.Members)})
 }
+
+// myDevices lists the signed-in person's own devices, so one they no longer
+// use or did not mean to confirm can be found and ended.
+func (s *Server) myDevices(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"schema_version": 1, "devices": s.objects.devicesOfPerson(who(r).session.Email)})
+}
+
+// revokeMyDevice lets a person end one of their own devices. Anyone else's
+// device is the same 404 as a missing one.
+func (s *Server) revokeMyDevice(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("device")
+	if dev, ok := s.objects.device(id); !ok || dev.Email != who(r).session.Email {
+		workspaceError(w, errNoDevice)
+		return
+	}
+	var frozen []frozenBoard
+	ok := s.audited(w, r, "device.revoke.self", id, func() (err error) {
+		frozen, err = s.objects.revoke(id, s.c.Now())
+		return err
+	})
+	s.auditFrozen(r, frozen)
+	if ok {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+var errNoDevice = &statusError{http.StatusNotFound, "device not found"}
 
 // revokeDevice ends a device everywhere and freezes its boards.
 func (s *Server) revokeDevice(w http.ResponseWriter, r *http.Request) {
