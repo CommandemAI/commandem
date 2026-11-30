@@ -66,5 +66,6 @@ func (s *Squadron) CloseAbandoned(now time.Time, reason string) error {
 	t := now.UTC()
 	s.ClosedAt = &t
 	s.AddEvent(now, EventClosed, "", reason)
+	s.finalizeMembers(now, "squadron closed (abandoned): "+reason)
 	return nil
 }
