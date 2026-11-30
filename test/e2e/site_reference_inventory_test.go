@@ -72,8 +72,9 @@ import (
 // Write-window coordination adds only the commandem window identity.
 // Teams client (PREVIEW) adds the commandem org identity.
 // Read-only lane capacity adds only the commandem capacity identity.
-const siteReferenceReviewedRowCount = "627"
-const siteReferenceAuthoredIdentitySHA256 = "c9dd683b54223a57888aa6c0c21ed2fea9bd2568dcd9f0a46c4ef2b410650619"
+// Play store assets adds only the commandem store identity.
+const siteReferenceReviewedRowCount = "628"
+const siteReferenceAuthoredIdentitySHA256 = "22668843841061b287ea257d90a8fd84623de0608c2c9b35ef872b55f9d237cc"
 const siteReferenceServedIdentitySHA256 = "25aed2dd41adbd2b4822718c3c0489aa5765bc4c40071e6e5b4e7b6321c51458"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
