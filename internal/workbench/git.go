@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -324,6 +326,18 @@ func Dirs(repo string) ([]string, error) {
 // entry to Missing, rather than pre-checking os.Stat and racing a concurrent
 // removal between the check and the git calls.
 func List(repo string) ([]State, error) {
+	return ListFor(repo, "")
+}
+
+// ListFor is List with slot identity by FOLDER. A worktree whose directory is
+// DirFor(repo, base, "<prov>-<n>") is that slot whatever branch it sits on
+// (trigger 2026-11-30: builders ran `git switch -c agent/claude-1-foo` inside
+// slot claude-1, so a branch-named listing called it "claude-1-foo" and take
+// then tried to create a second claude-1). Agent carries the slot name and
+// Slot is set; Branch stays the real branch. Worktrees outside the pool
+// folders keep branch identity, and only agent/ branches count there. An empty
+// base disables folder identity (List).
+func ListFor(repo, base string) ([]State, error) {
 	out, err := git(repo, "worktree", "list", "--porcelain")
 	if err != nil {
 		return nil, err
@@ -341,15 +355,20 @@ func List(repo string) ([]State, error) {
 		case strings.HasPrefix(line, "branch "):
 			ref := strings.TrimPrefix(line, "branch ")
 			br := strings.TrimPrefix(ref, "refs/heads/")
-			if !strings.HasPrefix(br, BranchPrefix) {
-				continue
+			slot := SlotForDir(repo, base, dir)
+			agent := slot
+			if slot == "" {
+				if !strings.HasPrefix(br, BranchPrefix) {
+					continue
+				}
+				agent = strings.TrimPrefix(br, BranchPrefix)
 			}
-			agent := strings.TrimPrefix(br, BranchPrefix)
 			st, err := Observe(dir, br, trunk)
 			if err != nil {
 				if _, statErr := os.Stat(dir); statErr != nil {
 					found = append(found, State{
 						Agent:   agent,
+						Slot:    slot,
 						Branch:  br,
 						Dir:     dir,
 						Trunk:   trunk,
@@ -359,7 +378,7 @@ func List(repo string) ([]State, error) {
 				}
 				return nil, err
 			}
-			st.Agent = agent
+			st.Agent, st.Slot = agent, slot
 			found = append(found, st)
 		}
 	}
@@ -430,4 +449,35 @@ func ConfirmRemoved(dir string) error {
 		return fmt.Errorf("cannot confirm workbench removal at %s; registry retained: %w", dir, err)
 	}
 	return fmt.Errorf("workbench directory remains at %s after Git removal; registry retained; inspect the leftover before retrying", dir)
+}
+
+var slotNameRE = regexp.MustCompile(`^[a-z][a-z0-9]*-[0-9]+$`)
+
+// SlotForDir names the pool slot ("<prov>-<n>") a worktree directory is, by
+// its folder under DirFor's layout, or "" when it is not at a pool folder.
+func SlotForDir(repo, base, dir string) string {
+	if base == "" {
+		return ""
+	}
+	want := filepath.Dir(DirFor(repo, base, "x"))
+	name := filepath.Base(dir)
+	prefix := Slugify(base) + "-"
+	if !strings.HasPrefix(name, prefix) {
+		return ""
+	}
+	slot := strings.TrimPrefix(name, prefix)
+	if !slotNameRE.MatchString(slot) || !samePath(filepath.Dir(dir), want) {
+		return ""
+	}
+	return slot
+}
+
+func samePath(a, b string) bool {
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	if a == b {
+		return true
+	}
+	ra, ea := filepath.EvalSymlinks(a)
+	rb, eb := filepath.EvalSymlinks(b)
+	return ea == nil && eb == nil && ra == rb
 }

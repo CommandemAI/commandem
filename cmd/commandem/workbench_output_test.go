@@ -42,6 +42,10 @@ func TestWorkbenchOutputGolden(t *testing.T) {
 	if code, out := execVerb(t, "workbench", "new", "codex", "fixture"); code != 0 {
 		t.Fatalf("new codex: %d %s", code, out)
 	}
+	// `new` writes a lease now; this golden models a legacy lease-less slot.
+	if code, out := execVerb(t, "workbench", "take", "--release", "codex", "fixture"); code != 0 {
+		t.Fatalf("release codex: %d %s", code, out)
+	}
 	if err := reservationStore("fixture").Save([]workbench.Reservation{{Slot: "codex", PID: 42, At: at}}); err != nil {
 		t.Fatal(err)
 	}

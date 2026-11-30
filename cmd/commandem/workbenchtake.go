@@ -163,7 +163,7 @@ func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbe
 		fmt.Fprintf(os.Stderr, "commandem: process inventory unavailable; cannot tell whether a slot is in use: %v\n", invErr)
 		return 1
 	}
-	benches, err := workbench.List(repo)
+	benches, err := workbench.ListFor(repo, base.Name)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1

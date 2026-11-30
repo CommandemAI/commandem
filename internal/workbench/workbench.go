@@ -80,6 +80,10 @@ type State struct {
 	// their zero values. List reports a Missing entry instead of failing
 	// its entire listing over one broken workbench.
 	Missing bool
+
+	// Slot is the pool slot name when the worktree sits at its pool folder
+	// (DirFor). Empty for a worktree identified by branch only. Additive.
+	Slot string
 }
 
 // Diverged reports whether the branch has drifted from trunk at all. A
