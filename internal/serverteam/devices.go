@@ -51,10 +51,13 @@ const (
 
 	maxRequestNonces = 200_000
 	maxPending       = 1_000
-	pendingTTL       = 15 * time.Minute
-	maxDevices       = 2_000
-	maxDevicesPerUse = 20
-	maxEnrollBody    = 16 << 10
+	// maxPendingPerAddr bounds the unconfirmed enrollments one client
+	// address can hold; a new one evicts that address's oldest.
+	maxPendingPerAddr = 5
+	pendingTTL        = 15 * time.Minute
+	maxDevices        = 2_000
+	maxDevicesPerUse  = 20
+	maxEnrollBody     = 16 << 10
 
 	// Wrong confirmation codes allowed per person and per address in one
 	// window, before every attempt waits for the window to pass.
@@ -184,6 +187,22 @@ func (p *pendingDevices) put(d pendingDevice, now time.Time) error {
 		if !now.Before(old.expires) || old.device.ID == d.device.ID {
 			delete(p.m, code) // expired, or replaced by this new request
 		}
+	}
+	var mine []string
+	for code, old := range p.m {
+		if d.addr != "" && old.addr == d.addr {
+			mine = append(mine, code)
+		}
+	}
+	for len(mine) >= maxPendingPerAddr {
+		oldest := 0
+		for i, code := range mine {
+			if p.m[code].requested.Before(p.m[mine[oldest]].requested) {
+				oldest = i
+			}
+		}
+		delete(p.m, mine[oldest])
+		mine = append(mine[:oldest], mine[oldest+1:]...)
 	}
 	if len(p.m) >= maxPending {
 		return &statusError{http.StatusServiceUnavailable, "too many devices are waiting for confirmation; try again later"}
