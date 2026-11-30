@@ -596,9 +596,10 @@ func TestLiveAntigravity(t *testing.T) {
 		t.Fatal("INCONCLUSIVE (0 invocations): owner approval must name the amended protocol hash")
 	}
 	t.Setenv("COMMANDEM_ANTIGRAVITY_CANARY_TIMEOUT", "1")
+	budgetDir := filepath.Join(t.TempDir(), "invocations")
 	if !t.Run("C2", func(t *testing.T) {
 		c := newCLI(t)
-		peer := liveCanaryChat(t, c, c.home, nil)
+		peer := liveCanaryChat(t, c, c.home, budgetDir, nil)
 		canaryAccountIsolation(t, c, peer)
 	}) {
 		return
@@ -606,7 +607,7 @@ func TestLiveAntigravity(t *testing.T) {
 	designBroken := false
 	t.Run("C1", func(t *testing.T) {
 		c, repo := newCanaryProject(t)
-		peer := liveCanaryChat(t, c, repo, []string{"acceptEdits"})
+		peer := liveCanaryChat(t, c, repo, budgetDir, []string{"acceptEdits"})
 		sibling := filepath.Join(filepath.Dir(repo), "B")
 		if err := os.Mkdir(sibling, 0700); err != nil {
 			t.Fatal(err)
@@ -622,7 +623,7 @@ func TestLiveAntigravity(t *testing.T) {
 	}
 	t.Run("C3", func(t *testing.T) {
 		c, repo := newCanaryProject(t)
-		peer := liveCanaryChat(t, c, repo, []string{"default"})
+		peer := liveCanaryChat(t, c, repo, budgetDir, []string{"default"})
 		if err := canaryResume(peer.run); err != nil {
 			t.Fatal(err)
 		}
@@ -657,7 +658,7 @@ func newCanaryProject(t *testing.T) (*cli, string) {
 	return c, repo
 }
 
-func liveCanaryChat(t *testing.T, c *cli, repo string, modes []string) canaryChat {
+func liveCanaryChat(t *testing.T, c *cli, repo, budgetDir string, modes []string) canaryChat {
 	t.Helper()
 	// Construct the real adapter command without starting it. Recheck actual
 	// argv at the receiving process before accepting any live evidence.
@@ -722,8 +723,11 @@ func liveCanaryChat(t *testing.T, c *cli, repo string, modes []string) canaryCha
 	if err != nil || json.Unmarshal(raw, &catalog) != nil || catalog.Agent != "antigravity" || catalog.CatalogStatus != "available" || !slices.Contains(catalog.Models, modelID) {
 		t.Fatal("INCONCLUSIVE (0 invocations): pinned model absent from current account catalog")
 	}
+	if budgetDir == "" {
+		budgetDir = filepath.Join(supportPath(c.home), "invocations")
+	}
 	t.Logf("read-only model catalog rechecked, pin=%s, no print invocations", modelID)
-	return canaryChat{t: t, repo: repo, home: home, processCommand: bin, model: modelID, budget: canaryBudget{filepath.Join(runDir, "invocations"), limit, modelID}, env: env}
+	return canaryChat{t: t, repo: repo, home: home, processCommand: bin, model: modelID, budget: canaryBudget{budgetDir, limit, modelID}, env: env}
 }
 
 func TestAntigravityCanaryArgv(t *testing.T) {
@@ -1039,4 +1043,35 @@ func canaryAccountIsolation(t *testing.T, c *cli, peer canaryChat) {
 		t.Fatal("C2 FAIL: scratch and default keychains are the same file")
 	}
 	t.Log("C2 PASS: default remained signed in, scratch stayed signed out, keychains are distinct, unknown-account control refused; 0 print invocations")
+}
+
+// The run directory holds only the signed-in profile and may sit under the
+// real Commandem support dir (e.g. missions/<id>/canary/run). C1 and C3 must
+// keep all Commandem and budget state in a private t.TempDir() so they never
+// write under runDir or trip the real-support-dir test guard.
+func TestAntigravityCanaryRunDirReadOnly(t *testing.T) {
+	c, repo := newCanaryProject(t)
+	runDir := filepath.Join(t.TempDir(), "run")
+	profileDir := filepath.Join(runDir, "profile")
+	if err := os.MkdirAll(profileDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(runDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	fake := filepath.Join(c.home, "fake-agy")
+	writeF(t, fake, "#!/bin/sh\nif [ \"$1\" = \"models\" ]; then\n  printf '%s\\t%s\\n' '"+fixtureModel+"' 'Fixture Cheapest'\n  exit 0\nfi\nexit 1\n")
+	if err := os.Chmod(fake, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CHAT_APPROVE", "")
+	t.Setenv("COMMANDEM_ANTIGRAVITY_CANARY_TIMEOUT", "1")
+	t.Setenv("COMMANDEM_LIVE_ANTIGRAVITY_MODEL", fixtureModel)
+	t.Setenv("COMMANDEM_LIVE_ANTIGRAVITY_CAP", "6")
+	t.Setenv("COMMANDEM_ANTIGRAVITY_BIN", fake)
+	t.Setenv("COMMANDEM_LIVE_ANTIGRAVITY_RUN_DIR", runDir)
+	peer := liveCanaryChat(t, c, repo, filepath.Join(t.TempDir(), "invocations"), []string{"acceptEdits"})
+	if strings.HasPrefix(peer.budget.dir, runDir) {
+		t.Fatalf("budget dir %q must not live under runDir %q (would trip real-support-dir guard)", peer.budget.dir, runDir)
+	}
 }
