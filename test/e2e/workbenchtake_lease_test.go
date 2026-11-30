@@ -166,6 +166,59 @@ func TestWorkbenchTakeLeaseRealBinary(t *testing.T) {
 		}
 	})
 
+	t.Run("agent session env is recorded and shown by ls", func(t *testing.T) {
+		f := newTakeLeaseFixture(t)
+		_, lease := f.take(t, "", []string{ownerPID, "CLAUDE_CODE_SESSION_ID=session-claude-env"}, "lease-fixture")
+		if lease.Owner.SessionID != "session-claude-env" {
+			t.Fatalf("take ignored the agent session env: %+v", lease.Owner)
+		}
+		out, stderr, code := f.run(t, "", nil, "workbench", "ls", "lease-fixture")
+		if code != 0 || strings.Contains(out, "owner: unknown") || !strings.Contains(out, "session-claude-env") {
+			t.Fatalf("ls must show the holder session (%d):\n%s\n%s", code, out, stderr)
+		}
+	})
+
+	t.Run("exhausted pool names each slot, why, and who holds it", func(t *testing.T) {
+		f := newTakeLeaseFixture(t)
+		if _, stderr, code := f.run(t, "", nil, "prefs", "--set", "workbench_pool_size", "1"); code != 0 {
+			t.Fatalf("prefs: %d %s", code, stderr)
+		}
+		f.take(t, "", []string{ownerPID, "CLAUDE_CODE_SESSION_ID=session-holder"}, "lease-fixture")
+		// Reserved by another session: refused, names slot and holder.
+		_, stderr, code := f.run(t, "", []string{ownerPID, "CLAUDE_CODE_SESSION_ID=session-other"},
+			"workbench", "take", "codex", "lease-fixture")
+		if code == 0 || !strings.Contains(stderr, "codex-1") || !strings.Contains(stderr, "session-holder") {
+			t.Fatalf("reserved slot refusal must name slot and holder: %d %s", code, stderr)
+		}
+		// Reservation lapsed but the holder left uncommitted changes: still refused.
+		store := f.reservations()
+		held, _, err := store.Load()
+		if err != nil || len(held) != 1 {
+			t.Fatalf("expected one reservation: %+v %v", held, err)
+		}
+		held[0].At = time.Now().UTC().Add(-workbench.ReservationTTL - time.Minute)
+		if err := store.Save(held); err != nil {
+			t.Fatal(err)
+		}
+		list, _, lcode := f.run(t, "", nil, "workbench", "ls", "lease-fixture", "--json")
+		if lcode != 0 {
+			t.Fatalf("ls json: %d", lcode)
+		}
+		var rows struct {
+			Workbenches []struct{ Dir string } `json:"workbenches"`
+		}
+		if err := json.Unmarshal([]byte(list), &rows); err != nil || len(rows.Workbenches) != 1 {
+			t.Fatalf("ls rows: %v %s", err, list)
+		}
+		writeF(t, filepath.Join(rows.Workbenches[0].Dir, "wip.txt"), "someone else's work")
+		_, stderr, code = f.run(t, "", []string{ownerPID, "CLAUDE_CODE_SESSION_ID=session-other"},
+			"workbench", "take", "codex", "lease-fixture")
+		if code == 0 || !strings.Contains(stderr, "codex-1") || !strings.Contains(stderr, "uncommitted") ||
+			!strings.Contains(stderr, "session-holder") {
+			t.Fatalf("dirty slot refusal must name slot, reason and holder: %d %s", code, stderr)
+		}
+	})
+
 	t.Run("exact watched app identity", func(t *testing.T) {
 		f := newTakeLeaseFixture(t)
 		row := func(address, session, account, start string) map[string]any {

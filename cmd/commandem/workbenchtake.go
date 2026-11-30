@@ -201,6 +201,23 @@ func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbe
 		return true
 	}
 
+	// holder names who last took a slot, from its lease, so a refusal says
+	// whose work is in the way. Unreadable or absent leases say nothing.
+	holder := func(agent string) string {
+		l, err := leases.Read(baseSlug, base.Name, agent)
+		if err != nil || l == nil {
+			return ""
+		}
+		who := l.Owner.Agent
+		if l.Owner.SessionID != "" {
+			who += " session " + l.Owner.SessionID
+		}
+		if who == "" {
+			return ""
+		}
+		return " (held by " + who + ")"
+	}
+
 	resByAgent := map[string]workbench.Reservation{}
 	for _, r := range held {
 		resByAgent[r.Slot] = r
@@ -280,7 +297,7 @@ func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbe
 			ok = false
 		}
 		if reason := settle(agent, st, ok); reason != "" {
-			why = append(why, agent+": "+reason)
+			why = append(why, agent+": "+reason+holder(agent))
 			continue
 		}
 		if !ok {
@@ -291,11 +308,11 @@ func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbe
 		}
 		switch {
 		case st.Dirty:
-			why = append(why, agent+": uncommitted changes")
+			why = append(why, agent+": uncommitted changes"+holder(agent))
 		case st.Ahead > 0:
-			why = append(why, fmt.Sprintf("%s: %d commit(s) not landed", agent, st.Ahead))
+			why = append(why, fmt.Sprintf("%s: %d commit(s) not landed%s", agent, st.Ahead, holder(agent)))
 		case workbench.IsBusy(st.Dir, cwds):
-			why = append(why, agent+": a running process is inside it")
+			why = append(why, agent+": a running process is inside it"+holder(agent))
 		default:
 			if !checkLease(agent) {
 				return 1
@@ -366,7 +383,7 @@ func takeLeaseMetadata(cmd *cobra.Command, base, provider string) wblease.Lease 
 		Squadron:      os.Getenv("COMMANDEM_SQUADRON"),
 		Owner: wblease.Owner{
 			Agent:         provider,
-			SessionID:     strings.TrimSpace(os.Getenv("COMMANDEM_SESSION_ID")),
+			SessionID:     takeSessionID(),
 			MemberID:      value("member", "COMMANDEM_SQUADRON_MEMBER"),
 			ParentSession: value("parent-session", "COMMANDEM_SQUADRON_PARENT_SESSION"),
 		},
@@ -447,4 +464,17 @@ func emitTake(r takeResult, jsonOut bool) int {
 	reportEnv(r.Env)
 	fmt.Println(r.Dir)
 	return 0
+}
+
+// takeSessionID names the session taking the slot: the explicit Commandem
+// variable first, then the id the agent engine exports to its children. A
+// lane that only has the engine's id must still be recorded, or `ls` shows
+// every slot as owner unknown.
+func takeSessionID() string {
+	for _, k := range []string{"COMMANDEM_SESSION_ID", "CLAUDE_CODE_SESSION_ID"} {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			return v
+		}
+	}
+	return ""
 }
