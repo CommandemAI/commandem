@@ -24,8 +24,10 @@ release_signature_team() {
   team="$(printf '%s\n' "$details" | sed -n 's/^TeamIdentifier=//p')"
   [[ "$team" =~ ^[A-Z0-9]{10}$ ]] || die "$subject has an invalid Team ID"
   if [ "$subject" != "staged app" ]; then
-    printf '%s\n' "$details" | grep -Fxq 'Identifier=ai.commandem.cli' \
-      || die "$subject must have signing identifier ai.commandem.cli"
+    local want=ai.commandem.cli
+    case "$subject" in *server*) want=ai.commandem.server ;; esac
+    printf '%s\n' "$details" | grep -Fxq "Identifier=$want" \
+      || die "$subject must have signing identifier $want"
   fi
   printf '%s\n' "$team"
 }
@@ -50,7 +52,10 @@ done
 [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || die "pass the full approved release commit with --commit"
 plist="$app/Contents/Info.plist"
 helper="$app/Contents/Helpers/commandem"
-[ -f "$helper" ] && [ -x "$helper" ] && [ ! -L "$helper" ]   || die "missing executable helper in staged app: $helper"
+server="$app/Contents/Helpers/commandem-server"
+for h in "$helper" "$server"; do
+  [ -f "$h" ] && [ -x "$h" ] && [ ! -L "$h" ] || die "missing executable helper in staged app: $h"
+done
 codesign --verify --deep --strict "$app" || die "app signature verification failed"
 app_team="$(release_signature_team "staged app" "$app")"
 
@@ -64,22 +69,29 @@ build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/commandem-cli.XXXXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 cp -p "$helper" "$tmp/commandem"
-codesign --verify --strict "$tmp/commandem" || die "CLI signature verification failed"
-archs="$(lipo -archs "$tmp/commandem")"
-case "$archs" in
-  'arm64 x86_64'|'x86_64 arm64') ;;
-  *) die "expected a universal CLI, got $archs" ;;
-esac
-for arch in arm64 x86_64; do
-  cli_team="$(release_signature_team "$arch CLI" "$tmp/commandem" --arch "$arch")"
-  [ "$cli_team" = "$app_team" ] || die "$arch CLI Team ID does not match staged app Team ID"
-  lipo "$tmp/commandem" -thin "$arch" -output "$tmp/$arch"
-  metadata="$(go version -m "$tmp/$arch")"
-  actual="$(printf '%s\n' "$metadata" | awk -F= '$1 ~ /vcs\.revision$/ { print $2 }')"
-  [ "$actual" = "$revision" ] || die "$arch CLI commit does not match $revision"
-  modified="$(printf '%s\n' "$metadata" | awk -F= '$1 ~ /vcs\.modified$/ { print $2 }')"
-  [ "$modified" = false ] || die "$arch CLI lacks clean source metadata"
+cp -p "$server" "$tmp/commandem-server"
+for bin in commandem commandem-server; do
+  label=CLI; [ "$bin" = commandem ] || label=server
+  codesign --verify --strict "$tmp/$bin" || die "$label signature verification failed"
+  archs="$(lipo -archs "$tmp/$bin")"
+  case "$archs" in
+    'arm64 x86_64'|'x86_64 arm64') ;;
+    *) die "expected a universal $label, got $archs" ;;
+  esac
+  for arch in arm64 x86_64; do
+    bin_team="$(release_signature_team "$arch $label" "$tmp/$bin" --arch "$arch")"
+    [ "$bin_team" = "$app_team" ] || die "$arch $label Team ID does not match staged app Team ID"
+    lipo "$tmp/$bin" -thin "$arch" -output "$tmp/$bin.$arch"
+    metadata="$(go version -m "$tmp/$bin.$arch")"
+    actual="$(printf '%s\n' "$metadata" | awk -F= '$1 ~ /vcs\.revision$/ { print $2 }')"
+    [ "$actual" = "$revision" ] || die "$arch $label commit does not match $revision"
+    modified="$(printf '%s\n' "$metadata" | awk -F= '$1 ~ /vcs\.modified$/ { print $2 }')"
+    [ "$modified" = false ] || die "$arch $label lacks clean source metadata"
+  done
 done
+# The server ships only as the labeled loopback preview; refuse one that does not say so.
+server_help="$("$tmp/commandem-server" -h 2>&1)" || die "commandem-server -h failed"
+printf '%s\n' "$server_help" | grep -q 'PREVIEW' || die "commandem-server -h does not print PREVIEW"
 # Normal CLI startup can recover abandoned sessions, even for a version query.
 mkdir -p "$tmp/home" "$tmp/support"
 version_json="$(HOME="$tmp/home" COMMANDEM_HOME="$tmp/support" COMMANDEM_SUPPORT_DIR="$tmp/support" \
@@ -93,7 +105,7 @@ git -C "$root" show "$revision:LICENSE" > "$tmp/LICENSE"   || die "cannot read t
 archive="commandem-cli-$version-b$build-macos-universal.zip"
 (
   cd "$tmp"
-  /usr/bin/zip -q -X "$archive" commandem LICENSE
+  /usr/bin/zip -q -X "$archive" commandem commandem-server LICENSE
   /usr/bin/shasum -a 256 "$archive" > "$archive.sha256"
 )
 mkdir -p "$out"

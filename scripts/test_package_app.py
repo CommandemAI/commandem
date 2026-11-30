@@ -108,7 +108,8 @@ case "$1:$*" in
 esac
 """)
                 codesign.chmod(0o755)
-                args = ("--binary", str(app / "Contents/MacOS/Commandem"), *args)
+                args = ("--binary", str(app / "Contents/MacOS/Commandem"),
+                        "--server-binary", str(app / "Contents/MacOS/Commandem"), *args)
             before_output = output_state()
             argv = ["/bin/bash", str(script or SCRIPT),
                     "--app", str(app), "--out", str(tmp / "out"),
@@ -229,6 +230,13 @@ esac
         self.assertGreater(verify, signs[1])
         self.assertGreater(verify, signs[-1])
         self.assertTrue(any("lipo -create" in c for c in cmds))
+        server = next(cmds[i] for i in signs if cmds[i].endswith("Contents/Helpers/commandem-server"))
+        self.assertIn("--identifier ai.commandem.server", server)
+        self.assertNotIn("--entitlements", server)
+        server_embed = next(i for i, c in enumerate(cmds) if "install -m 0755" in c and c.rstrip().endswith("Contents/Helpers/commandem-server"))
+        self.assertLess(server_embed, signs[0])
+        for arch in ("arm64", "amd64"):
+            self.assertTrue(any(f"GOARCH={arch}" in c and "./cmd/commandem-server" in c for c in cmds), arch)
         for arch in ("arm64", "amd64"):
             build = next(c for c in cmds if f"GOARCH={arch}" in c)
             self.assertIn("main.version=9.8.7 ", build)
