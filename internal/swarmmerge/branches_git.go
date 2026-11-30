@@ -3,6 +3,7 @@ package swarmmerge
 import (
 	"context"
 	"errors"
+	"github.com/CommandemAI/commandem/internal/gitbin"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,7 +35,7 @@ type branchGit struct {
 }
 
 func newBranchGit(repository string) (branchGit, string) {
-	binary, err := exec.LookPath("git")
+	binary, err := gitbin.Path()
 	if err != nil {
 		return branchGit{}, "git_unavailable"
 	}

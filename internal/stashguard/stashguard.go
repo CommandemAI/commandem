@@ -51,6 +51,19 @@
 // real git process counts for every agent-spawned call -- the common
 // case, since nearly every git invocation is a builtin.
 //
+// HOOK BYPASS (owner decision, Mission m-1d38092f): the same shim also
+// refuses a git call that skips or redirects hooks (the long bypass flag on
+// a hook-running subcommand, `commit -n`, setting core.hooksPath by `git
+// config` or `git -c`). The judgment is NOT in the shell: the script asks
+// the commandem binary (GuardArg, baked in at generation) which runs
+// policy.GitArgvHookBypass, the one matcher the policy gate shares, so there
+// is no second copy of the rules. A missing guard binary fails open (a
+// best-effort floor never blocks git); COMMANDEM_ALLOW_HOOK_BYPASS=1 runs one
+// refused command and logs it, like the stash override. Known conflict to
+// watch: commandem's own helpers that call `git -c core.hooksPath=/dev/null`
+// through PATH (swarmmerge, collabsync) would hit this shim if an agent runs
+// them; they should resolve git through internal/gitbin.
+//
 // HONEST SCOPE (a best-effort floor, exactly like agents.RiskyToolDenylist
 // -- raising the floor, not an airtight wall):
 //
@@ -97,6 +110,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -227,6 +241,8 @@ set -euf
 
 real_git={{REAL_GIT}}
 log_file={{LOG_FILE}}
+guard_bin={{GUARD_BIN}}
+saw_cfg=0
 
 # second_word prints the second IFS-split word of $1 (its own argument, a
 # config/alias value), or "" when there's no second word. "set -f" above
@@ -267,6 +283,7 @@ ${2:-}"
         shift 2 2>/dev/null || shift "$#"
         ;;
       -c)
+        saw_cfg=1
         shift
         kv="${1:-}"
         shift 2>/dev/null || true
@@ -290,10 +307,18 @@ ${2:-}"
             ;;
         esac
         ;;
-      --git-dir|--work-tree|--namespace|--config-env)
+      --config-env)
+        saw_cfg=1
         shift 2 2>/dev/null || shift "$#"
         ;;
-      --git-dir=*|--work-tree=*|--namespace=*|--config-env=*|--exec-path=*|--exec-path)
+      --git-dir|--work-tree|--namespace)
+        shift 2 2>/dev/null || shift "$#"
+        ;;
+      --config-env=*)
+        saw_cfg=1
+        shift
+        ;;
+      --git-dir=*|--work-tree=*|--namespace=*|--exec-path=*|--exec-path)
         shift
         ;;
       --no-pager|-P|-p|--paginate|--bare|--no-replace-objects|--literal-pathspecs|--glob-pathspecs|--noglob-pathspecs|--icase-pathspecs|--no-optional-locks|--html-path|--man-path|--info-path)
@@ -395,6 +420,39 @@ if [ "$is_stash" = "1" ]; then
       exit 1
       ;;
   esac
+fi
+
+# Hook-bypass rule (owner rule: no hook-bypass flag, no core.hooksPath
+# redirect). The judgment is the SAME Go matcher the policy gate uses
+# (policy.GitArgvHookBypass), reached through the commandem binary baked in
+# at generation time; the shell only decides whether it is worth asking. A
+# missing or failing guard binary never blocks git (best-effort floor): only
+# the matcher's own refusal (exit 1) does.
+need_guard=0
+case "$subcommand" in
+  commit|push|merge|rebase|am|cherry-pick|revert|pull|config)
+    need_guard=1
+    ;;
+esac
+if [ "$saw_cfg" = "1" ]; then
+  need_guard=1
+fi
+if [ "$need_guard" = "1" ] && [ -x "$guard_bin" ]; then
+  guard_rc=0
+  guard_msg=$("$guard_bin" --internal-git-hook-guard "$@" 2>&1) || guard_rc=$?
+  if [ "$guard_rc" = "1" ]; then
+    if [ "${COMMANDEM_ALLOW_HOOK_BYPASS:-}" = "1" ]; then
+      ts=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
+      {
+        printf '%s allow-hook-bypass cwd=%s argv=git' "$ts" "$(pwd 2>/dev/null || echo unknown)"
+        for a in "$@"; do printf ' %s' "$a"; done
+        printf '\n'
+      } >> "$log_file" 2>/dev/null || true
+    else
+      echo "commandem: $guard_msg" >&2
+      exit 1
+    fi
+  fi
 fi
 
 # ---- workbench ownership + push evidence --------------------------------
@@ -688,8 +746,37 @@ func gitBuiltinsCasePattern() string {
 	return strings.Join(gitBuiltinSubcommands, "|")
 }
 
+// GuardArg is the hidden first argument that makes the commandem binary act
+// as the shim's hook-bypass judge (see cmd/commandem/main.go).
+const GuardArg = "--internal-git-hook-guard"
+
+// guardBinary is the executable the shim asks for the hook-bypass verdict:
+// this process's own binary, unless a test pins another.
+func guardBinary() string {
+	if p := strings.TrimSpace(os.Getenv("COMMANDEM_STASHGUARD_GUARD_BIN")); p != "" {
+		return p
+	}
+	p, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return p
+}
+
+// RunGuard is the guard entry point: it judges git's argv (without "git"),
+// prints the refusal on stdout and returns exit code 1 for a hook bypass, 0
+// otherwise. Shared matcher: policy.GitArgvHookBypass.
+func RunGuard(args []string) int {
+	if hb, bad := policy.GitArgvHookBypass(args); bad {
+		fmt.Println(hb.Message())
+		return 1
+	}
+	return 0
+}
+
 func renderScript(realGit, logFile string) string {
 	s := strings.ReplaceAll(scriptTemplate, "{{REAL_GIT}}", shQuote(realGit))
+	s = strings.ReplaceAll(s, "{{GUARD_BIN}}", shQuote(guardBinary()))
 	s = strings.ReplaceAll(s, "{{LOG_FILE}}", shQuote(logFile))
 	s = strings.ReplaceAll(s, "{{GIT_BUILTINS}}", gitBuiltinsCasePattern())
 	return s

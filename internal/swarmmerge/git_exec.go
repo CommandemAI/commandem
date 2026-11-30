@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"github.com/CommandemAI/commandem/internal/gitbin"
 	"github.com/CommandemAI/commandem/internal/verifyguard"
 	"io"
 	"os"
@@ -48,7 +49,7 @@ type executeAdapter struct {
 }
 
 func newExecuteAdapter(r ExecuteRequest, injected executeRunner) (*executeAdapter, string) {
-	binary, err := exec.LookPath("git")
+	binary, err := gitbin.Path()
 	if err != nil {
 		return nil, "git_unavailable"
 	}

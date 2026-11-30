@@ -347,7 +347,7 @@ func (reader gitWorkspaceReader) run(ctx context.Context, arguments ...string) (
 }
 
 func (reader gitWorkspaceReader) runInput(ctx context.Context, input []byte, arguments ...string) ([]byte, int, error) {
-	command := exec.CommandContext(ctx, "git", append([]string{
+	command := exec.CommandContext(ctx, realGit(), append([]string{
 		"--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.DevNull,
 		"-c", "core.untrackedCache=false", "-c", "core.preloadIndex=false", "-c", "credential.helper=",
 		"-c", "protocol.allow=never", "-C", reader.root,

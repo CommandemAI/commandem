@@ -15,11 +15,17 @@ import (
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/incognito"
 	"github.com/CommandemAI/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/stashguard"
 )
 
 func main() {
 	if handled, code := tryPrivacyRecoveryReceiver(os.Args[1:]); handled {
 		os.Exit(code)
+	}
+	// The agent git shim asks this binary to judge a git argv against the
+	// hook-bypass rule (internal/stashguard + internal/policy).
+	if len(os.Args) >= 2 && os.Args[1] == stashguard.GuardArg {
+		os.Exit(stashguard.RunGuard(os.Args[2:]))
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--internal-write-window-preflight" {
 		os.Exit(gitPushWriteWindowPreflight())

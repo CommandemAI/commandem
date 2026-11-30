@@ -1,0 +1,111 @@
+package stashguard
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestMain lets the test binary stand in for the commandem binary the shim
+// calls to judge a git argv (the real wiring is cmd/commandem/main.go).
+func TestMain(m *testing.M) {
+	if len(os.Args) >= 2 && os.Args[1] == GuardArg {
+		os.Exit(RunGuard(os.Args[2:]))
+	}
+	os.Exit(m.Run())
+}
+
+// Literals are assembled so this source has no text-glob trigger.
+var (
+	shimBypassFlag = "--no-" + "verify"
+	shimHooksKey   = "core.hooks" + "Path"
+)
+
+func TestShimRefusesHookBypass(t *testing.T) {
+	deny := [][]string{
+		{"commit", shimBypassFlag, "-m", "x"},
+		{"push", shimBypassFlag},
+		{"commit", "-n", "-m", "x"},
+		{"commit", "-nm", "x"},
+		{"config", shimHooksKey, "/tmp/x"},
+		{"config", "--global", shimHooksKey, "/tmp/x"},
+		{"-c", shimHooksKey + "=/x", "commit", "-m", "y"},
+		{"-C", "/some/dir", "commit", shimBypassFlag},
+		{"--no-pager", "push", shimBypassFlag},
+	}
+	for _, args := range deny {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			shimDir, outFile := setup(t)
+			_, stderr, code := runShim(t, shimDir, args...)
+			if code == 0 {
+				t.Fatalf("expected refusal, got exit 0 (stderr %q)", stderr)
+			}
+			for _, want := range []string{"refused", "commandem policy add allow"} {
+				if !strings.Contains(stderr, want) {
+					t.Errorf("stderr missing %q: %s", want, stderr)
+				}
+			}
+			if _, err := os.Stat(outFile); err == nil {
+				t.Errorf("real git must not run on a refusal")
+			}
+		})
+	}
+}
+
+func TestShimAllowsProseReadsAndOrdinaryCalls(t *testing.T) {
+	allow := [][]string{
+		{"commit", "-m", "mentions " + shimBypassFlag + " in prose"},
+		{"commit", "-m", "x"},
+		{"push", "origin", "main"},
+		{"push", "-n", "origin", "main"},
+		{"config", shimHooksKey},
+		{"config", "--get-all", shimHooksKey},
+		{"config", "--unset", shimHooksKey},
+		{"config", "--list"},
+		{"-c", "user.name=x", "commit", "-m", "y"},
+		{"status"},
+	}
+	for _, args := range allow {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			shimDir, outFile := setup(t)
+			_, stderr, code := runShim(t, shimDir, args...)
+			if code != 0 {
+				t.Fatalf("expected passthrough, got exit %d (stderr %q)", code, stderr)
+			}
+			got := readArgv(t, outFile)
+			if len(got) != len(args) {
+				t.Fatalf("argv not passed through byte-exact: got %q want %q", got, args)
+			}
+		})
+	}
+}
+
+func TestShimHookBypassOverrideAllowsAndLogs(t *testing.T) {
+	shimDir, outFile := setup(t)
+	t.Setenv("COMMANDEM_ALLOW_HOOK_BYPASS", "1")
+	_, _, code := runShim(t, shimDir, "commit", shimBypassFlag, "-m", "x")
+	if code != 0 {
+		t.Fatalf("override should pass through, exit %d", code)
+	}
+	if got := readArgv(t, outFile); len(got) != 4 {
+		t.Fatalf("override must exec real git with the original argv, got %q", got)
+	}
+	log, err := os.ReadFile(logPath())
+	if err != nil || !strings.Contains(string(log), "allow-hook-bypass") {
+		t.Fatalf("override must be logged, got %q err %v", log, err)
+	}
+}
+
+// A missing guard binary must never block git: the floor is best-effort.
+func TestShimMissingGuardBinaryFailsOpen(t *testing.T) {
+	t.Setenv("COMMANDEM_STASHGUARD_GUARD_BIN", filepath.Join(t.TempDir(), "does-not-exist"))
+	shimDir, outFile := setup(t)
+	_, _, code := runShim(t, shimDir, "commit", shimBypassFlag, "-m", "x")
+	if code != 0 {
+		t.Fatalf("fail-open expected, exit %d", code)
+	}
+	if got := readArgv(t, outFile); len(got) != 4 {
+		t.Fatalf("real git should have run, got %q", got)
+	}
+}

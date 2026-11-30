@@ -631,6 +631,11 @@ func (e Effective) Test(command string) (string, Rule) {
 	if cmd == "" {
 		return checked("allow", Rule{})
 	}
+	// Token-aware hook-bypass floor: judged on the original text (quotes
+	// matter), liftable only by an explicit global allow shaped like it.
+	if hb, ok := DetectHookBypass(command); ok && !e.hookBypassAllowed(cmd) {
+		return "deny", Rule{Entry: hb.Entry(), Tier: "deny", Source: "floor"}
+	}
 	best := Rule{}
 	bestLen := -1
 	verdict := "allow"

@@ -449,6 +449,9 @@ func TestGitWorkspaceInspectionMissingGitAndRawErrorsNeverLeak(t *testing.T) {
 	_, request := gitInspectionFixture(t, true)
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)
+	prev := resolveGit
+	resolveGit = pathGit
+	t.Cleanup(func() { resolveGit = prev })
 	_, err := InspectGitWorkspace(context.Background(), request)
 	if err == nil || strings.Contains(err.Error(), bin) {
 		t.Fatal("missing Git did not produce a fixed-content error")
@@ -485,6 +488,9 @@ func TestGitWorkspaceInspectionCancellationAndBounds(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
+	prev := resolveGit
+	resolveGit = pathGit
+	t.Cleanup(func() { resolveGit = prev })
 	if result, err := InspectGitWorkspace(context.Background(), request); err == nil || err.Error() != "Git workspace inspection output exceeds limit" || result.LocalPrerequisite {
 		t.Fatalf("real command output bound failed: error=%v prerequisite=%v", err, result.LocalPrerequisite)
 	}
