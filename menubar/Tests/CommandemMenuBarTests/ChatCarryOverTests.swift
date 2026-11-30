@@ -56,7 +56,7 @@ final class ChatCarryOverTests: XCTestCase {
 
     func testSettingsModelWritesThroughTheCLIAndMirrorsToItsSuite() async throws {
         let name = "carry-over-" + UUID().uuidString
-        let suite = try XCTUnwrap(UserDefaults(suiteName: name))
+        let suite = try XCTUnwrap(ScratchDefaults(suiteName: name))
         defer { suite.removePersistentDomain(forName: name) }
         var calls: [[String]] = []
         let model = ChatCarryOverSettingsModel(commandemPath: "/x", defaults: suite) { _, args, _ in
@@ -78,7 +78,7 @@ final class ChatCarryOverTests: XCTestCase {
 
     func testFailedWriteKeepsTheOldValueAndSaysSo() async throws {
         let name = "carry-over-" + UUID().uuidString
-        let suite = try XCTUnwrap(UserDefaults(suiteName: name))
+        let suite = try XCTUnwrap(ScratchDefaults(suiteName: name))
         defer { suite.removePersistentDomain(forName: name) }
         let model = ChatCarryOverSettingsModel(commandemPath: "/x", defaults: suite) { _, _, _ in
             CommandemExec.Result(ok: false, output: "", stderr: "boom", exitCode: 1)

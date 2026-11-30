@@ -12,7 +12,7 @@ final class AdmiralStepsTests: XCTestCase {
 
     override func setUp() async throws {
         suite = "admiral-steps-" + UUID().uuidString
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         oldDefaults = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
     }
