@@ -90,6 +90,8 @@ type Sources struct {
 	EmptySteps func() ([]rules.AdmEmptyStep, error)
 	// GateRegressions is optional and shares the read-only squadron snapshot.
 	GateRegressions func() ([]rules.AdmGateRegression, error)
+	// DoneGaps lists done/READY handoffs with no covering test receipt.
+	DoneGaps func() ([]rules.AdmDoneGap, error)
 	// Unavailable names why a source cannot be read yet (Name -> reason),
 	// used for sources whose backing store does not exist in this slice.
 	Unavailable map[string]string
@@ -177,6 +179,11 @@ func Gather(src Sources) Status {
 		v, err := src.GateRegressions()
 		st.Escalations = append(st.Escalations, rules.GateRegressionTriggers(v)...)
 		note("squadron_gate_regressions", err)
+	}
+	if src.DoneGaps != nil {
+		v, err := src.DoneGaps()
+		st.Escalations = append(st.Escalations, rules.DoneReceiptTriggers(v)...)
+		note("done_test_receipts", err)
 	}
 	if st.Escalations == nil {
 		st.Escalations = []Escalation{}

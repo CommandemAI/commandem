@@ -17,6 +17,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/donereceipt"
 	"github.com/CommandemAI/commandem/internal/outbox"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/rules"
@@ -153,8 +154,10 @@ func cmdAdmiral(cmd *cobra.Command, args []string) int {
 			return bad("admiral mute needs --for DURATION (for example 2h), got %q", forStr)
 		}
 		trigger := strings.ToUpper(args[1])
-		if strings.EqualFold(args[1], rules.TriggerRegressedAfterPass) {
-			trigger = rules.TriggerRegressedAfterPass
+		for _, named := range []string{rules.TriggerRegressedAfterPass, rules.TriggerDoneWithoutReceipt} {
+			if strings.EqualFold(args[1], named) {
+				trigger = named
+			}
 		}
 		until, err := w.Mute(trigger, d)
 		if err != nil {
@@ -325,6 +328,13 @@ func admiralSources() admiral.Sources {
 		GateRegressions: func() ([]rules.AdmGateRegression, error) {
 			all, err := boards()
 			return admiral.GateRegressions(all), err
+		},
+		DoneGaps: func() ([]rules.AdmDoneGap, error) {
+			var out []rules.AdmDoneGap
+			for _, r := range donereceipt.OpenGaps(time.Now()) {
+				out = append(out, rules.AdmDoneGap{Project: r.Project, Branch: r.Branch, Head: r.Head, Worktree: r.Worktree, Missing: r.Missing, At: r.At})
+			}
+			return out, nil
 		},
 		Usage: func() ([]rules.AdmAccount, error) {
 			now := time.Now()

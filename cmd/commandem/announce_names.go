@@ -284,6 +284,9 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, 
 	options := announceOptions(optionsRaw)
 	idempotencyKey, _ := cmd.Flags().GetString("idempotency-key")
 	now := time.Now().UTC()
+	if dry, _ := cmd.Flags().GetBool("dry-run"); !dry {
+		message = announceDoneReceipt(kind, message, binding.Project)
+	}
 	record := announce.Record{ID: newAnnounceID(), Project: binding.Project, Message: message, Kind: announce.ResolveKind(kind, message), To: to, From: from, FromProject: fromProject, FromName: fromName, Role: role, FromOwner: fromOwner, Options: options, IdempotencyKey: idempotencyKey}
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 	jsonOut, _ := cmd.Flags().GetBool("json")
