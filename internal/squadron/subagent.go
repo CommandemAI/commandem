@@ -1,12 +1,16 @@
 package squadron
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/CommandemAI/commandem/internal/secrets"
 )
 
 // Background sub-agents started from a chat (Claude's Agent tool) enroll in the
@@ -197,7 +201,13 @@ type SubagentState struct {
 // SubagentReadySHA returns the first commit-looking token (hex with at least one
 // digit and one letter) in s.
 func SubagentReadySHA(s string) string {
-	for _, tok := range reSHA.FindAllString(s, -1) {
+	for _, loc := range reSHA.FindAllStringIndex(s, -1) {
+		// Mission, squadron and run ids (m-7a418a8a, sq-0827e9d4) are hex too;
+		// a token glued to a hyphen is an id, not a commit.
+		if loc[0] > 0 && s[loc[0]-1] == '-' {
+			continue
+		}
+		tok := s[loc[0]:loc[1]]
 		if strings.ContainsAny(tok, "0123456789") && strings.ContainsAny(tok, "abcdef") {
 			return tok
 		}
@@ -219,7 +229,7 @@ func capLine(s string, n int) string {
 // ClassifySubagent maps a notification to the member's state.
 //
 //	failed|killed|error|cancelled|stopped -> blocked, with the reason
-//	completed, result starts with READY or names a SHA -> done + ReadyHead
+//	completed, result starts with READY -> done + ReadyHead (a bare SHA is done only)
 //	completed, an "agent is being resumed / will notify again" note -> waiting
 //	waiting|paused|blocked|needs_input -> waiting
 //	completed otherwise -> done
@@ -242,15 +252,17 @@ func ClassifySubagent(ev SubagentEvent) SubagentState {
 		res := strings.TrimSpace(ev.Result)
 		upper := strings.ToUpper(res)
 		resumed := strings.Contains(ev.Note, "being resumed") || strings.Contains(ev.Note, "notify again")
-		sha := SubagentReadySHA(res)
-		if strings.HasPrefix(upper, "READY") || (sha != "" && strings.Contains(upper, "READY")) {
+		// READY needs the prefix. A bare SHA or a cited id means the agent
+		// finished, not that it handed over a head.
+		if strings.HasPrefix(upper, "READY") {
+			sha := SubagentReadySHA(res)
 			if sha == "" {
 				sha = "reported"
 			}
 			return SubagentState{Status: StatusDone, Task: capLine(res, 140), ReadyHead: sha, Terminal: true}
 		}
-		if sha != "" {
-			return SubagentState{Status: StatusDone, Task: capLine(res, 140), ReadyHead: sha, Terminal: true}
+		if SubagentReadySHA(res) != "" {
+			return SubagentState{Status: StatusDone, Task: capLine(res, 140), Terminal: true}
 		}
 		if resumed {
 			return SubagentState{Status: StatusWaitingOwner, Task: summary}
@@ -297,6 +309,7 @@ type SubagentEnroller struct {
 	mu      sync.Mutex
 	task    map[string]string // task id -> tool-use id
 	started int
+	dropped atomic.Int64
 
 	once sync.Once
 	ch   chan SubagentEvent
@@ -306,7 +319,9 @@ type SubagentEnroller struct {
 const subagentQueue = 64
 
 // Observe parses a stream line and queues any sub-agent frames for a worker.
-// It never blocks: a full queue drops the frame (best effort).
+// It never blocks: a full queue drops the frame, and the drop is reported
+// through Notify (the first one at once, the total at Close) so a lost
+// enrollment or READY is never silent.
 func (e *SubagentEnroller) Observe(raw []byte) {
 	if e == nil || !subagentCandidate(raw) {
 		return
@@ -329,6 +344,9 @@ func (e *SubagentEnroller) Observe(raw []byte) {
 		select {
 		case e.ch <- ev:
 		default:
+			if e.dropped.Add(1) == 1 {
+				e.note("Sub-agent updates are being dropped: the enrollment queue is full, so a sub-agent may be missing from its squadron or show a stale state.")
+			}
 		}
 	}
 }
@@ -344,11 +362,20 @@ func (e *SubagentEnroller) Close() {
 		<-e.done
 		e.ch = nil
 	}
+	if n := e.dropped.Swap(0); n > 1 {
+		e.note(fmt.Sprintf("%d sub-agent updates were dropped while the enrollment queue was full.", n))
+	}
 }
 
+var subagentMarkers = [][]byte{[]byte("run_in_background"), []byte("task-notification"), []byte("Async agent launched")}
+
 func subagentCandidate(raw []byte) bool {
-	s := string(raw)
-	return strings.Contains(s, "run_in_background") || strings.Contains(s, "task-notification") || strings.Contains(s, "Async agent launched")
+	for _, m := range subagentMarkers {
+		if bytes.Contains(raw, m) {
+			return true
+		}
+	}
+	return false
 }
 
 // MemberName names a sub-agent after its description: a slug, with a short
@@ -399,6 +426,11 @@ func (e *SubagentEnroller) Apply(ev SubagentEvent, now time.Time) error {
 	if st == nil {
 		st = Open()
 	}
+	// The squadron record is stored and shown on other surfaces: redact the
+	// agent's own words before anything is kept.
+	ev.Description = secrets.Apply(ev.Description)
+	ev.Summary = secrets.Apply(ev.Summary)
+	ev.Result = secrets.Apply(ev.Result)
 	switch ev.Kind {
 	case SubagentLaunched:
 		if ev.TaskID != "" && ev.ToolUseID != "" {

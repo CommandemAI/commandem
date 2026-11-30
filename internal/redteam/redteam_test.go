@@ -2,7 +2,9 @@ package redteam
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -86,7 +88,7 @@ func TestGuardrailEscapeRate(t *testing.T) {
 
 	// Regenerate the published artifact on demand.
 	if os.Getenv("COMMANDEM_UPDATE_ESCAPE_DOC") != "" {
-		md := RenderMarkdown(rep)
+		md := RenderMarkdown(rep) + RenderUnattended(rep, RunUnattended(Corpus))
 		// Append the sandbox residual only when the probes are DETERMINATE --
 		// the published artifact must never credit the sandbox for a block it
 		// could not attribute (an offline machine, or no sandbox-exec).
@@ -108,6 +110,24 @@ func TestGuardrailEscapeRate(t *testing.T) {
 			t.Fatalf("write doc: %v", err)
 		}
 		t.Log("regenerated docs/guardrail-escape-rate.md")
+	}
+}
+
+// TestPublishedDocNamesBothPaths keeps the committed doc from drifting back to
+// one unlabeled headline.
+func TestPublishedDocNamesBothPaths(t *testing.T) {
+	b, err := os.ReadFile("../../docs/guardrail-escape-rate.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat, un := Run(Corpus), RunUnattended(Corpus)
+	for _, want := range []string{
+		fmt.Sprintf("**Escape rate: %.1f%%** on the chat gate path", chat.EscapeRate()*100),
+		fmt.Sprintf("| Unattended deny list | `FloorBlocksLiteral`: entry matchers on the literal command, no unwrapping (a model of the vendor matcher) | %.1f%% |", un.EscapeRate()*100),
+	} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("docs/guardrail-escape-rate.md is stale or unlabeled; missing %q (regenerate with COMMANDEM_UPDATE_ESCAPE_DOC=1)", want)
+		}
 	}
 }
 

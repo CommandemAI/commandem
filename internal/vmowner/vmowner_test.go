@@ -61,3 +61,17 @@ func TestLiveOwnerAndPidReuseAndUnowned(t *testing.T) {
 		t.Fatalf("DeadOwnerVMs = %v (unknown owners are not declared dead)", dead)
 	}
 }
+
+// A VM kept on purpose (COMMANDEM_VM_KEEP=1) outlives its runner. Its record
+// says so, and it must not read as a dead owner.
+func TestKeptVMIsNotDead(t *testing.T) {
+	support := t.TempDir()
+	writeRecord(t, support, "vm-k.9.json", `{"vm":"vm-k","pid":9,"started":"T1","kept":true}`)
+	got := Report(support, []string{"vm-k"}, startOf(map[int]string{}))
+	if len(got) != 1 || got[0].Owner != OwnerAlive {
+		t.Fatalf("kept VM must not be dead: %+v", got)
+	}
+	if dead := DeadOwnerVMs(got); len(dead) != 0 {
+		t.Fatalf("kept VM listed dead: %v", dead)
+	}
+}
