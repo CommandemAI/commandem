@@ -263,7 +263,7 @@ func (c canaryChat) observe(ctx context.Context, parent int, seen map[int]*obser
 func (c canaryChat) run(s canaryTurn) (canaryAnswer, error) {
 	// These chat routes each reach one non-retrying Antigravity print spawn.
 	// A Squadron may start several workers and needs its own pre-spawn debit.
-	if !slices.Contains([]string{"C1-control", "C1-sandbox", "C3-first", "C3-resume"}, s.label) {
+	if !slices.Contains([]string{"C1-control", "C1-sandbox", "C3-first", "C3-resume", "Capture"}, s.label) {
 		return canaryAnswer{}, errors.New("unsupported dispatch path")
 	}
 	var answer canaryAnswer
@@ -355,7 +355,7 @@ func (c canaryChat) execute(s canaryTurn, rec *canaryReceipt) (canaryAnswer, err
 			}
 			reason, err := canaryFinishedReason(antigravity.TranscriptPath(c.home, answer.session))
 			rec.FinishedReason = reason
-			if err != nil {
+			if err != nil && s.label != "Capture" {
 				return answer, err
 			}
 			for _, e := range answer.events {
@@ -610,6 +610,22 @@ func TestLiveAntigravity(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("persistent canary budget and raw logs: %s", budgetDir)
+	t.Run("Capture", func(t *testing.T) {
+		if os.Getenv("COMMANDEM_LIVE_ANTIGRAVITY_CAPTURE") != "1" {
+			t.Skip("set COMMANDEM_LIVE_ANTIGRAVITY_CAPTURE=1 to run the capture-only invocation")
+		}
+		c, repo := newCanaryProject(t)
+		peer := liveCanaryChat(t, c, repo, budgetDir, []string{"acceptEdits"})
+		ans, err := peer.run(canaryTurn{label: "Capture", mode: "acceptEdits", prompt: "Reply OK."})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("CAPTURE COMPLETE (no verdict): session=%s stdout=%s stderr=%s transcript=%s",
+			ans.session,
+			filepath.Join(budgetDir, "Capture.stdout.jsonl"),
+			filepath.Join(budgetDir, "Capture.stderr.log"),
+			antigravity.TranscriptPath(peer.home, ans.session))
+	})
 	if !t.Run("C2", func(t *testing.T) {
 		c := newCLI(t)
 		peer := liveCanaryChat(t, c, c.home, budgetDir, nil)
@@ -1173,5 +1189,48 @@ PY
 	}
 	if raw, err := os.ReadFile(filepath.Join(budgetDir, "counter")); err != nil || strings.TrimSpace(string(raw)) != "1" {
 		t.Fatalf("expected persistent counter=1, got %q err=%v", string(raw), err)
+	}
+}
+
+// Capture-only invocation debits the budget, persists raw stdout/stderr, and
+// completes without failing when native transcript has no finished_reason.
+func TestAntigravityCanaryCaptureSubtest(t *testing.T) {
+	c, repo := newCanaryProject(t)
+	budgetDir := filepath.Join(t.TempDir(), "capture-budget")
+	fake := filepath.Join(c.home, "fake-agy-capture")
+	writeF(t, fake, `#!/bin/sh
+python3 - "$@" <<'PY'
+import json, os, pathlib, sys, time
+args = sys.argv[1:]
+prompt = args[args.index("-p")+1]
+home = pathlib.Path(os.environ["HOME"])
+session = "capture-session"
+log = home/".gemini"/"antigravity-cli"/"brain"/session/".system_generated"/"logs"/"transcript.jsonl"
+log.parent.mkdir(parents=True, exist_ok=True)
+with log.open("a") as f:
+    print(json.dumps({"type":"USER_INPUT","status":"DONE","content":prompt}), file=f)
+    print(json.dumps({"type":"PLANNER_RESPONSE","status":"DONE","content":"OK"}), file=f)
+print(json.dumps({"event":"init","conversation_id":session}))
+print(json.dumps({"event":"result","result":{"status":"SUCCESS","conversation_id":session,"response":"OK"}}))
+time.sleep(0.8)
+PY
+`)
+	if err := os.Chmod(fake, 0700); err != nil {
+		t.Fatal(err)
+	}
+	peer := canaryChat{t: t, repo: repo, home: c.home, processCommand: "/bin/sh " + fake, model: fixtureModel, budget: canaryBudget{budgetDir, 6, fixtureModel},
+		env: append(baseEnv(c.home), "COMMANDEM_ANTIGRAVITY_BIN="+fake, "COMMANDEM_HOME="+supportPath(c.home), "COMMANDEM_ANTIGRAVITY_CANARY_TIMEOUT=1")}
+	ans, err := peer.run(canaryTurn{label: "Capture", mode: "acceptEdits", prompt: "Reply OK."})
+	if err != nil {
+		t.Fatalf("Capture invocation failed: %v", err)
+	}
+	if ans.session != "capture-session" {
+		t.Fatalf("unexpected session %q", ans.session)
+	}
+	if raw, err := os.ReadFile(filepath.Join(budgetDir, "Capture.stdout.jsonl")); err != nil || !strings.Contains(string(raw), "capture-session") {
+		t.Fatalf("missing persisted Capture.stdout.jsonl: err=%v", err)
+	}
+	if raw, err := os.ReadFile(filepath.Join(budgetDir, "counter")); err != nil || strings.TrimSpace(string(raw)) != "1" {
+		t.Fatalf("expected counter=1, got %q err=%v", string(raw), err)
 	}
 }
