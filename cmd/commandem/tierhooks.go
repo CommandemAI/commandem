@@ -92,6 +92,11 @@ func reconcileTierHook(raw []byte, command string, install bool) ([]byte, tierHo
 		kept = append([]any{tierHookEntry(command)}, kept...)
 	}
 	hooks["PreToolUse"] = kept
+	for _, event := range directiveHookEvents {
+		if err := reconcileDirectiveEvent(hooks, event, directiveHookCommandFor(command), install); err != nil {
+			return nil, tierHookReport{}, err
+		}
+	}
 	out, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return nil, tierHookReport{}, err
@@ -198,4 +203,50 @@ func cmdHooks(cmd *cobra.Command, args []string) int {
 		fmt.Printf("commandem: removed the Commandem token-tiering hook from %s; unrelated hooks were preserved.\n", path)
 	}
 	return 0
+}
+
+// directiveHookCommandFor derives the directive hook command from the tier
+// hook command: same executable, the --directives mode.
+func directiveHookCommandFor(tierCommand string) string {
+	return strings.Replace(tierCommand, tierHookMarker, directiveHookMarker, 1)
+}
+
+func directiveEntryCommand(entry any) bool {
+	m, _ := entry.(map[string]any)
+	hooks, _ := m["hooks"].([]any)
+	for _, raw := range hooks {
+		h, _ := raw.(map[string]any)
+		if command, _ := h["command"].(string); strings.Contains(command, directiveHookMarker) {
+			return true
+		}
+	}
+	return false
+}
+
+// reconcileDirectiveEvent installs or removes the Commandem directive hook on
+// one event, keeping every other hook on it. Uninstall passes an empty command.
+func reconcileDirectiveEvent(hooks map[string]any, event, command string, install bool) error {
+	existing, ok := hooks[event].([]any)
+	if !ok {
+		if _, exists := hooks[event]; exists {
+			return fmt.Errorf("Claude settings hooks.%s must be an array", event)
+		}
+	}
+	kept := make([]any, 0, len(existing)+1)
+	for _, entry := range existing {
+		if !directiveEntryCommand(entry) {
+			kept = append(kept, entry)
+		}
+	}
+	if install {
+		kept = append([]any{map[string]any{"hooks": []any{map[string]any{
+			"type": "command", "command": command, "timeout": float64(10),
+		}}}}, kept...)
+	}
+	if len(kept) == 0 {
+		delete(hooks, event)
+		return nil
+	}
+	hooks[event] = kept
+	return nil
 }
