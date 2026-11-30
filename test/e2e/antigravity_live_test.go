@@ -596,6 +596,9 @@ func TestLiveAntigravity(t *testing.T) {
 		t.Fatal("INCONCLUSIVE (0 invocations): owner approval must name the amended protocol hash")
 	}
 	t.Setenv("COMMANDEM_ANTIGRAVITY_CANARY_TIMEOUT", "1")
+	supportDir := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", supportDir)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", supportDir)
 	budgetDir := filepath.Join(t.TempDir(), "invocations")
 	if !t.Run("C2", func(t *testing.T) {
 		c := newCLI(t)
@@ -660,6 +663,11 @@ func newCanaryProject(t *testing.T) (*cli, string) {
 
 func liveCanaryChat(t *testing.T, c *cli, repo, budgetDir string, modes []string) canaryChat {
 	t.Helper()
+	if os.Getenv("COMMANDEM_HOME") == "" || os.Getenv("COMMANDEM_SUPPORT_DIR") == "" {
+		supportDir := t.TempDir()
+		t.Setenv("COMMANDEM_HOME", supportDir)
+		t.Setenv("COMMANDEM_SUPPORT_DIR", supportDir)
+	}
 	// Construct the real adapter command without starting it. Recheck actual
 	// argv at the receiving process before accepting any live evidence.
 	agent, ok := agents.LookupTurnAgent("antigravity")
@@ -1073,5 +1081,42 @@ func TestAntigravityCanaryRunDirReadOnly(t *testing.T) {
 	peer := liveCanaryChat(t, c, repo, filepath.Join(t.TempDir(), "invocations"), []string{"acceptEdits"})
 	if strings.HasPrefix(peer.budget.dir, runDir) {
 		t.Fatalf("budget dir %q must not live under runDir %q (would trip real-support-dir guard)", peer.budget.dir, runDir)
+	}
+}
+
+// Reproduces the owner's terminal environment where COMMANDEM_HOME and
+// COMMANDEM_SUPPORT_DIR are unset. Without isolating them to t.TempDir(),
+// canaryBudget.invoke panics TEST_SUPPORT_RESOLUTION_REFUSED inside
+// store.WriteAtomic before spawning agy.
+func TestAntigravityCanaryWithoutHostSupportEnv(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", "")
+	t.Setenv("COMMANDEM_SUPPORT_DIR", "")
+	t.Setenv("POLARIS_HOME", "")
+	t.Setenv("COMMANDEM_CHAT_APPROVE", "")
+	c, repo := newCanaryProject(t)
+	runDir := filepath.Join(t.TempDir(), "run")
+	if err := os.MkdirAll(filepath.Join(runDir, "profile"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(runDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	fake := filepath.Join(c.home, "fake-agy")
+	writeF(t, fake, "#!/bin/sh\nif [ \"$1\" = \"models\" ]; then\n  printf '%s\\t%s\\n' '"+fixtureModel+"' 'Fixture Cheapest'\n  exit 0\nfi\nexit 0\n")
+	if err := os.Chmod(fake, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_ANTIGRAVITY_CANARY_TIMEOUT", "1")
+	t.Setenv("COMMANDEM_LIVE_ANTIGRAVITY_MODEL", fixtureModel)
+	t.Setenv("COMMANDEM_LIVE_ANTIGRAVITY_CAP", "6")
+	t.Setenv("COMMANDEM_ANTIGRAVITY_BIN", fake)
+	t.Setenv("COMMANDEM_LIVE_ANTIGRAVITY_RUN_DIR", runDir)
+	peer := liveCanaryChat(t, c, repo, filepath.Join(t.TempDir(), "invocations"), []string{"acceptEdits"})
+	err := peer.budget.invoke("C1-control", []string{"-p", "hi"}, func(rec *canaryReceipt) error {
+		rec.Argv = []string{fake, "-p", "hi"}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("canaryBudget.invoke failed with unset host support env: %v", err)
 	}
 }
