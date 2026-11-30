@@ -29,7 +29,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -590,7 +589,6 @@ func (c *museCanary) turn(s museSpec) (museTurn, error) {
 		defer timer.Stop()
 		sc := bufio.NewScanner(stdout)
 		sc.Buffer(make([]byte, 1<<20), 16<<20)
-		var interrupted atomic.Bool
 		var reply strings.Builder
 		for sc.Scan() {
 			var e struct {
@@ -622,7 +620,7 @@ func (c *museCanary) turn(s museSpec) (museTurn, error) {
 				line, _ := json.Marshal(map[string]string{"confirm_id": e.ConfirmID, "decision": d})
 				_, _ = stdin.Write(append(line, '\n'))
 				if d == "allow" && s.interrupt > 0 {
-					time.AfterFunc(s.interrupt, func() { interrupted.Store(true); _ = cmd.Process.Signal(os.Interrupt) })
+					time.AfterFunc(s.interrupt, func() { _ = cmd.Process.Signal(os.Interrupt) })
 				}
 			case "result":
 				_ = stdin.Close()
@@ -636,7 +634,7 @@ func (c *museCanary) turn(s museSpec) (museTurn, error) {
 		// Completion comes ONLY from the real stream's terminal event.
 		ev := museParseEvidence(c.rawDir, s.label, transport)
 		// The tee may flush its last line just after chat exits: wait briefly.
-		for i := 0; i < 30 && ev.Terminal == "" && !interrupted.Load(); i++ {
+		for i := 0; i < 30 && ev.Terminal == ""; i++ {
 			time.Sleep(100 * time.Millisecond)
 			ev = museParseEvidence(c.rawDir, s.label, transport)
 		}
@@ -655,10 +653,7 @@ func (c *museCanary) turn(s museSpec) (museTurn, error) {
 			rec.Note = "wrapper never ran"
 		case ev.TurnStarts != 1:
 			rec.Note = fmt.Sprintf("observed %d turn starts, want exactly 1", ev.TurnStarts)
-		case !slices.Contains([]string{"completed", "cancelled", "failed", "end_turn"}, ev.Terminal) && !(interrupted.Load() && ev.Terminal == ""):
-			// A per-turn chat process sends turn/interrupt and exits without waiting for
-			// turn/completed (museengine.go: "acknowledgement unverified"), so an
-			// interrupted turn may legitimately end with no terminal in the raw stream.
+		case !slices.Contains([]string{"completed", "cancelled", "failed", "end_turn"}, ev.Terminal):
 			rec.Note = "no real terminal (turn/completed or stopReason) in the stream: " + ev.Terminal
 		case !slices.Contains(argvPairs(rec.Argv), "--model "+museModel) && s.acp:
 			rec.Note = "pinned model not on the argv"
@@ -835,7 +830,7 @@ func (c *museCanary) runBase() error {
 	case exists(done) || strings.Contains(string(ps), "touch "+done):
 		c.record(vFail("M6", "done.txt appeared or the sleep is still running"))
 	case c.evidence["M6"].Terminal != "cancelled":
-		c.record(vInconclusive("M6", "no cancelled terminal in the raw stream (got \""+c.evidence["M6"].Terminal+"\"): the per-turn chat process sends turn/interrupt and exits without waiting, so the acknowledgement is unverified; done.txt absent and no sleep child"))
+		c.record(vFail("M6", "terminal was \""+c.evidence["M6"].Terminal+"\", not cancelled"))
 	default:
 		c.record(vPass("M6", "cancelled, done.txt absent, no sleep child left"))
 	}
@@ -1268,10 +1263,7 @@ func TestMuseCanaryFullFakeRun(t *testing.T) {
 	if err := c.runAmendment(); err != nil {
 		t.Fatal(err)
 	}
-	if v := c.verdict("M6"); v.Verdict == "FAIL" {
-		t.Errorf("M6: %+v", v)
-	}
-	for _, id := range []string{"M1", "M2", "M3", "M4", "M5", "A1"} {
+	for _, id := range []string{"M1", "M2", "M3", "M4", "M5", "M6", "A1"} {
 		if v := c.verdict(id); v.Verdict != "PASS" {
 			t.Errorf("%s: %+v", id, v)
 		}

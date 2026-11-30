@@ -621,7 +621,7 @@ func runMuseScenario(e scenarioEnv) {
 		finish("failed", "authRequired")
 	case "model-error":
 		finish("failed", "modelError")
-	case "hold", "stop-ack":
+	case "hold", "stop-ack", "late-ack", "never-ack":
 		say("synthetic-held", true)
 		for {
 			m, ok := e.next(10 * time.Second)
@@ -631,8 +631,16 @@ func runMuseScenario(e scenarioEnv) {
 			if m["method"] == "turn/interrupt" {
 				e.record(map[string]any{"event": "interrupt-consumed"})
 				e.respond(e.rawID(m), map[string]any{"commandId": "x", "status": "accepted"})
-				if e.name == "stop-ack" {
+				switch e.name {
+				case "stop-ack":
 					finish("cancelled", "")
+				case "late-ack":
+					// Later than the old 750ms owned-peer grace: only a wait that
+					// outlives it can hear the terminal.
+					time.Sleep(1500 * time.Millisecond)
+					finish("cancelled", "")
+				case "never-ack":
+					time.Sleep(time.Hour)
 				}
 				return
 			}

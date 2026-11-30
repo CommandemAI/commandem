@@ -854,3 +854,30 @@ func TestMuseFullWatchedPermissions(t *testing.T) {
 		})
 	}
 }
+
+// A cancelled turn keeps reading after turn/interrupt until Muse publishes the
+// turn's cancelled terminal, so the cancellation is reported as acknowledged.
+func TestMuseCancelWaitsForALateAcknowledgement(t *testing.T) {
+	r := runMuseFixture(t, museRunSpec{scenario: "late-ack", cancel: func(e ChatEvent) bool { return e.Event == "delta" }})
+	if !errors.Is(r.err, context.Canceled) || strings.Contains(r.err.Error(), "unverified") {
+		t.Fatalf("a terminal that arrives 1.5s after the interrupt must be acknowledged: err = %v", r.err)
+	}
+	if r.methods()["turn/interrupt"] != 1 || r.count("result") != 0 {
+		t.Fatalf("methods=%v results=%d", r.methods(), r.count("result"))
+	}
+}
+
+// Muse never acknowledges: the wait is bounded and the old, honest wording stays.
+func TestMuseCancelWithNoAcknowledgementIsBounded(t *testing.T) {
+	old := museInterruptWait
+	museInterruptWait = time.Second
+	t.Cleanup(func() { museInterruptWait = old })
+	start := time.Now()
+	r := runMuseFixture(t, museRunSpec{scenario: "never-ack", cancel: func(e ChatEvent) bool { return e.Event == "delta" }})
+	if !errors.Is(r.err, context.Canceled) || !strings.Contains(r.err.Error(), "acknowledgement unverified") {
+		t.Fatalf("err = %v", r.err)
+	}
+	if took := time.Since(start); took > 6*time.Second {
+		t.Fatalf("the interrupt wait must be bounded (1s configured), took %v", took)
+	}
+}
