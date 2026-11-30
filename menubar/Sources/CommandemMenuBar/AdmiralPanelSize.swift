@@ -148,9 +148,7 @@ struct AdmiralSizeControl: View {
             }
             Menu {
                 ForEach(AdmiralPanelSide.allCases, id: \.self) { d in
-                    Button { setSide(d) } label: {
-                        Label(d.title, systemImage: d == side ? "checkmark" : d.systemImage)
-                    }
+                    Button { setSide(d) } label: { menuCheck(d.title, selected: d == side) }
                     .accessibilityIdentifier("admiral.panel.side.\(d.rawValue)")
                 }
             } label: { Image(systemName: side.systemImage) }
