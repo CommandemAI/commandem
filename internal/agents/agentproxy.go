@@ -810,6 +810,12 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			// diagnostics and superseded/canceled attempts never page the owner.
 			if ctx.Err() == nil && result.ownerContext.Err() == nil {
 				if result.err != nil {
+					// Publish the account refusal before its terminal error so the
+					// desktop has the provider's reset when it enters the hold.
+					var quota *QuotaExhaustedError
+					if agent.Name() == "antigravity" && errors.As(result.err, &quota) {
+						emit(ChatEvent{Event: "ratelimit", Ts: nowRFC(), RateStatus: "rejected", ResetsAt: quota.ResetAt})
+					}
 					if detail := finalProviderDiagnostic(result.err); detail != "" {
 						emitFinalAuthFailure(agent.Name(), opts, detail)
 					}
