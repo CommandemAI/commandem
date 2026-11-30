@@ -389,18 +389,26 @@ func (p *musePeer) send(method string, params any) (string, error) {
 }
 
 func openMusePeer(ctx context.Context, opts ChatOpts, liveTurn bool) (*musePeer, error) {
-	cmd, err := museCommand(ctx, opts)
+	// The Muse process must outlive a cancelled chat context long enough to
+	// publish the cancelled terminal after turn/interrupt; it is killed by
+	// peer.close, or by the backstop below if nothing closes it.
+	procCtx, killProc := context.WithCancel(context.WithoutCancel(ctx))
+	context.AfterFunc(ctx, func() { time.AfterFunc(museInterruptWait+2*time.Second, killProc) })
+	cmd, err := museCommand(procCtx, opts)
 	if err != nil {
+		killProc()
 		return nil, err
 	}
 	reapProcessGroup(cmd)
 	cmd.Stderr = io.Discard // provider diagnostics are never echoed
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
+		killProc()
 		return nil, err
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		killProc()
 		_ = stdin.Close()
 		return nil, err
 	}
@@ -408,6 +416,7 @@ func openMusePeer(ctx context.Context, opts ChatOpts, liveTurn bool) (*musePeer,
 		prepareProviderChild(ctx, cmd, museProvider, opts.Unattended)
 	}
 	if err = cmd.Start(); err != nil {
+		killProc()
 		_ = stdin.Close()
 		_ = stdout.Close()
 		return nil, err
@@ -415,7 +424,7 @@ func openMusePeer(ctx context.Context, opts ChatOpts, liveTurn bool) (*musePeer,
 
 	incoming := make(chan museRPC, 32)
 	readErr := make(chan error, 1)
-	readCtx, stop := context.WithCancel(ctx)
+	readCtx, stop := context.WithCancel(procCtx)
 	go func() {
 		failure := error(io.EOF)
 		defer func() { readErr <- failure; close(incoming) }()
@@ -441,6 +450,7 @@ func openMusePeer(ctx context.Context, opts ChatOpts, liveTurn bool) (*musePeer,
 		enc: json.NewEncoder(stdin), stdin: stdin, incoming: incoming, readErr: readErr,
 		close: func() {
 			stop()
+			killProc()
 			_ = stdin.Close()
 			_ = cmd.Cancel()
 			_ = stdout.Close()
@@ -625,6 +635,10 @@ func emitMuseHistory(items []museItem, emit func(ChatEvent)) {
 	}
 }
 
+// museInterruptWait bounds how long a cancelled turn waits for Muse to publish
+// the turn's terminal after turn/interrupt. A var so tests can shorten it.
+var museInterruptWait = 10 * time.Second
+
 // A successful interrupt RPC only means accepted. Keep the peer after the
 // matching MSP turn publishes its terminal cancellation.
 func museStopAcknowledged(ctx context.Context, incoming <-chan museRPC, sid, turnID string, deadline time.Time) bool {
@@ -643,7 +657,7 @@ func museStopAcknowledged(ctx context.Context, incoming <-chan museRPC, sid, tur
 			if !ok {
 				return false
 			}
-			if msg.Method != "turn/completed" || len(msg.ID) != 0 {
+			if (msg.Method != "turn/completed" && msg.Method != "turn/unqueued") || len(msg.ID) != 0 {
 				continue
 			}
 			var terminal struct {
@@ -652,7 +666,7 @@ func museStopAcknowledged(ctx context.Context, incoming <-chan museRPC, sid, tur
 				State     string `json:"terminal"`
 			}
 			if json.Unmarshal(msg.Params, &terminal) == nil && terminal.SessionID == sid && terminal.TurnID == turnID {
-				return terminal.State == "cancelled"
+				return terminal.State == "cancelled" || msg.Method == "turn/unqueued"
 			}
 		}
 	}
@@ -947,10 +961,16 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 						break
 					}
 				}
-				if owner != nil && interruptErr == nil && pendingErr == nil &&
-					museStopAcknowledged(owner.ctx, incoming, sid, turnID, deadline) {
-					keepPeerAfterStop = pipe.SetWriteDeadline(time.Time{}) == nil
-					return sid, ctx.Err()
+				// Keep reading until the turn's own terminal, bounded. The wait
+				// uses its own clock: ctx and the owner's ctx are already done.
+				if interruptErr == nil && pendingErr == nil {
+					waitCtx, stopWait := context.WithTimeout(context.WithoutCancel(ctx), museInterruptWait)
+					acked := museStopAcknowledged(waitCtx, incoming, sid, turnID, time.Now().Add(museInterruptWait))
+					stopWait()
+					if acked {
+						keepPeerAfterStop = owner != nil && deadlineOK && pipe.SetWriteDeadline(time.Time{}) == nil
+						return sid, ctx.Err()
+					}
 				}
 				return sid, fmt.Errorf("Meta Muse process cancelled; graceful protocol acknowledgement unverified: %w", ctx.Err())
 			case d := <-opts.approvalDecisions:
