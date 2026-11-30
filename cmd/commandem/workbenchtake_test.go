@@ -222,3 +222,15 @@ func TestWorkbenchRmClearsReservationWhenFolderAlreadyGone(t *testing.T) {
 		t.Fatalf("rm left a reservation for a removed slot: %+v", held)
 	}
 }
+
+func TestTakeSessionIDFallsBackToEngineEnv(t *testing.T) {
+	t.Setenv("COMMANDEM_SESSION_ID", "")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "engine-session")
+	if got := takeSessionID(); got != "engine-session" {
+		t.Fatalf("engine env fallback = %q", got)
+	}
+	t.Setenv("COMMANDEM_SESSION_ID", " explicit ")
+	if got := takeSessionID(); got != "explicit" {
+		t.Fatalf("explicit variable must win: %q", got)
+	}
+}

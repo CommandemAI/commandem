@@ -44,19 +44,25 @@ type listItem struct {
 type listOwner struct {
 	Agent   string `json:"agent,omitempty"`
 	Account string `json:"account,omitempty"`
+	// Session is the chat session that took the slot. Additive.
+	Session string `json:"session,omitempty"`
 }
 
 func (o *listOwner) label() string {
 	if o == nil {
 		return "unknown"
 	}
-	if o.Agent == "" {
-		return o.Account
+	label := o.Agent
+	switch {
+	case o.Agent == "":
+		label = o.Account
+	case o.Account != "":
+		label = fmt.Sprintf("%s (%s)", o.Agent, o.Account)
 	}
-	if o.Account == "" {
-		return o.Agent
+	if o.Session != "" {
+		label += " session " + o.Session
 	}
-	return fmt.Sprintf("%s (%s)", o.Agent, o.Account)
+	return label
 }
 
 // liveReservations reads (never writes) the project's reservations and maps
@@ -113,7 +119,7 @@ func WriteList(w io.Writer, project, repo string, reservations Reservations, env
 			Lease: lease, Task: v.Task, State: v.State,
 		}
 		if v.Owner.Agent != "" || v.Owner.Account != "" {
-			item.Owner = &listOwner{Agent: v.Owner.Agent, Account: v.Owner.Account}
+			item.Owner = &listOwner{Agent: v.Owner.Agent, Account: v.Owner.Account, Session: v.Owner.SessionID}
 		}
 		if lease != nil {
 			seconds := int64(v.Age / time.Second)
