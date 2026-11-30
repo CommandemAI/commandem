@@ -66,3 +66,43 @@ func TestSquadronClosedLimitKeepsOpenAndMostRecentlyClosed(t *testing.T) {
 		t.Fatalf("expected open board and newest closure: exit %d: %s", code, out)
 	}
 }
+
+// An ambient COMMANDEM_SQUADRON may be a handle, as the other call sites
+// accept. The coordinator heartbeat must still refresh the record.
+func TestSquadronCoordinatorBeatResolvesAHandle(t *testing.T) {
+	swarmTestHome(t)
+	old := time.Now().UTC().Add(-2 * time.Hour)
+	s := squadron.New("Release lanes", "Example", old)
+	if _, err := s.Join(squadron.JoinInput{ID: "lead", Role: "coordinator"}, old); err != nil {
+		t.Fatal(err)
+	}
+	s.Coordinator = "lead"
+	if err := squadron.Open().Create(s); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := squadron.Open().Load(s.ID)
+	if err != nil || loaded.Handle == "" {
+		t.Fatalf("fixture needs a handle: %v %+v", err, loaded)
+	}
+	before := loaded.Member("lead").HeartbeatAt
+	for _, ref := range []string{s.ID, loaded.Handle, "Release lanes"} {
+		t.Run(ref, func(t *testing.T) {
+			t.Setenv("COMMANDEM_SQUADRON", ref)
+			t.Setenv("COMMANDEM_SQUADRON_MEMBER", "lead")
+			squadronCoordinatorBeat()
+			got, err := squadron.Open().Load(s.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			after := got.Member("lead").HeartbeatAt
+			if !after.After(before) {
+				t.Fatalf("ref %q did not refresh the coordinator heartbeat: %v -> %v", ref, before, after)
+			}
+			before = after.Add(-time.Hour) // make the next ref's beat count as stale again
+			_ = squadron.Open().Update(s.ID, func(sq *squadron.Squadron) error {
+				sq.Member("lead").HeartbeatAt = before
+				return nil
+			})
+		})
+	}
+}
