@@ -33,6 +33,9 @@ type Record struct {
 	Label   string `json:"label,omitempty"`
 	Session string `json:"session,omitempty"`
 	Reused  bool   `json:"reused,omitempty"`
+	// Kept marks a VM left running on purpose (COMMANDEM_VM_KEEP=1): the
+	// runner is gone but the VM is not abandoned.
+	Kept bool `json:"kept,omitempty"`
 }
 
 // VM is one running VM with its owner verdict.
@@ -82,7 +85,7 @@ func Report(support string, running []string, procStart func(pid int) (string, b
 		sort.Slice(recs, func(i, j int) bool { return recs[i].PID < recs[j].PID })
 		for _, r := range recs {
 			started, ok := procStart(r.PID)
-			alive := ok && started == r.Started
+			alive := (ok && started == r.Started) || r.Kept
 			if v.Owner == OwnerUnknown || (alive && v.Owner == OwnerDead) {
 				v.Owner, v.PID, v.Label, v.Session = OwnerDead, r.PID, r.Label, r.Session
 				if alive {
