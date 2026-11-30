@@ -17,6 +17,7 @@ func TestIsNoiseCorpus(t *testing.T) {
 		"  ⟳ Commandem automatic v2: whatever",
 		"[operator] pull main before landing",
 		"[Operator] stop the soak",
+		"[note from @admiral] (From another agent lane, not the owner.)\n\ncheck the queue",
 		"The model was temporarily unavailable. Please continue the previously accepted request from where you left off.",
 		"the model was temporarily unavailable. please continue the previously accepted request from where you left off.",
 	}
@@ -24,6 +25,7 @@ func TestIsNoiseCorpus(t *testing.T) {
 		"why was the model temporarily unavailable yesterday?",
 		"operator precedence in the parser looks wrong, fix it",
 		"add an [operator] field to the config struct",
+		"[note] remember to bump the version",
 		"the commandem automatic retry logic: is it bounded?",
 		"Please continue the refactor of the tokenizer",
 		"what does the ⟳ glyph mean in the status bar?",
