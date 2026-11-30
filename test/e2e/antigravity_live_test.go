@@ -289,8 +289,9 @@ func (c canaryChat) execute(s canaryTurn, rec *canaryReceipt) (canaryAnswer, err
 	cmd.Env = c.env
 	input, _ := json.Marshal(map[string]string{"text": s.prompt})
 	cmd.Stdin = bytes.NewReader(append(input, '\n'))
-	var out bytes.Buffer
+	var out, errBuf bytes.Buffer
 	cmd.Stdout = &out
+	cmd.Stderr = &errBuf
 	if err := cmd.Start(); err != nil {
 		return canaryAnswer{}, err
 	}
@@ -303,6 +304,11 @@ func (c canaryChat) execute(s canaryTurn, rec *canaryReceipt) (canaryAnswer, err
 	for {
 		select {
 		case err := <-done:
+			if c.budget.dir != "" {
+				_ = os.MkdirAll(c.budget.dir, 0700)
+				_ = os.WriteFile(filepath.Join(c.budget.dir, s.label+".stdout.jsonl"), out.Bytes(), 0600)
+				_ = os.WriteFile(filepath.Join(c.budget.dir, s.label+".stderr.log"), errBuf.Bytes(), 0600)
+			}
 			if cmd.ProcessState != nil {
 				rec.ChatExit = cmd.ProcessState.ExitCode()
 			}
@@ -599,7 +605,11 @@ func TestLiveAntigravity(t *testing.T) {
 	supportDir := t.TempDir()
 	t.Setenv("COMMANDEM_HOME", supportDir)
 	t.Setenv("COMMANDEM_SUPPORT_DIR", supportDir)
-	budgetDir := filepath.Join(t.TempDir(), "invocations")
+	budgetDir := filepath.Join(os.TempDir(), "commandem-canary", canaryAmendment)
+	if err := os.MkdirAll(budgetDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("persistent canary budget and raw logs: %s", budgetDir)
 	if !t.Run("C2", func(t *testing.T) {
 		c := newCLI(t)
 		peer := liveCanaryChat(t, c, c.home, budgetDir, nil)
@@ -1118,5 +1128,50 @@ func TestAntigravityCanaryWithoutHostSupportEnv(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("canaryBudget.invoke failed with unset host support env: %v", err)
+	}
+}
+
+// Budget counter, spawn log, and per-invocation raw stdout/stderr must persist
+// across runs in a 0700 directory outside the real Commandem support dir.
+func TestAntigravityCanaryPersistentBudgetAndLogs(t *testing.T) {
+	c, repo := newCanaryProject(t)
+	budgetDir := filepath.Join(t.TempDir(), "persist-budget")
+	fake := filepath.Join(c.home, "fake-agy-log")
+	writeF(t, fake, `#!/bin/sh
+python3 - "$@" <<'PY'
+import json, os, pathlib, sys, time
+args = sys.argv[1:]
+prompt = args[args.index("-p")+1]
+home = pathlib.Path(os.environ["HOME"])
+session = "persist-session"
+log = home/".gemini"/"antigravity-cli"/"brain"/session/".system_generated"/"logs"/"transcript.jsonl"
+log.parent.mkdir(parents=True, exist_ok=True)
+with log.open("a") as f:
+    print(json.dumps({"type":"USER_INPUT","status":"DONE","content":prompt}), file=f)
+    print(json.dumps({"type":"PLANNER_RESPONSE","status":"DONE","content":"OK","finished_reason":"completed"}), file=f)
+print(json.dumps({"event":"init","conversation_id":session}))
+print(json.dumps({"event":"result","result":{"status":"SUCCESS","conversation_id":session,"response":"OK"}}))
+sys.stderr.write("fixture-stderr-line\n")
+time.sleep(0.8)
+PY
+`)
+	if err := os.Chmod(fake, 0700); err != nil {
+		t.Fatal(err)
+	}
+	peer := canaryChat{t: t, repo: repo, home: c.home, processCommand: "/bin/sh " + fake, model: fixtureModel, budget: canaryBudget{budgetDir, 6, fixtureModel},
+		env: append(baseEnv(c.home), "COMMANDEM_ANTIGRAVITY_BIN="+fake, "COMMANDEM_HOME="+supportPath(c.home), "COMMANDEM_ANTIGRAVITY_CANARY_TIMEOUT=1")}
+	if _, err := peer.run(canaryTurn{label: "C3-first", mode: "default", prompt: "Reply OK."}); err != nil {
+		t.Fatal(err)
+	}
+	stdoutPath := filepath.Join(budgetDir, "C3-first.stdout.jsonl")
+	stderrPath := filepath.Join(budgetDir, "C3-first.stderr.log")
+	if raw, err := os.ReadFile(stdoutPath); err != nil || !strings.Contains(string(raw), "persist-session") || !strings.Contains(string(raw), "fixture-stderr-line") {
+		t.Fatalf("missing persisted raw stdout/diagnostic at %s: err=%v", stdoutPath, err)
+	}
+	if _, err := os.Stat(stderrPath); err != nil {
+		t.Fatalf("missing persisted stderr log at %s: err=%v", stderrPath, err)
+	}
+	if raw, err := os.ReadFile(filepath.Join(budgetDir, "counter")); err != nil || strings.TrimSpace(string(raw)) != "1" {
+		t.Fatalf("expected persistent counter=1, got %q err=%v", string(raw), err)
 	}
 }
