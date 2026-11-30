@@ -44,5 +44,12 @@ func incompleteLaneActivity(ledger chatlanes.Snapshot) bool {
 // read, it returns an unknown lease view alongside the error and Git facts.
 func (s LeaseViews) Read(project, slot string, git *wblease.GitFacts) (*wblease.Lease, wblease.View, error) {
 	lease, err := s.leases.Read(Slugify(project), project, slot)
+	if err != nil && git != nil {
+		// An unreadable or newer lease is not an absent one: never call the
+		// slot free on its Git facts alone.
+		g := *git
+		g.Busy, g.BusyKnown = false, false
+		git = &g
+	}
 	return lease, wblease.Derive(lease, git, s.lane, s.now), err
 }

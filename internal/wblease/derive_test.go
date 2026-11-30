@@ -19,7 +19,15 @@ func TestDeriveStatePrecedence(t *testing.T) {
 		reportedBlock bool
 		want          State
 	}{
-		{"legacy nil lease is unknown", &GitFacts{}, false, false, false, Unknown},
+		// Owner decision 2026-11-30: a clean old slot without a lease (made by
+		// `workbench new`) is free, but only once processes were inspected.
+		// Without that inspection it stays unknown.
+		{"legacy nil lease without process inspection is unknown", &GitFacts{}, false, false, false, Unknown},
+		{"legacy nil lease clean and idle is free", &GitFacts{BusyKnown: true}, false, false, false, Landed},
+		{"legacy nil lease clean but behind trunk is free", &GitFacts{Behind: 5, BusyKnown: true}, false, false, false, Landed},
+		{"legacy nil lease dirty stays held", &GitFacts{Dirty: true, BusyKnown: true}, false, false, false, Unknown},
+		{"legacy nil lease with unlanded commits stays held", &GitFacts{Ahead: 2, BusyKnown: true}, false, false, false, Unknown},
+		{"legacy nil lease with a process inside stays held", &GitFacts{Busy: true, BusyKnown: true}, false, false, false, Unknown},
 		{"Git unavailable", nil, true, true, true, Unknown},
 		{"missing worktree has no usable counts", &GitFacts{Missing: true}, true, false, false, Unknown},
 		{"at trunk overrides block and lost session", &GitFacts{}, true, false, true, Landed},
@@ -194,4 +202,25 @@ func deriveLane(session, state string, idleFor time.Duration) chatlanes.Entry {
 
 func deriveProcess(pid int, start string) bool {
 	return pid == 41 && start == "born"
+}
+
+func TestDeriveLegacyHeldSlotSaysWhy(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		git  GitFacts
+		want string
+	}{
+		{"dirty", GitFacts{Dirty: true, BusyKnown: true}, "uncommitted changes"},
+		{"ahead", GitFacts{Ahead: 2, BusyKnown: true}, "2 commit(s) not landed"},
+		{"busy", GitFacts{Busy: true, BusyKnown: true}, "a running process is inside it"},
+	} {
+		g := tc.git
+		if got := Derive(nil, &g, LaneObservation{}, deriveNow); got.Reason != tc.want || got.State != Unknown {
+			t.Errorf("%s: reason=%q state=%q, want %q and unknown", tc.name, got.Reason, got.State, tc.want)
+		}
+	}
+	free := GitFacts{BusyKnown: true}
+	if got := Derive(nil, &free, LaneObservation{}, deriveNow); got.Reason != "" || got.Owner != (Owner{}) {
+		t.Errorf("free legacy slot: %+v", got)
+	}
 }

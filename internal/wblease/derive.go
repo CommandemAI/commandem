@@ -1,6 +1,7 @@
 package wblease
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/chatlanes"
@@ -21,6 +22,10 @@ type GitFacts struct {
 	Head           string
 	Ahead, Behind  int
 	Dirty, Missing bool
+	// Busy reports a running process inside the worktree. BusyKnown says the
+	// caller inspected processes; without it a lease-less slot cannot be
+	// called free. Both are read-time facts, never persisted.
+	Busy, BusyKnown bool
 }
 
 // LaneObservation supplies stored chat activity and the process identity check
@@ -44,6 +49,8 @@ type View struct {
 	Mission  string
 	Squadron string
 	Blocked  string
+	// Reason says why a lease-less slot is not free. Empty otherwise.
+	Reason string
 
 	Age         time.Duration
 	Git         *GitFacts
@@ -61,6 +68,21 @@ func Derive(lease *Lease, git *GitFacts, lane LaneObservation, now time.Time) Vi
 		v.Git = &observedGit
 	}
 	if lease == nil {
+		// Owner decision 2026-11-30: an old slot without a lease (from
+		// `workbench new`) is free when clean, landed and idle, and says
+		// why when it is not. It never invents an owner.
+		if g := v.Git; g != nil && g.BusyKnown && !g.Missing && g.Ahead >= 0 && g.Behind >= 0 {
+			switch {
+			case g.Dirty:
+				v.Reason = "uncommitted changes"
+			case g.Ahead > 0:
+				v.Reason = fmt.Sprintf("%d commit(s) not landed", g.Ahead)
+			case g.Busy:
+				v.Reason = "a running process is inside it"
+			default:
+				v.State = Landed
+			}
+		}
 		return v
 	}
 	v.Owner = lease.Owner

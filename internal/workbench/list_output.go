@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -34,11 +35,13 @@ type listItem struct {
 	// project's [workbench] section asks for ports).
 	Ports *PortBlock `json:"ports,omitempty"`
 
-	Lease      *wblease.Lease `json:"lease,omitempty"`
-	Owner      *listOwner     `json:"owner"`
-	Task       string         `json:"task"`
-	State      wblease.State  `json:"state"`
-	AgeSeconds *int64         `json:"age_seconds"`
+	Lease *wblease.Lease `json:"lease,omitempty"`
+	Owner *listOwner     `json:"owner"`
+	Task  string         `json:"task"`
+	State wblease.State  `json:"state"`
+	// Reason says why a lease-less slot is not free. Additive.
+	Reason     string `json:"reason,omitempty"`
+	AgeSeconds *int64 `json:"age_seconds"`
 }
 
 type listOwner struct {
@@ -98,12 +101,18 @@ func WriteList(w io.Writer, project, repo string, reservations Reservations, env
 	}
 	reserved := liveReservations(reservations, benches)
 	items := make([]listItem, 0, len(benches))
+	// One process inventory for the whole list. When it is unavailable the
+	// facts stay unobserved and a lease-less slot reads unknown, not free.
+	cwds, cwdErr := RunningCwdsChecked(context.Background())
 	for _, b := range benches {
 		var facts *wblease.GitFacts
 		// A detached primary reports "HEAD". Interpreting that name in
 		// the lane would compare the lane against itself, not its trunk.
 		if b.Trunk != "HEAD" {
 			facts = &wblease.GitFacts{Ahead: b.Ahead, Behind: b.Behind, Dirty: b.Dirty, Missing: b.Missing}
+			if cwdErr == nil && !b.Missing {
+				facts.BusyKnown, facts.Busy = true, IsBusy(b.Dir, cwds)
+			}
 		}
 		lease, v, err := leases.Read(project, b.Agent, facts)
 		if err != nil {
@@ -116,7 +125,7 @@ func WriteList(w io.Writer, project, repo string, reservations Reservations, env
 			Agent: b.Agent, Branch: b.Branch, Dir: b.Dir, Trunk: b.Trunk,
 			Dirty: b.Dirty, Ahead: b.Ahead, Behind: b.Behind, Summary: b.Summary(),
 			Missing: b.Missing, Reserved: reserved[b.Agent], Ports: env.portBlock(project, b.Agent),
-			Lease: lease, Task: v.Task, State: v.State,
+			Lease: lease, Task: v.Task, State: v.State, Reason: v.Reason,
 		}
 		if v.Owner.Agent != "" || v.Owner.Account != "" {
 			item.Owner = &listOwner{Agent: v.Owner.Agent, Account: v.Owner.Account, Session: v.Owner.SessionID}
@@ -155,6 +164,9 @@ func WriteList(w io.Writer, project, repo string, reservations Reservations, env
 			details = append(details, "task: "+item.Task)
 		}
 		details = append(details, "state: "+string(item.State))
+		if item.Reason != "" {
+			details = append(details, "held: "+item.Reason)
+		}
 		if item.AgeSeconds != nil {
 			age := time.Duration(*item.AgeSeconds) * time.Second
 			details = append(details, "age: "+age.String())

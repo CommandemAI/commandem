@@ -67,9 +67,11 @@ func TestWorkbenchListLegacyLeaseContract(t *testing.T) {
 			t.Fatalf("previous Git/path lines changed:\n%s", out)
 		}
 	})
-	t.Run("legacy reports unknown with no invented owner or age", func(t *testing.T) {
+	// Owner decision 2026-11-30: a clean lease-less slot (from `workbench new`)
+	// is free, so it reads landed. The owner and age stay unknown.
+	t.Run("clean legacy is free with no invented owner or age", func(t *testing.T) {
 		for key, value := range map[string]string{
-			"owner": "null", "task": `""`, "state": `"unknown"`, "age_seconds": "null",
+			"owner": "null", "task": `""`, "state": `"landed"`, "age_seconds": "null",
 		} {
 			if string(got[key]) != value {
 				t.Errorf("legacy %s = %s; want %s", key, got[key], value)
@@ -78,10 +80,23 @@ func TestWorkbenchListLegacyLeaseContract(t *testing.T) {
 		if _, exists := got["lease"]; exists {
 			t.Error("legacy row gained an invented lease")
 		}
-		if !strings.Contains(out, "owner: unknown") || !strings.Contains(out, "state: unknown") {
-			t.Errorf("legacy text omitted unknown owner or state:\n%s", out)
+		if !strings.Contains(out, "owner: unknown") || !strings.Contains(out, "state: landed") {
+			t.Errorf("legacy text omitted unknown owner or landed state:\n%s", out)
 		}
 	})
+}
+
+func TestWorkbenchListDirtyLegacyStaysHeld(t *testing.T) {
+	f, wt := newWorkbenchListFixture(t)
+	writeF(t, filepath.Join(wt, "wip.txt"), "unfinished")
+	row := f.listRow(t)
+	if string(row["state"]) != `"unknown"` || string(row["reason"]) != `"uncommitted changes"` {
+		t.Fatalf("dirty legacy slot must stay held with a reason: state=%s reason=%s", row["state"], row["reason"])
+	}
+	out, _, code := f.run(t, "", nil, "workbench", "ls", "lease-fixture")
+	if code != 0 || !strings.Contains(out, "state: unknown") || !strings.Contains(out, "held: uncommitted changes") {
+		t.Fatalf("text ls (%d) must show the held reason:\n%s", code, out)
+	}
 }
 
 func TestWorkbenchListDerivesExactLeaseActivity(t *testing.T) {

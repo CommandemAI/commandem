@@ -236,7 +236,9 @@ func TestWorkbenchListLeaseStateFilters(t *testing.T) {
 		flags []string
 		want  map[string]string
 	}{
-		{[]string{"--landed"}, map[string]string{"codex-1": "landed"}},
+		// codex-4 has no lease and is clean: free by the 2026-11-30 owner
+		// decision, so it is listed as landed alongside the leased codex-1.
+		{[]string{"--landed"}, map[string]string{"codex-1": "landed", "codex-4": "landed"}},
 		{[]string{"--stale"}, map[string]string{"codex-2": "stale"}},
 		{[]string{"--abandoned"}, map[string]string{"codex-3": "abandoned"}},
 		{[]string{"--stale", "--abandoned"}, map[string]string{"codex-2": "stale", "codex-3": "abandoned"}},
