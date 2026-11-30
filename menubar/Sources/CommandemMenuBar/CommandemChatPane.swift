@@ -1246,6 +1246,7 @@ struct ChatPaneView: View {
                         } else {
                             ComposerWeeklyQuotaMeter(chat: chat, agent: chatAgent,
                                                      claudeUsage: usage, codexQuota: codexQuota,
+                                                     account: agentAccount,
                                                      claudeDetail: { AnyView(usageDetailPopover) },
                                                      model: model)
                         }

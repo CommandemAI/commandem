@@ -62,6 +62,42 @@ struct ComposerWeeklyQuotaPresentation {
         }
     }
 
+    /// Whose number the chip shows. An empty or "default" account is the
+    /// default Claude/Codex profile, named so two panes on different logins
+    /// never read as one account (2026-11-30: 11% vs 4% taken as the same).
+    static func accountLabel(_ account: String) -> String {
+        let trimmed = account.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "default" : trimmed
+    }
+
+    /// Second chip line. A stale reading says so instead of posing as current.
+    static func chipSubtitle(account: String, stale: Bool) -> String {
+        let label = accountLabel(account)
+        return stale ? "stale \u{B7} \(label)" : label
+    }
+
+    private static let stamp: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .medium; f.timeStyle = .short
+        return f
+    }()
+
+    /// Tooltip lead: account, window, as-of and reset, each stated or "unknown".
+    static func hoverContext(account: String, asOf: Date?, resetsAt: Date?,
+                             stale: Bool, now: Date) -> String {
+        let label = accountLabel(account)
+        let who = label == "default" ? "default profile" : label
+        func when(_ date: Date?) -> String {
+            guard let date, date.timeIntervalSince1970.isFinite,
+                  abs(date.timeIntervalSince1970) < 10_000_000_000 else { return "unknown" }
+            return stamp.string(from: date)
+        }
+        var lines = ["Account: \(who)", "Window: weekly (7 days)",
+                     "As of: \(when(asOf))", "Resets: \(when(resetsAt))"]
+        if stale { lines.append("This reading is stale; it is not the current value.") }
+        return lines.joined(separator: "\n")
+    }
+
     /// Existing tooltip/detail builders convert numbers to Int. Validate before
     /// reuse so malformed provider values cannot trap on this new render path.
     static func canUseExistingDetails(_ windows: [ProviderQuotaWindow]) -> Bool {
@@ -109,6 +145,8 @@ struct ComposerWeeklyQuotaMeter: View {
     let agent: String
     let claudeUsage: CommandemUsage.Report?
     let codexQuota: CodexQuotaReport?
+    /// The pane's provider account; empty or "default" is the default profile.
+    var account: String = "default"
     var claudeDetail: () -> AnyView = { AnyView(EmptyView()) }
     /// Enables the popover's "See usage details" link (nil: no link).
     var model: CommandemModel? = nil
@@ -125,19 +163,24 @@ struct ComposerWeeklyQuotaMeter: View {
                                                               codexWindows: codexWindows,
                                                               hasCodexReport: codexQuota != nil) {
             Button { showDetail.toggle() } label: {
-                HStack(spacing: 3) {
-                    Text("Weekly").foregroundStyle(.secondary)
-                    // Use the existing 76pt budget for the metric's name and
-                    // value rather than an unlabeled miniature progress bar.
-                    Self.percentageLabel(meter.percentageText).foregroundStyle(meter.tone.color)
+                VStack(spacing: 0) {
+                    HStack(spacing: 3) {
+                        Text("Weekly").foregroundStyle(.secondary)
+                        // Use the existing 76pt budget for the metric's name and
+                        // value rather than an unlabeled miniature progress bar.
+                        Self.percentageLabel(meter.percentageText).foregroundStyle(meter.tone.color)
+                    }
+                    .font(.system(size: 9, weight: .semibold))
+                    Text(ComposerWeeklyQuotaPresentation.chipSubtitle(account: account, stale: meter.stale))
+                        .font(.system(size: 8)).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.tail)
                 }
-                .font(.system(size: 9, weight: .semibold))
                 .frame(width: Self.maxWidth, height: 24)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(hoverHelp(meter: meter, claudeWindows: claudeWindows, codexWindows: codexWindows, now: now))
-            .accessibilityLabel("Weekly quota: \(meter.percentageText) used\(meter.stale ? ", stale" : "")")
+            .accessibilityLabel("Weekly quota: \(meter.percentageText) used\(meter.stale ? ", stale" : ""), account \(ComposerWeeklyQuotaPresentation.accountLabel(account))")
             .accessibilityIdentifier("composer.weeklyQuota")
             .popover(isPresented: $showDetail, arrowEdge: .bottom) {
                 if showDetail {
@@ -181,7 +224,13 @@ struct ComposerWeeklyQuotaMeter: View {
         let headline = meter.percentageText == "?"
             ? "Weekly quota: exact percentage unavailable."
             : "Weekly \(meter.percentageText) used\(meter.stale ? " (stale)" : "")."
-        return headline + "\n\n" + text
+        let asOf: Date? = agent == "claude"
+            ? claudeUsage?.real?.capturedAt.flatMap { ISO8601DateFormatter().date(from: $0) }
+            : codexQuota.flatMap { ISO8601DateFormatter().date(from: $0.checkedAt) }
+        let reset = (agent == "claude" ? claudeWindows : codexWindows).first { $0.tag == "7d" }?.resetsAt
+        let context = ComposerWeeklyQuotaPresentation.hoverContext(
+            account: account, asOf: asOf, resetsAt: reset, stale: meter.stale, now: now)
+        return headline + "\n" + context + "\n\n" + text
             + (safe ? "" : "\nInvalid quota detail values are unavailable.")
     }
 }

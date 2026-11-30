@@ -992,12 +992,40 @@ enum Snapshot {
                     .preferredColorScheme(.dark)
             }
         }
+        // Trigger 2026-11-30: two panes on different logins showed Weekly 11% and
+        // 4% and were read as one account. The chip now names the account, and a
+        // reading past the freshness bound says "stale" (captured 2020 = old).
+        shot("composer-usage-weekly-accounts", into: dir, size: CGSize(width: 400, height: 190)) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Weekly usage names its account").font(.headline)
+                compactWeeklyAccountRow("Default profile", account: "default", weekly: 4,
+                                        capturedAt: "2099-01-01T00:00:00Z")
+                compactWeeklyAccountRow("Named account", account: "share-scarcrux-com", weekly: 11,
+                                        capturedAt: "2099-01-01T00:00:00Z")
+                compactWeeklyAccountRow("Stale reading", account: "default", weekly: 100,
+                                        capturedAt: "2020-01-01T00:00:00Z")
+            }.padding(16).preferredColorScheme(.dark)
+        }
         shot("composer-usage-weekly-extremes", into: dir, size: CGSize(width: 360, height: 190)) {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Weekly usage, synthetic values").font(.headline)
                 compactWeeklyExtremeRow("Unknown", weekly: nil)
                 compactWeeklyExtremeRow("Above reporting cap", weekly: 1000)
             }.padding(16).preferredColorScheme(.dark)
+        }
+    }
+
+    private static func compactWeeklyAccountRow(_ title: String, account: String, weekly: Double,
+                                                capturedAt: String) -> some View {
+        let exact: [String: Any] = ["captured_at": capturedAt, "seven_day": ["used_percentage": weekly]]
+        let wire: [String: Any] = ["total": [:], "projects": [], "claude": exact]
+        let report = try! JSONDecoder().decode(CommandemUsage.Report.self,
+            from: JSONSerialization.data(withJSONObject: wire))
+        return HStack(spacing: 14) {
+            Text(title).font(.caption).frame(width: 170, alignment: .leading)
+            ComposerWeeklyQuotaMeter(chat: CommandemChat(), agent: "claude",
+                                     claudeUsage: report, codexQuota: nil, account: account)
+                .overlay(Rectangle().stroke(Color.secondary.opacity(0.4), lineWidth: 1))
         }
     }
 

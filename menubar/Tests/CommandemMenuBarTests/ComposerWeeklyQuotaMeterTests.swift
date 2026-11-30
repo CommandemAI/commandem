@@ -126,4 +126,36 @@ final class ComposerWeeklyQuotaMeterTests: XCTestCase {
                                    codexWindows: [], hasCodexReport: false)?.tone, .unavailable)
         XCTAssertLessThanOrEqual(ComposerWeeklyQuotaMeter.maxWidth, 76)
     }
+
+    // Trigger 2026-11-30: "Weekly 11%" in one chat and "Weekly 4%" in another were
+    // read as one account. The chip must name whose number it is.
+    func testChipNamesTheAccountItBelongsTo() {
+        XCTAssertEqual(Meter.accountLabel(""), "default")
+        XCTAssertEqual(Meter.accountLabel("default"), "default")
+        XCTAssertEqual(Meter.accountLabel("share-scarcrux-com"), "share-scarcrux-com")
+        let a = Meter.chipSubtitle(account: "default", stale: false)
+        let b = Meter.chipSubtitle(account: "share-scarcrux-com", stale: false)
+        XCTAssertNotEqual(a, b, "two panes on different accounts must render distinct labels")
+        XCTAssertEqual(a, "default")
+    }
+
+    func testStaleReadingIsMarkedInTheChipNotShownAsCurrent() {
+        XCTAssertEqual(Meter.chipSubtitle(account: "default", stale: true), "stale \u{B7} default")
+        XCTAssertFalse(Meter.chipSubtitle(account: "default", stale: false).contains("stale"))
+    }
+
+    func testHoverContextStatesAccountWindowAsOfAndReset() {
+        let reset = Date(timeIntervalSince1970: 1_796_554_800)
+        let asOf = Date(timeIntervalSince1970: 1_796_000_000)
+        let now = Date(timeIntervalSince1970: 1_796_100_000)
+        let text = Meter.hoverContext(account: "", asOf: asOf, resetsAt: reset, stale: true, now: now)
+        XCTAssertTrue(text.contains("Account: default profile"), text)
+        XCTAssertTrue(text.contains("Window: weekly (7 days)"), text)
+        XCTAssertTrue(text.contains("As of:"), text)
+        XCTAssertTrue(text.contains("Resets:"), text)
+        XCTAssertTrue(text.contains("stale"), text)
+        let unknown = Meter.hoverContext(account: "x", asOf: nil, resetsAt: nil, stale: false, now: now)
+        XCTAssertTrue(unknown.contains("As of: unknown"), unknown)
+        XCTAssertTrue(unknown.contains("Resets: unknown"), unknown)
+    }
 }
