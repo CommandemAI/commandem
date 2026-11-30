@@ -1,7 +1,8 @@
 package app.commandem.android.data
 
 /**
- * Parses a scanned `commandem://pair?u=<url>&c=<code>` QR payload --
+ * Parses a scanned `commandem://pair?u=<url>&c=<code>` QR payload (or the
+ * `<url>/pair?c=<code>` web form of `commandem pair --web`) --
  * exactly what `commandem pair` encodes into its QR (cmd/commandem/pair.go's
  * cmdPair: `fmt.Sprintf("commandem://pair?u=%s&c=%s", url, code)`, NOT
  * percent-encoded). Mirrors ios/Sources/ChatModels.swift's `PairingPayload`,
@@ -21,10 +22,24 @@ data class PairingPayload(val url: String, val code: String, val pin: String? = 
     companion object {
         private const val PREFIX = "commandem://pair?"
 
+        private const val WEB_MARKER = "/pair?"
+
         fun parse(scanned: String): PairingPayload? {
             val trimmed = scanned.trim()
-            if (!trimmed.startsWith(PREFIX)) return null
-            val query = trimmed.substring(PREFIX.length)
+            if (trimmed.startsWith(PREFIX)) return fromQuery(trimmed.substring(PREFIX.length), null)
+            // The web form `commandem pair --web` prints: <url>/pair?c=<code>
+            // [&pin=...]. The server address is everything before "/pair?".
+            if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
+                val at = trimmed.indexOf(WEB_MARKER)
+                if (at < 0) return null
+                val base = trimmed.substring(0, at)
+                if (base.substringAfter("://").isBlank()) return null
+                return fromQuery(trimmed.substring(at + WEB_MARKER.length), base)
+            }
+            return null
+        }
+
+        private fun fromQuery(query: String, webBase: String?): PairingPayload? {
             if (query.isBlank()) return null
             var url: String? = null
             var code: String? = null
@@ -38,6 +53,7 @@ data class PairingPayload(val url: String, val code: String, val pin: String? = 
                     "pin" -> pin = pair.substring(idx + 1)
                 }
             }
+            if (webBase != null) url = webBase
             val u = url?.takeIf { it.isNotBlank() } ?: return null
             val c = code?.takeIf { it.isNotBlank() } ?: return null
             return PairingPayload(u, c, pin?.takeIf { it.isNotBlank() })

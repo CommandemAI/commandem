@@ -21,7 +21,7 @@ class PairingPayloadTest {
 
     @Test
     fun rejectsAnUnrelatedUrl() {
-        assertNull(PairingPayload.parse("https://example.com/pair?u=x&c=y"))
+        assertNull(PairingPayload.parse("https://example.com/other?u=x&c=y"))
     }
 
     @Test
@@ -55,5 +55,37 @@ class PairingPayloadTest {
         assertEquals("http://100.101.102.103:7375", payload?.url)
         assertNull(payload?.pin)
         assertNull(PairingPayload.parse("commandem://pair?u=http://h:7375&c=1&pin=")?.pin)
+    }
+
+    @Test
+    fun parsesTheWebPairLinkFromPairWeb() {
+        val payload = PairingPayload.parse("https://mac.example.test:7375/pair?c=424242")
+        assertEquals("https://mac.example.test:7375", payload?.url)
+        assertEquals("424242", payload?.code)
+        assertNull(payload?.pin)
+    }
+
+    @Test
+    fun parsesAWebPairLinkWithItsPin() {
+        val pin = "sha256/q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA="
+        val payload = PairingPayload.parse("https://mac.example.test:7375/pair?c=424242&pin=$pin")
+        assertEquals("https://mac.example.test:7375", payload?.url)
+        assertEquals("424242", payload?.code)
+        assertEquals(pin, payload?.pin)
+    }
+
+    @Test
+    fun parsesAPlainHttpWebLinkAndAPathPrefix() {
+        assertEquals("http://100.64.0.9:7375", PairingPayload.parse("http://100.64.0.9:7375/pair?c=7")?.url)
+        assertEquals("https://h.example.test/commandem", PairingPayload.parse("https://h.example.test/commandem/pair?c=7")?.url)
+    }
+
+    @Test
+    fun rejectsAWebLinkThatIsNotAPairLinkOrLacksACode() {
+        assertNull(PairingPayload.parse("https://mac.example.test:7375/status?c=1"))
+        assertNull(PairingPayload.parse("https://mac.example.test:7375/pair"))
+        assertNull(PairingPayload.parse("https://mac.example.test:7375/pair?x=1"))
+        assertNull(PairingPayload.parse("https:///pair?c=1"))
+        assertNull(PairingPayload.parse("ftp://mac.example.test/pair?c=1"))
     }
 }
