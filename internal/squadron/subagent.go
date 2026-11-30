@@ -1,12 +1,16 @@
 package squadron
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/CommandemAI/commandem/internal/secrets"
 )
 
 // Background sub-agents started from a chat (Claude's Agent tool) enroll in the
@@ -305,6 +309,7 @@ type SubagentEnroller struct {
 	mu      sync.Mutex
 	task    map[string]string // task id -> tool-use id
 	started int
+	dropped atomic.Int64
 
 	once sync.Once
 	ch   chan SubagentEvent
@@ -314,7 +319,9 @@ type SubagentEnroller struct {
 const subagentQueue = 64
 
 // Observe parses a stream line and queues any sub-agent frames for a worker.
-// It never blocks: a full queue drops the frame (best effort).
+// It never blocks: a full queue drops the frame, and the drop is reported
+// through Notify (the first one at once, the total at Close) so a lost
+// enrollment or READY is never silent.
 func (e *SubagentEnroller) Observe(raw []byte) {
 	if e == nil || !subagentCandidate(raw) {
 		return
@@ -337,6 +344,9 @@ func (e *SubagentEnroller) Observe(raw []byte) {
 		select {
 		case e.ch <- ev:
 		default:
+			if e.dropped.Add(1) == 1 {
+				e.note("Sub-agent updates are being dropped: the enrollment queue is full, so a sub-agent may be missing from its squadron or show a stale state.")
+			}
 		}
 	}
 }
@@ -352,11 +362,20 @@ func (e *SubagentEnroller) Close() {
 		<-e.done
 		e.ch = nil
 	}
+	if n := e.dropped.Swap(0); n > 1 {
+		e.note(fmt.Sprintf("%d sub-agent updates were dropped while the enrollment queue was full.", n))
+	}
 }
 
+var subagentMarkers = [][]byte{[]byte("run_in_background"), []byte("task-notification"), []byte("Async agent launched")}
+
 func subagentCandidate(raw []byte) bool {
-	s := string(raw)
-	return strings.Contains(s, "run_in_background") || strings.Contains(s, "task-notification") || strings.Contains(s, "Async agent launched")
+	for _, m := range subagentMarkers {
+		if bytes.Contains(raw, m) {
+			return true
+		}
+	}
+	return false
 }
 
 // MemberName names a sub-agent after its description: a slug, with a short
@@ -407,6 +426,11 @@ func (e *SubagentEnroller) Apply(ev SubagentEvent, now time.Time) error {
 	if st == nil {
 		st = Open()
 	}
+	// The squadron record is stored and shown on other surfaces: redact the
+	// agent's own words before anything is kept.
+	ev.Description = secrets.Apply(ev.Description)
+	ev.Summary = secrets.Apply(ev.Summary)
+	ev.Result = secrets.Apply(ev.Result)
 	switch ev.Kind {
 	case SubagentLaunched:
 		if ev.TaskID != "" && ev.ToolUseID != "" {
