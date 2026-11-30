@@ -224,6 +224,10 @@ type Member struct {
 	// READY is a first-class state: it no longer needs status done.
 	ReadyHead string     `json:"ready_head,omitempty"`
 	ReadyAt   *time.Time `json:"ready_at,omitempty"`
+	// StoppedAt and StoppedReason record that the board's close stopped this
+	// member while it was still running or stale (additive).
+	StoppedAt     *time.Time `json:"stopped_at,omitempty"`
+	StoppedReason string     `json:"stopped_reason,omitempty"`
 }
 
 // Span is one stretch of a member reporting one status.

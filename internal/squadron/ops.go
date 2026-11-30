@@ -369,7 +369,31 @@ func (s *Squadron) Close(now time.Time) error {
 	t := now.UTC()
 	s.ClosedAt = &t
 	s.AddEvent(now, EventClosed, "", "")
+	s.finalizeMembers(now, "squadron closed")
 	return nil
+}
+
+// finalizeMembers stops every member still live and not done when the board
+// closes, so a closed board never reads "N running" forever. A stale member is
+// still live, so it is covered. Done members are left alone. Only additive
+// fields are written (StoppedAt, StoppedReason) plus the existing leave
+// fields, set the same way Leave sets them.
+func (s *Squadron) finalizeMembers(now time.Time, reason string) {
+	t := now.UTC()
+	for i := range s.Members {
+		m := &s.Members[i]
+		if m.LeftAt != nil || m.Status == StatusDone {
+			continue
+		}
+		m.Status = StatusStopped
+		m.LeftAt = &t
+		m.StoppedAt = &t
+		m.StoppedReason = truncate(reason, MaxReasonBytes)
+		if m.LeaveReason == "" {
+			m.LeaveReason = m.StoppedReason
+		}
+		m.recordTrack(now, s.Events)
+	}
 }
 
 // claimWarnings checks the new claims and paths against every other member
