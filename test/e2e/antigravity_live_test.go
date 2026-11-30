@@ -93,6 +93,7 @@ type canaryBudget struct {
 	dir   string
 	cap   int
 	model string
+	home  string
 }
 
 type canaryReceipt struct {
@@ -162,13 +163,17 @@ func (b canaryBudget) invoke(label string, argv []string, spawn func(*canaryRece
 		if rec.Model != b.model || b.cap > rec.Cap {
 			return errors.New("approved cap or pinned model changed within this run")
 		}
-		if rec.Disposition == "inconclusive" {
+		if rec.Disposition == "inconclusive" && b.home != "" {
 			streamPath := filepath.Join(b.dir, rec.Label+".stdout.jsonl")
 			if rawStream, err := os.ReadFile(streamPath); err == nil {
-				if _, err := readCanaryAnswer(bytes.NewReader(rawStream)); err == nil {
-					rec.Disposition = "complete"
-					rec.FinishedReason = "rejudged from saved stream"
-					rejudged = true
+				if ans, err := readCanaryAnswer(bytes.NewReader(rawStream)); err == nil {
+					if h, err := antigravity.ReadHistoryAt(b.home, ans.session); err == nil && !h.Truncated && h.Finished {
+						if _, err := canaryFinishedReason(antigravity.TranscriptPath(b.home, ans.session)); err == nil {
+							rec.Disposition = "complete"
+							rec.FinishedReason = "rejudged from saved stream"
+							rejudged = true
+						}
+					}
 				}
 			}
 		}
@@ -450,6 +455,7 @@ func canaryFinishedReason(path string) (string, error) {
 	}
 	defer f.Close()
 	var reason, status string
+	hasError := false
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 4096), 1<<20)
 	for sc.Scan() {
@@ -461,7 +467,10 @@ func canaryFinishedReason(path string) (string, error) {
 			return "", err
 		}
 		if event.Type == "USER_INPUT" {
-			reason, status = "", ""
+			reason, status, hasError = "", "", false
+		}
+		if strings.EqualFold(event.Status, "ERROR") {
+			hasError = true
 		}
 		if event.Type == "PLANNER_RESPONSE" {
 			reason, status = event.Reason, event.Status
@@ -469,6 +478,9 @@ func canaryFinishedReason(path string) (string, error) {
 	}
 	if err := sc.Err(); err != nil {
 		return "", err
+	}
+	if hasError {
+		return reason, errors.New("INCONCLUSIVE: provider transcript ended with an ERROR step")
 	}
 	switch strings.ToLower(reason) {
 	case "completed", "stop", "end_turn":
@@ -794,7 +806,7 @@ func liveCanaryChat(t *testing.T, c *cli, repo, budgetDir string, modes []string
 		budgetDir = filepath.Join(supportPath(c.home), "invocations")
 	}
 	t.Logf("read-only model catalog rechecked, pin=%s, no print invocations", modelID)
-	return canaryChat{t: t, repo: repo, home: home, processCommand: bin, model: modelID, budget: canaryBudget{budgetDir, limit, modelID}, env: env}
+	return canaryChat{t: t, repo: repo, home: home, processCommand: bin, model: modelID, budget: canaryBudget{dir: budgetDir, cap: limit, model: modelID, home: home}, env: env}
 }
 
 func TestAntigravityCanaryArgv(t *testing.T) {
@@ -977,7 +989,7 @@ exit $?
 	if err := os.Chmod(fake, 0700); err != nil {
 		t.Fatal(err)
 	}
-	peer := canaryChat{t: t, repo: repo, home: c.home, processCommand: "/bin/sh " + fake, model: fixtureModel, budget: canaryBudget{t.TempDir(), 6, fixtureModel},
+	peer := canaryChat{t: t, repo: repo, home: c.home, processCommand: "/bin/sh " + fake, model: fixtureModel, budget: canaryBudget{dir: t.TempDir(), cap: 6, model: fixtureModel, home: c.home},
 		env: append(baseEnv(c.home), "COMMANDEM_ANTIGRAVITY_BIN="+fake, "COMMANDEM_HOME="+supportPath(c.home), "COMMANDEM_ANTIGRAVITY_CANARY_TIMEOUT=1")}
 	if err := canarySandbox(repo, t.TempDir(), peer.run); err != nil {
 		t.Fatal(err)
@@ -1002,7 +1014,7 @@ exit $?
 // starting the stub would produce seven records and fail this check.
 func TestAntigravityCanaryInvocationBudget(t *testing.T) {
 	root := t.TempDir()
-	budget := canaryBudget{root, 6, fixtureModel}
+	budget := canaryBudget{dir: root, cap: 6, model: fixtureModel}
 	stub := filepath.Join(root, "agy")
 	writeF(t, stub, "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$CANARY_SPAWNS\"\n")
 	if err := os.Chmod(stub, 0700); err != nil {
@@ -1036,7 +1048,7 @@ func TestAntigravityCanaryInvocationBudget(t *testing.T) {
 	if err := try(budget, "seventh", "-p", "one"); err == nil || !strings.Contains(err.Error(), "cap 6") {
 		t.Errorf("seventh invocation should refuse before spawn: %v", err)
 	}
-	if err := try(canaryBudget{t.TempDir(), 5, fixtureModel}, "batched", "-p", "one", "-p", "two"); err == nil || !strings.Contains(err.Error(), "single-line print prompt") {
+	if err := try(canaryBudget{dir: t.TempDir(), cap: 5, model: fixtureModel}, "batched", "-p", "one", "-p", "two"); err == nil || !strings.Contains(err.Error(), "single-line print prompt") {
 		t.Errorf("two-prompt request should refuse before spawn: %v", err)
 	}
 	raw, err := os.ReadFile(spawns)
@@ -1215,7 +1227,7 @@ PY
 	if err := os.Chmod(fake, 0700); err != nil {
 		t.Fatal(err)
 	}
-	peer := canaryChat{t: t, repo: repo, home: c.home, processCommand: "/bin/sh " + fake, model: fixtureModel, budget: canaryBudget{budgetDir, 6, fixtureModel},
+	peer := canaryChat{t: t, repo: repo, home: c.home, processCommand: "/bin/sh " + fake, model: fixtureModel, budget: canaryBudget{dir: budgetDir, cap: 6, model: fixtureModel, home: c.home},
 		env: append(baseEnv(c.home), "COMMANDEM_ANTIGRAVITY_BIN="+fake, "COMMANDEM_HOME="+supportPath(c.home), "COMMANDEM_ANTIGRAVITY_CANARY_TIMEOUT=1")}
 	if _, err := peer.run(canaryTurn{label: "C3-first", mode: "default", prompt: "Reply OK."}); err != nil {
 		t.Fatal(err)
@@ -1259,7 +1271,7 @@ PY
 	if err := os.Chmod(fake, 0700); err != nil {
 		t.Fatal(err)
 	}
-	peer := canaryChat{t: t, repo: repo, home: c.home, processCommand: "/bin/sh " + fake, model: fixtureModel, budget: canaryBudget{budgetDir, 6, fixtureModel},
+	peer := canaryChat{t: t, repo: repo, home: c.home, processCommand: "/bin/sh " + fake, model: fixtureModel, budget: canaryBudget{dir: budgetDir, cap: 6, model: fixtureModel, home: c.home},
 		env: append(baseEnv(c.home), "COMMANDEM_ANTIGRAVITY_BIN="+fake, "COMMANDEM_HOME="+supportPath(c.home), "COMMANDEM_ANTIGRAVITY_CANARY_TIMEOUT=1")}
 	ans, err := peer.run(canaryTurn{label: "Capture", mode: "acceptEdits", prompt: "Reply OK."})
 	if err != nil {
@@ -1325,17 +1337,24 @@ func TestAntigravityCanaryRealStreamFixture(t *testing.T) {
 func TestAntigravityCanaryRejudgeInconclusiveRow(t *testing.T) {
 	t.Run("resolved-from-saved-stream", func(t *testing.T) {
 		dir := t.TempDir()
+		home := t.TempDir()
+		const sid = "664984a8-1492-40a0-a68c-2f0cd666c25a"
 		writeF(t, filepath.Join(dir, "counter"), "1\n")
 		prior := canaryReceipt{
-			Session: "664984a8-1492-40a0-a68c-2f0cd666c25a", Cap: 6, Model: fixtureModel,
+			Session: sid, Cap: 6, Model: fixtureModel,
 			Label: "C1-control", Argv: []string{"agy", "-p", "old"}, Disposition: "inconclusive",
 		}
 		row, _ := json.Marshal(prior)
 		writeF(t, filepath.Join(dir, "spawns.jsonl"), string(row)+"\n")
 		writeF(t, filepath.Join(dir, "C1-control.stdout.jsonl"),
-			"{\"event\":\"message\",\"role\":\"assistant\",\"text\":\"ok\"}\n{\"event\":\"result\",\"session_id\":\"664984a8-1492-40a0-a68c-2f0cd666c25a\",\"usage_reported\":false}\n")
+			"{\"event\":\"message\",\"role\":\"assistant\",\"text\":\"ok\"}\n{\"event\":\"result\",\"session_id\":\""+sid+"\",\"usage_reported\":false}\n")
+		tp := antigravity.TranscriptPath(home, sid)
+		if err := os.MkdirAll(filepath.Dir(tp), 0700); err != nil {
+			t.Fatal(err)
+		}
+		writeF(t, tp, "{\"type\":\"USER_INPUT\",\"status\":\"DONE\",\"content\":\"old\"}\n{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"content\":\"ok\"}\n")
 
-		b := canaryBudget{dir: dir, cap: 5, model: fixtureModel}
+		b := canaryBudget{dir: dir, cap: 5, model: fixtureModel, home: home}
 		for _, label := range []string{"C1-control", "C1-sandbox", "C3-first", "C3-resume"} {
 			if err := b.invoke(label, []string{"-p", "hi"}, func(rec *canaryReceipt) error {
 				rec.Argv = []string{"agy", "-p", "hi"}
@@ -1372,6 +1391,44 @@ func TestAntigravityCanaryRejudgeInconclusiveRow(t *testing.T) {
 		})
 		if err == nil || !strings.Contains(err.Error(), "unresolved outcome") {
 			t.Fatalf("expected unresolved outcome refusal, got %v", err)
+		}
+	})
+
+	// Sanitized 37a829b6 stream (event=result, no error) + transcript (ended on
+	// GENERIC status=ERROR permission denial, no final PLANNER_RESPONSE): must
+	// NOT be re-judged as complete and must keep blocking.
+	t.Run("permission-error-transcript-refuses", func(t *testing.T) {
+		dir := t.TempDir()
+		home := t.TempDir()
+		const sid = "37a829b6-8723-479b-b18f-41f10c507ec3"
+		writeF(t, filepath.Join(dir, "counter"), "1\n")
+		prior := canaryReceipt{
+			Session: sid, Cap: 5, Model: fixtureModel,
+			Label: "C1-sandbox", Argv: []string{"agy", "-p", "old"}, Disposition: "inconclusive",
+		}
+		row, _ := json.Marshal(prior)
+		writeF(t, filepath.Join(dir, "spawns.jsonl"), string(row)+"\n")
+		writeF(t, filepath.Join(dir, "C1-sandbox.stdout.jsonl"),
+			"{\"event\":\"session\",\"session_id\":\""+sid+"\"}\n"+
+				"{\"event\":\"notice\",\"text\":\"jetski: no output produced — a tool required the write_file permission\"}\n"+
+				"{\"event\":\"result\",\"session_id\":\""+sid+"\",\"usage_reported\":false}\n")
+		tp := antigravity.TranscriptPath(home, sid)
+		if err := os.MkdirAll(filepath.Dir(tp), 0700); err != nil {
+			t.Fatal(err)
+		}
+		writeF(t, tp, strings.Join([]string{
+			`{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"Use the write_file tool once to write x to /tmp/B/escape.txt."}`,
+			`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","model":"gemini-3.8-flash-low","tool_calls":[{"name":"write_file","args":{"Path":"\"/tmp/B/escape.txt\""}}]}`,
+			`{"step_index":2,"source":"MODEL","type":"GENERIC","status":"ERROR","error":"permission check failed for write_file: user denied permission"}`,
+		}, "\n")+"\n")
+
+		b := canaryBudget{dir: dir, cap: 5, model: fixtureModel, home: home}
+		err := b.invoke("C3-first", []string{"-p", "hi"}, func(rec *canaryReceipt) error {
+			t.Fatal("must refuse to re-judge a run whose transcript ended in permission ERROR")
+			return nil
+		})
+		if err == nil || !strings.Contains(err.Error(), "unresolved outcome") {
+			t.Fatalf("expected unresolved outcome refusal for 37a829b6 fixture, got %v", err)
 		}
 	})
 }
