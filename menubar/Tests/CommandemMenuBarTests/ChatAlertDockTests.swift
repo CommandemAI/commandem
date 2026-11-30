@@ -50,7 +50,10 @@ import XCTest
     }
     private func frame(_ o: NSObject) -> NSRect { (o as AnyObject).accessibilityFrame?() ?? .zero }
 
-    func testGenericErrorShowsTextAndRetryAtBottomAndNothingAtTop() throws {
+    /// Mounts a codex pane offscreen, lets `configure` put the chat in a state,
+    /// then runs `check` with every accessibility node and the host's screen frame.
+    private func mounted(configure: (CommandemChat) throws -> Void,
+                         check: ([NSObject], NSRect) -> Void) throws {
         _ = NSApplication.shared
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("alert-dock-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true,
@@ -72,9 +75,7 @@ import XCTest
         let driver = Driver()
         driver.chat.registryAgent = "codex"
         driver.chat.setLastStartArgsForTesting(project: project, agent: "codex", account: "spare")
-        let message = "Synthetic dock failure 4821"
-        driver.chat.handle(try JSONSerialization.data(withJSONObject: ["event": "error", "message": message]))
-        XCTAssertEqual(driver.chat.lastError, message)
+        try configure(driver.chat)
 
         let width: CGFloat = 720, height: CGFloat = 520
         let host = NSHostingView(rootView: AnyView(
@@ -97,19 +98,63 @@ import XCTest
         host.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         host.layoutSubtreeIfNeeded()
+        check(nodes(host), window.convertToScreen(host.convert(host.bounds, to: nil)))
+    }
 
-        let all = nodes(host)
-        let hostScreen = window.convertToScreen(host.convert(host.bounds, to: nil))
-        let textNodes = all.filter { texts($0).contains { $0.contains(message) } }
-        XCTAssertFalse(textNodes.isEmpty, "the error shows its actual text with no click")
-        for node in textNodes {
-            XCTAssertLessThan(frame(node).midY, hostScreen.midY, "error text is in the lower half, not the top row")
-        }
-        let retry = all.filter { texts($0).contains("Retry") }
-        XCTAssertFalse(retry.isEmpty, "Retry is visible without opening anything; saw \(Set(all.flatMap(texts)).sorted().prefix(80))")
-        for node in retry { XCTAssertLessThan(frame(node).midY, hostScreen.midY) }
-        XCTAssertTrue(all.filter { texts($0).contains("Chat needs your attention") }.isEmpty,
-                      "no generic error row at the top")
+    private func assertLower(_ text: String, in all: [NSObject], _ screen: NSRect, file: StaticString = #filePath, line: UInt = #line) {
+        let hits = all.filter { texts($0).contains { $0.contains(text) } }
+        XCTAssertFalse(hits.isEmpty, "\(text) must be visible; saw \(Set(all.flatMap(texts)).sorted().prefix(60))", file: file, line: line)
+        for node in hits { XCTAssertLessThan(frame(node).midY, screen.midY, "\(text) is in the lower half", file: file, line: line) }
+    }
+
+    func testGenericErrorShowsTextAndRetryAtBottomAndNothingAtTop() throws {
+        let message = "Synthetic dock failure 4821"
+        try mounted(configure: { chat in
+            chat.handle(try JSONSerialization.data(withJSONObject: ["event": "error", "message": message]))
+            XCTAssertEqual(chat.lastError, message)
+        }, check: { all, screen in
+            self.assertLower(message, in: all, screen)
+            self.assertLower("Retry", in: all, screen)
+            XCTAssertTrue(all.filter { self.texts($0).contains("Chat needs your attention") }.isEmpty,
+                          "no generic error row at the top")
+        })
+    }
+
+    func testReconnectShowsInTheDockNotTheTopRow() throws {
+        try mounted(configure: { chat in
+            chat.reconnectStatus = .init(reason: "Synthetic network blip 7310", attempt: 1, maxAttempts: 5,
+                                         retryAt: Date().addingTimeInterval(30))
+        }, check: { all, screen in
+            self.assertLower("Retry now", in: all, screen)
+            self.assertLower("Connection lost", in: all, screen)
+        })
+    }
+
+    func testReconnectDoesNotHideALimitHold() throws {
+        try mounted(configure: { chat in
+            chat.handle(try JSONSerialization.data(withJSONObject: [
+                "event": "error", "message": "You've hit your usage limit. Try again at Nov 20th, 2026 5:34 PM."]))
+            chat.reconnectStatus = .init(reason: "blip", attempt: 1, maxAttempts: 5,
+                                         retryAt: Date().addingTimeInterval(30))
+        }, check: { all, screen in
+            self.assertLower("Nothing sends until you do", in: all, screen)
+            self.assertLower("1 more", in: all, screen)
+        })
+    }
+
+    func testUnexpectedDisconnectSurfacesAReasonAndReconnect() {
+        let chat = CommandemChat()
+        chat.setLastStartArgsForTesting(project: "p", agent: "codex", account: "default")
+        XCTAssertNil(chat.lastError)
+        chat.handleReaderEnded()
+        let items = ChatDockProjection.items(ChatAlertDockLeaf<EmptyView>.input(chat: chat, agent: "codex", now: Date()))
+        XCTAssertEqual(items.map(\.source), [.launchFailure], "a silent EOF now names itself")
+        XCTAssertEqual(items.first?.action?.title, "Reconnect")
+        // An error that already explains the end is not overwritten.
+        let explained = CommandemChat()
+        explained.lastError = "send failed: broken pipe"
+        explained.handleReaderEnded()
+        XCTAssertEqual(explained.lastError, "send failed: broken pipe")
     }
 }
 #endif
