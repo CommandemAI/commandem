@@ -227,7 +227,6 @@ set -euf
 
 real_git={{REAL_GIT}}
 log_file={{LOG_FILE}}
-lease_dir={{LEASE_DIR}}
 
 # second_word prints the second IFS-split word of $1 (its own argument, a
 # config/alias value), or "" when there's no second word. "set -f" above
@@ -400,21 +399,16 @@ fi
 
 # ---- workbench ownership + push evidence --------------------------------
 #
-# WHY: a linked worktree that is a registered workbench has a lease file
-# (<lease_dir>/<baseslug>/<slot>.json) naming the session that took it. The
-# owner rule is "Do not change files in another lane's workbench"; prose did
-# not hold (agents switched branches in busy slots), so a DIFFERENT session
-# running switch, checkout, reset --hard/--merge, clean -f or a worktree
-# restore there is refused, naming the holder. Same session, no lease, the
-# main checkout, an unknown caller session and a lease with no recorded
-# session all pass through. Best-effort floor like the stash guard: a git
-# invoked by absolute path, or --git-dir/--work-tree/alias forms, bypass it.
-caller_session="${COMMANDEM_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-}}"
-
-# json_field prints the first value of "<key>": "<value>" in file $2.
-json_field() {
-  sed -n 's/^ *"'"$1"'": *"\(.*\)",\{0,1\}$/\1/p' "$2" 2>/dev/null | sed -n 1p
-}
+# WHY: the owner rule is "Do not change files in another lane's workbench";
+# prose did not hold (agents switched branches in busy slots), so a switch,
+# checkout, reset --hard/--merge, clean -f or a worktree restore in a slot
+# another lane holds is refused, naming the holder. The identity decision is
+# NOT made here: it is "commandem workbench owns", the one resolver that
+# take and squadron membership also use (a shell comparison of session env
+# vars diverged from them). Only that verb's exit status 1 refuses; exit 0,
+# bad usage, a missing or older binary (unknown verb), or a signal all pass.
+# Best-effort floor like the stash guard: a git invoked by absolute path,
+# or --git-dir/--work-tree/alias forms, bypass it.
 
 # target_dir prints the directory git would operate in (cwd plus -C chain).
 target_dir() {
@@ -430,58 +424,34 @@ target_dir() {
   )
 }
 
-# check_lane refuses (exit 1) when the target worktree is another session's lane.
+# check_lane refuses (exit 1) when the target worktree is another lane's.
 check_lane() {
-  [ -n "$caller_session" ] || return 0
-  [ -d "$lease_dir" ] || return 0
   tdir=$(target_dir) || return 0
-  info=$("$real_git" -C "$tdir" rev-parse --show-toplevel --git-dir --git-common-dir 2>/dev/null) || return 0
-  top=$(printf '%s\n' "$info" | sed -n 1p)
-  gdir=$(printf '%s\n' "$info" | sed -n 2p)
-  cdir=$(printf '%s\n' "$info" | sed -n 3p)
-  [ -n "$top" ] || return 0
-  gabs=$(cd "$tdir" && cd "$gdir" 2>/dev/null && pwd -P) || return 0
-  cabs=$(cd "$tdir" && cd "$cdir" 2>/dev/null && pwd -P) || return 0
-  [ "$gabs" != "$cabs" ] || return 0
-  base=$(basename "$top")
-  # set -f (noglob) is on for the whole script; expand the lease dirs with it
-  # off, and read them line by line (the support path contains a space).
-  lease_dirs=$(set +f; ls -d "$lease_dir"/*/ 2>/dev/null) || return 0
-  while IFS= read -r d; do
-    [ -d "$d" ] || continue
-    slug=$(basename "$d")
-    case "$base" in
-      "$slug"-*) ;;
-      *) continue ;;
-    esac
-    slot="${base#"$slug"-}"
-    lf="$d$slot.json"
-    [ -f "$lf" ] || continue
-    holder_session=$(json_field session_id "$lf")
-    holder_parent=$(json_field parent_session "$lf")
-    [ -n "$holder_session" ] || return 0
-    [ "$holder_session" != "$caller_session" ] || return 0
-    [ "$holder_parent" != "$caller_session" ] || return 0
-    holder_agent=$(json_field agent "$lf")
-    if [ "${COMMANDEM_WORKBENCH_OVERRIDE:-}" = "1" ]; then
-      echo "commandem: WORKBENCH OVERRIDE -- git $subcommand in $slot, held by ${holder_agent:-unknown agent} session $holder_session (caller session $caller_session). Logged." >&2
-      ts=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
-      {
-        printf '%s workbench-override slot=%s holder=%s caller=%s argv=git' "$ts" "$slot" "$holder_session" "$caller_session"
-        for a in "$@"; do printf ' %s' "$a"; done
-        printf '\n'
-      } >> "$log_file" 2>/dev/null || true
-      return 0
-    fi
-    echo "commandem: refused -- Do not change files in another lane's workbench." >&2
-    echo "commandem: workbench $slot is held by ${holder_agent:-unknown agent} session $holder_session; this is session $caller_session, and git $subcommand would change that tree's files." >&2
-    echo "commandem: take your own slot: commandem workbench take <provider> <project>" >&2
-    echo "commandem: the owner can override once with COMMANDEM_WORKBENCH_OVERRIDE=1 (disclosed on stderr and logged)." >&2
-    exit 1
-  done <<LEASE_DIRS
-$lease_dirs
-LEASE_DIRS
-  return 0
+  cm=$(command -v commandem 2>/dev/null) || return 0
+  [ -n "$cm" ] || return 0
+  if holder_msg=$("$cm" workbench owns --dir "$tdir" 2>&1 >/dev/null); then
+    return 0
+  else
+    rc=$?
+  fi
+  [ "$rc" -eq 1 ] || return 0
+  holder_line=$(printf '%s\n' "$holder_msg" | sed -n 1p)
+  if [ "${COMMANDEM_WORKBENCH_OVERRIDE:-}" = "1" ]; then
+    echo "commandem: WORKBENCH OVERRIDE -- git $subcommand in $tdir. ${holder_line:-another lane holds it}. Logged." >&2
+    ts=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
+    {
+      printf '%s workbench-override dir=%s argv=git' "$ts" "$tdir"
+      for a in "$@"; do printf ' %s' "$a"; done
+      printf '\n'
+    } >> "$log_file" 2>/dev/null || true
+    return 0
+  fi
+  echo "commandem: refused -- Do not change files in another lane's workbench." >&2
+  [ -z "$holder_line" ] || echo "$holder_line" >&2
+  echo "commandem: git $subcommand would change that tree's files." >&2
+  echo "commandem: take your own slot: commandem workbench take <provider> <project>" >&2
+  echo "commandem: the owner can override once with COMMANDEM_WORKBENCH_OVERRIDE=1 (disclosed on stderr and logged)." >&2
+  exit 1
 }
 
 # changes_tree succeeds when this invocation can rewrite working-tree files.
@@ -718,10 +688,9 @@ func gitBuiltinsCasePattern() string {
 	return strings.Join(gitBuiltinSubcommands, "|")
 }
 
-func renderScript(realGit, logFile, leaseDir string) string {
+func renderScript(realGit, logFile string) string {
 	s := strings.ReplaceAll(scriptTemplate, "{{REAL_GIT}}", shQuote(realGit))
 	s = strings.ReplaceAll(s, "{{LOG_FILE}}", shQuote(logFile))
-	s = strings.ReplaceAll(s, "{{LEASE_DIR}}", shQuote(leaseDir))
 	s = strings.ReplaceAll(s, "{{GIT_BUILTINS}}", gitBuiltinsCasePattern())
 	return s
 }
@@ -747,7 +716,7 @@ func Dir() (string, error) {
 	if realGit == "" {
 		return "", nil
 	}
-	script := renderScript(realGit, logPath(), support.Path("workbenches"))
+	script := renderScript(realGit, logPath())
 	path := filepath.Join(dir, binName)
 	if cur, err := os.ReadFile(path); err != nil || string(cur) != script {
 		if err := store.WriteAtomic(path, []byte(script), 0o755); err != nil {
