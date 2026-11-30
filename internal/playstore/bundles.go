@@ -18,9 +18,13 @@ import (
 // https://developers.google.com/android-publisher/api-ref/rest/v3/edits.tracks
 // https://developers.google.com/android-publisher/api-ref/rest/v3/edits.bundles
 //
-// The simple media upload is used rather than the resumable protocol: the
-// release verb refuses nothing on size, but Google documents media uploads for
-// bundles and the files are well under the limit that would need resuming.
+// The upload URI and its query parameters are documented at
+// https://developers.google.com/android-publisher/api-ref/rest/v3/edits.bundles/upload
+// (POST https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/{packageName}/edits/{editId}/bundles).
+// That page does not state a MIME type, a size limit or a resumable URI, so
+// this client sends a simple media upload (uploadType=media) as
+// application/octet-stream and does not retry it: a repeat after an
+// ambiguous failure could hit a version-code conflict inside the same edit.
 
 // LocalizedText is one release-notes entry.
 type LocalizedText struct {
@@ -67,7 +71,7 @@ func (c *Client) ListTracks(edit string) ([]Track, error) {
 	var out struct {
 		Tracks []Track `json:"tracks"`
 	}
-	err := c.do("GET", c.editsURL()+"/"+url.PathEscape(edit)+"/tracks", "", nil, &out)
+	err := c.retry503(func() error { return c.do("GET", c.editsURL()+"/"+url.PathEscape(edit)+"/tracks", "", nil, &out) })
 	return out.Tracks, err
 }
 
@@ -81,7 +85,9 @@ func (c *Client) GetTrack(edit, track string) (Track, error) {
 // UpdateTrack replaces one track's releases (edits.tracks.update).
 func (c *Client) UpdateTrack(edit string, t Track) error {
 	b, _ := json.Marshal(t)
-	return c.do("PUT", c.editsURL()+"/"+url.PathEscape(edit)+"/tracks/"+url.PathEscape(t.Track), "application/json", b, nil)
+	return c.retry503(func() error {
+		return c.do("PUT", c.editsURL()+"/"+url.PathEscape(edit)+"/tracks/"+url.PathEscape(t.Track), "application/json", b, nil)
+	})
 }
 
 // UploadBundle sends an .aab into an open edit.

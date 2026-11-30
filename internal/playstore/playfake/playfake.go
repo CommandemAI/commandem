@@ -108,9 +108,36 @@ type Fake struct {
 	TokenErr  string // when set, the token endpoint fails with this body
 	JWTClaims map[string]any
 	nextID    int
+	fails     []failRule
 	// Uploads records each bundle body's size and the versionCode read from it.
 	Uploads []Upload
 	// Staged bundle upload bodies are not kept; only these facts are.
+}
+
+type failRule struct {
+	method, frag string
+	status, left int
+}
+
+// FailNext makes the next n requests whose method matches and whose path
+// contains frag answer with an HTTP error status (for example 503).
+func (f *Fake) FailNext(method, frag string, status, n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fails = append(f.fails, failRule{method, frag, status, n})
+}
+
+// Count returns how many recorded requests match the method and path fragment.
+func (f *Fake) Count(method, frag string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, c := range f.Calls {
+		if c.Method == method && strings.Contains(c.Path, frag) {
+			n++
+		}
+	}
+	return n
 }
 
 // Upload is one accepted bundles.upload.
@@ -163,6 +190,19 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Header.Get("Authorization") != "Bearer fake-access-token" {
 		http.Error(w, `{"error":{"code":401}}`, 401)
+		return
+	}
+	for i := range f.fails {
+		fr := &f.fails[i]
+		if fr.left > 0 && fr.method == r.Method && strings.Contains(r.URL.Path, fr.frag) {
+			fr.left--
+			http.Error(w, `{"error":{"code":`+strconv.Itoa(fr.status)+`,"message":"The service is currently unavailable."}}`, fr.status)
+			return
+		}
+	}
+	if strings.HasPrefix(r.URL.Path, "/upload") && strings.HasSuffix(r.URL.Path, "/bundles") && r.Method == "POST" &&
+		(r.Header.Get("Content-Type") != "application/octet-stream" || r.URL.Query().Get("uploadType") != "media") {
+		http.Error(w, `{"error":{"code":400,"message":"bad upload request"}}`, 400)
 		return
 	}
 	p := r.URL.Path

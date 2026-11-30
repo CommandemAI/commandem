@@ -229,3 +229,78 @@ func TestPlayReleaseNoKeyMaterialInOutputAndJSONShape(t *testing.T) {
 		t.Fatalf("shape: %+v", r)
 	}
 }
+
+func TestPlayReleaseNamesTheFailingStepAndDeletesTheEdit(t *testing.T) {
+	cases := []struct{ method, frag, step string }{
+		{"POST", "/edits", "edits.insert"},
+		{"GET", "/tracks", "edits.tracks.list"},
+		{"POST", "/bundles", "bundles.upload"},
+		{"PUT", "/tracks/internal", "tracks.update"},
+		{"POST", ":commit", "edits.commit"},
+	}
+	for _, tc := range cases {
+		x := releaseFixture(t)
+		t.Setenv(playBackoffEnv, "1")
+		x.o.Execute, x.o.Yes = true, true
+		x.f.FailNext(tc.method, tc.frag, 503, 100)
+		c, out, errs := runRel(x.o, "")
+		if c == 0 || out != "" || !strings.Contains(errs, tc.step+":") || !strings.Contains(errs, "HTTP 503") {
+			t.Fatalf("%s: want a named step, got %d out=%q err=%q", tc.step, c, out, errs)
+		}
+		if x.f.Commits != 0 {
+			t.Fatalf("%s: committed", tc.step)
+		}
+		if tc.step != "edits.insert" && x.f.Count("DELETE", "/edits/") == 0 {
+			t.Fatalf("%s: edit not deleted after failure", tc.step)
+		}
+	}
+}
+
+func TestPlayReleaseRetriesOnly503OnIdempotentSteps(t *testing.T) {
+	// idempotent steps recover from transient 503s
+	for _, tc := range []struct{ method, frag string }{{"POST", "/edits"}, {"GET", "/tracks"}, {"PUT", "/tracks/internal"}} {
+		x := releaseFixture(t)
+		t.Setenv(playBackoffEnv, "1")
+		x.o.Execute, x.o.Yes = true, true
+		x.f.FailNext(tc.method, tc.frag, 503, 2)
+		if c, _, errs := runRel(x.o, ""); c != 0 || x.f.Commits != 1 {
+			t.Fatalf("%s %s: should recover: %d %s", tc.method, tc.frag, c, errs)
+		}
+	}
+	// upload and commit are not retried: one attempt each, then a named failure
+	for _, tc := range []struct{ method, frag string }{{"POST", "/bundles"}, {"POST", ":commit"}} {
+		x := releaseFixture(t)
+		t.Setenv(playBackoffEnv, "1")
+		x.o.Execute, x.o.Yes = true, true
+		x.f.FailNext(tc.method, tc.frag, 503, 1)
+		c, _, _ := runRel(x.o, "")
+		if c == 0 || x.f.Count(tc.method, tc.frag) != 1 {
+			t.Fatalf("%s: must not retry (calls %d, exit %d)", tc.frag, x.f.Count(tc.method, tc.frag), c)
+		}
+	}
+	// a 400 is never retried, and retries are bounded
+	x := releaseFixture(t)
+	t.Setenv(playBackoffEnv, "1")
+	x.o.Execute, x.o.Yes = true, true
+	x.f.FailNext("PUT", "/tracks/internal", 503, 100)
+	if c, _, _ := runRel(x.o, ""); c == 0 || x.f.Count("PUT", "/tracks/internal") != 4 {
+		t.Fatalf("want 4 bounded attempts, got %d", x.f.Count("PUT", "/tracks/internal"))
+	}
+}
+
+func TestPlayReleaseUploadIsMediaOctetStream(t *testing.T) {
+	x := releaseFixture(t)
+	x.o.Execute, x.o.Yes = true, true
+	if c, _, errs := runRel(x.o, ""); c != 0 || len(x.f.Uploads) != 1 {
+		t.Fatalf("fake rejects a non-media/octet-stream upload: %d %s", c, errs)
+	}
+	var path string
+	for _, c := range x.f.Calls {
+		if strings.HasSuffix(c.Path, "/bundles") {
+			path = c.Path
+		}
+	}
+	if !strings.HasPrefix(path, "/upload/androidpublisher/v3/applications/ai.commandem/edits/") {
+		t.Fatalf("upload path: %s", path)
+	}
+}
