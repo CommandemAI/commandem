@@ -1113,68 +1113,6 @@ struct ChatPaneView: View {
         }
     }
 
-    private static func launchFailureCopy(_ error: String, agent: String) -> (title: String, cause: String)? {
-        let detail = error.lowercased()
-        let provider = agent == "acp:copilot" ? "Copilot" :
-            (ACPPresetAgents.lookup(agent)?.shortName ?? ChatAgentPrefs.label(agent))
-        let startTitle = "\(provider) couldn't start"
-        if detail.contains("env: node:") && detail.contains("no such file or directory") {
-            return (startTitle, "Node.js wasn't found on Commandem's search path.")
-        }
-        if detail.contains("was not found on commandem's search path")
-            || detail.contains("not found in $path") || detail.contains("not found on path")
-            || detail.contains("executable file not found") || detail.contains("executable not found") {
-            return (startTitle, "The agent executable wasn't found on Commandem's search path.")
-        }
-        if detail.contains("disconnected during initialize") || detail.contains("failed to launch")
-            || detail.contains("failed to start") || detail.contains("could not start")
-            || detail.contains("failed to initialize") || detail.contains("couldn't launch")
-            || detail.hasPrefix("chat spawn failed:") || detail.hasPrefix("chat: start ") {
-            return (startTitle, "The agent stopped before it finished starting.")
-        }
-        if detail.contains("disconnected") || detail.contains("process exited without a turn result")
-            || detail.trimmingCharacters(in: .whitespacesAndNewlines) == "eof" {
-            return ("\(provider) disconnected", "The agent closed the connection before the reply finished.")
-        }
-        return nil
-    }
-
-    /// Neutral navigation: lastError alone does not prove an auth failure or
-    /// identify its Profile. This action manages the current active selection.
-    private func ordinaryChatError(_ error: String, canAct: @escaping () -> Bool = { true }) -> some View {
-        let expected = agentSetupContext
-        let epoch = agentSetupEpoch
-        return VStack(alignment: .leading, spacing: Space.sm) {
-            if let failure = Self.launchFailureCopy(error, agent: chatAgent) {
-                Text(failure.title).font(.callout.weight(.semibold))
-                Text(failure.cause).font(.caption).foregroundStyle(.secondary)
-                DisclosureGroup("Details") {
-                    Text(error).font(.caption.monospaced()).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .font(.caption)
-                .id(error)
-            } else {
-                Text(error).font(.caption).foregroundStyle(.red)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityLabel("Chat error: \(error)")
-            }
-            HStack(spacing: Space.sm) {
-                Button("Agent setup…") {
-                    guard canAct() else { return }
-                    openAgentSetup(expected: expected, epoch: epoch)
-                }
-                    .accessibilityIdentifier("chat.agent-setup")
-                    .help("Manage the currently selected agent and active account. This does not retry the failed request.")
-                Button("Reconnect") { guard canAct() else { return }; reconnectChat() }
-                    .help("Restart the chat session, resuming the latest conversation")
-            }
-            .font(.caption)
-            .buttonStyle(.bordered)
-        }
-        .padding(.horizontal, Space.sm)
-    }
-
     /// Both the conditional chip and merged picker use the same deferred-switch actions.
     /// The Account submenu: the accounts first, then what a choice means for
     /// new chats, then the sign-in and management entry.
@@ -1674,15 +1612,6 @@ struct ChatPaneView: View {
             } else {
                 model.openUsage(for: project)
             }
-        case .error:
-            if let limit = chat.modelLimit, limit.requested != nil {
-                if let otherAccount = limit.availableOnAccount, !otherAccount.isEmpty, otherAccount != limit.account {
-                    switchAccountAfterModelLimit(to: otherAccount)
-                } else {
-                    let target = limit.closestModel ?? limit.others.first ?? "default"
-                    retryAfterModelLimit(on: target)
-                }
-            }
         default: break // Review actions open lazy Details in the shared row.
         }
     }
@@ -1793,28 +1722,8 @@ struct ChatPaneView: View {
                 .equatable()
         }
 
-        if source == .error, chat.reconnectStatus == nil, chat.quotaHold == nil, let err = chat.lastError {
-            if let limit = chat.modelLimit {
-                ChatModelLimitBanner(
-                    limit: limit, agent: chatAgent,
-                    onRetry: { guard canAct() else { return }; retryAfterModelLimit(on: $0) },
-                    onUsage: { guard canAct() else { return }; model.openUsage(for: project) },
-                    onSwitchAccount: { account in
-                        guard canAct() else { return }
-                        switchAccountAfterModelLimit(to: account)
-                    })
-                    .equatable()
-            } else if ChatCapacityError.isModelCapacity(err) {
-                ChatModelCapacityBanner(
-                    detail: err,
-                    alternatives: models.filter { $0 != chatModel },
-                    agent: chatAgent,
-                    onRetry: { guard canAct() else { return }; retryAfterModelCapacity(on: $0) },
-                    onReconnect: { guard canAct() else { return }; reconnectChat() })
-            } else {
-                ordinaryChatError(err, canAct: canAct)
-            }
-        }
+        // .error is carried by the alert dock above the composer
+        // (ChatAlertDockLeaf), never by this top row.
 
         if source == .generic, chat.reconnectStatus == nil, chat.quotaHold == nil, chat.lastError == nil,
            let n = chat.paneNoticeOccurrence {
@@ -1887,12 +1796,12 @@ struct ChatPaneView: View {
     }
 
 
-    /// The usage-limit status, resume controls and held-message actions, docked
-    /// directly above the composer instead of in the top notice row. Same
-    /// precedence as the header chain: a reconnect masks it, a staged resume
-    /// outranks the plain hold.
-    @ViewBuilder private var limitDock: some View {
-        if chat.reconnectStatus == nil {
+    /// What one alert dock item shows. Called from inside ChatAlertDockLeaf's
+    /// body, so every live read here (pending resume, hold, model limit,
+    /// error) subscribes the leaf, never the pane body.
+    @ViewBuilder private func dockContent(_ item: ChatDockItem) -> some View {
+        switch item.source {
+        case .limitResume:
             if let pending = chat.limitResumeController?.pending {
                 ChatLimitDock(status: ChatLimitDockPresentation.status(pending: pending, now: Date())) {
                     ChatLimitResumeCard(pending: pending,
@@ -1900,7 +1809,9 @@ struct ChatPaneView: View {
                         onDisableForTab: { chat.cancelLimitResume(disableForTab: true) },
                         compact: true)
                 }
-            } else if let hold = chat.quotaHold {
+            }
+        case .quotaHold:
+            if let hold = chat.quotaHold {
                 let merge = chat.heldBurstMerge
                 let started = chat.startedAccount
                 let now = Date()
@@ -1937,6 +1848,29 @@ struct ChatPaneView: View {
                         onDismiss: { chat.releaseQuotaHold(dispatch: false) })
                 }
             }
+        case .modelLimit:
+            if let limit = chat.modelLimit {
+                ChatModelLimitBanner(
+                    limit: limit, agent: chatAgent,
+                    onRetry: { retryAfterModelLimit(on: $0) },
+                    onUsage: { model.openUsage(for: project) },
+                    onSwitchAccount: { switchAccountAfterModelLimit(to: $0) })
+                    .equatable()
+            }
+        case .capacity:
+            ChatModelCapacityBanner(
+                detail: item.message,
+                alternatives: models.filter { $0 != chatModel },
+                agent: chatAgent,
+                onRetry: { retryAfterModelCapacity(on: $0) },
+                onReconnect: { reconnectChat() })
+        case .launchFailure, .lastError:
+            // Retry reuses the existing reconnect path: it restarts the chat on
+            // the same agent and account, resuming the latest conversation.
+            ChatDockErrorRow(item: item, rawError: chat.lastError,
+                             onAction: { reconnectChat() })
+        case .reconnect:
+            EmptyView() // still carried by the top row until the reconnect slice
         }
     }
 
@@ -1945,9 +1879,10 @@ struct ChatPaneView: View {
         let noticeContext = agentSetupContext
         let noticeEpoch = agentSetupEpoch
         let noticeOwner = noticeOwnerKey(noticeContext)
-        // Limit status lives in the bottom dock (limitDock), not the top row.
+        // Limit, error, launch-failure, capacity and model-limit alerts live in the
+        // bottom dock (ChatAlertDockLeaf), not the top row.
         let headerItems = noticeItems(
-            sources: noticeHeaderSources.filter { $0 != .limitResume && $0 != .quotaHold },
+            sources: noticeHeaderSources.filter { $0 != .limitResume && $0 != .quotaHold && $0 != .error },
             context: noticeContext)
         VStack(spacing: 0) {
             // PANE-ROOT structural beacon (wedge 43): the chat pane's own
@@ -2146,7 +2081,7 @@ struct ChatPaneView: View {
                 boundedHistoryTranscript
             }
 
-            limitDock
+            ChatAlertDockLeaf(chat: chat, agent: chatAgent) { dockContent($0) }
             composerEdge
             ChatSpeechTurnDriver(chat: chat, project: project, loopArmed: $spokenTurnLoop) {
                 spokenListenTrigger &+= 1

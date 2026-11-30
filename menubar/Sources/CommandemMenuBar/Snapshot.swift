@@ -8676,6 +8676,38 @@ enum Snapshot {
                 }
             }
         }
+        // Alert dock: a failed turn with its actual text and Retry, and the
+        // same dock with a second alert counted as "+1 more".
+        for (suffix, dark) in [("midnight", true), ("light", false)] {
+            ThemeStore.verificationOverride = toolbarFixtureThemeForBar(dark: dark)
+            for (kind, more) in [("error", false), ("more", true)] {
+                let name = "57f-chat-alert-dock-\(kind)-\(suffix)"
+                trace(name)
+                shot(name, into: dir, size: CGSize(width: 720, height: 150)) {
+                    let item = ChatDockItem(source: .lastError, cls: .turnFailed, title: "Chat error",
+                        message: "send failed: the connection was reset by the agent process",
+                        action: .init(kind: .retry, title: "Retry"))
+                    return VStack(spacing: 0) {
+                        Text("Synthetic transcript area, no provider session")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        ChatDockErrorRow(item: item, rawError: nil, onAction: {})
+                        if more {
+                            Text("+1 more").font(.caption2).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .padding(.horizontal, Space.sm)
+                        }
+                        Text("Message composer")
+                            .font(.callout).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .padding(.horizontal, Space.sm)
+                    }
+                    .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                    .themedForeground()
+                    .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+        }
         ThemeStore.verificationOverride = priorDockTheme
 
         // Composer row icon tint rule: neutral gray for every icon button, the
