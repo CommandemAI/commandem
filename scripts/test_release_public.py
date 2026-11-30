@@ -222,6 +222,20 @@ class ReleaseExportTests(ReleaseFixture):
         self.assertNotIn(MARKER, result.stdout)
         self.assertNotIn(MARKER, result.stderr)
 
+    def test_wrapper_fails_when_a_piped_command_fails(self):
+        # The wrapper's own option preamble (everything before the first cd or
+        # exec) must make a failing command inside a pipeline fail the shell.
+        lines = (ROOT / "scripts/release-public.sh").read_text().splitlines()
+        preamble = []
+        for line in lines:
+            if line.startswith(("cd ", "exec ")):
+                break
+            preamble.append(line)
+        result = subprocess.run(
+            ["sh", "-c", "\n".join(preamble) + "\nfalse | cat\nexit 0"],
+            capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(result.returncode, 0)
+
     def test_concurrent_invocations_and_unknown_arguments(self):
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(lambda _: self.run_gate(), range(2)))
