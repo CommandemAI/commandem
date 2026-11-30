@@ -57,6 +57,7 @@ type ChatEvent struct {
 	Role                string                  `json:"role,omitempty"`
 	Tool                string                  `json:"tool,omitempty"`
 	Message             string                  `json:"message,omitempty"`
+	ErrorClass          string                  `json:"error_class,omitempty"`
 	Privacy             *ChatPrivacyIssue       `json:"privacy,omitempty"`
 	PrivacyRecovery     *PrivacyRecoveryEpisode `json:"privacy_recovery,omitempty"`
 	PrivacyRecoveryItem *privacyrecovery.Item   `json:"privacy_recovery_item,omitempty"`

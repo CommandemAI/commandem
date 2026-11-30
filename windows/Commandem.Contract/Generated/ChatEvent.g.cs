@@ -46,6 +46,9 @@ public sealed record ChatEvent
     [JsonPropertyName("message")]
     public string? Message { get; init; }
 
+    [JsonPropertyName("error_class")]
+    public string? ErrorClass { get; init; }
+
     [JsonPropertyName("privacy")]
     public ChatPrivacyIssue? Privacy { get; init; }
 

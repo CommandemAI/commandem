@@ -46,6 +46,7 @@ export interface CommandemChatProxyNDJSONEventV1 {
     url?: string;
     [k: string]: unknown;
   };
+  error_class?: string;
   event: string;
   failure_kind?: string;
   file_path?: string;
