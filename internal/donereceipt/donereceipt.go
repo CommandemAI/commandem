@@ -135,7 +135,11 @@ func parseCommand(command, relCwd string) coverage {
 	var c coverage
 	toks := strings.Fields(command)
 	for i := 0; i < len(toks); i++ {
-		switch toks[i] {
+		tok := toks[i]
+		if strings.Contains(tok, "/") {
+			tok = path.Base(tok) // /usr/local/go/bin/go -> go
+		}
+		switch tok {
 		case "pytest":
 			c.py = true
 		case "swift":
