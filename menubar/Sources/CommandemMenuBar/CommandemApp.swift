@@ -1358,9 +1358,7 @@ struct CommandemApp: App {
         // admission and chat pause; writes diagnostics/relaunch-receipt.json that
         // the new process completes with its pid and start time.
         if RelaunchRoute.isRelaunch(url) {
-            RelaunchReceipt.request(supportDir: ThemeStore.supportDir, pid: ProcessInfo.processInfo.processIdentifier, requester: .url)
-            ChatTrace.note("RELAUNCH-STEP url-route requester=url")
-            AppUpdateWatch.relaunch(requester: .url)
+            AppUpdateWatch.relaunchFromURL()
             return
         }
         // commandem://diagnostics/input-state -- appends one input-state record

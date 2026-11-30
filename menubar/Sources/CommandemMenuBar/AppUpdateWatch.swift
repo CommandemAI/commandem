@@ -396,6 +396,13 @@ enum AppUpdateWatch {
         alert.window.defaultButtonCell = notNow.cell as? NSButtonCell
         return alert
     }
+    /// `commandem://relaunch`. The receipt's request half is written only once the relaunch is
+    /// admitted (see beginAdmittedRelaunch), never here: a refused or declined request must
+    /// leave nothing for a later unrelated launch to complete.
+    @MainActor static func relaunchFromURL() {
+        ChatTrace.note("RELAUNCH-STEP url-route requester=url")
+        relaunch(requester: .url)
+    }
     @MainActor static func relaunch(requester: RelaunchRequester = .unknown) {
         if RelaunchProgress.shared.inProgress {
             guard relaunchAdmissionGranted else { return }
@@ -432,6 +439,11 @@ enum AppUpdateWatch {
             effects.failed(failure, false) { relaunch(requester: requester) }
             return
         }
+        // Admitted and preflighted: only now is there a relaunch for the receipt to prove.
+        let receiptPid = ProcessInfo.processInfo.processIdentifier
+        if requester == .url {
+            RelaunchReceipt.request(supportDir: ThemeStore.supportDir, pid: receiptPid, requester: .url)
+        }
         progress.inProgress = true
         // Mission m-60289f3a, task 768.9: forRelaunch: true is what makes
         // this teardown DETACH a transport-capable chat instead of fully
@@ -451,6 +463,8 @@ enum AppUpdateWatch {
                 if !(launch ?? effects.launch)() {
                     progress.inProgress = false
                     relaunchAdmissionGranted = false
+                    // The helper never started, so nothing will relaunch: drop the pending request.
+                    RelaunchReceipt.clearPending(supportDir: ThemeStore.supportDir, pid: receiptPid)
                     let failure = RelaunchFailure(code: "helper_launch_failed",
                         reason: "The relaunch helper could not be started, so Commandem stayed open.")
                     effects.log("relaunch helper refused or failed (\(failure.code), requester=\(requester.rawValue)); application remains open; chats were stopped")
