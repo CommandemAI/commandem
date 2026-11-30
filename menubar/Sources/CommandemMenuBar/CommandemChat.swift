@@ -6201,12 +6201,37 @@ final class CommandemChat {
     // by one into the limit, each returning the same message -- the "~10
     // copies" report. Their bubbles stay queued in the transcript; their text
     // moves to heldSends so release can deliver them in order.
+    /// Bounded wait when no source names a reset; the hold then releases and the
+    /// next send meets the provider again (re-entering the hold if still limited).
+    static let noResetRecheck: TimeInterval = 30 * 60
+
+    /// The chat's own account's future `resets_at` from the usage cache; an
+    /// at-limit window wins, else the latest future one.
+    private func usageCacheReset(now: Date) -> Date? {
+        guard let args = lastStartArgs else { return nil }
+        let account = args.account.isEmpty ? "default" : args.account
+        let rows = (accountHeadroomSource(args.agent).rows ?? []).filter {
+            $0.provider == args.agent && ($0.account ?? "default") == account
+        }
+        let future: [(row: FleetUsageRow, at: Date)] = rows.compactMap { r in
+            guard let raw = r.resets_at, let d = eventTSFormatter.date(from: raw), d > now else { return nil }
+            return (r, d)
+        }
+        let atLimit = future.filter { $0.row.limitState == .at }
+        return (atLimit.isEmpty ? future : atLimit).map(\.at).max()
+    }
+
     func enterQuotaHold(kind: ChatCapacityError.Kind, raw: String, midTurn: Bool = false,
                         busyAtHit: Bool? = nil, turnOpen: Bool = false, selfStarted: String? = nil,
                         ownerInterrupt: Bool = false, now: Date = Date()) {
         let mayResume = kind == .limit && midTurn && !incognitoActive
         let reason = raw.split(separator: "\n").first.map(String.init) ?? raw
-        let reset = rateLimit?.resetsAt ?? ChatCapacityError.resetDate(in: raw, now: now)
+        // Sources, in order: the provider's rate_limit event, the reset in the text,
+        // the account usage cache (Codex words its refusal with no reset: 2026-11-30),
+        // then a bounded recheck so a limit hold can never wait forever.
+        let reset: Date? = rateLimit?.resetsAt ?? ChatCapacityError.resetDate(in: raw, now: now)
+            ?? (kind == .limit && lastStartArgs != nil
+                ? (usageCacheReset(now: now) ?? now.addingTimeInterval(Self.noResetRecheck)) : nil)
         var farResetNotice: String? = nil
         let hadHold = quotaHold != nil
         if var h = quotaHold {
