@@ -208,21 +208,9 @@ func cmdAnnounceNameSet(cmd *cobra.Command, args []string) int {
 // Named records use a separate durable queue. They must never become legacy
 // broadcasts that an older app can skip or route to a preferred provider tab.
 func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, fromName, role string, fromOwner bool, kind announce.Kind) int {
-	invalid := false
-	allowed := map[string]bool{"to": true, "from": true, "options": true, "yes": true, "json": true, "dry-run": true, "when": true, "threshold": true, "idempotency-key": true, "role": true, "as-owner": true, "not-owner": true, "kind": true, "message-file": true}
-	for current := cmd; current != nil; current = current.Parent() {
-		for _, flags := range []*pflag.FlagSet{current.Flags(), current.InheritedFlags(), current.PersistentFlags()} {
-			flags.Visit(func(flag *pflag.Flag) {
-				if !allowed[flag.Name] {
-					invalid = true
-				}
-			})
-		}
-	}
 	name := strings.TrimPrefix(to, "@")
-	if invalid || !announce.ValidName(name) || (strings.Contains(from, "@") && !announce.ValidLaneAddress(from)) {
-		fmt.Fprintln(os.Stderr, "commandem: named announce requires @name, a valid sender, and only --to/--from/--options/--when/--threshold/--idempotency-key/--role/--kind/--message-file/--as-owner/--not-owner/--yes/--json/--dry-run; broadcasts and --draft are incompatible. No note was stored.")
-		return 2
+	if code, cause := announceNamedRefusal(cmd, to, from); code != "" {
+		return announceRefuse(cmd, code, cause, to, from)
 	}
 	// --when defers delivery until the named agent's OWN usage frees up
 	// (Mission m-62902978). It is independent of the ordinary stage path
@@ -318,10 +306,8 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, 
 	}
 	yes, _ := cmd.Flags().GetBool("yes")
 	if !yes && !jsonOut {
-		fmt.Printf("Store one local note for @%s? Delivery spends one future turn in that tab when live; it expires after seven days.\n  %q\n[y/N] ", name, message)
-		if !confirmYes() {
-			fmt.Println("commandem: aborted; no note was stored.")
-			return 1
+		if ok, rc := announceConfirm(cmd, fmt.Sprintf("Store one local note for @%s? Delivery spends one future turn in that tab when live; it expires after seven days.\n  %q\n[y/N] ", name, message), to, from); !ok {
+			return rc
 		}
 	}
 	stored, err := announce.StageNamed(name, record, now)
