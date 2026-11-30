@@ -160,6 +160,7 @@ func TestPrePushScrubsGitEnv(t *testing.T) {
 	stub := "#!/bin/sh\n" +
 		"env | grep '^GIT_' > '" + envFile + "' || true\n" +
 		"FIX=$(mktemp -d)\n" +
+		"trap 'rm -rf \"$FIX\"' EXIT\n" + // this stub leaked one tmp.* folder per run
 		"mkdir -p \"$FIX/bare\" && git -C \"$FIX/bare\" init --bare -q\n" +
 		"mkdir -p \"$FIX/repo\" && git -C \"$FIX/repo\" init -q " +
 		"&& git -C \"$FIX/repo\" config user.email fixture@example.com " +
