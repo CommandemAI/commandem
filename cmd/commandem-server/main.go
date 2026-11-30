@@ -46,6 +46,9 @@ func run(args []string, stderr io.Writer) error {
 		return runArchive(args[0], args[1:], stderr)
 	}
 	if len(args) > 0 && args[0] == "account" {
+		if len(args) < 2 || (args[1] != "-h" && args[1] != "-help" && args[1] != "--help") {
+			announceMode(stderr, "account")
+		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		return runAccount(ctx, args[1:], stderr, func(addr net.Addr) { fmt.Fprintln(stderr, accountStartupLine(addr)) })
@@ -80,6 +83,10 @@ func run(args []string, stderr io.Writer) error {
 		}
 	}
 	switch *mode {
+	case "local", "team":
+		announceMode(stderr, *mode)
+	}
+	switch *mode {
 	case "local":
 		// Local mode is the preview exactly as it shipped. A team flag here is
 		// a mistake worth stopping for, not something to ignore.
@@ -105,6 +112,16 @@ func run(args []string, stderr io.Writer) error {
 		return serveTeam(ctx, *team, func(addr net.Addr) { fmt.Fprintln(os.Stderr, teamStartupLine(addr, team.behindProxy)) })
 	}
 	return fmt.Errorf("unknown --mode %q: use local or team", *mode)
+}
+
+// announceMode names the active mode on stderr before anything is served, so
+// an operator who selected it with COMMANDEM_SERVER_MODE sees it too. Team and
+// account mode face a network and are under review: say so in one line.
+func announceMode(w io.Writer, mode string) {
+	fmt.Fprintf(w, "%s: mode: %s (PREVIEW)\n", binaryName, mode)
+	if mode != "local" {
+		fmt.Fprintf(w, "%s: %s mode is a network-facing PREVIEW under security review; do not rely on it for production\n", binaryName, mode)
+	}
 }
 
 func startupLine(addr net.Addr) string {

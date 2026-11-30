@@ -70,3 +70,42 @@ func TestSecretFileModeCheck(t *testing.T) {
 		t.Errorf("serve with 0644 key: %v", err)
 	}
 }
+
+// The active mode is named on stderr before anything is served, whichever way
+// it was chosen. Team and account mode also say they are network facing and
+// under review. These runs fail later (no keys, no config); the lines must
+// already be out.
+func TestStartupNamesTheActiveMode(t *testing.T) {
+	const warning = "network-facing PREVIEW under security review"
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		env      string
+		wantMode string
+		warns    bool
+	}{
+		{"default", nil, "", "mode: local", false},
+		{"flag local", []string{"--mode", "local"}, "", "mode: local", false},
+		{"flag team", []string{"--mode", "team"}, "", "mode: team", true},
+		{"env team", nil, "team", "mode: team", true},
+		{"env local", nil, "local", "mode: local", false},
+		{"flag beats env", []string{"--mode", "local"}, "team", "mode: local", false},
+		{"account", []string{"account"}, "", "mode: account", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+			t.Setenv(envPrefix+"MODE", tc.env)
+			var out bytes.Buffer
+			_ = run(tc.args, &out)
+			if !strings.Contains(out.String(), tc.wantMode) {
+				t.Fatalf("stderr lacks %q:\n%s", tc.wantMode, out.String())
+			}
+			if got := strings.Contains(out.String(), warning); got != tc.warns {
+				t.Fatalf("warning present = %v, want %v:\n%s", got, tc.warns, out.String())
+			}
+			if strings.Contains(out.String(), "\u2014") {
+				t.Fatalf("em-dash in startup text:\n%s", out.String())
+			}
+		})
+	}
+}
