@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/CommandemAI/commandem/internal/gitro"
+	"github.com/CommandemAI/commandem/internal/planfresh"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/safegit"
 )
@@ -89,6 +90,11 @@ func Ahead(dir, branch, trunk string) (int, error) {
 		return 0, nil
 	}
 	n, _ := strconv.Atoi(fields[1])
+	if n > 0 {
+		if l, err := planfresh.BranchLanding(context.Background(), dir, trunk, branch); err == nil && l.ByContent {
+			return 0, nil
+		}
+	}
 	return n, nil
 }
 
@@ -110,6 +116,11 @@ func Observe(dir, branch, trunk string) (State, error) {
 	if len(fields) == 2 {
 		s.Behind, _ = strconv.Atoi(fields[0])
 		s.Ahead, _ = strconv.Atoi(fields[1])
+	}
+	if s.Ahead > 0 {
+		if l, err := planfresh.BranchLanding(context.Background(), dir, trunk, branch); err == nil && l.ByContent {
+			s.Ahead, s.LandedBy = 0, l.MatchingCommit
+		}
 	}
 	return s, nil
 }

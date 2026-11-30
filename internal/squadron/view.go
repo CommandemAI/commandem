@@ -71,12 +71,16 @@ type Commit struct {
 
 // GitState is the observed git state of a member's workbench.
 type GitState struct {
-	Branch  string
-	Dirty   bool
-	Ahead   int
-	Behind  int // commits on trunk this branch does not have
-	Commit  *Commit
-	Touched []string // changed against trunk, plus dirty files
+	Branch string
+	Dirty  bool
+	Ahead  int
+	Behind int // commits on trunk this branch does not have
+	// LandedBy is the short trunk commit whose content already holds this
+	// branch's work when its own commits are not ancestors of trunk (a
+	// rewritten or squashed branch). Ahead is 0 in that case.
+	LandedBy string
+	Commit   *Commit
+	Touched  []string // changed against trunk, plus dirty files
 	// DirtyCount is the number of uncommitted paths (status entries).
 	DirtyCount      int
 	PrimaryDir      string // exact primary checkout, for matching the base project
@@ -154,6 +158,7 @@ type MemberView struct {
 	Dirty         bool     `json:"dirty,omitempty"`
 	Ahead         int      `json:"ahead,omitempty"`
 	Behind        int      `json:"behind,omitempty"`
+	LandedBy      string   `json:"landed_by_content,omitempty"`
 	LastCommit    *Commit  `json:"last_commit,omitempty"`
 	TouchedPaths  []string `json:"touched_paths,omitempty"`
 	TouchedSource string   `json:"touched_source,omitempty"` // git | reported
@@ -446,6 +451,7 @@ func deriveMember(m Member, now time.Time, thr time.Duration, d Deps) MemberView
 	if m.WorkbenchDir != "" && d.Git != nil {
 		if g, ok := d.Git(m.WorkbenchDir); ok {
 			mv.GitBranch, mv.Dirty, mv.Ahead, mv.Behind, mv.LastCommit = g.Branch, g.Dirty, g.Ahead, g.Behind, g.Commit
+			mv.LandedBy = g.LandedBy
 			seen := map[string]bool{}
 			var merged []string
 			for _, p := range append(append([]string(nil), g.Touched...), m.Paths...) {

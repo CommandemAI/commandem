@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/gitro"
+	"github.com/CommandemAI/commandem/internal/planfresh"
 	"github.com/CommandemAI/commandem/internal/safegit"
 	"github.com/CommandemAI/commandem/internal/workbench"
 )
@@ -82,6 +83,11 @@ func observeGit(ctx context.Context, dir string) (GitState, bool) {
 				behind, behindErr := strconv.Atoi(f[0])
 				ahead, aheadErr := strconv.Atoi(f[1])
 				g.Behind, g.Ahead = behind, ahead
+				if ahead > 0 && aheadErr == nil {
+					if l, err := planfresh.BranchLanding(ctx, dir, trunk, branch); err == nil && l.ByContent {
+						g.Ahead, g.LandedBy = 0, l.MatchingCommit
+					}
+				}
 				countsKnown = trunk == configuredTrunk && behindErr == nil && aheadErr == nil
 			}
 		}

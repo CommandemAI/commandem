@@ -64,6 +64,10 @@ type State struct {
 	Dirty   bool   // uncommitted changes in the worktree
 	Ahead   int    // commits on Branch not on Trunk
 	Behind  int    // commits on Trunk not on Branch
+	// LandedBy is the short Trunk commit whose content already holds the
+	// branch's work when its commits are not ancestors of Trunk (rewritten
+	// or squashed). Ahead is 0 then; this says why.
+	LandedBy string
 
 	// Missing is true when git's own worktree administrative record still
 	// names this workbench (so Agent/Branch/Dir are known) but its working
@@ -138,7 +142,7 @@ func DecideLand(s State) (LandAction, error) {
 			"%s has uncommitted changes; commit them in %s first (land never stashes your work)",
 			s.Branch, s.Dir)
 	}
-	if s.Ahead == 0 && s.Behind == 0 {
+	if (s.Ahead == 0 && s.Behind == 0) || s.LandedBy != "" {
 		return LandAction{NoOp: true}, nil
 	}
 	return LandAction{Rebase: s.Behind > 0, FF: s.Ahead > 0}, nil
@@ -199,6 +203,9 @@ func (s State) Summary() string {
 	}
 	if s.Dirty {
 		bits = append(bits, "uncommitted")
+	}
+	if s.LandedBy != "" {
+		bits = append(bits, "landed by content as "+s.LandedBy)
 	}
 	if len(bits) == 0 {
 		return "in sync with " + s.Trunk
