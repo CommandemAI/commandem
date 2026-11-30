@@ -1,0 +1,19 @@
+Play store assets: rule-check and record a screenshot capture, check it for staleness, or diff and push the Play listing.
+
+Usage:
+  commandem store <screenshots <dir>|screenshots --check|play-upload <manifest>> [flags]
+
+Flags:
+      --app-version string        With --apply: the app version recorded in the manifest.
+      --apply                     With <dir>: strip alpha and write manifest.json (default is a dry run that only reports).
+      --check                     Report whether the newest manifest predates the latest Android UI change (exit 1 when stale).
+      --execute                   play-upload: open an edit, push only the changed items and commit it (prompts; refused in agent runs and plugins). Default is a read-only diff.
+      --git-commit string         With --apply: the git commit the app was built from, recorded in the manifest.
+  -h, --help                      help for store
+      --json                      Emit machine-readable JSON under the store_screenshots or play_upload key.
+      --key-file string           play-upload: Google service-account JSON key file (must be mode 0600). Default: the macOS Keychain.
+      --keychain-service string   play-upload: Keychain service holding the key (default commandem-play-service-account, account default).
+      --package string            play-upload: the Play package (default: package in store/play/app.toml).
+      --root string               With --check: the captures folder (default: <support>/store-assets/play).
+      --source string             play-upload: listing source dir (default: store/play in this checkout).
+      --yes                       play-upload --execute: skip the confirmation prompt.
