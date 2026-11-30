@@ -1218,6 +1218,7 @@ enum TranscriptDoc {
                 if !restrictNoteLinks {
                     linkRoadmapRefs(pr)   // bare #4 / mission 4 -> current project
                     linkMissionRefs(pr)   // <project>#4 -> that project (cross-project)
+                    linkBareMissionIDs(pr) // bare m-/t- ids -> their Mission, named
                 }
                 if let pal, vivid {
                     tintStatusWords(pr, context: .prose, palette: pal)

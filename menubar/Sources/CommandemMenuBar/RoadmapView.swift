@@ -5221,6 +5221,8 @@ struct RoadmapTask: Codable, Hashable {
     // Extended state (additive): "ask" (an agent stops + prompts here) or "skip"
     // (agents pass over it). "done" stays on the `done` bool; nil/"" = pending.
     var state: String?
+    /// Durable task id (t-xxxxxxxx); nil on an older CLI.
+    var id: String? = nil
 
     // effectiveState collapses done + state, mirroring the Go registry.TaskState.
     var effectiveState: String {

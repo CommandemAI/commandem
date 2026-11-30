@@ -794,6 +794,7 @@ enum CommandemRoadmapBoard {
         guard let data = r.output.data(using: .utf8), !data.isEmpty,
               var snap = decodeSnapshotForTest(data) else { return nil }
         snap.partial = !r.ok
+        MissionNameIndex.updateMissions(snap.missions)   // off the render path
         return snap
     }
 
@@ -880,6 +881,7 @@ enum CommandemRoadmapBoard {
         guard r.ok, let data = r.output.data(using: .utf8),
               let env = try? JSONDecoder().decode(MissionsEnvelope.self, from: data)
         else { return [:] }
+        MissionNameIndex.updateTasks(project: project, missions: env.missions)
         var out: [Int: [RoadmapTask]] = [:]
         for (i, mission) in env.missions.enumerated() {
             if let tasks = mission.tasks, !tasks.isEmpty { out[i + 1] = tasks }
