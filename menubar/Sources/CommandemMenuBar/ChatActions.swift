@@ -621,13 +621,22 @@ extension ChatPaneView {
     func pasteAttachments(from pb: NSPasteboard) -> Bool {
         switch ComposerPaste.handle(pb, supportsImages: chat.supportsAction("images", agent: chatAgent),
                                     add: { chat.pendingImages.append($0) }) {
-        case .notAttachment: return false
-        case .attached: return true
-        case .readTempImage(let url): attachTempImage(url); return true
+        case .notAttachment:
+            ChatTrace.note("COMPOSER-ATTACH outcome=not_attachment")
+            return false
+        case .attached(let count):
+            ChatTrace.note("COMPOSER-ATTACH outcome=attached count=\(count)")
+            return true
+        case .readTempImage(let url):
+            ChatTrace.note("COMPOSER-ATTACH outcome=temp_image_pending")
+            attachTempImage(url)
+            return true
         case .unsupported:
+            ChatTrace.note("COMPOSER-ATTACH outcome=unsupported")
             chat.notice = "This chat agent cannot take image attachments, so the pasted image was not attached."
             return true
         case .failed(let why):
+            ChatTrace.note("COMPOSER-ATTACH outcome=read_failed")
             chat.notice = why
             return true
         }
