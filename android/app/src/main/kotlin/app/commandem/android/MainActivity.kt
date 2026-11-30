@@ -1,18 +1,24 @@
 package app.commandem.android
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import app.commandem.android.data.DemoCommandemApi
 import app.commandem.android.data.FixtureStatusRepository
 import app.commandem.android.data.GmsPairingScanner
+import app.commandem.android.data.IncomingPairingLink
 import app.commandem.android.data.KeystoreCredentialStore
 import app.commandem.android.data.OwnerCheck
 import app.commandem.android.data.OwnerGate
+import app.commandem.android.data.PairingIntent
 import app.commandem.android.data.SharedPreferencesAccessStore
 import app.commandem.android.ui.CommandemNavHost
 import app.commandem.android.ui.adaptive.rememberAppWindowSizeClass
@@ -48,9 +54,24 @@ import app.commandem.android.ui.theme.CommandemTheme
  * the unlock window can close after 10 minutes in the background.
  */
 class MainActivity : FragmentActivity() {
+    private var incomingLink by mutableStateOf<IncomingPairingLink?>(null)
+
+    private fun readPairingLink(intent: Intent?) {
+        PairingIntent.linkFrom(intent?.action, intent?.dataString)?.let {
+            incomingLink = IncomingPairingLink(it)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readPairingLink(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        readPairingLink(intent)
         val credentialStore = KeystoreCredentialStore(applicationContext)
         val accessStore = SharedPreferencesAccessStore(applicationContext)
         OwnerCheck.attach(this)
@@ -65,6 +86,7 @@ class MainActivity : FragmentActivity() {
                         accessModeStore = accessStore,
                         ownerGate = ownerGate,
                         scanner = GmsPairingScanner(this),
+                        pairingLink = incomingLink,
                         demoApiFactory = { DemoCommandemApi(FixtureStatusRepository(applicationContext)::load) },
                     )
                 }
