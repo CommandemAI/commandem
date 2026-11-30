@@ -220,10 +220,9 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
         defer { fixture.close() }
         guard ready(fixture) else { return }
         fixture.chat.handle(Data(#"{"event":"error","message":"Synthetic legacy chat failure"}"#.utf8))
-        guard require("legacy normal error row", fixture: fixture,
-                      openingDetails: "Chat needs your attention", {
-            self.buttons("Reconnect", in: fixture.host).count == 1 &&
-                self.hasText("Chat error: Synthetic legacy chat failure", in: fixture.host)
+        guard require("legacy normal error row", fixture: fixture, {
+            self.buttons("Retry", in: fixture.host).count == 1 &&
+                self.hasText("Synthetic legacy chat failure", in: fixture.host)
         }) else { return }
         print("PRIVACY_UI_INSTRUMENT LEGACY_RENDER_WITNESS_PASS")
         XCTAssertTrue(buttons("Privacy settings", in: fixture.host).isEmpty)
@@ -242,8 +241,8 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
             defer { fixture.close() }
             guard ready(fixture) else { return }
             fixture.chat.handle(try JSONSerialization.data(withJSONObject: ["event": "error", "message": raw]))
-            guard require("launch failure detail", fixture: fixture, openingDetails: "Chat needs your attention", {
-                self.buttons("Reconnect", in: fixture.host).count == 1
+            guard require("launch failure detail", fixture: fixture, {
+                self.buttons("Retry", in: fixture.host).count == 1
             }) else { return }
             XCTAssertTrue(hasText(title, in: fixture.host), "The headline identifies what happened")
             XCTAssertTrue(hasText(cause, in: fixture.host), "The cause uses plain language")
@@ -270,7 +269,7 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
         XCTAssertTrue(hasText("Privacy blocked this request", in: fixture.host), "PRIVACY_CONTEXT_CONTRACT")
         XCTAssertEqual(buttons("Privacy settings", in: fixture.host).count, 1, "PRIVACY_SETTINGS_CONTRACT")
         XCTAssertEqual(buttons("Dismiss", in: fixture.host).count, 1, "PRIVACY_DISMISS_CONTRACT")
-        XCTAssertTrue(buttons("Reconnect", in: fixture.host).isEmpty, "PRIVACY_NO_RECONNECT_CONTRACT")
+        XCTAssertTrue(buttons("Retry", in: fixture.host).isEmpty && buttons("Reconnect", in: fixture.host).isEmpty, "PRIVACY_NO_RECONNECT_CONTRACT")
         XCTAssertFalse(hasText("Chat error: SYNTHETIC_PRIVATE_DIAGNOSTIC", in: fixture.host), "PRIVACY_SAFE_COPY_CONTRACT")
         XCTAssertTrue(hasText(Fixture.draft, in: fixture.host))
         XCTAssertEqual(ChatDraftPrefs.draft(for: fixture.project), Fixture.draft)
@@ -316,7 +315,7 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
         }) else { return }
         XCTAssertTrue(hasText(Fixture.draft, in: fixture.host))
         XCTAssertEqual(ChatDraftPrefs.draft(for: fixture.project), Fixture.draft)
-        XCTAssertTrue(buttons("Reconnect", in: fixture.host).isEmpty)
+        XCTAssertTrue(buttons("Retry", in: fixture.host).isEmpty && buttons("Reconnect", in: fixture.host).isEmpty)
         XCTAssertFalse(fixture.chat.isRunning)
     }
 
@@ -340,7 +339,7 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
         }) else { return }
         XCTAssertEqual(buttons("Privacy settings", in: fixture.host).count, 1)
         XCTAssertEqual(buttons("Dismiss", in: fixture.host).count, 1)
-        XCTAssertTrue(buttons("Reconnect", in: fixture.host).isEmpty)
+        XCTAssertTrue(buttons("Retry", in: fixture.host).isEmpty && buttons("Reconnect", in: fixture.host).isEmpty)
         mount(images: false, auditFailed: false)
         guard require("healthy warning opposites on same host", fixture: fixture, {
             self.hasText("Privacy check could not complete", in: fixture.host) &&
@@ -389,7 +388,7 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
         XCTAssertNil(fixture.chat.processIdentifierForTesting)
         XCTAssertFalse(fixture.chat.isRunning)
         XCTAssertEqual(fixture.chat.messages.first(where: { $0.id == refused.id })?.text, refused.text)
-        XCTAssertTrue(buttons("Reconnect", in: fixture.host).isEmpty)
+        XCTAssertTrue(buttons("Retry", in: fixture.host).isEmpty && buttons("Reconnect", in: fixture.host).isEmpty)
     }
     func testMountedBusyPrivacyFailureExplainsOverridePrerequisite() throws {
         let fixture = try Fixture()
