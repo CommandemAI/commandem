@@ -61,7 +61,7 @@ func cmdDoctorLive(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	fl := cmd.Flags()
-	for _, name := range []string{"deps", "missions", "owner-eye", "links", "apply", "attribution"} {
+	for _, name := range []string{"deps", "missions", "owner-eye", "links", "clean-temp", "apply", "attribution"} {
 		if v, _ := fl.GetBool(name); v {
 			return doctorLiveUsage("doctor --live cannot be combined with --%s", name)
 		}

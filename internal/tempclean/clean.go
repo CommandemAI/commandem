@@ -46,10 +46,10 @@ func DefaultEnv() Env {
 
 // Report is what a scan found.
 type Report struct {
-	TmpEntries    int
-	Clones        int
-	GoBuildBytes  int64
-	GoBuildCapped bool // the walk hit its time budget; GoBuildBytes is a lower bound
+	TmpEntries       int
+	Clones           int
+	GoBuildBytes     int64
+	GoBuildEstimated bool // GoBuildBytes is extrapolated from sampled hash folders, not summed
 }
 
 // Scan counts. It never deletes.
@@ -62,7 +62,7 @@ func Scan(e Env) Report {
 	}
 	r.Clones = len(Snapshot(e.CloneDir))
 	if e.GoBuildDir != "" {
-		r.GoBuildBytes, r.GoBuildCapped = dirSize(e.GoBuildDir, e.Budget)
+		r.GoBuildBytes, r.GoBuildEstimated = cacheSize(e.GoBuildDir, e.Budget)
 	}
 	return r
 }
@@ -78,8 +78,8 @@ func (r Report) Findings(t Thresholds) []string {
 	}
 	if r.GoBuildBytes > t.GoBuildBytes {
 		s := itoa(int(r.GoBuildBytes>>30)) + " GB in the Go build cache (limit " + itoa(int(t.GoBuildBytes>>30)) + " GB"
-		if r.GoBuildCapped {
-			s += ", at least"
+		if r.GoBuildEstimated {
+			s = "about " + s
 		}
 		out = append(out, s+")")
 	}
@@ -103,6 +103,35 @@ func itoa(n int) string {
 		b = append([]byte{'-'}, b...)
 	}
 	return string(b)
+}
+
+var hexDir = regexp.MustCompile(`^[0-9a-f]{2}$`)
+
+// cacheSize sizes a Go build cache. The cache holds millions of files spread
+// evenly over 256 two-hex-digit folders, so a full walk takes minutes; sum
+// eight evenly spaced folders and scale up instead. Any other layout is
+// walked, bounded by budget.
+func cacheSize(root string, budget time.Duration) (int64, bool) {
+	ents, err := os.ReadDir(root)
+	if err != nil {
+		return 0, false
+	}
+	var shards []string
+	for _, e := range ents {
+		if e.IsDir() && hexDir.MatchString(e.Name()) {
+			shards = append(shards, filepath.Join(root, e.Name()))
+		}
+	}
+	const samples = 8
+	if len(shards) < 16 {
+		return dirSize(root, budget)
+	}
+	var sum int64
+	for i := 0; i < samples; i++ {
+		n, _ := dirSize(shards[i*len(shards)/samples], budget)
+		sum += n
+	}
+	return sum * int64(len(shards)) / samples, true
 }
 
 func dirSize(root string, budget time.Duration) (int64, bool) {

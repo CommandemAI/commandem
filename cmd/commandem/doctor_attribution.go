@@ -29,6 +29,7 @@ func newDoctorCobra() *cobra.Command {
 		fs.Bool("missions", false, "Audit legacy Project#N references; --apply rewrites them to durable Mission IDs.")
 		fs.Bool("owner-eye", false, "Owner's-eye presentation audit: notification budget, truthful failure status, and render sentinels over real local state (read-only; Mission 801).")
 		fs.Bool("links", false, "Link coverage: how many receipts are linked to a run id, a Mission choice and a binary stamp, naming each unlinked row (read-only).")
+		fs.Bool("clean-temp", false, "List build and test leftovers older than a day (private test homes in the temp folder, stale Chrome code_sign_clone folders; never the newest clone); --apply deletes them.")
 		fs.Bool("json", false, "Emit machine-readable JSON.")
 		fs.Bool("live", false, "Owner-invoked live check: run ONE tiny real turn per signed-in account of <provider> (default: every provider) and check the model, a read-only tool call and the account home. May spend real provider quota.")
 		fs.String("account", "", "With --live <provider>: check one named account only.")

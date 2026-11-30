@@ -39,6 +39,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/roadmap"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/tempclean"
 )
 
 // Status is a check outcome. A named type (not a bare string) so the
@@ -1259,6 +1260,31 @@ func checkPolicyReadable(workingDir string) Result {
 // FleetChecks returns checks about owner-wide state, reported once instead of
 // once per project.
 func FleetChecks() []Result {
+	return append(policyFleetChecks(), tempLeftoverChecks()...)
+}
+
+// tempcleanEnv and tempcleanLimits are seams so tests never scan the real
+// temp folder, Chrome clone folder or Go cache.
+var (
+	tempcleanEnv    = tempclean.DefaultEnv
+	tempcleanLimits = tempclean.Default
+)
+
+// tempLeftoverChecks warns when build and test leftovers pile up: too many
+// entries in the temp folder, Chrome code_sign_clone folders, or an oversized
+// Go build cache. Silent when under every limit (2026-11-30: the data volume
+// reached 17 GB free before anything said so). Report only; it never deletes.
+func tempLeftoverChecks() []Result {
+	findings := tempclean.Scan(tempcleanEnv()).Findings(tempcleanLimits)
+	if len(findings) == 0 {
+		return nil
+	}
+	return []Result{{Name: "temp_leftovers", Status: StatusFail, State: "stale",
+		Message: strings.Join(findings, "; "),
+		FixHint: "preview with `" + strings.TrimSuffix(tempclean.CleanCommand, " --apply") + "`, then run `" + tempclean.CleanCommand + "`; the Go build cache is cleared with `go clean -cache`"}}
+}
+
+func policyFleetChecks() []Result {
 	r := Result{Name: "policy_readable"}
 	if err := policy.GlobalReadError(); err != nil {
 		r.Status = StatusFail

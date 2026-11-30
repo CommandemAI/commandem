@@ -19,6 +19,7 @@ Flags:
       --agent string     With --attribution: all, claude, codex, gemini, copilot, aider, or grok; --apply requires explicit claude. (default "all")
       --apply            Write proposed fixes; with --attribution, disable supported Claude commit/PR text in one explicit scope.
       --attribution      Inspect documented commit/PR attribution controls; effective behavior remains unknown.
+      --clean-temp       List build and test leftovers older than a day (private test homes in the temp folder, stale Chrome code_sign_clone folders; never the newest clone); --apply deletes them.
       --deps             Preflight external tools (claude/git/gh/go) + auth instead of the registry.
       --dry-run          With --live: list the turns, models, modes and redacted argv it would run; start nothing, spend nothing.
   -h, --help             help for doctor
