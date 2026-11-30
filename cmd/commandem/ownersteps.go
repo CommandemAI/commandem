@@ -125,6 +125,7 @@ func detectOwnerAnswers(steps []rules.OwnerStep, dirs map[string]string, now tim
 		}
 		return admDir
 	}
+	steps = adoptUnrecordedAdmiralPosts(steps)
 	// Open steps by chat: a reply answers only the newest open step whose
 	// anchor precedes it, so each check needs its chat-mates' anchors.
 	anchorsByChat := map[string][]string{}
