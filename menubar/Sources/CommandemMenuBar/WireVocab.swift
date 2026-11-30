@@ -674,3 +674,17 @@ enum ApprovalResolutionVocab: String, CaseIterable {
     case cancelled
     case providerSettled = "provider_settled"
 }
+
+
+/// `error_class` on a chat `error` event: what kind of failure the Go proxy
+/// classified. Mirrors contract/vocab.json `chat_error_classes`; the dock uses
+/// it to pick a class and action, and falls back to message matching when the
+/// field is absent (an older proxy).
+enum ChatErrorClassVocab: String, CaseIterable {
+    case limit
+    case connection
+    case signIn = "sign_in"
+    case turnFailed = "turn_failed"
+    case blockedSend = "blocked_send"
+    case unknown
+}
