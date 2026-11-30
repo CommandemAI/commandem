@@ -54,9 +54,37 @@ func runGit(t *testing.T, dir string, env []string, args ...string) (string, str
 	return so.String(), se.String(), code
 }
 
-// workbenchFixture builds a base repo, a linked worktree named like a pooled
-// workbench (<baseslug>-<slot>) and a lease for it held by ownerSession.
-func workbenchFixture(t *testing.T, withLease bool) (shimDir, wt string) {
+// fakeCommandem installs a "commandem" script in a fresh directory placed
+// first on PATH for this test. It appends its argv to calls.log and prints
+// stderr text then exits with rc. rc < 0 installs nothing (binary absent).
+func fakeCommandem(t *testing.T, rc int, stderr string) (calls string) {
+	t.Helper()
+	dir := t.TempDir()
+	calls = filepath.Join(dir, "calls.log")
+	if rc >= 0 {
+		body := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> %q\nprintf '%%s\\n' %q >&2\nexit %d\n", calls, stderr, rc)
+		if err := os.WriteFile(filepath.Join(dir, "commandem"), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Keep the real commandem (if any) out of the way.
+	t.Setenv("PATH", dir+":/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin")
+	return calls
+}
+
+func readCalls(t *testing.T, calls string) []string {
+	b, err := os.ReadFile(calls)
+	if err != nil {
+		return nil
+	}
+	return strings.Split(strings.TrimSpace(string(b)), "\n")
+}
+
+const holderText = "commandem: workbench claude-4 is held by claude session sess-owner-1111 tab T1; run commandem workbench take"
+
+// workbenchFixture builds a base repo and a linked worktree named like a
+// pooled workbench. Ownership is decided by the (fake) verb, not by files.
+func workbenchFixture(t *testing.T) (shimDir, wt string) {
 	t.Helper()
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	t.Setenv("COMMANDEM_SUPPORT_DIR", "")
@@ -82,16 +110,6 @@ func workbenchFixture(t *testing.T, withLease bool) (shimDir, wt string) {
 	if _, se, c := runGit(t, base, env, "worktree", "add", "-q", "-b", "agent/claude-4", wt); c != 0 {
 		t.Fatalf("worktree add: %s", se)
 	}
-	if withLease {
-		leaseDir := filepath.Join(os.Getenv("COMMANDEM_HOME"), "workbenches", "commandem")
-		if err := os.MkdirAll(leaseDir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		lease := fmt.Sprintf("{\n  \"schema_version\": 1,\n  \"slot\": \"claude-4\",\n  \"base_project\": \"Commandem\",\n  \"owner\": {\n    \"agent\": \"claude\",\n    \"session_id\": %q\n  },\n  \"taken_at\": \"2026-11-30T00:00:00Z\",\n  \"updated_at\": \"2026-11-30T00:00:00Z\"\n}\n", ownerSession)
-		if err := os.WriteFile(filepath.Join(leaseDir, "claude-4.json"), []byte(lease), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
 	return dir, wt
 }
 
@@ -100,14 +118,15 @@ func currentBranch(t *testing.T, wt string, env []string) string {
 	return strings.TrimSpace(out)
 }
 
-func TestOtherSessionSwitchRefusedNamingHolder(t *testing.T) {
-	shim, wt := workbenchFixture(t, true)
+func TestOwnsExit1SwitchRefusedNamingHolder(t *testing.T) {
+	shim, wt := workbenchFixture(t)
+	calls := fakeCommandem(t, 1, holderText)
 	env := ownerEnv(shim, otherSession)
 	_, se, code := runGit(t, wt, env, "switch", "-c", "x")
 	if code == 0 {
-		t.Fatalf("switch in another session's workbench passed; stderr=%s", se)
+		t.Fatalf("switch in another lane's workbench passed; stderr=%s", se)
 	}
-	for _, want := range []string{"Do not change files in another lane's workbench", "claude", ownerSession, "COMMANDEM_WORKBENCH_OVERRIDE=1"} {
+	for _, want := range []string{"Do not change files in another lane's workbench", holderText, "workbench take", "COMMANDEM_WORKBENCH_OVERRIDE=1"} {
 		if !strings.Contains(se, want) {
 			t.Errorf("refusal missing %q: %s", want, se)
 		}
@@ -115,10 +134,18 @@ func TestOtherSessionSwitchRefusedNamingHolder(t *testing.T) {
 	if b := currentBranch(t, wt, env); b != "agent/claude-4" {
 		t.Errorf("branch moved to %q", b)
 	}
-	// The -C form is caught the same way, from outside the worktree.
+	if got := readCalls(t, calls); len(got) == 0 || got[0] != "workbench owns --dir "+wt {
+		t.Errorf("verb calls = %q, want --dir %s", got, wt)
+	}
+	// The -C form is caught the same way, from outside the worktree, and the
+	// -C directory is what the verb is asked about.
 	_, _, code = runGit(t, t.TempDir(), env, "-C", wt, "checkout", "-b", "y")
 	if code == 0 {
 		t.Errorf("git -C <wt> checkout -b passed")
+	}
+	got := readCalls(t, calls)
+	if last := got[len(got)-1]; last != "workbench owns --dir "+wt {
+		t.Errorf("-C call = %q, want --dir %s", last, wt)
 	}
 	_, _, code = runGit(t, wt, env, "checkout", "--", "nothing")
 	if code == 0 {
@@ -126,39 +153,51 @@ func TestOtherSessionSwitchRefusedNamingHolder(t *testing.T) {
 	}
 }
 
-func TestSameSessionSwitchPasses(t *testing.T) {
-	shim, wt := workbenchFixture(t, true)
+func TestOwnsExit0SwitchPasses(t *testing.T) {
+	shim, wt := workbenchFixture(t)
+	fakeCommandem(t, 0, "")
 	env := ownerEnv(shim, ownerSession)
 	if _, se, code := runGit(t, wt, env, "switch", "-c", "x"); code != 0 {
-		t.Fatalf("same-session switch refused: %s", se)
+		t.Fatalf("owner switch refused: %s", se)
 	}
 }
 
-func TestNoLeaseSwitchPasses(t *testing.T) {
-	shim, wt := workbenchFixture(t, false)
-	env := ownerEnv(shim, otherSession)
-	if _, se, code := runGit(t, wt, env, "switch", "-c", "x"); code != 0 {
-		t.Fatalf("switch without a lease refused: %s", se)
+func TestOwnsNonRefusalStatusesPass(t *testing.T) {
+	for name, rc := range map[string]int{"bad usage": 2, "unknown verb on older binary": 2, "killed": 137, "not found": 127, "missing binary": -1} {
+		t.Run(name, func(t *testing.T) {
+			shim, wt := workbenchFixture(t)
+			fakeCommandem(t, rc, "commandem: unknown flag: --dir")
+			env := ownerEnv(shim, otherSession)
+			if _, se, code := runGit(t, wt, env, "switch", "-c", "x"); code != 0 {
+				t.Fatalf("rc %d should pass, got refusal: %s", rc, se)
+			}
+		})
 	}
 }
 
-func TestOverrideDisclosedAndPasses(t *testing.T) {
-	shim, wt := workbenchFixture(t, true)
+func TestOverrideDisclosedLoggedAndPasses(t *testing.T) {
+	shim, wt := workbenchFixture(t)
+	fakeCommandem(t, 1, holderText)
 	env := ownerEnv(shim, otherSession, "COMMANDEM_WORKBENCH_OVERRIDE=1")
 	_, se, code := runGit(t, wt, env, "switch", "-c", "x")
 	if code != 0 {
 		t.Fatalf("override did not pass: %s", se)
 	}
-	if !strings.Contains(se, "WORKBENCH OVERRIDE") || !strings.Contains(se, ownerSession) {
+	if !strings.Contains(se, "WORKBENCH OVERRIDE") || !strings.Contains(se, "sess-owner-1111") {
 		t.Errorf("override not disclosed on stderr: %s", se)
 	}
 	if b := currentBranch(t, wt, env); b != "x" {
 		t.Errorf("override switch did not happen, branch %q", b)
 	}
+	logb, _ := os.ReadFile(logPath())
+	if n := strings.Count(string(logb), "workbench-override"); n != 1 {
+		t.Errorf("want exactly one override log line, got %d: %s", n, logb)
+	}
 }
 
-func TestOtherSessionDestructiveCommandsRefused(t *testing.T) {
-	shim, wt := workbenchFixture(t, true)
+func TestOwnsDestructiveCommandsRefused(t *testing.T) {
+	shim, wt := workbenchFixture(t)
+	fakeCommandem(t, 1, holderText)
 	env := ownerEnv(shim, otherSession)
 	for _, args := range [][]string{
 		{"reset", "--hard"},
@@ -172,31 +211,24 @@ func TestOtherSessionDestructiveCommandsRefused(t *testing.T) {
 			t.Errorf("git %v not refused (code %d): %s", args, code, se)
 		}
 	}
-	// Non-destructive forms pass.
-	for _, args := range [][]string{{"reset", "--soft", "HEAD"}, {"clean", "-n"}, {"restore", "--staged", "file.txt"}} {
-		if se := mustNotRefuse(t, wt, env, args...); se != "" {
+}
+
+// Read-only and index-only forms never consult the verb at all.
+func TestReadOnlyCommandsNeverCallVerb(t *testing.T) {
+	shim, wt := workbenchFixture(t)
+	calls := fakeCommandem(t, 1, holderText)
+	env := ownerEnv(shim, otherSession)
+	for _, args := range [][]string{
+		{"status"}, {"log", "--oneline"}, {"diff"}, {"branch", "--show-current"},
+		{"reset", "--soft", "HEAD"}, {"reset"}, {"clean", "-n"}, {"restore", "--staged", "file.txt"},
+	} {
+		_, se, _ := runGit(t, wt, env, args...)
+		if strings.Contains(se, "another lane's workbench") {
 			t.Errorf("git %v wrongly refused: %s", args, se)
 		}
 	}
-}
-
-// mustNotRefuse returns the refusal text, "" when git was not refused by the
-// shim (git itself may still fail, e.g. a missing pathspec).
-func mustNotRefuse(t *testing.T, wt string, env []string, args ...string) string {
-	_, se, _ := runGit(t, wt, env, args...)
-	if strings.Contains(se, "another lane's workbench") {
-		return se
-	}
-	return ""
-}
-
-func TestReadOnlyCommandsAlwaysPass(t *testing.T) {
-	shim, wt := workbenchFixture(t, true)
-	env := ownerEnv(shim, otherSession)
-	for _, args := range [][]string{{"status"}, {"log", "--oneline"}, {"diff"}, {"branch", "--show-current"}} {
-		if _, se, code := runGit(t, wt, env, args...); code != 0 || strings.Contains(se, "refused") {
-			t.Errorf("git %v: code %d stderr %s", args, code, se)
-		}
+	if got := readCalls(t, calls); len(got) != 0 {
+		t.Errorf("verb called for read-only commands: %q", got)
 	}
 }
 
