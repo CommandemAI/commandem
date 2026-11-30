@@ -241,6 +241,16 @@ func slotRun(label, prioFlag string, argv []string) int {
 		}
 	}
 
+	if !logged {
+		// Already inside a held slot (a hook, a shim): no second slot is taken,
+		// but the run still leaves a receipt so a done claim can see it.
+		now := time.Now()
+		rec = buildslot.Record{Label: label, Lane: "nested", Priority: prio, Mechanism: mech,
+			QueuedAt: now, StartedAt: now, LoadQueue: buildslot.LoadAvg(), LoadStart: buildslot.LoadAvg(),
+			Command: slotReceiptCommand(argv)}
+		rec.CWD, _ = os.Getwd()
+		logged = true
+	}
 	if err := child.Start(); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: slot run: %v\n", err)
 		return 127

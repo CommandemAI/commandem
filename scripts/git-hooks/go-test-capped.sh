@@ -117,13 +117,21 @@ if [ "${#whole_args[@]}" -ne 2 ]; then
     exit 2
 fi
 
+slot_bin="$(command -v commandem 2>/dev/null || true)"
+if [ -n "$slot_bin" ] && ! "$slot_bin" slot --help >/dev/null 2>&1; then slot_bin=""; fi
 status=0
 step() {
     local name="$1" shown="$2" started elapsed rc
     shift 2
     started="$(date +%s)"
     echo "go-test-capped: step $name: $shown" >&2
-    "$go_bin" test "$@"
+    # Through `commandem slot run` (nested inside the held slot: no second
+    # slot, but a run-log receipt the done-receipt check can see).
+    if [ -n "$slot_bin" ]; then
+        "$slot_bin" slot run --label go-test-capped -- "$go_bin" test "$@"
+    else
+        "$go_bin" test "$@"
+    fi
     rc=$?
     elapsed="$(($(date +%s) - started))"
     echo "go-test-capped: step $name exit=$rc seconds=$elapsed" >&2

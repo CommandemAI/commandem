@@ -41,6 +41,7 @@ func TestPassingReceiptCoversPackages(t *testing.T) {
 			rec("/w/claude-4/cmd/commandem", "go test .", 0, later),
 		},
 		"recursive": {rec("/w/claude-4", "go test -count=1 ./internal/... ./cmd/...", 0, later)},
+		"abs go":    {rec("/w/claude-4", "/usr/local/go/bin/go test -p 1 ./internal/foo ./cmd/commandem", 0, later)},
 		"all":       {rec("/w/claude-4", "go test ./...", 0, later)},
 		"make test": {rec("/w/claude-4", "make test", 0, later)},
 		"flag value skipped": {
