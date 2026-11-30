@@ -14,6 +14,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
+
+	"github.com/CommandemAI/commandem/internal/tempclean"
 )
 
 // defaultTimeout bounds a capture when the caller's context has no deadline --
@@ -57,7 +59,9 @@ func Capture(ctx context.Context, url, outPath string, opts Options) error {
 		defer cancel()
 	}
 
-	cmd := exec.CommandContext(ctx, chrome, chromeArgs(url, outPath, udd, opts)...)
+	cloneDir := tempclean.CloneDir()
+	cloneBefore := tempclean.Snapshot(cloneDir)
+	cmd := exec.CommandContext(ctx, chrome, AdaptArgs(chrome, chromeArgs(url, outPath, udd, opts))...)
 	// `--headless=new` writes the PNG and then often does NOT exit promptly (it
 	// keeps child processes alive), so waiting on the process blocks for the full
 	// timeout even though the shot is already done. Instead: start it, POLL for
@@ -69,8 +73,12 @@ func Capture(ctx context.Context, url, outPath string, opts Options) error {
 		return fmt.Errorf("webshot: start chrome: %w", err)
 	}
 	defer func() {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait() // reap (we killed it; the error is expected)
+		// SIGTERM first so Chrome removes its own code_sign_clone; SIGKILL
+		// only after the grace period. Then drop any clone this launch left.
+		Stop(cmd, StopGrace, nil, nil)
+		if MakesCodeSignClone(chrome) {
+			tempclean.RemoveNew(cloneDir, cloneBefore)
+		}
 	}()
 
 	poll := time.NewTicker(150 * time.Millisecond)
@@ -153,9 +161,13 @@ var chromeAppPaths = []string{
 var chromePathNames = []string{"google-chrome", "chromium", "chromium-browser", "chrome"}
 
 // ChromePath locates a headless-capable browser: COMMANDEM_CHROME override, then
-// the standard macOS app locations, then PATH.
+// an installed Playwright headless shell, then the standard macOS app
+// locations, then PATH.
 func ChromePath() (string, bool) {
-	return findChrome(os.Getenv("COMMANDEM_CHROME"), chromeAppPaths, chromePathNames, exec.LookPath)
+	// A managed headless shell comes before the system app: it creates no
+	// code_sign_clone (see browser.go). COMMANDEM_CHROME still wins.
+	paths := append(managedHeadlessShells(userHome()), chromeAppPaths...)
+	return findChrome(os.Getenv("COMMANDEM_CHROME"), paths, chromePathNames, exec.LookPath)
 }
 
 // findChrome is the pure search/fallback logic behind ChromePath: an
