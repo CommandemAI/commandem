@@ -3505,6 +3505,23 @@ final class CommandemChat {
             })
     }
 
+    /// One transcript line per terminal failure, so the history keeps what the
+    /// dock clears. An identical consecutive line is not repeated.
+    @ObservationIgnored private var failureAwaitingRecovery = false
+    private func recordFailureLine(_ text: String) {
+        failureAwaitingRecovery = true
+        let line = "Chat error: " + text
+        if messages.last(where: { $0.role == "system" })?.text == line { return }
+        messages.append(ChatMessage(role: "system", text: line))
+    }
+
+    /// The matching line when the chat is live again after a recorded failure.
+    private func recordRecoveryLine() {
+        guard failureAwaitingRecovery else { return }
+        failureAwaitingRecovery = false
+        messages.append(ChatMessage(role: "system", text: "Recovered: the chat is connected again."))
+    }
+
     /// The proxy's stdout closed while this generation was current. The owner
     /// asked for none of that, so say so: with no error already explaining it,
     /// name the disconnect so the dock can show a reason and Reconnect.
@@ -7724,6 +7741,7 @@ final class CommandemChat {
                restartContinuationRequested {
                 armRestartContinuationIfEligible(generation: restartContinuationGeneration)
             }
+            recordRecoveryLine()
         case "thinking":
             // Guard the @Published set: it fires objectWillChange on EVERY
             // assignment even when the value is unchanged, and this runs per
@@ -8166,6 +8184,7 @@ final class CommandemChat {
             }
             else if let named = namedModelError(raw: raw) { modelLimit = named }
             lastError = ChatCapacityError.message(raw)
+            if !(ev.historical ?? false) { recordFailureLine(ChatCapacityError.message(raw)) }
             loading = false
             streamingBuf = ""; thinkingBuf = ""; flushRender()
             busy = false
