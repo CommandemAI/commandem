@@ -65,7 +65,7 @@ final class SpeechPlaybackTests: XCTestCase {
     func testEmptySpeechCompletesImmediately() {
         var completed = false
         let suiteName = "commandem.test.speech.\(UUID().uuidString)"
-        let suite = UserDefaults(suiteName: suiteName)!
+        let suite = ScratchDefaults(suiteName: suiteName)!
         defer { suite.removePersistentDomain(forName: suiteName) }
         SpeechPlaybackController(defaults: suite).speak("   ") { completed = true }
         XCTAssertTrue(completed)
@@ -74,7 +74,7 @@ final class SpeechPlaybackTests: XCTestCase {
     @MainActor
     func testSpeakReadsInjectedDefaultsNeverTheRealPreferences() {
         let suiteName = "commandem.test.speech.\(UUID().uuidString)"
-        let suite = UserDefaults(suiteName: suiteName)!
+        let suite = ScratchDefaults(suiteName: suiteName)!
         defer { suite.removePersistentDomain(forName: suiteName) }
         suite.set("com.example.voice", forKey: SpeechPlaybackPrefs.voiceKey)
         suite.set(0.31, forKey: SpeechPlaybackPrefs.rateKey)

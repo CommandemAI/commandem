@@ -13,7 +13,7 @@ final class AccountLastSessionTests: XCTestCase {
 
     override func setUp() async throws {
         suite = "account-last-session-" + UUID().uuidString
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         old = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
     }
