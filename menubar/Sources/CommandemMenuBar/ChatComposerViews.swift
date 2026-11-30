@@ -953,6 +953,15 @@ extension ChatPaneView {
     }
 
 
+    private func composerSendButton(canSend: Bool) -> some View {
+        ComposerSendCircle(canSend: canSend, size: cd(32), glyphSize: cd(14), action: submit)
+    }
+
+    // 2026-11-29 (owner, supersedes the 2026-10-20 reversal below): while a turn
+    // runs the composer shows Send beside Stop again, because clicking to send a
+    // follow-up was impossible (Return only). Send calls the same `submit` Return
+    // uses, so queue/steer behavior is unchanged.
+    //
     // The primary composer button (composer redesign, control-count
     // reduction item 4): ONE round, icon-only button -- Send when idle,
     // Stop while a turn is in flight -- never both side by side. This is a
@@ -977,37 +986,17 @@ extension ChatPaneView {
         // so a read here is frozen by value until a key change (it never
         // flipped to Stop after a send; owner report 2026-11-28).
         ComposerBusyGate(chat: chat) {
-                Button {
-                    stopGenerating()
-                } label: {
-                    Image(systemName: "stop.fill")
-                        .font(ChatAppearancePrefs.chromeFont(cd(13)))
-                        .foregroundStyle(Color(nsColor: .textBackgroundColor))
-                        .frame(width: cd(32), height: cd(32))
-                        .background(Circle().fill(Color.primary))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Stop generating")
-                .help("Stop generating (keeps the session; the current reply is abandoned). Type a follow-up and press Return to send it as the next turn.")
+            // Busy: Stop stays at the trailing end and Send sits just before
+            // it, so a follow-up can be sent with a click. Send goes through
+            // `submit`, the exact path Return uses mid-turn (queued or steering,
+            // whatever that does today).
+            HStack(spacing: 6) {
+                composerSendButton(canSend: canSend)
+                ComposerStopCircle(size: cd(32), glyphSize: cd(13), action: stopGenerating)
+                    .help("Stop generating (keeps the session; the current reply is abandoned). Type a follow-up and press Return or click Send to send it as the next turn.")
+            }
         } idle: {
-                let glyph: Color = canSend ? Color.white : Color.secondary
-                let fill: AnyShapeStyle = canSend
-                    ? AnyShapeStyle(Color.accentColor)
-                    : AnyShapeStyle(Color.secondary.opacity(0.20))
-                Button(action: submit) {
-                    Image(systemName: "arrow.up")
-                        .font(ChatAppearancePrefs.chromeFont(cd(14), weight: .bold))
-                        .foregroundStyle(glyph)
-                        .frame(width: cd(32), height: cd(32))
-                        .background(Circle().fill(fill))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Send message")
-                .help("⏎ send · ⇧⏎ newline")
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(!canSend)
+            composerSendButton(canSend: canSend)
         }
         // The composer bar is deliberately dense, especially when two project
         // panes share the window. SwiftUI otherwise compresses this trailing
@@ -1411,5 +1400,54 @@ private struct ComposerBusyGate<Busy: View, Idle: View>: View {
 
     var body: some View {
         if chat.busy { busy() } else { idle() }
+    }
+}
+
+/// The round Send button. Shared by the idle and busy composer so a snapshot
+/// renders the production glyph.
+struct ComposerSendCircle: View {
+    let canSend: Bool
+    let size: CGFloat
+    let glyphSize: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        let glyph: Color = canSend ? Color.white : Color.secondary
+        let fill: AnyShapeStyle = canSend
+            ? AnyShapeStyle(Color.accentColor)
+            : AnyShapeStyle(Color.secondary.opacity(0.20))
+        Button(action: action) {
+            Image(systemName: "arrow.up")
+                .font(ChatAppearancePrefs.chromeFont(glyphSize, weight: .bold))
+                .foregroundStyle(glyph)
+                .frame(width: size, height: size)
+                .background(Circle().fill(fill))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Send message")
+        .help("⏎ send · ⇧⏎ newline")
+        .keyboardShortcut(.return, modifiers: .command)
+        .disabled(!canSend)
+    }
+}
+
+/// The round Stop button shown while a turn runs.
+struct ComposerStopCircle: View {
+    let size: CGFloat
+    let glyphSize: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "stop.fill")
+                .font(ChatAppearancePrefs.chromeFont(glyphSize))
+                .foregroundStyle(Color(nsColor: .textBackgroundColor))
+                .frame(width: size, height: size)
+                .background(Circle().fill(Color.primary))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Stop generating")
     }
 }

@@ -59,7 +59,7 @@ enum AdmiralPanelSize: String, CaseIterable, Equatable {
 
     var systemImage: String {
         switch self {
-        case .strip: return "sidebar.right"
+        case .strip: return "rectangle.rightthird.inset.filled"
         case .half: return "rectangle.righthalf.inset.filled"
         case .wide: return "rectangle.inset.filled"
         }
@@ -73,7 +73,8 @@ enum AdmiralPanelSide: String, CaseIterable, Equatable {
     static func stored(_ raw: String?) -> AdmiralPanelSide? { raw.flatMap(AdmiralPanelSide.init(rawValue:)) }
 
     var title: String { self == .right ? "Dock right" : "Dock left" }
-    var systemImage: String { self == .right ? "sidebar.right" : "sidebar.left" }
+    /// Arrows to the edge, so the dock control never reads as one of the three size glyphs.
+    var systemImage: String { self == .right ? "arrow.right.to.line" : "arrow.left.to.line" }
     /// The edge the panel's content faces away from (where its edge line draws).
     var innerEdge: Edge.Set { self == .right ? .leading : .trailing }
     var alignment: Alignment { self == .right ? .trailing : .leading }
@@ -157,7 +158,7 @@ struct AdmiralSizeControl: View {
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("Dock side")
                 .accessibilityIdentifier("admiral.panel.side")
-                .help("Dock the panel on the left or the right")
+                .help("Dock side: \(side.title). Choose left or right")
         }
         .accessibilityIdentifier("admiral.panel.size")
     }
@@ -166,10 +167,12 @@ struct AdmiralSizeControl: View {
 /// The panel's leading edge line. A bare Divider in an overlay has no stack
 /// axis and drew a horizontal rule through the middle of the panel.
 struct AdmiralEdgeLine: View {
+    @Environment(\.displayScale) private var displayScale
     var body: some View {
         // The Admiral's edge is the theme accent, so the panel reads as the
         // Admiral's own surface in every theme.
-        Rectangle().fill(Color.accentColor.opacity(0.7)).frame(width: 2).frame(maxHeight: .infinity)
+        // One crisp hairline: a single device pixel wide, low-opacity accent, no glow.
+        Rectangle().fill(Color.accentColor.opacity(0.35)).frame(width: 1 / max(1, displayScale)).frame(maxHeight: .infinity)
             .accessibilityHidden(true)
     }
 }
