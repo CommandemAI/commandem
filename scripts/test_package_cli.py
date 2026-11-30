@@ -30,6 +30,12 @@ class PackageCLITests(unittest.TestCase):
 printf '{"version":"%s"}\n' "${FIXTURE_VERSION:-1.2.0-beta.1}"
 """)
         self.helper.chmod(0o755)
+        self.server = self.helper.parent / "commandem-server"
+        self.server.write_text("""#!/bin/sh
+[ "$*" = '-h' ] || exit 2
+printf 'commandem-server (%s)\n' "${FIXTURE_SERVER_LABEL:-PREVIEW}" >&2
+""")
+        self.server.chmod(0o755)
         self.plist = self.app / "Contents/Info.plist"
         self.write_plist(self.rev)
         self.out = self.root / "out"
@@ -47,7 +53,11 @@ case "${!#}" in
     *) subject=helper ;;
 esac
 if [ "$subject" = helper ] && [ "$3" = x86_64 ]; then subject=intel; fi
-printf '%s\n' "Identifier=${FIXTURE_IDENTIFIER:-ai.commandem.cli}" >&2
+case "${!#}" in
+    *commandem-server) ident=ai.commandem.server ;;
+    *) ident=ai.commandem.cli ;;
+esac
+printf '%s\n' "Identifier=${FIXTURE_IDENTIFIER:-$ident}" >&2
 if [ "${FIXTURE_BAD_AUTHORITY:-}" != "$subject" ]; then
     printf '%s\n' 'Authority=Developer ID Application: Fixture' >&2
 fi
@@ -89,12 +99,25 @@ printf 'TeamIdentifier=%s\n' "$team" >&2
         self.assertEqual(result.returncode, 0, result.stderr)
         archive = self.out / ARCHIVE
         with zipfile.ZipFile(archive) as z:
-            self.assertEqual(set(z.namelist()), {"commandem", "LICENSE"})
+            self.assertEqual(set(z.namelist()), {"commandem", "commandem-server", "LICENSE"})
             self.assertEqual(z.read("commandem"), before)
-            self.assertTrue((z.getinfo("commandem").external_attr >> 16) & 0o111)
+            self.assertEqual(z.read("commandem-server"), self.server.read_bytes())
+            for name in ("commandem", "commandem-server"):
+                self.assertTrue((z.getinfo(name).external_attr >> 16) & 0o111)
         self.assertEqual(self.helper.read_bytes(), before)
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         self.assertEqual(Path(f"{archive}.sha256").read_text(), f"{digest}  {archive.name}\n")
+
+    def test_server_must_print_preview_and_carry_its_own_signature(self):
+        result = self.package(FIXTURE_SERVER_LABEL="GA")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("PREVIEW", result.stderr)
+        self.assertFalse(self.out.exists())
+        self.server.unlink()
+        result = self.package()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("commandem-server", result.stderr)
+        self.assertFalse(self.out.exists())
 
     def test_rejects_plist_or_cli_from_different_commit(self):
         self.write_plist("0" * 40)

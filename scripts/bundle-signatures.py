@@ -14,6 +14,8 @@ FAT = {bytes.fromhex(m) for m in ("cafebabe", "bebafeca", "cafebabf", "bfbafeca"
 CONTAINERS = {".app", ".appex", ".bundle", ".component", ".framework", ".mdimporter",
               ".plugin", ".qlgenerator", ".service", ".xpc"}
 CLI = Path("Contents/Helpers/commandem")
+SERVER = Path("Contents/Helpers/commandem-server")
+IDENTIFIERS = {CLI: "ai.commandem.cli", SERVER: "ai.commandem.server"}
 
 
 def walk_error(error):
@@ -53,12 +55,12 @@ def nested_containers(paths):
 def sign(source, stage, identity, dry_run):
     paths = set(images(source))
     if dry_run:
-        paths.add(CLI)
+        paths.update(IDENTIFIERS)
     flags = ["codesign", "--force", "--options", "runtime",
              "--timestamp=none" if identity == "-" else "--timestamp", "--sign", identity]
     commands = []
     for path in sorted(paths, key=lambda path: (-len(path.parts), path)):
-        identifier = ["--identifier", "ai.commandem.cli"] if path == CLI else []
+        identifier = ["--identifier", IDENTIFIERS[path]] if path in IDENTIFIERS else []
         commands.append(flags + identifier + [str(stage / path)])
     for path, version in nested_containers(paths):
         commands.append(flags + list(version) + [str(stage / path)])

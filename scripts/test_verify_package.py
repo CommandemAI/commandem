@@ -31,7 +31,8 @@ def sh(*argv, **kw):
 class VerifyPackageTests(unittest.TestCase):
     def build(self, tmp, helper=True, runtime=True, entitlements=GOOD_ENT,
               feed=True, build_number="4242", exec_helper=True,
-              feed_url=FEED, key=KEY, extra_helper=False):
+              feed_url=FEED, key=KEY, extra_helper=False,
+              server=True, server_label="PREVIEW"):
         app = tmp / "Commandem.app"
         (app / "Contents/MacOS").mkdir(parents=True)
         shutil.copy("/usr/bin/true", app / "Contents/MacOS/Commandem")
@@ -51,6 +52,12 @@ class VerifyPackageTests(unittest.TestCase):
             os.chmod(app / "Contents/Helpers/commandem", 0o755 if exec_helper else 0o644)
             sh("codesign", "--force", *opts, "--timestamp=none", "--sign", "-",
                str(app / "Contents/Helpers/commandem"))
+        if server:
+            (app / "Contents/Helpers").mkdir(exist_ok=True)
+            srv = app / "Contents/Helpers/commandem-server"
+            srv.write_text("#!/bin/sh\necho 'commandem-server (%s)' >&2\n" % server_label)
+            os.chmod(srv, 0o755)
+            sh("codesign", "--force", *opts, "--timestamp=none", "--sign", "-", str(srv))
         if extra_helper:
             extra = app / "Contents/Helpers/extra tool"
             shutil.copy("/usr/bin/true", extra)
@@ -123,6 +130,16 @@ class VerifyPackageTests(unittest.TestCase):
         p = self.verify(build_kw=dict(helper=False))
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("Contents/Helpers/commandem", p.stdout + p.stderr)
+
+    def test_missing_embedded_server_fails(self):
+        p = self.verify(build_kw=dict(server=False))
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("Contents/Helpers/commandem-server", p.stdout + p.stderr)
+
+    def test_server_that_does_not_say_preview_fails(self):
+        p = self.verify(build_kw=dict(server_label="GA"))
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("PREVIEW", p.stdout + p.stderr)
 
     def test_non_executable_cli_fails(self):
         p = self.verify(build_kw=dict(exec_helper=False))

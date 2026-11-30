@@ -56,6 +56,7 @@ OUT="${ROOT}/menubar/.build/package"
 VERSION=""
 BUILD_NUMBER="${COMMANDEM_BUILD_NUMBER:-}"
 BINARY="${COMMANDEM_PACKAGE_BINARY:-}"
+SERVER_BINARY="${COMMANDEM_PACKAGE_SERVER_BINARY:-}"
 ENTITLEMENTS="${ROOT}/menubar/Resources/Commandem.entitlements"
 IDENTITY_LIB="${COMMANDEM_PACKAGE_IDENTITY_LIB:-${ROOT}/menubar/signing-identity.sh}"
 
@@ -72,6 +73,7 @@ while [ $# -gt 0 ]; do
     --version) VERSION="${2:?--version needs a value}"; shift ;;
     --build-number) BUILD_NUMBER="${2:?--build-number needs a value}"; shift ;;
     --binary) BINARY="${2:?--binary needs a path}"; shift ;;
+    --server-binary) SERVER_BINARY="${2:?--server-binary needs a path}"; shift ;;
     --entitlements) ENTITLEMENTS="${2:?--entitlements needs a path}"; shift ;;
     -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1" ;;
@@ -90,6 +92,7 @@ run() {
 STAGE="${OUT}/stage"
 STAGED_APP="${STAGE}/Commandem.app"
 HELPER_REL="Contents/Helpers/commandem"
+SERVER_REL="Contents/Helpers/commandem-server"
 
 version_of() {
   if [ -n "${VERSION}" ]; then printf '%s\n' "${VERSION}"; return; fi
@@ -233,16 +236,31 @@ else
   echo "# using prebuilt binary ${BINARY}"
 fi
 
+# 1b. universal commandem-server (the loopback-only PREVIEW intake service)
+if [ -z "${SERVER_BINARY}" ]; then
+  [ -n "${BUILD_TMP:-}" ] \
+    || die "--binary needs a matching --server-binary (the beta bundle ships commandem-server)."
+  run env CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -C "${ROOT}" -o "${BUILD_TMP}/commandem-server-arm64" ./cmd/commandem-server
+  run env CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -C "${ROOT}" -o "${BUILD_TMP}/commandem-server-amd64" ./cmd/commandem-server
+  run lipo -create -output "${BUILD_TMP}/commandem-server" "${BUILD_TMP}/commandem-server-arm64" "${BUILD_TMP}/commandem-server-amd64"
+  SERVER_BINARY="${BUILD_TMP}/commandem-server"
+else
+  echo "# using prebuilt server binary ${SERVER_BINARY}"
+fi
+
 # 2. stage a copy so the built app (and local installs) are never modified
 run rm -rf "${STAGE}"
 run mkdir -p "${STAGE}"
 run ditto "${APP}" "${STAGED_APP}"
 run mkdir -p "${STAGED_APP}/Contents/Helpers"
 run install -m 0755 "${BINARY}" "${STAGED_APP}/${HELPER_REL}"
+run install -m 0755 "${SERVER_BINARY}" "${STAGED_APP}/${SERVER_REL}"
 if [ "${DRY}" = 0 ]; then
-  archs="$(lipo -archs "${STAGED_APP}/${HELPER_REL}")"
-  case " ${archs} " in *" arm64 "*) ;; *) die "embedded binary lacks arm64 (${archs})";; esac
-  case " ${archs} " in *" x86_64 "*) ;; *) die "embedded binary lacks x86_64 (${archs})";; esac
+  for rel in "${HELPER_REL}" "${SERVER_REL}"; do
+    archs="$(lipo -archs "${STAGED_APP}/${rel}")"
+    case " ${archs} " in *" arm64 "*) ;; *) die "embedded ${rel##*/} lacks arm64 (${archs})";; esac
+    case " ${archs} " in *" x86_64 "*) ;; *) die "embedded ${rel##*/} lacks x86_64 (${archs})";; esac
+  done
 fi
 
 # Recheck after adding the final CLI helper, before any staged signature.

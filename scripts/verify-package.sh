@@ -22,6 +22,7 @@
 # reported loudly: it can never be notarized.
 #
 # Checks: embedded CLI at Contents/Helpers/commandem (executable, arm64, runs);
+# embedded Contents/Helpers/commandem-server (executable, arm64, -h says PREVIEW);
 # hardened runtime and secure timestamp on every Mach-O slice; Developer ID authority; one Team ID across all signed code; entitlements within
 # the allowlist (no debug or library-validation exceptions); Sparkle feed keys
 # and an integer build number; license guard; codesign --verify --deep
@@ -75,6 +76,7 @@ fi
 [ -d "${APP}" ] || { echo "verify-package: no app at ${APP}" >&2; exit 2; }
 
 HELPER="${APP}/Contents/Helpers/commandem"
+SERVER="${APP}/Contents/Helpers/commandem-server"
 FW="${APP}/Contents/Frameworks/Sparkle.framework"
 PLIST="${APP}/Contents/Info.plist"
 
@@ -88,6 +90,16 @@ else
   fail "embedded CLI missing or not executable: Contents/Helpers/commandem"
 fi
 
+# 1b. embedded commandem-server: the loopback-only PREVIEW, labeled as such
+if [ -f "${SERVER}" ] && [ -x "${SERVER}" ]; then
+  pass "embedded server exists and is executable: Contents/Helpers/commandem-server"
+  sarchs="$("${LIPO}" -archs "${SERVER}" 2>/dev/null || true)"
+  case " ${sarchs} " in *" arm64 "*) pass "embedded server has arm64 (${sarchs})" ;; *) fail "embedded server lacks arm64 (${sarchs:-unreadable})" ;; esac
+  if "${SERVER}" -h 2>&1 | grep -q 'PREVIEW'; then pass "embedded server -h says PREVIEW"; else fail "embedded server -h does not say PREVIEW"; fi
+else
+  fail "embedded server missing or not executable: Contents/Helpers/commandem-server"
+fi
+
 # 2. signature details per code object
 details() { codesign -dv --verbose=4 "$1" 2>&1; }
 APP_D="$(details "${APP}")"
@@ -98,7 +110,7 @@ if printf '%s\n' "${APP_D}" | grep -q '^Authority=Developer ID Application:'; th
   pass "signed by a Developer ID Application identity"
   printf '%s\n' "${APP_D}" | grep -q '^Timestamp=' && pass "secure timestamp present" || fail "no secure timestamp (notarization requires one)"
   team="$(printf '%s\n' "${APP_D}" | sed -n 's/^TeamIdentifier=//p')"
-  for target in "${HELPER}" "${FW}"; do
+  for target in "${HELPER}" "${SERVER}" "${FW}"; do
     [ -e "${target}" ] || continue
     t="$(details "${target}" | sed -n 's/^TeamIdentifier=//p')"
     [ "${t}" = "${team}" ] && pass "same Team ID on ${target#"${APP}"/}" || fail "Team ID differs on ${target#"${APP}"/} (${t} vs ${team})"
