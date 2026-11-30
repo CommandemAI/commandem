@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/CommandemAI/commandem/internal/screenlock"
+	"github.com/CommandemAI/commandem/internal/testleak"
 	"io"
 	"os"
 	"os/exec"
@@ -23,6 +24,8 @@ func TestTerminalBlocksReportsExitCodesAndDurations(t *testing.T) {
 	}
 	screenlock.Hold(t)
 	c := newCLI(t)
+	testleak.Guard(t, c.home)
+	t.Cleanup(func() { testleak.Reap(c.home) })
 	repo := c.gitRepo("alpha")
 	// screen resets HOME to the passwd home for its windows, so point zsh at a
 	// private ZDOTDIR: the test must never read or append to the real dotfiles
@@ -184,6 +187,8 @@ func TestTerminalBlocksGate(t *testing.T) {
 	}
 	screenlock.Hold(t)
 	c := newCLI(t)
+	testleak.Guard(t, c.home)
+	t.Cleanup(func() { testleak.Reap(c.home) })
 	repo := c.gitRepo("alpha")
 	if err := os.MkdirAll(filepath.Join(c.home, "zdot"), 0700); err != nil {
 		t.Fatal(err)

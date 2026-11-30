@@ -12,6 +12,7 @@ package e2e
 import (
 	"bufio"
 	"encoding/json"
+	"github.com/CommandemAI/commandem/internal/testleak"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -43,7 +44,9 @@ type acpFlowChat struct {
 func acpFlowStart(t *testing.T, c *cli, project, agent string, env []string, extra ...string) *acpFlowChat {
 	t.Helper()
 	args := append([]string{"chat", project, "--agent", agent}, extra...)
+	testleak.Guard(t)
 	cmd := exec.Command(binPath, args...)
+	testleak.Group(cmd)
 	cmd.Env = append(baseEnv(c.home), env...)
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -70,7 +73,7 @@ func acpFlowStart(t *testing.T, c *cli, project, agent string, env []string, ext
 		}
 		close(ch.events)
 	}()
-	t.Cleanup(func() { ch.closeF(); _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	t.Cleanup(func() { ch.closeF(); testleak.KillGroup(cmd); testleak.ReapTest(t) })
 	return ch
 }
 
