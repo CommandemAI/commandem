@@ -15,6 +15,20 @@ final class ChatCapacityErrorTests: XCTestCase {
         XCTAssertNotNil(chat.quotaHold?.resetsAt)
     }
     @MainActor
+    func testCodexCurlyApostropheUsageLimitIsAHoldNotATransientRetry() {
+        // Real Codex wording 2026-11-30 (U+2019). It once fell through to the
+        // transient-retry probe, which gave up, so no hold and no auto-resume.
+        let raw = "Codex turn failed: You\u{2019}ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again later."
+        XCTAssertEqual(ChatCapacityError.kind(raw), .limit)
+        XCTAssertFalse(ProbeTransient.isTransient(raw))
+        XCTAssertEqual(ChatCapacityError.kind("You\u{2019}ve hit your session limit"), .limit)
+        let chat = CommandemChat()
+        chat.busy = true
+        let event = try! JSONSerialization.data(withJSONObject: ["event": "error", "message": raw])
+        chat.handle(event)
+        XCTAssertEqual(chat.quotaHold?.kind, .limit)
+    }
+    @MainActor
     func testProjectChatCapRefusalIsAnErrorNotAQuotaHold() {
         // The exact refusal the 2026-10-05 field binary sent when two codex
         // chats held Commandem's per-project slots.

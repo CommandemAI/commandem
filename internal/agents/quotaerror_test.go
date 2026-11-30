@@ -57,3 +57,12 @@ func TestClaudeSessionLimitIsQuotaWithReset(t *testing.T) {
 		t.Fatalf("non-clock text parsed as reset: %q", got)
 	}
 }
+
+// Codex words its refusal with a typographic apostrophe (observed 2026-11-30).
+func TestClassifyQuotaErrorCurlyApostropheCodex(t *testing.T) {
+	err := errors.New("Codex turn failed: You’ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again later.")
+	var q *QuotaExhaustedError
+	if !errors.As(ClassifyQuotaError("codex", "default", err), &q) {
+		t.Fatalf("curly-apostrophe usage limit not classified as quota")
+	}
+}

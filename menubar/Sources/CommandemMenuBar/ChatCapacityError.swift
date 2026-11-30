@@ -4,7 +4,7 @@ enum ChatCapacityError {
     enum Kind: Equatable { case limit, credits }
 
     private static let creditPatterns = ["insufficient_quota", "insufficient credits", "credit balance is too low", "no credits remaining", "out of credits"]
-    private static let limitPatterns = ["you've hit your", "usage_limit_reached", "rate_limit_exceeded", "usage limit reached", "quota exceeded", "quota reached", "exhausted your daily quota", "session limit"]
+    private static let limitPatterns = ["you've hit your", "hit your usage limit", "usage_limit_reached", "rate_limit_exceeded", "usage limit reached", "quota exceeded", "quota reached", "exhausted your daily quota", "session limit"]
     private static let modelCapacityPatterns = [
         "selected model is at capacity",
         "selected model is currently at capacity",
@@ -131,11 +131,19 @@ enum ChatCapacityError {
         return localConcurrencyPatterns.contains(where: lower.contains)
     }
 
+    /// Typographic apostrophes to ASCII so wording matches survive a provider
+    /// that sends U+2019 (Codex 2026-11-30: "You\u{2019}ve hit your usage limit").
+    static func foldQuotes(_ raw: String) -> String {
+        var v = raw
+        for c in ["\u{2018}", "\u{2019}", "\u{02BC}"] { v = v.replacingOccurrences(of: c, with: "'") }
+        return v
+    }
+
     // Classify only explicit provider diagnostics, never ordinary tool errors
     // or conversational mentions of a budget.
     static func kind(_ raw: String) -> Kind? {
         if isLocalConcurrencyLimit(raw) { return nil }
-        let lower = raw.lowercased()
+        let lower = foldQuotes(raw).lowercased()
         if creditPatterns.contains(where: lower.contains) { return .credits }
         if limitPatterns.contains(where: lower.contains) { return .limit }
         return nil
