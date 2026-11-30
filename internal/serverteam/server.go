@@ -927,10 +927,18 @@ func (s *Server) revokeGrant(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "expected an email", http.StatusBadRequest)
 		return
 	}
-	if s.audited(w, r, "grant.revoke", email, func() error {
-		_, err := s.grants.revoke(email)
+	var frozen []frozenBoard
+	ok = s.audited(w, r, "grant.revoke", email, func() error {
+		if _, err := s.grants.revoke(email); err != nil {
+			return err
+		}
+		// Device keys confirmed under this grant end with it.
+		var err error
+		frozen, err = s.objects.revokeAllFor(email, s.c.Now())
 		return err
-	}) {
+	})
+	s.auditFrozen(r, frozen)
+	if ok {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
