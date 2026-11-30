@@ -103,6 +103,7 @@ struct ComposerField: NSViewRepresentable {
         tv.placeholderString = placeholder
         tv.font = .systemFont(ofSize: NSFont.systemFontSize)
         tv.isRichText = false
+        tv.registerForDraggedTypes(tv.registeredDraggedTypes + [.png, .tiff, .fileURL])
         tv.isEditable = isEnabled
         tv.drawsBackground = false
         tv.allowsUndo = true
@@ -820,9 +821,46 @@ final class ComposerTextView: NSTextView {
     /// Test seam: the pasteboard Cmd-V reads. Production reads the general one.
     var pasteboardSource: () -> NSPasteboard = { .general }
 
+    private func attachmentTrace(_ board: NSPasteboard, operation: String, handled: Bool) {
+        // Metadata only: never record image bytes, text, paths, or file names.
+        let types = board.types ?? []
+        let promise = board.canReadObject(forClasses: [NSFilePromiseReceiver.self], options: nil)
+        ChatTrace.note("COMPOSER-ATTACH operation=\(operation) hook=\(onPasteAttachments != nil) handled=\(handled) promise=\(promise) png=\(types.contains(.png)) tiff=\(types.contains(.tiff)) file_url=\(types.contains(.fileURL)) text=\(types.contains(.string))")
+    }
+
     override func paste(_ sender: Any?) {
-        if let hook = onPasteAttachments, hook(pasteboardSource()) { return }
+        let board = pasteboardSource()
+        let handled = onPasteAttachments?(board) ?? false
+        attachmentTrace(board, operation: "paste", handled: handled)
+        if handled { return }
         super.paste(sender)
+    }
+
+    // NSTextView is the native drag destination inside the hosted SwiftUI
+    // composer. Its plain-text reader does not deliver images to onDrop.
+    private func acceptsAttachmentDrop(_ sender: NSDraggingInfo) -> Bool {
+        isEditable && onPasteAttachments != nil && ComposerPaste.hasAttachment(sender.draggingPasteboard)
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        acceptsAttachmentDrop(sender) ? .copy : super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        acceptsAttachmentDrop(sender) ? .copy : super.draggingUpdated(sender)
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        acceptsAttachmentDrop(sender) || super.prepareForDragOperation(sender)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        if acceptsAttachmentDrop(sender) {
+            let handled = onPasteAttachments?(sender.draggingPasteboard) ?? false
+            attachmentTrace(sender.draggingPasteboard, operation: "drop", handled: handled)
+            if handled { return true }
+        }
+        return super.performDragOperation(sender)
     }
 
     /// Edit > Paste (and so Cmd-V) is enabled for an attachable image even though
