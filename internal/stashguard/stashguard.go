@@ -227,6 +227,7 @@ set -euf
 
 real_git={{REAL_GIT}}
 log_file={{LOG_FILE}}
+lease_dir={{LEASE_DIR}}
 
 # second_word prints the second IFS-split word of $1 (its own argument, a
 # config/alias value), or "" when there's no second word. "set -f" above
@@ -243,6 +244,8 @@ second_word() {
 
 subcommand=""
 action=""
+after_count=0
+c_dirs=""
 pending_alias_name=""
 pending_alias_kind=""
 pending_alias_value=""
@@ -260,6 +263,8 @@ find_subcommand() {
   while [ "$#" -gt 0 ]; do
     case "$1" in
       -C)
+        c_dirs="$c_dirs
+${2:-}"
         shift 2 2>/dev/null || shift "$#"
         ;;
       -c)
@@ -302,6 +307,7 @@ find_subcommand() {
         subcommand="$1"
         shift
         action="${1:-}"
+        after_count="$#"
         return
         ;;
     esac
@@ -392,6 +398,260 @@ if [ "$is_stash" = "1" ]; then
   esac
 fi
 
+# ---- workbench ownership + push evidence --------------------------------
+#
+# WHY: a linked worktree that is a registered workbench has a lease file
+# (<lease_dir>/<baseslug>/<slot>.json) naming the session that took it. The
+# owner rule is "Do not change files in another lane's workbench"; prose did
+# not hold (agents switched branches in busy slots), so a DIFFERENT session
+# running switch, checkout, reset --hard/--merge, clean -f or a worktree
+# restore there is refused, naming the holder. Same session, no lease, the
+# main checkout, an unknown caller session and a lease with no recorded
+# session all pass through. Best-effort floor like the stash guard: a git
+# invoked by absolute path, or --git-dir/--work-tree/alias forms, bypass it.
+caller_session="${COMMANDEM_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-}}"
+
+# json_field prints the first value of "<key>": "<value>" in file $2.
+json_field() {
+  sed -n 's/^ *"'"$1"'": *"\(.*\)",\{0,1\}$/\1/p' "$2" 2>/dev/null | sed -n 1p
+}
+
+# target_dir prints the directory git would operate in (cwd plus -C chain).
+target_dir() {
+  (
+    old_ifs="$IFS"
+    IFS='
+'
+    for d in $c_dirs; do
+      if [ -n "$d" ]; then cd "$d" 2>/dev/null || exit 1; fi
+    done
+    IFS="$old_ifs"
+    pwd -P
+  )
+}
+
+# check_lane refuses (exit 1) when the target worktree is another session's lane.
+check_lane() {
+  [ -n "$caller_session" ] || return 0
+  [ -d "$lease_dir" ] || return 0
+  tdir=$(target_dir) || return 0
+  info=$("$real_git" -C "$tdir" rev-parse --show-toplevel --git-dir --git-common-dir 2>/dev/null) || return 0
+  top=$(printf '%s\n' "$info" | sed -n 1p)
+  gdir=$(printf '%s\n' "$info" | sed -n 2p)
+  cdir=$(printf '%s\n' "$info" | sed -n 3p)
+  [ -n "$top" ] || return 0
+  gabs=$(cd "$tdir" && cd "$gdir" 2>/dev/null && pwd -P) || return 0
+  cabs=$(cd "$tdir" && cd "$cdir" 2>/dev/null && pwd -P) || return 0
+  [ "$gabs" != "$cabs" ] || return 0
+  base=$(basename "$top")
+  # set -f (noglob) is on for the whole script; expand the lease dirs with it
+  # off, and read them line by line (the support path contains a space).
+  lease_dirs=$(set +f; ls -d "$lease_dir"/*/ 2>/dev/null) || return 0
+  while IFS= read -r d; do
+    [ -d "$d" ] || continue
+    slug=$(basename "$d")
+    case "$base" in
+      "$slug"-*) ;;
+      *) continue ;;
+    esac
+    slot="${base#"$slug"-}"
+    lf="$d$slot.json"
+    [ -f "$lf" ] || continue
+    holder_session=$(json_field session_id "$lf")
+    holder_parent=$(json_field parent_session "$lf")
+    [ -n "$holder_session" ] || return 0
+    [ "$holder_session" != "$caller_session" ] || return 0
+    [ "$holder_parent" != "$caller_session" ] || return 0
+    holder_agent=$(json_field agent "$lf")
+    if [ "${COMMANDEM_WORKBENCH_OVERRIDE:-}" = "1" ]; then
+      echo "commandem: WORKBENCH OVERRIDE -- git $subcommand in $slot, held by ${holder_agent:-unknown agent} session $holder_session (caller session $caller_session). Logged." >&2
+      ts=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
+      {
+        printf '%s workbench-override slot=%s holder=%s caller=%s argv=git' "$ts" "$slot" "$holder_session" "$caller_session"
+        for a in "$@"; do printf ' %s' "$a"; done
+        printf '\n'
+      } >> "$log_file" 2>/dev/null || true
+      return 0
+    fi
+    echo "commandem: refused -- Do not change files in another lane's workbench." >&2
+    echo "commandem: workbench $slot is held by ${holder_agent:-unknown agent} session $holder_session; this is session $caller_session, and git $subcommand would change that tree's files." >&2
+    echo "commandem: take your own slot: commandem workbench take <provider> <project>" >&2
+    echo "commandem: the owner can override once with COMMANDEM_WORKBENCH_OVERRIDE=1 (disclosed on stderr and logged)." >&2
+    exit 1
+  done <<LEASE_DIRS
+$lease_dirs
+LEASE_DIRS
+  return 0
+}
+
+# changes_tree succeeds when this invocation can rewrite working-tree files.
+changes_tree() {
+  case "$subcommand" in
+    switch|checkout) return 0 ;;
+    reset)
+      for a in "$@"; do
+        case "$a" in --hard|--merge) return 0 ;; esac
+      done
+      return 1
+      ;;
+    clean)
+      for a in "$@"; do
+        case "$a" in
+          --force) return 0 ;;
+          --*) ;;
+          -*f*) return 0 ;;
+        esac
+      done
+      return 1
+      ;;
+    restore)
+      staged=0
+      for a in "$@"; do
+        case "$a" in
+          --staged) staged=1 ;;
+          --worktree) return 0 ;;
+          --*) ;;
+          -*W*) return 0 ;;
+          -*S*) staged=1 ;;
+        esac
+      done
+      [ "$staged" = 1 ] && return 1
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+case "$subcommand" in
+  switch|checkout|reset|clean|restore)
+    if changes_tree "$@"; then
+      check_lane "$@"
+    fi
+    ;;
+esac
+
+# push: run the pre-push hook's Mission-trailer check BEFORE contacting the
+# remote (fail fast with the hook's own message), then run the real push and
+# print one machine-checkable result line.
+zero_sha=0000000000000000000000000000000000000000
+
+short_sha() {
+  case "$1" in
+    ""|"$zero_sha") printf 'none' ;;
+    *) printf '%.9s' "$1" ;;
+  esac
+}
+
+# push_parse sets remote, refspecs (newline separated) and skip_check from
+# the arguments after "push" (its $1 is how many there are).
+push_parse() {
+  want="$1"
+  shift
+  shift $(( $# - want ))
+  remote=""
+  refspecs=""
+  skip_check=0
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --repo|-o|--push-option|--receive-pack|--exec)
+        shift 2 2>/dev/null || shift "$#"
+        ;;
+      --delete|-d|--all|--mirror|--tags|--prune)
+        skip_check=1
+        shift
+        ;;
+      -*)
+        shift
+        ;;
+      *)
+        if [ -z "$remote" ]; then
+          remote="$1"
+        else
+          refspecs="$refspecs
+$1"
+        fi
+        shift
+        ;;
+    esac
+  done
+}
+
+# push_lines prints pre-push stdin lines (local_ref local_sha remote_ref
+# remote_sha) for the pushed refs, and sets result_ref to the first
+# destination for the final line.
+push_lines() {
+  g() { "$real_git" -C "$tdir" "$@"; }
+  if [ -z "$refspecs" ]; then
+    br=$(g symbolic-ref -q --short HEAD 2>/dev/null) || return 0
+    [ -n "$br" ] || return 0
+    merge=$(g config --get "branch.$br.merge" 2>/dev/null || true)
+    dst="${merge#refs/heads/}"
+    [ -n "$dst" ] || dst="$br"
+    lsha=$(g rev-parse -q --verify HEAD 2>/dev/null) || return 0
+    rsha=$(g rev-parse -q --verify "refs/remotes/$remote/$dst" 2>/dev/null || echo "$zero_sha")
+    printf '%s %s %s %s\n' "refs/heads/$br" "$lsha" "refs/heads/$dst" "$rsha"
+    return 0
+  fi
+  old_ifs="$IFS"
+  IFS='
+'
+  for spec in $refspecs; do
+    IFS="$old_ifs"
+    spec="${spec#+}"
+    src="${spec%%:*}"
+    case "$spec" in *:*) dst="${spec#*:}" ;; *) dst="$src" ;; esac
+    [ -n "$src" ] || continue
+    lsha=$(g rev-parse -q --verify "$src^{commit}" 2>/dev/null) || continue
+    dst="${dst#refs/heads/}"
+    rsha=$(g rev-parse -q --verify "refs/remotes/$remote/$dst" 2>/dev/null || echo "$zero_sha")
+    printf '%s %s %s %s\n' "$src" "$lsha" "refs/heads/$dst" "$rsha"
+  done
+  IFS="$old_ifs"
+}
+
+if [ "$subcommand" = push ]; then
+  push_parse "$after_count" "$@"
+  tdir=$(target_dir) || tdir=.
+  top=$("$real_git" -C "$tdir" rev-parse --show-toplevel 2>/dev/null || true)
+  old_sha=$zero_sha
+  result_ref="-"
+  lines=""
+  if [ -z "$remote" ]; then
+    cur=$("$real_git" -C "$tdir" symbolic-ref -q --short HEAD 2>/dev/null || true)
+    if [ -n "$cur" ]; then
+      remote=$("$real_git" -C "$tdir" config --get "branch.$cur.remote" 2>/dev/null || true)
+    fi
+    [ -n "$remote" ] || remote=origin
+  fi
+  if [ "$skip_check" = 0 ] && [ -n "$top" ]; then
+    lines=$(push_lines)
+    result_ref=$(printf '%s\n' "$lines" | sed -n '1s/^[^ ]* [^ ]* refs\/heads\/\([^ ]*\) .*/\1/p')
+    [ -n "$result_ref" ] || result_ref="-"
+    hook=$(cd "$top" && "$real_git" rev-parse --git-path hooks/pre-push 2>/dev/null || true)
+    case "$hook" in /*) ;; *) hook="$top/$hook" ;; esac
+    if [ -n "$lines" ] && [ -x "$hook" ] && grep -q COMMANDEM_TRAILERS_ONLY "$hook" 2>/dev/null; then
+      # Only the trailer check runs here; the full hook still runs in the real push.
+      if ! (cd "$top" && printf '%s\n' "$lines" | COMMANDEM_TRAILERS_ONLY=1 "$hook" "$remote" "$remote"); then
+        echo "commandem: push refused before contacting the remote (Mission trailer check)." >&2
+        old_sha=$(printf '%s\n' "$lines" | sed -n '1s/^[^ ]* [^ ]* [^ ]* //p')
+        echo "commandem: push result: $remote $result_ref $(short_sha "$old_sha")..$(short_sha "$old_sha") exit=1" >&2
+        exit 1
+      fi
+    fi
+  fi
+  if [ -n "$lines" ]; then
+    old_sha=$(printf '%s\n' "$lines" | sed -n '1s/^[^ ]* [^ ]* [^ ]* //p')
+  fi
+  rc=0
+  "$real_git" "$@" || rc=$?
+  new_sha=$zero_sha
+  if [ -n "$lines" ] && [ "$result_ref" != "-" ]; then
+    new_sha=$("$real_git" -C "$tdir" rev-parse -q --verify "refs/remotes/$remote/$result_ref" 2>/dev/null || echo "$zero_sha")
+  fi
+  echo "commandem: push result: $remote $result_ref $(short_sha "$old_sha")..$(short_sha "$new_sha") exit=$rc" >&2
+  exit "$rc"
+fi
+
 exec "$real_git" "$@"
 `
 
@@ -458,9 +718,10 @@ func gitBuiltinsCasePattern() string {
 	return strings.Join(gitBuiltinSubcommands, "|")
 }
 
-func renderScript(realGit, logFile string) string {
+func renderScript(realGit, logFile, leaseDir string) string {
 	s := strings.ReplaceAll(scriptTemplate, "{{REAL_GIT}}", shQuote(realGit))
 	s = strings.ReplaceAll(s, "{{LOG_FILE}}", shQuote(logFile))
+	s = strings.ReplaceAll(s, "{{LEASE_DIR}}", shQuote(leaseDir))
 	s = strings.ReplaceAll(s, "{{GIT_BUILTINS}}", gitBuiltinsCasePattern())
 	return s
 }
@@ -486,7 +747,7 @@ func Dir() (string, error) {
 	if realGit == "" {
 		return "", nil
 	}
-	script := renderScript(realGit, logPath())
+	script := renderScript(realGit, logPath(), support.Path("workbenches"))
 	path := filepath.Join(dir, binName)
 	if cur, err := os.ReadFile(path); err != nil || string(cur) != script {
 		if err := store.WriteAtomic(path, []byte(script), 0o755); err != nil {
