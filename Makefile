@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package release-script-test package notarize package-cli notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots live-snapshots-vm your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test android-release android-release-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck push-relay-test
+.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package release-script-test package notarize package-cli notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots live-snapshots-vm your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test android-release android-release-test play-screenshots play-screenshots-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck push-relay-test
 
 # Release packaging (docs/dev-workflow.md "Packaging a release"). `package`
 # embeds a universal commandem into a copy of the built app, signs it with the
@@ -885,6 +885,19 @@ android-test: generate-contract-kotlin
 	else \
 		echo "android-test: no connected device/emulator -- skipping instrumented tests (see android/README.md to start one)"; \
 	fi
+
+# Repeatable Play screenshots (scripts/play_screenshots.py): builds the debug
+# app, drives demo mode in headless emulators (one at a time, load under 40),
+# strips alpha, checks Play's per-set rules and writes manifest.json. Output
+# defaults to a dated folder under <support>/store-assets/play/. Nothing is
+# uploaded. Pass PLAY_SCREENSHOT_ARGS='--sets phone --out DIR' or '--dry-run'.
+play-screenshots:
+	@go build -o scripts/.play-shots-commandem ./cmd/commandem && \
+		COMMANDEM_BIN=$(CURDIR)/scripts/.play-shots-commandem python3 scripts/play_screenshots.py $(PLAY_SCREENSHOT_ARGS); \
+		rc=$$?; rm -f scripts/.play-shots-commandem; exit $$rc
+
+play-screenshots-test:
+	@python3 -m unittest scripts.test_play_screenshots
 
 # Signed release bundle for Play (ai.commandem). Fails with a clear
 # message when the owner's upload key is not configured; see
