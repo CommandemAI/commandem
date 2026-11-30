@@ -814,7 +814,44 @@ enum ActivityRefLink {
         return out
     }
 
+    /// Project-prefixed refs, then bare m-/t- ids named from the index.
     static func attributed(_ s: String) -> AttributedString {
+        linkBareIDs(attributedProjectRefs(s), source: s)
+    }
+
+    /// Links bare Mission/task ids that exist in the index and appends the name
+    /// (` (<title>)`); unknown ids and already-linked ranges stay as they are.
+    static func linkBareIDs(_ input: AttributedString, source s: String,
+                            index: [String: MissionNameIndex.Entry]? = nil) -> AttributedString {
+        var out = input
+        guard s.count >= 10, let re = MissionNameIndex.bareIDPattern else { return out }
+        let known = index ?? MissionNameIndex.snapshot()
+        guard !known.isEmpty else { return out }
+        let ns = s as NSString
+        let matches = re.matches(in: s, range: NSRange(location: 0, length: ns.length))
+        for m in matches.reversed() {
+            let id = ns.substring(with: m.range(at: 1))
+            guard let entry = known[id], let url = MissionNameIndex.linkURL(entry),
+                  let sr = Range(m.range(at: 1), in: s) else { continue }
+            let lo = s.distance(from: s.startIndex, to: sr.lowerBound)
+            let hi = s.distance(from: s.startIndex, to: sr.upperBound)
+            let a = out.index(out.startIndex, offsetByCharacters: lo)
+            let b = out.index(out.startIndex, offsetByCharacters: hi)
+            if out[a..<b].link != nil { continue }
+            out[a..<b].link = url
+            out[a..<b].underlineStyle = .single
+            let title = MissionNameIndex.displayTitle(entry.title)
+            if !title.isEmpty {
+                var tail = AttributedString(" (\(title))")
+                tail.link = url
+                tail.underlineStyle = .single
+                out.insert(tail, at: b)
+            }
+        }
+        return out
+    }
+
+    static func attributedProjectRefs(_ s: String) -> AttributedString {
         var out = AttributedString(s)
         guard s.contains("#") || s.contains("@m-"),
               let re = try? NSRegularExpression(pattern: #"([A-Za-z0-9][A-Za-z0-9_.-]*)(?:#([0-9]+)|@(m-[0-9a-f]{8}))"#)
