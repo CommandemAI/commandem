@@ -11,7 +11,7 @@ struct ChatAlertDockLeaf<Content: View>: View {
 
     /// Sources this dock carries; the top notice row carries none of them.
     static var carried: Set<ChatDockSource> {
-        [.limitResume, .quotaHold, .modelLimit, .capacity, .reconnect, .launchFailure, .lastError]
+        [.planReady, .flaggedRefusal, .restoredUnsent, .interrupted, .peerNote, .limitResume, .quotaHold, .modelLimit, .capacity, .reconnect, .launchFailure, .lastError]
     }
 
     @MainActor static func input(chat: CommandemChat, agent: String, now: Date) -> ChatDockInput {
@@ -33,6 +33,11 @@ struct ChatAlertDockLeaf<Content: View>: View {
             input.modelLimit = .init(title: limit.bannerTitle(agent: agent),
                                      actionTitle: limit.primaryActionTitle(agent: agent), detail: limit.detail)
         }
+        input.planReady = chat.pendingPlan != nil
+        if chat.flaggedTurn != nil { input.flaggedRefusal = "\(ChatAgentPrefs.label(agent)) declined this turn" }
+        input.restoredUnsentCount = chat.restoredUnsent.count
+        input.interrupted = chat.interruptedNotice
+        input.peerNote = chat.pendingAnnounceNote != nil
         input.reconnectReason = chat.reconnectStatus?.reason
         input.lastError = chat.lastError
         return input
