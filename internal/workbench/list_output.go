@@ -22,6 +22,9 @@ type listItem struct {
 	Ahead   int    `json:"ahead"`
 	Behind  int    `json:"behind"`
 	Summary string `json:"summary"`
+	// LandedBy is the short trunk commit holding this branch's content when
+	// its own commits are not ancestors of trunk. Additive.
+	LandedBy string `json:"landed_by_content,omitempty"`
 	// Missing is true when the workbench's working directory was removed
 	// out from under git (its admin record survives as "prunable"); Dir is
 	// still populated so a caller can suggest `git worktree prune` without
@@ -123,7 +126,7 @@ func WriteList(w io.Writer, project, repo string, reservations Reservations, env
 		}
 		item := listItem{
 			Agent: b.Agent, Branch: b.Branch, Dir: b.Dir, Trunk: b.Trunk,
-			Dirty: b.Dirty, Ahead: b.Ahead, Behind: b.Behind, Summary: b.Summary(),
+			Dirty: b.Dirty, Ahead: b.Ahead, Behind: b.Behind, Summary: b.Summary(), LandedBy: b.LandedBy,
 			Missing: b.Missing, Reserved: reserved[b.Agent], Ports: env.portBlock(project, b.Agent),
 			Lease: lease, Task: v.Task, State: v.State, Reason: v.Reason,
 		}
