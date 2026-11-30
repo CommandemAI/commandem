@@ -14,6 +14,9 @@ struct ChatQuotaHoldBanner: View, Equatable {
     let now: Date
     let combineCount: Int?
     var resumeDetail: String? = nil
+    /// Docked in the bottom limit bar: the bar owns the headline text, so only
+    /// the controls render here.
+    var compact = false
     /// Another account of this provider that can take over (nil: none).
     var switchOffer: AccountSwitchOffer? = nil
     var onSwitchAccount: (AccountSwitchOffer) -> Void = { _ in }
@@ -25,7 +28,7 @@ struct ChatQuotaHoldBanner: View, Equatable {
     let onDismiss: () -> Void
 
     static func == (a: Self, b: Self) -> Bool {
-        a.hold == b.hold && a.heldCount == b.heldCount && a.currentAgent == b.currentAgent
+        a.compact == b.compact && a.hold == b.hold && a.heldCount == b.heldCount && a.currentAgent == b.currentAgent
             && a.window == b.window
             && a.combineCount == b.combineCount
             && a.resumeDetail == b.resumeDetail && a.switchOffer == b.switchOffer
@@ -64,6 +67,15 @@ struct ChatQuotaHoldBanner: View, Equatable {
     }
 
     var body: some View {
+        if compact {
+            HStack(spacing: Space.sm) { controls }
+                .foregroundStyle(.orange)
+        } else {
+            fullBody
+        }
+    }
+
+    private var fullBody: some View {
         HStack(alignment: .top, spacing: Space.sm) {
             Image(systemName: hold.kind == .credits ? "creditcard.trianglebadge.exclamationmark" : "hourglass")
                 .accessibilityHidden(true)
@@ -80,56 +92,71 @@ struct ChatQuotaHoldBanner: View, Equatable {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Menu("When a limit hits") {
-                // The notice row carries the switch as its primary action; the
-                // menu repeats it and keeps Open Usage reachable without
-                // widening this row.
-                if let switchOffer {
-                    Button(switchOffer.buttonTitle) { onSwitchAccount(switchOffer) }
-                    if let onOpenUsage { Button("Open Usage") { onOpenUsage() } }
-                    Divider()
-                }
-                if hold.resetsAt != nil {
-                    Button {
-                        onSendAtReset(true)
-                    } label: {
-						menuCheck("Wait, then send", selected: hold.sendAtReset)
-                    }
-                }
-                Button {
-                    onSendAtReset(false)
-                } label: {
-					menuCheck("Queue for me", selected: !hold.sendAtReset)
-                }
-                Menu("Fail over to agent") {
-                    ForEach(AgentModelPreferences.visibleAgents(selected: currentAgent)
-                        .filter { $0 != currentAgent }, id: \.self) { a in
-                        Button(ChatAgentPrefs.label(a)) { onSwitchAgent(a) }
-                    }
-                }
-                Divider()
-                Button("Stop this episode") { onDismiss() }
-            }
-            .font(.caption)
-            .fixedSize()
-			.help("Choose this chat's response: wait, queue, fail over, or stop. Held messages are never discarded.")
-            if let combineCount {
-                Button("Combine \(combineCount)") { onCombine() }
-                    .font(.caption)
-                    .help("Load one editable, order-preserving message; nothing is replaced until you send it")
-            }
-            if heldCount > 0 {
-                Button("Send anyway") { onSendNow() }
-                    .font(.caption)
-                    .help("Deliver the held messages now, ignoring the limit")
-            }
-            Button { onDismiss() } label: { Image(systemName: "xmark").font(.caption2) }
-                .buttonStyle(.plain)
-                .help("Dismiss the hold (held messages stay queued)")
+            controls
         }
         .foregroundStyle(.orange)
         .padding(.horizontal, Space.sm)
         .accessibilityLabel("Quota hold: \(Self.headline(hold: hold, heldCount: heldCount, currentAgent: currentAgent, window: window, now: now))\(resumeDetail.map { ". " + $0 } ?? "")")
+    }
+
+    @ViewBuilder private var controls: some View {
+        if compact {
+            // The dock replaces the old notice row, whose primary action was
+            // the account switch, else Open Usage. Keep that one tap visible.
+            if let switchOffer {
+                Button(switchOffer.buttonTitle) { onSwitchAccount(switchOffer) }
+                    .font(.caption)
+            } else if let onOpenUsage {
+                Button("Open Usage") { onOpenUsage() }
+                    .font(.caption)
+            }
+        }
+        Menu("When a limit hits") {
+            // The notice row carries the switch as its primary action; the
+            // menu repeats it and keeps Open Usage reachable without
+            // widening this row.
+            if let switchOffer {
+                Button(switchOffer.buttonTitle) { onSwitchAccount(switchOffer) }
+                if let onOpenUsage { Button("Open Usage") { onOpenUsage() } }
+                Divider()
+            }
+            if hold.resetsAt != nil {
+                Button {
+                    onSendAtReset(true)
+                } label: {
+						menuCheck("Wait, then send", selected: hold.sendAtReset)
+                }
+            }
+            Button {
+                onSendAtReset(false)
+            } label: {
+					menuCheck("Queue for me", selected: !hold.sendAtReset)
+            }
+            Menu("Fail over to agent") {
+                ForEach(AgentModelPreferences.visibleAgents(selected: currentAgent)
+                    .filter { $0 != currentAgent }, id: \.self) { a in
+                    Button(ChatAgentPrefs.label(a)) { onSwitchAgent(a) }
+                }
+            }
+            Divider()
+            Button("Stop this episode") { onDismiss() }
+        }
+        .font(.caption)
+        .fixedSize()
+			.help("Choose this chat's response: wait, queue, fail over, or stop. Held messages are never discarded.")
+        if let combineCount {
+            Button("Combine \(combineCount)") { onCombine() }
+                .font(.caption)
+                .help("Load one editable, order-preserving message; nothing is replaced until you send it")
+        }
+        if heldCount > 0 {
+            Button("Send anyway") { onSendNow() }
+                .font(.caption)
+                .help("Deliver the held messages now, ignoring the limit")
+        }
+        Button { onDismiss() } label: { Image(systemName: "xmark").font(.caption2) }
+            .buttonStyle(.plain)
+            .help("Dismiss the hold (held messages stay queued)")
     }
 }
 

@@ -1187,8 +1187,8 @@ enum LiveSnapshot {
 
     /// One paste attempt, instrumented. `how` is "cmd-v" (a real key event through NSApp.sendEvent, the
     /// full key-equivalent path) or "menu" (Edit > Paste through the main menu). Every fact is one log line.
-    @MainActor private static func pasteAttempt(_ label: String, how: String, window: NSWindow, editor: ComposerTextView,
-                                                chat: CommandemChat, fired: inout Int, firedBox: PasteFiredBox) async -> Bool {
+    @MainActor private static func pasteAttempt(_ baseLabel: String, how: String, window: NSWindow, editor: ComposerTextView,
+                                                chat: CommandemChat, fired: inout Int, firedBox: PasteFiredBox, form: String = "png") async -> Bool {
         chat.pendingImages = []
         chat.notice = nil
         firedBox.count = 0
@@ -1196,7 +1196,28 @@ enum LiveSnapshot {
         board.clearContents()
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 6, bitsPerSample: 8, samplesPerPixel: 4,
                                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-        board.setData(rep.representation(using: .png, properties: [:])!, forType: .png)
+        let pngData = rep.representation(using: .png, properties: [:])!
+        // The forms real macOS screenshots reach the pasteboard in (owner 2026-11-29): image data (Cmd-Ctrl-Shift-4),
+        // a file URL (the floating thumbnail / Finder copy, in a TemporaryItems/NSIRD_screencaptureui_* folder) and
+        // the same path as plain text.
+        var shotURL: URL?
+        if form == "file-url" || form == "path-text" || form == "file-url+name" {
+            let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("TemporaryItems/NSIRD_screencaptureui_\(UUID().uuidString.prefix(6))")
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            shotURL = dir.appendingPathComponent("Screenshot 2026-11-29 at 4.50.00 PM.png")
+            try? pngData.write(to: shotURL!)
+        }
+        switch form {
+        case "png": board.setData(pngData, forType: .png)
+        case "tiff": board.setData(rep.tiffRepresentation!, forType: .tiff)
+        case "file-url": board.writeObjects([shotURL! as NSURL])
+        case "file-url+name":  // Finder copy: the file URL plus the file name as text
+            board.writeObjects([shotURL! as NSURL]); board.addTypes([.string], owner: nil); board.setString(shotURL!.lastPathComponent, forType: .string)
+        case "path-text": board.setString(shotURL!.path, forType: .string)
+        default: break
+        }
+        let label = "\(baseLabel)/\(form)"
+        let textBefore = editor.string
         for _ in 0..<10 where window.firstResponder !== editor {
             _ = window.makeFirstResponder(editor)
             try? await Task.sleep(for: .milliseconds(300))
@@ -1233,7 +1254,9 @@ enum LiveSnapshot {
         }
         try? await Task.sleep(for: .seconds(1))
         let got = chat.pendingImages.count
-        log("admiral-paste[\(label)/\(how)] handler fired=\(firedBox.count) pendingImages=\(got) notice=\(chat.notice ?? "nil")")
+        let inserted = editor.string.count - textBefore.count
+        log("admiral-paste[\(label)/\(how)] handler fired=\(firedBox.count) pendingImages=\(got) textInserted=\(inserted) notice=\(chat.notice ?? "nil")")
+        if inserted > 0 { editor.string = textBefore }
         return got == 1
     }
 
@@ -1254,6 +1277,8 @@ enum LiveSnapshot {
         }
         var fired = 0
         let box = PasteFiredBox()
+        let pasteForms = ["tiff", "file-url", "file-url+name", "path-text"]
+        var formResults: [String: Bool] = [:]
 
         // Control: an ordinary project chat with the panel closed.
         model.pendingWindowCommand = AdmiralPanelState.sizeCommandPrefix + "closed"
@@ -1271,6 +1296,10 @@ enum LiveSnapshot {
             let a = await pasteAttempt("control-project-chat", how: "cmd-v", window: window, editor: editor, chat: chat, fired: &fired, firedBox: box)
             let b = await pasteAttempt("control-project-chat", how: "menu", window: window, editor: editor, chat: chat, fired: &fired, firedBox: box)
             controlOK = a && b
+            for form in pasteForms {
+                let ok = await pasteAttempt("control-project-chat", how: "cmd-v", window: window, editor: editor, chat: chat, fired: &fired, firedBox: box, form: form)
+                formResults["control/\(form)"] = ok
+            }
         } else { log("admiral-paste: no project chat composer found for the control") }
 
         // The Admiral panel open over the assembled window.
@@ -1292,8 +1321,13 @@ enum LiveSnapshot {
         wrap(panelEditor, box)
         let a = await pasteAttempt("admiral-panel", how: "cmd-v", window: window, editor: panelEditor, chat: admiralChat, fired: &fired, firedBox: box)
         let b = await pasteAttempt("admiral-panel", how: "menu", window: window, editor: panelEditor, chat: admiralChat, fired: &fired, firedBox: box)
+        for form in pasteForms {
+            let ok = await pasteAttempt("admiral-panel", how: "cmd-v", window: window, editor: panelEditor, chat: admiralChat, fired: &fired, firedBox: box, form: form)
+            formResults["admiral/\(form)"] = ok
+        }
+        log("admiral-paste: forms \(formResults.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value ? "attached" : "FAILED")" }.joined(separator: " "))")
         log("admiral-paste: control ordinary chat attached=\(controlOK) admiral cmd-v attached=\(a) admiral menu attached=\(b)")
-        return controlOK && a && b
+        return controlOK && a && b && !formResults.values.contains(false)
     }
 
     @MainActor private static func captureMessageInfo(model: CommandemModel) async -> Bool {
