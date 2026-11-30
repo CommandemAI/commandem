@@ -1,0 +1,16 @@
+# Google Play listing source for ai.commandem, pushed by
+#   commandem store play-upload <manifest> [--execute]
+# Only non-empty values here are managed; an empty field is left alone on Play.
+package = "ai.commandem"
+default_language = "en-US"
+
+[contact]
+website = "https://commandem.ai"
+# Play requires a public support email. The owner fills this in (a role
+# address, never a personal one); empty means "not managed by this file".
+email = ""
+phone = ""
+
+[graphics]
+icon = "icon-512.png"
+feature_graphic = "feature-graphic-1024x500.png"
