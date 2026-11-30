@@ -72,14 +72,9 @@ final class ComposerProviderPillProfileForwardingTests: XCTestCase {
         try check(Fixture(window: window, host: host, coordinator: coordinator))
     }
 
+    /// The supplied rows arrive unchanged as the contents of the Account submenu.
     private func profileRows(_ menu: NSMenu) throws -> [NSMenuItem] {
-        let start = try XCTUnwrap(menu.items.firstIndex {
-            $0.isSectionHeader && $0.title == "Profile"
-        })
-        var rows = Array(menu.items.dropFirst(start + 1).prefix { !$0.isSectionHeader })
-        // The shared menu adds a separating rule before its next section.
-        while rows.last?.isSeparatorItem == true { rows.removeLast() }
-        return rows
+        try XCTUnwrap(menu.submenu("Account:"), "the Profile rows must open from an Account submenu").items
     }
 
     private func fire(_ row: NSMenuItem) throws {
@@ -173,7 +168,8 @@ final class ComposerProviderPillProfileForwardingTests: XCTestCase {
             }) { fixture in
                 XCTAssertEqual(input.builds, 0)
                 let menu = fixture.coordinator.makePrimaryMenu()
-                XCTAssertFalse(menu.items.contains { $0.title == "Profile" || $0.title == "must not appear" })
+                XCTAssertFalse(menu.allItems.contains { $0.title == "Profile" || $0.title == "must not appear" })
+                XCTAssertNil(menu.submenu("Account:"))
                 XCTAssertEqual(input.builds, 0)
                 XCTAssertTrue(input.actions.isEmpty)
             }

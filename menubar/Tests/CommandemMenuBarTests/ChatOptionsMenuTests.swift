@@ -152,7 +152,7 @@ final class ChatOptionsMenuTests: XCTestCase {
         })
         let pickerCoordinator = try XCTUnwrap(pickerButton.target as? DeferredMenu.Coordinator)
         let effortMenu = pickerCoordinator.makePrimaryMenu()
-        let editor = try XCTUnwrap(effortMenu.items.compactMap { $0.view as? ComposerEffortSliderView }.first)
+        let editor = try XCTUnwrap(effortMenu.allItems.compactMap { $0.view as? ComposerEffortSliderView }.first)
         XCTAssertEqual(editor.levels, ["default", "low", "medium", "high"])
         XCTAssertEqual(editor.valueLabel.stringValue, "High")
         XCTAssertTrue(editor.slider.isEnabled)
@@ -160,7 +160,7 @@ final class ChatOptionsMenuTests: XCTestCase {
         XCTAssertTrue(editor.slider.sendAction(try XCTUnwrap(editor.slider.action), to: editor.slider.target))
         XCTAssertEqual(effort, "low", "the unified Effort control must use the same pane binding")
         let rebuiltEfforts = pickerCoordinator.makePrimaryMenu()
-        let rebuiltEditor = try XCTUnwrap(rebuiltEfforts.items.compactMap { $0.view as? ComposerEffortSliderView }.first)
+        let rebuiltEditor = try XCTUnwrap(rebuiltEfforts.allItems.compactMap { $0.view as? ComposerEffortSliderView }.first)
         XCTAssertEqual(rebuiltEditor.valueLabel.stringValue, "Low")
         XCTAssertEqual(rebuiltEditor.slider.doubleValue, 1)
         let before = ChatAppearancePrefs.showThinking
