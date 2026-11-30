@@ -8647,6 +8647,32 @@ enum Snapshot {
         }
         ThemeStore.verificationOverride = priorRowTheme
 
+        // Busy composer actions: Send beside Stop, with and without a draft.
+        let priorBusyTheme = ThemeStore.verificationOverride
+        for (suffix, dark) in [("midnight", true), ("light", false)] {
+            ThemeStore.verificationOverride = toolbarFixtureThemeForBar(dark: dark)
+            let name = "57g-composer-busy-send-stop-\(suffix)"
+            trace(name)
+            shot(name, into: dir, size: CGSize(width: 420, height: 110)) {
+                VStack(alignment: .trailing, spacing: 10) {
+                    ForEach([true, false], id: \.self) { hasDraft in
+                        HStack(spacing: 8) {
+                            Text(hasDraft ? "Busy, draft typed" : "Busy, no draft")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            ComposerSendCircle(canSend: hasDraft, size: 32, glyphSize: 14, action: {})
+                            ComposerStopCircle(size: 32, glyphSize: 13, action: {})
+                        }
+                    }
+                }
+                .padding()
+                .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                .themedForeground()
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+        ThemeStore.verificationOverride = priorBusyTheme
+
         trace("57b-chat-model-capacity")
         shot("57b-chat-model-capacity", into: dir, size: CGSize(width: 620, height: 62)) {
             ChatModelCapacityBanner(
