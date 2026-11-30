@@ -209,5 +209,28 @@ import XCTest
             self.assertLower("Continue", in: all, screen)
         })
     }
+
+    // MARK: slice 8, failures leave the toast
+
+    func testRewindFailureIsDockedWithDismissAndClears() throws {
+        var chatRef: CommandemChat?
+        try mounted(configure: { chat in
+            chatRef = chat
+            chat.actionFailure = "Couldn't rewind; sent as a new message instead"
+        }, check: { all, screen in
+            self.assertLower("Couldn't rewind", in: all, screen)
+            self.assertLower("Dismiss", in: all, screen)
+        })
+        XCTAssertNotNil(chatRef?.actionFailure)
+    }
+
+    func testFailureToastsAreGoneFromChatActions() throws {
+        let path = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/CommandemMenuBar/ChatActions.swift")
+        let source = try String(contentsOf: path, encoding: .utf8)
+        XCTAssertFalse(source.contains("model.flash(\"Couldn't"),
+                       "failures of rewind and branch are docked, not flashed as a 2.6 s toast")
+    }
 }
 #endif

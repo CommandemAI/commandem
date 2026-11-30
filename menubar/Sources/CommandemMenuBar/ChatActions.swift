@@ -449,7 +449,7 @@ extension ChatPaneView {
             chat.send(text, roadmapRef: roadmapRef, authorship: authorship); return
         }
         guard let target = Self.rewindTarget(chat.messages, beforeUserIndex: beforeUserIndex) else {
-            model.flash("Couldn't locate that message in the session; sent as a new message instead")
+            chat.actionFailure = "Couldn't locate that message in the session; sent as a new message instead"
             chat.send(text, roadmapRef: roadmapRef, authorship: authorship); return
         }
         let commandemPath = model.commandemPath
@@ -457,7 +457,7 @@ extension ChatPaneView {
             guard let newID = await CommandemRewind.rewind(
                 commandemPath: commandemPath, project: project,
                 session: sid, fromEnd: target.fromEnd, expect: target.expect) else {
-                model.flash("Couldn't rewind; sent as a new message instead")
+                chat.actionFailure = "Couldn't rewind; sent as a new message instead"
                 chat.send(text, roadmapRef: roadmapRef, authorship: authorship)
                 return
             }
@@ -500,7 +500,7 @@ extension ChatPaneView {
                 guard let newID = await CommandemRewind.rewind(
                     commandemPath: commandemPath, project: project,
                     session: sid, fromEnd: fromEnd, expect: expect) else {
-                    model.flash("Couldn't branch from that message; the chat is unchanged")
+                    chat.actionFailure = "Couldn't branch from that message; the chat is unchanged"
                     return
                 }
                 chat.stop()

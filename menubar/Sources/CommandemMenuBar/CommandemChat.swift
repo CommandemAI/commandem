@@ -419,6 +419,9 @@ final class CommandemChat {
             else if oldValue != nil { noticeOccurrenceRevisions.cleared(.lastError) }
         }
     }
+    /// A side effect the owner asked for (rewind, branch) failed. Shown in the
+    /// alert dock until dismissed; successes stay a brief toast.
+    var actionFailure: String?
     private(set) var privacyIssue: ChatPrivacyIssueOccurrence?
     private(set) var privacyOverrideUse: ChatPrivacyOverrideUse?
     @ObservationIgnored private var privacyOwnerClientGeneration: Int?
