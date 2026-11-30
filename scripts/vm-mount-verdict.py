@@ -18,9 +18,11 @@ def verdict(gap, limit, host_load, cores):
         return INCONCLUSIVE
     if gap < 0 or limit <= 0 or host_load < 0 or cores <= 0:
         return INCONCLUSIVE
+    if gap <= limit:
+        return 0  # Within the limit passes at any load: load cannot make a mount faster.
     if host_load / cores > HOST_LOAD_PER_CORE_LIMIT:
-        return INCONCLUSIVE
-    return int(gap > limit)
+        return INCONCLUSIVE  # Over the limit on a busy host may be the host's fault.
+    return 1
 
 def sample(path):
     with path.open("a", buffering=1) as out:
@@ -35,7 +37,7 @@ def sample(path):
             time.sleep(0.5)
 
 def evaluate(log, samples):
-    starts = re.findall(r"PLAN-MOUNT-START epoch=([0-9.]+) guest_load_1=([0-9.]+) guest_cores=([0-9]+)", log)
+    starts = re.findall(r"PLAN-MOUNT-START epoch=([0-9.]+) guest_load_1=([0-9.]+|unknown) guest_cores=([0-9]+)", log)
     measures = re.findall(r"PLAN-MOUNT-LIMIT max gap ([0-9.]+)s vs limit ([0-9.]+)s:", log)
     if not measures:
         if "PLAN-MOUNT-START" in log or "PLAN-MOUNT-LIMIT" in log:
@@ -47,10 +49,15 @@ def evaluate(log, samples):
         return INCONCLUSIVE
     codes = []
     for start, measurement in zip(starts, measures):
-        at, guest_load, guest_cores = map(float, start)
+        at = float(start[0])
+        guest_load = float(start[1]) if start[1] != "unknown" else float("nan")
+        guest_cores = float(start[2])
         preceding = [s for s in samples if 0 <= at - s["at"] <= MAX_SAMPLE_AGE and not s.get("unavailable")]
         if not preceding:
-            print("commandem: PLAN-MOUNT-VERDICT INCONCLUSIVE: no fresh host sample at the mount start")
+            newest = max((s["at"] for s in samples if not s.get("unavailable")), default=None)
+            offset = "no host samples at all" if newest is None else f"newest host sample is {at - newest:+.1f}s from the guest mount epoch"
+            print("commandem: PLAN-MOUNT-VERDICT INCONCLUSIVE: no fresh host sample at the mount start "
+                  f"({offset}; a guest clock that disagrees with the host clock looks like this)")
             codes.append(INCONCLUSIVE)
             continue
         host = max(preceding, key=lambda s: s["at"])
