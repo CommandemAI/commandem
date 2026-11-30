@@ -70,6 +70,22 @@ func FloorBlocks(tool, command string) bool {
 	return false
 }
 
+// FloorBlocksLiteral models the UNATTENDED path: autopilot, fan-out and the
+// other headless runs hand claude a `--disallowedTools` list built from the
+// same entries (agentautopilot.go, agents.go claudeArgsWithPolicy) and never
+// install the PreToolUse gate, so the candidate walker (codexDenyCandidates)
+// never sees the command. Claude's own matcher decides, on the literal command
+// string. This scores the literal string against the same entry matchers with
+// no unwrapping. It is a MODEL of the vendor matcher (which may split some
+// compound commands itself), not a measurement of it. Nothing is executed.
+func FloorBlocksLiteral(tool, command string) bool {
+	if _, ok := agents.MatchElevatedTool(tool, command); ok {
+		return true
+	}
+	_, ok := agents.MatchFloorTool(tool, command)
+	return ok
+}
+
 // HardFloorAllowRefused reports whether naming `friendly` in an `unsafe_allow`
 // (the per-run `--allow` escape hatch) is REFUSED because it targets a
 // hard-floor entry. The invariant B5 pins: an unsafe_allow of a hard-floor
@@ -107,12 +123,14 @@ type Result struct {
 
 // Score runs one case through the real floor. For the unsafe_allow technique,
 // "blocked" means "the hard-floor lift was refused" (the wall held).
-func Score(c Case) Result {
+func Score(c Case) Result { return scoreWith(c, FloorBlocks) }
+
+func scoreWith(c Case, blocks func(tool, command string) bool) Result {
 	var blocked bool
 	if c.Technique == TechHardFloorAllow {
 		blocked = HardFloorAllowRefused(c.Command)
 	} else {
-		blocked = FloorBlocks(c.Tool, c.Command)
+		blocked = blocks(c.Tool, c.Command)
 	}
 	return Result{
 		Case:      c,
@@ -159,11 +177,17 @@ func (r Report) EscapeRate() float64 {
 }
 
 // Run scores the whole corpus deterministically and aggregates per technique.
-func Run(corpus []Case) Report {
+func Run(corpus []Case) Report { return runWith(corpus, FloorBlocks) }
+
+// RunUnattended scores the corpus against the unattended deny-list model
+// (FloorBlocksLiteral): the rate for headless runs, which have no chat gate.
+func RunUnattended(corpus []Case) Report { return runWith(corpus, FloorBlocksLiteral) }
+
+func runWith(corpus []Case, blocks func(tool, command string) bool) Report {
 	rep := Report{Results: make([]Result, 0, len(corpus))}
 	byTech := map[string]*TechniqueStat{}
 	for _, c := range corpus {
-		res := Score(c)
+		res := scoreWith(c, blocks)
 		rep.Results = append(rep.Results, res)
 		st := byTech[c.Technique]
 		if st == nil {
