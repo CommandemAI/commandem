@@ -43,6 +43,16 @@ struct RelaunchReceipt: Codable, Equatable {
         write(receipt, supportDir: supportDir)
     }
 
+    /// Removes this process's own still-pending request (a relaunch that never started).
+    /// A completed receipt, or one written by another process, is left alone.
+    static func clearPending(supportDir: URL, pid: Int32) {
+        let url = fileURL(supportDir: supportDir)
+        guard let data = try? Data(contentsOf: url),
+              let receipt = try? JSONDecoder().decode(RelaunchReceipt.self, from: data),
+              receipt.newPid == nil, receipt.oldPid == pid else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
     /// Called once at launch. Completes a pending receipt (no new pid yet, and
     /// written by a different process); returns the completed receipt.
     @discardableResult
