@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.commandem.android.data.ApiException
 import app.commandem.android.data.Connection
+import app.commandem.android.data.IncomingPairingLink
 import app.commandem.android.data.PairingPayload
 import app.commandem.android.data.PairingScanner
 import app.commandem.android.data.SpkiPin
@@ -63,7 +64,7 @@ fun SetupScreen(
     onConnected: (Connection) -> Unit,
     onTryDemo: (() -> Unit)? = null,
     scanner: PairingScanner? = null,
-    pairingLink: PairingPayload? = null,
+    pairingLink: IncomingPairingLink? = null,
 ) {
     var pairUrl by remember { mutableStateOf("") }
     var pairCode by remember { mutableStateOf("") }
@@ -102,9 +103,9 @@ fun SetupScreen(
     // pair link) fills the form; the person still taps Pair.
     LaunchedEffect(pairingLink) {
         if (pairingLink != null) {
-            pairUrl = pairingLink.url
-            pairCode = pairingLink.code
-            pairPin = pairingLink.pin.orEmpty()
+            pairUrl = pairingLink.payload.url
+            pairCode = pairingLink.payload.code
+            pairPin = pairingLink.payload.pin.orEmpty()
             pairError = null
         }
     }
