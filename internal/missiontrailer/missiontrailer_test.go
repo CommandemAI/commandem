@@ -42,3 +42,28 @@ func TestRefusalQuotesRuleAndFix(t *testing.T) {
 		}
 	}
 }
+
+// Behavior pins: one trailer per staged Mission file, plus the explicit one.
+func TestResolveOneTrailerPerStagedMission(t *testing.T) {
+	r, err := Resolve(Inputs{Explicit: []string{"m-feed01"}, Staged: []string{"m-abc123", "m-bcd234"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := Apply("fix(x): y", r.IDs)
+	for _, id := range []string{"m-feed01", "m-abc123", "m-bcd234"} {
+		if strings.Count(msg, "Mission: "+id+"\n") != 1 {
+			t.Errorf("want exactly one trailer for %s in:\n%s", id, msg)
+		}
+	}
+}
+
+func TestResolveRefusesWithNoSourceAndRefusalHasFix(t *testing.T) {
+	_, err := Resolve(Inputs{})
+	if !errors.Is(err, ErrNone) {
+		t.Fatalf("no explicit, staged or squadron must refuse, got %v", err)
+	}
+	s := Refusal("Demo", Inputs{}, err)
+	if !strings.Contains(s, "--mission m-") || !strings.Contains(s, Rule) {
+		t.Fatalf("refusal lacks rule or fix text:\n%s", s)
+	}
+}
