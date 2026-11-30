@@ -1129,6 +1129,13 @@
       "takes_project": false
     },
     {
+      "name": "store",
+      "short": "Play store assets: rule-check and record a screenshot capture, check it for staleness, or diff and push the Play listing.",
+      "group": "registry",
+      "group_title": "Registry & hygiene",
+      "takes_project": false
+    },
+    {
       "name": "stream",
       "short": "Long-lived NDJSON stream of status snapshots + attention deltas.",
       "group": "status",
