@@ -7,9 +7,9 @@ default_language = "en-US"
 [contact]
 website = "https://commandem.ai"
 # Play requires a public support email: a role address, never a personal one.
-# Proposed: the help address commandem.ai/support already publishes
-# (gallery/support.html). Owner to confirm before any --execute.
-email = "hello@commandem.ai"
+# Owner chose support@commandem.ai (2026-11-30), as published on
+# commandem.ai/terms (gallery/terms.html).
+email = "support@commandem.ai"
 phone = ""
 
 [graphics]
