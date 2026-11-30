@@ -197,7 +197,8 @@ func formPost(e *env, u *user, fields url.Values, header map[string]string) *htt
 	return e.do(call{method: "POST", path: ConfirmPath, body: fields.Encode(), as: u, header: h})
 }
 
-// (d) One same-origin confirm button on the confirmation page.
+// (d) The page a link opens asks for the typed code; only a typed code earns
+// the one same-origin confirm button.
 func TestConfirmationPageHasOneSameOriginButton(t *testing.T) {
 	m := newMatrixWorld(t)
 	e := m.e
@@ -209,8 +210,8 @@ func TestConfirmationPageHasOneSameOriginButton(t *testing.T) {
 	body := page.Body.String()
 	if page.Code != http.StatusOK || !strings.HasPrefix(page.Header().Get("Content-Type"), "text/html") ||
 		strings.Count(body, "<form") != 1 || !strings.Contains(body, `<form method="post" action="/devices/confirm">`) ||
-		!strings.Contains(body, `name="csrf_token" value="`+viewer.csrf+`"`) || !strings.Contains(body, `name="code" value="`+code+`"`) ||
-		!strings.Contains(body, d.Public().Fingerprint()) {
+		!strings.Contains(body, `name="csrf_token" value="`+viewer.csrf+`"`) || !strings.Contains(body, `name="code"`) ||
+		strings.Contains(body, code) || strings.Contains(body, "Confirm this device") || strings.Contains(body, `name="confirm"`) {
 		t.Fatalf("confirmation page does not render the form: %d %s\n%s", page.Code, page.Header(), body)
 	}
 	if got := page.Header().Get("Content-Security-Policy"); got != "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" {
@@ -228,7 +229,7 @@ func TestConfirmationPageHasOneSameOriginButton(t *testing.T) {
 		}
 	}
 
-	good := url.Values{"code": {code}, "csrf_token": {viewer.csrf}}
+	good := url.Values{"code": {code}, "csrf_token": {viewer.csrf}, "confirm": {"1"}}
 	refused := map[string]*httptest.ResponseRecorder{
 		"cross-origin": formPost(e, viewer, good, map[string]string{"Origin": "https://evil.example"}),
 		"null origin":  formPost(e, viewer, good, map[string]string{"Origin": "null"}),
@@ -254,6 +255,16 @@ func TestConfirmationPageHasOneSameOriginButton(t *testing.T) {
 		if w.Code != http.StatusNotFound || w.Body.String() != jsonMiss.Body.String() {
 			t.Errorf("%s: %d %q, want the JSON path's %d %q", name, w.Code, w.Body, jsonMiss.Code, jsonMiss.Body)
 		}
+	}
+	// A typed code alone earns the details and the button, and confirms nothing.
+	typed := formPost(e, viewer, url.Values{"code": {code}, "csrf_token": {viewer.csrf}}, nil)
+	details := typed.Body.String()
+	if typed.Code != http.StatusOK || strings.Count(details, "<form") != 1 || !strings.Contains(details, "Confirm this device") ||
+		!strings.Contains(details, d.Public().Fingerprint()) || !strings.Contains(details, "address <code>") {
+		t.Fatalf("typed code page: %d %s", typed.Code, details)
+	}
+	if _, ok := e.srv.objects.device(d.ID()); ok {
+		t.Fatal("a typed code alone confirmed the device")
 	}
 	// The real button press.
 	if w := formPost(e, viewer, good, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "confirmed") {

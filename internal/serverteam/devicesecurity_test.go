@@ -3,6 +3,8 @@ package serverteam
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
@@ -72,5 +74,81 @@ func TestDeviceWithAnotherSubjectIsRefused(t *testing.T) {
 	e.srv.objects.mu.Unlock()
 	if got := e.signed(dev, "GET", "/v1/workspaces", "").Code; got != http.StatusUnauthorized {
 		t.Fatalf("device with another subject: %d, want 401", got)
+	}
+}
+
+// An unauthenticated caller starts an enrollment naming the Admin. One
+// click on a link the Admin opens must not give the caller's key the Admin's
+// rights: the page a link opens has no confirm button and does not carry the
+// code, and the details page needs the code typed. (Reviewer probe 3, inverted.)
+func TestLinkCannotConfirmADevice(t *testing.T) {
+	e := newEnv(t)
+	admin := e.signIn(adminEmail)
+	attacker := newSeededDevice(t).DeviceKeys
+	code := e.startEnroll(attacker, adminEmail) // no session, no secret
+	page := e.do(call{method: "GET", path: ConfirmPath + "?code=" + code, as: admin})
+	if page.Code != http.StatusOK {
+		t.Fatalf("page: %d", page.Code)
+	}
+	body := page.Body.String()
+	if strings.Contains(body, "Confirm this device") || strings.Contains(body, `name="confirm"`) || strings.Contains(body, code) {
+		t.Fatalf("a link rendered a confirm button or the code:\n%s", body)
+	}
+	// What the old page's single button sent: the code and the token, nothing typed.
+	click := formPost(e, admin, url.Values{"code": {code}, "csrf_token": {admin.csrf}}, nil)
+	if _, ok := e.srv.objects.device(attacker.ID()); ok {
+		t.Fatalf("one click confirmed the attacker's device: %d %s", click.Code, click.Body)
+	}
+	e.clock.Advance(time.Minute)
+	if got := e.signed(attacker, "POST", "/v1/workspaces", "{}").Code; got != http.StatusUnauthorized {
+		t.Fatalf("attacker key as the Admin: %d, want 401", got)
+	}
+}
+
+// The confirmation shows where and when the request came from.
+func TestConfirmationShowsTheRequestingAddress(t *testing.T) {
+	e := newEnv(t)
+	admin := e.signIn(adminEmail)
+	d := newSeededDevice(t).DeviceKeys
+	body, _ := json.Marshal(map[string]string{"email": adminEmail, "statement": statement(t, e, d)})
+	w := e.do(call{method: "POST", path: "/v1/enroll", body: string(body), remote: "203.0.113.9:4000"})
+	var got struct{ Code string }
+	if w.Code != http.StatusAccepted || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+		t.Fatalf("enroll: %d %s", w.Code, w.Body)
+	}
+	details := formPost(e, admin, url.Values{"code": {got.Code}, "csrf_token": {admin.csrf}}, nil).Body.String()
+	if !strings.Contains(details, "203.0.113.9") || !strings.Contains(details, "2026-11-24") {
+		t.Fatalf("details page lacks the requesting address or time:\n%s", details)
+	}
+}
+
+// A person can list their own devices and end one; nobody else's.
+func TestPersonListsAndRevokesOwnDevices(t *testing.T) {
+	e := newEnv(t)
+	admin := e.signIn(adminEmail)
+	alice := e.member(admin, "alice@example.org", RoleViewer)
+	bob := e.member(admin, "bob@example.org", RoleViewer)
+	mine, theirs := e.enrollDevice(alice), e.enrollDevice(bob)
+	w := e.do(call{method: "GET", path: "/v1/me/devices", as: alice})
+	var list struct {
+		Devices []struct {
+			ID, State string
+		}
+	}
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &list) != nil || len(list.Devices) != 1 ||
+		list.Devices[0].ID != mine.ID() || list.Devices[0].State != deviceActive {
+		t.Fatalf("alice's devices: %d %s", w.Code, w.Body)
+	}
+	if got := e.do(call{method: "DELETE", path: "/v1/me/devices/" + theirs.ID(), as: alice}).Code; got != http.StatusNotFound {
+		t.Fatalf("revoking someone else's device: %d, want 404", got)
+	}
+	if got := e.signed(theirs, "GET", "/v1/workspaces", "").Code; got != http.StatusOK {
+		t.Fatalf("bob's device after alice's attempt: %d", got)
+	}
+	if got := e.do(call{method: "DELETE", path: "/v1/me/devices/" + mine.ID(), as: alice}).Code; got != http.StatusNoContent {
+		t.Fatalf("self revoke: %d, want 204", got)
+	}
+	if got := e.signed(mine, "GET", "/v1/workspaces", "").Code; got != http.StatusUnauthorized {
+		t.Fatalf("revoked device: %d, want 401", got)
 	}
 }
