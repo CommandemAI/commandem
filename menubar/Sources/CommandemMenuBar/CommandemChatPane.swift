@@ -1602,7 +1602,6 @@ struct ChatPaneView: View {
         }) else { return }
         switch source {
         case .interrupted: chat.continueFromInterruption()
-        case .reconnect: chat.retryReconnectNow()
         case .vscode: pick = .auto
         case .quotaHold:
             if let offer = chat.accountSwitchOffer() {
@@ -1702,21 +1701,6 @@ struct ChatPaneView: View {
         if source == .privacyOverride, let use = chat.privacyOverrideUse {
             ChatPrivacyOverrideBanner(use: use,
                 onDismiss: { guard canAct() else { return }; chat.dismissPrivacyOverrideUse(id: use.id) })
-                .equatable()
-        }
-
-        if source == .reconnect, let reconnect = chat.reconnectStatus {
-            // A Transient network failure (DNS/connection/timeout/5xx) is
-            // being recovered without tearing down this pane's process --
-            // see ChatReconnectingBanner's doc comment. Checked before
-            // quotaHold/lastError: a network blip and a provider quota
-            // limit are different failure classes with different
-            // recoveries, and this one is actively in progress, not an
-            // error to dismiss.
-            ChatReconnectingBanner(
-                status: reconnect,
-                onRetryNow: { guard canAct() else { return }; chat.retryReconnectNow() },
-                onCancel: { guard canAct() else { return }; chat.stop() })
                 .equatable()
         }
 
@@ -1868,7 +1852,15 @@ struct ChatPaneView: View {
             ChatDockErrorRow(item: item, rawError: chat.lastError,
                              onAction: { reconnectChat() })
         case .reconnect:
-            EmptyView() // still carried by the top row until the reconnect slice
+            // A transient network failure is being recovered without tearing
+            // down the process; Retry now skips the proxy's backoff wait.
+            if let reconnect = chat.reconnectStatus {
+                ChatReconnectingBanner(
+                    status: reconnect,
+                    onRetryNow: { chat.retryReconnectNow() },
+                    onCancel: { chat.stop() })
+                    .equatable()
+            }
         }
     }
 
@@ -1880,7 +1872,7 @@ struct ChatPaneView: View {
         // Limit, error, launch-failure, capacity and model-limit alerts live in the
         // bottom dock (ChatAlertDockLeaf), not the top row.
         let headerItems = noticeItems(
-            sources: noticeHeaderSources.filter { $0 != .limitResume && $0 != .quotaHold && $0 != .error },
+            sources: noticeHeaderSources.filter { $0 != .limitResume && $0 != .quotaHold && $0 != .error && $0 != .reconnect },
             context: noticeContext)
         VStack(spacing: 0) {
             // PANE-ROOT structural beacon (wedge 43): the chat pane's own

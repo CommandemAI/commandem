@@ -9,10 +9,9 @@ struct ChatAlertDockLeaf<Content: View>: View {
     let agent: String
     @ViewBuilder let content: (ChatDockItem) -> Content
 
-    /// Sources this dock carries today; reconnect stays in the top row until
-    /// its own slice.
+    /// Sources this dock carries; the top notice row carries none of them.
     static var carried: Set<ChatDockSource> {
-        [.limitResume, .quotaHold, .modelLimit, .capacity, .launchFailure, .lastError]
+        [.limitResume, .quotaHold, .modelLimit, .capacity, .reconnect, .launchFailure, .lastError]
     }
 
     @MainActor static func input(chat: CommandemChat, agent: String, now: Date) -> ChatDockInput {
@@ -34,6 +33,7 @@ struct ChatAlertDockLeaf<Content: View>: View {
             input.modelLimit = .init(title: limit.bannerTitle(agent: agent),
                                      actionTitle: limit.primaryActionTitle(agent: agent), detail: limit.detail)
         }
+        input.reconnectReason = chat.reconnectStatus?.reason
         input.lastError = chat.lastError
         return input
     }
