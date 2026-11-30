@@ -25,6 +25,12 @@ The [`post-commit` hook](../scripts/git-hooks/post-commit) (installed once via
 `make hooks`) rebuilds whichever artifact a commit changed, so the running app
 never executes stale logic. `COMMANDEM_HOOK_DRYRUN=1` prints what it would build.
 
+`open -g commandem://relaunch` is the scriptable twin of the "Relaunch to update"
+button: same admission checks and chat pause. It writes
+`diagnostics/relaunch-receipt.json` under the support directory, which the new
+process completes with its pid and start time, so a script can confirm the
+running app is the new bundle.
+
 **Practical consequence:** the vast majority of work here is Go/CLI, which needs
 **no restart** — keep the app open and it picks up new logic live. Only a
 `menubar/` change needs a relaunch, so batch those and relaunch on your schedule.

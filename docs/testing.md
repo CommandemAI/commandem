@@ -388,6 +388,14 @@ image and is never printed), `COMMANDEM_VM_KEY` (key-only guests; defaults to
 
 ### What makes the VM run green
 
+- `make live-snapshots` (host) and the VM run both print a `PRECONDITION
+  SKIPPED: N state(s): ...` line in the CAPTURE SUMMARY when a state's
+  precondition was absent (no scrollable transcript, fewer than two recent
+  projects). The Makefile greps that line to the terminal with the other summary
+  lines (`SKIP vm-only`, `VM-ONLY SKIPPED`, `INCOMPLETE`, `FAILING:`). A skip
+  with no written reason in `knownSkippablePreconditions` fails the VM gate; the
+  list is empty on purpose, because a silent skip is a hole in coverage.
+
 - The harness fails (not skips) when a window never opened, when fewer than the
   declared minimum of states were captured (`COMMANDEM_LIVE_SNAPSHOT_MIN_STATES`,
   default 100 with activation on), or when any check SKIPs with activation on.
