@@ -3,6 +3,7 @@ package e2e
 import (
 	"encoding/json"
 	"github.com/CommandemAI/commandem/internal/screenlock"
+	"github.com/CommandemAI/commandem/internal/testleak"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -133,6 +134,8 @@ func TestSaveSkipsIncognitoStrictAndConfidential(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			screenlock.Hold(t)
 			c := newCLI(t)
+			testleak.Guard(t, c.home)
+			t.Cleanup(func() { testleak.Reap(c.home) })
 			repo := c.gitRepo("app")
 			t.Cleanup(func() { c.runDetached(nil, "open", "--shell-session", "close-all") })
 			history := termhistory.Store{Root: supportPath(c.home, "terminal-scrollback")}
