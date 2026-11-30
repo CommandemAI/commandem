@@ -65,7 +65,7 @@ func (*antigravityAgent) commandAt(ctx context.Context, home, dir, resume, promp
 	if effort != "" && effort != "default" {
 		args = append(args, "--effort", effort)
 	}
-	args = append(args, "-p", prompt)
+	args = antigravityPrintArgs(args, prompt)
 	cmd := antigravitybin.CommandAt(ctx, home, args...)
 	cmd.Dir = dir
 	return cmd
@@ -140,4 +140,12 @@ func (*antigravityAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, stri
 		return events, r.Conversation
 	}
 	return nil, ""
+}
+
+// The live canary uses a fixed, preregistered wall-clock bound.
+func antigravityPrintArgs(args []string, prompt string) []string {
+	if os.Getenv("COMMANDEM_ANTIGRAVITY_CANARY_TIMEOUT") == "1" {
+		args = append(args, "--print-timeout", "180s")
+	}
+	return append(args, "-p", prompt)
 }
