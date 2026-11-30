@@ -2,6 +2,7 @@ package serverteam
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -150,5 +151,41 @@ func TestPersonListsAndRevokesOwnDevices(t *testing.T) {
 	}
 	if got := e.signed(mine, "GET", "/v1/workspaces", "").Code; got != http.StatusUnauthorized {
 		t.Fatalf("revoked device: %d, want 401", got)
+	}
+}
+
+// One unauthenticated address must not fill the pending-enrollment table
+// and lock everyone else out. (Reviewer probe 2, inverted.)
+func TestOneAddressCannotFillPendingEnrollments(t *testing.T) {
+	const perAddr = 5
+	e := newEnv(t)
+	enroll := func(email, remote string) (int, string) {
+		d := newSeededDevice(t).DeviceKeys
+		body, _ := json.Marshal(map[string]string{"email": email, "statement": statement(t, e, d)})
+		w := e.do(call{method: "POST", path: "/v1/enroll", body: string(body), remote: remote})
+		var got struct{ Code string }
+		json.Unmarshal(w.Body.Bytes(), &got)
+		return w.Code, got.Code
+	}
+	var first string
+	for i := 0; i < maxPending; i++ {
+		code, c := enroll(fmt.Sprintf("x%d@nowhere.invalid", i), "203.0.113.9:4000")
+		if code != http.StatusAccepted {
+			t.Fatalf("flood %d: %d", i, code)
+		}
+		if i == 0 {
+			first = c
+		}
+		e.clock.Advance(200 * time.Millisecond)
+	}
+	if got, _ := enroll(adminEmail, "198.51.100.7:5000"); got != http.StatusAccepted {
+		t.Fatalf("a real enrollment from another address: %d, want 202", got)
+	}
+	e.srv.enrolling.mu.Lock()
+	held := len(e.srv.enrolling.m)
+	_, stale := e.srv.enrolling.m[normalizeCode(first)]
+	e.srv.enrolling.mu.Unlock()
+	if held > perAddr+1 || stale {
+		t.Fatalf("pending held = %d (want at most %d from the flood plus 1), oldest still pending = %v", held, perAddr, stale)
 	}
 }
