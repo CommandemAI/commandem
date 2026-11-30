@@ -159,6 +159,10 @@ dependencies {
     // (data/AndroidOwnerCheck.kt). See the version-catalog note.
     implementation(libs.androidx.biometric)
 
+    // Scan QR on the setup screen (data/PairingScanner.kt). Google's code
+    // scanner module has no CAMERA permission and no camera code of our own.
+    implementation(libs.play.services.code.scanner)
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.core)
 
