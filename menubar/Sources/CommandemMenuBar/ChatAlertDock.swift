@@ -11,7 +11,7 @@ struct ChatAlertDockLeaf<Content: View>: View {
 
     /// Sources this dock carries; the top notice row carries none of them.
     static var carried: Set<ChatDockSource> {
-        [.planReady, .actionFailure, .flaggedRefusal, .restoredUnsent, .interrupted, .peerNote, .limitResume, .quotaHold, .modelLimit, .capacity, .reconnect, .launchFailure, .lastError]
+        [.planReady, .actionFailure, .signIn, .flaggedRefusal, .restoredUnsent, .interrupted, .peerNote, .limitResume, .quotaHold, .modelLimit, .capacity, .reconnect, .launchFailure, .lastError]
     }
 
     @MainActor static func input(chat: CommandemChat, agent: String, now: Date) -> ChatDockInput {
@@ -41,6 +41,7 @@ struct ChatAlertDockLeaf<Content: View>: View {
         input.peerNote = chat.pendingAnnounceNote != nil
         input.reconnectReason = chat.reconnectStatus?.reason
         input.lastError = chat.lastError
+        input.errorClass = chat.lastErrorClass
         return input
     }
 
@@ -81,7 +82,7 @@ struct ChatDockErrorRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title).font(.caption.weight(.semibold)).lineLimit(1)
-                    if item.source == .lastError {
+                    if item.source == .lastError || item.source == .signIn {
                         Text(item.message).font(.caption).foregroundStyle(.red)
                             .lineLimit(4).textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)

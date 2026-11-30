@@ -7,6 +7,7 @@ import XCTest
 final class WireVocabTests: XCTestCase {
     struct Vocab: Decodable {
         let source_availability_sources: [String]
+        let chat_error_classes: [String]
         let source_availability_states: [String]
         let source_availability_reasons: [String]
         let run_failure_kinds: [String]
@@ -100,6 +101,10 @@ final class WireVocabTests: XCTestCase {
         assertSet("source_availability_sources", SourceAvailabilitySource.allCases.map(\.rawValue), v.source_availability_sources)
         assertSet("source_availability_states", SourceAvailabilityState.allCases.map(\.rawValue), v.source_availability_states)
         assertSet("source_availability_reasons", SourceAvailabilityReason.allCases.map(\.rawValue), v.source_availability_reasons)
+    }
+
+    func testChatErrorClassesMatchContract() throws {
+        assertSet("chat_error_classes", ChatErrorClassVocab.allCases.map(\.rawValue), try loadFixture().chat_error_classes)
     }
 
     func testGateReadinessMatchesContract() throws {

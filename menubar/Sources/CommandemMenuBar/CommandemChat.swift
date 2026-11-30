@@ -413,8 +413,11 @@ final class CommandemChat {
     // In-memory notice publication stamps, read only by the notice adapter.
     // These eight bounded counters are not preferences and are never token state.
     private(set) var noticeOccurrenceRevisions = ChatNoticeOccurrenceRevisions()
+    /// The proxy's classification of the current `lastError`, when it sent one.
+    var lastErrorClass: ChatErrorClassVocab?
     var lastError: String? = nil {
         didSet {
+            if lastError == nil { lastErrorClass = nil }
             if lastError != nil { noticeOccurrenceRevisions.published(.lastError) }
             else if oldValue != nil { noticeOccurrenceRevisions.cleared(.lastError) }
         }
@@ -8187,6 +8190,7 @@ final class CommandemChat {
             }
             else if let named = namedModelError(raw: raw) { modelLimit = named }
             lastError = ChatCapacityError.message(raw)
+            lastErrorClass = ev.errorClass.flatMap(ChatErrorClassVocab.init(rawValue:))
             if !(ev.historical ?? false) { recordFailureLine(ChatCapacityError.message(raw)) }
             loading = false
             streamingBuf = ""; thinkingBuf = ""; flushRender()
@@ -9039,6 +9043,8 @@ struct ChatEvent: Decodable {
     // error that reaches the UI with this true means reconnection was
     // attempted and genuinely exhausted, not that nothing was tried.
     let transient: Bool?
+    /// Additive proxy classification of an `error` event (ChatErrorClassVocab).
+    let errorClass: String?
     // reconnecting: the proxy is backing off after a Transient failure
     // before respawning claude to resume this same session. attempt is
     // 1-based; retryInSeconds is this wait's length (render a countdown);
@@ -9060,6 +9066,7 @@ struct ChatEvent: Decodable {
         case sourceID = "source_id"
         case recordRevision = "record_revision"
         case messageBodyTruncated = "message_body_truncated"
+        case errorClass = "error_class"
         case historyPartial = "history_partial"
         case historyActivityKind = "history_activity_kind"
         case stepCount, earlierSteps

@@ -1855,6 +1855,12 @@ struct ChatPaneView: View {
             // the same agent and account, resuming the latest conversation.
             ChatDockErrorRow(item: item, rawError: chat.lastError,
                              onAction: { reconnectChat() })
+        case .signIn:
+            // Neutral navigation to the agent's setup, where the owner signs
+            // in; it does not retry the failed request.
+            ChatDockErrorRow(item: item, rawError: nil, onAction: {
+                openAgentSetup(expected: agentSetupContext, epoch: agentSetupEpoch)
+            })
         case .actionFailure:
             ChatDockErrorRow(item: item, rawError: nil, onAction: { chat.actionFailure = nil })
         case .planReady:
