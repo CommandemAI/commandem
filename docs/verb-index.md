@@ -11,7 +11,7 @@ returns a receipt (an exact retry returns the same receipt; changed bytes
 return 409; past `-rate-limit` returns 429; past `-max-records` returns 507).
 An optional operator token lists pending-review metadata at
 `GET /v1/reviews/pending`. It never dispatches an agent. `make build` builds
-it to `./commandem-server`; it is not in the release bundle yet. See
+it to `./commandem-server`; the release bundle carries it as `Contents/Helpers/commandem-server` and in the standalone CLI archive (PREVIEW, universal). See
 `docs/plans/website-workflow-gateway.md`.
 
 `commandem-server --mode team` (also a PREVIEW, not independently security
