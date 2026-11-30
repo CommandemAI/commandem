@@ -237,6 +237,8 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 
+	message = announceDoneReceipt(kind, message, projects[0].Name)
+
 	// COST DISCLOSURE + blast-radius confirm (quota doctrine): each delivery
 	// into a LIVE session spends one turn. The CLI can't know the live count
 	// (the app resolves it), so it discloses the upper bound -- the targeted

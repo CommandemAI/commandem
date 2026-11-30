@@ -37,6 +37,11 @@ type Record struct {
 	ExitCode    int       `json:"exit_code"`
 	LoadQueue   float64   `json:"load_queue"`
 	LoadStart   float64   `json:"load_start"`
+	// CWD and Command say where and what ran, so a "done" claim can be
+	// checked against the test runs of its own worktree. Additive; older
+	// lines have neither and never count as a receipt.
+	CWD     string `json:"cwd,omitempty"`
+	Command string `json:"command,omitempty"`
 }
 
 func runLogPath() string { return filepath.Join(Dir(), "runs.jsonl") }
