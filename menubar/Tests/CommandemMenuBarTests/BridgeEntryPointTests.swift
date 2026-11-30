@@ -65,7 +65,16 @@ final class BridgeEntryPointTests: XCTestCase {
         XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.review.title) { openWorkPane(.review) }"))
         XCTAssertTrue(w.contains("Button { openWorkPane(.bridge) } label: { Label(ProductWorkspace.bridge.title"))
         XCTAssertTrue(w.contains("Button { openWorkPane(.review) } label: { Label(ProductWorkspace.review.title"))
-        XCTAssertTrue(w.contains("case .bridge: return AnyView(BridgePaneView(model: model, paneHost: workPaneHost, previewInput: ClickWindowCapture.bridge))"))
+        let paneBody = try XCTUnwrap(w.range(of: "private func workPaneBody("))
+        let bridgeArm = try XCTUnwrap(w.range(of: "case .bridge:", range: paneBody.upperBound..<w.endIndex))
+        let nextArm = try XCTUnwrap(w.range(of: "case .review:", range: bridgeArm.upperBound..<w.endIndex))
+        let bridgeRoute = w[bridgeArm.upperBound..<nextArm.lowerBound]
+        for input in ["return AnyView(BridgePaneView(model: model, paneHost: workPaneHost,",
+                      "previewInput: ClickWindowCapture.bridge,",
+                      "coordinationProject: coordinationProject,",
+                      "coordinationCache: workbenchLaneCache))"] {
+            XCTAssertTrue(bridgeRoute.contains(input), "Bridge entry is missing \(input)")
+        }
         XCTAssertTrue(w.contains("case .review: return AnyView(ReviewPaneView(model: model, paneHost: workPaneHost, previewInput: ClickWindowCapture.review))"))
         let app = try source("CommandemApp.swift")
         XCTAssertTrue(app.contains(#"Button(ProductWorkspace.bridge.title + "…") { run("bridge") }"#))
@@ -189,7 +198,10 @@ final class BridgeEntryPointTests: XCTestCase {
         XCTAssertTrue(pane.contains("RenderWatch.tick(\"ReviewView\")"))
         XCTAssertTrue(pane.contains("SquadronStore.load(commandemPath: commandemPath, brief: false)"))
         let store = try source("SquadronStore.swift")
-        XCTAssertTrue(store.contains("\"squadron\", \"ls\", \"--json\""))
+        let listLoader = try XCTUnwrap(store.range(of: "nonisolated static func load(commandemPath:"))
+        let listBody = store[listLoader.upperBound...]
+        XCTAssertTrue(listBody.contains(#"let args = ["squadron", "ls"]"#))
+        XCTAssertTrue(listBody.contains(#"+ ["--json"] + (brief ? ["--brief"] : [])"#))
         XCTAssertTrue(pane.contains("model.needsYou.items"), "the needs-you list is read, never recounted")
     }
 
