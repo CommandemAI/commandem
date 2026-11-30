@@ -47,7 +47,7 @@ func TestWorkbenchListLegacyLeaseContract(t *testing.T) {
 		prior := make(map[string]json.RawMessage)
 		for k, v := range got {
 			switch k {
-			case "lease", "owner", "task", "state", "age_seconds":
+			case "lease", "owner", "task", "state", "age_seconds", "slot", "in_use", "owner_known":
 			default:
 				prior[k] = v
 			}
@@ -194,6 +194,10 @@ func newWorkbenchListFixture(t *testing.T) (takeLeaseFixture, string) {
 	gitIn(t, f.repo, "branch", "-M", "main")
 	if out, stderr, code := f.run(t, "", nil, "workbench", "new", "codex-1", "lease-fixture"); code != 0 {
 		t.Fatalf("new workbench = %d: %s%s", code, out, stderr)
+	}
+	// `new` now writes a lease; these tests model a legacy lease-less slot.
+	if out, stderr, code := f.run(t, "", nil, "workbench", "take", "--release", "codex-1", "lease-fixture"); code != 0 {
+		t.Fatalf("release = %d: %s%s", code, out, stderr)
 	}
 	return f, workbench.DirFor(f.repo, "lease-fixture", "codex-1")
 }

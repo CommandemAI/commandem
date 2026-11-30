@@ -99,7 +99,7 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench new <agent> [<project>]")
 			return 2
 		}
-		return workbenchNew(base, rest[0])
+		return workbenchNew(cmd, base, rest[0])
 	case "land":
 		if len(rest) != 1 {
 			fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench land <agent> [<project>]")
@@ -121,6 +121,12 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 		return workbenchTake(cmd, base, rest[0], jsonOut)
+	case "claim":
+		if len(rest) != 1 {
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench claim <slot> [<project>] [--json]")
+			return 2
+		}
+		return workbenchClaim(cmd, base, rest[0], jsonOut)
 	case "rm", "remove":
 		if len(rest) != 1 {
 			fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench rm <agent> [<project>]")
@@ -128,7 +134,7 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 		}
 		return workbenchRemove(base, rest[0], force, keepWork, jsonOut)
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown workbench action %q (ls|new|take|land|rm|prune).\n", action)
+		fmt.Fprintf(os.Stderr, "commandem: unknown workbench action %q (ls|new|take|claim|land|rm|prune).\n", action)
 		return 2
 	}
 }
@@ -237,13 +243,18 @@ func createWorkbench(base *registry.ProjectConfig, agent string) (dir, branch st
 	return dir, branch, nil
 }
 
-func workbenchNew(base *registry.ProjectConfig, agent string) int {
+func workbenchNew(cmd *cobra.Command, base *registry.ProjectConfig, agent string) int {
 	dir, branch, err := createWorkbench(base, agent)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
 	name := workbench.ProjectFor(base.Name, agent)
+	// A slot made by `new` is owned from the start: without a lease `ls`
+	// could only call it free or unknown (Mission m-8d15bb06).
+	if err := writeSlotLease(cmd, base, workbench.Slugify(agent), nil); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: workbench created, but its lease was not recorded: %v\n", err)
+	}
 	envOut := workbenchEnvPrepare(base, agent, dir)
 	workbenchEnvSetup(base, agent, dir, envOut)
 	reportEnv(envOut)
