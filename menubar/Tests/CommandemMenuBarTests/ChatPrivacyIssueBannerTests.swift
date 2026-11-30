@@ -242,7 +242,7 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
             guard ready(fixture) else { return }
             fixture.chat.handle(try JSONSerialization.data(withJSONObject: ["event": "error", "message": raw]))
             guard require("launch failure detail", fixture: fixture, {
-                self.buttons("Retry", in: fixture.host).count == 1
+                self.buttons("Reconnect", in: fixture.host).count == 1
             }) else { return }
             XCTAssertTrue(hasText(title, in: fixture.host), "The headline identifies what happened")
             XCTAssertTrue(hasText(cause, in: fixture.host), "The cause uses plain language")

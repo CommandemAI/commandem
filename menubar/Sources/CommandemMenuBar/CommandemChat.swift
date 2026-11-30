@@ -3398,13 +3398,7 @@ final class CommandemChat {
             ended: { [weak self] in
                 { @MainActor in
                     guard let self, self.generation == gen else { return }
-                    if self.busy { self.noteTurnFailed(failureClass: "transport_eof") }
-                    self.retireRecoveryStream()
-                    self.connected = false
-                    self.busy = false
-                    self.loading = false
-                    self.mentionEvent?("eof")
-                    LiveChatRelaunchRecovery.active?.observed(self)
+                    self.handleReaderEnded()
                 }
             })
         // Resilience against an older `commandem` binary that doesn't
@@ -3509,6 +3503,23 @@ final class CommandemChat {
                     self.loading = false
                 }
             })
+    }
+
+    /// The proxy's stdout closed while this generation was current. The owner
+    /// asked for none of that, so say so: with no error already explaining it,
+    /// name the disconnect so the dock can show a reason and Reconnect.
+    func handleReaderEnded() {
+        if busy { noteTurnFailed(failureClass: "transport_eof") }
+        retireRecoveryStream()
+        connected = false
+        busy = false
+        loading = false
+        if lastError == nil, quotaHold == nil, privacyIssue == nil, reconnectStatus == nil,
+           limitResumeController?.pending == nil {
+            lastError = "Agent disconnected: the chat process ended unexpectedly."
+        }
+        mentionEvent?("eof")
+        LiveChatRelaunchRecovery.active?.observed(self)
     }
 
     /// The bridge's sideband discriminator (chat_transport_attach.go's

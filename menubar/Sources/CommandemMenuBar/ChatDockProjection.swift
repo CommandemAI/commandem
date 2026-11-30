@@ -72,7 +72,8 @@ enum ChatDockProjection {
                                  message: error, action: retry))
             } else if let failure = launchFailure(error, agent: input.agent) {
                 out.append(.init(source: .launchFailure, cls: .connection, title: failure.title,
-                                 message: failure.cause, action: retry))
+                                 message: failure.cause,
+                                 action: .init(kind: .retry, title: "Reconnect")))
             } else {
                 out.append(.init(source: .lastError, cls: .turnFailed, title: "Chat error",
                                  message: error, action: retry))
