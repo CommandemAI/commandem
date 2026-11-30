@@ -454,7 +454,7 @@
       "platforms": [
         "server"
       ],
-      "symptom": "Team mode is off by default. An independent agent review (not an external audit or a live test) raised nine findings. The fixes are merged and tested and were re-reviewed by agents, but not by a person outside the project.",
+      "symptom": "Team mode is off by default and ships in the beta binary as a labeled network-facing PREVIEW. An independent agent review (not an external audit or a live test) raised nine findings on the organization sign-in, roles and review code; the fixes were re-reviewed by agents, not by a person outside the project. The device, key, board and workspace code (106d53252, 3b95a668e) had no security review before this beta. A later agent review of it found two high-severity problems, fixed on the beta branch: a device key outlived an account rebind, and an unauthenticated enrollment plus one click on a link gave a permanent device with the victim's role. The confirm page now needs the code typed and shows the requesting address and time; revoking a grant ends that person's devices; people can list and end their own devices. A medium finding (one address filling the pending-enrollment table) and a low one (typed path text reaching the audit log) are fixed too. These fixes are tested but not independently reviewed.",
       "workaround": "Keep team mode off unless you have read the deploy guide and accept that. Do not expose the server to the public internet.",
       "status": "open",
       "fix_ref": "external review not scheduled",
