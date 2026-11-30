@@ -8689,7 +8689,7 @@ enum Snapshot {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach([true, false], id: \.self) { probesOn in
                         HStack(spacing: 8) {
-                            Text("Claude · Opus").font(.caption).composerChip()
+                            Text("\(ChatAgentPrefs.label("claude")) · Opus").font(.caption).composerChip()
                             Image(systemName: "person.3").foregroundStyle(.secondary)
                             ProbeBadgeGlyph(on: probesOn)
                             Image(systemName: "bubble.left.and.bubble.right").foregroundStyle(.secondary)
@@ -11516,8 +11516,8 @@ extension Snapshot {
             .padding(16)
         }
         let claude = ComposerProviderPill.menuItems(context("claude", model: "claude-opus-4-1-20250805"))
-        shot("00z-chat-options-root-claude", into: dir, size: CGSize(width: 440, height: 560)) {
-            panel("Root, Claude, a pinned model selected (\(claude.count) rows)", claude)
+        shot("00z-chat-options-root-\(ChatAgentPrefs.label("claude").lowercased())", into: dir, size: CGSize(width: 440, height: 560)) {
+            panel("Root, \(ChatAgentPrefs.label("claude")), a pinned model selected (\(claude.count) rows)", claude)
         }
         func sub(_ prefix: String) -> [DeferredMenu.Item] { claude.first { $0.title.hasPrefix(prefix) }?.submenu ?? [] }
         shot("00z-chat-options-pinned", into: dir, size: CGSize(width: 440, height: 520)) {
@@ -11527,7 +11527,7 @@ extension Snapshot {
             panel("Effort: High", sub("Effort:"))
         }
         shot("00z-chat-options-agent", into: dir, size: CGSize(width: 440, height: 440)) {
-            panel("Agent: Claude", sub("Agent:"))
+            panel("Agent: \(ChatAgentPrefs.label("claude"))", sub("Agent:"))
         }
         shot("00z-chat-options-account", into: dir, size: CGSize(width: 440, height: 240)) {
             panel("Account: default", sub("Account:"))

@@ -201,7 +201,7 @@ extension Snapshot {
         }
         frame("composer", size: CGSize(width: 420, height: 90)) {
             VStack(alignment: .leading, spacing: Space.sm) {
-                AdmiralComposerIdentity(isAdmiral: true) { Text("Claude Opus 5").font(.caption).composerChip() }
+                AdmiralComposerIdentity(isAdmiral: true) { Text("\(ChatAgentPrefs.label("claude")) Opus 5").font(.caption).composerChip() }
                 Text(AdmiralTab.fleetPlaceholder).foregroundStyle(.secondary)
             }.padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
         }
