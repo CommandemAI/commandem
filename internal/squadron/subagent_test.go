@@ -160,3 +160,20 @@ func TestSubagentObserveQueuesAndCloseDrains(t *testing.T) {
 		t.Fatalf("queued frames must apply in order before Close returns: %+v", m)
 	}
 }
+
+func TestSubagentCitedIdIsNotReady(t *testing.T) {
+	for _, res := range []string{
+		"Finished the audit for Mission m-7a418a8a; nothing to land.",
+		"Reported to squadron sq-0827e9d4, no changes.",
+		"Fixed in 6f05c22b1 and verified.",
+	} {
+		got := ClassifySubagent(SubagentEvent{Status: "completed", Result: res})
+		if got.ReadyHead != "" || got.Status != StatusDone {
+			t.Fatalf("%q: a cited id or bare SHA is done, not READY: %+v", res, got)
+		}
+	}
+	got := ClassifySubagent(SubagentEvent{Status: "completed", Result: "READY\nMission m-7a418a8a, head 6f05c22b1."})
+	if got.ReadyHead != "6f05c22b1" {
+		t.Fatalf("a READY result picks the SHA, not the Mission id: %+v", got)
+	}
+}

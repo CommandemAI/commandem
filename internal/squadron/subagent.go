@@ -197,7 +197,13 @@ type SubagentState struct {
 // SubagentReadySHA returns the first commit-looking token (hex with at least one
 // digit and one letter) in s.
 func SubagentReadySHA(s string) string {
-	for _, tok := range reSHA.FindAllString(s, -1) {
+	for _, loc := range reSHA.FindAllStringIndex(s, -1) {
+		// Mission, squadron and run ids (m-7a418a8a, sq-0827e9d4) are hex too;
+		// a token glued to a hyphen is an id, not a commit.
+		if loc[0] > 0 && s[loc[0]-1] == '-' {
+			continue
+		}
+		tok := s[loc[0]:loc[1]]
 		if strings.ContainsAny(tok, "0123456789") && strings.ContainsAny(tok, "abcdef") {
 			return tok
 		}
@@ -219,7 +225,7 @@ func capLine(s string, n int) string {
 // ClassifySubagent maps a notification to the member's state.
 //
 //	failed|killed|error|cancelled|stopped -> blocked, with the reason
-//	completed, result starts with READY or names a SHA -> done + ReadyHead
+//	completed, result starts with READY -> done + ReadyHead (a bare SHA is done only)
 //	completed, an "agent is being resumed / will notify again" note -> waiting
 //	waiting|paused|blocked|needs_input -> waiting
 //	completed otherwise -> done
@@ -242,15 +248,17 @@ func ClassifySubagent(ev SubagentEvent) SubagentState {
 		res := strings.TrimSpace(ev.Result)
 		upper := strings.ToUpper(res)
 		resumed := strings.Contains(ev.Note, "being resumed") || strings.Contains(ev.Note, "notify again")
-		sha := SubagentReadySHA(res)
-		if strings.HasPrefix(upper, "READY") || (sha != "" && strings.Contains(upper, "READY")) {
+		// READY needs the prefix. A bare SHA or a cited id means the agent
+		// finished, not that it handed over a head.
+		if strings.HasPrefix(upper, "READY") {
+			sha := SubagentReadySHA(res)
 			if sha == "" {
 				sha = "reported"
 			}
 			return SubagentState{Status: StatusDone, Task: capLine(res, 140), ReadyHead: sha, Terminal: true}
 		}
-		if sha != "" {
-			return SubagentState{Status: StatusDone, Task: capLine(res, 140), ReadyHead: sha, Terminal: true}
+		if SubagentReadySHA(res) != "" {
+			return SubagentState{Status: StatusDone, Task: capLine(res, 140), Terminal: true}
 		}
 		if resumed {
 			return SubagentState{Status: StatusWaitingOwner, Task: summary}
