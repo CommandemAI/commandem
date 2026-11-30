@@ -82,6 +82,26 @@ if [[ "$subject" =~ $needs_mission ]] && { [ -f commandem.toml ] || [ -f polaris
     fi
 fi
 
+# Any commit type: a Mission trailer may not be empty, and every staged
+# Mission file needs its own `Mission: <id>` (or `Mission-ID: <id>`) line.
+# Mirrors pre-push rule (b), which stays as the backstop. Why: on 2026-11-30
+# four docs(roadmap) commits passed here and were refused at push, forcing
+# two main rewrites.
+empty_trailer="$(printf '%s\n' "$body" | grep -E '^(Mission|Mission-ID):[[:space:]]*$' | head -1 || true)"
+if printf '%s\n' "$body" | grep -qE '^(Mission|Mission-ID):[[:space:]]*$'; then
+    errors+=("rule: a Mission trailer needs a value (Mission: m-<id>). Offending line: '$empty_trailer'")
+fi
+named_missions="$(printf '%s\n' "$body" | grep -E '^(Mission|Mission-ID):' \
+    | grep -oE 'm-[0-9a-f]+' | sort -u || true)"
+staged_missions="$(git diff --cached --name-only --no-renames --diff-filter=AM \
+    -- .commandem/roadmap/missions 2>/dev/null \
+    | sed -nE 's@^\.commandem/roadmap/missions/(m-[0-9a-f]+)\.toml$@\1@p' | sort -u || true)"
+for sm in $staged_missions; do
+    if ! printf '%s\n' "$named_missions" | grep -qx "$sm"; then
+        errors+=("rule: this commit edits .commandem/roadmap/missions/$sm.toml, so it needs the trailer 'Mission: $sm' (one line per Mission file it touches).")
+    fi
+done
+
 if [ "${#errors[@]}" -gt 0 ]; then
     {
         echo "commit-msg REFUSED: commit message breaks the repo conventions (CLAUDE.md, Hard rules > Commits)."

@@ -149,6 +149,15 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 				releaseRoadmap()
 			}
 		}()
+		// Name the trailer each written Mission file needs, so the commit
+		// passes the commit-msg and pre-push Mission rules the first time.
+		missionsBefore := registry.SnapshotMissionFiles(wd)
+		defer func() {
+			after := registry.SnapshotMissionFiles(wd)
+			for _, line := range registry.MissionTrailerHints(registry.ChangedMissionIDs(missionsBefore, after)) {
+				fmt.Fprintln(os.Stderr, line)
+			}
+		}()
 	}
 	cfg, err := registry.LoadManifest(wd)
 	if err != nil {
