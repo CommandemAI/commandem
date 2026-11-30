@@ -84,7 +84,9 @@ final class CodexRelaunchTests: XCTestCase {
                                               project: project, preferenceKey: namespace), "new-thread")
     }
 
-    func testNewSlotDoesNotAdoptAnotherPaneProviderOrProfilesSession() {
+    /// A new slot never adopts ANOTHER PANE's session or another provider's.
+    /// Only its own pane's record (under any account) counts as its own.
+    func testNewSlotDoesNotAdoptAnotherPaneProviderSession() {
         let project = "codex-new-slot-" + UUID().uuidString
         defer { clean(project) }
         let namespace = ChatRegistry.storageKey(for: project, secondary: true)
@@ -92,12 +94,32 @@ final class CodexRelaunchTests: XCTestCase {
         AgentAccountPrefs.set("work", agent: "codex", for: project, preferenceKey: namespace)
         ChatLiveSessionPrefs.set("primary-thread", for: project, agent: "codex")
         ChatLiveSessionPrefs.set("other-provider", for: project, agent: "claude", preferenceKey: namespace)
-        ChatLiveSessionPrefs.set("default-profile-thread", for: project, agent: "codex", preferenceKey: namespace)
         let restored = ProjectViewState(project: project, prefKey: namespace)
         XCTAssertEqual(restored.chatPick, .fresh)
         let pref = AgentAccountPrefs.sessionPreferenceKey(namespace, agent: "codex", account: "work")
         XCTAssertNil(CommandemChat.resumeID(agent: "codex", pick: restored.chatPick,
                                             project: project, preferenceKey: pref))
+    }
+
+    /// Switching a pane's account continues that pane's conversation (owner
+    /// decision, Mission m-ee802714, 33d670e38): the same pane's record under
+    /// the default account carries over to the "work" account, and the pick
+    /// stays Auto so it resumes.
+    func testSamePaneOtherAccountRecordCarriesOver() {
+        let project = "codex-carry-over-" + UUID().uuidString
+        defer { clean(project) }
+        let namespace = ChatRegistry.storageKey(for: project, secondary: true)
+        ChatAgentPrefs.setAgent("codex", for: namespace)
+        AgentAccountPrefs.set("work", agent: "codex", for: project, preferenceKey: namespace)
+        ChatLiveSessionPrefs.set("primary-thread", for: project, agent: "codex")
+        ChatLiveSessionPrefs.set("default-profile-thread", for: project, agent: "codex", preferenceKey: namespace)
+        let restored = ProjectViewState(project: project, prefKey: namespace)
+        XCTAssertEqual(restored.chatPick, .auto)
+        let pref = AgentAccountPrefs.sessionPreferenceKey(namespace, agent: "codex", account: "work")
+        XCTAssertEqual(CommandemChat.resumeID(agent: "codex", pick: restored.chatPick,
+                                              project: project, preferenceKey: pref),
+                       "default-profile-thread",
+                       "the carried record is this pane's, never the primary pane's primary-thread")
     }
 
     func testExplicitFreshAndHistoryChoicesStillOverrideSavedSession() {
