@@ -34,6 +34,12 @@ type Env struct {
 
 // DefaultEnv resolves the real locations without spawning the go tool.
 func DefaultEnv() Env {
+	// Test seam: COMMANDEM_TEMPCLEAN_ROOT points every scan at one private
+	// root so a test never measures the host's real temp state.
+	if root := os.Getenv("COMMANDEM_TEMPCLEAN_ROOT"); root != "" {
+		return Env{TmpDir: filepath.Join(root, "tmp"), CloneDir: filepath.Join(root, "clone"),
+			GoBuildDir: filepath.Join(root, "go-build"), Budget: 2 * time.Second}
+	}
 	tmp := os.TempDir()
 	e := Env{TmpDir: tmp, CloneDir: CloneDirFor(tmp), Budget: 2 * time.Second}
 	if v := os.Getenv("GOCACHE"); v != "" {

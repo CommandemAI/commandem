@@ -170,6 +170,9 @@ func baseEnv(home string) []string {
 		// Fixtures live under the temp HOME; scratch registrations are otherwise
 		// (correctly) excluded from attention, which these cases are not about.
 		"COMMANDEM_TEMP_ATTENTION=1",
+		// The READY done-receipt check inspects the cwd's git branch, which
+		// for these cases is the real checkout under test, not a fixture.
+		"COMMANDEM_DONE_RECEIPT=off",
 		// CFPreferences ignores HOME: point the menubar-defaults migration at a
 		// throwaway domain, and mark the run so the real domain is refused.
 		"COMMANDEM_APPPREFS_DOMAIN=com.scarcrux.commandem.e2e-throwaway", "COMMANDEM_E2E=1"}

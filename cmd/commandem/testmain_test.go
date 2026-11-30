@@ -144,6 +144,13 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	os.Setenv("HOME", tmp)
+	// The fleet health check temp_leftovers scans the host temp folder, the
+	// Chrome clone folder and the Go build cache, so a dirty host would add
+	// a failing fleet item to every health and observe fixture (found
+	// 2026-11-30 in batch V: 37k host entries failed six tests). Point the
+	// scan at an empty private root. TMPDIR itself must NOT move: unix
+	// socket paths under it would exceed the 104-byte limit.
+	os.Setenv("COMMANDEM_TEMPCLEAN_ROOT", filepath.Join(tmp, "tempclean-scan"))
 	code := m.Run()
 	if tmp != "" {
 		os.RemoveAll(tmp) // os.Exit skips defers; clean up explicitly
