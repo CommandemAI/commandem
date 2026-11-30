@@ -2086,21 +2086,24 @@ func subcommands() []*cobra.Command {
 				fs.Bool("override-unmeasured", false, "With --skill approve: approve an UNMEASURED or measured-HURTS skill (the measured-DB gate; deliberate, greppable).")
 				fs.Bool("yes", false, "With --plugin approve: skip the confirmation prompt.")
 			}, cmdRegistry),
-		leafCobra("store <screenshots <dir>|screenshots --check|play-upload <manifest>>",
-			"Play store assets: rule-check and record a screenshot capture, check it for staleness, or diff and push the Play listing.",
+		leafCobra("store <screenshots <dir>|screenshots --check|play-upload <manifest>|play-release <bundle.aab>>",
+			"Play store assets: rule-check and record a screenshot capture, check it for staleness, diff and push the Play listing, or ship a signed bundle to the internal or alpha track.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "With <dir>: strip alpha and write manifest.json (default is a dry run that only reports).")
 				fs.String("app-version", "", "With --apply: the app version recorded in the manifest.")
 				fs.String("git-commit", "", "With --apply: the git commit the app was built from, recorded in the manifest.")
 				fs.Bool("check", false, "Report whether the newest manifest predates the latest Android UI change (exit 1 when stale).")
 				fs.String("root", "", "With --check: the captures folder (default: <support>/store-assets/play).")
-				fs.String("package", "", "play-upload: the Play package (default: package in store/play/app.toml).")
-				fs.String("source", "", "play-upload: listing source dir (default: store/play in this checkout).")
-				fs.String("key-file", "", "play-upload: Google service-account JSON key file (must be mode 0600). Default: the macOS Keychain.")
-				fs.String("keychain-service", "", "play-upload: Keychain service holding the key (default commandem-play-service-account, account default).")
-				fs.Bool("execute", false, "play-upload: open an edit, push only the changed items and commit it (prompts; refused in agent runs and plugins). Default is a read-only diff.")
-				fs.Bool("yes", false, "play-upload --execute: skip the confirmation prompt.")
-				fs.Bool("json", false, "Emit machine-readable JSON under the store_screenshots or play_upload key.")
+				fs.String("package", "", "play-upload and play-release: the Play package (default: package in store/play/app.toml).")
+				fs.String("source", "", "play-upload and play-release: the store source dir holding app.toml (default: store/play in this checkout).")
+				fs.String("key-file", "", "play-upload and play-release: Google service-account JSON key file (must be mode 0600). Default: the macOS Keychain.")
+				fs.String("keychain-service", "", "play-upload and play-release: Keychain service holding the key (default commandem-play-service-account, account default).")
+				fs.Bool("execute", false, "play-upload and play-release: change Play and commit (prompts; refused in agent runs and plugins). Default is a read-only dry run.")
+				fs.Bool("yes", false, "play-upload and play-release --execute: skip the confirmation prompt.")
+				fs.String("track", "internal", "play-release: the track to release to (internal or alpha; production and beta are refused).")
+				fs.String("notes", "", "play-release: a file holding the en-US release notes (500 characters at most).")
+				fs.String("notes-text", "", "play-release: the en-US release notes as text (500 characters at most).")
+				fs.Bool("json", false, "Emit machine-readable JSON under the store_screenshots, play_upload or play_release key.")
 			}, cmdStore),
 		leafCobra("cost [flags] [<pattern>]",
 			"Provider/Profile reported run cost plus separately labelled Claude transcript list-price estimates.",
