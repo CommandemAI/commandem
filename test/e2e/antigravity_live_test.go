@@ -708,8 +708,8 @@ func liveCanaryChat(t *testing.T, c *cli, repo, budgetDir string, modes []string
 		t.Fatal("INCONCLUSIVE (0 invocations): current cheapest catalog model must be selected before running")
 	}
 	limit, _ := strconv.Atoi(os.Getenv("COMMANDEM_LIVE_ANTIGRAVITY_CAP"))
-	if limit != 6 {
-		t.Fatal("INCONCLUSIVE (0 invocations): expected approved cap of 6")
+	if limit != 5 && limit != 6 {
+		t.Fatal("INCONCLUSIVE (0 invocations): expected approved cap of 5 or 6")
 	}
 	for _, mode := range modes {
 		s := canaryTurn{prompt: "preflight", mode: mode}
