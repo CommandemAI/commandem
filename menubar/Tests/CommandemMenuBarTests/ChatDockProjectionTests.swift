@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
@@ -82,6 +83,55 @@ import XCTest
         XCTAssertEqual(items[0].cls, .blockedSend)
         XCTAssertEqual(items[0].message, "Couldn't rewind; sent as a new message instead")
         XCTAssertEqual(items[0].action, .init(kind: .dismiss, title: "Dismiss"))
+    }
+
+    private func errorEvent(_ message: String, errorClass: String?) throws -> Data {
+        var obj: [String: Any] = ["event": "error", "message": message]
+        if let errorClass { obj["error_class"] = errorClass }
+        return try JSONSerialization.data(withJSONObject: obj)
+    }
+
+    func testSignInClassYieldsSignInActionOnEveryAgent() throws {
+        for agent in ["claude", "codex", "gemini", "antigravity"] {
+            let chat = CommandemChat()
+            chat.setLastStartArgsForTesting(project: "p", agent: agent, account: "default")
+            // Wording no string matcher would know: only the class can say sign-in.
+            chat.handle(try errorEvent("provider said no 7731", errorClass: "sign_in"))
+            XCTAssertEqual(chat.lastErrorClass, .signIn, agent)
+            let items = ChatDockProjection.items(
+                ChatAlertDockLeaf<EmptyView>.input(chat: chat, agent: agent, now: Date()))
+            XCTAssertEqual(items.map(\.source), [.signIn], agent)
+            XCTAssertEqual(items.first?.cls, .signIn, agent)
+            XCTAssertEqual(items.first?.action, .init(kind: .signIn, title: "Sign in"), agent)
+            XCTAssertEqual(items.first?.message, "provider said no 7731", agent)
+        }
+    }
+
+    func testAbsentClassFallsBackToMessageMatching() throws {
+        let chat = CommandemChat()
+        chat.setLastStartArgsForTesting(project: "p", agent: "codex", account: "default")
+        chat.handle(try errorEvent("Codex disconnected before turn completion: EOF", errorClass: nil))
+        XCTAssertNil(chat.lastErrorClass)
+        let items = ChatDockProjection.items(ChatAlertDockLeaf<EmptyView>.input(chat: chat, agent: "codex", now: Date()))
+        XCTAssertEqual(items.map(\.source), [.launchFailure])
+    }
+
+    func testClassPicksTheDockClassForAnUnmatchedError() {
+        func cls(_ c: ChatErrorClassVocab) -> ChatDockItem? {
+            ChatDockProjection.items(.init(lastError: "odd wording 1180", errorClass: c)).first
+        }
+        XCTAssertEqual(cls(.connection)?.cls, .connection)
+        XCTAssertEqual(cls(.connection)?.action?.title, "Reconnect")
+        XCTAssertEqual(cls(.limit)?.cls, .limit)
+        XCTAssertEqual(cls(.blockedSend)?.cls, .blockedSend)
+        XCTAssertEqual(cls(.turnFailed)?.cls, .turnFailed)
+        XCTAssertEqual(cls(.unknown)?.cls, .turnFailed, "unknown keeps the generic failure")
+    }
+
+    func testUnknownClassValueIsIgnored() throws {
+        let chat = CommandemChat()
+        chat.handle(try errorEvent("x", errorClass: "from_a_newer_proxy"))
+        XCTAssertNil(chat.lastErrorClass)
     }
 }
 #endif

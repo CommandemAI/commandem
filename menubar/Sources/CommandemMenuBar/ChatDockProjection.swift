@@ -4,17 +4,17 @@ import Foundation
 /// the 2026-11-30 chat error design; classes for approvals, blocked sends,
 /// sign-in and recovery join in later slices.
 enum ChatDockClass: String, Equatable {
-    case approval, blockedSend, limit, connection, turnFailed, recovery
+    case approval, signIn, blockedSend, limit, connection, turnFailed, recovery
 }
 
 /// Where an item came from. Each source yields at most one item.
 enum ChatDockSource: String, Equatable {
-    case planReady, actionFailure, limitResume, quotaHold, modelLimit, capacity, reconnect, launchFailure, lastError
+    case planReady, signIn, actionFailure, limitResume, quotaHold, modelLimit, capacity, reconnect, launchFailure, lastError
     case flaggedRefusal, restoredUnsent, interrupted, peerNote
 }
 
 struct ChatDockAction: Equatable {
-    enum Kind: Equatable { case approve, dismiss, review, cancelResume, openUsage, switchAccount(String), resolveModelLimit, retry, retryNow }
+    enum Kind: Equatable { case approve, signIn, dismiss, review, cancelResume, openUsage, switchAccount(String), resolveModelLimit, retry, retryNow }
     var kind: Kind
     var title: String
 }
@@ -38,6 +38,8 @@ struct ChatDockInput: Equatable {
     var modelLimit: ModelLimit?
     var reconnectReason: String?
     var lastError: String?
+    /// The proxy's classification of `lastError`, when it sent one.
+    var errorClass: ChatErrorClassVocab?
     var planReady = false
     /// A side effect the owner asked for failed (rewind, branch).
     var actionFailure: String?
@@ -88,13 +90,31 @@ enum ChatDockProjection {
             if ChatCapacityError.isModelCapacity(error) {
                 out.append(.init(source: .capacity, cls: .limit, title: "Model temporarily at capacity",
                                  message: error, action: retry))
+            } else if input.errorClass == .signIn {
+                out.append(.init(source: .signIn, cls: .signIn,
+                                 title: "Sign in to \(ChatAgentPrefs.label(input.agent))",
+                                 message: error, action: .init(kind: .signIn, title: "Sign in")))
             } else if let failure = launchFailure(error, agent: input.agent) {
                 out.append(.init(source: .launchFailure, cls: .connection, title: failure.title,
                                  message: failure.cause,
                                  action: .init(kind: .retry, title: "Reconnect")))
             } else {
-                out.append(.init(source: .lastError, cls: .turnFailed, title: "Chat error",
-                                 message: error, action: retry))
+                // The proxy's class decides; with none (an older proxy) the
+                // generic failure above is the fallback.
+                switch input.errorClass {
+                case .connection:
+                    out.append(.init(source: .lastError, cls: .connection, title: "Connection problem",
+                                     message: error, action: .init(kind: .retry, title: "Reconnect")))
+                case .limit:
+                    out.append(.init(source: .lastError, cls: .limit, title: "Limit reached",
+                                     message: error, action: retry))
+                case .blockedSend:
+                    out.append(.init(source: .lastError, cls: .blockedSend, title: "Message not sent",
+                                     message: error, action: retry))
+                default:
+                    out.append(.init(source: .lastError, cls: .turnFailed, title: "Chat error",
+                                     message: error, action: retry))
+                }
             }
         }
         if let headline = input.flaggedRefusal {
