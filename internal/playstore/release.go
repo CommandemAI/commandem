@@ -107,7 +107,7 @@ func PlanRelease(c *Client, req ReleaseRequest) (ReleasePlan, error) {
 
 	edit, err := c.InsertEdit()
 	if err != nil {
-		return plan, err
+		return plan, fmt.Errorf("edits.insert: %w", err)
 	}
 	plan.EditID = edit
 	defer func() {
@@ -117,7 +117,7 @@ func PlanRelease(c *Client, req ReleaseRequest) (ReleasePlan, error) {
 	}()
 	tracks, err := c.ListTracks(edit)
 	if err != nil {
-		return plan, err
+		return plan, fmt.Errorf("edits.tracks.list: %w", err)
 	}
 	sort.Slice(tracks, func(i, j int) bool { return tracks[i].Track < tracks[j].Track })
 	plan.Tracks = tracks
@@ -144,7 +144,7 @@ func PlanRelease(c *Client, req ReleaseRequest) (ReleasePlan, error) {
 	}
 	up, err := c.UploadBundle(edit, req.BundlePath)
 	if err != nil {
-		return plan, err
+		return plan, fmt.Errorf("bundles.upload: %w", err)
 	}
 	plan.UploadedVersion = up.VersionCode
 	if up.VersionCode != info.VersionCode {
@@ -155,10 +155,10 @@ func PlanRelease(c *Client, req ReleaseRequest) (ReleasePlan, error) {
 		rel.ReleaseNotes = []LocalizedText{{Language: "en-US", Text: req.Notes}}
 	}
 	if err := c.UpdateTrack(edit, Track{Track: req.Track, Releases: []TrackRelease{rel}}); err != nil {
-		return plan, err
+		return plan, fmt.Errorf("tracks.update: %w", err)
 	}
 	if err := c.Commit(edit); err != nil {
-		return plan, err
+		return plan, fmt.Errorf("edits.commit: %w", err)
 	}
 	plan.Committed = true
 	return plan, nil
