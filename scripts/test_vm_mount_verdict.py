@@ -15,6 +15,22 @@ class MountVerdictTests(unittest.TestCase):
         self.assertEqual(decide(3.777, 2.0, 2.0, 16), 1)
         self.assertEqual(decide(1.1, 2.0, 2.0, 16), 0)
 
+    def test_a_mount_within_the_limit_passes_at_any_load(self):
+        # Trigger: the verdict checked load before the gap, so a fast mount under
+        # load was INCONCLUSIVE. Only an over-limit mount can be load's fault.
+        decide = module.verdict if module else lambda gap, limit, host, cores: 99
+        self.assertEqual(decide(1.1, 2.0, 88.0, 16), 0)
+        self.assertEqual(decide(2.0, 2.0, 88.0, 16), 0)
+        self.assertEqual(decide(3.777, 2.0, 88.0, 16), 75)
+        self.assertEqual(decide(0.0, 2.0, 1000.0, 1), 0)
+
+    def test_malformed_input_stays_inconclusive_even_when_under_the_limit(self):
+        decide = module.verdict if module else lambda gap, limit, host, cores: 99
+        self.assertEqual(decide(float("nan"), 2.0, 2.0, 16), 75)
+        self.assertEqual(decide(-1.0, 2.0, 2.0, 16), 75)
+        self.assertEqual(decide(1.0, 2.0, -1.0, 16), 75)
+        self.assertEqual(decide(1.0, 2.0, 2.0, 0), 75)
+
 
 class EvidenceTests(unittest.TestCase):
     def test_mount_uses_a_fresh_preceding_host_sample(self):
@@ -33,6 +49,31 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(module.evaluate(log, [{"at": 90, "load_1": 1, "cores": 16}]), 75)
             self.assertEqual(module.evaluate(log, [{"at": 101, "load_1": 1, "cores": 16}]), 75)
 
+    def test_real_log_prefix_and_unknown_guest_load_still_reach_a_verdict(self):
+        # The guest log lines carry a "commandem-livesnapshot: <ts> " prefix, and
+        # getloadavg failure logs guest_load_1=unknown. Neither may erase the verdict.
+        import contextlib
+        import io
+        pre = "commandem-livesnapshot: 2026-11-29T20:00:00Z "
+        log = (pre + "PLAN-MOUNT-START epoch=1764446400.123456 guest_load_1=unknown guest_cores=4\n"
+               + pre + "PLAN-MOUNT-LIMIT max gap 1.250s vs limit 2.000s: ok\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = module.evaluate(log, [{"at": 1764446399.9, "load_1": 88.0, "cores": 16}])
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn("PLAN-MOUNT-VERDICT PASSED", out.getvalue())
+
+    def test_no_fresh_sample_message_names_the_clock_offset(self):
+        import contextlib
+        import io
+        log = ("PLAN-MOUNT-START epoch=1000.0 guest_load_1=1.0 guest_cores=4\n"
+               "PLAN-MOUNT-LIMIT max gap 3.000s vs limit 2.000s: EXCEEDED\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = module.evaluate(log, [{"at": 1060.0, "load_1": 1.0, "cores": 16}])
+        self.assertEqual(code, 75)
+        self.assertIn("clock", out.getvalue())
+
     def test_incomplete_mount_evidence_is_inconclusive(self):
         import contextlib
         import io
@@ -50,7 +91,7 @@ class EvidenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             log, samples = root / "log", root / "samples"
-            for load, gap, expected in [(88, 3.777, 75), (2, 3.777, 1), (2, 1.1, 0)]:
+            for load, gap, expected in [(88, 3.777, 75), (2, 3.777, 1), (2, 1.1, 0), (88, 1.1, 0)]:
                 log.write_text(f"PLAN-MOUNT-START epoch=100 guest_load_1=2 guest_cores=4\n"
                                f"PLAN-MOUNT-LIMIT max gap {gap}s vs limit 2.000s: EXCEEDED\n")
                 samples.write_text(json.dumps({"at": 99.5, "load_1": load, "cores": 16}) + "\n")
