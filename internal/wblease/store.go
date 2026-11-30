@@ -177,3 +177,21 @@ func quarantine(path string) (*Lease, error) {
 	log.Warnf("workbench lease: corrupt record saved to %s", saved)
 	return nil, nil
 }
+
+// Peek reads one lease without locks, validation or quarantine, for hot
+// read-only checks. Anything unreadable, invalid or from a newer schema reads
+// as no lease.
+func (s Store) Peek(baseSlug, slot string) *Lease {
+	if !filepath.IsAbs(s.dir) || !validSlug(baseSlug) || !validSlug(slot) {
+		return nil
+	}
+	data, err := os.ReadFile(filepath.Join(s.dir, baseSlug, slot+".json"))
+	if err != nil {
+		return nil
+	}
+	var l Lease
+	if json.Unmarshal(data, &l) != nil || l.SchemaVersion != SchemaVersion || l.Slot != slot {
+		return nil
+	}
+	return &l
+}

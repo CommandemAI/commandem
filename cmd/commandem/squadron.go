@@ -32,6 +32,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/applife"
 	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/laneid"
 	"github.com/CommandemAI/commandem/internal/missionevidence"
 	"github.com/CommandemAI/commandem/internal/missiongrade"
 	"github.com/CommandemAI/commandem/internal/missionstep"
@@ -537,26 +538,13 @@ func squadronMissionTasks(cfg *registry.ProjectConfig, raw string) (string, []sq
 	return ref.String(), tasks, nil
 }
 
-// squadronCallerSession binds only the current chat, never a guessed lane.
+// squadronCallerSession binds only the current chat, never a guessed lane: an
+// address other than the caller's own is never resolved.
 func squadronCallerSession(address string) string {
 	if address == "" || address != strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS")) {
 		return ""
 	}
-	snapshot, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
-	if err != nil {
-		return ""
-	}
-	var session string
-	for _, lane := range snapshot.Lanes {
-		if lane.Address == nil || *lane.Address != address || lane.SessionID == nil || *lane.SessionID == "" {
-			continue
-		}
-		if session != "" && session != *lane.SessionID {
-			return ""
-		}
-		session = *lane.SessionID
-	}
-	return session
+	return laneid.Caller().SessionID
 }
 
 func squadronJoinFromFlags(cmd *cobra.Command, member string) squadron.JoinInput {

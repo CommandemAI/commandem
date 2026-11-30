@@ -1,14 +1,15 @@
 Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`take` hands out a free pool slot; `land` returns each branch to trunk; `prune` removes idle ones).
 
 Usage:
-  commandem workbench [ls|new|take|claim|land|rm|prune] [agent|provider|slot] [<pattern>] [flags]
+  commandem workbench [ls|new|take|claim|owns|land|rm|prune] [agent|provider|slot] [<pattern>] [flags]
 
 Flags:
       --abandoned               With ls: include workbenches whose derived state is abandoned.
       --apply                   With prune: remove eligible idle workbenches (dry-run otherwise).
+      --dir string              With owns: the tree to check (default the cwd). Exits 0 when the caller may work there, 1 when another lane holds the slot.
       --force                   With rm: remove even with uncommitted or unlanded commits (discards them).
   -h, --help                    help for workbench
-      --json                    With ls, prune, take, claim, or rm --keep-work: emit machine-readable workbench state.
+      --json                    With ls, prune, take, claim, owns, or rm --keep-work: emit machine-readable workbench state.
       --keep-work               With rm or prune: keep commits, staged work, and unignored files on a local keep/ branch before removing. Incompatible with --force.
       --landed                  With ls: include workbenches whose derived state is landed.
       --member string           With take: record the squadron member ID in the owner lease.

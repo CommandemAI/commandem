@@ -18,7 +18,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/laneid"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/support"
@@ -383,7 +382,6 @@ func takeLeaseMetadata(cmd *cobra.Command, base, provider string) wblease.Lease 
 		Squadron:      os.Getenv("COMMANDEM_SQUADRON"),
 		Owner: wblease.Owner{
 			Agent:         provider,
-			SessionID:     takeSessionID(),
 			MemberID:      value("member", "COMMANDEM_SQUADRON_MEMBER"),
 			ParentSession: value("parent-session", "COMMANDEM_SQUADRON_PARENT_SESSION"),
 		},
@@ -394,57 +392,37 @@ func observeTakeLeaseOwner(owner wblease.Owner, pid int, birth string, known boo
 	if known && pid > 0 && birth != "" {
 		owner.PID, owner.PIDStart = pid, birth
 	}
-	snapshot, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
-	if err != nil {
-		return owner
+	id := laneid.CallerWithAncestry(func() (int, string, bool) { return pid, birth, known })
+	return ownerWithIdentity(owner, id)
+}
+
+// ownerWithIdentity fills what the caller's resolved identity knows. Values
+// the caller already set (flags) win.
+func ownerWithIdentity(owner wblease.Owner, id laneid.Identity) wblease.Owner {
+	if owner.SessionID == "" {
+		owner.SessionID = id.SessionID
 	}
-	if owner.SessionID != "" {
-		if lane, ok := laneid.Resolve(owner.SessionID, snapshot.Lanes, admiralProcessMatches); ok {
-			owner.Account = takeLeaseAccount(owner.Agent, lane)
-		}
-		return owner
+	if owner.LaneKey == "" {
+		owner.LaneKey = id.LaneKey
 	}
-	// The app passes its chat address to child commands. Bind it only
-	// while the exact ledger row still identifies a live process.
-	var lane chatlanes.Entry
-	var ok bool
-	if address := strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS")); address != "" {
-		lane, ok = uniqueTakeLane(snapshot.Lanes, func(lane chatlanes.Entry) bool {
-			return lane.Address != nil && *lane.Address == address &&
-				laneid.MatchesProcess(lane, admiralProcessMatches)
-		})
+	if owner.MemberID == "" {
+		owner.MemberID = id.MemberID
 	}
-	if !ok && owner.PID > 0 {
-		lane, ok = uniqueTakeLane(snapshot.Lanes, func(lane chatlanes.Entry) bool {
-			return laneid.MatchesProcess(lane, func(pid int, birth string) bool {
-				return pid == owner.PID && birth == owner.PIDStart
-			})
-		})
+	if owner.ParentSession == "" {
+		owner.ParentSession = id.ParentSession
 	}
-	if ok {
-		owner.SessionID = *lane.SessionID
-		owner.Account = takeLeaseAccount(owner.Agent, lane)
-	}
+	owner.Account = takeLeaseAccount(owner.Agent, id)
 	return owner
 }
 
-func uniqueTakeLane(lanes []chatlanes.Entry, matches func(chatlanes.Entry) bool) (chatlanes.Entry, bool) {
-	var found chatlanes.Entry
-	for _, lane := range lanes {
-		if lane.SessionID == nil || *lane.SessionID == "" || !matches(lane) {
-			continue
-		}
-		if found.SessionID != nil {
-			return chatlanes.Entry{}, false
-		}
-		found = lane
-	}
-	return found, found.SessionID != nil
+// leaseHolder adapts a lease owner for laneid.SameHolder.
+func leaseHolder(o wblease.Owner) laneid.Holder {
+	return laneid.Holder{SessionID: o.SessionID, LaneKey: o.LaneKey, ParentSession: o.ParentSession, MemberID: o.MemberID}
 }
 
-func takeLeaseAccount(agent string, lane chatlanes.Entry) string {
-	if lane.Agent != nil && *lane.Agent == agent && lane.Account != nil {
-		return *lane.Account
+func takeLeaseAccount(agent string, id laneid.Identity) string {
+	if id.Agent == agent {
+		return id.Account
 	}
 	return ""
 }
@@ -470,11 +448,4 @@ func emitTake(r takeResult, jsonOut bool) int {
 // variable first, then the id the agent engine exports to its children. A
 // lane that only has the engine's id must still be recorded, or `ls` shows
 // every slot as owner unknown.
-func takeSessionID() string {
-	for _, k := range []string{"COMMANDEM_SESSION_ID", "CLAUDE_CODE_SESSION_ID"} {
-		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
-			return v
-		}
-	}
-	return ""
-}
+func takeSessionID() string { return laneid.Caller().SessionID }
