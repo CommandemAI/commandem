@@ -68,7 +68,7 @@ android {
         // desugaring to parse the Go core's RFC3339 timestamps.
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
+        versionCode = 3
         versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
