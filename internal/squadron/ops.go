@@ -360,40 +360,71 @@ func (s *Squadron) Leave(id string, done bool, reason string, now time.Time) err
 	return nil
 }
 
-// Close ends the squadron. Members that never left stay as they were, so a
-// stale or stopped member is never hidden by closing.
+// Leave reasons written when a close finalizes a member. They are distinct
+// from a lane's own stop so a board can tell "the coordinator closed it" from
+// "the lane failed".
+const (
+	LeaveClosedByCoordinator = "closed by coordinator"
+	LeaveAbandoned           = "abandoned"
+)
+
+// ClosedByBoard reports whether the member was stopped by a squadron close or
+// the abandon sweep rather than by its own lane.
+func (m Member) ClosedByBoard() bool {
+	return m.Status == StatusStopped &&
+		(m.LeaveReason == LeaveClosedByCoordinator || m.LeaveReason == LeaveAbandoned)
+}
+
+// Close ends the squadron, finalizing only members with no live process (see
+// finalizeMembers). A recorded pid counts as alive when it cannot be observed.
 func (s *Squadron) Close(now time.Time) error {
+	_, err := s.CloseWith(now, Deps{})
+	return err
+}
+
+// CloseWith is Close with observed liveness. It returns the ids of members
+// left running because their process is alive, so the caller can warn.
+func (s *Squadron) CloseWith(now time.Time, d Deps) ([]string, error) {
 	if s.Closed() {
-		return fmt.Errorf("%w: %s", ErrClosed, s.ID)
+		return nil, fmt.Errorf("%w: %s", ErrClosed, s.ID)
 	}
 	t := now.UTC()
 	s.ClosedAt = &t
 	s.AddEvent(now, EventClosed, "", "")
-	s.finalizeMembers(now, "squadron closed")
-	return nil
+	return s.finalizeMembers(now, LeaveClosedByCoordinator, d), nil
 }
 
-// finalizeMembers stops every member still live and not done when the board
-// closes, so a closed board never reads "N running" forever. A stale member is
-// still live, so it is covered. Done members are left alone. Only additive
-// fields are written (StoppedAt, StoppedReason) plus the existing leave
-// fields, set the same way Leave sets them.
-func (s *Squadron) finalizeMembers(now time.Time, reason string) {
+// finalizeMembers settles the members of a closing board.
+//
+// Owner decision 2026-11-30: a close finalizes ONLY members with no live
+// process. A member whose process is alive is left exactly as it was (it can
+// still beat, land and leave on its own) and is returned so the caller warns;
+// the close is never refused. A finalized member keeps its prior status in
+// PriorStatus, leaves with a distinct reason (LeaveClosedByCoordinator, or
+// LeaveAbandoned from the sweep), and a manual task board does not derive
+// "failed" from it. Done members and members that already left are untouched.
+// Only additive fields are written (StoppedAt, StoppedReason, PriorStatus).
+func (s *Squadron) finalizeMembers(now time.Time, leaveReason string, d Deps) []string {
 	t := now.UTC()
+	var live []string
 	for i := range s.Members {
 		m := &s.Members[i]
 		if m.LeftAt != nil || m.Status == StatusDone {
 			continue
 		}
+		if l, _ := observeLiveness(*m, d); l.Alive() {
+			live = append(live, m.ID)
+			continue
+		}
+		m.PriorStatus = m.Status
 		m.Status = StatusStopped
 		m.LeftAt = &t
 		m.StoppedAt = &t
-		m.StoppedReason = truncate(reason, MaxReasonBytes)
-		if m.LeaveReason == "" {
-			m.LeaveReason = m.StoppedReason
-		}
+		m.StoppedReason = leaveReason
+		m.LeaveReason = leaveReason
 		m.recordTrack(now, s.Events)
 	}
+	return live
 }
 
 // claimWarnings checks the new claims and paths against every other member

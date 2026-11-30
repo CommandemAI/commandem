@@ -108,6 +108,8 @@ func boardStateOf(t PlannedTask, queue bool, h MemberView) string {
 		return BoardReady
 	}
 	switch {
+	case h.Member.ClosedByBoard():
+		return BoardPending // closed by the board, not failed: the task is simply unfinished
 	case memberLanded(h) && h.Status == StatusDone:
 		return BoardLanded
 	case h.Status == StatusDone:
