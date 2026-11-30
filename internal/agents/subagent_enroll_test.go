@@ -43,3 +43,38 @@ func TestPumpOutputEnrollsBackgroundSubagents(t *testing.T) {
 		t.Fatalf("READY notification must reach the member: %+v", m)
 	}
 }
+
+// A chat that keeps nothing never enrolls, and an ordinary chat does. The
+// standard chat case guards the check itself: ChatPrivacy returns "standard"
+// for an ordinary chat, so comparing it to "" skipped every chat.
+func TestNewSubagentEnrollerPrivacyGate(t *testing.T) {
+	t.Setenv("COMMANDEM_NO_SUBAGENT_ENROLL", "")
+	emit := func(ChatEvent) {}
+	sess := func() string { return "" }
+	cases := []struct {
+		name string
+		mut  func(*ChatOpts)
+		want bool
+	}{
+		{"standard", func(o *ChatOpts) {}, true},
+		{"explicit standard", func(o *ChatOpts) { o.PrivacyMode = PrivacyStandard }, true},
+		{"incognito flag", func(o *ChatOpts) { o.Incognito = true }, false},
+		{"incognito mode", func(o *ChatOpts) { o.PrivacyMode = PrivacyIncognito }, false},
+		{"strict", func(o *ChatOpts) { o.PrivacyMode = PrivacyStrict }, false},
+		{"unknown label", func(o *ChatOpts) { o.PrivacyMode = "future" }, false},
+		{"no project", func(o *ChatOpts) { o.Project = "" }, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			opts := ChatOpts{Project: "Proj"}
+			c.mut(&opts)
+			if got := newSubagentEnroller(opts, emit, sess) != nil; got != c.want {
+				t.Fatalf("enroller present = %v, want %v", got, c.want)
+			}
+		})
+	}
+	t.Setenv("COMMANDEM_NO_SUBAGENT_ENROLL", "1")
+	if newSubagentEnroller(ChatOpts{Project: "Proj"}, emit, sess) != nil {
+		t.Fatal("COMMANDEM_NO_SUBAGENT_ENROLL must disable enrollment")
+	}
+}
