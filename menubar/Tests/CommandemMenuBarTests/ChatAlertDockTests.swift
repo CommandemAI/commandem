@@ -118,7 +118,10 @@ import XCTest
             chat.handle(try JSONSerialization.data(withJSONObject: ["event": "error", "message": message]))
             XCTAssertEqual(chat.lastError, message)
         }, check: { all, screen in
-            self.assertLower(message, in: all, screen)
+            // The transcript also keeps a history line with the same text.
+            XCTAssertTrue(all.contains { node in
+                self.texts(node).contains { $0.contains(message) } && self.frame(node).midY < screen.midY
+            }, "the error text is in the dock, the lower half")
             self.assertLower("Retry", in: all, screen)
             XCTAssertTrue(all.filter { self.texts($0).contains("Chat needs your attention") }.isEmpty,
                           "no generic error row at the top")
