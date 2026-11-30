@@ -44,7 +44,7 @@ final class CleanChatTargetTests: XCTestCase {
         }
     }
 
-    func testThinkingVisibilityIsDiscoverableBesideReasoningAndChangesOnlyDisplay() throws {
+    func testThinkingVisibilityLivesInTheSlashMenuAndNotTheOptionsMenu() throws {
         _ = NSApplication.shared
         let suite = "clean-target-thinking-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
@@ -69,22 +69,14 @@ final class CleanChatTargetTests: XCTestCase {
         })
         let coordinator = try XCTUnwrap(button.target as? DeferredMenu.Coordinator)
         let menu = coordinator.makePrimaryMenu()
-        XCTAssertTrue(menu.items.contains { $0.title == "Model" })
-        XCTAssertTrue(menu.items.contains { $0.view is ComposerEffortSliderView })
+        XCTAssertTrue(menu.items.contains { $0.isSectionHeader && $0.title == "Model (this chat)" })
+        XCTAssertTrue(menu.allItems.contains { $0.view is ComposerEffortSliderView })
         XCTAssertEqual(targetWrites, 0)
-        XCTAssertTrue(ChatAppearancePrefs.showThinking)
-        guard let index = menu.items.firstIndex(where: { $0.title == "Show thinking updates" }) else {
-            return XCTFail("THINKING_DISCOVERY_EXPECTATION: the agent/model picker must expose thinking visibility beside reasoning")
-        }
-        XCTAssertEqual(menu.items[index].state, .on)
-        XCTAssertTrue(menu.items[index].toolTip?.contains("does not turn model reasoning") == true)
-        menu.performActionForItem(at: index)
-        XCTAssertFalse(ChatAppearancePrefs.showThinking)
-        let second = coordinator.makePrimaryMenu()
-        let secondIndex = try XCTUnwrap(second.items.firstIndex { $0.title == "Show thinking updates" })
-        XCTAssertEqual(second.items[secondIndex].state, .off)
-        second.performActionForItem(at: secondIndex)
-        XCTAssertTrue(ChatAppearancePrefs.showThinking)
+        // Owner-approved redesign 2026-11-29: display preferences left this
+        // menu; "Show thinking updates" stays in the "/" menu (ChatOptionsMenuTests).
+        XCTAssertFalse(menu.allItems.contains { $0.title == "Show thinking updates" },
+                       "the options menu is for this chat's target, not display preferences")
+        XCTAssertFalse(menu.items.contains { $0.isSectionHeader && $0.title == "Thinking" })
         XCTAssertEqual(targetWrites, 0, "visibility must never change model or reasoning configuration")
         XCTAssertEqual([agent, model, effort], ["claude", "opus", "high"])
     }

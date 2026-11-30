@@ -185,7 +185,7 @@ final class ComposerEffortSliderTests: XCTestCase {
             })
             let coordinator = try XCTUnwrap(button.target as? DeferredMenu.Coordinator)
             let menu = coordinator.makePrimaryMenu()
-            let oldView = try XCTUnwrap(menu.items.compactMap { $0.view as? ComposerEffortSliderView }.first)
+            let oldView = try XCTUnwrap(menu.allItems.compactMap { $0.view as? ComposerEffortSliderView }.first)
             XCTAssertEqual(oldView.levels, ChatEffortPrefs.all(for: "claude"))
             XCTAssertEqual(values.writes, 0)
             values.agent = replacement
@@ -233,7 +233,7 @@ final class ComposerEffortSliderTests: XCTestCase {
             account: "fixture-first",
             effort: Binding(get: { currentEffort }, set: { currentEffort = $0; writes.append($0) }),
             accountSelection: Binding(get: { selectedAccount }, set: { selectedAccount = $0 })) { menu in
-                let old = try XCTUnwrap(menu.items.compactMap { $0.view as? ComposerEffortSliderView }.first)
+                let old = try XCTUnwrap(menu.allItems.compactMap { $0.view as? ComposerEffortSliderView }.first)
                 let low = try XCTUnwrap(old.levels.firstIndex(of: "low"))
                 old.slider.doubleValue = Double(low)
                 let action = try XCTUnwrap(old.slider.action)
@@ -253,7 +253,7 @@ final class ComposerEffortSliderTests: XCTestCase {
         try withOpenEffortMenu(agent: .constant("claude"),
             model: Binding(get: { selectedModel }, set: { selectedModel = $0 }),
             effort: Binding(get: { currentEffort }, set: { currentEffort = $0; writes += 1 })) { menu in
-                let old = try XCTUnwrap(menu.items.compactMap { $0.view as? ComposerEffortSliderView }.first)
+                let old = try XCTUnwrap(menu.allItems.compactMap { $0.view as? ComposerEffortSliderView }.first)
                 selectedModel = "sonnet"
                 old.slider.doubleValue = 0
                 XCTAssertTrue(old.slider.sendAction(try XCTUnwrap(old.slider.action), to: old.slider.target))
@@ -318,7 +318,7 @@ final class ComposerEffortSliderTests: XCTestCase {
                            "the real fake-CLI catalog must be admitted before inspecting the picker")
             try withOpenEffortMenu(agent: .constant("codex"), model: .constant(model),
                                   account: account, effort: .constant("default")) { menu in
-                let editors = menu.items.compactMap { $0.view as? ComposerEffortSliderView }
+                let editors = menu.allItems.compactMap { $0.view as? ComposerEffortSliderView }
                 if expected.count == 1 {
                     XCTAssertTrue(editors.isEmpty, "a default-only model must not display a fake choice")
                 } else {

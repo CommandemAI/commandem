@@ -200,25 +200,13 @@ struct ComposerProviderPill: View {
                                  account: c.account)
     }
 
+    /// Flat model rows an agent other than Claude shows before "More models".
+    static let flatModelCap = 8
+
     static func menuItems(_ c: MenuContext) -> [DeferredMenu.Item] {
         let agent = c.agent, model = c.model, account = c.account
         let chat = c.chat, effort = c.effort
         let claudeCatalog = ClaudeModelCatalog.shared
-        var items: [DeferredMenu.Item] = [.init(title: "Agent", isHeader: true)]
-        items.append(contentsOf: AgentPickerMenu.items(preferencesRaw: c.preferencesRaw, selected: agent,
-                                                       showAll: c.showAllAgents, installed: c.installed) { c.setAgent($0) })
-        if let profileRows = c.profileItems {
-            items.append(.separator)
-            items.append(.init(title: "Profile", isHeader: true))
-            items.append(contentsOf: profileRows)
-        }
-        if c.mode != nil || chat != nil {
-            items.append(.separator)
-            items.append(contentsOf: Self.accessMenuItems(
-                agent: agent, mode: c.mode, chat: chat, project: c.project))
-        }
-        items.append(.separator)
-        items.append(.init(title: "Model", isHeader: true))
         let choices = ChatProviderModels.models(for: agent, selected: model,
                                                  preferencesRaw: c.preferencesRaw, account: account)
         let crossModels = ChatProviderModels.crossAccountModels(for: agent, account: account,
@@ -245,106 +233,149 @@ struct ComposerProviderPill: View {
             }
             return item
         }
+        func crossRows(excluding shown: Set<String>) -> [DeferredMenu.Item] {
+            crossModels.filter { !shown.contains($0.model.lowercased()) }
+                .map { modelItem($0.model, title: $0.menuTitle, crossAccount: $0.account) }
+        }
+        /// Rows that follow the model choices: catalog status, custom ID, refresh.
+        func catalogTail(existingTitles: Set<String>) -> [DeferredMenu.Item] {
+            var tail: [DeferredMenu.Item] = []
+            if agent == "claude", let status = claudeCatalog.status(account: account) {
+                tail.append(.init(title: status, disabled: true))
+            }
+            if c.supportsCustomModel {
+                var entryTitle = "Other model…"
+                // Literal provider IDs stay unchanged; qualify only the command.
+                // Each suffix is distinct, so a finite set of rows cannot trap it.
+                while existingTitles.contains(entryTitle) { entryTitle += " (enter ID)" }
+                tail.append(.init(title: entryTitle) { c.beginCustomModel() })
+            }
+            if agent == "local" {
+                let localRefreshAction = LocalCatalogRefreshAction.shared
+                let commandemPath = c.commandemPath
+                tail.append(.init(title: "Refresh models",
+                                  disabled: !localRefreshAction.canRefresh(commandemPath: commandemPath)) {
+                    _ = localRefreshAction.refresh(commandemPath: commandemPath)
+                })
+            } else if let catalog = ChatProviderModels.discoveredCatalog(for: agent) {
+                let commandemPath = c.commandemPath
+                tail.append(.init(title: catalog.statusText(for: account), disabled: true))
+                tail.append(.init(title: "Refresh models", disabled: catalog.isRefreshing(for: account) || commandemPath == nil) {
+                    Task { await ChatProviderModels.refreshCatalogue(agent: agent, account: account, commandemPath: commandemPath, force: true) }
+                })
+            }
+            return tail
+        }
+
+        var items: [DeferredMenu.Item] = [.init(title: "Model (this chat)", isHeader: true)]
         if agent == "claude" {
             var labels: [String: String] = [:]
             for alias in ClaudeModelMenu.latestAliases {
                 labels[alias] = ClaudeModelCatalog.label(alias, account: account)
             }
-            for row in ClaudeModelMenu.rows(choices: choices, selected: model, aliasLabels: labels) {
-                switch row {
-                case let .heading(title): items.append(.init(title: title, isHeader: true))
-                case .separator: items.append(.separator)
-                case let .model(id, title, _):
-                    if let cross = crossByModel[id.lowercased()] {
-                        items.append(modelItem(id, title: cross.menuTitle, crossAccount: cross.account))
-                    } else {
-                        items.append(modelItem(id, title: title))
-                    }
+            let layout = ClaudeModelMenu.layout(choices: choices, selected: model, aliasLabels: labels)
+            func claudeRow(_ choice: ClaudeModelMenu.Choice) -> DeferredMenu.Item {
+                if let cross = crossByModel[choice.id.lowercased()] {
+                    return modelItem(choice.id, title: cross.menuTitle, crossAccount: cross.account)
                 }
+                return modelItem(choice.id, title: choice.title)
+            }
+            items += layout.latest.map(claudeRow)
+            // A selected pinned or custom model stays visible and checked here.
+            let later = layout.pinned.flatMap(\.rows) + layout.unknown
+            if let current = later.first(where: { $0.checked }) { items.append(claudeRow(current)) }
+            var pinned: [DeferredMenu.Item] = []
+            for group in layout.pinned {
+                pinned.append(.init(title: group.family.capitalized, isHeader: true))
+                pinned += group.rows.map(claudeRow)
+            }
+            if !layout.unknown.isEmpty {
+                if !layout.pinned.isEmpty { pinned.append(.init(title: "Other IDs", isHeader: true)) }
+                pinned += layout.unknown.map(claudeRow)
             }
             let shownLower = Set(choices.map { $0.lowercased() })
-            for cross in crossModels where !shownLower.contains(cross.model.lowercased()) {
-                items.append(modelItem(cross.model, title: cross.menuTitle, crossAccount: cross.account))
+            let cross = crossRows(excluding: shownLower)
+            if !cross.isEmpty {
+                pinned.append(.init(title: "Other accounts", isHeader: true))
+                pinned += cross
             }
+            let used = Set((items + pinned).filter { $0.action != nil && !$0.disabled }.map(\.title))
+            pinned += catalogTail(existingTitles: used)
+            if !pinned.isEmpty { items.append(.init(title: "Pinned versions", submenu: pinned)) }
         } else {
             let baseSet = Set(ChatProviderModels.baseModels(for: agent, account: account).map { $0.lowercased() })
-            for choice in choices {
-                if !baseSet.contains(choice.lowercased()),
-                   let cross = crossByModel[choice.lowercased()] {
-                    items.append(modelItem(choice, title: cross.menuTitle, crossAccount: cross.account))
-                } else {
-                    items.append(modelItem(choice, title: modelLabel(choice, c)))
+            var rows: [(value: String, item: DeferredMenu.Item)] = choices.map { choice in
+                if !baseSet.contains(choice.lowercased()), let cross = crossByModel[choice.lowercased()] {
+                    return (choice, modelItem(choice, title: cross.menuTitle, crossAccount: cross.account))
                 }
+                return (choice, modelItem(choice, title: modelLabel(choice, c)))
             }
             let shownLower = Set(choices.map { $0.lowercased() })
-            for cross in crossModels where !shownLower.contains(cross.model.lowercased()) {
-                items.append(modelItem(cross.model, title: cross.menuTitle, crossAccount: cross.account))
-            }
+            rows += crossRows(excluding: shownLower).map { ($0.title, $0) }
+            var flat = Array(rows.prefix(flatModelCap))
+            var rest = Array(rows.dropFirst(flatModelCap))
+            // The current choice never hides behind "More models".
+            if let current = rest.firstIndex(where: { $0.item.checked }) { flat.append(rest.remove(at: current)) }
+            items += flat.map(\.item)
+            var more = rest.map(\.item)
+            more += catalogTail(existingTitles: Set(rows.map { $0.item.title }))
+            if !more.isEmpty { items.append(.init(title: "More models", submenu: more)) }
         }
-        if agent == "claude", let status = claudeCatalog.status(account: account) {
-            items.append(.init(title: status, disabled: true))
-        }
-        if agent == "claude", c.supportsCustomModel {
-            let modelItems = items.drop(while: { !($0.isHeader && $0.title == "Model") })
-            let usedTitles = Set(modelItems.filter { $0.action != nil && !$0.disabled }.map(\.title))
-            var entryTitle = "Other model…"
-            // Literal provider IDs stay unchanged; qualify only the command.
-            // Each suffix is distinct, so a finite set of rows cannot trap it.
-            while usedTitles.contains(entryTitle) { entryTitle += " (enter ID)" }
-            items.append(.init(title: entryTitle) { c.beginCustomModel() })
-        }
+
+        items.append(.separator)
         if let effort {
             let admitted = ChatProviderModels.efforts(for: agent, model: model, account: account)
             if ComposerEffortSliderView.supports(agent: agent, levels: admitted) {
-                items.append(.separator)
-                items.append(.init(title: "Effort", isHeader: true))
                 let selectedAgent = agent
                 let selectedModel = model
                 let selectedAccount = account
-                items.append(.custom(title: "Reasoning effort", builder: {
+                /// Native menus can outlive an external target change. Their old
+                /// vocabulary must not mutate another target.
+                func commit(_ value: String) {
+                    guard c.liveAgent() == selectedAgent, c.liveModel() == selectedModel,
+                          c.liveAccount() == selectedAccount,
+                          ChatProviderModels.efforts(for: selectedAgent, model: selectedModel,
+                                                    account: selectedAccount).contains(value) else { return }
+                    effort.wrappedValue = value
+                }
+                // The slider is a pointer control: a menu item that hosts a view
+                // is not reachable by arrow keys. The radio rows below are the
+                // keyboard path to the same setting.
+                var rows: [DeferredMenu.Item] = [.custom(title: "Effort", builder: {
                     ComposerEffortSliderView(agent: selectedAgent, selected: effort.wrappedValue,
-                                             readCurrentValue: { effort.wrappedValue }, levels: admitted) { value in
-                        // Native menus can outlive an external target change.
-                        // Their old vocabulary must not mutate another target.
-                        guard c.liveAgent() == selectedAgent, c.liveModel() == selectedModel,
-                              c.liveAccount() == selectedAccount,
-                              ChatProviderModels.efforts(for: selectedAgent, model: selectedModel,
-                                                        account: selectedAccount).contains(value) else { return }
-                        effort.wrappedValue = value
-                    }
-                }))
+                                             readCurrentValue: { effort.wrappedValue }, levels: admitted, onCommit: commit)
+                })]
+                rows.append(.separator)
+                let current = effort.wrappedValue
+                for value in ComposerEffortSliderView.admittedLevels(agent: agent, levels: admitted) {
+                    rows.append(.init(title: ComposerEffortSliderView.label(value, agent: agent),
+                                      checked: value == (current.isEmpty ? "default" : current)) { commit(value) })
+                }
+                let shown = current.isEmpty ? "default" : current
+                items.append(.init(title: "Effort: " + (shown == "default" ? "Default" : ComposerEffortSliderView.label(shown, agent: agent)),
+                                   submenu: rows))
             }
         }
-        items.append(.separator)
-        items.append(.init(title: "Thinking", isHeader: true))
-        items.append(.init(title: "Show thinking updates", checked: ChatAppearancePrefs.showThinking,
-                           action: {
-            TestPrefsOverride.defaults.set(!ChatAppearancePrefs.showThinking,
-                                           forKey: ChatAppearancePrefs.showThinkingKey)
-        }, toolTip: "Show or hide available thinking updates in all chats. This does not turn model reasoning on or off."))
-        if c.supportsCustomModel, agent != "claude" {
-            items.append(.init(title: "Other model…") { c.beginCustomModel() })
+        let agentRows = AgentPickerMenu.items(preferencesRaw: c.preferencesRaw, selected: agent,
+                                              showAll: c.showAllAgents, installed: c.installed,
+                                              grouped: true) { c.setAgent($0) }
+        items.append(.init(title: "Agent: " + ChatAgentPrefs.label(agent), submenu: agentRows))
+        if let profileRows = c.profileItems {
+            items.append(.init(title: "Account: " + account, submenu: profileRows))
         }
-        if agent == "local" {
-            let localRefreshAction = LocalCatalogRefreshAction.shared
-            let commandemPath = c.commandemPath
-            items.append(.init(title: "Refresh models",
-                                disabled: !localRefreshAction.canRefresh(commandemPath: commandemPath)) {
-                _ = localRefreshAction.refresh(commandemPath: commandemPath)
-            })
-        } else if let catalog = ChatProviderModels.discoveredCatalog(for: agent) {
-            let commandemPath = c.commandemPath
-            items.append(.init(title: catalog.statusText(for: account), disabled: true))
-            items.append(.init(title: "Refresh models", disabled: catalog.isRefreshing(for: account) || commandemPath == nil) {
-                Task { await ChatProviderModels.refreshCatalogue(agent: agent, account: account, commandemPath: commandemPath, force: true) }
-            })
+        if c.mode != nil || chat != nil {
+            let access = Self.accessMenuItems(agent: agent, mode: c.mode, chat: chat, project: c.project)
+            if let head = access.first {
+                items.append(.init(title: head.title, submenu: Array(access.dropFirst())))
+            }
         }
+
+        var tail: [DeferredMenu.Item] = []
         if c.canHandoff, let onHandoff = c.onHandoff {
             let others = choices.filter { $0 != model }
             if !others.isEmpty {
-                items.append(.separator)
-                items.append(.init(title: "Continue this conversation with…",
-                                    submenu: others.map { value in
+                tail.append(.init(title: "Continue this conversation with…",
+                                  submenu: others.map { value in
                     .init(title: modelLabel(value, c)) {
                         onHandoff(value)
                     }
@@ -352,8 +383,11 @@ struct ComposerProviderPill: View {
             }
         }
         if let chat {
+            tail += ComposerControlsCluster.autoContinueItems(chat: chat, model: c.commandemModel)
+        }
+        if !tail.isEmpty {
             items.append(.separator)
-            items.append(contentsOf: ComposerControlsCluster.autoContinueItems(chat: chat, model: c.commandemModel))
+            items += tail
         }
         return items
     }

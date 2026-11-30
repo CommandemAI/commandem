@@ -59,7 +59,7 @@ final class ComposerEffortSliderSampleTests: XCTestCase {
         let coordinator = try XCTUnwrap(button.target as? DeferredMenu.Coordinator)
         // Build the same native menu as its trigger, without popUp/tracking.
         let menu = coordinator.makePrimaryMenu()
-        let editors = menu.items.compactMap { $0.view as? ComposerEffortSliderView }
+        let editors = menu.allItems.compactMap { $0.view as? ComposerEffortSliderView }
         XCTAssertEqual(editors.count, 1)
         let editor = try XCTUnwrap(editors.first)
         XCTAssertEqual(editor.levels, ["default", "low", "medium", "high", "xhigh", "max"])
