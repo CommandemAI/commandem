@@ -65,10 +65,37 @@ func tailscaleDNSName() string {
 	return strings.TrimSuffix(st.Self.DNSName, ".")
 }
 
-// localWebHostname is the LAN name a phone can resolve: the host name, with
-// ".local" added to a bare single label.
+// Seams for the machine's names: tests fake both so they never depend on the
+// host's real configuration.
+var (
+	osHostname       = os.Hostname
+	bonjourLocalName = scutilLocalHostName
+)
+
+// scutilLocalHostName returns the Bonjour LocalHostName (the name a phone
+// resolves as <name>.local), or "" when it is unavailable. On macOS it can
+// differ from the Unix hostname, so <os.Hostname()>.local may not resolve.
+func scutilLocalHostName() string {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "/usr/sbin/scutil", "--get", "LocalHostName").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// localWebHostname is the LAN name a phone can resolve: the Bonjour
+// LocalHostName with ".local" added, falling back to the host name when the
+// Bonjour name is unavailable.
 func localWebHostname() string {
-	host, err := os.Hostname()
+	if n := strings.TrimSuffix(strings.TrimSpace(bonjourLocalName()), "."); n != "" && !strings.ContainsAny(n, " /") {
+		if !strings.HasSuffix(n, ".local") {
+			n += ".local"
+		}
+		return n
+	}
+	host, err := osHostname()
 	if err != nil || host == "" {
 		return "localhost"
 	}
@@ -84,7 +111,7 @@ func localWebHostname() string {
 // check them.
 func webCertHosts() []string {
 	hosts := []string{"localhost", "127.0.0.1", "::1"}
-	if raw, err := os.Hostname(); err == nil && raw != "" {
+	if raw, err := osHostname(); err == nil && raw != "" {
 		hosts = append(hosts, raw)
 	}
 	hosts = append(hosts, localWebHostname())

@@ -212,6 +212,39 @@ func verifyPairingServer(rawURL, proof string) error {
 // preflight proof) and returns the certificate pin the device must use, or ""
 // when there is nothing to pin.
 func verifyPairingServerPin(rawURL, proof string) (string, error) {
+	pin, err := verifyPairingServerPinAt(rawURL, proof)
+	var unreachable *pairUnreachableError
+	if !errors.As(err, &unreachable) {
+		return pin, err
+	}
+	// The advertised name did not answer. Ask the local listener, so the
+	// error says whether the server is down or the name does not resolve.
+	if base, perr := url.Parse(strings.TrimSpace(rawURL)); perr == nil && !isLoopbackHost(base.Hostname()) {
+		loop := *base
+		loop.Host = net.JoinHostPort("127.0.0.1", base.Port())
+		if _, lerr := verifyPairingServerPinAt(loop.String(), proof); lerr == nil {
+			return "", fmt.Errorf("the phone server is running, but %s doesn't resolve on this network; check this Mac's Bonjour name (System Settings > General > Sharing > Local hostname) or pair over Tailscale", base.Host)
+		}
+	}
+	return pin, err
+}
+
+// pairUnreachableError means nothing answered at the address.
+type pairUnreachableError struct{ host string }
+
+func (e *pairUnreachableError) Error() string {
+	return fmt.Sprintf("pairing server at %s is unreachable; start Commandem's phone server and try again", e.host)
+}
+
+func isLoopbackHost(h string) bool {
+	if h == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
+}
+
+func verifyPairingServerPinAt(rawURL, proof string) (string, error) {
 	base, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || base.Host == "" || (base.Scheme != "http" && base.Scheme != "https") {
 		return "", fmt.Errorf("invalid server URL %q", rawURL)
@@ -249,7 +282,7 @@ func pairingPreflight(client *http.Client, base *url.URL, proof string) error {
 		return err
 	}
 	if err != nil {
-		return fmt.Errorf("pairing server at %s is unreachable; start Commandem's phone server and try again", base.Host)
+		return &pairUnreachableError{host: base.Host}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNoContent {
