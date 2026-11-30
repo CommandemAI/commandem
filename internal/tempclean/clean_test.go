@@ -115,3 +115,15 @@ func TestCloneDirForMatchesMacLayout(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestDefaultEnvHonorsPrivateRootSeam(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("COMMANDEM_TEMPCLEAN_ROOT", root)
+	e := DefaultEnv()
+	if e.TmpDir != filepath.Join(root, "tmp") || e.GoBuildDir != filepath.Join(root, "go-build") {
+		t.Fatalf("seam ignored: %+v", e)
+	}
+	if rep := Scan(e); rep.TmpEntries != 0 || rep.Clones != 0 {
+		t.Fatalf("private root must scan empty: %+v", rep)
+	}
+}

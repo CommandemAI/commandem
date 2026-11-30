@@ -19,6 +19,7 @@ func cleanTempFixture(t *testing.T) (oldHome, newHome, midClone, newClone string
 			t.Fatal(err)
 		}
 	}
+	t.Setenv("COMMANDEM_TEMPCLEAN_ROOT", "") // this fixture drives the real TMPDIR/GOCACHE scan
 	t.Setenv("TMPDIR", tmp+"/")
 	t.Setenv("GOCACHE", filepath.Join(root, "empty-gocache"))
 	mk := func(dir, name string, age time.Duration) string {
