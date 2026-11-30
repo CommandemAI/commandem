@@ -25,6 +25,7 @@ final class AppRelaunchWorkAdmissionRecoveryTests: XCTestCase {
         var mutateOnSample: CommandemChat?
         var unknownCounts = false
         var launchResult = false
+        var receiptAtLaunch: RelaunchReceipt?
         var preflightFailure: RelaunchFailure?
         var failures: [(RelaunchFailure, Bool)] = []
         var retries: [@MainActor () -> Void] = []
@@ -61,7 +62,12 @@ final class AppRelaunchWorkAdmissionRecoveryTests: XCTestCase {
                 if let parent = self.realParent {
                     AppUpdateWatch.presentRelaunchConfirmation(chats: rows, parent: parent, completion: done)
                 }
-            }, launch: { self.launches += 1; return self.launchResult }, log: { self.logs.append($0) },
+            }, launch: {
+                self.launches += 1
+                self.receiptAtLaunch = (try? Data(contentsOf: RelaunchReceipt.fileURL(supportDir: ThemeStore.supportDir)))
+                    .flatMap { try? JSONDecoder().decode(RelaunchReceipt.self, from: $0) }
+                return self.launchResult
+            }, log: { self.logs.append($0) },
             refuse: { self.refusals.append($0) }, pendingTimeout: timeout,
             isPresented: { self.presentationVisible ?? AppUpdateWatch.isRelaunchConfirmationPresented }, bringForward: {
                 self.forwarded += 1
@@ -237,6 +243,59 @@ final class AppRelaunchWorkAdmissionRecoveryTests: XCTestCase {
             fixture.retries.first?()
             let launched = await wait { fixture.launches == 1 }
             XCTAssertTrue(launched)
+        }
+    }
+
+    // Trigger (fable audit 2026-11-29): the URL route wrote the receipt's request half before
+    // admission, so a refused or declined request left it pending and the next unrelated launch
+    // completed it, falsely proving a relaunch.
+    private func receiptURL() -> URL { RelaunchReceipt.fileURL(supportDir: ThemeStore.supportDir) }
+    private func laterLaunchCompletes() -> RelaunchReceipt? {
+        RelaunchReceipt.completeIfPending(supportDir: ThemeStore.supportDir, pid: ProcessInfo.processInfo.processIdentifier &+ 1,
+                                          startedAt: Date())
+    }
+
+    func testRefusedURLRelaunchLeavesNoReceiptForALaterLaunchToComplete() async throws {
+        try await withFixture { fixture in
+            _ = try fixture.chat(busy: false, live: true)
+            fixture.preflightFailure = RelaunchFailure(code: "installed_bundle_unreadable", reason: "fixture reason")
+            AppUpdateWatch.relaunchFromURL()
+            let noticed = await wait { fixture.failures.count == 1 }
+            XCTAssertTrue(noticed)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: receiptURL().path), "a refused request writes no receipt")
+            XCTAssertNil(laterLaunchCompletes(), "an unrelated later launch must not prove a relaunch")
+        }
+    }
+
+    func testNotNowOnAURLRelaunchLeavesNoReceipt() async throws {
+        try await withFixture { fixture in
+            _ = try fixture.chat(busy: true)
+            AppUpdateWatch.relaunchFromURL()
+            let prompted = await wait { fixture.prompts == 1 }
+            XCTAssertTrue(prompted)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: receiptURL().path), "no receipt while the owner is deciding")
+            fixture.answer(false)
+            await Task.yield()
+            XCTAssertEqual(fixture.launches, 0)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: receiptURL().path), "Not now leaves no receipt")
+            XCTAssertNil(laterLaunchCompletes())
+        }
+    }
+
+    func testAdmittedURLRelaunchHasItsRequestOnDiskAtLaunchAndAFailedHelperClearsIt() async throws {
+        // A launch that succeeds ends the process, so the fixture's helper fails after
+        // recording whether the request half was already on disk when it was called.
+        try await withFixture { fixture in
+            _ = try fixture.chat(busy: false, live: true)
+            fixture.launchResult = false
+            AppUpdateWatch.relaunchFromURL()
+            let noticed = await wait { fixture.failures.count == 1 }
+            XCTAssertTrue(noticed)
+            let atLaunch = try XCTUnwrap(fixture.receiptAtLaunch, "an admitted request is on disk when the helper starts")
+            XCTAssertEqual(atLaunch.requester, "url")
+            XCTAssertNil(atLaunch.newPid)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: receiptURL().path), "a helper that never started leaves no receipt")
+            XCTAssertNil(laterLaunchCompletes())
         }
     }
 
