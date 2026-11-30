@@ -114,7 +114,7 @@ final class AnnounceWatchTests: XCTestCase {
     // The marker is applied by the delivering app so a live send and a
     // pendingDraft tee are marked identically; the record carries the RAW text.
     func testOperatorMarker() {
-        XCTAssertEqual(AnnounceWatch.marked("hold"), "[operator] hold")
+        XCTAssertEqual(AnnounceWatch.marked("hold"), "[note] hold")
     }
 
     // plan routes each combination correctly (pure, no side effects).
@@ -194,7 +194,7 @@ final class AnnounceWatchTests: XCTestCase {
         XCTAssertNil(chat?.pendingDraft, "must not silently fill the free-text composer")
         let note = chat?.pendingAnnounceNote
         XCTAssertEqual(note?.message, "review the diff", "the card previews the RAW message")
-        XCTAssertEqual(note?.sendText, "[operator] review the diff", "Send still delivers the composed text")
+        XCTAssertEqual(note?.sendText, "[note] review the diff", "Send still delivers the composed text")
         XCTAssertEqual(note?.from, "")
     }
 
@@ -256,7 +256,7 @@ final class AnnounceWatchTests: XCTestCase {
                                  draft: nil, created_at: nil, to: "codex", from: "claude",
                                  options: ["558", "none"])
         let text = AnnounceWatch.composed(rec)
-        XCTAssertTrue(text.hasPrefix("[operator from claude] which mission?"), text)
+        XCTAssertTrue(text.hasPrefix("[note from claude] " + AnnounceWatch.peerNotice + "\n\nwhich mission?"), text)
         XCTAssertTrue(text.contains("Suggested replies: 558 | none"), text)
         XCTAssertTrue(text.contains("commandem announce --to claude --draft --yes -- Commandem"), text)
     }
@@ -270,7 +270,7 @@ final class AnnounceWatchTests: XCTestCase {
                                  draft: nil, created_at: nil, to: "codex", from: address,
                                  from_project: "Commandem", from_name: "commandem-side")
         let text = AnnounceWatch.composed(rec)
-        XCTAssertTrue(text.hasPrefix("[operator from @commandem-side] status?"), text)
+        XCTAssertTrue(text.hasPrefix("[note from @commandem-side] " + AnnounceWatch.peerNotice + "\n\nstatus?"), text)
         XCTAssertTrue(text.contains("commandem announce --to @commandem-side --yes -- Commandem"), text)
         XCTAssertFalse(text.contains("--to " + address), "the reply must not target a relaunch-fragile address")
         XCTAssertTrue(text.contains(address), "the exact address stays available for diagnostics")
@@ -283,7 +283,7 @@ final class AnnounceWatchTests: XCTestCase {
                                      draft: nil, created_at: nil, to: "codex", from: address,
                                      from_name: name)
             let text = AnnounceWatch.composed(rec)
-            XCTAssertTrue(text.hasPrefix("[operator from \(address)] status?"), text)
+            XCTAssertTrue(text.hasPrefix("[note from \(address)] " + AnnounceWatch.peerNotice + "\n\nstatus?"), text)
             XCTAssertTrue(text.contains("--to " + address), text)
         }
     }
@@ -291,7 +291,7 @@ final class AnnounceWatchTests: XCTestCase {
     func testUnaddressedNoteKeepsTheClassicMarker() {
         let rec = AnnounceRecord(id: "b", project: "P", message: "hold pushes",
                                  draft: nil, created_at: nil)
-        XCTAssertEqual(AnnounceWatch.composed(rec), "[operator] hold pushes")
+        XCTAssertEqual(AnnounceWatch.composed(rec), "[note] hold pushes")
     }
 
     func testRecordDecodesAddressingFieldsAndOlderRecords() throws {

@@ -16,6 +16,8 @@ func TestIsInjectedUserTextCoversAdmiralWakesAndStepPosts(t *testing.T) {
 		{"step raw", "@Admiral [commandem owner step t-1a2b3c4d] Approve the plan", true},
 		{"step delegated", "Use the admiral subagent to handle this request:\n\n[commandem owner step t-1a2b3c4d] Approve the plan", true},
 		{"step with automatic prefix", "⟳ commandem automatic v1: operator_note\n[commandem owner step t-1] x", true},
+		{"peer lane note", "[note from @admiral] (From another agent lane, not the owner.)\n\nx", true},
+		{"owner types a bare note marker", "[note] remember the milk", false},
 		{"owner typed answer", "Yes, approve it", false},
 		{"owner typed delegated", "Use the admiral subagent to handle this request:\n\nyes approve", false},
 		{"owner mentions wake later", "I saw the Lookout wake #7 earlier, approve it", false},

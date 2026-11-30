@@ -115,7 +115,7 @@ final class NamedAnnounceWatchTests: XCTestCase {
 
     func testComposedNamedNotePreservesOperatorAndReplyAndRulesPointer() {
         let text = NamedAnnounceWatch.composed(note(from: addressA))
-        XCTAssertTrue(text.hasPrefix("[operator from " + addressA + "]"))
+        XCTAssertTrue(text.hasPrefix("[note from " + addressA + "]"))
         XCTAssertTrue(text.contains("--to " + addressA))
         XCTAssertTrue(text.contains("Suggested replies: Ready | Blocked"))
         XCTAssertTrue(text.contains("Lane instructions: ~/Library/Application Support/commandem/orchestration/lane-rules.md"))
@@ -125,13 +125,13 @@ final class NamedAnnounceWatchTests: XCTestCase {
         var named = note(from: addressA)
         named.from_name = "commandem-side"
         let text = NamedAnnounceWatch.composed(named)
-        XCTAssertTrue(text.hasPrefix("[operator from @commandem-side]"), text)
+        XCTAssertTrue(text.hasPrefix("[note from @commandem-side]"), text)
         XCTAssertTrue(text.contains("--to @commandem-side"), text)
         XCTAssertTrue(text.contains(addressA), "exact address kept for diagnostics")
         XCTAssertTrue(named.valid())
         named.from_name = "Bad Name"
         XCTAssertFalse(named.valid(), "a malformed stamped name must invalidate the record")
-        XCTAssertTrue(NamedAnnounceWatch.composed(note(from: addressA)).hasPrefix("[operator from " + addressA + "]"),
+        XCTAssertTrue(NamedAnnounceWatch.composed(note(from: addressA)).hasPrefix("[note from " + addressA + "]"),
                       "unnamed sender keeps the exact address")
     }
 

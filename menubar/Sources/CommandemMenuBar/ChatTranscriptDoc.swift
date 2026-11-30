@@ -420,7 +420,7 @@ enum TranscriptDoc {
 
     static func fragmentKey(_ m: CommandemChat.ChatMessage, style: Style,
                             grouped: Bool = false, rule: Bool = false) -> String {
-        let noteStamp = m.role == "user" && m.text.contains("[operator")
+        let noteStamp = m.role == "user" && (m.text.contains("[operator") || m.text.contains("[note"))
             ? ":rel=" + OperatorNoteCard.relativeStamp(m.timestamp, now: Date()) + ":who=" + operatorSenderToken(m)
                 + ":root=" + (style.fileRoot ?? "-") + ":fe=\(style.fileRefEpoch)" : ""
         // A picture reference renders differently with and without a media

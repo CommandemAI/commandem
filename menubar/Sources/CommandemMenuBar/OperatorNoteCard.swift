@@ -36,9 +36,12 @@ struct OperatorNoteCard: Equatable {
     static let systemLabel = "Commandem"
     /// The fixed lane-rules path named-lane deliveries append (NamedAnnounceWatch.composed).
     static let laneRulesPath = "~/Library/Application Support/commandem/orchestration/lane-rules.md"
-    private static let systemStem = "[operator] "
+    private static let systemStem = "[note] "
+    /// Notes delivered before 2026-11-30 used the operator label for every sender.
+    private static let legacySystemStem = "[operator] "
 
     private static let headerStem = "[operator from "
+    private static let peerStem = AnnounceWatch.peerStem
     private static let optionsStem = "\n\nSuggested replies: "
     private static let hintStem = "\n\n(To reply to "
     private static let laneStem = "\n\nLane instructions: "
@@ -47,7 +50,9 @@ struct OperatorNoteCard: Equatable {
     /// `body` is the already marker-stripped text (see
     /// `ChatAutomaticReason.presentation`).
     static func parse(_ fullBody: String) -> OperatorNoteCard? {
-        guard fullBody.hasPrefix(headerStem) else { return nil }
+        let isPeer = fullBody.hasPrefix(peerStem)
+        guard isPeer || fullBody.hasPrefix(headerStem) else { return nil }
+        let stemCount = isPeer ? peerStem.count : headerStem.count
         // Peel ONE trailing single-line lane-instructions paragraph (named
         // lanes append it after the reply hint); anything stranger fails the
         // strict parse below and renders as plain text.
@@ -58,11 +63,12 @@ struct OperatorNoteCard: Equatable {
             lane = String(body[r.upperBound...])
             body = String(body[..<r.lowerBound])
         }
-        let afterStem = body.dropFirst(headerStem.count)
+        let afterStem = body.dropFirst(stemCount)
         guard let close = afterStem.firstIndex(of: "]"),
               !afterStem[..<close].contains("\n") else { return nil }
         var label = String(afterStem[..<close])
-        let isOwner = label == ownerLabel
+        let isOwner = !isPeer && label == ownerLabel
+        if isPeer && label == ownerLabel { return nil }
         var roleID: String?
         if !isOwner, let r = label.range(of: " as ", options: .backwards) {
             let id = String(label[r.upperBound...])
@@ -74,6 +80,12 @@ struct OperatorNoteCard: Equatable {
         var rest = String(afterStem[close...].dropFirst())
         guard rest.hasPrefix(" ") else { return nil }
         rest.removeFirst()
+        if isPeer {
+            // A peer note must carry its fixed notice; anything else renders as plain text.
+            let notice = AnnounceWatch.peerNotice + "\n\n"
+            guard rest.hasPrefix(notice) else { return nil }
+            rest.removeFirst(notice.count)
+        }
 
         var command: String?
         var address: String?
@@ -113,8 +125,8 @@ struct OperatorNoteCard: Equatable {
     }
 
     private static func parseSystem(_ fullBody: String) -> OperatorNoteCard? {
-        guard fullBody.hasPrefix(systemStem) else { return nil }
-        var rest = String(fullBody.dropFirst(systemStem.count))
+        guard let stem = [systemStem, legacySystemStem].first(where: { fullBody.hasPrefix($0) }) else { return nil }
+        var rest = String(fullBody.dropFirst(stem.count))
         var lane: String?
         if let r = rest.range(of: laneStem, options: .backwards), !rest[r.upperBound...].contains("\n") {
             lane = String(rest[r.upperBound...])

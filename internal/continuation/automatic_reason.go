@@ -3,6 +3,9 @@ package continuation
 import "strings"
 
 // AutomaticReason is explanatory metadata, never sender authority or consent.
+// In particular operator_note does NOT mean the owner wrote the note: the
+// body header says who did ("[note from @lane]" for a lane, "[operator from
+// the owner]" only for a confirmed owner note).
 type AutomaticReason string
 
 const (

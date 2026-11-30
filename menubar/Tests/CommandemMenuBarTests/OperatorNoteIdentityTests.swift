@@ -66,14 +66,14 @@ final class OperatorNoteIdentityTests: XCTestCase {
         var rec = AnnounceRecord(id: "a", project: "P", message: "m", draft: nil, created_at: nil,
                                  from: addr, from_name: "side-lane", role: "developer")
         XCTAssertTrue(AnnounceWatch.composed(rec, availableAgents: ["codex"])
-            .hasPrefix("[operator from @side-lane as developer] m"))
+            .hasPrefix("[note from @side-lane as developer] " + AnnounceWatch.peerNotice + "\n\nm"))
         rec.role = nil
-        XCTAssertTrue(AnnounceWatch.composed(rec, availableAgents: ["codex"]).hasPrefix("[operator from @side-lane] m"))
+        XCTAssertTrue(AnnounceWatch.composed(rec, availableAgents: ["codex"]).hasPrefix("[note from @side-lane] " + AnnounceWatch.peerNotice + "\n\nm"))
         rec.role = "wizard"
-        XCTAssertTrue(AnnounceWatch.composed(rec, availableAgents: ["codex"]).hasPrefix("[operator from @side-lane] m"),
+        XCTAssertTrue(AnnounceWatch.composed(rec, availableAgents: ["codex"]).hasPrefix("[note from @side-lane] " + AnnounceWatch.peerNotice + "\n\nm"),
                       "an unknown role id must never reach the header")
         rec.role = "developer"; rec.from = nil
-        XCTAssertEqual(AnnounceWatch.composed(rec, availableAgents: ["codex"]), "[operator] m",
+        XCTAssertEqual(AnnounceWatch.composed(rec, availableAgents: ["codex"]), "[note] m",
                        "owner notes carry no role")
     }
 
@@ -81,7 +81,7 @@ final class OperatorNoteIdentityTests: XCTestCase {
         let legacy = AnnounceRecord(id: "a", project: "P", message: "m", draft: nil, created_at: nil,
                                     from: addr, from_name: "side-lane")
         let text = AnnounceWatch.composed(legacy, availableAgents: ["codex"])
-        XCTAssertEqual(text.components(separatedBy: "\n\n")[0], "[operator from @side-lane] m")
+        XCTAssertEqual(text.components(separatedBy: "\n\n")[0], "[note from @side-lane] " + AnnounceWatch.peerNotice)
         XCTAssertFalse(text.contains(" as "))
     }
 
@@ -99,7 +99,7 @@ final class OperatorNoteIdentityTests: XCTestCase {
         var rec = try JSONDecoder().decode(NamedAnnounceRecord.self, from: Data(json.utf8))
         XCTAssertEqual(rec.role, "tester")
         XCTAssertTrue(rec.valid())
-        XCTAssertTrue(NamedAnnounceWatch.composed(rec).hasPrefix("[operator from @side as tester] m"))
+        XCTAssertTrue(NamedAnnounceWatch.composed(rec).hasPrefix("[note from @side as tester] " + AnnounceWatch.peerNotice + "\n\nm"))
         rec.role = "wizard"
         XCTAssertFalse(rec.valid())
     }
@@ -246,14 +246,14 @@ final class OperatorNoteIdentityTests: XCTestCase {
 
     func testOwnerWireTextRoundTripAndUnsignedStaysAutomatic() throws {
         var rec = AnnounceRecord(id: "1", project: "P", message: "hello", draft: nil, created_at: nil)
-        XCTAssertEqual(AnnounceWatch.composed(rec), "[operator] hello", "unsigned note unchanged")
+        XCTAssertEqual(AnnounceWatch.composed(rec), "[note] hello", "unsigned note unchanged")
         rec.from_owner = true
         let text = AnnounceWatch.composed(rec)
         XCTAssertEqual(text, "[operator from the owner] hello")
         XCTAssertTrue(try XCTUnwrap(OperatorNoteCard.parse(text)).fromOwner)
         // A marker beside an agent sender is never honored.
         rec.from = "codex"
-        XCTAssertFalse(AnnounceWatch.composed(rec).contains("the owner"))
+        XCTAssertFalse(AnnounceWatch.composed(rec).contains("[operator"))
     }
 
     func testUnsignedOperatorNoteIsNotAnOwnerCard() {
