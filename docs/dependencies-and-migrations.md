@@ -50,6 +50,16 @@ old claim was wrong):
   passing once reverted). The built `web/dist/` output is committed, so
   this dependency is a DEV-TIME tool only, never a runtime one.
 
+Browser for site and screenshot checks (not a module dependency): the
+callers that drive headless Chrome (`internal/webshot`, `internal/webverify`,
+the `scripts/check_*.cjs` site checks) prefer an already installed Playwright
+`chrome-headless-shell` (found under `ms-playwright/chromium_headless_shell-*`),
+then `COMMANDEM_CHROME`, then the system Chrome app. The shell is a plain
+binary and makes no `com.google.Chrome.code_sign_clone` per launch; the app
+does, and 3,123 clones piled up by 2026-11-30 when it was killed with SIGKILL.
+Nothing is installed or vendored by Commandem, and no Go or npm package is
+added.
+
 Direct deps added since: `github.com/spf13/cobra` (verb dispatch,
 shipped `abe1392`) and `github.com/spf13/pflag` (cobra's flag
 library, listed as a direct dep because `leafCobra` uses it for

@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const {spawn} = require('node:child_process');
+const {browser} = require('./lib/browser.cjs');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const pages = ['docs', 'contribute', 'guide-first-project', 'guide-accounts',
@@ -45,11 +46,12 @@ const pages = ['docs', 'contribute', 'guide-first-project', 'guide-accounts',
   const base = live ? 'https://commandem.ai' : 'http://127.0.0.1:' + server.address().port;
   const environment = {...process.env};
   for (const key of ['GEMINI_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY']) delete environment[key];
-  const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
+  const cloneMark = browser.cloneMark();
+  const chrome = spawn(browser.path(), browser.args([
     '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
     '--disable-background-networking', '--remote-debugging-pipe',
     '--user-data-dir=' + fs.mkdtempSync(path.join(output, 'chrome-'))
-  ], {env: environment, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe']});
+  ]), {env: environment, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe']});
   let seq = 0, buffer = '', session, protocolError, runtimeErrors = [];
   const pending = new Map();
   const rejectPending = error => {
@@ -374,10 +376,7 @@ const pages = ['docs', 'contribute', 'guide-first-project', 'guide-accounts',
     console.log('Documentation code-copy browser checks passed: ' + results.length + ' observations; native clipboard ' + nativeClipboard.status + '.');
   } finally {
     try { await call('Browser.close', {}, null); } catch {}
-    if (chrome.exitCode === null) {
-      chrome.kill('SIGTERM');
-      const stop = setTimeout(() => { if (chrome.exitCode === null) chrome.kill('SIGKILL'); }, 2000); stop.unref();
-    }
+    await browser.stop(chrome, cloneMark); // SIGTERM, wait, then drop this launch's code_sign_clone
     if (server) await new Promise(resolve => server.close(resolve));
   }
 })().catch(error => { console.error(error.message); process.exitCode = 1; });

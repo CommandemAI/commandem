@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const {spawn} = require('node:child_process');
+const {browser} = require('./lib/browser.cjs');
 const {pathToFileURL} = require('node:url');
 const {StringDecoder} = require('node:string_decoder');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -106,7 +107,7 @@ function inspectReference(page, enhanced) {
     throw Error('Build the reviewed reference before browser verification: ' + page);
   fs.mkdirSync(output, {recursive: true, mode: 0o700});
   const results = [], failures = [], externalAttempts = [];
-  let current = 'startup', chrome, session, protocolError, server, runtimeErrors = [];
+  let current = 'startup', cloneMark, chrome, session, protocolError, server, runtimeErrors = [];
   const report = () => fs.writeFileSync(path.join(output, 'reference-richness-results.json'),
     JSON.stringify({schema: 1, live, pages, results, failures, externalAttempts}, null, 2) + '\n', {mode: 0o600});
   const environment = {...process.env};
@@ -128,13 +129,14 @@ function inspectReference(page, enhanced) {
   });
   if (server) await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = live ? 'https://commandem.ai' : 'http://127.0.0.1:' + server.address().port;
-  chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
+  cloneMark = browser.cloneMark();
+  chrome = spawn(browser.path(), browser.args([
     '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
     '--disable-background-networking', '--remote-debugging-pipe',
     // Use noninteractive OSCrypt test storage for this ephemeral QA profile.
     ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
     '--user-data-dir=' + fs.mkdtempSync(path.join(output, 'chrome-'))
-  ], {env: environment, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe']});
+  ]), {env: environment, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe']});
   let seq = 0, buffer = '';
   const decoder = new StringDecoder('utf8');
   const pending = new Map();
@@ -387,10 +389,7 @@ function inspectReference(page, enhanced) {
     throw error;
   } finally {
     try { await call('Browser.close', {}, null); } catch {}
-    if (chrome.exitCode === null) {
-      chrome.kill('SIGTERM');
-      const stop = setTimeout(() => { if (chrome.exitCode === null) chrome.kill('SIGKILL'); }, 2000); stop.unref();
-    }
+    await browser.stop(chrome, cloneMark); // SIGTERM, wait, then drop this launch's code_sign_clone
     if (server) await new Promise(resolve => server.close(resolve));
   }
 })().catch(error => { console.error(error.message); process.exitCode = 1; });

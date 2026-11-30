@@ -8,6 +8,10 @@ const {parseArgs} = require('node:util');
 const {values} = parseArgs({options: {docs: {type: 'string'}, site: {type: 'string'}, 'baseline-site': {type: 'string'}}});
 const docs = values.docs || path.join(__dirname, 'check_docs_findability.cjs');
 const site = values.site || path.join(__dirname, 'check_site_interactions.cjs');
+const {createBrowser, SYSTEM_CHROME} = require('./lib/browser.cjs');
+// Resolve against an empty home so the expectation is the system-Chrome
+// fallback regardless of which managed shells this machine has installed.
+const browser = createBrowser({env: {}, home: '/nonexistent-home-for-test'});
 const pins = new Map();
 function capture(file, platform, profile = '/tmp/evidence/chrome-owned') {
   const source = fs.readFileSync(file, 'utf8'), pin = crypto.createHash('sha256').update(source).digest('hex');
@@ -17,7 +21,7 @@ function capture(file, platform, profile = '/tmp/evidence/chrome-owned') {
   assert.ok(match, 'actual spawn exists');
   const end = source.indexOf('});', match.index); assert.ok(end > match.index, 'actual spawn ends');
   let observation, minted = 0;
-  vm.runInNewContext(source.slice(match.index, end + 3), {output: '/tmp/evidence', path, process: {platform},
+  vm.runInNewContext(source.slice(match.index, end + 3), {browser, cloneMark: new Set(), output: '/tmp/evidence', path, process: {platform},
     fs: {mkdtempSync(prefix) { minted++; assert.equal(prefix, path.join('/tmp/evidence', 'chrome-')); return profile; }},
     spawn(executable, argv, options) { observation = JSON.parse(JSON.stringify({executable, argv, options})); return {}; }});
   assert.equal(minted, 1); assert.deepEqual(observation.argv.filter(x => x.startsWith('--user-data-dir=')), ['--user-data-dir=' + profile]);
@@ -41,7 +45,7 @@ test('both_nonmac_omit_mock_keychain', () => {
 test('existing_headless_fresh_profile_pipe_and_stdio_retained', () => {
   for (const file of [docs, site]) for (const platform of ['darwin', 'linux']) {
     const result = capture(file, platform);
-    assert.equal(result.executable, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
+    assert.equal(result.executable, SYSTEM_CHROME);
     assert.deepEqual(result.options, {stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe']});
     const expected = ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
       '--disable-background-networking', '--remote-debugging-pipe'];

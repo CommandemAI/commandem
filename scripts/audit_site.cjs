@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {promisify} = require('node:util');
 const execFile = promisify(require('node:child_process').execFile);
+const {browser} = require('./lib/browser.cjs');
 
 (async () => {
   const root = path.resolve(__dirname, '../dist');
@@ -45,10 +46,12 @@ const execFile = promisify(require('node:child_process').execFile);
     }
     for(const {file,light} of jobs) {
       const slug = file.slice(0,-5)+(light?'-light':''), report = path.join(output,slug+'.json');
-      await execFile('npm',['exec','--offline','--','lighthouse',`http://127.0.0.1:${server.address().port}/${file}${light?'?palette=light':''}`,
+      const cloneMark = browser.cloneMark();
+      try { await execFile('npm',['exec','--offline','--','lighthouse',`http://127.0.0.1:${server.address().port}/${file}${light?'?palette=light':''}`,
         '--quiet','--chrome-flags=--headless --disable-gpu','--output=json','--output-path='+report,
         '--only-categories='+ (full.has(slug) ? 'performance,accessibility,best-practices,seo' : 'accessibility,seo')],
-        {timeout:90000,maxBuffer:1024*1024});
+        {timeout:90000,maxBuffer:1024*1024,env:{...process.env,CHROME_PATH:browser.path()}}); }
+      finally { browser.removeNewClones(cloneMark); } // lighthouse's launcher ends Chrome itself; drop the clone it leaves
       const data = JSON.parse(fs.readFileSync(report,'utf8'));
       const scores = Object.fromEntries(Object.entries(data.categories).map(([k,v])=>[k,Math.round(v.score*100)]));
       const issues = Object.values(data.audits).filter(x=> x.scoreDisplayMode === 'binary' && x.score === 0).map(x=>x.id);

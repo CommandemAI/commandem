@@ -8,6 +8,7 @@ const {spawn} = require('node:child_process');
 const {createCdpEventTap, createNavigationGate, siteNavigationPlan} = require('./lib/cdp-navigation.cjs');
 const {createRuntimeErrorObserver} = require('./lib/runtime-error-observer.cjs');
 const {proseProblems} = require('./lib/prose-interaction.cjs');
+const {browser} = require('./lib/browser.cjs');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 (async () => {
@@ -48,12 +49,13 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
   const errorObserver = createRuntimeErrorObserver({baseUrl: base,
     declaredPageUrls: cases.map(([page]) => base+'/'+page+'.html')});
   let phase = 'startup';
-  const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',[
+  const cloneMark = browser.cloneMark();
+  const chrome = spawn(browser.path(),browser.args([
     '--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check',
     '--disable-background-networking','--remote-debugging-pipe',
     ...(process.platform==='darwin'?['--use-mock-keychain']:[]),
     '--user-data-dir='+fs.mkdtempSync(path.join(output,'chrome-'))
-  ],{stdio:['ignore','ignore','ignore','pipe','pipe']});
+  ]),{stdio:['ignore','ignore','ignore','pipe','pipe']});
   const cdpEvents = createCdpEventTap();
   let navigationGate;
   let seq=0,buffer='',session,protocolError,runtimeErrors=[];
@@ -199,7 +201,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     phase = 'cleanup';
     navigationGate?.dispose();
     try {await call('Browser.close',{},null);} catch {}
-    if(chrome.exitCode===null) {chrome.kill('SIGTERM');const stop=setTimeout(()=>{if(chrome.exitCode===null) chrome.kill('SIGKILL');},2000);stop.unref();}
+    await browser.stop(chrome,cloneMark); // SIGTERM, wait, then drop this launch's code_sign_clone
     if(!live) await new Promise(resolve=>server.close(resolve));
     console.error(JSON.stringify({kind:'gallery_fixture_delivery', category:'gallery_document', ...galleryDelivery}));
   }
