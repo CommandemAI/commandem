@@ -3,6 +3,7 @@ package swarmmerge
 import (
 	"context"
 	"errors"
+	"github.com/CommandemAI/commandem/internal/gitbin"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,7 +19,7 @@ type guardGit struct {
 }
 
 func newGuardGit(repository string, limits guardLimits) (guardGit, string) {
-	binary, err := exec.LookPath("git")
+	binary, err := gitbin.Path()
 	if err != nil {
 		return guardGit{}, "git_unavailable"
 	}

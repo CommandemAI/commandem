@@ -707,7 +707,7 @@ func (r gitSyncRunner) run(ctx context.Context, timeout time.Duration, args ...s
 		"--no-optional-locks", "-c", "core.hooksPath=" + os.DevNull, "-c", "core.fsmonitor=false", "-c", "core.autocrlf=false",
 		"-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", "-C", r.root,
 	}, r.overrides...), args...)
-	cmd := exec.CommandContext(runCtx, "git", full...)
+	cmd := exec.CommandContext(runCtx, realGit(), full...)
 	cmd.Env = gitSyncEnvironment()
 	cmd.WaitDelay = time.Second
 	var stdout gitInspectionOutput
