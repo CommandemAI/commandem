@@ -17,6 +17,14 @@ struct WorkbenchLane: Decodable, Identifiable, Equatable {
     let behind: Int
     let summary: String
     var missing: Bool? = nil
+    struct Owner: Decodable, Equatable {
+        var agent: String? = nil
+        var account: String? = nil
+    }
+    var owner: Owner? = nil
+    var task: String? = nil
+    var state: String? = nil
+    var age_seconds: Int? = nil
 
     var id: String { agent }
 
@@ -30,6 +38,7 @@ struct WorkbenchLane: Decodable, Identifiable, Equatable {
 }
 
 private struct WorkbenchLaneListEnvelope: Decodable {
+    let project: String?
     let workbenches: [WorkbenchLane]
 }
 
@@ -112,7 +121,8 @@ final class WorkbenchLaneCache {
                 commandemPath: commandemPath, ["workbench", "ls", project, "--json"], timeout: 15)
             guard let self, result.ok,
                   let data = result.output.data(using: .utf8),
-                  let envelope = try? JSONDecoder().decode(WorkbenchLaneListEnvelope.self, from: data)
+                  let envelope = try? JSONDecoder().decode(WorkbenchLaneListEnvelope.self, from: data),
+                  envelope.project == nil || envelope.project == project
             else { return }
             self.lanes[project] = envelope.workbenches
             self.fetchedAt[project] = self.now()

@@ -164,11 +164,12 @@ final class SquadronStore {
         return reply.squadron
     }
 
-    nonisolated static func load(commandemPath: String?, brief: Bool, replay: Bool = false) async -> [SquadronJSON]? {
-        let args = ["squadron", "ls", "--json"] + (brief ? ["--brief"] : [])
+    nonisolated static func load(commandemPath: String?, brief: Bool, replay: Bool = false,
+                                project: String? = nil, closedLimit: Int = 64) async -> [SquadronJSON]? {
+        let args = ["squadron", "ls"] + (project.map { [$0] } ?? []) + ["--json"] + (brief ? ["--brief"] : [])
         if replay {
             let result = await CommandemExec.capture(commandemPath: commandemPath,
-                                                     args + ["--all", "--closed-limit", "64"], timeout: 10)
+                                                     args + ["--all", "--closed-limit", String(closedLimit)], timeout: 10)
             if result.ok { return BridgeLive.decodeSquadrons(result.output) }
             guard result.combined.contains("unknown flag: --closed-limit") else { return nil }
         }

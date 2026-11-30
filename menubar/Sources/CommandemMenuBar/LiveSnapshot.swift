@@ -3273,6 +3273,154 @@ enum LiveSnapshot {
         }
     }
 
+#if DEBUG
+    @MainActor
+    private static func captureCoordinationTile(model: CommandemModel) async -> Bool {
+        guard let window = mainWindow() else {
+            log("Coordination tile: no main window")
+            return false
+        }
+        // Startup may have already mounted the Bridge. Its equatable pane
+        // host ignores a changed content closure while the pane key is stable.
+        model.pendingWindowCommand = WorkPane.closeCommand
+        let closeDeadline = ProcessInfo.processInfo.systemUptime + 8
+        var closed = false
+        while ProcessInfo.processInfo.systemUptime < closeDeadline {
+            try? await Task.sleep(for: .milliseconds(200))
+            guard let candidate = mainWindow(), let nodes = try? combinedNodes(candidate) else { continue }
+            if !nodes.contains(where: { combinedID($0) == "workpane.close" }) {
+                closed = true
+                break
+            }
+        }
+        guard closed else {
+            log("FAILING: Coordination could not close the startup pane")
+            return false
+        }
+        let priorBridge = BridgePaneView.harnessInput
+        let priorCards = RoadmapBoardView.harnessCards
+        let priorMode = RoadmapBoardView.harnessPlanMode
+        let priorFixture = CoordinationTile.liveFixture
+        let defaults = HarnessPrefs.store
+        let keys = ["commandem.plan.dashboard.collapsed"]
+        let prior = keys.map { defaults.object(forKey: $0) }
+        defer {
+            for (key, value) in zip(keys, prior) {
+                if let value { defaults.set(value, forKey: key) }
+                else { defaults.removeObject(forKey: key) }
+            }
+            BridgePaneView.harnessInput = priorBridge
+            RoadmapBoardView.harnessCards = priorCards
+            RoadmapBoardView.harnessPlanMode = priorMode
+            CoordinationTile.liveFixture = priorFixture
+        }
+        let fixture = CoordinationTileFixture.live
+        var bridge = BridgeInput()
+        if case .observed(let board) = fixture.squadron { bridge.squadrons = [board] }
+        BridgePaneView.harnessInput = bridge
+        RoadmapBoardView.harnessCards = []
+        RoadmapBoardView.harnessPlanMode = PlanViewMode.missions.rawValue
+        defaults.set(false, forKey: "commandem.plan.dashboard.collapsed")
+        CoordinationTile.liveFixture = fixture
+        window.setContentSize(NSSize(width: 1280, height: 900))
+
+        let start = outcomes.count
+        let facts = ["owner codex (work)", "owner unknown", "task Check release notes",
+                     "age 7m", "head a12c4ef", "workbench landed", "Auto-close waiting"]
+        func documents(in window: NSWindow) throws -> [NSTextView] {
+            try combinedNodes(window).compactMap { $0 as? NSTextView }.filter { view in
+                view.window === window && combinedVisible(view, window)
+                    && (combinedID(view) == CoordinationDocument.identifier
+                        || view.string.hasPrefix("Coordination · Cedar Fixture"))
+            }
+        }
+
+        for (pane, name) in [(WorkPane.bridge, "bridge"), (WorkPane.plan, "plan")] {
+            model.pendingWindowCommand = pane.command
+            let deadline = ProcessInfo.processInfo.systemUptime + 12
+            var witness: (window: NSWindow, role: NSAccessibility.Role)?
+            var diagnostic = "no document"
+            while ProcessInfo.processInfo.systemUptime < deadline {
+                try? await Task.sleep(for: .milliseconds(200))
+                guard let candidate = mainWindow(), let views = try? documents(in: candidate) else { continue }
+                diagnostic = "mounted documents=\(views.count)"
+                guard views.count == 1, let document = views.first else { continue }
+                let role = setupRole(document)
+                let rawValue = document.accessibilityAttributeValue(.value)
+                let text = setupSelectorText(document, "accessibilityValue")
+                    ?? (rawValue as? String) ?? (rawValue as? NSAttributedString)?.string ?? ""
+                let missing = facts.filter { !text.contains($0) }
+                diagnostic = "role=\(role?.rawValue ?? "none") selectable=\(document.isSelectable) missing facts=\(missing.count)"
+                if let role, role == .textArea || role == .staticText,
+                   document.isAccessibilityElement(), document.isSelectable, !document.isEditable, missing.isEmpty {
+                    witness = (candidate, role)
+                    break
+                }
+            }
+            guard let witness else {
+                log("FAILING: Coordination document in \(name) lacks visible accessible facts (\(diagnostic))")
+                capture("diagnostic-coordination-\(name)", window: mainWindow() ?? window)
+                return false
+            }
+            log("Coordination tile \(name): one selectable \(witness.role.rawValue) with all required facts")
+            // The AX tree appears before the compositor completes the pane
+            // transition. Admit the PNG by its own pixels after that transition.
+            try? await Task.sleep(for: .milliseconds(600))
+            guard (try? documents(in: witness.window).count) == 1, let dir else {
+                log("FAILING: Coordination document in \(name) disappeared before capture")
+                return false
+            }
+            let captureName = "live-coordination-\(name)"
+            capture(captureName, window: witness.window)
+            let png = URL(fileURLWithPath: dir).appendingPathComponent(captureName + ".png")
+            let expected = ["coordination", "cedar fixture", "owner unknown", "workbench landed"]
+                + (pane == .plan ? ["no roadmap items yet"] : ["bridge"])
+            do {
+                let missing = try await Task.detached(priority: .utility) {
+                    let request = VNRecognizeTextRequest()
+                    request.usesCPUOnly = true
+                    request.recognitionLevel = .accurate
+                    request.recognitionLanguages = ["en-US"]
+                    try VNImageRequestHandler(url: png).perform([request])
+                    let recognized = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+                        .joined(separator: " ").lowercased()
+                    return expected.filter { !recognized.contains($0) }
+                }.value
+                guard missing.isEmpty else {
+                    log("FAILING: Coordination pixels in \(name) lacked \(missing.joined(separator: ", "))")
+                    return false
+                }
+                log("Coordination tile \(name): pane and fixture text confirmed in saved pixels")
+            } catch {
+                log("FAILING: Coordination pixel witness in \(name) could not read its PNG: \(error)")
+                return false
+            }
+            model.pendingWindowCommand = WorkPane.closeCommand
+            let unmountDeadline = ProcessInfo.processInfo.systemUptime + 8
+            var unmounted = false
+            while ProcessInfo.processInfo.systemUptime < unmountDeadline {
+                try? await Task.sleep(for: .milliseconds(200))
+                if (try? documents(in: witness.window).isEmpty) == true {
+                    unmounted = true
+                    break
+                }
+            }
+            guard unmounted else {
+                log("FAILING: Coordination host did not close after \(name)")
+                return false
+            }
+        }
+        let shots = Array(outcomes.dropFirst(start))
+        let incomplete = shots.filter { $0.fraction < WindowSelfCapture.completenessFloor }
+        log("CAPTURE SUMMARY: \(shots.count) coordination state(s) captured, \(incomplete.count) below opaque floor")
+        for shot in shots {
+            log("  \(shot.source) \(shot.name) \(Int(shot.fraction * 100))% opaque")
+        }
+        return shots.count == 2 && incomplete.isEmpty && HarnessPrefsIsolation.isIsolated
+    }
+
+#endif
+
     // Drive the window through states, capturing each. Called from the window's
     // onAppear; the hasRun guard makes the re-firing onAppear a no-op.
     @MainActor
@@ -3512,6 +3660,13 @@ enum LiveSnapshot {
                 NSApp.terminate(nil)
                 return
             }
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "coordination-tile" {
+                guard await captureCoordinationTile(model: model) else { exit(1) }
+                NSApp.terminate(nil)
+                return
+            }
+            #endif
             if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "bridge-fleet" {
                 guard let window = mainWindow() else { log("Fleet cards: no main window"); exit(1) }
                 let previousNow = BridgeFixtures.nowOverride
