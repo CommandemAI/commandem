@@ -707,6 +707,7 @@ struct ChatPaneView: View {
             }
         } label: {
             Image(systemName: "ellipsis.circle")
+                .foregroundStyle(.secondary) // neutral like its neighbors; accent is for active state
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .help("Chat options")

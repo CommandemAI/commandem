@@ -8615,6 +8615,38 @@ enum Snapshot {
             }
         }
 
+        // Composer row icon tint rule: neutral gray for every icon button, the
+        // accent only for an active state (Probes on = filled accent pill).
+        let priorRowTheme = ThemeStore.verificationOverride
+        for (suffix, dark) in [("midnight", true), ("light", false)] {
+            ThemeStore.verificationOverride = toolbarFixtureThemeForBar(dark: dark)
+            let name = "57f-composer-row-icons-\(suffix)"
+            trace(name)
+            shot(name, into: dir, size: CGSize(width: 520, height: 90)) {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach([true, false], id: \.self) { probesOn in
+                        HStack(spacing: 8) {
+                            Text("Claude · Opus").font(.caption).composerChip()
+                            Image(systemName: "person.3").foregroundStyle(.secondary)
+                            ProbeBadgeGlyph(on: probesOn)
+                            Image(systemName: "bubble.left.and.bubble.right").foregroundStyle(.secondary)
+                            Menu { Button("Browse saved messages") {} } label: {
+                                Image(systemName: "ellipsis.circle").foregroundStyle(.secondary)
+                            }
+                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                            Text(probesOn ? "Probes on: accent pill" : "Probes off: bare gray")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .padding()
+                .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                .themedForeground()
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+        ThemeStore.verificationOverride = priorRowTheme
+
         trace("57b-chat-model-capacity")
         shot("57b-chat-model-capacity", into: dir, size: CGSize(width: 620, height: 62)) {
             ChatModelCapacityBanner(
