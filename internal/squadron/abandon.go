@@ -18,8 +18,7 @@ const AbandonGrace = 30 * time.Minute
 // threshold plus AbandonGrace with no sign of life (recorded pid, session in
 // the chat lane ledger, or a process in its workbench). Liveness must have been
 // observed (ClaimInventoryKnown); an unobserved ledger is not evidence. One
-// live lane keeps the board open. Closing never hides a stale member: Close
-// leaves members as they were.
+// live lane keeps the board open. Closing finalizes only members with no live process.
 func deriveAbandon(s *Squadron, members []MemberView, now time.Time, thr time.Duration, d Deps) (ready bool, reason, attention string) {
 	if s.Closed() || len(members) == 0 {
 		return false, "", ""
@@ -58,14 +57,21 @@ func joinIDs(ids []string) string {
 	return strings.Join(ids, ", ")
 }
 
-// CloseAbandoned closes the board and records why on the closed event.
+// CloseAbandoned closes the board and records why on the closed event. It
+// finalizes only members with no live process (see finalizeMembers).
 func (s *Squadron) CloseAbandoned(now time.Time, reason string) error {
+	_, err := s.CloseAbandonedWith(now, reason, Deps{})
+	return err
+}
+
+// CloseAbandonedWith is CloseAbandoned with observed liveness; it returns the
+// members left running.
+func (s *Squadron) CloseAbandonedWith(now time.Time, reason string, d Deps) ([]string, error) {
 	if s.Closed() {
-		return fmt.Errorf("%w: %s", ErrClosed, s.ID)
+		return nil, fmt.Errorf("%w: %s", ErrClosed, s.ID)
 	}
 	t := now.UTC()
 	s.ClosedAt = &t
 	s.AddEvent(now, EventClosed, "", reason)
-	s.finalizeMembers(now, "squadron closed (abandoned): "+reason)
-	return nil
+	return s.finalizeMembers(now, LeaveAbandoned, d), nil
 }

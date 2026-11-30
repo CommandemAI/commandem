@@ -1167,8 +1167,18 @@ func squadronClose(cmd *cobra.Command, rest []string) int {
 	if c := squadronCheckProject(pattern, sq); c != 0 {
 		return c
 	}
-	if err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error { return s.Close(time.Now()) }); err != nil {
+	var leftLive []string
+	deps := squadronDepsFor(true)
+	if err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error {
+		var err error
+		leftLive, err = s.CloseWith(time.Now(), deps)
+		return err
+	}); err != nil {
 		return squadronErr(err)
+	}
+	if len(leftLive) > 0 {
+		// Owner decision 2026-11-30: a close never stops a live process.
+		fmt.Fprintf(os.Stderr, "commandem: warning: %d member(s) still have a live process and were left running: %s\n", len(leftLive), strings.Join(leftLive, ", "))
 	}
 	closed, err := squadron.Open().Load(sq.ID)
 	if err != nil {

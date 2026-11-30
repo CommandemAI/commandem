@@ -217,7 +217,8 @@ func squadronAbandonSweep(st *squadron.Store, boards []*squadron.Squadron) {
 			if !v.AutoCloseAbandoned {
 				return squadron.ErrSkipWrite
 			}
-			return current.CloseAbandoned(now, v.AutoCloseReason)
+			_, err := current.CloseAbandonedWith(now, v.AutoCloseReason, deps)
+			return err
 		})
 		if err != nil {
 			log.Warnf("squadron auto-close %s: %v", s.ID, err)

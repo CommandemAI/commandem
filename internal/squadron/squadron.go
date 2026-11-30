@@ -228,6 +228,8 @@ type Member struct {
 	// member while it was still running or stale (additive).
 	StoppedAt     *time.Time `json:"stopped_at,omitempty"`
 	StoppedReason string     `json:"stopped_reason,omitempty"`
+	// PriorStatus is the status the member had when a close finalized it.
+	PriorStatus Status `json:"prior_status,omitempty"`
 }
 
 // Span is one stretch of a member reporting one status.

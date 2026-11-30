@@ -47,7 +47,7 @@ func TestSquadronAbandonSweepClosesOnlyBoardsWithNoLiveLane(t *testing.T) {
 		t.Fatalf("the close must record its reason: %+v", last)
 	}
 	for _, m := range g.Members {
-		if m.Status != squadron.StatusStopped || m.StoppedAt == nil || m.StoppedReason == "" {
+		if m.Status != squadron.StatusStopped || m.StoppedAt == nil || m.StoppedReason != squadron.LeaveAbandoned || m.LeaveReason != squadron.LeaveAbandoned {
 			t.Fatalf("closing must stop every member with a reason: %+v", m)
 		}
 	}
