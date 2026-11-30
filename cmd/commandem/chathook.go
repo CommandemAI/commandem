@@ -38,6 +38,7 @@ import (
 func cmdChatPermissionHook(args []string) int {
 	fs := flag.NewFlagSet("__chat-permission-hook", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	directives := fs.Bool("directives", false, "inject the owner's chat directives (SubagentStart, UserPromptSubmit)")
 	tierOnly := fs.Bool("tier-only", false, "apply token tiering without overriding native permissions")
 	sock := fs.String("sock", "", "proxy permission socket path")
 	posture := fs.String("posture", "", "recorded Claude approval posture")
@@ -50,6 +51,11 @@ func cmdChatPermissionHook(args []string) int {
 	}
 
 	payload, _ := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+
+	if *directives {
+		emitDirectiveDigest(payload)
+		return 0
+	}
 
 	if *tierOnly {
 		var in struct {
