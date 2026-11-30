@@ -8625,6 +8625,114 @@ enum Snapshot {
             }
         }
 
+        // Bottom limit dock (m-e0113534): the limit status and its controls sit
+        // directly above the composer. Midnight and light, with held messages,
+        // with none, and with a staged resume.
+        let priorDockTheme = ThemeStore.verificationOverride
+        for (suffix, dark) in [("midnight", true), ("light", false)] {
+            ThemeStore.verificationOverride = toolbarFixtureThemeForBar(dark: dark)
+            for (kind, held) in [("held", true), ("none", false), ("resume", false)] {
+                let name = "57e-chat-limit-dock-\(kind)-\(suffix)"
+                trace(name)
+                shot(name, into: dir, size: CGSize(width: 720, height: 150)) {
+                    let now = Date()
+                    let hold = CommandemChat.QuotaHold(
+                        kind: .limit, reason: "You've hit your session limit",
+                        resetsAt: now.addingTimeInterval(2 * 3600), hits: 1, startedAt: now,
+                        sendAtReset: true)
+                    let title = ChatUsageLimitPresentation.title(provider: "Claude", account: "work")
+                    return VStack(spacing: 0) {
+                        Text("Synthetic transcript area, no provider session")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if kind == "resume" {
+                            let pending = ChatLimitResumeController.Pending(
+                                episode: "e1", recordID: nil, agent: "claude",
+                                resetAt: now.addingTimeInterval(2 * 3600), phase: .pending,
+                                detail: "Waiting for this agent's usage to recover.")
+                            ChatLimitDock(status: ChatLimitDockPresentation.status(pending: pending, now: now)) {
+                                ChatLimitResumeCard(pending: pending, onCancel: {}, onDisableForTab: {}, compact: true)
+                            }
+                        } else {
+                            ChatLimitDock(status: ChatLimitDockPresentation.status(
+                                hold: hold, heldCount: held ? 2 : 0, title: title, resumeDetail: nil, now: now)) {
+                                ChatQuotaHoldBanner(hold: hold, heldCount: held ? 2 : 0, currentAgent: "claude",
+                                    window: "five_hour", now: now, combineCount: held ? 2 : nil, compact: true,
+                                    onOpenUsage: {}, onSendAtReset: { _ in }, onCombine: {}, onSendNow: {},
+                                    onSwitchAgent: { _ in }, onDismiss: {})
+                            }
+                        }
+                        Text("Message composer")
+                            .font(.callout).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .padding(.horizontal, Space.sm)
+                    }
+                    .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                    .themedForeground()
+                    .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+        }
+        ThemeStore.verificationOverride = priorDockTheme
+
+        // Composer row icon tint rule: neutral gray for every icon button, the
+        // accent only for an active state (Probes on = filled accent pill).
+        let priorRowTheme = ThemeStore.verificationOverride
+        for (suffix, dark) in [("midnight", true), ("light", false)] {
+            ThemeStore.verificationOverride = toolbarFixtureThemeForBar(dark: dark)
+            let name = "57f-composer-row-icons-\(suffix)"
+            trace(name)
+            shot(name, into: dir, size: CGSize(width: 520, height: 90)) {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach([true, false], id: \.self) { probesOn in
+                        HStack(spacing: 8) {
+                            Text("Claude · Opus").font(.caption).composerChip()
+                            Image(systemName: "person.3").foregroundStyle(.secondary)
+                            ProbeBadgeGlyph(on: probesOn)
+                            Image(systemName: "bubble.left.and.bubble.right").foregroundStyle(.secondary)
+                            Menu { Button("Browse saved messages") {} } label: {
+                                Image(systemName: "ellipsis.circle").foregroundStyle(.secondary)
+                            }
+                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                            Text(probesOn ? "Probes on: accent pill" : "Probes off: bare gray")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .padding()
+                .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                .themedForeground()
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+        ThemeStore.verificationOverride = priorRowTheme
+
+        // Busy composer actions: Send beside Stop, with and without a draft.
+        let priorBusyTheme = ThemeStore.verificationOverride
+        for (suffix, dark) in [("midnight", true), ("light", false)] {
+            ThemeStore.verificationOverride = toolbarFixtureThemeForBar(dark: dark)
+            let name = "57g-composer-busy-send-stop-\(suffix)"
+            trace(name)
+            shot(name, into: dir, size: CGSize(width: 420, height: 110)) {
+                VStack(alignment: .trailing, spacing: 10) {
+                    ForEach([true, false], id: \.self) { hasDraft in
+                        HStack(spacing: 8) {
+                            Text(hasDraft ? "Busy, draft typed" : "Busy, no draft")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            ComposerSendCircle(canSend: hasDraft, size: 32, glyphSize: 14, action: {})
+                            ComposerStopCircle(size: 32, glyphSize: 13, action: {})
+                        }
+                    }
+                }
+                .padding()
+                .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                .themedForeground()
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+        ThemeStore.verificationOverride = priorBusyTheme
+
         trace("57b-chat-model-capacity")
         shot("57b-chat-model-capacity", into: dir, size: CGSize(width: 620, height: 62)) {
             ChatModelCapacityBanner(
