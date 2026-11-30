@@ -409,13 +409,13 @@ enum AppUpdateWatch {
             ChatRegistry.shared.forceFinishQuit()
             return
         }
-        AppRelaunchWorkAdmission.request { beginAdmittedRelaunch(requester: requester) }
+        AppRelaunchWorkAdmission.request(requester: requester) { beginAdmittedRelaunch(requester: requester) }
     }
     /// Sparkle's install-and-relaunch goes through the SAME admission and chat
     /// pause as the "Relaunch to update" button; only the final step differs:
     /// instead of the relaunch helper, `proceed` lets Sparkle continue.
     @MainActor static func relaunchForUpdate(proceed: @escaping @MainActor () -> Void) {
-        AppRelaunchWorkAdmission.request {
+        AppRelaunchWorkAdmission.request(requester: .autoUpdate) {
             beginAdmittedRelaunch(launch: { proceed(); return true }, requester: .autoUpdate)
         }
     }
@@ -425,6 +425,8 @@ enum AppUpdateWatch {
         relaunchAdmissionGranted = true
         let progress = RelaunchProgress.shared
         let effects = relaunchGuardEffects
+        let admitted = AppRelaunchWorkAdmission.admittedContext
+        let journalContext = admitted?.context ?? RelaunchJournal.Context(requester: requester)
         effects.log("relaunch requested by \(requester.rawValue)")
         if progress.inProgress {
             note("relaunch pressed again; not waiting for \(progress.waitingChats) running chat(s)")
@@ -436,11 +438,13 @@ enum AppUpdateWatch {
         if launch == nil, let failure = effects.preflight() {
             effects.log("relaunch refused before stopping any chat (\(failure.code), requester=\(requester.rawValue))")
             relaunchAdmissionGranted = false
+            RelaunchJournal.record(.refused, journalContext, chats: admitted?.chats ?? [], reason: failure.code)
             effects.failed(failure, false) { relaunch(requester: requester) }
             return
         }
         // Admitted and preflighted: only now is there a relaunch for the receipt to prove.
         let receiptPid = ProcessInfo.processInfo.processIdentifier
+        RelaunchJournal.record(.admitted, journalContext, chats: admitted?.chats ?? [])
         if requester == .url {
             RelaunchReceipt.request(supportDir: ThemeStore.supportDir, pid: receiptPid, requester: .url)
         }
@@ -465,6 +469,7 @@ enum AppUpdateWatch {
                     relaunchAdmissionGranted = false
                     // The helper never started, so nothing will relaunch: drop the pending request.
                     RelaunchReceipt.clearPending(supportDir: ThemeStore.supportDir, pid: receiptPid)
+                    RelaunchJournal.record(.failed, journalContext, chats: admitted?.chats ?? [], reason: "helper_launch_failed")
                     let failure = RelaunchFailure(code: "helper_launch_failed",
                         reason: "The relaunch helper could not be started, so Commandem stayed open.")
                     effects.log("relaunch helper refused or failed (\(failure.code), requester=\(requester.rawValue)); application remains open; chats were stopped")

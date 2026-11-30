@@ -147,6 +147,9 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
                 startedAt: RelaunchReceipt.currentProcessStart() ?? Date()) {
                 ChatTrace.note("RELAUNCH-STEP receipt-completed old=\(done.oldPid) new=\(done.newPid ?? 0) requester=\(done.requester)")
             }
+            if let done = RelaunchJournal.completeIfAdmitted() {
+                ChatTrace.note("RELAUNCH-STEP journal-completed request=\(done.requestId) new=\(done.newPid ?? 0)")
+            }
             MouseHitLogger.install()
             closeCommandemTerminalWindows()
             MainActor.assumeIsolated { DeviceLinkWatcher.start() }

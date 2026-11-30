@@ -10174,6 +10174,22 @@ extension CommandemChat {
 }
 
 @MainActor extension ChatRegistry {
+    /// One journal row per chat (session id, tab key, busy state, child-process census), walked like
+    /// `relaunchGuardChats`. A nil census means the sample could not say, not zero.
+    func relaunchJournalRows(census: [Int32: Int]) -> [RelaunchJournal.ChatRow] {
+        var rows: [RelaunchJournal.ChatRow] = []
+        var seen = Set<ObjectIdentifier>()
+        func append(_ chat: CommandemChat) {
+            guard seen.insert(ObjectIdentifier(chat)).inserted else { return }
+            let row = chat.relaunchGuardRow(label: "")
+            rows.append(.init(sessionId: chat.sessionID, tabKey: chat.registryPreferenceKey, busy: row.busy,
+                              census: row.pid.flatMap { census[$0] }))
+            for key in chat.mentionTurns.keys.sorted() { if let child = chat.mentionTurns[key] { append(child) } }
+        }
+        for entry in allChats() { append(entry.chat) }
+        return rows
+    }
+
     fileprivate func publishRelaunchGuardInventory() {
         var members: [(key: String, chat: RelaunchGuardChat)] = []
         var seen = Set<ObjectIdentifier>()

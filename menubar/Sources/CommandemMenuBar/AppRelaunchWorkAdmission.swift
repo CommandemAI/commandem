@@ -24,8 +24,11 @@ import AppKit
     private static var watchdog: Task<Void, Never>?
     private static var checking: Task<Void, Never>?
     private static var pendingEffects: RelaunchGuardEffects?
+    private static var context = RelaunchJournal.Context(requester: .unknown)
+    /// The request that was just admitted, read by `beginAdmittedRelaunch` inside `proceed`.
+    private(set) static var admittedContext: (context: RelaunchJournal.Context, chats: [RelaunchJournal.ChatRow])?
 
-    static func request(proceed: @escaping () -> Void) {
+    static func request(requester: RelaunchRequester = .unknown, proceed: @escaping () -> Void) {
         guard !pending else {
             pendingEffects?.bringForward()
             return
@@ -34,6 +37,9 @@ import AppKit
         pending = true
         generation = UUID()
         let token = generation
+        context = RelaunchJournal.Context(requester: requester)
+        admittedContext = nil
+        RelaunchJournal.record(.requested, context, chats: ChatRegistry.shared.relaunchJournalRows(census: [:]))
         // Keep this request's effects through every await. A fixture reset must
         // never make a late callback fetch the production launch/presenter.
         let effects = AppUpdateWatch.relaunchGuardEffects
@@ -53,7 +59,7 @@ import AppKit
                 // Keep checking so a later hidden/lost completion still retires.
                 if effects.isPresented() { continue }
                 refuse(token: token, effects: effects, code: "timeout",
-                       reason: "Relaunch timed out. Try again.")
+                       reason: "Relaunch timed out. Try again.", outcome: .expired)
                 return
             }
         }
@@ -72,8 +78,10 @@ import AppKit
         AppUpdateWatch.dismissRelaunchConfirmation()
         AppUpdateWatch.dismissRelaunchRefusal()
     }
-    private static func refuse(token: UUID, effects: RelaunchGuardEffects, code: String, reason: String) {
+    private static func refuse(token: UUID, effects: RelaunchGuardEffects, code: String, reason: String,
+                               outcome: RelaunchJournal.Outcome = .refused) {
         guard pending, token == generation else { return }
+        RelaunchJournal.record(outcome, context, chats: ChatRegistry.shared.relaunchJournalRows(census: [:]), reason: code)
         retire() // Invalidates any synchronous dismissal completion first.
         AppUpdateWatch.dismissRelaunchConfirmation()
         effects.log("relaunch-work refused=" + code)
@@ -100,9 +108,18 @@ import AppKit
         let groups = RelaunchWorkGuard.grouped(chats: current, descendants: counts)
         let needsDecision = Set((groups.busy + groups.unknown).map(\.chat.id))
         guard needsDecision.contains(where: { !approved.contains($0) }) else {
+            admittedContext = (context, ChatRegistry.shared.relaunchJournalRows(census: counts))
             retire()
             proceed()
             return
+        }
+        // Nothing grants a script or agent the right to stop busy chats, so only the owner's answer to
+        // this prompt can admit it. Journal that fact; the prompt itself is unchanged in this stage.
+        let rows = ChatRegistry.shared.relaunchJournalRows(census: counts)
+        if context.origin == .owner {
+            RelaunchJournal.record(.deferred, context, chats: rows, reason: "owner-prompt")
+        } else {
+            RelaunchJournal.record(.refused, context, chats: rows, reason: "needs-owner")
         }
         // Busy and unchecked chats are listed; idle ones are summarized and restart where they left off.
         let stopping = (groups.busy + groups.unknown + groups.idle).map { entry -> RelaunchGuardChat in
@@ -113,7 +130,12 @@ import AppKit
         }
         effects.confirm(stopping) { accepted in
             guard pending, token == generation else { return }
-            guard accepted else { retire(); return }
+            guard accepted else {
+                RelaunchJournal.record(.declined, context, chats: rows, reason: "not-now")
+                effects.log("relaunch-work declined by owner requester=\(context.requester.rawValue)")
+                retire()
+                return
+            }
             checking = Task {
                 await check(token: token, effects: effects, approved: Set(stopping.map(\.id)), attempts: 0, proceed: proceed)
             }
