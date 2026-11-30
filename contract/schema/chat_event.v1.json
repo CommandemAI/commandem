@@ -143,6 +143,9 @@
       ],
       "type": "object"
     },
+    "error_class": {
+      "type": "string"
+    },
     "event": {
       "type": "string"
     },

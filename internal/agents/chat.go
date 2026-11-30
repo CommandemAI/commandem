@@ -196,6 +196,7 @@ type ChatEvent struct {
 	Role                string                   `json:"role,omitempty"`    // message: assistant|user|system
 	Tool                string                   `json:"tool,omitempty"`    // tool/confirm: tool name
 	Message             string                   `json:"message,omitempty"` // error: detail
+	ErrorClass          string                   `json:"error_class,omitempty"`
 	Privacy             *ChatPrivacyIssue        `json:"privacy,omitempty"`
 	PrivacyRecovery     *privacyrecovery.Episode `json:"privacy_recovery,omitempty"`
 	PrivacyRecoveryItem *privacyrecovery.Item    `json:"privacy_recovery_item,omitempty"`
@@ -1996,7 +1997,12 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// stdin classifier, which emits `queued`). Serialize so two
 	// ChatEvents never interleave on the wire.
 	var emitMu sync.Mutex
-	emit := func(e ChatEvent) { emitMu.Lock(); _ = enc.Encode(e); emitMu.Unlock() } // write failure means consumer gone; session ends naturally
+	emit := func(e ChatEvent) {
+		e = classifyChatError("claude", e, nil)
+		emitMu.Lock()
+		_ = enc.Encode(e)
+		emitMu.Unlock()
+	} // write failure means consumer gone; session ends naturally
 
 	// Single-flight: a live chat is a quota draw like any agent run. But a
 	// SESSION SWITCH within one project races: the menubar stop()s the old proxy

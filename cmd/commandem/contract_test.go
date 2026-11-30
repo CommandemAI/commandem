@@ -709,3 +709,17 @@ func TestOwnerStepKindsMatchContract(t *testing.T) {
 	}
 	assertSetEqual(t, "owner_step_kinds", []string{rules.StepKindDecision, rules.StepKindTask}, v.Kinds)
 }
+
+func TestChatErrorClassesMatchContract(t *testing.T) {
+	var vocab struct {
+		ChatErrorClasses []string `json:"chat_error_classes"`
+	}
+	data, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &vocab); err != nil {
+		t.Fatal(err)
+	}
+	assertSetEqual(t, "chat_error_classes", agents.AllChatErrorClasses(), vocab.ChatErrorClasses)
+}

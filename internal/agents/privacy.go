@@ -165,6 +165,9 @@ func privacyRecoveryChatEvent(event ChatEvent, err error, phase string) ChatEven
 	if event.Privacy == nil || (event.Event != "error" && event.Event != "steer_failed") {
 		return event
 	}
+	if event.Event == "error" {
+		event.ErrorClass = chatErrorBlockedSend
+	}
 	var failure *privacyPreflightFailure
 	if !errors.As(err, &failure) {
 		return event

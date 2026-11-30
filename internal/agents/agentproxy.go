@@ -288,7 +288,12 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	}
 	var emitMu sync.Mutex
 	enc := json.NewEncoder(out)
-	emit := func(e ChatEvent) { emitMu.Lock(); _ = enc.Encode(e); emitMu.Unlock() }
+	emit := func(e ChatEvent) {
+		e = classifyChatError(agent.Name(), e, nil)
+		emitMu.Lock()
+		_ = enc.Encode(e)
+		emitMu.Unlock()
+	}
 
 	opts.approvalConversation = approvalConversation()
 	markWaiting := func(waiting bool) {
@@ -650,11 +655,11 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			pending = pending[1:]
 			var msg userTurn
 			if err := json.Unmarshal(line, &msg); err != nil {
-				emit(ChatEvent{Event: "error", Ts: nowRFC(), Message: agent.Name() + ": invalid chat input; expected a JSON text message"})
+				emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: agent.Name() + ": invalid chat input; expected a JSON text message"})
 				continue
 			}
 			if len(msg.Images) > 0 {
-				emit(ChatEvent{Event: "error", Ts: nowRFC(), Message: agent.Name() + ": image attachments are not supported by this chat adapter; no part of this message was sent"})
+				emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: agent.Name() + ": image attachments are not supported by this chat adapter; no part of this message was sent"})
 				continue
 			}
 			text := strings.TrimSpace(msg.Text)
@@ -662,7 +667,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				continue
 			}
 			if strings.Fields(text)[0] == "/compact" || strings.Fields(text)[0] == "/fork" {
-				emit(ChatEvent{Event: "error", Ts: nowRFC(), Message: agent.Name() + ": this chat adapter does not support " + strings.Fields(text)[0] + "; the command was not sent as a prompt"})
+				emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: agent.Name() + ": this chat adapter does not support " + strings.Fields(text)[0] + "; the command was not sent as a prompt"})
 				continue
 			}
 			markWaiting(false)
@@ -835,7 +840,8 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			if result.err != nil {
 				var capacity *CapacityError
 				isCapacity := errors.As(result.err, &capacity)
-				emit(privacyRecoveryChatEvent(ChatEvent{Event: "error", Ts: nowRFC(), Message: result.err.Error(), Capacity: isCapacity, Transient: isCapacity}, result.err, "turn"))
+				event := privacyRecoveryChatEvent(ChatEvent{Event: "error", Ts: nowRFC(), Message: result.err.Error(), Capacity: isCapacity, Transient: isCapacity}, result.err, "turn")
+				emit(classifyChatError(agent.Name(), event, result.err))
 			} else if result.terminal != nil {
 				if result.terminal.Event == "result" {
 					handoff.record(result.sid)
