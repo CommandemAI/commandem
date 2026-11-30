@@ -16,6 +16,14 @@ vm_owner_write() {
   local vm="$1" label="$2" reused="${3:-0}" pid="${4:-$$}" dir started tmp
   dir="$(vm_owner_dir)"
   mkdir -p "$dir" 2>/dev/null || return 0
+  # A VM this runner just booted is not a kept VM any more: drop a stale kept
+  # record left by an earlier COMMANDEM_VM_KEEP=1 run of the same VM.
+  if [ "$reused" != 1 ]; then
+    local f
+    for f in "$dir/$vm".*.json; do
+      [ -f "$f" ] && grep -q '"kept": true' "$f" 2>/dev/null && rm -f "$f"
+    done
+  fi
   started="$(ps -o lstart= -p "$pid" 2>/dev/null | sed 's/^ *//;s/ *$//')"
   VM_OWNER_FILE="$dir/$vm.$pid.json"
   tmp="$VM_OWNER_FILE.tmp.$$"
@@ -31,6 +39,21 @@ print(json.dumps(rec))' > "$tmp" 2>/dev/null && mv "$tmp" "$VM_OWNER_FILE" || { 
 }
 vm_owner_remove() {
   [ -n "${VM_OWNER_FILE:-}" ] && rm -f "$VM_OWNER_FILE"
+  VM_OWNER_FILE=""
+  return 0
+}
+# vm_owner_keep: COMMANDEM_VM_KEEP=1 left the VM running on purpose. Mark this
+# runner's record kept and leave it in place so the orphan cleanup and
+# `commandem capacity` read it as owned, not abandoned.
+vm_owner_keep() {
+  [ -n "${VM_OWNER_FILE:-}" ] && [ -f "$VM_OWNER_FILE" ] || return 0
+  local tmp="$VM_OWNER_FILE.tmp.$$"
+  VM_FILE="$VM_OWNER_FILE" python3 -c '
+import json, os
+p = os.environ["VM_FILE"]
+rec = json.load(open(p))
+rec["kept"] = True
+print(json.dumps(rec))' > "$tmp" 2>/dev/null && mv "$tmp" "$VM_OWNER_FILE" || rm -f "$tmp"
   VM_OWNER_FILE=""
   return 0
 }
