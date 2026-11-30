@@ -1178,7 +1178,6 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		checkPolarisManifest(c.WorkingDir),
 		checkRoadmap(c.WorkingDir),
 		checkRoadmapCurrency(c.WorkingDir),
-		checkRoadmapNotes(c.WorkingDir),
 		checkPolicyReadable(c.WorkingDir),
 		checkPreCommitHooks(c.WorkingDir),
 		checkRoadmapPushBinding(c.WorkingDir, posture),
