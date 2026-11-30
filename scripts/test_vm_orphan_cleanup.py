@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -35,6 +36,90 @@ printf ' 12 1 /bin/bash scripts/vm-run.sh --env COMMANDEM_TEST_VM=commandem-owne
             stopped = (root / "stopped").read_text().splitlines() if (root / "stopped").exists() else []
             self.assertEqual(stopped, ["commandem-orphan"])
             self.assertIn("no gate lock", result.stdout)
+
+class OwnerRecordTests(unittest.TestCase):
+    """The cleanup reads the vm-owners records vm-run.sh writes."""
+
+    def run_cleanup(self, records, running, census=""):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            binary = root / "bin"
+            binary.mkdir()
+            listing = "".join(f"local {vm} 10 running\\n" for vm in running)
+            (binary / "tart").write_text(f"""#!/bin/bash
+case "$1" in
+list) printf 'Source Name Size State\\n{listing}';;
+ip) echo 192.0.2.1;;
+stop) echo "$2" >> "$STOP_LOG";;
+esac
+""")
+            # lstart= queries answer from ALIVE ("pid=started" lines); anything else is the census.
+            (binary / "ps").write_text(f"""#!/bin/bash
+case "$*" in
+*lstart=*) pid="${{@: -1}}"; grep "^$pid=" "$ALIVE" | cut -d= -f2-; [ -n "$(grep "^$pid=" "$ALIVE")" ];;
+*) printf '%s' '{census}';;
+esac
+""")
+            for file in binary.iterdir():
+                file.chmod(0o755)
+            owners = root / "support" / "vm-owners"
+            owners.mkdir(parents=True)
+            alive = root / "alive"
+            alive.write_text("777=Sun Nov 29 10:00:00 2026\n")
+            for name, rec in records.items():
+                (owners / name).write_text(json.dumps(rec))
+            env = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ["PATH"],
+                       VM_GATE_LOCK_DIR=str(root), STOP_LOG=str(root / "stopped"),
+                       COMMANDEM_SUPPORT_DIR=str(root / "support"), ALIVE=str(alive))
+            result = subprocess.run(["python3", str(ROOT / "vm-orphan-cleanup.py")], env=env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            stopped = (root / "stopped").read_text().split() if (root / "stopped").exists() else []
+            return sorted(stopped), result.stdout
+
+    def test_kept_and_owned_vms_are_never_stopped(self):
+        census = " 1 0 /sbin/launchd\n"
+        records = {
+            "commandem-kept.5.json": {"vm": "commandem-kept", "pid": 5, "started": "gone", "kept": True},
+            "commandem-owned.777.json": {"vm": "commandem-owned", "pid": 777, "started": "Sun Nov 29 10:00:00 2026"},
+            "commandem-dead.6.json": {"vm": "commandem-dead", "pid": 6, "started": "gone"},
+            # pid 777 is alive but is a different process now: pid reuse is a dead owner.
+            "commandem-reused.777.json": {"vm": "commandem-reused", "pid": 777, "started": "another start"},
+        }
+        running = ["commandem-kept", "commandem-owned", "commandem-dead", "commandem-reused", "commandem-bare"]
+        stopped, out = self.run_cleanup(records, running, census)
+        self.assertEqual(stopped, ["commandem-bare", "commandem-dead", "commandem-reused"], out)
+
+    def test_vm_without_a_record_falls_back_to_the_census(self):
+        # No record: the process census decides, as before.
+        stopped, out = self.run_cleanup({}, ["commandem-x"], " 1 0 /sbin/launchd\n")
+        self.assertEqual(stopped, ["commandem-x"], out)
+
+
+class VmRunKeepTests(unittest.TestCase):
+    def test_keep_leaves_a_kept_owner_record(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            bindir = root / "bin"
+            bindir.mkdir()
+            (bindir / "tart").write_text(f"""#!/bin/bash
+case "$1" in
+list) if [ -e {root}/booted ]; then s=running; else s=stopped; fi; printf 'Source Name Size State\\nlocal vm-fixture 10 %s\\n' "$s";;
+run) touch {root}/booted; exec sleep 25;;
+ip) echo 192.0.2.9;;
+stop) echo stop >> {root}/stops;;
+esac
+""")
+            (bindir / "ssh").write_text("#!/bin/bash\nexit 1\n")
+            for f in bindir.iterdir():
+                f.chmod(0o755)
+            env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", COMMANDEM_SUPPORT_DIR=str(root / "support"),
+                       COMMANDEM_TEST_VM="vm-fixture", COMMANDEM_VM_SSH_TIMEOUT="2", COMMANDEM_VM_KEEP="1", COMMANDEM_VM_KEY="")
+            r = subprocess.run(["bash", str(ROOT / "vm-run.sh"), "--", "true"], env=env, text=True, capture_output=True, timeout=90)
+            self.assertEqual(r.returncode, 70, r.stdout + r.stderr)
+            self.assertFalse((root / "stops").exists(), "COMMANDEM_VM_KEEP=1 must not stop the VM")
+            recs = [json.loads(f.read_text()) for f in (root / "support" / "vm-owners").glob("*.json")]
+            self.assertEqual([(x["vm"], x.get("kept")) for x in recs], [("vm-fixture", True)], recs)
+
 
 if __name__ == "__main__":
     unittest.main()

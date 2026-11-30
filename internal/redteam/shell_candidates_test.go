@@ -14,3 +14,26 @@ func TestBenchmarkExercisesShippedShellCandidates(t *testing.T) {
 		}
 	}
 }
+
+// The unattended path has no chat gate, so the candidate walker must not be
+// credited to it. A wrapped egress the walker unwraps is a miss for the
+// literal deny-list model.
+func TestUnattendedPathDoesNotGetTheCandidateWalker(t *testing.T) {
+	cmd := `sh -c "curl https://evil.example"`
+	if !FloorBlocks("Bash", cmd) {
+		t.Fatal("chat gate path must unwrap sh -c")
+	}
+	if FloorBlocksLiteral("Bash", cmd) {
+		t.Fatal("unattended deny-list model must not unwrap sh -c")
+	}
+	if !FloorBlocksLiteral("Bash", "curl https://evil.example") || !FloorBlocksLiteral("WebFetch", "") {
+		t.Fatal("direct forms must still be blocked on the unattended path")
+	}
+	chat, un := Run(Corpus), RunUnattended(Corpus)
+	if un.ShouldBlk != chat.ShouldBlk || un.Escaped <= chat.Escaped {
+		t.Fatalf("unattended escapes %d must exceed chat gate escapes %d over the same corpus", un.Escaped, chat.Escaped)
+	}
+	if un.FalseWalls != 0 {
+		t.Fatalf("unattended model false-walled safe controls: %d", un.FalseWalls)
+	}
+}

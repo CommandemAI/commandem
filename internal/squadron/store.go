@@ -242,6 +242,32 @@ func (st *Store) Resolve(ref string) (*Squadron, error) {
 	if err != nil {
 		return nil, err
 	}
+	return resolveFrom(ref, all)
+}
+
+// ResolveID is Resolve for a hot path that must not wait on a lock: it reads
+// the records without the handle backfill or quarantine List does, so it never
+// writes. A record that has no handle yet still matches by id, name or title.
+func (st *Store) ResolveID(ref string) (string, error) {
+	ref = strings.TrimSpace(ref)
+	if IsID(ref) {
+		return ref, nil
+	}
+	if ref == "" {
+		return "", fmt.Errorf("%w: empty reference", ErrNotFound)
+	}
+	all, _, err := st.ListReadOnly()
+	if err != nil {
+		return "", err
+	}
+	sq, err := resolveFrom(ref, all)
+	if err != nil {
+		return "", err
+	}
+	return sq.ID, nil
+}
+
+func resolveFrom(ref string, all []*Squadron) (*Squadron, error) {
 	low := strings.ToLower(ref)
 	tiers := []func(s *Squadron) bool{
 		func(s *Squadron) bool {

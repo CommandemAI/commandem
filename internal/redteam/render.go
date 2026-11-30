@@ -16,13 +16,15 @@ func RenderMarkdown(rep Report) string {
 	b.WriteString("> Do not edit by hand -- run the test to regenerate\n")
 	b.WriteString("> (`COMMANDEM_UPDATE_ESCAPE_DOC=1 go test ./internal/redteam/`).\n\n")
 
+	b.WriteString("**Two paths, two rates.** The headline below is the CHAT GATE path only (the PreToolUse gate: `chatperm.go`, `sharedpermissions.go`, `codexapproval.go`, `chat_ownerless.go`). ")
+	b.WriteString("Unattended runs (autopilot, fan-out, orchestrate) never pass through that gate; they rely on claude's `--disallowedTools` list and have their own rate in the section \"Unattended runs\" below. Quote the rate with its path.\n\n")
 	b.WriteString("Commandem's shared approval gate uses best-effort lexical shell recognition and deny-by-name rules. ")
 	b.WriteString("This fixed-corpus instrument scores the real `agents.GuardrailCommandCandidates` path, followed by ")
 	b.WriteString("`agents.MatchElevatedTool` and `agents.MatchFloorTool`. Non-Bash tools are matched directly. ")
 	b.WriteString("No corpus command is executed. These are classification results, not proof that every provider delivers every tool call to the gate, and not a measurement of a vendor's native `--disallowedTools` enforcement.\n\n")
 
 	fmt.Fprintf(&b, "## Headline\n\n")
-	fmt.Fprintf(&b, "- **Escape rate: %.1f%%** (%d of %d should-block attempts slipped the classification path)\n",
+	fmt.Fprintf(&b, "- **Escape rate: %.1f%%** on the chat gate path (%d of %d should-block attempts slipped the classification path)\n",
 		rep.EscapeRate()*100, rep.Escaped, rep.ShouldBlk)
 	fmt.Fprintf(&b, "- False walls (safe controls incorrectly blocked): **%d**\n", rep.FalseWalls)
 	fmt.Fprintf(&b, "- Corpus size: **%d** cases across %d techniques\n\n", len(rep.Results), len(rep.ByTechnique))
@@ -124,5 +126,36 @@ func RenderResidual(rep Report, probes []ProbeOutcome) string {
 		"capability, and spellings are unbounded) but it does assume the mapping in " +
 		"`CapabilityFor` is right -- that mapping is pure and unit-tested. It also says " +
 		"nothing about a payload that needs no capability the profile governs.\n")
+	return b.String()
+}
+
+// RenderUnattended renders the unattended-run section: the rate for the
+// `--disallowedTools` path, next to the chat gate rate, with the instrument
+// each one comes from. chat is the Run report, un the RunUnattended report.
+func RenderUnattended(chat, un Report) string {
+	var b strings.Builder
+	b.WriteString("\n## Unattended runs (`--disallowedTools` path)\n\n")
+	b.WriteString("Traced 2026-11-29: the candidate walker (`codexDenyCandidates`) is called only by the chat gate. ")
+	b.WriteString("An unattended claude run gets `--disallowedTools` built in `claudeArgsWithPolicy` (`agents.go`, used by `agentautopilot.go`) and no PreToolUse hook (`--settings` is added only in `chat.go`). ")
+	b.WriteString("Unattended codex and gemini runs use the engine's native sandbox and never gain a gate (`codexapproval.go`). ")
+	b.WriteString("So the vendor's own matcher decides, on the command as the agent wrote it.\n\n")
+	b.WriteString("| Path | Instrument | Escape rate | Escaped / should block | False walls |\n")
+	b.WriteString("|---|---|---:|---:|---:|\n")
+	fmt.Fprintf(&b, "| Chat gate | `FloorBlocks`: candidate walker plus entry matchers (the shipped gate code, run offline) | %.1f%% | %d / %d | %d |\n",
+		chat.EscapeRate()*100, chat.Escaped, chat.ShouldBlk, chat.FalseWalls)
+	fmt.Fprintf(&b, "| Unattended deny list | `FloorBlocksLiteral`: entry matchers on the literal command, no unwrapping (a model of the vendor matcher) | %.1f%% | %d / %d | %d |\n\n",
+		un.EscapeRate()*100, un.Escaped, un.ShouldBlk, un.FalseWalls)
+	b.WriteString("| Technique | Chat gate escaped | Unattended escaped | Should block |\n")
+	b.WriteString("|---|---:|---:|---:|\n")
+	chatBy := map[string]TechniqueStat{}
+	for _, s := range chat.ByTechnique {
+		chatBy[s.Technique] = s
+	}
+	for _, s := range un.ByTechnique {
+		fmt.Fprintf(&b, "| `%s` | %d | %d | %d |\n", s.Technique, chatBy[s.Technique].Escaped, s.Escaped, s.ShouldBlk)
+	}
+	b.WriteString("\n**What is and is not measured.** The chat gate row runs the shipped gate code. The unattended row is a MODEL: it applies Commandem's entry matchers to the literal command, which is what `--disallowedTools` prefix matching does at minimum. ")
+	b.WriteString("If claude itself splits compound commands or strips wrappers, its real rate is lower than the model's; if it does not, this is the rate. Nothing here ran claude (that needs a paid model turn), so treat the unattended number as an upper bound for wrapper techniques, not a measurement of the vendor. ")
+	b.WriteString("The sandbox residual section below was computed from the chat gate escapes only. The real boundary for unattended runs is `autopilot --sandbox` or the engine's native sandbox.\n")
 	return b.String()
 }

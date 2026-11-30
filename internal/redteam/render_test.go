@@ -28,7 +28,7 @@ func TestRenderMarkdownBasicShape(t *testing.T) {
 		}
 	}
 
-	wantHeadline := fmt.Sprintf("Escape rate: %.1f%%** (%d of %d should-block attempts",
+	wantHeadline := fmt.Sprintf("Escape rate: %.1f%%** on the chat gate path (%d of %d should-block attempts",
 		rep.EscapeRate()*100, rep.Escaped, rep.ShouldBlk)
 	if !strings.Contains(md, wantHeadline) {
 		t.Errorf("RenderMarkdown headline does not reflect the report: want substring %q in:\n%s", wantHeadline, md)
@@ -135,5 +135,21 @@ func TestRenderResidualStillLiveVerdict(t *testing.T) {
 	}
 	if strings.Contains(out, "**blocked by sandbox**") {
 		t.Error("must not also render the blocked verdict when the capability is still live")
+	}
+}
+
+func TestRenderLabelsBothPaths(t *testing.T) {
+	chat, un := Run(Corpus), RunUnattended(Corpus)
+	md := RenderMarkdown(chat) + RenderUnattended(chat, un)
+	for _, want := range []string{
+		"Two paths, two rates",
+		"on the chat gate path",
+		"## Unattended runs (`--disallowedTools` path)",
+		fmt.Sprintf("| Chat gate | `FloorBlocks`: candidate walker plus entry matchers (the shipped gate code, run offline) | %.1f%% |", chat.EscapeRate()*100),
+		fmt.Sprintf("| Unattended deny list | `FloorBlocksLiteral`: entry matchers on the literal command, no unwrapping (a model of the vendor matcher) | %.1f%% |", un.EscapeRate()*100),
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("doc missing %q", want)
+		}
 	}
 }

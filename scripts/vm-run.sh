@@ -64,7 +64,11 @@ askpass="$work/askpass.sh"
 printf '#!/bin/sh\nprintf "%%s\\n" "${COMMANDEM_VM_PASSWORD:-admin}"\n' > "$askpass"; chmod 700 "$askpass"
 started_vm=0; vmpid=""
 cleanup() {
-  command -v vm_owner_remove >/dev/null && vm_owner_remove
+  if [ "$started_vm" = 1 ] && [ "${COMMANDEM_VM_KEEP:-}" = 1 ]; then
+    command -v vm_owner_keep >/dev/null && vm_owner_keep
+  else
+    command -v vm_owner_remove >/dev/null && vm_owner_remove
+  fi
   if [ "$started_vm" = 1 ] && [ "${COMMANDEM_VM_KEEP:-}" != 1 ]; then
     bounded "$STOP_T" tart stop "$VM" >/dev/null 2>&1 \
       || echo "commandem: vm-run WARNING: tart stop $VM did not finish in ${STOP_T}s; check 'tart list'" >&2
