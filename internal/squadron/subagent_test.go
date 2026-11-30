@@ -234,3 +234,20 @@ func TestSubagentObserveReportsDroppedFrames(t *testing.T) {
 		t.Fatalf("a full queue must be reported, notes: %q", notes)
 	}
 }
+
+func TestResolveIDIsReadOnlyAndAcceptsHandles(t *testing.T) {
+	st := OpenAt(t.TempDir())
+	s := New("Release lanes", "Proj", time.Now())
+	s.Handle = "release"
+	if err := st.Create(s); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{s.ID, "release", "Release lanes", "rel"} {
+		if id, err := st.ResolveID(ref); err != nil || id != s.ID {
+			t.Fatalf("ResolveID(%q) = %q, %v", ref, id, err)
+		}
+	}
+	if _, err := st.ResolveID("nope"); err == nil {
+		t.Fatal("an unknown ref must not resolve")
+	}
+}

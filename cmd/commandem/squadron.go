@@ -1754,14 +1754,19 @@ func squadronRename(cmd *cobra.Command, rest []string) int {
 // COMMANDEM_SQUADRON_MEMBER names the squadron's coordinator, so a builder's
 // verb never beats for the coordinator. Best-effort; lock contention is disclosed.
 func squadronCoordinatorBeat() {
-	ref, member := os.Getenv("COMMANDEM_SQUADRON"), os.Getenv("COMMANDEM_SQUADRON_MEMBER")
-	if !squadron.IsID(ref) || member == "" {
+	ref, member := strings.TrimSpace(os.Getenv("COMMANDEM_SQUADRON")), os.Getenv("COMMANDEM_SQUADRON_MEMBER")
+	if ref == "" || member == "" {
 		return
 	}
 	st := squadron.Open()
-	// Ambient squadron references are IDs. Do not Resolve/Load here: older
-	// records backfill handles under a blocking lock before a note is staged.
-	err := st.TryUpdate(ref, func(s *squadron.Squadron) error {
+	// The ref may be an id, handle or name, as at the other call sites. Resolve
+	// it read-only: Resolve/Load backfill handles on older records under a
+	// blocking lock, and this runs before an announce is staged.
+	id, rerr := st.ResolveID(ref)
+	if rerr != nil {
+		return
+	}
+	err := st.TryUpdate(id, func(s *squadron.Squadron) error {
 		if s.Closed() || s.Coordinator != member || s.Member(member) == nil {
 			return squadron.ErrSkipWrite
 		}
