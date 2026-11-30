@@ -43,9 +43,18 @@ set -uo pipefail
 # the repo (or worktree) top level, where normal discovery is correct.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
+# TRAILERS-ONLY MODE: the git PATH shim (internal/stashguard) runs this hook
+# with COMMANDEM_TRAILERS_ONLY=1 BEFORE it contacts the remote, so a bad
+# Mission trailer fails fast. In that mode only the trailer verification
+# below runs (no push lock, audit line, write-window or wip checks: the real
+# push runs the full hook right after) and a pass exits 0 right after it.
+tro="${COMMANDEM_TRAILERS_ONLY:-}"
+
 # PUSH SERIALIZATION: keep the claim until the owning git process exits,
 # not merely until this hook finishes its checks.
-if command -v python3 >/dev/null 2>&1; then
+if [ -n "$tro" ]; then
+    :
+elif command -v python3 >/dev/null 2>&1; then
 python3 - "$(git rev-parse --git-common-dir)/commandem-push.lock" "$PPID" <<'PYLOCK'
 import fcntl, json, os, subprocess, sys, time
 path, owner = sys.argv[1], int(sys.argv[2])
@@ -135,7 +144,7 @@ push_stdin="$(cat)"
 # `commandem doctor`) tell "this sha was pushed from here" apart from "it
 # only ever showed up via fetch" -- a bare remote/url/cwd/chain line names
 # the PUSHER but not WHAT moved.
-{
+[ -n "$tro" ] || {
     audit_dir="$(git rev-parse --git-common-dir 2>/dev/null)/commandem-hook"
     mkdir -p "$audit_dir" 2>/dev/null
     chain="" p=$$ n=0
@@ -198,7 +207,7 @@ _check_write_window() {
     return 0
 }
 
-if [[ -n "$push_stdin" ]]; then
+if [[ -n "$push_stdin" && -z "$tro" ]]; then
     _check_write_window || exit 1
 fi
 
@@ -206,7 +215,7 @@ fi
 # commit-msg hook permits them off main) but must not reach GitHub through a
 # merge into main. Refuse a push to refs/heads/main whose outgoing range holds
 # any wip subject and name the commits. Not covered by the roadmap escape hatch.
-{
+[ -n "$tro" ] || {
     wip_zero=0000000000000000000000000000000000000000
     wip_fail=0
     while read -r w_lref w_lsha w_rref w_rsha; do
@@ -330,6 +339,7 @@ if [ "$mt_fail" != 0 ]; then
     } >&2
     exit 1
 fi
+[ -z "$tro" ] || exit 0
 
 fail=0
 
