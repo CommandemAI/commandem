@@ -4,6 +4,10 @@
 package = "ai.commandem"
 default_language = "en-US"
 
+# SHA-256 of the upload key that signs release bundles (the Nov 25 key).
+# `commandem store play-release` refuses a bundle signed by any other key.
+upload_key_sha256 = "9A:60:6F:3F:7D:F1:C1:89:70:78:18:4E:00:28:2D:5D:8D:5E:2F:38:41:02:AA:AE:E8:04:78:AC:BB:1B:6F:44"
+
 [contact]
 website = "https://commandem.ai"
 # Play requires a public support email: a role address, never a personal one.

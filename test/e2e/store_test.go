@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/CommandemAI/commandem/internal/playstore"
+	"github.com/CommandemAI/commandem/internal/playstore/aabtest"
 	"github.com/CommandemAI/commandem/internal/playstore/playfake"
 )
 
@@ -118,6 +119,60 @@ func TestStorePlayUploadVerb(t *testing.T) {
 	out, stderr, code = c.runEnv(env, append(args, "--execute", "--yes")...)
 	if code != 0 || f.Commits != 1 || !strings.Contains(out, "receipt") {
 		t.Fatalf("execute: code=%d commits=%d out=%s err=%s", code, f.Commits, out, stderr)
+	}
+	for _, s := range []string{out, stderr} {
+		if strings.Contains(s, "SECRET") || strings.Contains(s, "PRIVATE KEY") {
+			t.Fatalf("key material in output: %s", s)
+		}
+	}
+}
+
+// TestStorePlayReleaseVerb drives the real binary against the fake Play API:
+// a dry run reads only, production is refused, an agent run is refused with
+// clean stdout, and a confirmed --execute ships one bundle to one track.
+func TestStorePlayReleaseVerb(t *testing.T) {
+	c := newCLI(t)
+	f := playfake.New("ai.commandem")
+	defer f.Close()
+	priv, _ := rsa.GenerateKey(rand.Reader, 2048)
+	f.PublicKey = &priv.PublicKey
+	key := filepath.Join(c.home, "key.json")
+	os.WriteFile(key, f.ServiceAccountJSON(priv), 0o600)
+	signer := aabtest.NewSigner("upload")
+	src := filepath.Join(c.home, "src")
+	os.MkdirAll(src, 0o755)
+	os.WriteFile(filepath.Join(src, "app.toml"), []byte("package = \"ai.commandem\"\nupload_key_sha256 = \""+signer.SHA256()+"\"\n"), 0o644)
+	bundle := filepath.Join(c.home, "app.aab")
+	os.WriteFile(bundle, aabtest.Build(signer, "ai.commandem", 30, "1.2.0"), 0o644)
+	f.SeedTrack("internal", "completed", 29)
+	env := []string{"COMMANDEM_PLAY_API_BASE=" + f.URL}
+	args := []string{"store", "play-release", bundle, "--source", src, "--key-file", key}
+
+	out, stderr, code := c.runEnv(env, args...)
+	if code != 0 || !strings.Contains(out, "versionCode 30") || !strings.Contains(out, signer.SHA256()) || !strings.Contains(out, "dry run") {
+		t.Fatalf("dry run: code=%d out=%s err=%s", code, out, stderr)
+	}
+	if m := f.Mutating(); len(m) != 0 {
+		t.Fatalf("dry run mutated Play: %v", m)
+	}
+	out, stderr, code = c.runEnv(env, append(args, "--track", "production", "--execute", "--yes")...)
+	if code == 0 || !strings.Contains(stderr, "refused") || out != "" || f.Commits != 0 {
+		t.Fatalf("production must be refused: code=%d out=%q err=%s", code, out, stderr)
+	}
+	out, stderr, code = c.runEnv(append(env, "COMMANDEM_AGENT_RUN=1"), append(args, "--execute", "--yes")...)
+	if code == 0 || !strings.Contains(stderr, "refused") || out != "" || f.Commits != 0 {
+		t.Fatalf("agent run must be refused: code=%d out=%q err=%s", code, out, stderr)
+	}
+	out, stderr, code = c.runEnv(env, append(args, "--execute", "--yes", "--notes-text", "First beta build.", "--json")...)
+	var j struct {
+		R struct {
+			Committed bool   `json:"committed"`
+			Track     string `json:"track"`
+			EditID    string `json:"edit_id"`
+		} `json:"play_release"`
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &j) != nil || !j.R.Committed || j.R.Track != "internal" || j.R.EditID == "" || f.Commits != 1 || len(f.Uploads) != 1 {
+		t.Fatalf("execute: code=%d out=%s err=%s commits=%d", code, out, stderr, f.Commits)
 	}
 	for _, s := range []string{out, stderr} {
 		if strings.Contains(s, "SECRET") || strings.Contains(s, "PRIVATE KEY") {

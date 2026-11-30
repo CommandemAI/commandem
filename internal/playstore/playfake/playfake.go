@@ -17,8 +17,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/CommandemAI/commandem/internal/playstore/aab"
 )
 
 // Image is one stored image.
@@ -49,10 +52,36 @@ type State struct {
 	Details  Details
 	Listings map[string]Listing
 	Images   map[string][]Image // key: "<lang>/<imageType>"
+	Tracks   map[string]Track   // key: track name
+	Bundles  []int64            // versionCodes uploaded and committed
+}
+
+// Release mirrors TrackRelease.
+type Release struct {
+	Name         string          `json:"name,omitempty"`
+	VersionCodes []string        `json:"versionCodes"`
+	Status       string          `json:"status"`
+	ReleaseNotes []LocalizedText `json:"releaseNotes,omitempty"`
+}
+
+// LocalizedText is one release-notes entry.
+type LocalizedText struct {
+	Language string `json:"language"`
+	Text     string `json:"text"`
+}
+
+// Track mirrors the Track resource.
+type Track struct {
+	Track    string    `json:"track"`
+	Releases []Release `json:"releases"`
 }
 
 func (s State) clone() State {
-	c := State{Details: s.Details, Listings: map[string]Listing{}, Images: map[string][]Image{}}
+	c := State{Details: s.Details, Listings: map[string]Listing{}, Images: map[string][]Image{},
+		Tracks: map[string]Track{}, Bundles: append([]int64(nil), s.Bundles...)}
+	for k, v := range s.Tracks {
+		c.Tracks[k] = v
+	}
 	for k, v := range s.Listings {
 		c.Listings[k] = v
 	}
@@ -79,12 +108,22 @@ type Fake struct {
 	TokenErr  string // when set, the token endpoint fails with this body
 	JWTClaims map[string]any
 	nextID    int
+	// Uploads records each bundle body's size and the versionCode read from it.
+	Uploads []Upload
+	// Staged bundle upload bodies are not kept; only these facts are.
+}
+
+// Upload is one accepted bundles.upload.
+type Upload struct {
+	VersionCode int64
+	Bytes       int
+	SHA256      string
 }
 
 // New starts a fake for one package.
 func New(pkg string) *Fake {
 	f := &Fake{Package: pkg, staged: map[string]State{},
-		Committed: State{Listings: map[string]Listing{}, Images: map[string][]Image{}}}
+		Committed: State{Listings: map[string]Listing{}, Images: map[string][]Image{}, Tracks: map[string]Track{}}}
 	f.Server = httptest.NewServer(http.HandlerFunc(f.serve))
 	return f
 }
@@ -214,9 +253,86 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 		k := parts[2] + "/" + parts[3]
 		st.Images[k] = append(st.Images[k], im)
 		js(200, map[string]any{"image": map[string]string{"id": im.ID, "sha256": im.SHA256}})
+	case upload && len(parts) == 2 && parts[1] == "bundles" && r.Method == "POST":
+		body, _ := io.ReadAll(r.Body)
+		info, err := aab.ReadBytes(body)
+		if err != nil {
+			js(400, map[string]any{"error": map[string]any{"code": 400, "message": "invalid bundle: " + err.Error()}})
+			return
+		}
+		for _, c := range st.Bundles {
+			if c == info.VersionCode {
+				js(400, map[string]any{"error": map[string]any{"code": 400, "message": "apkUpgradeVersionConflict"}})
+				return
+			}
+		}
+		st.Bundles = append(st.Bundles, info.VersionCode)
+		f.staged[id] = st
+		f.Uploads = append(f.Uploads, Upload{VersionCode: info.VersionCode, Bytes: len(body), SHA256: Sum(body)})
+		js(200, map[string]any{"versionCode": info.VersionCode, "sha256": Sum(body)})
+	case len(parts) == 2 && parts[1] == "tracks" && r.Method == "GET":
+		out := []Track{}
+		for _, t := range st.Tracks {
+			out = append(out, t)
+		}
+		js(200, map[string]any{"kind": "androidpublisher#tracksListResponse", "tracks": out})
+	case len(parts) == 3 && parts[1] == "tracks" && r.Method == "GET":
+		t, ok := st.Tracks[parts[2]]
+		if !ok {
+			js(404, map[string]any{"error": map[string]any{"code": 404, "message": "track not found"}})
+			return
+		}
+		js(200, t)
+	case len(parts) == 3 && parts[1] == "tracks" && r.Method == "PUT":
+		var t Track
+		_ = json.NewDecoder(r.Body).Decode(&t)
+		t.Track = parts[2]
+		for _, rel := range t.Releases {
+			for _, vc := range rel.VersionCodes {
+				if !hasCode(st.Bundles, vc) {
+					js(400, map[string]any{"error": map[string]any{"code": 400, "message": "Version code " + vc + " is not in this edit"}})
+					return
+				}
+			}
+		}
+		st.Tracks[parts[2]] = t
+		f.staged[id] = st
+		js(200, t)
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+func hasCode(have []int64, s string) bool {
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return false
+	}
+	for _, h := range have {
+		if h == n {
+			return true
+		}
+	}
+	return false
+}
+
+// CommittedTrack returns a track as last committed.
+func (f *Fake) CommittedTrack(name string) Track {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Committed.Tracks[name]
+}
+
+// SeedTrack puts a committed release on a track, as if shipped earlier.
+func (f *Fake) SeedTrack(track, status string, codes ...int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var vs []string
+	for _, c := range codes {
+		vs = append(vs, strconv.FormatInt(c, 10))
+		f.Committed.Bundles = append(f.Committed.Bundles, c)
+	}
+	f.Committed.Tracks[track] = Track{Track: track, Releases: []Release{{VersionCodes: vs, Status: status}}}
 }
 
 func (f *Fake) token(w http.ResponseWriter, r *http.Request) {

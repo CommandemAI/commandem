@@ -17,11 +17,12 @@ import (
 
 // cmdStore is the store-listing surface: `screenshots` measures, strips,
 // rule-checks and records a capture (or checks it for staleness) and
-// `play-upload` diffs and pushes the Play listing. Logic lives in
+// `play-upload` diffs and pushes the Play listing and `play-release`
+// ships a signed bundle to the internal or alpha track. Logic lives in
 // internal/playstore; this file only parses flags and prints.
 func cmdStore(cmd *cobra.Command, args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "commandem: store <screenshots|play-upload> ...")
+		fmt.Fprintln(os.Stderr, "commandem: store <screenshots|play-upload|play-release> ...")
 		return 2
 	}
 	switch args[0] {
@@ -29,8 +30,10 @@ func cmdStore(cmd *cobra.Command, args []string) int {
 		return storeScreenshots(cmd, args[1:])
 	case "play-upload":
 		return storePlayUpload(cmd, args[1:])
+	case "play-release":
+		return storePlayRelease(cmd, args[1:])
 	}
-	fmt.Fprintf(os.Stderr, "commandem: unknown store subcommand %q (screenshots|play-upload).\n", args[0])
+	fmt.Fprintf(os.Stderr, "commandem: unknown store subcommand %q (screenshots|play-upload|play-release).\n", args[0])
 	return 2
 }
 
