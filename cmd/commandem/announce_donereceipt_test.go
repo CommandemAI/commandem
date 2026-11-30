@@ -152,3 +152,24 @@ func TestNonReadyAnnounceIsNotChecked(t *testing.T) {
 		t.Fatalf("status note was checked: %+v", g)
 	}
 }
+
+// A passing test run made inside an already-held slot (a hook, a shim) must
+// leave a receipt: the only run on this branch happened there.
+func TestHeldSlotRunLeavesReceipt(t *testing.T) {
+	root := doneReceiptRepo(t)
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv(slotHeldEnv, "1")
+	if code := slotRun("hook", "", []string{"go", "test", "./internal/foo"}); code != 0 {
+		t.Fatalf("slotRun exit %d", code)
+	}
+	if got := len(buildslot.ReadRecords(time.Time{})); got != 1 {
+		t.Fatalf("want exactly one run-log record for the nested run, got %d", got)
+	}
+	if msg := readyNote(t); strings.Contains(msg, "receipt check") {
+		t.Fatalf("held-slot run not seen as a receipt (%s): %q", root, msg)
+	}
+}
