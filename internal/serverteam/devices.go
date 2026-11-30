@@ -689,6 +689,10 @@ var errNoDevice = &statusError{http.StatusNotFound, "device not found"}
 // revokeDevice ends a device everywhere and freezes its boards.
 func (s *Server) revokeDevice(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("device")
+	if !deviceIDShape.MatchString(id) {
+		workspaceError(w, errNoDevice)
+		return
+	}
 	var frozen []frozenBoard
 	ok := s.audited(w, r, "device.revoke", id, func() (err error) {
 		frozen, err = s.objects.revoke(id, s.c.Now())

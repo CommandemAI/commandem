@@ -203,6 +203,10 @@ func (s *Server) getKeyPacket(w http.ResponseWriter, r *http.Request, rec worksp
 // still checks the key against the root-signed commitment when it opens it.
 func (s *Server) putRewrap(w http.ResponseWriter, r *http.Request, rec workspaceRecord, dev deviceRecord, body []byte) {
 	target := r.PathValue("device")
+	if !deviceIDShape.MatchString(target) {
+		workspaceError(w, errNotStored)
+		return
+	}
 	signed, err := teamkeys.ParseSigned(body)
 	if err != nil || !wireOK(body) {
 		blobError(w, err)

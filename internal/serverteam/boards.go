@@ -38,6 +38,12 @@ const (
 
 var errFrozen = &statusError{http.StatusConflict, "this board is frozen: its member was removed; it can no longer be written or deleted"}
 
+// validBoardKey is the shape check that runs before anything the caller
+// typed in a path can reach the audit log.
+func validBoardKey(key boardKey) bool {
+	return workspaceID.MatchString(key.slot) && deviceIDShape.MatchString(key.device)
+}
+
 func (s *Server) slotExists(rec workspaceRecord, slot string) bool {
 	for _, sl := range rec.Slots {
 		if sl.ID == slot {
@@ -127,6 +133,10 @@ func (s *Server) deleteBoard(w http.ResponseWriter, r *http.Request, rec workspa
 	key := boardKey{r.PathValue("slot"), r.PathValue("device")}
 	if key.device != dev.ID {
 		http.Error(w, "a device deletes only its own board", http.StatusForbidden)
+		return
+	}
+	if !validBoardKey(key) {
+		workspaceError(w, errNotStored)
 		return
 	}
 	if s.audited(w, r, "board.delete", rec.ID+" "+key.slot+" "+key.device, func() error {
@@ -225,6 +235,10 @@ func (s *Server) getBoard(w http.ResponseWriter, r *http.Request, rec workspaceR
 // verify under the pinned root and match the stored board byte for byte.
 func (s *Server) putFreeze(w http.ResponseWriter, r *http.Request, rec workspaceRecord, dev deviceRecord, body []byte) {
 	key := boardKey{r.PathValue("slot"), r.PathValue("device")}
+	if !validBoardKey(key) {
+		workspaceError(w, errNotStored)
+		return
+	}
 	signed, err := teamkeys.ParseSigned(body)
 	if err != nil || !wireOK(body) {
 		blobError(w, err)

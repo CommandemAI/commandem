@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -187,5 +190,47 @@ func TestOneAddressCannotFillPendingEnrollments(t *testing.T) {
 	e.srv.enrolling.mu.Unlock()
 	if held > perAddr+1 || stale {
 		t.Fatalf("pending held = %d (want at most %d from the flood plus 1), oldest still pending = %v", held, perAddr, stale)
+	}
+}
+
+// Text a caller typed in a path must not reach the audit log: ids are
+// checked for shape before the audit line is written. (Reviewer probe 4,
+// inverted, for the rewrap, board delete, freeze and device revoke routes.)
+func TestCallerTextInPathsStaysOutOfTheAuditLog(t *testing.T) {
+	e := newEnv(t)
+	admin := e.signIn(adminEmail)
+	alice := e.member(admin, "alice@example.org", RoleCollaborator)
+	dev := e.enrollDevice(alice)
+	w := e.do(call{method: "POST", path: "/v1/workspaces", body: "{}", as: admin})
+	var ws struct {
+		ID string `json:"id"`
+	}
+	json.Unmarshal(w.Body.Bytes(), &ws)
+	e.do(call{method: "PUT", path: "/v1/workspaces/" + ws.ID + "/members/alice@example.org", as: admin})
+	marker := "CALLER-TYPED-" + strings.Repeat("A", 4000)
+	base := "/v1/workspaces/" + ws.ID
+	stmt := statement(t, e, dev)
+	attempts := []*httptest.ResponseRecorder{
+		e.signed(dev, "PUT", base+"/rewraps/"+marker, stmt),
+		e.signed(dev, "DELETE", base+"/boards/"+marker+"/"+dev.ID(), ""),
+		e.signed(dev, "PUT", base+"/freezes/"+marker+"/"+dev.ID(), stmt),
+		e.do(call{method: "DELETE", path: "/v1/devices/" + marker, as: admin}),
+	}
+	for i, a := range attempts {
+		if a.Code < 400 || a.Code >= 500 {
+			t.Errorf("attempt %d: %d, want a 4xx refusal", i, a.Code)
+		}
+	}
+	var log []byte
+	matches, _ := filepath.Glob(filepath.Join(e.cfg.DataDir, "audit", "*"))
+	for _, m := range matches {
+		b, _ := os.ReadFile(m)
+		log = append(log, b...)
+	}
+	if len(log) == 0 {
+		t.Fatal("no audit log was read: the check cannot fail")
+	}
+	if n := strings.Count(string(log), "CALLER-TYPED-"); n != 0 {
+		t.Fatalf("caller-typed text reached the audit log %d times", n)
 	}
 }
