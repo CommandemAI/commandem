@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -256,7 +257,21 @@ func TestAnnounceNamedRefusesBroadcastDraftAndProjectMismatch(t *testing.T) {
 			if r := chatLanesRun(t, false, args...); r.code == 0 {
 				t.Fatal("named targeting accepted incompatible selection or draft fallback")
 			}
-			chatLanesTreeUnchanged(t, f.home, before)
+			// A refusal leaves one content-free history row and nothing else.
+			after := chatLanesTree(t, f.home)
+			for key := range after {
+				if strings.Contains(key, "announce_refusals") {
+					delete(after, key)
+					continue
+				}
+				if node := after[key]; node.Mode.IsDir() {
+					node.Modified = before[key].Modified // the new row bumps its directory's mtime only
+					after[key] = node
+				}
+			}
+			if !reflect.DeepEqual(before, after) {
+				t.Error("a refused named announce changed state beyond one refusal row")
+			}
 		})
 	}
 	t.Run("explicit-project-mismatch", func(t *testing.T) {

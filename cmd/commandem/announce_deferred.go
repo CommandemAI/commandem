@@ -53,10 +53,8 @@ func cmdAnnounceNamedDeferred(cmd *cobra.Command, binding announce.NameBinding, 
 	}
 	yes, _ := cmd.Flags().GetBool("yes")
 	if !yes && !jsonOut {
-		fmt.Printf("Hold one local note for @%s until %s usage frees below %.0f%% on every reported window? It is never delivered until then, and expires after 14 days if it never does.\n  %q\n[y/N] ", binding.Name, agent, threshold, record.Message)
-		if !confirmYes() {
-			fmt.Println("commandem: aborted; no note was stored.")
-			return 1
+		if ok, rc := announceConfirm(cmd, fmt.Sprintf("Hold one local note for @%s until %s usage frees below %.0f%% on every reported window? It is never delivered until then, and expires after 14 days if it never does.\n  %q\n[y/N] ", binding.Name, agent, threshold, record.Message), record.To, record.From); !ok {
+			return rc
 		}
 	}
 	stored, err := announce.StageDeferred(binding.Name, record, agent, "", threshold, now)

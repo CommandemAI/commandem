@@ -105,6 +105,10 @@ func TestAnnounceConfirmGate(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	registerForTest(t, "repoA", t.TempDir())
 
+	// A person at a terminal who does not answer "y" aborts (exit 1).
+	prev := announceStdinIsTerminal
+	announceStdinIsTerminal = func() bool { return true }
+	defer func() { announceStdinIsTerminal = prev }()
 	code, out := execVerb(t, "announce", "--all", "should abort")
 	if code != 1 {
 		t.Fatalf("confirm-declined exit = %d, want 1\n%s", code, out)
@@ -114,6 +118,23 @@ func TestAnnounceConfirmGate(t *testing.T) {
 	}
 	if recs, _ := announce.List(); len(recs) != 0 {
 		t.Fatalf("aborted announce must stage nothing, got %d records", len(recs))
+	}
+}
+
+// TestAnnounceNoTerminalWithoutYesFailsFast: with no TTY and no --yes the verb
+// must not block on a prompt; it refuses (exit 2) and says to pass --yes.
+func TestAnnounceNoTerminalWithoutYesFailsFast(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	registerForTest(t, "repoA", t.TempDir())
+	prev := announceStdinIsTerminal
+	announceStdinIsTerminal = func() bool { return false }
+	defer func() { announceStdinIsTerminal = prev }()
+	code, out := execVerb(t, "announce", "--all", "no prompt")
+	if code != 2 || !strings.Contains(out, "--yes") {
+		t.Fatalf("exit=%d, want 2 naming --yes\n%s", code, out)
+	}
+	if recs, _ := announce.List(); len(recs) != 0 {
+		t.Fatalf("refused announce must stage nothing, got %d records", len(recs))
 	}
 }
 

@@ -114,8 +114,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		address := normalizeAnnounceAddress(os.Getenv("COMMANDEM_CHAT_ADDRESS"))
 		if address != "" {
 			if !announce.ValidLaneAddress(address) || !strings.HasPrefix(address, from+"@") {
-				fmt.Fprintln(os.Stderr, "commandem: inherited chat address does not match its provider; no note staged.")
-				return 2
+				return announceRefuse(cmd, "inherited_address_mismatch", "inherited chat address does not match its provider", to, from)
 			}
 			from = address
 			// COMMANDEM_CHAT_PROJECT is the live chat pane's own project
@@ -150,8 +149,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	}
 	for _, address := range []string{to, from} {
 		if strings.Contains(address, "@") && !announce.ValidLaneAddress(address) {
-			fmt.Fprintln(os.Stderr, "commandem: exact chat addresses must have the form provider@UUID; no note staged.")
-			return 2
+			return announceRefuse(cmd, "invalid_address", fmt.Sprintf("exact chat address %q must have the form provider@UUID", address), to, from)
 		}
 	}
 	if announce.ValidLaneAddress(from) && (to == "" || to == strings.SplitN(from, "@", 2)[0]) &&
@@ -166,12 +164,10 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		// Older apps do not understand exact addresses and can route an unknown
 		// draft agent into the preferred pane. Never stage that fallback.
 		// Instance addresses also expire on relaunch; they are not persisted IDs.
-		fmt.Fprintln(os.Stderr, "commandem: exact chat addresses require a live destination; omit --draft and inspect announce --history.")
-		return 2
+		return announceRefuse(cmd, "draft_exact_address", "exact chat addresses require a live destination; omit --draft and inspect announce --history", to, from)
 	}
 	if to != "" && to == from {
-		fmt.Fprintf(os.Stderr, "commandem: --to %s is the sender itself; nothing would be delivered.\n", to)
-		return 2
+		return announceRefuse(cmd, "sender_is_destination", fmt.Sprintf("--to %s is the sender itself; nothing would be delivered", to), to, from)
 	}
 	options := announceOptions(optionsRaw)
 
@@ -251,10 +247,8 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		if draft {
 			disp = "each currently-live chat spends one turn; non-live get a draft for next open"
 		}
-		fmt.Printf("Announce to %d project(s) (%s)?\n  %q\n[y/N] ", len(projects), disp, message)
-		if !confirmYes() {
-			fmt.Println("commandem: aborted.")
-			return 1
+		if ok, rc := announceConfirm(cmd, fmt.Sprintf("Announce to %d project(s) (%s)?\n  %q\n[y/N] ", len(projects), disp, message), to, from); !ok {
+			return rc
 		}
 	}
 
@@ -457,6 +451,11 @@ func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool, archived 
 	if deferred == nil {
 		deferred = []announce.DeferredStatus{}
 	}
+	refused, err := announce.ListRefusals(limit)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: read refused announce attempts: %v\n", err)
+		return 1
+	}
 	// Auxiliary reports explain waiting without rewriting receipt evidence or
 	// granting delivery/startup authority. Missing/invalid reports remain unknown.
 	openTabs := chatlanes.ReadOpenTabs(support.InspectionPath("chat_open_tabs"), now)
@@ -492,6 +491,7 @@ func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool, archived 
 			"schema_version":             announce.ReceiptSchemaVersion,
 			"receipts":                   receipts,
 			"deferred":                   deferred,
+			"refused":                    refused,
 		}
 		if archived {
 			payload["archived"] = archivedRows
@@ -519,7 +519,13 @@ func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool, archived 
 	if stagedExactSource != "available" {
 		fmt.Printf("Staged exact-lane observation: %s.\n", stagedExactSource)
 	}
-	if len(receipts) == 0 && len(deferred) == 0 && len(stagedExact) == 0 && !archived {
+	if len(refused) > 0 {
+		fmt.Println("Refused attempts (nothing was stored):")
+		for _, r := range refused {
+			fmt.Printf("  %s  refused  %s  %s\n", r.At.Format(time.RFC3339), r.Code, r.Cause)
+		}
+	}
+	if len(receipts) == 0 && len(deferred) == 0 && len(stagedExact) == 0 && len(refused) == 0 && !archived {
 		fmt.Println("No announce outcome receipts recorded yet.")
 		return 0
 	}
