@@ -246,6 +246,21 @@ struct ProbeBadgeState: Equatable {
     }
 }
 
+/// The Probes glyph. One tint rule for the composer row's icon buttons:
+/// neutral gray, with the accent (and a filled pill) reserved for an ACTIVE
+/// state. Probes on = accent glyph in an accent pill; off = bare gray glyph.
+struct ProbeBadgeGlyph: View {
+    let on: Bool
+    var body: some View {
+        Image(systemName: "scope")
+            .font(.system(size: 13))
+            .foregroundStyle(on ? Color.accentColor : Color.secondary)
+            .padding(.horizontal, ControlDensityPrefs.scaled(7, for: ControlDensityPrefs.current))
+            .padding(.vertical, ControlDensityPrefs.scaled(3, for: ControlDensityPrefs.current))
+            .background(on ? Color.accentColor.opacity(0.18) : Color.clear, in: Capsule())
+    }
+}
+
 /// The icon-only Probes control that sits with "+" in the chat tab bar. A leaf: it reads only the chat's
 /// probe override (Observation tracks per property, so streaming flushes never invalidate it).
 struct ChatProbeBadge: View {
@@ -260,16 +275,14 @@ struct ChatProbeBadge: View {
             }
             if chat.probeOverride != nil { Button("Follow Settings") { chat.setProbeOverride(nil) } }
         } label: {
-            Image(systemName: "scope")
-                .font(.system(size: 13))
-                .foregroundStyle(state.tint == .active ? Color.accentColor : Color.secondary.opacity(0.4))
+            ProbeBadgeGlyph(on: state.tint == .active)
         }
         .menuStyle(.borderlessButton)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .composerChip()
-        .help(state.tooltip)
+        // Tooltip and VoiceOver both say the state, not just the feature name.
+        .help(state.accessibilityLabel)
         .accessibilityLabel(state.accessibilityLabel)
         .accessibilityIdentifier("chat.probes.badge")
     }
