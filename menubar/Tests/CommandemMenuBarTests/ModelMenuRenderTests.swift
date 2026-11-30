@@ -126,12 +126,10 @@ import XCTest
                     })
                     let coordinator = try XCTUnwrap(button.target as? DeferredMenu.Coordinator)
                     let menu = coordinator.makePrimaryMenu()
-                    let profileStart = try XCTUnwrap(menu.items.firstIndex { $0.isSectionHeader && $0.title == "Profile" })
-                    let modelStart = try XCTUnwrap(menu.items.firstIndex { $0.isSectionHeader && $0.title == "Model" })
-                    let profiles = Array(menu.items.dropFirst(profileStart + 1).prefix { !$0.isSectionHeader && !$0.isSeparatorItem })
-                    let modelGroup = Array(menu.items.dropFirst(modelStart + 1).prefix {
-                        !($0.isSectionHeader && ["Effort", "Thinking"].contains($0.title))
-                    })
+                    let accountMenu = try XCTUnwrap(menu.submenu("Account:"), "accounts live under an Account submenu")
+                    let modelStart = try XCTUnwrap(menu.items.firstIndex { $0.isSectionHeader && $0.title == "Model (this chat)" })
+                    let profiles = Array(accountMenu.items.prefix { !$0.isSectionHeader && !$0.isSeparatorItem })
+                    let modelGroup = menu.modelGroup()
                     let models = modelGroup.filter {
                         !$0.isSectionHeader && !$0.isSeparatorItem && $0.action != nil && $0.title != "Other model…"
                     }
@@ -144,11 +142,10 @@ import XCTest
                             ? ["Fable (latest: 5.2)", "Opus (latest: 5.5)", "Sonnet (latest: 5.5)", "Haiku (latest: 5.5)"]
                             : ["Fable (latest)", "Opus (latest)", "Sonnet (latest)", "Haiku (latest)"]
                         XCTAssertEqual(Array(models.dropFirst().prefix(4)).map(\.title), latest)
-                        XCTAssertTrue(modelGroup.contains { $0.isSectionHeader && $0.title == "Latest" })
                         XCTAssertEqual(modelGroup.last(where: { $0.action != nil })?.title, "Other model…")
                         if loaded {
-                            XCTAssertTrue(modelGroup.contains { $0.isSectionHeader && $0.title == "Pinned versions" })
-                            XCTAssertTrue(modelGroup.contains { $0.isSeparatorItem })
+                            XCTAssertTrue(menu.items.contains { $0.title == "Pinned versions" && $0.submenu != nil })
+                            XCTAssertTrue(modelGroup.contains { $0.isSectionHeader && $0.title == "Sonnet" })
                             for title in ["Fable 5.2 (pinned)", "Fable 5.1 (pinned)", "Opus 5.5 (pinned)", "Opus 5.4 (pinned)",
                                           "Sonnet 5.5 (pinned)", "Sonnet 5.4 (pinned)", "Haiku 5.5 (pinned)", "Haiku 5.4 (pinned)",
                                           "owned-claude-unknown-shape"] {
@@ -159,10 +156,9 @@ import XCTest
                             XCTAssertEqual(models.first { $0.state == .on }?.title, "Fable (latest: 5.2)")
                         }
                     } else if loaded { XCTAssertTrue(models.contains { $0.title == "owned-codex-full" }) }
-                    let other = try XCTUnwrap(menu.items.first { $0.title == "Other model…" })
+                    let other = try XCTUnwrap(menu.allItems.first { $0.title == "Other model…" })
                     let ledger = NSStackView(); ledger.orientation = .vertical; ledger.alignment = .leading; ledger.spacing = 5
-                    XCTAssertTrue(menu.items[modelStart - 1].isSeparatorItem)
-                    var ledgerItems = [menu.items[profileStart]] + profiles + [menu.items[modelStart - 1], menu.items[modelStart]] + modelGroup
+                    var ledgerItems = accountMenu.items + [menu.items[modelStart]] + modelGroup
                     if !ledgerItems.contains(where: { $0 === other }) { ledgerItems.append(other) }
                     var contentHeight: CGFloat = 0
                     for item in ledgerItems {

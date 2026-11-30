@@ -94,8 +94,10 @@ final class ComposerRefinementBaselineTests: XCTestCase {
         for width: CGFloat in [820, 360] {
             try withHeader(width: width) { buttons, _ in
                 let rows = try self.menu(for: self.picker(in: buttons)).items
-                for section in ["Agent", "Profile", "Model", "Effort"] {
-                    XCTAssertEqual(rows.filter { $0.isSectionHeader && $0.title == section }.count, 1,
+                XCTAssertEqual(rows.filter { $0.isSectionHeader && $0.title == "Model (this chat)" }.count, 1,
+                    "Model must be reachable in the one selector at width \(width)")
+                for section in ["Agent:", "Account:", "Effort:"] {
+                    XCTAssertEqual(rows.filter { $0.title.hasPrefix(section) && $0.submenu != nil }.count, 1,
                         "\(section) must be reachable in the one selector at width \(width)")
                 }
             }
@@ -107,7 +109,8 @@ final class ComposerRefinementBaselineTests: XCTestCase {
             let button = try self.picker(in: buttons)
             XCTAssertFalse(button.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                 "the current agent/model must remain visible in a narrow pane")
-            XCTAssertTrue(button.title.contains("Claude"))
+            // Narrow tier (owner 2026-11-29): no agent name once a model is set.
+            XCTAssertFalse(button.title.hasPrefix("Claude "), button.title)
             XCTAssertTrue(button.title.contains(" · "), "owner now prefers a dot before the full effort name")
         }
     }
@@ -115,7 +118,7 @@ final class ComposerRefinementBaselineTests: XCTestCase {
     func testNamedProfileUsesOnlyTheUnifiedSelector() throws {
         try withHeader(width: 820, namedProfile: true) { buttons, _ in
             let execution = try self.picker(in: buttons)
-            let rows = try self.menu(for: execution).items
+            let rows = try self.menu(for: execution).allItems
             XCTAssertTrue(rows.contains { $0.title == "fixture-profile" && $0.state == .on },
                 "positive control: the seeded nondefault Profile must actually reach the native menu")
             XCTAssertEqual(buttons.filter {
@@ -126,7 +129,7 @@ final class ComposerRefinementBaselineTests: XCTestCase {
 
     func testNativeEffortSliderHasSupportedTicksAndChangesTheExistingBinding() throws {
         try withHeader(width: 820) { buttons, values in
-            let rows = try self.menu(for: self.picker(in: buttons)).items
+            let rows = try self.menu(for: self.picker(in: buttons)).allItems
             for row in rows { row.view?.layoutSubtreeIfNeeded() }
             let sliders = rows.compactMap(\.view).flatMap(self.descendants)
                 .compactMap { $0 as? NSSlider }

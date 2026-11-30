@@ -116,18 +116,35 @@ enum AgentPickerMenu {
 
     /// Menu rows for the agent section: one per visible agent (subtitle, check)
     /// and, when any agent is missing, a "Show all agents" toggle at the bottom.
+    /// Agents still in preview: listed under their own header when `grouped`.
+    static func isPreview(_ agent: String) -> Bool { agent == "grok" || agent.hasPrefix("acp:") }
+
     static func items(preferencesRaw: String?, selected: String,
                       showAll: Bool = AgentPickerPrefs.showAll,
                       installed: (String) -> Bool? = { AgentInstallCache.shared.isInstalled($0) },
+                      grouped: Bool = false,
                       pick: @escaping (String) -> Void) -> [DeferredMenu.Item] {
         let candidates = AgentModelPreferences.visibleAgents(raw: preferencesRaw, selected: selected)
-        var rows = visible(candidates, selected: selected, showAll: showAll, installed: installed).map { agent -> DeferredMenu.Item in
+        let shown = visible(candidates, selected: selected, showAll: showAll, installed: installed)
+        func row(_ agent: String) -> DeferredMenu.Item {
             var item = DeferredMenu.Item(title: ChatAgentPrefs.label(agent), checked: agent == selected) {
                 // An ACP preset registers itself on first pick (asked once).
                 ACPPresetAgents.choose(agent, commandemPath: AgentInstallCache.shared.commandemPath, then: pick)
             }
             item.subtitle = subtitle(for: agent, installed: installed(agent))
             return item
+        }
+        var rows: [DeferredMenu.Item]
+        if grouped {
+            rows = shown.filter { !isPreview($0) }.map(row)
+            let previews = shown.filter(isPreview)
+            if !previews.isEmpty {
+                rows.append(.separator)
+                rows.append(.init(title: "Previews", isHeader: true))
+                rows += previews.map(row)
+            }
+        } else {
+            rows = shown.map(row)
         }
         let anyMissing = candidates.contains { installed($0) == false }
         if anyMissing || showAll {

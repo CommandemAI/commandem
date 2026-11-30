@@ -231,7 +231,7 @@ final class ModelMenuColdCatalogueTests: XCTestCase {
             let input = Inputs(agent: "claude")
             try await withMounted(input, cli: cli) { host in
                 let menu = try coordinator(host).makePrimaryMenu()
-                let other = try XCTUnwrap(menu.items.first { $0.title == "Other model…" })
+                let other = try XCTUnwrap(menu.allItems.first { $0.title == "Other model…" })
                 let handler = try XCTUnwrap(other.target as? NSObject)
                 let existing = Set(NSApp.windows.map(ObjectIdentifier.init))
                 _ = handler.perform(try XCTUnwrap(other.action), with: other)
@@ -336,13 +336,12 @@ final class ModelMenuColdCatalogueTests: XCTestCase {
         XCTAssertEqual(ChatProviderModels.efforts(for: "codex", model: "fixture-codex-account-model"), ["default", "low", "high"])
     }
 
-    // Unlike modelRows(), span the whole Model group, including its new
-    // internal headers/separators, and stop at the next unrelated control.
+    // Unlike modelRows(), span the whole model group: the root rows and the
+    // nested "Pinned versions" or "More models" submenu, headers included.
     private func wholeModelGroup(_ menu: NSMenu) throws -> [NSMenuItem] {
-        let start = try XCTUnwrap(menu.items.firstIndex { $0.isSectionHeader && $0.title == "Model" })
-        return Array(menu.items.dropFirst(start + 1).prefix {
-            !($0.isSectionHeader && ["Effort", "Thinking", "Agent", "Profile"].contains($0.title))
-        })
+        let group = menu.modelGroup()
+        XCTAssertFalse(group.isEmpty, "the root menu must open with a Model (this chat) group")
+        return group
     }
 
     func testLiteralOtherModelIDKeepsItsActionAndDoesNotDuplicateTheEntryCommand() async throws {
@@ -394,10 +393,13 @@ final class ModelMenuColdCatalogueTests: XCTestCase {
             let input = Inputs(agent: "claude")
             input.model = "sonnet"
             try await withMounted(input, cli: cli) { host in
-                let group = try wholeModelGroup(coordinator(host).makePrimaryMenu())
+                let menu = try coordinator(host).makePrimaryMenu()
+                let group = try wholeModelGroup(menu)
                 let headers = group.filter(\.isSectionHeader).map(\.title)
-                XCTAssertEqual(headers, ["Latest", "Pinned versions"], "CLAUDE_MENU_GROUPS_MISSING")
-                XCTAssertTrue(group.contains { $0.isSeparatorItem }, "CLAUDE_MENU_GROUP_SEPARATOR_MISSING")
+                XCTAssertTrue(menu.items.contains { $0.title == "Pinned versions" && $0.submenu != nil },
+                              "CLAUDE_MENU_GROUPS_MISSING: pinned versions belong in a submenu")
+                XCTAssertTrue(headers.contains("Sonnet") && headers.contains("Other IDs"),
+                              "CLAUDE_MENU_GROUPS_MISSING: family headers \(headers)")
                 XCTAssertEqual(group.last(where: { $0.action != nil })?.title, "Other model…", "OTHER_MODEL_MUST_END_MODEL_GROUP")
                 let rows = group.filter { !$0.isSeparatorItem && !$0.isSectionHeader && $0.action != nil && $0.title != "Other model…" }
                 XCTAssertEqual(Set(rows.map(\.title)).count, rows.count, "CLAUDE_MODEL_TITLES_COLLIDE: \(rows.map(\.title))")
@@ -442,7 +444,9 @@ final class ModelMenuColdCatalogueTests: XCTestCase {
                     XCTAssertEqual(input.model, value, "MENU_ACTION_MUST_PRESERVE_EXACT_STORED_ID")
                     let current = try wholeModelGroup(coordinator(host).makePrimaryMenu())
                         .filter { $0.state == .on && !$0.isSectionHeader }
-                    XCTAssertEqual(current.map(\.title), [row.title], "CHECKBOX_IDENTITY_MUST_FOLLOW_THE_STORED_ALIAS_OR_PIN")
+                    // A selected pinned model is checked at the root and in its
+                    // own submenu; every checked row must still be that one model.
+                    XCTAssertEqual(Set(current.map(\.title)), [row.title], "CHECKBOX_IDENTITY_MUST_FOLLOW_THE_STORED_ALIAS_OR_PIN")
                 }
             }
         }
