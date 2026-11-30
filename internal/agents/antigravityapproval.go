@@ -598,7 +598,7 @@ func antigravityApprovalCommand(ctx context.Context, opts ChatOpts, resumeID, pr
 	// Tab Persona: --agent applies only on conversation creation
 	// (personadelivery_antigravity.go); empty on a resume.
 	args = append(args, opts.personaArgs...)
-	args = append(args, "-p", prompt)
+	args = antigravityPrintArgs(args, prompt)
 	cmd := antigravitybin.CommandAt(ctx, opts.AgentHome, args...)
 	cmd.Dir = opts.WorkingDir
 	env := os.Environ()
