@@ -1,19 +1,24 @@
 # Limits (Play Console): title 30, short description 80, full description 4000.
-title = "Commandem"
-short_description = "Your coding agents' command center: status, approvals and chat."
-full_description = """Commandem is a personal command center for coding work across many projects. This app is its Android companion: it connects to your own Commandem server and shows what needs you, wherever you are.
+title = "Commandem: Command 'em all"
+short_description = "Your coding agents from your phone: status, approvals, queue and chat."
+full_description = """Commandem is a free, open-source agentic orchestrator: it directs Claude, Codex and any ACP-compatible agent across every project, runs the checks you set, and keeps proof of what they did. This app is its Android companion. It pairs with Commandem on your Mac and shows what needs you, wherever you are.
 
 What you can do
-- See every registered project in one list, sorted by what needs attention.
-- Approve or deny an agent's request from your phone.
-- Follow running and finished work in the queue, and read the inbox of items waiting for you.
-- Check each Mission on the roadmap and see where it stands.
-- Chat with an agent about a project.
+- See every project in one list, sorted into Needs attention, Active and Idle.
+- Read the inbox: everything waiting on you, already ranked.
+- Allow or deny an agent's request from your phone.
+- Follow running and finished work in the queue, and stop a run that has gone wrong.
+- Acknowledge or snooze a project's alert.
+- Check each Mission on a project's roadmap and see where it stands.
+- Read an agent's chat and reply to it.
+
+Pair in seconds
+Create a one-time pairing code on your Mac and enter it in the app. Actions that change anything stay off until your server grants this device permission to act.
 
 Your data stays yours
-Commandem runs on hardware you control. The app talks only to the server you pair it with, over HTTPS, or over Tailscale for plain HTTP. There is no Commandem cloud account, no ads and no analytics in this app.
+Commandem runs on hardware you control. The app talks only to the server you pair it with, over HTTPS with that server's key pinned, or plain HTTP only over Tailscale. Your connection is encrypted with a key held in the Android Keystore. There is no Commandem cloud account, no ads and no analytics in this app.
 
 Try it first
 Tap "Try demo" on the setup screen to explore the app with sample data, no server needed.
 
-Commandem is free and open source."""
+Command 'em all."""
