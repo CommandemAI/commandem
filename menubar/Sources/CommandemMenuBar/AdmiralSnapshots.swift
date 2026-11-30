@@ -205,6 +205,21 @@ extension Snapshot {
                 Text(AdmiralTab.fleetPlaceholder).foregroundStyle(.secondary)
             }.padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
         }
+        // The composer header's Admiral identity at the three pane widths that
+        // exercise both label tiers (the chip goes narrow below 560 pt): the
+        // badge, then the real agent and model pill. No toggle hides the model.
+        for width in [320, 400, 520] {
+            frame("header-\(width)", size: CGSize(width: CGFloat(width), height: 56)) {
+                HStack(spacing: 8) {
+                    AdmiralComposerIdentity(isAdmiral: true) {
+                        ComposerProviderPill(agent: .constant("claude"), model: .constant("claude-opus-4-5"),
+                                             compact: ComposerStripMetrics.isCompact(width: CGFloat(width)),
+                                             effort: .constant("high"))
+                    }
+                    Spacer(minLength: 0)
+                }.padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
         frame("steps-reasons", size: CGSize(width: 420, height: 170)) {
             Text(AdmiralStepsText.document(AdmiralStepsSnapshotFixture.reasonsQueue))
                 .padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)

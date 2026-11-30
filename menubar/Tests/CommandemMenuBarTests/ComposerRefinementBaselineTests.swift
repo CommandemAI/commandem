@@ -109,7 +109,8 @@ final class ComposerRefinementBaselineTests: XCTestCase {
             let button = try self.picker(in: buttons)
             XCTAssertFalse(button.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                 "the current agent/model must remain visible in a narrow pane")
-            XCTAssertTrue(button.title.contains("Claude"))
+            // Narrow tier (owner 2026-11-29): no agent name once a model is set.
+            XCTAssertFalse(button.title.hasPrefix("Claude "), button.title)
             XCTAssertTrue(button.title.contains(" · "), "owner now prefers a dot before the full effort name")
         }
     }

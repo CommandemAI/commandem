@@ -75,16 +75,27 @@ struct ComposerProviderPill: View {
         [agentLabel, modelLabel].compactMap { $0 }.joined(separator: " ")
     }
 
-    /// Keep requested reasoning explicit in the input area, independently of
-    /// the clean tab caption. Unsupported providers never imply an effort knob.
+    /// Chip label tiers (owner-approved 2026-11-29). At 560 pt and up
+    /// (`compact == false`) the full label: agent, model and effort, the
+    /// default effort spelled "Default reasoning". Narrower, the agent name is
+    /// dropped once a model is set ("Opus 5.5 · High") and the default effort
+    /// drops its suffix. Unsupported providers never imply an effort knob.
     static func visibleLabel(agent: String, model: String?, effort: String,
                              compact: Bool, showReasoning: Bool = true) -> String {
         let target = ChatTargetCaption.composerLabel(agent: agent, model: model ?? "Default")
-        let base = target == ChatTargetCaption.composerLabel(agent: agent, model: "default") ? target + " model" : target
+        let defaultTarget = target == ChatTargetCaption.composerLabel(agent: agent, model: "default")
+        var base = defaultTarget ? target + " model" : target
         let levels = ChatEffortPrefs.all(for: agent)
         let selected = effort.isEmpty ? "default" : effort
-        let suffix = showReasoning && levels.count > 1 && levels.contains(selected)
-            ? " · " + (selected == "default" ? "Default reasoning" : ComposerEffortSliderView.label(selected, agent: agent)) : ""
+        let supported = showReasoning && levels.count > 1 && levels.contains(selected)
+        var suffix = ""
+        if compact {
+            let prefix = ChatTargetCaption.label(agent: agent, model: "").trimmingCharacters(in: .whitespaces) + " "
+            if !defaultTarget, base.hasPrefix(prefix), base.count > prefix.count { base = String(base.dropFirst(prefix.count)) }
+            if supported, selected != "default" { suffix = " · " + ComposerEffortSliderView.label(selected, agent: agent) }
+        } else if supported {
+            suffix = " · " + (selected == "default" ? "Default reasoning" : ComposerEffortSliderView.label(selected, agent: agent))
+        }
         let cap = compact ? 40 : 56
         return ChatPaneView.compactHeaderValue(base, cap: max(1, cap - suffix.count)) + suffix
     }
@@ -108,7 +119,7 @@ struct ComposerProviderPill: View {
     private var accessibilityDescription: String {
         let identity = showsProfiles ? "Agent, model, Profile, and effort" : "Agent, model, and effort"
         let effortDescription = effort.map {
-            "Reasoning effort \(ComposerEffortSliderView.label($0.wrappedValue, agent: agent))."
+            "Effort \(ComposerEffortSliderView.label($0.wrappedValue, agent: agent))."
         } ?? ""
         return ["\(identity): \(fullLabel).", "Model: \(selectedModelCaption).", profileDescription, effortDescription]
             .filter { !$0.isEmpty }.joined(separator: " ")
@@ -132,8 +143,8 @@ struct ComposerProviderPill: View {
         .fixedSize()
         .composerChip()
         .help([fullLabel + ".", "Model: \(selectedModelCaption).", profileDescription,
-               effort.map { "Requested reasoning: " + ComposerEffortSliderView.label($0.wrappedValue, agent: agent) + "." } ?? "",
-               "\nChoose agent, Profile, model, reasoning effort and thinking visibility.\nRight-click for Agents & Models Settings."]
+               effort.map { "Requested effort: " + ComposerEffortSliderView.label($0.wrappedValue, agent: agent) + "." } ?? "",
+               "\nChoose model, effort, agent, account and access for this chat.\nRight-click for Agents & Models Settings."]
             .filter { !$0.isEmpty }.joined(separator: "\n"))
         .popover(isPresented: $editingModel) { customModelPopover }
         .task(id: agent + "|" + account + "|" + (commandemPath ?? "")) { await syncCatalogs() }
