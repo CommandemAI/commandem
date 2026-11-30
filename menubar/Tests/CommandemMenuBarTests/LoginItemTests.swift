@@ -36,7 +36,7 @@ final class LoginItemTests: XCTestCase {
 final class LoginItemOffMainTests: XCTestCase {
     func testReconcileRunsRepairOffMainAndCompletesOnMain() {
         let suite = "LoginItemOffMainTests." + UUID().uuidString
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(true, forKey: "loginItem.wanted")
         let done = expectation(description: "reconcile completed")
@@ -56,7 +56,7 @@ final class LoginItemOffMainTests: XCTestCase {
 
     func testReconcileDoesNothingWithoutOptIn() {
         let suite = "LoginItemOffMainTests." + UUID().uuidString
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let done = expectation(description: "reconcile completed")
         var repairs = 0
