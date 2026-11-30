@@ -85,7 +85,7 @@ func TestSiteReferenceOfflineBrowser(t *testing.T) {
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
-			defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+			defer webshot.Stop(cmd, webshot.StopGrace, nil, nil) // SIGTERM first: Chrome removes its code_sign_clone
 			ticker := time.NewTicker(100 * time.Millisecond)
 			defer ticker.Stop()
 			complete := false
@@ -104,7 +104,7 @@ func TestSiteReferenceOfflineBrowser(t *testing.T) {
 					complete = true
 				}
 			}
-			_ = cmd.Process.Kill()
+			webshot.Stop(cmd, webshot.StopGrace, nil, nil)
 			evidence := os.Getenv("COMMANDEM_SITE_DOCS_EVIDENCE_DIR")
 			if evidence == "" {
 				evidence = t.TempDir()

@@ -20,6 +20,7 @@ const path = require('node:path');
 const http = require('node:http');
 const {spawn} = require('node:child_process');
 const {createCdpEventTap, createNavigationGate, siteNavigationPlan} = require('./lib/cdp-navigation.cjs');
+const {browser} = require('./lib/browser.cjs');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // ---------------------------------------------------------------------------
@@ -100,13 +101,14 @@ const AUDIT_FN = `function audit(doc){
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = 'http://127.0.0.1:' + server.address().port;
 
-  const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
+  const cloneMark = browser.cloneMark();
+  const chrome = spawn(browser.path(), browser.args([
     '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
     '--disable-background-networking', '--remote-debugging-pipe',
     // Use noninteractive OSCrypt test storage for this ephemeral QA profile.
     ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
     '--user-data-dir=' + fs.mkdtempSync(path.join(output, 'chrome-'))
-  ], {stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe']});
+  ]), {stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe']});
 
   const cdpEvents = createCdpEventTap();
   let navigationGate;
@@ -324,7 +326,7 @@ const AUDIT_FN = `function audit(doc){
   } finally {
     navigationGate?.dispose();
     try { await call('Browser.close', {}, null); } catch {}
-    if (chrome.exitCode === null) { chrome.kill('SIGTERM'); const stop = setTimeout(() => { if (chrome.exitCode === null) chrome.kill('SIGKILL'); }, 2000); stop.unref(); }
+    await browser.stop(chrome, cloneMark); // SIGTERM, wait, then drop this launch's code_sign_clone
     await new Promise(resolve => server.close(resolve));
   }
 

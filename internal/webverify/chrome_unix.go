@@ -12,6 +12,9 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+
+	"github.com/CommandemAI/commandem/internal/tempclean"
+	"github.com/CommandemAI/commandem/internal/webshot"
 )
 
 func inspectChrome(ctx context.Context, chrome, raw, shot string, opts Options) ([]Diagnostic, int, bool, error) {
@@ -34,7 +37,9 @@ func inspectChrome(ctx context.Context, chrome, raw, shot string, opts Options) 
 	defer toChildW.Close()
 	defer fromChildR.Close()
 
-	args := chromeArguments(profile, opts)
+	args := webshot.AdaptArgs(chrome, chromeArguments(profile, opts))
+	cloneDir := tempclean.CloneDir()
+	cloneBefore := tempclean.Snapshot(cloneDir)
 	cmd := exec.CommandContext(ctx, chrome, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.ExtraFiles = []*os.File{toChildR, fromChildW} // child fd 3 reads, fd 4 writes
@@ -46,10 +51,18 @@ func inspectChrome(ctx context.Context, chrome, raw, shot string, opts Options) 
 	_ = toChildR.Close()
 	_ = fromChildW.Close()
 	defer func() {
-		// Chrome fans out helper processes. Kill the process group so a timeout
-		// cannot leave an untracked renderer or network process behind.
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		_ = cmd.Wait()
+		// Chrome fans out helper processes, so signal the whole process
+		// group. SIGTERM first lets Chrome remove its code_sign_clone; SIGKILL
+		// follows only after the grace period so a hang cannot leave an
+		// untracked renderer or network process behind.
+		pgid := cmd.Process.Pid
+		webshot.Stop(cmd, webshot.StopGrace,
+			func() error { return syscall.Kill(-pgid, syscall.SIGTERM) },
+			func() error { return syscall.Kill(-pgid, syscall.SIGKILL) })
+		_ = syscall.Kill(-pgid, syscall.SIGKILL) // stragglers of the group
+		if webshot.MakesCodeSignClone(chrome) {
+			tempclean.RemoveNew(cloneDir, cloneBefore)
+		}
 	}()
 
 	messages := make(chan protocolMessage, 32)
