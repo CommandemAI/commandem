@@ -75,6 +75,31 @@ type StepRow struct {
 	// over 14 days ago, or its project has had no commit or chat for 14 days.
 	// The step stays open and listed; this says why it is not asked. Additive.
 	Stale string `json:"stale,omitempty"`
+	// Unpostable is the plain reason the Resolve with Admiral button cannot
+	// post this step now (already asked or answered, unreadable note, nothing
+	// to show). Empty means it can be posted. The app renders it. Additive.
+	Unpostable string `json:"unpostable,omitempty"`
+}
+
+// unpostableReason says why an explicit "Resolve with Admiral" click on this
+// row cannot post it. A stale step is postable: the owner chose it.
+func unpostableReason(r StepRow) string {
+	const p = "Step not postable: "
+	switch {
+	case r.Status == StepAsked:
+		return p + "it was already asked in the Admiral chat. Reply there."
+	case r.Status == StepAnswered:
+		return p + "it is already answered."
+	case r.NoteError != "":
+		return p + "its note could not be read."
+	case r.Incomplete != "":
+		return p + "it has no options or note to show."
+	case r.Stranded != "":
+		return p + "its post is already in the Admiral chat."
+	case strings.TrimSpace(r.Message) == "":
+		return p + "there is nothing to post."
+	}
+	return ""
 }
 
 // IncompleteNote is the visible reason an empty step is held back.
@@ -221,6 +246,9 @@ func BuildStepQueueActive(steps []rules.OwnerStep, now time.Time, handle string,
 			q.NextID = r.ID
 			break
 		}
+	}
+	for i := range q.Steps {
+		q.Steps[i].Unpostable = unpostableReason(q.Steps[i])
 	}
 	return q
 }

@@ -27,6 +27,8 @@ struct AdmiralStepRow: Equatable, Identifiable {
     var stale: String = ""
     /// Go's reason when it holds the step back because it has no options and no note.
     var incomplete: String = ""
+    /// Go's reason the Resolve with Admiral button cannot post this step. Empty when it can.
+    var unpostable: String = ""
 }
 
 struct AdmiralStepQueue: Equatable {
@@ -50,7 +52,8 @@ enum AdmiralStepsDecode {
                                   title: str(s["title"]), kind: str(s["kind"]), status: str(s["status"]),
                                   age: str(s["age"]), options: ((s["options"] as? [Any]) ?? []).compactMap { $0 as? String },
                                   message: str(s["message"]), stranded: str(s["stranded"]),
-                                  stale: str(s["stale"]), incomplete: str(s["incomplete"]))
+                                  stale: str(s["stale"]), incomplete: str(s["incomplete"]),
+                                  unpostable: str(s["unpostable"]))
         }
         return AdmiralStepQueue(count: (o["count"] as? Int) ?? rows.count, awaiting: (o["awaiting"] as? Int) ?? 0,
                                 nextID: str(o["next_id"]), rows: rows)
@@ -264,6 +267,50 @@ final class AdmiralStepsStore: ObservableObject {
             postedAt[row.id] = .now
             abandoned.insert(row.id) // persisted before the record, so a relaunch never reposts
             return await record(row, address: address)
+        }
+    }
+
+    /// "Resolve with Admiral" on one card: posts exactly the clicked step, or
+    /// returns a plain reason it could not (never the oldest step instead).
+    /// Go says whether the step is postable; the shell only knows whether the
+    /// chat is ready and idle.
+    enum ResolveOutcome: Equatable {
+        case posted
+        case refused(String)
+    }
+
+    func resolve(project: String, taskID: String) async -> ResolveOutcome {
+        guard !polling else { return .refused("Admiral busy: it is posting another step. Try again in a moment.") }
+        polling = true
+        defer { polling = false }
+        guard let q = AdmiralStepsDecode.queue(await runner(["admiral", "steps", "--json"])) else {
+            return .refused("Nothing to post: the step list could not be read.")
+        }
+        queue = q
+        if q.rows.isEmpty { return .refused("Nothing to post: no owner steps are waiting.") }
+        guard let row = q.rows.first(where: { $0.taskID == taskID && $0.project == project }) else {
+            return .refused("Nothing to post: that step is no longer waiting.")
+        }
+        if !row.unpostable.isEmpty { return .refused(row.unpostable) }
+        if postedUnrecorded.contains(row.id) || abandoned.contains(row.id) {
+            return .refused("Step not postable: it was already posted to \(AdmiralBranding.name).")
+        }
+        guard let address = chatAddress() else {
+            return .refused("Admiral busy: its chat is not ready yet. Open it and try again.")
+        }
+        guard chatIdle() else {
+            return .refused("Admiral busy: it is mid-turn. Try again when it finishes.")
+        }
+        switch await send(row.message) {
+        case .failed(let why):
+            return .refused("Could not post to \(AdmiralBranding.name): \(why)")
+        case .accepted:
+            failure = nil
+            postedUnrecorded.insert(row.id)
+            postedAt[row.id] = .now
+            abandoned.insert(row.id)
+            _ = await record(row, address: address)
+            return .posted
         }
     }
 

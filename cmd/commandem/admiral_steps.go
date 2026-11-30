@@ -621,3 +621,139 @@ func admiralRegister(chat string, jsonOut bool) int {
 	fmt.Printf("@%s reaches the %s chat (project %q).\n", b.Name, admiral.Label, b.Project)
 	return 0
 }
+
+// adoptUnrecordedAdmiralPosts handles an owner step whose post reached the
+// Admiral chat but was never recorded as asked (the record failed, or the
+// queue skipped it as stranded). Its roadmap anchor still names the asking
+// lane's chat, so detection read the wrong transcript (transcript_missing, or
+// no reply ever found) and the owner's typed answer in the Admiral chat was
+// never matched or relayed. Such a step is read as asked by the Admiral: its
+// chat and anchor become the Admiral chat and the post, and the asking lane
+// moves to the Orig* fields, exactly as `admiral asked` would have written.
+// The copy is in memory; nothing is written to the roadmap.
+func adoptUnrecordedAdmiralPosts(steps []rules.OwnerStep) []rules.OwnerStep {
+	var pending []int
+	for i, st := range steps {
+		if st.TaskID != "" && st.AnsweredAt == "" && st.AskedBy != rules.AskedByAdmiral {
+			pending = append(pending, i)
+		}
+	}
+	if len(pending) == 0 {
+		return steps
+	}
+	sid, dir := admiralChatSession(), admiralChatDir()
+	if sid == "" || dir == "" {
+		return steps
+	}
+	posts := admiralPostAnchors(dir, sid)
+	if len(posts) == 0 {
+		return steps
+	}
+	out := append([]rules.OwnerStep(nil), steps...)
+	for _, i := range pending {
+		uuid, ok := posts[strings.ToLower(out[i].TaskID)]
+		if !ok {
+			continue
+		}
+		st := out[i]
+		st.AskedBy = rules.AskedByAdmiral
+		st.OrigChatSession, st.OrigAnchor = st.ChatSession, st.Anchor
+		if st.ChatSession != "" {
+			_, st.OrigSessionID = ownerask.LookupSession(st.ChatSession)
+		}
+		if st.OrigSessionID == "" {
+			st.OrigSessionID = st.ChatSessionID
+		}
+		st.ChatSession, st.Anchor = sid, ownerask.AnchorPrefix+uuid
+		out[i] = st
+	}
+	return out
+}
+
+// admiralPostAnchors maps each owner step id (lower case) posted in the
+// Admiral chat transcript to the anchor of its newest post: the visible turn
+// at or before the mention, as findAdmiralEmbeddedPost picks it. One bounded
+// read for all steps.
+func admiralPostAnchors(dir, sid string) map[string]string {
+	path, ok := claude.SessionPath(dir, sid)
+	if !ok {
+		return nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	const window = 8 << 20
+	info, err := f.Stat()
+	if err != nil {
+		return nil
+	}
+	start := int64(0)
+	if info.Size() > window {
+		start = info.Size() - window
+	}
+	buf := make([]byte, info.Size()-start)
+	if _, err := f.ReadAt(buf, start); err != nil && !errors.Is(err, io.EOF) {
+		return nil
+	}
+	prefix := strings.ToLower(admiral.StepMarkPrefix)
+	type mention struct {
+		at   time.Time
+		uuid string
+	}
+	found := map[string]mention{}
+	for _, line := range strings.Split(string(buf), "\n") {
+		low := strings.ToLower(line)
+		j := strings.Index(low, prefix)
+		if j < 0 {
+			continue
+		}
+		var rec struct {
+			Timestamp string `json:"timestamp"`
+			UUID      string `json:"uuid"`
+		}
+		_ = json.Unmarshal([]byte(line), &rec)
+		at, _ := time.Parse(time.RFC3339, rec.Timestamp)
+		for ; j >= 0; j = strings.Index(low, prefix) {
+			low = low[j+len(prefix):]
+			end := strings.IndexByte(low, ']')
+			if end <= 0 || end > 64 {
+				continue
+			}
+			id := low[:end]
+			if cur, ok := found[id]; !ok || !at.Before(cur.at) {
+				found[id] = mention{at: at, uuid: rec.UUID}
+			}
+		}
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	var turns []claude.Turn
+	if t, err := claude.VisibleTranscriptTail(path, 0, window); err == nil {
+		turns = t
+	}
+	out := map[string]string{}
+	for id, m := range found {
+		if m.uuid == "" {
+			continue
+		}
+		anchor := m.uuid
+		best, visible := "", false
+		for _, t := range turns {
+			if t.UUID == m.uuid {
+				visible = true
+				break
+			}
+			if t.UUID != "" && !t.TS.IsZero() && !t.TS.After(m.at) {
+				best = t.UUID
+			}
+		}
+		if !visible && best != "" {
+			anchor = best
+		}
+		out[id] = anchor
+	}
+	return out
+}
