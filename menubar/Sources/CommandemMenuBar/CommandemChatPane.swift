@@ -1855,6 +1855,8 @@ struct ChatPaneView: View {
             // the same agent and account, resuming the latest conversation.
             ChatDockErrorRow(item: item, rawError: chat.lastError,
                              onAction: { reconnectChat() })
+        case .actionFailure:
+            ChatDockErrorRow(item: item, rawError: nil, onAction: { chat.actionFailure = nil })
         case .planReady:
             if let plan = chat.pendingPlan { planCard(plan) }
         case .flaggedRefusal, .restoredUnsent, .interrupted, .peerNote:
