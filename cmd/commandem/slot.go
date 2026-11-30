@@ -229,6 +229,8 @@ func slotRun(label, prioFlag string, argv []string) int {
 		// stays held until it exits even if this process is killed outright.
 		child.ExtraFiles = []*os.File{held.File()}
 		rec.Slot, rec.Slots = held.Slot+1, n
+		rec.Command = slotReceiptCommand(argv)
+		rec.CWD, _ = os.Getwd()
 		rec.StartedAt = time.Now()
 		rec.LoadStart = buildslot.LoadAvg()
 		logged = true
@@ -278,4 +280,15 @@ func slotExitCode(err error) int {
 	}
 	fmt.Fprintf(os.Stderr, "commandem: slot run: %v\n", err)
 	return 1
+}
+
+// slotReceiptCommand is the joined argv kept on the wait-log record so a done
+// claim can be matched to the test runs of its worktree. Capped; the command
+// line only, never its output.
+func slotReceiptCommand(argv []string) string {
+	c := strings.Join(argv, " ")
+	if len(c) > 300 {
+		c = c[:300]
+	}
+	return c
 }
