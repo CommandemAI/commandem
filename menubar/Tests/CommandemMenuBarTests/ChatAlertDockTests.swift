@@ -53,6 +53,7 @@ import XCTest
     /// Mounts a codex pane offscreen, lets `configure` put the chat in a state,
     /// then runs `check` with every accessibility node and the host's screen frame.
     private func mounted(configure: (CommandemChat) throws -> Void,
+                         afterMount: (CommandemChat) -> Void = { _ in },
                          check: ([NSObject], NSRect) -> Void) throws {
         _ = NSApplication.shared
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("alert-dock-" + UUID().uuidString)
@@ -95,6 +96,10 @@ import XCTest
         window.isReleasedWhenClosed = false; window.animationBehavior = .none
         window.contentView = host; window.orderFront(nil)
         defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        host.layoutSubtreeIfNeeded()
+        afterMount(driver.chat)
         host.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         host.layoutSubtreeIfNeeded()
@@ -155,6 +160,31 @@ import XCTest
         explained.lastError = "send failed: broken pipe"
         explained.handleReaderEnded()
         XCTAssertEqual(explained.lastError, "send failed: broken pipe")
+    }
+
+    // MARK: slice 4, nothing masks anything
+
+    func testPlainNoticeIsNotMaskedByDockedAlerts() {
+        let chat = CommandemChat()
+        chat.lastError = "Synthetic error"
+        chat.reconnectStatus = .init(reason: "r", attempt: 1, maxAttempts: 2, retryAt: Date())
+        chat.notice = "Synthetic plain notice"
+        XCTAssertEqual(ChatPaneView.headerSources(chat: chat, vscodeOpen: false), [.generic],
+                       "a plain notice stays in the top row; alerts live in the dock")
+    }
+
+    func testPaneBodyDoesNotReadDockedAlertState() throws {
+        let driver = Driver()
+        driver.chat.registryAgent = "codex"
+        let pane = ChatPaneView(project: "alert-dock-body", model: driver.model, chat: driver.chat,
+            mode: .constant("default"), chatModel: .constant("default"), chatEffort: .constant("default"),
+            chatAgent: .constant("codex"), chatWorkbench: .constant(false), pick: .constant(.fresh),
+            reloadNonce: .constant(0), findRequest: .constant(0))
+        var invalidated = false
+        withObservationTracking({ _ = pane.body }, onChange: { invalidated = true })
+        driver.chat.lastError = "Synthetic body read probe"
+        driver.chat.reconnectStatus = .init(reason: "r", attempt: 1, maxAttempts: 2, retryAt: Date())
+        XCTAssertFalse(invalidated, "alert state changes must re-render only the dock leaf, not the pane body")
     }
 }
 #endif

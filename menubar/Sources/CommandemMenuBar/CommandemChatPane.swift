@@ -1309,45 +1309,26 @@ struct ChatPaneView: View {
         .help("Find in conversation (⌘F)")
     }
 
-    // Source reads retain the legacy exclusive recovery chain; this does not
-    // make previously masked recovery actions eligible.
+    /// Sources for the top notice row. Limit, reconnect and error alerts live in
+    /// the dock (ChatAlertDockLeaf), so none of their state is read here: a
+    /// plain notice no longer hides behind them, and an alert change never
+    /// invalidates the pane body. Advisory headroom was never a pane notice, so
+    /// its inputs (hold, resume, usage windows) are not read either.
     private var noticeHeaderSources: [ChatNoticeHeaderEligibility.Source] {
-        // Preserve the legacy chain's Observation reads: lower error/generic
-        // sources and headroom remain unread while an earlier state masks them.
-        // Quota presence was already read independently by the headroom gate.
-        let headerHasReconnect = chat.reconnectStatus != nil
-        let headerHasLimitResume = !headerHasReconnect && chat.limitResumeController?.pending != nil
-        let headerHasQuotaHold = !headerHasLimitResume && chat.quotaHold != nil
-        let headerHasError = !headerHasReconnect && !headerHasLimitResume && !headerHasQuotaHold && chat.lastError != nil
-        let headerHasGeneric = !headerHasReconnect && !headerHasLimitResume && !headerHasQuotaHold
-            && !headerHasError && chat.paneNoticeOccurrence != nil
-        // Same windows + the same `select` the composer's own meter renders
-        // on (ComposerWeeklyQuotaMeter.body), so the two can never disagree
-        // about whether a weekly-quota value is visible in the input area.
-        let claudeWindowsForHeadroom = chatAgent == "claude"
-            ? ClaudeQuotaPresentation.windows(usage: usage, rateLimit: chat.rateLimit) : []
-        let codexWindowsForHeadroom = codexQuota?.presentationWindows(now: Date()) ?? []
-        let composerWeeklyQuotaVisible = ComposerWeeklyQuotaPresentation.select(
-            agent: chatAgent, claudeWindows: claudeWindowsForHeadroom,
-            codexWindows: codexWindowsForHeadroom, hasCodexReport: codexQuota != nil) != nil
-        let headerHasHeadroom = Self.headerHasHeadroom(
-            hasNonSilentRateLimit: chat.rateLimit.map { $0.severity != .silent } ?? false,
-            quotaHoldActive: headerHasQuotaHold, limitResumeActive: headerHasLimitResume,
-            composerWeeklyQuotaVisible: composerWeeklyQuotaVisible)
-        return ChatNoticeHeaderEligibility.legacySources(.init(
+        Self.headerSources(chat: chat,
+            vscodeOpen: model.projects.first(where: { $0.name == project })?.vscodeOpen == true)
+    }
+
+    static func headerSources(chat: CommandemChat, vscodeOpen: Bool) -> [ChatNoticeHeaderEligibility.Source] {
+        ChatNoticeHeaderEligibility.legacySources(.init(
             flaggedRefusal: chat.flaggedTurn != nil,
             restoredUnsent: !chat.restoredUnsent.isEmpty,
             interrupted: chat.interruptedNotice,
             pendingPeerNote: chat.pendingAnnounceNote != nil,
             privacyIssue: chat.privacyIssue != nil,
             privacyOverride: chat.privacyOverrideUse != nil,
-            reconnect: headerHasReconnect,
-            limitResume: headerHasLimitResume,
-            quotaHold: headerHasQuotaHold,
-            error: headerHasError,
-            generic: headerHasGeneric,
-            headroom: headerHasHeadroom,
-            vscode: model.projects.first(where: { $0.name == project })?.vscodeOpen == true))
+            generic: chat.paneNoticeOccurrence != nil,
+            vscode: vscodeOpen))
     }
 
     /// The row shapes only a short headline; original full text stays in Details.
@@ -1709,8 +1690,7 @@ struct ChatPaneView: View {
         // .error is carried by the alert dock above the composer
         // (ChatAlertDockLeaf), never by this top row.
 
-        if source == .generic, chat.reconnectStatus == nil, chat.quotaHold == nil, chat.lastError == nil,
-           let n = chat.paneNoticeOccurrence {
+        if source == .generic, let n = chat.paneNoticeOccurrence {
             ChatNoticeBanner(notice: n, onDismiss: { guard canAct() else { return }; chat.dismissNotice(n) },
                              onStartFresh: { guard canAct() else { return }; startFreshAfterRefusal() })
                 .equatable()
@@ -1874,7 +1854,7 @@ struct ChatPaneView: View {
         // Limit, error, launch-failure, capacity and model-limit alerts live in the
         // bottom dock (ChatAlertDockLeaf), not the top row.
         let headerItems = noticeItems(
-            sources: noticeHeaderSources.filter { $0 != .limitResume && $0 != .quotaHold && $0 != .error && $0 != .reconnect },
+            sources: noticeHeaderSources,
             context: noticeContext)
         VStack(spacing: 0) {
             // PANE-ROOT structural beacon (wedge 43): the chat pane's own
