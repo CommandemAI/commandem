@@ -302,6 +302,30 @@ final class ComposerCompactAcceptanceTests: XCTestCase {
         }
     }
 
+    /// Owner request 2026-11-29: while a turn runs, Stop stays and a Send button
+    /// sits beside it, disabled while the draft is empty. Both buttons call the
+    /// pane's own `submit` (the path Return uses), so mid-turn dispatch is
+    /// unchanged; this pins presence, order and the empty-draft state.
+    func testBusyComposerShowsStopAndSendTogether() throws {
+        try withComposer(width: 520, busy: true) { fixture in
+            let stop = try action("Stop generating", fixture: fixture)
+            let send = try action("Send message", fixture: fixture)
+            XCTAssertFalse(stop === send)
+            let stopFrame = try screenFrame(stop, fixture: fixture)
+            let sendFrame = try screenFrame(send, fixture: fixture)
+            XCTAssertLessThan(sendFrame.maxX, stopFrame.minX + 1, "Send sits before Stop; Stop keeps the trailing end")
+            func enabled(_ o: NSObject) -> Bool {
+                (o as? NSControl)?.isEnabled ?? (o as? any NSAccessibilityProtocol)?.isAccessibilityEnabled() ?? false
+            }
+            XCTAssertFalse(enabled(send), "no draft: Send is disabled while busy")
+            // Not asserted here: Send enabling after typing. This harness mounts
+            // `ChatPaneView(...).composerBox` outside the SwiftUI graph, so the
+            // pane's @State draft cannot update (see the class comment).
+            // `canSend` and the Return path are unchanged: both buttons call `submit`.
+            XCTAssertNoThrow(try action("Stop generating", fixture: fixture))
+        }
+    }
+
     /// Owner report 2026-11-28: after sending, the composer never showed Stop.
     /// The mounted bar must follow `chat.busy` LIVE (idle -> busy -> idle) with
     /// no key change, the way a real send flips it after the bar is mounted.
