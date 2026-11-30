@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import app.commandem.android.data.DemoCommandemApi
 import app.commandem.android.data.FixtureStatusRepository
+import app.commandem.android.data.GmsPairingScanner
 import app.commandem.android.data.KeystoreCredentialStore
 import app.commandem.android.data.OwnerCheck
 import app.commandem.android.data.OwnerGate
@@ -63,6 +64,7 @@ class MainActivity : FragmentActivity() {
                         foldPosture = rememberFoldPosture(this),
                         accessModeStore = accessStore,
                         ownerGate = ownerGate,
+                        scanner = GmsPairingScanner(this),
                         demoApiFactory = { DemoCommandemApi(FixtureStatusRepository(applicationContext)::load) },
                     )
                 }

@@ -139,22 +139,15 @@ recompute the server's counts.
   bearer-token entry stays as "Advanced: manual token" underneath (for a
   static `--token-file` token, which has no one-time code of its own).
   `PairingPayload.parse` (pure, hand-parsed rather than `java.net.URI`
-  because the Go side embeds an un-percent-encoded nested URL) is ready
-  for a future QR-camera entry point to feed, but no camera UI is wired
-  yet -- see "Deferred" below for why.
+  because the Go side embeds an un-percent-encoded nested URL) reads both
+  the `commandem://pair?u=..&c=..` link and the `<url>/pair?c=..` web
+  link. The setup screen's "Scan QR" button feeds it through the
+  `PairingScanner` interface (Google's code scanner module, no CAMERA
+  permission; see docs/dependencies-and-migrations.md).
 
 Deferred to a later pass (not required by this Mission phase, recorded so
 a future contributor doesn't assume they're missing):
 
-- **QR camera scanning.** `PairingPayload` (the parse half) is built and
-  JVM-tested; the CAMERA-permission + preview UI is not. Reasoning: this
-  repo's only verification floor without a physical device is JVM tests
-  plus a HEADLESS emulator (`-no-window`), which has no real camera feed
-  to scan a QR code from -- wiring a scanning library (e.g.
-  `zxing-android-embedded`, no Play Services needed) would add a
-  dependency and a permission flow this pass could not actually exercise
-  end to end. The one-time-code TEXT entry above covers the same "pair
-  without pasting a 64-char bearer token" goal without that gap.
 - Multi-server profiles, sign-out/clear-connection UI, swipe-to-ack/
   snooze on list rows, inbox plan approve/deny, and colors from
   the shared design tokens in `contract/gen/DesignTokens.kt`. The tokens
