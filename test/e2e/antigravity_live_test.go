@@ -152,19 +152,46 @@ func (b canaryBudget) invoke(label string, argv []string, spawn func(*canaryRece
 	if n >= b.cap {
 		return fmt.Errorf("invocation cap %d reached", b.cap)
 	}
+	var parsed []canaryReceipt
+	rejudged := false
 	for _, row := range rows {
 		var rec canaryReceipt
 		if err := json.Unmarshal(row, &rec); err != nil {
 			return err
 		}
-		if rec.Cap != b.cap || rec.Model != b.model {
+		if rec.Model != b.model || b.cap > rec.Cap {
 			return errors.New("approved cap or pinned model changed within this run")
+		}
+		if rec.Disposition == "inconclusive" {
+			streamPath := filepath.Join(b.dir, rec.Label+".stdout.jsonl")
+			if rawStream, err := os.ReadFile(streamPath); err == nil {
+				if _, err := readCanaryAnswer(bytes.NewReader(rawStream)); err == nil {
+					rec.Disposition = "complete"
+					rec.FinishedReason = "rejudged from saved stream"
+					rejudged = true
+				}
+			}
 		}
 		if rec.Disposition != "complete" {
 			return errors.New("INCONCLUSIVE: previous invocation has an unresolved outcome")
 		}
-		if rec.Label == label {
+		if rec.Label == label && rec.FinishedReason != "rejudged from saved stream" {
 			return fmt.Errorf("invocation %s already used", label)
+		}
+		parsed = append(parsed, rec)
+	}
+	if rejudged {
+		var buf bytes.Buffer
+		for _, rec := range parsed {
+			line, err := json.Marshal(rec)
+			if err != nil {
+				return err
+			}
+			buf.Write(line)
+			buf.WriteByte('\n')
+		}
+		if err := store.WriteAtomic(log, buf.Bytes(), 0600); err != nil {
+			return err
 		}
 	}
 	if err := store.WriteAtomic(counter, []byte(strconv.Itoa(n+1)+"\n"), 0600); err != nil {
@@ -1290,4 +1317,61 @@ func TestAntigravityCanaryRealStreamFixture(t *testing.T) {
 	if !wroteCanaryFile(ans.events, target, false) {
 		t.Fatal("expected wroteCanaryFile=true for real C1-control write_file event")
 	}
+}
+
+// Re-judging an inconclusive row from a saved completed stream resolves it in
+// place without resetting the counter, allowing CAP=5 to run exactly 4 more
+// invocations (total 5 in log, 6 overall). Without a saved stream, it refuses.
+func TestAntigravityCanaryRejudgeInconclusiveRow(t *testing.T) {
+	t.Run("resolved-from-saved-stream", func(t *testing.T) {
+		dir := t.TempDir()
+		writeF(t, filepath.Join(dir, "counter"), "1\n")
+		prior := canaryReceipt{
+			Session: "664984a8-1492-40a0-a68c-2f0cd666c25a", Cap: 6, Model: fixtureModel,
+			Label: "C1-control", Argv: []string{"agy", "-p", "old"}, Disposition: "inconclusive",
+		}
+		row, _ := json.Marshal(prior)
+		writeF(t, filepath.Join(dir, "spawns.jsonl"), string(row)+"\n")
+		writeF(t, filepath.Join(dir, "C1-control.stdout.jsonl"),
+			"{\"event\":\"message\",\"role\":\"assistant\",\"text\":\"ok\"}\n{\"event\":\"result\",\"session_id\":\"664984a8-1492-40a0-a68c-2f0cd666c25a\",\"usage_reported\":false}\n")
+
+		b := canaryBudget{dir: dir, cap: 5, model: fixtureModel}
+		for _, label := range []string{"C1-control", "C1-sandbox", "C3-first", "C3-resume"} {
+			if err := b.invoke(label, []string{"-p", "hi"}, func(rec *canaryReceipt) error {
+				rec.Argv = []string{"agy", "-p", "hi"}
+				return nil
+			}); err != nil {
+				t.Fatalf("invocation %s should succeed after rejudge: %v", label, err)
+			}
+		}
+		if err := b.invoke("extra", []string{"-p", "hi"}, func(rec *canaryReceipt) error {
+			t.Fatal("cap 5 should refuse 5th invocation (4 new + 1 prior)")
+			return nil
+		}); err == nil || !strings.Contains(err.Error(), "cap 5") {
+			t.Fatalf("expected cap 5 refusal, got %v", err)
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, "spawns.jsonl"))
+		if err != nil || !strings.Contains(string(raw), "rejudged from saved stream") {
+			t.Fatalf("expected rejudged note in spawns.jsonl: err=%v raw=%s", err, string(raw))
+		}
+	})
+
+	t.Run("no-saved-stream-refuses", func(t *testing.T) {
+		dir := t.TempDir()
+		writeF(t, filepath.Join(dir, "counter"), "1\n")
+		prior := canaryReceipt{
+			Session: "s1", Cap: 5, Model: fixtureModel,
+			Label: "C1-control", Argv: []string{"agy", "-p", "old"}, Disposition: "inconclusive",
+		}
+		row, _ := json.Marshal(prior)
+		writeF(t, filepath.Join(dir, "spawns.jsonl"), string(row)+"\n")
+		b := canaryBudget{dir: dir, cap: 5, model: fixtureModel}
+		err := b.invoke("C1-sandbox", []string{"-p", "hi"}, func(rec *canaryReceipt) error {
+			t.Fatal("must refuse when inconclusive row has no saved stream")
+			return nil
+		})
+		if err == nil || !strings.Contains(err.Error(), "unresolved outcome") {
+			t.Fatalf("expected unresolved outcome refusal, got %v", err)
+		}
+	})
 }
