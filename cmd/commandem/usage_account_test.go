@@ -260,3 +260,62 @@ sleep 30
 		t.Fatalf("named PTY fallback contaminated default cache: %v", err)
 	}
 }
+
+// TestClaudeQuotaIsOneRecordPerLogin pins the 2026-11-30 owner decision "one
+// number per login". Two profiles signed in as one account share one quota, so
+// a capture written through either must be readable through both, and the
+// freshest record wins. Before: the default profile kept a 2026-11-27 100%
+// record while the Admiral's turns wrote to the named profile's cache.
+func TestClaudeQuotaIsOneRecordPerLogin(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "support"))
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	work, err := agentaccount.Add("claude", "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := agentaccount.Add("claude", "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	signIn := func(path, uuid string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(map[string]any{"oauthAccount": map[string]any{"accountUuid": uuid}})
+		if err := os.WriteFile(path, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	signIn(filepath.Join(home, ".claude.json"), "uuid-one-login")
+	signIn(filepath.Join(work.Home, ".claude.json"), "uuid-one-login")
+	signIn(filepath.Join(other.Home, ".claude.json"), "uuid-another-login")
+	write := func(account, at string, pct int) {
+		t.Helper()
+		path := agents.ClaudeRealUsagePath(account)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		limits, _ := json.Marshal(map[string]any{"seven_day": map[string]any{"used_percentage": pct}})
+		b, _ := json.Marshal(claudeUsageCache{SchemaVersion: claudeUsageCacheVersion, CapturedAt: at,
+			Profile: account, RateLimits: limits})
+		if err := os.WriteFile(path, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(agentaccount.DefaultName, "2026-11-27T17:17:29Z", 100) // the stale record
+	write("work", "2026-11-30T15:33:00Z", 11)                    // the live capture
+	write("other", "2026-11-30T16:00:00Z", 55)                   // another login, newer
+
+	for _, account := range []string{agentaccount.DefaultName, "work"} {
+		got := loadClaudeRealUsageForAccount(account)
+		if got == nil || got.SevenDay == nil || got.SevenDay.UsedPercentage != 11 || got.CapturedAt != "2026-11-30T15:33:00Z" {
+			t.Fatalf("%s must read its login's freshest record (11%% at 2026-11-30T15:33:00Z), got %+v", account, got)
+		}
+	}
+	if got := loadClaudeRealUsageForAccount("other"); got == nil || got.SevenDay.UsedPercentage != 55 {
+		t.Fatalf("a different login keeps its own record, got %+v", got)
+	}
+}

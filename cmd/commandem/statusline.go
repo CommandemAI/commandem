@@ -312,8 +312,58 @@ func loadClaudeRealUsage() *claudeRealUsage {
 	return loadClaudeRealUsageForAccount(agentaccount.DefaultName)
 }
 
+// claudeLoginCachePath answers "one number per login" (owner decision
+// 2026-11-30). Profiles signed in as the same account share one quota, so a
+// capture written through any of them must be readable through all of them.
+// Records stay per profile (additive, no new state); a reader picks the
+// freshest captured_at among the profiles with the same sign-in fingerprint
+// (agentaccount.SameAccountGroups, the source the fleet warning uses). Unknown
+// identity never groups, so an unrelated profile keeps its own record.
+func claudeLoginCachePath(account string) string {
+	own := claudeUsageCachePathForAccount(account)
+	name := strings.TrimSpace(account)
+	if name == "" {
+		name = agentaccount.DefaultName
+	}
+	groups, err := agentaccount.SameAccountGroups("claude")
+	if err != nil {
+		return own
+	}
+	capturedAt := func(path string) time.Time {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return time.Time{}
+		}
+		var c claudeUsageCache
+		if json.Unmarshal(b, &c) != nil || len(c.RateLimits) == 0 {
+			return time.Time{}
+		}
+		t, _ := time.Parse(time.RFC3339, c.CapturedAt)
+		return t
+	}
+	for _, g := range groups {
+		member := false
+		for _, a := range g.Accounts {
+			member = member || strings.EqualFold(a, name)
+		}
+		if !member {
+			continue
+		}
+		best, bestAt := own, capturedAt(own)
+		for _, a := range g.Accounts {
+			if path := claudeUsageCachePathForAccount(a); path != own {
+				if at := capturedAt(path); at.After(bestAt) {
+					best, bestAt = path, at
+				}
+			}
+		}
+		return best
+	}
+	return own
+}
+
 func loadClaudeRealUsageForAccount(account string) *claudeRealUsage {
-	b, err := os.ReadFile(claudeUsageCachePathForAccount(account))
+	b, err := os.ReadFile(claudeLoginCachePath(account))
 	if err != nil {
 		return nil
 	}
