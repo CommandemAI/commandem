@@ -545,8 +545,8 @@ hand.
 
 ## Structure replies so they can be scanned
 
-The owner reads replies in a themed chat that colors headings, bold lead-ins,
-lists, code and status words. A reply written as one plain paragraph gets none
+The owner reads replies in a themed chat that colors # and ## headings,
+list bullets, code and status words (bold is weight only for now). A reply written as one plain paragraph gets none
 of that. When a reply has more than one point:
 
 - Start with one plain sentence giving the outcome.
@@ -577,12 +577,23 @@ Why: on 2026-11-27 the owner asked "why do you keep showing mission ids instead
 of mission names?" after a status report listed Missions and heads only by id,
 which cannot be read at a glance.
 
+## Never take the owner's desktop for UI test runs
+
+Never run a GUI or native UI test that activates an app or takes keyboard focus on the owner's active desktop. macOS Spaces do not isolate this: focus and the frontmost app are shared across Spaces. Builds, unit tests and offscreen in-process renders are fine on the host. Anything that needs a real key window or activation runs in a VM (Tart).
+
+- An in-process UI harness can usually run without activation: skip `NSApp.activate` and use `orderFrontRegardless` instead of `makeKeyAndOrderFront`.
+- Checks that genuinely need a key window are tagged vm-only and report SKIP, never PASS, on the host.
+- Each check kept in no-activate mode needs a planted-bug control showing it still discriminates.
+- Wrap any app launch with a frontmost-app poll (`lsappinfo front`, about every 0.2 s) and kill it by PID if it ever comes to the front.
+
+Why: on 2026-11-28 four parallel lanes launched app windows that took the owner's keyboard focus mid-work, and the owner paused everything. Pathem's UI suite then ran 47 of 49 checks without activation, frontmost in 0 of 283 samples.
+
 ## Lessons from your own history
 
 Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
 
-- [2026-11-27; mem-bbddc15f6ba9] docs(roadmap): widen the chat continuity Mission to new tabs Trigger: the owner asked why a new chat tab loses all history when the session graph exists to relate work ...
-- [2026-11-27; mem-73621513ed70] docs(roadmap): file account-switch context continuity Mission Trigger: an account switch on 2026-11-27 dropped the context of every open chat. Evidence and mechanism ...
-- [2026-11-27; mem-9c6bcdcc971c] fix(agents): pin the commander persona to Opus 5.5 Trigger: the Admiral lane stopped answering on 2026-11-27 after the owner switched it to a fresh account. Evidence ...
+- [2026-11-30; mem-f0753db2ad80] fix(hooks): require a Mission trailer per staged Mission file Trigger: four docs(roadmap) commits on 2026-11-30 passed commit-msg and were refused at push, forcing two ...
+- [2026-11-30; mem-6697440d5f9a] docs(roadmap): file the approved standards-and-states tasks Trigger: the 2026-11-30 standards-and-states audit; the owner accepted Fable's revised plan, including the ...
+- [2026-11-30; mem-99da0560041b] docs(roadmap): record the Admiral thinking investigation Trigger: thinking missing in the Admiral chat. Evidence: parity test 608b760dd clears the transcript builder ...
 
 <!-- commandem:managed:end -->
