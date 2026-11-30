@@ -2366,6 +2366,16 @@ struct ChatPaneView: View {
             let resumeTarget = privacyMode.usesEphemeralRetention ? nil
                 : chat.checkScopeID != nil ? chat.sessionID : chat.restartResume(agent: chatAgent, pick: pick, project: project,
                                      account: agentAccount)
+            let restart = PaneRestartClassifier.classify(
+                oldKey: chat.controlKey, newKey: chatKey,
+                isRunning: chat.isRunning, stagedResume: chat.hasStagedLimitResume)
+            let restartLine = PaneRestartClassifier.traceLine(
+                restart, oldKey: chat.controlKey, newKey: chatKey, account: agentAccount,
+                agent: chatAgent, mode: mode)
+            Task.detached(priority: .utility) { ChatTrace.note(restartLine) }
+            // A passive remount (same key) during a limit hold must not stop() the chat:
+            // stop() cancels the staged resume. A real binding change keeps stop + start.
+            if restart.decision == .keepStagedResume { return }
             chat.stop()
             chat.controlKey = chatKey
             if let handoff = pendingAgentHandoff, handoff.targetAgent == chatAgent,
@@ -3472,5 +3482,31 @@ extension ChatPaneView {
         return [phase, pending.preview?.previewRevision ?? "",
                 pending.selectedIDs.sorted().joined(separator: "\u{0}"),
                 pending.expandedIDs.sorted().joined(separator: "\u{0}")]
+    }
+}
+
+
+/// Classifies why the pane's start task fired when the chat is not running.
+/// A passive remount (view identity change, same chatKey) while a limit
+/// resume is staged must leave the chat alone: stop() cancels the staged
+/// resume. A key change (account, agent, mode, session...) is a real binding
+/// change and keeps today's stop + start.
+enum PaneRestartClassifier {
+    enum Decision: Equatable { case keepStagedResume, restart }
+    enum Reason: String, Equatable { case keyChange = "key_change", viewIdentity = "view_identity" }
+    struct Result: Equatable { let decision: Decision; let reason: Reason }
+
+    static func classify(oldKey: String, newKey: String, isRunning: Bool, stagedResume: Bool) -> Result {
+        let reason: Reason = oldKey == newKey ? .viewIdentity : .keyChange
+        if reason == .viewIdentity, !isRunning, stagedResume {
+            return Result(decision: .keepStagedResume, reason: reason)
+        }
+        return Result(decision: .restart, reason: reason)
+    }
+
+    static func traceLine(_ r: Result, oldKey: String, newKey: String, account: String,
+                          agent: String, mode: String) -> String {
+        "PANE-RESTART reason=\(r.reason.rawValue) decision=\(r.decision == .restart ? "restart" : "keep_staged_resume") "
+            + "agent=\(agent) account=\(account) mode=\(mode) oldKey=\(oldKey) newKey=\(newKey)"
     }
 }

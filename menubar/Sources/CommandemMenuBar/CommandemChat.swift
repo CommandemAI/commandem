@@ -7248,6 +7248,8 @@ final class CommandemChat {
     // stopped or whose claude exited is restarted on the next visit
     // (revived) instead of reattaching to a dead pane.
     var isRunning: Bool { process?.isRunning == true }
+    /// A limit resume is staged (spec held); stop() would cancel it.
+    var hasStagedLimitResume: Bool { limitResumeSpec != nil }
 
 #if DEBUG
     @ObservationIgnored var handshakeForTesting: ((Data) -> Void)?

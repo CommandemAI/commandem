@@ -357,4 +357,47 @@ final class CommandemChatPaneTests: XCTestCase {
     private func projName() -> String {
         "CTPTest-\(UUID().uuidString.prefix(8))"
     }
+
+    // MARK: pane restart classification (limit hold)
+
+    @MainActor
+    private func applyPaneRestart(_ chat: CommandemChat, oldKey: String, newKey: String) -> PaneRestartClassifier.Result {
+        let r = PaneRestartClassifier.classify(oldKey: oldKey, newKey: newKey,
+            isRunning: chat.isRunning, stagedResume: chat.hasStagedLimitResume)
+        if r.decision == .restart { chat.stop() }
+        return r
+    }
+
+    @MainActor
+    func testPassiveRemountDuringLimitHoldKeepsStagedResume() {
+        let chat = CommandemChat()
+        chat.testSeedRelaunchQueueFacts(limitBlocked: true)
+        XCTAssertTrue(chat.hasStagedLimitResume)
+        let r = applyPaneRestart(chat, oldKey: "p|s|default|codex", newKey: "p|s|default|codex")
+        XCTAssertEqual(r.decision, .keepStagedResume)
+        XCTAssertEqual(r.reason, .viewIdentity)
+        XCTAssertTrue(chat.hasStagedLimitResume, "a passive remount must not cancel the staged resume")
+    }
+
+    @MainActor
+    func testRealBindingChangeStillCancelsStagedResume() {
+        let chat = CommandemChat()
+        chat.testSeedRelaunchQueueFacts(limitBlocked: true)
+        let r = applyPaneRestart(chat, oldKey: "p|s|default|codex|account:a", newKey: "p|s|default|codex|account:b")
+        XCTAssertEqual(r.decision, .restart)
+        XCTAssertEqual(r.reason, .keyChange)
+        XCTAssertFalse(chat.hasStagedLimitResume, "an account change is a real binding change and cancels")
+    }
+
+    func testRemountWithoutStagedResumeKeepsTodaysRestart() {
+        let r = PaneRestartClassifier.classify(oldKey: "k", newKey: "k", isRunning: false, stagedResume: false)
+        XCTAssertEqual(r.decision, .restart)
+    }
+
+    func testPaneRestartTraceLineNamesKeysAndReason() {
+        let r = PaneRestartClassifier.classify(oldKey: "a", newKey: "b", isRunning: false, stagedResume: true)
+        let line = PaneRestartClassifier.traceLine(r, oldKey: "a", newKey: "b", account: "acct", agent: "codex", mode: "default")
+        XCTAssertTrue(line.hasPrefix("PANE-RESTART reason=key_change decision=restart"))
+        XCTAssertTrue(line.contains("oldKey=a") && line.contains("newKey=b") && line.contains("account=acct"))
+    }
 }
