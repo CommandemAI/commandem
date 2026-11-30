@@ -570,6 +570,29 @@ final class AccountLimitSwitchChatTests: XCTestCase {
         XCTAssertEqual(lines("accounts.log"), ["default"])
         XCTAssertEqual(chat.accountSwitchOffer()?.account, "work", "the banner still offers it")
     }
+    func testHoldWithNoResetTextTakesTheAccountUsageCacheReset() async throws {
+        // Codex 2026-11-30: "You\u{2019}ve hit your usage limit ... try again later" names no
+        // reset, so the hold had resetsAt nil and nothing was ever scheduled.
+        let (chat, _) = try await start(agent: "codex", accounts: ["default", "work"], limited: [],
+            rows: [atLimit("codex", "default"), fine("codex", "work")])
+        chat.sendOwnerMessage("hello")
+        try await waitFor("answered") { chat.messages.contains { $0.role == "assistant" } }
+        chat.enterQuotaHold(kind: .limit, raw: "Codex turn failed: You\u{2019}ve hit your usage limit. Try again later.", midTurn: true)
+        let at = try XCTUnwrap(chat.quotaHold?.resetsAt, "a hold with no reset time sits forever")
+        XCTAssertEqual(at.timeIntervalSince1970, reset.timeIntervalSince1970, accuracy: 2)
+    }
+    @MainActor
+    func testHoldWithNoResetAnywhereGetsABoundedRecheck() async throws {
+        let (chat, _) = try await start(agent: "codex", accounts: ["default"], limited: [], rows: nil)
+        chat.sendOwnerMessage("hello")
+        try await waitFor("answered") { chat.messages.contains { $0.role == "assistant" } }
+        let now = Date()
+        chat.enterQuotaHold(kind: .limit, raw: "Codex turn failed: usage limit. Try again later.", midTurn: true, now: now)
+        let at = try XCTUnwrap(chat.quotaHold?.resetsAt, "no reset and no recheck")
+        XCTAssertGreaterThan(at.timeIntervalSince(now), 0)
+        XCTAssertLessThanOrEqual(at.timeIntervalSince(now), 3600)
+    }
+    @MainActor
 
     func testCreditsHoldNeverSwitches() async throws {
         let (chat, _) = try await start(accounts: ["default", "work"], limited: [],
