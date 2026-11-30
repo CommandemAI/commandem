@@ -412,15 +412,20 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 	missions, _ := cmd.Flags().GetBool("missions")
 	ownerEye, _ := cmd.Flags().GetBool("owner-eye")
 	linksMode, _ := cmd.Flags().GetBool("links")
+	cleanTemp, _ := cmd.Flags().GetBool("clean-temp")
 	exclusive := 0
-	for _, b := range []bool{deps, missions, ownerEye, linksMode} {
+	for _, b := range []bool{deps, missions, ownerEye, linksMode, cleanTemp} {
 		if b {
 			exclusive++
 		}
 	}
 	if exclusive > 1 {
-		fmt.Fprintln(os.Stderr, "commandem: doctor --deps, --missions, --owner-eye, and --links are mutually exclusive.")
+		fmt.Fprintln(os.Stderr, "commandem: doctor --deps, --missions, --owner-eye, --links, and --clean-temp are mutually exclusive.")
 		return 2
+	}
+
+	if cleanTemp {
+		return cmdDoctorCleanTemp(apply, asJSON)
 	}
 
 	// --deps is a separate preflight: external tools + auth, not the registry.
