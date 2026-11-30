@@ -503,6 +503,11 @@ commandem doctor --json         # additive key "manifest_problems": every regist
                               #   project whose commandem.toml does not parse,
                               #   with the named cause (git conflict markers
                               #   and line spans, or TOML line/column) + fix.
+commandem doctor --clean-temp [--apply] [--json]
+                              # list build/test leftovers older than a day (private test
+                              #   homes in the temp folder, stale Chrome code_sign_clone
+                              #   folders, never the newest clone); --apply deletes them.
+                              #   `commandem health` warns when they pile up.
 commandem doctor --live [<provider>] [--account <name>] [--modes] [--yes] [--dry-run] [--json]
                               # OWNER-INVOKED live check, SPENDS REAL provider
                               #   quota (provider-mode contract Part B). One
