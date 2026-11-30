@@ -141,7 +141,7 @@ final class NamedAnnouncePipelineTests: XCTestCase {
         XCTAssertTrue(FileManager.default.createFile(atPath: recordURL.path, contents: storedBytes,
                                                      attributes: [.posixPermissions: 0o600]))
         let expected = NamedAnnounceWatch.composed(record)
-        XCTAssertTrue(expected.hasPrefix("[operator from " + sender + "]"))
+        XCTAssertTrue(expected.hasPrefix("[note from " + sender + "]"))
         XCTAssertTrue(expected.contains("commandem announce --to " + sender))
         XCTAssertTrue(expected.contains("Suggested replies: Ready | Blocked"))
         XCTAssertTrue(expected.contains("Lane instructions: ~/Library/Application Support/commandem/orchestration/lane-rules.md"))

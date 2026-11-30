@@ -26,7 +26,7 @@ func IsNoise(text string) bool {
 	if strings.HasPrefix(low, "⟳ commandem") {
 		return true
 	}
-	if strings.HasPrefix(low, "[operator]") {
+	if strings.HasPrefix(low, "[operator]") || strings.HasPrefix(low, "[note from @") {
 		return true
 	}
 	for _, p := range transientSystemPrefixes {
