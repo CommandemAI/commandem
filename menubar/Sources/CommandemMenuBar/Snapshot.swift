@@ -8615,6 +8615,56 @@ enum Snapshot {
             }
         }
 
+        // Bottom limit dock (m-e0113534): the limit status and its controls sit
+        // directly above the composer. Midnight and light, with held messages,
+        // with none, and with a staged resume.
+        let priorDockTheme = ThemeStore.verificationOverride
+        for (suffix, dark) in [("midnight", true), ("light", false)] {
+            ThemeStore.verificationOverride = toolbarFixtureThemeForBar(dark: dark)
+            for (kind, held) in [("held", true), ("none", false), ("resume", false)] {
+                let name = "57e-chat-limit-dock-\(kind)-\(suffix)"
+                trace(name)
+                shot(name, into: dir, size: CGSize(width: 720, height: 150)) {
+                    let now = Date()
+                    let hold = CommandemChat.QuotaHold(
+                        kind: .limit, reason: "You've hit your session limit",
+                        resetsAt: now.addingTimeInterval(2 * 3600), hits: 1, startedAt: now,
+                        sendAtReset: true)
+                    let title = ChatUsageLimitPresentation.title(provider: "Claude", account: "work")
+                    return VStack(spacing: 0) {
+                        Text("Synthetic transcript area, no provider session")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if kind == "resume" {
+                            let pending = ChatLimitResumeController.Pending(
+                                episode: "e1", recordID: nil, agent: "claude",
+                                resetAt: now.addingTimeInterval(2 * 3600), phase: .pending,
+                                detail: "Waiting for this agent's usage to recover.")
+                            ChatLimitDock(status: ChatLimitDockPresentation.status(pending: pending, now: now)) {
+                                ChatLimitResumeCard(pending: pending, onCancel: {}, onDisableForTab: {}, compact: true)
+                            }
+                        } else {
+                            ChatLimitDock(status: ChatLimitDockPresentation.status(
+                                hold: hold, heldCount: held ? 2 : 0, title: title, resumeDetail: nil, now: now)) {
+                                ChatQuotaHoldBanner(hold: hold, heldCount: held ? 2 : 0, currentAgent: "claude",
+                                    window: "five_hour", now: now, combineCount: held ? 2 : nil, compact: true,
+                                    onOpenUsage: {}, onSendAtReset: { _ in }, onCombine: {}, onSendNow: {},
+                                    onSwitchAgent: { _ in }, onDismiss: {})
+                            }
+                        }
+                        Text("Message composer")
+                            .font(.callout).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .padding(.horizontal, Space.sm)
+                    }
+                    .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                    .themedForeground()
+                    .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+        }
+        ThemeStore.verificationOverride = priorDockTheme
+
         // Composer row icon tint rule: neutral gray for every icon button, the
         // accent only for an active state (Probes on = filled accent pill).
         let priorRowTheme = ThemeStore.verificationOverride

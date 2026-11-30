@@ -276,7 +276,7 @@ final class ChatLimitResumeAssembledWindowCaptureTests: XCTestCase {
     }
     private func pendingPredicate(_ fixture: Fixture) throws -> Bool {
         guard fixture.chat.limitResumeController?.pending != nil else { return false }
-        return try has("Resume after this usage limit", in: fixture)
+        return try has("Resumes at", in: fixture)
     }
     private func require(_ condition: Bool, _ message: String) throws {
         guard condition else { XCTFail(message); throw Invalid.state }

@@ -90,14 +90,23 @@ import XCTest
     }
     private func textValues(_ object: NSObject) -> [String] {
         if let accessible = object as? any NSAccessibilityProtocol {
+            // A value may be an NSAttributedString (a text view); bridging it with
+            // `as? String` raises an unrecognized-selector exception.
+            let raw = accessible.accessibilityValue()
+            let value = (raw as? NSAttributedString)?.string ?? (raw as? NSString).map { $0 as String }
             return [accessible.accessibilityLabel(), accessible.accessibilityTitle(),
-                    accessible.accessibilityValue() as? String].compactMap { $0 }.filter { !$0.isEmpty }
+                    value].compactMap { $0 }.filter { !$0.isEmpty }
         }
-        let dynamic: AnyObject = object
-        var values = [dynamic.accessibilityLabel?(), dynamic.accessibilityTitle?()].compactMap { $0 }
-        let selector = NSSelectorFromString("accessibilityValue")
-        if object.responds(to: selector),
-           let value = object.perform(selector)?.takeUnretainedValue() as? String { values.append(value) }
+        // Fetch every attribute through its selector and test the runtime class:
+        // some elements hand back an NSAttributedString where Swift expects a String.
+        var values: [String] = []
+        for name in ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"] {
+            let selector = NSSelectorFromString(name)
+            guard object.responds(to: selector),
+                  let raw = object.perform(selector)?.takeUnretainedValue() else { continue }
+            if let attributed = raw as? NSAttributedString { values.append(attributed.string) }
+            else if let text = raw as? NSString { values.append(text as String) }
+        }
         return values.filter { !$0.isEmpty }
     }
     private func button(_ title: String, in host: NSView) -> NSObject? {

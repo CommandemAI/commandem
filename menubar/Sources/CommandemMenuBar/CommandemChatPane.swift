@@ -1791,49 +1791,6 @@ struct ChatPaneView: View {
                 .equatable()
         }
 
-        if source == .limitResume, chat.reconnectStatus == nil,
-           let pending = chat.limitResumeController?.pending {
-            ChatLimitResumeCard(pending: pending,
-                onCancel: { guard canAct() else { return }; chat.cancelLimitResume() },
-                onDisableForTab: {
-                    guard canAct() else { return }
-                    chat.cancelLimitResume(disableForTab: true)
-                })
-                .equatable()
-        }
-
-        if source == .quotaHold, chat.reconnectStatus == nil,
-           chat.limitResumeController?.pending == nil, let hold = chat.quotaHold {
-            let merge = chat.heldBurstMerge
-            ChatQuotaHoldBanner(
-                hold: hold, heldCount: chat.heldCount, currentAgent: chatAgent,
-                window: chat.rateLimit?.type, now: Date(),
-                combineCount: chat.pendingImages.isEmpty
-                    && merge?.fingerprint != heldBurstSuppressedFingerprint ? merge?.count : nil,
-                resumeDetail: chat.limitResumeHoldDetail,
-                switchOffer: chat.accountSwitchOffer(),
-                onSwitchAccount: { offer in
-                    guard canAct() else { return }
-                    chat.switchAccountAfterUsageLimit(to: offer.account, reportsUsage: offer.reportsUsage)
-                },
-                onOpenUsage: { guard canAct() else { return }; model.openUsage(for: project) },
-                onSendAtReset: { guard canAct() else { return }; chat.armSendAtReset($0) },
-                onCombine: { guard canAct() else { return }; beginHeldBurstPreview() },
-                onSendNow: {
-                    guard canAct() else { return }
-                    cancelHeldBurstPreview(keepSeparate: true)
-                    chat.releaseQuotaHold(dispatch: true)
-                },
-                onSwitchAgent: { agent in
-                    guard canAct() else { return }
-                    // The agent binding change restarts the session (the
-                    // chatKey .task); the held messages ride the new one.
-                    chat.prepareHeldDispatchAfterSwitch()
-                    chatAgent = agent
-                },
-                onDismiss: { guard canAct() else { return }; chat.releaseQuotaHold(dispatch: false) })
-        }
-
         if source == .error, chat.reconnectStatus == nil, chat.quotaHold == nil, let err = chat.lastError {
             if let limit = chat.modelLimit {
                 ChatModelLimitBanner(
@@ -1928,12 +1885,68 @@ struct ChatPaneView: View {
     }
 
 
+    /// The usage-limit status, resume controls and held-message actions, docked
+    /// directly above the composer instead of in the top notice row. Same
+    /// precedence as the header chain: a reconnect masks it, a staged resume
+    /// outranks the plain hold.
+    @ViewBuilder private var limitDock: some View {
+        if chat.reconnectStatus == nil {
+            if let pending = chat.limitResumeController?.pending {
+                ChatLimitDock(status: ChatLimitDockPresentation.status(pending: pending, now: Date())) {
+                    ChatLimitResumeCard(pending: pending,
+                        onCancel: { chat.cancelLimitResume() },
+                        onDisableForTab: { chat.cancelLimitResume(disableForTab: true) },
+                        compact: true)
+                }
+            } else if let hold = chat.quotaHold {
+                let merge = chat.heldBurstMerge
+                let started = chat.startedAccount
+                let now = Date()
+                let status = ChatLimitDockPresentation.status(
+                    hold: hold, heldCount: chat.heldCount,
+                    title: ChatUsageLimitPresentation.title(
+                        provider: ChatAgentPrefs.label(started?.agent ?? chatAgent), account: started?.account),
+                    resumeDetail: chat.limitResumeHoldDetail, now: now)
+                ChatLimitDock(status: status) {
+                    ChatQuotaHoldBanner(
+                        hold: hold, heldCount: chat.heldCount, currentAgent: chatAgent,
+                        window: chat.rateLimit?.type, now: now,
+                        combineCount: chat.pendingImages.isEmpty
+                            && merge?.fingerprint != heldBurstSuppressedFingerprint ? merge?.count : nil,
+                        resumeDetail: chat.limitResumeHoldDetail,
+                        compact: true,
+                        switchOffer: chat.accountSwitchOffer(),
+                        onSwitchAccount: { offer in
+                            chat.switchAccountAfterUsageLimit(to: offer.account, reportsUsage: offer.reportsUsage)
+                        },
+                        onOpenUsage: { model.openUsage(for: project) },
+                        onSendAtReset: { chat.armSendAtReset($0) },
+                        onCombine: { beginHeldBurstPreview() },
+                        onSendNow: {
+                            cancelHeldBurstPreview(keepSeparate: true)
+                            chat.releaseQuotaHold(dispatch: true)
+                        },
+                        onSwitchAgent: { agent in
+                            // The agent binding change restarts the session (the
+                            // chatKey .task); the held messages ride the new one.
+                            chat.prepareHeldDispatchAfterSwitch()
+                            chatAgent = agent
+                        },
+                        onDismiss: { chat.releaseQuotaHold(dispatch: false) })
+                }
+            }
+        }
+    }
+
     var body: some View {
         let _ = RenderWatch.tick("ChatPaneView[\(project)]")
         let noticeContext = agentSetupContext
         let noticeEpoch = agentSetupEpoch
         let noticeOwner = noticeOwnerKey(noticeContext)
-        let headerItems = noticeItems(sources: noticeHeaderSources, context: noticeContext)
+        // Limit status lives in the bottom dock (limitDock), not the top row.
+        let headerItems = noticeItems(
+            sources: noticeHeaderSources.filter { $0 != .limitResume && $0 != .quotaHold },
+            context: noticeContext)
         VStack(spacing: 0) {
             // PANE-ROOT structural beacon (wedge 43): the chat pane's own
             // VStack chain, between the split level and the scroll/leaf
@@ -2131,6 +2144,7 @@ struct ChatPaneView: View {
                 boundedHistoryTranscript
             }
 
+            limitDock
             composerEdge
             ChatSpeechTurnDriver(chat: chat, project: project, loopArmed: $spokenTurnLoop) {
                 spokenListenTrigger &+= 1
