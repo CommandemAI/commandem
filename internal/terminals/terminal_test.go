@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/CommandemAI/commandem/internal/screenlock"
+	"github.com/CommandemAI/commandem/internal/testleak"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,11 +21,7 @@ func TestRealHolderSurvivesNewManagerAndNeverRecreatesGoneSession(t *testing.T) 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	screenlock.Hold(t)
-	root, err := os.MkdirTemp("/tmp", "cmterm-test-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(root)
+	root := tempRoot(t)
 	work := t.TempDir()
 	m := Manager{Root: filepath.Join(root, "state"), Sockets: filepath.Join(root, "s"), Screen: "/usr/bin/screen"}
 	s, err := m.Create(ctx, "Project", work, "/bin/cat", nil)
@@ -222,11 +219,7 @@ func TestCloseAllClosesOnlyOwnHoldersAndLeavesForeignScreenAlone(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	screenlock.Hold(t)
-	root, err := os.MkdirTemp("/tmp", "cmterm-test-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(root)
+	root := tempRoot(t)
 	work := t.TempDir()
 	m := Manager{Root: filepath.Join(root, "state"), Sockets: filepath.Join(root, "s"), Screen: "/usr/bin/screen"}
 	a, err := m.Create(ctx, "Project", work, "/bin/cat", nil)
@@ -287,4 +280,19 @@ func TestWithUTF8LocaleAddsOnlyWhenNoLocaleIsSet(t *testing.T) {
 			t.Fatalf("%s must be kept untouched, got %v", k, out)
 		}
 	}
+}
+
+// tempRoot is the short /tmp root a screen holder needs (socket paths are
+// length-limited). Its path is in every holder and login shell command line, so
+// testleak.Guard fails the test if one survives and Reap (which runs first)
+// kills them: the login shells are session leaders that ignore SIGTERM.
+func tempRoot(t *testing.T) string {
+	t.Helper()
+	root, err := os.MkdirTemp("/tmp", "cmterm-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	testleak.Guard(t, root)
+	t.Cleanup(func() { testleak.Reap(root); os.RemoveAll(root) })
+	return root
 }
