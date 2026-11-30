@@ -31,13 +31,17 @@ final class CleanChatTargetTests: XCTestCase {
         for compact in [false, true] {
             let high = ComposerProviderPill.visibleLabel(agent: "codex", model: "gpt-6.1-sol",
                                                          effort: "high", compact: compact)
-            XCTAssertEqual(high, "Codex GPT-6.1-Sol · High", "FULL_MODEL_EXPECTATION")
+            // Below 560 pt the agent name is dropped once a model is set.
+            XCTAssertEqual(high, compact ? "GPT-6.1-Sol · High" : "Codex GPT-6.1-Sol · High", "FULL_MODEL_EXPECTATION")
             XCTAssertTrue(high.hasSuffix(" · High"), "FULL_REASONING_EXPECTATION")
             XCTAssertFalse(high.contains("(H)"))
             XCTAssertTrue(ComposerProviderPill.visibleLabel(agent: "claude", model: "opus",
                 effort: "xhigh", compact: compact).hasSuffix(" · Extra high"), "FULL_REASONING_EXPECTATION")
-            XCTAssertTrue(ComposerProviderPill.visibleLabel(agent: "codex", model: "default",
-                effort: "default", compact: compact).hasSuffix(" · Default reasoning"), "FULL_REASONING_EXPECTATION")
+            let defaultEffort = ComposerProviderPill.visibleLabel(agent: "codex", model: "default",
+                effort: "default", compact: compact)
+            // The default effort keeps its spelled-out suffix only at the wide tier.
+            XCTAssertEqual(defaultEffort, compact ? "Codex Default model" : "Codex Default model · Default reasoning",
+                           "FULL_REASONING_EXPECTATION")
             let unsupported = ComposerProviderPill.visibleLabel(agent: "gemini", model: "default",
                                                                  effort: "high", compact: compact)
             XCTAssertEqual(unsupported, "Gemini Default model", "do not invent a provider control")

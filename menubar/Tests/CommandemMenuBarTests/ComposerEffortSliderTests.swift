@@ -21,10 +21,10 @@ final class ComposerEffortSliderTests: XCTestCase {
         XCTAssertEqual(ComposerProviderPill.visibleLabel(agent: "claude", model: nil,
                                                         effort: "high", compact: true), "Claude Default model · High")
         XCTAssertEqual(ComposerProviderPill.visibleLabel(agent: "gemini", model: "synthetic (H)",
-                                                        effort: "high", compact: true), "Gemini synthetic (H)",
+                                                        effort: "high", compact: true), "synthetic (H)",
                        "raw model parentheses stay model text, never an inferred effort setting")
         XCTAssertEqual(ComposerProviderPill.visibleLabel(agent: "claude", model: "opus",
-                                                        effort: "unknown", compact: true), "Claude Opus")
+                                                        effort: "unknown", compact: true), "Opus")
     }
 
     func testLongVisibleCaptionKeepsTheFullModelAndPendingProfileAccessible() throws {
@@ -56,7 +56,8 @@ final class ComposerEffortSliderTests: XCTestCase {
             XCTAssertTrue(full.contains(model))
             XCTAssertTrue(full.contains("Profile fixture-active"))
             XCTAssertTrue(full.contains("switching to fixture-pending after the current turn"))
-            XCTAssertTrue(full.contains("Reasoning effort High"))
+            XCTAssertTrue(full.contains("Effort High"))
+            XCTAssertFalse(full.contains("Reasoning effort"), "the spoken description says Effort, as the menu does")
             XCTAssertTrue(button.title.hasSuffix(" · High"))
             XCTAssertLessThanOrEqual(button.title.count, compact ? 40 : 56)
         }
