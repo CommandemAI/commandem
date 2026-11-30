@@ -2362,6 +2362,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("commit", false, "Apply the drafted message with git commit (confirms unless --yes).")
 				fs.Bool("yes", false, "Skip the --commit confirmation.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.StringP("message", "m", "", "Commit this message now (no model call) with the Mission: trailer filled in; refuses when no Mission resolves.")
+				fs.StringArray("mission", nil, "With -m: the Mission to name in the trailer (m-<id> or Project@m-<id>); repeatable. Default: staged Mission files, then the squadron's Mission.")
+				fs.Bool("dry-run", false, "With -m: print the message with its trailer and commit nothing.")
 			}, cmdCommit)),
 		withProjectCompletion(leafCobra("eval-codebase [flags] [<pattern>]",
 			"Send a codebase summary to an LLM for independent quality assessment (dry-run by default).",
