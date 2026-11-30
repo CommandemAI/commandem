@@ -314,33 +314,25 @@ extension AdmiralWakeWiring {
     }
 }
 
-/// In the Admiral's chat the composer strip shows an "Admiral" chip where a
-/// project chat shows its agent and model pill. The model is one tap away:
-/// the chip toggles the ordinary pill open beside it. Every other chat shows
-/// the pill unchanged.
+/// In the Admiral's chat the composer strip leads with the Admiral badge and
+/// then the ordinary agent and model pill, always: the model is never hidden
+/// behind a toggle (owner decision 2026-11-29). Every other chat shows the
+/// pill unchanged.
 struct AdmiralComposerIdentity<Pill: View>: View {
     let isAdmiral: Bool
     @ViewBuilder let pill: () -> Pill
-    @State private var showsModel = false
 
     var body: some View {
         if isAdmiral {
             HStack(spacing: 8) {
-                Button { showsModel.toggle() } label: {
-                    HStack(spacing: 4) {
-                        AdmiralBadgeView(size: 14)
-                        Text(AdmiralBranding.name).font(.caption.weight(.semibold))
-                    }
-                    .foregroundStyle(Color.accentColor)
-                }
-                .buttonStyle(.plain)
-                .fixedSize()
-                .composerChip()
-                .accessibilityLabel("\(AdmiralBranding.name). Show model.")
-                .accessibilityValue(showsModel ? "model shown" : "model hidden")
-                .accessibilityIdentifier("admiral.composer.chip")
-                .help("The \(AdmiralBranding.name) commands the fleet. Click to choose its model.")
-                if showsModel { pill() }
+                AdmiralBadgeView(size: 14)
+                    .fixedSize()
+                    .composerChip()
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(AdmiralBranding.name)
+                    .accessibilityIdentifier("admiral.composer.chip")
+                    .help("The \(AdmiralBranding.name) commands the fleet.")
+                pill()
             }
         } else {
             pill()

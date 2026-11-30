@@ -31,20 +31,24 @@ final class CleanChatTargetTests: XCTestCase {
         for compact in [false, true] {
             let high = ComposerProviderPill.visibleLabel(agent: "codex", model: "gpt-6.1-sol",
                                                          effort: "high", compact: compact)
-            XCTAssertEqual(high, "Codex GPT-6.1-Sol · High", "FULL_MODEL_EXPECTATION")
+            // Below 560 pt the agent name is dropped once a model is set.
+            XCTAssertEqual(high, compact ? "GPT-6.1-Sol · High" : "Codex GPT-6.1-Sol · High", "FULL_MODEL_EXPECTATION")
             XCTAssertTrue(high.hasSuffix(" · High"), "FULL_REASONING_EXPECTATION")
             XCTAssertFalse(high.contains("(H)"))
             XCTAssertTrue(ComposerProviderPill.visibleLabel(agent: "claude", model: "opus",
                 effort: "xhigh", compact: compact).hasSuffix(" · Extra high"), "FULL_REASONING_EXPECTATION")
-            XCTAssertTrue(ComposerProviderPill.visibleLabel(agent: "codex", model: "default",
-                effort: "default", compact: compact).hasSuffix(" · Default reasoning"), "FULL_REASONING_EXPECTATION")
+            let defaultEffort = ComposerProviderPill.visibleLabel(agent: "codex", model: "default",
+                effort: "default", compact: compact)
+            // The default effort keeps its spelled-out suffix only at the wide tier.
+            XCTAssertEqual(defaultEffort, compact ? "Codex Default model" : "Codex Default model · Default reasoning",
+                           "FULL_REASONING_EXPECTATION")
             let unsupported = ComposerProviderPill.visibleLabel(agent: "gemini", model: "default",
                                                                  effort: "high", compact: compact)
             XCTAssertEqual(unsupported, "Gemini Default model", "do not invent a provider control")
         }
     }
 
-    func testThinkingVisibilityIsDiscoverableBesideReasoningAndChangesOnlyDisplay() throws {
+    func testThinkingVisibilityLivesInTheSlashMenuAndNotTheOptionsMenu() throws {
         _ = NSApplication.shared
         let suite = "clean-target-thinking-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
@@ -69,22 +73,14 @@ final class CleanChatTargetTests: XCTestCase {
         })
         let coordinator = try XCTUnwrap(button.target as? DeferredMenu.Coordinator)
         let menu = coordinator.makePrimaryMenu()
-        XCTAssertTrue(menu.items.contains { $0.title == "Model" })
-        XCTAssertTrue(menu.items.contains { $0.view is ComposerEffortSliderView })
+        XCTAssertTrue(menu.items.contains { $0.isSectionHeader && $0.title == "Model (this chat)" })
+        XCTAssertTrue(menu.allItems.contains { $0.view is ComposerEffortSliderView })
         XCTAssertEqual(targetWrites, 0)
-        XCTAssertTrue(ChatAppearancePrefs.showThinking)
-        guard let index = menu.items.firstIndex(where: { $0.title == "Show thinking updates" }) else {
-            return XCTFail("THINKING_DISCOVERY_EXPECTATION: the agent/model picker must expose thinking visibility beside reasoning")
-        }
-        XCTAssertEqual(menu.items[index].state, .on)
-        XCTAssertTrue(menu.items[index].toolTip?.contains("does not turn model reasoning") == true)
-        menu.performActionForItem(at: index)
-        XCTAssertFalse(ChatAppearancePrefs.showThinking)
-        let second = coordinator.makePrimaryMenu()
-        let secondIndex = try XCTUnwrap(second.items.firstIndex { $0.title == "Show thinking updates" })
-        XCTAssertEqual(second.items[secondIndex].state, .off)
-        second.performActionForItem(at: secondIndex)
-        XCTAssertTrue(ChatAppearancePrefs.showThinking)
+        // Owner-approved redesign 2026-11-29: display preferences left this
+        // menu; "Show thinking updates" stays in the "/" menu (ChatOptionsMenuTests).
+        XCTAssertFalse(menu.allItems.contains { $0.title == "Show thinking updates" },
+                       "the options menu is for this chat's target, not display preferences")
+        XCTAssertFalse(menu.items.contains { $0.isSectionHeader && $0.title == "Thinking" })
         XCTAssertEqual(targetWrites, 0, "visibility must never change model or reasoning configuration")
         XCTAssertEqual([agent, model, effort], ["claude", "opus", "high"])
     }
