@@ -109,5 +109,25 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn('mount_rc=${PIPESTATUS[0]}', host)
         self.assertIn('if [ "$rc" -eq 0 ] && [ "$mount_rc" -eq 75 ]; then', host)
 
+    def test_load_sampling_works_with_path_stripped(self):
+        # Trigger: sysctl is not on PATH in agent shells, so a bare call read
+        # empty and the verdict went INCONCLUSIVE. The script must call it by
+        # absolute path.
+        import json, os, tempfile
+        from unittest import mock
+        self.assertIsNotNone(module)
+        class Stop(Exception):
+            pass
+        def stop(_):
+            raise Stop()
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "load.jsonl"
+            with mock.patch.dict(os.environ, {"PATH": ""}), mock.patch.object(module.time, "sleep", stop):
+                with self.assertRaises(Stop):
+                    module.sample(out)
+            row = json.loads(out.read_text().splitlines()[0])
+        self.assertNotIn("unavailable", row)
+        self.assertGreater(row["cores"], 0)
+
 if __name__ == "__main__":
     unittest.main()

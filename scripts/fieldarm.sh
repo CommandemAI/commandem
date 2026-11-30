@@ -73,8 +73,8 @@ fi
 # An arm run at 12-42 load is measuring that other class, so it must not be
 # banked as a field-gate arm. 0.6/core is the same threshold the app itself
 # uses to mark a wedge SATURATED, so the gate and the app cannot disagree.
-CORES="$(sysctl -n hw.ncpu)"
-LOAD_PRE="$(sysctl -n vm.loadavg | awk '{print $2}')"
+CORES="$(/usr/sbin/sysctl -n hw.ncpu)"
+LOAD_PRE="$(/usr/sbin/sysctl -n vm.loadavg | awk '{print $2}')"
 PERCORE="$(echo "$LOAD_PRE $CORES" | awk '{printf "%.3f", $1/$2}')"
 if awk "BEGIN{exit !($PERCORE > 0.6)}"; then
   echo "$LABEL LOAD-ABORT: machine at $LOAD_PRE/${CORES}c = $PERCORE/core (> 0.6). The field phenomenon is measured on a QUIET machine; saturation is a different, already-convicted class."
@@ -131,7 +131,7 @@ if [ "$EMPTY" -lt 5 ]; then
   exit 6
 fi
 
-LOAD_POST="$(sysctl -n vm.loadavg | awk '{print $2}')"
+LOAD_POST="$(/usr/sbin/sysctl -n vm.loadavg | awk '{print $2}')"
 LOG="$SUPPORT/render_storms.log"
 HANGS=$(grep -c "HANG main" "$LOG" 2>/dev/null || true); HANGS=${HANGS:-0}
 STALLS=$(grep -c "STALL detected" "$LOG" 2>/dev/null || true); STALLS=${STALLS:-0}
