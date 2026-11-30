@@ -1227,11 +1227,15 @@ func TestSquadronShowJSONCarriesWorkspace(t *testing.T) {
 func TestSquadronRecordsCallingChatSession(t *testing.T) {
 	c := newCLI(t)
 	c.gitRepo("alpha")
-	writeF(t, supportPath(c.home, "chat_processes.json"), `[
-		{"address":"codex@00000000-0000-4000-8000-000000000001","project":"alpha","session_id":"wrong"},
-		{"address":"codex@00000000-0000-4000-8000-000000000002","project":"alpha","session_id":"first"},
-		{"address":"codex@00000000-0000-4000-8000-000000000003","project":"alpha","session_id":"second"}
-	]`)
+	// A row binds a session only while its process identity matches (a reused
+	// address must not inherit), so the fixture rows carry this live process.
+	pid := os.Getpid()
+	ledger := fmt.Sprintf(`[
+		{"address":"codex@00000000-0000-4000-8000-000000000001","project":"alpha","session_id":"wrong","pid":%[1]d,"lstart":%[2]q},
+		{"address":"codex@00000000-0000-4000-8000-000000000002","project":"alpha","session_id":"first","pid":%[1]d,"lstart":%[2]q},
+		{"address":"codex@00000000-0000-4000-8000-000000000003","project":"alpha","session_id":"second","pid":%[1]d,"lstart":%[2]q}
+	]`, pid, agents.ProcLstart(pid))
+	writeF(t, supportPath(c.home, "chat_processes.json"), ledger)
 	env := []string{"COMMANDEM_CHAT_ADDRESS=codex@00000000-0000-4000-8000-000000000002"}
 	out, stderr, code := c.runEnv(env, "squadron", "new", "alpha", "--title", "Session binding", "--as", "lead")
 	if code != 0 {

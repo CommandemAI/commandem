@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/laneid"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/wblease"
 	"github.com/CommandemAI/commandem/internal/workbench"
@@ -67,8 +68,11 @@ func writeSlotLease(cmd *cobra.Command, base *registry.ProjectConfig, slot strin
 			return err
 		}
 		if existing != nil {
-			same := existing.Owner.SessionID == lease.Owner.SessionID
-			if !same && existing.Owner.SessionID != "" && lease.Owner.SessionID != "" && state != nil && holdsSlot(*state) {
+			// Same tab (lane key) or same session: a resumed or restarted
+			// tab refreshes its lease in place and keeps taken_at.
+			same := sameLeaseHolder(existing.Owner, lease.Owner)
+			if !same && (existing.Owner.SessionID != "" || existing.Owner.LaneKey != "") &&
+				(lease.Owner.SessionID != "" || lease.Owner.LaneKey != "") && state != nil && holdsSlot(*state) {
 				return errSlotHeld{slot: slot, who: leaseHolderLabel(existing)}
 			}
 			if same {
@@ -100,10 +104,22 @@ func holdsSlot(s wblease.State) bool {
 	return true
 }
 
+// sameLeaseHolder is laneid.SameHolder between a recorded owner and the owner
+// being written for the caller.
+func sameLeaseHolder(holder, caller wblease.Owner) bool {
+	return laneid.SameHolder(leaseHolder(holder), laneid.Identity{
+		SessionID: caller.SessionID, LaneKey: caller.LaneKey,
+		ParentSession: caller.ParentSession, MemberID: caller.MemberID,
+	})
+}
+
 func leaseHolderLabel(l *wblease.Lease) string {
 	who := l.Owner.Agent
 	if l.Owner.SessionID != "" {
 		who += " session " + l.Owner.SessionID
+	}
+	if l.Owner.LaneKey != "" {
+		who += " tab " + l.Owner.LaneKey
 	}
 	return strings.TrimSpace(who)
 }
@@ -132,7 +148,9 @@ func workbenchClaim(cmd *cobra.Command, base *registry.ProjectConfig, slotArg st
 	// Derive the holder's state only when a different session holds a lease.
 	var state *wblease.State
 	baseSlug := workbench.Slugify(base.Name)
-	if existing, rerr := wblease.Default().Read(baseSlug, base.Name, slot); rerr == nil && existing != nil && existing.Owner.SessionID != takeSessionID() {
+	caller := laneid.Caller()
+	if existing, rerr := wblease.Default().Read(baseSlug, base.Name, slot); rerr == nil && existing != nil &&
+		!laneid.SameHolder(leaseHolder(existing.Owner), caller) {
 		facts := &wblease.GitFacts{Ahead: found.Ahead, Behind: found.Behind, Dirty: found.Dirty}
 		_, v, _ := workbenchLeaseViews(time.Now()).Read(base.Name, slot, facts)
 		state = &v.State
@@ -149,7 +167,7 @@ func workbenchClaim(cmd *cobra.Command, base *registry.ProjectConfig, slotArg st
 	}
 	res := claimResult{
 		Project: workbench.ProjectFor(base.Name, slot), Slot: slot, Agent: slotProvider(slot),
-		Session: takeSessionID(), Dir: found.Dir, Refreshed: before != nil,
+		Session: caller.SessionID, Dir: found.Dir, Refreshed: before != nil,
 	}
 	if jsonOut {
 		return emitJSON(map[string]any{"claim": res})

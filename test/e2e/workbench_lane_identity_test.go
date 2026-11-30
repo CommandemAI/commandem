@@ -182,3 +182,33 @@ func sameDir(a, b string) bool {
 	rb, eb := filepath.EvalSymlinks(b)
 	return ea == nil && eb == nil && ra == rb
 }
+
+// `workbench owns` is the guard's question: may this caller work in this tree?
+// Same tab (preference key) passes, a different tab is refused naming the
+// holder, and callers it cannot tell apart pass (Mission m-8d15bb06).
+func TestWorkbenchOwns(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.gitRepo("own")
+	tab := func(key, session string) []string {
+		return []string{"COMMANDEM_CHAT_PREFERENCE_KEY=" + key, "COMMANDEM_SESSION_ID=" + session}
+	}
+	out, e, code := c.runEnv(tab("tab-a", "sess-a"), "workbench", "take", "codex", "own")
+	if code != 0 {
+		t.Fatalf("take: %d %s", code, e)
+	}
+	dir := strings.TrimSpace(out)
+	if _, e, code := c.runEnv(tab("tab-a", "sess-a2"), "workbench", "owns", "--dir", dir); code != 0 {
+		t.Fatalf("the same tab with a new session must pass: %d %s", code, e)
+	}
+	_, e, code = c.runEnv(tab("tab-b", "sess-b"), "workbench", "owns", "--dir", filepath.Join(dir, "sub"))
+	if code != 1 || !strings.Contains(e, "sess-a") {
+		t.Fatalf("a different tab must be refused naming the holder: %d %s", code, e)
+	}
+	if _, e, code := c.runEnv([]string{"COMMANDEM_TAKE_OWNER_PID=1"}, "workbench", "owns", "--dir", dir); code != 0 {
+		t.Fatalf("an unresolvable legacy caller must pass: %d %s", code, e)
+	}
+	if _, e, code := c.run("workbench", "owns", "--dir", c.home); code != 0 {
+		t.Fatalf("a tree outside the pool must pass: %d %s", code, e)
+	}
+}

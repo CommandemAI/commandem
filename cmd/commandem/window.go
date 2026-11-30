@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/laneid"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/workbench"
@@ -66,10 +67,7 @@ func cmdWindow(cmd *cobra.Command, args []string) int {
 	case "open":
 		lease, err = store.Open(project, reason)
 	case "hold":
-		opts.HolderSession = strings.TrimSpace(os.Getenv("COMMANDEM_SESSION_ID"))
-		if opts.HolderSession == "" {
-			opts.HolderSession = squadronCallerSession(os.Getenv("COMMANDEM_CHAT_ADDRESS"))
-		}
+		opts.HolderSession = writeWindowCallerSession()
 		lease, err = store.HoldWithOptions(project, reason, opts)
 	case "release":
 		lease, err = store.Release(project, reason)
@@ -251,9 +249,4 @@ func gitPushWriteWindowPreflight() int {
 }
 
 // Resolve the same identity used when holding a window; an address alone is not identity.
-func writeWindowCallerSession() string {
-	if session := strings.TrimSpace(os.Getenv("COMMANDEM_SESSION_ID")); session != "" {
-		return session
-	}
-	return squadronCallerSession(os.Getenv("COMMANDEM_CHAT_ADDRESS"))
-}
+func writeWindowCallerSession() string { return laneid.Caller().SessionID }

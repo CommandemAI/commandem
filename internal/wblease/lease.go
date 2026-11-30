@@ -38,6 +38,7 @@ type Owner struct {
 	Agent         string `json:"agent,omitempty"`
 	Account       string `json:"account,omitempty"`
 	SessionID     string `json:"session_id,omitempty"`
+	LaneKey       string `json:"lane_key,omitempty"`
 	ParentSession string `json:"parent_session,omitempty"`
 	MemberID      string `json:"member_id,omitempty"`
 	PID           int    `json:"pid,omitempty"`
@@ -70,6 +71,7 @@ func (l Lease) Validate() error {
 		{"owner.agent", l.Owner.Agent, 128},
 		{"owner.account", l.Owner.Account, 128},
 		{"owner.session_id", l.Owner.SessionID, 256},
+		{"owner.lane_key", l.Owner.LaneKey, 256},
 		{"owner.parent_session", l.Owner.ParentSession, 256},
 		{"owner.member_id", l.Owner.MemberID, 128},
 		{"owner.pid_start", l.Owner.PIDStart, 128},
