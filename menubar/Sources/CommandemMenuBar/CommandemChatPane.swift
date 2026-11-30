@@ -1321,10 +1321,6 @@ struct ChatPaneView: View {
 
     static func headerSources(chat: CommandemChat, vscodeOpen: Bool) -> [ChatNoticeHeaderEligibility.Source] {
         ChatNoticeHeaderEligibility.legacySources(.init(
-            flaggedRefusal: chat.flaggedTurn != nil,
-            restoredUnsent: !chat.restoredUnsent.isEmpty,
-            interrupted: chat.interruptedNotice,
-            pendingPeerNote: chat.pendingAnnounceNote != nil,
             privacyIssue: chat.privacyIssue != nil,
             privacyOverride: chat.privacyOverrideUse != nil,
             generic: chat.paneNoticeOccurrence != nil,
@@ -1696,46 +1692,8 @@ struct ChatPaneView: View {
                 .equatable()
         }
 
-        if source == .headroom, chat.quotaHold == nil, let rl = chat.rateLimit, rl.severity != .silent {
-            let window = humanRateWindow(rl.type)
-            let resetStr: String = rl.resetsAt.map {
-                " · resets \(formatRateReset($0))"
-            } ?? ""
-            // Real % for THIS exact window from `commandem statusline`
-            // (Claude's own /usage), when harvested -- the concrete "how
-            // close am I" number, not just "approaching".
-            let pct: Int? = {
-                let up: Double?
-                switch rl.type {
-                case "five_hour": up = usage?.real?.fiveHour?.usedPercentage
-                case "seven_day": up = usage?.real?.sevenDay?.usedPercentage
-                case "seven_day_opus", "seven_day_oauth_opus": up = usage?.real?.sevenDayOpus?.usedPercentage
-                case "seven_day_sonnet": up = usage?.real?.sevenDaySonnet?.usedPercentage
-                default: up = usage?.real?.sevenDay?.usedPercentage
-                }
-                return up.map { Int($0.rounded()) }
-            }()
-            let pctPrefix: String = pct.map { "\($0)% of " } ?? ""
-            let banner = Self.rateLimitBanner(severity: rl.severity,
-                                              pctPrefix: pctPrefix,
-                                              hasPct: pct != nil,
-                                              window: window,
-                                              resetStr: resetStr)
-            let icon: String = banner.icon
-            let label: String = banner.label
-            let color: Color = banner.color
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .accessibilityHidden(true)
-                Text(label)
-            }
-            .font(.caption)
-            .foregroundStyle(color)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Space.sm)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(label)
-        }
+        // .headroom was never a pane notice (legacySources omits it); its
+        // detail branch was dead and is gone. The pure helpers stay for their tests.
 
         if source == .vscode, let proj = model.projects.first(where: { $0.name == project }),
            proj.vscodeOpen == true {
@@ -1759,6 +1717,70 @@ struct ChatPaneView: View {
         }
     }
 
+
+    /// The plan-ready approval card, shown in the alert dock above the composer.
+    @ViewBuilder private func planCard(_ plan: String) -> some View {
+            // A plan-mode turn finished (ExitPlanMode). "Approve &
+            // proceed" switches the chat to acceptEdits and prefills
+            // the composer with the plan inline, so the next turn has
+            // both write permission AND the plan (robust regardless of
+            // whether the restart resumes the plan session). You still
+            // press Return to send, keeping the final call yours.
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: "checklist")
+                        .foregroundStyle(.blue)
+                        .accessibilityHidden(true)
+                    Text("Plan ready")
+                        .font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
+                    Spacer()
+                }
+                ScrollView {
+                    // Rendered markdown, not raw ## and ``` (field
+                    // report); plans are agent-authored markdown. Layout
+                    // bounded: plans are KB-scale and the card scrolls.
+                    MarkdownText(text: plan)
+                        .linkOpenRouted(flash: { model.flash($0) })
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 200)  // bounded-scroller: KB-scale plan markdown, card chrome (not inside a scroller)
+                HStack {
+                    Spacer()
+                    Button("Keep planning") { chat.pendingPlan = nil }
+                        .keyboardShortcut(.cancelAction)
+                    Button("Approve & proceed") {
+                        // Auto-send: queue the plan as the next turn, then flip
+                        // to acceptEdits. Changing mode restarts the proxy
+                        // resuming the session (chatKey includes mode), and
+                        // pendingResend fires on the new session's `ready` -- so
+                        // the plan is sent WITH write permission, no mode-switch
+                        // race, no manual Return.
+                        chat.pendingPlan = nil
+                        chat.pendingResend = "Approved. Proceed with implementing this plan:\n\n" + plan
+                        // The owner approved; the plan text is the agent's.
+                        chat.pendingResendAuthorship = .ownerRelayed
+                        chat.pendingResendRoadmapRef = nil
+                        mode = "acceptEdits"
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+            .padding(10)
+            .background(Color.blue.opacity(0.06))
+            .overlay(RoundedRectangle(cornerRadius: Radius.md)
+                .stroke(Color.blue.opacity(0.4)))
+            .padding(.horizontal, Space.sm).padding(.top, 6)
+    }
+
+    private static func noticeSource(_ s: ChatDockSource) -> ChatNoticeHeaderEligibility.Source {
+        switch s {
+        case .flaggedRefusal: return .flaggedRefusal
+        case .restoredUnsent: return .restoredUnsent
+        case .interrupted: return .interrupted
+        default: return .pendingPeerNote
+        }
+    }
 
     /// What one alert dock item shows. Called from inside ChatAlertDockLeaf's
     /// body, so every live read here (pending resume, hold, model limit,
@@ -1833,6 +1855,12 @@ struct ChatPaneView: View {
             // the same agent and account, resuming the latest conversation.
             ChatDockErrorRow(item: item, rawError: chat.lastError,
                              onAction: { reconnectChat() })
+        case .planReady:
+            if let plan = chat.pendingPlan { planCard(plan) }
+        case .flaggedRefusal, .restoredUnsent, .interrupted, .peerNote:
+            // The same rows the top notice used to open behind Review, with
+            // their own actions, shown directly.
+            noticeDetails(for: Self.noticeSource(item.source), canAct: { true })
         case .reconnect:
             // A transient network failure is being recovered without tearing
             // down the process; Retry now skips the proxy's backoff wait.
@@ -2054,6 +2082,9 @@ struct ChatPaneView: View {
             }
 
             ChatAlertDockLeaf(chat: chat, agent: chatAgent) { dockContent($0) }
+            // Tool and MCP approvals stay their own leaf (the hottest state in
+            // the pane) but sit with the dock, directly above the composer.
+            ChatGateLeaf(chat: chat)
             composerEdge
             ChatSpeechTurnDriver(chat: chat, project: project, loopArmed: $spokenTurnLoop) {
                 spokenListenTrigger &+= 1
@@ -2068,60 +2099,6 @@ struct ChatPaneView: View {
             // subscribed the whole pane to the fastest-changing property it
             // shows, so every gated tool call re-rendered the transcript and
             // composer too.
-            ChatGateLeaf(chat: chat)
-            if let plan = chat.pendingPlan {
-                // A plan-mode turn finished (ExitPlanMode). "Approve &
-                // proceed" switches the chat to acceptEdits and prefills
-                // the composer with the plan inline, so the next turn has
-                // both write permission AND the plan (robust regardless of
-                // whether the restart resumes the plan session). You still
-                // press Return to send, keeping the final call yours.
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "checklist")
-                            .foregroundStyle(.blue)
-                            .accessibilityHidden(true)
-                        Text("Plan ready")
-                            .font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
-                        Spacer()
-                    }
-                    ScrollView {
-                        // Rendered markdown, not raw ## and ``` (field
-                        // report); plans are agent-authored markdown. Layout
-                        // bounded: plans are KB-scale and the card scrolls.
-                        MarkdownText(text: plan)
-                            .linkOpenRouted(flash: { model.flash($0) })
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .frame(maxHeight: 200)  // bounded-scroller: KB-scale plan markdown, card chrome (not inside a scroller)
-                    HStack {
-                        Spacer()
-                        Button("Keep planning") { chat.pendingPlan = nil }
-                            .keyboardShortcut(.cancelAction)
-                        Button("Approve & proceed") {
-                            // Auto-send: queue the plan as the next turn, then flip
-                            // to acceptEdits. Changing mode restarts the proxy
-                            // resuming the session (chatKey includes mode), and
-                            // pendingResend fires on the new session's `ready` -- so
-                            // the plan is sent WITH write permission, no mode-switch
-                            // race, no manual Return.
-                            chat.pendingPlan = nil
-                            chat.pendingResend = "Approved. Proceed with implementing this plan:\n\n" + plan
-                            // The owner approved; the plan text is the agent's.
-                            chat.pendingResendAuthorship = .ownerRelayed
-                            chat.pendingResendRoadmapRef = nil
-                            mode = "acceptEdits"
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
-                }
-                .padding(10)
-                .background(Color.blue.opacity(0.06))
-                .overlay(RoundedRectangle(cornerRadius: Radius.md)
-                    .stroke(Color.blue.opacity(0.4)))
-                .padding(.horizontal, Space.sm).padding(.top, 6)
-            }
             ComposerPendingImageChips(chat: chat, namespace: chatNamespace)
             // Always-visible 'claude is replying' indicator. The
             // version that lived at the bottom of the LazyVStack was
