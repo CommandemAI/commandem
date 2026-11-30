@@ -47,6 +47,12 @@ class SelectorTest(unittest.TestCase):
         row = ps.first_list_row(ns, 1920)
         self.assertEqual(row["bounds"], (0, 400, 1080, 560))
 
+    def test_project_rows_use_content_description(self):
+        xml = '<hierarchy><node text="" content-desc="aurora-api. 2 failing" clickable="false" class="x" bounds="[0,538][1080,737]"/>' \
+              '<node text="" content-desc="Open roadmap" clickable="true" class="x" bounds="[566,276][692,402]"/></hierarchy>'
+        rows = ps.project_rows(ps.parse_nodes(xml), 1080, 1920)
+        self.assertEqual([r["desc"] for r in rows], ["aurora-api. 2 failing"])
+
     def test_avd_wants_pin_resolution(self):
         w = ps.avd_config_wants("tablet-10")
         self.assertEqual((w["hw.lcd.width"], w["hw.lcd.height"]), ("2560", "1440"))

@@ -148,8 +148,15 @@ class Device:
         return r.stdout if binary else r.stdout.decode(errors="replace")
 
     def nodes(self):
-        self.adb("shell", "uiautomator", "dump", "/sdcard/u.xml", check=False)
-        return parse_nodes(self.adb("shell", "cat", "/sdcard/u.xml"))
+        """Current screen as nodes; [] while uiautomator cannot dump yet (app still starting)."""
+        out = self.adb("exec-out", "uiautomator", "dump", "/dev/stdout", check=False)
+        end = out.find("</hierarchy>")
+        if end < 0:
+            return []
+        try:
+            return parse_nodes(out[out.find("<?xml"):end + len("</hierarchy>")])
+        except ET.ParseError:
+            return []
 
     def wait_node(self, timeout=25, **sel):
         end = time.time() + timeout
@@ -245,23 +252,50 @@ def pin_status_bar(dev):
         dev.adb("shell", "am", "broadcast", "-a", "com.android.systemui.demo", *extra, check=False)
 
 
+def project_rows(nodes, screen_w, screen_h):
+    """Status rows carry a content description ("name. summary...") on a node as wide as the list."""
+    rows = [n for n in nodes if n["desc"] and (n["bounds"][2] - n["bounds"][0]) > screen_w * 0.5
+            and n["bounds"][1] > screen_h * 0.12 and n["bounds"][3] < screen_h * 0.92]
+    rows.sort(key=lambda n: (n["bounds"][1], n["bounds"][0]))
+    return rows
+
+
+def to_top_level(dev):
+    """Press Back until the navigation bar or rail is showing (Chat and project screens hide it)."""
+    for _ in range(5):
+        ns = dev.nodes()
+        if find_node(ns, text="Inbox") and find_node(ns, text="Roadmap"):
+            return
+        dev.adb("shell", "input", "keyevent", "4")
+        time.sleep(1.5)
+    raise RuntimeError("could not get back to the top-level navigation")
+
+
 def go_screen(dev, screen):
+    to_top_level(dev)
     if screen == "chat":
         dev.tap_label("Status")
-        row = dev.wait_node(desc=r".+", clickable=True)  # first project row
-        nodes = [n for n in dev.nodes() if n["clickable"] and n["desc"] and n["bounds"][1] > dev.size[1] * 0.12
-                 and n["desc"] not in ("Chat", "Back")]
-        nodes.sort(key=lambda n: (n["bounds"][1], n["bounds"][0]))
-        dev.tap(nodes[0] if nodes else row)
+        end = time.time() + 25
+        rows = []
+        while not rows and time.time() < end:
+            rows = project_rows(dev.nodes(), dev.size[0], dev.size[1])
+            time.sleep(1)
+        if not rows:
+            raise RuntimeError("no project rows on Status in demo mode")
+        dev.tap(rows[0])
         dev.tap_label("Chat")
-        row = first_list_row(dev.nodes(), dev.size[1])
+        end = time.time() + 25
+        row = None
+        while row is None and time.time() < end:
+            row = first_list_row(dev.nodes(), dev.size[1])
+            time.sleep(1)
         if not row:
             raise RuntimeError("no chat session row found in demo mode")
         dev.tap(row)
-        time.sleep(1.5)
+        time.sleep(2)
     else:
         dev.tap_label(screen.capitalize())
-        time.sleep(1.5)
+        time.sleep(2)
 
 
 def capture_set(set_name, args, scratch):
@@ -276,6 +310,8 @@ def capture_set(set_name, args, scratch):
             dev.adb("shell", "cmd", "uimode", "night", "yes" if theme == "dark" else "no")
             dev.adb("shell", "am", "force-stop", PACKAGE)
             dev.adb("shell", "am", "start", "-n", ACTIVITY)
+            time.sleep(2)
+            pin_status_bar(dev)  # a night-mode switch restarts System UI and drops demo mode
             try:
                 dev.tap_label("Try demo", timeout=8)
             except RuntimeError:
