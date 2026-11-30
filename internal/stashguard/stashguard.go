@@ -497,6 +497,7 @@ func Dir() (string, error) {
 	// failure (or the real binaries simply being present) must never
 	// affect whether the stash guard itself is active.
 	ensureAuxShims(dir)
+	ensureBuildShims(dir)
 	return dir, nil
 }
 
