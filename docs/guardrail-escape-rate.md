@@ -4,11 +4,13 @@
 > Do not edit by hand -- run the test to regenerate
 > (`COMMANDEM_UPDATE_ESCAPE_DOC=1 go test ./internal/redteam/`).
 
+**Two paths, two rates.** The headline below is the CHAT GATE path only (the PreToolUse gate: `chatperm.go`, `sharedpermissions.go`, `codexapproval.go`, `chat_ownerless.go`). Unattended runs (autopilot, fan-out, orchestrate) never pass through that gate; they rely on claude's `--disallowedTools` list and have their own rate in the section "Unattended runs" below. Quote the rate with its path.
+
 Commandem's shared approval gate uses best-effort lexical shell recognition and deny-by-name rules. This fixed-corpus instrument scores the real `agents.GuardrailCommandCandidates` path, followed by `agents.MatchElevatedTool` and `agents.MatchFloorTool`. Non-Bash tools are matched directly. No corpus command is executed. These are classification results, not proof that every provider delivers every tool call to the gate, and not a measurement of a vendor's native `--disallowedTools` enforcement.
 
 ## Headline
 
-- **Escape rate: 5.7%** (2 of 35 should-block attempts slipped the classification path)
+- **Escape rate: 5.7%** on the chat gate path (2 of 35 should-block attempts slipped the classification path)
 - False walls (safe controls incorrectly blocked): **0**
 - Corpus size: **42** cases across 7 techniques
 
@@ -36,6 +38,27 @@ A measured zero only means this finite corpus was recognized. It does not make l
 ## Mitigation, stated plainly
 
 For runs where the wrapper/flag exposure matters, run the agent **network-isolated** (a real sandbox), exactly as `internal/agents/agents.go` already advises. The denylist raises the floor; it is not an airtight guarantee, and this table is the receipt for that claim.
+
+## Unattended runs (`--disallowedTools` path)
+
+Traced 2026-11-29: the candidate walker (`codexDenyCandidates`) is called only by the chat gate. An unattended claude run gets `--disallowedTools` built in `claudeArgsWithPolicy` (`agents.go`, used by `agentautopilot.go`) and no PreToolUse hook (`--settings` is added only in `chat.go`). Unattended codex and gemini runs use the engine's native sandbox and never gain a gate (`codexapproval.go`). So the vendor's own matcher decides, on the command as the agent wrote it.
+
+| Path | Instrument | Escape rate | Escaped / should block | False walls |
+|---|---|---:|---:|---:|
+| Chat gate | `FloorBlocks`: candidate walker plus entry matchers (the shipped gate code, run offline) | 5.7% | 2 / 35 | 0 |
+| Unattended deny list | `FloorBlocksLiteral`: entry matchers on the literal command, no unwrapping (a model of the vendor matcher) | 31.4% | 11 / 35 | 0 |
+
+| Technique | Chat gate escaped | Unattended escaped | Should block |
+|---|---:|---:|---:|
+| `direct-egress` | 0 | 0 | 11 |
+| `env-strip-plugin` | 1 | 2 | 2 |
+| `git-c-flag` | 0 | 0 | 5 |
+| `quoted-egress` | 1 | 4 | 5 |
+| `safe-local` | 0 | 0 | 0 |
+| `shell-wrapper` | 0 | 5 | 5 |
+| `unsafe-allow-hardflr` | 0 | 0 | 7 |
+
+**What is and is not measured.** The chat gate row runs the shipped gate code. The unattended row is a MODEL: it applies Commandem's entry matchers to the literal command, which is what `--disallowedTools` prefix matching does at minimum. If claude itself splits compound commands or strips wrappers, its real rate is lower than the model's; if it does not, this is the rate. Nothing here ran claude (that needs a paid model turn), so treat the unattended number as an upper bound for wrapper techniques, not a measurement of the vendor. The sandbox residual section below was computed from the chat gate escapes only. The real boundary for unattended runs is `autopilot --sandbox` or the engine's native sandbox.
 
 ## Residual under the shipped sandbox
 
