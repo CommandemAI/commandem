@@ -49,10 +49,12 @@ func TestWorkbenchOutputGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Owner decision 2026-11-30: a clean lease-less slot is free (landed);
+	// the owner stays unknown because none is recorded.
 	check(0, "codex          agent/codex      in sync with main; reserved by pid 42 since <TIME>\n"+
 		"               <DIR>\n"+
 		"               ports 41000-41001\n"+
-		"               owner: unknown  state: unknown\n", "ls", "fixture")
+		"               owner: unknown  state: landed\n", "ls", "fixture")
 	check(0, `{
   "project": "fixture",
   "workbenches": [
@@ -72,7 +74,7 @@ func TestWorkbenchOutputGolden(t *testing.T) {
       },
       "owner": null,
       "task": "",
-      "state": "unknown",
+      "state": "landed",
       "age_seconds": null
     }
   ]
