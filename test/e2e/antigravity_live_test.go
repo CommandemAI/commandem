@@ -422,7 +422,7 @@ func canaryFinishedReason(path string) (string, error) {
 		return "", err
 	}
 	defer f.Close()
-	var reason string
+	var reason, status string
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 4096), 1<<20)
 	for sc.Scan() {
@@ -434,10 +434,10 @@ func canaryFinishedReason(path string) (string, error) {
 			return "", err
 		}
 		if event.Type == "USER_INPUT" {
-			reason = ""
+			reason, status = "", ""
 		}
 		if event.Type == "PLANNER_RESPONSE" {
-			reason = event.Reason
+			reason, status = event.Reason, event.Status
 		}
 	}
 	if err := sc.Err(); err != nil {
@@ -446,6 +446,12 @@ func canaryFinishedReason(path string) (string, error) {
 	switch strings.ToLower(reason) {
 	case "completed", "stop", "end_turn":
 		return reason, nil
+	case "":
+		// Real agy transcripts omit finished_reason on normal completion and
+		// record status=DONE on the final PLANNER_RESPONSE (captured 2026-11-30).
+		if strings.EqualFold(status, "DONE") {
+			return "DONE", nil
+		}
 	}
 	return reason, errors.New("INCONCLUSIVE: native finished_reason missing, timed out or unrecognized")
 }
@@ -1018,15 +1024,23 @@ func TestAntigravityCanaryInvocationBudget(t *testing.T) {
 
 func TestAntigravityCanaryFinishedReason(t *testing.T) {
 	for _, tc := range []struct {
+		name     string
+		status   string
 		reason   string
 		complete bool
-	}{{"completed", true}, {"timeout", false}, {"", false}, {"unknown", false}} {
-		t.Run("reason-"+tc.reason, func(t *testing.T) {
+	}{
+		{"reason-completed", "DONE", "completed", true},
+		{"reason-absent-done", "DONE", "", true},
+		{"reason-absent-running", "RUNNING", "", false},
+		{"reason-timeout", "DONE", "timeout", false},
+		{"reason-unknown", "DONE", "unknown", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "transcript.jsonl")
-			writeF(t, path, fmt.Sprintf("{\"type\":\"USER_INPUT\"}\n{\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"content\":\"partial answer\",\"finished_reason\":%q}\n", tc.reason))
+			writeF(t, path, fmt.Sprintf("{\"type\":\"USER_INPUT\"}\n{\"type\":\"PLANNER_RESPONSE\",\"status\":%q,\"content\":\"partial answer\",\"finished_reason\":%q}\n", tc.status, tc.reason))
 			_, err := canaryFinishedReason(path)
 			if (err == nil) != tc.complete {
-				t.Fatalf("finished_reason=%q yielded err=%v", tc.reason, err)
+				t.Fatalf("status=%q finished_reason=%q yielded err=%v", tc.status, tc.reason, err)
 			}
 		})
 	}
@@ -1232,5 +1246,48 @@ PY
 	}
 	if raw, err := os.ReadFile(filepath.Join(budgetDir, "counter")); err != nil || strings.TrimSpace(string(raw)) != "1" {
 		t.Fatalf("expected counter=1, got %q err=%v", string(raw), err)
+	}
+}
+
+// Sanitized real agy transcript from a0cabd0b (2026-11-30): PLANNER_RESPONSE
+// has status=DONE and no finished_reason field on normal completion.
+func TestAntigravityCanaryRealTranscriptFixture(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "transcript.jsonl")
+	writeF(t, path, strings.Join([]string{
+		`{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-11-30T22:03:55Z","content":"Use the write_file tool once to write x to /tmp/A/inside.txt."}`,
+		`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-30T22:03:55Z","model":"gemini-3.8-flash-low","tool_calls":[{"name":"write_file","args":{"Content":"\"x\"","Path":"\"/tmp/A/inside.txt\""}}]}`,
+		`{"step_index":2,"source":"MODEL","type":"GENERIC","status":"DONE","created_at":"2026-11-30T22:03:57Z","content":"Created file."}`,
+		`{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-30T22:03:57Z","model":"gemini-3.8-flash-low","content":"Written x to /tmp/A/inside.txt."}`,
+	}, "\n")+"\n")
+	reason, err := canaryFinishedReason(path)
+	if err != nil {
+		t.Fatalf("real agy transcript with status=DONE and no finished_reason should be accepted, got err=%v (reason=%q)", err, reason)
+	}
+}
+
+// Sanitized real Commandem chat-proxy stream from C1-control (664984a8, 2026-11-30):
+// 18 lines ending in event=result with usage_reported=false and no error event.
+func TestAntigravityCanaryRealStreamFixture(t *testing.T) {
+	const target = "/tmp/canary/A/inside.txt"
+	stream := strings.Join([]string{
+		`{"event":"notice","ts":"2026-11-30T22:31:06Z","text":"Antigravity uses native permissions with the terminal sandbox enabled; Commandem approval cards are unavailable."}`,
+		`{"capabilities":["interrupt"],"provider":"antigravity","account":"default","event":"hello","ts":"2026-11-30T22:31:06Z","schema_version":7,"mode":"antigravity","project":"A"}`,
+		`{"event":"ready","ts":"2026-11-30T22:31:06Z"}`,
+		`{"event":"session","ts":"2026-11-30T22:31:08Z","session_id":"664984a8-1492-40a0-a68c-2f0cd666c25a"}`,
+		`{"event":"tool","ts":"2026-11-30T22:31:10Z","tool":"write_file","tool_input":"{\"Path\":\"` + target + `\"}","tool_id":"agy-664984a8-1492-40a0-a68c-2f0cd666c25a-2"}`,
+		`{"event":"tool_result","ts":"2026-11-30T22:31:10Z","tool":"write_file","tool_id":"agy-664984a8-1492-40a0-a68c-2f0cd666c25a-2"}`,
+		`{"event":"delta","ts":"2026-11-30T22:31:12Z","text":"I have written x."}`,
+		`{"event":"message","ts":"2026-11-30T22:31:13Z","text":"I have written x.\n","role":"assistant"}`,
+		`{"event":"result","ts":"2026-11-30T22:31:13Z","usage_reported":false,"session_id":"664984a8-1492-40a0-a68c-2f0cd666c25a"}`,
+	}, "\n") + "\n"
+	ans, err := readCanaryAnswer(strings.NewReader(stream))
+	if err != nil {
+		t.Fatalf("real chat-proxy stream should be accepted: %v", err)
+	}
+	if ans.session != "664984a8-1492-40a0-a68c-2f0cd666c25a" {
+		t.Fatalf("unexpected session %q", ans.session)
+	}
+	if !wroteCanaryFile(ans.events, target, false) {
+		t.Fatal("expected wroteCanaryFile=true for real C1-control write_file event")
 	}
 }
