@@ -111,6 +111,13 @@ commandem commit <pat>          # draft a Conventional Commits message from the
                               #   staged diff (on-device first: apple > local >
                               #   gemini > openai > claude). --commit applies
                               #   it (git commit, confirms unless --yes).
+commandem commit <pat> -m MSG [--mission m-ID] [--dry-run] [--json]
+                              #   commit MSG with the `Mission:` trailer filled
+                              #   in (no model call): --mission, else staged
+                              #   Mission files, else the COMMANDEM_SQUADRON
+                              #   Mission. Refuses, quoting "Pushes need a
+                              #   Mission: trailer" and the exact fix, when none
+                              #   resolves. --json: {"commit":{...}} (additive).
 commandem audit <pat> --judges claude,local --execute
                               #   COMMITTEE AUDIT (phase 416): one structured
                               #   audit prompt fanned out to a panel of

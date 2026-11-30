@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/missiontrailer"
 )
 
 // resolveLocalFirst picks an LLM provider preferring LOCAL -- the "local/Apple
@@ -70,6 +71,10 @@ func cmdCommit(cmd *cobra.Command, args []string) int {
 	doCommit, _ := cmd.Flags().GetBool("commit")
 	yes, _ := cmd.Flags().GetBool("yes")
 
+	if msg, _ := cmd.Flags().GetString("message"); msg != "" {
+		return cmdCommitWithMessage(cmd, cfg.Name, cfg.WorkingDir, msg)
+	}
+
 	staged := strings.TrimSpace(gitCapture(cfg.WorkingDir, "diff", "--cached"))
 	if staged == "" {
 		fmt.Fprintln(os.Stderr, "commandem: nothing staged -- `git add` the changes you want to commit first.")
@@ -101,6 +106,11 @@ func cmdCommit(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	msg := cleanDraft(out)
+	// A drafted message gets the Mission trailer when one resolves; an
+	// unresolved Mission is left for the hook to name, not guessed here.
+	if res, rerr := missiontrailer.Resolve(missionInputs(cmd, cfg.WorkingDir)); rerr == nil {
+		msg = strings.TrimRight(missiontrailer.Apply(msg, res.IDs), "\n")
+	}
 
 	if jsonOut {
 		return emitJSON(map[string]any{"project": cfg.Name, "provider": provider.Name(), "message": msg})
