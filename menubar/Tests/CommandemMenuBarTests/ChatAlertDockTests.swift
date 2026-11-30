@@ -189,5 +189,25 @@ import XCTest
         driver.chat.reconnectStatus = .init(reason: "r", attempt: 1, maxAttempts: 2, retryAt: Date())
         XCTAssertFalse(invalidated, "alert state changes must re-render only the dock leaf, not the pane body")
     }
+
+    // MARK: slice 7, approvals and recovery join the dock
+
+    func testPlanApprovalSitsAboveTheComposer() throws {
+        try mounted(configure: { $0.pendingPlan = "Synthetic plan body 6603" }, check: { all, screen in
+            let approve = all.filter { self.texts($0).contains("Approve & proceed") }
+            XCTAssertFalse(approve.isEmpty, "plan approval is visible")
+            let composerTop = all.filter { self.texts($0).contains("Message") }.map { self.frame($0).midY }.max() ?? screen.minY
+            for node in approve {
+                XCTAssertGreaterThan(self.frame(node).midY, composerTop, "plan card sits directly above the composer")
+            }
+        })
+    }
+
+    func testInterruptionRecoveryIsInTheDockNotTheTopRow() throws {
+        try mounted(configure: { $0.interruptedNotice = true }, check: { all, screen in
+            self.assertLower("A previous chat may have been interrupted", in: all, screen)
+            self.assertLower("Continue", in: all, screen)
+        })
+    }
 }
 #endif

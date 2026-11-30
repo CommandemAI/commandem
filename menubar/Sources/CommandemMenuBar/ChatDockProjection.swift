@@ -4,16 +4,17 @@ import Foundation
 /// the 2026-11-30 chat error design; classes for approvals, blocked sends,
 /// sign-in and recovery join in later slices.
 enum ChatDockClass: String, Equatable {
-    case limit, connection, turnFailed
+    case approval, limit, connection, turnFailed, recovery
 }
 
 /// Where an item came from. Each source yields at most one item.
 enum ChatDockSource: String, Equatable {
-    case limitResume, quotaHold, modelLimit, capacity, reconnect, launchFailure, lastError
+    case planReady, limitResume, quotaHold, modelLimit, capacity, reconnect, launchFailure, lastError
+    case flaggedRefusal, restoredUnsent, interrupted, peerNote
 }
 
 struct ChatDockAction: Equatable {
-    enum Kind: Equatable { case cancelResume, openUsage, switchAccount(String), resolveModelLimit, retry, retryNow }
+    enum Kind: Equatable { case approve, review, cancelResume, openUsage, switchAccount(String), resolveModelLimit, retry, retryNow }
     var kind: Kind
     var title: String
 }
@@ -37,6 +38,12 @@ struct ChatDockInput: Equatable {
     var modelLimit: ModelLimit?
     var reconnectReason: String?
     var lastError: String?
+    var planReady = false
+    /// Headline when the provider declined the turn.
+    var flaggedRefusal: String?
+    var restoredUnsentCount = 0
+    var interrupted = false
+    var peerNote = false
     var agent: String = "claude"
 }
 
@@ -47,6 +54,11 @@ enum ChatDockProjection {
     /// yields one item.
     static func items(_ input: ChatDockInput) -> [ChatDockItem] {
         var out: [ChatDockItem] = []
+        if input.planReady {
+            out.append(.init(source: .planReady, cls: .approval, title: "Plan ready",
+                             message: "Approve it to switch to editing and send the plan.",
+                             action: .init(kind: .approve, title: "Approve & proceed")))
+        }
         if let s = input.limitResume {
             out.append(.init(source: .limitResume, cls: .limit, title: s.title, message: s.line,
                              action: .init(kind: .cancelResume, title: "Cancel resume")))
@@ -78,6 +90,28 @@ enum ChatDockProjection {
                 out.append(.init(source: .lastError, cls: .turnFailed, title: "Chat error",
                                  message: error, action: retry))
             }
+        }
+        if let headline = input.flaggedRefusal {
+            out.append(.init(source: .flaggedRefusal, cls: .turnFailed, title: headline,
+                             message: "Choose how to retry this turn.",
+                             action: .init(kind: .review, title: "Review")))
+        }
+        if input.restoredUnsentCount > 0 {
+            let n = input.restoredUnsentCount
+            out.append(.init(source: .restoredUnsent, cls: .recovery,
+                             title: n == 1 ? "1 unsent message from before you quit" : "\(n) unsent messages from before you quit",
+                             message: "Send them or discard them.",
+                             action: .init(kind: .review, title: "Review")))
+        }
+        if input.interrupted {
+            out.append(.init(source: .interrupted, cls: .recovery, title: "A previous chat may have been interrupted",
+                             message: "Continue where it stopped, or dismiss.",
+                             action: .init(kind: .review, title: "Continue")))
+        }
+        if input.peerNote {
+            out.append(.init(source: .peerNote, cls: .recovery, title: "A note from another lane is staged",
+                             message: "Send it to this chat or discard it.",
+                             action: .init(kind: .review, title: "Review")))
         }
         return out
     }

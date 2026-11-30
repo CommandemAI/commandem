@@ -64,5 +64,16 @@ import XCTest
         let items = ChatDockProjection.items(.init(reconnectReason: "x", lastError: "y"))
         for item in items { XCTAssertFalse((item.title + item.message + (item.action?.title ?? "")).contains("\u{2014}")) }
     }
+
+    func testApprovalFirstRecoveryLast() {
+        let items = ChatDockProjection.items(.init(
+            quotaHold: status("t"), lastError: "boom", planReady: true,
+            flaggedRefusal: "Codex declined this turn", restoredUnsentCount: 2, interrupted: true, peerNote: true))
+        XCTAssertEqual(items.map(\.source),
+            [.planReady, .quotaHold, .lastError, .flaggedRefusal, .restoredUnsent, .interrupted, .peerNote])
+        XCTAssertEqual(items.map(\.cls),
+            [.approval, .limit, .turnFailed, .turnFailed, .recovery, .recovery, .recovery])
+        XCTAssertEqual(items[0].action, .init(kind: .approve, title: "Approve & proceed"))
+    }
 }
 #endif
