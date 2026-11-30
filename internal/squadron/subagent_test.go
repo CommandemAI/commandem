@@ -2,9 +2,11 @@ package squadron
 
 import (
 	"bufio"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -175,5 +177,60 @@ func TestSubagentCitedIdIsNotReady(t *testing.T) {
 	got := ClassifySubagent(SubagentEvent{Status: "completed", Result: "READY\nMission m-7a418a8a, head 6f05c22b1."})
 	if got.ReadyHead != "6f05c22b1" {
 		t.Fatalf("a READY result picks the SHA, not the Mission id: %+v", got)
+	}
+}
+
+func TestSubagentRedactsStoredText(t *testing.T) {
+	secret := "sk-ant-" + "api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH" // split so the repo secret scan skips this fixture
+	st, sq := subStore(t)
+	e := &SubagentEnroller{Store: st, Project: "Proj"}
+	now := time.Now()
+	if err := e.Apply(SubagentEvent{Kind: SubagentStart, ToolUseID: subTool, Description: "use key " + secret}, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Apply(SubagentEvent{Kind: SubagentNotify, ToolUseID: subTool, Status: "completed",
+		Summary: "done with " + secret, Result: "READY\nkey " + secret + " at 6f05c22b1"}, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Load(sq.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(got)
+	if strings.Contains(string(b), secret) {
+		t.Fatalf("a secret reached the squadron record: %s", b)
+	}
+}
+
+func TestSubagentObserveReportsDroppedFrames(t *testing.T) {
+	st, _ := subStore(t)
+	var mu sync.Mutex
+	var notes []string
+	block := make(chan struct{})
+	e := &SubagentEnroller{Store: st, Project: "Proj", Notify: func(s string) {
+		mu.Lock()
+		notes = append(notes, s)
+		mu.Unlock()
+		if strings.Contains(s, "joined") {
+			<-block
+		}
+	}}
+	line := fixtureLines(t, "agent_start.jsonl")[0]
+	// The first applied frame blocks the worker inside Notify, so the queue fills.
+	for i := 0; i < subagentQueue*4; i++ {
+		e.Observe(line)
+	}
+	close(block)
+	e.Close()
+	mu.Lock()
+	defer mu.Unlock()
+	found := false
+	for _, n := range notes {
+		if strings.Contains(n, "dropped") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("a full queue must be reported, notes: %q", notes)
 	}
 }
