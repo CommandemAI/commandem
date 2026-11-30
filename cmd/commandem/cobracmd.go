@@ -539,7 +539,7 @@ func subcommands() []*cobra.Command {
 				fs.String("ttl", "", "With hold: duration until the hold expires (default 2h).")
 				fs.Bool("json", false, "Emit a named window object.")
 			}, cmdWindow)),
-		withProjectCompletion(leafCobra("workbench [ls|new|take|claim|land|rm|prune] [agent|provider|slot] [<pattern>]", "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`take` hands out a free pool slot; `land` returns each branch to trunk; `prune` removes idle ones).",
+		withProjectCompletion(leafCobra("workbench [ls|new|take|claim|owns|land|rm|prune] [agent|provider|slot] [<pattern>]", "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`take` hands out a free pool slot; `land` returns each branch to trunk; `prune` removes idle ones).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("force", false, "With rm: remove even with uncommitted or unlanded commits (discards them).")
 				fs.Bool("keep-work", false, "With rm or prune: keep commits, staged work, and unignored files on a local keep/ branch before removing. Incompatible with --force.")
@@ -549,7 +549,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("push", false, "With land: also push trunk after a successful fast-forward.")
 				fs.String("ready", "", "With land: read a ready.v1 file for the exact source head and warn when review is missing.")
 				fs.Bool("rm", false, "With land: also remove the workbench afterward through the same safe path as `rm` (never --force).")
-				fs.Bool("json", false, "With ls, prune, take, claim, or rm --keep-work: emit machine-readable workbench state.")
+				fs.Bool("json", false, "With ls, prune, take, claim, owns, or rm --keep-work: emit machine-readable workbench state.")
+				fs.String("dir", "", "With owns: the tree to check (default the cwd). Exits 0 when the caller may work there, 1 when another lane holds the slot.")
 				fs.Bool("apply", false, "With prune: remove eligible idle workbenches (dry-run otherwise).")
 				fs.String("release", "", "With take: clear this slot's reservation and owner lease (e.g. claude-2).")
 				fs.String("task", "", "With take, new or claim: record the workbench task in the owner lease.")

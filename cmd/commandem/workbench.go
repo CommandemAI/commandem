@@ -86,6 +86,14 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 		return workbenchPrune(project, olderThan, apply, keepWork, jsonOut)
 	}
 
+	if action == "owns" {
+		if len(rest) != 0 || project != "" {
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench owns [--dir <tree>] [--json]")
+			return 2
+		}
+		return workbenchOwns(cmd, jsonOut)
+	}
+
 	base, code := workbenchBase(project)
 	if base == nil {
 		return code
@@ -134,7 +142,7 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 		}
 		return workbenchRemove(base, rest[0], force, keepWork, jsonOut)
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown workbench action %q (ls|new|take|claim|land|rm|prune).\n", action)
+		fmt.Fprintf(os.Stderr, "commandem: unknown workbench action %q (ls|new|take|claim|owns|land|rm|prune).\n", action)
 		return 2
 	}
 }

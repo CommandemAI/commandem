@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/laneid"
 	"github.com/CommandemAI/commandem/internal/log"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/squadron"
@@ -96,11 +97,10 @@ func planSquadronLeaseBeat(sq *squadron.Squadron, member, dir string, in squadro
 		return nil, nil
 	}
 	pid, birth, known := workbench.DiscoverOwner()
-	caller := observeTakeLeaseOwner(wblease.Owner{
-		SessionID:     strings.TrimSpace(os.Getenv("COMMANDEM_SESSION_ID")),
-		ParentSession: strings.TrimSpace(os.Getenv("COMMANDEM_SQUADRON_PARENT_SESSION")),
-		MemberID:      strings.TrimSpace(os.Getenv("COMMANDEM_SQUADRON_MEMBER")),
-	}, pid, birth, known)
+	caller := laneid.CallerWithAncestry(func() (int, string, bool) { return pid, birth, known })
+	if known {
+		caller.PID, caller.PIDStart = pid, birth
+	}
 	if !ownsSquadronLease(lease.Owner, caller, member) {
 		return nil, nil
 	}
@@ -113,7 +113,7 @@ func planSquadronLeaseBeat(sq *squadron.Squadron, member, dir string, in squadro
 	return &squadronLeaseEdit{store: leases, original: *lease, progress: progress, now: now}, nil
 }
 
-func ownsSquadronLease(holder, caller wblease.Owner, member string) bool {
+func ownsSquadronLease(holder wblease.Owner, caller laneid.Identity, member string) bool {
 	if holder.MemberID != "" && (holder.MemberID != member || (caller.MemberID != "" && caller.MemberID != member)) {
 		return false
 	}
@@ -124,13 +124,13 @@ func ownsSquadronLease(holder, caller wblease.Owner, member string) bool {
 		(holder.PID != caller.PID || holder.PIDStart != caller.PIDStart) {
 		return false
 	}
-	switch {
-	case holder.ParentSession != "":
-		return holder.MemberID != "" && holder.MemberID == caller.MemberID &&
-			(holder.ParentSession == caller.SessionID || holder.ParentSession == caller.ParentSession)
-	case holder.SessionID != "":
-		return holder.SessionID == caller.SessionID
-	default:
-		return holder.PID > 0 && holder.PIDStart != "" && holder.PID == caller.PID && holder.PIDStart == caller.PIDStart
+	if holder.ParentSession == "" && holder.MemberID != "" {
+		caller.MemberID = holder.MemberID // verified above; a bare caller is the member
 	}
+	if laneid.SameHolder(leaseHolder(holder), caller) {
+		return true
+	}
+	// A holder recorded with only a process is matched by that process.
+	return holder.SessionID == "" && holder.LaneKey == "" && holder.ParentSession == "" &&
+		holder.PID > 0 && holder.PIDStart != "" && holder.PID == caller.PID && holder.PIDStart == caller.PIDStart
 }
