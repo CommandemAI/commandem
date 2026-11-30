@@ -21,6 +21,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,6 +41,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.commandem.android.data.AccessModeStore
 import app.commandem.android.data.InMemoryAccessModeStore
+import app.commandem.android.data.IncomingPairingLink
 import app.commandem.android.data.OwnerGate
 import app.commandem.android.data.PairingScanner
 import app.commandem.android.data.CommandemApi
@@ -90,8 +92,12 @@ fun CommandemNavHost(
     ownerGate: OwnerGate = rememberUnavailableOwnerGate(),
     demoApiFactory: (() -> CommandemApi)? = null,
     scanner: PairingScanner? = null,
+    pairingLink: IncomingPairingLink? = null,
 ) {
     var inDemo by rememberSaveable { mutableStateOf(false) }
+    // A pairing link opened from outside leaves the offline sample so the
+    // setup form can show it.
+    LaunchedEffect(pairingLink) { if (pairingLink != null) inDemo = false }
     val demoApi = remember(inDemo) { if (inDemo) demoApiFactory?.invoke() else null }
     Column(if (demoApi == null) modifier else modifier.statusBarsPadding()) {
         if (demoApi != null) {
@@ -111,6 +117,7 @@ fun CommandemNavHost(
                 if (demoApi == null) ownerGate else rememberUnavailableOwnerGate(),
                 demoApi, onTryDemo = if (demoApiFactory == null) null else { { inDemo = true } },
                 scanner = scanner,
+                pairingLink = pairingLink,
             )
         }
     }
@@ -129,6 +136,7 @@ private fun CommandemNavigation(
     demoApi: CommandemApi?,
     onTryDemo: (() -> Unit)?,
     scanner: PairingScanner?,
+    pairingLink: IncomingPairingLink?,
 ) {
     val navController = rememberNavController()
     var connection by remember { mutableStateOf(if (demoApi == null) credentialStore.load() else null) }
@@ -161,6 +169,11 @@ private fun CommandemNavigation(
         },
         layoutType = navSuiteType,
     ) {
+    LaunchedEffect(pairingLink) {
+        if (pairingLink != null && demoApi == null) {
+            navController.navigate(Routes.SETUP) { launchSingleTop = true }
+        }
+    }
     NavHost(navController = navController, startDestination = startDestination) {
         if (demoApi == null) composable(Routes.SETUP) {
             SetupScreen(
@@ -168,6 +181,7 @@ private fun CommandemNavigation(
                 pair = { baseUrl, code, name, pin -> pairDevice(baseUrl, code, name, pin) },
                 onTryDemo = onTryDemo,
                 scanner = scanner,
+                pairingLink = pairingLink,
                 onConnected = { candidate ->
                     credentialStore.save(candidate)
                     connection = candidate

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.commandem.android.data.Connection
+import app.commandem.android.data.IncomingPairingLink
 import app.commandem.android.data.PairingPayload
 import app.commandem.android.data.PairingScanner
 import app.commandem.android.model.PairResult
@@ -36,7 +37,7 @@ class SetupScannerTest {
         var connected: Connection? = null
     }
 
-    private fun show(scanner: PairingScanner?, rec: Recorder, link: PairingPayload? = null) {
+    private fun show(scanner: PairingScanner?, rec: Recorder, link: IncomingPairingLink? = null) {
         compose.setContent {
             CommandemTheme {
                 SetupScreen(
@@ -98,7 +99,7 @@ class SetupScannerTest {
     @Test
     fun anOpenedPairingLinkFillsTheFormWithoutPairing() {
         val rec = Recorder()
-        show(null, rec, PairingPayload("https://mac.example.test:7375", "654321"))
+        show(null, rec, IncomingPairingLink(PairingPayload("https://mac.example.test:7375", "654321")))
         compose.onNodeWithText("https://mac.example.test:7375").assertIsDisplayed()
         compose.onNodeWithText("654321").assertIsDisplayed()
         assertTrue(rec.pairCalls.isEmpty())
