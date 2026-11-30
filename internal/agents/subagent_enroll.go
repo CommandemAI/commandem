@@ -20,7 +20,7 @@ type pumpEnroller = squadron.SubagentEnroller
 // several open squadrons nothing is guessed: the chat gets a notice that the
 // sub-agent is outside.
 func newSubagentEnroller(opts ChatOpts, emit func(ChatEvent), session func() string) *pumpEnroller {
-	if opts.Incognito || ChatPrivacy(opts) != "" || opts.Project == "" ||
+	if opts.Incognito || ChatPrivacy(opts) != PrivacyStandard || opts.Project == "" ||
 		os.Getenv("COMMANDEM_NO_SUBAGENT_ENROLL") != "" {
 		return nil
 	}
