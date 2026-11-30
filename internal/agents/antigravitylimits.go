@@ -42,15 +42,18 @@ type antigravityLimitsDoc struct {
 }
 
 var (
-	agyResetsIn   = regexp.MustCompile(`(?i)resets?\s+in\s+((?:\d+(?:\.\d+)?[hms])+)`)
-	agyAvailAfter = regexp.MustCompile(`(?i)available\s+after\s+([A-Za-z]{3,9})\s+(\d{1,2})(?:,?\s+(\d{4}))?\s+at\s+(\d{1,2}):(\d{2})\s*(AM|PM)`)
+	// A bare 429/RESOURCE_EXHAUSTED also occurs for model-specific limits.
+	// Match the account refusal itself, with the native prefixes added by
+	// the CLI and the stream adapter. Text in an unrelated error is not proof.
+	agyAccountRefusal = regexp.MustCompile(`(?i)^(?:antigravity:\s*(?:exit status \d+:\s*)?)?(?:Antigravity ended with ERROR:\s*)?(?:(?:RESOURCE_EXHAUSTED(?: \(code 429\))?|HTTP 429|Error):\s*)?(?:individual quota reached|(?:your )?usage limit reached)(?:[.,]|$)`)
+	agyResetsIn       = regexp.MustCompile(`(?i)resets?\s+in\s+((?:\d+(?:\.\d+)?[hms])+)`)
+	agyAvailAfter     = regexp.MustCompile(`(?i)available\s+after\s+([A-Za-z]{3,9})\s+(\d{1,2})(?:,?\s+(\d{4}))?\s+at\s+(\d{1,2}):(\d{2})\s*(AM|PM)`)
 )
 
 // ParseAntigravityLimit reports whether text is a quota or usage-limit error
 // and, if so, when it lifts (zero time when the text gives no reset).
 func ParseAntigravityLimit(text string, now time.Time) (limited bool, resets time.Time) {
-	lower := strings.ToLower(text)
-	if !strings.Contains(lower, "quota") && !strings.Contains(lower, "usage limit") && !strings.Contains(lower, "available after") {
+	if !agyAccountRefusal.MatchString(strings.TrimSpace(text)) {
 		return false, time.Time{}
 	}
 	if m := agyResetsIn.FindStringSubmatch(text); m != nil {
@@ -82,16 +85,32 @@ func ParseAntigravityLimit(text string, now time.Time) (limited bool, resets tim
 // quota or usage-limit error, replaces that account's record. It reports
 // whether a record was written. An empty account means the default account.
 func RecordAntigravityLimit(account, errText string, now time.Time) bool {
-	limited, resets := ParseAntigravityLimit(errText, now)
-	if !limited {
+	quota := classifyAntigravityQuota(account, errText, now)
+	if quota == nil {
 		return false
+	}
+	return recordAntigravityLimit(quota, now)
+}
+
+func classifyAntigravityQuota(account, detail string, now time.Time) *QuotaExhaustedError {
+	limited, resets := ParseAntigravityLimit(detail, now)
+	if !limited {
+		return nil
 	}
 	if strings.TrimSpace(account) == "" {
 		account = "default"
 	}
-	rec := AntigravityLimit{Account: account, LimitedAt: now.UTC().Format(time.RFC3339), ResetsAt: AntigravityResetUnknown, Source: trimLimitLine(errText)}
+	quota := &QuotaExhaustedError{Provider: "antigravity", Account: account, Detail: detail, Window: "unknown"}
 	if !resets.IsZero() {
-		rec.ResetsAt = resets.UTC().Format(time.RFC3339)
+		quota.ResetAt = resets.UTC().Format(time.RFC3339)
+	}
+	return quota
+}
+
+func recordAntigravityLimit(quota *QuotaExhaustedError, now time.Time) bool {
+	rec := AntigravityLimit{Account: quota.Account, LimitedAt: now.UTC().Format(time.RFC3339), ResetsAt: quota.ResetAt, Source: trimLimitLine(quota.Detail)}
+	if rec.ResetsAt == "" {
+		rec.ResetsAt = AntigravityResetUnknown
 	}
 	path := support.Path(antigravityLimitsFile)
 	doc, err := readAntigravityLimits(path)
@@ -104,7 +123,7 @@ func RecordAntigravityLimit(account, errText string, now time.Time) bool {
 	}
 	kept := doc.Limits[:0:0]
 	for _, l := range doc.Limits {
-		if l.Account != account {
+		if l.Account != rec.Account {
 			kept = append(kept, l)
 		}
 	}
@@ -160,13 +179,34 @@ func trimLimitLine(s string) string {
 	return s
 }
 
-// runAntigravityTurnCmd is runResumePerTurnCmd plus the limit record: a failed
-// Antigravity turn whose error is a quota or usage-limit line is recorded for
-// the turn's account. Other agents pass through untouched.
+// A failed native result can be returned as a process error or emitted as a
+// terminal error on a clean exit. Classify either final diagnostic once.
 func runAntigravityTurnCmd(ctx context.Context, opts ChatOpts, agent TurnAgent, cmd *exec.Cmd, resumeID string, emit func(ChatEvent)) (string, error) {
-	sid, err := runResumePerTurnCmd(ctx, agent, cmd, resumeID, emit)
-	if err != nil && agent.Name() == "antigravity" {
-		RecordAntigravityLimit(opts.Account, err.Error(), time.Now())
+	if agent.Name() != "antigravity" {
+		return runResumePerTurnCmd(ctx, agent, cmd, resumeID, emit)
+	}
+	var terminal *ChatEvent
+	sid, err := runResumePerTurnCmd(ctx, agent, cmd, resumeID, func(event ChatEvent) {
+		if event.Event == "error" {
+			terminal = &event
+			return
+		}
+		emit(event)
+	})
+	detail := finalProviderDiagnostic(err)
+	if terminal != nil {
+		detail = terminal.Message
+	}
+	now := time.Now()
+	if quota := classifyAntigravityQuota(opts.Account, detail, now); quota != nil && ctx.Err() == nil {
+		recordAntigravityLimit(quota, now)
+		if err != nil {
+			quota.Detail = err.Error()
+		}
+		return sid, nativeProviderFailure(quota, detail)
+	}
+	if terminal != nil {
+		emit(*terminal)
 	}
 	return sid, err
 }

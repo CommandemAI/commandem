@@ -63,6 +63,14 @@ func ClassifyQuotaError(provider, account string, err error) error {
 		return err
 	}
 	detail := err.Error()
+	// Antigravity uses the same transport status for model and account
+	// limits. Only its explicit subscription refusal can justify failover.
+	if provider == "antigravity" {
+		if quota := classifyAntigravityQuota(account, detail, time.Now()); quota != nil {
+			return quota
+		}
+		return err
+	}
 	lower := strings.ToLower(detail)
 	if !quotaMarked(lower) {
 		return err
@@ -76,7 +84,7 @@ func ClassifyQuotaError(provider, account string, err error) error {
 	}
 }
 
-// quotaMarkers is the ONE table every provider's refusal is matched against.
+// quotaMarkers is the shared table for providers without a scope-specific matcher.
 // It is a single table on purpose: three providers reach this function and a
 // marker known for one of them (gemini's bare 429 / RESOURCE_EXHAUSTED) was
 // previously recorded as telemetry for that provider alone, so the same
