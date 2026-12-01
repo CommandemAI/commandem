@@ -1342,8 +1342,15 @@ func TestSquadronHandoffRecordsAdditivelyAndIsRefusedUnattended(t *testing.T) {
 	if _, e, code := c.run("squadron", "handoff", "alpha", "--squadron", id, "--to", "lander"); code == 0 || !strings.Contains(e, "already the coordinator") {
 		t.Fatalf("a repeat hand-off must be refused: %d %q", code, e)
 	}
-	if got := squadronShowJSON(t, c, id)["coordinator"]; got != "lander" {
-		t.Fatalf("show must report the current coordinator, got %v", got)
+	sh := squadronShowJSON(t, c, id)
+	if sh["coordinator"] != "coordinator" || sh["current_coordinator"] != "lander" {
+		t.Fatalf("show --json keeps coordinator as the creator and adds current_coordinator: %v / %v", sh["coordinator"], sh["current_coordinator"])
+	}
+	if hs, _ := sh["handoffs"].([]any); len(hs) != 1 {
+		t.Fatalf("show --json must carry the handoffs list: %v", sh["handoffs"])
+	}
+	if txt, _, code := c.run("squadron", "show", id); code != 0 || !strings.Contains(txt, "coordinator: lander (created by coordinator)") {
+		t.Fatalf("text show must show both coordinators when they differ: %d %q", code, txt)
 	}
 	var raw map[string]any
 	b, err := os.ReadFile(squadronFile(c, id))
