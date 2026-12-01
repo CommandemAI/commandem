@@ -1,8 +1,9 @@
 # Version catalog: one place to bump a dependency, same spirit as Go's
 # go.mod being the single dependency source of truth.
 [versions]
-agp = "8.10.1"
-kotlin = "2.0.21"
+agp = "9.0.1"
+# Match AGP's built-in Kotlin compiler for the Compose and serialization plugins.
+kotlin = "2.2.10"
 composeBom = "2024.10.01"
 coreKtx = "1.13.1"
 lifecycleRuntimeKtx = "2.8.6"
@@ -88,6 +89,5 @@ androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-co
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

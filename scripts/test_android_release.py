@@ -18,6 +18,15 @@ ENV_NAMES = (
 )
 
 
+class AndroidReleaseConfigTests(unittest.TestCase):
+    def test_play_release_enables_code_and_resource_shrinking(self):
+        build = (ROOT / "android/app/build.gradle.kts").read_text()
+        release = build.split("buildTypes {", 1)[1].split("compileOptions {", 1)[0]
+        self.assertRegex(release, r"\bisMinifyEnabled\s*=\s*true\b")
+        self.assertRegex(release, r"\bisShrinkResources\s*=\s*true\b")
+        self.assertIn('getDefaultProguardFile("proguard-android-optimize.txt")', release)
+
+
 class AndroidReleaseTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="commandem-android-release-")
