@@ -40,35 +40,46 @@ function navLabels(): string[] {
 test("NavTabs: the tab labels come from contract/vocab.json (shared tabs and web-only sections)", () => {
   const v = vocab();
   const labels = navLabels();
-  // Shared phone tabs the web already has as one surface. "fleet" has no 1:1
-  // web tab yet (stages 2-4), so it is not asserted present or absent here.
-  for (const id of ["needs_you", "chats"]) {
+  for (const id of ["needs_you", "chats", "fleet"]) {
     assert.ok(v.app_tabs.includes(id), `vocab lost app tab ${id}`);
     assert.ok(labels.includes(v.app_tab_labels[id]), `web nav lacks the vocab label for ${id}: ${v.app_tab_labels[id]}`);
   }
-  // Web-only sections keep the vocab labels too.
+  // Web-only sections keep the vocab labels too (Plan and Review show on
+  // the wide sidebar only).
+  assert.ok(labels.includes(v.web_extra_section_labels.bridge), "web nav lacks the vocab label for bridge");
+  const wide = [...render({ wide: true }).matchAll(/<span class="nav-label"[^>]*>([^<]+)<\/span>/g)].map((m) => m[1]);
   for (const id of ["plan", "bridge", "review"]) {
-    assert.ok(labels.includes(v.web_extra_section_labels[id]), `web nav lacks the vocab label for ${id}`);
+    assert.ok(wide.includes(v.web_extra_section_labels[id]), `wide web nav lacks the vocab label for ${id}`);
   }
   // Every label in the nav is a vocab label: no private web-only names.
   const known = new Set([...Object.values(v.app_tab_labels), ...Object.values(v.web_extra_section_labels)]);
   for (const l of labels) assert.ok(known.has(l), `nav label ${l} is not in contract/vocab.json`);
 });
 
-// Trigger: design review. Six text-only 0.68rem tabs overflowed a phone; the
-// bar is five icon+label tabs and Settings lives in the header. Web dashboard
-// audit 2026-11-24: the tabs read Status, Inbox, Chat, Fleet, Roadmap while
-// the Mac app follows Plan, Bridge, Review. Same names, same order.
-test("NavTabs: Plan, Bridge, Review, then Chats and Needs you, each with an icon, and no Settings tab", () => {
+// Mission m-c47aba14 stage 4: the phone bar is the shared three tabs in the
+// shared order (Needs you, Chats, Fleet) plus the Bridge, the live screen.
+// Wide layouts add Plan and Review as fuller views (the web family may be
+// richer than the phones); on a phone they stay reachable from Fleet.
+test("NavTabs: phone bar is Needs you, Chats, Fleet, Bridge, each with an icon, and no Settings tab", () => {
   const html = render();
-  const labels = [...html.matchAll(/<span class="nav-label"[^>]*>([^<]+)<\/span>/g)].map((m) => m[1]);
-  assert.deepEqual(labels, ["Plan", "Bridge", "Review", "Chats", "Needs you"]);
-  for (const old of ["Status", "Fleet", "Roadmap"]) {
+  assert.deepEqual(navLabels(), ["Needs you", "Chats", "Fleet", "Bridge"]);
+  for (const old of ["Status", "Roadmap", "Inbox"]) {
     assert.doesNotMatch(html, new RegExp(`>${old}<`), `old tab name ${old} is back`);
   }
   assert.doesNotMatch(html, />Settings</);
-  assert.equal((html.match(/<button/g) ?? []).length, 5);
-  assert.equal((html.match(/<svg[^>]*aria-hidden="true"/g) ?? []).length, 5);
+  assert.equal((html.match(/<button/g) ?? []).length, 4);
+  assert.equal((html.match(/<svg[^>]*aria-hidden="true"/g) ?? []).length, 4);
+});
+
+test("NavTabs: the wide sidebar keeps Plan and Review after the shared tabs", () => {
+  const html = render({ wide: true });
+  const labels = [...html.matchAll(/<span class="nav-label"[^>]*>([^<]+)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(labels, ["Needs you", "Chats", "Fleet", "Bridge", "Plan", "Review"]);
+});
+
+test("NavTabs: the shared tab ids and order match contract/vocab.json", () => {
+  const v = vocab();
+  assert.deepEqual(navLabels().slice(0, 3), v.app_tabs.map((id) => v.app_tab_labels[id]));
 });
 
 test("NavTabs: Bridge is the tab marked current on the default route", () => {
