@@ -37,7 +37,8 @@ func newAgentFindingsFixture(t *testing.T) *agentFindingsFixture {
 	writeF(t, filepath.Join(f.repo, "evidence.txt"), "committed one line\n")
 	writeF(t, filepath.Join(f.repo, ".claude", "agents", "original.md"), "---\nname: original\ndescription: preserved fixture\n---\nOriginal instructions.\n")
 	for _, args := range [][]string{
-		{"init", "-q", "-b", "main"}, {"config", "user.name", "fixture-agent"},
+		{"init", "-q", "-b", "main"}, {"config", "core.hooksPath", f.hooks},
+		{"config", "user.name", "fixture-agent"},
 		{"config", "user.email", "fixture-agent@users.noreply.github.com"},
 		{"add", "--all"}, {"commit", "-q", "-m", "fixture: one committed evidence line"},
 	} {
@@ -58,7 +59,7 @@ func (f *agentFindingsFixture) git(args ...string) string {
 	f.c.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	prefix := []string{"-C", f.repo, "-c", "core.hooksPath=" + f.hooks}
+	prefix := []string{"-C", f.repo}
 	cmd := exec.CommandContext(ctx, "git", append(prefix, args...)...)
 	cmd.Env = f.env()
 	cmd.WaitDelay = time.Second
