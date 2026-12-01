@@ -82,7 +82,7 @@ func TestRebindOriginRejectsUnsafeIdentityAndClosedBoard(t *testing.T) {
 	for _, input := range []struct{ tab, label, address string }{
 		{"", "Chat", ""},
 		{"\x01Project", "Chat", ""},
-		{"Project\x01tab:1\x01other", "Chat", ""},
+		{"Project\x01\x01other", "Chat", ""},
 		{"Project\tother", "Chat", ""},
 		{"Project", "Bad\nName", ""},
 		{"Project", "Chat", "bad\x00address"},
@@ -100,5 +100,30 @@ func TestRebindOriginRejectsUnsafeIdentityAndClosedBoard(t *testing.T) {
 	}
 	if err := s.RebindOrigin("Project", "Chat", "", now); !errors.Is(err, ErrClosed) {
 		t.Fatalf("closed origin = %v", err)
+	}
+}
+
+func TestValidOriginRouteTabKeyParts(t *testing.T) {
+	cases := []struct {
+		key  string
+		want bool
+	}{
+		{"Commandem\x01tab:23", true},
+		{"Commandem\x01secondary\x01tab:1", true},
+		{"Commandem", true},
+		{"\x01admiral", false},
+		{"a\x01\x01b", false},
+		{"a\x01", false},
+		{"a\x01b\x02c", false},
+		{"a\x01b\nc", false},
+		{"a\x01b\x01c\x7f", false},
+	}
+	for _, c := range cases {
+		if got := validOriginRoute(c.key, true); got != c.want {
+			t.Errorf("validOriginRoute(%q, tab) = %v, want %v", c.key, got, c.want)
+		}
+	}
+	if validOriginRoute("a\x01b", false) {
+		t.Error("an address must not accept the tab separator")
 	}
 }
