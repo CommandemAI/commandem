@@ -101,28 +101,41 @@ fi
 # END PUSH SERIALIZATION
 
 # HOOK TIMING (2026-11-12, build-optimization findings): commit-time and
-# pre-push cost were estimates because no hook logged its own duration. One
-# tab-separated line per run goes to <git common dir>/commandem-hook/
-# hook-timing.log, shared by every worktree of the repository:
-#   start(UTC) end(UTC) seconds hook tree(HEAD^{tree}) exit-code worktree
-# Observation only: best-effort, never changes the hook's exit status.
+# pre-push cost were estimates because no hook logged its own duration.
+# Append tab-separated rows to <git common dir>/commandem-hook/hook-timing.log,
+# shared by every worktree of the repository:
+#   start(UTC) end(UTC) seconds hook exported-tree-or-dash exit-code worktree
+# An export gets its own row so a multi-ref run never attributes time to HEAD.
 _ct_start="$(date +%s)"
 _ct_start_iso="$(date -u +%FT%TZ)"
-_ct_hook_timing_log() {
-    local rc=$?
-    {
-        local end dir
+_ct_tree=""
+_ct_logged=0
+_pp_tree=""
+_pp_locked=0
+_ct_common="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)" || exit 1
+_ct_dir="$_ct_common/commandem-hook"
+_ct_write_timing() {
+    (
+        umask 077
+        local end
         end="$(date +%s)"
-        dir="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)/commandem-hook"
-        mkdir -p "$dir"
-        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$_ct_start_iso" "$(date -u +%FT%TZ)" \
-            "$((end - _ct_start))" "pre-push" "$(git rev-parse 'HEAD^{tree}')" "$rc" "$(pwd -P)" \
-            >> "$dir/hook-timing.log"
-    } 2>/dev/null || true
-    [ -n "${_pp_root:-}" ] && rm -rf "$_pp_root" 2>/dev/null
-    return $rc
+        mkdir -p "$_ct_dir" &&
+            printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$_ct_start_iso" "$(date -u +%FT%TZ)" \
+                "$((end - _ct_start))" "pre-push" "${_ct_tree:--}" "$1" "$(pwd -P)" \
+                >> "$_ct_dir/hook-timing.log"
+    ) 2>/dev/null || true
 }
-trap _ct_hook_timing_log EXIT
+_ct_finish() {
+    local rc=$?
+    if [ -n "$_ct_tree" ] || [ "$_ct_logged" = 0 ] || [ "$rc" != 0 ]; then
+        _ct_write_timing "$rc"
+    fi
+    if [ -n "${_pp_tree:-}" ]; then
+        rm -rf -- "$_pp_tree" 2>/dev/null
+    fi
+    return "$rc"
+}
+trap _ct_finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -534,11 +547,10 @@ if [ -f .pre-commit-config.yaml ] \
     # push 4 then skipped the suite for seven untested commits. Any file
     # written in the checkout mid-run also failed the push ("files were
     # modified by this hook"). Now every pushed commit is exported to a
-    # throwaway shared clone checked out detached at that exact sha, the
-    # pre-push stage runs THERE (same hooks, same private HOME/support and
-    # capped jobs from go-test-capped.sh, shared GOCACHE/GOMODCACHE so it
-    # stays warm), and a pass is recorded for the tree captured at export
-    # time. The framework's "files were modified" check still applies inside
+    # fresh shared clone checked out detached at that exact sha. Its private,
+    # stable path lets path-sensitive Go build actions reuse GOCACHE entries.
+    # The pre-push stage runs there with private test HOME/support and capped
+    # jobs, and a pass is recorded for the tree captured at export time. The framework's "files were modified" check still applies inside
     # the export, where it is meaningful: a hook or test that dirties the
     # pushed tree both fails the push and blocks the record. Writes in the
     # live checkout can no longer affect the run.
@@ -567,32 +579,64 @@ if [ -f .pre-commit-config.yaml ] \
             fi
             case "$seen_trees" in *" $tree "*) continue ;; esac
             seen_trees="$seen_trees$tree "
-            skip_go=0
-            if tt_msg="$(bash "$tt" check-tree go "$tree" 2>&1)"; then
-                skip_go=1
-                echo "pre-push: skipping go test ./... -- $tt_msg" >&2
+            if [ "$_pp_locked" = 0 ]; then
+                export_root="$_ct_dir/commandem-prepush.export"
+                (umask 077; mkdir -p "$export_root") && chmod 0700 "$export_root" || exit 1
+                # Keep the lock inode and hold its open file description in
+                # this shell through testing, memo recording, and cleanup.
+                (umask 077; touch "$export_root/lock") || exit 1
+                exec 9>>"$export_root/lock" || exit 1
+                python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)' || {
+                    echo "pre-push REFUSED: could not lock the private export." >&2
+                    exit 1
+                }
+                _pp_locked=1
             fi
-            _pp_root="$(mktemp -d "${TMPDIR:-/tmp}/commandem-prepush.XXXXXX")" || exit 1
+            _pp_tree="$export_root/tree"
             export_start="$(date +%s)"
-            if ! git clone -q --shared --no-checkout "$src_repo" "$_pp_root/tree" </dev/null \
-                || ! git -C "$_pp_root/tree" checkout -q --detach "$full_sha" </dev/null; then
+            if ! rm -rf -- "$_pp_tree" \
+                || ! git clone -q --shared --no-checkout "$src_repo" "$_pp_tree" </dev/null \
+                || ! git -C "$_pp_tree" checkout -q --detach "$full_sha" </dev/null; then
                 echo "pre-push REFUSED: could not export $full_sha for testing." >&2
                 exit 1
             fi
-            if [ "$(git -C "$_pp_root/tree" rev-parse 'HEAD^{tree}' 2>/dev/null)" != "$tree" ]; then
+            if [ "$(git -C "$_pp_tree" rev-parse 'HEAD^{tree}' 2>/dev/null)" != "$tree" ]; then
                 echo "pre-push REFUSED: exported tree differs from pushed tree $tree." >&2
                 exit 1
             fi
-            echo "pre-push: testing exported $full_sha (tree $tree), export took $(( $(date +%s) - export_start ))s" >&2
-            if [ "$skip_go" = 1 ]; then
-                (cd "$_pp_root/tree" && SKIP="${SKIP:+$SKIP,}go-test-all" pre-commit run --hook-stage pre-push --all-files </dev/null) || exit 1
+            skip_go=0
+            if tt_msg="$(bash "$tt" check-tree go "$tree" "$_pp_tree" 2>&1)"; then
+                skip_go=1
+                echo "pre-push: skipping go test ./... -- $tt_msg" >&2
             else
-                (cd "$_pp_root/tree" && pre-commit run --hook-stage pre-push --all-files </dev/null) || exit 1
+                echo "pre-push: Go memo miss for tree $tree -- $tt_msg" >&2
+            fi
+            echo "pre-push: testing exported $full_sha (tree $tree), export took $(( $(date +%s) - export_start ))s" >&2
+            _ct_tree="$tree"
+            if [ "$skip_go" = 1 ]; then
+                (cd "$_pp_tree" && SKIP="${SKIP:+$SKIP,}go-test-all" pre-commit run --hook-stage pre-push --all-files </dev/null) || exit 1
+            else
+                (cd "$_pp_tree" && COMMANDEM_GO_TEST_LOG_DIR="$_ct_dir" \
+                    pre-commit run --hook-stage pre-push --all-files </dev/null) || exit 1
                 # The suite passed on exactly this tree: record it (refused
                 # when the export was modified or its tree is not $tree).
-                bash "$tt" record-export go "$tree" "$_pp_root/tree" >&2 || true
+                case ",${SKIP:-}," in
+                    *,go-test-all,*) ;;
+                    *)
+                        if grep -q 'go-test-all' "$_pp_tree/.pre-commit-config.yaml" &&
+                            grep -q 'pre-push' "$_pp_tree/.pre-commit-config.yaml"; then
+                            bash "$tt" record-export go "$tree" "$_pp_tree" >&2 || true
+                        fi
+                        ;;
+                esac
             fi
-            rm -rf "$_pp_root"; _pp_root=""
+            rm -rf -- "$_pp_tree" || exit 1
+            _pp_tree=""
+            _ct_write_timing 0
+            _ct_logged=1
+            _ct_tree=""
+            _ct_start="$(date +%s)"
+            _ct_start_iso="$(date -u +%FT%TZ)"
         done <<<"$push_stdin"
     fi
     if [ "$pushed" = 0 ]; then

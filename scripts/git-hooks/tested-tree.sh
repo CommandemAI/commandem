@@ -17,11 +17,10 @@
 #                   forced. Prints why on stdout. Exit 1 for anything else:
 #                   any doubt means "run the tests as today".
 #
-#   check-tree <suite> <tree>
-#                   like check, for an explicit tree id, and WITHOUT looking
-#                   at the live checkout: the pre-push hook tests an exported
-#                   copy of the pushed commit, so the checkout's state (a
-#                   file written or a commit landed mid-run) is irrelevant.
+#   check-tree <suite> <tree> [<export-dir>]
+#                   check an explicit tree id without a live cleanliness check.
+#                   If provided, probe the toolchain in the verified export
+#                   so Go resolves the pushed version of go.mod.
 #   record-export <suite> <tree> <dir>
 #                   record a pass for <tree> after the suite ran in <dir>, an
 #                   export of exactly that tree. Refuses (exit 1) unless <dir>
@@ -64,18 +63,58 @@ common="$(cd "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null && pwd 
     echo "tested-tree: not a git repository; run the tests" >&2; exit 1; }
 tree="$(git rev-parse --verify -q "${treeish}^{tree}" 2>/dev/null)" || {
     echo "tested-tree: cannot resolve ${treeish}; run the tests" >&2; exit 1; }
-tc="$(toolchain)"
-[ -n "$tc" ] || { echo "tested-tree: toolchain unknown; run the tests" >&2; exit 1; }
 dir="$common/commandem-hook/tested"
 file="$dir/$suite.$tree"
+
+# Timestamp, suite, exact tree, outcome, reason. Observation is best-effort.
+memo() {
+    (
+        umask 077
+        mkdir -p "$common/commandem-hook" &&
+            printf '%s\t%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$suite" "$tree" "$1" "$2" \
+                >> "$common/commandem-hook/tested-tree-memo.log"
+    ) 2>/dev/null || true
+}
+
+miss() {
+    memo miss "$1"
+    printf 'tested-tree: %s; running the tests\n' "$2"
+    exit 1
+}
+
+probe_dir=.
+case "$mode" in
+    record-export) probe_dir="${4:-.}" ;;
+    check-tree)
+        if [ -n "${4:-}" ]; then
+            probe_dir="$4"
+            [ "$(git -C "$probe_dir" rev-parse --verify -q 'HEAD^{tree}' 2>/dev/null)" = "$tree" ] ||
+                miss export-mismatch "export HEAD differs from tree $tree"
+        fi
+        ;;
+esac
+tc="$(cd -- "$probe_dir" && toolchain)" || tc=""
+if [ -z "$tc" ]; then
+    case "$mode" in check|check-tree) miss toolchain-unknown "toolchain unknown" ;; esac
+    echo "tested-tree: toolchain unknown; run the tests" >&2
+    exit 1
+fi
 
 # Full object id only: an abbreviation or a ref name is ambiguous.
 is_full_id() { case "$1" in *[!0-9a-f]*|"") return 1 ;; esac; [ "${#1}" = 40 ] || [ "${#1}" = 64 ]; }
 
-clean() { [ -z "$(git status --porcelain --untracked-files=all 2>/dev/null)" ]; }
+clean() {
+    local status
+    status="$(git "$@" status --porcelain --untracked-files=all 2>/dev/null)" &&
+        [ -z "$status" ]
+}
 
 case "$mode" in
 record)
+    if [ "$(git rev-parse --verify -q 'HEAD^{tree}')" != "$tree" ]; then
+        echo "tested-tree: checkout HEAD differs from tree $tree; not recording a pass" >&2
+        exit 1
+    fi
     if ! clean; then
         echo "tested-tree: working tree is dirty; not recording a pass for tree $tree" >&2
         exit 1
@@ -95,7 +134,7 @@ record-export)
         echo "tested-tree: export HEAD tree '$got' is not the tested tree $exp_tree; not recording" >&2
         exit 1
     fi
-    if [ -n "$(git -C "$exp_dir" status --porcelain --untracked-files=all 2>/dev/null)" ]; then
+    if ! clean -C "$exp_dir"; then
         echo "tested-tree: export was modified during the run; not recording a pass for tree $exp_tree" >&2
         exit 1
     fi
@@ -108,19 +147,21 @@ record-export)
     ;;
 check|check-tree)
     if [ "${COMMANDEM_FORCE_TESTS:-}" = "1" ]; then
-        echo "tested-tree: COMMANDEM_FORCE_TESTS=1; running the tests"
-        exit 1
+        miss forced "COMMANDEM_FORCE_TESTS=1"
     fi
-    if [ "$mode" = check ] && ! clean; then
-        echo "tested-tree: working tree is dirty; running the tests"
-        exit 1
+    if [ "$mode" = check ]; then
+        [ "$(git rev-parse --verify -q 'HEAD^{tree}')" = "$tree" ] ||
+            miss checkout-mismatch "checkout HEAD differs from tree $tree"
+        clean || miss dirty "working tree is dirty or could not be checked"
     fi
-    [ -f "$file" ] || { echo "tested-tree: no recorded $suite pass for tree $tree; running the tests"; exit 1; }
+    [ -f "$file" ] || miss missing "no recorded $suite pass for tree $tree"
+    if [ "$(sed -n 's/^tree=//p' "$file")" != "$tree" ] ||
+        [ "$(sed -n 's/^suite=//p' "$file")" != "$suite" ]; then
+        miss mismatched-record "record does not identify $suite tree $tree"
+    fi
     rec_tc="$(sed -n 's/^toolchain=//p' "$file")"
-    if [ "$rec_tc" != "$tc" ]; then
-        echo "tested-tree: recorded under a different toolchain; running the tests"
-        exit 1
-    fi
+    [ "$rec_tc" = "$tc" ] || miss toolchain-mismatch "recorded under a different toolchain"
+    memo hit recorded-pass
     echo "tested-tree: recorded pass for tree $tree ($suite, $(sed -n 's/^date=//p' "$file"), $tc)"
     exit 0
     ;;

@@ -289,6 +289,10 @@ func slotRun(label, prioFlag string, argv []string) int {
 	close(sigs)
 	code := slotExitCode(err)
 	if logged {
+		switch label {
+		case "go-test-capped:parallel", "go-test-capped:serial-packages", "go-test-capped:serial-tests":
+			rec.Argv = argv
+		}
 		rec.FinishedAt = time.Now()
 		rec.WaitSeconds = rec.StartedAt.Sub(rec.QueuedAt).Seconds()
 		rec.RunSeconds = rec.FinishedAt.Sub(rec.StartedAt).Seconds()

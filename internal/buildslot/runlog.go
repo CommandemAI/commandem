@@ -50,7 +50,8 @@ type Record struct {
 	HoldRunning   int     `json:"hold_running,omitempty"`
 	// SlotDirFallback is why the receipt lives in the account default support
 	// dir instead of the caller's configured one (temp, worktree or relative).
-	SlotDirFallback string `json:"slot_dir_fallback,omitempty"`
+	SlotDirFallback string   `json:"slot_dir_fallback,omitempty"`
+	Argv            []string `json:"argv,omitempty"` // split Go suite steps need the complete package list
 }
 
 func runLogPath() string { return filepath.Join(Dir(), "runs.jsonl") }

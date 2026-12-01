@@ -2,6 +2,7 @@ package donereceipt
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -160,5 +161,44 @@ func TestNonTestWrapperInvocationsDoNotCover(t *testing.T) {
 	i.Changed = []string{"menubar/A.swift"}
 	if got := Missing(i); len(got) != 1 {
 		t.Errorf("failed run covered: %v", got)
+	}
+}
+
+func TestGoTestCappedStepReceiptCoversOnlyItsPassingPackages(t *testing.T) {
+	const module = "github.com/CommandemAI/commandem/"
+	row := rec("/w/claude-4", "env HOME=/private/tmp/test /opt/go/bin/go test -json -p 4 -timeout 30m -skip ^TestTerminal "+module+"internal/foo", 0, t0.Add(time.Minute))
+	row.Label = "go-test-capped:parallel"
+	row.Command += " " + module + "test/e2e"
+	input := in(row)
+	input.Changed = []string{"internal/foo/foo.go", "test/e2e/check_test.go", "internal/terminals/a.go"}
+	if got := Missing(input); !reflect.DeepEqual(got, []string{"internal/terminals"}) {
+		t.Fatalf("scoped split: Missing = %v, want only serial package", got)
+	}
+	// The last package survives the display-command cap and spaces in argv.
+	long := row
+	long.Argv = append([]string{"env", "HOME=/private/tmp/test with spaces"}, strings.Fields(row.Command)[2:]...)
+	last := len(long.Argv) - 1
+	long.Argv = append(long.Argv[:last], module+"internal/"+strings.Repeat("x", 300), long.Argv[last])
+	long.Command = strings.Join(long.Argv, " ")[:300]
+	input.Records = []buildslot.Record{long}
+	if got := Missing(input); !reflect.DeepEqual(got, []string{"internal/terminals"}) {
+		t.Fatalf("long scoped split: Missing = %v, want only serial package", got)
+	}
+	long.ExitCode = 1
+	input.Records = []buildslot.Record{long}
+	if got := Missing(input); len(got) != 3 {
+		t.Fatalf("failed scoped split counted: Missing = %v", got)
+	}
+
+	for _, command := range []string{
+		"echo go test ./...",
+		"go test -json -p 4 -timeout 30m -skip ^TestTerminal ./...",
+		"go test -json -p 4 -timeout 30m -skip ^TestTerminal " + module + "internal/foo -args " + module + "test/e2e",
+	} {
+		row.Command = command
+		input.Records = []buildslot.Record{row}
+		if got := Missing(input); len(got) != 3 {
+			t.Errorf("unverified command %q counted: Missing = %v", command, got)
+		}
 	}
 }

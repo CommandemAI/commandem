@@ -157,7 +157,7 @@ fi
 runner=("$script_dir/go-test-capped.sh" -count=1 -timeout 10m)
 if [ "${COMMANDEM_CLI_GUARD_NO_SLOT:-}" != "1" ] && command -v commandem >/dev/null 2>&1 \
     && commandem slot --help >/dev/null 2>&1; then
-    runner=(commandem slot run --label cli-surface-guard -- "${runner[@]}")
+    runner=(commandem slot run --priority fast --label cli-surface-guard -- "${runner[@]}")
 fi
 
 log="$(mktemp "${TMPDIR:-/tmp}/cli-surface-guard.XXXXXX")" || exit 2
