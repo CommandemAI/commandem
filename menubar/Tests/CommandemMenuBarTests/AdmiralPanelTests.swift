@@ -108,7 +108,7 @@ final class AdmiralPanelTests: XCTestCase {
         let window = try String(contentsOf: src.appendingPathComponent("CommandemWindow.swift"), encoding: .utf8)
         XCTAssertTrue(window.contains("case AdmiralTab.windowCommand: openAdmiralPanel()"))
         let bridge = try String(contentsOf: src.appendingPathComponent("BridgePane.swift"), encoding: .utf8)
-        XCTAssertTrue(bridge.contains("openAdmiral: { model.pendingWindowCommand = AdmiralTab.windowCommand }"))
+        XCTAssertTrue(bridge.contains("open: { model.pendingWindowCommand = AdmiralTab.windowCommand }"))
         XCTAssertEqual(AdmiralTab.windowCommand, "admiralTab")
     }
 
