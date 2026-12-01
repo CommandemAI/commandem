@@ -1677,6 +1677,21 @@ func squadronLink(cmd *cobra.Command, rest []string) int {
 	return 0
 }
 
+// squadronTabLabel names a chat from the parts after the project in its
+// stable key. Keys can carry several \x01 parts (a secondary-pane chat is
+// "<project>\x01secondary\x01tab:1"); labels never carry the separator.
+func squadronTabLabel(suffix string) string {
+	parts := strings.Split(suffix, "\x01")
+	label := parts[len(parts)-1]
+	if n, ok := strings.CutPrefix(label, "tab:"); ok {
+		label = "Tab " + n
+	}
+	if len(parts) > 1 && parts[0] == "secondary" {
+		label = "Secondary " + label
+	}
+	return label
+}
+
 func squadronLinkChat(cmd *cobra.Command, sq *squadron.Squadron, tab string, jsonOut bool) int {
 	if squadronUnattended() {
 		return squadronUsage("Move a squadron to another chat from an attended session.")
@@ -1692,10 +1707,7 @@ func squadronLinkChat(cmd *cobra.Command, sq *squadron.Squadron, tab string, jso
 	if strings.TrimSpace(label) == "" {
 		label = "Main chat"
 		if hasTab {
-			label = suffix
-			if n, ok := strings.CutPrefix(suffix, "tab:"); ok {
-				label = "Tab " + n
-			}
+			label = squadronTabLabel(suffix)
 		}
 	}
 	address, _ := cmd.Flags().GetString("chat-address")
