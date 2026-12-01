@@ -95,7 +95,10 @@ fun ProjectDetailScreen(
                         .testTag("project.detail"),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         ProjectSections.all.forEach { section ->
                             androidx.compose.material3.OutlinedButton(
                                 onClick = { onOpenSection(section) },

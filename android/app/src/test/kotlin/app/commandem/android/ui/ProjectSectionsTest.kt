@@ -6,8 +6,9 @@ import org.junit.Test
 
 class ProjectSectionsTest {
     @Test
-    fun queueRoadmapReviewMoveUnderTheProjectPage() {
-        assertEquals(listOf("Queue", "Roadmap", "Review"), ProjectSections.all.map { it.label })
+    fun planQueueReviewDiffMoveUnderTheProjectPage() {
+        // Same order and labels as iOS MobileProjectSection.
+        assertEquals(listOf("Plan", "Queue", "Review", "Diff"), ProjectSections.all.map { it.label })
     }
 
     @Test
@@ -18,7 +19,7 @@ class ProjectSectionsTest {
 
     @Test
     fun everySectionRouteExistsAsAScreen() {
-        val known = setOf(Routes.QUEUE, Routes.ROADMAP, Routes.INBOX)
+        val known = setOf(Routes.ROADMAP, Routes.QUEUE, Routes.INBOX, Routes.DIFF_PATTERN)
         assertEquals(known, ProjectSections.all.map { it.route }.toSet())
     }
 }

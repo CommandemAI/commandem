@@ -6,6 +6,8 @@ import app.commandem.android.model.InboxResponse
 import app.commandem.android.model.ProjectCheck
 import app.commandem.android.model.ProjectDetail
 import app.commandem.android.model.QueueResponse
+import app.commandem.android.model.RunDiff
+import app.commandem.android.model.RunReceipt
 import app.commandem.android.model.Run
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -70,6 +72,7 @@ object QueueDecoder {
             runs = wire.runs.orEmpty().map { it.toDomain() },
             total = wire.total?.toInt() ?: 0,
             counts = wire.counts.toIntMap(),
+            receipts = wire.receipts.orEmpty().map { RunReceipt(it.project.orEmpty(), it.branch, it.task.orEmpty()) },
         )
     }
 
@@ -124,3 +127,26 @@ object ProjectDetailDecoder {
 internal fun JsonObject?.toIntMap(): Map<String, Int> = this?.entries?.mapNotNull { (key, value) ->
     (value as? JsonPrimitive)?.intOrNull?.let { key to it }
 }?.toMap().orEmpty()
+
+@kotlinx.serialization.Serializable
+private data class WireRunDiff(
+    val project: String? = null,
+    val branch: String? = null,
+    val stat: String? = null,
+    val diff: String? = null,
+    val truncated: Boolean? = null,
+)
+
+/** Decodes a raw GET /api/run/diff JSON body (read-only branch diff, server-redacted and capped). */
+object RunDiffDecoder {
+    fun decode(raw: String): RunDiff {
+        val wire = lenientApiJson.decodeFromString(WireRunDiff.serializer(), raw)
+        return RunDiff(
+            project = wire.project.orEmpty(),
+            branch = wire.branch.orEmpty(),
+            stat = wire.stat.orEmpty(),
+            diff = wire.diff.orEmpty(),
+            truncated = wire.truncated ?: false,
+        )
+    }
+}

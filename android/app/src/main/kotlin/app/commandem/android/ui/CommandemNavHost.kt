@@ -217,7 +217,7 @@ private fun CommandemNavigation(
                     navChrome = navChrome,
                     onNavigateToProjectDetail = { name -> navController.navigate(Routes.projectDetail(name)) },
                     onOpenChat = { name -> navController.navigate(Routes.chatSessions(name)) },
-                    onOpenSection = { _, section -> navController.navigate(section.route) },
+                    onOpenSection = { project, section -> navController.navigate(ProjectSections.routeFor(section, project)) },
                 )
             }
         }
@@ -251,6 +251,20 @@ private fun CommandemNavigation(
                 showPrivacyPolicy = demoApi == null,
             )
         }
+        composable(
+            route = Routes.DIFF_PATTERN,
+            arguments = listOf(navArgument(Routes.PROJECT_NAME_ARG) { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val currentApi = api
+            val encodedName = backStackEntry.arguments?.getString(Routes.PROJECT_NAME_ARG)
+            if (currentApi != null && encodedName != null) {
+                DiffScreenHost(
+                    api = currentApi,
+                    projectName = URLDecoder.decode(encodedName, "UTF-8"),
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
         composable(Routes.ROADMAP) {
             val currentApi = api
             if (currentApi != null) {
@@ -270,7 +284,7 @@ private fun CommandemNavigation(
                     projectName = projectName,
                     onBack = { navController.popBackStack() },
                     onOpenChat = { navController.navigate(Routes.chatSessions(projectName)) },
-                    onOpenSection = { navController.navigate(it.route) },
+                    onOpenSection = { navController.navigate(ProjectSections.routeFor(it, projectName)) },
                 )
             }
         }
@@ -388,6 +402,7 @@ internal object Routes {
 
     const val PROJECT_NAME_ARG = "name"
     const val SESSION_ID_ARG = "sessionId"
+    const val DIFF_PATTERN = "diff/{$PROJECT_NAME_ARG}"
     const val PROJECT_DETAIL_PATTERN = "project/{$PROJECT_NAME_ARG}"
     const val CHAT_SESSIONS_PATTERN = "chat/{$PROJECT_NAME_ARG}"
     const val CHAT_PATTERN = "chat/{$PROJECT_NAME_ARG}/{$SESSION_ID_ARG}"
@@ -399,6 +414,7 @@ internal object Routes {
      * never this exact literal. */
     const val NEW_CHAT_SENTINEL = "new-chat"
 
+    fun diff(project: String): String = "diff/${URLEncoder.encode(project, "UTF-8")}"
     fun projectDetail(name: String): String = "project/${URLEncoder.encode(name, "UTF-8")}"
     fun chatSessions(project: String): String = "chat/${URLEncoder.encode(project, "UTF-8")}"
     fun chat(project: String, sessionId: String): String =
