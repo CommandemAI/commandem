@@ -49,6 +49,9 @@ import app.commandem.android.model.StatusResponse
 import app.commandem.android.ui.adaptive.NavChrome
 import java.time.Instant
 import java.util.UUID
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 
@@ -204,6 +207,41 @@ fun NeedsYouScreenHost(
         },
     )
 }
+
+/**
+ * Loads recent sessions for the projects the status endpoint lists (attention
+ * first, at most [CHAT_PROJECT_FANOUT]) and flattens them with [chatRows]. A
+ * project whose sessions fail to load is skipped; the tab errors only when the
+ * project list itself cannot be read.
+ */
+@Composable
+fun ChatsScreenHost(
+    api: CommandemApi,
+    modifier: Modifier = Modifier,
+    onOpenChat: (project: String, sessionId: String) -> Unit = { _, _ -> },
+) {
+    var state by remember(api) { mutableStateOf<LoadState<List<ChatRow>>>(LoadState.Loading) }
+    LaunchedEffect(api) {
+        state = LoadState.Loading
+        state = try {
+            val status = api.status()
+            val names = (status.attention + status.active + status.idle).map { it.name }.distinct().take(CHAT_PROJECT_FANOUT)
+            val perProject = coroutineScope {
+                names.map { name ->
+                    async { name to (try { api.sessions(name).sessions } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }) }
+                }.awaitAll()
+            }
+            LoadState.Loaded(chatRows(perProject))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LoadState.Error(e.userMessage("Could not load chats."))
+        }
+    }
+    ChatsScreen(state = state, modifier = modifier, onOpen = { onOpenChat(it.project, it.session.id) })
+}
+
+private const val CHAT_PROJECT_FANOUT = 12
 
 @Composable
 fun InboxScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
