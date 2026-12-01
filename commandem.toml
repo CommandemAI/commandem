@@ -2,3 +2,5 @@ manifest_schema = 2
 
 name = "Commandem"
 check_command = "go build ./... && go vet ./..."
+
+log_glob = "~/Library/Logs/Commandem/nightly/*"
