@@ -234,10 +234,46 @@ struct ActivityPaneView: View {
     }
 }
 
+/// Output tab states for a finished `commandem log` run that did not produce a
+/// tail: no log set for the project (empty state with a way to fix it) and a
+/// real read error (kept distinct, with the reason).
+struct LogOutcomeStateView: View {
+    let outcome: LogOutcome
+    var onOpenConfig: (() -> Void)? = nil
+
+    static let noLogTitle = "No log set for this project"
+    static let noLogDescription = "Set a log path or glob in the project's Config to see its output here."
+    static let readFailedTitle = "Could not read the log"
+
+    var body: some View {
+        switch outcome {
+        case .tail:
+            EmptyView()
+        case .noLogSet:
+            ContentUnavailableCompat(
+                title: Self.noLogTitle,
+                systemImage: "doc.text.magnifyingglass",
+                description: Self.noLogDescription,
+                actions: {
+                    if let onOpenConfig {
+                        Button("Open Config", action: onOpenConfig)
+                    }
+                })
+        case .readFailed(let reason):
+            ContentUnavailableCompat(
+                title: Self.readFailedTitle,
+                systemImage: "exclamationmark.triangle",
+                description: reason)
+        }
+    }
+}
+
 struct LogPaneView: View {
     let project: String
     let model: CommandemModel
     var findPaneKey: String? = nil
+    /// Opens this project's Config tab (the empty state's button).
+    var onOpenConfig: (() -> Void)? = nil
     @State private var showsFind = false
     @State private var findQuery = ""
     @State private var findRequest = 0
@@ -285,7 +321,9 @@ struct LogPaneView: View {
                     .padding(.horizontal, Space.sm)
             }
             Divider()
-            if log.lines.isEmpty && !log.running {
+            if log.outcome != .tail {
+                LogOutcomeStateView(outcome: log.outcome, onOpenConfig: onOpenConfig)
+            } else if log.lines.isEmpty && !log.running {
                 ContentUnavailableCompat(
                     title: "No log",
                     systemImage: "doc.text.magnifyingglass",

@@ -1400,6 +1400,16 @@ enum Snapshot {
     /// Renderer parity: a SHORT chat (all rows on the SwiftUI path) whose
     /// assistant messages carry ```options and ```options-multi fences. Must
     /// show tappable choices, not a code card titled OPTIONS.
+    /// Output tab with no log set, and a real read error (kept distinct).
+    static func renderLogOutcomeSamples(into dir: String) {
+        shot("log-no-log-set", into: dir, size: CGSize(width: 560, height: 320)) {
+            LogOutcomeStateView(outcome: .noLogSet, onOpenConfig: {})
+        }
+        shot("log-read-failed", into: dir, size: CGSize(width: 560, height: 320)) {
+            LogOutcomeStateView(outcome: .readFailed(reason: "tail failed: permission denied"))
+        }
+    }
+
     static func renderShortChatOptionsSample(into dir: String) {
         let noop = ChatRowActions(
             copy: { _ in }, reply: { _ in }, editRewind: { _ in },
@@ -2991,6 +3001,7 @@ enum Snapshot {
         renderOptionsMultiComposerSample(into: dir)
         renderMentionSuggestionSamples(into: dir)
         renderShortChatOptionsSample(into: dir)
+        renderLogOutcomeSamples(into: dir)
         renderLocalModelLabelSample(into: dir)
         renderInferredOptionChipsSample(into: dir)
         renderInferredSectionTitlesSample(into: dir)
