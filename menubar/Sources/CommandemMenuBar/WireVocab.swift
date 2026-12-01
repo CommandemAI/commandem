@@ -93,7 +93,7 @@ struct BucketLabel: Equatable {
     /// SF Symbol name.
     let icon: String
 
-    static let attention = BucketLabel(short: "Waiting", long: "Waiting on you", icon: "exclamationmark.bubble.fill")
+    static let attention = BucketLabel(short: "Waiting", long: "Needs you", icon: "exclamationmark.bubble.fill")
     static let active = BucketLabel(short: "Active", long: "Active", icon: "waveform")
 
     /// nil for the quiet bucket, which has no chip.

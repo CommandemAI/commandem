@@ -21,7 +21,7 @@ final class SidebarProjectSectionsTests: XCTestCase {
             idle: projects.filter { ["Hidden", "Rest"].contains($0.name) },
             arrange: { $0 })
         XCTAssertEqual(full.map(\.title), [
-            "Pinned", "◈ Dirty", "◈ Hidden only", "◈ Overlap", "Waiting on you", "Active", "Idle"
+            "Pinned", "◈ Dirty", "◈ Hidden only", "◈ Overlap", "Needs you", "Active", "Idle"
         ])
         XCTAssertEqual(full.first { $0.title == "◈ Dirty" }?.projects.map(\.name), ["Pin", "Smart"])
 
@@ -34,6 +34,6 @@ final class SidebarProjectSectionsTests: XCTestCase {
         let rail = SidebarProjectSection.compact(source) { $0.name != "Hidden" }
 
         XCTAssertEqual(rail.flatMap(\.projects).map(\.name), ["Pin", "Smart", "Wait", "Run", "Rest"])
-        XCTAssertEqual(rail.map(\.title), ["Pinned", "◈ Dirty", "Waiting on you", "Active", "Idle"])
+        XCTAssertEqual(rail.map(\.title), ["Pinned", "◈ Dirty", "Needs you", "Active", "Idle"])
     }
 }

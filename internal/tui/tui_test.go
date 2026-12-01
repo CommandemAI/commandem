@@ -463,8 +463,8 @@ func TestViewBucketHeaders(t *testing.T) {
 	nm, _ = m.Update(fetchedMsg{rows: rows})
 	m = nm.(Model)
 	v := m.View()
-	if !strings.Contains(v, "Waiting on you") {
-		t.Errorf("View missing 'Waiting on you' header")
+	if !strings.Contains(v, "Needs you") {
+		t.Errorf("View missing 'Needs you' header")
 	}
 	if !strings.Contains(v, "Active") {
 		t.Errorf("View missing 'Active' header")
@@ -641,7 +641,7 @@ func TestBucketTitle(t *testing.T) {
 	cases := []struct {
 		in, want string
 	}{
-		{"attention", "Waiting on you"},
+		{"attention", "Needs you"},
 		{"active", "Active"},
 		{"quiet", "Quiet"},
 		{"unknown", "Quiet"},

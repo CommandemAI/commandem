@@ -123,7 +123,7 @@ final class WireVocabTests: XCTestCase {
             XCTAssertEqual(got?.long, want?.long, "bucket_labels.\(bucket.rawValue).long drifted from contract/vocab.json")
             XCTAssertEqual(got?.icon, want?.icon, "bucket_labels.\(bucket.rawValue).icon drifted from contract/vocab.json")
         }
-        XCTAssertEqual(BucketLabel.attention, BucketLabel(short: "Waiting", long: "Waiting on you", icon: "exclamationmark.bubble.fill"))
+        XCTAssertEqual(BucketLabel.attention, BucketLabel(short: "Waiting", long: "Needs you", icon: "exclamationmark.bubble.fill"))
         XCTAssertEqual(BucketLabel.active, BucketLabel(short: "Active", long: "Active", icon: "waveform"))
         XCTAssertEqual(AttentionBucket.attention.rawValue, "attention", "the wire value is frozen")
         assertSet("agent_phases", AgentPhase.allCases.map(\.rawValue), v.agent_phases)
