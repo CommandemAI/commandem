@@ -44,9 +44,8 @@ func TestPrePushLogsOneTimingLinePerRun(t *testing.T) {
 	if len(f) != 7 {
 		t.Fatalf("timing line must have 7 tab-separated fields, got %d: %q", len(f), lines[len(lines)-1])
 	}
-	tree, _, _ := hookGit(t, home, work, nil, "rev-parse", "HEAD^{tree}")
-	if f[3] != "pre-push" || f[4] != strings.TrimSpace(tree) || f[5] != "1" {
-		t.Fatalf("hook/tree/exit = %q %q %q, want pre-push %s 1", f[3], f[4], f[5], strings.TrimSpace(tree))
+	if f[3] != "pre-push" || f[4] != "-" || f[5] != "1" {
+		t.Fatalf("hook/tree/exit = %q %q %q, want pre-push - 1 (no export ran)", f[3], f[4], f[5])
 	}
 
 	// A passing push is logged with exit 0.

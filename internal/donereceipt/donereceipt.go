@@ -57,7 +57,15 @@ func Missing(in Input) []string {
 		if err != nil {
 			continue
 		}
-		cv := parseCommand(r.Command, filepath.ToSlash(rel))
+		var cv coverage
+		if strings.HasPrefix(r.Label, "go-test-capped:") {
+			if rel != "." {
+				continue
+			}
+			cv = splitGoCoverage(r)
+		} else {
+			cv = parseCommand(r.Command, filepath.ToSlash(rel))
+		}
 		for area := range need {
 			if cv.covers(area) {
 				delete(need, area)
@@ -145,6 +153,63 @@ var makeTargets = map[string]coverage{
 	"menubar-test":     {swift: true},
 	"ios-test":         {swift: true},
 	"ci-local":         {allGo: true, swift: true, py: true},
+}
+
+// splitGoCoverage accepts explicit packages from the split suite. A filtered
+// step can corroborate a package-level claim but never proves a full suite.
+func splitGoCoverage(r buildslot.Record) coverage {
+	var c coverage
+	args := r.Argv
+	if len(args) == 0 {
+		// Older slot binaries leave only a joined, possibly truncated command.
+		if len(r.Command) >= 300 {
+			return c
+		}
+		args = strings.Fields(r.Command)
+	}
+	if len(args) > 0 && path.Base(args[0]) == "env" {
+		args = args[1:]
+		for len(args) >= 2 && args[0] == "-u" {
+			args = args[2:]
+		}
+		for len(args) > 0 && (strings.HasPrefix(args[0], "HOME=") || strings.HasPrefix(args[0], "COMMANDEM_HOME=")) {
+			args = args[1:]
+		}
+	}
+	if len(args) < 8 || path.Base(args[0]) != "go" || args[1] != "test" ||
+		args[2] != "-json" || args[3] != "-p" || args[5] != "-timeout" || args[6] != "30m" {
+		return c
+	}
+	args = args[7:]
+	switch r.Label {
+	case "go-test-capped:parallel", "go-test-capped:serial-tests":
+		flag := "-skip"
+		if r.Label == "go-test-capped:serial-tests" {
+			flag = "-run"
+		}
+		if len(args) < 3 || args[0] != flag {
+			return c
+		}
+		args = args[2:]
+	case "go-test-capped:serial-packages":
+	default:
+		return c
+	}
+
+	const module = "github.com/CommandemAI/commandem"
+	for _, arg := range args {
+		if arg == module {
+			c.pkgs = append(c.pkgs, pkgSpec{dir: "."})
+			continue
+		}
+		dir, ok := strings.CutPrefix(arg, module+"/")
+		if !ok || dir == "." || dir != path.Clean(dir) || strings.Contains(dir, "...") ||
+			strings.HasPrefix(dir, "../") || dir == ".." || strings.HasPrefix(dir, "/") {
+			return coverage{}
+		}
+		c.pkgs = append(c.pkgs, pkgSpec{dir: dir})
+	}
+	return c
 }
 
 // goFlagsWithValue are `go test` flags whose value is the next token.
