@@ -24,7 +24,12 @@ func TestPrePushLogsOneTimingLinePerRun(t *testing.T) {
 		}
 		return strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
 	}
-	before := len(read()) // newHookRepo's initial push already ran the hook once
+	// A PATH shim can invoke the hook in trailers-only mode before the
+	// transport invokes the full hook. Both are timed independently.
+	before := len(read())
+	if before != 1 && before != 2 {
+		t.Fatalf("initial push logged %d hook invocations, want one full hook and at most one preflight", before)
+	}
 
 	// A refused push (feat commit, no roadmap binding) is logged with exit 1.
 	commitFile(t, home, work, "gadget.go", "package main\n", "feat: add gadget")
@@ -32,8 +37,8 @@ func TestPrePushLogsOneTimingLinePerRun(t *testing.T) {
 		t.Fatal("feat push with no roadmap binding was accepted")
 	}
 	lines := read()
-	if len(lines) != before+1 {
-		t.Fatalf("want one new timing line, got %d -> %d", before, len(lines))
+	if len(lines)-before != before {
+		t.Fatalf("want %d new hook timings, got %d", before, len(lines)-before)
 	}
 	f := strings.Split(lines[len(lines)-1], "\t")
 	if len(f) != 7 {
@@ -50,6 +55,9 @@ func TestPrePushLogsOneTimingLinePerRun(t *testing.T) {
 		t.Fatalf("push refused (exit %d)\n%s\n%s", code, out, errb)
 	}
 	lines = read()
+	if len(lines) != 3*before {
+		t.Fatalf("want %d timings from three pushes, got %d", 3*before, len(lines))
+	}
 	f = strings.Split(lines[len(lines)-1], "\t")
 	if len(f) != 7 || f[5] != "0" {
 		t.Fatalf("passing push must log exit 0, got %q", lines[len(lines)-1])

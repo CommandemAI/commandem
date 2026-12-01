@@ -161,7 +161,11 @@ func newLocalGitDelivery610(t *testing.T) localGitDelivery610 {
 
 func (f localGitDelivery610) gitBytes(t *testing.T, dir string, args ...string) []byte {
 	t.Helper()
-	command := exec.Command(f.git, append([]string{"--no-optional-locks", "-c", "core.hooksPath=" + os.DevNull, "-c", "commit.gpgSign=false", "-c", "protocol.file.allow=always", "-C", dir}, args...)...)
+	prefix := []string{"--no-optional-locks", "-c", "commit.gpgSign=false", "-c", "protocol.file.allow=always", "-C", dir}
+	if args[0] != "clone" {
+		prefix = append(prefix, "-c", "core.hooksPath="+os.DevNull)
+	}
+	command := exec.Command(f.git, append(prefix, args...)...)
 	command.Env = []string{"HOME=" + f.c.home, "PATH=/usr/bin:/bin", "LC_ALL=C", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_TERMINAL_PROMPT=0",
 		"GIT_AUTHOR_NAME=Fixture", "GIT_COMMITTER_NAME=Fixture", "GIT_AUTHOR_EMAIL=fixture@users.noreply.github.com", "GIT_COMMITTER_EMAIL=fixture@users.noreply.github.com"}
 	out, err := command.CombinedOutput()

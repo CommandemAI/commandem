@@ -397,7 +397,7 @@ func TestRoadmapWorkbenchInternalDigest(t *testing.T) {
 			{"add", registry.ManifestName},
 			{"commit", "-qm", "fixture"},
 		} {
-			argv := append([]string{"-C", config.WorkingDir, "-c", "core.hooksPath=" + os.DevNull}, args...)
+			argv := append([]string{"-C", config.WorkingDir}, args...)
 			cmd := exec.Command("git", argv...)
 			cmd.Env = gitEnv
 			if output, err := cmd.CombinedOutput(); err != nil {
