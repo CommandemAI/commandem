@@ -310,6 +310,31 @@ func (o *teamObjects) devicesOf(members map[string]workspaceMember) []deviceView
 	return out
 }
 
+// backfillSubjects records on each active device that carries no subject the
+// subject its email is bound to, so a binding changed later ends the device.
+// Devices whose email is not bound stay without one (see deviceSigned).
+func (o *teamObjects) backfillSubjects(bound func(email string) string) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for id, d := range o.devices {
+		subject := bound(d.Email)
+		if d.State != deviceActive || d.Subject != "" || subject == "" {
+			continue
+		}
+		next := *d
+		next.Subject = subject
+		data, err := json.MarshalIndent(next, "", "  ")
+		if err != nil {
+			return err
+		}
+		if err := store.WriteAtomic(filepath.Join(o.devDir, id+".json"), append(data, '\n'), 0o600); err != nil {
+			return err
+		}
+		o.devices[id] = &next
+	}
+	return nil
+}
+
 // revokeAllFor ends every active device of email, as revoke does for one.
 // It is the other half of an Admin revoking a person's grant: a device key
 // confirmed under the old binding must not outlive it.

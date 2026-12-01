@@ -305,6 +305,19 @@ func New(c Config) (*Server, error) {
 	for _, note := range notes {
 		fmt.Fprintln(c.Log, "commandem-server:", note)
 	}
+	if err := s.objects.backfillSubjects(s.grants.subject); err != nil {
+		s.lock.Close()
+		return nil, fmt.Errorf("device subjects: %w", err)
+	}
+	for _, email := range s.grants.dropped {
+		// The role this email's binding protected is gone (hand edit,
+		// restore, or a config admin removed): its devices end with it.
+		if _, err := s.objects.revokeAllFor(email, c.Now()); err != nil {
+			s.lock.Close()
+			return nil, fmt.Errorf("revoking devices of %s: %w", email, err)
+		}
+		fmt.Fprintf(c.Log, "commandem-server: the role binding for %s is gone; its devices were revoked\n", email)
+	}
 	s.started = c.Now()
 	s.oidc = &oidcProvider{issuer: c.Issuer, clientID: c.ClientID, clientSecret: c.ClientSecret,
 		redirectURL: origin + "/auth/callback", scopes: c.Scopes, client: c.HTTPClient, now: c.Now}

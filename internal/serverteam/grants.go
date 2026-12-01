@@ -65,6 +65,10 @@ type grantStore struct {
 	// another process wrote it: the single-instance lock is the main guard,
 	// and this catches a volume where that lock does not work.
 	disk []byte
+	// dropped lists the emails whose subject binding was discarded at load
+	// because the role it protected is gone. Devices confirmed under such a
+	// binding must end with it (see New).
+	dropped []string
 }
 
 var errConfigAdmin = errors.New("this admin is set in the server configuration and can only be changed there")
@@ -129,6 +133,8 @@ func openGrants(dir string, admins []string) (*grantStore, error) {
 		// A binding lives only as long as the role it protects.
 		if _, granted := g.data.Grants[email]; (granted || g.admins[email]) && subject != "" {
 			g.data.Subjects[email] = subject
+		} else if subject != "" {
+			g.dropped = append(g.dropped, email)
 		}
 	}
 	g.disk = data
