@@ -78,7 +78,7 @@ func (l *swarmLaunch) closeSquadrons(now time.Time) {
 			if s.Closed() {
 				return squadron.ErrSkipWrite
 			}
-			if err := s.Leave(s.Coordinator, true, "", now); err != nil {
+			if err := s.Leave(s.CurrentCoordinator(), true, "", now); err != nil {
 				return err
 			}
 			// For native assignments, the launcher has observed a terminal

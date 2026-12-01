@@ -12,7 +12,7 @@ func GateRegressions(boards []*squadron.Squadron) []rules.AdmGateRegression {
 		if s.Closed() {
 			continue
 		}
-		leader := s.Coordinator
+		leader := s.CurrentCoordinator()
 		for _, m := range s.Members {
 			if m.Leader && m.Live() && !m.Dismissed {
 				leader = m.ID

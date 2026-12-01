@@ -47,8 +47,8 @@ func deriveAbandon(s *Squadron, members []MemberView, now time.Time, thr time.Du
 	if len(gone) == 0 {
 		return false, "", "" // everyone settled: the landed path decides
 	}
-	if len(gone) == 1 && s.Coordinator != "" && gone[0] == s.Coordinator {
-		return false, "", fmt.Sprintf("coordinator %s has been silent past %s with every other lane finished; the board stays open until you close or resume it", s.Coordinator, bound)
+	if len(gone) == 1 && s.CurrentCoordinator() != "" && gone[0] == s.CurrentCoordinator() {
+		return false, "", fmt.Sprintf("coordinator %s has been silent past %s with every other lane finished; the board stays open until you close or resume it", s.CurrentCoordinator(), bound)
 	}
 	return true, fmt.Sprintf("auto-closed: %d member(s) silent past %s with no live lane (%s)", len(gone), bound, joinIDs(gone)), ""
 }

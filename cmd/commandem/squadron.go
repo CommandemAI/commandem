@@ -91,12 +91,14 @@ func cmdSquadron(cmd *cobra.Command, args []string) int {
 		return squadronLink(cmd, rest)
 	case "rename":
 		return squadronRename(cmd, rest)
+	case "handoff":
+		return squadronHandoff(cmd, rest)
 	case "claim", "done":
 		return squadronClaimOrDone(cmd, rest, action == "done")
 	case "queue", "release":
 		return squadronQueueControl(cmd, rest, action == "release")
 	}
-	return squadronUsage(fmt.Sprintf("unknown squadron action %q (new, fanout, join, beat, leave, ls, show, stop, close, link, rename, claim, done, queue, release)", action))
+	return squadronUsage(fmt.Sprintf("unknown squadron action %q (new, fanout, join, beat, leave, ls, show, stop, close, link, rename, handoff, claim, done, queue, release)", action))
 }
 
 // squadronBaseName resolves a project pattern to its BASE project name: a
@@ -1759,6 +1761,52 @@ func squadronRename(cmd *cobra.Command, rest []string) int {
 	return 0
 }
 
+// squadronHandoff passes the coordinator role to another live member. It moves
+// who Lookout holds accountable for the board, so an unattended agent run or
+// plugin must not do it: a lane could otherwise hand the role to a quiet lane
+// to silence the coordinator-silent escalation. The record is additive: the
+// creation-time coordinator stays, and the change is appended to handoffs.
+func squadronHandoff(cmd *cobra.Command, rest []string) int {
+	if squadronUnattended() {
+		fmt.Fprintln(os.Stderr, "commandem: squadron handoff changes who coordinates the squadron and is refused inside an unattended agent run or plugin.")
+		return 1
+	}
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	to, _ := cmd.Flags().GetString("to")
+	if len(rest) > 1 || strings.TrimSpace(to) == "" {
+		return squadronUsage("usage: commandem squadron handoff [<project>] --squadron ID --to MEMBER")
+	}
+	pattern := ""
+	if len(rest) == 1 {
+		pattern = rest[0]
+	}
+	sq, code := squadronResolveRef(cmd, "")
+	if sq == nil {
+		return code
+	}
+	if c := squadronCheckProject(pattern, sq); c != 0 {
+		return c
+	}
+	var handoff squadron.Handoff
+	err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error {
+		if err := s.HandOff(to, time.Now()); err != nil {
+			return err
+		}
+		handoff = s.Handoffs[len(s.Handoffs)-1]
+		return nil
+	})
+	if err != nil {
+		return squadronErr(err)
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"handoff": map[string]any{
+			"squadron": sq.ID, "from": handoff.From, "to": handoff.To, "at": handoff.At,
+		}})
+	}
+	fmt.Printf("%s: coordinator %s -> %s\n", sq.ID, handoff.From, handoff.To)
+	return 0
+}
+
 // squadronCoordinatorBeat refreshes the coordinator's heartbeat from a verb the
 // coordinator runs anyway (workbench land, announce). It acts only when
 // COMMANDEM_SQUADRON_MEMBER names the squadron's coordinator, so a builder's
@@ -1777,7 +1825,7 @@ func squadronCoordinatorBeat() {
 		return
 	}
 	err := st.TryUpdate(id, func(s *squadron.Squadron) error {
-		if s.Closed() || s.Coordinator != member || s.Member(member) == nil {
+		if s.Closed() || s.CurrentCoordinator() != member || s.Member(member) == nil {
 			return squadron.ErrSkipWrite
 		}
 		changed, _, err := s.Beat(squadron.BeatInput{ID: member}, time.Now())

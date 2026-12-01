@@ -423,7 +423,7 @@ func runFanoutMembers(ctx context.Context, base *registry.ProjectConfig, plan sq
 		}
 	}
 	if err := squadronUpdate(result.SquadronID, func(s *squadron.Squadron) error {
-		return s.Leave(s.Coordinator, len(failures) == 0, "fanout finished", time.Now())
+		return s.Leave(s.CurrentCoordinator(), len(failures) == 0, "fanout finished", time.Now())
 	}); err != nil {
 		failures = append(failures, err)
 	}
