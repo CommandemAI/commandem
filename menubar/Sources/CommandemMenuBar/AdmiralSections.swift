@@ -90,7 +90,7 @@ struct AdmiralStepsSection: View {
     }
 
     var body: some View {
-        if store.queue.count > 0 || store.failure != nil {
+        if store.queue.count > 0 {
             Divider()
             VStack(alignment: .leading, spacing: Space.xs) {
                 if store.queue.count > 0 {
@@ -112,10 +112,7 @@ struct AdmiralStepsSection: View {
                         .accessibilityIdentifier("admiral.steps.list")
                     }
                 }
-                if let f = store.failure {
-                    Text(f).font(.caption).foregroundStyle(.orange).lineLimit(2)
-                        .accessibilityIdentifier("admiral.steps.failure")
-                }
+                // The failure shows once, in the status strip's problem badge.
             }
             .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
