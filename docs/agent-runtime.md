@@ -321,6 +321,27 @@ limit on each shell call). The defaults are judgment calls, not measurements; th
 (`commandem model --stress`, docs/local-harness-tests.md) uses short overrides to keep its hang scenarios fast.
 
 
+## Build fan-out to Codex (owner decision 2026-11-30)
+
+Build work defaults to Codex: parallel background `codex exec` runs, one per
+clean codex workbench, at most 4 at once, each driven by a written spec under
+`docs/specs/` (goal, files, red-first test, done criteria). Runs respect the
+machine heavy-step cap and the `slot run` load hold. The side chat
+orchestrates and reviews them rather than working tasks serially; Claude
+lanes design, review and land.
+
+Sandbox split (2026-11-30, finding: four parallel workers stopped short
+because workspace-write denied the build-slot mutex in the support dir and
+the linked worktree git index under the main repo's `.git/worktrees/`): a
+`codex exec` worker writes code and tests only, in its own workbench, and
+does not run `slot run` gates or commit. The orchestrating side lane runs
+the gates and commits for each finished worker. Do not widen a worker's
+writable roots to `.git` (that would let it rewrite any lane's refs).
+Proven on one worker before running four.
+
+Trigger: Codex weekly use sat at 4% while
+Claude workbenches were clogged.
+
 ## Note authority (announce)
 
 A note delivered by `commandem announce` carries an origin the receiving agent
