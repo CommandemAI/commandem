@@ -68,6 +68,13 @@ found nothing.
 
 ## Current native qualification entry
 
+Run every Swift build and test inside `commandem slot run`. From the
+repository root, use `commandem slot run --label swift-tests --
+./menubar/swiftpm.sh test`. The wrapper defaults to two jobs for builds and
+tests. `COMMANDEM_SWIFT_JOBS` sets a different default, and an explicit
+`--jobs` or `-j` wins. For direct Swift invocations, pass an explicit job
+limit, typically `--jobs 2`. Use this rule in worker specs and gates as well.
+
 Use `make swift-test-batch`: ordinary `swift-test-full` excludes only the exact
 SnapshotTests class, then mandatory `snapshot-test` runs once separately. Both
 cohorts execute sequentially even if the ordinary cohort fails, and either
