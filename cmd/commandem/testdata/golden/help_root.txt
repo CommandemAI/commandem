@@ -174,6 +174,7 @@ Registry & hygiene:
   provider               Manage LLM API profiles and owner credential routes (credential-list/add/store/grant/revoke/check/remove/audit/capabilities). Profile bundles and routes contain references, never secret values; route grants bind one project directory and, optionally, agents and a time limit.
   recipe                 Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.
   redact                 Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.
+  refusals               Count guardrail refusals (git shim, hook bypass, build slot) and coordinator bounces from the content-free refusal log.
   registry               Run the self-hostable artifact registry (serve) or moderate submissions (queue/approve/reject/rekey).
   remove                 Un-track a project from Commandem's registry (in-repo commandem.toml kept).
   rename                 Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).

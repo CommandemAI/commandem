@@ -1,0 +1,9 @@
+Count guardrail refusals (git shim, hook bypass, build slot) and coordinator bounces from the content-free refusal log.
+
+Usage:
+  commandem refusals [--since 7d] [--json] [flags]
+
+Flags:
+  -h, --help           help for refusals
+      --json           Emit machine-readable output under the key refusals.
+      --since string   Only rows newer than this window (e.g. 90m, 36h, 7d).
