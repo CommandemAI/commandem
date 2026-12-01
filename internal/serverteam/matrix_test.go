@@ -23,8 +23,9 @@ type matrixEntry struct {
 	scoped  bool // names {ws}: members only, everyone else gets the missing-id 404
 	auth    string
 	prep    func(m *matrixWorld, actor *user, ws string) (path, body string)
-	// rootOnly: beyond the role, only a device in the roster's
-	// root_holders is served (the workspace owner's, here).
+	// rootOnly: beyond the role, only the workspace owner's device is served
+	// (a root_holders device for the pending-freeze route, the workspace's
+	// creator for the recovery kit).
 	rootOnly bool
 	// form: sent as the browser sends the confirmation form.
 	form bool
@@ -74,7 +75,7 @@ var workspaceMatrix = []matrixEntry{
 			return m.rewrapPath(ts, target), m.rewrapBody(ts, m.deviceOf(actor), target)
 		}},
 	{pattern: "GET /v1/workspaces/{ws}/rewraps", need: RoleViewer, scoped: true, auth: authDevice},
-	{pattern: "PUT /v1/workspaces/{ws}/recovery-kit", need: RoleAdmin, scoped: true, auth: authDevice,
+	{pattern: "PUT /v1/workspaces/{ws}/recovery-kit", need: RoleAdmin, scoped: true, auth: authDevice, rootOnly: true,
 		prep: func(m *matrixWorld, _ *user, ws string) (string, string) {
 			return "/v1/workspaces/" + ws + "/recovery-kit", m.team[ws].kit
 		}},
