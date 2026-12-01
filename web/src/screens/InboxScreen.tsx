@@ -76,7 +76,7 @@ export function InboxScreen(props: {
   return (
     <div className="screen screen-inbox">
       <div className="screen-header">
-        <h1>Inbox</h1>
+        <h1>Needs you</h1>
         <StalenessLabel generatedAt={state.fetchedAt ?? undefined} stale={state.stale} />
       </div>
       {blockedReason && <div className="banner banner-info">{blockedReason}</div>}

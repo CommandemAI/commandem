@@ -87,7 +87,7 @@ export function QueueScreen(props: {
         type="button"
         className="back-btn fleet-swarms-link"
         aria-label="View squadrons"
-        onClick={() => navigate({ screen: "swarms" })}
+        onClick={() => navigate({ screen: "squadrons" })}
       >
         Squadrons &rarr;
       </button>

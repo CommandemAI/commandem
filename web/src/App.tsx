@@ -22,8 +22,8 @@ import { createQueueLimitSignal, QueueScreen } from "./screens/QueueScreen";
 import { createRoadmapResource, RoadmapScreen } from "./screens/RoadmapScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { ShareScreen } from "./screens/ShareScreen";
-import { createSwarmDetailResource, SwarmDetailScreen } from "./screens/SwarmDetailScreen";
-import { createSwarmsLimitSignal, createSwarmsResource, SwarmsScreen } from "./screens/SwarmsScreen";
+import { createSwarmDetailResource, SquadronDetailScreen } from "./screens/SquadronDetailScreen";
+import { createSwarmsLimitSignal, createSwarmsResource, SquadronsScreen } from "./screens/SquadronsScreen";
 
 // Poll cadences. Status/Inbox are the "glance from my phone" surfaces, so
 // they poll briskly; Queue/Roadmap/Health are opened deliberately (or run
@@ -228,11 +228,11 @@ function AuthenticatedApp(props: {
   // but there's no reason to poll it from every other screen.
   const swarmsLimitSignal = useMemo(() => createSwarmsLimitSignal(), []);
   const swarmsResource = useMemo(() => {
-    if (route.screen !== "swarms") return null;
+    if (route.screen !== "squadrons") return null;
     return createSwarmsResource(api, swarmsLimitSignal);
   }, [api, swarmsLimitSignal, route.screen]);
 
-  const swarmID = route.screen === "swarm" ? route.id : null;
+  const swarmID = route.screen === "squadron" ? route.id : null;
   const swarmDetailResource = useMemo(() => {
     if (!swarmID) return null;
     return createSwarmDetailResource(api, swarmID);
@@ -297,11 +297,11 @@ function AuthenticatedApp(props: {
             <ProjectDetailScreen api={api} name={route.name} resource={projectResource} gate={gate} />
           )}
           {route.screen === "diff" && diffResource && <DiffScreen project={route.project} resource={diffResource} />}
-          {route.screen === "swarms" && swarmsResource && (
-            <SwarmsScreen resource={swarmsResource} limitSignal={swarmsLimitSignal} />
+          {route.screen === "squadrons" && swarmsResource && (
+            <SquadronsScreen resource={swarmsResource} limitSignal={swarmsLimitSignal} />
           )}
-          {route.screen === "swarm" && swarmDetailResource && (
-            <SwarmDetailScreen
+          {route.screen === "squadron" && swarmDetailResource && (
+            <SquadronDetailScreen
               api={api}
               id={route.id}
               resource={swarmDetailResource}

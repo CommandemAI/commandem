@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseHash, routeToHash } from "./router";
+import { legacyRedirect, parseHash, routeToHash } from "./router";
 
 // router.ts has no existing test file; this adds minimal coverage for the
 // new "diff" route (a per-project screen, parsed the same way "project"/
@@ -15,12 +15,31 @@ test("routeToHash: a diff route encodes as #/diff/<project>, URL-encoding the pr
   assert.equal(routeToHash({ screen: "diff", project: "my project" }), "#/diff/my%20project");
 });
 
-test("routeToHash: swarms list and swarm detail routes", () => {
-  assert.equal(routeToHash({ screen: "swarms" }), "#/swarms");
-  assert.equal(routeToHash({ screen: "swarm", id: "sw-1234567890-abcdef" }), "#/swarm/sw-1234567890-abcdef");
-  // A swarm NAME (not just an id) can legitimately contain a space --
-  // swarm.Store.Resolve accepts either -- so the hash must URL-encode it.
-  assert.equal(routeToHash({ screen: "swarm", id: "nightly build" }), "#/swarm/nightly%20build");
+test("routeToHash: squadrons list and squadron detail routes", () => {
+  assert.equal(routeToHash({ screen: "squadrons" }), "#/squadrons");
+  assert.equal(routeToHash({ screen: "squadron", id: "sw-1234567890-abcdef" }), "#/squadron/sw-1234567890-abcdef");
+  // A squadron NAME (not just an id) can legitimately contain a space, so
+  // the hash must URL-encode it.
+  assert.equal(routeToHash({ screen: "squadron", id: "nightly build" }), "#/squadron/nightly%20build");
+});
+
+// Mission m-c47aba14 stage 1: the Swarms screen is now Squadrons. Old
+// bookmarks (#/swarms, #/swarm/<id>) must land on the new screen and the
+// address bar must be rewritten to the new canonical hash.
+test("parseHash: the legacy #/swarms and #/swarm/<id> hashes resolve to the squadron screens", () => {
+  assert.deepEqual(parseHash("#/swarms"), { screen: "squadrons" });
+  assert.deepEqual(parseHash("#/squadrons"), { screen: "squadrons" });
+  assert.deepEqual(parseHash("#/swarm/nightly%20build"), { screen: "squadron", id: "nightly build" });
+  assert.deepEqual(parseHash("#/squadron/nightly%20build"), { screen: "squadron", id: "nightly build" });
+});
+
+test("legacyRedirect: old swarm hashes map to the squadron hashes, current hashes do not redirect", () => {
+  assert.equal(legacyRedirect("#/swarms"), "#/squadrons");
+  assert.equal(legacyRedirect("#/swarm/nightly%20build"), "#/squadron/nightly%20build");
+  assert.equal(legacyRedirect("#/squadrons"), null);
+  assert.equal(legacyRedirect("#/squadron/abc"), null);
+  assert.equal(legacyRedirect("#/bridge"), null);
+  assert.equal(legacyRedirect(""), null);
 });
 
 test("routeToHash: a share route with all three fields encodes as a query string", () => {
