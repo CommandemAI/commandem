@@ -87,7 +87,7 @@ class ToolchainProbeTests(unittest.TestCase):
     def run_case(self, *, native, direct=False, downloaded=True, custom=False,
                  custom_available=False, sandbox=True, executable=True,
                  command=None, after_kill_cache=None, installed_toolchain_id=None,
-                 identifier_works=False):
+                 identifier_works=False, default_jobs=None, jobs_env=None):
         command = command or ["build", "-c", "release", "--jobs", "2"]
         temporary = None
         if EVIDENCE is None:
@@ -99,14 +99,15 @@ class ToolchainProbeTests(unittest.TestCase):
         try:
             self.exercise(root, command, native, direct, downloaded, custom,
                           custom_available, sandbox, executable,
-                          after_kill_cache, installed_toolchain_id, identifier_works)
+                          after_kill_cache, installed_toolchain_id, identifier_works,
+                          default_jobs, jobs_env)
         finally:
             if temporary is not None:
                 temporary.cleanup()
 
     def exercise(self, root, command, native, direct, downloaded, custom,
                  custom_available, sandbox, executable, after_kill_cache,
-                 installed_toolchain_id, identifier_works):
+                 installed_toolchain_id, identifier_works, default_jobs, jobs_env):
         original = SOURCE.read_text()
         # after_kill_cache=None means "a retry changes nothing" (the common
         # case in the pre-existing, pre-kill-cache test fixtures below): the
@@ -155,6 +156,8 @@ class ToolchainProbeTests(unittest.TestCase):
         env = {"PATH": "/usr/bin:/bin", "HOME": str(home),
                "CFFIXED_USER_HOME": str(home), "LANG": "C", "LC_ALL": "C",
                "CM_PROBE_ROOT": str(root), "DEVELOPER_DIR": str(developer)}
+        if jobs_env is not None:
+            env["COMMANDEM_SWIFT_JOBS"] = jobs_env
         if custom:
             env["TOOLCHAINS"] = "fixture.custom"
         started = time.monotonic()
@@ -206,7 +209,10 @@ class ToolchainProbeTests(unittest.TestCase):
         xcodebuild_calls = [x for x in calls if x["kind"] == "xcodebuild"]
         build = command[0] in ("build", "test")
         sandbox_args = ["--disable-sandbox"] if build and not sandbox else []
-        base = ["--toolchain", "XcodeDefault", "swift", *command, *sandbox_args]
+        expected_command = command
+        if default_jobs is not None:
+            expected_command = [command[0], "--jobs", default_jobs, *command[1:]]
+        base = ["--toolchain", "XcodeDefault", "swift", *expected_command, *sandbox_args]
         expected = base + (["--build-system", "native"] if native else [])
         actual = final[0]["argv"] if len(final) == 1 else None
 
@@ -287,6 +293,19 @@ class ToolchainProbeTests(unittest.TestCase):
             self.assertIn(b"deliberately NOT taken", stdout)
         elif diagnostic_needed:
             self.assertIn(b"no alternate Metal toolchain route was available", stdout)
+
+    def test_build_defaults_to_two_jobs(self):
+        self.run_case(native=False, direct=True, command=["build", "-c", "release"],
+                      default_jobs="2")
+
+    def test_test_respects_default_override(self):
+        self.run_case(native=False, direct=True, command=["test", "--help"],
+                      default_jobs="3", jobs_env="3")
+
+    def test_explicit_jobs_win(self):
+        for args in (["--jobs", "4"], ["--jobs=4"], ["-j", "4"], ["-j4"]):
+            self.run_case(native=False, direct=True, command=["build", *args],
+                          jobs_env="3")
 
     def test_default_downloaded_fallback(self):
         self.run_case(native=True)

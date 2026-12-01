@@ -5,6 +5,18 @@
 set -euo pipefail
 
 ARGS=("$@")
+if [[ "${1:-}" == build || "${1:-}" == test ]]; then
+  explicit_jobs=false
+  for arg in "${@:2}"; do
+    case "$arg" in
+      --) break ;;
+      --jobs|--jobs=*|-j|-j=*|-j[0-9]*) explicit_jobs=true; break ;;
+    esac
+  done
+  if ! "$explicit_jobs"; then
+    ARGS=("$1" --jobs "${COMMANDEM_SWIFT_JOBS:-2}" "${@:2}")
+  fi
+fi
 PACKAGE_DIR="$(cd "$(dirname "$0")" && pwd)"
 # Always run SwiftPM from the package directory. Several tree-sitter grammar
 # packages probe for their scanner with a path relative to the working
@@ -105,6 +117,12 @@ run_tests_with_watchdog() {
         location_options+=("$arg")
         discovery_options+=("$arg")
         ;;
+      --jobs|-j)
+        location_options+=("$arg" "$1")
+        discovery_options+=("$arg" "$1")
+        shift
+        ;;
+      --jobs=*|-j=*|-j[0-9]*) location_options+=("$arg"); discovery_options+=("$arg") ;;
       --disable-sandbox) location_options+=("$arg"); discovery_options+=("$arg") ;;
       --filter|--skip|--specifier|-s|--xunit-output|--attachments-path) shift ;;
       --filter=*|--skip=*|--specifier=*|--xunit-output=*|--attachments-path=*) ;;
