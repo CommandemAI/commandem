@@ -51,6 +51,7 @@ struct ChatView: View {
                     ContentUnavailableView("Couldn't load projects", systemImage: "bubble.left.and.exclamationmark.bubble.right", description: Text(error))
                 } else if let data {
                     List {
+                        continueSection(data)
                         projectSection("Needs attention", data.visibleAttention)
                         projectSection("Active", data.visibleActive)
                         projectSection("Idle", data.visibleIdle, collapsible: true)
@@ -63,9 +64,12 @@ struct ChatView: View {
                     .navigationDestination(for: String.self) { project in
                         SessionListView(project: project)
                     }
+                    .navigationDestination(for: ChatContinue.self) { target in
+                        ChatLatestView(project: target.project)
+                    }
                 }
             }
-            .navigationTitle("Chat")
+            .navigationTitle("Chats")
             .safeAreaInset(edge: .top) {
                 ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
                                    onRetry: { Task { await retry() } })
@@ -111,6 +115,31 @@ struct ChatView: View {
         return matching(d.visibleAttention).isEmpty && matching(d.visibleActive).isEmpty && matching(d.visibleIdle).isEmpty
     }
 
+    /// The shared layout's two-tap reply: one tap opens the newest
+    /// conversation of a project the Mac ranked as needing you or active,
+    /// the second is Send. Every other project stays in the lists below.
+    @ViewBuilder
+    private func continueSection(_ d: StatusResponse) -> some View {
+        let shown = MobileChatEntry.continueProjects(attention: d.visibleAttention, active: d.visibleActive)
+        if searchText.isEmpty, !shown.isEmpty {
+            Section("Continue") {
+                ForEach(shown) { p in
+                    NavigationLink(value: ChatContinue(project: p.name)) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.name).font(.body.weight(.medium))
+                                Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer()
+                            Image(systemName: "arrowshape.turn.up.left").foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("chat.continue.\(p.name)")
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private func projectSection(_ title: String, _ projects: [Project], collapsible: Bool = false) -> some View {
         let shown = matching(projects)
@@ -148,6 +177,49 @@ struct ChatView: View {
                     Text("\(title) (\(shown.count))")
                 }
             }
+        }
+    }
+}
+
+struct ChatContinue: Hashable {
+    let project: String
+}
+
+// Opens a project's newest conversation directly (a new chat when it has
+// none), so replying is: tap the project, type, Send.
+struct ChatLatestView: View {
+    @EnvironmentObject var api: CommandemAPI
+    let project: String
+    @State private var route: ChatRoute?
+    @State private var error: String?
+
+    var body: some View {
+        Group {
+            if let route {
+                ChatSessionView(project: route.project, sessionID: route.sessionID, title: route.title,
+                                provider: route.provider, model: route.model, effort: route.effort)
+            } else if let error {
+                ContentUnavailableView("Couldn't open the chat", systemImage: "exclamationmark.bubble",
+                                       description: Text(error))
+            } else {
+                ProgressView("Opening…").navigationTitle(project)
+            }
+        }
+        .task { await resolve() }
+    }
+
+    private func resolve() async {
+        guard route == nil else { return }
+        if let cached = MobileChatCache.sessions(project: project, provider: "all"), !cached.isEmpty {
+            route = MobileChatEntry.route(project: project, sessions: cached, fallbackProvider: "claude")
+            return
+        }
+        do {
+            let fresh = try await api.sessions(project: project, provider: "all")
+            MobileChatCache.saveSessions(fresh, project: project, provider: "all")
+            route = MobileChatEntry.route(project: project, sessions: fresh, fallbackProvider: "claude")
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 }
@@ -346,15 +418,6 @@ struct SessionListView: View {
     private func providerLabel(_ id: String) -> String {
         providers.first(where: { $0.id == id })?.label ?? id.capitalized
     }
-}
-
-struct ChatRoute: Hashable {
-    let project: String
-    let sessionID: String
-    let title: String
-    let provider: String
-    let model: String
-    let effort: String
 }
 
 // One conversation: the transcript, plus a composer that resumes the session
