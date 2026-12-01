@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package release-script-test package notarize package-cli notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots live-snapshots-vm swift-test-batch-vm soak-vm packaged-install-check-vm your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test android-release android-release-test play-screenshots play-screenshots-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck push-relay-test
+.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package release-script-test package notarize package-cli notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-snapshots ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots live-snapshots-vm swift-test-batch-vm soak-vm packaged-install-check-vm your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test android-release android-release-test play-screenshots play-screenshots-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck push-relay-test
 
 # Release packaging (docs/dev-workflow.md "Packaging a release"). `package`
 # embeds a universal commandem into a copy of the built app, signs it with the
@@ -395,6 +395,13 @@ ios-test-sim:
 	cd ios && xcodebuild test -project Commandem.xcodeproj -scheme Commandem \
 		-destination '$(IOS_SIM)' -derivedDataPath build \
 		CODE_SIGNING_ALLOWED=NO -quiet
+# iOS visual snapshots: every main screen (Needs you, Chats, Fleet, Bridge, a
+# project page with Plan, Queue, Review, Diff) from demo data, dark and light,
+# iPhone and iPad, to ios/.snapshots/*.png. Headless simulators only, with a
+# frontmost-app guard; see docs/testing.md. IOS_SNAPSHOT_BREAK=<screen> is the
+# planted control and must make this fail.
+ios-snapshots:
+	commandem slot run --label ios-snapshots -- ./scripts/ios_snapshots.py
 # A visible Duo device profile does not prove its iOS 27.1+ runtime exists.
 # This lane fails closed in that state. Pose changes happen in Simulator;
 # captures retain the exact runtime/device/display evidence, and verify requires

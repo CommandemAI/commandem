@@ -273,6 +273,41 @@ useful:
   the harness itself hermetic otherwise: fixture data only, no network, no
   real registry, no focus steal.
 
+## How the iOS app is tested visually (`make ios-snapshots`)
+
+The iOS twin of `make snapshots`. `ios/SnapshotTests/IOSSnapshotTests.swift`
+(target `CommandemSnapshotTests`, scheme `CommandemSnapshots`, hosted in the
+app) renders each main screen from `DemoData` in a hosting controller inside a
+real `UIWindow`, inside a HEADLESS simulator process, to PNGs under
+`ios/.snapshots/` (gitignored): Needs you, Chats, Fleet, Bridge, and a project
+page with its Plan, Queue, Review and Diff pages; dark (Midnight) and light
+(Paper); an iPhone (default iPhone 16 Pro) and an iPad (iPad Pro 11-inch M4,
+`IOS_SNAPSHOT_PAD=none` skips it). 36 PNGs plus `manifest-<device>.json`.
+
+`scripts/ios_snapshots.py` drives it and is wrapped in `commandem slot run
+--label ios-snapshots` by the Makefile (`-jobs 2`). Doctrine:
+
+- **Never the owner's desktop.** Simulators are booted with `simctl boot` only;
+  Simulator.app is never opened and no UI-test runner or key window is used.
+  A guard polls `lsappinfo front` every 0.2 s for the whole run and kills the
+  run if Simulator, or any process descended from the run, comes to the front.
+  The sample count and front-app tally are printed and saved to
+  `ios/.snapshots/guard.json`.
+- **Non-blank means content, not opacity.** Each PNG must be at least 99%
+  opaque, have at least 0.1% of pixels differing from its dominant color and at
+  least 20 distinct 4-bit colors. An empty view still paints an opaque
+  background, so opacity alone would pass it. The floors are checked in the
+  test; the script also fails on a missing PNG or a guard trip.
+- **The check can fail.** `IOS_SNAPSHOT_BREAK=<screen> make ios-snapshots`
+  renders that screen empty and must exit non-zero (the planted control).
+- **Eyeball the renders** before shipping an iOS UI change, as with
+  `make snapshots`. A new or restyled iOS screen gets a case in
+  `IOSSnapshotTests.screens`.
+- Dev-run only: it needs xcodebuild and an installed iOS simulator runtime, so
+  it is not in `go test` or pre-commit. `make ios-test` still runs the logic
+  tests; the snapshot sources live outside `ios/Tests` because SwiftPM
+  compiles that directory without the SwiftUI views.
+
 ## How the ASSEMBLED window is tested visually (`make live-snapshots`)
 
 The off-screen harness above has one STRUCTURAL blind spot, and it is

@@ -1,0 +1,176 @@
+import SwiftUI
+import UIKit
+import XCTest
+@testable import Commandem
+
+// The iOS visual snapshot harness (`make ios-snapshots`). It renders each main
+// screen from DemoData, in a hosting controller inside a real UIWindow of the
+// hosted app, to PNGs: Needs you, Chats, Fleet, Bridge, and a project page with
+// its Plan, Queue, Review and Diff pages; dark (Midnight) and light (Paper).
+// Everything runs inside the headless simulator process: no Simulator window,
+// no activation, no input events.
+//
+// Like the macOS harness, every PNG must pass a non-blank floor, and the floor
+// is content-based, not opacity-only: a view that renders nothing still paints
+// an opaque background, so the check also demands that enough pixels differ
+// from the dominant (background) color. COMMANDEM_IOS_SNAPSHOT_BREAK=<screen>
+// renders that screen empty on purpose; the run must then fail (the planted
+// control that proves the floor can go red).
+//
+// Environment (pass to xcodebuild as TEST_RUNNER_<NAME>):
+//   COMMANDEM_IOS_SNAPSHOT_DIR    output directory (required)
+//   COMMANDEM_IOS_SNAPSHOT_BREAK  screen name to render empty (control)
+final class IOSSnapshotTests: XCTestCase {
+    static let screens = ["needs_you", "chats", "fleet", "bridge",
+                          "project", "project_plan", "project_queue", "project_review", "project_diff"]
+
+    /// Floors. Opaque: the window must not be transparent. Content: share of
+    /// pixels that differ from the dominant color. Colors: distinct 4-bit
+    /// colors. A real screen clears all three by a wide margin; an empty one
+    /// (background only) fails content and colors.
+    static let opaqueFloor = 0.99
+    static let contentFloor = 0.001
+    static let colorFloor = 20
+
+    struct Entry: Codable {
+        let file: String
+        let screen: String
+        let scheme: String
+        let device: String
+        let width: Int
+        let height: Int
+        let opaque: Double
+        let content: Double
+        let colors: Int
+        let passed: Bool
+    }
+
+    @MainActor
+    func testRenderAllScreens() throws {
+        let env = ProcessInfo.processInfo.environment
+        let dirPath = try XCTUnwrap(env["COMMANDEM_IOS_SNAPSHOT_DIR"], "COMMANDEM_IOS_SNAPSHOT_DIR not set")
+        let broken = env["COMMANDEM_IOS_SNAPSHOT_BREAK"] ?? ""
+        let dir = URL(fileURLWithPath: dirPath, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+
+        var entries: [Entry] = []
+        for scheme in ["dark", "light"] {
+            for screen in Self.screens {
+                let image = render(screen: screen, scheme: scheme, empty: screen == broken)
+                let name = "\(device)-\(scheme)-\(screen).png"
+                let m = Self.measure(image)
+                let ok = m.opaque >= Self.opaqueFloor && m.content >= Self.contentFloor && m.colors >= Self.colorFloor
+                if let data = image.pngData() { try data.write(to: dir.appendingPathComponent(name)) }
+                entries.append(Entry(file: name, screen: screen, scheme: scheme, device: device,
+                                     width: Int(image.size.width * image.scale), height: Int(image.size.height * image.scale),
+                                     opaque: m.opaque, content: m.content, colors: m.colors, passed: ok))
+                XCTAssertTrue(ok, "\(name) looks blank: opaque \(m.opaque), content \(m.content), colors \(m.colors)")
+            }
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(entries).write(to: dir.appendingPathComponent("manifest-\(device).json"))
+    }
+
+    // MARK: rendering
+
+    @MainActor
+    private func render(screen: String, scheme: String, empty: Bool) -> UIImage {
+        let dark = scheme == "dark"
+        let api = CommandemAPI(baseURL: "http://127.0.0.1:1", token: "snapshot", demo: true)
+        let theme = MobileThemeSelection.resolve(dark ? "commandem-midnight" : "commandem-paper", in: DemoData.themes)
+        let project = DemoData.status.attention[0]
+        let reach = ReachabilityModel()
+        let reviews = MobileReviewModel()
+
+        // RootView reads the requested tab from the environment in its init.
+        let tab = ["needs_you", "chats", "fleet", "bridge"].contains(screen) ? screen : "needs_you"
+        setenv("COMMANDEM_IOS_TAB", tab, 1)
+
+        // RootView starts these for itself; the standalone pages need them
+        // started here, or they stay on "Checking your Mac" / "Loading".
+        reach.start(api)
+        let pollTask = Task { await reviews.poll(api) }
+        defer { reach.stop(); pollTask.cancel() }
+
+        let content: AnyView
+        if empty {
+            content = AnyView(Color.clear)
+        } else {
+            switch screen {
+            case "needs_you", "chats", "fleet", "bridge":
+                content = AnyView(RootView())
+            case "project":
+                content = AnyView(NavigationStack { ProjectDetailView(project: project) })
+            case "project_plan":
+                content = AnyView(NavigationStack { ProjectPlanView(project: project.name) })
+            case "project_queue":
+                content = AnyView(NavigationStack { ProjectQueueView(project: project.name) })
+            case "project_review":
+                content = AnyView(NavigationStack { ApprovalsView(project: project.name) })
+            default:
+                content = AnyView(NavigationStack { ProjectDiffsView(project: project.name) })
+            }
+        }
+        let root = content
+            .environmentObject(api)
+            .environmentObject(reach)
+            .environmentObject(reviews)
+            .mobileThemeRoot(theme)
+            .preferredColorScheme(dark ? .dark : .light)
+            .tint(theme.map { Color(hex: $0.accent) } ?? .blue)
+
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        window.frame = scene?.screen.bounds ?? UIScreen.main.bounds
+        window.overrideUserInterfaceStyle = dark ? .dark : .light
+        window.rootViewController = UIHostingController(rootView: root)
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        // Demo data resolves in a few run-loop turns; give async loads time.
+        pump(seconds: 2.5)
+        window.layoutIfNeeded()
+        let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
+        return renderer.image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+    }
+
+    private func pump(seconds: TimeInterval) {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+    }
+
+    // MARK: pixel floors
+
+    static func measure(_ image: UIImage) -> (opaque: Double, content: Double, colors: Int) {
+        guard let cg = image.cgImage else { return (0, 0, 0) }
+        let w = cg.width, h = cg.height
+        var buf = [UInt8](repeating: 0, count: w * h * 4)
+        let space = CGColorSpaceCreateDeviceRGB()
+        let info = CGImageAlphaInfo.premultipliedLast.rawValue
+        guard let ctx = CGContext(data: &buf, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: space, bitmapInfo: info) else { return (0, 0, 0) }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var opaque = 0, total = 0
+        var counts: [UInt32: Int] = [:]
+        var samples: [(UInt8, UInt8, UInt8)] = []
+        let stride = 3
+        for y in Swift.stride(from: 0, to: h, by: stride) {
+            for x in Swift.stride(from: 0, to: w, by: stride) {
+                let i = (y * w + x) * 4
+                total += 1
+                if buf[i + 3] == 255 { opaque += 1 }
+                let key = UInt32(buf[i] >> 4) << 8 | UInt32(buf[i + 1] >> 4) << 4 | UInt32(buf[i + 2] >> 4)
+                counts[key, default: 0] += 1
+                samples.append((buf[i], buf[i + 1], buf[i + 2]))
+            }
+        }
+        guard total > 0, let dominantKey = counts.max(by: { $0.value < $1.value })?.key else { return (0, 0, 0) }
+        let dr = Int((dominantKey >> 8) & 0xF) << 4, dg = Int((dominantKey >> 4) & 0xF) << 4, db = Int(dominantKey & 0xF) << 4
+        let differing = samples.filter {
+            abs(Int($0.0) - dr) > 24 || abs(Int($0.1) - dg) > 24 || abs(Int($0.2) - db) > 24
+        }.count
+        return (Double(opaque) / Double(total), Double(differing) / Double(total), counts.count)
+    }
+}
