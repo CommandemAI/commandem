@@ -30,6 +30,18 @@ struct ControlCheck: Equatable {
     /// Number of checks that passed in the last run; nil when the source did not
     /// say (an older cached state). Additive: existing initializers still work.
     var passing: Int? = nil
+    /// Which gate this came from ("check", "nightly", "pre-push", "slot-run"),
+    /// from the additive `gates` key; nil from an older binary (the stored
+    /// check report only).
+    var source: String? = nil
+    /// True when the newest gate is older than 7 days. A stale gate is never
+    /// `ok`, and never lists failures: its age says nothing current.
+    var stale: Bool = false
+
+    /// Short name for tiles and the chat draft.
+    static func sourceLabel(_ source: String) -> String {
+        source == "slot-run" ? "test run" : source
+    }
 }
 
 struct ControlDeploy: Equatable {
@@ -155,9 +167,10 @@ enum ControlLogic {
             return output.contains(noStoredReportMarker) ? .absent : .failed
         }
         guard let data = output.data(using: .utf8) else { return .failed }
-        struct Env: Decodable { var report: R; struct R: Decodable { var results: [I]?; struct I: Decodable { var name: String; var ok: Bool } } }
+        // "report" is null when the check never ran but other gates did.
+        struct Env: Decodable { var report: R?; var gates: [G]?; struct G: Decodable { var source: String }; struct R: Decodable { var results: [I]?; struct I: Decodable { var name: String; var ok: Bool } } }
         guard let e = try? JSONDecoder().decode(Env.self, from: data) else { return .failed }
-        if (e.report.results ?? []).isEmpty { return .absent }
+        if (e.report?.results ?? []).isEmpty && (e.gates ?? []).isEmpty { return .absent }
         return parseCheck(data).map { .value($0) } ?? .failed
     }
 
@@ -268,7 +281,8 @@ enum ControlLogic {
         guard let c else { return "No check run yet" }
         let when = age(c.startedAt, now: now)
         let suffix = when.isEmpty ? "" : " · \(when)"
-        if c.ok { return "Passing\(suffix)" }
+        if c.stale { return "Stale\(suffix)" + (c.source.map { ", " + ControlCheck.sourceLabel($0) } ?? "") }
+        if c.ok { return "Passing\(suffix)" + (c.source.map { ", " + ControlCheck.sourceLabel($0) } ?? "") }
         let names = c.failing.prefix(2).joined(separator: ", ")
         let more = c.failing.count > 2 ? " +\(c.failing.count - 2)" : ""
         return (names.isEmpty ? "Failing" : "Failing: \(names)\(more)") + suffix
@@ -311,14 +325,39 @@ enum ControlLogic {
                 var results: [Item]?
                 var started_at: String?
             }
-            var report: R
+            struct G: Decodable {
+                var source: String
+                var state: String
+                var started_at: String?
+                var passed: Int?
+                var failed: Int?
+            }
+            var report: R?
+            var gates: [G]?
         }
         guard let e = try? JSONDecoder().decode(Env.self, from: data) else { return nil }
-        let items = e.report.results ?? []
+        let items = e.report?.results ?? []
+        guard !items.isEmpty || !(e.gates ?? []).isEmpty else { return nil }
+        // The newest real gate across sources, when the binary reports gates.
+        let dated = (e.gates ?? []).compactMap { g in
+            g.started_at.flatMap(HomeWidgetTimestamp.date).map { (g, $0) }
+        }
+        if let (g, at) = dated.max(by: { $0.1 < $1.1 }) {
+            let isCheck = g.source == "check"
+            let ok = g.state == "passing"
+            let stale = g.state == "stale"
+            var failing: [String] = []
+            if !ok && !stale {
+                failing = isCheck ? items.filter { !$0.ok }.map(\.name) : [ControlCheck.sourceLabel(g.source)]
+            }
+            return ControlCheck(ok: ok, failing: failing, startedAt: at,
+                                passing: g.passed ?? (isCheck ? items.filter(\.ok).count : nil),
+                                source: g.source, stale: stale)
+        }
         guard !items.isEmpty else { return nil }
         return ControlCheck(ok: items.allSatisfy(\.ok),
                             failing: items.filter { !$0.ok }.map(\.name),
-                            startedAt: e.report.started_at.flatMap(HomeWidgetTimestamp.date),
+                            startedAt: e.report?.started_at.flatMap(HomeWidgetTimestamp.date),
                             passing: items.filter(\.ok).count)
     }
 
