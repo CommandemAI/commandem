@@ -175,7 +175,7 @@ func (s *Squadron) Join(in JoinInput, now time.Time) ([]ClaimWarning, error) {
 		s.Members = append(s.Members, Member{ID: in.ID, JoinedAt: now.UTC()})
 		m = &s.Members[len(s.Members)-1]
 		s.AddEvent(now, EventJoined, in.ID, joinDetail(in))
-		if s.Coordinator == "" {
+		if s.CurrentCoordinator() == "" {
 			s.Coordinator = in.ID
 		}
 	} else if m.LeftAt != nil {
@@ -512,6 +512,37 @@ func (s *Squadron) LinkMission(ref string, tasks []PlannedTask) error {
 	if tasks != nil {
 		s.PlannedTasks = tasks
 	}
+	return nil
+}
+
+// CurrentCoordinator is the coordinator now: the latest hand-off's target, or
+// the creation-time Coordinator when there is none.
+func (s *Squadron) CurrentCoordinator() string {
+	if n := len(s.Handoffs); n > 0 {
+		return s.Handoffs[n-1].To
+	}
+	return s.Coordinator
+}
+
+// HandOff passes the coordinator role to a live member. The creation-time
+// Coordinator is never rewritten; the change is appended to Handoffs.
+func (s *Squadron) HandOff(to string, now time.Time) error {
+	to = strings.TrimSpace(to)
+	if to == "" {
+		return fmt.Errorf("a new coordinator is required (--to)")
+	}
+	if s.Closed() {
+		return fmt.Errorf("squadron %s is closed", s.ID)
+	}
+	m := s.Member(to)
+	if m == nil || !m.Live() {
+		return fmt.Errorf("%s is not a live member of squadron %s; join it first", to, s.ID)
+	}
+	from := s.CurrentCoordinator()
+	if from == to {
+		return fmt.Errorf("%s is already the coordinator of squadron %s", to, s.ID)
+	}
+	s.Handoffs = append(s.Handoffs, Handoff{From: from, To: to, At: now.UTC()})
 	return nil
 }
 

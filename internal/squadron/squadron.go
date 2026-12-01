@@ -299,6 +299,13 @@ func (m *Member) recordTrack(now time.Time, events []Event) {
 // Live reports whether the member has not left.
 func (m Member) Live() bool { return m.LeftAt == nil }
 
+// Handoff records one change of coordinator.
+type Handoff struct {
+	From string    `json:"from"`
+	To   string    `json:"to"`
+	At   time.Time `json:"at"`
+}
+
 // Squadron is the stored record.
 type Squadron struct {
 	SchemaVersion int    `json:"schema_version"`
@@ -306,11 +313,15 @@ type Squadron struct {
 	Title         string `json:"title"`
 	// Handle is the short readable slug made from the title. The hex ID stays
 	// the stable key; the handle is what people type.
-	Handle        string     `json:"handle,omitempty"`
-	Project       string     `json:"project"`
-	MissionRef    string     `json:"mission_ref,omitempty"`
-	SwarmID       string     `json:"swarm_id,omitempty"`
-	Coordinator   string     `json:"coordinator,omitempty"`
+	Handle      string `json:"handle,omitempty"`
+	Project     string `json:"project"`
+	MissionRef  string `json:"mission_ref,omitempty"`
+	SwarmID     string `json:"swarm_id,omitempty"`
+	Coordinator string `json:"coordinator,omitempty"`
+	// Handoffs is the additive record of coordinator hand-offs, oldest first.
+	// Coordinator stays the creation-time value; CurrentCoordinator applies
+	// the latest hand-off.
+	Handoffs      []Handoff  `json:"handoffs,omitempty"`
 	OriginChat    string     `json:"origin_chat,omitempty"`
 	OriginChatTab string     `json:"origin_chat_tab,omitempty"`
 	CreatedAt     time.Time  `json:"created_at"`

@@ -1312,3 +1312,46 @@ func TestSquadronLinkSameMissionResyncsAndShowsHolders(t *testing.T) {
 		t.Fatalf("an unassigned task must say so: %v", third)
 	}
 }
+
+func TestSquadronHandoffRecordsAdditivelyAndIsRefusedUnattended(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	id := squadronNew(t, c, "alpha")
+	elsewhere := t.TempDir()
+	if _, e, code := c.runInDir(elsewhere, "squadron", "join", "--squadron", id, "--as", "lander", "--role", "builder", "--task", "land batch", "--in-process"); code != 0 {
+		t.Fatalf("join: %d %s", code, e)
+	}
+	if _, e, code := c.run("squadron", "handoff", "alpha", "--squadron", id, "--to", "ghost"); code == 0 || !strings.HasPrefix(e, "commandem: ") {
+		t.Fatalf("a non-member must be refused on stderr, got %d %q", code, e)
+	}
+	for _, env := range []string{"COMMANDEM_AGENT_RUN=1", "COMMANDEM_PLUGIN=1"} {
+		if out, e, code := c.runEnv([]string{env}, "squadron", "handoff", "alpha", "--squadron", id, "--to", "lander"); code == 0 || out != "" || !strings.Contains(e, "refused inside an unattended") {
+			t.Fatalf("%s must refuse: %d %q %q", env, code, out, e)
+		}
+	}
+	out, e, code := c.run("squadron", "handoff", "alpha", "--squadron", id, "--to", "lander", "--json")
+	if code != 0 {
+		t.Fatalf("handoff: %d %s", code, e)
+	}
+	var r struct {
+		Handoff map[string]any `json:"handoff"`
+	}
+	if err := json.Unmarshal([]byte(out), &r); err != nil || r.Handoff["from"] != "coordinator" || r.Handoff["to"] != "lander" {
+		t.Fatalf("handoff --json must carry the named key handoff: %v\n%s", err, out)
+	}
+	if _, e, code := c.run("squadron", "handoff", "alpha", "--squadron", id, "--to", "lander"); code == 0 || !strings.Contains(e, "already the coordinator") {
+		t.Fatalf("a repeat hand-off must be refused: %d %q", code, e)
+	}
+	if got := squadronShowJSON(t, c, id)["coordinator"]; got != "lander" {
+		t.Fatalf("show must report the current coordinator, got %v", got)
+	}
+	var raw map[string]any
+	b, err := os.ReadFile(squadronFile(c, id))
+	if err != nil || json.Unmarshal(b, &raw) != nil {
+		t.Fatalf("read state: %v", err)
+	}
+	hs, _ := raw["handoffs"].([]any)
+	if raw["coordinator"] != "coordinator" || len(hs) != 1 {
+		t.Fatalf("the creation-time field must stay and the hand-off be appended: %v", raw)
+	}
+}

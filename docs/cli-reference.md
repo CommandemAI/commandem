@@ -1660,7 +1660,7 @@ List .claude/skills across projects + user level; `skills new <name> [<pattern>]
 | `--user` | With `new`: target the USER level (~/.claude/skills) instead of a project. |
 | `--yes` | Skip the multi-project write confirmation. |
 
-### `commandem squadron [new|fanout|join|beat|leave|ls|show|stop|close|link|rename|claim|done|queue|release] [<project>] [<id>]`
+### `commandem squadron [new|fanout|join|beat|leave|ls|show|stop|close|link|rename|handoff|claim|done|queue|release] [<project>] [<id>]`
 
 A group of agent lanes working one job. Fan out disjoint slices from a checked plan, report progress, claim tasks, and stop through scoped controls.
 
