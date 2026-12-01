@@ -103,6 +103,10 @@ case "$1" in
                 rm "$FIXTURE_WINDOW" ;;
             *) exit 97 ;;
         esac ;;
+    check)
+        [ "$#" = 2 ] && [ "$2" = Commandem ] || exit 97
+        echo 'fixture check ran'
+        exit "${FIXTURE_CHECK_EXIT:-0}" ;;
     roadmap)
         [ "$PWD" = "$FIXTURE_REPO" ] || exit 97
         if [ "$2" = --json ]; then
@@ -440,6 +444,23 @@ exit "$FIXTURE_TEST_EXIT"
                 else:
                     self.assertNotIn("roadmap", calls)
                 self.assertEqual(self.git("worktree", "list", "--porcelain"), before)
+
+    def test_nightly_runs_the_cheap_check(self):
+        self.shim("make", "exit 0\n")
+        self.env["FIXTURE_MAIN"] = self.main
+        for check_exit in (0, 5):
+            with self.subTest(check_exit=check_exit):
+                self.log.write_text("")
+                self.env["FIXTURE_CHECK_EXIT"] = str(check_exit)
+                result = self.invoke("nightly-suite.sh", str(self.repo))
+                calls = self.log.read_text()
+                self.assertIn("| check Commandem\n", calls)
+                self.assertEqual(result.returncode, check_exit, result.stdout)
+                if check_exit:
+                    self.assertIn("commandem check Commandem exit 5", result.stdout)
+                    self.assertIn("--task-note commandem check Commandem exited 5. Log:", calls)
+                else:
+                    self.assertNotIn("roadmap", calls)
 
 
 if __name__ == "__main__":
