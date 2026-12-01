@@ -597,6 +597,17 @@ func runMuseScenario(e scenarioEnv) {
 		choice, id := request("appr-1", "tool-1", subjectShell, false, 0)
 		settle("appr-1", "tool-1", id, choice, true, writeEffect)
 		finish("completed", "")
+	case "judge-review":
+		// The judge reviews first: an approval/updated with NO choices (nothing
+		// for a person to answer), then the judge settles it.
+		tool("tool-1")
+		e.notify("approval/updated", map[string]any{"approvalId": "judged-1", "availableChoices": []any{}, "change": map[string]any{"kind": "reviewStarted"},
+			"currentRequirementId": map[string]any{"approvalId": "judged-1", "sourceIndex": 0}, "itemId": "tool-1", "judgeEscalated": false,
+			"sessionId": e.sid, "sourceRange": e.rng(), "subject": subjectShell, "viewCursor": e.cursor()})
+		e.notify("approval/resolved", map[string]any{"approvalId": "judged-1", "decision": "approved", "itemId": "tool-1", "policyResult": "allow", "resolvedBy": "llmJudge",
+			"sessionId": e.sid, "sourceRange": e.rng(), "stageEvidence": []any{}, "turnId": e.turnID, "viewCursor": e.cursor()})
+		completed(item("toolCall", "tool-1", "completed", map[string]any{"tool": "synthetic_tool", "args": "{}", "visibleOutput": "ran"}))
+		finish("completed", "")
 	case "judge-settled":
 		tool("tool-1")
 		e.notify("approval/resolved", map[string]any{"approvalId": "judged-1", "decision": "approved", "itemId": "tool-1", "policyResult": "allow", "resolvedBy": "llmJudge",
