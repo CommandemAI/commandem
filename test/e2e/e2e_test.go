@@ -8,7 +8,8 @@
 // Every run gets its own temp HOME, so the support dir (registry, state),
 // ~/.claude sessions, and triggers.toml are all hermetic -- a test can never
 // see or mutate your real polaris state. The env is deliberately minimal (HOME
-// + PATH only), so provider availability and embed config are deterministic.
+// + a controlled PATH and provider pins), so provider availability and embed
+// config are deterministic.
 //
 // It runs in the normal `go test ./...` suite (and thus pre-commit): the binary
 // build is cached by `go test` and only re-runs when the source actually
@@ -91,8 +92,6 @@ func TestMain(m *testing.M) {
 	// Hermetic agent CLIs: stubs for every agent binary, so no test run
 	// executes an installed one (see hermetic_path_test.go).
 	if runtime.GOOS != "windows" {
-		_, codexErr := exec.LookPath("codex")
-		hostHasCodex = codexErr == nil
 		shim, err := setupHermeticShim(dir)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "e2e: hermetic shim:", err)
@@ -148,8 +147,8 @@ func supportPath(home string, parts ...string) string {
 	return filepath.Join(append([]string{base}, parts...)...)
 }
 
-// baseEnv is the minimal, deterministic HOME + PATH env every subprocess
-// launch starts from, plus (Windows only) USERPROFILE. os.UserHomeDir() --
+// baseEnv provides an isolated HOME, controlled PATH, and fake provider
+// pins, plus (Windows only) USERPROFILE. os.UserHomeDir() --
 // which Dir()/ExpandHome/CollapseHome all go through -- reads USERPROFILE
 // on Windows, never HOME, so a subprocess given HOME alone could not
 // resolve ANY home-relative path there at all ("could not resolve
@@ -183,11 +182,11 @@ func baseEnv(home string) []string {
 	if runtime.GOOS == "windows" {
 		env = append(env, "USERPROFILE="+home)
 	}
-	return env
+	return appendHermeticAgentPins(env)
 }
 
-// run executes the real binary with a minimal, deterministic env (HOME + PATH
-// only -- no COMMANDEM_* / API keys leak in) and returns stdout, stderr, exit code.
+// run executes the real binary with the harness environment and returns
+// stdout, stderr, and exit code. Host settings and API keys are excluded.
 func (c *cli) run(args ...string) (string, string, int) {
 	return c.runStdin("", args...)
 }
@@ -884,22 +883,20 @@ func TestPRVerbValidation(t *testing.T) {
 
 func TestRouteDeterministic(t *testing.T) {
 	t.Parallel()
-	// Requires codex to NOT be installed on the host: if it is, openai is
-	// available (the product finds codex outside PATH too, so a trimmed PATH
-	// does not hide it) and the "only claude available" invariant doesn't hold.
-	// hostHasCodex is read from the real PATH before the harness replaces it.
-	if hostHasCodex {
-		t.Skip("codex is installed on this host; openai provider is also available in this env")
-	}
 	c := newCLI(t)
-	// Minimal env: no API keys -> only claude (on PATH) is available, so the
-	// quality-first router must choose claude. No tokens spent (no --run).
+	// Disable the other CLI-backed routes with fail-closed missing pins.
+	// Gemini requires an API key, and this fixture supplies none.
 	fake := filepath.Join(c.home, "claude")
 	writeF(t, fake, "#!/bin/sh\nexit 99\n")
 	if err := os.Chmod(fake, 0700); err != nil {
 		t.Fatal(err)
 	}
-	out, _, code := c.runEnv([]string{"COMMANDEM_CLAUDE_BIN=" + fake}, "route", "--json", "review the agent runtime for races")
+	missing := filepath.Join(c.home, "missing-agent")
+	out, _, code := c.runEnv([]string{
+		"COMMANDEM_CLAUDE_BIN=" + fake,
+		"COMMANDEM_CODEX_BIN=" + missing,
+		"COMMANDEM_ANTIGRAVITY_BIN=" + missing,
+	}, "route", "--json", "review the agent runtime for races")
 	if code != 0 {
 		t.Fatalf("route --json exit %d:\n%s", code, out)
 	}
