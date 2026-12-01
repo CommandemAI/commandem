@@ -12,6 +12,7 @@ import app.commandem.android.model.InboxResponse
 import app.commandem.android.model.PairDevicesResponse
 import app.commandem.android.model.ProjectDetail
 import app.commandem.android.model.QueueResponse
+import app.commandem.android.model.RunDiff
 import app.commandem.android.model.RoadmapResponse
 import app.commandem.android.model.StatusResponse
 import java.io.IOException
@@ -141,6 +142,14 @@ interface CommandemApi {
     /** GET /api/roadmap: the cross-project roadmap rollup + mission board + campaigns. */
     suspend fun roadmap(): RoadmapResponse
 
+    /**
+     * GET /api/run/diff?project&branch: the server-computed, redacted, capped
+     * merge-base diff of one finished run's branch (same endpoint as iOS
+     * `runDiff`). Read-only. Default throws so existing fakes keep compiling.
+     */
+    suspend fun runDiff(project: String, branch: String): RunDiff =
+        throw ApiException("Diffs are not available here.")
+
     /** GET /api/pair/devices: the read-only paired-device roster (never a token). */
     suspend fun pairDevices(): PairDevicesResponse
 }
@@ -188,6 +197,11 @@ internal fun queueUrl(base: String, limit: Int): String =
 internal fun projectUrl(base: String, name: String): String {
     val encoded = URLEncoder.encode(name, "UTF-8")
     return "${normalizeBaseUrl(base)}/api/project?name=$encoded"
+}
+internal fun runDiffUrl(base: String, project: String, branch: String): String {
+    val p = URLEncoder.encode(project, "UTF-8")
+    val b = URLEncoder.encode(branch, "UTF-8")
+    return "${normalizeBaseUrl(base)}/api/run/diff?project=$p&branch=$b"
 }
 internal fun dispatchUrl(base: String): String = "${normalizeBaseUrl(base)}/api/dispatch"
 internal fun sessionsUrl(base: String, project: String, provider: String): String {
@@ -347,6 +361,9 @@ class HttpCommandemApi(private val connection: Connection) : CommandemApi {
 
     override suspend fun project(name: String): ProjectDetail =
         get(projectUrl(connection.baseUrl, name), ProjectDetailDecoder::decode)
+
+    override suspend fun runDiff(project: String, branch: String): RunDiff =
+        get(runDiffUrl(connection.baseUrl, project, branch), RunDiffDecoder::decode)
 
     override suspend fun inbox(): InboxResponse =
         get(inboxUrl(connection.baseUrl), InboxDecoder::decode)
