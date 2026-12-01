@@ -200,11 +200,11 @@ enum LiveSoak {
 
     private static var hasRun = false
 
-    private static func log(_ s: String) {
+    static func log(_ s: String) {
         FileHandle.standardError.write("commandem-soak: \(s)\n".data(using: .utf8) ?? Data())
     }
 
-    private static func mainWindow() -> NSWindow? {
+    static func mainWindow() -> NSWindow? {
         NSApp.windows.first { w in
             w.isVisible && !(w is NSPanel)
                 && (w.contentView?.bounds.width ?? 0) > 500
@@ -626,7 +626,7 @@ enum LiveSoak {
     /// directly: that is what makes this load exercise the coalescer, the
     /// derived-state sync, and the observable mutations a real run drives.
     @MainActor
-    private static func emit(_ chat: CommandemChat, _ obj: [String: Any]) {
+    static func emit(_ chat: CommandemChat, _ obj: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: obj) else { return }
         chat.handle(data)
     }
@@ -1003,6 +1003,14 @@ enum LiveSoak {
             let logBase = (try? FileManager.default.attributesOfItem(atPath: stormLog.path)[.size]
                             as? UInt64).flatMap { $0 } ?? 0
             let hangBase = Set((try? FileManager.default.contentsOfDirectory(atPath: hangDir.path)) ?? [])
+
+            // Admiral coupling study (Mission m-e1c2f028): its own fixed-screen run.
+            let admiralCfg = AdmiralSoak.Config.current
+            if admiralCfg.active || !admiralCfg.errors.isEmpty {
+                await runAdmiralCoupling(model: model, config: admiralCfg, stormLog: stormLog,
+                                         logBase: logBase, hangDir: hangDir, hangBase: hangBase)
+                return
+            }
 
             // Up to three projects, sidebar order (attention-ranked, so these
             // are the projects the user actually works -- populated chats).
