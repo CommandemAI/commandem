@@ -88,10 +88,15 @@ func validOriginRoute(value string, tab bool) bool {
 		return false
 	}
 	if tab {
-		before, after, found := strings.Cut(value, string(originTabSeparator))
-		if found {
-			return before != "" && after != "" && validOriginText(before) && validOriginText(after)
+		// A stable tab key is project + one or more \x01-separated parts
+		// (a secondary-pane chat has two separators); every part must be
+		// non-empty and free of control characters.
+		for _, part := range strings.Split(value, string(originTabSeparator)) {
+			if part == "" || !validOriginText(part) {
+				return false
+			}
 		}
+		return true
 	}
 	return validOriginText(value)
 }
