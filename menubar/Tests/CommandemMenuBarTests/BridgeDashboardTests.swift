@@ -40,6 +40,7 @@ final class BridgeDashboardTests: XCTestCase {
 
         let tiles = BridgeDashboard.tiles(c)
         XCTAssertEqual(tiles.map(\.id), ["waiting", "running", "queued", "failed", "usage"])
+        XCTAssertEqual(tiles.first?.label, "Decisions")
         XCTAssertEqual(tiles.map(\.value), ["3", "3", "3", "2", "88%"])
         XCTAssertEqual(tiles[0].systemImage, "exclamationmark.bubble.fill")
         XCTAssertEqual(tiles[1].systemImage, "waveform")
