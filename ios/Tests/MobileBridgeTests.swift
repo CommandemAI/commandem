@@ -315,11 +315,16 @@ final class MobileBridgeTests: XCTestCase {
 
     func testCardChipsOmitZerosAndRowsCarryMeta() throws {
         let m = MobileBridgeScreen(data: try decode(Self.okJSON), phase: .ok, error: nil, filter: "")
-        XCTAssertEqual(m.cards[0].chips.map(\.text), ["1 waiting on you", "1 running", "1 failed in 24h"])
-        XCTAssertEqual(m.cards[1].chips.map(\.text), ["1 waiting on you", "1 queued"])
-        XCTAssertEqual(m.cards[0].rows[0].kindLabel, "Waiting on you")
+        XCTAssertEqual(m.cards[0].chips.map(\.text), ["1 decision", "1 running", "1 failed in 24h"])
+        XCTAssertEqual(m.cards[1].chips.map(\.text), ["1 decision", "1 queued"])
+        XCTAssertEqual(m.cards[0].rows[0].kindLabel, "Decisions")
         XCTAssertEqual(m.cards[0].rows[0].meta, "rm build \u{00B7} 5m")
         XCTAssertEqual(m.cards[0].hiddenRows, 0)
+    }
+
+    func testDecisionChipPluralizes() {
+        XCTAssertEqual(MobileBridgeScreen.chip("decisions", 2, singular: "decision", tone: .needs)?.text, "2 decisions")
+        XCTAssertEqual(MobileBridgeScreen.chip("decisions", 1, singular: "decision", tone: .needs)?.text, "1 decision")
     }
 
     func testFilterNarrowsCardsCaseInsensitively() throws {
