@@ -54,6 +54,7 @@ fun ProjectDetailScreen(
     dispatchError: String? = null,
     dispatchSuccessMessage: String? = null,
     onOpenChat: () -> Unit = {},
+    onOpenSection: (ProjectSection) -> Unit = {},
     onEnqueue: (task: String) -> Unit = {},
     enqueuing: Boolean = false,
     mutationAccess: MutationAccess = MutationAccess.Unknown,
@@ -94,6 +95,14 @@ fun ProjectDetailScreen(
                         .testTag("project.detail"),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ProjectSections.all.forEach { section ->
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { onOpenSection(section) },
+                                modifier = Modifier.testTag("project.section.${section.id}"),
+                            ) { Text(section.label) }
+                        }
+                    }
                     if (detail.summary.isNotBlank()) {
                         Text(text = detail.summary, style = MaterialTheme.typography.bodyLarge)
                     }
