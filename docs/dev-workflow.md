@@ -155,6 +155,17 @@ For an always-on queue drainer independent of the app, install the launchd
 runner: `commandem runner --install` (RunAtLoad, `KeepAlive=false`, kill-switch
 safe).
 
+## Claim-evidence rule and the acted ack
+
+A lane report that says pushed, delivered or done quotes the output that
+verifies it (push result, `announce --receipt` line, test exit code). The
+announce lifecycle is staged, delivered, read, acted. Delivered and read are
+observations of the receiver's process; only the receiver running
+`commandem announce --ack <id> --evidence "<verifying output>"` moves a note to
+acted. The ack is refused without evidence, the first ack wins, it is stored in
+its own file (`announce_acks/<id>.json`, additive) and the final stdout line is
+`acted <id> <rfc3339>`. A note with no ack never shows acted.
+
 ## Keep Spotlight out of build folders
 
 Workbenches and build output churn many thousands of files, and macOS
