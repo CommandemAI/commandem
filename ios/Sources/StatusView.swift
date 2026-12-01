@@ -153,19 +153,9 @@ struct StatusView: View {
             } else {
                 ForEach(needsYouRows) { row in
                     NeedsYouRowView(
-                        row: row, resolving: resolving.contains(row.id),
-                        onAck: { ack(row) },
-                        onApprovalDecision: { decideApproval(row, $0) },
-                        onPlanDecision: { decidePlan(row, $0) })
-                    .swipeActions {
-                        // Snooze is a PROJECT verb (defers the whole project
-                        // from attention for 24h); only a plain attention-
-                        // project row has an obvious target for it.
-                        if case .project(let project) = row.source {
-                            Button("Snooze", systemImage: "clock") { snooze(project) }
-                                .tint(.orange)
-                        }
-                    }
+                        row: row, actions: row.actions(inFlight: inFlightRuns),
+                        resolving: resolving.contains(row.id),
+                        onAction: { perform($0, on: row) })
                     .mobileThemedRowBackground()
                 }
             }
@@ -197,6 +187,37 @@ struct StatusView: View {
     private func retry() async {
         await reach.refresh(api)
         await load()
+    }
+
+    /// Routes one inline Needs you action to the existing endpoint. Approve is
+    /// the single tap: tool approval allow, or plan approve.
+    private func perform(_ action: NeedsYouAction, on row: NeedsYouRow) {
+        switch (action, row.source) {
+        case (.approve, .approval): decideApproval(row, "allow")
+        case (.deny, .approval): decideApproval(row, "deny")
+        case (.approve, .inbox): decidePlan(row, "approve")
+        case (.deny, .inbox): decidePlan(row, "deny")
+        case (.stop, _): if let run = row.stoppableRun(in: inFlightRuns) { killRun(run) }
+        case (.open, _): openOnMac(row.projectName)
+        case (.ack, _): ack(row)
+        case (.snooze, .project(let project)): snooze(project)
+        default: break
+        }
+    }
+
+    private func openOnMac(_ project: String) {
+        actionMessage = nil
+        Task {
+            do {
+                try await api.dispatch(action: "open", project: project)
+                MobileHaptics.notify(.success)
+                actionMessage = "Opening \(project) on the Mac."
+                actionMessageIsError = false
+            } catch {
+                actionMessage = error.localizedDescription
+                actionMessageIsError = true
+            }
+        }
     }
 
     private func ack(_ row: NeedsYouRow) {
