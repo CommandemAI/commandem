@@ -46,6 +46,11 @@ type AnswerEntry struct {
 	// Relay is the answer's way back to the lane that raised the step, set when
 	// the Admiral asked the step (additive).
 	Relay *RelayEntry `json:"relay,omitempty"`
+	// Source says where a recorded answer came from when it was not detected
+	// in a chat ("cli", "web", ...), and OptionIndex is the 1-based option the
+	// owner picked there (additive; see RecordAnswer).
+	Source      string `json:"source,omitempty"`
+	OptionIndex int    `json:"option_index,omitempty"`
 }
 
 // AnswersFile is <support>/owner_step_answers.json, keyed by owner step id
