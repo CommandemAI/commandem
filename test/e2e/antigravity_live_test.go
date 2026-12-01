@@ -708,7 +708,8 @@ func liveCanaryChat(t *testing.T, c *cli, repo string, modes []string) canaryCha
 	// Preserve caller policy/agent markers, and use the scratch registry for
 	// every Commandem operation. os/exec resolves duplicate env keys last.
 	env := append(os.Environ(), baseEnv(home)...)
-	env = append(env, "COMMANDEM_HOME="+supportPath(c.home), "COMMANDEM_SUPPORT_DIR="+supportPath(c.home))
+	env = append(env, "COMMANDEM_HOME="+supportPath(c.home), "COMMANDEM_SUPPORT_DIR="+supportPath(c.home),
+		"COMMANDEM_ANTIGRAVITY_BIN="+bin)
 	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
 	defer cancel()
 	model := exec.CommandContext(ctx, binPath, "model", "--agent", "antigravity", "--account", "default", "--json")
