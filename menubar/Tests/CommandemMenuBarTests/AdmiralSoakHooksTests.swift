@@ -6,6 +6,17 @@ import XCTest
 /// Pure env parsing, the planted-stall control and the per-pane counts. Nothing
 /// here launches a window or activates the app.
 final class AdmiralSoakHooksTests: XCTestCase {
+    /// The planted-stall test starts RenderWatch, whose 1 s sampler drains the
+    /// process-wide recorder counts. Left running it zeroed the counts that
+    /// RenderWatchHostingTests reads (2 of 3 full-filter runs failed).
+    override func tearDown() {
+        #if DEBUG
+        RenderWatch.stopSamplerForTesting()
+        XCTAssertFalse(RenderWatch.samplerRunningForTesting, "RenderWatch sampler must not outlive the test")
+        #endif
+        super.tearDown()
+    }
+
     private func parse(_ extra: [String: String], soak: Bool = true) -> AdmiralSoak.Config {
         var env = extra
         if soak { env["COMMANDEM_SOAK"] = "1" }
