@@ -14,7 +14,7 @@ class ProjectSectionsTest {
     @Test
     fun noProjectSectionIsATopLevelTab() {
         assertTrue(ProjectSections.all.none { it.route in Routes.TOP_LEVEL })
-        assertEquals(setOf("needs_you", "chats", "fleet"), Routes.TOP_LEVEL)
+        assertEquals(setOf("needs_you", "chats", "fleet", "bridge"), Routes.TOP_LEVEL)
     }
 
     @Test

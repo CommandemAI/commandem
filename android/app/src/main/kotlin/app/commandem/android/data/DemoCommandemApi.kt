@@ -1,6 +1,8 @@
 package app.commandem.android.data
 
 import app.commandem.android.model.ApprovalsResponse
+import app.commandem.android.model.BridgeResponse
+import app.commandem.android.model.BridgeTile
 import app.commandem.android.model.ChatOptionsResponse
 import app.commandem.android.model.ChatSession
 import app.commandem.android.model.ChatSessionTranscript
@@ -39,6 +41,17 @@ internal class DemoCommandemApi(private val loadStatus: suspend () -> StatusResp
         runs = DemoData.runs,
         total = DemoData.runs.size,
         counts = DemoData.runs.groupingBy { it.phase }.eachCount(),
+    )
+
+    override suspend fun bridge() = BridgeResponse(
+        generatedAt = "",
+        tiles = listOf(
+            BridgeTile("waiting", "Waiting on you", "ok", DemoData.approvals.size + DemoData.inbox.size, "Sample data", "Sample counts.", null),
+            BridgeTile("running", "Running", "ok", DemoData.runs.count { it.phase == "executing" }, "Sample data", "Sample counts.", null),
+            BridgeTile("queued", "Queued", "ok", DemoData.runs.count { it.phase == "queued" }, "Sample data", "Sample counts.", null),
+            BridgeTile("failed", "Failed, last 24h", "ok", 0, "Sample data", "Sample counts.", null),
+        ),
+        cards = emptyList(), cardsTotal = 0, cardCap = 6, rowCap = 3, sources = emptyMap(), stale = false,
     )
 
     override suspend fun approvals() = ApprovalsResponse(DemoData.approvals, DemoData.approvals.size)
