@@ -2,6 +2,7 @@ package agents
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 )
@@ -72,6 +73,14 @@ func TestProviderModeContract(t *testing.T) {
 // reads against the Go admission code of the adapters that have one: a mode
 // the app offers must be admitted, and Grok's non-offered modes must be refused.
 func TestModeContractOfferedModesMatchGo(t *testing.T) {
+	// This gate only constructs the command. Pin an executable fixture so
+	// binary discovery never depends on a developer's Antigravity install.
+	fakeAgy, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_ANTIGRAVITY_BIN", fakeAgy)
+
 	offered := mcSwiftOffered(t)
 	has := func(adapter, mode string) bool {
 		for _, m := range offered[adapter] {
