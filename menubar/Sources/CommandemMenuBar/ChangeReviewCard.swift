@@ -124,6 +124,7 @@ struct StructuredReviewData: Equatable {
 }
 
 struct ChangeReviewCard: View {
+    @Environment(\.renderContext) private var renderContext
     let project: String
     let workingDir: String
     let model: CommandemModel
@@ -151,7 +152,7 @@ struct ChangeReviewCard: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ChangeReviewCard")
+        let _ = RenderWatch.tick("ChangeReviewCard", context: renderContext)
         ScrollView {
             VStack(alignment: .leading, spacing: Space.md) {
                 header

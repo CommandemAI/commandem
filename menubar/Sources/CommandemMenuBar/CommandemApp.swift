@@ -199,7 +199,6 @@ final class MainWindowRegistry {
             MainActor.assumeIsolated {
                 guard let self, self.table.contains(w) else { return }
                 self.lastActiveWindow = w
-                RenderWatch.markWindow("main")
             }
         })
         observers.append(center.addObserver(
@@ -221,7 +220,6 @@ final class MainWindowRegistry {
         table.add(w)
         if w.isKeyWindow {
             lastActiveWindow = w
-            RenderWatch.markWindow("main")
         }
     }
     func liveWindows() -> [NSWindow] {
@@ -948,6 +946,7 @@ struct CommandemApp: App {
         // project mirror the one live session (correct under @Observable).
         WindowGroup("Commandem", id: CommandemApp.windowID) {
             mainWindowContent
+                .modifier(RenderWindowScope(role: "main"))
                 .frame(minWidth: 900, minHeight: 560)
                 .tint(themeAccent)
                 .themedForeground()
@@ -1029,6 +1028,7 @@ struct CommandemApp: App {
         // submenu buried in the tray dropdown).
         Settings {
             SettingsWindowView(model: model)
+                .modifier(RenderWindowScope(role: "settings"))
                 .tint(themeAccent)
                 .themedForeground()
                 .preferredColorScheme(themeColorScheme)
@@ -1109,8 +1109,8 @@ struct CommandemApp: App {
                     RenderWatch.installExceptionLogger()
                     InputDiagnostics.shared.install()
                     RenderWatch.startDefaultsTrace()
-                    RenderWatch.start { view, rate in
-                        model.flash("\u{26A0} \(view) render storm (\(rate)x/s). See Console.")
+                    RenderWatch.start { recorder, rate in
+                        model.flash("\u{26A0} \(recorder.view) render storm (\(rate)x/s), pane=\(recorder.context.pane) window=\(recorder.context.window). See Console.")
                     }
                     // Staleness watch: a rebuild landing under a long-running
                     // process used to be invisible (nine hours of it, once).

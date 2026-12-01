@@ -16,10 +16,11 @@ import SwiftUI
 /// underlying rule: an Equatable view that reads tracked state in its body is
 /// not bounded by its `==`. The reliable move is to stop reading it there.
 struct ChatGateLeaf: View {
+    @Environment(\.renderContext) private var renderContext
     let chat: CommandemChat
 
     var body: some View {
-        let _ = RenderWatch.tick("ChatGateLeaf")
+        let _ = RenderWatch.tick("ChatGateLeaf", context: renderContext)
         ForEach(chat.mentionTurns.keys.sorted(), id: \.self) { agent in
             if let child = chat.mentionTurns[agent] {
                 VStack(alignment: .leading) {

@@ -463,6 +463,7 @@ enum NeedsYouSource: Equatable {
 // MARK: - Row
 
 struct NeedsYouRow: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let item: NeedsYouItem
     var emoji: String? = nil
     var imagePath: String? = nil
@@ -493,7 +494,7 @@ struct NeedsYouRow: View, Equatable {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("NeedsYouRow")
+        let _ = RenderWatch.tick("NeedsYouRow", context: renderContext)
         HomeRow(title: item.project, badges: badges, detail: item.reason, meta: item.age,
                 leading: {
                     ProjectAvatar(emoji: emoji, imagePath: imagePath, colorHex: colorHex,
@@ -532,6 +533,7 @@ struct NeedsYouRow: View, Equatable {
 // MARK: - Panel
 
 struct NeedsYouPanel: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     let onSelect: (String) -> Void
     var due: HomeDueSummary? = nil
@@ -587,7 +589,7 @@ struct NeedsYouPanel: View {
     }()
 
     var body: some View {
-        let _ = RenderWatch.tick("NeedsYouPanel")
+        let _ = RenderWatch.tick("NeedsYouPanel", context: renderContext)
         let all = items
         let list = all.filter { $0.kind != .ownerStep } // owner steps render in BridgeYourSteps (YourSteps.swift)
         let hasSteps = list.count != all.count

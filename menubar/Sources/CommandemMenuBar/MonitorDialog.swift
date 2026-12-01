@@ -5,6 +5,7 @@ import SwiftUI
 // `commandem observe --json` projection; runs, receipts, health, approvals, and
 // notifications remain canonical in their existing stores.
 struct MonitorView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     var previewSnapshot: CommandemMonitor.Snapshot? = nil
     var previewSelectedID: String? = nil
@@ -79,7 +80,7 @@ struct MonitorView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("MonitorView")
+        let _ = RenderWatch.tick("MonitorView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             header
             operationalStrip

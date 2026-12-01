@@ -55,12 +55,13 @@ final class OpenBuffers: ObservableObject {
 // The strip itself. Equatable-friendly leaf: it observes only the buffer
 // list, so a chat token or a status tick never re-renders it.
 struct OpenBuffersStrip: View {
+    @Environment(\.renderContext) private var renderContext
     @ObservedObject var store = OpenBuffers.shared
     let current: OpenBuffers.Buffer?
     let onOpen: (OpenBuffers.Buffer) -> Void
 
     var body: some View {
-        let _ = RenderWatch.tick("OpenBuffersStrip")
+        let _ = RenderWatch.tick("OpenBuffersStrip", context: renderContext)
         if store.buffers.count > 1 {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {

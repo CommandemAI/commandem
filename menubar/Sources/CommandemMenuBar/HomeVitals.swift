@@ -424,6 +424,7 @@ struct HomeHeaderLine: View {
 // MARK: - Working now (Fleet runs + chats that are doing something)
 
 struct HomeRunRow: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let run: AgentRunJSON
     var identity: ProjectIdentityFields = ProjectIdentityFields()
     let onStop: () -> Void
@@ -434,7 +435,7 @@ struct HomeRunRow: View, Equatable {
     private var started: Date? { ISODateCache.parseGoTime(run.started_at) }
 
     var body: some View {
-        let _ = RenderWatch.tick("HomeRunRow")
+        let _ = RenderWatch.tick("HomeRunRow", context: renderContext)
         let task = run.task.replacingOccurrences(of: "\n", with: " ")
         HomeRow(title: run.project,
                 badges: (run.model ?? "").isEmpty ? [] : [HomeBadge(text: run.model ?? "")],
@@ -476,13 +477,14 @@ struct ProjectIdentityFields: Equatable {
 /// One chat that is doing something (replying, or stopped at an approval).
 /// Reads turn-grade flags only, never the token-rate streaming properties.
 struct HomeChatWorkRow: View {
+    @Environment(\.renderContext) private var renderContext
     let project: String
     var chat: CommandemChat
     let identity: ProjectIdentityFields
     let onOpen: () -> Void
 
     var body: some View {
-        let _ = RenderWatch.tick("HomeChatWorkRow")
+        let _ = RenderWatch.tick("HomeChatWorkRow", context: renderContext)
         let pending = chat.pendingConfirm
         HomeRow(title: project,
                 badges: [HomeBadge(text: pending != nil ? "Approval" : "Replying",
@@ -512,6 +514,7 @@ struct HomeChatWorkRow: View {
 /// working. It does its own chat reads, so a chat flipping busy re-renders
 /// this card, not the page.
 struct HomeWorkingNowCard: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     let running: [AgentRunJSON]
     let queuedCount: Int
@@ -532,7 +535,7 @@ struct HomeWorkingNowCard: View {
     private func workingChats() -> [(id: String, project: String, chat: CommandemChat)] { Self.workingChats() }
 
     var body: some View {
-        let _ = RenderWatch.tick("HomeWorkingNowCard")
+        let _ = RenderWatch.tick("HomeWorkingNowCard", context: renderContext)
         let chats = workingChats()
         if running.isEmpty && chats.isEmpty {
             EmptyView()

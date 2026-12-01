@@ -5,6 +5,7 @@ import SwiftUI
 // cross-project activity timeline that ActivityPaneView (per-project)
 // doesn't cover.
 struct GlobalActivityView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     var paneHost: WorkPaneHost? = nil
     @Environment(\.dismiss) private var dismiss
@@ -15,7 +16,7 @@ struct GlobalActivityView: View {
     @State private var loadFailed = false
 
     var body: some View {
-        let _ = RenderWatch.tick("GlobalActivityView")
+        let _ = RenderWatch.tick("GlobalActivityView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 if !inPane {

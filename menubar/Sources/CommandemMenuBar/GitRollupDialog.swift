@@ -4,6 +4,7 @@ import SwiftUI
 // ahead/behind origin, or carry extra branches -- situational awareness across
 // every project at once. Pure transport over `commandem repos --json`.
 struct GitRollupView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     /// Set when hosted as a main-window WorkPane (a stable reference, NOT a
     /// closure: see WorkPaneHost). The chrome owns title and close.
@@ -27,7 +28,7 @@ struct GitRollupView: View {
     @State private var gate = LoadGate()
 
     var body: some View {
-        let _ = RenderWatch.tick("GitRollupView")
+        let _ = RenderWatch.tick("GitRollupView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 if !inPane {

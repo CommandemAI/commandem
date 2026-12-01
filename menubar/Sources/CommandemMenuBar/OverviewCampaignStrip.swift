@@ -69,12 +69,13 @@ enum OverviewCampaigns {
 }
 
 struct OverviewCampaignStripCard: View {
+    @Environment(\.renderContext) private var renderContext
     let source: OverviewSource<OverviewCampaignStrip>
     let open: (OverviewDestination) -> Void
     @Environment(\.overviewAppearance) private var appearance
 
     var body: some View {
-        let _ = RenderWatch.tick("OverviewCampaignStripCard")
+        let _ = RenderWatch.tick("OverviewCampaignStripCard", context: renderContext)
         switch source {
         case .unavailable(let why):
             OverviewQuietLine(systemImage: "flag.checkered", title: "Campaigns", detail: "Reading. " + why, tone: .neutral)

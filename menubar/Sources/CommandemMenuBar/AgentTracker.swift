@@ -286,6 +286,7 @@ enum AgentTrackerLoader {
 // MARK: - View
 
 struct AgentTrackerCard: View {
+    @Environment(\.renderContext) private var renderContext
     let source: OverviewSource<AgentTracker>
     var project: String = ""
     let open: (OverviewDestination) -> Void
@@ -295,7 +296,7 @@ struct AgentTrackerCard: View {
     @Environment(\.overviewAppearance) private var appearance
 
     var body: some View {
-        let _ = RenderWatch.tick("AgentTrackerCard")
+        let _ = RenderWatch.tick("AgentTrackerCard", context: renderContext)
         switch source {
         case .unavailable(let why):
             OverviewReadFailedCard(title: "Agent tracker", systemImage: "person.2", what: why,

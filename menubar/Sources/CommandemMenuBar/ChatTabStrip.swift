@@ -91,6 +91,7 @@ struct ObservingViewState<Content: View>: View {
 }
 
 struct ChatTabStrip: View {
+    @Environment(\.renderContext) private var renderContext
     struct Item: Equatable, Identifiable {
         let id: Int
         let title: String
@@ -265,7 +266,7 @@ struct ChatTabStrip: View {
     /// graph, so no `@State` here drives a per-frame re-render during a
     /// drag (a strict improvement over the old `dropTargetID` design).
     var body: some View {
-        let _ = RenderWatch.tick("ChatTabStrip")
+        let _ = RenderWatch.tick("ChatTabStrip", context: renderContext)
         ChatTabBarHost(items: items, selected: selected, paneKey: paneKey,
                        onSelect: onSelect, onClose: onClose, onAdd: onAdd,
                        closable: closable, onMove: onMove,

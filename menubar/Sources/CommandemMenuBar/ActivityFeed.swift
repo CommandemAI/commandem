@@ -528,6 +528,7 @@ struct AvatarFields: Equatable {
 // value + avatar + isComposing; the action closures are excluded (they defeat
 // SwiftUI's diffing and read live state at tap time).
 struct ActivityEventRow: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let event: CommandemActivity.Event
     let avatar: AvatarFields
     let isComposing: Bool
@@ -560,7 +561,7 @@ struct ActivityEventRow: View, Equatable {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ActivityEventRow")
+        let _ = RenderWatch.tick("ActivityEventRow", context: renderContext)
         let _ = Self.bodyEvalProbe?(event)
         let comments = event.comments ?? []
         let accent = kindColor

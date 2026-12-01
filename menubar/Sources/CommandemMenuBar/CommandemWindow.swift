@@ -195,6 +195,7 @@ enum RoadmapLinkRouting {
 }
 
 struct CommandemWindowView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     init(model: CommandemModel, preferences: WindowPreferences? = nil) {
         self.model = model
@@ -2884,6 +2885,7 @@ struct CommandemWindowView: View {
             workPaneBody(pane)
         }
         .equatable()
+        .environment(\.renderContext, renderContext.inPane(pane.rawValue))
     }
 
     // One arm per pane whose content depends on window state (e.g. an initial
@@ -3903,6 +3905,7 @@ struct CommandemWindowView: View {
         // re-measured. This probe leaf is proposed whenever the List's
         // content is, so the next wedge line's sub= field names it.
         .background(LayoutBeaconProbe(counter: .sidebar, sub: .sidebar))
+        .environment(\.renderContext, renderContext.inPane("sidebar"))
         // Drag a folder onto the sidebar to add it as a project (init if
         // needed + add). An accent ring confirms the drop target.
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
@@ -3949,7 +3952,7 @@ struct CommandemWindowView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("CommandemWindow")
+        let _ = RenderWatch.tick("CommandemWindow", context: renderContext)
         // COMMANDEM_TRACE_CHANGES=1 makes SwiftUI NAME the property that
         // invalidated this body ("@self, @identity, _selection changed").
         //
@@ -4905,9 +4908,10 @@ struct CommandemWindowView: View {
             // titlebar-graph layout pass reports as `title:`; the hosts stay
             // concrete (a .background on all three would erase their generic
             // types through NSHostingView<L/C/T>).
-            leading: { titlebarLeadingButtons.background(LayoutBeaconProbe(counter: .titlebar)) },
-            center: { titlebarCenterGroup },
-            trailing: { titlebarTrailingButtons }))
+            leading: { titlebarLeadingButtons.background(LayoutBeaconProbe(counter: .titlebar))
+                .environment(\.renderContext, renderContext.inPane("titlebar")) },
+            center: { titlebarCenterGroup.environment(\.renderContext, renderContext.inPane("titlebar")) },
+            trailing: { titlebarTrailingButtons.environment(\.renderContext, renderContext.inPane("titlebar")) }))
         // Drop NavigationSplitView's automatic sidebar toggle -- ours is in the
         // title bar's leading group, and a stray auto toggle would shift the
         // accessory's leading origin and throw off the palette centering.
@@ -4993,6 +4997,7 @@ struct CommandemWindowView: View {
         .themedListBackground(.sidebar)
         .background(LayoutBeaconProbe(counter: .sidebar))
         .background(LayoutBeaconProbe(counter: .sidebar, sub: .sidebar))
+        .environment(\.renderContext, renderContext.inPane("sidebar"))
     }
 
     @ViewBuilder
@@ -6343,6 +6348,7 @@ enum TabSearchLiveFixture {
 }
 
 struct ProjectDetailView: View {
+    @Environment(\.renderContext) private var renderContext
     let project: CommandemProject
     let model: CommandemModel
 
@@ -6907,9 +6913,7 @@ struct ProjectDetailView: View {
     }
 
     var body: some View {
-        // Breadcrumb for the hang capture: if a freeze fires while this pane is
-        // laying out, the report names the active tab (detail:chat / detail:diff
-        // / ...) instead of just SwiftUI internals.
+        // Screen context for the AppKit exception logger.
         let _ = RenderWatch.mark("detail:\(state.tab.rawValue)")
         let _ = AppResponsivenessEvidence.markPaneBody(
             project: project.name, paneKey: state.prefKey, pane: state.tab.rawValue)
@@ -7287,6 +7291,7 @@ struct ProjectDetailView: View {
                     .id(project.name)
             }
         }
+        .environment(\.renderContext, renderContext.inPane("detail:\(state.tab.rawValue)"))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("combined.project.detail." + ChatRegistry.storageKey(for: project.name, secondary: secondaryChat))
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -7484,6 +7489,7 @@ enum SidebarClickAction {
 /// Keep the reads here. Moving either one back into the window body restores
 /// the storm; RenderStormGuardTests fails if that happens.
 struct ConnectionStatusBar: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
 
     /// Shared with the Overview header, which renders the same line. Callers
@@ -7509,7 +7515,7 @@ struct ConnectionStatusBar: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ConnectionStatusBar")
+        let _ = RenderWatch.tick("ConnectionStatusBar", context: renderContext)
         HStack(spacing: 6) {
             Circle()
                 .fill(model.streamConnected && model.projectFeedUnavailableSince == nil

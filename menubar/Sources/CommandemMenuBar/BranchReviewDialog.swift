@@ -8,6 +8,7 @@ import SwiftUI
 // `commandem queue --receipts --json`, drives git via the same side-channel the
 // Diff pane uses.
 struct BranchReviewView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     /// Set when hosted as a main-window WorkPane (a stable reference, NOT a
     /// closure: see WorkPaneHost). The chrome owns title and close.
@@ -48,7 +49,7 @@ struct BranchReviewView: View {
     @State private var discardTarget: BranchRow? = nil
 
     var body: some View {
-        let _ = RenderWatch.tick("BranchReviewView")
+        let _ = RenderWatch.tick("BranchReviewView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 if !inPane {
@@ -156,6 +157,7 @@ struct BranchReviewView: View {
     // notices), and a method-built row inherits the pane's every
     // invalidation. == is over value data; closures are excluded by design.
     struct BranchRowCard: View, Equatable {
+        @Environment(\.renderContext) private var renderContext
         let row: BranchRow
         let busy: Bool
         let gloss: String?
@@ -174,7 +176,7 @@ struct BranchReviewView: View {
         }
 
         var body: some View {
-            let _ = RenderWatch.tick("BranchRowCard")
+            let _ = RenderWatch.tick("BranchRowCard", context: renderContext)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: Space.sm) {
                     Image(systemName: "point.3.filled.connected.trianglepath.dotted")

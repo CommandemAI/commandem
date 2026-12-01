@@ -111,6 +111,7 @@ enum ContextDoc {
 }
 
 struct ContextInspectorView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     let owner: String
     let turn: Int?
@@ -141,7 +142,7 @@ struct ContextInspectorView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ContextInspectorView")
+        let _ = RenderWatch.tick("ContextInspectorView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 if !inPane {

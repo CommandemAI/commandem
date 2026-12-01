@@ -211,6 +211,7 @@ enum ReplayDoc {
 }
 
 struct ReplayView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     let runID: String
     let previewSnapshot: ReplayDoc.Snapshot?
@@ -250,7 +251,7 @@ struct ReplayView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ReplayView")
+        let _ = RenderWatch.tick("ReplayView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 if inPane, let backTitle {

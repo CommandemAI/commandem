@@ -5,6 +5,7 @@ import SwiftUI
 /// hold, error or model limit re-renders only the dock, never the pane.
 /// Shows the first projected item and "+N more" for the rest.
 struct ChatAlertDockLeaf<Content: View>: View {
+    @Environment(\.renderContext) private var renderContext
     let chat: CommandemChat
     let agent: String
     @ViewBuilder let content: (ChatDockItem) -> Content
@@ -46,7 +47,7 @@ struct ChatAlertDockLeaf<Content: View>: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ChatAlertDockLeaf")
+        let _ = RenderWatch.tick("ChatAlertDockLeaf", context: renderContext)
         let items = ChatDockProjection.items(Self.input(chat: chat, agent: agent, now: Date()))
             .filter { Self.carried.contains($0.source) }
         if let first = items.first {
