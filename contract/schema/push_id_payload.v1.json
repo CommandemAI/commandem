@@ -1,0 +1,19 @@
+{
+  "$id": "https://commandem.app/contract/push_id_payload.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The Web Push payload for an owner step or an Admiral message: kind and id only, content fetched after auth. Generated from internal/contract.PushIDPayload by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "kind"
+  ],
+  "title": "commandem Web Push id-only payload v1",
+  "type": "object"
+}

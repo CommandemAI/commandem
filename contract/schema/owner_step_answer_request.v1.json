@@ -1,0 +1,23 @@
+{
+  "$id": "https://commandem.app/contract/owner_step_answer_request.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Picks one of a step's own options by index; the options hash rejects a stale list. Generated from internal/contract.OwnerStepAnswerRequest; do not hand-edit.",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "option_index": {
+      "type": "integer"
+    },
+    "options_hash": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "option_index",
+    "options_hash"
+  ],
+  "title": "commandem POST /api/steps/answer request v1",
+  "type": "object"
+}

@@ -1,0 +1,15 @@
+{
+  "$id": "https://commandem.app/contract/owner_step_done_request.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Marks one owner step done. Generated from internal/contract.OwnerStepDoneRequest; do not hand-edit.",
+  "properties": {
+    "id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "commandem POST /api/steps/done request v1",
+  "type": "object"
+}
