@@ -742,10 +742,11 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 	var turnID string
 
 	pending := []*musePending{}
-	known := map[string]*musePending{} // approvalId -> live card
-	decided := map[string]string{}     // approvalId -> "allow"|"deny" already chosen (multi-stage)
-	answered := map[string]bool{}      // approvalId#sourceIndex handled
-	decideReq := map[string]string{}   // decide request id -> approvalId
+	known := map[string]*musePending{}     // approvalId -> live card
+	observedApprovals := map[string]bool{} // approvalId -> review notice already disclosed
+	decided := map[string]string{}         // approvalId -> "allow"|"deny" already chosen (multi-stage)
+	answered := map[string]bool{}          // approvalId#sourceIndex handled
+	decideReq := map[string]string{}       // decide request id -> approvalId
 	toolSeen := map[string]bool{}
 	toolDone := map[string]bool{}
 	deltaItems := map[string]bool{}
@@ -1089,7 +1090,19 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 		case "approval/requested", "approval/updated":
 			var a museApproval
 			if json.Unmarshal(msg.Params, &a) == nil {
-				if err := onApproval(a); err != nil {
+				_, carded := known[a.ApprovalID]
+				_, ours := decided[a.ApprovalID]
+				if a.SessionID == sid && a.ApprovalID != "" && !carded && !ours &&
+					museChoiceFor(a.Choices, true) == "" && museChoiceFor(a.Choices, false) == "" {
+					// Nothing here for a person to answer (Muse's own judge or a
+					// rule is reviewing it): never answer it with a deny, and never
+					// end the turn. Observe it; approval/resolved discloses who
+					// settled it. A later update that offers choices still cards.
+					if !observedApprovals[a.ApprovalID] {
+						observedApprovals[a.ApprovalID] = true
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Meta Muse is reviewing a request itself (its judge or a saved rule); Commandem has nothing to answer. The outcome is disclosed when Muse settles it."})
+					}
+				} else if err := onApproval(a); err != nil {
 					return sid, err
 				}
 			}

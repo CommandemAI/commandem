@@ -881,3 +881,33 @@ func TestMuseCancelWithNoAcknowledgementIsBounded(t *testing.T) {
 		t.Fatalf("the interrupt wait must be bounded (1s configured), took %v", took)
 	}
 }
+
+// A judge review notice carries no choices: it is observed and disclosed, never
+// answered with a deny, and the turn continues to its result.
+func TestMuseJudgeReviewNoticeWithNoChoicesIsObservedNotDenied(t *testing.T) {
+	r := runMuseFixture(t, museRunSpec{scenario: "judge-review"})
+	if r.err != nil {
+		t.Fatalf("a judge review notice must not end the turn: %v", r.err)
+	}
+	if r.methods()["approval/decide"] != 0 || r.count("confirm") != 0 {
+		t.Fatalf("Commandem must not answer or card a request it cannot answer: methods=%v", r.methods())
+	}
+	if !strings.Contains(r.notices(), "llmJudge") || !strings.Contains(r.notices(), "reviewing") {
+		t.Fatalf("the review and its settlement must be disclosed: %q", r.notices())
+	}
+	if r.count("result") != 1 {
+		t.Fatalf("turn did not finish: results=%d", r.count("result"))
+	}
+}
+
+// A normal request with once-scoped choices still goes to the card and is
+// decided exactly as before.
+func TestMuseRequestWithChoicesStillGoesToTheCard(t *testing.T) {
+	r := runMuseFixture(t, museRunSpec{scenario: "write-inside", decide: allow})
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	if r.count("confirm") != 1 || r.methods()["approval/decide"] != 1 {
+		t.Fatalf("a request with choices must still be carded and decided: confirms=%d methods=%v", r.count("confirm"), r.methods())
+	}
+}
