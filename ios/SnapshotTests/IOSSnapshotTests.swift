@@ -31,6 +31,8 @@ final class IOSSnapshotTests: XCTestCase {
     static let opaqueFloor = 0.99
     static let contentFloor = 0.001
     static let colorFloor = 20
+    /// Dark Bridge: share of near-black pixels must stay under this.
+    static let nearBlackCeiling = 0.01
 
     struct Entry: Codable {
         let file: String
@@ -42,6 +44,7 @@ final class IOSSnapshotTests: XCTestCase {
         let opaque: Double
         let content: Double
         let colors: Int
+        let nearBlack: Double
         let passed: Bool
     }
 
@@ -60,12 +63,18 @@ final class IOSSnapshotTests: XCTestCase {
                 let image = render(screen: screen, scheme: scheme, empty: screen == broken)
                 let name = "\(device)-\(scheme)-\(screen).png"
                 let m = Self.measure(image)
+                // Themed dark screens have no pure-black regions: the Bridge
+                // search field once rendered solid black (a bare roundedBorder
+                // TextField ignoring the theme). Midnight's darkest surface is
+                // #0a0f1e, so any max-channel < 8 pixel is an unthemed one.
+                let themed = scheme == "dark" && screen == "bridge"
                 let ok = m.opaque >= Self.opaqueFloor && m.content >= Self.contentFloor && m.colors >= Self.colorFloor
+                    && (!themed || m.nearBlack < Self.nearBlackCeiling)
                 if let data = image.pngData() { try data.write(to: dir.appendingPathComponent(name)) }
                 entries.append(Entry(file: name, screen: screen, scheme: scheme, device: device,
                                      width: Int(image.size.width * image.scale), height: Int(image.size.height * image.scale),
-                                     opaque: m.opaque, content: m.content, colors: m.colors, passed: ok))
-                XCTAssertTrue(ok, "\(name) looks blank: opaque \(m.opaque), content \(m.content), colors \(m.colors)")
+                                     opaque: m.opaque, content: m.content, colors: m.colors, nearBlack: m.nearBlack, passed: ok))
+                XCTAssertTrue(ok, "\(name) looks blank or unthemed: opaque \(m.opaque), content \(m.content), colors \(m.colors), near-black \(m.nearBlack)")
             }
         }
         let encoder = JSONEncoder()
@@ -143,16 +152,16 @@ final class IOSSnapshotTests: XCTestCase {
 
     // MARK: pixel floors
 
-    static func measure(_ image: UIImage) -> (opaque: Double, content: Double, colors: Int) {
-        guard let cg = image.cgImage else { return (0, 0, 0) }
+    static func measure(_ image: UIImage) -> (opaque: Double, content: Double, colors: Int, nearBlack: Double) {
+        guard let cg = image.cgImage else { return (0, 0, 0, 0) }
         let w = cg.width, h = cg.height
         var buf = [UInt8](repeating: 0, count: w * h * 4)
         let space = CGColorSpaceCreateDeviceRGB()
         let info = CGImageAlphaInfo.premultipliedLast.rawValue
         guard let ctx = CGContext(data: &buf, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                                  space: space, bitmapInfo: info) else { return (0, 0, 0) }
+                                  space: space, bitmapInfo: info) else { return (0, 0, 0, 0) }
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-        var opaque = 0, total = 0
+        var opaque = 0, total = 0, nearBlack = 0
         var counts: [UInt32: Int] = [:]
         var samples: [(UInt8, UInt8, UInt8)] = []
         let stride = 3
@@ -160,17 +169,18 @@ final class IOSSnapshotTests: XCTestCase {
             for x in Swift.stride(from: 0, to: w, by: stride) {
                 let i = (y * w + x) * 4
                 total += 1
+                if buf[i] < 8 && buf[i + 1] < 8 && buf[i + 2] < 8 { nearBlack += 1 }
                 if buf[i + 3] == 255 { opaque += 1 }
                 let key = UInt32(buf[i] >> 4) << 8 | UInt32(buf[i + 1] >> 4) << 4 | UInt32(buf[i + 2] >> 4)
                 counts[key, default: 0] += 1
                 samples.append((buf[i], buf[i + 1], buf[i + 2]))
             }
         }
-        guard total > 0, let dominantKey = counts.max(by: { $0.value < $1.value })?.key else { return (0, 0, 0) }
+        guard total > 0, let dominantKey = counts.max(by: { $0.value < $1.value })?.key else { return (0, 0, 0, 0) }
         let dr = Int((dominantKey >> 8) & 0xF) << 4, dg = Int((dominantKey >> 4) & 0xF) << 4, db = Int(dominantKey & 0xF) << 4
         let differing = samples.filter {
             abs(Int($0.0) - dr) > 24 || abs(Int($0.1) - dg) > 24 || abs(Int($0.2) - db) > 24
         }.count
-        return (Double(opaque) / Double(total), Double(differing) / Double(total), counts.count)
+        return (Double(opaque) / Double(total), Double(differing) / Double(total), counts.count, Double(nearBlack) / Double(total))
     }
 }
