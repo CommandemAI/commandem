@@ -174,3 +174,75 @@ func TestIsolateUsesPrivateSlotDir(t *testing.T) {
 		t.Fatalf("Dir() = %q not under private slot dir", Dir())
 	}
 }
+
+func clearSlotEnv(t *testing.T) {
+	t.Helper()
+	for _, k := range []string{EnvSlotSupportDir, "COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR", "COMMANDEM_HOME", "POLARIS_HOME"} {
+		t.Setenv(k, "")
+	}
+}
+
+// (a) an Outpost node's own COMMANDEM_HOME (outside temp and worktrees) keeps
+// its slot state there.
+func TestSlotDirFollowsNodeHome(t *testing.T) {
+	clearSlotEnv(t)
+	t.Setenv("COMMANDEM_HOME", "/srv/commandem-node-data")
+	d, fb := resolveSlotDirReason(false)
+	if d != "/srv/commandem-node-data/slots" || fb != "" {
+		t.Fatalf("dir=%q fallback=%q", d, fb)
+	}
+	t.Setenv("COMMANDEM_SUPPORT_DIR", "/srv/other-support")
+	if d, _ := resolveSlotDirReason(false); d != "/srv/other-support/slots" {
+		t.Fatalf("support dir should win over home: %q", d)
+	}
+}
+
+// (b) a temp home falls back to the account default and says why.
+func TestSlotDirTempHomeFallsBack(t *testing.T) {
+	clearSlotEnv(t)
+	tmp := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", tmp)
+	d, fb := resolveSlotDirReason(false)
+	if d != filepath.Join(RealSupportDir(), "slots") || !strings.Contains(fb, "temp") || !strings.Contains(fb, tmp) {
+		t.Fatalf("dir=%q fallback=%q", d, fb)
+	}
+	t.Setenv("COMMANDEM_HOME", "/tmp/x")
+	if _, fb := resolveSlotDirReason(false); !strings.Contains(fb, "temp") {
+		t.Fatalf("/tmp not treated as temp: %q", fb)
+	}
+	// The explicit slot dir still wins and is no fallback.
+	t.Setenv(EnvSlotSupportDir, tmp)
+	if d, fb := resolveSlotDirReason(false); d != filepath.Join(tmp, "slots") || fb != "" {
+		t.Fatalf("explicit: dir=%q fallback=%q", d, fb)
+	}
+}
+
+// The receipt carries the reason.
+func TestRecordCarriesSlotDirFallback(t *testing.T) {
+	isolate(t)
+	if err := AppendRecord(Record{Label: "x", SlotDirFallback: "COMMANDEM_HOME=/tmp/x is under the OS temp dir"}); err != nil {
+		t.Fatal(err)
+	}
+	rs := ReadRecords(time.Time{})
+	if len(rs) != 1 || !strings.Contains(rs[0].SlotDirFallback, "temp dir") {
+		t.Fatalf("records = %+v", rs)
+	}
+}
+
+// (c) a worktree path and a relative path fall back.
+func TestSlotDirWorktreeAndRelativeFallBack(t *testing.T) {
+	clearSlotEnv(t)
+	wt := t.TempDir()
+	if err := os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_SUPPORT_DIR", filepath.Join(wt, "state"))
+	d, fb := resolveSlotDirReason(false)
+	if d != filepath.Join(RealSupportDir(), "slots") || !strings.Contains(fb, "git worktree") {
+		t.Fatalf("worktree: dir=%q fallback=%q", d, fb)
+	}
+	t.Setenv("COMMANDEM_SUPPORT_DIR", "rel/state")
+	if d, fb := resolveSlotDirReason(false); d != filepath.Join(RealSupportDir(), "slots") || !strings.Contains(fb, "relative") {
+		t.Fatalf("relative: dir=%q fallback=%q", d, fb)
+	}
+}
