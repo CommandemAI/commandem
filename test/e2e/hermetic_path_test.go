@@ -6,9 +6,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/CommandemAI/commandem/internal/agentinstall"
 	"github.com/CommandemAI/commandem/internal/clitracking"
 )
 
@@ -17,27 +19,51 @@ import (
 // HOME, which is slow, depends on the machine, and let vendor helpers write into
 // the temp directory after a test ended (the Muse TempDir flake). Every
 // subprocess therefore gets a PATH of one shim directory of stub scripts, one
-// per agent binary in internal/clitracking, followed only by system directories.
+// per tracked or installable agent CLI, followed only by system directories.
 // git, go, python3 and make are symlinked into the shim directory so the system tail never
 // needs /opt/homebrew/bin or /usr/local/bin, where real agent CLIs live.
-// Tests that need a specific fake keep their COMMANDEM_*_BIN override or put
-// their own directory first on PATH; those still win over the stubs.
+// Providers with out-of-PATH discovery also get explicit executable pins.
+// Tests can override those pins with their own fixtures.
 
 // hermeticShimDir is set by TestMain; empty in the fixture-child processes.
 var hermeticShimDir string
 
-// hostHasCodex records whether the real PATH held codex before it was replaced.
-var hostHasCodex bool
+var hermeticAgentPins = []struct{ env, binary string }{
+	{"COMMANDEM_CLAUDE_BIN", "claude"},
+	{"COMMANDEM_CODEX_BIN", "codex"},
+	{"COMMANDEM_GEMINI_BIN", "gemini"},
+	{"COMMANDEM_ANTIGRAVITY_BIN", "agy"},
+	{"COMMANDEM_GROK_BIN", "grok"},
+	{"COMMANDEM_MUSE_BIN", "muse"},
+}
+
+func appendHermeticAgentPins(env []string) []string {
+	if hermeticShimDir == "" {
+		return env
+	}
+	// ACP presets otherwise search standard host install directories even
+	// when a case replaces PATH to simulate a missing CLI.
+	env = append(env, "COMMANDEM_STANDARD_BIN_DIRS=")
+	for _, pin := range hermeticAgentPins {
+		env = append(env, pin.env+"="+filepath.Join(hermeticShimDir, pin.binary))
+	}
+	return env
+}
 
 // hermeticSystemDirs are the only non-shim PATH entries.
 var hermeticSystemDirs = []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin"}
 
-// hermeticAgentBinaries lists every agent CLI binary the product knows about.
+// hermeticAgentBinaries includes both tracked CLIs and installable ACP presets.
 func hermeticAgentBinaries() []string {
 	var names []string
 	for _, t := range clitracking.Registry() {
 		if t.Binary != "" {
 			names = append(names, t.Binary)
+		}
+	}
+	for _, entry := range agentinstall.Catalog() {
+		if entry.Binary != "" && !slices.Contains(names, entry.Binary) {
+			names = append(names, entry.Binary)
 		}
 	}
 	return names
@@ -131,5 +157,69 @@ func TestHarnessPathResolvesNoRealAgentCLI(t *testing.T) {
 		if !allowed[d] {
 			t.Errorf("harness PATH holds %q, which is neither the shim directory nor a system directory", d)
 		}
+	}
+}
+
+// The provider resolvers can look outside PATH. Start the actual harness with
+// stand-ins for host-installed agents and inherited binary overrides, then
+// check that a subprocess sees the harness stubs and pins.
+func TestHarnessPinsFakeAgentCLIs(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the hermetic PATH is unix only")
+	}
+	// Keep this independent of hermeticAgentPins so a missing entry fails.
+	required := []struct{ env, binary string }{
+		{"COMMANDEM_CLAUDE_BIN", "claude"},
+		{"COMMANDEM_CODEX_BIN", "codex"},
+		{"COMMANDEM_GEMINI_BIN", "gemini"},
+		{"COMMANDEM_ANTIGRAVITY_BIN", "agy"},
+		{"COMMANDEM_GROK_BIN", "grok"},
+		{"COMMANDEM_MUSE_BIN", "muse"},
+	}
+	const hostBinEnv = "COMMANDEM_E2E_CANARY_HOST_BIN"
+	hostBin := os.Getenv(hostBinEnv)
+	if hostBin == "" {
+		hostBin = t.TempDir()
+		exe, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		child := exec.CommandContext(t.Context(), exe, "-test.run=^TestHarnessPinsFakeAgentCLIs$")
+		child.Env = append(os.Environ(), hostBinEnv+"="+hostBin,
+			"PATH="+hostBin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		for _, agent := range required {
+			path := filepath.Join(hostBin, agent.binary)
+			if err := os.WriteFile(path, []byte("#!/bin/sh\necho host agent reached >&2\nexit 99\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			child.Env = append(child.Env, agent.env+"="+path)
+		}
+		if out, err := child.CombinedOutput(); err != nil {
+			t.Fatalf("harness with planted host agents: %v\n%s", err, out)
+		}
+		return
+	}
+
+	env := baseEnv(t.TempDir())
+	if slices.Contains(filepath.SplitList(envValue(env, "PATH")), hostBin) {
+		t.Error("harness PATH retains the planted host agent directory")
+	}
+	for _, agent := range required {
+		t.Run(agent.binary, func(t *testing.T) {
+			want := filepath.Join(hermeticShimDir, agent.binary)
+			if got := envValue(env, agent.env); got != want {
+				t.Errorf("%s = %q, want fake %q", agent.env, got, want)
+			}
+			probe := exec.CommandContext(t.Context(), "/bin/sh", "-c", `
+resolved=$(command -v "$1") || exit 1
+printf '%s\n' "$resolved"
+[ "$resolved" = "$2" ] && "$resolved" --version
+`, "agent-canary", agent.binary, want)
+			probe.Env = env
+			wantOutput := want + "\n" + agent.binary + " 0.0.0-e2e-stub\n"
+			if out, err := probe.CombinedOutput(); err != nil || string(out) != wantOutput {
+				t.Errorf("shell probe of %s returned %q (%v), want %q", agent.binary, out, err, wantOutput)
+			}
+		})
 	}
 }
