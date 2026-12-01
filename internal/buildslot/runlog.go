@@ -48,6 +48,9 @@ type Record struct {
 	HoldLoad      float64 `json:"hold_load,omitempty"`
 	HoldThreshold float64 `json:"hold_threshold,omitempty"`
 	HoldRunning   int     `json:"hold_running,omitempty"`
+	// SlotDirFallback is why the receipt lives in the account default support
+	// dir instead of the caller's configured one (temp, worktree or relative).
+	SlotDirFallback string `json:"slot_dir_fallback,omitempty"`
 }
 
 func runLogPath() string { return filepath.Join(Dir(), "runs.jsonl") }

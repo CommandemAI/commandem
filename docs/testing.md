@@ -45,10 +45,13 @@ found nothing.
 
 - **Pass private dirs after `--`**, never exported before the runner:
   `commandem slot run --label X -- env HOME=<tmp>/h COMMANDEM_HOME=<tmp>/c
-  COMMANDEM_SUPPORT_DIR=<tmp>/s go test <pkg>`. The runner keeps its state in
-  the real support dir resolved from the user database, ignoring `HOME` and the
-  `COMMANDEM_*_DIR` variables. `COMMANDEM_SLOT_SUPPORT_DIR` is the one explicit
-  override (tests only); a relative path or one inside a git worktree is refused.
+  COMMANDEM_SUPPORT_DIR=<tmp>/s go test <pkg>`. The runner follows a configured
+  `COMMANDEM_SUPPORT_DIR` / `COMMANDEM_HOME` (an Outpost node keeps its own
+  state) EXCEPT when that path is relative, inside a git worktree, or under the
+  OS temp dir; then it uses the account default support dir from the user
+  database, says so on stderr and records `slot_dir_fallback` in the receipt.
+  `COMMANDEM_SLOT_SUPPORT_DIR` always wins (tests only); an explicit relative or
+  in-worktree path is refused.
 - **Load hold:** a new job at the head of the queue waits while the 1-minute
   load is above 2.5 x logical CPUs (40 on a 16-core Mac), with a stderr line
   "waiting: load N > T (owner rule ...)". The fast lane is not held. Running

@@ -24,18 +24,100 @@ import (
 // `--`, on the child's side of `env`.
 const EnvSlotSupportDir = "COMMANDEM_SLOT_SUPPORT_DIR"
 
-func slotDir() string { return resolveSlotDir(testing.Testing()) }
+func slotDir() string {
+	d, _ := resolveSlotDirReason(testing.Testing())
+	return d
+}
 
 func resolveSlotDir(inTest bool) string {
+	d, _ := resolveSlotDirReason(inTest)
+	return d
+}
+
+// SlotDirFallback says why the slot dir is the account default instead of the
+// caller's COMMANDEM_HOME / COMMANDEM_SUPPORT_DIR ("" when it was not a fallback).
+func SlotDirFallback() string {
+	_, r := resolveSlotDirReason(testing.Testing())
+	return r
+}
+
+// resolveSlotDirReason: COMMANDEM_SLOT_SUPPORT_DIR wins. Else a configured
+// COMMANDEM_SUPPORT_DIR / COMMANDEM_HOME is followed (an Outpost node keeps its
+// own state), unless it is relative, inside a git worktree, or under the OS
+// temp dir (a private test dir): then the account default support dir is used
+// and the reason is returned for the receipt.
+func resolveSlotDirReason(inTest bool) (dir, fallback string) {
 	if v := strings.TrimSpace(os.Getenv(EnvSlotSupportDir)); v != "" {
-		return filepath.Join(expandHome(v), "slots")
+		return filepath.Join(expandHome(v), "slots"), ""
 	}
 	if inTest {
-		// Inside a Go test binary fall back to the guarded, test-isolated
-		// support dir so an unaware test cannot reach the real state.
-		return filepath.Join(support.Dir(), "slots")
+		// Inside a Go test binary use the guarded, test-isolated support dir
+		// so an unaware test cannot reach the real state.
+		return filepath.Join(support.Dir(), "slots"), ""
 	}
-	return filepath.Join(RealSupportDir(), "slots")
+	for _, k := range []string{"COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR", "COMMANDEM_HOME", "POLARIS_HOME"} {
+		v := strings.TrimSpace(os.Getenv(k))
+		if v == "" {
+			continue
+		}
+		v = expandHome(v)
+		if r := unsuitableReason(v); r != "" {
+			return filepath.Join(RealSupportDir(), "slots"), fmt.Sprintf("%s=%s is %s", k, v, r)
+		}
+		return filepath.Join(v, "slots"), ""
+	}
+	return filepath.Join(RealSupportDir(), "slots"), ""
+}
+
+// unsuitableReason is why a configured support dir must not hold slot state.
+func unsuitableReason(p string) string {
+	if !filepath.IsAbs(p) {
+		return "relative"
+	}
+	p = filepath.Clean(p)
+	if root := worktreeRoot(p); root != "" {
+		return "inside a git worktree"
+	}
+	if underTemp(p) {
+		return "under the OS temp dir"
+	}
+	return ""
+}
+
+func worktreeRoot(p string) string {
+	for ; ; p = filepath.Dir(p) {
+		if _, err := os.Lstat(filepath.Join(p, ".git")); err == nil {
+			return p
+		}
+		if filepath.Dir(p) == p {
+			return ""
+		}
+	}
+}
+
+func underTemp(p string) bool {
+	roots := []string{os.TempDir(), os.Getenv("TMPDIR"), "/tmp", "/private/tmp", "/var/folders", "/private/var/folders"}
+	cands := []string{p}
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		cands = append(cands, r)
+	}
+	for _, root := range roots {
+		if root == "" {
+			continue
+		}
+		rs := []string{filepath.Clean(root)}
+		if r, err := filepath.EvalSymlinks(root); err == nil {
+			rs = append(rs, r)
+		}
+		for _, r := range rs {
+			for _, c := range cands {
+				if c == r || strings.HasPrefix(c, r+string(filepath.Separator)) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func expandHome(v string) string {
