@@ -12,9 +12,13 @@ struct ApprovalsView: View {
     @State private var decisionReceipt: String?
     @State private var resolving: Set<String> = []
     @State private var resolvedDemo: Set<String> = []
+    /// Set when shown from a project page: only that project's items, and no
+    /// stack of its own (the page already provides one).
+    var project: String? = nil
 
     private var visibleApprovals: [RemoteApproval] {
-        reviews.approvals.filter { !resolvedDemo.contains($0.id) }
+        let all = reviews.approvals.filter { !resolvedDemo.contains($0.id) }
+        return project.map { MobileProjectScope.approvals(all, project: $0) } ?? all
     }
 
     // Grouped by project so a run with several pending tool calls reads as
@@ -33,7 +37,8 @@ struct ApprovalsView: View {
     }
 
     private var reviewItems: [RemoteInboxItem] {
-        reviews.visibleInbox.filter { !resolvedDemo.contains($0.id) }
+        let all = reviews.visibleInbox.filter { !resolvedDemo.contains($0.id) }
+        return project.map { MobileProjectScope.inbox(all, project: $0) } ?? all
     }
 
     // UI acceptance uses synthetic presentation only; release and connected
@@ -48,7 +53,15 @@ struct ApprovalsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        if project == nil {
+            NavigationStack { content }
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
+        Group {
             Group {
                 if recoveryReviewFixture == "loading" {
                     ProgressView("Loading review queue…")
@@ -97,7 +110,7 @@ struct ApprovalsView: View {
                     .accessibilityIdentifier("review.list")
                 }
             }
-            .navigationTitle("Inbox")
+            .navigationTitle(project.map { "\($0) review" } ?? "Review")
             .safeAreaInset(edge: .top) {
                 VStack(spacing: 8) {
                     ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,

@@ -20,6 +20,8 @@ struct FleetView: View {
     @State private var showCompose = false
     @State private var showConduct = false
     @State private var reviewTarget: RunReviewTarget?
+    @State private var projects: StatusResponse?
+    @State private var idleExpanded = false
 
     // In-flight = the not-yet-terminal phases the server reports.
     private var inFlight: [WebRun] {
@@ -100,14 +102,55 @@ struct FleetView: View {
         } message: { _ in
             Text("Stops this worker at its next turn boundary.")
         }
-        .refreshable { await load() }
+        .navigationDestination(for: Project.self) { ProjectDetailView(project: $0) }
+        .refreshable { await load(); projects = try? await api.status() }
+        .task { projects = try? await api.status() }
         // .task is cancelled when the view disappears, so the 3s poll loop dies
         // with the screen -- no timer outlives the view.
         .task { await pollLoop() }
     }
 
+    // The fleet's projects, Go-ranked (attention, then active); a project
+    // page carries its plan, queue, review and diffs.
+    @ViewBuilder
+    private var projectSections: some View {
+        if let projects {
+            let top = projects.visibleAttention + projects.visibleActive
+            if !top.isEmpty {
+                Section("Projects (\(top.count))") {
+                    ForEach(top) { project in projectRow(project) }
+                }
+            }
+            if !projects.visibleIdle.isEmpty {
+                Section {
+                    if idleExpanded { ForEach(projects.visibleIdle) { projectRow($0) } }
+                } header: {
+                    Button { withAnimation { idleExpanded.toggle() } } label: {
+                        HStack {
+                            Text("Idle (\(projects.visibleIdle.count))")
+                            Spacer()
+                            Image(systemName: idleExpanded ? "chevron.down" : "chevron.right")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func projectRow(_ project: Project) -> some View {
+        NavigationLink(value: project) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(project.name).font(.body.weight(.medium))
+                Text(project.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .accessibilityIdentifier("fleet.project.\(project.name)")
+    }
+
     private var runList: some View {
         List {
+            projectSections
             if !inFlight.isEmpty {
                 Section(header: Text("In flight (\(inFlight.count))").foregroundStyle(StatusPalette.info(theme: mobileTheme))) {
                     ForEach(inFlight) { run in
@@ -128,7 +171,7 @@ struct FleetView: View {
         .listStyle(.insetGrouped)
         .mobileThemedScrollableBackground()
         .accessibilityIdentifier("fleet.list")
-        .overlay { if inFlight.isEmpty && receipts.isEmpty { emptyState } }
+        .overlay { if inFlight.isEmpty && receipts.isEmpty && projects == nil { emptyState } }
     }
 
     private var emptyState: some View {
@@ -256,12 +299,6 @@ struct ReceiptRow: View {
         }
         .padding(.vertical, 2)
     }
-}
-
-struct RunReviewTarget: Identifiable, Hashable {
-    let project: String
-    let branch: String
-    var id: String { project + "\u{1f}" + branch }
 }
 
 struct RunDiffView: View {
