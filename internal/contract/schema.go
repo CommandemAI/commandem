@@ -155,6 +155,30 @@ func Payloads() []PayloadSpec {
 			Type:        reflect.TypeOf(PairDevicesResponse{}),
 		},
 		{
+			ID:          "admiral_lane",
+			Title:       "commandem /api/admiral v1",
+			Description: "Body of GET /api/admiral: the registered @admiral lane's session id and live and busy flags, with no transcript content. Generated from internal/contract.AdmiralLaneResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(AdmiralLaneResponse{}),
+		},
+		{
+			ID:          "admiral_say_request",
+			Title:       "commandem /api/admiral/say request v1",
+			Description: "Request body of POST /api/admiral/say. Generated from internal/contract.AdmiralSayRequest by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(AdmiralSayRequest{}),
+		},
+		{
+			ID:          "admiral_say",
+			Title:       "commandem /api/admiral/say v1",
+			Description: "Body of POST /api/admiral/say: the staged announce id, never the text. Generated from internal/contract.AdmiralSayResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(AdmiralSayResponse{}),
+		},
+		{
+			ID:          "push_id_payload",
+			Title:       "commandem Web Push id-only payload v1",
+			Description: "The Web Push payload for an owner step or an Admiral message: kind and id only, content fetched after auth. Generated from internal/contract.PushIDPayload by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(PushIDPayload{}),
+		},
+		{
 			ID:          "health",
 			Title:       "commandem /api/health v1",
 			Description: "Body of GET /api/health: the authenticated capability probe. Generated from internal/contract.HealthResponse by `go generate ./internal/contract/...`; do not hand-edit.",
@@ -189,6 +213,30 @@ func Payloads() []PayloadSpec {
 			Title:       "commandem POST /api/chat/decision request v1",
 			Description: "Answers a confirmation emitted by a running chat turn. Generated from internal/contract.ChatDecisionRequest; do not hand-edit.",
 			Type:        reflect.TypeOf(ChatDecisionRequest{}),
+		},
+		{
+			ID:          "owner_steps",
+			Title:       "commandem GET /api/steps v1",
+			Description: "The open owner steps with the options a client may pick and the hash that pins them. Generated from internal/contract.OwnerStepsResponse; do not hand-edit.",
+			Type:        reflect.TypeOf(OwnerStepsResponse{}),
+		},
+		{
+			ID:          "owner_step_answer_request",
+			Title:       "commandem POST /api/steps/answer request v1",
+			Description: "Picks one of a step's own options by index; the options hash rejects a stale list. Generated from internal/contract.OwnerStepAnswerRequest; do not hand-edit.",
+			Type:        reflect.TypeOf(OwnerStepAnswerRequest{}),
+		},
+		{
+			ID:          "owner_step_answer_response",
+			Title:       "commandem POST /api/steps/answer and /api/steps/done response v1",
+			Description: "Outcome of answering or completing an owner step. Generated from internal/contract.OwnerStepActionResponse; do not hand-edit.",
+			Type:        reflect.TypeOf(OwnerStepActionResponse{}),
+		},
+		{
+			ID:          "owner_step_done_request",
+			Title:       "commandem POST /api/steps/done request v1",
+			Description: "Marks one owner step done. Generated from internal/contract.OwnerStepDoneRequest; do not hand-edit.",
+			Type:        reflect.TypeOf(OwnerStepDoneRequest{}),
 		},
 		{
 			ID:          "chat_options",

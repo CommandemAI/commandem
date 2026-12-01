@@ -280,6 +280,8 @@ func cmdOwnerSteps(cmd *cobra.Command, args []string) int {
 	forStr, _ := cmd.Flags().GetString("for")
 	includeSnoozed, _ := cmd.Flags().GetBool("all")
 	syncAnswers, _ := cmd.Flags().GetBool("sync")
+	answerID, _ := cmd.Flags().GetString("answer")
+	optionN, _ := cmd.Flags().GetInt("option")
 	applySync, _ := cmd.Flags().GetBool("apply")
 	pattern := ""
 	if len(args) > 1 {
@@ -295,7 +297,13 @@ func cmdOwnerSteps(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: --apply belongs to --sync.")
 		return 2
 	}
+	if optionN != 0 && answerID == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --option belongs to --answer.")
+		return 2
+	}
 	switch {
+	case answerID != "":
+		return ownerStepAnswer(answerID, optionN, jsonOut, now)
 	case syncAnswers:
 		return ownerStepsSync(pattern, applySync, jsonOut, now)
 	case done != "":
@@ -395,43 +403,10 @@ func ownerStepDone(id, pattern string, jsonOut bool, now time.Time) int {
 	if code != 0 {
 		return code
 	}
-	p, c := resolveProject(step.Project)
-	if p == nil {
-		return c
-	}
-	if rc := guardWriteTarget(p.WorkingDir, p.Name, false); rc != 0 {
-		return rc
-	}
-	release, err := registry.LockRoadmap(p.WorkingDir)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: lock roadmap: %v\n", err)
-		return 1
-	}
-	defer release()
-	cfg, err := registry.LoadManifest(p.WorkingDir)
-	if err != nil {
+	if err := markOwnerStepDone(step); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	missions := cfg.Missions
-	mi, ti := step.MissionIndex-1, step.TaskIndex-1
-	if mi < 0 || mi >= len(missions) || ti < 0 || ti >= len(missions[mi].Tasks) ||
-		missions[mi].Id != step.MissionID || missions[mi].Tasks[ti].Id != step.TaskID {
-		fmt.Fprintln(os.Stderr, "commandem: the roadmap changed while marking the step done; nothing was written. Try again.")
-		return 1
-	}
-	registry.SetTaskState(&missions[mi].Tasks[ti], registry.TaskStateDone)
-	if err := registry.WriteRoadmap(p.WorkingDir, registry.Roadmap{Campaigns: cfg.Campaigns, Missions: missions}); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: write roadmap: %v\n", err)
-		return 1
-	}
-	_ = mutateState(func(s *State) error {
-		if _, ok := s.StepSnoozed[step.ID()]; !ok {
-			return errStateNoChange
-		}
-		delete(s.StepSnoozed, step.ID())
-		return nil
-	})
 	if jsonOut {
 		return emitJSON(map[string]any{"owner_step": ownerStepWire{OwnerStep: step, ID: step.ID(), Category: rules.CategoryYourSteps}, "done": true})
 	}
@@ -606,4 +581,43 @@ func applyOwnerStepAnswer(step rules.OwnerStep) int {
 		return 1
 	}
 	return 0
+}
+
+// markOwnerStepDone sets the step's roadmap task done and clears its snooze.
+// Shared by `owner-steps --done` and POST /api/steps/done.
+func markOwnerStepDone(step rules.OwnerStep) error {
+	p, c := resolveProject(step.Project)
+	if p == nil {
+		return fmt.Errorf("could not resolve project %q (exit %d)", step.Project, c)
+	}
+	if rc := guardWriteTarget(p.WorkingDir, p.Name, false); rc != 0 {
+		return fmt.Errorf("the write to %s was refused (exit %d)", p.Name, rc)
+	}
+	release, err := registry.LockRoadmap(p.WorkingDir)
+	if err != nil {
+		return fmt.Errorf("lock roadmap: %v", err)
+	}
+	defer release()
+	cfg, err := registry.LoadManifest(p.WorkingDir)
+	if err != nil {
+		return err
+	}
+	missions := cfg.Missions
+	mi, ti := step.MissionIndex-1, step.TaskIndex-1
+	if mi < 0 || mi >= len(missions) || ti < 0 || ti >= len(missions[mi].Tasks) ||
+		missions[mi].Id != step.MissionID || missions[mi].Tasks[ti].Id != step.TaskID {
+		return errors.New("the roadmap changed while marking the step done; nothing was written. Try again")
+	}
+	registry.SetTaskState(&missions[mi].Tasks[ti], registry.TaskStateDone)
+	if err := registry.WriteRoadmap(p.WorkingDir, registry.Roadmap{Campaigns: cfg.Campaigns, Missions: missions}); err != nil {
+		return fmt.Errorf("write roadmap: %v", err)
+	}
+	_ = mutateState(func(s *State) error {
+		if _, ok := s.StepSnoozed[step.ID()]; !ok {
+			return errStateNoChange
+		}
+		delete(s.StepSnoozed, step.ID())
+		return nil
+	})
+	return nil
 }

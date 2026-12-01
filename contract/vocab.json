@@ -341,6 +341,13 @@
     "decision",
     "task"
   ],
+  "owner_step_relay_statuses": [
+    "staged",
+    "delivered",
+    "failed",
+    "gave_up",
+    "none"
+  ],
   "mission_steps": [
     "shape",
     "build",

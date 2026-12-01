@@ -1,0 +1,93 @@
+{
+  "$id": "https://commandem.app/contract/owner_steps.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The open owner steps with the options a client may pick and the hash that pins them. Generated from internal/contract.OwnerStepsResponse; do not hand-edit.",
+  "properties": {
+    "awaiting": {
+      "type": "integer"
+    },
+    "count": {
+      "type": "integer"
+    },
+    "next_id": {
+      "type": "string"
+    },
+    "steps": {
+      "items": {
+        "properties": {
+          "age": {
+            "type": "string"
+          },
+          "answered_at": {
+            "type": "string"
+          },
+          "asked_by": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "mission_id": {
+            "type": "string"
+          },
+          "mission_title": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "options_hash": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "mission_id",
+          "options",
+          "options_hash",
+          "project",
+          "status",
+          "task_id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "awaiting",
+    "count",
+    "steps"
+  ],
+  "title": "commandem GET /api/steps v1",
+  "type": "object"
+}

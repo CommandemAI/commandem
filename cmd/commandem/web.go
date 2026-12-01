@@ -627,12 +627,17 @@ var webRoutes = []webRoute{
 	{http.MethodGet, "/api/approvals", false, (*webServer).handleApprovals},
 	{http.MethodPost, "/api/approvals/decision", false, (*webServer).handleApprovalDecision},
 	{http.MethodGet, "/api/inbox", false, (*webServer).handleInbox},
+	{http.MethodGet, "/api/steps", false, (*webServer).handleSteps},
+	{http.MethodPost, "/api/steps/answer", false, (*webServer).handleStepAnswer},
+	{http.MethodPost, "/api/steps/done", false, (*webServer).handleStepDone},
 	{http.MethodPost, "/api/inbox/decision", false, (*webServer).handleInboxDecision},
 	{http.MethodPost, "/api/chat", false, (*webServer).handleChat},
 	{http.MethodPost, "/api/chat/decision", false, (*webServer).handleChatDecision},
 	{http.MethodPost, "/api/chat/steer", false, (*webServer).handleChatSteer},
 	{http.MethodDelete, "/api/pair/current", true, (*webServer).handleUnpairCurrent},
 	{http.MethodGet, "/api/run/diff", false, (*webServer).handleRunDiff},
+	{http.MethodGet, "/api/admiral", false, (*webServer).handleAdmiral},
+	{http.MethodPost, "/api/admiral/say", false, (*webServer).handleAdmiralSay},
 }
 
 // deviceScopeDeniedMessage is the stable, self-describing 403 body for a
@@ -1761,12 +1766,16 @@ self.addEventListener('push', function(e) {
   try { data = e.data ? e.data.json() : {}; } catch (err) {}
   var title = data.title || 'Commandem';
   var body = data.body || 'A project needs attention.';
+  // Id-only pushes ({kind, id}) carry no text: the label is fixed here and the
+  // content is fetched after the app authenticates.
+  if (data.kind === 'owner_step') { body = 'A step is waiting for you.'; }
+  else if (data.kind === 'admiral') { body = 'The Admiral has a message.'; }
   e.waitUntil(self.registration.showNotification(title, {
     body: body,
     icon: '/icon-192.png',
     badge: '/icon-192.png',
-    tag: data.project || 'commandem',   // same project replaces, not stacks
-    data: { project: data.project || '' }
+    tag: data.kind ? (data.kind + ':' + (data.id || '')) : (data.project || 'commandem'),   // same project replaces, not stacks
+    data: { project: data.project || '', kind: data.kind || '', id: data.id || '' }
   }));
 });
 

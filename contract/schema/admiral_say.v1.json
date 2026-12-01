@@ -1,0 +1,25 @@
+{
+  "$id": "https://commandem.app/contract/admiral_say.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Body of POST /api/admiral/say: the staged announce id, never the text. Generated from internal/contract.AdmiralSayResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "error": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "schema_version": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "ok",
+    "schema_version"
+  ],
+  "title": "commandem /api/admiral/say v1",
+  "type": "object"
+}
