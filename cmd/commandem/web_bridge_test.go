@@ -99,7 +99,7 @@ func TestBridgeTileCountsFromExistingSources(t *testing.T) {
 	wantTile(t, resp, "running", bridgeStateOK, 3)
 	wantTile(t, resp, "queued", bridgeStateOK, 2)
 	wantTile(t, resp, "failed", bridgeStateOK, 2)
-	if got := bridgeTile(t, resp, "waiting").Label; got != "Waiting on you" {
+	if got := bridgeTile(t, resp, "waiting").Label; got != "Decisions" {
 		t.Fatalf("waiting label = %q", got)
 	}
 	if got := bridgeTile(t, resp, "failed").Label; got != "Failed, last 24h" {

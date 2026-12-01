@@ -17,7 +17,7 @@ export interface TileDef {
 /** The fixed tile row. Labels match the Mac Bridge; the server sends the
  * same ones, and these stand in while nothing has been read. */
 export const BRIDGE_TILES: TileDef[] = [
-  { id: "waiting", label: "Waiting on you" },
+  { id: "waiting", label: "Decisions" },
   { id: "running", label: "Running" },
   { id: "queued", label: "Queued" },
   { id: "failed", label: "Failed, last 24h" },

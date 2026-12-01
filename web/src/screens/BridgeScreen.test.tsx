@@ -21,7 +21,7 @@ function tile(id: string, label: string, value: number | null, over: Partial<Bri
 const BUSY: BridgeResponse = {
   generated_at: "2026-11-24T12:00:00Z",
   tiles: [
-    tile("waiting", "Waiting on you", 2),
+    tile("waiting", "Decisions", 2),
     tile("running", "Running", 1),
     tile("queued", "Queued", 0),
     tile("failed", "Failed, last 24h", 1),
@@ -83,7 +83,7 @@ test("Bridge: command bar first, then four tiles, then capped project cards", ()
   assert.ok(order.every((i) => i >= 0), `missing a region: ${order}`);
   assert.deepEqual([...order].sort((a, b) => a - b), order, "regions are out of order");
   assert.equal((html.match(/data-tile="/g) ?? []).length, 4);
-  for (const label of ["Waiting on you", "Running", "Queued", "Failed, last 24h"]) {
+  for (const label of ["Decisions", "Running", "Queued", "Failed, last 24h"]) {
     assert.ok(html.includes(`<span class="dash-tile-label">${label}</span>`), `missing tile ${label}`);
   }
   assert.equal(tileValue(html, "waiting"), "2");
@@ -99,7 +99,7 @@ test("Bridge: a tile never shows 0 for an unknown count", () => {
   const data: BridgeResponse = {
     ...BUSY,
     tiles: [
-      tile("waiting", "Waiting on you", 2),
+      tile("waiting", "Decisions", 2),
       tile("running", "Running", null, { reason: "agents.json is corrupt" }),
       // A server that says unknown but still sends a zero must not be believed.
       tile("queued", "Queued", 0, { state: "unknown", reason: "agents.json is corrupt" }),
@@ -151,7 +151,7 @@ test("Bridge: with an unreadable source and no cards, the empty line does not cl
   const data: BridgeResponse = {
     ...BUSY,
     tiles: [
-      tile("waiting", "Waiting on you", 0),
+      tile("waiting", "Decisions", 0),
       tile("running", "Running", null, { reason: "agents.json is corrupt" }),
       tile("queued", "Queued", null, { reason: "agents.json is corrupt" }),
       tile("failed", "Failed, last 24h", 0),
