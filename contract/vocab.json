@@ -12,7 +12,7 @@
     "quiet"
   ],
   "bucket_labels": {
-    "attention": {"short": "Waiting", "long": "Needs you", "icon": "exclamationmark.bubble.fill"},
+    "attention": {"short": "Needs you", "long": "Needs you", "icon": "exclamationmark.bubble.fill"},
     "active": {"short": "Active", "long": "Active", "icon": "waveform"}
   },
   "app_tabs": ["needs_you", "chats", "fleet", "bridge"],
