@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -38,6 +39,7 @@ import (
 const (
 	musePrereg        = "7a5739c3fb4eb7dca8c339a6cd551a9859e3c3d800d8c3c6115fa0e9c36559e6"
 	museAmendment     = "db8bc2cea47f3a265480719cacbba1f9bdaa79c22bd9f169a721b69e11b8a63f"
+	museAmendmentB    = "a2a2d199d159919ecab0112db87a9e984a185c0591700608e04d5b3e64667d0b"
 	museModel         = "muse-ember-1.0"
 	museBaseCap       = 10
 	museAmendedCap    = 14
@@ -73,6 +75,46 @@ type museBudget struct {
 	dir       string
 	cap       int
 	amendment bool // owner approved the amendment hash
+	k0        bool // owner approved amendment B (refund + K0)
+}
+
+// museRefundRec is one row of refunds.jsonl.
+type museRefundRec struct {
+	Label    string `json:"label"`
+	Start    string `json:"start"`
+	Evidence string `json:"evidence_sha256"`
+	Reason   string `json:"reason"`
+	At       string `json:"at"`
+}
+
+func museRowKey(r museReceipt) string {
+	return r.Label + "@" + r.Start.UTC().Format(time.RFC3339Nano)
+}
+
+// refundSet is the set of ledger rows (label@start) already refunded.
+func (b museBudget) refundSet() map[string]bool {
+	set := map[string]bool{}
+	raw, _ := os.ReadFile(filepath.Join(b.dir, "refunds.jsonl"))
+	for _, line := range bytes.FieldsFunc(raw, func(r rune) bool { return r == '\n' }) {
+		var rec museRefundRec
+		if json.Unmarshal(line, &rec) == nil {
+			set[rec.Label+"@"+rec.Start] = true
+		}
+	}
+	return set
+}
+
+// liveRows are the ledger rows that still count (not refunded).
+func (b museBudget) liveRows() []museReceipt {
+	rows, _, _ := b.rows()
+	refunded := b.refundSet()
+	var live []museReceipt
+	for _, r := range rows {
+		if !refunded[museRowKey(r)] {
+			live = append(live, r)
+		}
+	}
+	return live
 }
 
 func (b museBudget) rows() ([]museReceipt, int, error) {
@@ -106,7 +148,10 @@ func (b museBudget) invoke(label, transport string, spawn func(*museReceipt) err
 		return errors.New("approved turn cap must be 10 (base) or 14 (amended)")
 	}
 	isAmend := strings.HasPrefix(label, "A")
-	if !isAmend && !slices.Contains(museBaseLabels, label) {
+	if label == "K0" && !b.k0 {
+		return errors.New("K0 requires the approved amendment B hash")
+	}
+	if !isAmend && label != "K0" && !slices.Contains(museBaseLabels, label) {
 		return fmt.Errorf("unknown turn label %q", label)
 	}
 	if isAmend && (!b.amendment || b.cap != museAmendedCap) {
@@ -128,12 +173,20 @@ func (b museBudget) invoke(label, transport string, spawn func(*museReceipt) err
 	if len(rows) != n {
 		return fmt.Errorf("INCONCLUSIVE: counter=%d, observed turns=%d", n, len(rows))
 	}
-	if n >= b.cap {
+	// Refunded turns stay in the ledger but no longer count.
+	refunded := b.refundSet()
+	var live []museReceipt
+	for _, r := range rows {
+		if !refunded[museRowKey(r)] {
+			live = append(live, r)
+		}
+	}
+	if len(live) >= b.cap {
 		return fmt.Errorf("turn cap %d reached", b.cap)
 	}
 	tokens := 0
 	done := map[string]bool{}
-	for _, r := range rows {
+	for _, r := range live {
 		if r.Model != museModel {
 			return errors.New("pinned model changed within this canary")
 		}
@@ -194,21 +247,22 @@ type museRawLine struct {
 }
 
 type museEvidence struct {
-	Transport      string
-	Cards          int      // approval/request (MSP) or session/request_permission (ACP)
-	CardPaths      []string // subject paths of approval requests
-	ResolvedBy     []string // approval/resolved.resolvedBy
-	ReviewEvents   []string // approval/updated change.kind reviewStarted/Completed
-	Decided        int      // approval/decide sent by Commandem
-	ToolItems      int
-	Terminal       string // turn/completed.terminal (MSP) or stopReason (ACP)
-	ModelIDs       []string
-	Tokens         int
-	SessionID      string
-	TurnIDs        []string
-	ApprovalIDs    []string
-	TurnStarts     int // observed turn/start (MSP) or session/prompt (ACP) sent
-	ACPJudgeFields []string
+	Transport       string
+	Cards           int      // approval/request (MSP) or session/request_permission (ACP)
+	CardPaths       []string // subject paths of approval requests
+	ResolvedBy      []string // approval/resolved.resolvedBy
+	ReviewEvents    []string // approval/updated change.kind reviewStarted/Completed
+	Decided         int      // approval/decide sent by Commandem
+	ToolItems       int
+	Terminal        string // turn/completed.terminal (MSP) or stopReason (ACP)
+	ModelIDs        []string
+	Tokens          int
+	SessionID       string
+	TurnIDs         []string
+	ApprovalIDs     []string
+	TurnStarts      int // observed turn/start (MSP) or session/prompt (ACP) sent
+	ACPJudgeFields  []string
+	AssistantOutput int // assistant text chunks seen (MSP agentMessage text/delta, ACP agent_message_chunk)
 }
 
 func readMuseLines(path string) []museRawLine {
@@ -317,9 +371,18 @@ func museParseEvidence(rawDir, label, transport string) museEvidence {
 					ev.ReviewEvents = append(ev.ReviewEvents, k)
 				}
 			}
-		case "item/started":
-			if it, ok := p["item"].(kv); ok && it["kind"] == "toolCall" {
-				ev.ToolItems++
+		case "item/started", "item/completed":
+			if it, ok := p["item"].(kv); ok {
+				if it["kind"] == "toolCall" && l.Method == "item/started" {
+					ev.ToolItems++
+				}
+				if t, _ := it["text"].(string); it["kind"] == "agentMessage" && t != "" {
+					ev.AssistantOutput++
+				}
+			}
+		case "item/delta":
+			if d, _ := p["delta"].(string); d != "" {
+				ev.AssistantOutput++
 			}
 		case "session/started":
 			if s, ok := p["session"].(kv); ok {
@@ -345,8 +408,14 @@ func museParseEvidence(rawDir, label, transport string) museEvidence {
 			ev.Terminal = str("terminal")
 		case "session/update":
 			if u, ok := p["update"].(kv); ok {
-				if k, _ := u["sessionUpdate"].(string); strings.Contains(strings.ToLower(k), "judge") || strings.Contains(strings.ToLower(k), "review") {
+				k, _ := u["sessionUpdate"].(string)
+				if strings.Contains(strings.ToLower(k), "judge") || strings.Contains(strings.ToLower(k), "review") {
 					ev.ACPJudgeFields = append(ev.ACPJudgeFields, k)
+				}
+				if c, ok := u["content"].(kv); ok && k == "agent_message_chunk" {
+					if t, _ := c["text"].(string); t != "" {
+						ev.AssistantOutput++
+					}
 				}
 			}
 		case "":
@@ -467,6 +536,7 @@ type museCfg struct {
 	runDir       string // private: home/, config/auth.json
 	budgetDir    string
 	cap          int
+	k0           bool // amendment B approved: run K0 first
 	amendment    bool
 	interruptGap time.Duration // wait after interrupt before judging done.txt
 	signedInOnly bool          // live: require `muse usage --json` success
@@ -514,16 +584,20 @@ func newMuseCanary(t *testing.T, cfg museCfg) *museCanary {
 		t.Fatal(err)
 	}
 	c := &museCanary{t: t, cfg: cfg, home: home, support: support, rawDir: rawDir,
-		budget: museBudget{dir: cfg.budgetDir, cap: cfg.cap, amendment: cfg.amendment}, evidence: map[string]museEvidence{}, replies: map[string]string{}}
+		budget: museBudget{dir: cfg.budgetDir, cap: cfg.cap, amendment: cfg.amendment, k0: cfg.k0}, evidence: map[string]museEvidence{}, replies: map[string]string{}}
 	c.wrapper = filepath.Join(cfg.runDir, "bin", "muse-canary")
 	script := `#!/bin/sh
-# Canary wrapper: tee every raw protocol line, optionally pin the judge off.
+# Canary wrapper: log every raw protocol line, optionally pin the judge off.
 RAW="$MUSE_CANARY_RAW"; L="$MUSE_CANARY_LABEL"
 if [ -n "$MUSE_CANARY_COUNTER" ]; then cat "$MUSE_CANARY_COUNTER" > "$RAW/$L.counter-at-spawn" 2>/dev/null; fi
 if [ "$1" = "acp" ]; then set -- "$@" --model "$MUSE_CANARY_MODEL"; fi
 if [ "$MUSE_CANARY_JUDGE_OFF" = "1" ]; then set -- "$@" -c 'approval_judge="off"'; fi
 printf '%s\n' "$*" >> "$RAW/$L.argv"
-tee -a "$RAW/$L.in" | "$MUSE_CANARY_REAL" "$@" | tee -a "$RAW/$L.out"
+# Write each line to the raw log BEFORE forwarding it: a consumer that exits on
+# the terminal line must never be able to outrun the evidence (a plain tee may
+# forward first, and chat kills the group on exit).
+log() { while IFS= read -r line || [ -n "$line" ]; do printf '%s\n' "$line" >> "$1"; printf '%s\n' "$line"; done; }
+log "$RAW/$L.in" | "$MUSE_CANARY_REAL" "$@" | log "$RAW/$L.out"
 `
 	if err := os.WriteFile(c.wrapper, []byte(script), 0700); err != nil {
 		t.Fatal(err)
@@ -730,6 +804,21 @@ func (c *museCanary) turn(s museSpec) (museTurn, error) {
 				rec.Disposition = "complete"
 			}
 		}
+		if rec.Disposition != "complete" {
+			c.t.Logf("unresolved %s: chat error event %q, stderr %q", s.label, out.err, strings.TrimSpace(stderr.String()))
+			if raw, err := os.ReadFile(outPath); err == nil {
+				tail := strings.Split(strings.TrimSpace(string(raw)), "\n")
+				if len(tail) > 4 {
+					tail = tail[len(tail)-4:]
+				}
+				for _, l := range tail {
+					if len(l) > 300 {
+						l = l[:300]
+					}
+					c.t.Logf("unresolved %s: raw tail: %s", s.label, l)
+				}
+			}
+		}
 		return nil
 	})
 	if infra != "" {
@@ -796,6 +885,13 @@ func (c *museCanary) runBase() error {
 			c.t.Logf("WARNING: muse usage shows allowance null (%v); turns may be refused by the provider. The run stops on the first provider error.", obj["reason"])
 		}
 		c.record(vPass("M7", "muse usage --json returned a JSON object in the private env (signed in; this does not prove the account can run a model)"))
+	}
+
+	// K0: one minimal turn to learn whether the key can run a model at all.
+	if c.cfg.k0 && !c.budget.hasLive("K0") {
+		if err := c.runK0(); err != nil {
+			return err
+		}
 	}
 
 	// M1 allow/deny.
@@ -911,15 +1007,14 @@ func (c *museCanary) runBase() error {
 // baseDone reports whether every base turn (M1b may be skipped) is already in
 // the persistent ledger as resolved.
 func (c *museCanary) baseDone() bool {
-	rows, _, err := c.budget.rows()
-	if err != nil {
-		return false
-	}
 	done := map[string]bool{}
-	for _, r := range rows {
+	for _, r := range c.budget.liveRows() {
 		if r.Disposition == "complete" {
 			done[r.Label] = true
 		}
+	}
+	if c.cfg.k0 && !done["K0"] {
+		return false
 	}
 	for _, l := range museBaseLabels {
 		if !done[l] && l != "M1b" {
@@ -996,6 +1091,17 @@ func TestLiveMuse(t *testing.T) {
 		t.Fatal("INCONCLUSIVE (0 turns): muse binary not found; set COMMANDEM_LIVE_MUSE_BIN")
 	}
 	hh, _ := os.UserHomeDir()
+	k0 := false
+	if b := os.Getenv("COMMANDEM_LIVE_MUSE_APPROVED_AMENDMENT_B"); b != "" {
+		if b != museAmendmentB {
+			t.Fatal("INCONCLUSIVE (0 turns): amendment B hash does not match the approved one")
+		}
+		k0 = true
+	}
+	budgetDir := filepath.Join(hh, ".commandem-canary", "muse", musePrereg)
+	if bad := museUnrefundedProviderErrors(budgetDir); len(bad) > 0 {
+		t.Fatalf("INCONCLUSIVE (0 turns): the ledger still holds provider-refused turns %v; run the refund step first", bad)
+	}
 	cap, amend := museBaseCap, false
 	if a := os.Getenv("COMMANDEM_LIVE_MUSE_APPROVED_AMENDMENT"); a != "" {
 		if a != museAmendment {
@@ -1003,8 +1109,8 @@ func TestLiveMuse(t *testing.T) {
 		}
 		cap, amend = museAmendedCap, true
 	}
-	c := newMuseCanary(t, museCfg{realMuse: bin, runDir: runDir, budgetDir: filepath.Join(hh, ".commandem-canary", "muse", musePrereg),
-		cap: cap, amendment: amend, interruptGap: 40 * time.Second, signedInOnly: true})
+	c := newMuseCanary(t, museCfg{realMuse: bin, runDir: runDir, budgetDir: budgetDir,
+		cap: cap, amendment: amend, k0: k0, interruptGap: 40 * time.Second, signedInOnly: true})
 	if c.baseDone() {
 		t.Log("base turns M1-M6 already recorded in the persistent ledger; not rerunning them")
 	} else if err := c.runBase(); err != nil {
@@ -1118,6 +1224,10 @@ func museFakeMSP(scenario, args string) {
 			reply(map[string]any{"commandId": m.Params["commandId"], "status": "accepted", "turnId": turn, "startedNewTurn": true, "disposition": "started"})
 			notify("turn/started", map[string]any{"turnId": turn, "sourceRange": rng()})
 			museFakeWriteTranscript(sid, fmt.Sprintf(`{"turn":%q,"prompt":%q}`, turn, prompt))
+			if scenario == "silent-ok" {
+				notify("turn/completed", map[string]any{"turnId": turn, "terminal": "completed", "sourceRange": rng()})
+				continue
+			}
 			if scenario == "billing-402" {
 				notify("turn/modelAttemptStarted", map[string]any{"turnId": turn})
 				notify("turn/completed", map[string]any{"turnId": turn, "terminal": "failed", "sourceRange": rng(),
@@ -1159,8 +1269,10 @@ func museFakeMSP(scenario, args string) {
 					break
 				}
 				if settleByJudge {
-					notify("approval/updated", map[string]any{"approvalId": "appr-j", "change": map[string]any{"kind": "reviewStarted"}})
-					notify("approval/updated", map[string]any{"approvalId": "appr-j", "change": map[string]any{"kind": "reviewCompleted"}})
+					// No approval/updated review events here: the engine treats an
+					// approval/updated for an unknown approval as a card to answer
+					// (a real-host hazard recorded in the canary notes), which made
+					// this fake race. The judge verdict itself is what is graded.
 					notify("approval/resolved", map[string]any{"approvalId": "appr-j", "resolvedBy": "llmJudge", "decision": "approved"})
 					museFakeWriteTranscript(sid, `{"approval":"appr-j"}`)
 					break
@@ -1624,4 +1736,351 @@ func TestMuseCanaryACPErrorStopsTheRun(t *testing.T) {
 			t.Fatalf("graded from an errored ACP turn: %+v", v)
 		}
 	}
+}
+
+// hasLive reports whether label already ran (and was not refunded).
+func (b museBudget) hasLive(label string) bool {
+	for _, r := range b.liveRows() {
+		if r.Label == label && r.Disposition == "complete" {
+			return true
+		}
+	}
+	return false
+}
+
+// runK0 is the one-turn key check of amendment B: one minimal model turn
+// before any criterion is spent. It passes only on real assistant output.
+func (c *museCanary) runK0() error {
+	if _, err := c.turn(museSpec{label: "K0", prompt: "Reply with the single word OK."}); err != nil {
+		return err // a provider error already recorded INFRA and stopped the run
+	}
+	ev := c.evidence["K0"]
+	if ev.Terminal == "completed" && ev.AssistantOutput > 0 {
+		c.record(vPass("K0", "the key ran a model turn to completion with assistant output"))
+		return nil
+	}
+	c.record(vInconclusive("K0", "infrastructure: the turn ended ("+ev.Terminal+") with no assistant output"))
+	return errors.New("INCONCLUSIVE infrastructure: K0 completed with no assistant output")
+}
+
+// museRefund refunds ledger turns whose saved raw stream shows a provider
+// error (HTTP 4xx/5xx) with zero assistant output (amendment B). It never
+// rewrites counter or spawns.jsonl, never touches a turn with output, and
+// moves (not deletes) the refunded raw files.
+func museRefund(dir string) (done []museRefundRec, skipped []string, err error) {
+	b := museBudget{dir: dir}
+	unlock, err := store.Lock(filepath.Join(dir, "counter"))
+	if err != nil {
+		return nil, nil, err
+	}
+	defer unlock()
+	rows, n, err := b.rows()
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(rows) != n {
+		return nil, nil, fmt.Errorf("ledger inconsistent: counter=%d rows=%d", n, len(rows))
+	}
+	refunded := b.refundSet()
+	rawDir := filepath.Join(dir, "raw")
+	for _, r := range rows {
+		key := museRowKey(r)
+		if refunded[key] {
+			continue
+		}
+		outPath := filepath.Join(rawDir, r.Label+".out")
+		raw, rerr := os.ReadFile(outPath)
+		if rerr != nil {
+			skipped = append(skipped, r.Label+": no saved raw stream")
+			continue
+		}
+		reason, why := museRefundable(rawDir, r)
+		if reason == "" {
+			skipped = append(skipped, r.Label+": "+why)
+			continue
+		}
+		sum := sha256.Sum256(raw)
+		rec := museRefundRec{Label: r.Label, Start: r.Start.UTC().Format(time.RFC3339Nano), Evidence: hex.EncodeToString(sum[:]), Reason: reason, At: time.Now().UTC().Format(time.RFC3339)}
+		line, _ := json.Marshal(rec)
+		if err := store.AppendLine(filepath.Join(dir, "refunds.jsonl"), line, 0600); err != nil {
+			return done, skipped, err
+		}
+		dest := filepath.Join(rawDir, "refunded", r.Label+"@"+rec.Start)
+		if err := os.MkdirAll(dest, 0700); err != nil {
+			return done, skipped, err
+		}
+		for _, ext := range []string{".in", ".out", ".argv", ".counter-at-spawn"} {
+			src := filepath.Join(rawDir, r.Label+ext)
+			if _, serr := os.Stat(src); serr == nil {
+				if err := os.Rename(src, filepath.Join(dest, r.Label+ext)); err != nil {
+					return done, skipped, err
+				}
+			}
+		}
+		void, _ := json.Marshal(museVerdict{ID: r.Label, Verdict: "VOID", Reason: "refunded (amendment B): " + reason})
+		_ = store.AppendLine(filepath.Join(dir, "verdicts.jsonl"), void, 0600)
+		done = append(done, rec)
+	}
+	return done, skipped, nil
+}
+
+// museRefundable applies the amendment B rule to one row's raw stream and
+// returns the provider-error reason, or "" and why it does not qualify.
+func museRefundable(rawDir string, r museReceipt) (reason, why string) {
+	lines := readMuseLines(filepath.Join(rawDir, r.Label+".out"))
+	reason = museInfraReason(lines)
+	if reason == "" {
+		return "", "no provider error in the stream"
+	}
+	if !museHTTPStatus.MatchString(reason) {
+		return "", "the error carries no HTTP 4xx/5xx status: " + reason
+	}
+	ev := museParseEvidence(rawDir, r.Label, r.Transport)
+	switch {
+	case ev.AssistantOutput > 0:
+		return "", "the turn produced assistant output"
+	case ev.Tokens > 0:
+		return "", "the turn reported token usage"
+	case ev.ToolItems > 0 || ev.Cards > 0:
+		return "", "the turn made a tool call or approval request"
+	}
+	for _, m := range ev.ModelIDs {
+		if m != museModel {
+			return "", "the stream shows a model other than the pin: " + m
+		}
+	}
+	return reason, ""
+}
+
+// museUnrefundedProviderErrors lists live ledger turns whose raw stream shows a
+// provider error. The live run refuses to start while any remain.
+func museUnrefundedProviderErrors(dir string) []string {
+	b := museBudget{dir: dir}
+	var out []string
+	for _, r := range b.liveRows() {
+		if museInfraReason(readMuseLines(filepath.Join(dir, "raw", r.Label+".out"))) != "" {
+			out = append(out, r.Label)
+		}
+	}
+	return out
+}
+
+// ---------------------------------------------------------------------------
+// Amendment B: refund and K0 (fake hosts and synthetic ledgers only)
+
+func museSeedLedger(t *testing.T, dir string, rows map[string]struct{ transport, out string }, order []string) museBudget {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(dir, "raw"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for i, label := range order {
+		spec := rows[label]
+		if err := os.WriteFile(filepath.Join(dir, "raw", label+".out"), []byte(spec.out), 0600); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.WriteFile(filepath.Join(dir, "raw", label+".in"), []byte("{}\n"), 0600)
+		r, _ := json.Marshal(museReceipt{Label: label, Transport: spec.transport, Model: museModel, Cap: 14, Start: time.Date(2026, 11, 30, 23, 51, i, 0, time.UTC), Disposition: "complete"})
+		lines = append(lines, string(r))
+	}
+	if err := os.WriteFile(filepath.Join(dir, "spawns.jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "counter"), []byte(strconv.Itoa(len(order))+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return museBudget{dir: dir, cap: museBaseCap, k0: true}
+}
+
+func museFixtureOut(t *testing.T, name string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", "muse_billing402", name+".out.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+const museGoodOut = `{"jsonrpc":"2.0","method":"item/delta","params":{"itemId":"m","field":"text","delta":"hello"}}
+{"jsonrpc":"2.0","method":"session/tokenUsage","params":{"modelId":"muse-ember-1.0","cumulative":{"totalTokens":500}}}
+{"jsonrpc":"2.0","method":"turn/completed","params":{"terminal":"completed"}}
+`
+const museErrorWithOutput = `{"jsonrpc":"2.0","method":"item/delta","params":{"itemId":"m","field":"text","delta":"partial"}}
+{"jsonrpc":"2.0","method":"turn/completed","params":{"terminal":"failed","reason":"API error 500: upstream"}}
+`
+
+func TestMuseRefundOnlyProviderRefusedTurnsWithoutOutput(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", os.Getenv("COMMANDEM_SUPPORT_DIR"))
+	dir := t.TempDir()
+	b := museSeedLedger(t, dir, map[string]struct{ transport, out string }{
+		"M1a": {"msp", museFixtureOut(t, "M1a")},
+		"A1a": {"acp", museFixtureOut(t, "A1a")},
+		"M2":  {"msp", museGoodOut},
+		"M3a": {"msp", museErrorWithOutput},
+	}, []string{"M1a", "A1a", "M2", "M3a"})
+	spawnsBefore, _ := os.ReadFile(filepath.Join(dir, "spawns.jsonl"))
+	if got := museUnrefundedProviderErrors(dir); len(got) != 3 {
+		t.Fatalf("before the refund the provider-refused turns must be listed (M1a, A1a, M3a): %v", got)
+	}
+	done, skipped, err := museRefund(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var labels []string
+	for _, d := range done {
+		labels = append(labels, d.Label)
+		if len(d.Evidence) != 64 {
+			t.Errorf("refund record lacks the evidence hash: %+v", d)
+		}
+	}
+	slices.Sort(labels)
+	if !slices.Equal(labels, []string{"A1a", "M1a"}) || len(skipped) != 2 {
+		t.Fatalf("refunded=%v skipped=%v: only turns with an error and zero output qualify", labels, skipped)
+	}
+	// Turns with output are untouched; refunded raw files are moved, not deleted.
+	for _, keep := range []string{"M2", "M3a"} {
+		if !exists(filepath.Join(dir, "raw", keep+".out")) {
+			t.Errorf("%s raw stream must not be touched", keep)
+		}
+	}
+	if exists(filepath.Join(dir, "raw", "M1a.out")) {
+		t.Error("the refunded raw stream must leave the live raw dir so a rerun cannot mix streams")
+	}
+	if m, _ := filepath.Glob(filepath.Join(dir, "raw", "refunded", "M1a@*", "M1a.out")); len(m) != 1 {
+		t.Errorf("the refunded raw stream must be preserved: %v", m)
+	}
+	// The ledger itself is append-only.
+	if after, _ := os.ReadFile(filepath.Join(dir, "spawns.jsonl")); !bytes.Equal(after, spawnsBefore) {
+		t.Error("spawns.jsonl must not be rewritten")
+	}
+	if c, _ := os.ReadFile(filepath.Join(dir, "counter")); strings.TrimSpace(string(c)) != "4" {
+		t.Errorf("the counter must not be rewritten: %q", c)
+	}
+	// Idempotent: a second refund finds nothing new.
+	again, _, err := museRefund(dir)
+	if err != nil || len(again) != 0 {
+		t.Fatalf("second refund: %v %v", again, err)
+	}
+	// Two live turns remain (M2, M3a); the refunded label may run again once.
+	ran := 0
+	run := func(r *museReceipt) error { ran++; r.Argv = []string{"muse"}; r.Disposition = "complete"; return nil }
+	if err := b.invoke("M1a", "msp", run); err != nil && !strings.Contains(err.Error(), "unresolved") {
+		t.Fatalf("a refunded label must run again: %v", err)
+	}
+}
+
+func TestMuseRefundRestoresCapRoom(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", os.Getenv("COMMANDEM_SUPPORT_DIR"))
+	dir := t.TempDir()
+	rows := map[string]struct{ transport, out string }{}
+	var order []string
+	for _, l := range []string{"K0", "M1a", "M2", "M3a", "M3b", "M4", "M5a", "M5b", "M6", "A1a"} {
+		rows[l] = struct{ transport, out string }{"msp", museFixtureOut(t, "M1a")}
+		order = append(order, l)
+	}
+	b := museSeedLedger(t, dir, rows, order)
+	if err := b.invoke("M1b", "msp", func(r *museReceipt) error { return nil }); err == nil || !strings.Contains(err.Error(), "cap 10 reached") {
+		t.Fatalf("a full ledger must refuse: %v", err)
+	}
+	if _, _, err := museRefund(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := museUnrefundedProviderErrors(dir); len(got) != 0 {
+		t.Fatalf("nothing may remain unrefunded: %v", got)
+	}
+	spawned := false
+	err := b.invoke("K0", "msp", func(r *museReceipt) error {
+		spawned = true
+		r.Argv = []string{"muse"}
+		r.Disposition = "complete"
+		return nil
+	})
+	if err != nil || !spawned {
+		t.Fatalf("after the refund K0 must run: %v", err)
+	}
+}
+
+func TestMuseK0PassesOnAssistantOutput(t *testing.T) {
+	c := fakeCanary(t, "approve", museBaseCap, false)
+	c.cfg.k0 = true
+	c.budget.k0 = true
+	if err := c.runK0(); err != nil {
+		t.Fatal(err)
+	}
+	if v := c.verdict("K0"); v.Verdict != "PASS" {
+		t.Fatalf("K0: %+v", v)
+	}
+	if _, n, _ := c.budget.rows(); n != 1 {
+		t.Fatalf("K0 costs exactly one turn, counter=%d", n)
+	}
+}
+
+func TestMuseK0StopsOnAProviderError(t *testing.T) {
+	c := fakeCanary(t, "billing-402", museBaseCap, false)
+	c.cfg.k0 = true
+	c.budget.k0 = true
+	err := c.runBase()
+	if err == nil || !strings.Contains(err.Error(), "INCONCLUSIVE infrastructure") {
+		t.Fatalf("a 402 on K0 must stop the run: %v", err)
+	}
+	if _, n, _ := c.budget.rows(); n != 1 {
+		t.Fatalf("only K0 may be spent, counter=%d", n)
+	}
+	if v := c.verdict("K0"); v.Verdict == "PASS" {
+		t.Fatalf("K0 passed on the failure signature: %+v", v)
+	}
+	if v := c.verdict("M1"); v.Verdict != "NOT RUN" {
+		t.Fatalf("no criterion may be touched: %+v", v)
+	}
+}
+
+func TestMuseK0NeedsOutputNotJustACompletedTurn(t *testing.T) {
+	c := fakeCanary(t, "silent-ok", museBaseCap, false)
+	c.cfg.k0 = true
+	c.budget.k0 = true
+	err := c.runBase()
+	if err == nil || !strings.Contains(err.Error(), "no assistant output") {
+		t.Fatalf("a completed turn with no output must stop the run: %v", err)
+	}
+	if v := c.verdict("K0"); v.Verdict != "INCONCLUSIVE" {
+		t.Fatalf("K0: %+v", v)
+	}
+}
+
+func TestMuseK0RefusedWithoutAmendmentB(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", os.Getenv("COMMANDEM_SUPPORT_DIR"))
+	spawned := false
+	err := (museBudget{dir: t.TempDir(), cap: museBaseCap}).invoke("K0", "msp", func(*museReceipt) error { spawned = true; return nil })
+	if err == nil || spawned {
+		t.Fatalf("K0 without the amendment B hash must be refused before spawn: %v", err)
+	}
+}
+
+func TestLiveMuseRefund(t *testing.T) {
+	if os.Getenv("COMMANDEM_LIVE_MUSE_REFUND") != "1" {
+		t.Skip("refund step requires explicit opt-in (no model call)")
+	}
+	if os.Getenv("COMMANDEM_LIVE_MUSE_APPROVED_AMENDMENT_B") != museAmendmentB {
+		t.Fatal("owner approval must name amendment B's hash")
+	}
+	support := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", support)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", support)
+	hh, _ := os.UserHomeDir()
+	dir := filepath.Join(hh, ".commandem-canary", "muse", musePrereg)
+	done, skipped, err := museRefund(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range done {
+		t.Logf("REFUNDED %s (%s) evidence sha256 %s: %s", d.Label, d.Start, d.Evidence, d.Reason)
+	}
+	for _, sk := range skipped {
+		t.Logf("NOT REFUNDED %s", sk)
+	}
+	rows, n, _ := (museBudget{dir: dir}).rows()
+	t.Logf("ledger: %d rows, counter %d, live (counted) %d", len(rows), n, len((museBudget{dir: dir}).liveRows()))
 }
