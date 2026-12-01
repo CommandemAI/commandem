@@ -1237,7 +1237,7 @@ enum LiveSoak {
                 }
                 if bridgeEnabled, elapsed - lastBridge >= 5.0 {
                     lastBridge = elapsed
-                    model.pendingWindowCommand = WorkPane.bridge.command
+                    model.queueWindowCommand(WorkPane.bridge.command, because: "bridge-soak")
                 }
 
                 // Snapshot churn at the real stream cadence (default 3s), the

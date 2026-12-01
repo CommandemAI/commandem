@@ -200,7 +200,7 @@ final class ChatTabHoverCardController {
             origin.y = max(screen.visibleFrame.minY + 4, origin.y)
         }
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
-        panel.orderFrontRegardless()
+        panel.requestFocus(.orderFrontRegardless, because: "show-tab-hover-card")
     }
 
     func hide(owner: UUID) {

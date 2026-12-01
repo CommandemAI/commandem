@@ -347,7 +347,7 @@ final class DeviceLinkWatcher {
             panel = target
             target.center()
         }
-        target.orderFrontRegardless()
+        target.requestFocus(.orderFrontRegardless, because: "device-link")
     }
 }
 

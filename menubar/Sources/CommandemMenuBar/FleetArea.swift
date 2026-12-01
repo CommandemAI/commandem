@@ -29,8 +29,8 @@ enum FleetWindow {
     // of every other sheet-based workspace in this app).
     static func show(model: CommandemModel, initialTab: FleetAreaTab? = nil) {
         if let w = current {
-            w.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            w.requestFocus(.makeKeyAndOrderFront, because: "show-fleet-window")
+            NSApp.requestActivation(because: "show-fleet-window")
             return
         }
         // Coordinator review (2026-10-21): a standalone NSWindow built with
@@ -62,8 +62,8 @@ enum FleetWindow {
         w.contentView = NSHostingView(rootView: view)
         w.center()
         current = w
-        w.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        w.requestFocus(.makeKeyAndOrderFront, because: "show-fleet-window")
+        NSApp.requestActivation(because: "show-fleet-window")
     }
 
     /// Mirrors CommandemApp's `themeColorScheme` (same precedence: an

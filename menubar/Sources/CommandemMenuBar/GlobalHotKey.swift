@@ -33,7 +33,9 @@ final class GlobalHotKey {
             var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
                                      eventKind: OSType(kEventHotKeyPressed))
             InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-                NotificationCenter.default.post(name: .commandemSummon, object: nil)
+                WindowFocusEvidence.withRoute(.named("global-hotkey")) {
+                    NotificationCenter.default.post(name: .commandemSummon, object: nil)
+                }
                 return noErr
             }, 1, &spec, nil, &handlerRef)
         }

@@ -94,7 +94,7 @@ enum PreviewReturnVerification {
                 && ($0.contentView?.bounds.height ?? 0) > 300 }
             log("Fixture document windows: \(windows.map(\.windowNumber)); selected \(selected.windowNumber).")
             for window in windows where window !== selected { window.close() }
-            selected.makeKeyAndOrderFront(nil)
+            selected.requestFocus(.makeKeyAndOrderFront, because: "restore-preview-window")
             await settle(0.5)
 
             let pinned = try await exercise(model: model, setup: "explicit", name: "explicit")
@@ -249,7 +249,7 @@ enum PreviewReturnVerification {
     }
 
     private static func command(_ value: String, model: CommandemModel) async throws {
-        model.pendingWindowCommand = value
+        model.queueWindowCommand(value, because: "preview-return-probe")
         for _ in 0..<80 {
             if model.pendingWindowCommand == nil { await settle(0.3); return }
             await settle(0.025)

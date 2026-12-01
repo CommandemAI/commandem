@@ -27,7 +27,7 @@ final class ThemePickerController: NSObject, NSWindowDelegate {
 
     func show(commandemPath: String?, onKept: (() -> Void)? = nil) {
         if let panel, panel.isVisible {
-            panel.makeKeyAndOrderFront(nil)
+            panel.requestFocus(.makeKeyAndOrderFront, because: "show-theme-picker")
             return
         }
 
@@ -71,7 +71,7 @@ final class ThemePickerController: NSObject, NSWindowDelegate {
                 }
             }
         }
-        panel.makeKeyAndOrderFront(nil)
+        panel.requestFocus(.makeKeyAndOrderFront, because: "show-theme-picker")
         Task { [weak self, weak session] in
             guard let session else { return }
             await session.begin()
@@ -173,7 +173,7 @@ final class ThemePickerController: NSObject, NSWindowDelegate {
         panel.orderOut(nil)
         if closeWindow { panel.close() }
         if shouldRestoreFocus, let owner, owner.isVisible {
-            owner.makeKeyAndOrderFront(nil)
+            owner.requestFocus(.makeKeyAndOrderFront, because: "return-from-theme-picker")
             if let responder { owner.makeFirstResponder(responder) }
         }
     }

@@ -430,7 +430,7 @@ enum LiveSnapshot {
 
     /// Shows a harness-owned window: key and front in a VM, front only on the host.
     @MainActor static func present(_ window: NSWindow) {
-        if noActivate { window.orderFrontRegardless() } else { window.makeKeyAndOrderFront(nil) }
+        if noActivate { window.requestFocus(.orderFrontRegardless, because: "snapshot-capture") } else { window.requestFocus(.makeKeyAndOrderFront, because: "snapshot-capture") }
     }
 
     /// Checks that genuinely need a key window (real key events through the
@@ -1686,7 +1686,7 @@ enum LiveSnapshot {
         // handler, not an accessibility tree that may omit SwiftUI identifiers.
         // Rendered contents still require pixel review after complete capture.
         func command(_ value: String) async throws {
-            model.pendingWindowCommand = value
+            model.queueWindowCommand(value, because: "snapshot-capture")
             try await wait("scripted route consumed: " + value) { model.pendingWindowCommand == nil }
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(nanoseconds: 2_000_000_000)
@@ -1772,13 +1772,13 @@ enum LiveSnapshot {
             // Only this isolated app's window is unhidden and ordered; never
             // activate an app, select another Space, or make a window key.
             NSApp.unhideWithoutActivation()
-            if target.isMiniaturized { target.deminiaturize(nil) }
+            if target.isMiniaturized { target.requestFocus(.deminiaturize, because: "snapshot-capture") }
             target.alphaValue = 1
             target.collectionBehavior.remove(.canJoinAllSpaces)
             target.collectionBehavior.insert(.moveToActiveSpace)
             target.setFrameOrigin(NSPoint(x: available.midX - target.frame.width / 2,
                                           y: available.midY - target.frame.height / 2))
-            target.orderFrontRegardless()
+            target.requestFocus(.orderFrontRegardless, because: "snapshot-capture")
             let display = CGDisplayBounds(CGDirectDisplayID(number.uint32Value))
             do { try await wait("owned window server on-screen: " + name) {
                 guard unchangedCaptureFrame(), target.isVisible, !target.isMiniaturized, target.isOnActiveSpace,
@@ -2703,7 +2703,7 @@ enum LiveSnapshot {
             }
             await settle(1.0)
         }
-        model.pendingWindowCommand = "overview"
+        model.queueWindowCommand("overview", because: "snapshot-capture")
         await settle(2.0)
         let name = model.projects.first(where: { $0.name == "Harbor Desk" })?.name ?? model.projects.first?.name
         guard let name else { log("clickwindow: no project loaded"); return }
@@ -2779,7 +2779,7 @@ enum LiveSnapshot {
                 await settle(1.0)
                 capture(dual ? "cw-chat-dual-expanded" : "cw-chat-expanded")
             }
-            model.pendingWindowCommand = WorkPane.bridge.command
+            model.queueWindowCommand(WorkPane.bridge.command, because: "snapshot-capture")
             await settle(3.0)
             capture(ClickWindowCapture.expandSquadron ? "cw-squadron-detail" : "cw-bridge-expanded")
             model.pendingWindowCommand = WorkPane.closeCommand
@@ -2788,7 +2788,7 @@ enum LiveSnapshot {
         // Dual pane is the default view; the single-pane captures stay as variants. Each combination
         // of sidebar (collapsed, expanded) and panes (dual, single) is one capture per screen.
         for (command, sbSuffix) in (ClickWindowCapture.onlyStates ? [] : [("sidebar:compact", ""), ("sidebar:expanded", "-expanded")]) {
-            model.pendingWindowCommand = command
+            model.queueWindowCommand(command, because: "snapshot-capture")
             await settle(1.5)
             for dual in [true, false] {
                 let suffix = (dual ? "-dual" : "") + sbSuffix
@@ -2818,7 +2818,7 @@ enum LiveSnapshot {
                 if sbSuffix == "-expanded" { capture("cw-chat-approval" + suffix) }
                 chat.pendingConfirm = nil
                 await arrange(dual: dual, left: .chat, right: .overview)
-                model.pendingWindowCommand = WorkPane.bridge.command
+                model.queueWindowCommand(WorkPane.bridge.command, because: "snapshot-capture")
                 await settle(3.0)
                 capture("cw-bridge" + suffix)
                 model.pendingWindowCommand = WorkPane.closeCommand
@@ -3674,7 +3674,7 @@ enum LiveSnapshot {
                 BridgePaneView.harnessInput = BridgeFixtures.dashboardFleetCards
                 BridgeFixtures.nowOverride = previousNow
                 window.setContentSize(NSSize(width: 1280, height: 900))
-                model.pendingWindowCommand = WorkPane.bridge.command
+                model.queueWindowCommand(WorkPane.bridge.command, because: "snapshot-capture")
                 await settle(2.0)
                 let start = outcomes.count
                 do {
@@ -3728,7 +3728,7 @@ enum LiveSnapshot {
                 NSApp.terminate(nil)
                 return
             }
-            model.pendingWindowCommand = "overview"
+            model.queueWindowCommand("overview", because: "snapshot-capture")
             await settle(2.5) // fleet-feed first poll + the flow's 2s tick
             capture("live-00-home")
 
@@ -4109,7 +4109,7 @@ enum LiveSnapshot {
                 for d in [OverviewDestination.usage, .monitor, .agents, .approvals, .receipts(filter: "Commandem")] {
                     guard let cmd = d.windowCommand else { continue }
                     if case .receipts(let f) = d { model.pendingReceiptsFilter = f }
-                    model.pendingWindowCommand = cmd
+                    model.queueWindowCommand(cmd, because: "snapshot-capture")
                     await settle(1.5)
                     log("overview click path \(cmd): consumed=\(model.pendingWindowCommand == nil)")
                     model.pendingWindowCommand = WorkPane.closeCommand
@@ -4361,7 +4361,7 @@ enum LiveSnapshot {
             for (pane, view) in [(WorkPane.receipts, "ReceiptsView"), (.replay, "ReplayView"), (.context, "ContextInspectorView")] {
                 if pane == .replay { model.pendingReplayRunID = "r-live-missing" }
                 if pane == .context { model.pendingContextOwner = "r-live-missing"; model.pendingContextTurn = 1 }
-                model.pendingWindowCommand = pane.command
+                model.queueWindowCommand(pane.command, because: "snapshot-capture")
                 await settle(3)
                 await stateLedger.runState(.runPanesIdleRender) {
                     let ceiling = Double(ProcessInfo.processInfo.environment["COMMANDEM_WORKPANE_IDLE_MAX_RATE"] ?? "") ?? 1.0
@@ -4503,7 +4503,7 @@ enum LiveSnapshot {
             for (pane, tag) in [(WorkPane.discover, "discover"), (.branchReview, "branch-review"),
                                 (.gitRollup, "git-rollup"), (.brief, "brief"),
                                 (.insights, "insights"), (.matrix, "matrix")] {
-                model.pendingWindowCommand = pane.command
+                model.queueWindowCommand(pane.command, because: "snapshot-capture")
                 await settle(1.5)
                 capture("live-09d-pane-\(tag)")
                 model.pendingWindowCommand = WorkPane.closeCommand
@@ -4518,7 +4518,7 @@ enum LiveSnapshot {
                 for (pane, tag) in [(WorkPane.discover, "discover"), (.branchReview, "branch-review"),
                                     (.gitRollup, "git-rollup"), (.brief, "brief"),
                                     (.insights, "insights"), (.matrix, "matrix")] {
-                    model.pendingWindowCommand = pane.command
+                    model.queueWindowCommand(pane.command, because: "snapshot-capture")
                     await settle(1.5)
                     capture("live-09e-pane-min-\(tag)")
                     model.pendingWindowCommand = WorkPane.closeCommand
@@ -4543,7 +4543,7 @@ enum LiveSnapshot {
                                   (.branchReview, ["BranchReviewView", "BranchRowCard"]),
                                   (.gitRollup, ["GitRollupView"]), (.brief, ["BriefEditorView"]),
                                   (.insights, ["InsightsView"]), (.matrix, ["AllSessionsGraphView", "SuperPaneChrome"])] {
-                model.pendingWindowCommand = pane.command
+                model.queueWindowCommand(pane.command, because: "snapshot-capture")
                 await settle(8.0)
                 let idleBefore = evalCounts()
                 await settle(10.0)
@@ -4651,7 +4651,7 @@ enum LiveSnapshot {
                 await settle(0.8)
                 log("min-size window frame: \(win.frame.size)")
                 for (pane, tag) in [(WorkPane.monitor, "monitor"), (WorkPane.usage, "usage"), (WorkPane.activity, "activity")] {
-                    model.pendingWindowCommand = pane.command
+                    model.queueWindowCommand(pane.command, because: "snapshot-capture")
                     await settle(1.5)
                     capture("live-09f-\(tag)-pane-900x560")
                 }
@@ -4675,7 +4675,7 @@ enum LiveSnapshot {
                 return getloadavg(&l, 3) == 3 ? String(format: "%.1f/%.1f/%.1f", l[0], l[1], l[2]) : "unknown"
             }
             for pane in [WorkPane.agents, .reviews, .automations, .experiments, .runner, .monitor, .usage, .activity] {
-                model.pendingWindowCommand = pane.command
+                model.queueWindowCommand(pane.command, because: "snapshot-capture")
                 await settle(1.2)
                 capture("live-09d-workpane-\(pane.rawValue)")
                 if let w = paneWindow {

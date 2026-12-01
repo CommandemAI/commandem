@@ -333,7 +333,8 @@ struct OpenProjectIntent: AppIntent {
             withAllowedCharacters: .urlPathAllowed) ?? projectName
         if let url = URL(string: "commandem://open/\(encoded)") {
             let _ = await MainActor.run {
-                NSWorkspace.shared.open(url)
+                WindowFocusEvidence.request("open-commandem-url", because: "shortcut.project-link")
+                return NSWorkspace.shared.open(url)
             }
         }
         return .result(dialog: "Opening \(projectName) in Commandem.")

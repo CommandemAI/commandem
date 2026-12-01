@@ -385,7 +385,7 @@ struct RoadmapBoardView: View {
         switch item.action {
         case "approve": model.pendingWindowCommand = "approvals"
         case "debrief": model.openDebrief(runID: item.runID)
-        default: model.pendingWindowCommand = WorkPane.agents.command
+        default: model.queueWindowCommand(WorkPane.agents.command, because: "plan-board")
         }
     }
 

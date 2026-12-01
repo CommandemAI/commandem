@@ -127,17 +127,17 @@ private struct LaunchWindowOpener: View {
                 GlobalHotKey.shared.register()
                 guard !CommandemApp.didOpenAtLaunch else { return }
                 CommandemApp.didOpenAtLaunch = true
-                CommandemApp.raiseOrOpen(openWindow)
+                CommandemApp.raiseOrOpen(openWindow, because: "launch")
             }
             // The global hotkey posts this; bring Commandem to the front from
             // wherever the user is (the callback can't touch SwiftUI directly).
             .onReceive(NotificationCenter.default.publisher(for: .commandemSummon)) { _ in
-                CommandemApp.raiseOrOpen(openWindow)
+                CommandemApp.raiseOrOpen(openWindow, because: "summon")
             }
             .onReceive(NotificationCenter.default.publisher(for: .commandemOpenApproval)) { note in
                 let id = note.userInfo?["reference"] as? String ?? ""
                 let project = note.userInfo?["project"] as? String ?? ""
-                CommandemApp.raiseOrOpen(openWindow)
+                CommandemApp.raiseOrOpen(openWindow, because: "approval")
                 Task { @MainActor in
                     let result = await CommandemExec.capture(
                         commandemPath: model.commandemPath, ["approvals", "--json"])
@@ -717,6 +717,7 @@ struct HideSidebarToggle: ViewModifier {
 
 struct CommandemApp: App {
     init() {
+        WindowFocusEvidence.observe()
 #if DEBUG
         if WindowReuseNativeProbe.requested {
             WindowReuseNativeProbe.prepare(model: model)
@@ -951,7 +952,9 @@ struct CommandemApp: App {
 #if DEBUG
                     WindowReuseNativeProbe.beforeURL(url)
 #endif
-                    handleCommandemURL(url)
+                    WindowFocusEvidence.withRoute(.url(url), senderPID: WindowFocusEvidence.senderPID(for: .url)) {
+                        handleCommandemURL(url)
+                    }
                     // Mission 711 continuation: the Oct 8 fix above makes an
                     // EXISTING, already-settled window claim a later URL --
                     // verified by the isolated WindowReuseNativeProbe
@@ -1189,22 +1192,29 @@ struct CommandemApp: App {
     }
 #endif
 
-    static func raiseOrOpen(_ openWindow: OpenWindowAction) {
+    static func raiseOrOpen(_ openWindow: OpenWindowAction, because reason: StaticString,
+                            file: StaticString = #fileID, line: UInt = #line) {
+        WindowFocusEvidence.withRoute(.named(reason), file: file, line: line) {
+            presentMainWindow(openWindow)
+        }
+    }
+
+    private static func presentMainWindow(_ openWindow: OpenWindowAction) {
         // The live-snapshot harness on the host never activates the app or
         // takes key focus (owner directive 2026-11-28); a VM opts back in
         // with COMMANDEM_LIVE_SNAPSHOT_ACTIVATE=1.
         if LiveSnapshot.noActivate {
             raiseOrOpen(registry: .shared, prepare: {}, raise: { _ in }, open: {
-                openWindow(id: windowID)
+                openWindow.requestMainWindow(because: "raise-main-window")
             }, activate: {}, capturePresentation: true,
-                showWithoutActivation: { $0.orderFrontRegardless() })
+                showWithoutActivation: { $0.requestFocus(.orderFrontRegardless, because: "snapshot-capture") })
             return
         }
         if SeededDemoWorkspace.active {
             raiseOrOpen(registry: .shared, prepare: {}, raise: { _ in }, open: {
-                openWindow(id: windowID)
+                openWindow.requestMainWindow(because: "raise-main-window")
             }, activate: {}, capturePresentation: true,
-                showWithoutActivation: { $0.orderFront(nil) })
+                showWithoutActivation: { $0.requestFocus(.orderFront, because: "seeded-demo") })
             return
         }
 #if DEBUG
@@ -1213,9 +1223,9 @@ struct CommandemApp: App {
             raiseOrOpen(registry: .shared, prepare: {}, raise: { _ in }, open: {
                 // SwiftUI owns cold scene creation. Avoid explicit AppKit focus
                 // requests here; the actual scene's focus behavior needs capture.
-                openWindow(id: windowID)
+                openWindow.requestMainWindow(because: "raise-main-window")
             }, activate: {}, capturePresentation: true,
-                showWithoutActivation: { $0.orderFront(nil) })
+                showWithoutActivation: { $0.requestFocus(.orderFront, because: "saved-view-capture") })
             return
         }
 #endif
@@ -1225,8 +1235,8 @@ struct CommandemApp: App {
                 NSApp.unhide(nil)
             }
         }, raise: { DockReopen.bringForward($0) }, open: {
-            openWindow(id: windowID)
-        }, activate: { NSApp.activate(ignoringOtherApps: true) })
+            openWindow.requestMainWindow(because: "raise-main-window")
+        }, activate: { NSApp.requestActivation(because: "raise-main-window") })
     }
 
     // Production window choice with injectable AppKit effects: fixture tests
@@ -1376,7 +1386,7 @@ struct CommandemApp: App {
         // Never installs; the owner's click on the pane does.
         if InstallLinkRouter.isInstallURL(url) {
             InstallLinkRouter.route(url, model: model)
-            NSApp.activate(ignoringOtherApps: true)
+            NSApp.requestActivation(because: "url.install")
             return
         }
         // commandem://roadmap/<project>/<m-id|n> -- durable Mission deep link,
@@ -1402,7 +1412,7 @@ struct CommandemApp: App {
 			let suite = encoded.removingPercentEncoding ?? encoded
 			if !suite.isEmpty { UserDefaults.standard.set(suite, forKey: "commandem.experimentsSuite") }
 			model.pendingWindowCommand = "experiments"
-			NSApp.activate(ignoringOtherApps: true)
+			NSApp.requestActivation(because: "url.experiments")
 			return
 		}
         if url.scheme == "commandem", url.host == "replay",
@@ -1411,7 +1421,7 @@ struct CommandemApp: App {
             model.pendingReplayCompareID = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first(where: { $0.name == "compare" })?.value
             model.pendingWindowCommand = "replay"
-            NSApp.activate(ignoringOtherApps: true)
+            NSApp.requestActivation(because: "url.replay")
             return
         }
         // commandem://usage[/<project>] -- the Usage pane, optionally scoped.
@@ -1419,13 +1429,13 @@ struct CommandemApp: App {
             let project = url.pathComponents.dropFirst().joined(separator: "/")
             model.pendingUsageProject = project.isEmpty ? nil : project
             model.pendingWindowCommand = WorkPane.usage.command
-            NSApp.activate(ignoringOtherApps: true)
+            NSApp.requestActivation(because: "url.usage")
             return
         }
         if url.scheme == "commandem", url.host == "debrief",
            let runID = url.pathComponents.dropFirst().first, !runID.isEmpty {
             model.openDebrief(runID: runID)
-            NSApp.activate(ignoringOtherApps: true)
+            NSApp.requestActivation(because: "url.debrief")
             return
         }
         if url.scheme == "commandem", url.host == "context" {
@@ -1434,7 +1444,7 @@ struct CommandemApp: App {
             model.pendingContextOwner = owner
             model.pendingContextTurn = parts.count > 1 ? Int(parts[1]) : nil
             model.pendingWindowCommand = "context"
-            NSApp.activate(ignoringOtherApps: true)
+            NSApp.requestActivation(because: "url.context")
             return
         }
         if url.scheme == "commandem", url.host == "inbox" {
@@ -1442,7 +1452,7 @@ struct CommandemApp: App {
             guard parts.count == 2, parts[0] == "privacy-recovery",
                   PrivacyRecoveryDescriptor.isEpisodeID(parts[1]) else { return }
             model.openPrivacyRecovery(parts[1])
-            NSApp.activate(ignoringOtherApps: true)
+            NSApp.requestActivation(because: "url.inbox")
             return
         }
         guard url.scheme == "commandem", url.host == "open" else { return }
@@ -1728,7 +1738,7 @@ struct MenuContent: View {
         Button {
             model.pendingWindowCommand = "changelog"
             CommandemAppControl.restoreFromTray()
-            CommandemApp.raiseOrOpen(openWindow)
+            CommandemApp.raiseOrOpen(openWindow, because: "tray.changelog")
         } label: {
             Label("What's new", systemImage: "sparkles")
         }
@@ -1739,7 +1749,7 @@ struct MenuContent: View {
             // Restore the full Dock app if we'd minimized to the tray, then
             // bring the window forward.
             CommandemAppControl.restoreFromTray()
-            CommandemApp.raiseOrOpen(openWindow)
+            CommandemApp.raiseOrOpen(openWindow, because: "tray.open")
         } label: {
             Label("Open Commandem Window", systemImage: "macwindow")
         }
@@ -1750,7 +1760,7 @@ struct MenuContent: View {
         }
 
         Button {
-            CommandemApp.raiseOrOpen(openWindow)
+            CommandemApp.raiseOrOpen(openWindow, because: "tray.monitor")
             model.pendingMonitor = true
         } label: {
             Label(ProductWorkspace.monitor.title, systemImage: ProductWorkspace.monitor.systemImage)
@@ -1822,7 +1832,7 @@ struct MenuContent: View {
         Button("Accounts and Usage…") {
             model.pendingWindowCommand = "profileMenu"
             CommandemAppControl.restoreFromTray()
-            CommandemApp.raiseOrOpen(openWindow)
+            CommandemApp.raiseOrOpen(openWindow, because: "tray.accounts")
         }
 
         Divider()
@@ -2048,7 +2058,7 @@ struct MenuContent: View {
     private func openConfiguration(_ destination: ConfigurationDestination) {
         model.openConfiguration(destination)
         CommandemAppControl.restoreFromTray()
-        CommandemApp.raiseOrOpen(openWindow)
+        CommandemApp.raiseOrOpen(openWindow, because: "tray.configuration")
     }
 }
 
@@ -2396,7 +2406,7 @@ struct CommandemCommands: Commands {
             // item, so Cmd+N no-oped after the WindowGroup migration --
             // caught by the scripted gesture verification, not by eye. New
             // Project moves to Cmd+Shift+N.
-            Button("New Window") { openWindow(id: CommandemApp.windowID) }
+            Button("New Window") { openWindow.requestMainWindow(because: "new-window-menu") }
                 .keyboardShortcut("n", modifiers: .command)
             Button("New Project…") { run("add") }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
@@ -2570,8 +2580,8 @@ struct CommandemCommands: Commands {
     }
 
     private func run(_ cmd: String) {
-        model.pendingWindowCommand = cmd
-        CommandemApp.raiseOrOpen(openWindow)
+        model.queueWindowCommand(cmd, because: "menu.command")
+        CommandemApp.raiseOrOpen(openWindow, because: "menu.command")
     }
 }
 
@@ -2599,7 +2609,7 @@ enum CommandemAppControl {
         MainWindowRegistry.shared.trayMinimized = false
         NSApp.setActivationPolicy(.regular)
         NSApp.unhide(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.requestActivation(because: "restore-from-tray")
     }
 }
 

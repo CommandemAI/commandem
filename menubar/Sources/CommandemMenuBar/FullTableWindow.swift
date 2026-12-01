@@ -17,7 +17,7 @@ enum FullTableWindow {
         let view = FullTableView(table: table)
         if let w = current {
             w.contentView = NSHostingView(rootView: view)
-            w.makeKeyAndOrderFront(nil)
+            w.requestFocus(.makeKeyAndOrderFront, because: "show-full-table")
             return
         }
         let w = NSWindow(
@@ -29,7 +29,7 @@ enum FullTableWindow {
         w.contentView = NSHostingView(rootView: view)
         w.center()
         current = w
-        w.makeKeyAndOrderFront(nil)
+        w.requestFocus(.makeKeyAndOrderFront, because: "show-full-table")
     }
 }
 

@@ -89,8 +89,8 @@ enum OptionSendLiveProbe {
             await settle(1.0)
 
             guard let window = mainWindow() else { throw Failure.blocked("No fixture document window.") }
-            window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            window.requestFocus(.makeKeyAndOrderFront, because: "option-send-probe")
+            NSApp.requestActivation(because: "option-send-probe")
             await settle(0.5)
             capture("optionsend-00-loaded")
 

@@ -54,13 +54,13 @@ enum DockReopen {
         for step in steps(for: state(of: window)) {
             switch step {
             case .deminiaturize:
-                window.deminiaturize(nil)
+                window.requestFocus(.deminiaturize, because: "restore-main-window")
             case .moveToActiveSpace:
                 // Borrow the flag for this one ordering so the window follows
                 // the user to the current Space, then restore the original.
                 let original = window.collectionBehavior
                 window.collectionBehavior.insert(.moveToActiveSpace)
-                window.orderFront(nil)
+                window.requestFocus(.orderFront, because: "restore-main-window")
                 DispatchQueue.main.async { window.collectionBehavior = original }
             case .recenterOnScreen:
                 let area = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? window.frame
@@ -70,7 +70,7 @@ enum DockReopen {
                 frame.origin = CGPoint(x: area.midX - frame.width / 2, y: area.midY - frame.height / 2)
                 window.setFrame(frame, display: true)
             case .orderFront:
-                window.makeKeyAndOrderFront(nil)
+                window.requestFocus(.makeKeyAndOrderFront, because: "restore-main-window")
             }
         }
     }

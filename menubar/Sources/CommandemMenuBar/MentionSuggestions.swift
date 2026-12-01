@@ -392,7 +392,7 @@ final class MentionPopup {
         }
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
         if panel.parent == nil { window.addChildWindow(panel, ordered: .above) }
-        panel.orderFront(nil)
+        panel.requestFocus(.orderFront, because: "show-mention-suggestions")
     }
 
     func hide() {

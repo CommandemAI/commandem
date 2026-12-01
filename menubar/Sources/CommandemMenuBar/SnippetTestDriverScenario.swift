@@ -156,7 +156,7 @@ final class SnippetTestDriverScenario {
                     .sink { [weak self] _ in self?.scheduleLifecycleRead() })
             }
         }
-        parent.orderFront(nil)
+        parent.requestFocus(.orderFront, because: "snippet-test-driver")
         parent.beginSheet(sheet)
         let attachment = AppTestDriverSnippetAttachment(
             mounted: { [weak self] owner, window in self?.didMount(owner, in: window) },

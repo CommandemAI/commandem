@@ -722,7 +722,7 @@ struct GuidedNewView: View {
         dismiss()
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 350_000_000)
-            model.pendingWindowCommand = "missionControl"
+            model.queueWindowCommand("missionControl", because: "guided-project")
         }
     }
 

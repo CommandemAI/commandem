@@ -279,8 +279,10 @@ final class NextWaitingController {
         switch dest {
         case .approval(let ref, let project):
             // The notification-click route: rechecks the approval is still pending.
-            NotificationCenter.default.post(name: .commandemOpenApproval, object: nil,
-                                            userInfo: ["reference": ref, "project": project])
+            WindowFocusEvidence.withRoute(.named("next-waiting.approval")) {
+                NotificationCenter.default.post(name: .commandemOpenApproval, object: nil,
+                                                userInfo: ["reference": ref, "project": project])
+            }
         case .reviewTab: model.pendingWindowCommand = "inbox"
         case .pullRequest(let project, let number):
             model.pendingWindowCommand = "reviewsFocus:\(project)#\(number)"

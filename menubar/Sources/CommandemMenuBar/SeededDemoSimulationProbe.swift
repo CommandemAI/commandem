@@ -257,7 +257,7 @@ enum SeededDemoSimulationProbe {
         NSApp.unhideWithoutActivation()
         window.alphaValue = 1
         window.collectionBehavior.insert(.moveToActiveSpace)
-        window.orderFrontRegardless()
+        window.requestFocus(.orderFrontRegardless, because: "seeded-demo-probe")
         var rows: [[String: Any]] = []
         let stages = [(ids[0], "plan-before-display"), (ids[0], "plan"), (ids[1], "build"), (ids[2], "review")]
         for (index, stage) in stages.enumerated() {

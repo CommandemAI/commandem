@@ -203,8 +203,8 @@ enum AppUpdateWatch {
         guard let alert = retainedRelaunchConfirmation, alert.window.isVisible,
               alert.window.sheetParent != nil ||
                 (runningRelaunchModal === alert && NSApp.modalWindow === alert.window) else { return false }
-        alert.window.sheetParent?.orderFront(nil)
-        alert.window.orderFront(nil)
+        alert.window.sheetParent?.requestFocus(.orderFront, because: "raise-relaunch-dialog")
+        alert.window.requestFocus(.orderFront, because: "raise-relaunch-dialog")
         return true
     }
 

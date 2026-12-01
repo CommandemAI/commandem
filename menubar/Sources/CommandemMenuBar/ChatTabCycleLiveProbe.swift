@@ -59,8 +59,8 @@ enum ChatTabCycleLiveProbe {
             await settle(1)
             guard let window = mainWindow() else { throw Failure.blocked("No fixture document window.") }
             for extra in NSApp.windows where extra !== window && isMainShaped(extra) { extra.close() }
-            window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            window.requestFocus(.makeKeyAndOrderFront, because: "tab-cycle-probe")
+            NSApp.requestActivation(because: "tab-cycle-probe")
             await settle(0.5)
 
             try await command("tabCycleFixture:setup", model: model)
@@ -139,7 +139,7 @@ enum ChatTabCycleLiveProbe {
     }
 
     private static func command(_ value: String, model: CommandemModel) async throws {
-        model.pendingWindowCommand = value
+        model.queueWindowCommand(value, because: "tab-cycle-probe")
         for _ in 0..<80 {
             if model.pendingWindowCommand == nil { await settle(0.3); return }
             await settle(0.025)

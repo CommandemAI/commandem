@@ -205,8 +205,8 @@ enum ChatTabDragLiveProbe {
             await settle(1)
             guard let window = mainWindow() else { throw Failure.blocked("No fixture document window.") }
             for extra in NSApp.windows where extra !== window && isMainShaped(extra) { extra.close() }
-            window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            window.requestFocus(.makeKeyAndOrderFront, because: "tab-drag-probe")
+            NSApp.requestActivation(because: "tab-drag-probe")
             await settle(0.5)
             log("DEBUG windows=\(NSApp.windows.map { "\(type(of: $0))#\($0.windowNumber) visible=\($0.isVisible) main=\(isMainShaped($0)) frame=\($0.frame)" })")
             log("DEBUG target window frame=\(window.frame) screen=\(String(describing: window.screen?.frame)) isKey=\(window.isKeyWindow) isMain=\(window.isMainWindow)")
@@ -395,7 +395,7 @@ enum ChatTabDragLiveProbe {
     }
 
     private static func command(_ value: String, model: CommandemModel) async throws {
-        model.pendingWindowCommand = value
+        model.queueWindowCommand(value, because: "tab-drag-probe")
         for _ in 0..<80 {
             if model.pendingWindowCommand == nil { await settle(0.3); return }
             await settle(0.025)

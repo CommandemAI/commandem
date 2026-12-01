@@ -1223,7 +1223,7 @@ struct CommandemWindowView: View {
             // cannot steal a chord from text editing or the system.
             ForEach(KBCommandAction.all) { action in
                 if let binding = KBCommandPrefs.binding(for: action) {
-                    Button("") { model.pendingWindowCommand = action.command }
+                    Button("") { model.queueWindowCommand(action.command, because: "custom-shortcut") }
                         .keyboardShortcut(binding.keyEquivalent, modifiers: binding.modifiers)
                 }
             }
@@ -2806,9 +2806,11 @@ struct CommandemWindowView: View {
     // broadcast, announce and commandCenter routes open Bridge,
     // whose command bar is Home's HomeCommandBar. A Broadcast or Announce
     // entry sets pendingInletMode, which that bar consumes and focuses.
-    private func openHome(inlet: String? = nil) {
-        if let inlet { model.pendingInletMode = inlet }
-        openWorkPane(.bridge)
+    private func openHome(inlet: String? = nil, file: StaticString = #fileID, line: UInt = #line) {
+        WindowFocusEvidence.withRoute(.named("home"), file: file, line: line) {
+            if let inlet { model.pendingInletMode = inlet }
+            openWorkPane(.bridge)
+        }
     }
 
     // Admission for a route that would replace the pane that is up: ask first
@@ -2836,8 +2838,14 @@ struct CommandemWindowView: View {
 
     // The ONE opener for every WorkPane: closes the sibling super-panes first
     // (only one up at a time), then slides the pane in like Home.
-    private func openWorkPane(_ pane: WorkPane) {
+    private func openWorkPane(_ pane: WorkPane, file: StaticString = #fileID, line: UInt = #line) {
         guard admit(pane) else { return }
+        WindowFocusEvidence.withRoute(.pane(pane), file: file, line: line) {
+            presentWorkPane(pane)
+        }
+    }
+
+    private func presentWorkPane(_ pane: WorkPane) {
         workPaneHost.close = { closeWorkPane() }
         workPaneHost.handoff = { performWorkPaneHandoff($0) }
         workPaneHost.willOpen(pane, current: workPane)
@@ -3648,7 +3656,7 @@ struct CommandemWindowView: View {
                     case .week: weekActive
                     }
                 },
-                onSelect: { destination in model.pendingWindowCommand = destination.command })
+                onSelect: { destination in model.queueWindowCommand(destination.command, because: "workspace-toolbar") })
             // Inbox (titled "Needs You" from the owner's 2026-10-28 Option C
             // merge until the 2026-10-29 rename back to "Inbox"): ONE icon +
             // ONE badge replacing the former separate Inbox (tray.full),
@@ -4542,7 +4550,7 @@ struct CommandemWindowView: View {
             model.pendingMonitor = false
             openMonitor(nil)
         }
-        .onChange(of: observedPendingWindowCommand) { cmd in
+        .onChange(of: observedPendingWindowCommand, perform: model.receivingWindowCommand { cmd in
             // Independent windows: every open window sees the one shared
             // command; only the one the user is in runs and clears it.
             guard MainWindowRegistry.shared.handlesCommand(windowHandle) else { return }
@@ -4842,7 +4850,7 @@ struct CommandemWindowView: View {
                     }
                 }
             }
-        }
+        })
         .onDisappear {
             // Full Dock app now: closing the window keeps the Dock icon + menu
             // bar (the app stays running). Only the explicit "Minimize to Tray"

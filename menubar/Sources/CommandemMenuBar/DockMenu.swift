@@ -169,6 +169,7 @@ extension SnapshotDelegate {
         guard let name = item.representedObject as? String,
               let enc = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
               let url = URL(string: "commandem://open/" + enc) else { return }
+        WindowFocusEvidence.request("open-commandem-url", because: "dock-menu.project-link")
         NSWorkspace.shared.open(url)
     }
 
@@ -227,7 +228,9 @@ extension SnapshotDelegate {
     }
 
     @objc private func summonFromDock() {
-        NotificationCenter.default.post(name: .commandemSummon, object: nil)
+        WindowFocusEvidence.withRoute(.named("dock-menu")) {
+            NotificationCenter.default.post(name: .commandemSummon, object: nil)
+        }
     }
 
     // Folder drops on the Dock icon (declared via CFBundleDocumentTypes:
@@ -236,6 +239,12 @@ extension SnapshotDelegate {
     // (`commandem add` auto-detects the check command) and then opens.
     // Registration is registry-only and trivially reversible (`remove`).
     public func application(_ application: NSApplication, open urls: [URL]) {
+        WindowFocusEvidence.withRoute(.named("open-documents"), senderPID: WindowFocusEvidence.senderPID(for: .documents)) {
+            receiveDocuments(urls)
+        }
+    }
+
+    private func receiveDocuments(_ urls: [URL]) {
         Task { @MainActor in
             let paths = urls.compactMap { url -> String? in
                 var isDir: ObjCBool = false
