@@ -22,11 +22,6 @@ struct MobileBridgeView: View {
             let screen = screen
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    TextField("Find a project", text: $filter)
-                        .textFieldStyle(.roundedBorder)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .accessibilityIdentifier("bridge.filter")
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                         ForEach(screen.tiles, id: \.id) { tile in
                             Button { openTab(tile.id == "waiting" ? .needsYou : .fleet) } label: {
@@ -69,6 +64,13 @@ struct MobileBridgeView: View {
                 .padding()
             }
             .accessibilityIdentifier("bridge.list")
+            // The same system search as Needs you and Chats, so the field takes
+            // the themed surface and text colors instead of a bare roundedBorder
+            // TextField (solid black in dark).
+            .searchable(text: $filter, placement: .navigationBarDrawer(displayMode: .automatic),
+                        prompt: "Find a project")
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
             .refreshable { await load() }
             .navigationTitle("Bridge")
             .navigationBarTitleDisplayMode(.inline)
