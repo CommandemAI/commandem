@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ApiClient, loadStoredToken } from "./api/client";
 import type { BridgeResponse, HealthResponse, InboxResponse, ProjectDetail, ProjectDiffResponse, ProjectRow, QueueResponse, StatusResponse } from "./api/types";
+import { buildNeedsYouRows } from "./format/needsYou";
 import { NavTabs } from "./components/NavTabs";
 import { BrandWordmark } from "./components/BrandWordmark";
 import { loadCachedSnapshot, saveCachedInbox, saveCachedStatus } from "./state/cache";
@@ -141,11 +142,25 @@ function AuthenticatedApp(props: {
     inboxResource.start();
     return () => inboxResource.stop();
   }, [inboxResource]);
-  const [inboxCount, setInboxCount] = useState(() => inboxResource.stateSignal.get().data?.items?.length ?? 0);
-  useEffect(
-    () => inboxResource.stateSignal.subscribe(() => setInboxCount(inboxResource.stateSignal.get().data?.items?.length ?? 0)),
-    [inboxResource],
-  );
+  // The tab badge counts what the Needs you list shows: attention projects
+  // plus inbox items, merged the same way (buildNeedsYouRows).
+  const countNeedsYou = () =>
+    buildNeedsYouRows(
+      statusResource.stateSignal.get().data?.attention ?? [],
+      inboxResource.stateSignal.get().data?.items ?? [],
+      [],
+    ).length;
+  const [inboxCount, setInboxCount] = useState(countNeedsYou);
+  useEffect(() => {
+    const update = () => setInboxCount(countNeedsYou());
+    const unsubInbox = inboxResource.stateSignal.subscribe(update);
+    const unsubStatus = statusResource.stateSignal.subscribe(update);
+    return () => {
+      unsubInbox();
+      unsubStatus();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inboxResource, statusResource]);
 
   // The Bridge (the default screen) polls only while it is open; the
   // resource lives here so its last read survives a tab switch.
@@ -283,7 +298,7 @@ function AuthenticatedApp(props: {
           {route.screen === "status" && (
             <BridgeScreen api={api} gate={gate} bridge={bridgeResource} status={statusResource} />
           )}
-          {route.screen === "inbox" && <InboxScreen api={api} resource={inboxResource} gate={gate} />}
+          {route.screen === "inbox" && <InboxScreen api={api} resource={inboxResource} status={statusResource} queue={queueResource} gate={gate} />}
           {route.screen === "queue" && (
             <QueueScreen
               api={api}

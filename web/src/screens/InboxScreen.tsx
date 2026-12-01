@@ -1,10 +1,11 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { ApiError, type ApiClient } from "../api/client";
-import type { InboxItem, InboxResponse } from "../api/types";
+import type { InboxResponse, ProjectRow, QueueResponse, StatusResponse } from "../api/types";
 import { InboxRow } from "../components/InboxRow";
 import { StalenessLabel } from "../components/StalenessLabel";
 import { DISPATCH_GATE_MESSAGES, type DispatchGate } from "../state/dispatchGate";
-import { PolledResource, useResource } from "../state/resource";
+import { buildNeedsYouRows, type NeedsYouAction, type NeedsYouRow } from "../format/needsYou";
+import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
 import { showToast } from "../state/toast";
 
 /** The urgency-ranked "Inbox" surface (renamed 2026-10-29 from its prior
@@ -24,17 +25,27 @@ import { showToast } from "../state/toast";
 export function InboxScreen(props: {
   api: ApiClient;
   resource: PolledResource<InboxResponse>;
+  /** Attention projects, merged into the list with the inbox (the same
+   * sources the iOS Needs you tab merges). Polled by App. */
+  status: PolledResource<StatusResponse>;
+  /** In-flight runs, so a project with live work offers Stop. */
+  queue: PolledResource<QueueResponse>;
   /** The one dispatch gate every screen shares (from GET /api/health). A
    * device already known to be read-only sees disabled buttons and the
    * reason up front, not live buttons that fail on the first tap. */
   gate?: DispatchGate;
 }): React.ReactElement {
-  const { api, resource, gate = "ok" } = props;
+  const { api, resource, status, queue, gate = "ok" } = props;
   // Polling is owned by App (the Inbox tab badge needs it on every screen).
   const state = useResource(resource);
+  const statusState = useResource(status);
+  useResourceLifecycle(queue);
+  const queueState = useResource(queue);
   const [dispatchBlockedReason, setDispatchBlockedReason] = useState<string | null>(null);
 
-  async function handleDecision(item: InboxItem, decision: "approve" | "deny") {
+  async function handleDecision(row: NeedsYouRow, decision: "approve" | "deny") {
+    const item = row.item;
+    if (!item) return;
     try {
       // Two different server endpoints, same UI gesture: a "plan" item
       // goes through /api/inbox/decision (approve/deny vocabulary); a
@@ -52,13 +63,47 @@ export function InboxScreen(props: {
         showToast(resp.error || "That action failed");
       }
     } catch (err) {
-      if (err instanceof ApiError && err.status === 403) {
-        setDispatchBlockedReason(err.message);
-      } else {
-        showToast(err instanceof ApiError ? err.message : "Network error");
-      }
+      reportFailure(err);
     }
   }
+
+  function reportFailure(err: unknown) {
+    if (err instanceof ApiError && err.status === 403) {
+      setDispatchBlockedReason(err.message);
+    } else {
+      showToast(err instanceof ApiError ? err.message : "Network error");
+    }
+  }
+
+  /** Stop, Open, Ack and Snooze all go through the one dispatch endpoint the
+   * rest of the app already uses (kill names the run, the others the project). */
+  async function handleAction(row: NeedsYouRow, action: NeedsYouAction) {
+    if (action === "approve" || action === "deny") return handleDecision(row, action);
+    try {
+      const resp =
+        action === "stop"
+          ? await api.dispatch("kill", "", { run: row.stopRunId ?? "" })
+          : await api.dispatch(action, row.project);
+      if (resp.ok) {
+        showToast(
+          action === "stop" ? "Run stopped" : `${action === "ack" ? "Muted" : action === "snooze" ? "Snoozed" : "Opened"} ${row.project}`,
+        );
+        resource.refreshNow();
+        status.refreshNow();
+        queue.refreshNow();
+      } else {
+        showToast(resp.error || "That action failed");
+      }
+    } catch (err) {
+      reportFailure(err);
+    }
+  }
+
+  const attention: ProjectRow[] = statusState.data?.attention ?? [];
+  const rows = useMemo(
+    () => buildNeedsYouRows(attention, state.data?.items ?? [], queueState.data?.runs ?? []),
+    [attention, state.data, queueState.data],
+  );
 
   if (state.loading && !state.data) {
     return (
@@ -71,7 +116,6 @@ export function InboxScreen(props: {
     return <div className="empty-state">Could not reach the server: {state.error}</div>;
   }
 
-  const items = state.data?.items ?? [];
   const blockedReason = gate !== "ok" ? DISPATCH_GATE_MESSAGES[gate] : dispatchBlockedReason;
   return (
     <div className="screen screen-inbox">
@@ -80,16 +124,11 @@ export function InboxScreen(props: {
         <StalenessLabel generatedAt={state.fetchedAt ?? undefined} stale={state.stale} />
       </div>
       {blockedReason && <div className="banner banner-info">{blockedReason}</div>}
-      {items.length === 0 ? (
+      {rows.length === 0 ? (
         <div className="empty-state">Nothing needs you right now.</div>
       ) : (
-        items.map((item) => (
-          <InboxRow
-            key={`${item.kind}:${item.ref}`}
-            item={item}
-            onDecision={handleDecision}
-            dispatchDisabledReason={blockedReason ?? undefined}
-          />
+        rows.map((row) => (
+          <InboxRow key={row.id} row={row} onAction={handleAction} dispatchDisabledReason={blockedReason ?? undefined} />
         ))
       )}
     </div>
