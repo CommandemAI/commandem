@@ -11,7 +11,7 @@ final class BridgeDocTests: XCTestCase {
 
     func testBusyDocumentHeadersAndRows() {
         let s = string(doc(BridgeFixtures.busy))
-        XCTAssertTrue(s.contains("Waiting on you (3)"))
+        XCTAssertTrue(s.contains("Decisions (3)"))
         XCTAssertTrue(s.contains("Running (1)"), "run-r1 belongs to a squadron member and folds out of Running")
         XCTAssertTrue(s.contains("Queued (3)"))
         XCTAssertTrue(s.contains("on studio"), "node shown only because the run carries one")

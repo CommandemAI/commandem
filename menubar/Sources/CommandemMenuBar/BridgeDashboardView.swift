@@ -41,7 +41,7 @@ struct BridgeDashboardContent: View {
 
     private static func sectionLook(_ id: BridgeSectionID) -> (title: String, icon: String, tone: DashTone) {
         switch id {
-        case .waiting: return ("Waiting on you", "exclamationmark.bubble.fill", .needsYou)
+        case .waiting: return ("Decisions", "exclamationmark.bubble.fill", .needsYou)
         case .trouble: return ("Trouble", "exclamationmark.triangle.fill", .failed)
         case .running: return ("Running now", "waveform", .info)
         case .queued: return ("Queued", "tray.full", .neutral)
