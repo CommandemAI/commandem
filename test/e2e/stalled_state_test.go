@@ -106,7 +106,7 @@ func TestStalledStateOptionsFenceParks(t *testing.T) {
 	}
 }
 
-// TestWaitingSignalStatusBuckets is the e2e half of the "Waiting on you"
+// TestWaitingSignalStatusBuckets is the e2e half of the "Needs you"
 // decision (2026-11-19): through the REAL binary and a REAL transcript, a
 // finished reply that asks nothing is NOT in attention_projects (it is a quiet
 // your-turn), while a reply ending in a question or an options fence IS.
@@ -142,7 +142,7 @@ func TestWaitingSignalStatusBuckets(t *testing.T) {
 		}
 	}
 	text, _, _ := c.run("status")
-	if strings.Contains(text, "Needs attention") || !strings.Contains(text, "Waiting on you (") {
-		t.Errorf("status heading must read 'Waiting on you (N):', got:\n%s", text)
+	if strings.Contains(text, "Needs attention") || !strings.Contains(text, "Needs you (") {
+		t.Errorf("status heading must read 'Needs you (N):', got:\n%s", text)
 	}
 }

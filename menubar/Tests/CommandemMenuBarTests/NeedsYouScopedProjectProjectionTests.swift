@@ -43,7 +43,7 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
             let scope = model.needsYouProjectProjection(visibleProjects: model.projects.filter { $0.name != "Alpha-codex" })
             XCTAssertEqual(scope.projects.map(\.name), ["Alpha", "Bravo"])
             XCTAssertEqual(scope.projectCount, scope.projects.count)
-            XCTAssertEqual(scope.filterLabel, "Waiting on you (2)")
+            XCTAssertEqual(scope.filterLabel, "Needs you (2)")
             XCTAssertEqual(scope.sidebarLine, "2 projects need you, 5 items (1 in Inbox only)")
             XCTAssertEqual(scope.inboxOnlyItems.map(\.project), ["Gone"])
             XCTAssertEqual(scope.rawItemCount, model.needsYouBadgeCount)
@@ -56,7 +56,7 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
         try await withModel { model, _ in
             let scope = model.needsYouProjectProjection(visibleProjects: model.projects.filter { $0.name == "Alpha" })
             XCTAssertEqual(scope.projects.map(\.name), ["Alpha"])
-            XCTAssertEqual(scope.filterLabel, "Waiting on you (1)")
+            XCTAssertEqual(scope.filterLabel, "Needs you (1)")
             XCTAssertEqual(scope.sidebarLine, "1 project needs you, 5 items (2 in Inbox only)")
             XCTAssertEqual(scope.inboxOnlyItems.map(\.project), ["Bravo", "Gone"])
             XCTAssertEqual(scope.inboxOnlyText, "Bravo: Bravo decision (Outside the current sidebar scope.)\nGone: Gone decision (Project is not available in the current project list.)")
@@ -72,7 +72,7 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
             ], failed: [], muted: 0, otherWorkspaces: 0)
             let scope = model.needsYouProjectProjection(visibleProjects: model.projects)
             XCTAssertEqual(scope.projects.map(\.name), [])
-            XCTAssertEqual(scope.filterLabel, "Waiting on you (0)")
+            XCTAssertEqual(scope.filterLabel, "Needs you (0)")
             XCTAssertEqual(scope.sidebarLine, "0 projects here, 2 items in Inbox")
             XCTAssertEqual(scope.inboxOnlyItems.map(\.id), model.needsYou.items.map(\.id))
             XCTAssertEqual(model.needsYouBadgeCount, 2)
@@ -267,7 +267,7 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
             let projection = model.needsYouProjectProjection(visibleProjects: model.projects)
             XCTAssertEqual(projection.projects.map(\.name), ["Alpha"],
                            "unknown item count must not erase the existing project navigation fallback")
-            XCTAssertEqual(projection.filterLabel, "Waiting on you (1)")
+            XCTAssertEqual(projection.filterLabel, "Needs you (1)")
             XCTAssertNil(projection.sidebarLine,
                          "attention fallback is not a known global Inbox item total; wait for the real list before printing its item count")
             XCTAssertEqual(model.needsYou.items.count, 1, "do not delete raw fallback data to hide the mismatch")
