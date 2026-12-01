@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ApiClient } from "../api/client";
 import type { SwarmDetailResponse, SwarmReport } from "../api/types";
 import { PolledResource } from "../state/resource";
-import { SwarmDetailScreen } from "./SwarmDetailScreen";
+import { SquadronDetailScreen } from "./SquadronDetailScreen";
 
 function makeReport(overrides: Partial<SwarmReport>): SwarmReport {
   return {
@@ -68,10 +68,10 @@ function fixtureResource(swarm: { report: SwarmReport; workers_total: number; ev
 
 const api = new ApiClient("fake-token");
 
-test("SwarmDetailScreen: shows name, plain-language status/verdict/worker counts, and each worker's route/status/stats", () => {
+test("SquadronDetailScreen: shows name, plain-language status/verdict/worker counts, and each worker's route/status/stats", () => {
   const report = makeReport({});
   const html = renderToStaticMarkup(
-    React.createElement(SwarmDetailScreen, {
+    React.createElement(SquadronDetailScreen, {
       api,
       id: report.id,
       resource: fixtureResource({ report, workers_total: 1, events_total: 0, items_total: 0 }),
@@ -91,10 +91,10 @@ test("SwarmDetailScreen: shows name, plain-language status/verdict/worker counts
   assert.match(html, /\$1\.50/);
 });
 
-test("SwarmDetailScreen: 'Needs owner' notes render as plain prose, each its own line", () => {
+test("SquadronDetailScreen: 'Needs owner' notes render as plain prose, each its own line", () => {
   const report = makeReport({ items: ["w1: unverified: run finished with no recorded acceptance"] });
   const html = renderToStaticMarkup(
-    React.createElement(SwarmDetailScreen, {
+    React.createElement(SquadronDetailScreen, {
       api,
       id: report.id,
       resource: fixtureResource({ report, workers_total: 1, events_total: 0, items_total: 1 }),
@@ -106,12 +106,12 @@ test("SwarmDetailScreen: 'Needs owner' notes render as plain prose, each its own
   assert.match(html, /unverified: run finished with no recorded acceptance/);
 });
 
-test("SwarmDetailScreen: Stop swarm is shown only when the server allows dispatch AND this device is dispatch-scoped", () => {
+test("SquadronDetailScreen: Stop swarm is shown only when the server allows dispatch AND this device is dispatch-scoped", () => {
   const report = makeReport({});
   const resourceFor = () => fixtureResource({ report, workers_total: 1, events_total: 0, items_total: 0 });
 
   const bothAllowed = renderToStaticMarkup(
-    React.createElement(SwarmDetailScreen, {
+    React.createElement(SquadronDetailScreen, {
       api,
       id: report.id,
       resource: resourceFor(),
@@ -122,7 +122,7 @@ test("SwarmDetailScreen: Stop swarm is shown only when the server allows dispatc
   assert.match(bothAllowed, /Stop squadron/);
 
   const serverDisallows = renderToStaticMarkup(
-    React.createElement(SwarmDetailScreen, {
+    React.createElement(SquadronDetailScreen, {
       api,
       id: report.id,
       resource: resourceFor(),
@@ -133,7 +133,7 @@ test("SwarmDetailScreen: Stop swarm is shown only when the server allows dispatc
   assert.doesNotMatch(serverDisallows, /Stop squadron/);
 
   const deviceReadOnly = renderToStaticMarkup(
-    React.createElement(SwarmDetailScreen, {
+    React.createElement(SquadronDetailScreen, {
       api,
       id: report.id,
       resource: resourceFor(),
@@ -144,11 +144,11 @@ test("SwarmDetailScreen: Stop swarm is shown only when the server allows dispatc
   assert.doesNotMatch(deviceReadOnly, /Stop squadron/);
 });
 
-test("SwarmDetailScreen: a swarm already finished/stopped/abandoned never offers Stop (nothing left to stop)", () => {
+test("SquadronDetailScreen: a swarm already finished/stopped/abandoned never offers Stop (nothing left to stop)", () => {
   for (const status of ["finished", "stopped", "abandoned"]) {
     const report = makeReport({ status });
     const html = renderToStaticMarkup(
-      React.createElement(SwarmDetailScreen, {
+      React.createElement(SquadronDetailScreen, {
         api,
         id: report.id,
         resource: fixtureResource({ report, workers_total: 1, events_total: 0, items_total: 0 }),
