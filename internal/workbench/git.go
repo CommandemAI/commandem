@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -123,6 +124,9 @@ func Observe(dir, branch, trunk string) (State, error) {
 		if l, err := planfresh.BranchLanding(context.Background(), dir, trunk, branch); err == nil && l.ByContent {
 			s.Ahead, s.LandedBy = 0, l.MatchingCommit
 		}
+	}
+	if s.Ahead > 0 {
+		s.InBatch = strings.Join(batchesHolding(dir, branch, trunk), ",")
 	}
 	return s, nil
 }
@@ -480,4 +484,32 @@ func samePath(a, b string) bool {
 	ra, ea := filepath.EvalSymlinks(a)
 	rb, eb := filepath.EvalSymlinks(b)
 	return ea == nil && eb == nil && ra == rb
+}
+
+// batchesHolding lists the batch/* branches not yet merged to trunk that hold
+// branch's work: first by ancestry (the branch head is in the batch), then by
+// patch content (the batch carries the same change under new commits). Pure
+// read of git refs; nothing is stored. A git failure reads as "no batch".
+func batchesHolding(dir, branch, trunk string) []string {
+	out, err := git(dir, "for-each-ref", "--no-merged", trunk, "--format=%(refname)", "refs/heads/batch/")
+	if err != nil {
+		return nil
+	}
+	held, _ := git(dir, "for-each-ref", "--contains", branch, "--format=%(refname)", "refs/heads/batch/")
+	contains := map[string]bool{}
+	for _, r := range strings.Fields(held) {
+		contains[r] = true
+	}
+	var names []string
+	for _, ref := range strings.Fields(out) {
+		if contains[ref] {
+			names = append(names, strings.TrimPrefix(ref, "refs/heads/batch/"))
+			continue
+		}
+		if l, err := planfresh.BranchLanding(context.Background(), dir, ref, branch); err == nil && l.ByContent {
+			names = append(names, strings.TrimPrefix(ref, "refs/heads/batch/"))
+		}
+	}
+	sort.Strings(names)
+	return names
 }

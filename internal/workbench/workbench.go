@@ -68,6 +68,12 @@ type State struct {
 	// branch's work when its commits are not ancestors of Trunk (rewritten
 	// or squashed). Ahead is 0 then; this says why.
 	LandedBy string
+	// InBatch names the batch/* branches (without the prefix) that hold
+	// this lane's work, by ancestry or by patch content. Derived from git on
+	// every read and stored nowhere; empty when the lane is in sync, landed
+	// or in no batch.
+	// Comma-joined so State stays comparable; see Batches.
+	InBatch string
 
 	// Missing is true when git's own worktree administrative record still
 	// names this workbench (so Agent/Branch/Dir are known) but its working
@@ -84,6 +90,14 @@ type State struct {
 	// Slot is the pool slot name when the worktree sits at its pool folder
 	// (DirFor). Empty for a worktree identified by branch only. Additive.
 	Slot string
+}
+
+// Batches is InBatch as a list.
+func (s State) Batches() []string {
+	if s.InBatch == "" {
+		return nil
+	}
+	return strings.Split(s.InBatch, ",")
 }
 
 // Diverged reports whether the branch has drifted from trunk at all. A
@@ -210,6 +224,9 @@ func (s State) Summary() string {
 	}
 	if s.LandedBy != "" {
 		bits = append(bits, "landed by content as "+s.LandedBy)
+	}
+	if b := s.Batches(); len(b) > 0 {
+		bits = append(bits, "in batch "+strings.Join(b, ", "))
 	}
 	if len(bits) == 0 {
 		return "in sync with " + s.Trunk
