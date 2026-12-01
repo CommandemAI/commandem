@@ -184,13 +184,13 @@ func ensureDir() error {
 	return os.MkdirAll(Dir(), 0o755)
 }
 
-// callerContext names who is asking: command line, parent pid and command
-// (best effort), cwd, resolved slot dir and the env var that pointed there.
+// callerContext names who is asking: executable basename, parent pid and
+// process name (best effort; never argv, which can carry tokens), cwd, resolved slot dir and the env var that pointed there.
 func callerContext() string {
 	wd, _ := os.Getwd()
 	ppid := os.Getppid()
 	parent := ""
-	if out, err := exec.Command("ps", "-o", "command=", "-p", strconv.Itoa(ppid)).Output(); err == nil {
+	if out, err := exec.Command("ps", "-o", "comm=", "-p", strconv.Itoa(ppid)).Output(); err == nil {
 		parent = strings.TrimSpace(string(out))
 	}
 	via := "none (account default)"
@@ -201,5 +201,5 @@ func callerContext() string {
 		}
 	}
 	return fmt.Sprintf("caller: command=%s ppid=%d parent=%q cwd=%s slot_dir=%s via=%s",
-		strings.Join(os.Args, " "), ppid, parent, wd, Dir(), via)
+		filepath.Base(os.Args[0]), ppid, parent, wd, Dir(), via)
 }

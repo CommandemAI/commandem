@@ -133,7 +133,7 @@ func TestRefusalNamesCaller(t *testing.T) {
 	wd, _ := os.Getwd()
 	for _, want := range []string{
 		"commandem: slot:",
-		"command=" + strings.Join(os.Args, " "),
+		"command=" + filepath.Base(os.Args[0]),
 		"ppid=" + strconv.Itoa(os.Getppid()),
 		"cwd=" + wd,
 		"slot_dir=",
@@ -150,5 +150,29 @@ func TestCallerContextNamesEnvVar(t *testing.T) {
 	t.Setenv("COMMANDEM_SUPPORT_DIR", "/x/support")
 	if got := callerContext(); !strings.Contains(got, "via=COMMANDEM_SUPPORT_DIR=/x/support") {
 		t.Fatalf("env var not named: %s", got)
+	}
+}
+
+// A refusal and the TestMain stray-slots message must never carry argv or
+// env values: a command line can hold a token. Negative control for the
+// caller context.
+func TestCallerContextNeverLeaksSecrets(t *testing.T) {
+	old := os.Args
+	os.Args = []string{"/usr/bin/fake", "--token=sk-test-PLANTED123", "PLANTED123"}
+	t.Cleanup(func() { os.Args = old })
+	t.Setenv("ANTHROPIC_API_KEY", "sk-test-PLANTED123")
+	t.Chdir(t.TempDir())
+	t.Setenv(EnvSlotSupportDir, "rel/dir")
+	err := AppendRecord(Record{Label: "guard"})
+	if err == nil {
+		t.Fatal("relative slot dir accepted")
+	}
+	for name, msg := range map[string]string{"refusal": err.Error(), "context": callerContext()} {
+		if strings.Contains(msg, "PLANTED123") {
+			t.Errorf("%s leaks a planted secret: %s", name, msg)
+		}
+		if !strings.Contains(msg, "command=fake ") {
+			t.Errorf("%s lacks the executable basename: %s", name, msg)
+		}
 	}
 }
