@@ -85,4 +85,78 @@ if [[ "${ARGS[0]:-}" == "build" || "${ARGS[0]:-}" == "test" ]] \
   fi
 fi
 
-exec /usr/bin/xcrun --toolchain XcodeDefault swift "${ARGS[@]}"
+SWIFT=(/usr/bin/xcrun --toolchain XcodeDefault swift)
+
+run_tests_with_watchdog() {
+  local arg bin_dir bundle plist principal private_dir="" status=0 skip_build=false
+  local -a location_options=() discovery_options=()
+  # Ask SwiftPM for the test product directory using its own build settings.
+  # Keep the actual test selection and execution options on the test command.
+  while [[ $# -gt 0 ]]; do
+    arg="$1"
+    shift
+    case "$arg" in
+      -c|--configuration|--scratch-path|--build-path|--triple|--sdk|--toolchain|--swift-sdk|--build-system)
+        location_options+=("$arg" "$1")
+        discovery_options+=("$arg" "$1")
+        shift
+        ;;
+      --configuration=*|--scratch-path=*|--build-path=*|--triple=*|--sdk=*|--toolchain=*|--swift-sdk=*|--build-system=*)
+        location_options+=("$arg")
+        discovery_options+=("$arg")
+        ;;
+      --disable-sandbox) location_options+=("$arg"); discovery_options+=("$arg") ;;
+      --filter|--skip|--specifier|-s|--xunit-output|--attachments-path) shift ;;
+      --filter=*|--skip=*|--specifier=*|--xunit-output=*|--attachments-path=*) ;;
+      --skip-build) skip_build=true ;;
+      --help|-h|-help|--version|list|last|--list-tests|-l|--show-codecov-path|--show-code-coverage-path|--show-coverage-path|--disable-xctest)
+        exec "${SWIFT[@]}" "${ARGS[@]}"
+        ;;
+      *) discovery_options+=("$arg") ;;
+    esac
+  done
+
+  if ! "$skip_build"; then
+    # Discovery builds the same test product with the caller's compiler flags
+    # but does not run test cases. SwiftPM then runs its normal test pipeline.
+    "${SWIFT[@]}" test ${discovery_options[@]+"${discovery_options[@]}"} --list-tests >/dev/null
+    ARGS+=(--skip-build)
+  fi
+  bin_dir="$("${SWIFT[@]}" build --show-bin-path ${location_options[@]+"${location_options[@]}"})"
+  bundle="$bin_dir/CommandemMenuBarPackageTests.xctest"
+  plist="$bundle/Contents/Info.plist"
+  [[ -d "$bundle/Contents" ]] || { echo "XCTest watchdog: missing test bundle at $bundle" >&2; return 1; }
+  if [[ ! -e "$plist" ]]; then
+    /usr/bin/plutil -create xml1 "$plist"
+  fi
+  principal="$(/usr/bin/plutil -extract NSPrincipalClass raw "$plist" 2>/dev/null || true)"
+  case "$principal" in
+    "") /usr/bin/plutil -insert NSPrincipalClass -string CommandemXCTestHangWatchdog "$plist" ;;
+    CommandemXCTestHangWatchdog) ;;
+    *) echo "XCTest watchdog: $bundle already declares NSPrincipalClass $principal" >&2; return 1 ;;
+  esac
+
+  if [[ -z "${COMMANDEM_XCTEST_WATCHDOG_DIR:-}" ]]; then
+    local support="${COMMANDEM_SUPPORT_DIR:-${COMMANDEM_HOME:-}}"
+    if [[ -n "$support" ]]; then
+      mkdir -p "$support"
+      private_dir="$(mktemp -d "$support/xctest-watchdog.XXXXXX")"
+    else
+      private_dir="$(mktemp -d "${TMPDIR:-/tmp}/commandem-xctest-watchdog.XXXXXX")"
+    fi
+    export COMMANDEM_XCTEST_WATCHDOG_DIR="$private_dir"
+  fi
+
+  "${SWIFT[@]}" "${ARGS[@]}" || status=$?
+  # Preserve reports for diagnosis. Remove empty directories from clean runs.
+  if [[ -n "$private_dir" ]]; then
+    rmdir "$private_dir" 2>/dev/null || true
+  fi
+  return "$status"
+}
+
+if [[ "${ARGS[0]:-}" == test ]]; then
+  run_tests_with_watchdog "${ARGS[@]:1}"
+else
+  exec "${SWIFT[@]}" "${ARGS[@]}"
+fi
