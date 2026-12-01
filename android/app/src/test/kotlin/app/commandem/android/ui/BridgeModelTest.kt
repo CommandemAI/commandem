@@ -16,6 +16,13 @@ class BridgeModelTest {
         BridgeResponse("", t.toList(), cards, total, 6, 3, emptyMap(), false)
 
     @Test
+    fun decisionChipIsSingularForOneAndRowsAreLabeledDecisions() {
+        val c = BridgeCard("P", 1, 0, 0, 0, emptyList(), 0)
+        assertEquals(listOf("1 decision"), BridgeModel.chips(c))
+        assertEquals("Decisions", BridgeModel.rowLabel("waiting"))
+    }
+
+    @Test
     fun waitingTileIsLabeledDecisions() {
         assertEquals("Decisions", BridgeModel.tiles(null, BridgePhase.Loading).first { it.id == "waiting" }.label)
     }
@@ -66,7 +73,7 @@ class BridgeModelTest {
     @Test
     fun cardChipsSpellOutUnknownAndOmitZero() {
         val c = BridgeCard("P", 2, null, 0, 1, emptyList(), 0)
-        assertEquals(listOf("2 waiting on you", "running: unknown", "1 failed in 24h"), BridgeModel.chips(c))
+        assertEquals(listOf("2 decisions", "running: unknown", "1 failed in 24h"), BridgeModel.chips(c))
     }
 
     @Test
