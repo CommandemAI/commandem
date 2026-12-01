@@ -17,10 +17,9 @@ struct BridgeDashboardContent: View {
     var toggleSquadron: (String) -> Void = { _ in }
     var setDebriefFailedOnly: (Bool) -> Void = { _ in }
     var openReview: () -> Void = {}
-    /// The Admiral tile (S11): nil hides it. Tap opens the Admiral tab.
-    var admiralTile: OverviewTile? = nil
-    var admiralLines: [String] = []
-    var openAdmiral: () -> Void = {}
+    /// The Admiral tile (S11): its own view observes the status store, so a
+    /// status update never re-evaluates the Bridge. Tap opens the Admiral tab.
+    var admiral: BridgeAdmiralTile? = nil
     var launchSquadron: () -> Void = {}
     var openPlan: () -> Void = {}
     var toggleCommandSection: (BridgeCommandSection) -> Void = { _ in }
@@ -28,12 +27,9 @@ struct BridgeDashboardContent: View {
     @Binding var quietProjectsExpanded: Bool
 
     var body: some View {
-        DashTileGrid(tiles: BridgeDashboard.tiles(derived.counts) + (admiralTile.map { [$0] } ?? [])) { tile in
-            DashTile(tile: tile, role: .filter(selected: false, action: {
-                if tile.id == AdmiralTile.id { openAdmiral() } else { selectTile(tile.id) }
-            })) {
+        DashTileGrid(tiles: BridgeDashboard.tiles(derived.counts), trailing: admiral.map { AnyView($0) }) { tile in
+            DashTile(tile: tile, role: .filter(selected: false, action: { selectTile(tile.id) })) {
                 if tile.id == "usage", !derived.counts.usage.isEmpty { DashUsageMeters(meters: derived.counts.usage) }
-                if tile.id == AdmiralTile.id { AdmiralTileLines(lines: admiralLines) }
             }
         }
         .id("dashboard.tiles")
