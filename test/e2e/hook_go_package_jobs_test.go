@@ -79,13 +79,13 @@ func pushJobsNewFixture(t *testing.T) pushJobsFixture {
 			t.Fatal(err)
 		}
 	}
-	// Copy only dependencies that exist in the current source. The baseline
-	// entry is inline and therefore needs neither of these planned new files.
-	for _, rel := range []string{"scripts/go_package_jobs.py", "scripts/git-hooks/go-test-capped.sh"} {
+	// Run the real hook entry with its helpers in the isolated fixture.
+	for _, rel := range []string{
+		"scripts/go_package_jobs.py",
+		"scripts/git-hooks/go-test-capped.sh",
+		"scripts/git-hooks/go-test-events.py",
+	} {
 		data, err := os.ReadFile(filepath.Join(root, rel))
-		if os.IsNotExist(err) {
-			continue
-		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -182,9 +182,9 @@ func (f pushJobsFixture) requireArgs(t *testing.T, jobs string) {
 	const serial = "^(TestTerminal|TestMCPTerminal|TestSaveSkips)"
 	pkg := func(rel string) string { return pushJobsModule + "/" + rel }
 	want := [][]string{
-		{"test", "-p", jobs, "-timeout", "30m", "-skip", serial, pkg("mixed"), pkg("notests"), pkg("plain")},
-		{"test", "-p", "1", "-timeout", "30m", pkg("internal/shellinteg"), pkg("internal/terminals")},
-		{"test", "-p", "1", "-timeout", "30m", "-run", serial, pkg("mixed")},
+		{"test", "-json", "-p", jobs, "-timeout", "30m", "-skip", serial, pkg("mixed"), pkg("notests"), pkg("plain")},
+		{"test", "-json", "-p", "1", "-timeout", "30m", pkg("internal/shellinteg"), pkg("internal/terminals")},
+		{"test", "-json", "-p", "1", "-timeout", "30m", "-run", serial, pkg("mixed")},
 	}
 	t.Logf("OWNED_GO_ARGV %q", got)
 	if !reflect.DeepEqual(got, want) {
