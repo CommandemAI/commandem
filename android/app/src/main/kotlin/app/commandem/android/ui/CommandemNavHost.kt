@@ -3,7 +3,6 @@ package app.commandem.android.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -201,7 +200,13 @@ private fun CommandemNavigation(
             }
         }
         composable(Routes.CHATS) {
-            EmptyBox("Chats are coming to this tab.", Modifier.fillMaxSize())
+            val currentApi = api
+            if (currentApi != null) {
+                ChatsScreenHost(
+                    api = currentApi,
+                    onOpenChat = { project, id -> navController.navigate(Routes.chat(project, id)) },
+                )
+            }
         }
         composable(Routes.FLEET) {
             val currentApi = api
