@@ -123,3 +123,9 @@ test("notes name each inexact tile once, and merge the two run tiles", () => {
   ]);
   assert.deepEqual(bridgeNotes(null), []);
 });
+
+test("card chips: the decisions count is singular for one", () => {
+  assert.equal(cardCountLabel("decisions", 1, "decision"), "1 decision");
+  assert.equal(cardCountLabel("decisions", 2, "decision"), "2 decisions");
+  assert.equal(cardCountLabel("decisions", null, "decision"), "decisions: unknown");
+});
