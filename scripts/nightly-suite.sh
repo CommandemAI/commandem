@@ -55,6 +55,11 @@ if [[ "$status" == 0 && "$check_status" != 0 ]]; then
     status=$check_status
     what="commandem check Commandem"
 fi
+# Durable result line: the Checks tab reads it (internal/gates). at= is the
+# finish time of the run.
+verdict=fail
+[[ "$status" == 0 ]] && verdict=pass
+printf 'nightly-suite: result=%s project=Commandem at=%s\n' "$verdict" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$log"
 if [[ "$status" == 0 ]]; then
     echo "nightly-suite: PASS at $sha"
     exit 0

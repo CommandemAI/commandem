@@ -455,6 +455,9 @@ exit "$FIXTURE_TEST_EXIT"
                 result = self.invoke("nightly-suite.sh", str(self.repo))
                 calls = self.log.read_text()
                 self.assertIn("| check Commandem\n", calls)
+                verdict = "pass" if check_exit == 0 else "fail"
+                logs = list((self.root / "logs").glob(f"{self.main}.*"))
+                self.assertTrue(any(f"nightly-suite: result={verdict} project=Commandem at=" in l.read_text() for l in logs))
                 self.assertEqual(result.returncode, check_exit, result.stdout)
                 if check_exit:
                     self.assertIn("commandem check Commandem exit 5", result.stdout)

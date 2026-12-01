@@ -10230,6 +10230,7 @@ enum Snapshot {
         let reviewEmptyDoc = ReviewDoc.build(sections: ReviewPlan.plan(input: BridgeFixtures.reviewEmpty, scope: .all, now: bridgeNow),
                                              now: bridgeNow, lastDecided: "Commandem, merged yesterday")
         shot("79-review-empty", into: dir, size: CGSize(width: 720, height: 200)) { BridgeDocPreview(text: reviewEmptyDoc.text) }
+        renderChecksGateTiles(into: dir)
         renderBridgeSquadronSamples(into: dir)
         renderDashboardSamples(into: dir)
         #if DEBUG
@@ -11736,6 +11737,30 @@ enum SnapshotFootprint {
             h.seekToEndOfFile(); h.write(data); try? h.close()
         } else {
             FileManager.default.createFile(atPath: path, contents: data)
+        }
+    }
+}
+
+
+extension Snapshot {
+    /// Checks tab tiles for the newest real gate (Mission m-8440db10): a fresh
+    /// nightly pass, a failing slot-run, and only-stale. Fixture data only.
+    static func renderChecksGateTiles(into dir: String) {
+        let now = Date()
+        func tiles(_ c: ControlCheck) -> [OverviewTile] {
+            var s = ControlPaneState(hasManifest: true)
+            s.check = c
+            return ControlTiles.checks(s, now: now)
+        }
+        let cases: [(String, [OverviewTile])] = [
+            ("fresh-nightly", tiles(ControlCheck(ok: true, failing: [], startedAt: now.addingTimeInterval(-3 * 3600), source: "nightly"))),
+            ("failing-test-run", tiles(ControlCheck(ok: false, failing: ["test run"], startedAt: now.addingTimeInterval(-1800), source: "slot-run"))),
+            ("stale-only", tiles(ControlCheck(ok: false, failing: [], startedAt: now.addingTimeInterval(-70 * 86400), passing: 3, source: "check", stale: true))),
+        ]
+        for (name, t) in cases {
+            shot("checks-gates-\(name)", into: dir, size: CGSize(width: 760, height: 190)) {
+                ProjectTileGrid(tiles: t).padding(Space.sm)
+            }
         }
     }
 }
