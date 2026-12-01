@@ -1,0 +1,45 @@
+import Foundation
+
+/// The root destinations of the phone and tablet shell: the shared layout,
+/// exactly Needs you / Chats / Fleet in that order. Ids and order mirror
+/// `app_tabs` in contract/vocab.json; labels mirror `app_tab_labels`. iOS and
+/// Android are a matched pair, so no fourth root destination is added here.
+enum MobileRootTab: String, CaseIterable, Identifiable {
+    case needsYou = "needs_you"
+    case chats
+    case fleet
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .needsYou: "Needs you"
+        case .chats: "Chats"
+        case .fleet: "Fleet"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .needsYou: "bell.badge"
+        case .chats: "bubble.left.and.bubble.right"
+        case .fleet: "point.3.connected.trianglepath.dotted"
+        }
+    }
+
+    /// Resolves an id from a persisted gesture binding or a debug seam.
+    /// Bindings saved before the shared layout name the old five tabs; those
+    /// state files evolve additively, so the old ids still resolve:
+    /// status and the inbox are Needs you, chat is Chats, and the roadmap now
+    /// lives under Fleet (the project page).
+    init?(shortcutID: String) {
+        switch shortcutID {
+        case "status", "approvals": self = .needsYou
+        case "chat": self = .chats
+        case "roadmap": self = .fleet
+        default:
+            guard let tab = MobileRootTab(rawValue: shortcutID) else { return nil }
+            self = tab
+        }
+    }
+}
