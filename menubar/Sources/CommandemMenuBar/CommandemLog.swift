@@ -6,9 +6,38 @@ import SwiftUI
 // lines and exits) and --follow (long-lived, lines arrive live) —
 // same read-loop idiom as CommandemStream/CommandemChat. Pure transport;
 // the Go `commandem log` verb owns log discovery/tailing.
+/// How a finished `commandem log` run maps to the Output tab. Decided by exit
+/// status only (never by matching stderr prose): 0 shows the tail, the Go verb's
+/// dedicated "no log" status shows the empty state, anything else is a real read
+/// error whose reason is the verb's own last line.
+enum LogOutcome: Equatable {
+    case tail
+    case noLogSet
+    case readFailed(reason: String)
+
+    /// Mirrors `exitNoLogResolvable` in cmd/commandem/verbs.go.
+    static let noLogExitStatus: Int32 = 3
+
+    static func map(exitStatus: Int32, output: [String]) -> LogOutcome {
+        if exitStatus == 0 { return .tail }
+        if exitStatus == noLogExitStatus { return .noLogSet }
+        let last = output.last { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? ""
+        let reason = last.hasPrefix("commandem: ") ? String(last.dropFirst("commandem: ".count)) : last
+        return .readFailed(reason: reason.isEmpty ? "exit status \(exitStatus)" : reason)
+    }
+}
+
+/// Process is not Sendable; the reader thread only calls waitUntilExit and
+/// reads the termination status after EOF.
+private final class LogProcessBox: @unchecked Sendable {
+    let process: Process
+    init(_ p: Process) { process = p }
+}
+
 @MainActor
 final class CommandemLog: ObservableObject {
     @Published var lines: [String] = []
+    @Published var outcome: LogOutcome = .tail
     @Published var running = false
     @Published var lastError: String?
 
@@ -37,6 +66,7 @@ final class CommandemLog: ObservableObject {
         }
         lines = []
         lastError = nil
+        outcome = .tail
 
         let p = Process()
         p.executableURL = URL(fileURLWithPath: commandemPath)
@@ -68,6 +98,7 @@ final class CommandemLog: ObservableObject {
         // any chatty log. Read pipe-buffer-sized chunks, split on
         // '\n' off-main, hop to main per LINE.
         let readerDiagnostics = diagnostics
+        let box = LogProcessBox(p)
         // Dedicated thread, not the Swift pool: see PipeReaderThread.
         let readFD = outPipe.fileHandleForReading.fileDescriptor
         readTask = PipeReaderThread(
@@ -88,7 +119,23 @@ final class CommandemLog: ObservableObject {
             },
             ended: { [weak self] in
                 readerDiagnostics?.stage(.ended)
-                return { @MainActor in self?.running = false }
+                // EOF: the verb is exiting. Reaping it here (reader thread, never
+                // main) gives the exit status the outcome mapping needs.
+                box.process.waitUntilExit()
+                let reason = box.process.terminationReason
+                let status = box.process.terminationStatus
+                return { @MainActor in
+                    guard let self else { return }
+                    // Our own stop() terminates with a signal; not an outcome.
+                    if reason == .exit, self.process === box.process {
+                        let mapped = LogOutcome.map(exitStatus: status, output: self.lines)
+                        if mapped != .tail {
+                            self.outcome = mapped
+                            self.lines = []
+                        }
+                    }
+                    self.running = false
+                }
             })
     }
 
