@@ -102,3 +102,63 @@ func TestSwiftAndPythonChangesNeedTheirOwnRuns(t *testing.T) {
 		t.Fatalf("Missing = %v", got)
 	}
 }
+
+// The repo's test wrappers count as the test commands they run.
+func TestRepoTestWrappersCover(t *testing.T) {
+	later := t0.Add(time.Minute)
+	swiftIn := func(cwd, cmd string) Input {
+		i := in(rec(cwd, cmd, 0, later))
+		i.Changed = []string{"menubar/A.swift"}
+		return i
+	}
+	for name, c := range map[string][2]string{
+		"relative":   {"/w/claude-4", "./menubar/swiftpm.sh test --filter X"},
+		"bare":       {"/w/claude-4", "menubar/swiftpm.sh test --jobs 2 --filter X"},
+		"in menubar": {"/w/claude-4/menubar", "./swiftpm.sh test --filter X"},
+		"absolute":   {"/w/claude-4", "/w/claude-4/menubar/swiftpm.sh test"},
+		"env prefix": {"/w/claude-4", "COMMANDEM_SWIFT_JOBS=4 ./menubar/swiftpm.sh test --filter X"},
+		"make full":  {"/w/claude-4", "make swift-test-full"},
+		"make batch": {"/w/claude-4", "make swift-test-batch"},
+	} {
+		if got := Missing(swiftIn(c[0], c[1])); len(got) != 0 {
+			t.Errorf("%s: %q left %v missing", name, c[1], got)
+		}
+	}
+
+	goIn := func(cmd string) Input { return in(rec("/w/claude-4", cmd, 0, later)) }
+	if got := Missing(goIn("scripts/git-hooks/go-test-capped.sh ./internal/foo ./cmd/commandem")); len(got) != 0 {
+		t.Errorf("go-test-capped pkgs: %v", got)
+	}
+	if got := Missing(goIn("scripts/git-hooks/go-test-capped.sh -count=1 ./internal/foo")); !reflect.DeepEqual(got, []string{"cmd/commandem"}) {
+		t.Errorf("go-test-capped one pkg: %v", got)
+	}
+	for _, cmd := range []string{"make test", "scripts/git-hooks/go-test-capped.sh --serial-split", "/w/claude-4/scripts/git-hooks/go-test-capped.sh -race ./..."} {
+		if got := Missing(goIn(cmd)); len(got) != 0 {
+			t.Errorf("%q: %v", cmd, got)
+		}
+	}
+}
+
+// Wrapper invocations that do not run tests must not satisfy the check.
+func TestNonTestWrapperInvocationsDoNotCover(t *testing.T) {
+	later := t0.Add(time.Minute)
+	for _, cmd := range []string{
+		"./menubar/swiftpm.sh build -c debug",
+		"./menubar/swiftpm.sh build --build-tests",
+		"make snapshots",
+		"make install-native",
+		"scripts/git-hooks/swift-test-focused.sh",
+	} {
+		i := in(rec("/w/claude-4", cmd, 0, later))
+		i.Changed = []string{"menubar/A.swift"}
+		if got := Missing(i); !reflect.DeepEqual(got, []string{"swift"}) {
+			t.Errorf("%q wrongly covered swift: %v", cmd, got)
+		}
+	}
+	// A failed wrapper run never covers, same as a failed go test.
+	i := in(rec("/w/claude-4", "./menubar/swiftpm.sh test", 1, later))
+	i.Changed = []string{"menubar/A.swift"}
+	if got := Missing(i); len(got) != 1 {
+		t.Errorf("failed run covered: %v", got)
+	}
+}
