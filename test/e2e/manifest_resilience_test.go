@@ -62,7 +62,7 @@ func resilienceVerdict(t *testing.T, c *cli, project, command string) (verdict, 
 func TestManifestConflictFallsBackToLastKnownGoodPolicy(t *testing.T) {
 	c := newPolicySourceCLI(t)
 	path := resilienceProject(t, c, "fallback-p", "")
-	if v, _, code := resilienceVerdict(t, c, "fallback-p", "make deploy"); code != 0 || v != "deny" {
+	if v, _, code := resilienceVerdict(t, c, "fallback-p", "make deploy"); code != 1 || v != "deny" {
 		t.Fatalf("healthy: verdict=%q code=%d", v, code)
 	}
 	bad := resilienceManifest("fallback-p", resilienceConflict(resilienceMission("m-aaaaaaaa", "a"), resilienceMission("m-bbbbbbbb", "b")))
@@ -70,7 +70,7 @@ func TestManifestConflictFallsBackToLastKnownGoodPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, diag, code := resilienceVerdict(t, c, "fallback-p", "make deploy")
-	if code != 0 || v != "deny" {
+	if code != 1 || v != "deny" {
 		t.Fatalf("cached deny rule not enforced: verdict=%q code=%d diag=%q", v, code, diag)
 	}
 	if !strings.Contains(diag, "last-known-good") || !strings.Contains(diag, "git conflict markers from a merge at lines") {
@@ -111,7 +111,7 @@ func TestManifestConflictFallsBackToLastKnownGoodPolicy(t *testing.T) {
 	if strings.Contains(string(fixed), "<<<<<<<") || !strings.Contains(string(fixed), "m-aaaaaaaa") || !strings.Contains(string(fixed), "m-bbbbbbbb") {
 		t.Fatalf("repair lost a side or left markers:\n%s", fixed)
 	}
-	if v, diag, code := resilienceVerdict(t, c, "fallback-p", "make deploy"); code != 0 || v != "deny" || strings.Contains(diag, "last-known-good") {
+	if v, diag, code := resilienceVerdict(t, c, "fallback-p", "make deploy"); code != 1 || v != "deny" || strings.Contains(diag, "last-known-good") {
 		t.Errorf("after repair: verdict=%q code=%d diag=%q", v, code, diag)
 	}
 }
@@ -263,7 +263,7 @@ func TestConflictMarkersPreCommitGate(t *testing.T) {
 func TestWritersRefuseAConflictedManifest(t *testing.T) {
 	c := newPolicySourceCLI(t)
 	path := resilienceProject(t, c, "writers-p", "")
-	if v, _, code := resilienceVerdict(t, c, "writers-p", "make deploy"); code != 0 || v != "deny" {
+	if v, _, code := resilienceVerdict(t, c, "writers-p", "make deploy"); code != 1 || v != "deny" {
 		t.Fatalf("healthy: %q %d", v, code)
 	}
 	bad := resilienceManifest("writers-p", resilienceConflict(resilienceMission("m-aaaaaaaa", "a"), resilienceMission("m-bbbbbbbb", "b")))
