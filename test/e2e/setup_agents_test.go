@@ -82,6 +82,7 @@ exit 1
 		"COMMANDEM_GEMINI_BIN=/nonexistent/gemini",
 		"COMMANDEM_GROK_BIN=/nonexistent/grok",
 		"COMMANDEM_ANTIGRAVITY_BIN=/nonexistent/agy",
+		"COMMANDEM_MUSE_BIN=" + filepath.Join(c.home, ".local", "bin", "muse"),
 		"COMMANDEM_AGENT_INSTALL_REGISTRY_URL=" + f.srv.URL + "/latest",
 		"COMMANDEM_AGENT_INSTALL_SCRIPT_URL_MUSE=" + f.srv.URL + "/install.sh",
 	}
