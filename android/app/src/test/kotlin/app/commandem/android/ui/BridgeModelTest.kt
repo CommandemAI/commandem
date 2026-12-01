@@ -16,6 +16,11 @@ class BridgeModelTest {
         BridgeResponse("", t.toList(), cards, total, 6, 3, emptyMap(), false)
 
     @Test
+    fun waitingTileIsLabeledDecisions() {
+        assertEquals("Decisions", BridgeModel.tiles(null, BridgePhase.Loading).first { it.id == "waiting" }.label)
+    }
+
+    @Test
     fun tileRowIsAlwaysTheFourFixedTiles() {
         val views = BridgeModel.tiles(null, BridgePhase.Loading)
         assertEquals(listOf("waiting", "running", "queued", "failed"), views.map { it.id })
