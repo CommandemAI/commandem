@@ -23,6 +23,7 @@ import SwiftUI
 /// first paragraph's spacingBefore at the container start, so the host applies that authored gap as its
 /// text-container origin. The stack's own spacing is cancelled by `tailSpaced`.
 struct TranscriptFragmentHost: NSViewRepresentable {
+    @Environment(\.renderContext) private var renderContext
     @Environment(\.chatAgentName) private var agentName
     @Environment(\.transcriptLook) private var look
     @Environment(\.transcriptPalette) private var providerPalette
@@ -377,7 +378,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
     }
 
     func updateNSView(_ tv: NSTextView, context: Context) {
-        let _ = RenderWatch.tick("LiveTailFragment")
+        let _ = RenderWatch.tick("LiveTailFragment", context: renderContext)
         let coordinator = context.coordinator
         coordinator.onToggleFold = onToggleFold
         coordinator.onToggleRun = onToggleRun

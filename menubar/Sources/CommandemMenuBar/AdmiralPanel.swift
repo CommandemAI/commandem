@@ -204,6 +204,7 @@ struct AdmiralToolbarButton: View {
 
 /// The drawer's content. The chat is injected so snapshots can stand in for it.
 struct AdmiralPanelSurface<Chat: View>: View {
+    @Environment(\.renderContext) private var renderContext
     @ObservedObject var store: AdmiralStatusStore
     @ObservedObject var deliverer: AdmiralWakeDeliverer
     @ObservedObject var steps: AdmiralStepsStore = .shared
@@ -227,6 +228,8 @@ struct AdmiralPanelSurface<Chat: View>: View {
     @ViewBuilder let chat: () -> Chat
 
     var body: some View {
+        let context = renderContext.inPane("admiral")
+        let _ = RenderWatch.tick("AdmiralPanelSurface", context: context)
         let layout = AdmiralPanelLayout.make(size: size, paneWidth: 400, containerWidth: containerWidth)
         VStack(spacing: 0) {
             controls
@@ -251,6 +254,7 @@ struct AdmiralPanelSurface<Chat: View>: View {
                 chat().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .environment(\.renderContext, context)
         .accessibilityIdentifier("admiral.panel")
         .onAppear {
             if startExpanded { sections.setSteps(true) }

@@ -5,11 +5,12 @@ import SwiftUI
 /// actions request a preview or save; appearing, refreshing the board and
 /// dismissing never authorize or start an Operation.
 struct OperationPlanSheet: View {
+    @Environment(\.renderContext) private var renderContext
     @ObservedObject var controller: CommandemOperationPlan
     let onClose: () -> Void
 
     var body: some View {
-        let _ = RenderWatch.tick("OperationPlanSheet")
+        let _ = RenderWatch.tick("OperationPlanSheet", context: renderContext)
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: Space.sm) {
                 Image(systemName: "rectangle.3.group")

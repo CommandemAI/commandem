@@ -15,6 +15,7 @@ import UniformTypeIdentifiers
 // Storm-safety (the RenderWatch lesson): no shared hover state, no
 // cross-row .animation; step transitions are plain state swaps.
 struct GuidedNewView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     private let onCreated: ((CreatedProjectOpenTarget) -> Void)?
     @Environment(\.dismiss) private var dismiss
@@ -124,7 +125,7 @@ struct GuidedNewView: View {
     }
 
     @ViewBuilder private var wizard: some View {
-        let _ = RenderWatch.tick("GuidedNewView")
+        let _ = RenderWatch.tick("GuidedNewView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Label("New project (guided)", systemImage: "wand.and.stars")

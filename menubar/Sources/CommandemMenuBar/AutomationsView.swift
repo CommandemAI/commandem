@@ -166,6 +166,7 @@ enum AutomationsDoc {
 }
 
 struct AutomationsView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     var fixture: AutomationsDoc.Index? = nil
     @Environment(\.dismiss) private var dismiss
@@ -187,7 +188,7 @@ struct AutomationsView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("AutomationsView")
+        let _ = RenderWatch.tick("AutomationsView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()

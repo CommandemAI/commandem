@@ -141,6 +141,7 @@ final class BridgeDocCache {
 // MARK: Bridge
 
 struct BridgePaneView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     var paneHost: WorkPaneHost? = nil
     /// Snapshot seam: a prepared input renders without shelling or polling.
@@ -193,7 +194,7 @@ struct BridgePaneView: View {
     private static let boardEvery = 6
 
     var body: some View {
-        let _ = RenderWatch.tick("BridgeView")
+        let _ = RenderWatch.tick("BridgeView", context: renderContext.inPane("bridge"))
         let result = fixedInput.map { BridgeLive.Result(input: $0, runProjects: [:]) } ?? loaded
         VStack(alignment: .leading, spacing: 0) {
             if let result, firstFrameDone || previewInput != nil {
@@ -533,6 +534,7 @@ enum ReviewLive {
 }
 
 struct ReviewPaneView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     var paneHost: WorkPaneHost? = nil
     /// Snapshot seam: a prepared input renders without shelling.
@@ -553,7 +555,7 @@ struct ReviewPaneView: View {
     private static let pollSeconds: UInt64 = 20
 
     var body: some View {
-        let _ = RenderWatch.tick("ReviewView")
+        let _ = RenderWatch.tick("ReviewView", context: renderContext.inPane("review"))
         let shown = previewInput ?? input
         VStack(alignment: .leading, spacing: 0) {
             if let shown {

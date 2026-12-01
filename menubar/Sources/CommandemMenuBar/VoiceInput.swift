@@ -484,6 +484,7 @@ private struct PendingVoiceCommand: Identifiable {
 }
 
 struct VoiceInputButton: View {
+    @Environment(\.renderContext) private var renderContext
     @Binding var draft: String
     @Binding var spokenLoopArmed: Bool
     @Binding var listenTrigger: Int
@@ -508,7 +509,7 @@ struct VoiceInputButton: View {
     @State private var hasLoadedInputDevices = false
 
     var body: some View {
-        let _ = RenderWatch.tick("VoiceInputButton")
+        let _ = RenderWatch.tick("VoiceInputButton", context: renderContext)
         Button {
             toggleDictation()
         } label: {

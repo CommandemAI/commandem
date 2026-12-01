@@ -425,7 +425,7 @@ final class HomeAllProjectsTests: XCTestCase {
             XCTAssertTrue(overview.contains(needle), "Overview lost \(needle)")
         }
         let feed = try source("HomeCommandCenter.swift")
-        let body = try XCTUnwrap(feed.range(of: "var body: some View {\n        let _ = RenderWatch.tick(\"HomeFleetFeed\")"))
+        let body = try XCTUnwrap(feed.range(of: "var body: some View {\n        let _ = RenderWatch.tick(\"HomeFleetFeed\", context: renderContext)"))
         let tail = String(feed[body.lowerBound...])
         let masonry = try XCTUnwrap(tail.range(of: "// OPT-IN WIDGETS (everything"))
         let fixed = String(tail[..<masonry.lowerBound])

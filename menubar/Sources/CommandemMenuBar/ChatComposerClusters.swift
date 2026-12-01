@@ -84,6 +84,7 @@ struct ComposerChatState: Equatable {
 }
 
 struct ComposerCommandMenu: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let project: String
     let chat: CommandemChat
     let state: ComposerChatState
@@ -182,7 +183,7 @@ struct ComposerCommandMenu: View, Equatable {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ComposerCommandMenu")
+        let _ = RenderWatch.tick("ComposerCommandMenu", context: renderContext)
         // DEFERRED, not a SwiftUI Menu (2026-08-12 field wedge, build 1114).
         // The Buttons-not-Picker conversion below in history removed the
         // SYMBOL-resolution cost, but the Menu itself remained an eager
@@ -556,6 +557,7 @@ struct ComposerCommandMenu: View, Equatable {
 // count; behind == it rebuilds only when the sessions/pick/mode actually
 // change (or when the chat flags it reads flip, via its own subscription).
 struct ComposerControlsCluster: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let chat: CommandemChat
     // A reference to the shared model, used only to raise the Settings super-pane
     // via model.pendingWindowCommand (the codebase's existing one-shot signal) from
@@ -611,7 +613,7 @@ struct ComposerControlsCluster: View, Equatable {
     // logic (ComposerProviderPill.menuItems() calls `autoContinueItems`
     // directly); this cluster's body renders the session pill for every pick.
     var body: some View {
-        let _ = RenderWatch.tick("ComposerControlsCluster")
+        let _ = RenderWatch.tick("ComposerControlsCluster", context: renderContext)
         HStack(spacing: 6) {
             // Owner reversed the hide-on-default rule (2026-11-10): every
             // provider and pick must expose the current ID in one click.

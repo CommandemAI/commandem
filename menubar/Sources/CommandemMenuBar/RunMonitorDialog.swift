@@ -6,6 +6,7 @@ import SwiftUI
 // tokens), with a per-run kill and a stop-all. Pure transport: the Go core owns
 // the run state; this renders it and reports a kill.
 struct RunMonitorView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
 
@@ -23,7 +24,7 @@ struct RunMonitorView: View {
     private var finishedCount: Int { runs.filter { $0.isTerminal }.count }
 
     var body: some View {
-        let _ = RenderWatch.tick("RunMonitorView")
+        let _ = RenderWatch.tick("RunMonitorView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Label("Agent Runs", systemImage: "gauge.with.dots.needle.67percent")
@@ -172,6 +173,7 @@ struct RunMonitorView: View {
 // diffing) and captures the run's stable run_id, so a skipped row can never
 // fire a stale action.
 struct AgentRunRow: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let run: AgentRunJSON
     let live: Bool
     let onKill: () -> Void
@@ -186,7 +188,7 @@ struct AgentRunRow: View, Equatable {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("AgentRunRow")
+        let _ = RenderWatch.tick("AgentRunRow", context: renderContext)
         let _ = Self.bodyEvalProbe?(run)
         let r = run
         return VStack(alignment: .leading, spacing: 3) {

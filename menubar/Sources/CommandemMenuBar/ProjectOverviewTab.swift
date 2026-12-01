@@ -79,6 +79,7 @@ enum OverviewExtrasLoader {
 
 @MainActor
 struct ProjectOverviewTab: View {
+    @Environment(\.renderContext) private var renderContext
     let project: String
     @ObservedObject var controller: ProjectDashboardLoading.Controller
     let model: CommandemModel
@@ -126,7 +127,7 @@ struct ProjectOverviewTab: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ProjectOverviewTab")
+        let _ = RenderWatch.tick("ProjectOverviewTab", context: renderContext)
         VStack(spacing: 0) {
             toolbar
             Divider()

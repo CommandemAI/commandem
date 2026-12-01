@@ -189,6 +189,7 @@ enum ExperimentsDoc {
 }
 
 struct ExperimentsView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     var fixture: ExperimentsDoc.Index? = nil
     @Environment(\.dismiss) private var dismiss
@@ -209,7 +210,7 @@ struct ExperimentsView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ExperimentsView")
+        let _ = RenderWatch.tick("ExperimentsView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 if selectedName != nil { Button("All \(ProductWorkspace.experiments.title)") { selectedName = nil; rebuild() } }

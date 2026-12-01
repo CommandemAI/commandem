@@ -10,6 +10,7 @@ import SwiftUI
 // keeps unknown separate from zero.
 
 struct ProjectOverviewContent: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     static func == (a: Self, b: Self) -> Bool {
         a.model == b.model && a.width == b.width && a.previewHoverDay == b.previewHoverDay && a.appearanceOverride?.key == b.appearanceOverride?.key
     }
@@ -29,7 +30,7 @@ struct ProjectOverviewContent: View, Equatable {
 
     private var wide: Bool { width >= 900 }
     var body: some View {
-        let _ = RenderWatch.tick("ProjectOverviewContent")
+        let _ = RenderWatch.tick("ProjectOverviewContent", context: renderContext)
         OverviewAppearanceBoundary(appearanceOverride: appearanceOverride) {
             VStack(alignment: .leading, spacing: Space.md) {
                 header.overviewSection("header")
@@ -642,6 +643,7 @@ private func overviewNearestDay(_ proxy: ChartProxy, x: CGFloat, days: [Date]) -
 }
 
 struct OverviewCommitsCard: View {
+    @Environment(\.renderContext) private var renderContext
     nonisolated static func plotMaximum(_ peak: Int) -> Int {
         // Leave at least 20% of the plot above the highest bar so its top
         // annotation cannot paint into the separate card header.
@@ -653,7 +655,7 @@ struct OverviewCommitsCard: View {
     @State private var hover: Date?
 
     var body: some View {
-        let _ = RenderWatch.tick("OverviewCommitsCard")
+        let _ = RenderWatch.tick("OverviewCommitsCard", context: renderContext)
         switch source {
         case .unavailable(let why):
             OverviewUnavailableCard(title: "Commits per day", systemImage: "chart.bar", reason: why)
@@ -738,6 +740,7 @@ struct OverviewCommitsCard: View {
 }
 
 struct OverviewRunsCard: View {
+    @Environment(\.renderContext) private var renderContext
     @Environment(\.overviewAppearance) private var appearance
     let source: OverviewSource<OverviewRunSeries>
     var previewHoverDay: Date?
@@ -746,7 +749,7 @@ struct OverviewRunsCard: View {
     @State private var hover: Date?
 
     var body: some View {
-        let _ = RenderWatch.tick("OverviewRunsCard")
+        let _ = RenderWatch.tick("OverviewRunsCard", context: renderContext)
         switch source {
         case .unavailable(let why):
             OverviewSectionCard(OverviewJobCopy.title, systemImage: "chart.bar.xaxis") {

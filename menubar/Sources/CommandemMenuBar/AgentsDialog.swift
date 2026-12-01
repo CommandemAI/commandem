@@ -11,6 +11,7 @@ import SwiftUI
 // (cheap; reads agents.json), so completed runs appear and approved
 // ones transition without manual refresh.
 struct AgentsView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
     /// Non-nil when mounted as a main-window super-pane (WorkPane.agents): the
@@ -40,7 +41,7 @@ struct AgentsView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("AgentsView")
+        let _ = RenderWatch.tick("AgentsView", context: renderContext)
         VStack(alignment: .leading, spacing: Space.md) {
             HStack {
                 if !inPane {

@@ -13,6 +13,7 @@ import SwiftUI
 /// one-document rule). Every read of the CLI is off the main actor inside
 /// `MissionLaunchModel`; this body does no IO and spawns nothing.
 struct MissionLaunchSheet: View {
+    @Environment(\.renderContext) private var renderContext
     @Bindable var model: MissionLaunchModel
     let missionTitle: String
     var onClose: () -> Void
@@ -20,7 +21,7 @@ struct MissionLaunchSheet: View {
     private static let labelWidth: CGFloat = 92
 
     var body: some View {
-        let _ = RenderWatch.tick("MissionLaunchSheet")
+        let _ = RenderWatch.tick("MissionLaunchSheet", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()

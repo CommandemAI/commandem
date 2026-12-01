@@ -10,6 +10,7 @@ import SwiftUI
 // review sheet showing the capability box + the full source first -- the UI
 // analog of the CLI's show-everything-then-confirm.
 struct DiscoverView: View {
+    @Environment(\.renderContext) private var renderContext
     let commandemPath: String?
     let model: CommandemModel
     /// Set when hosted as a main-window WorkPane (a stable reference, NOT a
@@ -166,7 +167,7 @@ struct DiscoverView: View {
     private struct SkillSearchResult: Decodable { let skills: [DiscoverSkill]; let count: Int }
 
     var body: some View {
-        let _ = RenderWatch.tick("DiscoverView")
+        let _ = RenderWatch.tick("DiscoverView", context: renderContext)
         VStack(spacing: 0) {
             HStack {
                 if !inPane {

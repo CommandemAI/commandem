@@ -473,6 +473,7 @@ final class CommandemDiff: ObservableObject {
 // the user can see what's about to commit without opening VS Code.
 // Pure renderer; the CommandemDiff class owns the I/O.
 struct DiffPaneView: View {
+    @Environment(\.renderContext) private var renderContext
     let project: String
     let workingDir: String
     let model: CommandemModel
@@ -503,7 +504,7 @@ struct DiffPaneView: View {
     @State private var lensIntent = ""
 
     var body: some View {
-        let _ = RenderWatch.tick("DiffPaneView")
+        let _ = RenderWatch.tick("DiffPaneView", context: renderContext)
         Group {
             if showRaw {
                 rawDiffBody
@@ -799,6 +800,7 @@ private struct UntrackedFilesView: View {
 // internal (was private) so DiffRenderCapTests can pin the global line
 // budget -- the render-cap contract is test-guarded like DiffText's.
 struct HunkStagingView: View {
+    @Environment(\.renderContext) private var renderContext
     @ObservedObject var diff: CommandemDiff
     let workingDir: String
     let commandemPath: String?
@@ -898,7 +900,7 @@ struct HunkStagingView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("HunkStagingView")
+        let _ = RenderWatch.tick("HunkStagingView", context: renderContext)
         let captured = presentation
         let ready = captured.identity?.reverse(current: parseKey) != nil
         VStack(alignment: .leading, spacing: Space.xs) {
@@ -1164,6 +1166,7 @@ private struct DiffStagingBar: View {
 // DiffText is the +/-/context-colored unified-diff renderer, shared by the
 // Diff tab and the peer-review inbox.
 struct DiffText: View {
+    @Environment(\.renderContext) private var renderContext
     let raw: String
     // Per-surface display budget for EMBEDDED contexts (a review card, a
     // conflict preview): clamped to maxLines, never above it. The 2026-08-10
@@ -1290,7 +1293,7 @@ struct DiffText: View {
     static let displayByteBudget = 48 * 1024
 
     var body: some View {
-        let _ = RenderWatch.tick("DiffText")
+        let _ = RenderWatch.tick("DiffText", context: renderContext)
         // ONE Text, not N row views. See `attributed` for why this shape --
         // the row list was the cost, and no per-row tuning reaches it.
         VStack(alignment: .leading, spacing: 0) {
@@ -1462,6 +1465,7 @@ private func parseHunkHeader(_ header: String) -> (leftStart: Int, rightStart: I
 /// a narrow gutter and the diff content with the conventional
 /// red/green/gray background coloring.
 struct SplitDiffView: View {
+    @Environment(\.renderContext) private var renderContext
     let raw: String
     let untracked: [String]
 
@@ -1489,7 +1493,7 @@ struct SplitDiffView: View {
     private static let maxRows = 400
 
     var body: some View {
-        let _ = RenderWatch.tick("SplitDiffView")
+        let _ = RenderWatch.tick("SplitDiffView", context: renderContext)
         Group {
             if !didParse {
                 ProgressView().controlSize(.small)

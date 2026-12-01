@@ -336,6 +336,7 @@ struct ProjectNewsRegion: View {
 
 @MainActor
 private struct ProjectNewsCard: View {
+    @Environment(\.renderContext) private var renderContext
     @ObservedObject var reader: ProjectNewsReader
     var compact: Bool
     /// The region's own allocated height (ProjectNewsRegion.height), used
@@ -395,7 +396,7 @@ private struct ProjectNewsCard: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ProjectNewsCard")
+        let _ = RenderWatch.tick("ProjectNewsCard", context: renderContext)
         Group {
             if compact {
                 HStack {

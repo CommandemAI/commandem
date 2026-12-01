@@ -48,10 +48,11 @@ struct OverviewActivity: Equatable, Sendable {
 }
 
 struct OverviewActivityCard: View {
+    @Environment(\.renderContext) private var renderContext
     let source: OverviewSource<OverviewActivity>
 
     var body: some View {
-        let _ = RenderWatch.tick("OverviewActivityCard")
+        let _ = RenderWatch.tick("OverviewActivityCard", context: renderContext)
         OverviewSectionCard("Agent activity per day", systemImage: "chart.bar.xaxis", accessory: {
             Text("Last 30 days").font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
         }, content: {

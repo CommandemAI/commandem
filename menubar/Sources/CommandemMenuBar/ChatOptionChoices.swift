@@ -19,6 +19,7 @@ struct ChatOptionActions {
 /// Parsed once in init; the only state is a tick that re-reads the static
 /// checked set after a toggle, so a toggle re-renders this leaf only.
 struct ChatOptionChoices: View {
+    @Environment(\.renderContext) private var renderContext
     let multi: Bool
     let actions: ChatOptionActions
     private let options: [String]
@@ -54,7 +55,7 @@ struct ChatOptionChoices: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ChatOptionChoices")
+        let _ = RenderWatch.tick("ChatOptionChoices", context: renderContext)
         let _ = tick
         let _ = Self.renderProbe?(multi, options)
         if !options.isEmpty {
