@@ -44,6 +44,8 @@ var policyTiers = map[string]string{
 	"unsafe-allow": "unsafe_allow", "unsafe_allow": "unsafe_allow",
 }
 
+const policyShort = "Fleet policy: editable never/ask-first/allowed command rules across every repo + agent. All tiers editable (incl. floor lifts via unsafe-allow); lifts are disclosed, never silent. `grants` lists the human-approved exact-operation grants the approval cards save (shared across compatible agents)."
+
 func cmdPolicy(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	primary, _ := cmd.Flags().GetBool("primary")
@@ -298,6 +300,10 @@ func policyTest(command, workingDir, projectName string, jsonOut bool) int {
 		return 1
 	}
 	verdict, rule := eff.Test(command)
+	exitCode := 0
+	if verdict == "deny" {
+		exitCode = 1
+	}
 	reason := ""
 	if verdict == "ask" {
 		reason = eff.NarrowExceptionReason(command)
@@ -315,7 +321,10 @@ func policyTest(command, workingDir, projectName string, jsonOut bool) int {
 		if reason != "" {
 			result["reason"] = reason
 		}
-		return emitJSON(result)
+		if code := emitJSON(result); code != 0 {
+			return code
+		}
+		return exitCode
 	}
 	scope := "globally"
 	if projectName != "" {
@@ -338,7 +347,7 @@ func policyTest(command, workingDir, projectName string, jsonOut bool) int {
 		}
 	}
 	fmt.Println("  Other named-tool syntax is not enforceable as a named tool: named-tool rules are supported for WebFetch only; command-prefix matching still applies.")
-	return 0
+	return exitCode
 }
 
 // withPolicyLock serializes a policy MUTATION across processes. Every policy

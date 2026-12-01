@@ -3149,8 +3149,8 @@ func TestPolicyVerb(t *testing.T) {
 	c := newCLI(t)
 
 	out, _, code := c.run("policy", "test", "git push origin dev")
-	if code != 0 || !strings.Contains(out, "DENY") {
-		t.Fatalf("floor should deny git push:\n%s", out)
+	if code != 1 || !strings.Contains(out, "DENY") {
+		t.Fatalf("floor should deny git push: exit=%d\n%s", code, out)
 	}
 
 	out, _, code = c.run("policy", "add", "unsafe-allow", "git push")
@@ -3183,8 +3183,8 @@ func TestPolicyVerb(t *testing.T) {
 
 	// JSON contract: object with verdicts.
 	out, _, code = c.run("policy", "test", "gh pr merge", "--json")
-	if code != 0 || !strings.Contains(out, "\"unattended_verdict\"") {
-		t.Fatalf("policy test --json shape:\n%s", out)
+	if code != 1 || !strings.Contains(out, "\"unattended_verdict\"") {
+		t.Fatalf("policy test --json shape: exit=%d\n%s", code, out)
 	}
 }
 

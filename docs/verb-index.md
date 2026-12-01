@@ -1599,7 +1599,8 @@ section above or in `commandem <verb> -h`.
   ask). Enforcement: claude precise via --disallowedTools (the policy base
   feeds agents.claudeArgs; per-run --allow/--allow-web apply last,
   unchanged); codex/gemini stay best-effort sandbox parity. `policy test
-  "<cmd>"` is the inspectable side, like `route`. PHASE 2 (shipped): per-
+  "<cmd>"` inspects the verdict without executing the command. It exits 1
+  for DENY and 0 for ALLOW or ASK, in both text and JSON. PHASE 2 (shipped): per-
   project WRITES (`policy add <tier> "<pat>" <project>` edits the manifest's
   `[policy]` table section-scoped via tomledit -- created BEFORE the managed
   roadmap block, the corruption class that bit once); the INTERACTIVE ask
