@@ -47,7 +47,7 @@ function SwarmWorkerCard(props: { worker: SwarmWorkerRow }): React.ReactElement 
   );
 }
 
-export function SwarmDetailScreen(props: {
+export function SquadronDetailScreen(props: {
   api: ApiClient;
   id: string;
   resource: PolledResource<SwarmDetailResponse>;
@@ -121,7 +121,7 @@ export function SwarmDetailScreen(props: {
           type="button"
           className="back-btn"
           aria-label="Back to Squadrons"
-          onClick={() => navigate({ screen: "swarms" })}
+          onClick={() => navigate({ screen: "squadrons" })}
         >
           &larr; Squadrons
         </button>

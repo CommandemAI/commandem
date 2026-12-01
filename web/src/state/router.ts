@@ -20,8 +20,8 @@ export type Route =
   | { screen: "chat"; project: string }
   | { screen: "chat"; project: string; session: string }
   | { screen: "roadmap" }
-  | { screen: "swarms" }
-  | { screen: "swarm"; id: string }
+  | { screen: "squadrons" }
+  | { screen: "squadron"; id: string }
   | { screen: "settings" }
   | { screen: "share"; title: string; text: string; url: string };
 
@@ -44,10 +44,12 @@ export function parseHash(hash: string): Route {
   if (screen === "diff" && rest[0]) {
     return { screen: "diff", project: decodeURIComponent(rest[0]) };
   }
-  if (screen === "swarm" && rest[0]) {
-    return { screen: "swarm", id: decodeURIComponent(rest[0]) };
+  // "swarm"/"swarms" are the pre-rename hashes (stage 1 of the shared layout
+  // Mission); they still resolve so old bookmarks land on the right screen.
+  if ((screen === "squadron" || screen === "swarm") && rest[0]) {
+    return { screen: "squadron", id: decodeURIComponent(rest[0]) };
   }
-  if (screen === "swarms") return { screen: "swarms" };
+  if (screen === "squadrons" || screen === "swarms") return { screen: "squadrons" };
   if (screen === "chat") {
     if (rest[0] && rest[1]) {
       return { screen: "chat", project: decodeURIComponent(rest[0]), session: decodeURIComponent(rest[1]) };
@@ -89,10 +91,10 @@ export function routeToHash(route: Route): string {
       return `#/project/${encodeURIComponent(route.name)}`;
     case "diff":
       return `#/diff/${encodeURIComponent(route.project)}`;
-    case "swarms":
-      return "#/swarms";
-    case "swarm":
-      return `#/swarm/${encodeURIComponent(route.id)}`;
+    case "squadrons":
+      return "#/squadrons";
+    case "squadron":
+      return `#/squadron/${encodeURIComponent(route.id)}`;
     case "share": {
       const params = new URLSearchParams();
       if (route.title) params.set("title", route.title);
@@ -110,6 +112,24 @@ export function routeToHash(route: Route): string {
   }
 }
 
+/** The canonical hash to rewrite a legacy one to, or null when the hash is
+ * already current. The Swarms screen became Squadrons; an old #/swarms or
+ * #/swarm/<id> bookmark redirects instead of lingering in the address bar. */
+export function legacyRedirect(hash: string): string | null {
+  const m = /^#\/?swarms?(\/.*)?$/.exec(hash);
+  if (!m) return null;
+  const rest = m[1] ?? "";
+  return rest.length > 1 ? `#/squadron${rest}` : "#/squadrons";
+}
+
+function applyLegacyRedirect(): void {
+  if (typeof window === "undefined") return;
+  const to = legacyRedirect(window.location.hash);
+  if (to) window.history.replaceState(null, "", to);
+}
+
+applyLegacyRedirect();
+
 export const routeSignal = new Signal<Route>(
   typeof window !== "undefined" ? parseHash(window.location.hash) : { screen: "status" },
 );
@@ -124,7 +144,10 @@ export function navigate(route: Route): void {
 }
 
 export function installRouter(): () => void {
-  const onHashChange = () => routeSignal.set(parseHash(window.location.hash));
+  const onHashChange = () => {
+    applyLegacyRedirect();
+    routeSignal.set(parseHash(window.location.hash));
+  };
   window.addEventListener("hashchange", onHashChange);
   return () => window.removeEventListener("hashchange", onHashChange);
 }

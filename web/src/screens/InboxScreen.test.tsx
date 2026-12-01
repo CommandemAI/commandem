@@ -22,11 +22,11 @@ function fixtureResource(data: InboxResponse): PolledResource<InboxResponse> {
 // web-side half of that fix.
 const EMPTY: InboxResponse = { items: [], by_kind: null, total: 0 };
 
-test("InboxScreen: the screen heading reads 'Inbox', matching the Mac menubar app's rename", () => {
+test("InboxScreen: the screen heading reads 'Needs you', the shared vocabulary label", () => {
   const resource = fixtureResource(EMPTY);
   const html = renderToStaticMarkup(React.createElement(InboxScreen, { api, resource }));
-  assert.match(html, /<h1>Inbox<\/h1>/);
-  assert.doesNotMatch(html, /Needs You/);
+  assert.match(html, /<h1>Needs you<\/h1>/);
+  assert.doesNotMatch(html, /<h1>Inbox/);
 });
 
 test("InboxScreen: an empty inbox still renders the heading and an empty-state message", () => {

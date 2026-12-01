@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { SwarmRow, SwarmsResponse } from "../api/types";
 import { PolledResource } from "../state/resource";
 import { Signal } from "../state/signal";
-import { SwarmsScreen } from "./SwarmsScreen";
+import { SquadronsScreen } from "./SquadronsScreen";
 
 function makeRow(overrides: Partial<SwarmRow>): SwarmRow {
   return {
@@ -45,9 +45,9 @@ function fixtureResource(data: SwarmsResponse): PolledResource<SwarmsResponse> {
   return new PolledResource<SwarmsResponse>(() => Promise.resolve(data), { intervalMs: 999999, initial: data });
 }
 
-test("SwarmsScreen: an empty list shows an empty state, not a blank screen", () => {
+test("SquadronsScreen: an empty list shows an empty state, not a blank screen", () => {
   const html = renderToStaticMarkup(
-    React.createElement(SwarmsScreen, {
+    React.createElement(SquadronsScreen, {
       resource: fixtureResource({ swarms: [], count: 0, total: 0 }),
       limitSignal: new Signal(20),
     }),
@@ -55,9 +55,9 @@ test("SwarmsScreen: an empty list shows an empty state, not a blank screen", () 
   assert.match(html, /No squadrons yet/);
 });
 
-test("SwarmsScreen: each row shows name, plain-language status/verdict, worker counts, and age", () => {
+test("SquadronsScreen: each row shows name, plain-language status/verdict, worker counts, and age", () => {
   const html = renderToStaticMarkup(
-    React.createElement(SwarmsScreen, {
+    React.createElement(SquadronsScreen, {
       resource: fixtureResource({ swarms: [makeRow({})], count: 1, total: 1 }),
       limitSignal: new Signal(20),
     }),
@@ -73,9 +73,9 @@ test("SwarmsScreen: each row shows name, plain-language status/verdict, worker c
   assert.doesNotMatch(html, />running</);
 });
 
-test("SwarmsScreen: a row with no name falls back to its id, never a blank button", () => {
+test("SquadronsScreen: a row with no name falls back to its id, never a blank button", () => {
   const html = renderToStaticMarkup(
-    React.createElement(SwarmsScreen, {
+    React.createElement(SquadronsScreen, {
       resource: fixtureResource({ swarms: [makeRow({ name: "" })], count: 1, total: 1 }),
       limitSignal: new Signal(20),
     }),
@@ -83,9 +83,9 @@ test("SwarmsScreen: a row with no name falls back to its id, never a blank butto
   assert.match(html, /sw-1234567890-abcdef/);
 });
 
-test("SwarmsScreen: more swarms than shown offers a 'Load more' control naming the remaining count", () => {
+test("SquadronsScreen: more swarms than shown offers a 'Load more' control naming the remaining count", () => {
   const html = renderToStaticMarkup(
-    React.createElement(SwarmsScreen, {
+    React.createElement(SquadronsScreen, {
       resource: fixtureResource({ swarms: [makeRow({})], count: 1, total: 5 }),
       limitSignal: new Signal(20),
     }),
@@ -93,9 +93,9 @@ test("SwarmsScreen: more swarms than shown offers a 'Load more' control naming t
   assert.match(html, /Load more \(4 remaining\)/);
 });
 
-test("SwarmsScreen: nothing left to load omits the 'Load more' control", () => {
+test("SquadronsScreen: nothing left to load omits the 'Load more' control", () => {
   const html = renderToStaticMarkup(
-    React.createElement(SwarmsScreen, {
+    React.createElement(SquadronsScreen, {
       resource: fixtureResource({ swarms: [makeRow({})], count: 1, total: 1 }),
       limitSignal: new Signal(20),
     }),

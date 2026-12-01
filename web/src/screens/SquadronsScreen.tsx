@@ -16,7 +16,7 @@ import { Signal } from "../state/signal";
 // 6-tab-on-a-390px-phone layout (styles/index.css's own comment on that).
 //
 // The ONLY mutation anywhere in this slice -- the swarm-wide stop brake --
-// lives on the detail screen (SwarmDetailScreen.tsx), never here: this
+// lives on the detail screen (SquadronDetailScreen.tsx), never here: this
 // list has no per-row action, matching web_swarms.go's own "no action
 // parameter on either route" contract.
 const SWARMS_INTERVAL_MS = 10000;
@@ -33,7 +33,7 @@ export function createSwarmsLimitSignal(): Signal<number> {
   return new Signal<number>(20);
 }
 
-export function SwarmsScreen(props: {
+export function SquadronsScreen(props: {
   resource: PolledResource<SwarmsResponse>;
   limitSignal: Signal<number>;
 }): React.ReactElement {
@@ -81,7 +81,7 @@ export function SwarmsScreen(props: {
                 <button
                   type="button"
                   className="card-name-btn"
-                  onClick={() => navigate({ screen: "swarm", id: s.id })}
+                  onClick={() => navigate({ screen: "squadron", id: s.id })}
                   aria-label={`Open ${s.name || s.id} details`}
                 >
                   {s.name || s.id}
