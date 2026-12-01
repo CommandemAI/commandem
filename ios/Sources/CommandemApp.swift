@@ -199,32 +199,6 @@ struct CommandemApp: App {
     }
 }
 
-enum MobileRootTab: String, CaseIterable, Identifiable {
-    case status, chat, fleet, roadmap, approvals
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .status: "Status"
-        case .chat: "Chat"
-        case .fleet: "Fleet"
-        case .roadmap: "Roadmap"
-        case .approvals: "Inbox"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .status: "list.bullet.rectangle"
-        case .chat: "bubble.left.and.bubble.right"
-        case .fleet: "point.3.connected.trianglepath.dotted"
-        case .roadmap: "map"
-        case .approvals: "tray.full"
-        }
-    }
-}
-
 struct RootView: View {
     @EnvironmentObject var api: CommandemAPI
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -248,9 +222,9 @@ struct RootView: View {
         #if DEBUG
         _ = Self.resetDrawPreferenceOnce
         let requested = ProcessInfo.processInfo.environment["COMMANDEM_IOS_TAB"]
-        _selectedTab = State(initialValue: MobileRootTab(rawValue: requested ?? "") ?? .status)
+        _selectedTab = State(initialValue: MobileRootTab(shortcutID: requested ?? "") ?? .needsYou)
         #else
-        _selectedTab = State(initialValue: .status)
+        _selectedTab = State(initialValue: .needsYou)
         #endif
         _drawEnabled = AppStorage(wrappedValue: false, MobileGestureShortcutPreferences.drawEnabledKey)
     }
@@ -378,27 +352,13 @@ struct RootView: View {
 
     private var compactTabs: some View {
         TabView(selection: rootSelectionBinding) {
-            StatusView()
-                .safeAreaInset(edge: .bottom) { shortcutEntry }
-                .tabItem { Label("Status", systemImage: "list.bullet.rectangle") }
-                .tag(MobileRootTab.status)
-            ChatView()
-                .safeAreaInset(edge: .bottom) { shortcutEntry }
-                .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
-                .tag(MobileRootTab.chat)
-            NavigationStack { FleetView() }
-                .safeAreaInset(edge: .bottom) { shortcutEntry }
-                .tabItem { Label("Fleet", systemImage: "point.3.connected.trianglepath.dotted") }
-                .tag(MobileRootTab.fleet)
-            RoadmapView()
-                .safeAreaInset(edge: .bottom) { shortcutEntry }
-                .tabItem { Label("Roadmap", systemImage: "map") }
-                .tag(MobileRootTab.roadmap)
-            ApprovalsView()
-                .safeAreaInset(edge: .bottom) { shortcutEntry }
-                .tabItem { Label("Inbox", systemImage: "tray.full") }
-                .tag(MobileRootTab.approvals)
-                .badge(reviews.pendingCount)
+            ForEach(MobileRootTab.allCases) { tab in
+                destination(for: tab)
+                    .safeAreaInset(edge: .bottom) { shortcutEntry }
+                    .tabItem { Label(tab.label, systemImage: tab.symbol) }
+                    .tag(tab)
+                    .badge(tab == .needsYou ? reviews.pendingCount : 0)
+            }
         }
         .accessibilityIdentifier("root.tabs")
     }
@@ -414,7 +374,7 @@ struct RootView: View {
                             HStack {
                                 Label(tab.label, systemImage: tab.symbol)
                                 Spacer()
-                                if tab == .approvals && reviews.pendingCount > 0 {
+                                if tab == .needsYou && reviews.pendingCount > 0 {
                                     Text(reviews.pendingCount, format: .number)
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(.white)
@@ -552,16 +512,15 @@ struct RootView: View {
         guard input.platform == .iOS || input.platform == .iPadOS else { return .unsupportedPlatform }
         guard input.surface == .shortcutPad else { return .unsupportedSurface }
         guard action.family == .mobileRootDestination,
-              let tab = MobileRootTab(rawValue: action.id),
-              [.status, .chat, .fleet, .roadmap].contains(tab) else { return .unknownAction }
+              MobileRootTab(shortcutID: action.id) != nil,
+              ["status", "chat", "fleet", "roadmap"].contains(action.id) else { return .unknownAction }
         return nil
     }
 
     private func selectShortcut(_ action: ActionRef, presentedLifetime: UUID) -> Bool {
         guard api.configured, showShortcuts, padLifetime == presentedLifetime,
               action.family == .mobileRootDestination,
-              let tab = MobileRootTab(rawValue: action.id),
-              MobileRootTab.allCases.contains(tab),
+              let tab = MobileRootTab(shortcutID: action.id),
               shortcutDispatchCount < UInt64.max else { return false }
         selectRoot(tab)
         // This counter follows the actual selectedTab assignment. It never
@@ -656,16 +615,12 @@ struct RootView: View {
     @ViewBuilder
     private func destination(for tab: MobileRootTab) -> some View {
         switch tab {
-        case .status:
+        case .needsYou:
             StatusView()
-        case .chat:
+        case .chats:
             ChatView()
         case .fleet:
             NavigationStack { FleetView() }
-        case .roadmap:
-            RoadmapView()
-        case .approvals:
-            ApprovalsView()
         }
     }
 }
