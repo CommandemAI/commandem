@@ -3,13 +3,12 @@ package app.commandem.android.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Icon
@@ -141,7 +140,7 @@ private fun CommandemNavigation(
     val navController = rememberNavController()
     var connection by remember { mutableStateOf(if (demoApi == null) credentialStore.load() else null) }
     val api = remember(connection, demoApi) { commandemApiFor(demoApi, connection, apiFactory) }
-    val startDestination = remember { if (api == null) Routes.SETUP else Routes.HOME }
+    val startDestination = remember { if (api == null) Routes.SETUP else Routes.NEEDS_YOU }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -185,13 +184,22 @@ private fun CommandemNavigation(
                 onConnected = { candidate ->
                     credentialStore.save(candidate)
                     connection = candidate
-                    navController.navigate(Routes.HOME) {
+                    navController.navigate(Routes.NEEDS_YOU) {
                         popUpTo(Routes.SETUP) { inclusive = true }
                     }
                 },
             )
         }
-        composable(Routes.HOME) {
+        composable(Routes.NEEDS_YOU) {
+            val currentApi = api
+            if (currentApi != null) {
+                InboxScreenHost(api = currentApi)
+            }
+        }
+        composable(Routes.CHATS) {
+            EmptyBox("Chats are coming to this tab.", Modifier.fillMaxSize())
+        }
+        composable(Routes.FLEET) {
             val currentApi = api
             if (currentApi != null) {
                 HomeAdaptiveHost(
@@ -326,13 +334,15 @@ private data class TopLevelDestination(
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
 )
 
-private val topLevelDestinations: List<TopLevelDestination> = listOf(
-    TopLevelDestination(Routes.HOME, "Status", Icons.Filled.Home),
-    TopLevelDestination(Routes.INBOX, "Inbox", Icons.Filled.Notifications),
-    TopLevelDestination(Routes.QUEUE, "Queue", Icons.AutoMirrored.Filled.List),
-    TopLevelDestination(Routes.APPROVALS, "Approvals", Icons.Filled.CheckCircle),
-    TopLevelDestination(Routes.ROADMAP, "Roadmap", Icons.Filled.DateRange),
-)
+private fun tabIcon(id: String) = when (id) {
+    AppTabs.NEEDS_YOU -> Icons.Filled.Notifications
+    AppTabs.CHATS -> Icons.Filled.Email
+    else -> Icons.Filled.Home
+}
+
+/** Built from [AppTabs] so the bar can never drift from the shared vocabulary. */
+private val topLevelDestinations: List<TopLevelDestination> =
+    AppTabs.all.map { TopLevelDestination(it.id, it.label, tabIcon(it.id)) }
 
 /**
  * Navigate to one of the five top-level destinations the way a
@@ -345,7 +355,7 @@ private val topLevelDestinations: List<TopLevelDestination> = listOf(
  */
 private fun NavController.navigateTopLevel(route: String) {
     navigate(route) {
-        popUpTo(Routes.HOME) { saveState = true }
+        popUpTo(Routes.NEEDS_YOU) { saveState = true }
         launchSingleTop = true
         restoreState = true
     }
@@ -354,7 +364,9 @@ private fun NavController.navigateTopLevel(route: String) {
 /** Route constants + the parameterized routes' build/pattern pairs. */
 internal object Routes {
     const val SETUP = "setup"
-    const val HOME = "home"
+    const val NEEDS_YOU = AppTabs.NEEDS_YOU
+    const val CHATS = AppTabs.CHATS
+    const val FLEET = AppTabs.FLEET
     const val INBOX = "inbox"
     const val QUEUE = "queue"
     const val APPROVALS = "approvals"
@@ -365,7 +377,7 @@ internal object Routes {
      * rail switches between; every other route (Setup, a project's
      * detail, chat) is reached by pushing onto the stack and shows no
      * nav-suite chrome at all (an empty items block). */
-    val TOP_LEVEL: Set<String> = setOf(HOME, INBOX, QUEUE, APPROVALS, ROADMAP)
+    val TOP_LEVEL: Set<String> = AppTabs.all.map { it.id }.toSet()
 
     const val PROJECT_NAME_ARG = "name"
     const val SESSION_ID_ARG = "sessionId"
