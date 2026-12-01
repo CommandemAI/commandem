@@ -536,6 +536,10 @@ enum RenderWatch {
         return la[0] / Double(max(cores, 1)) > 0.6
     }
 
+    /// Whole milliseconds of a measured wedge, for the `ms=` field on STALL lines
+    /// (the `%.1f` seconds field cannot show a 150-400 ms stall).
+    static func stallMillis(_ seconds: TimeInterval) -> Int { Int((seconds * 1000).rounded()) }
+
     /// shouldLogStall: the service-side decision -- a completed wedge of
     /// `duration` logs as a STALL when the tier is on, it met the threshold,
     /// and the HANG tier didn't already own the episode (a >=5s wedge logs
@@ -1411,8 +1415,8 @@ enum RenderWatch {
                 // moments self-documenting instead of invisible.
                 let s = String(format: "%.1f", stalled)
                 let topS = { () -> String in lock.lock(); defer { lock.unlock() }; return topViewsLocked(3) }()
-                log("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS)", window: activity.window)
-                persist("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS)" + loadNote(), window: activity.window)
+                log("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS) ms=\(stallMillis(stalled))", window: activity.window)
+                persist("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS) ms=\(stallMillis(stalled))" + loadNote(), window: activity.window)
                 // Same content-shape record as the HANG path: every felt lag
                 // becomes a repro recipe, not only the full freezes.
                 MainActor.assumeIsolated {
