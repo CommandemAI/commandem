@@ -90,6 +90,7 @@ commandem snooze --for 1h <pat> # defer for a duration (Go syntax)
 commandem snooze <pat> --clear  # remove existing snooze
 commandem owner-steps [<pat>]   # things only you can do (Mission tasks in state ask); --json key owner_steps
 commandem owner-steps --done ID # mark one done (the owner's act; refused in an unattended run or plugin)
+commandem owner-steps --answer ID --option N [--json] # answer a step by picking one of its own options (1-based, resolved by Go from the step note, never caller text): writes the same sidecar answer chat detection records, closes a decision (marks a task answered), relays once to the lane that raised it; works for a step never asked in the Admiral chat; idempotent; out of range exits 2; refused inside an unattended run or plugin; `{"owner_step_answer": {id, option_index, recorded, closed, relay}}`
 commandem owner-steps --snooze ID --for 4h # hide one step; --unsnooze ID clears; --all shows snoozed
 commandem owner-steps --sync [--apply] # record chat answers into the roadmap (decision closes, task marked answered); dry run by default; refused inside an unattended run
 commandem roadmap <p> --set N --expect-id m-x --add-task "TITLE" --task-state ask --task-note "steps or link" [--from-chat S --anchor MSG]  # add an owner step

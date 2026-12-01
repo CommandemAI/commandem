@@ -77,6 +77,7 @@ var webReadRoutesExpectingPlainOK = map[string]bool{
 	"GET /api/health":                       true,
 	"GET /api/approvals":                    true,
 	"GET /api/inbox":                        true,
+	"GET /api/steps":                        true,
 	"GET /api/chat/options":                 true,
 }
 
@@ -161,6 +162,8 @@ func TestWebDispatchScopeDispatchDeviceBehavesLikeStaticToken(t *testing.T) {
 		{"POST", "/api/dispatch", `{"action":"bogus","project":"foo"}`},
 		{"POST", "/api/approvals/decision", `{}`},
 		{"POST", "/api/inbox/decision", `{}`},
+		{"POST", "/api/steps/answer", `{}`},
+		{"POST", "/api/steps/done", `{}`},
 		{"POST", "/api/chat/decision", `{}`},
 		{"POST", "/api/chat/steer", `{}`},
 		{"POST", "/api/conduct/plan", `{}`},

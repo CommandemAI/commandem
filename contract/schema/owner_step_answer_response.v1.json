@@ -1,0 +1,30 @@
+{
+  "$id": "https://commandem.app/contract/owner_step_answer_response.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Outcome of answering or completing an owner step. Generated from internal/contract.OwnerStepActionResponse; do not hand-edit.",
+  "properties": {
+    "closed": {
+      "type": "boolean"
+    },
+    "error": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "recorded": {
+      "type": "boolean"
+    },
+    "relay": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ok"
+  ],
+  "title": "commandem POST /api/steps/answer and /api/steps/done response v1",
+  "type": "object"
+}

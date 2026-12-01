@@ -274,6 +274,15 @@ func (pm *pushManager) removeLocked(endpoint string) {
 // push for one project also carries a Topic header (pushTopic) so a pending,
 // undelivered push for that project is replaced rather than stacked.
 func (pm *pushManager) broadcast(ctx context.Context, project, body string, urgency webpush.Urgency) {
+	payload, _ := json.Marshal(buildPushPayload(project, body))
+	pm.broadcastRaw(ctx, project, payload, urgency)
+}
+
+// broadcastRaw sends an already-marshaled payload. `key` names the collapse
+// group (the project for the legacy kinds, "<kind>:<id>" for id-only pushes):
+// it feeds the Topic header and the flap-cooldown clock.
+func (pm *pushManager) broadcastRaw(ctx context.Context, key string, payload []byte, urgency webpush.Urgency) {
+	project := key
 	vapid, ok := pm.ensureVAPID()
 	if !ok {
 		return
@@ -287,7 +296,6 @@ func (pm *pushManager) broadcast(ctx context.Context, project, body string, urge
 	pm.lastSent[project] = time.Now()
 	pm.mu.Unlock()
 
-	payload, _ := json.Marshal(buildPushPayload(project, body))
 	var dead []string
 	for i := range subs {
 		sctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -343,6 +351,7 @@ func (pm *pushManager) Watch(ctx context.Context) {
 	// A failed deploy is allowed to interrupt (owner decision 2026-11-04).
 	// The first Observe records history so old failures are not pushed.
 	deploys := &deployalert.Poller{Channel: deployalert.ChannelPhone}
+	ownerSteps := &ownerStepPushPoller{}
 	for {
 		select {
 		case <-ctx.Done():
@@ -356,6 +365,11 @@ func (pm *pushManager) Watch(ctx context.Context) {
 		// consumed with nobody to push it to.
 		for _, r := range deploys.Next(time.Now()) {
 			pm.broadcast(ctx, r.Project, deployFailedBody(r), webpush.UrgencyHigh)
+		}
+		// Owner steps push as {kind, id} only (Mission m-5ff993a5): the step
+		// text is fetched by the client after it authenticates.
+		for _, id := range ownerSteps.Next(inboxOwnerSteps(time.Now())) {
+			pm.broadcastIDs(ctx, pushKindOwnerStep, id)
 		}
 		snap, err := snapshot.Fetch(ctx)
 		if err != nil {
