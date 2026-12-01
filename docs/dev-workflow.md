@@ -164,6 +164,32 @@ list of folders, the full switch-off, and what Commandem loses with indexing
 off are in `docs/known-limitations.md`, "Spotlight and Finder indexing can
 slow builds and the app".
 
+## Landing: small branches, two landers, nightly suite (owner decision 2026-11-30)
+
+Trigger: batches landed 1-3 hours apart, 9 of 11 Claude workbenches were
+clogged with queued or stale branches, and Codex sat at 4% weekly use. The
+operational rules live in the lane rules file; this is the policy.
+
+- **Small branches land on their own.** A branch qualifies when it touches
+  about 5 files or fewer, none reserved (`cmd/commandem/agentq.go`,
+  `runner.go`, `autopilot.go`, `orchestrate.go`, `internal/agents/*`); has no
+  Swift window-level change that needs a VM check (narrow Swift unit or
+  snapshot tests are fine); has a passing done-receipt covering its changed
+  packages and a targeted test seen red first; merges cleanly onto main; and
+  passes `go build ./... && go vet ./...` plus its scoped tests on the merged
+  tree. It then lands through the normal hooks under the write window,
+  installs if Go changed, and pushes. `scripts/land-small.sh` checks the
+  criteria deterministically (spec: `docs/specs/land-small.md`).
+- **Two landing lanes.** The coordinator lands Swift and app batches. The side
+  lane lands Go-only batches (no Swift, `menubar/`, `ios/` or reserved files).
+  Only one write window is held at a time and holds are short; pushes
+  serialize through the git shim pre-push lock. A lander never resolves a
+  conflict in another lane's logic: the branch goes back to its lane, which
+  rebases (backup ref first, never stash) and re-qualifies.
+- **Full suite nightly.** `make test` moves off the per-batch path to a
+  nightly run on main (`scripts/nightly-suite.sh`); a failure files a Lookout
+  owner step. Until the job is scheduled the coordinator runs it once a night.
+
 ## The recommended loop
 
 1. **Keep the app running.** Do Go/CLI work freely — it hot-swaps underneath.
