@@ -94,10 +94,6 @@ fun HomeScreenHost(
     modifier: Modifier = Modifier,
     colorBlindSafe: Boolean = false,
     navChrome: NavChrome = NavChrome.BOTTOM_BAR,
-    onOpenInbox: () -> Unit = {},
-    onOpenQueue: () -> Unit = {},
-    onOpenApprovals: () -> Unit = {},
-    onOpenRoadmap: () -> Unit = {},
     onProjectClick: (String) -> Unit = {},
 ) {
     var state by remember(api) { mutableStateOf<LoadState<StatusResponse>>(LoadState.Loading) }
@@ -120,10 +116,6 @@ fun HomeScreenHost(
             navChrome = navChrome,
             onRefresh = { refreshToken++ },
             onProjectClick = onProjectClick,
-            onOpenInbox = onOpenInbox,
-            onOpenQueue = onOpenQueue,
-            onOpenApprovals = onOpenApprovals,
-            onOpenRoadmap = onOpenRoadmap,
         )
         is LoadState.Loading -> Scaffold(modifier = modifier, topBar = { TopAppBar(title = { Text("Commandem", maxLines = 1, overflow = TextOverflow.Ellipsis) }) }) { _ ->
             LoadingBox(Modifier.fillMaxSize())
@@ -327,6 +319,7 @@ fun ProjectDetailScreenHost(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     onOpenChat: () -> Unit = {},
+    onOpenSection: (ProjectSection) -> Unit = {},
 ) {
     val access = rememberMutationAccess(api)
     var state by remember(api, projectName) { mutableStateOf<LoadState<ProjectDetail>>(LoadState.Loading) }
@@ -376,6 +369,7 @@ fun ProjectDetailScreenHost(
         dispatchError = dispatchError,
         dispatchSuccessMessage = dispatchSuccess,
         onOpenChat = onOpenChat,
+        onOpenSection = onOpenSection,
         enqueuing = enqueuing,
         onEnqueue = { task ->
             enqueuing = true

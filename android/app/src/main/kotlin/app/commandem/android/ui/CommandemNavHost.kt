@@ -215,12 +215,9 @@ private fun CommandemNavigation(
                     api = currentApi,
                     arrangement = paneArrangement,
                     navChrome = navChrome,
-                    onOpenInbox = { navController.navigate(Routes.INBOX) },
-                    onOpenQueue = { navController.navigate(Routes.QUEUE) },
-                    onOpenApprovals = { navController.navigate(Routes.APPROVALS) },
-                    onOpenRoadmap = { navController.navigate(Routes.ROADMAP) },
                     onNavigateToProjectDetail = { name -> navController.navigate(Routes.projectDetail(name)) },
                     onOpenChat = { name -> navController.navigate(Routes.chatSessions(name)) },
+                    onOpenSection = { _, section -> navController.navigate(section.route) },
                 )
             }
         }
@@ -273,6 +270,7 @@ private fun CommandemNavigation(
                     projectName = projectName,
                     onBack = { navController.popBackStack() },
                     onOpenChat = { navController.navigate(Routes.chatSessions(projectName)) },
+                    onOpenSection = { navController.navigate(it.route) },
                 )
             }
         }

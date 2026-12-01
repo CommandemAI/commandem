@@ -46,12 +46,9 @@ fun HomeAdaptiveHost(
     modifier: Modifier = Modifier,
     colorBlindSafe: Boolean = false,
     navChrome: NavChrome = NavChrome.BOTTOM_BAR,
-    onOpenInbox: () -> Unit = {},
-    onOpenQueue: () -> Unit = {},
-    onOpenApprovals: () -> Unit = {},
-    onOpenRoadmap: () -> Unit = {},
     onNavigateToProjectDetail: (String) -> Unit = {},
     onOpenChat: (String) -> Unit = {},
+    onOpenSection: (String, ProjectSection) -> Unit = { _, _ -> },
 ) {
     when (arrangement) {
         PaneArrangement.SINGLE_PANE -> HomeScreenHost(
@@ -59,10 +56,6 @@ fun HomeAdaptiveHost(
             modifier = modifier,
             colorBlindSafe = colorBlindSafe,
             navChrome = navChrome,
-            onOpenInbox = onOpenInbox,
-            onOpenQueue = onOpenQueue,
-            onOpenApprovals = onOpenApprovals,
-            onOpenRoadmap = onOpenRoadmap,
             onProjectClick = onNavigateToProjectDetail,
         )
         PaneArrangement.LIST_DETAIL -> {
@@ -95,10 +88,6 @@ fun HomeAdaptiveHost(
                             api = api,
                             colorBlindSafe = colorBlindSafe,
                             navChrome = navChrome,
-                            onOpenInbox = onOpenInbox,
-                            onOpenQueue = onOpenQueue,
-                            onOpenApprovals = onOpenApprovals,
-                            onOpenRoadmap = onOpenRoadmap,
                             onProjectClick = { name ->
                                 scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, name) }
                             },
@@ -114,6 +103,7 @@ fun HomeAdaptiveHost(
                                 projectName = selected,
                                 onBack = { scope.launch { navigator.navigateBack() } },
                                 onOpenChat = { onOpenChat(selected) },
+                                onOpenSection = { onOpenSection(selected, it) },
                             )
                         } else {
                             EmptyDetailPane()
