@@ -58,6 +58,22 @@ struct ProjectDetailView: View {
                 }
             }
 
+            Section("Plan and review") {
+                ForEach(MobileProjectSection.allCases) { section in
+                    NavigationLink {
+                        switch section {
+                        case .plan: ProjectPlanView(project: project.name)
+                        case .queue: ProjectQueueView(project: project.name)
+                        case .review: ApprovalsView(project: project.name)
+                        case .diff: ProjectDiffsView(project: project.name)
+                        }
+                    } label: {
+                        Label(section.title, systemImage: section.symbol)
+                    }
+                    .accessibilityIdentifier("project.section.\(section.rawValue)")
+                }
+            }
+
             Section("Dispatch") {
                 actionButton("Acknowledge", systemImage: "bell.slash", action: "ack")
                 actionButton("Snooze 24h", systemImage: "clock", action: "snooze")

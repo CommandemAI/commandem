@@ -253,7 +253,7 @@ private struct RoadmapProjectRow: View {
     }
 }
 
-private struct ProjectRoadmapView: View {
+struct ProjectRoadmapView: View {
     let project: RoadmapProject
     let missions: [RoadmapMission]
     let campaigns: [RoadmapCampaign]
