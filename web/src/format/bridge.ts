@@ -89,10 +89,10 @@ export function bridgeTileViews(data: BridgeResponse | null, phase: BridgeReadPh
 
 /** A card's count chip, or null when there is nothing to say. A null count
  * is spelled out as unknown; a zero is simply left off the card. */
-export function cardCountLabel(noun: string, count: number | null | undefined): string | null {
+export function cardCountLabel(noun: string, count: number | null | undefined, singular?: string): string | null {
   if (count === null || count === undefined) return `${noun}: unknown`;
   if (count === 0) return null;
-  return `${count} ${noun}`;
+  return `${count} ${count === 1 && singular ? singular : noun}`;
 }
 
 /** The notes above the cards: every tile that is not an exact count says
