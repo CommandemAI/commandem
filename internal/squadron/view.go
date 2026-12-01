@@ -230,29 +230,33 @@ type Summary struct {
 
 // View is the single derivation every surface reads (design 5.0).
 type View struct {
-	SchemaVersion int           `json:"schema_version"`
-	ID            string        `json:"id"`
-	Title         string        `json:"title"`
-	Handle        string        `json:"handle,omitempty"`
-	Project       string        `json:"project"`
-	MissionRef    string        `json:"mission_ref,omitempty"`
-	SwarmID       string        `json:"swarm_id,omitempty"`
-	Coordinator   string        `json:"coordinator,omitempty"`
-	OriginChat    string        `json:"origin_chat,omitempty"`
-	OriginChatTab string        `json:"origin_chat_tab,omitempty"`
-	CreatedAt     time.Time     `json:"created_at"`
-	ClosedAt      *time.Time    `json:"closed_at,omitempty"`
-	FinishedAt    *time.Time    `json:"finished_at,omitempty"`
-	Open          bool          `json:"open"`
-	StaleMinutes  int           `json:"stale_minutes"`
-	PlannedTasks  []PlannedTask `json:"planned_tasks,omitempty"`
-	Queue         *TaskQueue    `json:"queue,omitempty"`
-	Members       []MemberView  `json:"members"`
-	Overlaps      []Overlap     `json:"overlaps"`
-	OverlapFiles  []OverlapFile `json:"overlap_files"`
-	LandingOrder  []LandingStep `json:"landing_order"`
-	Summary       Summary       `json:"summary"`
-	Events        []Event       `json:"events,omitempty"`
+	SchemaVersion int    `json:"schema_version"`
+	ID            string `json:"id"`
+	Title         string `json:"title"`
+	Handle        string `json:"handle,omitempty"`
+	Project       string `json:"project"`
+	MissionRef    string `json:"mission_ref,omitempty"`
+	SwarmID       string `json:"swarm_id,omitempty"`
+	// Coordinator is the creation-time coordinator (frozen meaning);
+	// CurrentCoordinator applies the latest hand-off.
+	Coordinator        string        `json:"coordinator,omitempty"`
+	CurrentCoordinator string        `json:"current_coordinator,omitempty"`
+	Handoffs           []Handoff     `json:"handoffs,omitempty"`
+	OriginChat         string        `json:"origin_chat,omitempty"`
+	OriginChatTab      string        `json:"origin_chat_tab,omitempty"`
+	CreatedAt          time.Time     `json:"created_at"`
+	ClosedAt           *time.Time    `json:"closed_at,omitempty"`
+	FinishedAt         *time.Time    `json:"finished_at,omitempty"`
+	Open               bool          `json:"open"`
+	StaleMinutes       int           `json:"stale_minutes"`
+	PlannedTasks       []PlannedTask `json:"planned_tasks,omitempty"`
+	Queue              *TaskQueue    `json:"queue,omitempty"`
+	Members            []MemberView  `json:"members"`
+	Overlaps           []Overlap     `json:"overlaps"`
+	OverlapFiles       []OverlapFile `json:"overlap_files"`
+	LandingOrder       []LandingStep `json:"landing_order"`
+	Summary            Summary       `json:"summary"`
+	Events             []Event       `json:"events,omitempty"`
 
 	// Headline is the one-line card summary Go composes (READY first), and
 	// Ready lists the members it counts. Shells render both without deriving.
@@ -310,7 +314,7 @@ func Derive(s *Squadron, now time.Time, d Deps) View {
 	mins := int(thr / time.Minute)
 	v := View{
 		SchemaVersion: s.SchemaVersion, ID: s.ID, Title: s.Title, Project: s.Project,
-		MissionRef: s.MissionRef, SwarmID: s.SwarmID, Coordinator: s.CurrentCoordinator(), OriginChat: s.OriginChat, OriginChatTab: s.OriginChatTab,
+		MissionRef: s.MissionRef, SwarmID: s.SwarmID, Coordinator: s.Coordinator, CurrentCoordinator: s.CurrentCoordinator(), Handoffs: s.Handoffs, OriginChat: s.OriginChat, OriginChatTab: s.OriginChatTab,
 		CreatedAt: s.CreatedAt, ClosedAt: s.ClosedAt, FinishedAt: s.FinishedAt, Open: !s.Closed(), StaleMinutes: mins,
 		PlannedTasks: s.PlannedTasks, Queue: s.Queue, Events: s.Events,
 		Members: []MemberView{}, Overlaps: []Overlap{}, OverlapFiles: []OverlapFile{}, LandingOrder: []LandingStep{},
