@@ -63,7 +63,7 @@ func AppendRecord(r Record) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(Dir(), 0o755); err != nil {
+	if err := ensureDir(); err != nil {
 		return err
 	}
 	return store.AppendLineCapped(runLogPath(), b, 0o644, runLogCap)
