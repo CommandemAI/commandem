@@ -11,10 +11,10 @@ import (
 	"github.com/CommandemAI/commandem/internal/registry"
 )
 
-// temporaryFixtureCall only exempts an ordinary, standalone repository.
+// unregisteredFixtureCall only exempts an ordinary, standalone repository.
 // Ambiguous repository selectors, linked worktrees, and writes to config
 // outside that repository keep the normal hook guard.
-func temporaryFixtureCall(args []string) bool {
+func unregisteredFixtureCall(args []string) bool {
 	for _, key := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS"} {
 		if os.Getenv(key) != "" {
 			return false
@@ -63,7 +63,7 @@ func temporaryFixtureCall(args []string) bool {
 		case "--no-pager", "--no-optional-locks", "--literal-pathspecs":
 			args = args[1:]
 		default:
-			return temporaryFixtureAt(dir, args)
+			return unregisteredFixtureAt(dir, args)
 		}
 	}
 	return false
@@ -80,7 +80,7 @@ func fixtureConfigKey(key string) bool {
 	return false
 }
 
-func temporaryFixtureAt(dir string, args []string) bool {
+func unregisteredFixtureAt(dir string, args []string) bool {
 	switch args[0] {
 	case "init":
 		if !fixtureInitHere(args[1:]) {
@@ -125,28 +125,12 @@ func temporaryFixtureAt(dir string, args []string) bool {
 	if err != nil {
 		return false
 	}
-	// On macOS os.TempDir normally resolves under /private/var/folders;
-	// Unix fixtures also use /tmp. A caller can set TMPDIR arbitrarily,
-	// so the environment alone cannot make a checkout temporary.
-	roots := []string{"/tmp", "/private/tmp", "/private/var/folders"}
-	inTemp := func(path string) bool {
-		for _, root := range roots {
-			real, err := filepath.EvalSymlinks(root)
-			if err == nil && path != real && withinDir(real, path) {
-				return true
-			}
-		}
-		return false
-	}
-	if !inTemp(dir) {
-		return false
-	}
 	git, err := gitbin.Path()
 	if err != nil {
 		return false
 	}
 	top, metadata, ok := fixtureRepository(git, dir, args[0] == "init")
-	if !ok || !inTemp(top) || !withinDir(top, dir) {
+	if !ok || !withinDir(top, dir) {
 		return false
 	}
 	if metadata != "" {
