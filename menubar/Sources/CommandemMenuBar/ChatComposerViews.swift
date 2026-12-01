@@ -1223,11 +1223,8 @@ extension ChatPaneView {
             }
             return
         }
-        // "@admiral ..." typed in the Admiral's own chat: nothing to hand off,
-        // so the turn sends below as normal; say so instead of staying silent.
-        if let notice = AdmiralTab.ownChatNotice(text, namespace: chatNamespace) {
-            chat.notice = notice
-        }
+        // "@admiral ..." typed in the Admiral's own chat is not handed off: it sends
+        // below as an ordinary message, with no notice (owner decision 2026-12-01).
         // "@pathem-claude ..." names a live chat in ANOTHER project: relay it
         // through the named announce path (bounded) instead of this chat.
         if chat.pendingImages.isEmpty,

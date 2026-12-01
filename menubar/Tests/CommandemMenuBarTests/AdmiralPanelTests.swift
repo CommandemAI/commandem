@@ -149,19 +149,24 @@ final class AdmiralPanelTests: XCTestCase {
         XCTAssertNil(AdmiralTab.handoff("@commander status", fromProject: "Commandem", namespace: ns))
     }
 
-    func testAdmiralSummonInItsOwnChatSendsWithANotice() {
+    func testAdmiralSummonInItsOwnChatSendsWithoutANotice() throws {
         let ns = AdmiralTab.ensureNamespace(host: "Commandem")
-        // Own chat: no handoff (so the composer sends the turn as normal) and a notice.
-        XCTAssertNil(AdmiralTab.handoff("@Admiral check the lanes", fromProject: "Commandem", namespace: ns))
-        XCTAssertEqual(AdmiralTab.ownChatNotice("@Admiral check the lanes", namespace: ns),
-                       "You're already talking to the Admiral. Sent here as a regular message.")
-        XCTAssertNotNil(AdmiralTab.ownChatNotice("@commander status", namespace: ns))
-        XCTAssertNil(AdmiralTab.ownChatNotice("check the lanes", namespace: ns))
-        XCTAssertNil(AdmiralTab.ownChatNotice("@Admiral", namespace: ns), "a bare address has no task")
-        // A project chat still hands off and shows no own-chat notice.
-        XCTAssertEqual(AdmiralTab.handoff("@Admiral check the lanes", fromProject: "Pathem", namespace: "Pathem"),
-                       "@Admiral [from project Pathem] check the lanes")
-        XCTAssertNil(AdmiralTab.ownChatNotice("@Admiral check the lanes", namespace: "Pathem"))
+        // Own chat: no handoff, so the composer sends the turn as an ordinary message.
+        XCTAssertNil(AdmiralTab.handoff("@Admiral check status", fromProject: "Commandem", namespace: ns))
+        XCTAssertNil(AdmiralTab.handoff("@commander status", fromProject: "Commandem", namespace: ns))
+        // Owner decision 2026-12-01: no "already talking to the Admiral" notice anywhere in
+        // the send path. The composer's submit() is private to a view, so pin its source.
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        for file in ["ChatComposerViews.swift", "AdmiralTab.swift"] {
+            let src = try String(contentsOf: root.appendingPathComponent("Sources/CommandemMenuBar/" + file), encoding: .utf8)
+            XCTAssertFalse(src.contains("already talking to the"), "\(file) still shows the own-chat notice")
+            XCTAssertFalse(src.contains("ownChatNotice"), "\(file) still references ownChatNotice")
+        }
+    }
+
+    func testAdmiralSummonInAProjectChatStillHandsOff() {
+        XCTAssertEqual(AdmiralTab.handoff("@Admiral check status", fromProject: "Pathem", namespace: "Pathem"),
+                       "@Admiral [from project Pathem] check status")
     }
 
     // MARK: polling

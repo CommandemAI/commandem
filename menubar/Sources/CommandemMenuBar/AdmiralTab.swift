@@ -97,8 +97,8 @@ enum AdmiralTab {
 
     /// The task when `text` addresses the Admiral by name at its start, else
     /// nil. `@Admiral` and its `@commander` alias both address the same agent,
-    /// so the project-chat handoff and the own-chat notice share this one
-    /// predicate and cannot disagree.
+    /// so the project-chat handoff and the own-chat check share this one
+    /// predicate.
     static func summonTask(_ text: String) -> String? {
         CommanderSummon.parse(text, agentName: AdmiralBranding.name)
             ?? CommanderSummon.parse(text, agentName: "Commander")
@@ -111,15 +111,6 @@ enum AdmiralTab {
     static func handoff(_ text: String, fromProject project: String, namespace: String) -> String? {
         guard !isTab(namespace: namespace), let task = summonTask(text) else { return nil }
         return "@\(AdmiralBranding.name) [from project \(project)] " + task
-    }
-
-    /// The brief notice shown when the owner addresses the Admiral by name in
-    /// the Admiral's own chat. The turn still sends as an ordinary message; the
-    /// notice only says why nothing was handed off. Nil everywhere else.
-    static func ownChatNotice(_ text: String, namespace: String) -> String? {
-        guard isTab(namespace: namespace) else { return nil }
-        guard summonTask(text) != nil else { return nil }
-        return "You're already talking to the \(AdmiralBranding.name). Sent here as a regular message."
     }
 }
 
