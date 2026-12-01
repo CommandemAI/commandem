@@ -159,6 +159,26 @@ final class AdmiralStepsStore: ObservableObject {
     }
     private var registeredAddress: String?
     private var registerFailures = 0
+    private var registerSkips = 0
+    private var registerAddress: String?
+    /// The text of the current register failure, so a later success clears
+    /// exactly that line and never another failure's.
+    private var registerFailure: String?
+
+    private func clearRegisterFailure() {
+        if let f = registerFailure, failure == f { failure = nil }
+        registerFailure = nil
+    }
+
+    /// Plain words for Go's register refusals; the raw `commandem:` line is
+    /// never shown.
+    static func registerFailureText(_ stderr: String) -> String {
+        let s = stderr.lowercased()
+        if s.contains("register @") || s.contains("already") || s.contains("held") {
+            return "The name @admiral is held by another tab. Free it there, then it registers here."
+        }
+        return "The \(AdmiralBranding.name) name is not registered yet. Retrying."
+    }
     private var polling = false
     private var loop: Task<Void, Never>?
 
@@ -199,19 +219,35 @@ final class AdmiralStepsStore: ObservableObject {
         polling = true
         defer { polling = false }
         let address = chatAddress()
-        if let address, address != registeredAddress {
-            // Idempotent. A refusal (the name is held by another tab) is shown
-            // once and not retried every poll.
-            registeredAddress = address
-            let r = await runner(["admiral", "register", "--chat", address])
-            if r.ok {
+        if let address {
+            if address != registeredAddress && registerAddress != address {
+                // A new chat address starts fresh: no backoff, no stale note.
+                registerAddress = address
+                registeredAddress = nil
                 registerFailures = 0
-            } else {
-                failure = firstLine(r.stderr, fallback: "Could not register the Admiral name.")
-                // Retry on a later poll, a few times: the chat's ledger row can
-                // trail its address right after a relaunch.
-                registerFailures += 1
-                if registerFailures < 3 { registeredAddress = nil }
+                registerSkips = 0
+                clearRegisterFailure()
+            }
+            if registeredAddress == nil {
+                if registerSkips > 0 {
+                    registerSkips -= 1 // backing off: at most one try per poll, spaced out
+                } else {
+                    let r = await runner(["admiral", "register", "--chat", address])
+                    if r.ok {
+                        registeredAddress = address
+                        registerFailures = 0
+                        clearRegisterFailure()
+                    } else {
+                        // Never give up: the chat's ledger row can trail its
+                        // address after a relaunch. Retry with a bounded
+                        // backoff (1, 2, 4, 8 polls, then every 8th).
+                        registerFailures += 1
+                        registerSkips = min(8, 1 << min(registerFailures - 1, 3)) - 1
+                        let text = Self.registerFailureText(r.stderr)
+                        registerFailure = text
+                        failure = text
+                    }
+                }
             }
         }
         guard let q = AdmiralStepsDecode.queue(await runner(["admiral", "steps", "--json"])) else { return false }
@@ -342,6 +378,8 @@ final class AdmiralStepsStore: ObservableObject {
     }
 
     private func firstLine(_ s: String, fallback: String) -> String {
-        s.split(whereSeparator: \.isNewline).first.map(String.init) ?? fallback
+        guard var line = s.split(whereSeparator: \.isNewline).first.map(String.init) else { return fallback }
+        if line.hasPrefix("commandem: ") { line.removeFirst("commandem: ".count) } // never show the raw CLI prefix
+        return line
     }
 }
