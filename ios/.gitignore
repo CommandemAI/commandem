@@ -6,3 +6,4 @@ DerivedData/
 *.xcuserstate
 Sources/Info.plist
 build-testflight/
+.snapshots/
