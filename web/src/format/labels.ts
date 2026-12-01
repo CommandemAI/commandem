@@ -114,7 +114,7 @@ export function formatInboxKind(kind: string): string {
  * function does. */
 export function formatInboxPrimaryAction(item: InboxItem): string | null {
   if (item.kind === "plan") return "Approve";
-  if (item.kind === "approval") return "Allow";
+  if (item.kind === "approval") return "Approve";
   return null;
 }
 
