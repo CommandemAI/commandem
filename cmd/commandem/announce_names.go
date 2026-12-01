@@ -209,7 +209,7 @@ func cmdAnnounceNameSet(cmd *cobra.Command, args []string) int {
 
 // Named records use a separate durable queue. They must never become legacy
 // broadcasts that an older app can skip or route to a preferred provider tab.
-func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, fromName, role string, fromOwner bool, kind announce.Kind) int {
+func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, fromName, role string, fromOwner bool, kind announce.Kind, bounce *announceBounce) int {
 	name := strings.TrimPrefix(to, "@")
 	if code, cause := announceNamedRefusal(cmd, to, from); code != "" {
 		return announceRefuse(cmd, code, cause, to, from)
@@ -320,13 +320,14 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, 
 		fmt.Fprintf(os.Stderr, "commandem: store named note: %v\n", err)
 		return 1
 	}
+	bounce.record(to, stored.Project)
 	// A retry with the SAME --idempotency-key as an earlier send resolves to
 	// that EXISTING note (a different id than the one this invocation
 	// minted) instead of writing a second one; say so explicitly rather
 	// than reporting it indistinguishably from a fresh store.
 	deduped := idempotencyKey != "" && stored.ID != record.ID
 	if jsonOut {
-		return emitJSON(withOptionalOwner(withOptionalRole(map[string]any{"message": message, "projects": []string{stored.Project}, "draft": false, "staged": 1, "ids": []string{stored.ID}, "to": to, "from": from, "from_project": fromProject, "options": options, "name": stored.Name, "outcome": stored.Outcome, "expires_at": stored.ExpiresAt, "idempotent_replay": deduped}, "role", role), fromOwner))
+		return emitJSON(bounce.attach(withOptionalOwner(withOptionalRole(map[string]any{"message": message, "projects": []string{stored.Project}, "draft": false, "staged": 1, "ids": []string{stored.ID}, "to": to, "from": from, "from_project": fromProject, "options": options, "name": stored.Name, "outcome": stored.Outcome, "expires_at": stored.ExpiresAt, "idempotent_replay": deduped}, "role", role), fromOwner)))
 	}
 	if deduped {
 		fmt.Printf("Note %s for @%s, project %q was already staged under idempotency key %q; not creating a second one.\n", stored.ID, stored.Name, stored.Project, idempotencyKey)

@@ -12,7 +12,7 @@ import (
 )
 
 // announceNamedAllowedFlags are the only flags a named announce accepts.
-var announceNamedAllowedFlags = map[string]bool{"to": true, "from": true, "options": true, "yes": true, "json": true, "dry-run": true, "when": true, "threshold": true, "idempotency-key": true, "role": true, "as-owner": true, "not-owner": true, "kind": true, "message-file": true}
+var announceNamedAllowedFlags = map[string]bool{"to": true, "from": true, "options": true, "yes": true, "json": true, "dry-run": true, "when": true, "threshold": true, "idempotency-key": true, "role": true, "as-owner": true, "not-owner": true, "kind": true, "branch": true, "reason-class": true, "message-file": true}
 
 // announceNamedRefusal names the exact cause a named announce is refused for,
 // or returns an empty code when the arguments are acceptable.

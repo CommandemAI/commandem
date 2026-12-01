@@ -68,12 +68,15 @@ const (
 	KindFailure  Kind = "failure"
 	KindDecision Kind = "decision"
 	KindQuestion Kind = "question"
+	// KindBounce is a coordinator sending a READY branch back. It carries
+	// the branch and a reason class (see cmd/commandem/announce_bounce.go).
+	KindBounce Kind = "bounce"
 )
 
 // ValidKind reports whether a kind may be supplied explicitly.
 func ValidKind(kind Kind) bool {
 	switch kind {
-	case KindStatus, KindReady, KindFailure, KindDecision, KindQuestion:
+	case KindStatus, KindReady, KindFailure, KindDecision, KindQuestion, KindBounce:
 		return true
 	default:
 		return false

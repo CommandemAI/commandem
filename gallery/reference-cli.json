@@ -870,6 +870,13 @@
       "takes_project": false
     },
     {
+      "name": "refusals",
+      "short": "Count guardrail refusals (git shim, hook bypass, build slot) and coordinator bounces from the content-free refusal log.",
+      "group": "registry",
+      "group_title": "Registry \u0026 hygiene",
+      "takes_project": false
+    },
+    {
       "name": "registry",
       "short": "Run the self-hostable artifact registry (serve) or moderate submissions (queue/approve/reject/rekey).",
       "group": "registry",

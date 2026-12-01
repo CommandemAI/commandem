@@ -73,8 +73,9 @@ import (
 // Teams client (PREVIEW) adds the commandem org identity.
 // Read-only lane capacity adds only the commandem capacity identity.
 // Play store assets adds only the commandem store identity.
-const siteReferenceReviewedRowCount = "628"
-const siteReferenceAuthoredIdentitySHA256 = "22668843841061b287ea257d90a8fd84623de0608c2c9b35ef872b55f9d237cc"
+// Refusal log adds only the commandem refusals identity.
+const siteReferenceReviewedRowCount = "629"
+const siteReferenceAuthoredIdentitySHA256 = "336951d94e4879696905ebbd672a72e3372d30571c3e7591a7a199ba2d0704e3"
 const siteReferenceServedIdentitySHA256 = "25aed2dd41adbd2b4822718c3c0489aa5765bc4c40071e6e5b4e7b6321c51458"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label

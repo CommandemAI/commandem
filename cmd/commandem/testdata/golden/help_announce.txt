@@ -73,6 +73,7 @@ Flags:
       --all                      Announce to every registered project (in the active workspace).
       --archived                 With --history: also list archived (routed, expired or pruned) note records, marked as archived; content-free.
       --as-owner                 Mark the note as sent by you, the owner (header "[operator from the owner]"). Refused from an agent, plugin or chat-tab context. A person at a terminal is marked automatically.
+      --branch string            With --kind bounce: the READY branch being sent back.
       --draft                    Save a NON-LIVE note as a visible pending-note card for next open, instead of skipping it.
       --dry-run                  List the target projects; stage nothing.
       --evidence string          With --ack: the verifying output you ran and saw (quote it; a claim without output is refused).
@@ -82,13 +83,14 @@ Flags:
       --history                  Show durable stored/delivered/uncertain/drafted/skipped/expired outcomes without message bodies; stage nothing.
       --idempotency-key string   With --to @name: a stable caller-chosen token; retrying the exact same send with the same key returns the already-staged note instead of creating a second one.
       --json                     Emit staged records, receipts, history or the lane ledger snapshot as JSON (machine mode; no interactive confirm).
-      --kind string              Declare a note kind (status, ready, failure, decision, or question). Untagged notes use immediate handling. Valid READY reports use ready.
+      --kind string              Declare a note kind (status, ready, failure, decision, question, or bounce). Untagged notes use immediate handling. Valid READY reports use ready. A bounce needs --branch and --reason-class.
       --lanes                    Inspect the persisted chat lane ledger snapshot; not verified live. Accepts only --json; stages nothing.
       --message-file string      Read the message from this file, or - for stdin, so a long brief never sits on the command line. Pass only the project pattern as the argument.
   -n, --n int                    With --history: maximum recent outcomes (0 = all). (default 20)
       --not-owner                Never mark the note as the owner's, even from an interactive terminal.
       --options string           Suggested replies shown on the note, separated by | (e.g. "yes|no|later").
       --projects string          Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here).
+      --reason-class string      With --kind bounce: tests_failed, gate_failed, merge_conflict, stale_base, scope_violation, missing_evidence, or other.
       --receipt string           Inspect one retained note by exact correlation ID; accepts only --json and stages nothing.
       --role string              Sender role shown on the note header (orchestrator|developer|debugger|reviewer|planner|tester|researcher). Defaults to the sending tab's own Role ($COMMANDEM_CHAT_ROLE); never guessed.
       --tag string               Announce to every project with this tag.

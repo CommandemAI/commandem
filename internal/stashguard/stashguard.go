@@ -112,6 +112,7 @@ import (
 	"strings"
 
 	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/refusals"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -244,6 +245,17 @@ real_git={{REAL_GIT}}
 log_file={{LOG_FILE}}
 guard_bin={{GUARD_BIN}}
 saw_cfg=0
+
+# note_refusal counts one refusal in the content-free refusal log
+# (internal/refusals) through the commandem binary: a rule id and the
+# executable name only, never argv. Best-effort: it can never change the
+# refusal's exit status.
+note_refusal() {
+  if [ -x "$guard_bin" ]; then
+    "$guard_bin" --internal-refusal-note git_shim "$1" git >/dev/null 2>&1 || true
+  fi
+  return 0
+}
 
 # second_word prints the second IFS-split word of $1 (its own argument, a
 # config/alias value), or "" when there's no second word. "set -f" above
@@ -414,6 +426,7 @@ if [ "$is_stash" = "1" ]; then
         } >> "$log_file" 2>/dev/null || true
         exec "$real_git" "$@"
       fi
+      note_refusal stash
       echo "commandem: refused -- git stash is guarded for agent-spawned git." >&2
       echo "commandem: stashes are shared across every worktree of this repo; a concurrent pop can apply ANOTHER agent's changes (see CLAUDE.md, \"Git stashes are shared across worktrees\")." >&2
       echo "commandem: safe alternative -- commit your work in progress on your own branch (git commit -m wip). git stash list / git stash show still work to inspect without mutating." >&2
@@ -505,6 +518,7 @@ check_lane() {
     } >> "$log_file" 2>/dev/null || true
     return 0
   fi
+  note_refusal other_lane_workbench
   echo "commandem: refused -- Do not change files in another lane's workbench." >&2
   [ -z "$holder_line" ] || echo "$holder_line" >&2
   echo "commandem: git $subcommand would change that tree's files." >&2
@@ -661,6 +675,7 @@ if [ "$subcommand" = push ]; then
     if [ -n "$lines" ] && [ -x "$hook" ] && grep -q COMMANDEM_TRAILERS_ONLY "$hook" 2>/dev/null; then
       # Only the trailer check runs here; the full hook still runs in the real push.
       if ! (cd "$top" && printf '%s\n' "$lines" | COMMANDEM_TRAILERS_ONLY=1 "$hook" "$remote" "$remote"); then
+        note_refusal mission_trailer
         echo "commandem: push refused before contacting the remote (Mission trailer check)." >&2
         old_sha=$(printf '%s\n' "$lines" | sed -n '1s/^[^ ]* [^ ]* [^ ]* //p')
         echo "commandem: push result: $remote $result_ref $(short_sha "$old_sha")..$(short_sha "$old_sha") exit=1" >&2
@@ -751,6 +766,20 @@ func gitBuiltinsCasePattern() string {
 // as the shim's hook-bypass judge (see cmd/commandem/main.go).
 const GuardArg = "--internal-git-hook-guard"
 
+// NoteArg is the hidden first argument the shim uses to count one of its own
+// refusals: `<bin> --internal-refusal-note <source> <rule> <exe>`. It always
+// exits 0 (see cmd/commandem/main.go).
+const NoteArg = "--internal-refusal-note"
+
+// RunNote records one shim refusal. The source is restricted to the shim's
+// own; a bad call or a write failure is ignored and returns 0.
+func RunNote(args []string) int {
+	if len(args) == 3 && args[0] == refusals.SourceGitShim {
+		_ = refusals.Record(args[0], args[1], args[2])
+	}
+	return 0
+}
+
 // guardBinary is the executable the shim asks for the hook-bypass verdict:
 // this process's own binary, unless a test pins another.
 func guardBinary() string {
@@ -769,6 +798,7 @@ func guardBinary() string {
 // otherwise. Shared matcher: policy.GitArgvHookBypass.
 func RunGuard(args []string) int {
 	if hb, bad := policy.GitArgvHookBypass(args); bad && (hb.Kind != "hooks-path" || !unregisteredFixtureCall(args)) {
+		_ = refusals.Record(refusals.SourceHookBypass, hb.Kind, "git") // best-effort; never changes the verdict
 		fmt.Println(hb.Message())
 		return 1
 	}
