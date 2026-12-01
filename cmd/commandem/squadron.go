@@ -1049,6 +1049,9 @@ func squadronShow(cmd *cobra.Command, rest []string) int {
 		}{View: v, AutoCloseDeferred: deferred}})
 	}
 	fmt.Println(squadronHeadline(v))
+	if v.CurrentCoordinator != "" && v.CurrentCoordinator != v.Coordinator {
+		fmt.Printf("  coordinator: %s (created by %s)\n", v.CurrentCoordinator, v.Coordinator)
+	}
 	if v.CoordinatorSilent != "" {
 		fmt.Println(v.CoordinatorSilent)
 	}

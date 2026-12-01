@@ -229,9 +229,13 @@ func readState(dir string, st *Status, note func(string, error)) {
 
 // FromView converts a derived squadron view into the trigger input.
 func FromView(v squadron.View, lanes []chatlanes.Entry, processMatches func(int, string) bool) rules.AdmSquadron {
+	coordinator := v.CurrentCoordinator // the latest hand-off; a view without one falls back to the creator
+	if coordinator == "" {
+		coordinator = v.Coordinator
+	}
 	q := rules.AdmSquadron{
 		ID: v.ID, Title: v.Title, Project: v.Project, Open: v.Open, StaleMinutes: v.StaleMinutes,
-		Coordinator: v.Coordinator, CoordinatorSilentSeconds: v.CoordinatorSilentSeconds,
+		Coordinator: coordinator, CoordinatorSilentSeconds: v.CoordinatorSilentSeconds,
 	}
 	if v.Queue != nil {
 		q.ConsecutiveFailures = v.Queue.ConsecutiveFailures
