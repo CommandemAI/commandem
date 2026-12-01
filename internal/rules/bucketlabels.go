@@ -12,6 +12,6 @@ type BucketLabel struct {
 
 // BucketLabels maps a wire bucket to its label. The quiet bucket has no chip.
 var BucketLabels = map[string]BucketLabel{
-	BucketAttention: {Short: "Waiting", Long: "Waiting on you", Icon: "exclamationmark.bubble.fill"},
+	BucketAttention: {Short: "Waiting", Long: "Needs you", Icon: "exclamationmark.bubble.fill"},
 	BucketActive:    {Short: "Active", Long: "Active", Icon: "waveform"},
 }
