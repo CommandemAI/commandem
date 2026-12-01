@@ -174,6 +174,10 @@ func slotRun(label, prioFlag string, argv []string) int {
 		}
 		prio = p
 	}
+	if err := buildslot.CheckDir(); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: slot run: %v\n", err)
+		return 1
+	}
 	wrapped, mech, qosOK := buildslot.WrapArgv(runtime.GOOS, prio, argv, nil)
 	if !qosOK {
 		fmt.Fprintln(os.Stderr, "commandem: nice not found for background priority; running at normal priority.")
@@ -198,6 +202,10 @@ func slotRun(label, prioFlag string, argv []string) int {
 		if prio == buildslot.PriorityFast {
 			rec.Lane = "fast"
 		}
+		policy := buildslot.PolicyFromEnv(runtime.NumCPU())
+		if policy.Threshold <= 0 {
+			fmt.Fprintf(os.Stderr, "commandem: slot: load hold disabled (%s).\n", policy.Source)
+		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		held, err := buildslot.AcquireWith(ctx, buildslot.Request{
 			N:       func() int { n, _ := resolveBuildSlots(); return n },
@@ -205,6 +213,11 @@ func slotRun(label, prioFlag string, argv []string) int {
 			Command: strings.Join(argv, " "),
 			Fast:    prio == buildslot.PriorityFast,
 			Session: writeWindowCallerSession(),
+			Policy:  policy,
+			OnHold: func(load float64, p buildslot.LoadPolicy, waited time.Duration) {
+				fmt.Fprintf(os.Stderr, "commandem: slot: waiting: load %.0f > %.0f (owner rule, %s); waited %s, starvation guard at %s.\n",
+					load, p.Threshold, p.Source, waited.Round(time.Second), p.MaxWait)
+			},
 			OnWait: func(st []buildslot.SlotState, position int) {
 				fmt.Fprintf(os.Stderr, "commandem: waiting for a build slot; queue position %d", position)
 				for _, s := range st {
@@ -233,6 +246,10 @@ func slotRun(label, prioFlag string, argv []string) int {
 		rec.CWD, _ = os.Getwd()
 		rec.StartedAt = time.Now()
 		rec.LoadStart = buildslot.LoadAvg()
+		if h := held.Hold; h != nil {
+			rec.HoldReason, rec.HoldOutcome, rec.HoldLoad, rec.HoldThreshold, rec.HoldRunning = h.Reason, h.Outcome, h.Load, h.Threshold, h.Running
+			fmt.Fprintf(os.Stderr, "commandem: slot: %s.\n", h.Disclosure(held.HoldWaited))
+		}
 		logged = true
 		if held.Fast {
 			fmt.Fprintln(os.Stderr, "commandem: fast-lane build slot acquired.")
