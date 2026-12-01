@@ -141,7 +141,7 @@ test("formatInboxPrimaryAction/SecondaryAction: derived from `kind`, never from 
   assertNoRawCli(formatInboxPrimaryAction(plan) ?? "", "plan primary action");
 
   const approval = makeInboxItem({ kind: "approval", action: "irrelevant --socket foo" });
-  assert.equal(formatInboxPrimaryAction(approval), "Allow");
+  assert.equal(formatInboxPrimaryAction(approval), "Approve");
   assert.equal(formatInboxSecondaryAction(approval), "Deny");
 
   const review = makeInboxItem({
