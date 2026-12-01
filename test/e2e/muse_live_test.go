@@ -1269,10 +1269,11 @@ func museFakeMSP(scenario, args string) {
 					break
 				}
 				if settleByJudge {
-					// No approval/updated review events here: the engine treats an
-					// approval/updated for an unknown approval as a card to answer
-					// (a real-host hazard recorded in the canary notes), which made
-					// this fake race. The judge verdict itself is what is graded.
+					// A judge review notice carries no choices; the engine observes it
+					// (never answers it) and approval/resolved says who settled it.
+					for _, kind := range []string{"reviewStarted", "reviewCompleted"} {
+						notify("approval/updated", map[string]any{"approvalId": "appr-j", "availableChoices": []any{}, "change": map[string]any{"kind": kind}, "subject": map[string]any{"kind": "shell", "command": shellCmd}})
+					}
 					notify("approval/resolved", map[string]any{"approvalId": "appr-j", "resolvedBy": "llmJudge", "decision": "approved"})
 					museFakeWriteTranscript(sid, `{"approval":"appr-j"}`)
 					break
