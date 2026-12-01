@@ -246,7 +246,7 @@ final class BridgeSquadronTests: XCTestCase {
         """
         let squadron = try JSONDecoder().decode(SquadronJSON.self, from: Data(raw.utf8))
         let output = text(BridgeFixtures.withSquadrons([squadron]), open: [base.id])
-        XCTAssertTrue(output.contains("model not reported"))
+        XCTAssertTrue(output.contains("default model (not yet started)"))
         XCTAssertTrue(output.contains("Sources/Example.swift"))
         XCTAssertTrue(output.contains("lane-a · lane-b · lane-c"))
     }
