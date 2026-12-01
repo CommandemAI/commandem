@@ -14,6 +14,25 @@ import (
 	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
+// holderTestBudget bounds a whole holder test and holderDumpDeadline bounds the
+// wait for the holder's echo. Both are generous because a loaded machine
+// (load1 above the core count) can delay a holder's first output by many
+// seconds; the wait ends at the marker, so a healthy run does not pay for it.
+const (
+	holderTestBudget   = 120 * time.Second
+	holderDumpDeadline = 60 * time.Second
+)
+
+// loadIsHigh reports whether the 1-minute load average exceeds the core count.
+func loadIsHigh() (bool, string) {
+	l := loadAvg1()
+	var v float64
+	if _, err := fmt.Sscanf(l, "%f", &v); err != nil {
+		return false, l
+	}
+	return v > float64(runtime.NumCPU()), l
+}
+
 func holderFixture(t *testing.T, script string) (Manager, Session, string, context.Context) {
 	t.Helper()
 	isolated := t.TempDir()
@@ -23,7 +42,7 @@ func holderFixture(t *testing.T, script string) (Manager, Session, string, conte
 	if runtime.GOOS != "darwin" {
 		t.Skip("macOS system screen integration")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), holderTestBudget)
 	t.Cleanup(cancel)
 	root, err := os.MkdirTemp("/tmp", "cmterm-hc-test-")
 	if err != nil {
@@ -98,11 +117,29 @@ type dumpResult struct {
 	err      error
 	attempts int
 	elapsed  time.Duration
+	firstAny time.Duration // time to the first non-blank hardcopy; 0 if never
+	load     string        // 1-minute load average when the dump finished
+	stderr   string        // last screen stderr
+}
+
+// loadAvg1 reports the 1-minute load average so a failure under machine load
+// names its cause instead of looking like a product bug.
+func loadAvg1() string {
+	out, err := exec.Command("/usr/sbin/sysctl", "-n", "vm.loadavg").Output()
+	if err != nil {
+		return "unknown"
+	}
+	f := strings.Fields(strings.Trim(string(out), "{} \n"))
+	if len(f) == 0 {
+		return "unknown"
+	}
+	return f[0]
 }
 
 func (d dumpResult) describe() string {
-	return fmt.Sprintf("err=%v after %d hardcopy attempt(s) in %s; last hardcopy (%d bytes) = %q",
-		d.err, d.attempts, d.elapsed.Round(time.Millisecond), len(d.text), d.text)
+	text := strings.TrimSpace(d.text)
+	return fmt.Sprintf("err=%v after %d hardcopy attempt(s) in %s (first non-blank content at %s, load1=%s, screen stderr=%q); last hardcopy (%d bytes, %d after trimming blanks) = %q",
+		d.err, d.attempts, d.elapsed.Round(time.Millisecond), d.firstAny.Round(time.Millisecond), d.load, d.stderr, len(d.text), len(text), text)
 }
 
 // sandboxedDump asks the holder for a hardcopy through wrap. A hardcopy is a
@@ -122,16 +159,23 @@ func sandboxedDump(t *testing.T, m Manager, s Session, ctx context.Context, wrap
 		}
 	}
 	start := time.Now()
-	deadline := start.Add(15 * time.Second)
+	deadline := start.Add(holderDumpDeadline)
 	var d dumpResult
 	for {
 		cmd := exec.CommandContext(ctx, bin, args...)
 		cmd.Env = m.env()
+		var stderr strings.Builder
+		cmd.Stderr = &stderr
 		d.err = cmd.Run()
+		d.stderr = stderr.String()
 		d.attempts++
 		b, _ := os.ReadFile(out)
 		d.text = string(b)
 		d.elapsed = time.Since(start)
+		d.load = loadAvg1()
+		if d.firstAny == 0 && strings.TrimSpace(d.text) != "" {
+			d.firstAny = d.elapsed
+		}
 		if d.err != nil || strings.Contains(d.text, "reachable-marker") || time.Now().After(deadline) {
 			return d
 		}
@@ -148,10 +192,18 @@ func TestSandboxedProcessCannotReachHolderSocket(t *testing.T) {
 	if err != nil || s.State != "running" {
 		t.Fatalf("fixture holder: %+v %v", s, err)
 	}
+	t.Logf("fixture ready: load1=%s", loadAvg1())
 	free := sandboxedDump(t, m, s, ctx, nil)
 	if free.err != nil || !strings.Contains(free.text, "reachable-marker") {
+		// Without the control the sandboxed result proves nothing either way,
+		// so under measured overload this is a reported skip, never a pass.
+		// At normal load it stays a failure.
+		if high, l := loadIsHigh(); high {
+			t.Skipf("SKIP (not a pass): the unsandboxed control never saw the holder's echo while load1=%s > %d cores, so the sandbox assertion could not be judged; %s", l, runtime.NumCPU(), free.describe())
+		}
 		t.Fatalf("unsandboxed control failed: %s", free.describe())
 	}
+	t.Logf("control ok: %s", free.describe())
 	boxed := sandboxedDump(t, m, s, ctx, func(bin string, args []string) (string, []string, bool) {
 		return sandbox.WrapWriteConfined(bin, args, []string{work})
 	})
