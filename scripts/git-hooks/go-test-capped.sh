@@ -41,11 +41,11 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 mkdir -m 0700 "$private_root/home" "$private_root/support" || exit "$?"
-export HOME="$private_root/home" COMMANDEM_HOME="$private_root/support"
-unset COMMANDEM_SUPPORT_DIR POLARIS_HOME POLARIS_SUPPORT_DIR CFFIXED_USER_HOME
-# A caller inside a Commandem chat carries that chat's Claude profile; Go tests
-# would resolve it as the "default" account (17 false gate failures, 2026-11-21).
-unset CLAUDE_CONFIG_DIR
+# Give only Go the private state. The slot CLI must see the caller's locks and log.
+# Scrub the chat's Claude profile too (17 false gate failures, 2026-11-21).
+private_go=(env -u COMMANDEM_SUPPORT_DIR -u POLARIS_HOME -u POLARIS_SUPPORT_DIR
+    -u CFFIXED_USER_HOME -u CLAUDE_CONFIG_DIR
+    HOME="$private_root/home" COMMANDEM_HOME="$private_root/support" "$go_bin")
 
 umask 022
 if [ "$#" -eq 1 ] && [ "$1" = --serial-split ]; then
@@ -58,7 +58,7 @@ if [ "$split" -eq 0 ]; then
     if [ "$#" -eq 0 ]; then
         set -- -timeout 30m ./...
     fi
-    "$go_bin" test -p "$jobs" "$@"
+    "${private_go[@]}" test -p "$jobs" "$@"
     status=$?
     exit "$status"
 fi
@@ -81,8 +81,8 @@ fi
 serial_packages='internal/terminals internal/shellinteg'
 serial_tests='^(TestTerminal|TestMCPTerminal|TestSaveSkips)'
 
-module="$("$go_bin" list -m)" || exit "$?"
-listing="$("$go_bin" list -f '{{.ImportPath}}	{{.Dir}}{{range .TestGoFiles}}	{{.}}{{end}}{{range .XTestGoFiles}}	{{.}}{{end}}' ./...)" || exit "$?"
+module="$("${private_go[@]}" list -m)" || exit "$?"
+listing="$("${private_go[@]}" list -f '{{.ImportPath}}	{{.Dir}}{{range .TestGoFiles}}	{{.}}{{end}}{{range .XTestGoFiles}}	{{.}}{{end}}' ./...)" || exit "$?"
 parallel_args=()
 whole_args=()
 mixed_args=()
@@ -119,21 +119,33 @@ fi
 
 slot_bin="$(command -v commandem 2>/dev/null || true)"
 if [ -n "$slot_bin" ] && ! "$slot_bin" slot --help >/dev/null 2>&1; then slot_bin=""; fi
+# Pre-push supplies the source Git directory because its export is disposable.
+common="$(git rev-parse --git-common-dir 2>/dev/null)" || common=""
+log_dir="${COMMANDEM_GO_TEST_LOG_DIR:-${common:+$common/commandem-hook}}"
 status=0
 step() {
-    local name="$1" shown="$2" started elapsed rc
+    local name="$1" shown="$2" started elapsed rc run="${private_root##*/}"
+    local -a runner=("${private_go[@]}")
     shift 2
     started="$(date +%s)"
     echo "go-test-capped: step $name: $shown" >&2
-    # Through `commandem slot run` (nested inside the held slot: no second
-    # slot, but a run-log receipt the done-receipt check can see).
     if [ -n "$slot_bin" ]; then
-        "$slot_bin" slot run --label go-test-capped -- "$go_bin" test "$@"
-    else
-        "$go_bin" test "$@"
+        runner=("$slot_bin" slot run --label "go-test-capped:$name")
+        if [ -n "${COMMANDEM_SLOT_PRIORITY:-}" ]; then
+            runner+=(--priority "$COMMANDEM_SLOT_PRIORITY")
+        fi
+        runner+=(-- "${private_go[@]}")
     fi
-    rc=$?
+    "${runner[@]}" test -json "$@" \
+        | python3 "$script_dir/go-test-events.py" "$name" "$log_dir" "$run"
+    rc=${PIPESTATUS[0]}
     elapsed="$(($(date +%s) - started))"
+    if [ -n "$log_dir" ]; then
+        (umask 077; mkdir -p "$log_dir" &&
+            printf '{"kind":"step","run":"%s","step":"%s","seconds":%s,"exit_code":%s,"time":"%s"}\n' \
+                "$run" "$name" "$elapsed" "$rc" "$(date -u +%FT%TZ)" >> "$log_dir/go-test-timing.jsonl") ||
+            echo "go-test-capped: could not append step timing" >&2
+    fi
     echo "go-test-capped: step $name exit=$rc seconds=$elapsed" >&2
     [ "$rc" -eq 0 ] || status="$rc"
 }
