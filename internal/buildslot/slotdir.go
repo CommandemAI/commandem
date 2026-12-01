@@ -3,9 +3,11 @@ package buildslot
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -177,7 +179,27 @@ func CheckDir() error {
 // state in a relative dir or inside a repository.
 func ensureDir() error {
 	if err := CheckDir(); err != nil {
-		return fmt.Errorf("commandem: slot: %w", err)
+		return fmt.Errorf("commandem: slot: %w (%s)", err, callerContext())
 	}
 	return os.MkdirAll(Dir(), 0o755)
+}
+
+// callerContext names who is asking: command line, parent pid and command
+// (best effort), cwd, resolved slot dir and the env var that pointed there.
+func callerContext() string {
+	wd, _ := os.Getwd()
+	ppid := os.Getppid()
+	parent := ""
+	if out, err := exec.Command("ps", "-o", "command=", "-p", strconv.Itoa(ppid)).Output(); err == nil {
+		parent = strings.TrimSpace(string(out))
+	}
+	via := "none (account default)"
+	for _, k := range []string{EnvSlotSupportDir, "COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR", "COMMANDEM_HOME", "POLARIS_HOME", "HOME"} {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			via = k + "=" + v
+			break
+		}
+	}
+	return fmt.Sprintf("caller: command=%s ppid=%d parent=%q cwd=%s slot_dir=%s via=%s",
+		strings.Join(os.Args, " "), ppid, parent, wd, Dir(), via)
 }

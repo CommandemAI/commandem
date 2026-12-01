@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -46,7 +47,7 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	if root := repoRoot(); root != "" {
 		if stray := untrackedUnignored(root, straySlotState(root)); len(stray) > 0 {
-			os.Stderr.WriteString("commandem: test run left slot state under the repo root: " + strings.Join(stray, ", ") + "\n")
+			os.Stderr.WriteString("commandem: slot: test run left slot state under the repo root: " + strings.Join(stray, ", ") + " (" + callerContext() + ")\n")
 			code = 1
 		}
 	}
@@ -116,4 +117,38 @@ func untrackedUnignored(root string, paths []string) []string {
 		}
 	}
 	return out
+}
+
+// A refusal must say who called: the stray slots/ writer was never convicted
+// because the old error named only the directory.
+func TestRefusalNamesCaller(t *testing.T) {
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+	t.Setenv(EnvSlotSupportDir, "rel/dir")
+	err := AppendRecord(Record{Label: "guard"})
+	if err == nil {
+		t.Fatal("relative slot dir accepted")
+	}
+	msg := err.Error()
+	wd, _ := os.Getwd()
+	for _, want := range []string{
+		"commandem: slot:",
+		"command=" + strings.Join(os.Args, " "),
+		"ppid=" + strconv.Itoa(os.Getppid()),
+		"cwd=" + wd,
+		"slot_dir=",
+		"via=" + EnvSlotSupportDir + "=rel/dir",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("refusal lacks %q: %s", want, msg)
+		}
+	}
+}
+
+func TestCallerContextNamesEnvVar(t *testing.T) {
+	t.Setenv(EnvSlotSupportDir, "")
+	t.Setenv("COMMANDEM_SUPPORT_DIR", "/x/support")
+	if got := callerContext(); !strings.Contains(got, "via=COMMANDEM_SUPPORT_DIR=/x/support") {
+		t.Fatalf("env var not named: %s", got)
+	}
 }
