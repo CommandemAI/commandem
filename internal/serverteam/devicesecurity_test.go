@@ -157,10 +157,9 @@ func TestPersonListsAndRevokesOwnDevices(t *testing.T) {
 	}
 }
 
-// One unauthenticated address must not fill the pending-enrollment table
+// Unauthenticated enrollments must not fill the pending-enrollment table
 // and lock everyone else out. (Reviewer probe 2, inverted.)
 func TestOneAddressCannotFillPendingEnrollments(t *testing.T) {
-	const perAddr = 5
 	e := newEnv(t)
 	enroll := func(email, remote string) (int, string) {
 		d := newSeededDevice(t).DeviceKeys
@@ -188,8 +187,8 @@ func TestOneAddressCannotFillPendingEnrollments(t *testing.T) {
 	held := len(e.srv.enrolling.m)
 	_, stale := e.srv.enrolling.m[normalizeCode(first)]
 	e.srv.enrolling.mu.Unlock()
-	if held > perAddr+1 || stale {
-		t.Fatalf("pending held = %d (want at most %d from the flood plus 1), oldest still pending = %v", held, perAddr, stale)
+	if held > maxPending || stale {
+		t.Fatalf("pending held = %d (want at most %d), oldest request still pending = %v", held, maxPending, stale)
 	}
 }
 

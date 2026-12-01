@@ -188,9 +188,11 @@ func (p *pendingDevices) put(d pendingDevice, now time.Time) error {
 			delete(p.m, code) // expired, or replaced by this new request
 		}
 	}
+	// One person asking from one address is bounded; someone else behind the
+	// same address (an office, a tunnel without --behind-proxy) is not.
 	var mine []string
 	for code, old := range p.m {
-		if d.addr != "" && old.addr == d.addr {
+		if d.addr != "" && old.addr == d.addr && old.email == d.email {
 			mine = append(mine, code)
 		}
 	}
@@ -204,8 +206,17 @@ func (p *pendingDevices) put(d pendingDevice, now time.Time) error {
 		delete(p.m, mine[oldest])
 		mine = append(mine[:oldest], mine[oldest+1:]...)
 	}
-	if len(p.m) >= maxPending {
-		return &statusError{http.StatusServiceUnavailable, "too many devices are waiting for confirmation; try again later"}
+	// A full table makes room by dropping the globally oldest request, so
+	// one subscriber spread over many addresses (an IPv6 /56) cannot block
+	// everyone's enrollment.
+	for len(p.m) >= maxPending {
+		var oldest string
+		for code, old := range p.m {
+			if oldest == "" || old.requested.Before(p.m[oldest].requested) {
+				oldest = code
+			}
+		}
+		delete(p.m, oldest)
 	}
 	p.m[normalizeCode(d.code)] = d
 	return nil
