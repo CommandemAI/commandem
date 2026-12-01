@@ -271,7 +271,7 @@ func TestSquadronFanoutRejectsMainChangedAfterPreflight(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The registered setup hook runs after the freshness check and allocation.
-	setup := "git -C " + strconv.Quote(repo) + " -c core.hooksPath=/dev/null commit --allow-empty -m moved-main"
+	setup := "git -C " + strconv.Quote(repo) + " commit --allow-empty -m moved-main"
 	writeF(t, manifest, string(body)+"\n[workbench]\nsetup = "+strconv.Quote(setup)+"\n")
 	fanoutGit(t, repo, "add", "commandem.toml")
 	fanoutGit(t, repo, "commit", "-qm", "add setup race fixture")

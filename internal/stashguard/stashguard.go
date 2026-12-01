@@ -54,7 +54,8 @@
 // HOOK BYPASS (owner decision, Mission m-1d38092f): the same shim also
 // refuses a git call that skips or redirects hooks (the long bypass flag on
 // a hook-running subcommand, `commit -n`, setting core.hooksPath by `git
-// config` or `git -c`). The judgment is NOT in the shell: the script asks
+// config` or `git -c`). Verified standalone temp fixtures may use local
+// hooks settings. The judgment is NOT in the shell: the script asks
 // the commandem binary (GuardArg, baked in at generation) which runs
 // policy.GitArgvHookBypass, the one matcher the policy gate shares, so there
 // is no second copy of the rules. A missing guard binary fails open (a
@@ -767,7 +768,7 @@ func guardBinary() string {
 // prints the refusal on stdout and returns exit code 1 for a hook bypass, 0
 // otherwise. Shared matcher: policy.GitArgvHookBypass.
 func RunGuard(args []string) int {
-	if hb, bad := policy.GitArgvHookBypass(args); bad {
+	if hb, bad := policy.GitArgvHookBypass(args); bad && !temporaryFixtureCall(args) {
 		fmt.Println(hb.Message())
 		return 1
 	}

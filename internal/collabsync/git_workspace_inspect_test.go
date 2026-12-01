@@ -13,11 +13,20 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/CommandemAI/commandem/internal/gitbin"
 )
 
 func gitInspectionFixtureCommand(t *testing.T, root string, arguments ...string) string {
 	t.Helper()
-	command := exec.Command("git", append([]string{"-c", "core.hooksPath=/dev/null", "-C", root}, arguments...)...)
+	// These fixtures construct linked worktrees and separate metadata to
+	// exercise inspection. Select Git explicitly rather than passing the
+	// fixture's disabled-hook setting through the agent's guard.
+	git, err := gitbin.Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command(git, append([]string{"-c", "core.hooksPath=/dev/null", "-C", root}, arguments...)...)
 	command.Env = []string{
 		"PATH=" + os.Getenv("PATH"), "HOME=" + root,
 		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",

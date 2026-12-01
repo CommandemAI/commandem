@@ -1,7 +1,9 @@
 package stashguard
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -107,5 +109,64 @@ func TestShimMissingGuardBinaryFailsOpen(t *testing.T) {
 	}
 	if got := readArgv(t, outFile); len(got) != 4 {
 		t.Fatalf("real git should have run, got %q", got)
+	}
+}
+
+func TestTempRepositoryHookFixtures(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", "")
+	shimDir, _ := setup(t)
+	t.Setenv(realGitEnvOverride, "")
+	git := resolveRealGit(shimDir)
+	if _, err := Dir(); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command(git, args...).CombinedOutput(); err != nil {
+			t.Fatalf("fixture git: %v: %s", err, out)
+		}
+	}
+	root := t.TempDir()
+	if _, stderr, code := runShim(t, shimDir, "-C", root, "-c", shimHooksKey+"=/dev/null", "init", "-q", "-b", "main"); code != 0 {
+		t.Fatalf("temporary fixture init should accept a command-local setting, got %d: %s", code, stderr)
+	}
+	if _, stderr, code := runShim(t, shimDir, "-C", root, "config", shimHooksKey, "/tmp/fixture-hooks"); code != 0 {
+		t.Errorf("temporary repo should allow fixture config, got %d: %s", code, stderr)
+	}
+	linked := filepath.Join(t.TempDir(), "linked")
+	run("-C", root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+		"-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "base")
+	run("-C", root, "worktree", "add", "--detach", linked)
+	if _, stderr, code := runShim(t, shimDir, "-C", linked, "config", shimHooksKey, "/tmp/other-hooks"); code != 1 || !strings.Contains(stderr, "refused") {
+		t.Fatalf("linked worktree must still be protected, got %d: %s", code, stderr)
+	}
+	projectDir := filepath.Join(os.Getenv("COMMANDEM_HOME"), "projects")
+	if err := os.MkdirAll(projectDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projectDir, "fixture.toml"), []byte(fmt.Sprintf("name = \"Protected fixture\"\nworking_dir = %q\n", root)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"-C", root, "config", shimHooksKey, "/tmp/other-hooks"},
+		{"-C", root, "config", "--global", shimHooksKey, "/tmp/fixture-hooks"},
+		{"-C", root, "--git-dir", ".git", "commit", shimBypassFlag},
+		{"config", shimHooksKey, "/tmp/fixture-hooks"},
+	} {
+		if _, stderr, code := runShim(t, shimDir, args...); code != 1 || !strings.Contains(stderr, "refused") {
+			t.Errorf("expected guard refusal for %q, got %d: %s", args, code, stderr)
+		}
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// CI can check out the package in an ordinary temporary repository.
+	if temporaryFixtureAt(cwd, []string{"status"}) {
+		return
+	}
+	t.Setenv("TMPDIR", filepath.Dir(cwd))
+	if _, stderr, code := runShim(t, shimDir, "-c", shimHooksKey+"=/dev/null", "status"); code != 1 || !strings.Contains(stderr, "refused") {
+		t.Fatalf("TMPDIR must not exempt the real checkout, got %d: %s", code, stderr)
 	}
 }
