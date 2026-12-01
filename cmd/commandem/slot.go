@@ -178,6 +178,10 @@ func slotRun(label, prioFlag string, argv []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: slot run: %v\n", err)
 		return 1
 	}
+	dirFallback := buildslot.SlotDirFallback()
+	if dirFallback != "" {
+		fmt.Fprintf(os.Stderr, "commandem: slot: using the account default support dir: %s.\n", dirFallback)
+	}
 	wrapped, mech, qosOK := buildslot.WrapArgv(runtime.GOOS, prio, argv, nil)
 	if !qosOK {
 		fmt.Fprintln(os.Stderr, "commandem: nice not found for background priority; running at normal priority.")
@@ -268,6 +272,7 @@ func slotRun(label, prioFlag string, argv []string) int {
 		rec.CWD, _ = os.Getwd()
 		logged = true
 	}
+	rec.SlotDirFallback = dirFallback
 	if err := child.Start(); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: slot run: %v\n", err)
 		return 127
