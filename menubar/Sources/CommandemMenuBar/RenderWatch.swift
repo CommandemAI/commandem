@@ -223,6 +223,25 @@ enum RenderWatch {
         return 0
     }
 
+    // A focus breadcrumb for this process, sampled when a diagnostic is emitted.
+    private static var lastWindow: String?
+
+    static func markWindow(_ id: String) {
+        guard enabled else { return }
+        lock.withLock { lastWindow = id }
+    }
+
+    static func windowTaggedLine(_ line: String, window: () -> String? = {
+        RenderWatch.lock.withLock { RenderWatch.lastWindow }
+    }) -> String {
+        // Include the stderr counterparts that predate the durable event names.
+        guard line.hasPrefix("STORM ") || line.hasPrefix("STALL ") || line.hasPrefix("HANG ")
+                || line.hasPrefix("main thread recovered after ") || line.hasPrefix("RECOVER ")
+                || line.hasPrefix("restart WITHHELD ") || line.hasPrefix("restart DEFERRED ")
+        else { return line }
+        return line + " window=" + (window() ?? "?")
+    }
+
     /// "detail:Chat" alone, or "detail:Chat+pane:plan" when a Work pane is open. Pure.
     static func composeContext(detail: String, pane: String) -> String {
         pane.isEmpty ? detail : "\(detail)+pane:\(pane)"
@@ -605,10 +624,13 @@ enum RenderWatch {
     /// into a rate census for free.
     private static var cumulative: [String: Int] = [:]
 
+    static func cumulativeSnapshot() -> [String: Int] {
+        lock.withLock { cumulative }
+    }
+
     /// The lifetime totals, sorted busiest-first, formatted "Name xN".
     static func evalReport(top n: Int = 12) -> String {
-        lock.lock(); let snap = cumulative; lock.unlock()
-        return snap.sorted { a, b in a.value == b.value ? a.key < b.key : a.value > b.value }
+        cumulativeSnapshot().sorted { a, b in a.value == b.value ? a.key < b.key : a.value > b.value }
             .prefix(n).map { "\($0.key) x\($0.value)" }.joined(separator: ", ")
     }
 
@@ -762,6 +784,41 @@ enum RenderWatch {
         }
     }
 
+    static func drainSampleCounts() -> [String: Int] {
+        lock.withLock {
+            let snapshot = counts
+            counts.removeAll(keepingCapacity: true)
+            return snapshot
+        }
+    }
+
+    private struct CountsExport: Encodable {
+        let schema = 1
+        let since: String
+        let counts: [String: Int]
+    }
+
+    private static let processStart = RelaunchReceipt.currentProcessStart()
+
+    // Called by the serial background sampler. Resolve the same support root
+    // as the event log, including isolation for harnesses with no override.
+    static func exportCumulativeCounts(environment: [String: String]? = nil) throws {
+        guard let processStart else { return }
+        let fm = FileManager.default
+        let root = environment.map {
+            diagnosticsRoot(env: $0, resolved: CommandemSupportDir.resolve(environment: $0),
+                            temp: fm.temporaryDirectory, pid: ProcessInfo.processInfo.processIdentifier)
+        } ?? diagnosticsRoot
+        let directory = root.appendingPathComponent("diagnostics", isDirectory: true)
+        let snapshot = CountsExport(since: stampFormatter.string(from: processStart), counts: cumulativeSnapshot())
+        let data = try JSONEncoder().encode(snapshot)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        try data.write(to: directory.appendingPathComponent("renderwatch-counts.json"), options: .atomic)
+    }
+
+    // Accessed only on the sampler queue. Use monotonic time for the write cap.
+    private static var nextCountsExport: DispatchTime = .now()
+
     private static func sample() {
         // AX REQUEST RATE (phase 170): how many accessibility requests actually
         // arrived in the last second. This is the measurement that replaced an
@@ -774,10 +831,12 @@ enum RenderWatch {
         // at all -- which is exactly what a layout wedge looks like.
         checkMainThread()
 
-        lock.lock()
-        let snapshot = counts
-        counts.removeAll(keepingCapacity: true)
-        lock.unlock()
+        let snapshot = drainSampleCounts()
+        let uptime = DispatchTime.now()
+        if uptime >= nextCountsExport {
+            nextCountsExport = uptime + 5
+            try? exportCumulativeCounts()
+        }
 
         // Update per-view streaks first: a view only earns "STORM" once it has
         // stayed over threshold for stormConsecutive windows in a row.
@@ -1349,10 +1408,11 @@ enum RenderWatch {
     }
 
     private static func log(_ s: String) {
-        FileHandle.standardError.write(Data("commandem-renderwatch: \(s)\n".utf8))
+        let line = windowTaggedLine(s)
+        FileHandle.standardError.write(Data("commandem-renderwatch: \(line)\n".utf8))
         // Also land in the perf-trace log when the marker is armed, so a
         // normally-launched app's render storms are analyzable post-hoc.
-        CommandemExec.perfWrite("RENDERWATCH \(s)")
+        CommandemExec.perfWrite("RENDERWATCH \(line)")
     }
 
     /// Durable record of a pane-host rootView reassign (a full pane REMOUNT;
@@ -2025,7 +2085,7 @@ enum RenderWatch {
     private static func persist(_ line: String, to dest: URL? = nil, occurredAt: Date = Date()) {
         let target = dest ?? stormLog
         let stamp = stampFormatter.string(from: occurredAt)
-        guard let data = "\(stamp) \(processTag) \(line)\n".data(using: .utf8) else { return }
+        guard let data = "\(stamp) \(processTag) \(windowTaggedLine(line))\n".data(using: .utf8) else { return }
         let fm = FileManager.default
         try? fm.createDirectory(at: target.deletingLastPathComponent(),
                                 withIntermediateDirectories: true)

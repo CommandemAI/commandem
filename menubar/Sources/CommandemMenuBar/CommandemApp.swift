@@ -199,6 +199,7 @@ final class MainWindowRegistry {
             MainActor.assumeIsolated {
                 guard let self, self.table.contains(w) else { return }
                 self.lastActiveWindow = w
+                RenderWatch.markWindow("main")
             }
         })
         observers.append(center.addObserver(
@@ -218,7 +219,10 @@ final class MainWindowRegistry {
 
     func add(_ w: NSWindow) {
         table.add(w)
-        if w.isKeyWindow { lastActiveWindow = w }
+        if w.isKeyWindow {
+            lastActiveWindow = w
+            RenderWatch.markWindow("main")
+        }
     }
     func liveWindows() -> [NSWindow] {
         table.allObjects.filter { $0.isVisible || $0.isMiniaturized }

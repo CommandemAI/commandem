@@ -419,7 +419,16 @@ extension ChatPaneView {
                           mentionProject: project,
                           onSend: submit,
                           onManualClear: chat.abandonSuggestionOnManualDraftClear,
-                          onFocusChange: { composerFocused = $0 },
+                          onFocusChange: { focused in
+                              composerFocused = focused
+                              // The Admiral is a drawer in the main NSWindow.
+                              // Its editor's first responder callback identifies it.
+                              if AdmiralTab.isTab(namespace: chatNamespace) {
+                                  RenderWatch.markWindow(focused ? "admiral" : "main")
+                              } else if focused {
+                                  RenderWatch.markWindow("main")
+                              }
+                          },
                           onRecall: historyPrev,
                           onRecallForward: historyNext,
                           onRecallCancel: historyCancel,
