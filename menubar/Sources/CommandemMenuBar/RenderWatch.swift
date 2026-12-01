@@ -651,6 +651,7 @@ enum RenderWatch {
         counts[Recorder(view: view, context: context), default: 0] += 1
         if beatSentAt != nil, Thread.isMainThread { recordActivityLocked(context) }
         cumulative[view, default: 0] += 1
+        cumulativeByPane[context.pane, default: [:]][view, default: 0] += 1
         lock.unlock()
     }
 
@@ -666,6 +667,20 @@ enum RenderWatch {
     static func cumulativeSnapshot() -> [String: Int] {
         lock.withLock { cumulative }
     }
+
+    /// The same lifetime totals split by the HOSTING PANE tag the recorder
+    /// already carries ("bridge", "plan", "detail:chat", "admiral", "sidebar",
+    /// "?" for an unscoped view): pane -> view -> count. `cumulative` sums
+    /// these across panes, so per-screen render rates need no view-to-screen
+    /// table (Mission m-e1c2f028, Admiral coupling study).
+    private static var cumulativeByPane: [String: [String: Int]] = [:]
+
+    static func cumulativePaneSnapshot() -> [String: [String: Int]] {
+        lock.withLock { cumulativeByPane }
+    }
+
+    /// The work pane on screen over the detail tab ("" when none), as last marked.
+    static var shownWorkPane: String { lock.withLock { lastPane } }
 
     /// The lifetime totals, sorted busiest-first, formatted "Name xN".
     static func evalReport(top n: Int = 12) -> String {
@@ -736,6 +751,11 @@ enum RenderWatch {
     static func persistForTesting(_ line: String, to url: URL, window: String? = nil) {
         persist(line, to: url, window: window)
     }
+    #endif
+
+    #if DEBUG
+    static var stallThresholdForTesting: TimeInterval { stallThreshold }
+    static var stormLogURLForTesting: URL { stormLog }
     #endif
 
     #if DEBUG
@@ -849,6 +869,10 @@ enum RenderWatch {
         let schema = 1
         let since: String
         let counts: [String: Int]
+        /// Additive (schema stays 1): lifetime totals per hosting pane, and
+        /// per pane per view. `counts` keeps summing across panes.
+        let countsByPane: [String: Int]
+        let countsByPaneView: [String: [String: Int]]
     }
 
     private static let processStart = RelaunchReceipt.currentProcessStart()
@@ -863,7 +887,10 @@ enum RenderWatch {
                             temp: fm.temporaryDirectory, pid: ProcessInfo.processInfo.processIdentifier)
         } ?? diagnosticsRoot
         let directory = root.appendingPathComponent("diagnostics", isDirectory: true)
-        let snapshot = CountsExport(since: stampFormatter.string(from: processStart), counts: cumulativeSnapshot())
+        let byPaneView = cumulativePaneSnapshot()
+        let snapshot = CountsExport(since: stampFormatter.string(from: processStart), counts: cumulativeSnapshot(),
+                                    countsByPane: byPaneView.mapValues { $0.values.reduce(0, +) },
+                                    countsByPaneView: byPaneView)
         let data = try JSONEncoder().encode(snapshot)
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         try data.write(to: directory.appendingPathComponent("renderwatch-counts.json"), options: .atomic)
@@ -873,6 +900,11 @@ enum RenderWatch {
     private static var nextCountsExport: DispatchTime = .now()
 
     private static func sample() {
+        #if DEBUG
+        // Admiral coupling study control: queue the planted stall BEFORE the
+        // heartbeat so the beat waits behind it (enqueue-to-service = the stall).
+        PlantedStall.sampleTick()
+        #endif
         // AX REQUEST RATE (phase 170): how many accessibility requests actually
         // arrived in the last second. This is the measurement that replaced an
         // inference -- a TCC grant cannot distinguish an input-event monitor
