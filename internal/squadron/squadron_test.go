@@ -323,7 +323,7 @@ func TestStoreRoundTripCorruptAndNewerSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := st.Load(s.ID)
-	if err != nil || got.SchemaVersion != CurrentSchemaVersion || got.Member("a") == nil {
+	if err != nil || got.SchemaVersion != BaseSchemaVersion || got.Member("a") == nil {
 		t.Fatalf("%v %+v", err, got)
 	}
 	if r, err := st.Resolve(s.ID[:5]); err != nil || r.ID != s.ID {
@@ -439,7 +439,7 @@ func TestSessionIDAdditiveSchemaRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := st.Load(s.ID)
-	if err != nil || got.Member("a").SessionID != sid || got.Member("a").PID != 5 || got.SchemaVersion != CurrentSchemaVersion {
+	if err != nil || got.Member("a").SessionID != sid || got.Member("a").PID != 5 || got.SchemaVersion != BaseSchemaVersion {
 		t.Fatalf("round trip lost a field: %v %+v", err, got.Member("a"))
 	}
 	b, _ := os.ReadFile(filepath.Join(st.Dir(), s.ID+".json"))
