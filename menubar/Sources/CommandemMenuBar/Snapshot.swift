@@ -64,7 +64,9 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             || env.commandemEnv("SOAK") != nil
         guard DockReopen.takesOverReopen(isSnapshotHarness: harness,
                                          launchOpenerReady: CommandemApp.didOpenAtLaunch) else { return true }
-        NotificationCenter.default.post(name: .commandemSummon, object: nil)
+        WindowFocusEvidence.withRoute(.named("dock-reopen"), senderPID: WindowFocusEvidence.senderPID(for: .reopen)) {
+            NotificationCenter.default.post(name: .commandemSummon, object: nil)
+        }
         return false
     }
 
@@ -123,7 +125,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             if !myBundle.isEmpty,
                let existing = NSWorkspace.shared.runningApplications
                 .first(where: { $0.bundleIdentifier == myBundle && $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }) {
-                existing.activate(options: [.activateIgnoringOtherApps])
+                existing.requestActivation(because: "duplicate-launch")
             }
             exit(0)
         }

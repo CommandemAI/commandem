@@ -286,7 +286,7 @@ enum AutoScrollLiveProbe {
             window.title = "Auto-scroll verification"
             window.isReleasedWhenClosed = false
             window.center()
-            window.makeKeyAndOrderFront(nil)
+            window.requestFocus(.makeKeyAndOrderFront, because: "autoscroll-probe")
             if ProcessInfo.processInfo.environment["COMMANDEM_AUTOSCROLL_LATEST_GEOMETRY"] == "1" {
                 window.setContentSize(NSSize(width: 440, height: 360))
                 let mode = ChatAutoScrollMode.atBottomOnly

@@ -56,7 +56,8 @@ final class BridgeEntryPointTests: XCTestCase {
         XCTAssertEqual(alias.command, "home")
         XCTAssertTrue(window.contains(#"case "home": openHome()"#))
         let route = try XCTUnwrap(window.range(of: "private func openHome("))
-        XCTAssertTrue(window[route.upperBound...].prefix(240).contains("openWorkPane(.bridge)"))
+        let routeEnd = try XCTUnwrap(window.range(of: "private func admit(", range: route.upperBound..<window.endIndex))
+        XCTAssertTrue(window[route.upperBound..<routeEnd.lowerBound].contains("openWorkPane(.bridge)"))
     }
 
     func testPaletteMenuAndKeyBindingEntriesExist() throws {

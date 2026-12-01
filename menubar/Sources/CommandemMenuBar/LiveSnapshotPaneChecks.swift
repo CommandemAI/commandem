@@ -89,7 +89,7 @@ enum LiveSnapshotPaneChecks {
                 else { defaults.removeObject(forKey: "commandem.monitor.scope") }
             }
         }
-        model.pendingWindowCommand = pane.command
+        model.queueWindowCommand(pane.command, because: "snapshot-pane-probe")
         await settle(3)
         let v0 = RenderWatch.evaluationCount(for: view)
         let c0 = RenderWatch.evaluationCount(for: "SuperPaneChrome")
@@ -125,7 +125,7 @@ enum LiveSnapshotPaneChecks {
     static func escapeChecks(model: CommandemModel, window: NSWindow) async {
         // The pane's Esc reads NSApp.keyWindow (a user's Esc always arrives at the
         // key window); an inactive harness app has none, so make ours key.
-        window.makeKey()
+        window.requestFocus(.makeKey, because: "snapshot-pane-probe")
         // 1. Filter text: first Esc clears it and keeps the pane, second closes.
         model.pendingWindowCommand = WorkPane.monitor.command
         await settle(3)
@@ -152,13 +152,13 @@ enum LiveSnapshotPaneChecks {
         model.pendingWindowCommand = "shortcuts"
         await settle(1.5)
         let sheet = window.attachedSheet
-        sheet?.makeKey()
+        sheet?.requestFocus(.makeKey, because: "snapshot-pane-probe")
         let sheetIsSeparate = sheet != nil
         log("esc nested: sheet window present=\(sheetIsSeparate) paneUp=\(paneIsUp(window))")
         if let sheet, sheetIsSeparate {
             key(sheet, chars: "\u{1B}", code: 53)
             await settle(1.0)
-            window.makeKey()
+            window.requestFocus(.makeKey, because: "snapshot-pane-probe")
             log("esc nested after Esc: paneUp=\(paneIsUp(window)) (expect true) mainHasSheet=\(window.attachedSheet != nil) (expect false)")
         }
         model.pendingWindowCommand = WorkPane.closeCommand

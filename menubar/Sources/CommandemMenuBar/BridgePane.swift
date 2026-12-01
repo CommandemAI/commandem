@@ -238,7 +238,7 @@ struct BridgePaneView: View {
                     VStack(alignment: .leading, spacing: Space.sm) {
                         BridgeCommandCard(model: model, previewRolePayload: previewRolePayload,
                                           openPane: { paneHost?.handoff(.pane($0)) },
-                                          windowCommand: { model.pendingWindowCommand = $0 },
+                                          windowCommand: { model.queueWindowCommand($0, because: "bridge.action") },
                                           previewExpanded: previewStartWorkOpen)
                         if let section = documentSection {
                             documentView(derived.plan, section: section, now: now)

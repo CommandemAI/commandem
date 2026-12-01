@@ -142,7 +142,7 @@ enum NotificationRouteApplier {
             }
             model.navigate(to: name, reason: "opened from a notification")
         case .windowCommand(let command):
-            model.pendingWindowCommand = command
+            model.queueWindowCommand(command, because: "notification")
         case .approval, .none:
             break // approvals use the rechecked path in CommandemApp
         }

@@ -123,6 +123,6 @@ enum TranscriptQuickLook {
         guard let panel = QLPreviewPanel.shared() else { return }
         panel.dataSource = data
         panel.reloadData()
-        panel.makeKeyAndOrderFront(nil)
+        panel.requestFocus(.makeKeyAndOrderFront, because: "show-quick-look")
     }
 }

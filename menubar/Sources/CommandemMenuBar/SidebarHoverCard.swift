@@ -555,7 +555,7 @@ final class SidebarHoverCardController {
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
         if !panel.isVisible {
             panel.alphaValue = 0
-            panel.orderFrontRegardless()
+            panel.requestFocus(.orderFrontRegardless, because: "show-sidebar-hover-card")
         }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = Motion.reduced ? 0 : 0.12

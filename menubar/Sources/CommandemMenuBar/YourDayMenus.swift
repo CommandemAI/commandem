@@ -146,8 +146,8 @@ enum YourDayMenus {
 
     /// A real left click: mouse down and up posted to the application queue, so AppKit tracking loops see the matching mouse-up.
     private static func sendClick(at p: NSPoint, in window: NSWindow) {
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
+        NSApp.requestActivation(because: "menu-test-driver")
+        window.requestFocus(.makeKeyAndOrderFront, because: "menu-test-driver")
         let t = ProcessInfo.processInfo.systemUptime
         for (type, dt) in [(NSEvent.EventType.leftMouseDown, 0.0), (.leftMouseUp, 0.05)] {
             if let ev = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: t + dt,

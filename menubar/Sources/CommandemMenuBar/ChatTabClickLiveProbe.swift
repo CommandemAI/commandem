@@ -119,7 +119,7 @@ enum ChatTabClickLiveProbe {
                 && ($0.contentView?.bounds.width ?? 0) > 500
                 && ($0.contentView?.bounds.height ?? 0) > 300 }
             for extra in windows where extra !== window { extra.close() }
-            window.makeKeyAndOrderFront(nil)
+            window.requestFocus(.makeKeyAndOrderFront, because: "tab-click-probe")
             await settle(0.5)
 
             try await command("tabClickFixture:setup", model: model)
@@ -206,7 +206,7 @@ enum ChatTabClickLiveProbe {
     }
 
     private static func command(_ value: String, model: CommandemModel) async throws {
-        model.pendingWindowCommand = value
+        model.queueWindowCommand(value, because: "tab-click-probe")
         for _ in 0..<80 {
             if model.pendingWindowCommand == nil { await settle(0.3); return }
             await settle(0.025)

@@ -696,7 +696,7 @@ struct NeedsYouPanel: View {
 
     private func apply(_ route: NeedsYouRoute) {
         switch route {
-        case .windowCommand(let c): model.pendingWindowCommand = c
+        case .windowCommand(let c): model.queueWindowCommand(c, because: "home.attention")
         case .inboxReview(let id): model.openPrivacyRecovery(id)
         case .debrief(let id): model.openDebrief(runID: id)
         case .project(let p): onSelect(p)

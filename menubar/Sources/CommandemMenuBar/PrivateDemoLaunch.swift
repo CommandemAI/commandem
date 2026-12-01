@@ -256,8 +256,8 @@ private final class PrivateDemoApplication: NSObject, NSApplicationDelegate {
         window.contentView = NSHostingView(rootView: PrivateDemoView(store: store))
         window.minSize = NSSize(width: 900, height: 600)
         self.window = window
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        window.requestFocus(.makeKeyAndOrderFront, because: "show-private-demo")
+        NSApp.requestActivation(because: "show-private-demo")
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) {

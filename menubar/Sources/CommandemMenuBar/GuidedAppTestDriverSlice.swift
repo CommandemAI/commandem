@@ -575,7 +575,7 @@ enum GuidedAppTestDriverSlice {
             model.projects = fixtureProjects
             phase = "home-command"
             let before = try await observeAction(model: model, action: .home) {
-                model.pendingWindowCommand = "home"
+                model.queueWindowCommand("home", because: "guided-test-driver")
                 return nil
             }
             guard before.isHome else { throw Failure.wrongState }
@@ -816,7 +816,7 @@ enum GuidedAppTestDriverSlice {
                 "fixtureCLIBound": model.commandemPath == expectedCLI
             ])
             let before = try await observeAction(model: model, action: .home) {
-                model.pendingWindowCommand = "home"; return nil
+                model.queueWindowCommand("home", because: "guided-test-driver"); return nil
             }
             recordPendingCommandPoint(.homeResumed, model: model, generation: before.generation,
                                       command: model.pendingWindowCommand)
