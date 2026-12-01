@@ -298,7 +298,7 @@ final class RawSettingsAppTestDriverScenario {
         preferenceRootStoreSupplied = true
         parent.contentView = NSHostingView(rootView: root.defaultAppStorage(preferences.defaults)
             .environment(\.accessibilityEnabled, true))
-        parent.makeKeyAndOrderFront(nil)
+        parent.requestFocus(.makeKeyAndOrderFront, because: "settings-test-driver")
     }
 
     private func didMountRoot(_ window: NSWindow, open: @escaping () -> Void, presented: @escaping () -> Bool) {

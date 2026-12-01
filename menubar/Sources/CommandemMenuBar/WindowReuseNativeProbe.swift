@@ -205,12 +205,12 @@ struct WindowReuseNativeProbeView: View {
         VStack {
             Text("Isolated native URL fixture")
             Text(model.pendingNavigation ?? "Ready")
-            Button("New Window") { openWindow(id: CommandemApp.windowID) }
+            Button("New Window") { openWindow.requestMainWindow(because: "window-reuse-probe") }
         }
         .background(MarkerView())
         .task {
             await WindowReuseNativeProbe.run(model: model) {
-                openWindow(id: CommandemApp.windowID)
+                openWindow.requestMainWindow(because: "window-reuse-probe")
             }
         }
     }

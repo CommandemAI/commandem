@@ -1244,7 +1244,7 @@ struct HomeFleetFeed: View {
         }
     }
 
-    private func openFromHome(_ command: String) { model.pendingWindowCommand = command }
+    private func openFromHome(_ command: String) { model.queueWindowCommand(command, because: "home.command") }
 
     var body: some View {
         let _ = RenderWatch.tick("HomeFleetFeed")

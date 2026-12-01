@@ -689,7 +689,7 @@ final class CommandemModel {
         if request.target.postOpenHint == .buildTaskStaged {
             flash("Build task staged. Review it in Command Center.",
                   actionTitle: "Open Command Center") { [weak self] in
-                self?.pendingWindowCommand = "missionControl"
+                self?.queueWindowCommand("missionControl", because: "project-created")
             }
         } else {
             flash("Opened \(delivery.project.name) (just created or registered)")
@@ -806,7 +806,31 @@ final class CommandemModel {
     // Set by the macOS app menu bar (the Commands menu): the window opens and
     // runs the named action (palette/add/allGraph/usage/health/activity/
     // approvals). Auto-cleared once the window dispatches it.
-    var pendingWindowCommand: String? = nil
+    @ObservationIgnored private var pendingWindowOrigin: WindowFocusEvidence.Origin?
+    var pendingWindowCommand: String? = nil {
+        didSet { pendingWindowOrigin = pendingWindowCommand == nil ? nil : WindowFocusEvidence.origin }
+    }
+
+    /// The queued command can outlive its URL, notification or menu callback.
+    /// A replacement supersedes the previous origin, just as it supersedes the command.
+    func queueWindowCommand(_ command: String, because reason: StaticString,
+                            file: StaticString = #fileID, line: UInt = #line) {
+        guard WindowFocusEvidence.isPaneCommand(command) else {
+            pendingWindowCommand = command
+            return
+        }
+        WindowFocusEvidence.withRoute(.named(reason), file: file, line: line) {
+            pendingWindowCommand = command
+        }
+    }
+
+    func receivingWindowCommand(_ handle: @escaping (String?) -> Void) -> (String?) -> Void {
+        { command in
+            // Another window or a newer request can change the slot before SwiftUI calls us.
+            let origin = self.pendingWindowCommand == command ? self.pendingWindowOrigin : nil
+            WindowFocusEvidence.withOrigin(origin) { handle(command) }
+        }
+    }
     var pendingReplayRunID: String? = nil
     /// One-shot: a validated commandem://install link. Discover resolves it and
     /// shows the Will install pane; opening a link never installs.

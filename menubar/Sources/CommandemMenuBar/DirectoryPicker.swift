@@ -43,5 +43,5 @@ func chooseDirectory(message: String, prompt: String = "Choose",
     } else {
         panel.begin(completionHandler: handle)
     }
-    NSApp.activate(ignoringOtherApps: true)
+    NSApp.requestActivation(because: "show-directory-picker")
 }

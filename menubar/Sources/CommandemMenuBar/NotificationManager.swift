@@ -385,10 +385,12 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         var openRoute: (NotificationDestination.Route) -> Void = { route in
             Task { @MainActor in
                 NotificationRouteApplier.apply(route, model: SnapshotDelegate.dockModel)
-                NotificationCenter.default.post(name: .commandemSummon, object: nil)
+                WindowFocusEvidence.withRoute(.named("notification-summon")) {
+                    NotificationCenter.default.post(name: .commandemSummon, object: nil)
+                }
             }
         }
-        var activate: () -> Void = { NSApp.activate(ignoringOtherApps: true) }
+        var activate: () -> Void = { NSApp.requestActivation(because: "notification-response") }
         /// Answers one approval through the in-app card's own path and reports
         /// the outcome. Injected so tests use a fake sink.
         var answerApproval: (ApprovalNotificationAnswer.Decision,
@@ -456,18 +458,21 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                 action: "default", project: project, attempt: attempt, privacyMode: privacyMode,
                 interruption: info["commandem_interruption"] as? String))
         }
-        switch NotificationDestination.route(
+        let route = NotificationDestination.route(
             destination: info["destination"] as? String,
             reference: info["reference"] as? String,
-            project: info["project"] as? String) {
-        case .approval(let reference, let project):
-            effects.openApproval(reference, project)
-        case .none:
-            break
-        case let route:
-            effects.openRoute(route)
+            project: info["project"] as? String)
+        WindowFocusEvidence.withRoute(.notification(route)) {
+            switch route {
+            case .approval(let reference, let project):
+                effects.openApproval(reference, project)
+            case .none:
+                break
+            case let route:
+                effects.openRoute(route)
+            }
+            effects.activate()
         }
-        effects.activate()
     }
 
     /// Allow/Deny pressed on a notification. Records the action, answers through
