@@ -120,6 +120,23 @@ func (c coverage) covers(area string) bool {
 	return false
 }
 
+// makeTargets maps the Makefile targets that run tests to what they cover.
+// Targets that only build (snapshots, install) or run another toolchain the
+// receipt check does not track (android-test, web-client-test) are absent.
+// swift-test-rerun-failed re-runs a subset, so it is absent too.
+var makeTargets = map[string]coverage{
+	"test":             {allGo: true},
+	"test-race":        {allGo: true},
+	"test-go-recorded": {allGo: true},
+	"e2e":              {pkgs: []pkgSpec{{dir: "test/e2e"}}},
+	"swift-test-batch": {swift: true},
+	"swift-test-full":  {swift: true},
+	"snapshot-test":    {swift: true},
+	"menubar-test":     {swift: true},
+	"ios-test":         {swift: true},
+	"ci-local":         {allGo: true, swift: true, py: true},
+}
+
 // goFlagsWithValue are `go test` flags whose value is the next token.
 var goFlagsWithValue = map[string]bool{
 	"-run": true, "-count": true, "-timeout": true, "-tags": true, "-p": true,
@@ -151,57 +168,72 @@ func parseCommand(command, relCwd string) coverage {
 				if t == "&&" || t == ";" {
 					break
 				}
-				switch t {
-				case "test", "ci-local":
-					c.allGo = true
-				case "swift-test-batch":
-					c.swift = true
-				}
-				if t == "ci-local" {
-					c.swift, c.py = true, true
+				if m, ok := makeTargets[t]; ok {
+					c.allGo = c.allGo || m.allGo
+					c.swift = c.swift || m.swift
+					c.py = c.py || m.py
 				}
 			}
 		case "go":
 			if i+1 < len(toks) && toks[i+1] == "test" {
-				i += 2
-				var args []string
-				for ; i < len(toks); i++ {
-					t := toks[i]
-					if t == "&&" || t == ";" || t == "||" || t == "|" || t == "-args" {
-						break
-					}
-					if strings.HasPrefix(t, "-") {
-						if !strings.Contains(t, "=") && goFlagsWithValue[t] {
-							i++
-						}
-						continue
-					}
-					args = append(args, t)
-				}
-				if len(args) == 0 {
-					args = []string{"."}
-				}
-				for _, a := range args {
-					a = strings.TrimPrefix(a, "github.com/CommandemAI/commandem/")
-					if a != "." && a != "..." && !strings.HasPrefix(a, "./") && !strings.HasPrefix(a, "../") && !isRepoRel(a) {
-						continue
-					}
-					rec := strings.HasSuffix(a, "...")
-					a = strings.TrimSuffix(strings.TrimSuffix(a, "..."), "/")
-					if a == "" {
-						a = "."
-					}
-					dir := path.Clean(path.Join(relCwd, a))
-					if dir == "." && rec {
-						c.allGo = true
-					}
-					c.pkgs = append(c.pkgs, pkgSpec{dir: dir, recursive: rec})
-				}
-				i--
+				i = c.addGoArgs(toks, i+2, relCwd) - 1
+			}
+		case "swiftpm.sh":
+			// The repo wrapper: only its `test` subcommand runs tests.
+			if i+1 < len(toks) && toks[i+1] == "test" {
+				c.swift = true
+			}
+		case "go-test-capped.sh":
+			// scripts/git-hooks/go-test-capped.sh takes `go test` arguments;
+			// --serial-split (the make test form) runs the whole suite.
+			if i+1 < len(toks) && toks[i+1] == "--serial-split" {
+				c.allGo = true
+				i++
+			} else {
+				i = c.addGoArgs(toks, i+1, relCwd) - 1
 			}
 		}
 	}
 	return c
+}
+
+// addGoArgs reads `go test` style arguments starting at toks[i] and returns
+// the index of the first token it did not consume.
+func (c *coverage) addGoArgs(toks []string, i int, relCwd string) int {
+	var args []string
+	for ; i < len(toks); i++ {
+		t := toks[i]
+		if t == "&&" || t == ";" || t == "||" || t == "|" || t == "-args" {
+			break
+		}
+		if strings.HasPrefix(t, "-") {
+			if !strings.Contains(t, "=") && goFlagsWithValue[t] {
+				i++
+			}
+			continue
+		}
+		args = append(args, t)
+	}
+	if len(args) == 0 {
+		args = []string{"."}
+	}
+	for _, a := range args {
+		a = strings.TrimPrefix(a, "github.com/CommandemAI/commandem/")
+		if a != "." && a != "..." && !strings.HasPrefix(a, "./") && !strings.HasPrefix(a, "../") && !isRepoRel(a) {
+			continue
+		}
+		rec := strings.HasSuffix(a, "...")
+		a = strings.TrimSuffix(strings.TrimSuffix(a, "..."), "/")
+		if a == "" {
+			a = "."
+		}
+		dir := path.Clean(path.Join(relCwd, a))
+		if dir == "." && rec {
+			c.allGo = true
+		}
+		c.pkgs = append(c.pkgs, pkgSpec{dir: dir, recursive: rec})
+	}
+	return i
 }
 
 // isRepoRel accepts a module-relative import path such as internal/foo once
