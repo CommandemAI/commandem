@@ -1,0 +1,15 @@
+{
+  "$id": "https://commandem.app/contract/admiral_say_request.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Request body of POST /api/admiral/say. Generated from internal/contract.AdmiralSayRequest by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "text": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "text"
+  ],
+  "title": "commandem /api/admiral/say request v1",
+  "type": "object"
+}

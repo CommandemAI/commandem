@@ -155,6 +155,30 @@ func Payloads() []PayloadSpec {
 			Type:        reflect.TypeOf(PairDevicesResponse{}),
 		},
 		{
+			ID:          "admiral_lane",
+			Title:       "commandem /api/admiral v1",
+			Description: "Body of GET /api/admiral: the registered @admiral lane's session id and live and busy flags, with no transcript content. Generated from internal/contract.AdmiralLaneResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(AdmiralLaneResponse{}),
+		},
+		{
+			ID:          "admiral_say_request",
+			Title:       "commandem /api/admiral/say request v1",
+			Description: "Request body of POST /api/admiral/say. Generated from internal/contract.AdmiralSayRequest by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(AdmiralSayRequest{}),
+		},
+		{
+			ID:          "admiral_say",
+			Title:       "commandem /api/admiral/say v1",
+			Description: "Body of POST /api/admiral/say: the staged announce id, never the text. Generated from internal/contract.AdmiralSayResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(AdmiralSayResponse{}),
+		},
+		{
+			ID:          "push_id_payload",
+			Title:       "commandem Web Push id-only payload v1",
+			Description: "The Web Push payload for an owner step or an Admiral message: kind and id only, content fetched after auth. Generated from internal/contract.PushIDPayload by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(PushIDPayload{}),
+		},
+		{
 			ID:          "health",
 			Title:       "commandem /api/health v1",
 			Description: "Body of GET /api/health: the authenticated capability probe. Generated from internal/contract.HealthResponse by `go generate ./internal/contract/...`; do not hand-edit.",

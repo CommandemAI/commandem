@@ -744,7 +744,7 @@ Generated from `docs/known-issues.json` (34 entries, as of 2026-11-29). A **know
   with FCM as the relay instead. `pushPayload` (cmd/commandem/webpush.go) is deliberately
   bounded to `title`/`body`/`project` only (asserted by
   `TestPushPayloadStaysWithinByteBudgetAndNamedFields`), so the relay only
-  ever sees that much, never event/diff content. Separately, Android's
+  ever sees that much, never event/diff content. Owner-step and Admiral pushes are narrower still: `{kind, id}` only (`contract.PushIDPayload`, `TestOwnerStepPushPayloadIsIdsOnly`), with the content fetched after the client authenticates. Separately, Android's
   Doze mode defers normal-priority FCM delivery until the next maintenance
   window and aggressive OEM battery managers (Samsung, Xiaomi, Huawei) can
   drop a backgrounded connection outright -- commandem sets `Urgency: high`

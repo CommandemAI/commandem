@@ -1,0 +1,30 @@
+{
+  "$id": "https://commandem.app/contract/admiral_lane.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Body of GET /api/admiral: the registered @admiral lane's session id and live and busy flags, with no transcript content. Generated from internal/contract.AdmiralLaneResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "busy": {
+      "type": "boolean"
+    },
+    "live": {
+      "type": "boolean"
+    },
+    "registered": {
+      "type": "boolean"
+    },
+    "schema_version": {
+      "type": "integer"
+    },
+    "session_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "busy",
+    "live",
+    "registered",
+    "schema_version"
+  ],
+  "title": "commandem /api/admiral v1",
+  "type": "object"
+}
