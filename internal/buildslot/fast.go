@@ -17,7 +17,7 @@ import (
 func fastPath() string { return filepath.Join(Dir(), "fast-0.lock") }
 
 func tryAcquireFast(rec Holder) (*Held, error) {
-	if err := os.MkdirAll(Dir(), 0o755); err != nil {
+	if err := ensureDir(); err != nil {
 		return nil, err
 	}
 	f, err := os.OpenFile(fastPath(), os.O_RDWR|os.O_CREATE, 0o644)

@@ -171,3 +171,13 @@ func CheckDir() error {
 	}
 	return nil
 }
+
+// ensureDir validates the slot dir (CheckDir) and creates it. Every library
+// write goes through it, so a caller other than `slot run` cannot create slot
+// state in a relative dir or inside a repository.
+func ensureDir() error {
+	if err := CheckDir(); err != nil {
+		return fmt.Errorf("commandem: slot: %w", err)
+	}
+	return os.MkdirAll(Dir(), 0o755)
+}

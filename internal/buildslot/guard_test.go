@@ -1,0 +1,119 @@
+package buildslot
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The library, not only the `slot run` verb, must refuse a relative or
+// in-worktree slot dir: any caller of AppendRecord/Acquire/scale writes
+// through Dir(). Trigger: untracked slots/ (runs.jsonl, scale.json,
+// slot-0.lock, queue/mutex) appeared in a workbench.
+func TestLibraryWritesRefuseRelativeSlotDir(t *testing.T) {
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+	t.Setenv(EnvSlotSupportDir, "rel/dir")
+	err := AppendRecord(Record{Label: "guard"})
+	if err == nil || !strings.Contains(err.Error(), "relative") {
+		t.Fatalf("AppendRecord accepted a relative slot dir: %v", err)
+	}
+	if _, serr := os.Stat(filepath.Join(cwd, "rel")); serr == nil {
+		t.Fatal("a relative slot dir was created in the working directory")
+	}
+}
+
+func TestLibraryWritesRefuseWorktreeSlotDir(t *testing.T) {
+	wt := t.TempDir()
+	if err := os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(EnvSlotSupportDir, filepath.Join(wt, "sub"))
+	err := AppendRecord(Record{Label: "guard"})
+	if err == nil || !strings.Contains(err.Error(), "git worktree") {
+		t.Fatalf("AppendRecord accepted an in-worktree slot dir: %v", err)
+	}
+	if _, serr := os.Stat(filepath.Join(wt, "sub")); serr == nil {
+		t.Fatal("slot state was written inside a git worktree")
+	}
+}
+
+// TestMain fails the package if its test run left slot state under the repo
+// root (the instrument for the stray slots/ dir that could not be convicted).
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if root := repoRoot(); root != "" {
+		if stray := untrackedUnignored(root, straySlotState(root)); len(stray) > 0 {
+			os.Stderr.WriteString("commandem: test run left slot state under the repo root: " + strings.Join(stray, ", ") + "\n")
+			code = 1
+		}
+	}
+	os.Exit(code)
+}
+
+func repoRoot() string {
+	wd, _ := os.Getwd()
+	for p := wd; ; p = filepath.Dir(p) {
+		if _, err := os.Stat(filepath.Join(p, "go.mod")); err == nil {
+			return p
+		}
+		if filepath.Dir(p) == p {
+			return ""
+		}
+	}
+}
+
+// straySlotState lists slots/ dirs holding slot files anywhere under root.
+func straySlotState(root string) []string {
+	var out []string
+	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() && (d.Name() == ".git" || d.Name() == "node_modules") {
+			return filepath.SkipDir
+		}
+		if d.IsDir() && d.Name() == "slots" {
+			for _, f := range []string{"runs.jsonl", "scale.json", "slot-0.lock", "queue"} {
+				if _, err := os.Lstat(filepath.Join(p, f)); err == nil {
+					out = append(out, p)
+					break
+				}
+			}
+		}
+		return nil
+	})
+	return out
+}
+
+// The stray detector can fail: it must see a planted slots/ dir.
+func TestStraySlotDetectorSeesPlantedState(t *testing.T) {
+	root := t.TempDir()
+	d := filepath.Join(root, "pkg", "slots")
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := straySlotState(root); len(got) != 0 {
+		t.Fatalf("empty slots dir flagged: %v", got)
+	}
+	if err := os.WriteFile(filepath.Join(d, "runs.jsonl"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := straySlotState(root); len(got) != 1 {
+		t.Fatalf("planted slot state not found: %v", got)
+	}
+}
+
+// untrackedUnignored drops paths git ignores (e.g. menubar/.live-support).
+func untrackedUnignored(root string, paths []string) []string {
+	var out []string
+	for _, p := range paths {
+		c := exec.Command("git", "-C", root, "check-ignore", "-q", p)
+		if c.Run() != nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
