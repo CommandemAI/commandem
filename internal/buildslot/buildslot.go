@@ -178,7 +178,7 @@ func (h *Held) Release() {
 }
 
 func tryAcquire(n int, rec Holder) (*Held, error) {
-	if err := os.MkdirAll(Dir(), 0o755); err != nil {
+	if err := ensureDir(); err != nil {
 		return nil, err
 	}
 	for i := 0; i < n; i++ {
@@ -225,7 +225,7 @@ func Status(n int) ([]SlotState, error) {
 		total = i + 1
 	}
 	out := make([]SlotState, 0, total)
-	if err := os.MkdirAll(Dir(), 0o755); err != nil {
+	if err := ensureDir(); err != nil {
 		return nil, err
 	}
 	for i := 0; i < total; i++ {

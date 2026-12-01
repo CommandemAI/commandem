@@ -136,13 +136,11 @@ func (s Scaler) Effective(base int) ScaleState {
 	}
 	if next != cur {
 		st.ChangedAt = now
-		_ = os.MkdirAll(Dir(), 0o755)
-		if b, err := json.Marshal(ScaleChange{At: now, From: cur, To: next, LoadPerCore: perCore}); err == nil {
+		if b, err := json.Marshal(ScaleChange{At: now, From: cur, To: next, LoadPerCore: perCore}); err == nil && ensureDir() == nil {
 			_ = store.AppendLineCapped(scaleChangesPath(), b, 0o644, 500)
 		}
 	}
-	if b, err := json.Marshal(st); err == nil {
-		_ = os.MkdirAll(Dir(), 0o755)
+	if b, err := json.Marshal(st); err == nil && ensureDir() == nil {
 		_ = store.WriteAtomic(scalePath(), b, 0o644)
 	}
 	return st
