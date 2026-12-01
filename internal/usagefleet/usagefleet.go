@@ -430,6 +430,8 @@ type Inputs struct {
 	TokenCostUnavailable          string
 	AnthropicAPIKey, OpenAIAPIKey bool
 	AWSConfigured                 bool
+	// AWSBudget is set only when AWS is configured; nil keeps the old rows.
+	AWSBudget *AWSBudgetReading
 }
 
 func Age(now, written time.Time) *int64 {
@@ -707,6 +709,9 @@ func foldRows(in Inputs) []Row {
 	}
 	if in.AWSConfigured {
 		rows = append(rows, Row{Provider: "aws bedrock", Kind: "credits", Window: "billing", Evidence: EvidenceUnavailable, Source: "Cost Explorer lags ~24h; credits: Billing > Credits", ConsoleURL: "https://console.aws.amazon.com/billing/home#/credits"})
+		if in.AWSBudget != nil {
+			rows = append(rows, AWSBudgetRows(*in.AWSBudget, in.Now)...)
+		}
 	}
 	return rows
 }
@@ -894,6 +899,11 @@ func Read(ctx context.Context, now time.Time, cacheOnly, noProbe bool, src Sourc
 	exhausted, at := agents.GeminiQuotaObservation()
 	in := Inputs{AntigravityAccounts: antigravityAccounts, Now: now, ClaudeAccounts: claudeAccounts, CodexAccounts: codexAccounts, GeminiAccounts: geminiAccounts, ReceiptsWritten: ModTime(support.Path("receipts.jsonl")), Receipts: receipts, ReceiptsError: err != nil, GeminiExhausted: exhausted, GeminiObserved: at, AWSConfigured: AWSConfigured()}
 	in.TokenCost, in.TokenCostAt, in.TokenCostUnavailable = TokenEstimateMode(now, cacheOnly)
+	if in.AWSConfigured {
+		// Cached read never runs aws; a probing read refreshes after 1 h.
+		r := AWSBudgetMode(ctx, now, noProbe || cacheOnly)
+		in.AWSBudget = &r
+	}
 	in.AnthropicAPIKey = os.Getenv("ANTHROPIC_API_KEY") != ""
 	in.OpenAIAPIKey = os.Getenv("OPENAI_API_KEY") != ""
 	demotions, escalations := agents.RoleRoutingCounts(now, "")
