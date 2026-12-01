@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
@@ -45,16 +44,16 @@ android {
     // rather than silently building against stale or missing types.
     sourceSets {
         getByName("main") {
-            kotlin.srcDir("../../contract/gen/kotlin")
+            kotlin.directories += "../../contract/gen/kotlin"
         }
         // FakeHttpServer is shared by the JVM unit tests and the on-device
         // transport test, so both exercise the real HTTP client against the
         // same loopback server.
         getByName("test") {
-            kotlin.srcDir("src/sharedTest/kotlin")
+            kotlin.directories += "src/sharedTest/kotlin"
         }
         getByName("androidTest") {
-            kotlin.srcDir("src/sharedTest/kotlin")
+            kotlin.directories += "src/sharedTest/kotlin"
         }
     }
 
@@ -68,7 +67,7 @@ android {
         // desugaring to parse the Go core's RFC3339 timestamps.
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
+        versionCode = 4
         versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -88,7 +87,8 @@ android {
     buildTypes {
         release {
             signingConfig = if (hasUploadKey) signingConfigs.getByName("upload") else null
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -99,10 +99,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     buildFeatures {
