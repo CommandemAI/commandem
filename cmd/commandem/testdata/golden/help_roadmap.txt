@@ -60,7 +60,7 @@ Flags:
       --suggest                   LLM next-steps from the thesis, Campaigns, Missions + engineering health.
       --supports string           With --add/--set N: the Campaign TITLE this Mission supports ("" clears the link).
       --sync                      Field-level two-way sync with the linked issues: auto-merge each field by rule (done-wins tasks, closed-wins, app-wins title/status, earlier-wins due), pushing + pulling in one pass; true conflicts surface as ONE inbox card. Offline-tolerant; also runs opportunistically after edits.
-      --task-note string          With --add-task: steps, a link or a command for the task (shown copyable on an owner step).
+      --task-note string          With --add-task: steps, a link or a command for the task (shown copyable on an owner step). With --set and no --add-task: "M=text" replaces the note on task M. An owner step (ask) needs a note; a decision needs an options block.
       --task-state string         With --set N: set task M's state as "M=state" (state: pending|done|ask|skip); with --add-task a bare state applies to the new task. ask = an owner step: an agent stops + prompts here and it appears under Your steps in Needs you; skip = agents pass over it.
       --title string              New Mission title (with --set).
       --to int                    ...to position M (1-indexed). Used with --move.

@@ -2227,7 +2227,7 @@ func subcommands() []*cobra.Command {
 				fs.Int("cycle-task", 0, "With --set N: cycle task M's state pending->done->ask->skip.")
 				fs.String("task-state", "", "With --set N: set task M's state as \"M=state\" (state: pending|done|ask|skip); with --add-task a bare state applies to the new task. ask = an owner step: an agent stops + prompts here and it appears under Your steps in Needs you; skip = agents pass over it.")
 				fs.Int("rm-task", 0, "With --set N: remove task M from Mission N.")
-				fs.String("task-note", "", "With --add-task: steps, a link or a command for the task (shown copyable on an owner step).")
+				fs.String("task-note", "", "With --add-task: steps, a link or a command for the task (shown copyable on an owner step). With --set and no --add-task: \"M=text\" replaces the note on task M. An owner step (ask) needs a note; a decision needs an options block.")
 				fs.String("from-chat", "", "With --add-task --task-state ask: the chat session that raised this owner step (defaults to $COMMANDEM_CHAT_ADDRESS).")
 				fs.String("anchor", "", "With --add-task --task-state ask: the transcript message id that asks (default: the latest assistant message of --from-chat).")
 				fs.String("step-kind", "", "With --add-task --task-state ask: decision (closes on your answer in chat) or task (sign-in, account, upload; never closes automatically; default task).")
