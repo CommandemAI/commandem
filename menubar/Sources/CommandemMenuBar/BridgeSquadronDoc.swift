@@ -97,7 +97,10 @@ extension BridgeDoc {
     }
 
     static func squadronModelWord(_ member: SquadronMemberJSON) -> String {
-        guard let model = member.model, !model.isEmpty else { return "model not reported" }
+        guard let model = member.model, !model.isEmpty else {
+            let started = [member.session_id, member.heartbeat_at].contains { $0?.isEmpty == false }
+            return LaneModelText.text(model: nil, started: started)
+        }
         let name = [member.agent, model].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "/")
         return clip(name, 48) + (member.model_source == "reported" ? " (reported)" : "")
     }

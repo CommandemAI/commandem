@@ -75,7 +75,7 @@ final class BridgeCommandViewTests: XCTestCase {
         XCTAssertEqual(c.lanes.last?.status, .idle)
         let side = try XCTUnwrap(c.lanes.first { $0.name == "@commandem-side" })
         XCTAssertEqual(side.task, "Task not reported")
-        XCTAssertEqual(side.agentLine, "Codex · model not reported")
+        XCTAssertEqual(side.agentLine, "Codex · model unknown")
         XCTAssertEqual(side.result, "Not reported")
         XCTAssertEqual(side.actions.map(\.verb), [.openChat])
         let member = try XCTUnwrap(c.lanes.first { $0.id == "sq-1/claude-1" })
