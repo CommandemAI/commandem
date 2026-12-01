@@ -93,12 +93,28 @@ enum AdmiralStatusResult: Equatable {
 }
 
 enum AdmiralDates {
+    /// How many formatters this process has built. A test guard: parsing must
+    /// not build one per call.
+    nonisolated(unsafe) private static var builtCount = 0
+    private static let countLock = NSLock()
+    static var formatterBuildCount: Int { countLock.lock(); defer { countLock.unlock() }; return builtCount }
+
+    private static func build(_ options: ISO8601DateFormatter.Options?) -> ISO8601DateFormatter {
+        countLock.lock(); builtCount += 1; countLock.unlock()
+        let f = ISO8601DateFormatter()
+        if let options { f.formatOptions = options }
+        return f
+    }
+
+    // ISO8601DateFormatter is documented thread-safe for date(from:), so one
+    // pair is shared. Building one costs an ICU locale load (seen on the main
+    // thread in Bridge hang samples), so never build per call.
+    nonisolated(unsafe) private static let plain = build(nil)
+    nonisolated(unsafe) private static let frac = build([.withInternetDateTime, .withFractionalSeconds])
+
     static func parse(_ any: Any?) -> Date? {
         guard let s = any as? String, !s.isEmpty else { return nil }
-        let plain = ISO8601DateFormatter()
         if let d = plain.date(from: s) { return d }
-        let frac = ISO8601DateFormatter()
-        frac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return frac.date(from: s)
     }
 
