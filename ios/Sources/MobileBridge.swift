@@ -145,7 +145,7 @@ struct MobileBridgeCardView: Equatable {
 /// Everything the Bridge screen draws, derived from one read.
 struct MobileBridgeScreen: Equatable {
     static let tileDefs: [(id: String, label: String)] = [
-        ("waiting", "Waiting on you"), ("running", "Running"),
+        ("waiting", "Decisions"), ("running", "Running"),
         ("queued", "Queued"), ("failed", "Failed, last 24h"),
     ]
     static let unknownText = "Unknown"

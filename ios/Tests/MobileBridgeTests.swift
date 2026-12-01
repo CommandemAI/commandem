@@ -12,7 +12,7 @@ final class MobileBridgeTests: XCTestCase {
   "tiles": [
     {
       "id": "waiting",
-      "label": "Waiting on you",
+      "label": "Decisions",
       "state": "ok",
       "value": 2,
       "detail": "2 decisions",
@@ -121,7 +121,7 @@ final class MobileBridgeTests: XCTestCase {
   "tiles": [
     {
       "id": "waiting",
-      "label": "Waiting on you",
+      "label": "Decisions",
       "state": "ok",
       "value": 2,
       "detail": "2 decisions",
@@ -215,11 +215,19 @@ final class MobileBridgeTests: XCTestCase {
 
     // MARK: decoding
 
+    func testDecisionsTileLabelAndDemoCountMatchTheInbox() {
+        XCTAssertEqual(MobileBridgeScreen.tileDefs.first?.label, "Decisions")
+        let waiting = DemoData.bridge.tiles.first { $0.id == "waiting" }
+        XCTAssertEqual(waiting?.label, "Decisions")
+        let decisions = DemoData.inbox.filter { $0.kind == "approval" || $0.kind == "plan" }.count
+        XCTAssertEqual(waiting?.value, decisions, "demo tile must equal approvals plus plans on the demo inbox")
+    }
+
     func testDecodesTheHandlerShape() throws {
         let r = try decode(Self.okJSON)
         XCTAssertEqual(r.tiles.map(\.id), ["waiting", "running", "queued", "failed"])
         XCTAssertEqual(r.tiles.map(\.value), [2, 1, 1, 1])
-        XCTAssertEqual(r.tiles[0].label, "Waiting on you")
+        XCTAssertEqual(r.tiles[0].label, "Decisions")
         XCTAssertEqual(r.cards.map(\.project), ["alpha", "beta"])
         XCTAssertEqual(r.cards[0].waiting, 1)
         XCTAssertEqual(r.cards[0].rows.map(\.kind), ["waiting", "running", "failed"])
