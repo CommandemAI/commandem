@@ -193,7 +193,11 @@ private fun CommandemNavigation(
         composable(Routes.NEEDS_YOU) {
             val currentApi = api
             if (currentApi != null) {
-                InboxScreenHost(api = currentApi)
+                NeedsYouScreenHost(
+                    api = currentApi,
+                    ownerGate = ownerGate,
+                    onOpenProject = { name -> navController.navigate(Routes.projectDetail(name)) },
+                )
             }
         }
         composable(Routes.CHATS) {

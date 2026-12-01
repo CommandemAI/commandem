@@ -141,6 +141,70 @@ fun HomeScreenHost(
     }
 }
 
+/**
+ * Loads the three existing feeds (status attention, approvals, inbox) and
+ * merges them with [needsYouRows]. A feed that fails to load is skipped as long
+ * as another one loaded; the tab errors only when all three fail. "Open" is
+ * navigation, so it is handed to [onOpenProject] instead of dispatched.
+ */
+@Composable
+fun NeedsYouScreenHost(
+    api: CommandemApi,
+    modifier: Modifier = Modifier,
+    ownerGate: OwnerGate = rememberUnavailableOwnerGate(),
+    onOpenProject: (String) -> Unit = {},
+) {
+    val access = rememberMutationAccess(api)
+    var state by remember(api) { mutableStateOf<LoadState<List<NeedsYouRow>>>(LoadState.Loading) }
+    var busyKey by remember(api) { mutableStateOf<String?>(null) }
+    var error by remember(api) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    suspend fun load() {
+        val approvals = try { api.approvals().approvals } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        val status = try { api.status().attention } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        val inbox = try { api.inbox().items } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        state = if (approvals == null && status == null && inbox == null) {
+            LoadState.Error("Could not load what needs you.")
+        } else {
+            LoadState.Loaded(needsYouRows(approvals.orEmpty(), status.orEmpty(), inbox.orEmpty()))
+        }
+    }
+    LaunchedEffect(api) { load() }
+
+    fun act(key: String, fallback: String, block: suspend () -> OwnerAuthResult?) {
+        if (busyKey != null) return
+        error = null
+        busyKey = key
+        scope.launch {
+            try {
+                val result = block()
+                if (result is OwnerAuthResult.Failed) error = result.message else if (result !is OwnerAuthResult.Canceled) load()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.userMessage(fallback)
+            } finally {
+                busyKey = null
+            }
+        }
+    }
+
+    NeedsYouScreen(
+        state = state,
+        modifier = modifier,
+        mutationAccess = access,
+        busyKey = busyKey,
+        error = error,
+        onApprove = { id -> act("approval:$id", "Could not record that decision.") { approveOnce(api, ownerGate, id) } },
+        onDeny = { id -> act("approval:$id", "Could not record that decision.") { denyOnce(api, ownerGate, id) } },
+        onProjectAction = { action, project ->
+            if (action == ProjectAction.OPEN) onOpenProject(project)
+            else act("project:$project", "Could not ${action.verb} this project.") { runProjectAction(api, action, project); null }
+        },
+    )
+}
+
 @Composable
 fun InboxScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
     var state by remember(api) { mutableStateOf<LoadState<InboxResponse>>(LoadState.Loading) }
