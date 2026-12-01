@@ -623,6 +623,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit staged records, receipts, history or the lane ledger snapshot as JSON (machine mode; no interactive confirm).")
 				fs.Bool("history", false, "Show durable stored/delivered/uncertain/drafted/skipped/expired outcomes without message bodies; stage nothing.")
 				fs.String("receipt", "", "Inspect one retained note by exact correlation ID; accepts only --json and stages nothing.")
+				fs.String("ack", "", "Receiver ack: mark one retained note ID acted on. Requires --evidence; the first ack wins; stages nothing.")
+				fs.String("evidence", "", "With --ack: the verifying output you ran and saw (quote it; a claim without output is refused).")
 				fs.Bool("archived", false, "With --history: also list archived (routed, expired or pruned) note records, marked as archived; content-free.")
 				fs.Bool("lanes", false, "Inspect the persisted chat lane ledger snapshot; not verified live. Accepts only --json; stages nothing.")
 				fs.IntP("n", "n", 20, "With --history: maximum recent outcomes (0 = all).")
