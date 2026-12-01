@@ -2297,6 +2297,8 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON under the key owner_steps.")
 				fs.String("done", "", "Mark the owner step with this task id done (the owner's act; refused in an unattended run).")
+				fs.String("answer", "", "Answer the owner step with this id by picking one of its own options with --option (the owner's act; refused in an unattended run).")
+				fs.Int("option", 0, "With --answer: the 1-based option to pick, from the step's options block.")
 				fs.String("snooze", "", "Hide the owner step with this task id for --for (default 24h).")
 				fs.String("unsnooze", "", "Clear the snooze on this task id.")
 				fs.String("for", "", "With --snooze: how long (Go duration, e.g. 4h).")
