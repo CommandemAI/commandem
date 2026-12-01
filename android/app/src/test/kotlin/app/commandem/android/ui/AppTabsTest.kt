@@ -5,15 +5,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * The strict iOS/Android pair: exactly three top-level tabs, in the order and
+ * The strict iOS/Android pair: exactly four top-level tabs, in the order and
  * with the labels the shared vocabulary names (contract/vocab.json app_tabs and
  * app_tab_labels). When vocab.json does not carry the keys yet (the lane that
  * adds them lands separately) the test falls back to the same values stubbed
  * here, so it stays a real check of Android against the agreed wire values.
  */
 class AppTabsTest {
-    private val stubIds = listOf("needs_you", "chats", "fleet")
-    private val stubLabels = mapOf("needs_you" to "Needs you", "chats" to "Chats", "fleet" to "Fleet")
+    private val stubIds = listOf("needs_you", "chats", "fleet", "bridge")
+    private val stubLabels = mapOf("needs_you" to "Needs you", "chats" to "Chats", "fleet" to "Fleet", "bridge" to "Bridge")
 
     private fun vocabText(): String? {
         var dir: File? = File("").absoluteFile
@@ -51,7 +51,7 @@ class AppTabsTest {
     }
 
     @Test
-    fun exactlyThreeTabs() {
-        assertEquals(3, AppTabs.all.size)
+    fun exactlyFourTabs() {
+        assertEquals(4, AppTabs.all.size)
     }
 }
