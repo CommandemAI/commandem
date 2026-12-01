@@ -175,7 +175,11 @@ func baseEnv(home string) []string {
 		"COMMANDEM_DONE_RECEIPT=off",
 		// CFPreferences ignores HOME: point the menubar-defaults migration at a
 		// throwaway domain, and mark the run so the real domain is refused.
-		"COMMANDEM_APPPREFS_DOMAIN=com.scarcrux.commandem.e2e-throwaway", "COMMANDEM_E2E=1"}
+		"COMMANDEM_APPPREFS_DOMAIN=com.scarcrux.commandem.e2e-throwaway", "COMMANDEM_E2E=1",
+		// Slot state follows the real support dir unless told otherwise (a temp
+		// HOME falls back to it), so e2e slot cases would share the live fleet's
+		// slots and receipts. Keep them in the throwaway HOME's support dir.
+		"COMMANDEM_SLOT_SUPPORT_DIR=" + supportPath(home)}
 	if runtime.GOOS == "windows" {
 		env = append(env, "USERPROFILE="+home)
 	}
