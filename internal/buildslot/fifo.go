@@ -18,6 +18,9 @@ import (
 // next admission to reap the abandoned ticket without PID or age guesses.
 func queueLock(ctx context.Context, q string) (*os.File, error) {
 	dir := filepath.Join(Dir(), q)
+	if e := CheckDir(); e != nil {
+		return nil, fmt.Errorf("commandem: slot: %w", e)
+	}
 	if e := os.MkdirAll(dir, 0700); e != nil {
 		return nil, e
 	}

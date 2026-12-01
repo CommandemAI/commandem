@@ -3,9 +3,11 @@ package buildslot
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -170,4 +172,34 @@ func CheckDir() error {
 		}
 	}
 	return nil
+}
+
+// ensureDir validates the slot dir (CheckDir) and creates it. Every library
+// write goes through it, so a caller other than `slot run` cannot create slot
+// state in a relative dir or inside a repository.
+func ensureDir() error {
+	if err := CheckDir(); err != nil {
+		return fmt.Errorf("commandem: slot: %w (%s)", err, callerContext())
+	}
+	return os.MkdirAll(Dir(), 0o755)
+}
+
+// callerContext names who is asking: executable basename, parent pid and
+// process name (best effort; never argv, which can carry tokens), cwd, resolved slot dir and the env var that pointed there.
+func callerContext() string {
+	wd, _ := os.Getwd()
+	ppid := os.Getppid()
+	parent := ""
+	if out, err := exec.Command("ps", "-o", "comm=", "-p", strconv.Itoa(ppid)).Output(); err == nil {
+		parent = strings.TrimSpace(string(out))
+	}
+	via := "none (account default)"
+	for _, k := range []string{EnvSlotSupportDir, "COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR", "COMMANDEM_HOME", "POLARIS_HOME", "HOME"} {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			via = k + "=" + v
+			break
+		}
+	}
+	return fmt.Sprintf("caller: command=%s ppid=%d parent=%q cwd=%s slot_dir=%s via=%s",
+		filepath.Base(os.Args[0]), ppid, parent, wd, Dir(), via)
 }
