@@ -6,7 +6,9 @@ import { ApiClient, ApiError } from "../api/client";
 import type { ProjectRow, SessionsResponse } from "../api/types";
 import { ChatMessageBubble } from "../components/ChatMessageBubble";
 import { StalenessLabel } from "../components/StalenessLabel";
+import { continueProjects, newestSession } from "../format/chatEntry";
 import { formatAge } from "../format/labels";
+import { showToast } from "../state/toast";
 import {
   appendStreamingDelta as reduceAppendDelta,
   applyPrivacyLabel,
@@ -35,7 +37,7 @@ export function ChatScreen(props: {
 }): React.ReactElement {
   const { api, route, projects, deviceScope, allowDispatch = true } = props;
   if (!("project" in route)) {
-    return <ChatProjectPicker projects={projects} />;
+    return <ChatProjectPicker api={api} projects={projects} />;
   }
   if (!("session" in route)) {
     return <ChatSessionList key={route.project} api={api} project={route.project} />;
@@ -54,15 +56,59 @@ export function ChatScreen(props: {
 
 // ---- Project picker (no project chosen yet) -------------------------------
 
-function ChatProjectPicker(props: { projects: ProjectRow[] }): React.ReactElement {
+function ChatProjectPicker(props: { api: ApiClient; projects: ProjectRow[] }): React.ReactElement {
+  const { api } = props;
   const [filter, setFilter] = useState("");
+  const [opening, setOpening] = useState<string | null>(null);
   const q = filter.trim().toLowerCase();
   const filtered = props.projects.filter((p) => !q || p.name.toLowerCase().includes(q));
+  const cont = q ? [] : continueProjects(props.projects);
+
+  // One tap: open the project's newest session straight into the composer, or
+  // a new chat when it has none (iOS MobileChatEntry). A failed lookup falls
+  // back to the project's session list rather than stranding the tap.
+  async function openNewest(project: string) {
+    setOpening(project);
+    try {
+      const resp = await api.getSessions(project);
+      const newest = newestSession(resp.sessions ?? []);
+      if (newest) {
+        saveSessionAgent(project, newest.id, newest.provider);
+        navigate({ screen: "chat", project, session: newest.id });
+      } else {
+        navigate({ screen: "chat", project, session: NEW_CHAT_SESSION });
+      }
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : "Could not load sessions");
+      navigate({ screen: "chat", project });
+    } finally {
+      setOpening(null);
+    }
+  }
+
   return (
     <div className="screen screen-chat">
       <div className="screen-header">
-        <h1>Chat</h1>
+        <h1>Chats</h1>
       </div>
+      {cont.length > 0 && (
+        <section className="section chat-continue">
+          <h2 className="subsection-header">Continue</h2>
+          {cont.map((p) => (
+            <button
+              key={p.name}
+              type="button"
+              className="chat-project-row"
+              disabled={opening === p.name}
+              aria-label={`Continue chat in ${p.name}`}
+              onClick={() => void openNewest(p.name)}
+            >
+              {p.name}
+            </button>
+          ))}
+        </section>
+      )}
+      <h2 className="subsection-header">All projects</h2>
       <input
         type="text"
         className="filter-input"
