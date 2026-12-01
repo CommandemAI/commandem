@@ -56,7 +56,7 @@ enum DemoData {
     // A Bridge read for demo mode: the same shape the Go handler writes.
     static let bridge: BridgeResponse = try! JSONDecoder().decode(BridgeResponse.self, from: Data(#"""
     {"generated_at":"2026-01-01T00:00:00Z","tiles":[
-     {"id":"waiting","label":"Waiting on you","state":"ok","value":1,"detail":"1 decision","help":"Approvals, plans, blocked runs and failed runs that are waiting on you."},
+     {"id":"waiting","label":"Decisions","state":"ok","value":2,"detail":"2 decisions","help":"Approvals, plans, blocked runs and failed runs that are waiting on you."},
      {"id":"running","label":"Running","state":"ok","value":1,"detail":"Planning or executing","help":"Agent runs planning or executing now."},
      {"id":"queued","label":"Queued","state":"ok","value":0,"detail":"Queue is empty","help":"Runs waiting in the queue for the runner."},
      {"id":"failed","label":"Failed, last 24h","state":"ok","value":0,"detail":"None failed","help":"Runs that ended failed or stopped in the last 24 hours."}],
