@@ -27,6 +27,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/cache"
 	"github.com/CommandemAI/commandem/internal/checks"
 	"github.com/CommandemAI/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/gates"
 	"github.com/CommandemAI/commandem/internal/project"
 	"github.com/CommandemAI/commandem/internal/quick"
 	"github.com/CommandemAI/commandem/internal/registry"
@@ -924,6 +925,14 @@ func cmdCheck(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		rep := store.Get(cfg.Name)
+		if rep == nil && jsonOut {
+			// No stored check report, but the other real gates (nightly,
+			// pre-push, slot-run) may have results: answer with them and a
+			// null "report". Without any gate the frozen error below stays.
+			if gs := gates.Collect(cfg.Name, cfg.WorkingDir, nil, time.Now()); len(gs) > 0 {
+				return emitJSON(map[string]any{"report": nil, "gates": gs})
+			}
+		}
 		if rep == nil {
 			// The menubar Control pane tells "never ran" from a real failure by this
 			// exact text ("no stored check report"); ControlPaneTests pins it.
@@ -931,7 +940,10 @@ func cmdCheck(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		if jsonOut {
-			return emitJSON(map[string]any{"report": rep})
+			// "report" is frozen; "gates" is additive: the newest real gate
+			// result per source (check, nightly, pre-push, slot-run).
+			return emitJSON(map[string]any{"report": rep,
+				"gates": gates.Collect(cfg.Name, cfg.WorkingDir, rep, time.Now())})
 		}
 		fmt.Printf("%s: last check %s (exit %d, %s)\n", cfg.Name,
 			map[bool]string{true: "PASSED", false: "FAILED"}[rep.AllOK()],

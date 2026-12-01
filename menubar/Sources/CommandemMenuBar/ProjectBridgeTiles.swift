@@ -186,9 +186,12 @@ enum ControlTiles {
                                  detail: "The last check could not be read", systemImage: "checklist", unknown: true)
         } else if let c = s.check {
             let age = ControlLogic.age(c.startedAt, now: now)
-            check = OverviewTile(id: "lastcheck", label: "Last check", value: c.ok ? "Passing" : "Failing",
-                                 detail: age.isEmpty ? nil : age,
-                                 systemImage: c.ok ? "checklist" : "xmark.octagon.fill", tone: c.ok ? .good : .failed)
+            let src = c.source.map { ControlCheck.sourceLabel($0) }
+            let detail = [age.isEmpty ? nil : age, src].compactMap { $0 }.joined(separator: " \u{00B7} ")
+            check = OverviewTile(id: "lastcheck", label: "Last check", value: c.stale ? "Stale" : (c.ok ? "Passing" : "Failing"),
+                                 detail: detail.isEmpty ? nil : detail,
+                                 systemImage: c.ok ? "checklist" : (c.stale ? "clock.badge.exclamationmark" : "xmark.octagon.fill"),
+                                 tone: c.stale ? .needsYou : (c.ok ? .good : .failed))
         } else {
             check = OverviewTile(id: "lastcheck", label: "Last check", value: "None", detail: "No check run yet",
                                  systemImage: "checklist", unknown: true)
@@ -228,6 +231,32 @@ enum ControlTiles {
         let failing = c.failing.count
         let passing = c.passing
         let age = ControlLogic.age(c.startedAt, now: now)
+        let src = c.source.map { ControlCheck.sourceLabel($0) }
+        if c.stale {
+            // Older than 7 days: never counted as passing or failing.
+            return [
+                OverviewTile(id: "passing", label: "Passing", value: "Stale", detail: "Not counted as passing",
+                             systemImage: "checkmark.circle", tone: .needsYou),
+                OverviewTile(id: "failing", label: "Failing", value: "Stale", detail: "Too old to count",
+                             systemImage: "xmark.octagon", unknown: true),
+                OverviewTile(id: "unknown", label: "Unknown", value: "0", detail: nil, systemImage: "questionmark.circle"),
+                OverviewTile(id: "lastrun", label: "Last run", value: age.isEmpty ? "Unknown" : age,
+                             detail: (src.map { $0 + ", " } ?? "") + "older than 7 days",
+                             systemImage: "clock", tone: .needsYou),
+            ]
+        }
+        if let src, passing == nil {
+            // A gate that records pass or fail but no per-check counts.
+            return [
+                OverviewTile(id: "passing", label: "Passing", value: c.ok ? "Passed" : "0", detail: c.ok ? src : nil,
+                             systemImage: "checkmark.circle", tone: c.ok ? .good : .neutral),
+                OverviewTile(id: "failing", label: "Failing", value: c.ok ? "0" : "Failed", detail: c.ok ? nil : src,
+                             systemImage: "xmark.octagon", tone: c.ok ? .neutral : .failed),
+                OverviewTile(id: "unknown", label: "Unknown", value: "0", detail: nil, systemImage: "questionmark.circle"),
+                OverviewTile(id: "lastrun", label: "Last run", value: age.isEmpty ? "Unknown" : age, detail: src,
+                             systemImage: "clock", unknown: age.isEmpty),
+            ]
+        }
         return [
             OverviewTile(id: "passing", label: "Passing", value: passing.map(String.init) ?? "Unknown",
                          detail: passing == nil ? "Count not reported" : nil, systemImage: "checkmark.circle",
@@ -236,7 +265,7 @@ enum ControlTiles {
                          detail: failing == 0 ? nil : c.failing.prefix(2).joined(separator: ", ") + (failing > 2 ? " +\(failing - 2)" : ""),
                          systemImage: "xmark.octagon", tone: failing > 0 ? .failed : .neutral),
             OverviewTile(id: "unknown", label: "Unknown", value: "0", detail: nil, systemImage: "questionmark.circle"),
-            OverviewTile(id: "lastrun", label: "Last run", value: age.isEmpty ? "Unknown" : age, detail: nil,
+            OverviewTile(id: "lastrun", label: "Last run", value: age.isEmpty ? "Unknown" : age, detail: src,
                          systemImage: "clock", unknown: age.isEmpty),
         ]
     }
@@ -285,7 +314,7 @@ struct ChecksTilesHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             ProjectTileGrid(tiles: ControlTiles.checks(state))
-            if let c = state?.check, !c.ok {
+            if let c = state?.check, !c.ok, !c.stale {
                 HStack(spacing: Space.sm) {
                     Button("Open in chat") {
                         ChecksChatHandoff.place(project: project, failing: c.failing, setDraft: { text in

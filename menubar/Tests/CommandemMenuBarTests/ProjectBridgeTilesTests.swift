@@ -163,6 +163,74 @@ final class ProjectBridgeTilesTests: XCTestCase {
         XCTAssertEqual(ControlTiles.checks(state(check: ControlCheck(ok: true, failing: [], startedAt: now)), now: now)[0].value, "Unknown")
     }
 
+    // MARK: Newest gate across sources (Mission m-8440db10)
+
+    private func gateJSON(_ gates: [(String, String, TimeInterval, Int?, Int?)]) -> Data {
+        let f = ISO8601DateFormatter()
+        let rows = gates.map { g -> String in
+            var s = #"{"source":"\#(g.0)","state":"\#(g.1)","started_at":"\#(f.string(from: now.addingTimeInterval(-g.2)))""#
+            if let p = g.3 { s += #","passed":\#(p)"# }
+            if let x = g.4 { s += #","failed":\#(x)"# }
+            return s + "}"
+        }.joined(separator: ",")
+        let old = f.string(from: now.addingTimeInterval(-70 * 86400))
+        return Data(#"{"report":{"results":[{"name":"build","ok":true},{"name":"vet","ok":true},{"name":"gofmt","ok":true}],"started_at":"\#(old)"},"gates":[\#(rows)]}"#.utf8)
+    }
+
+    func testFreshNightlyIsTheNewestGateAndNamesItsSource() throws {
+        let c = try XCTUnwrap(ControlLogic.parseCheck(gateJSON([("nightly", "passing", 3 * 3600, nil, nil), ("check", "stale", 70 * 86400, 3, 0)])))
+        XCTAssertEqual(c.source, "nightly")
+        XCTAssertTrue(c.ok)
+        XCTAssertFalse(c.stale)
+        let t = ControlTiles.checks(state(check: c), now: now)
+        XCTAssertEqual(t.map(\.value), ["Passed", "0", "0", "3h ago"])
+        XCTAssertEqual(t[3].detail, "nightly")
+        XCTAssertEqual(ControlLogic.checkLine(c, now: now), "Passing \u{00B7} 3h ago, nightly")
+    }
+
+    func testOnlyStaleGatesShowStaleNeverPassing() throws {
+        let c = try XCTUnwrap(ControlLogic.parseCheck(gateJSON([("check", "stale", 70 * 86400, 3, 0)])))
+        XCTAssertTrue(c.stale)
+        XCTAssertFalse(c.ok)
+        XCTAssertTrue(c.failing.isEmpty)
+        let t = ControlTiles.checks(state(check: c), now: now)
+        XCTAssertEqual(t[0].value, "Stale")
+        XCTAssertEqual(t[0].tone, .needsYou)
+        XCTAssertNotEqual(t[0].value, "3")
+        XCTAssertEqual(t[3].value, "70d ago")
+        XCTAssertEqual(t[3].detail, "check, older than 7 days")
+        XCTAssertEqual(ControlTiles.control(state(check: c), runningPID: nil, now: now)[1].value, "Stale")
+    }
+
+    func testMixedGatesNewestWinsEvenWhenFailingAndOlderPassIsIgnored() throws {
+        let c = try XCTUnwrap(ControlLogic.parseCheck(gateJSON([
+            ("slot-run", "failing", 600, nil, nil), ("nightly", "passing", 20 * 3600, nil, nil), ("pre-push", "stale", 9 * 86400, nil, nil)])))
+        XCTAssertEqual(c.source, "slot-run")
+        XCTAssertFalse(c.ok)
+        XCTAssertEqual(c.failing, ["test run"])
+        let t = ControlTiles.checks(state(check: c), now: now)
+        XCTAssertEqual(t.map(\.value), ["0", "Failed", "0", "10m ago"])
+        XCTAssertEqual(t[1].detail, "test run")
+    }
+
+    func testNeverRanCheckStillShowsOtherGates() throws {
+        let f = ISO8601DateFormatter()
+        let json = #"{"report":null,"gates":[{"source":"pre-push","state":"passing","started_at":"\#(f.string(from: now.addingTimeInterval(-7200)))"}]}"#
+        guard case .value(let c) = ControlLogic.readCheck(ok: true, output: json) else { return XCTFail("gates alone must read as a value") }
+        XCTAssertEqual(c.source, "pre-push")
+        XCTAssertTrue(c.ok)
+        XCTAssertEqual(ControlTiles.checks(state(check: c), now: now)[3].detail, "pre-push")
+        // No report and no gates is still "never ran".
+        XCTAssertEqual(ControlLogic.readCheck(ok: true, output: #"{"report":null,"gates":[]}"#), .absent)
+    }
+
+    func testOlderBinaryWithoutGatesKeepsTheStoredReportBehavior() throws {
+        let data = Data(#"{"report":{"results":[{"name":"build","ok":true}],"started_at":"2026-01-01T00:00:00Z"}}"#.utf8)
+        let c = try XCTUnwrap(ControlLogic.parseCheck(data))
+        XCTAssertNil(c.source)
+        XCTAssertEqual(c.passing, 1)
+    }
+
     func testControlAndChecksShareOneCheckValueThroughTheCache() {
         let good = ControlCheck(ok: true, failing: [], startedAt: now, passing: 3)
         let next = ControlLogic.applying(check: .value(good), to: state(run: "make run"))
