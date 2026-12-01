@@ -68,7 +68,7 @@ final class WorkPaneRoutingTests: XCTestCase {
         XCTAssertTrue(w.contains("case WorkPane.closeCommand: closeWorkPane()"))
         XCTAssertTrue(w.contains("case let c where WorkPane.forCommand(c) != nil:"))
         XCTAssertTrue(w.contains("WorkPane.shouldDismiss(onSelection: sel, current: workPane)"))
-        let open = try XCTUnwrap(w.range(of: "private func openWorkPane"))
+        let open = try XCTUnwrap(w.range(of: "private func presentWorkPane"))
         let openBody = String(w[open.lowerBound...].prefix(420))
         for flag in ["homeActive = false", "weekActive = false", "settingsActive = false", "needsYouActive = false"] {
             XCTAssertTrue(openBody.contains(flag), flag)
@@ -79,7 +79,7 @@ final class WorkPaneRoutingTests: XCTestCase {
         }
         // The stored Home route continues to open the Bridge work pane.
         let home = try XCTUnwrap(w.range(of: "private func openHome"))
-        XCTAssertTrue(String(w[home.lowerBound...].prefix(200)).contains("openWorkPane(.bridge)"))
+        XCTAssertTrue(String(w[home.lowerBound...].prefix(400)).contains("openWorkPane(.bridge)"))
     }
 
     /// The helper adds no modifier to the window body: only an `if` inside the
