@@ -244,15 +244,15 @@ struct MobileBridgeScreen: Equatable {
     }
 
     /// A card's count chip: nil count is unknown, a zero is left off.
-    static func chip(_ noun: String, _ count: Int?, tone: MobileBridgeTone) -> MobileBridgeChip? {
+    static func chip(_ noun: String, _ count: Int?, singular: String? = nil, tone: MobileBridgeTone) -> MobileBridgeChip? {
         guard let count else { return .init(text: "\(noun): unknown", tone: .unknown) }
-        return count == 0 ? nil : .init(text: "\(count) \(noun)", tone: tone)
+        return count == 0 ? nil : .init(text: "\(count) \(count == 1 ? (singular ?? noun) : noun)", tone: tone)
     }
 
     static func cardView(_ card: BridgeCard) -> MobileBridgeCardView {
-        let kinds = ["waiting": "Waiting on you", "running": "Running", "queued": "Queued", "failed": "Failed"]
+        let kinds = ["waiting": "Decisions", "running": "Running", "queued": "Queued", "failed": "Failed"]
         let chips = [
-            chip("waiting on you", card.waiting, tone: .needs), chip("running", card.running, tone: .neutral),
+            chip("decisions", card.waiting, singular: "decision", tone: .needs), chip("running", card.running, tone: .neutral),
             chip("queued", card.queued, tone: .neutral), chip("failed in 24h", card.failed, tone: .failed),
         ].compactMap { $0 }
         let rows = card.rows.map { row in
