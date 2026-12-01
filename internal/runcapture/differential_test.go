@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/CommandemAI/commandem/internal/gitbin"
 )
 
 // The differential table (batch-20 re-check 2): for each repository shape, the
@@ -26,7 +28,12 @@ import (
 // the recorded not-captured path. A silently different tree fails the test.
 
 func dOwnerGit(home, dir string, args ...string) (string, error) {
-	c := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=o", "-c", "user.email=o@l", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always"}, args...)...)
+	// The comparison arm represents the owner's Git, outside the agent shim.
+	git, err := gitbin.Path()
+	if err != nil {
+		return "", err
+	}
+	c := exec.Command(git, append([]string{"-C", dir, "-c", "user.name=o", "-c", "user.email=o@l", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always"}, args...)...)
 	var env []string
 	for _, e := range os.Environ() {
 		if strings.HasPrefix(e, "HOME=") || strings.HasPrefix(e, "GIT_CONFIG_GLOBAL=") || strings.HasPrefix(e, "XDG_CONFIG_HOME=") {

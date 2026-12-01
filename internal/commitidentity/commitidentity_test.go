@@ -59,12 +59,11 @@ func repo(t *testing.T, firstEmail string) string {
 	return dir
 }
 
-// commitAs commits with an explicit identity, bypassing hooks: it builds the
-// fixture history, it is not the behavior under test.
+// commitAs seeds history with an explicit identity before the fixture installs hooks.
 func commitAs(t *testing.T, dir, email, msg string) {
 	t.Helper()
 	run(t, dir, "-c", "user.name=Fixture", "-c", "user.email="+email,
-		"commit", "-q", "--no-verify", "--allow-empty", "-m", msg)
+		"commit", "-q", "--allow-empty", "-m", msg)
 }
 
 // tryCommit makes a normal commit (hooks run) under the repo's own config,

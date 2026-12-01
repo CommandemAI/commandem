@@ -768,7 +768,7 @@ func guardBinary() string {
 // prints the refusal on stdout and returns exit code 1 for a hook bypass, 0
 // otherwise. Shared matcher: policy.GitArgvHookBypass.
 func RunGuard(args []string) int {
-	if hb, bad := policy.GitArgvHookBypass(args); bad && !temporaryFixtureCall(args) {
+	if hb, bad := policy.GitArgvHookBypass(args); bad && (hb.Kind != "hooks-path" || !temporaryFixtureCall(args)) {
 		fmt.Println(hb.Message())
 		return 1
 	}

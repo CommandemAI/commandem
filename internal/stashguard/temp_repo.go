@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/CommandemAI/commandem/internal/gitbin"
 	"github.com/CommandemAI/commandem/internal/registry"
 )
 
@@ -71,7 +72,7 @@ func temporaryFixtureCall(args []string) bool {
 func fixtureConfigKey(key string) bool {
 	switch strings.ToLower(key) {
 	case "core.hookspath", "commit.gpgsign", "tag.gpgsign", "user.name", "user.email",
-		"safe.barerepository", "protocol.file.allow", "protocol.allow", "core.fsmonitor",
+		"safe.barerepository", "protocol.file.allow", "protocol.ext.allow", "protocol.allow", "core.fsmonitor",
 		"core.autocrlf", "core.untrackedcache", "core.preloadindex", "credential.helper",
 		"core.sshcommand", "diff.ignoresubmodules", "submodule.recurse":
 		return true
@@ -140,8 +141,8 @@ func temporaryFixtureAt(dir string, args []string) bool {
 	if !inTemp(dir) {
 		return false
 	}
-	git := resolveRealGit(binDir())
-	if git == "" {
+	git, err := gitbin.Path()
+	if err != nil {
 		return false
 	}
 	top, metadata, ok := fixtureRepository(git, dir, args[0] == "init")

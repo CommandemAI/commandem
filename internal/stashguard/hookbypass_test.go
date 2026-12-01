@@ -133,6 +133,16 @@ func TestTempRepositoryHookFixtures(t *testing.T) {
 	if _, stderr, code := runShim(t, shimDir, "-C", root, "config", shimHooksKey, "/tmp/fixture-hooks"); code != 0 {
 		t.Errorf("temporary repo should allow fixture config, got %d: %s", code, stderr)
 	}
+	for _, flags := range [][]string{
+		nil,
+		{"-c", shimHooksKey + "=/dev/null"},
+	} {
+		args := append([]string{"-C", root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false"}, flags...)
+		args = append(args, "commit", shimBypassFlag, "--allow-empty", "-m", "bypass probe")
+		if _, stderr, code := runShim(t, shimDir, args...); code != 1 || !strings.Contains(stderr, "refused") {
+			t.Errorf("temp repo explicit bypass must be refused, got %d: %s", code, stderr)
+		}
+	}
 	linked := filepath.Join(t.TempDir(), "linked")
 	run("-C", root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
 		"-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "base")

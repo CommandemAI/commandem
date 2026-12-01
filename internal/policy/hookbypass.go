@@ -224,14 +224,15 @@ func isNoVerify(name string) bool {
 
 func checkGit(args []string, env []string) (HookBypass, bool) {
 	hooksPathHit := HookBypass{Kind: "hooks-path", Detail: "core.hooksPath set for this git command"}
+	setsHooksPath := false
 	for _, e := range env {
 		name, val, _ := strings.Cut(e, "=")
 		up := strings.ToUpper(name)
 		if strings.HasPrefix(up, "GIT_CONFIG_KEY_") && isHooksPathKey(val) {
-			return hooksPathHit, true
+			setsHooksPath = true
 		}
 		if up == "GIT_CONFIG_PARAMETERS" && strings.Contains(strings.ToLower(val), hooksPathKey) {
-			return hooksPathHit, true
+			setsHooksPath = true
 		}
 	}
 	i := 0
@@ -246,14 +247,14 @@ walk:
 			if i+1 < len(args) {
 				key, _, _ := strings.Cut(args[i+1], "=")
 				if isHooksPathKey(key) {
-					return hooksPathHit, true
+					setsHooksPath = true
 				}
 			}
 			i += 2
 		case strings.HasPrefix(a, "--config-env="):
 			key, _, _ := strings.Cut(strings.TrimPrefix(a, "--config-env="), "=")
 			if isHooksPathKey(key) {
-				return hooksPathHit, true
+				setsHooksPath = true
 			}
 			i++
 		case strings.HasPrefix(a, "-"):
@@ -264,16 +265,24 @@ walk:
 			break walk
 		}
 	}
-	if i >= len(args) {
-		return HookBypass{}, false
+	if i < len(args) {
+		sub := args[i]
+		rest := args[i+1:]
+		switch {
+		case hookRunningSubcommands[sub]:
+			// An explicit flag remains a refusal even if the command also
+			// supplies a hooks-path setting eligible for a fixture exception.
+			if bypass, found := checkBypassFlag(sub, rest); found {
+				return bypass, true
+			}
+		case sub == "config":
+			if bypass, found := checkGitConfig(rest); found {
+				return bypass, true
+			}
+		}
 	}
-	sub := args[i]
-	rest := args[i+1:]
-	switch {
-	case sub == "config":
-		return checkGitConfig(rest)
-	case hookRunningSubcommands[sub]:
-		return checkBypassFlag(sub, rest)
+	if setsHooksPath {
+		return hooksPathHit, true
 	}
 	return HookBypass{}, false
 }
