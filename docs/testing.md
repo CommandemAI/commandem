@@ -35,6 +35,34 @@ empty path would merely turn an unsafe absolute write into a relative one.
 Go and Swift both give `COMMANDEM_SUPPORT_DIR` priority over `COMMANDEM_HOME`,
 with the corresponding legacy `POLARIS_*` alias after each canonical name.
 
+## `commandem slot run`: load hold and private dirs
+
+Trigger (2026-11-30): builders started test runs at 1-minute load 43-47 because
+the limit was instruction-only, and exported private `HOME` /
+`COMMANDEM_SUPPORT_DIR` before `slot run`, so its receipts, locks and queue went
+to a temp dir (once a worktree-relative `slots/`) and the done-receipt check
+found nothing.
+
+- **Pass private dirs after `--`**, never exported before the runner:
+  `commandem slot run --label X -- env HOME=<tmp>/h COMMANDEM_HOME=<tmp>/c
+  COMMANDEM_SUPPORT_DIR=<tmp>/s go test <pkg>`. The runner keeps its state in
+  the real support dir resolved from the user database, ignoring `HOME` and the
+  `COMMANDEM_*_DIR` variables. `COMMANDEM_SLOT_SUPPORT_DIR` is the one explicit
+  override (tests only); a relative path or one inside a git worktree is refused.
+- **Load hold:** a new job at the head of the queue waits while the 1-minute
+  load is above 2.5 x logical CPUs (40 on a 16-core Mac), with a stderr line
+  "waiting: load N > T (owner rule ...)". The fast lane is not held. Running
+  jobs are never touched, and a nested run inside a held slot
+  (`COMMANDEM_SLOT_HELD`) is not re-held. Two exits keep a busy machine from
+  starving builds: a job is admitted at once when no other heavy job runs and
+  load is under the hard ceiling (6 x CPUs), and after the max wait (10 min) a
+  job is admitted if fewer than 2 heavy jobs run. Every such admission is
+  disclosed on stderr and recorded in `runs.jsonl` (`hold_reason`,
+  `hold_outcome`, `hold_load`, `hold_threshold`, `hold_running`) next to
+  `wait_seconds`.
+- **Overrides (disclosed):** `COMMANDEM_SLOT_MAX_LOAD` (absolute load, or `off`),
+  `COMMANDEM_SLOT_HARD_LOAD`, `COMMANDEM_SLOT_MAX_WAIT` (e.g. `5m`).
+
 ## Current native qualification entry
 
 Use `make swift-test-batch`: ordinary `swift-test-full` excludes only the exact

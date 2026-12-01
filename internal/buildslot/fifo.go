@@ -154,6 +154,15 @@ type Request struct {
 	Fast    bool
 	Session string // chat session stamped on the ticket and the holder record
 	OnWait  func([]SlotState, int)
+
+	// Load hold. Policy.Threshold 0 (or Fast) disables it. Load and Now are
+	// injectable; nil means the real 1-minute load and clock. OnHold is called
+	// when the hold starts and then about every HoldNotify.
+	Policy     LoadPolicy
+	Load       func() float64
+	Now        func() time.Time
+	HoldNotify time.Duration
+	OnHold     func(load float64, p LoadPolicy, waited time.Duration)
 }
 
 // AcquireWith is AcquireQueued with the fast lane and a dynamic limit.
@@ -174,6 +183,22 @@ func AcquireWith(ctx context.Context, req Request) (*Held, error) {
 	cwd, _ := os.Getwd()
 	rec := Holder{PID: os.Getpid(), Label: req.Label, Command: req.Command, Session: req.Session, CWD: cwd, Since: time.Now()}
 	position := 0
+	now := req.Now
+	if now == nil {
+		now = time.Now
+	}
+	loadFn := req.Load
+	if loadFn == nil {
+		loadFn = LoadAvg
+	}
+	notify := req.HoldNotify
+	if notify <= 0 {
+		notify = 30 * time.Second
+	}
+	began := now()
+	var lastNote time.Time
+	var hold HoldInfo
+	pollEvery := 100 * time.Millisecond
 	for {
 		n := clampSlots(req.N())
 		lock, e := queueLock(ctx, q)
@@ -191,7 +216,43 @@ func AcquireWith(ctx context.Context, req Request) (*Held, error) {
 			return nil, fmt.Errorf("build queue ticket disappeared")
 		}
 		var held *Held
-		if pos == 1 {
+		holding := false
+		if pos == 1 && !req.Fast && req.Policy.Threshold > 0 {
+			load := loadFn()
+			if load > req.Policy.Threshold {
+				running := 0
+				if st, serr := Status(n); serr == nil {
+					for _, s := range st {
+						if s.Busy {
+							running++
+						}
+					}
+				}
+				if fs := FastStatus(); fs.Busy {
+					running++
+				}
+				waited := now().Sub(began)
+				admit, outcome := holdDecision(req.Policy, load, running, waited)
+				hold = HoldInfo{Reason: "load", Outcome: outcome, Load: load, Threshold: req.Policy.Threshold, Running: running}
+				if !admit {
+					holding = true
+					if lastNote.IsZero() || now().Sub(lastNote) >= notify {
+						lastNote = now()
+						if req.OnHold != nil {
+							req.OnHold(load, req.Policy, waited)
+						}
+					}
+					// Back off while held: the load moves over minutes.
+					pollEvery = pollEvery * 2
+					if pollEvery > 2*time.Second {
+						pollEvery = 2 * time.Second
+					}
+				}
+			} else if hold.Reason != "" {
+				hold.Outcome, hold.Load = "load dropped", load
+			}
+		}
+		if pos == 1 && !holding {
 			if req.Fast {
 				held, e = tryAcquireFast(rec)
 			} else {
@@ -208,6 +269,11 @@ func AcquireWith(ctx context.Context, req Request) (*Held, error) {
 			closeQueue(ticket)
 			ticket = nil
 			closeQueue(lock)
+			if hold.Reason != "" {
+				h := hold
+				held.Hold = &h
+				held.HoldWaited = now().Sub(began)
+			}
 			return held, nil
 		}
 		closeQueue(lock)
@@ -230,7 +296,7 @@ func AcquireWith(ctx context.Context, req Request) (*Held, error) {
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-time.After(100 * time.Millisecond):
+		case <-time.After(pollEvery):
 		}
 	}
 }

@@ -42,6 +42,12 @@ type Record struct {
 	// lines have neither and never count as a receipt.
 	CWD     string `json:"cwd,omitempty"`
 	Command string `json:"command,omitempty"`
+	// Load hold (additive): why a job waited and how it was admitted.
+	HoldReason    string  `json:"hold_reason,omitempty"`  // "load"
+	HoldOutcome   string  `json:"hold_outcome,omitempty"` // "load dropped", "sole job", "starvation guard"
+	HoldLoad      float64 `json:"hold_load,omitempty"`
+	HoldThreshold float64 `json:"hold_threshold,omitempty"`
+	HoldRunning   int     `json:"hold_running,omitempty"`
 }
 
 func runLogPath() string { return filepath.Join(Dir(), "runs.jsonl") }

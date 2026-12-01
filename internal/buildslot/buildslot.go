@@ -27,7 +27,6 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/filelock"
-	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // MaxSlots caps the configured value so a typo cannot create thousands of files.
@@ -146,8 +145,8 @@ type SlotState struct {
 	Holder *Holder `json:"holder,omitempty"`
 }
 
-// Dir is where the slot files live.
-func Dir() string { return filepath.Join(support.Dir(), "slots") }
+// Dir is where the slot files live (see slotdir.go for how it is resolved).
+func Dir() string { return slotDir() }
 
 func slotPath(i int) string { return filepath.Join(Dir(), fmt.Sprintf("slot-%d.lock", i)) }
 
@@ -156,6 +155,10 @@ type Held struct {
 	Slot int
 	Fast bool
 	f    *os.File
+	// Hold is set when the job was kept waiting by the load hold; HoldWaited
+	// is its total wait from the start of admission.
+	Hold       *HoldInfo
+	HoldWaited time.Duration
 }
 
 // File is the locked file. A child started with it in ExtraFiles inherits the

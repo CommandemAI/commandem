@@ -13,6 +13,7 @@ func isolate(t *testing.T) {
 	t.Helper()
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	t.Setenv("COMMANDEM_BUILD_SLOTS", "")
+	t.Setenv(EnvSlotSupportDir, t.TempDir())
 }
 
 func tryFor(t *testing.T, req Request, d time.Duration) (*Held, error) {
