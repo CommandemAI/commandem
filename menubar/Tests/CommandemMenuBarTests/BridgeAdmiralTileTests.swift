@@ -34,7 +34,7 @@ final class BridgeAdmiralTileTests: XCTestCase {
     /// Behavior pin: a status change re-evaluates the tile, not BridgeView.
     func testStatusChangeReevaluatesTheTileButNotTheBridge() async throws {
         let suite = "commandem.test.bridgeadmiraltile.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults),
                                    synchronizeManifestPreferences: false,
