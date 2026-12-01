@@ -2491,8 +2491,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("watch", false, "Re-read every 2s (Ctrl-C to exit).")
 			}, cmdPressure),
-		leafCobra("policy [ls|add|rm|test|grants] [args]",
-			"Fleet policy: editable never/ask-first/allowed command rules across every repo + agent. All tiers editable (incl. floor lifts via unsafe-allow); lifts are disclosed, never silent. `grants` lists the human-approved exact-operation grants the approval cards save (shared across compatible agents).",
+		withLong(leafCobra("policy [ls|add|rm|test|grants] [args]", policyShort,
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("project", "", "With `audit`: only decisions for this project.")
@@ -2501,7 +2500,7 @@ func subcommands() []*cobra.Command {
 				fs.String("by", "", "With `audit`: count matching decisions by cause, resolution, decision or mode instead of listing them.")
 				fs.String("revoke", "", "With `grants`: revoke this exact grant ID.")
 				fs.Bool("primary", false, "With add/rm/disable-floor/restore-floor on a project: proceed even though cwd is a different git worktree of the same repository than that project.")
-			}, cmdPolicy),
+			}, cmdPolicy), policyShort+"\n\n`policy test` exits 1 for DENY and 0 for ALLOW or ASK, in both text and JSON."),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 		hidden("__watermark-file-hook", cmdWatermarkFileHook),
 		hidden("__agy-permission-hook", cmdAntigravityPermissionHook),

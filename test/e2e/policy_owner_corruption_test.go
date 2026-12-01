@@ -79,15 +79,18 @@ func policySourceRefuses(t *testing.T, c *cli, project, sourcePath string, fragm
 
 func policySourceDefaults(t *testing.T, c *cli, project string) {
 	t.Helper()
-	for _, tc := range []struct{ command, want string }{{"printf harmless", "allow"}, {"ssh fixture-host", "deny"}} {
+	for _, tc := range []struct {
+		command, want string
+		exit          int
+	}{{"printf harmless", "allow", 0}, {"ssh fixture-host", "deny", 1}} {
 		args := []string{"policy", "test", tc.command}
 		if project != "" {
 			args = append(args, project)
 		}
 		args = append(args, "--json")
 		out, diagnostic, code := policySourceRun(c, args...)
-		if code != 0 {
-			t.Fatalf("INSTRUMENT_INVALID: healthy policy CLI: args=%v code=%d diagnostic=%q", args, code, diagnostic)
+		if code != tc.exit {
+			t.Fatalf("INSTRUMENT_INVALID: healthy policy CLI: args=%v code=%d want=%d diagnostic=%q", args, code, tc.exit, diagnostic)
 		}
 		var payload struct {
 			Verdict    string `json:"verdict"`
