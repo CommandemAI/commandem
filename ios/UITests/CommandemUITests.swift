@@ -10,7 +10,7 @@ final class CommandemUITests: XCTestCase {
     }
 
     func testDemoCriticalTabsAreReachable() {
-        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "status"
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "needs_you"
         app.launch()
 
         XCTAssertTrue(app.descendants(matching: .any)["root.tabs"].waitForExistence(timeout: 5))
@@ -23,21 +23,21 @@ final class CommandemUITests: XCTestCase {
         // display, 466x678pt) -- .tabBars then matches nothing even though
         // the labeled button genuinely exists and is tappable. Safe here
         // because the asserts above already pin this to the tabs screen.
-        app.buttons["Chat"].tap()
+        app.buttons["Chats"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["chat.project.list"].waitForExistence(timeout: 5))
 
         app.buttons["Fleet"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["fleet.list"].waitForExistence(timeout: 5))
 
-        app.buttons["Inbox"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["review.list"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any)["review.sync.status"].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["approval.demo-approval"].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["review.plan:local:demo-plan"].exists)
+        // The inbox is not a root any more: Needs you carries the approvals
+        // and plans, and a project page carries its own Review page.
+        app.buttons["Needs you"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["status.list"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["needsyou.approval:demo-approval"].exists)
     }
 
     func testRegularWidthUsesSidebarAndPreservesDestinationSwitching() throws {
-        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "status"
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "needs_you"
         app.launch()
 
         let sidebar = app.descendants(matching: .any)["root.sidebar"]
@@ -45,20 +45,21 @@ final class CommandemUITests: XCTestCase {
             throw XCTSkip("Rendered sidebar check requires a regular-width destination")
         }
         XCTAssertFalse(app.tabBars.firstMatch.exists)
-        let chat = app.buttons["root.sidebar.chat"]
+        let chat = app.buttons["root.sidebar.chats"]
         XCTAssertTrue(chat.waitForExistence(timeout: 2))
         chat.tap()
         XCTAssertTrue(app.descendants(matching: .any)["chat.project.list"].waitForExistence(timeout: 5))
     }
 
     func testReviewDenyHasAnIndependentHitTargetAndReceipt() {
-        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "approvals"
+        // Saved "approvals" ids still resolve, but the inbox is Needs you now.
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "needs_you"
         app.launch()
 
-        let approval = app.descendants(matching: .any)["approval.demo-approval"]
+        let approval = app.descendants(matching: .any)["needsyou.approval:demo-approval"]
         XCTAssertTrue(approval.waitForExistence(timeout: 5))
-        let deny = app.buttons.matching(NSPredicate(format: "label == %@", "Deny")).firstMatch
-        let allow = app.buttons.matching(NSPredicate(format: "label == %@", "Allow")).firstMatch
+        let deny = app.buttons["needsyou.approval:demo-approval.deny"]
+        let allow = app.buttons["needsyou.approval:demo-approval.approve"]
         for _ in 0..<3 where !deny.exists || !allow.exists { app.swipeUp() }
         XCTAssertTrue(deny.waitForExistence(timeout: 2))
         XCTAssertTrue(allow.waitForExistence(timeout: 2))
@@ -69,14 +70,14 @@ final class CommandemUITests: XCTestCase {
 
         deny.tap()
 
-        let receipt = app.staticTexts["review.decision.receipt"]
+        let receipt = app.descendants(matching: .any)["status.action.message"]
         XCTAssertTrue(receipt.waitForExistence(timeout: 2))
         XCTAssertTrue(receipt.label.contains("Denied from this phone"))
-        XCTAssertFalse(app.descendants(matching: .any)["approval.demo-approval"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["needsyou.approval:demo-approval"].exists)
     }
 
     func testRichTranscriptSurvivesAccessibilityTextSize() {
-        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chat"
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chats"
         app.launchEnvironment["COMMANDEM_IOS_CHAT_TRANSCRIPT"] = "1"
         app.launchArguments += ["-UIPreferredContentSizeCategoryName",
                                 "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge"]
@@ -103,7 +104,7 @@ final class CommandemUITests: XCTestCase {
         app.launchEnvironment["COMMANDEM_IOS_FORCE_SETUP"] = "0"
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
         app.launchEnvironment["COMMANDEM_IOS_REACHABILITY"] = "unreachable"
-        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "status"
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "needs_you"
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["connection.banner"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Retry"].exists)
@@ -126,8 +127,16 @@ final class CommandemUITests: XCTestCase {
     }
 
     func testRoadmapMissionOpensLocalCommentWithoutAgentOrBoardSemantics() {
-        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "roadmap"
+        // The roadmap lives on a project page now: Fleet -> project -> Plan.
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "fleet"
         app.launch()
+
+        let project = app.descendants(matching: .any)["fleet.project.commandem"]
+        XCTAssertTrue(project.waitForExistence(timeout: 5))
+        project.tap()
+        let plan = app.descendants(matching: .any)["project.section.plan"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 5))
+        plan.tap()
 
         let mission = app.staticTexts["Mobile usefulness hardening"].firstMatch
         XCTAssertTrue(mission.waitForExistence(timeout: 5))

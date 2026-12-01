@@ -1,7 +1,7 @@
 import XCTest
 import UIKit
 
-/// Ordinary Inbox + Settings > Diagnostics navigation and DEBUG-only
+/// Ordinary project Review + Settings > Diagnostics navigation and DEBUG-only
 /// synthetic demo fixtures. These controls never configure a Mac, contact a
 /// provider or retry delivery.
 final class MobileRecoveryInboxUITests: XCTestCase {
@@ -14,7 +14,7 @@ final class MobileRecoveryInboxUITests: XCTestCase {
         expectedDynamicTypeSize = "large"
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", UIContentSizeCategory.large.rawValue]
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
-        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "approvals"
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "fleet"
     }
 
     func testReviewOpensSyntheticRecoveryDocumentAndRefreshPreservesEvidence() {
@@ -112,7 +112,14 @@ final class MobileRecoveryInboxUITests: XCTestCase {
 
     private func openInbox(reviewState: String? = nil, reviewCapture: String? = nil) {
         app.launch()
-        XCTAssertTrue(app.navigationBars["Inbox"].waitForExistence(timeout: 5))
+        // Review is a project page now: Fleet -> project -> Review.
+        let project = app.descendants(matching: .any)["fleet.project.commandem"]
+        XCTAssertTrue(project.waitForExistence(timeout: 5))
+        project.tap()
+        let section = app.descendants(matching: .any)["project.section.review"]
+        XCTAssertTrue(section.waitForExistence(timeout: 5))
+        section.tap()
+        XCTAssertTrue(app.navigationBars["commandem review"].waitForExistence(timeout: 5))
         if let reviewState {
             let title: String
             switch reviewState {
@@ -130,10 +137,10 @@ final class MobileRecoveryInboxUITests: XCTestCase {
         }
         if let reviewCapture { capture(reviewCapture) }
         // Recovery inbox lives under Settings > Diagnostics now (a read-only
-        // evidence screen, not primary Inbox navigation) -- it stays reachable
+        // evidence screen, not primary navigation) -- it stays reachable
         // regardless of the Inbox tab's own state, which is exactly what this
         // helper is exercised against (empty/loading/failed, see below).
-        app.buttons["Status"].tap()
+        app.buttons["Needs you"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["status.list"].waitForExistence(timeout: 5))
         app.buttons["status.settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))

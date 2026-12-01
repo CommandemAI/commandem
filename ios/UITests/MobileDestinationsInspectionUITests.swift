@@ -1,7 +1,7 @@
 import XCTest
 import UIKit
 
-/// Existing demo data and ordinary Status -> Settings -> Diagnostics
+/// Existing demo data and ordinary Needs you -> Settings -> Diagnostics
 /// navigation only (the diagnostics-screens-in-Settings move). No provider,
 /// real saved destination, direct inspector route or mutation.
 final class MobileDestinationsInspectionUITests: XCTestCase {
@@ -11,7 +11,7 @@ final class MobileDestinationsInspectionUITests: XCTestCase {
         continueAfterFailure = false
         app = commandemUITestApplication()
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
-        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "status"
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "needs_you"
     }
 
     func testPopulatedInspectorIsReachedThroughExactProjectAndRefreshes() {

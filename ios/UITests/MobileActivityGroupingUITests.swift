@@ -5,7 +5,7 @@ final class MobileActivityGroupingUITests: XCTestCase {
         continueAfterFailure = false
         let app = commandemUITestApplication()
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
-        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chat"
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chats"
         app.launchEnvironment["COMMANDEM_IOS_CHAT_TRANSCRIPT"] = "1"
         app.launchEnvironment["COMMANDEM_IOS_ACTIVITY_CORPUS_CASE"] = "single_readable_thinking"
         app.launchArguments += ["-commandem.mobile.showThinkingAndTools", "YES"]
@@ -38,7 +38,7 @@ final class MobileActivityGroupingUITests: XCTestCase {
         continueAfterFailure = false
         let app = commandemUITestApplication()
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
-        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chat"
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chats"
         app.launchEnvironment["COMMANDEM_IOS_CHAT_TRANSCRIPT"] = "1"
         app.launchEnvironment["COMMANDEM_IOS_ACTIVITY_CORPUS_CASE"] = "real_http_17_detail_kind_sequence"
         app.launchArguments += ["-commandem.mobile.showThinkingAndTools", "YES"]
@@ -86,7 +86,7 @@ final class MobileActivityGroupingUITests: XCTestCase {
         continueAfterFailure = false
         let app = commandemUITestApplication()
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
-        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chat"
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chats"
         app.launchEnvironment["COMMANDEM_IOS_CHAT_TRANSCRIPT"] = "1"
         app.launchEnvironment["COMMANDEM_IOS_ACTIVITY_CORPUS_CASE"] = "real_http_29_detail_kind_sequence"
         app.launchArguments += ["-commandem.mobile.showThinkingAndTools", "YES"]
@@ -152,7 +152,7 @@ final class MobileActivityGroupingUITests: XCTestCase {
         continueAfterFailure = false
         let app = commandemUITestApplication()
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
-        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chat"
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chats"
         app.launchEnvironment["COMMANDEM_IOS_CHAT_TRANSCRIPT"] = "1"
         app.launchEnvironment["COMMANDEM_IOS_ACTIVITY_CORPUS_CASE"] = "all_encrypted_thinking"
         app.launchArguments += ["-commandem.mobile.showThinkingAndTools", "YES"]
@@ -185,7 +185,7 @@ final class MobileActivityGroupingUITests: XCTestCase {
         continueAfterFailure = false
         let app = commandemUITestApplication()
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
-        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chat"
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chats"
         app.launchEnvironment["COMMANDEM_IOS_CHAT_TRANSCRIPT"] = "1"
         app.launchEnvironment["COMMANDEM_IOS_ACTIVITY_CORPUS_CASE"] = "counted_empty_reasoning_with_retained_tool_and_omission"
         app.launchArguments += ["-commandem.mobile.showThinkingAndTools", "YES"]
@@ -223,7 +223,7 @@ final class MobileActivityGroupingUITests: XCTestCase {
         continueAfterFailure = false
         let app = commandemUITestApplication()
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
-        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chat"
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chats"
         app.launchEnvironment["COMMANDEM_IOS_CHAT_TRANSCRIPT"] = "1"
         app.launchEnvironment["COMMANDEM_IOS_ACTIVITY_CORPUS_CASE"] = "counted_empty_reasoning_with_retained_tool_and_omission"
         app.launchArguments += ["-commandem.mobile.showThinkingAndTools", "NO"]
