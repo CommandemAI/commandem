@@ -818,7 +818,13 @@ enum RenderWatch {
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 10) {
             if let line = RecoveryRelaunch.consumeReceipt() { persist("RELAUNCH-RECEIPT " + line) }
         }
-        schedule(on: DispatchQueue(label: "commandem.renderwatch", qos: .utility))
+        let samplerQueue = DispatchQueue(label: "commandem.renderwatch", qos: .utility)
+        lock.lock()
+        samplerGeneration += 1
+        let generation = samplerGeneration
+        sampler = samplerQueue
+        lock.unlock()
+        schedule(on: samplerQueue, generation: generation)
         #if DEBUG
         debugFreezeIfRequested()
         #endif
@@ -840,12 +846,40 @@ enum RenderWatch {
     }
     #endif
 
-    private static func schedule(on q: DispatchQueue) {
+    /// The sampler loop. A generation counter lets a debug test stop it; in a
+    /// release build the generation never changes, so the loop is unchanged.
+    private static var samplerGeneration = 0
+    private static var sampler: DispatchQueue?
+
+    private static func schedule(on q: DispatchQueue, generation: Int) {
         q.asyncAfter(deadline: .now() + 1) {
+            guard lock.withLock({ samplerGeneration == generation }) else { return }
             sample()
-            schedule(on: q)
+            schedule(on: q, generation: generation)
         }
     }
+
+    #if DEBUG
+    /// Test seam: stop the 1 s sampler a test started (or inherited) so its
+    /// drain of the recorder counts cannot race a test that reads them, and
+    /// let `start()` run again later. Waits (bounded) for a sample already
+    /// in flight, so nothing drains after this returns.
+    static func stopSamplerForTesting() {
+        let q: DispatchQueue? = lock.withLock {
+            samplerGeneration += 1
+            started = false
+            let q = sampler
+            sampler = nil
+            return q
+        }
+        guard let q else { return }
+        let done = DispatchSemaphore(value: 0)
+        q.async { done.signal() }
+        _ = done.wait(timeout: .now() + 3)
+    }
+
+    static var samplerRunningForTesting: Bool { lock.withLock { sampler != nil && started } }
+    #endif
 
     static func drainSampleCounts() -> [String: Int] {
         countsByView(drainRecorderCounts())
