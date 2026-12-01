@@ -92,12 +92,8 @@ fun StatusScreen(
     navChrome: NavChrome = NavChrome.BOTTOM_BAR,
     onRefresh: () -> Unit = {},
     onProjectClick: (String) -> Unit = {},
-    onOpenInbox: () -> Unit = {},
-    onOpenQueue: () -> Unit = {},
-    onOpenApprovals: () -> Unit = {},
-    onOpenRoadmap: () -> Unit = {},
 ) = BoxWithConstraints(modifier) {
-    val actionPlan = remember(navChrome, maxWidth) { appBarActionPlanFor(navChrome, maxWidth) }
+    val actionPlan = remember(navChrome, maxWidth) { appBarActionPlanFor(navChrome, maxWidth, listOf(AppBarAction.REFRESH)) }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
@@ -106,10 +102,6 @@ fun StatusScreen(
                 actions = {
                     StatusAppBarActions(
                         plan = actionPlan,
-                        onOpenApprovals = onOpenApprovals,
-                        onOpenRoadmap = onOpenRoadmap,
-                        onOpenInbox = onOpenInbox,
-                        onOpenQueue = onOpenQueue,
                         onRefresh = onRefresh,
                     )
                 },
@@ -170,18 +162,12 @@ fun StatusScreen(
 @Composable
 private fun StatusAppBarActions(
     plan: AppBarActionPlan,
-    onOpenApprovals: () -> Unit,
-    onOpenRoadmap: () -> Unit,
-    onOpenInbox: () -> Unit,
-    onOpenQueue: () -> Unit,
     onRefresh: () -> Unit,
 ) {
     val onClick: (AppBarAction) -> Unit = { action ->
         when (action) {
-            AppBarAction.APPROVALS -> onOpenApprovals()
-            AppBarAction.ROADMAP -> onOpenRoadmap()
-            AppBarAction.INBOX -> onOpenInbox()
-            AppBarAction.QUEUE -> onOpenQueue()
+            // Fleet's bar is refresh-only; the other destinations live under a project page.
+            AppBarAction.APPROVALS, AppBarAction.ROADMAP, AppBarAction.INBOX, AppBarAction.QUEUE -> Unit
             AppBarAction.REFRESH -> onRefresh()
         }
     }
