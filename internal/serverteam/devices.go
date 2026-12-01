@@ -572,6 +572,15 @@ var confirmedHTML = template.Must(template.New("confirmed").Parse(`<!doctype htm
 // match against the Mac, and one same-origin confirm button. A web client
 // asking for JSON gets the same facts as JSON.
 func (s *Server) confirmPage(w http.ResponseWriter, r *http.Request) {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+		// Another site made the browser send this GET (the session cookie is
+		// SameSite=Lax). It gets the entry form, no lookup, so it cannot
+		// spend the person's wrong-code budget and lock out their real code.
+		w.Header().Set("Content-Security-Policy", confirmPageCSP)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		confirmEntryHTML.Execute(w, map[string]string{"Email": who(r).session.Email, "CSRF": s.keys.csrfToken(who(r).session)})
+		return
+	}
 	p, ok := s.lookupCode(w, r, r.URL.Query().Get("code"))
 	if !ok {
 		return
