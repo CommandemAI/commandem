@@ -3,7 +3,7 @@ import type { BridgeCard, BridgeRow } from "../api/types";
 import { cardCountLabel } from "../format/bridge";
 
 const ROW_LABELS: Record<string, string> = {
-  waiting: "Waiting on you",
+  waiting: "Decisions",
   running: "Running",
   queued: "Queued",
   failed: "Failed",
@@ -25,7 +25,7 @@ export function BridgeProjectCard(props: {
 }): React.ReactElement {
   const { card, onOpenProject, onChat, onInbox, onReview } = props;
   const chips: Array<[string, string | null]> = [
-    ["needs", cardCountLabel("waiting on you", card.waiting)],
+    ["needs", cardCountLabel("decisions", card.waiting, "decision")],
     ["neutral", cardCountLabel("running", card.running)],
     ["neutral", cardCountLabel("queued", card.queued)],
     ["failed", cardCountLabel("failed in 24h", card.failed)],

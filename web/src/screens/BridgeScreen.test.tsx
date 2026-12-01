@@ -89,7 +89,9 @@ test("Bridge: command bar first, then four tiles, then capped project cards", ()
   assert.equal(tileValue(html, "waiting"), "2");
   assert.equal(tileValue(html, "queued"), "0");
   assert.match(html, /data-project="Commandem"/);
-  assert.match(html, /2 waiting on you/);
+  assert.match(html, /2 decisions/);
+  assert.doesNotMatch(html, /waiting on you/);
+  assert.match(html, />Decisions<\/span>[^]*?plan waiting for your approval/);
   assert.match(html, /1 more in this project/);
   assert.match(html, /Showing 1 of 9 active projects/);
   assert.match(html, /Decide in Inbox/);
