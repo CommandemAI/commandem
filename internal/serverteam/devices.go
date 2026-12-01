@@ -320,8 +320,9 @@ func (s *Server) strictOrigin(r *http.Request) string {
 type deviceHandler func(w http.ResponseWriter, r *http.Request, rec workspaceRecord, dev deviceRecord, body []byte)
 
 // deviceSigned serves a route to device-signed requests. In order: strict
-// origin; the body read under its cap (413, nothing done, when over); the
-// device must be confirmed and active (401); the signature must verify for
+// origin; the request must name a confirmed, active device (401, before any
+// body is read, so an unsigned request is never a 413); the body read under
+// its cap (413, nothing done, when over); the signature must verify for
 // this server's origin, the timestamp lie in the window and not before this
 // process started, and the nonce be new (401); then the per-user limit, the
 // shared role rule (403) and, for a workspace route, the shared membership
@@ -334,16 +335,6 @@ func (s *Server) deviceSigned(route string, need Role, maxBody int64, scoped boo
 			http.Error(w, reason, http.StatusForbidden)
 			return
 		}
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
-		if err != nil {
-			var tooBig *http.MaxBytesError
-			if errors.As(err, &tooBig) {
-				http.Error(w, fmt.Sprintf("request body is over the %d byte limit", maxBody), http.StatusRequestEntityTooLarge)
-				return
-			}
-			http.Error(w, "could not read the request body", http.StatusBadRequest)
-			return
-		}
 		sig, ok := parseRequestSignature(r)
 		if !ok {
 			http.Error(w, "sign the request with your device key ("+headerDevice+", "+headerTime+", "+headerNonce+", "+headerSignature+")", http.StatusUnauthorized)
@@ -352,6 +343,16 @@ func (s *Server) deviceSigned(route string, need Role, maxBody int64, scoped boo
 		dev, ok := s.objects.device(sig.Device)
 		if !ok || dev.State != deviceActive {
 			http.Error(w, "this device is not confirmed on this server, or was revoked", http.StatusUnauthorized)
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+		if err != nil {
+			var tooBig *http.MaxBytesError
+			if errors.As(err, &tooBig) {
+				http.Error(w, fmt.Sprintf("request body is over the %d byte limit", maxBody), http.StatusRequestEntityTooLarge)
+				return
+			}
+			http.Error(w, "could not read the request body", http.StatusBadRequest)
 			return
 		}
 		if err := teamkeys.VerifyRequest(dev.public(), s.origin, r.Method, r.URL.RequestURI(), body, sig, now, requestSkew); err != nil {
