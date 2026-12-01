@@ -58,3 +58,31 @@ func TestObserveNoBatchWhenInSyncOrUnbatched(t *testing.T) {
 		t.Errorf("unbatched lane reported batches %v", s.Batches())
 	}
 }
+
+// The board line for a lane already staged in a batch must say so: the old
+// board showed it as plain "ahead" work, which reads as unlanded and invites a
+// second landing. Covers both holding paths (head ancestry, same patch under
+// new ids) and that "ahead" is still reported alongside.
+func TestBoardLineSaysInBatchForStagedLane(t *testing.T) {
+	repo := newRepo(t)
+	run(t, repo, "checkout", "-q", "-b", "headlane")
+	commitFile(t, repo, "h.txt", "head lane work")
+	run(t, repo, "branch", "batch/X", "headlane")
+	run(t, repo, "checkout", "-q", "-b", "patchlane", "main")
+	commitFile(t, repo, "p.txt", "patch lane work")
+	run(t, repo, "checkout", "-q", "-b", "batch/Y", "main")
+	run(t, repo, "cherry-pick", "patchlane")
+
+	for lane, batch := range map[string]string{"headlane": "X", "patchlane": "Y"} {
+		s, err := Observe(repo, lane, "main")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.Ahead != 1 {
+			t.Fatalf("%s: ahead = %d, want 1", lane, s.Ahead)
+		}
+		if got := s.Summary(); !strings.Contains(got, "in batch "+batch) {
+			t.Errorf("%s: board line %q does not say in batch %s", lane, got, batch)
+		}
+	}
+}
