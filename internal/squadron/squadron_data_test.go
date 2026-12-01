@@ -316,7 +316,7 @@ func TestBackfillStoresHandleOnFirstRead(t *testing.T) {
 		t.Fatalf("backfill on read: %+v %v", got, err)
 	}
 	raw, _ = os.ReadFile(filepath.Join(dir, s.ID+".json"))
-	if !strings.Contains(string(raw), `"handle": "old"`) || !strings.Contains(string(raw), fmt.Sprintf(`"schema_version": %d`, CurrentSchemaVersion)) {
+	if !strings.Contains(string(raw), `"handle": "old"`) || !strings.Contains(string(raw), fmt.Sprintf(`"schema_version": %d`, BaseSchemaVersion)) {
 		t.Fatalf("backfilled handle not stored (or schema changed): %s", raw)
 	}
 	// List backfills a second clashing record with a suffix, oldest first.

@@ -338,7 +338,10 @@ func read(p string) (*Squadron, error) {
 }
 
 func write(p string, s *Squadron) error {
-	s.SchemaVersion = CurrentSchemaVersion
+	s.SchemaVersion = BaseSchemaVersion
+	if len(s.Handoffs) > 0 {
+		s.SchemaVersion = HandoffSchemaVersion
+	}
 	s.Bound()
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
