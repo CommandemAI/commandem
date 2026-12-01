@@ -191,6 +191,30 @@ func Payloads() []PayloadSpec {
 			Type:        reflect.TypeOf(ChatDecisionRequest{}),
 		},
 		{
+			ID:          "owner_steps",
+			Title:       "commandem GET /api/steps v1",
+			Description: "The open owner steps with the options a client may pick and the hash that pins them. Generated from internal/contract.OwnerStepsResponse; do not hand-edit.",
+			Type:        reflect.TypeOf(OwnerStepsResponse{}),
+		},
+		{
+			ID:          "owner_step_answer_request",
+			Title:       "commandem POST /api/steps/answer request v1",
+			Description: "Picks one of a step's own options by index; the options hash rejects a stale list. Generated from internal/contract.OwnerStepAnswerRequest; do not hand-edit.",
+			Type:        reflect.TypeOf(OwnerStepAnswerRequest{}),
+		},
+		{
+			ID:          "owner_step_answer_response",
+			Title:       "commandem POST /api/steps/answer and /api/steps/done response v1",
+			Description: "Outcome of answering or completing an owner step. Generated from internal/contract.OwnerStepActionResponse; do not hand-edit.",
+			Type:        reflect.TypeOf(OwnerStepActionResponse{}),
+		},
+		{
+			ID:          "owner_step_done_request",
+			Title:       "commandem POST /api/steps/done request v1",
+			Description: "Marks one owner step done. Generated from internal/contract.OwnerStepDoneRequest; do not hand-edit.",
+			Type:        reflect.TypeOf(OwnerStepDoneRequest{}),
+		},
+		{
 			ID:          "chat_options",
 			Title:       "commandem GET /api/chat/options v1",
 			Description: "Discovered provider/model/effort catalog for the chat composer. Generated from internal/contract.ChatOptionsResponse; do not hand-edit.",
