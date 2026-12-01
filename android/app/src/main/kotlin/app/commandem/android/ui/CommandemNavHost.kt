@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +71,7 @@ import java.net.URLEncoder
  *
  * [windowSizeClass] and [foldPosture] (owner, 2026-10-21: fold-layout
  * optimization) drive the adaptive chrome: a [NavigationSuiteScaffold]
- * around the five top-level destinations (bottom bar on
+ * around the top-level destinations (bottom bar on
  * [app.commandem.android.ui.adaptive.NavChrome.BOTTOM_BAR], a rail on
  * [app.commandem.android.ui.adaptive.NavChrome.RAIL]) and, for Home
  * specifically, [HomeAdaptiveHost]'s list+detail split. Both default to
@@ -221,6 +222,15 @@ private fun CommandemNavigation(
                 )
             }
         }
+        composable(Routes.BRIDGE) {
+            val currentApi = api
+            if (currentApi != null) {
+                BridgeScreenHost(
+                    api = currentApi,
+                    onOpenProject = { name -> navController.navigate(Routes.projectDetail(name)) },
+                )
+            }
+        }
         composable(Routes.INBOX) {
             val currentApi = api
             if (currentApi != null) {
@@ -358,6 +368,7 @@ private data class TopLevelDestination(
 private fun tabIcon(id: String) = when (id) {
     AppTabs.NEEDS_YOU -> Icons.Filled.Notifications
     AppTabs.CHATS -> Icons.Filled.Email
+    AppTabs.BRIDGE -> Icons.Filled.Info
     else -> Icons.Filled.Home
 }
 
@@ -366,7 +377,7 @@ private val topLevelDestinations: List<TopLevelDestination> =
     AppTabs.all.map { TopLevelDestination(it.id, it.label, tabIcon(it.id)) }
 
 /**
- * Navigate to one of the five top-level destinations the way a
+ * Navigate to one of the top-level destinations the way a
  * bottom-bar/rail item should: reuse a saved instance of the destination
  * if the user is returning to it (`restoreState`/`saveState`, so e.g.
  * Queue's scroll position survives switching to Inbox and back), never
@@ -388,13 +399,14 @@ internal object Routes {
     const val NEEDS_YOU = AppTabs.NEEDS_YOU
     const val CHATS = AppTabs.CHATS
     const val FLEET = AppTabs.FLEET
+    const val BRIDGE = AppTabs.BRIDGE
     const val INBOX = "inbox"
     const val QUEUE = "queue"
     const val APPROVALS = "approvals"
     const val ROADMAP = "roadmap"
     const val SETTINGS = "settings"
 
-    /** The five destinations the [NavigationSuiteScaffold] bottom bar/
+    /** The destinations the [NavigationSuiteScaffold] bottom bar/
      * rail switches between; every other route (Setup, a project's
      * detail, chat) is reached by pushing onto the stack and shows no
      * nav-suite chrome at all (an empty items block). */

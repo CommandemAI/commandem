@@ -1,5 +1,10 @@
 package app.commandem.android.data
 
+import app.commandem.android.model.BridgeCard
+import app.commandem.android.model.BridgeResponse
+import app.commandem.android.model.BridgeRow
+import app.commandem.android.model.BridgeSource
+import app.commandem.android.model.BridgeTile
 import app.commandem.android.model.Bucket
 import app.commandem.android.model.InboxItem
 import app.commandem.android.model.InboxResponse
@@ -147,6 +152,77 @@ object RunDiffDecoder {
             stat = wire.stat.orEmpty(),
             diff = wire.diff.orEmpty(),
             truncated = wire.truncated ?: false,
+        )
+    }
+}
+
+@kotlinx.serialization.Serializable
+private data class WireBridgeTile(
+    val id: String? = null,
+    val label: String? = null,
+    val state: String? = null,
+    val value: Int? = null,
+    val detail: String? = null,
+    val help: String? = null,
+    val reason: String? = null,
+)
+
+@kotlinx.serialization.Serializable
+private data class WireBridgeRow(
+    val kind: String? = null,
+    val title: String? = null,
+    val detail: String? = null,
+    val age: String? = null,
+    val node: String? = null,
+)
+
+@kotlinx.serialization.Serializable
+private data class WireBridgeCard(
+    val project: String? = null,
+    val waiting: Int? = null,
+    val running: Int? = null,
+    val queued: Int? = null,
+    val failed: Int? = null,
+    val rows: List<WireBridgeRow>? = null,
+    val rows_total: Int? = null,
+)
+
+@kotlinx.serialization.Serializable
+private data class WireBridgeSource(val status: String? = null, val error: String? = null)
+
+@kotlinx.serialization.Serializable
+private data class WireBridge(
+    val generated_at: String? = null,
+    val tiles: List<WireBridgeTile>? = null,
+    val cards: List<WireBridgeCard>? = null,
+    val cards_total: Int? = null,
+    val card_cap: Int? = null,
+    val row_cap: Int? = null,
+    val sources: Map<String, WireBridgeSource>? = null,
+    val stale: Boolean? = null,
+)
+
+/** Decodes a raw GET /api/bridge body. Missing counts stay null (unknown), never 0. */
+object BridgeDecoder {
+    fun decode(raw: String): BridgeResponse {
+        val wire = lenientApiJson.decodeFromString(WireBridge.serializer(), raw)
+        val cards = wire.cards.orEmpty().map { c ->
+            val rows = c.rows.orEmpty().map {
+                BridgeRow(it.kind.orEmpty(), it.title.orEmpty(), it.detail.orEmpty(), it.age.orEmpty(), it.node.orEmpty())
+            }
+            BridgeCard(c.project.orEmpty(), c.waiting, c.running, c.queued, c.failed, rows, c.rows_total ?: rows.size)
+        }
+        return BridgeResponse(
+            generatedAt = wire.generated_at.orEmpty(),
+            tiles = wire.tiles.orEmpty().map {
+                BridgeTile(it.id.orEmpty(), it.label.orEmpty(), it.state.orEmpty(), it.value, it.detail.orEmpty(), it.help.orEmpty(), it.reason)
+            },
+            cards = cards,
+            cardsTotal = wire.cards_total ?: cards.size,
+            cardCap = wire.card_cap ?: cards.size,
+            rowCap = wire.row_cap ?: 0,
+            sources = wire.sources.orEmpty().mapValues { BridgeSource(it.value.status.orEmpty(), it.value.error) },
+            stale = wire.stale ?: false,
         )
     }
 }
