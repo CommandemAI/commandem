@@ -15,7 +15,7 @@ final class MobileGestureShortcutPadUITests: XCTestCase {
             "COMMANDEM_IOS_DEMO": "1",
             "COMMANDEM_IOS_FORCE_SETUP": "0",
             "COMMANDEM_IOS_PROFILES": "0",
-            "COMMANDEM_IOS_TAB": "status",
+            "COMMANDEM_IOS_TAB": "needs_you",
             "COMMANDEM_IOS_SHORTCUTS_UI_TEST": "1",
             "COMMANDEM_IOS_SHORTCUTS_RESET_PREFERENCE": "1",
         ]) { _, value in value }
@@ -800,13 +800,29 @@ final class MobileGestureShortcutPadUITests: XCTestCase {
         return number.uint64Value
     }
 
-    private func assertRoot(_ destination: String, dispatches: UInt64) {
+    /// The three root tabs, in order. Saved shortcut ids from before the
+    /// shared layout (status, chat, fleet, roadmap, approvals) still bind to a
+    /// pad button; the app resolves them to these. This table is the
+    /// independent expectation, not the app's own resolver.
+    private static let rootTabIDs = ["needs_you", "chats", "fleet"]
+    private static let resolvedRoot = [
+        "status": "needs_you", "approvals": "needs_you",
+        "chat": "chats", "roadmap": "fleet", "fleet": "fleet",
+    ]
+
+    /// `shortcutID` is the saved id the control carries; the root-state witness
+    /// reports the resolved tab id.
+    private func assertRoot(_ shortcutID: String, dispatches: UInt64) {
+        guard let destination = Self.resolvedRoot[shortcutID] else {
+            XCTFail("Unknown shortcut id \(shortcutID)")
+            return
+        }
         let witness = element("shortcuts.root-state")
         XCTAssertTrue(witness.waitForExistence(timeout: 3))
         if let before = object("shortcuts.root-state"),
            Set(before.keys) == Set(["selected", "dispatch_count"]),
            let selected = before["selected"] as? String,
-           ["status", "chat", "fleet", "roadmap", "approvals"].contains(selected),
+           Self.rootTabIDs.contains(selected),
            let count = unsigned(before["dispatch_count"]) {
             print("SHORTCUTS_ROOT_WITNESS selected=\(selected) dispatch_count=\(count)")
         }
