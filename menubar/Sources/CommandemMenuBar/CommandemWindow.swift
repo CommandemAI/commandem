@@ -7181,7 +7181,8 @@ struct ProjectDetailView: View {
             case .log:
                 LogPaneView(project: project.name, model: model,
                             findPaneKey: ChatRegistry.storageKey(for: project.name,
-                                                                 secondary: secondaryChat))
+                                                                 secondary: secondaryChat),
+                            onOpenConfig: { state.tab = .config })
                     .id(project.name)
             case .activity:
                 ActivityPaneView(project: project.name, model: model,

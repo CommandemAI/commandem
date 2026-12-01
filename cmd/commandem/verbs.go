@@ -524,6 +524,12 @@ func cmdSnooze(cmd *cobra.Command, args []string) int {
 
 // ----- log ----------------------------------------------------------
 
+// exitNoLogResolvable is the exit code of `commandem log` when the project has
+// no log to show (no last_completion, no matching log_glob). It is distinct
+// from 1 (a real failure) so the app's Output tab can show its empty state by
+// exit code, never by matching stderr prose. Existing codes are unchanged.
+const exitNoLogResolvable = 3
+
 func cmdLog(cmd *cobra.Command, args []string) int {
 	linesStr, _ := cmd.Flags().GetString("lines")
 	follow, _ := cmd.Flags().GetBool("follow")
@@ -577,7 +583,7 @@ func cmdLog(cmd *cobra.Command, args []string) int {
 			"  Edit the project's commandem.toml to match the actual log layout, ")
 		fmt.Fprintln(os.Stderr,
 			"  or run the project until completion_marker is tripped.")
-		return 1
+		return exitNoLogResolvable
 	}
 
 	fmt.Fprintf(os.Stderr, "commandem: tailing %s\n", logPath)
