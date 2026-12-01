@@ -13,7 +13,14 @@ import (
 // refuses a hooks-path override. Internal helpers pass that override on
 // purpose, so they must not resolve git through PATH.
 func TestInternalGitCallsBypassPathShim(t *testing.T) {
-	shim := t.TempDir()
+	// The real shim lives under the support dir; the resolver leaves PATH's git
+	// only when it is there (other PATH gits, such as test tripwires, are used).
+	sup := t.TempDir()
+	t.Setenv("COMMANDEM_SUPPORT_DIR", sup)
+	shim := filepath.Join(sup, "bin")
+	if err := os.MkdirAll(shim, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	script := "#!/bin/sh\necho refused-by-shim >&2\nexit 97\n"
 	if err := os.WriteFile(filepath.Join(shim, "git"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
