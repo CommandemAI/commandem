@@ -28,7 +28,7 @@ internal object BridgeModel {
     const val LOADING = "..."
 
     private val defs = listOf(
-        "waiting" to "Waiting on you",
+        "waiting" to "Decisions",
         "running" to "Running",
         "queued" to "Queued",
         "failed" to "Failed, last 24h",

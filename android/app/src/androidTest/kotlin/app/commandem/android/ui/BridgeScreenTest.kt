@@ -20,7 +20,7 @@ class BridgeScreenTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val data = BridgeResponse(
-        "", listOf(BridgeTile("waiting", "Waiting on you", "ok", 1, "1 item", "h", null)),
+        "", listOf(BridgeTile("waiting", "Decisions", "ok", 1, "1 item", "h", null)),
         listOf(BridgeCard("aurora", 1, 0, 0, 0, emptyList(), 0)), 1, 6, 3, emptyMap(), false,
     )
 
