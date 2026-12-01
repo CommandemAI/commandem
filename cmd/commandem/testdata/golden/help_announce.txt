@@ -69,11 +69,13 @@ Available Commands:
   release-deferred Check every held `--when` note's gate and release the ready ones into the named mailbox.
 
 Flags:
+      --ack string               Receiver ack: mark one retained note ID acted on. Requires --evidence; the first ack wins; stages nothing.
       --all                      Announce to every registered project (in the active workspace).
       --archived                 With --history: also list archived (routed, expired or pruned) note records, marked as archived; content-free.
       --as-owner                 Mark the note as sent by you, the owner (header "[operator from the owner]"). Refused from an agent, plugin or chat-tab context. A person at a terminal is marked automatically.
       --draft                    Save a NON-LIVE note as a visible pending-note card for next open, instead of skipping it.
       --dry-run                  List the target projects; stage nothing.
+      --evidence string          With --ack: the verifying output you ran and saw (quote it; a claim without output is refused).
       --from string              Sending provider or exact chat address. Defaults to inherited $COMMANDEM_CHAT_ADDRESS, else $COMMANDEM_CHAT_AGENT.
       --group string             Announce to every project in this group.
   -h, --help                     help for announce

@@ -18,7 +18,9 @@ const (
 	ReceiptStaged    ReceiptLifecycle = "staged"
 	ReceiptDelivered ReceiptLifecycle = "delivered"
 	ReceiptRead      ReceiptLifecycle = "read"
-	ReceiptExpired   ReceiptLifecycle = "expired"
+	// ReceiptActed is reached only by the receiver's explicit ack (RecordActed).
+	ReceiptActed   ReceiptLifecycle = "acted"
+	ReceiptExpired ReceiptLifecycle = "expired"
 )
 
 // ReceiptView is an exact note's content-free state. Outcome retains the
@@ -33,6 +35,8 @@ type ReceiptView struct {
 	ResolvedAt     *time.Time       `json:"resolved_at,omitempty"`
 	ReadAt         *time.Time       `json:"read_at,omitempty"`
 	ProviderStatus string           `json:"provider_status,omitempty"`
+	ActedAt        *time.Time       `json:"acted_at,omitempty"`
+	ActedEvidence  string           `json:"acted_evidence,omitempty"`
 }
 
 var (
@@ -45,6 +49,17 @@ const maxStagedReceiptBytes = 4 << 20
 // LookupReceipt inspects one exact ID without migrating or modifying any
 // store. A durable resolution takes precedence over a leftover staging file.
 func LookupReceipt(id string, now time.Time) (ReceiptView, error) {
+	view, err := lookupBaseReceipt(id, now)
+	if err != nil || view.Lifecycle == ReceiptExpired {
+		return view, err
+	}
+	if ack, ok := readAck(id); ok && !ack.ActedAt.After(now) {
+		view.Lifecycle, view.ActedAt, view.ActedEvidence = ReceiptActed, &ack.ActedAt, ack.Evidence
+	}
+	return view, nil
+}
+
+func lookupBaseReceipt(id string, now time.Time) (ReceiptView, error) {
 	if !validBoundedToken(id, maxReceiptIDBytes) {
 		return ReceiptView{}, ErrInvalidReceiptID
 	}

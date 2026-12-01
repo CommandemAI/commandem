@@ -49,6 +49,9 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	if cmd.Flags().Changed("receipt") {
 		return cmdAnnounceReceipt(cmd, args)
 	}
+	if cmd.Flags().Changed("ack") {
+		return cmdAnnounceAck(cmd, args)
+	}
 	rawKind, _ := cmd.Flags().GetString("kind")
 	kind := announce.Kind(rawKind)
 	if cmd.Flags().Changed("kind") && !announce.ValidKind(kind) {

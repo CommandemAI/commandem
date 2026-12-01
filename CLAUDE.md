@@ -72,6 +72,11 @@ Finishing work
   `make live-snapshots`; a UI-perf change passes `make soak` on a quiet machine.
 - A check must be able to fail. See a new test red before trusting it green.
   A gate that passes on the unchanged repo proves nothing.
+- Claim-evidence rule: a report that says pushed, delivered or done quotes
+  the verifying output (the push result, the receipt, the test exit code), not
+  a paraphrase. "Accepted by a live lane" is not action: a note is acted on
+  only when the receiver runs `commandem announce --ack <id> --evidence "..."`;
+  `announce --receipt <id>` shows `acted` only after that.
 - Update the roadmap in the same session (`commandem roadmap <project>`).
 - Paid or real-provider runs need the owner's approval, written criteria
   first, and a small sample before any full run.
