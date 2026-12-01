@@ -50,7 +50,7 @@ final class RenderWatchHostingTests: XCTestCase {
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let suite = "RenderWatchHostingTests.\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let driver = Driver()
         let editor = NSTextView(frame: .zero)
