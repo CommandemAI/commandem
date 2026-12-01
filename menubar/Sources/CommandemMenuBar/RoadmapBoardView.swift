@@ -29,6 +29,7 @@ final class OperationBoardSelectionProbe {
 #endif
 
 struct RoadmapBoardView: View {
+    @Environment(\.renderContext) private var renderContext
     nonisolated static func partialSourceMessage(_ errors: [String: String]) -> String {
         let details = errors.sorted { $0.key < $1.key }
             .map { "\($0.key): \($0.value)" }.joined(separator: " · ")
@@ -618,8 +619,8 @@ struct RoadmapBoardView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("RoadmapBoardView")
-        let _ = RenderWatch.tick("RoadmapBoard")
+        let _ = RenderWatch.tick("RoadmapBoardView", context: renderContext)
+        let _ = RenderWatch.tick("RoadmapBoard", context: renderContext)
         let _ = HarnessPhase.count("body.RoadmapBoardView")
         let _ = installRowActions()
         let _ = PlanMountProbe.fireArmedBlock() // harness plant (nil-checked, one-shot)
@@ -2825,6 +2826,7 @@ struct PlanTableLine: View, Equatable {
 }
 
 private struct PlanTableRow: View {
+    @Environment(\.renderContext) private var renderContext
     let card: CommandemRoadmapBoard.Mission
     let selected: Bool
     let commentCount: Int?
@@ -2834,7 +2836,7 @@ private struct PlanTableRow: View {
     let onTogglePin: () -> Void
 
     var body: some View {
-        let _ = RenderWatch.tick("PlanTableRow")
+        let _ = RenderWatch.tick("PlanTableRow", context: renderContext)
         HStack(spacing: Space.xs) {
             Button(action: onSelect) {
                 HStack(spacing: Space.sm) {
@@ -2960,6 +2962,7 @@ enum PlanPollPolicy {
 }
 
 private struct PlanPlanningEditor: View {
+    @Environment(\.renderContext) private var renderContext
     let card: CommandemRoadmapBoard.Mission
     let disabled: Bool
     let onSubmit: (PlanMutation) -> Void
@@ -2993,7 +2996,7 @@ private struct PlanPlanningEditor: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("PlanPlanningEditor")
+        let _ = RenderWatch.tick("PlanPlanningEditor", context: renderContext)
         VStack(alignment: .leading, spacing: Space.xs) {
             Text("PLANNING").font(.caption2).fontWeight(.semibold).foregroundStyle(.tertiary)
             HStack(spacing: Space.sm) {

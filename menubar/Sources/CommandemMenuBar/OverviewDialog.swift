@@ -12,6 +12,7 @@ import SwiftUI
 // Roadmap and Activity. Everything it replaced is an opt-in widget (see
 // HomeWidgetRegistry); nothing was deleted.
 struct OverviewView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     @ObservedObject var chatRegistry: ChatRegistry
     let onSelect: (String) -> Void
@@ -163,6 +164,7 @@ struct OverviewView: View {
         // WINDOW-GRAPH ATTRIBUTION (2026-08-19): pairs with the sidebar's
         // probe; whichever region the wedge re-measures shows entries>exits.
         .background(LayoutBeaconProbe(counter: .content, sub: .home))
+        .environment(\.renderContext, renderContext.inPane("home"))
         // A Broadcast / Run entry point anywhere (palette, toolbar, app menu)
         // targets the inlet, which lives inside the collapsed Start work line:
         // open it so the request is consumed, never dropped.
@@ -240,6 +242,7 @@ struct ReviewQueueSummary: View, Equatable {
 // the quiet outs. Equatable on value data; closures excluded (the
 // ChatMessageRow pattern).
 struct AttentionHeroRow: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let name: String
     let reason: String
     var emoji: String? = nil
@@ -257,7 +260,7 @@ struct AttentionHeroRow: View, Equatable {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("AttentionHeroRow")
+        let _ = RenderWatch.tick("AttentionHeroRow", context: renderContext)
         HStack(spacing: Space.sm) {
             ProjectAvatar(emoji: emoji, imagePath: imagePath,
                           colorHex: colorHex, monogram: monogram, size: 22)

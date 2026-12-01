@@ -3,6 +3,7 @@ import SwiftUI
 // BriefEditorView edits the standing directives file that
 // `commandem brief --apply` propagates into every project's CLAUDE.md.
 struct BriefEditorView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     /// Set when hosted as a main-window WorkPane (a stable reference, NOT a
     /// closure: see WorkPaneHost). The chrome owns title and close.
@@ -27,7 +28,7 @@ struct BriefEditorView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("BriefEditorView")
+        let _ = RenderWatch.tick("BriefEditorView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             if !inPane {
                 HStack {

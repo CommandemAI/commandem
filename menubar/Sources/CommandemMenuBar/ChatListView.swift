@@ -107,6 +107,7 @@ struct ChatListStyle: Equatable, Hashable {
 
 @MainActor
 final class ChatListDocView: NSView {
+    var renderContext = RenderWatch.Context.unknown
 
     // MARK: content
     var items: [ChatListItem] = []
@@ -234,7 +235,7 @@ final class ChatListDocView: NSView {
     }
 
     private func makeHost(_ item: ChatListItem) -> NSView {
-        let host = NSHostingView(rootView: AnyView(content(item)))
+        let host = NSHostingView(rootView: AnyView(content(item).environment(\.renderContext, renderContext)))
         // Never let a host stretch itself: the list owns vertical geometry.
         host.translatesAutoresizingMaskIntoConstraints = true
         return host
@@ -272,7 +273,7 @@ final class ChatListDocView: NSView {
             addSubview(host)
             live[i] = host
         }
-        RenderWatch.tick("ChatListRealize")
+        RenderWatch.tick("ChatListRealize", context: renderContext)
     }
 
     /// Drop every realized host (used when content identity changes wholesale,
@@ -296,6 +297,7 @@ final class ChatListDocView: NSView {
 /// sees the content, which is what keeps the cross-row negotiation from
 /// forming at all.
 struct ChatListView: NSViewRepresentable {
+    @Environment(\.renderContext) private var renderContext
     let project: String
     // VALUES, not the chat object: a representable's updateNSView is not a
     // SwiftUI body, so a read of `chat.messages` in there would subscribe to
@@ -364,6 +366,7 @@ struct ChatListView: NSViewRepresentable {
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
         let doc = ChatListDocView()
+        doc.renderContext = renderContext
         scroll.documentView = doc
         // Realize on every scroll tick: the clip view posts bounds changes, and
         // the realized window is what makes cost track the viewport.
@@ -378,7 +381,9 @@ struct ChatListView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let doc = scroll.documentView as? ChatListDocView else { return }
-        let _ = RenderWatch.tick("ChatList[\(project)]")
+        let hostChanged = doc.renderContext != renderContext
+        doc.renderContext = renderContext
+        let _ = RenderWatch.tick("ChatList[\(project)]", context: renderContext)
         let items = Self.items(messages: messages, showAll: showAllHistory,
                                historyTruncated: historyTruncated, newMarker: nil)
         // Cheap identity of everything that changes geometry. Recomputing the
@@ -410,6 +415,9 @@ struct ChatListView: NSViewRepresentable {
             doc.realizeWindow()
             context.coordinator.contentKey = key
             if wasAtBottom || switchedProject { scrollToBottom(scroll, doc: doc) }
+        } else if hostChanged {
+            doc.dropRealized()
+            doc.realizeWindow()
         }
 
         // Find/jump: scroll a specific message into view, once per target.

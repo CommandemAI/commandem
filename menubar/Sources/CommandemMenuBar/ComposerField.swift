@@ -14,6 +14,7 @@ import SwiftUI
 // NSTextView's native completion UI (list + arrow/tab/enter + insertion); the
 // only custom parts are recognizing the @/​/ tokens and supplying candidates.
 struct ComposerField: NSViewRepresentable {
+    @Environment(\.renderContext) private var renderContext
     @Binding var text: String
     var placeholder: String
     var isEnabled: Bool
@@ -319,6 +320,8 @@ struct ComposerField: NSViewRepresentable {
     // the last answer so repeated same-width probes cost nothing.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView,
                       context: Context) -> CGSize? {
+        let layout = RenderWatch.beginLayout(renderContext)
+        defer { RenderWatch.endLayout(layout) }
         RenderWatch.LayoutPassBeacon.tick()
         RenderWatch.SubBeacons.tick(.composer) // wedge-41 sub-region attribution
         defer { RenderWatch.SubBeacons.done(.composer) } // entries>exits = inside a pass

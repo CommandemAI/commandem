@@ -399,12 +399,13 @@ private extension SwarmsModel.Record {
 /// + `.environment(\.openURL, ...)` pattern -- no NSTextView/AppKit
 /// coordinator, since this document is short and has no decorations.
 struct SwarmListDocView: View {
+    @Environment(\.renderContext) private var renderContext
     let rows: [SwarmsModel.ListRow]
     var selectedID: String? = nil
     var onSelect: (String) -> Void = { _ in }
 
     var body: some View {
-        let _ = RenderWatch.tick("SwarmListDocView")
+        let _ = RenderWatch.tick("SwarmListDocView", context: renderContext)
         let (text, _) = SwarmListDoc.docText(rows, selectedID: selectedID)
         return ScrollView {
             Text(text)

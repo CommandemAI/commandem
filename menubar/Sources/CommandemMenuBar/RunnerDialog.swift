@@ -3,6 +3,7 @@ import SwiftUI
 // RunnerPanelView is the runner daemon control surface.
 // Start/stop the runner, view its status, configure options.
 struct RunnerPanelView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     /// Snapshot/tests isolate the one layout store without changing actions.
     var sectionsStore: ResizableSectionsStore? = nil
@@ -131,7 +132,7 @@ struct RunnerPanelView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("RunnerPanelView")
+        let _ = RenderWatch.tick("RunnerPanelView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             if !inPane {
                 HStack {

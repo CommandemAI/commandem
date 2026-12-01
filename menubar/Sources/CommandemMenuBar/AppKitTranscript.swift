@@ -58,6 +58,7 @@ func traceLinkEvent(_ message: @autoclosure () -> String) {
 // (detail:Chat under ~4). That refutation is not safe and this stage re-tests
 // it against the scroll reproducer.
 struct AppKitTranscriptView: NSViewRepresentable {
+    @Environment(\.renderContext) private var renderContext
     @Environment(\.openChatAppearanceSettings) private var openChatAppearanceSettings
     @Environment(\.chatHistoryContextMenuRoutes) private var chatHistoryContextMenuRoutes
     @Environment(\.linkOpenRoute) private var linkOpenRoute
@@ -1062,7 +1063,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        let _ = RenderWatch.tick("AppKitTranscript")
+        let _ = RenderWatch.tick("AppKitTranscript", context: renderContext)
         let c = context.coordinator
         c.renderUpdateReason = "update-enter"
         defer { c.checkRenderedDocument(scroll, phase: "update-end") }

@@ -29,6 +29,7 @@ import UniformTypeIdentifiers
 // RENDER decision (which link labels make sense to offer), not a second
 // copy of the CLI's authority checks.
 struct SwarmLiveView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     let swarmID: String?
     let record: SwarmsModel.Record?
@@ -83,7 +84,7 @@ struct SwarmLiveView: View {
     @State private var openRunID: String?
 
     var body: some View {
-        let _ = RenderWatch.tick("SwarmLiveView")
+        let _ = RenderWatch.tick("SwarmLiveView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             if swarmID != nil {
                 controlBar

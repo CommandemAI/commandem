@@ -14,6 +14,7 @@ struct MatrixIndexStatusPresentation: Equatable {
 // per-project graph can't show. Pure renderer (shells the CLI, draws the
 // result); clicking a connection jumps the main window to that project.
 struct AllSessionsGraphView: View {
+    @Environment(\.renderContext) private var renderContext
     static let cachedLoadArguments = ["sessions", "--graph", "--all", "--cached", "--json"]
     static let refreshLoadArguments = ["sessions", "--graph", "--all", "--json"]
     static func loadArguments(force: Bool) -> [[String]] {
@@ -72,7 +73,7 @@ struct AllSessionsGraphView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("AllSessionsGraphView")
+        let _ = RenderWatch.tick("AllSessionsGraphView", context: renderContext)
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {

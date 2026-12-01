@@ -50,6 +50,7 @@ enum FleetWindow {
         // (correct, verified both off-screen and via a composited live
         // capture) appearance.
         let view = FleetAreaView(model: model, previewTab: initialTab)
+            .modifier(RenderWindowScope(role: "fleet"))
             .tint(currentAccent)
             .themedForeground()
             .preferredColorScheme(currentColorScheme)
@@ -99,6 +100,7 @@ enum FleetAreaTab: String, CaseIterable, Identifiable {
 }
 
 struct FleetAreaView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     /// Injected for the snapshot/preview harness and tests -- bypasses the
     /// `.task` poll entirely so a fixed render never shells the CLI
@@ -146,7 +148,7 @@ struct FleetAreaView: View {
     @State private var fleetError: String?
 
     var body: some View {
-        let _ = RenderWatch.tick("FleetAreaView")
+        let _ = RenderWatch.tick("FleetAreaView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()

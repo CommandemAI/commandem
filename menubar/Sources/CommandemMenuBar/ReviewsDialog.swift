@@ -6,6 +6,7 @@ import SwiftUI
 // comment / merge. It mirrors AgentsDialog's shape (a polling sheet over a
 // commandem --json feed) and shells the `reviews`/`review --pr`/`pr` verbs.
 struct ReviewsDialog: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     var initialReviewID: String? = nil
     @Environment(\.dismiss) private var dismiss
@@ -27,7 +28,7 @@ struct ReviewsDialog: View {
     @State private var wantedFocus: String?
 
     var body: some View {
-        let _ = RenderWatch.tick("ReviewsDialog")
+        let _ = RenderWatch.tick("ReviewsDialog", context: renderContext)
         VStack(alignment: .leading, spacing: Space.md) {
             HStack {
                 if !inPane {

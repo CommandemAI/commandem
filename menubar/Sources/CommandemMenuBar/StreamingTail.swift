@@ -16,6 +16,7 @@ import SwiftUI
 
 // The thinking indicator + streaming bubble, rendered at the transcript's end.
 struct StreamingTail: View {
+    @Environment(\.renderContext) private var renderContext
     var chat: CommandemChat
     let fontDesignName: String
     let fontSizeName: String
@@ -52,7 +53,7 @@ struct StreamingTail: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ChatStreamingTail")
+        let _ = RenderWatch.tick("ChatStreamingTail", context: renderContext)
         if HarnessLookSwitch.think == .today {
             // The legacy look: one grey card for the thought in progress.
             if !chat.thinking.isEmpty, ChatAppearancePrefs.showThinking {

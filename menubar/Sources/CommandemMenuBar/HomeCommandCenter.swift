@@ -13,6 +13,7 @@ import SwiftUI
 // MARK: - Dispatch (the Command Center's one place to start work)
 
 struct HomeCommandBar: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     var dispatchPrivacyMode: PrivacyMode = .standard
     let onSelect: (String) -> Void
@@ -126,7 +127,7 @@ struct HomeCommandBar: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("HomeCommandBar")
+        let _ = RenderWatch.tick("HomeCommandBar", context: renderContext)
         VStack(alignment: .leading, spacing: dim(Space.sm)) {
             if !embedded { HStack(spacing: 6) {
                 Image(systemName: "wave.3.forward").foregroundStyle(StatusPalette.info)
@@ -892,6 +893,7 @@ struct BalancedHomeColumns: Layout {
 }
 
 struct HomeFleetFeed: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     // Navigate to a project (threaded from OverviewDialog). nil in the snapshot
     // fixtures + hides the run-row "Open in chat" context-menu item.
@@ -1247,7 +1249,7 @@ struct HomeFleetFeed: View {
     private func openFromHome(_ command: String) { model.queueWindowCommand(command, because: "home.command") }
 
     var body: some View {
-        let _ = RenderWatch.tick("HomeFleetFeed")
+        let _ = RenderWatch.tick("HomeFleetFeed", context: renderContext)
         VStack(alignment: .leading, spacing: dim(Space.md)) {
             // Remote-node attention (S4): failed / awaiting-approval runs on a
             // `commandem fleet` node, folded into the SAME home the local runtime
@@ -1998,6 +2000,7 @@ struct RecentLessonEnvelope: Decodable {
 // cap is not a render cap -- a lesson can be a paragraph) and clamped to two
 // lines so one long lesson can't grow the card.
 struct MemoryLessonRow: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let lesson: RecentLesson
     var density: String = ControlDensityPrefs.defaultName
     let onOpen: () -> Void
@@ -2018,7 +2021,7 @@ struct MemoryLessonRow: View, Equatable {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("MemoryLessonRow")
+        let _ = RenderWatch.tick("MemoryLessonRow", context: renderContext)
         let _ = Self.bodyEvalProbe?(lesson)
         let pad = ControlDensityPrefs.scaled(Space.sm, for: density)
         return Button(action: onOpen) {
@@ -2046,13 +2049,14 @@ struct MemoryLessonRow: View, Equatable {
 }
 
 struct HomeBoardRow: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let message: CommandemBoard.Message
     let onOpen: () -> Void
 
     static func == (a: HomeBoardRow, b: HomeBoardRow) -> Bool { a.message == b.message }
 
     var body: some View {
-        let _ = RenderWatch.tick("HomeBoardRow")
+        let _ = RenderWatch.tick("HomeBoardRow", context: renderContext)
         Button(action: onOpen) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Circle()
@@ -2076,12 +2080,13 @@ struct HomeBoardRow: View, Equatable {
 }
 
 struct HomeChatRow: View {
+    @Environment(\.renderContext) private var renderContext
     let project: String
     var chat: CommandemChat
     let onOpen: () -> Void
 
     var body: some View {
-        let _ = RenderWatch.tick("HomeChatRow")
+        let _ = RenderWatch.tick("HomeChatRow", context: renderContext)
         HStack(spacing: 8) {
             Text(project).font(.system(.body, design: .monospaced))
             if let pc = chat.pendingConfirm {
@@ -2130,6 +2135,7 @@ struct HomeChatRow: View {
 //     rendered, one clipped line per row (no MarkdownText, no layout of
 //     arbitrary content -- a plain single-line Text cannot wedge).
 struct LiveChatFlow: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     let onOpen: (String) -> Void
     // Snapshot-harness rows: when set, the poll loop is skipped and these
@@ -2230,7 +2236,7 @@ struct LiveChatFlow: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("LiveChatFlow")
+        let _ = RenderWatch.tick("LiveChatFlow", context: renderContext)
         pollTask
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
@@ -2303,13 +2309,14 @@ struct LiveChatFlow: View {
 // The inbox composer, its own leaf so its busy-flag read re-renders only
 // this bar (turn-grade flag; never streaming/thinking).
 private struct LiveFlowComposer: View {
+    @Environment(\.renderContext) private var renderContext
     let target: String
     var chat: CommandemChat
     @Binding var draft: String
     let onSend: () -> Void
 
     var body: some View {
-        let _ = RenderWatch.tick("LiveFlowComposer")
+        let _ = RenderWatch.tick("LiveFlowComposer", context: renderContext)
         HStack(spacing: 6) {
             TextField("What's next for \(target)?", text: $draft)
                 .textFieldStyle(.roundedBorder)
@@ -2329,6 +2336,7 @@ private struct LiveFlowComposer: View {
 }
 
 private struct LiveChatFlowRow: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let entry: LiveChatFlow.FlowEntry
     let selected: Bool
     let onSelect: (String) -> Void
@@ -2348,7 +2356,7 @@ private struct LiveChatFlowRow: View, Equatable {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("LiveChatFlowRow")
+        let _ = RenderWatch.tick("LiveChatFlowRow", context: renderContext)
         Button {
             onSelect(entry.project)
         } label: {

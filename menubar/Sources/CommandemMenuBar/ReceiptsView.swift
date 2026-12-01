@@ -7,6 +7,7 @@ import SwiftUI
 // to review when the run was isolated in a worktree. Calls
 // `commandem queue --receipts --json` which emits {"receipts": [...]}.
 struct ReceiptsView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     /// Set when the view is mounted as a main-window work pane (SuperPane.swift).
     var paneHost: WorkPaneHost? = nil
@@ -74,7 +75,7 @@ struct ReceiptsView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ReceiptsView")
+        let _ = RenderWatch.tick("ReceiptsView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             // Header: the sheet keeps its own title and Close; in a pane the
             // chrome owns both.
@@ -590,6 +591,7 @@ struct ReceiptReportSummary: View {
 // re-ran EVERY row (including its date parse + reformat) per keystroke.
 // Value data only, no closures; == is the memberwise receipt compare.
 struct ReceiptRow: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let receipt: ReceiptJSON
 
     // Test-only body-eval probe (PaneRowBoundaryTests): nil in production,
@@ -601,7 +603,7 @@ struct ReceiptRow: View, Equatable {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ReceiptRow")
+        let _ = RenderWatch.tick("ReceiptRow", context: renderContext)
         let _ = Self.bodyEvalProbe?(receipt)
         let r = receipt
         let trust = receiptTrust(r)

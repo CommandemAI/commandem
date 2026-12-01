@@ -106,6 +106,7 @@ private struct ChatSavedActivitySheetPresenter: View {
 }
 
 struct ChatPaneView: View {
+    @Environment(\.renderContext) private var renderContext
     let project: String
     // Stable from the first default-transcript mount, including before the
     // optional saved-history projection is ready. No per-token observation.
@@ -1884,7 +1885,7 @@ struct ChatPaneView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ChatPaneView[\(project)]")
+        let _ = RenderWatch.tick("ChatPaneView[\(project)]", context: renderContext)
         let noticeContext = agentSetupContext
         let noticeEpoch = agentSetupEpoch
         let noticeOwner = noticeOwnerKey(noticeContext)

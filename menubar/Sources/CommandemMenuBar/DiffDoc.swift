@@ -189,6 +189,7 @@ enum DiffDoc {
 }
 
 struct DiffDocView: NSViewRepresentable {
+    @Environment(\.renderContext) private var renderContext
     let hunks: [CommandemDiff.Hunk]
     let staged: Bool
     /// How many leading hunks get action links (the raw-hunk count; a
@@ -247,7 +248,7 @@ struct DiffDocView: NSViewRepresentable {
     }
 
     func updateNSView(_ tv: NSTextView, context: Context) {
-        let _ = RenderWatch.tick("DiffDoc")
+        let _ = RenderWatch.tick("DiffDoc", context: renderContext)
         context.coordinator.onStage = onStage
         context.coordinator.onDiscard = onDiscard
         let key = DiffDoc.docKey(hunks: hunks, staged: staged)
@@ -260,6 +261,8 @@ struct DiffDocView: NSViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView,
                       context: Context) -> CGSize? {
+        let layout = RenderWatch.beginLayout(renderContext)
+        defer { RenderWatch.endLayout(layout) }
         RenderWatch.LayoutPassBeacon.tick()
         guard let w = proposal.width, w > 0, w.isFinite else { return nil }
         if let h = context.coordinator.heights[w] { return CGSize(width: w, height: h) }

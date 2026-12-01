@@ -14,6 +14,7 @@ import SwiftUI
 // MissionStageRow is one live/finished worker in the fleet feed. == on the run
 // value + live flag means a poll that didn't change THIS run skips the row.
 struct MissionStageRow: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let run: AgentRunJSON
     let live: Bool
     let onKill: () -> Void
@@ -37,7 +38,7 @@ struct MissionStageRow: View, Equatable {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("MissionStageRow")
+        let _ = RenderWatch.tick("MissionStageRow", context: renderContext)
         let _ = Self.bodyEvalProbe?(run)
         let r = run
         let pad = ControlDensityPrefs.scaled(Space.sm, for: density)
@@ -88,6 +89,7 @@ struct MissionStageRow: View, Equatable {
 // MissionApprovalRow is one pending tool approval. Equatable on the approval
 // value; onDecide(allow:) is excluded from == and reads live state at tap.
 struct MissionApprovalRow: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let approval: ApprovalEntryJSON
     let onDecide: (Bool) -> Void
     // Always-allow from the HOME console too (owner ask 2026-07-29): the
@@ -144,7 +146,7 @@ struct MissionApprovalRow: View, Equatable {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("MissionApprovalRow")
+        let _ = RenderWatch.tick("MissionApprovalRow", context: renderContext)
         let _ = Self.bodyEvalProbe?(approval)
         let a = approval
         let pad = ControlDensityPrefs.scaled(Space.sm, for: density)

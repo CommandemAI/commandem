@@ -181,6 +181,7 @@ private struct ToolResultImagePreview: View {
 // toolExpanded) or read live at tap time (see
 // ChatRowActions). Apply with `.equatable()` at the use site.
 struct ChatMessageRow: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     @Environment(\.chatAgentName) private var agentName
     @Environment(\.transcriptLook) private var look
     @Environment(\.transcriptPalette) private var palette
@@ -365,7 +366,7 @@ struct ChatMessageRow: View, Equatable {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ChatMessageRow")
+        let _ = RenderWatch.tick("ChatMessageRow", context: renderContext)
         let _ = Self.bodyEvalProbe?(message)
         if message.role == "history_activity" {
             // In the look's column, like every other row (it ran full width beside a centred column).
@@ -1386,6 +1387,7 @@ struct ChatTodoPanel: View {
 
 
 struct ChatTranscriptView: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     @Environment(\.transcriptLook) private var look
     @Environment(\.transcriptPalette) private var palette
     @Environment(\.chatHistoryContextMenuRoutes) private var chatHistoryContextMenuRoutes
@@ -2080,7 +2082,7 @@ struct ChatTranscriptView: View, Equatable {
     }
 
     private var transcript: some View {
-        let _ = RenderWatch.tick("ChatTranscript[\(project)]")
+        let _ = RenderWatch.tick("ChatTranscript[\(project)]", context: renderContext)
         let _ = SwitchProbe.markBody(project)
         let browsing = history?.hasPagedWindow == true
         let modelCountHint = chat.messages.count

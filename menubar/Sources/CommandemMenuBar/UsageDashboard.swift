@@ -41,6 +41,7 @@ extension Color {
 // MARK: - Dashboard
 
 struct UsageDashboard: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     /// A project to scope everything to (from a project's own Usage link).
     let initialProject: String?
@@ -73,7 +74,7 @@ struct UsageDashboard: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("UsageDashboard")
+        let _ = RenderWatch.tick("UsageDashboard", context: renderContext)
         VStack(alignment: .leading, spacing: Space.md) {
             UsageControls(period: $period, project: $project, load: load, refreshing: refreshing,
                           onRetry: { reload += 1 })
@@ -221,13 +222,18 @@ struct UsageFailedCard: View {
 // MARK: - Ready content
 
 struct UsageReadyContent: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let report: UsageTokens.Report
     let period: UsageTokens.Period
     let project: String?
     let partial: Bool
 
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.report == rhs.report && lhs.period == rhs.period && lhs.project == rhs.project && lhs.partial == rhs.partial
+    }
+
     var body: some View {
-        let _ = RenderWatch.tick("UsageReadyContent")
+        let _ = RenderWatch.tick("UsageReadyContent", context: renderContext)
         let archive = report.allAgents
         VStack(alignment: .leading, spacing: Space.md) {
             UsageTileRow(tiles: UsageTiles.make(report))
@@ -377,6 +383,7 @@ struct UsageLegend: View, Equatable {
 /// wide with a 2pt gap between stacked segments, a 4pt rounded data end and a
 /// square baseline, hairline solid gridlines and sparse axis labels.
 struct UsageBarChart: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let days: [UsageChartDay]
     let agents: [String]
     @State private var hover: Int?
@@ -394,7 +401,7 @@ struct UsageBarChart: View, Equatable {
     var body: some View {
         let palette = providerPalette ?? TranscriptPalette.current(dark: scheme == .dark)
         let ground = providerGround ?? providerPalette?.background ?? ProviderIdentityPalette.windowGround(dark: scheme == .dark)
-        let _ = RenderWatch.tick("UsageBarChart")
+        let _ = RenderWatch.tick("UsageBarChart", context: renderContext)
         let maxTotal = UsageChart.niceMax(days.map(\.total).max() ?? 0)
         // Prepare once per render/series. The Canvas consumes immutable fills;
         // gradients are prepared per series; no per-bar image or view layer.
@@ -499,6 +506,7 @@ struct UsageBarChart: View, Equatable {
 
 /// Values lead, the agent name follows, a short line-key marks the series.
 struct UsageReadout: View {
+    @Environment(\.renderContext) private var renderContext
     let day: UsageChartDay
     let agents: [String]
     @Environment(\.colorScheme) private var scheme
@@ -508,7 +516,7 @@ struct UsageReadout: View {
     var body: some View {
         let palette = providerPalette ?? TranscriptPalette.current(dark: scheme == .dark)
         let ground = providerGround ?? providerPalette?.background ?? ProviderIdentityPalette.windowGround(dark: scheme == .dark)
-        let _ = RenderWatch.tick("UsageReadout")
+        let _ = RenderWatch.tick("UsageReadout", context: renderContext)
         VStack(alignment: .leading, spacing: 3) {
             Text(day.label).font(.system(size: 11, weight: .semibold))
             ForEach(agents.filter { (day.perAgent[$0] ?? 0) > 0 }, id: \.self) { a in
@@ -581,6 +589,7 @@ extension String {
 // MARK: - Table
 
 struct UsageTableCard: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let report: UsageTokens.Report
     let scoped: Bool
     @State private var dimension: UsageDimension = .project
@@ -598,7 +607,7 @@ struct UsageTableCard: View, Equatable {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("UsageTableCard")
+        let _ = RenderWatch.tick("UsageTableCard", context: renderContext)
         let dim = dimensions.contains(dimension) ? dimension : (dimensions.first ?? .model)
         let all = UsageTable.sorted(UsageTable.rows(dim, report: report), by: sort, descending: descending)
         let rows = showAll ? Array(all.prefix(Self.docCap)) : Array(all.prefix(Self.topN))

@@ -30,6 +30,7 @@ enum CommandemInsights {
 // InsightsView is a native Swift Charts view of cross-project activity:
 // commits or hours per project over a window, top 15 by the metric.
 struct InsightsView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     /// Set when hosted as a main-window WorkPane (a stable reference, NOT a
     /// closure: see WorkPaneHost). The chrome owns title and close.
@@ -56,7 +57,7 @@ struct InsightsView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("InsightsView")
+        let _ = RenderWatch.tick("InsightsView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 if !inPane { Label("Activity", systemImage: "chart.bar.xaxis").font(.headline) }

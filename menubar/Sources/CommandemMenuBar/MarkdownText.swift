@@ -12,6 +12,7 @@ import SwiftUI
 // with whitespace preserved. No markdown-engine dependency (stdlib-first
 // doctrine intact).
 struct MarkdownText: View {
+    @Environment(\.renderContext) private var renderContext
     /// U2: chat-pane supplied line spacing; the neutral default (0) leaves every
     /// other surface (Files viewer, roadmap docs) exactly as before.
     @Environment(\.transcriptLook) private var look
@@ -54,7 +55,7 @@ struct MarkdownText: View {
         // identified next time -- the 2026-07-20 big-session freeze churned
         // here + in platform-view AX resolution but RenderWatch had no tick to
         // name it (the storm was invisible until a manual spindump).
-        let _ = RenderWatch.tick("MarkdownText")
+        let _ = RenderWatch.tick("MarkdownText", context: renderContext)
         // SEGMENTS, not blocks (phase 146, the DiffText.colorize doctrine
         // applied to chat rows). Every run of consecutive TEXTUAL blocks --
         // prose, headings, lists, quotes -- renders as ONE Text over a merged

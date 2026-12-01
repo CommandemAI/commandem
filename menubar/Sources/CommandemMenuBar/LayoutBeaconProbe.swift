@@ -70,6 +70,7 @@ struct LayoutBeaconProbe: NSViewRepresentable {
     enum SubRegion: String, CaseIterable {
         case tail, doc, composer, card, split, paneRoot, scroll, sidebar, home, companion
     }
+    @Environment(\.renderContext) private var renderContext
     var counter: Counter = .content
 
     final class ProbeView: NSView {}
@@ -81,6 +82,7 @@ struct LayoutBeaconProbe: NSViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProbeView,
                       context: Context) -> CGSize? {
+        RenderWatch.recordLayout(renderContext)
         RenderWatch.GraphBeacons.tick(counter)
         if let sub {
             RenderWatch.SubBeacons.tick(sub)

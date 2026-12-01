@@ -128,6 +128,7 @@ enum PairingCountdownPolicy {
 /// leaf a pure renderer of PairingCountdownPolicy plus two edge-triggered
 /// callbacks, never a second copy of the decision logic.
 struct PairingCountdownView: View {
+    @Environment(\.renderContext) private var renderContext
     let state: PairingCountdownPolicy.State
     let deviceNames: [String]
     let qrImage: NSImage?
@@ -163,7 +164,7 @@ struct PairingCountdownView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("PairingCountdownView")
+        let _ = RenderWatch.tick("PairingCountdownView", context: renderContext)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {

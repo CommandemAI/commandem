@@ -4,11 +4,12 @@ import SwiftUI
 // Text(Date, style: .timer) can stop painting in our fill-only, constraint-quiet
 // host; explicit display state was verified there without weakening that guard.
 struct ChatElapsedClock: View {
+    @Environment(\.renderContext) private var renderContext
     let startedAt: Date
     @State private var sample: ChatElapsedClockSample?
 
     var body: some View {
-        let _ = RenderWatch.tick("ChatElapsedClock")
+        let _ = RenderWatch.tick("ChatElapsedClock", context: renderContext)
         // A newly mounted or re-used leaf must show this turn's actual elapsed
         // time immediately, before its keyed task gets a chance to run.
         Text(ChatElapsedClockTime.text(startedAt: startedAt, sample: sample, now: Date()))

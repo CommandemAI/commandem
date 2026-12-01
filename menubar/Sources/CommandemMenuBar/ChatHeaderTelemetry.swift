@@ -21,6 +21,7 @@ import AppKit
 /// Keep the reads here -- moving any of them back into the pane body restores
 /// the root subscription and the class of wedge that comes with it.
 struct ChatHeaderTelemetry: View {
+    @Environment(\.renderContext) private var renderContext
     let chat: CommandemChat
     /// Composer redesign (Mission: composer glass-dock + two-tier strip):
     /// "Context % and the session id collapse to one quiet telemetry glyph
@@ -281,7 +282,7 @@ struct ChatHeaderTelemetry: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ChatHeaderTelemetry")
+        let _ = RenderWatch.tick("ChatHeaderTelemetry", context: renderContext)
         if expandedSession {
             sessionDetail
         } else if compact {

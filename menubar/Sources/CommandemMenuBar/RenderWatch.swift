@@ -181,24 +181,17 @@ enum RenderWatch {
     }()
 
     private static let lock = NSLock()
-    private static var counts: [String: Int] = [:]
-    private static var lastNotified: [String: Date] = [:]
-    /// Per-view run of consecutive over-threshold windows; reset when it drops.
-    private static var streak: [String: Int] = [:]
+    private static var counts: [Recorder: Int] = [:]
+    private static var lastNotified: [Recorder: Date] = [:]
+    /// Consecutive over-threshold samples for each view in its host.
+    private static var streak: [Recorder: Int] = [:]
     private static var started = false
-    private static var onStorm: (@MainActor (String, Int) -> Void)?
+    private static var onStorm: (@MainActor (Recorder, Int) -> Void)?
 
-    /// The last top-level pane whose body evaluated -- the "you are here"
-    /// breadcrumb captured in a HANG report. A release build inlines our view
-    /// bodies, so the auto-captured `sample` names the SwiftUI layout machinery
-    /// (GeometryReader / List / StackLayout) but NOT which of OUR panes was
-    /// laying out. A freeze happens DURING a pane's layout, just after its body
-    /// ran, so the last-marked pane is the one that wedged. `mark` is a single
-    /// locked string write -- the same cost class as `tick` -- so a handful of
-    /// top-level containers can call it from their body for free.
+    /// Legacy screen breadcrumbs for exception reports.
     private static var lastContext = "?"
 
-    /// mark records the currently-rendering top-level pane. Call from a pane
+    /// mark records a screen breadcrumb for the exception logger. Call from a pane
     /// body via `let _ = RenderWatch.mark("chat")`. No-op when disabled.
     @discardableResult
     static func mark(_ context: String) -> Int {
@@ -223,17 +216,61 @@ enum RenderWatch {
         return 0
     }
 
-    // A focus breadcrumb for this process, sampled when a diagnostic is emitted.
-    private static var lastWindow: String?
+    struct Context: Hashable, Sendable {
+        var window: String = "?"
+        var pane: String = "?"
 
-    static func markWindow(_ id: String) {
-        guard enabled else { return }
-        lock.withLock { lastWindow = id }
+        static let unknown = Self()
+
+        /// Retain only the labels shared by every observation in the interval.
+        func merging(_ other: Self) -> Self {
+            Self(window: window == other.window ? window : "?",
+                 pane: window == other.window && pane == other.pane ? pane : "?")
+        }
     }
 
-    static func windowTaggedLine(_ line: String, window: () -> String? = {
-        RenderWatch.lock.withLock { RenderWatch.lastWindow }
-    }) -> String {
+    struct Recorder: Hashable, Sendable {
+        let view: String
+        let context: Context
+    }
+
+    // Scoped to one outstanding heartbeat. A label describes activity observed
+    // while main was busy. The stack capture is separate evidence about the cause.
+    private static var beatActivity: Context?
+    private static var activeLayout: Context?
+
+    private static func recordActivityLocked(_ context: Context) {
+        guard beatSentAt != nil else { return }
+        beatActivity = beatActivity?.merging(context) ?? context
+    }
+
+    static func recordLayout(_ context: Context) {
+        guard enabled, Thread.isMainThread else { return }
+        lock.withLock { recordActivityLocked(context) }
+    }
+
+    struct LayoutScope {
+        fileprivate let previous: Context?
+    }
+
+    /// Some measured layout calls can still be in flight when the beat starts.
+    /// Keep their context until they return, including through nested layout.
+    static func beginLayout(_ context: Context) -> LayoutScope? {
+        guard enabled, Thread.isMainThread else { return nil }
+        return lock.withLock {
+            let scope = LayoutScope(previous: activeLayout)
+            activeLayout = context
+            recordActivityLocked(context)
+            return scope
+        }
+    }
+
+    static func endLayout(_ scope: LayoutScope?) {
+        guard let scope else { return }
+        lock.withLock { activeLayout = scope.previous }
+    }
+
+    static func windowTaggedLine(_ line: String, window: () -> String? = { nil }) -> String {
         // Include the stderr counterparts that predate the durable event names.
         guard line.hasPrefix("STORM ") || line.hasPrefix("STALL ") || line.hasPrefix("HANG ")
                 || line.hasPrefix("main thread recovered after ") || line.hasPrefix("RECOVER ")
@@ -595,22 +632,24 @@ enum RenderWatch {
     /// Harness-only (HarnessStallOnset): stack-sample a stall `sinceSeconds` after it began.
     static func requestOnsetSample(sinceSeconds: Double) {
         lock.lock()
-        let ctx = contextLabelLocked
+        let activity = beatActivity ?? .unknown
+        let ctx = activity.pane
         let claimed = sampleBudget.claimOnset(now: Date())
         lock.unlock()
         let line = String(format: "STALL onset %.2fs pane=%@ sample=%@ phases=[%@]", sinceSeconds, ctx,
                           claimed ? "requested" : "skipped(busy or <5s since last)", HarnessPhase.summary())
-        log(line); persist(line)
+        log(line, window: activity.window); persist(line, window: activity.window)
         if claimed { captureSelfSample(context: "onset-" + ctx) }
     }
     #endif
 
     /// tick records one body evaluation of `view`. Cheap (a locked dict bump);
     /// a no-op when disabled.
-    static func tick(_ view: String) {
+    static func tick(_ view: String, context: Context = .unknown) {
         guard enabled else { return }
         lock.lock()
-        counts[view, default: 0] += 1
+        counts[Recorder(view: view, context: context), default: 0] += 1
+        if beatSentAt != nil, Thread.isMainThread { recordActivityLocked(context) }
         cumulative[view, default: 0] += 1
         lock.unlock()
     }
@@ -694,8 +733,8 @@ enum RenderWatch {
     /// quiet-week evidence reads. stormLog is a once-resolved static let, so
     /// env redirection inside a test is unreliable; injection is the honest
     /// seam. Production paths never call this.
-    static func persistForTesting(_ line: String, to url: URL) {
-        persist(line, to: url)
+    static func persistForTesting(_ line: String, to url: URL, window: String? = nil) {
+        persist(line, to: url, window: window)
     }
     #endif
 
@@ -707,7 +746,7 @@ enum RenderWatch {
     }
     #endif
 
-    static func start(onStorm: (@MainActor (String, Int) -> Void)? = nil) {
+    static func start(onStorm: (@MainActor (Recorder, Int) -> Void)? = nil) {
         guard enabled else { return }
         lock.lock()
         if started { lock.unlock(); return }
@@ -785,11 +824,25 @@ enum RenderWatch {
     }
 
     static func drainSampleCounts() -> [String: Int] {
+        countsByView(drainRecorderCounts())
+    }
+
+    private static func countsByView(_ snapshot: [Recorder: Int]) -> [String: Int] {
+        var totals: [String: Int] = [:]
+        for (recorder, count) in snapshot { totals[recorder.view, default: 0] += count }
+        return totals
+    }
+
+    static func drainRecorderCounts() -> [Recorder: Int] {
         lock.withLock {
             let snapshot = counts
             counts.removeAll(keepingCapacity: true)
             return snapshot
         }
+    }
+
+    static func stormLine(_ line: String, recorder: Recorder) -> String {
+        windowTaggedLine(line + " pane=" + recorder.context.pane, window: { recorder.context.window })
     }
 
     private struct CountsExport: Encodable {
@@ -831,7 +884,7 @@ enum RenderWatch {
         // at all -- which is exactly what a layout wedge looks like.
         checkMainThread()
 
-        let snapshot = drainSampleCounts()
+        let snapshot = drainRecorderCounts()
         let uptime = DispatchTime.now()
         if uptime >= nextCountsExport {
             nextCountsExport = uptime + 5
@@ -840,44 +893,39 @@ enum RenderWatch {
 
         // Update per-view streaks first: a view only earns "STORM" once it has
         // stayed over threshold for stormConsecutive windows in a row.
-        var runs: [String: Int] = [:]
-        lock.lock()
-        for (view, n) in snapshot where n >= threshold {
-            streak[view, default: 0] += 1
-            runs[view] = streak[view]
+        var runs: [Recorder: Int] = [:]
+        for (recorder, n) in snapshot where n >= threshold {
+            runs[recorder] = (streak[recorder] ?? 0) + 1
         }
-        // Any instrumented view that did NOT breach this window resets.
-        for view in streak.keys where (snapshot[view] ?? 0) < threshold {
-            streak[view] = 0
-        }
-        lock.unlock()
+        // The sampler owns streaks. Keep only recorders above threshold.
+        streak = runs
 
-        var worst: (view: String, rate: Int)?
-        for (view, n) in snapshot {
+        var worst: (recorder: Recorder, rate: Int)?
+        for (recorder, n) in snapshot {
             if n >= threshold {
-                let run = runs[view] ?? 1
+                let run = runs[recorder] ?? 1
                 if run >= stormConsecutive {
-                    log("STORM \(view) re-rendered \(n)x in 1s (\(run)s sustained)")
-                    persist("STORM \(view) \(n)/s (\(run)s)")
-                    if worst == nil || n > worst!.rate { worst = (view, n) }
+                    log("STORM \(recorder.view) re-rendered \(n)x in 1s (\(run)s sustained)", recorder: recorder)
+                    persist("STORM \(recorder.view) \(n)/s (\(run)s)", recorder: recorder)
+                    if worst == nil || n > worst!.rate { worst = (recorder, n) }
                 } else {
                     // One-off burst (initial paint / a big list appearing).
                     // Logged for context, never alerted or persisted.
-                    log("burst \(view) \(n)x in 1s (not yet sustained)")
+                    log("burst \(recorder.view) \(n)x in 1s (not yet sustained)", recorder: recorder)
                 }
             } else if warnThreshold > 0 && n >= warnThreshold {
                 // Log-only: visible in Console, no alert. Not persisted -- the
                 // durable log is for sustained pathology, not routine churn.
-                log("warn \(view) re-rendered \(n)x in 1s")
+                log("warn \(recorder.view) re-rendered \(n)x in 1s")
             }
         }
         guard let w = worst else { return }
 
         let now = Date()
         lock.lock()
-        let last = lastNotified[w.view]
+        let last = lastNotified[w.recorder]
         let due = last == nil || now.timeIntervalSince(last!) >= notifyCooldown
-        if due { lastNotified[w.view] = now }
+        if due { lastNotified[w.recorder] = now }
         let cb = onStorm
         lock.unlock()
 
@@ -885,8 +933,8 @@ enum RenderWatch {
         // macOS notification -- so a debugging session can measure storms without
         // spamming the user with "render storm" alerts.
         let quiet = ProcessInfo.processInfo.commandemEnv("RENDER_NO_NOTIFY") == "1"
-        if due && !quiet { notify(view: w.view, rate: w.rate) }
-        if let cb { Task { @MainActor in cb(w.view, w.rate) } }
+        if due && !quiet { notify(recorder: w.recorder, rate: w.rate) }
+        if let cb { Task { @MainActor in cb(w.recorder, w.rate) } }
     }
 
     /// checkMainThread posts a heartbeat to the main queue and reports when it
@@ -997,7 +1045,7 @@ enum RenderWatch {
     /// measured, per episode -- beats the old line, which ASSERTED the layout
     /// case unconditionally and was wrong for the 2026-08-11 storms.
     private static func topViewsLocked(_ n: Int) -> String {
-        counts.sorted { a, b in a.value == b.value ? a.key < b.key : a.value > b.value }
+        countsByView(counts).sorted { a, b in a.value == b.value ? a.key < b.key : a.value > b.value }
             .prefix(n)
             .map { "\($0.key) x\($0.value)" }
             .joined(separator: ", ")
@@ -1112,13 +1160,14 @@ enum RenderWatch {
                           starved: starved)
         if deferRestart { restartDeferLogged = true }
         if recover { recovering = true }
-        let ctxForRecover = contextLabelLocked
+        let activity = beatActivity ?? .unknown
         let liveVerdictForLog = liveMainVerdict
         let sampleVerdictForLog = sampleMainVerdict
         let episodeStarved = starved
         let arm = beatSentAt == nil
         if arm {
             beatSentAt = now
+            beatActivity = activeLayout
             beatCPUAt = processCPUSeconds()
             // New episode: seed with the ENTRY load state, so a wedge that
             // starts saturated carries the elevated bar from its first tick.
@@ -1136,10 +1185,11 @@ enum RenderWatch {
             enabled: !recoveryDisabledThisSession && recoverThreshold > 0,
             alreadyRecovering: wasRecovering, restart: recover)
 
+        let ctx = activity.pane
         if stallSample {
-            lock.lock(); let ctx = contextLabelLocked; let top = topViewsLocked(3); lock.unlock()
+            lock.lock(); let top = topViewsLocked(3); lock.unlock()
             let s = String(format: "%.1f", since)
-            log("STALL main thread busy \(s)s in pane '\(ctx)' -- evaluating stack capture request")
+            log("STALL main thread busy \(s)s with observed pane '\(ctx)' -- evaluating stack capture request", window: activity.window)
             // PERSIST AT DETECTION, not only on recovery. The recovery-side
             // STALL line runs from a block on MAIN, so it exists only if main
             // eventually frees -- and a user staring at a beachball force-quits
@@ -1158,7 +1208,7 @@ enum RenderWatch {
                 + " hostconstraints=\(formatHostConstraints())"
                 + " sub=[\(formatSubDeltas(lastSubDeltas))] follow=[\(FollowChurn.line())] mode=\(layoutMode)"
                 + " lastReassign=\(HostReassignLog.describeRecent()) (mid-wedge)" + loadNote()
-                + " " + recoveryObservation.note)
+                + " " + recoveryObservation.note, window: activity.window)
             // What was on screen ENTERING the wedge (the <=5s-stale cached
             // shape; safe to read here -- the fresh read needs main, which is
             // the thing that's wedged). Survives the auto-restart.
@@ -1169,19 +1219,19 @@ enum RenderWatch {
             let request = requestSelfSample(tier: .stall, expectedBeat: samplingBeat,
                                             starved: episodeStarved, context: "stall-" + ctx)
             if request == .requested {
-                log("STALL stack capture requested")
+                log("STALL stack capture requested", window: activity.window)
             } else if request == .captureBusy {
-                persist("STALL capture deferred: another diagnostic request is still active")
+                persist("STALL capture deferred: another diagnostic request is still active", window: activity.window)
             }
         }
 
         if report {
             let s = String(format: "%.1f", since)
-            lock.lock(); let ctx = contextLabelLocked; let top = topViewsLocked(3); lock.unlock()
+            lock.lock(); let top = topViewsLocked(3); lock.unlock()
             let why = top.isEmpty
                 ? "no body evals recorded this window; layout, blocking or contention remain possible"
                 : "busiest views this window: " + top
-            log("HANG main thread unresponsive for \(s)s in pane '\(ctx)' (\(why))")
+            log("HANG main thread unresponsive for \(s)s with observed pane '\(ctx)' (\(why))", window: activity.window)
             persist("HANG main unresponsive \(s)s ax=\(axRateNote()) pane=\(ctx) views=\(top.isEmpty ? "none" : top)"
                 + " graphs=[\(formatGraphDeltas(lastGraphDeltas))]"
                 + " hostconstraints=\(formatHostConstraints())"
@@ -1189,7 +1239,7 @@ enum RenderWatch {
                 + " lastReassign=\(HostReassignLog.describeRecent())" + loadNote()
                 + " mainVerdict=\(mainVerdict.rawValue) mainLive=\(liveVerdictForLog.rawValue)"
                 + " " + HostPressureNote.line()
-                + " " + recoveryObservation.note)
+                + " " + recoveryObservation.note, window: activity.window)
             // Request the unresponsive main-thread stack automatically. The whole
             // reason a layout freeze took hours to diagnose (twice) is that the
             // stack had to be sampled by hand, after the fact, while it happened
@@ -1204,9 +1254,9 @@ enum RenderWatch {
             let request = requestSelfSample(tier: .hang, expectedBeat: samplingBeat,
                                             starved: episodeStarved, context: ctx)
             if request == .requested {
-                log("HANG stack capture requested")
+                log("HANG stack capture requested", window: activity.window)
             } else if request == .captureBusy {
-                persist("HANG capture deferred: another diagnostic request is still active")
+                persist("HANG capture deferred: another diagnostic request is still active", window: activity.window)
             }
             // Attribute the CALLER while we are still wedged -- a client waiting
             // on us is parked in its own AX call right now, and that window
@@ -1236,24 +1286,24 @@ enum RenderWatch {
         if withheld {
             let s = String(format: "%.0f", since)
             let ceiling = Int(descheduledRestartCeiling)
-            log("restart WITHHELD at \(s)s: host saturated and main thread \(mainVerdict.rawValue); ceiling \(ceiling)s")
-            persist("HANG restart withheld \(s)s pane=\(ctxForRecover) mainVerdict=\(mainVerdict.rawValue)"
+            log("restart WITHHELD at \(s)s: host saturated and main thread \(mainVerdict.rawValue); ceiling \(ceiling)s", window: activity.window)
+            persist("HANG restart withheld \(s)s pane=\(ctx) mainVerdict=\(mainVerdict.rawValue)"
                     + " live=\(liveVerdictForLog.rawValue) sample=\(sampleVerdictForLog.rawValue) ceiling=\(ceiling)s "
-                    + HostPressureNote.line() + loadNote() + " " + recoveryObservation.note)
+                    + HostPressureNote.line() + loadNote() + " " + recoveryObservation.note, window: activity.window)
         }
         if deferRestart {
             let s = String(format: "%.0f", since)
             let bar = Int(recoverThreshold * saturatedRecoverMultiplier)
-            log("restart DEFERRED at \(s)s: episode had load pressure; elevated bar \(bar)s")
-            persist("HANG restart deferred \(s)s pane=\(ctxForRecover) (episode-saturated; elevated bar \(bar)s)"
-                    + loadNote() + " " + recoveryObservation.note)
+            log("restart DEFERRED at \(s)s: episode had load pressure; elevated bar \(bar)s", window: activity.window)
+            persist("HANG restart deferred \(s)s pane=\(ctx) (episode-saturated; elevated bar \(bar)s)"
+                    + loadNote() + " " + recoveryObservation.note, window: activity.window)
         }
 
         // Escalation: a wedge this long is unrecoverable-in-place, so restart
         // rather than leave the user locked out. Runs on THIS background thread
         // (main is wedged) and does not return -- it hard-exits.
         if recover {
-            recoverFromFreeze(since: since, context: ctxForRecover,
+            recoverFromFreeze(since: since, activity: activity,
                               recoveryNote: recoveryObservation.note)
             return
         }
@@ -1267,7 +1317,9 @@ enum RenderWatch {
             let wasReported = hangReported
             let wasModal = episodeModal
             episodeModal = false
-            let ctx = contextLabelLocked
+            let activity = beatActivity ?? .unknown
+            let ctx = activity.pane
+            beatActivity = nil
             beatSentAt = nil
             hangReported = false
             recovering = false
@@ -1308,8 +1360,8 @@ enum RenderWatch {
             }
             if wasReported {
                 let s = String(format: "%.1f", stalled)
-                log("main thread recovered after \(s)s")
-                persist("HANG recovered after \(s)s" + loadNote())
+                log("main thread recovered after \(s)s", window: activity.window)
+                persist("HANG recovered after \(s)s" + loadNote(), window: activity.window)
                 // The CONTENT SHAPE of what was on screen, logged post-recovery
                 // (this block runs on main the moment it frees, so reading
                 // main-actor chat state here is safe and the data still
@@ -1327,8 +1379,8 @@ enum RenderWatch {
                 // moments self-documenting instead of invisible.
                 let s = String(format: "%.1f", stalled)
                 let topS = { () -> String in lock.lock(); defer { lock.unlock() }; return topViewsLocked(3) }()
-                log("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS)")
-                persist("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS)" + loadNote())
+                log("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS)", window: activity.window)
+                persist("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS)" + loadNote(), window: activity.window)
                 // Same content-shape record as the HANG path: every felt lag
                 // becomes a repro recipe, not only the full freezes.
                 MainActor.assumeIsolated {
@@ -1345,11 +1397,12 @@ enum RenderWatch {
     /// 1s sleep relaunches once we're gone (avoiding the singleton-lock reject).
     /// The bundle path is an argv element ($1), never script text, so a path
     /// with shell metacharacters can't execute.
-    private static func recoverFromFreeze(since: TimeInterval, context: String,
+    private static func recoverFromFreeze(since: TimeInterval, activity: Context,
                                           recoveryNote: String) {
         let s = String(format: "%.0f", since)
-        log("RECOVER main wedged \(s)s in pane '\(context)' -- auto-restarting the app")
-        persist("HANG auto-restart after \(s)s pane=\(context)" + loadNote() + " " + recoveryNote)
+        let context = activity.pane
+        log("RECOVER main wedged \(s)s with observed pane '\(context)' -- auto-restarting the app", window: activity.window)
+        persist("HANG auto-restart after \(s)s pane=\(context)" + loadNote() + " " + recoveryNote, window: activity.window)
         // The pre-wedge content shape, unconditionally on the restart path
         // (the stall-side line is cooldown-gated and the recovery-side one
         // never runs when we hard-exit here).
@@ -1407,8 +1460,8 @@ enum RenderWatch {
         exit(EXIT_SUCCESS)
     }
 
-    private static func log(_ s: String) {
-        let line = windowTaggedLine(s)
+    private static func log(_ s: String, window: String? = nil, recorder: Recorder? = nil) {
+        let line = recorder.map { stormLine(s, recorder: $0) } ?? windowTaggedLine(s, window: { window })
         FileHandle.standardError.write(Data("commandem-renderwatch: \(line)\n".utf8))
         // Also land in the perf-trace log when the marker is armed, so a
         // normally-launched app's render storms are analyzable post-hoc.
@@ -2082,10 +2135,12 @@ enum RenderWatch {
     private static let eventLogQueue = DispatchQueue(label: "commandem.renderwatch.events", qos: .utility)
     private static let rotationLock = NSLock()
 
-    private static func persist(_ line: String, to dest: URL? = nil, occurredAt: Date = Date()) {
+    private static func persist(_ line: String, to dest: URL? = nil, occurredAt: Date = Date(),
+                                window: String? = nil, recorder: Recorder? = nil) {
         let target = dest ?? stormLog
         let stamp = stampFormatter.string(from: occurredAt)
-        guard let data = "\(stamp) \(processTag) \(windowTaggedLine(line))\n".data(using: .utf8) else { return }
+        let tagged = recorder.map { stormLine(line, recorder: $0) } ?? windowTaggedLine(line, window: { window })
+        guard let data = "\(stamp) \(processTag) \(tagged)\n".data(using: .utf8) else { return }
         let fm = FileManager.default
         try? fm.createDirectory(at: target.deletingLastPathComponent(),
                                 withIntermediateDirectories: true)
@@ -2215,10 +2270,10 @@ enum RenderWatch {
         }
     }
 
-    private static func notify(view: String, rate: Int) {
+    private static func notify(recorder: Recorder, rate: Int) {
         postNotification(
             title: "Commandem: render storm",
-            body: "\(view) render storm (\(rate)x/s). Sample or restart the app.")
+            body: "\(recorder.view) render storm (\(rate)x/s). Pane: \(recorder.context.pane), window: \(recorder.context.window). Sample or restart the app.")
     }
 
     /// postNotification is the shared alert path for both tiers (storm + hang).

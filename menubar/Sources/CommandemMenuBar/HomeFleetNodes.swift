@@ -50,12 +50,13 @@ struct FleetAttnItem: Decodable, Identifiable, Equatable {
 // the common case costs one array check. A short flat list -> the render
 // doctrine's short-list exception (a handful of chips, no scrolled document).
 struct HomeFleetNodesSection: View {
+    @Environment(\.renderContext) private var renderContext
     let items: [FleetAttnItem]
     let commandemPath: String?
     var onFlash: (String) -> Void = { _ in }
 
     var body: some View {
-        let _ = RenderWatch.tick("HomeFleetNodesSection")
+        let _ = RenderWatch.tick("HomeFleetNodesSection", context: renderContext)
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: 6) {
                 Image(systemName: "network")
@@ -82,6 +83,7 @@ struct HomeFleetNodesSection: View {
 // One node-attention chip. Equatable over the item value (the closure/path are
 // excluded, like every home row) so an unchanged snapshot tick skips it.
 struct FleetNodeChip: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let item: FleetAttnItem
     let commandemPath: String?
     var onFlash: (String) -> Void = { _ in }
@@ -92,7 +94,7 @@ struct FleetNodeChip: View, Equatable {
     static func == (a: FleetNodeChip, b: FleetNodeChip) -> Bool { a.item == b.item }
 
     var body: some View {
-        let _ = RenderWatch.tick("FleetNodeChip")
+        let _ = RenderWatch.tick("FleetNodeChip", context: renderContext)
         let _ = Self.bodyEvalProbe?(item)
         return HStack(alignment: .top, spacing: Space.sm) {
             Circle().fill(item.tint).frame(width: 7, height: 7).padding(.top, 4)

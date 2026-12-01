@@ -245,9 +245,10 @@ enum ControlTiles {
 /// A grid of tile cards for the Control and Checks panes. Same surface as the
 /// Overview tiles (OverviewTileCard); no destination, so no button wrapper.
 struct ProjectTileGrid: View {
+    @Environment(\.renderContext) private var renderContext
     let tiles: [OverviewTile]
     var body: some View {
-        let _ = RenderWatch.tick("ProjectTileGrid")
+        let _ = RenderWatch.tick("ProjectTileGrid", context: renderContext)
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Space.sm)], spacing: Space.sm) {
             ForEach(tiles) { t in
                 OverviewTileCard(tile: t)

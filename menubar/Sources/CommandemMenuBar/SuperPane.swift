@@ -445,6 +445,7 @@ final class WorkPaneHost {
 /// of the contract: it MUST change whenever the pane's content should be
 /// rebuilt (e.g. "monitor|<scope>").
 struct SuperPaneChrome<Content: View>: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let title: String
     let icon: String
     let host: WorkPaneHost
@@ -456,7 +457,7 @@ struct SuperPaneChrome<Content: View>: View, Equatable {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("SuperPaneChrome")
+        let _ = RenderWatch.tick("SuperPaneChrome", context: renderContext)
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Image(systemName: icon).foregroundStyle(Color.accentColor)

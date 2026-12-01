@@ -5026,6 +5026,7 @@ final class HoverTextView: TranscriptTextView {
 /// come from a per-width cache over layoutManager.usedRect -- the cheap
 /// sizeThatFits that made the FilesPane editor immune to the wedge class.
 struct TranscriptDocView: NSViewRepresentable {
+    @Environment(\.renderContext) private var renderContext
     @Environment(\.transcriptPalette) private var providerPalette
     @Environment(\.chatAgentName) private var agentName
     @Environment(\.openChatAppearanceSettings) private var openChatAppearanceSettings
@@ -5586,7 +5587,7 @@ struct TranscriptDocView: NSViewRepresentable {
     }
 
     func updateNSView(_ tv: NSTextView, context: Context) {
-        let _ = RenderWatch.tick("TranscriptDoc")
+        let _ = RenderWatch.tick("TranscriptDoc", context: renderContext)
         #if DEBUG
         context.coordinator.recordNativeWriteForTesting("updateEntered", view: tv,
             desiredCount: messages.count, publication: historyPublication)
@@ -5862,6 +5863,8 @@ struct TranscriptDocView: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView,
                       context: Context) -> CGSize? {
         defer { (tv.layoutManager as? BubbleLayoutManager)?.transcriptPaintLayoutAt = ProcessInfo.processInfo.systemUptime }
+        let layout = RenderWatch.beginLayout(renderContext)
+        defer { RenderWatch.endLayout(layout) }
         RenderWatch.LayoutPassBeacon.tick()
         RenderWatch.SubBeacons.tick(.doc) // wedge-41 sub-region attribution
         defer { RenderWatch.SubBeacons.done(.doc) } // entries>exits = inside a pass

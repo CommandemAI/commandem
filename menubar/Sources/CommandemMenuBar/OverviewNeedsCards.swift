@@ -5,13 +5,14 @@ import SwiftUI
 // through BridgeActionMap (confirmations included), so this file runs nothing.
 
 struct OverviewNeedsCards: View {
+    @Environment(\.renderContext) private var renderContext
     let rows: [OverviewNeed]
     let open: (OverviewDestination) -> Void
     @State private var expanded = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        let _ = RenderWatch.tick("OverviewNeedsCards")
+        let _ = RenderWatch.tick("OverviewNeedsCards", context: renderContext)
         OverviewSectionCard("Needs you", systemImage: "hand.raised.fill", count: rows.count, tone: .needsYou, prominentCount: true) {
             VStack(alignment: .leading, spacing: Space.xs) {
                 ForEach(OverviewCardCap.visible(rows, expanded: expanded)) { r in card(r) }

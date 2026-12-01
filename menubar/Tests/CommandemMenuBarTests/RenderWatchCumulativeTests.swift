@@ -49,19 +49,28 @@ final class RenderWatchCumulativeTests: XCTestCase {
         XCTAssertEqual(second.counts[view], 2)
     }
 
+    func testHeartbeatActivityKeepsOnlyLabelsSharedByTheObservations() {
+        let bridge = RenderWatch.Context(window: "main-one", pane: "bridge")
+        let admiral = RenderWatch.Context(window: "main-one", pane: "admiral")
+        XCTAssertEqual(bridge.merging(bridge), bridge)
+        XCTAssertEqual(bridge.merging(admiral), .init(window: "main-one"))
+        XCTAssertEqual(bridge.merging(.init(window: "main-two", pane: "bridge")), .unknown)
+        XCTAssertEqual(bridge.merging(.unknown), .unknown)
+    }
+
     func testWindowSuffixOnWatchdogLineFormats() throws {
         try XCTSkipUnless(RenderWatch.enabled)
         let logged = [
             "STORM View re-rendered 150x in 1s (2s sustained)",
-            "STALL main thread busy 1.1s in pane 'detail:Chat' -- evaluating stack capture request",
+            "STALL main thread busy 1.1s with observed pane 'detail:Chat' -- evaluating stack capture request",
             "STALL stack capture requested",
             "STALL main busy 1.1s pane=detail:Chat views=none",
-            "HANG main thread unresponsive for 5.2s in pane 'detail:Chat' (busiest views this window: View)",
+            "HANG main thread unresponsive for 5.2s with observed pane 'detail:Chat' (busiest views this window: View)",
             "HANG stack capture requested",
             "main thread recovered after 6.0s",
             "restart WITHHELD at 120s: host saturated",
             "restart DEFERRED at 30s: episode had load pressure",
-            "RECOVER main wedged 30s in pane 'detail:Chat' -- auto-restarting the app",
+            "RECOVER main wedged 30s with observed pane 'detail:Chat' -- auto-restarting the app",
         ]
         let persisted = [
             "STORM View 150/s (2s)",
@@ -77,15 +86,12 @@ final class RenderWatchCumulativeTests: XCTestCase {
             "HANG auto-restart after 30s pane=detail:Chat load=0.5",
         ]
 
-        // Exercise the unmarked state independently of earlier UI tests.
+        // Exercise unknown activity and explicit attribution independently of earlier UI tests.
         for line in logged + persisted {
             XCTAssertEqual(RenderWatch.windowTaggedLine(line, window: { nil }), line + " window=?")
         }
-        RenderWatch.markWindow("admiral")
-        defer { RenderWatch.markWindow("?") }
         for line in logged + persisted {
-            // Planted red: a no-op markWindow or a dropped suffix fails this comparison.
-            XCTAssertEqual(RenderWatch.windowTaggedLine(line), line + " window=admiral")
+            XCTAssertEqual(RenderWatch.windowTaggedLine(line, window: { "main-fixture" }), line + " window=main-fixture")
         }
         XCTAssertEqual(RenderWatch.windowTaggedLine("WATCH alive"), "WATCH alive")
 
@@ -93,11 +99,11 @@ final class RenderWatchCumulativeTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("render_storms.log")
-        for line in persisted { RenderWatch.persistForTesting(line, to: file) }
+        for line in persisted { RenderWatch.persistForTesting(line, to: file, window: "main-fixture") }
         let written = try String(contentsOf: file, encoding: .utf8).split(separator: "\n")
         XCTAssertEqual(written.count, persisted.count)
         for (record, line) in zip(written, persisted) {
-            XCTAssertTrue(record.hasSuffix(" " + line + " window=admiral"), String(record))
+            XCTAssertTrue(record.hasSuffix(" " + line + " window=main-fixture"), String(record))
         }
         #endif
     }

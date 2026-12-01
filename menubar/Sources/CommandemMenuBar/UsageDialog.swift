@@ -57,6 +57,7 @@ struct RealUsageBars: View {
 // uses its live quota feed, and providers whose CLIs expose no subscription
 // feed get an explicit explanation instead of a misleading Claude fallback.
 struct UsageView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     private let codexPreview: CodexQuotaReport?
     private let claudePreview: CommandemUsage.Report?
@@ -109,7 +110,7 @@ struct UsageView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("UsageView")
+        let _ = RenderWatch.tick("UsageView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             if !inPane {
                 HStack {

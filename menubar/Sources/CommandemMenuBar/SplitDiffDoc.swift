@@ -34,6 +34,7 @@ import SwiftUI
 /// neither view wraps -- so row N is line N in both columns, and syncing the
 /// vertical scroll origin keeps them together.
 struct SplitDiffDocView: NSViewRepresentable {
+    @Environment(\.renderContext) private var renderContext
     let rows: [SplitDiffRow]
 
     /// One side's column as an AppKit attributed string.
@@ -206,7 +207,7 @@ struct SplitDiffDocView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: SplitColumnsView, context: Context) {
-        let _ = RenderWatch.tick("SplitDiffDoc")
+        let _ = RenderWatch.tick("SplitDiffDoc", context: renderContext)
         let coord = context.coordinator
         var h = Hasher()
         for r in rows { h.combine(r.left.text); h.combine(r.right.text) }

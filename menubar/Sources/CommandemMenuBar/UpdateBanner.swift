@@ -18,6 +18,7 @@ import SwiftUI
 /// running app (the no-kill doctrine): it would kill a session mid-thought,
 /// and with parallel agent sessions committing, at random moments.
 struct UpdateBanner: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     var compact: Bool = false
     let onShowChangelog: () -> Void
@@ -27,7 +28,7 @@ struct UpdateBanner: View {
     @AppStorage(ControlDensityPrefs.key) private var densityRaw = ControlDensityPrefs.defaultName
 
     var body: some View {
-        let _ = RenderWatch.tick("UpdateBanner")
+        let _ = RenderWatch.tick("UpdateBanner", context: renderContext)
         if model.updateAvailable {
             if compact {
                 Button { AppUpdateWatch.relaunch(requester: .button) } label: {

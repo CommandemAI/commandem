@@ -11,6 +11,7 @@ import SwiftUI
 //  - The data is shelled off main (CommandemExec.capture) and never read in a
 //    render path.
 struct DebriefView: View {
+    @Environment(\.renderContext) private var renderContext
     let model: CommandemModel
     let runID: String
     /// Snapshot/probe seam: a decoded fixture renders without shelling.
@@ -52,7 +53,7 @@ struct DebriefView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("DebriefView")
+        let _ = RenderWatch.tick("DebriefView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Label("Debrief", systemImage: "flag.checkered").font(.title2).bold()

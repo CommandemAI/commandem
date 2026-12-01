@@ -47,6 +47,7 @@ enum AppKitPane {
 /// The diff document hosted in an AppKit scroll view, bypassing SwiftUI's
 /// scroll/stack/height chain entirely.
 struct DiffDocScrollView: NSViewRepresentable {
+    @Environment(\.renderContext) private var renderContext
     let hunks: [CommandemDiff.Hunk]
     let staged: Bool
     let linkable: Int
@@ -114,7 +115,7 @@ struct DiffDocScrollView: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        let _ = RenderWatch.tick("DiffDocAppKit")
+        let _ = RenderWatch.tick("DiffDocAppKit", context: renderContext)
         guard let tv = scroll.documentView as? NSTextView else { return }
         context.coordinator.onStage = onStage
         context.coordinator.onDiscard = onDiscard
@@ -143,6 +144,7 @@ struct DiffDocScrollView: NSViewRepresentable {
 /// arm and only the container differs. That is the whole point of the
 /// experiment: same pixels, different layout machinery.
 struct RawDiffScrollView: NSViewRepresentable {
+    @Environment(\.renderContext) private var renderContext
     let raw: String
 
     final class Coordinator { var key: Int = 0 }
@@ -176,7 +178,7 @@ struct RawDiffScrollView: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        let _ = RenderWatch.tick("RawDiffAppKit")
+        let _ = RenderWatch.tick("RawDiffAppKit", context: renderContext)
         guard let tv = scroll.documentView as? NSTextView else { return }
         var h = Hasher()
         h.combine(raw)

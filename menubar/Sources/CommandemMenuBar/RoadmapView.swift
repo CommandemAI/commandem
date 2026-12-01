@@ -955,6 +955,7 @@ extension RoadmapView {
 /// tab != .roadmap guard), so glance -> editor is a single motion, and the
 /// heavy tree mounts only on an explicit user action, never at launch.
 struct RoadmapGlanceView: View {
+    @Environment(\.renderContext) private var renderContext
     let project: String
     let model: CommandemModel
     let onClose: () -> Void
@@ -1177,7 +1178,7 @@ struct RoadmapGlanceView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("RoadmapGlance")
+        let _ = RenderWatch.tick("RoadmapGlance", context: renderContext)
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: Space.sm) {
                 Image(systemName: "map")
@@ -1248,6 +1249,7 @@ struct RoadmapGlanceView: View {
 }
 
 struct RoadmapView: View {
+    @Environment(\.renderContext) private var renderContext
     let project: String
     let model: CommandemModel
     var newsBadgeClock = ProjectNewsBadgeClock()
@@ -1649,7 +1651,7 @@ struct RoadmapView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("RoadmapView")
+        let _ = RenderWatch.tick("RoadmapView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             // The section strip replaces the old Missions | Campaigns | News
             // segmented picker: Plan strip on Missions/Campaigns, Review strip
@@ -3989,7 +3991,7 @@ struct RoadmapView: View {
         // did not actually remove the rows would show up here as an unchanged
         // count -- the check two earlier sweeps in this campaign died for want
         // of.
-        let _ = RenderWatch.tick("MissionRow")
+        let _ = RenderWatch.tick("MissionRow", context: renderContext)
         // Each row is keyed to its status color (bar + tint + border) so missions
         // are distinguishable at a glance -- the workflow-sorted list reads as
         // colored bands (now/next/later/done) instead of one undifferentiated
@@ -5501,6 +5503,7 @@ struct HealthSummary {
 /// editing behaves as before -- the cost is paid for the row you are editing
 /// instead of for all 142 you are not.
 private struct MissionTitleField: View {
+    @Environment(\.renderContext) private var renderContext
     /// Max chars the idle title TYPESETS. Layout cost, not storage: the full
     /// title stays in the manifest and the edit field.
     static let titleDisplayCap = 280
@@ -5517,7 +5520,7 @@ private struct MissionTitleField: View {
     @State private var draft = ""
     @FocusState private var focused: Bool
     var body: some View {
-        let _ = RenderWatch.tick("MissionTitleField")
+        let _ = RenderWatch.tick("MissionTitleField", context: renderContext)
         Group {
             if isEditing {
                 TextField("Mission title", text: $draft)
@@ -5643,6 +5646,7 @@ struct RoadmapViewToggle: View, Equatable {
 }
 
 struct RoadmapNextActionRow: View, Equatable {
+    @Environment(\.renderContext) private var renderContext
     let nextAction: String
     let project: String
     let onWork: (String) -> Void
@@ -5662,7 +5666,7 @@ struct RoadmapNextActionRow: View, Equatable {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("RoadmapNextActionRow")
+        let _ = RenderWatch.tick("RoadmapNextActionRow", context: renderContext)
         // ONE line (13 section 2): "Next: <title>" and a text link. The text is
         // flattened and capped by PlanNextLine (mission 147's lesson: `next`
         // embeds a mission title verbatim); the button still sends the full text.

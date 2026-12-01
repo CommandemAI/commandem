@@ -83,6 +83,7 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
     /// the plumbing is not free, and the cheaper plumbing is the AppKit one.
     /// nil = the default fill-only behaviour, unchanged.
     var onHeight: ((CGFloat) -> Void)?
+    @Environment(\.renderContext) private var renderContext
     @Environment(\.splitPaneHidden) private var splitPaneHidden
 
     init(key: some Hashable, label: String = "", names: [String] = [],
@@ -102,6 +103,7 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
         var lastKey: AnyHashable?
         var lastComponents: [AnyHashable] = []
         var lastHeight: CGFloat = 0
+        var renderContext = RenderWatch.Context.unknown
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -119,7 +121,7 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
         return out
     }
 
-    func makeNSView(context: Context) -> NSHostingView<Content> {
+    func makeNSView(context: Context) -> NSHostingView<ModifiedContent<Content, RenderContextScope>> {
         context.coordinator.lastKey = key
         context.coordinator.lastComponents = keyComponents
         // CountingHostingView is a pure instrument: it counts the accessibility
@@ -127,7 +129,8 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
         // behavior is identical to NSHostingView. This boundary is where a
         // client's traversal actually enters our tree, which is why the counter
         // lives here rather than in a synthetic probe.
-        let host = CountingHostingView(rootView: content)
+        context.coordinator.renderContext = renderContext
+        let host = CountingHostingView(rootView: content.modifier(RenderContextScope(context: renderContext)))
         if let splitPaneHidden { host.isHidden = splitPaneHidden }
 #if DEBUG
         if DualPaneWidthProbe.enabled && (label == "primary" || label == "second") {
@@ -157,7 +160,7 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
         return host
     }
 
-    func updateNSView(_ host: NSHostingView<Content>, context: Context) {
+    func updateNSView(_ host: NSHostingView<ModifiedContent<Content, RenderContextScope>>, context: Context) {
         // Width-only collapse preserves the host and its editor. A hidden
         // secondary composer must release keyboard input while it is hidden.
         if let splitPaneHidden, host.isHidden != splitPaneHidden {
@@ -193,7 +196,7 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
                 DispatchQueue.main.async { onHeight(h) }
             }
         }
-        guard context.coordinator.lastKey != key else {
+        guard context.coordinator.lastKey != key || context.coordinator.renderContext != renderContext else {
             #if DEBUG
             IsolatedHostStats.skips += 1
             #endif
@@ -206,14 +209,16 @@ struct IsolatedHost<Content: View>: NSViewRepresentable {
         // the exact key component that flipped, durably, so the next field
         // wedge line correlates (or exonerates) a remount in one read.
         if !label.isEmpty {
-            let changed = Self.changedComponents(old: context.coordinator.lastComponents,
+            var changed = Self.changedComponents(old: context.coordinator.lastComponents,
                                                  new: keyComponents,
                                                  names: componentNames)
+            if context.coordinator.renderContext != renderContext { changed.append("renderContext") }
             HostReassignLog.note(label: label, changed: changed)
         }
         context.coordinator.lastKey = key
         context.coordinator.lastComponents = keyComponents
-        host.rootView = content
+        context.coordinator.renderContext = renderContext
+        host.rootView = content.modifier(RenderContextScope(context: renderContext))
         #if DEBUG
         IsolatedHostStats.reassigns += 1
         #endif

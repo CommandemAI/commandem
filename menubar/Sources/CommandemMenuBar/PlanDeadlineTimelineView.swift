@@ -13,6 +13,7 @@ import SwiftUI
 // track is one Canvas, so a crowded scope draws a bounded number of cheap
 // layers. No subprocess, file read or preference write happens here.
 struct PlanDeadlineTimelineView: View {
+    @Environment(\.renderContext) private var renderContext
     let timeline: PlanDeadline.Timeline
     let selectedID: String?
     let onSelect: (String) -> Void
@@ -21,7 +22,7 @@ struct PlanDeadlineTimelineView: View {
     static let rowHeight: CGFloat = 34
 
     var body: some View {
-        let _ = RenderWatch.tick("PlanDeadlineTimelineView")
+        let _ = RenderWatch.tick("PlanDeadlineTimelineView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider().opacity(0.4)
