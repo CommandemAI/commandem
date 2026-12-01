@@ -287,9 +287,15 @@ func (s *Server) listRewraps(w http.ResponseWriter, r *http.Request, rec workspa
 }
 
 // putRecoveryKit stores the owner's sealed root key. It is not signed (its
-// AEAD under the recovery code is its integrity), so only an Admin may put
-// it, and its root key must be the pinned one.
+// AEAD under the recovery code is its integrity), so only the workspace's
+// owner (its creator) may put it, and its root key must be the pinned one.
+// Another Admin with a device in the workspace could otherwise replace the
+// kit with one sealed under a code only they know.
 func (s *Server) putRecoveryKit(w http.ResponseWriter, r *http.Request, rec workspaceRecord, dev deviceRecord, body []byte) {
+	if dev.Email != rec.CreatedBy {
+		http.Error(w, "only the workspace owner can store its recovery kit", http.StatusForbidden)
+		return
+	}
 	var kit teamkeys.RecoveryKit
 	if !wireOK(body) || json.Unmarshal(body, &kit) != nil || kit.SchemaVersion < 1 || len(kit.Ciphertext) == 0 {
 		http.Error(w, "expected a recovery kit", http.StatusBadRequest)
