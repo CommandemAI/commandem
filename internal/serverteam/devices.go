@@ -389,7 +389,9 @@ func (s *Server) deviceSigned(route string, need Role, maxBody int64, scoped boo
 			http.Error(w, "rate limit exceeded for this user", http.StatusTooManyRequests)
 			return
 		}
-		if bound := s.grants.subject(dev.Email); bound != "" && dev.Subject != "" && dev.Subject != bound {
+		if bound := s.grants.subject(dev.Email); bound != "" && dev.Subject != bound {
+			// A different account, or none recorded (a device confirmed before
+			// its email was bound): it cannot be tied to this account.
 			http.Error(w, "this device was confirmed by a different account for that address; enroll it again", http.StatusUnauthorized)
 			return
 		}
