@@ -115,6 +115,8 @@ data class QueueResponse(
     val runs: List<Run>,
     val total: Int,
     val counts: Map<String, Int>,
+    /** Finished-run receipts (GET /api/queue `receipts`); the Diff section lists their branches. */
+    val receipts: List<RunReceipt> = emptyList(),
 )
 
 /** One named check result on a project's detail view. */
