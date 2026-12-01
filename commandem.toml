@@ -30,6 +30,10 @@ check_command = "go build ./... && go vet ./..."
 # capture group around the progress count.
 # process_pattern = "train.py"
 # log_glob = "results/*.log"
+# The Output tab shows the newest nightly suite log (scripts/nightly-suite.sh
+# writes one file per run named <sha>.<random>; there is no stable end marker,
+# so no completion_marker is set).
+log_glob = "~/Library/Logs/Commandem/nightly/*"
 # completion_marker = "RECOMMENDATION"
 # progress_regex = "window (\\d+) done"
 # progress_total = 140
