@@ -2885,6 +2885,7 @@ struct CommandemWindowView: View {
             workPaneBody(pane)
         }
         .equatable()
+        .background(PlantedStallProbe())
         .environment(\.renderContext, renderContext.inPane(pane.rawValue))
     }
 
@@ -7252,6 +7253,7 @@ struct ProjectDetailView: View {
                     .id(project.name)
             }
         }
+        .background(PlantedStallProbe())
         .environment(\.renderContext, renderContext.inPane("detail:\(state.tab.rawValue)"))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("combined.project.detail." + ChatRegistry.storageKey(for: project.name, secondary: secondaryChat))

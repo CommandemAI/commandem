@@ -31,6 +31,10 @@ final class AdmiralPanelState: ObservableObject {
 
     init(defaults: UserDefaults = TestPrefsOverride.defaults) { self.defaults = defaults }
 
+    /// The window's live panel model, for the soak harness to READ BACK the state
+    /// it actually reached. Set only under COMMANDEM_SOAK; never read in normal use.
+    static weak var soakProbe: AdmiralPanelState?
+
     private func key(_ name: String) -> String? {
         windowID.map { "commandem.admiralPanel.\($0).\(name)" }
     }
@@ -39,6 +43,7 @@ final class AdmiralPanelState: ObservableObject {
     func bind(windowID id: String) {
         guard windowID != id else { return }
         windowID = id
+        if LiveSoak.enabled { Self.soakProbe = self }
         if let k = key("open"), defaults.object(forKey: k) != nil { isOpen = defaults.bool(forKey: k) }
         if let k = key("pinned"), defaults.object(forKey: k) != nil { isPinned = defaults.bool(forKey: k) }
         if let k = key("width"), defaults.object(forKey: k) != nil { width = Self.clamp(defaults.double(forKey: k)) }
