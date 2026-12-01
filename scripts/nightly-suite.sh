@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Mission m-78043720. Test the captured local main in a fresh checkout and
+# leave the full output at a durable path the owner step can cite.
+set -euo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
+
+if [[ $# -gt 1 ]]; then
+    echo "usage: nightly-suite.sh [primary-checkout]" >&2
+    exit 2
+fi
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+cd -- "${1:-$script_dir/..}"
+cd -- "$(git rev-parse --show-toplevel)"
+repo=$PWD
+sha=$(git rev-parse --verify refs/heads/main)
+umask 077
+log_dir=${COMMANDEM_NIGHTLY_LOG_DIR:-$HOME/Library/Logs/Commandem/nightly}
+mkdir -p -- "$log_dir"
+log_dir=$(cd -- "$log_dir" && pwd -P)
+log=$(mktemp "$log_dir/$sha.XXXXXX")
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/commandem-nightly.XXXXXX")
+checkout=$scratch/main
+added=0
+cleanup() {
+    local status=$?
+    trap - EXIT
+    if [[ "$added" == 1 ]] && ! git -C "$repo" worktree remove --force "$checkout"; then
+        echo "nightly-suite: could not remove scratch worktree $checkout" >&2
+        exit 1
+    fi
+    rm -rf -- "$scratch"
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+printf 'Nightly suite at %s\n' "$sha" > "$log"
+echo "nightly-suite: testing $sha, log $log"
+git worktree add --quiet --detach --no-checkout "$checkout" "$sha" >> "$log" 2>&1
+added=1
+git -C "$checkout" reset --quiet --hard "$sha" >> "$log" 2>&1
+status=0
+(cd -- "$checkout" && commandem slot run --label nightly -- make test) >> "$log" 2>&1 || status=$?
+if [[ "$status" == 0 ]]; then
+    echo "nightly-suite: PASS at $sha"
+    exit 0
+fi
+
+echo "nightly-suite: FAIL at $sha (exit $status), log $log" >&2
+# Order matches the positional mutation. The expected ID makes a concurrent
+# roadmap reorder refuse the write instead of attaching it to a different Mission.
+export COMMANDEM_NO_ROADMAP_AUTOSYNC=1
+if target=$(commandem roadmap --json --sort order Commandem | python3 -c '
+import json, sys
+missions = json.load(sys.stdin)["missions"]
+for index, mission in enumerate(missions, 1):
+    if mission["status"] == "now" and mission.get("id"):
+        print(index, mission["id"])
+        break
+else:
+    sys.exit("nightly-suite: no current Mission for the failure step")
+'); then
+    read -r index mission <<< "$target"
+    if ! commandem roadmap --set "$index" --expect-id "$mission" \
+        --add-task "Nightly suite failed at $sha" --task-state ask --step-kind task \
+        --task-note "make test exited $status. Log: $log" Commandem; then
+        echo "nightly-suite: could not file failure step for $mission" >&2
+    fi
+else
+    echo "nightly-suite: could not resolve a current Mission; see $log" >&2
+fi
+exit "$status"

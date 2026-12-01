@@ -90,7 +90,17 @@ func resolve(p string) string {
 	return p
 }
 
+// IsTestRecord reports whether the record describes a recognized test run
+// from this worktree in the requested time range, regardless of its outcome.
+func IsTestRecord(worktree string, since time.Time, record buildslot.Record) bool {
+	if worktree == "" || record.FinishedAt.Before(since) || !within(worktree, record.CWD) {
+		return false
+	}
+	return parseCommand(record.Command, ".").test
+}
+
 type coverage struct {
+	test  bool
 	allGo bool
 	swift bool
 	py    bool
@@ -158,10 +168,10 @@ func parseCommand(command, relCwd string) coverage {
 		}
 		switch tok {
 		case "pytest":
-			c.py = true
+			c.py, c.test = true, true
 		case "swift":
 			if i+1 < len(toks) && toks[i+1] == "test" {
-				c.swift = true
+				c.swift, c.test = true, true
 			}
 		case "make":
 			for _, t := range toks[i+1:] {
@@ -169,6 +179,7 @@ func parseCommand(command, relCwd string) coverage {
 					break
 				}
 				if m, ok := makeTargets[t]; ok {
+					c.test = true
 					c.allGo = c.allGo || m.allGo
 					c.swift = c.swift || m.swift
 					c.py = c.py || m.py
@@ -176,14 +187,16 @@ func parseCommand(command, relCwd string) coverage {
 			}
 		case "go":
 			if i+1 < len(toks) && toks[i+1] == "test" {
+				c.test = true
 				i = c.addGoArgs(toks, i+2, relCwd) - 1
 			}
 		case "swiftpm.sh":
 			// The repo wrapper: only its `test` subcommand runs tests.
 			if i+1 < len(toks) && toks[i+1] == "test" {
-				c.swift = true
+				c.swift, c.test = true, true
 			}
 		case "go-test-capped.sh":
+			c.test = true
 			// scripts/git-hooks/go-test-capped.sh takes `go test` arguments;
 			// --serial-split (the make test form) runs the whole suite.
 			if i+1 < len(toks) && toks[i+1] == "--serial-split" {
