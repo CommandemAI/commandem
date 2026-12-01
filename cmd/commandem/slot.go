@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/buildslot"
+	"github.com/CommandemAI/commandem/internal/refusals"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/spf13/cobra"
 )
@@ -175,6 +176,7 @@ func slotRun(label, prioFlag string, argv []string) int {
 		prio = p
 	}
 	if err := buildslot.CheckDir(); err != nil {
+		_ = refusals.Record(refusals.SourceBuildSlot, "slot_dir", argv[0]) // best-effort; never changes the outcome
 		fmt.Fprintf(os.Stderr, "commandem: slot run: %v\n", err)
 		return 1
 	}
@@ -237,6 +239,9 @@ func slotRun(label, prioFlag string, argv []string) int {
 			}})
 		stop()
 		if err != nil {
+			if ctx.Err() == nil { // a Ctrl-C while queued is the caller leaving, not a refusal
+				_ = refusals.Record(refusals.SourceBuildSlot, "slot_acquire", argv[0])
+			}
 			fmt.Fprintf(os.Stderr, "commandem: slot: %v\n", err)
 			return 1
 		}

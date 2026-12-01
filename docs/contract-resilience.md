@@ -73,6 +73,17 @@ contract has a drift surface. The doctrine, so future changes keep it:
   versioned. A corrupt record is quarantined, and a newer schema is refused.
   The separate reservation guards a concurrent take. The lease stores no Git
   result, chat liveness, or derived workbench state.
+- **Refusal log.** `<support>/refusals.jsonl` is append-only JSONL
+  (`store.AppendLine`, 0600) with `schema_version` 1 on every row: `ts`,
+  `source` (`git_shim`, `hook_bypass`, `build_slot`, `bounce`), `rule`, `exe`
+  (the executable basename), `project`, `lane`, and `branch` on bounce rows
+  only. It never holds argv, paths or message text: values are cut to an
+  identifier alphabet. Fields are additive. A reader skips a corrupt line and
+  keeps a row from a newer schema; nothing rewrites the file. Logging is
+  best-effort: a failed write never changes a refusal's outcome or exit code.
+  `commandem refusals [--since D] [--json]` counts rows by source and rule
+  under the key `refusals`. `announce --kind bounce --branch B --reason-class C`
+  adds the additive `bounce` object to announce JSON and one `bounce` row.
 - **Swift decoders degrade, they don't blank.** The snapshot projects array
   decodes lossily (one bad project drops one row, not the sidebar);
   drift-prone numeric panes use tolerant defaults; the silent `try?`

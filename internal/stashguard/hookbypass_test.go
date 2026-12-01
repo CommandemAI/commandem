@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/CommandemAI/commandem/internal/gitbin"
+	"github.com/CommandemAI/commandem/internal/refusals"
 )
 
 // TestMain lets the test binary stand in for the commandem binary the shim
@@ -16,6 +17,9 @@ import (
 func TestMain(m *testing.M) {
 	if len(os.Args) >= 2 && os.Args[1] == GuardArg {
 		os.Exit(RunGuard(os.Args[2:]))
+	}
+	if len(os.Args) >= 2 && os.Args[1] == NoteArg {
+		os.Exit(RunNote(os.Args[2:]))
 	}
 	os.Exit(m.Run())
 }
@@ -183,5 +187,62 @@ func registerProtectedFixture(t *testing.T, root string) {
 	}
 	if err := os.WriteFile(filepath.Join(projectDir, "fixture.toml"), []byte(fmt.Sprintf("name = \"Protected fixture\"\nworking_dir = %q\n", root)), 0600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A refusal must leave one content-free row in the refusal log, and a
+// log that cannot be written must not change the refusal.
+func TestShimRefusalsAreCounted(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", "")
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	git, err := gitbin.Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if out, err := exec.Command(git, "init", root).CombinedOutput(); err != nil {
+		t.Fatalf("fixture git init: %v: %s", err, out)
+	}
+	cases := []struct {
+		name, source, rule string
+		args               []string
+	}{
+		{"stash", "git_shim", "stash", []string{"stash", "push", "-m", "SECRETMSG"}},
+		{"bypass", "hook_bypass", "no-verify", []string{"commit", shimBypassFlag, "-m", "SECRETMSG"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			shimDir, _ := setup(t)
+			registerProtectedFixture(t, root)
+			_, _, code := runShim(t, shimDir, append([]string{"-C", root}, c.args...)...)
+			if code == 0 {
+				t.Fatal("expected refusal")
+			}
+			b, err := os.ReadFile(refusals.Path())
+			if err != nil {
+				t.Fatalf("no refusal row written: %v", err)
+			}
+			if strings.Contains(string(b), "SECRETMSG") || strings.Contains(string(b), root) {
+				t.Fatalf("row leaks argv: %s", b)
+			}
+			if !strings.Contains(string(b), `"source":"`+c.source+`"`) || !strings.Contains(string(b), `"rule":"`+c.rule+`"`) || !strings.Contains(string(b), `"exe":"git"`) {
+				t.Fatalf("row = %s", b)
+			}
+		})
+	}
+}
+
+func TestShimRefusalSurvivesUnwritableLog(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", "")
+	shimDir, outFile := setup(t)
+	if err := os.MkdirAll(refusals.Path(), 0o755); err != nil { // a directory where the file goes
+		t.Fatal(err)
+	}
+	_, stderr, code := runShim(t, shimDir, "stash")
+	if code != 1 || !strings.Contains(stderr, "refused") {
+		t.Fatalf("refusal changed: exit %d stderr %q", code, stderr)
+	}
+	if _, err := os.Stat(outFile); err == nil {
+		t.Fatal("real git ran")
 	}
 }

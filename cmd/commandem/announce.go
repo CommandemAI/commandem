@@ -55,8 +55,12 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	rawKind, _ := cmd.Flags().GetString("kind")
 	kind := announce.Kind(rawKind)
 	if cmd.Flags().Changed("kind") && !announce.ValidKind(kind) {
-		fmt.Fprintln(os.Stderr, "commandem: --kind must be one of status, ready, failure, decision, or question. No note was staged.")
+		fmt.Fprintln(os.Stderr, "commandem: --kind must be one of status, ready, failure, decision, question, or bounce. No note was staged.")
 		return 2
+	}
+	bounce, brc := announceBounceFlags(cmd, kind)
+	if brc != 0 {
+		return brc
 	}
 	squadronCoordinatorBeat() // the coordinator talking is alive; best-effort, silent
 	lanes, _ := cmd.Flags().GetBool("lanes")
@@ -148,7 +152,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	if strings.HasPrefix(to, "@") {
-		return cmdAnnounceNamed(cmd, args, to, from, fromProject, fromName, role, fromOwner, kind)
+		return cmdAnnounceNamed(cmd, args, to, from, fromProject, fromName, role, fromOwner, kind, bounce)
 	}
 	for _, address := range []string{to, from} {
 		if strings.Contains(address, "@") && !announce.ValidLaneAddress(address) {
@@ -227,11 +231,11 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 
 	if dryRun {
 		if jsonOut {
-			return emitJSON(withOptionalOwner(withOptionalRole(map[string]any{
+			return emitJSON(bounce.attach(withOptionalOwner(withOptionalRole(map[string]any{
 				"message": message, "projects": projectNames(projects),
 				"draft": draft, "dry_run": true,
 				"to": to, "from": from, "from_project": fromProject, "options": options,
-			}, "role", role), fromOwner))
+			}, "role", role), fromOwner)))
 		}
 		fmt.Printf("Would stage an operator note for %d project(s):\n  %q\n", len(projects), message)
 		for _, p := range projects {
@@ -280,9 +284,10 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		}
 		ids = append(ids, rec.ID)
 	}
+	bounce.record(to, projects[0].Name)
 
 	if jsonOut {
-		return emitJSON(withOptionalOwner(withOptionalRole(map[string]any{
+		return emitJSON(bounce.attach(withOptionalOwner(withOptionalRole(map[string]any{
 			"message":      message,
 			"projects":     projectNames(projects),
 			"draft":        draft,
@@ -292,7 +297,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			"from":         from,
 			"from_project": fromProject,
 			"options":      options,
-		}, "role", role), fromOwner))
+		}, "role", role), fromOwner)))
 	}
 	fmt.Printf("Staged an operator note for %d project(s).\n", len(ids))
 	for i, id := range ids {

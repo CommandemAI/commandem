@@ -213,7 +213,7 @@ var verbGroupID = map[string]string{
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "identity": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
-	"archive": "registry", "notes": "registry", "bisect": "registry", "window": "registry", "workbench": "registry", "slot": "registry", "terminal": "dispatch", "instructions": "registry", "attention-feedback": "status",
+	"archive": "registry", "notes": "registry", "bisect": "registry", "window": "registry", "workbench": "registry", "slot": "registry", "refusals": "registry", "terminal": "dispatch", "instructions": "registry", "attention-feedback": "status",
 	"vscode": "registry", "roadmap": "registry", "merge-driver": "registry", "manifest": "registry",
 	"redact": "registry", "store": "registry",
 	// Channels & servers
@@ -584,6 +584,11 @@ func subcommands() []*cobra.Command {
 				fs.String("since", "", "With stats: only runs that finished within this window (e.g. 90m, 36h, 7d).")
 				fs.Bool("json", false, "With status or stats: emit machine-readable output.")
 			}, cmdSlot),
+		leafCobra("refusals [--since 7d] [--json]", "Count guardrail refusals (git shim, hook bypass, build slot) and coordinator bounces from the content-free refusal log.",
+			func(fs *pflag.FlagSet) {
+				fs.String("since", "", "Only rows newer than this window (e.g. 90m, 36h, 7d).")
+				fs.Bool("json", false, "Emit machine-readable output under the key refusals.")
+			}, cmdRefusals),
 		withProjectCompletion(leafCobra("archive [flags] <pattern>", "Archive a project (hide from status); --restore to un-archive; --list to show archived.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("restore", false, "Restore an archived project (move back to active registry).")
@@ -633,7 +638,9 @@ func subcommands() []*cobra.Command {
 				fs.String("message-file", "", "Read the message from this file, or - for stdin, so a long brief never sits on the command line. Pass only the project pattern as the argument.")
 				fs.String("options", "", "Suggested replies shown on the note, separated by | (e.g. \"yes|no|later\").")
 				fs.String("role", "", "Sender role shown on the note header (orchestrator|developer|debugger|reviewer|planner|tester|researcher). Defaults to the sending tab's own Role ($COMMANDEM_CHAT_ROLE); never guessed.")
-				fs.String("kind", "", "Declare a note kind (status, ready, failure, decision, or question). Untagged notes use immediate handling. Valid READY reports use ready.")
+				fs.String("kind", "", "Declare a note kind (status, ready, failure, decision, question, or bounce). Untagged notes use immediate handling. Valid READY reports use ready. A bounce needs --branch and --reason-class.")
+				fs.String("branch", "", "With --kind bounce: the READY branch being sent back.")
+				fs.String("reason-class", "", "With --kind bounce: tests_failed, gate_failed, merge_conflict, stale_base, scope_violation, missing_evidence, or other.")
 				fs.Bool("as-owner", false, "Mark the note as sent by you, the owner (header \"[operator from the owner]\"). Refused from an agent, plugin or chat-tab context. A person at a terminal is marked automatically.")
 				fs.Bool("not-owner", false, "Never mark the note as the owner's, even from an interactive terminal.")
 				fs.String("when", "", "With --to @name: hold the note until this agent's own usage frees up, e.g. \"codex-available\" (claude|codex). Never delivered until then.")
