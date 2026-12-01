@@ -91,16 +91,12 @@ extension Snapshot {
                     let cases: [(String, AdmiralStatusStore.Phase)] = [
                         ("a", .loaded(AdmiralSnapshotCatalog.fixture)), ("b", phases[1].1),
                         ("c", .loaded(offline)), ("d", .loaded(paused))]
-                    let tiles = cases.map { c -> (OverviewTile, [String]) in
-                        var t = AdmiralTile.make(phase: c.1, now: now)
-                        t = OverviewTile(id: "admiral-" + c.0, label: t.label, value: t.value, detail: t.detail, systemImage: t.systemImage,
-                                         tone: t.tone, unknown: t.unknown, destinationLabel: t.destinationLabel, help: t.help)
-                        return (t, AdmiralTile.extraLines(phase: c.1, now: now))
-                    }
                     shot("admiral-tile-\(w)-\(scheme)", into: dir, size: CGSize(width: CGFloat(w), height: w > 600 ? 260 : 520)) {
-                        DashTileGrid(tiles: tiles.map(\.0)) { tile in
-                            DashTile(tile: tile, role: .filter(selected: false, action: {})) {
-                                AdmiralTileLines(lines: tiles.first { $0.0.id == tile.id }?.1 ?? [])
+                        // The moved view itself (BridgeAdmiralTile), one per phase, each on a frozen store.
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: DashTileGrid<EmptyView>.minimumTileWidth), spacing: Space.sm)],
+                                  alignment: .leading, spacing: Space.sm) {
+                            ForEach(cases, id: \.0) { c in
+                                BridgeAdmiralTile(now: now, store: AdmiralStatusStore.fixture(c.1))
                             }
                         }
                         .padding(Space.md)

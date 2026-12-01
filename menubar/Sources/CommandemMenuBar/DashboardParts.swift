@@ -314,13 +314,16 @@ struct DashTileGrid<Tile: View>: View {
 
     let tiles: [OverviewTile]
     let tile: (OverviewTile) -> Tile
-    init(tiles: [OverviewTile], @ViewBuilder tile: @escaping (OverviewTile) -> Tile) {
-        self.tiles = tiles; self.tile = tile
+    /// A last grid cell that observes its own state (the Bridge's Admiral tile).
+    let trailing: AnyView?
+    init(tiles: [OverviewTile], trailing: AnyView? = nil, @ViewBuilder tile: @escaping (OverviewTile) -> Tile) {
+        self.tiles = tiles; self.trailing = trailing; self.tile = tile
     }
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.minimumTileWidth), spacing: Space.sm)],
                   alignment: .leading, spacing: Space.sm) {
             ForEach(tiles) { t in tile(t) }
+            if let trailing { trailing }
         }
     }
 }
