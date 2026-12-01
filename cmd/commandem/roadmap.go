@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/CommandemAI/commandem/internal/admiral"
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/collabsync"
 	"github.com/CommandemAI/commandem/internal/health"
@@ -561,8 +562,24 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			missions[i].Tasks = append(missions[i].Tasks, nt)
 			newTaskIdx = len(missions[i].Tasks) - 1
 		}
-		if ownerStepFlagsGiven(cmd) && newTaskIdx < 0 {
-			fmt.Fprintln(os.Stderr, "commandem: --task-note, --from-chat, --anchor and --step-kind describe a new task; pass them with --add-task.")
+		// --task-note "M=text" (with --set, no --add-task) replaces the note on
+		// existing task M, so a malformed owner step can be repaired in place.
+		editedNote := false
+		if raw, _ := cmd.Flags().GetString("task-note"); newTaskIdx < 0 && raw != "" {
+			mIdx, text, ok := parseTaskNote(raw)
+			if !ok || mIdx < 1 || mIdx > len(missions[i].Tasks) {
+				fmt.Fprintf(os.Stderr, "commandem: --task-note without --add-task wants \"M=text\", M in 1..%d.\n", len(missions[i].Tasks))
+				return 2
+			}
+			if _, err := stepnote.Parse(text); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: --task-note: %v\n", err)
+				return 2
+			}
+			missions[i].Tasks[mIdx-1].Note = text
+			editedNote = true
+		}
+		if ownerStepFlagsGiven(cmd, editedNote) && newTaskIdx < 0 {
+			fmt.Fprintln(os.Stderr, "commandem: --from-chat, --anchor and --step-kind describe a new task; pass them with --add-task (--task-note alone takes \"M=text\").")
 			return 2
 		}
 		if sk, _ := cmd.Flags().GetString("step-kind"); sk != "" {
@@ -597,7 +614,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			if code := refuseUnattendedStepCompletion(t, next); code != 0 {
 				return code
 			}
-			if code := validateOwnerStepNote(t.Note, next); code != 0 {
+			if code := validateOwnerStep(t.Note, next, t.StepKind, setIdx, cIdx, p.Name); code != 0 {
 				return code
 			}
 			registry.SetTaskState(t, next)
@@ -611,7 +628,8 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 				return 2
 			}
 			t := &missions[i].Tasks[newTaskIdx]
-			if code := validateOwnerStepNote(t.Note, state); code != 0 {
+			sk, _ := cmd.Flags().GetString("step-kind")
+			if code := validateOwnerStep(t.Note, state, sk, setIdx, 0, p.Name); code != 0 {
 				return code
 			}
 			registry.SetTaskState(t, state)
@@ -655,7 +673,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			}
 			t := &missions[i].Tasks[mIdx-1]
 			if t.TaskState() != state {
-				if code := validateOwnerStepNote(t.Note, state); code != 0 {
+				if code := validateOwnerStep(t.Note, state, t.StepKind, setIdx, mIdx, p.Name); code != 0 {
 					return code
 				}
 			}
@@ -966,20 +984,68 @@ func roadmapOrdinaryMutationRequested(cmd *cobra.Command) bool {
 	return false
 }
 
-func validateOwnerStepNote(note, state string) int {
-	if state != registry.TaskStateAsk {
+// parseTaskNote splits a --task-note "M=text" value.
+func parseTaskNote(raw string) (int, string, bool) {
+	k, text, ok := strings.Cut(raw, "=")
+	if !ok {
+		return 0, "", false
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(k))
+	if err != nil {
+		return 0, "", false
+	}
+	return n, text, true
+}
+
+// ownerStepGuardOff lets tests that file deliberately incomplete or legacy
+// steps skip the guard. Only test code sets it; no flag or env reaches it.
+var ownerStepGuardOff bool
+
+// validateOwnerStep refuses an owner step (state ask) the owner could not act
+// on: it needs a note, and a decision (the default kind) needs an options
+// block with at least two choices. A task-kind step needs only a note saying
+// what to do. The app hides a step without these, so refuse at filing time.
+func validateOwnerStep(note, state, kind string, setIdx, taskNo int, project string) int {
+	if state != registry.TaskStateAsk || ownerStepGuardOff {
 		return 0
 	}
-	if _, err := stepnote.Parse(note); err != nil {
+	parsed, err := stepnote.Parse(note)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: --task-note: %v\n", err)
+		return 2
+	}
+	fix := fmt.Sprintf("commandem roadmap %s --set %d --task-note %d=\"<note>\"", orPlaceholder(project, "<project>"), setIdx, taskNo)
+	if taskNo == 0 {
+		fix = "pass --task-note \"<note>\" with --add-task"
+	}
+	if strings.TrimSpace(parsed.Text) == "" && len(parsed.Fields) == 0 && parsed.WhatHappensNext == "" {
+		fmt.Fprintf(os.Stderr, "commandem: an owner step needs a note: it has none, so the app would hide it from the owner. Add one (a decision needs an options block of at least two lines; a task needs the action): %s\n", fix)
+		return 2
+	}
+	if strings.ToLower(strings.TrimSpace(kind)) == rules.StepKindTask {
+		return 0
+	}
+	if len(admiral.MatchOptions(parsed.Text)) < 2 {
+		fmt.Fprintf(os.Stderr, "commandem: an owner decision needs an options block (```options with at least two lines, or an \"Options:\" list) in its note; the note has none, so the app would hide it from the owner. Add one, or use --step-kind task if it only asks for an action: %s\n", fix)
 		return 2
 	}
 	return 0
 }
 
+func orPlaceholder(s, p string) string {
+	if s == "" {
+		return p
+	}
+	return s
+}
+
 // ownerStepFlagsGiven reports whether any owner-step-only task flag was passed.
-func ownerStepFlagsGiven(cmd *cobra.Command) bool {
-	for _, n := range []string{"task-note", "from-chat", "anchor", "step-kind"} {
+func ownerStepFlagsGiven(cmd *cobra.Command, noteEdited bool) bool {
+	names := []string{"task-note", "from-chat", "anchor", "step-kind"}
+	if noteEdited {
+		names = names[1:]
+	}
+	for _, n := range names {
 		if cmd.Flags().Changed(n) {
 			return true
 		}

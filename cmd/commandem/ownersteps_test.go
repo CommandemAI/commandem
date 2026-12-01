@@ -20,6 +20,10 @@ import (
 // task, under a private HOME and support dir. Returns the Mission ids.
 func ownerStepFixture(t *testing.T) (alpha, beta string) {
 	t.Helper()
+	// Most fixtures file legacy or deliberately incomplete steps; the guard
+	// tests turn it back on (see guardFixture).
+	ownerStepGuardOff = true
+	t.Cleanup(func() { ownerStepGuardOff = false })
 	home := t.TempDir()
 	for _, key := range []string{"HOME", "USERPROFILE", "CFFIXED_USER_HOME"} {
 		t.Setenv(key, home)
