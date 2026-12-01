@@ -23,13 +23,25 @@ func gitOffPathShim() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	rp, e := filepath.EvalSymlinks(p)
+	if e != nil {
+		rp = p
+	}
 	if sup := support.Dir(); sup != "" {
-		rp, e := filepath.EvalSymlinks(p)
-		if e != nil {
-			rp = p
-		}
 		root := filepath.Clean(sup) + string(os.PathSeparator)
 		if strings.HasPrefix(rp, root) || strings.HasPrefix(p, root) {
+			return gitbin.Path()
+		}
+	}
+	// A shim installed by another session lives under the REAL support dir
+	// while this process may run with a private COMMANDEM_SUPPORT_DIR (every
+	// test entry point does), so the prefix test above misses it. The shim's
+	// directory is a fixed name, so match that too. Only the guard's own
+	// stashguard/bin directory is redirected; a planted tripwire elsewhere on
+	// PATH is still reached.
+	sep := string(os.PathSeparator)
+	for _, c := range []string{p, rp} {
+		if strings.Contains(filepath.Dir(c)+sep, sep+"stashguard"+sep+"bin"+sep) {
 			return gitbin.Path()
 		}
 	}
