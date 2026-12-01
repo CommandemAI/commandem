@@ -559,3 +559,6 @@ button { font: inherit; color: inherit; }
 .chat-access-warn { color: var(--cmd-status-warn); }
 .settings-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 0.9rem; }
 .settings-check input { width: 20px; height: 20px; }
+.fleet-views { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.project-section { margin-top: 16px; }
+.project-section-more { margin-top: 6px; }

@@ -13,6 +13,7 @@ export const NEW_CHAT_SESSION = "new";
 export type Route =
   | { screen: "status" }
   | { screen: "inbox" }
+  | { screen: "fleet" }
   | { screen: "queue" }
   | { screen: "project"; name: string }
   | { screen: "diff"; project: string }
@@ -58,6 +59,7 @@ export function parseHash(hash: string): Route {
     return { screen: "chat" };
   }
   if (screen === "inbox") return { screen: "inbox" };
+  if (screen === "fleet") return { screen: "fleet" };
   // The tabs read Plan, Bridge and Review; the older hashes still resolve
   // (bookmarks, and the installed app's manifest shortcuts).
   if (screen === "queue" || screen === "review") return { screen: "queue" };
@@ -81,6 +83,8 @@ export function routeToHash(route: Route): string {
       return "#/bridge";
     case "inbox":
       return "#/inbox";
+    case "fleet":
+      return "#/fleet";
     case "queue":
       return "#/review";
     case "roadmap":

@@ -93,3 +93,9 @@ test("parseHash: new and old hashes both resolve, and Bridge is the default", ()
     assert.deepEqual(parseHash(routeToHash(route)), route);
   }
 });
+
+// Mission m-c47aba14 stage 4: the Fleet tab is a route of its own.
+test("the fleet route round-trips as #/fleet", () => {
+  assert.equal(routeToHash({ screen: "fleet" }), "#/fleet");
+  assert.deepEqual(parseHash("#/fleet"), { screen: "fleet" });
+});

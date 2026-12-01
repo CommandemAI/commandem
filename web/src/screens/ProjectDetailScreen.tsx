@@ -1,8 +1,8 @@
 import React from "react";
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { ProjectDetail } from "../api/types";
-import { ActionButton } from "../components/ActionButton";
+import type { InboxResponse, ProjectDetail, ProjectDiffResponse, QueueResponse, RoadmapResponse } from "../api/types";
+import { ProjectPageSections } from "../components/ProjectPageSections";
 import { ProjectActions } from "../components/ProjectActions";
 import type { DispatchGate } from "../state/dispatchGate";
 import { StalenessLabel } from "../components/StalenessLabel";
@@ -16,8 +16,14 @@ export function ProjectDetailScreen(props: {
   name: string;
   resource: PolledResource<ProjectDetail>;
   gate: DispatchGate;
+  /** The payloads the page's Plan, Queue, Review and Diff sections narrow to
+   * this project (Mission m-c47aba14 stage 4). */
+  roadmap: PolledResource<RoadmapResponse>;
+  queue: PolledResource<QueueResponse>;
+  inbox: PolledResource<InboxResponse>;
+  diff: PolledResource<ProjectDiffResponse>;
 }): React.ReactElement {
-  const { api, name, resource, gate } = props;
+  const { api, name, resource, gate, roadmap, queue, inbox, diff } = props;
   useResourceLifecycle(resource);
   const state = useResource(resource);
 
@@ -64,7 +70,7 @@ export function ProjectDetailScreen(props: {
   return (
     <div className="screen screen-project-detail">
       <div className="screen-header">
-        <button type="button" className="back-btn" aria-label="Back to Bridge" onClick={() => navigate({ screen: "status" })}>
+        <button type="button" className="back-btn" aria-label="Back to Fleet" onClick={() => navigate({ screen: "fleet" })}>
           &larr; Back
         </button>
         <StalenessLabel generatedAt={state.fetchedAt ?? undefined} stale={state.stale} />
@@ -96,11 +102,7 @@ export function ProjectDetailScreen(props: {
         />
       </div>
 
-      {detail.git_branch && (
-        <div className="card-actions detail-actions">
-          <ActionButton label="View diff" onClick={() => navigate({ screen: "diff", project: detail.name })} />
-        </div>
-      )}
+      <ProjectPageSections project={detail.name} roadmap={roadmap} queue={queue} inbox={inbox} diff={diff} />
 
       <p className="working-dir muted">{detail.working_dir}</p>
     </div>

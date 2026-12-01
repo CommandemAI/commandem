@@ -16,6 +16,7 @@ import { applyServedTheme } from "./state/theme";
 import { dispatchGate } from "./state/dispatchGate";
 import { ChatScreen } from "./screens/ChatScreen";
 import { createProjectDiffResource, DiffScreen } from "./screens/DiffScreen";
+import { FleetScreen } from "./screens/FleetScreen";
 import { InboxScreen } from "./screens/InboxScreen";
 import { PairScreen } from "./screens/PairScreen";
 import { ProjectDetailScreen } from "./screens/ProjectDetailScreen";
@@ -232,6 +233,13 @@ function AuthenticatedApp(props: {
     });
   }, [api, projectName]);
 
+  // The project page's Diff section reads the same per-project diff the
+  // full Diff screen does.
+  const projectPageDiffResource = useMemo(
+    () => (projectName ? createProjectDiffResource(api, projectName) : null),
+    [api, projectName],
+  );
+
   const diffProjectName = route.screen === "diff" ? route.project : null;
   const diffResource = useMemo((): PolledResource<ProjectDiffResponse> | null => {
     if (!diffProjectName) return null;
@@ -298,6 +306,7 @@ function AuthenticatedApp(props: {
           {route.screen === "status" && (
             <BridgeScreen api={api} gate={gate} bridge={bridgeResource} status={statusResource} />
           )}
+          {route.screen === "fleet" && <FleetScreen api={api} status={statusResource} gate={gate} />}
           {route.screen === "inbox" && <InboxScreen api={api} resource={inboxResource} status={statusResource} queue={queueResource} gate={gate} />}
           {route.screen === "queue" && (
             <QueueScreen
@@ -308,8 +317,17 @@ function AuthenticatedApp(props: {
               allowDispatch={allowDispatch}
             />
           )}
-          {route.screen === "project" && projectResource && (
-            <ProjectDetailScreen api={api} name={route.name} resource={projectResource} gate={gate} />
+          {route.screen === "project" && projectResource && projectPageDiffResource && (
+            <ProjectDetailScreen
+              api={api}
+              name={route.name}
+              resource={projectResource}
+              gate={gate}
+              roadmap={roadmapResource}
+              queue={queueResource}
+              inbox={inboxResource}
+              diff={projectPageDiffResource}
+            />
           )}
           {route.screen === "diff" && diffResource && <DiffScreen project={route.project} resource={diffResource} />}
           {route.screen === "squadrons" && swarmsResource && (
