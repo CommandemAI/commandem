@@ -182,9 +182,10 @@ cd android
 ./gradlew assembleDebug
 ```
 
-The Gradle wrapper downloads Gradle 8.11.1 into `~/.gradle` on first run (one
-time per machine); every subsequent build is local. The debug APK lands at
-`android/app/build/outputs/apk/debug/app-debug.apk`.
+The Gradle wrapper downloads checksum-pinned Gradle 9.1.0 into `~/.gradle`
+on first run. Android Gradle Plugin 9.0.1 provides Kotlin 2.2.10, which the
+Compose and serialization compiler plugins also use. The debug APK lands
+at `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Test
 
@@ -325,6 +326,11 @@ gitignored `android/keystore.properties` (`storeFile`, `storePassword`,
 `keyAlias`, `keyPassword`). With neither, `make android-release` stops with
 a message and builds nothing. After the build it rejects a bundle that is
 unsigned or signed with the Android debug key. It never uploads.
+
+Release builds shrink and optimize code with R8 and remove unused resources.
+Use the release APK for pairing, demo, and chat smoke checks. Debug APKs
+leave shrinking disabled. R8 writes the release mapping to
+`app/build/outputs/mapping/release/mapping.txt` for decoding release stacks.
 
 Store listing drafts for the owner are in `store/`: `privacy-policy.md` (to
 host at a public URL) and `data-safety.md` (answers for the Data safety
