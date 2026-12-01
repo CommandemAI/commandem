@@ -323,19 +323,19 @@ struct CommandemWindowView: View {
     /// eye sees, not the unsorted model order -- otherwise "next" jumps
     /// somewhere arbitrary.
     private var sidebarOrder: [String] {
+        if sidebarCollapsed {
+            return compactSidebarSections.flatMap { $0.projects.map(\.name) }
+        }
         if filter == .attention {
-            return arrange(sidebarNeedsYouProjection.projects, dropPinned: false).map(\.name)
+            return waitingSidebarSection.projects.map(\.name)
         }
         switch sidebarGroup {
         case "tags":
-            return tagGroupedProjects.flatMap { $0.projects }.map { $0.name }
+            return tagGroupedProjects.flatMap { $0.projects }.map(\.name)
         case "groups":
-            return groupGroupedProjects.flatMap { $0.projects }.map { $0.name }
+            return groupGroupedProjects.flatMap { $0.projects }.map(\.name)
         default:
-            // Status grouping renders pinned + smart groups + buckets inline
-            // rather than through a single property, so mirror the visible +
-            // arranged order the rows themselves use.
-            return arrange(visible(model.projects), dropPinned: false).map { $0.name }
+            return arrange(visible(model.projects), dropPinned: false).map(\.name)
         }
     }
 
@@ -3757,15 +3757,13 @@ struct CommandemWindowView: View {
     #endif
 
     private var activityRail: some View {
-        SidebarActivityRail(
+        let sections = compactSidebarSections
+        return SidebarActivityRail(
             selected: sidebarActivity,
             collapsed: sidebarCollapsed,
             projectSelected: selection != nil,
             onSelect: selectSidebarActivity) {
-            // P1's compact project navigation is retained inside the activity
-            // rail, so adding VS Code destinations never makes Cmd-B erase the
-            // project/status/unread affordances it just shipped.
-            compactProjectList
+            compactProjectList(sections)
         }
     }
 
@@ -3838,8 +3836,9 @@ struct CommandemWindowView: View {
         List(selection: userProjectSelection) {
             if filter == .attention {
                 // One project list in this filter, including waiting pins once.
-                Section(BucketLabel.attention.long) {
-                    ForEach(arrange(sidebarNeedsYouProjection.projects, dropPinned: false)) { p in
+                let waiting = waitingSidebarSection
+                Section(waiting.title) {
+                    ForEach(waiting.projects) { p in
                         projectRow(p)
                     }
                 }
@@ -3868,33 +3867,8 @@ struct CommandemWindowView: View {
                     }
                 }
             } else {
-                let pins = arrange(
-                    visible(model.projects).filter { pinned.contains($0.name) },
-                    dropPinned: false)
-                if !pins.isEmpty {
-                    section("Pinned", pins)
-                }
-                // SMART groups: filter-defined sections (Go-computed
-                // membership, smart_groups on each project). They ride
-                // above the status buckets like Pinned -- the sidebar
-                // as a query surface. Empty groups don't render.
-                ForEach(smartGroupNames, id: \.self) { g in
-                    section("◈ " + g, arrange(
-                        visible(model.projects).filter {
-                            $0.smartGroups?.contains(g) ?? false
-                        }, dropPinned: false))
-                }
-                if filter == .all || filter == .attention {
-                    section(BucketLabel.attention.long,
-                            arrange(sidebarNeedsYouProjection.projects, dropPinned: true))
-                }
-                if filter == .all || filter == .active {
-                    section("Active",
-                            arrange(visible(model.activeProjects), dropPinned: true))
-                }
-                if filter == .all {
-                    section("Idle",
-                            arrange(visible(model.quietProjects), dropPinned: true))
+                ForEach(statusSidebarSections) { group in
+                    section(group.title, group.projects)
                 }
             }
         }
@@ -4923,83 +4897,80 @@ struct CommandemWindowView: View {
         .modifier(HideSidebarToggle())
     }
 
-    /// The projects in the same order as the expanded sidebar, resolved to
-    /// value snapshots once for the compact rail. Keeping one row per project
-    /// matters when smart groups overlap: the expanded sidebar may repeat a
-    /// project under a smart section, but an icon rail must stay spatially
-    /// stable and unambiguous.
-    private var compactSidebarProjects: [CommandemProject] {
-        let byName = Dictionary(uniqueKeysWithValues: model.projects.map { ($0.name, $0) })
-        var seen = Set<String>()
-        return sidebarOrder.compactMap { name in
-            guard seen.insert(name).inserted else { return nil }
-            guard let p = byName[name] else { return nil }
-            // Same hide as the named sidebar (the rail has no search box, so
-            // the search override never applies here) -- including a parent
-            // the user expanded in the full sidebar, so switching to the
-            // compact rail mid-session doesn't re-hide what was just shown.
-            if model.sidebarTreeProjection.rowHidden(p, search: "",
-                                     showInfra: sidebarShowInfra,
-                                     expandedParents: expandedWorkbenchParents) { return nil }
-            return p
+    private var waitingSidebarSection: SidebarProjectSection {
+        SidebarProjectSection(BucketLabel.attention.long, projects:
+            arrange(sidebarNeedsYouProjection.projects, dropPinned: false))
+    }
+
+    private var statusSidebarSections: [SidebarProjectSection] {
+        SidebarProjectSection.status(
+            projects: visible(model.projects), pinned: pinned,
+            waiting: filter == .all ? arrange(sidebarNeedsYouProjection.projects, dropPinned: true) : [],
+            active: filter == .all || filter == .active
+                ? arrange(visible(model.activeProjects), dropPinned: true) : [],
+            idle: filter == .all ? arrange(visible(model.quietProjects), dropPinned: true) : [],
+            arrange: { arrange($0, dropPinned: false) })
+    }
+
+    private var compactSidebarSections: [SidebarProjectSection] {
+        let sections: [SidebarProjectSection]
+        if filter == .attention {
+            sections = [waitingSidebarSection]
+        } else if sidebarGroup == "tags" {
+            sections = tagGroupedProjects.map { SidebarProjectSection($0.tag, projects: $0.projects) }
+        } else if sidebarGroup == "groups" {
+            sections = groupGroupedProjects.map { SidebarProjectSection($0.group, projects: $0.projects) }
+        } else {
+            sections = statusSidebarSections
+        }
+        // The rail has no search field to reveal otherwise-hidden infrastructure.
+        return SidebarProjectSection.compact(sections) {
+            !model.sidebarTreeProjection.rowHidden($0, search: "",
+                showInfra: sidebarShowInfra, expandedParents: expandedWorkbenchParents)
         }
     }
 
-    /// Icons-only project navigation shown by Cmd-B / the title-bar sidebar
-    /// button. It preserves the full row's selection, configured click actions,
-    /// context menu, status, terminal, and unread signals while giving the
-    /// detail panes back roughly 200 points of horizontal space.
-    @ViewBuilder private var compactProjectList: some View {
-        // List delegates scrollbar policy to NSTableView/NSScrollView; with
-        // macOS "Always show scroll bars" it ignored
-        // .scrollIndicators(.hidden) and painted a thick bar over this 58pt
-        // rail. This compact surface does not need table semantics, so use the
-        // scroll container whose showsIndicators contract is authoritative.
-        ScrollView(.vertical, showsIndicators: false) {
-            LazyVStack(spacing: 0) {
-                ForEach(compactSidebarProjects) { p in
-                    Button {
-                        selectProjectFromUser(p.name)
-                        applySidebarClick(sidebarSingleClick, to: p.name)
-                    } label: {
-                        CompactProjectRow(
-                            name: p.name,
-                            detail: rowDetail(p),
-                            dotColor: statusColor(p),
-                            statusText: statusText(p),
-                            statusBadgeVisible: statusBadgeVisible(p), statusBadgeState: statusBadgeState(p),
-                            terminalLive: TerminalRegistry.shared.isLive(p.name),
-                            boardUnread: p.boardUnread ?? 0,
-                            avatar: ProjectAvatar(p, size: 28),
-                            accessibilityExtra: SidebarHoverCardModel.accessibilityExtra(for: p),
-                            cardModel: { await sidebarHoverCardModel(for: p) })
-                            .equatable()
-                            .padding(.vertical, 6)
-                            .padding(.horizontal, 9)
-                            .background {
-                                if selection == p.name {
-                                    RoundedRectangle(cornerRadius: Radius.md)
-                                        .fill(Color.accentColor.opacity(0.13))
-                                        .padding(.horizontal, 4)
-                                }
-                            }
+    private func compactProjectList(_ sections: [SidebarProjectSection]) -> some View {
+        SidebarRailProjectList(sections: sections) { p in
+            Button {
+                selectProjectFromUser(p.name)
+                applySidebarClick(sidebarSingleClick, to: p.name)
+            } label: {
+                CompactProjectRow(
+                    name: p.name,
+                    detail: rowDetail(p),
+                    dotColor: statusColor(p),
+                    statusText: statusText(p),
+                    statusBadgeVisible: statusBadgeVisible(p), statusBadgeState: statusBadgeState(p),
+                    terminalLive: TerminalRegistry.shared.isLive(p.name),
+                    boardUnread: p.boardUnread ?? 0,
+                    avatar: ProjectAvatar(p, size: 28),
+                    accessibilityExtra: SidebarHoverCardModel.accessibilityExtra(for: p),
+                    cardModel: { await sidebarHoverCardModel(for: p) })
+                    .equatable()
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 9)
+                    .background {
+                        if selection == p.name {
+                            RoundedRectangle(cornerRadius: Radius.md)
+                                .fill(Color.accentColor.opacity(0.13))
+                                .padding(.horizontal, 4)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(p.name)
-                    .accessibilityValue((selection == p.name ? "Selected, " : "")
-                                        + statusText(p)
-                                        + (SidebarHoverCardModel.accessibilityExtra(for: p).isEmpty ? ""
-                                           : ", " + SidebarHoverCardModel.accessibilityExtra(for: p)))
-                    .accessibilityAddTraits(selection == p.name ? .isSelected : [])
-                    .deferredContextMenu { rowMenuItems(p) }
-                    .simultaneousGesture(TapGesture(count: 2).onEnded {
-                        selectProjectFromUser(p.name)
-                        applySidebarClick(sidebarDoubleClick, to: p.name)
-                    })
-                }
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(p.name)
+            .accessibilityValue((selection == p.name ? "Selected, " : "")
+                                + statusText(p)
+                                + (SidebarHoverCardModel.accessibilityExtra(for: p).isEmpty ? ""
+                                   : ", " + SidebarHoverCardModel.accessibilityExtra(for: p)))
+            .accessibilityAddTraits(selection == p.name ? .isSelected : [])
+            .deferredContextMenu { rowMenuItems(p) }
+            .simultaneousGesture(TapGesture(count: 2).onEnded {
+                selectProjectFromUser(p.name)
+                applySidebarClick(sidebarDoubleClick, to: p.name)
+            })
         }
-        .themedListBackground(.sidebar)
         .background(LayoutBeaconProbe(counter: .sidebar))
         .background(LayoutBeaconProbe(counter: .sidebar, sub: .sidebar))
         .environment(\.renderContext, renderContext.inPane("sidebar"))
@@ -5388,16 +5359,6 @@ struct CommandemWindowView: View {
             p, statusMode: sidebarStatusRaw,
             attention: model.attentionNames.contains(p.name),
             active: model.activeNames.contains(p.name))
-    }
-
-    // Distinct smart-group names present this tick, alphabetical. Cheap:
-    // one pass over the (already-fetched) projects per body eval.
-    private var smartGroupNames: [String] {
-        var seen = Set<String>()
-        for p in model.projects {
-            for g in p.smartGroups ?? [] { seen.insert(g) }
-        }
-        return seen.sorted()
     }
 
     // -- Project Saved Views (not the project-set Workspace switcher) -------

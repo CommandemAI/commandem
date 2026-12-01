@@ -96,7 +96,6 @@ struct SidebarActivityRail<ProjectRail: View>: View {
                 }
             }
             .padding(.top, 5).padding(.bottom, 4)
-            Divider()
             projectRail()
         }
         .frame(width: 58)

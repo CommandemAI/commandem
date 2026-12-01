@@ -4778,13 +4778,7 @@ enum Snapshot {
 
 
         shot("07-sidebar", into: dir, size: CGSize(width: 264, height: 700)) {
-            // SMART-GROUP sections ride above the status buckets, mirroring the
-            // real window (CommandemWindow: ForEach(smartGroupNames) ->
-            // section("◈ " + g, ...)). Membership is read from each project's
-            // Go-computed smart_groups; the section titles are the distinct,
-            // sorted union. This is the sidebar's isolation coverage for the
-            // smart-group UI (the assembled-window live harness renders the
-            // sidebar column blank under cacheDisplay without Screen Recording).
+            // Full-width row coverage using the overview fixtures.
             List {
                 ForEach(smartGroupNames(m.projects), id: \.self) { g in
                     bucket("◈ " + g,
@@ -4796,6 +4790,49 @@ enum Snapshot {
                 bucket("Idle", m.quietProjects, .secondary)
             }
             .listStyle(.sidebar)
+        }
+
+        // Both densities use the same status sections. The dirty and needs-me
+        // groups overlap, so the full sidebar repeats an entry that the rail
+        // displays once. Each status bucket still has its own visible project.
+        let groupFixture = fixtureModel()
+        let pinnedName = "Marketing Site"
+        let fullSections = SidebarProjectSection.status(
+            projects: groupFixture.projects, pinned: [pinnedName],
+            waiting: groupFixture.attentionProjects,
+            active: groupFixture.activeProjects,
+            idle: groupFixture.quietProjects.filter { $0.name != pinnedName },
+            arrange: { $0 })
+        let railSections = SidebarProjectSection.compact(fullSections) { _ in true }
+
+        shot("07-sidebar-groups-full", into: dir, size: CGSize(width: 264, height: 570)) {
+            List {
+                ForEach(fullSections) { section in
+                    bucket(section.title, section.projects, sidebarGroupFixtureColor(section.title))
+                }
+            }
+            .listStyle(.sidebar)
+            .themedListBackground(.sidebar)
+        }
+
+        shot("07-sidebar-groups-condensed", into: dir, size: CGSize(width: 58, height: 570)) {
+            SidebarActivityRail(selected: .projects, collapsed: true, projectSelected: true,
+                                onSelect: { _ in }) {
+                SidebarRailProjectList(sections: railSections) { p in
+                    CompactProjectRow(
+                        name: p.name,
+                        detail: "",
+                        dotColor: groupFixture.attentionProjects.contains { $0.name == p.name } ? .orange
+                            : groupFixture.activeProjects.contains { $0.name == p.name } ? .blue : .secondary,
+                        statusText: "",
+                        terminalLive: p.name == "Mobile App",
+                        boardUnread: p.name == "API Server" ? 3 : 0,
+                        avatar: ProjectAvatar(p, size: 28))
+                        .padding(.vertical, 6)
+                        .padding(.horizontal, 9)
+                }
+            }
+            .themedSurface(.sidebar, fallback: .bar)
         }
 
         // Reordered group sidebar: the owner moved Work above Games; Ungrouped
@@ -4891,22 +4928,22 @@ enum Snapshot {
             SidebarActivityRail(
                 selected: .search, collapsed: true, projectSelected: true,
                 onSelect: { _ in }) {
-                List {
-                    ForEach(Array(m.projects.prefix(8).enumerated()), id: \.element.id) { index, p in
-                        CompactProjectRow(
-                            name: p.name,
-                            detail: index == 0 ? "2 checks need attention" : "Idle",
-                            dotColor: index == 0 ? .orange : .secondary,
-                            statusText: index == 0 ? "needs attention" : "idle",
-                            terminalLive: index == 1,
-                            boardUnread: index == 0 ? 3 : 0,
-                            avatar: ProjectAvatar(p, size: 28))
-                            .listRowInsets(EdgeInsets(top: 6, leading: 9, bottom: 6, trailing: 9))
-                    }
+                let projects = Array(m.projects.prefix(8))
+                SidebarRailProjectList(sections: [
+                    SidebarProjectSection("Projects", projects: projects)
+                ]) { p in
+                    let isFirst = p.name == projects.first?.name
+                    CompactProjectRow(
+                        name: p.name,
+                        detail: isFirst ? "2 checks need attention" : "Idle",
+                        dotColor: isFirst ? .orange : .secondary,
+                        statusText: isFirst ? "needs attention" : "idle",
+                        terminalLive: p.name == projects.dropFirst().first?.name,
+                        boardUnread: isFirst ? 3 : 0,
+                        avatar: ProjectAvatar(p, size: 28))
+                        .padding(.vertical, 6)
+                        .padding(.horizontal, 9)
                 }
-                .listStyle(.sidebar)
-                .scrollIndicators(.hidden)
-                .themedListBackground(.sidebar)
             }
             .themedSurface(.sidebar, fallback: .bar)
         }
@@ -10629,12 +10666,20 @@ enum Snapshot {
             chrome: nil)
     }
 
-    // Distinct, sorted union of every project's smart_groups -- the same
-    // derivation the real window's `smartGroupNames` computed var performs.
+    // Distinct, sorted union of the overview fixture's smart groups.
     private static func smartGroupNames(_ ps: [CommandemProject]) -> [String] {
         var seen = Set<String>()
         for p in ps { for g in p.smartGroups ?? [] { seen.insert(g) } }
         return seen.sorted()
+    }
+
+    private static func sidebarGroupFixtureColor(_ title: String) -> Color {
+        switch title {
+        case BucketLabel.attention.long: return .orange
+        case "Active": return .blue
+        case "Idle": return .secondary
+        default: return .purple
+        }
     }
 
     @ViewBuilder
