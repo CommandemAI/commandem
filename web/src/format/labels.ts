@@ -84,6 +84,7 @@ export function formatRunPhase(phase?: string): string {
 
 // Mirrors inboxItem.Kind's values (cmd/commandem/inbox.go).
 const INBOX_KIND_LABELS: Record<string, string> = {
+  owner_step: "Your steps",
   approval: "Approval needed",
   plan: "Plan ready for review",
   blocked: "Blocked",
