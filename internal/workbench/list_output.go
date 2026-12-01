@@ -25,6 +25,9 @@ type listItem struct {
 	// LandedBy is the short trunk commit holding this branch's content when
 	// its own commits are not ancestors of trunk. Additive.
 	LandedBy string `json:"landed_by_content,omitempty"`
+	// InBatches names the batch/* branches holding this lane's work, derived
+	// from git at read time. Additive.
+	InBatches []string `json:"in_batches,omitempty"`
 	// Missing is true when the workbench's working directory was removed
 	// out from under git (its admin record survives as "prunable"); Dir is
 	// still populated so a caller can suggest `git worktree prune` without
@@ -135,7 +138,7 @@ func WriteList(w io.Writer, project, repo string, reservations Reservations, env
 		}
 		item := listItem{
 			Agent: b.Agent, Branch: b.Branch, Dir: b.Dir, Trunk: b.Trunk,
-			Dirty: b.Dirty, Ahead: b.Ahead, Behind: b.Behind, Summary: b.Summary(), LandedBy: b.LandedBy,
+			Dirty: b.Dirty, Ahead: b.Ahead, Behind: b.Behind, Summary: b.Summary(), LandedBy: b.LandedBy, InBatches: b.Batches(),
 			Missing: b.Missing, Reserved: reserved[b.Agent], Ports: env.portBlock(project, b.Agent),
 			Lease: lease, Task: v.Task, State: v.State, Reason: v.Reason, Slot: b.Slot,
 		}
