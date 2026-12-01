@@ -229,6 +229,9 @@ protocol_hash = "sha256:b583c12af817da8ed4f015b02087c9034587a23595449ab13cb39306
 external = true
 caps = { max_turns = 6, max_budget_usd = 0.75, study_ceiling_usd = 12.0 }
 unit_kind = "task"
+
+[policy]
+allow = ["commandem announce"]
 # >>> commandem op (wave-3 readiness batch, 2026-10-14, CORRECTED after coordinator review) >>>
 # Project-level eligibility for Mission 850's `op` planner (internal/operation,
 # opsource.go's opManifestEligibility, on agent/claude-g3-campaign). Lists
