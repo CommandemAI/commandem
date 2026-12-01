@@ -326,6 +326,25 @@ func TestNewestLogByGlob_AbsoluteGlobAlsoWorks(t *testing.T) {
 	}
 }
 
+// A "~/..." log_glob (the nightly suite log lives under ~/Library/Logs)
+// expands against HOME instead of being joined onto working_dir.
+func TestNewestLogByGlob_TildeGlobExpandsHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	logs := filepath.Join(home, "Library", "Logs", "x")
+	if err := os.MkdirAll(logs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(logs, "run.log")
+	if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := newestLogByGlob("/ignored", "~/Library/Logs/x/*.log")
+	if !ok || got != path {
+		t.Errorf("tilde glob: got %q,%v want %q,true", got, ok, path)
+	}
+}
+
 func TestNewestLogByGlob_SkipsDirectories(t *testing.T) {
 	// A glob can match directories; the fallback must skip them since
 	// `tail` would fail on a directory.

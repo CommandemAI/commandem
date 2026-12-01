@@ -637,13 +637,15 @@ func cmdLog(cmd *cobra.Command, args []string) int {
 // working_dir and returns the path of the newest matching file by
 // mtime. ok=false if the glob expanded to nothing or the working_dir
 // itself is unreadable. The glob is interpreted relative to
-// working_dir (the commandem.toml convention); absolute globs work too
-// since filepath.Glob handles both.
+// working_dir (the commandem.toml convention); absolute and ~-prefixed
+// globs work too.
 func newestLogByGlob(workingDir, glob string) (string, bool) {
 	if glob == "" || workingDir == "" {
 		return "", false
 	}
-	pattern := glob
+	// A leading "~" expands to HOME so a log outside the repo (for example
+	// ~/Library/Logs/...) resolves; only still-relative globs join working_dir.
+	pattern := support.ExpandHome(glob)
 	if !filepath.IsAbs(pattern) {
 		pattern = filepath.Join(workingDir, pattern)
 	}
