@@ -15,8 +15,8 @@
     "attention": {"short": "Waiting", "long": "Waiting on you", "icon": "exclamationmark.bubble.fill"},
     "active": {"short": "Active", "long": "Active", "icon": "waveform"}
   },
-  "app_tabs": ["needs_you", "chats", "fleet"],
-  "app_tab_labels": {"needs_you": "Needs you", "chats": "Chats", "fleet": "Fleet"},
+  "app_tabs": ["needs_you", "chats", "fleet", "bridge"],
+  "app_tab_labels": {"needs_you": "Needs you", "chats": "Chats", "fleet": "Fleet", "bridge": "Bridge"},
   "web_extra_sections": ["plan", "bridge", "review", "squadrons"],
   "web_extra_section_labels": {"plan": "Plan", "bridge": "Bridge", "review": "Review", "squadrons": "Squadrons"},
   "agent_phases": [

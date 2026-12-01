@@ -27,10 +27,10 @@ func TestAppTabsVocabIsPinned(t *testing.T) {
 	if err := json.Unmarshal(b, &v); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"needs_you", "chats", "fleet"}; !reflect.DeepEqual(v.Tabs, want) {
+	if want := []string{"needs_you", "chats", "fleet", "bridge"}; !reflect.DeepEqual(v.Tabs, want) {
 		t.Errorf("app_tabs = %v, want %v (order is significant)", v.Tabs, want)
 	}
-	wantLabels := map[string]string{"needs_you": "Needs you", "chats": "Chats", "fleet": "Fleet"}
+	wantLabels := map[string]string{"needs_you": "Needs you", "chats": "Chats", "fleet": "Fleet", "bridge": "Bridge"}
 	if !reflect.DeepEqual(v.TabLabels, wantLabels) {
 		t.Errorf("app_tab_labels = %v, want %v", v.TabLabels, wantLabels)
 	}

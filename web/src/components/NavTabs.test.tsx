@@ -95,3 +95,11 @@ test("NavTabs: a Needs you count badge appears only when something needs you, an
   assert.match(render({ inboxCount: 1 }), /aria-label="Needs you, 1 item needs you"/);
   assert.match(render({ inboxCount: 250 }), />99\+</);
 });
+
+// Owner decision 2026-12-01: Bridge is the 4th shared tab (Needs you, Chats,
+// Fleet, Bridge) on iOS, Android and web. The vocabulary pins ids, order and labels.
+test("vocab: app_tabs pins the four shared tabs in order, Bridge fourth", () => {
+  const v = vocab();
+  assert.deepEqual(v.app_tabs, ["needs_you", "chats", "fleet", "bridge"]);
+  assert.deepEqual(v.app_tabs.map((id) => v.app_tab_labels[id]), ["Needs you", "Chats", "Fleet", "Bridge"]);
+});
