@@ -10,7 +10,7 @@ class BridgeDecoderTest {
     private val body = """
         {"generated_at":"2026-12-01T10:00:00Z",
          "tiles":[
-           {"id":"waiting","label":"Waiting on you","state":"ok","value":2,"detail":"2 items","help":"h1"},
+           {"id":"waiting","label":"Decisions","state":"ok","value":2,"detail":"2 items","help":"h1"},
            {"id":"running","label":"Running","state":"partial","value":1,"detail":"1 run","help":"h2","reason":"One node did not answer."},
            {"id":"queued","label":"Queued","state":"unknown","value":null,"detail":"","help":"h3","reason":"Queue unreadable."},
            {"id":"failed","label":"Failed, last 24h","state":"ok","value":0,"detail":"none","help":"h4"}],

@@ -46,7 +46,7 @@ internal class DemoCommandemApi(private val loadStatus: suspend () -> StatusResp
     override suspend fun bridge() = BridgeResponse(
         generatedAt = "",
         tiles = listOf(
-            BridgeTile("waiting", "Waiting on you", "ok", DemoData.approvals.size + DemoData.inbox.size, "Sample data", "Sample counts.", null),
+            BridgeTile("waiting", "Decisions", "ok", DemoData.inbox.count { it.kind == "approval" || it.kind == "plan" }, "Sample data", "Sample counts.", null),
             BridgeTile("running", "Running", "ok", DemoData.runs.count { it.phase == "executing" }, "Sample data", "Sample counts.", null),
             BridgeTile("queued", "Queued", "ok", DemoData.runs.count { it.phase == "queued" }, "Sample data", "Sample counts.", null),
             BridgeTile("failed", "Failed, last 24h", "ok", 0, "Sample data", "Sample counts.", null),
