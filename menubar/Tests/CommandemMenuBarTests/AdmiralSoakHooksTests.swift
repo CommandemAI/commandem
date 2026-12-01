@@ -81,6 +81,10 @@ final class AdmiralSoakHooksTests: XCTestCase {
         }
         let line = try XCTUnwrap(found, "no STALL line tagged pane=\(pane) within 12 s")
         XCTAssertTrue(line.contains("window=main-plant"), line)
+        // The preregistration's 150-400 ms window must be readable from the line itself.
+        let ms = try XCTUnwrap(line.split(separator: " ").compactMap { tok -> Int? in
+            tok.hasPrefix("ms=") ? Int(tok.dropFirst(3)) : nil }.first, "no ms= field in: \(line)")
+        XCTAssertTrue((150...400).contains(ms), "planted 200 ms stall logged as \(ms) ms: \(line)")
         XCTAssertGreaterThan(PlantedStall.firedCount, 0)
     }
 
@@ -95,6 +99,26 @@ final class AdmiralSoakHooksTests: XCTestCase {
         XCTAssertEqual(PlantedStall.skippedNoPane, 1)
     }
     #endif
+
+    func testStallMillisKeepsTheSubSecondPart() {
+        XCTAssertEqual(RenderWatch.stallMillis(0.2123), 212)
+        XCTAssertEqual(RenderWatch.stallMillis(1.0), 1000)
+        XCTAssertEqual(RenderWatch.stallMillis(0), 0)
+    }
+
+    /// The exit-3 gate: an arm whose readback differs from the request must not pass.
+    func testReadbackMismatchIsDetected() {
+        typealias R = AdmiralSoak.Readback
+        let openBridge = R(panelOpen: true, size: "strip", side: "right", shownWorkPane: "bridge", detailSeen: true)
+        XCTAssertTrue(AdmiralSoak.matches(openBridge, arm: .open, screen: .bridge))
+        XCTAssertFalse(AdmiralSoak.matches(openBridge, arm: .closed, screen: .bridge), "panel open but closed requested")
+        XCTAssertFalse(AdmiralSoak.matches(openBridge, arm: .open, screen: .plan), "wrong work pane shown")
+        XCTAssertFalse(AdmiralSoak.matches(R(panelOpen: nil, size: nil, side: nil, shownWorkPane: "bridge", detailSeen: true),
+                                           arm: .open, screen: .bridge), "no panel model to read back")
+        let chat = R(panelOpen: false, size: "strip", side: "right", shownWorkPane: "", detailSeen: true)
+        XCTAssertTrue(AdmiralSoak.matches(chat, arm: .closed, screen: .chat))
+        XCTAssertFalse(AdmiralSoak.matches(openBridge, arm: .open, screen: .chat), "a work pane covers the chat")
+    }
 
     func testLifetimeCountsAreKeptPerHostingPane() throws {
         try XCTSkipUnless(RenderWatch.enabled)
