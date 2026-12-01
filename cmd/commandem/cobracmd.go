@@ -1134,7 +1134,7 @@ func subcommands() []*cobra.Command {
 				fs.String("handled", "", "With relay: a step id whose answer was delivered out of band; records it as delivered and clears its T11. Needs --note.")
 				fs.String("note", "", "With relay --handled: how the lane was told.")
 			}, cmdAdmiral), "Actions: steps (read-only: the open owner steps from every project in ask order, with the message the app posts), asked <step> --anchor UUID|latest --chat ADDRESS (records that the Admiral asked it and keeps the chat that raised it), relay [--dry-run] (sends answered steps back to the lane that raised them, re-resolving the lane before each send, and records delivery; relay --handled STEP --note TEXT settles one delivered out of band), register --chat ADDRESS (binds the name admiral to the Admiral chat so announce --to @admiral reaches it; refused from inside a chat lane), status (default, read-only), wakes (the wake records the watch appended, seq order), ack (the delivery cursor; refuses going back), deliver on|off (the owner's switch for automatic delivery into the app; with no argument it reads), pause and resume and mute and deliver on|off (refused inside an unattended agent run or a plugin), tick --once. The watch wakes at most once per 10 minutes, merging escalations that arrive inside the window, and files a Needs you step plus a notification when wakes pass 4 an hour, 48 a day or 3 an hour for one trigger; that alert never stops wakes. Under load above 2.5 per core a tick skips its heavy reads, above 6 it skips itself, and state records which."),
-		withProjectCompletion(leafCobra("squadron [new|fanout|join|beat|leave|ls|show|stop|close|link|rename|claim|done|queue|release] [<project>] [<id>]", "A group of agent lanes working one job. Fan out disjoint slices from a checked plan, report progress, claim tasks, and stop through scoped controls.",
+		withProjectCompletion(leafCobra("squadron [new|fanout|join|beat|leave|ls|show|stop|close|link|rename|handoff|claim|done|queue|release] [<project>] [<id>]", "A group of agent lanes working one job. Fan out disjoint slices from a checked plan, report progress, claim tasks, and stop through scoped controls.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit a named JSON object (squadron, squadrons, member, stop, queue or squadron_fanout).")
 				fs.String("title", "", "With new: the squadron's title. With rename: the new title (the handle follows).")
@@ -1142,6 +1142,7 @@ func subcommands() []*cobra.Command {
 				fs.String("chat", "", "With link: move the squadron to a stable chat tab identity in the same project.")
 				fs.String("chat-label", "", "With link --chat: the destination tab's display name for the move notice.")
 				fs.String("swarm", "", "With new: link a launched swarm by id.")
+				fs.String("to", "", "With handoff: the live member who becomes the coordinator (recorded additively; Lookout follows it).")
 				fs.String("squadron", "", "Squadron id, handle or name; exact, then unique prefix, then unique substring (default COMMANDEM_SQUADRON).")
 				fs.String("as", "", "Member name (default COMMANDEM_SQUADRON_MEMBER, else the workbench slot name). With new: the coordinator.")
 				fs.String("role", "", "With join: free-text role (builder, auditor, research, ...).")

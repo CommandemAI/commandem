@@ -310,7 +310,7 @@ func Derive(s *Squadron, now time.Time, d Deps) View {
 	mins := int(thr / time.Minute)
 	v := View{
 		SchemaVersion: s.SchemaVersion, ID: s.ID, Title: s.Title, Project: s.Project,
-		MissionRef: s.MissionRef, SwarmID: s.SwarmID, Coordinator: s.Coordinator, OriginChat: s.OriginChat, OriginChatTab: s.OriginChatTab,
+		MissionRef: s.MissionRef, SwarmID: s.SwarmID, Coordinator: s.CurrentCoordinator(), OriginChat: s.OriginChat, OriginChatTab: s.OriginChatTab,
 		CreatedAt: s.CreatedAt, ClosedAt: s.ClosedAt, FinishedAt: s.FinishedAt, Open: !s.Closed(), StaleMinutes: mins,
 		PlannedTasks: s.PlannedTasks, Queue: s.Queue, Events: s.Events,
 		Members: []MemberView{}, Overlaps: []Overlap{}, OverlapFiles: []OverlapFile{}, LandingOrder: []LandingStep{},
@@ -362,12 +362,12 @@ func Derive(s *Squadron, now time.Time, d Deps) View {
 		case StalenessDead:
 			v.Summary.Dead++
 		}
-		if mv.ID == s.Coordinator && (mv.Staleness == StalenessStale || mv.Staleness == StalenessDead) {
+		if mv.ID == s.CurrentCoordinator() && (mv.Staleness == StalenessStale || mv.Staleness == StalenessDead) {
 			v.CoordinatorSilent = fmt.Sprintf("coordinator silent since %s", mv.HeartbeatAt.UTC().Format(time.RFC3339))
 		}
 	}
 	v.Summary.Overlap = len(v.Overlaps)
-	v.CoordinatorStaleness, v.CoordinatorSilentSeconds = coordinatorLiveness(s.Coordinator, v.Members, now, thr)
+	v.CoordinatorStaleness, v.CoordinatorSilentSeconds = coordinatorLiveness(s.CurrentCoordinator(), v.Members, now, thr)
 	v.Ready = readyEntries(v.Members)
 	v.Headline = headline(v, s)
 	return v
