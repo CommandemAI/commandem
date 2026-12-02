@@ -89,6 +89,10 @@ func TestWebBotsCorruptLoadoutsKeepsTemplates(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
+	// Fixed text only: the raw error carries the file path and the parser's words.
+	if got.LoadoutsError != botsLoadoutsUnreadable || strings.Contains(got.LoadoutsError, path) || strings.Contains(w.Body.String(), "invalid character") {
+		t.Errorf("loadouts_error = %q, want the fixed message (no raw error text or paths)", got.LoadoutsError)
+	}
 	if len(got.Templates) == 0 || got.LoadoutsError == "" || got.Loadouts == nil {
 		t.Errorf("got %+v, want templates kept, loadouts_error set, loadouts a non-nil empty list", got)
 	}

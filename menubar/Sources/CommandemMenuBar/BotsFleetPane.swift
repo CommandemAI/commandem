@@ -73,11 +73,7 @@ struct BotsFleetPane: View {
             }
             .padding(Space.lg)
         }
-        .task {
-            await model.loadList()
-            await model.loadDefault(project: chosen)
-        }
-        .onChange(of: chosen) { _, p in Task { await model.loadDefault(project: p) } }
+        .task { await model.loadList() }
         .accessibilityIdentifier("botsFleet.pane")
     }
 }

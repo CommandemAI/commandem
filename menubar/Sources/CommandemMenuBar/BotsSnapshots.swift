@@ -44,7 +44,7 @@ extension Snapshot {
                 do {
                     let model = BotsModel(run: { _ in .init(ok: false, output: "", stderr: "fixture", exitCode: 1) })
                     model.preloadForSnapshot(rows: rows, draft: draft, openedFrom: ("dev-team", 3, false),
-                                             history: history, defaultTemplate: "night-shift")
+                                             history: history, defaultTemplate: "night-shift", defaultProject: "Harbor")
                     shot("bots-fleet-" + (dark ? "midnight" : "light") + "-980", into: dir, size: CGSize(width: 980, height: 1760)) {
                         BotsFleetContent(model: model, projects: ["Harbor", "Lighthouse"], project: .constant("Harbor"), modes: modes) { p in
                             AgentPersonaSettingsPane(fixtureProject: p, agents: personas)
@@ -61,10 +61,10 @@ extension Snapshot {
                     for kind in ["section", "builder"] {
                         let model = BotsModel(run: { _ in .init(ok: false, output: "", stderr: "fixture", exitCode: 1) })
                         if kind == "section" {
-                            model.preloadForSnapshot(rows: rows, defaultTemplate: "night-shift")
+                            model.preloadForSnapshot(rows: rows, defaultTemplate: "night-shift", defaultProject: "Harbor")
                         } else {
                             model.preloadForSnapshot(rows: rows, draft: draft, openedFrom: ("dev-team", 3, false),
-                                                     history: history, defaultTemplate: "night-shift")
+                                                     history: history, defaultTemplate: "night-shift", defaultProject: "Harbor")
                         }
                         let name = "bots-\(kind)-" + (dark ? "midnight" : "light") + "-\(width)"
                         let height: CGFloat = kind == "section" ? (width == 980 ? 660 : 700) : (width == 980 ? 1640 : 2020)

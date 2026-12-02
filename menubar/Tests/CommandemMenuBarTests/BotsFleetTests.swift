@@ -43,4 +43,21 @@ final class BotsFleetTests: XCTestCase {
         XCTAssertNil(SquadronLaunchSheet(model: SquadronLaunchModel { _ in .init(ok: false, output: "", stderr: "", exitCode: 1) },
                                          projects: ["Harbor"]).manageTemplates)
     }
+
+    /// One choice can never show another project's default: the personas picker
+    /// says Harbor and has its default loaded, but Apply is unset or on another project.
+    func testDefaultLineFollowsTheApplyPickerNotThePersonasPicker() {
+        // Fleet page, Apply unset: ask the owner to pick, never show Harbor's default.
+        let unset = BotsDefaultLine.text(template: "night-shift", readFor: "Harbor", target: nil, explicit: true)
+        XCTAssertEqual(unset, "Pick a project to see its default.")
+        // Apply on Lighthouse while the loaded default is still Harbor's: nothing from Harbor.
+        let other = BotsDefaultLine.text(template: "night-shift", readFor: "Harbor", target: "Lighthouse", explicit: true)
+        XCTAssertFalse((other ?? "").contains("night-shift"))
+        // Apply on Lighthouse with its own default loaded: shown.
+        XCTAssertEqual(BotsDefaultLine.text(template: "dev-team", readFor: "Lighthouse", target: "Lighthouse", explicit: true),
+                       "Default for Lighthouse: dev-team")
+        // The per-project Design-style use is unchanged.
+        XCTAssertEqual(BotsDefaultLine.text(template: "night-shift", readFor: "Harbor", target: "Harbor", explicit: false),
+                       "Default for Harbor: night-shift")
+    }
 }

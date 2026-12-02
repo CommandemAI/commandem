@@ -77,8 +77,10 @@ struct BotsSectionContent<Personas: View>: View {
             }
             if let e = model.listError { BotsNote(text: e, bad: true) }
             if let e = model.openError { BotsNote(text: e, bad: true) }
-            if let d = model.defaultTemplate {
-                Text("Default for \(project): \(d)").font(.caption).foregroundStyle(.secondary)
+            if let line = BotsDefaultLine.text(template: model.defaultTemplate, readFor: model.defaultProject,
+                                               target: BotsApplyTarget.resolve(picked: applyTarget, current: project, explicit: explicitApplyTarget),
+                                               explicit: explicitApplyTarget) {
+                Text(line).font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("bots.projectDefault")
             }
             ForEach(model.rows) { row in
@@ -233,6 +235,7 @@ struct BotsSectionContent<Personas: View>: View {
                 }
                 .frame(maxWidth: 260)
                 .accessibilityIdentifier("bots.builder.applyProject")
+                .onChange(of: applyTarget) { _, p in if !p.isEmpty { Task { await model.loadDefault(project: p) } } }
                 Button("Apply") { if let target { Task { await model.applyToProject(target, template: name) } } }
                     .disabled(!saved || target == nil)
                     .accessibilityIdentifier("bots.builder.apply")
@@ -324,5 +327,16 @@ enum BotsApplyTarget {
     static func resolve(picked: String, current: String, explicit: Bool) -> String? {
         if !picked.isEmpty { return picked }
         return explicit ? nil : current
+    }
+}
+
+/// The "Default for ..." line of the templates card.
+enum BotsDefaultLine {
+    /// `readFor` is the project `template` was read for. The line speaks only
+    /// about `target` (the Apply picker's project), never about another one.
+    static func text(template: String?, readFor: String?, target: String?, explicit: Bool) -> String? {
+        guard let target else { return explicit ? "Pick a project to see its default." : nil }
+        guard readFor == target, let template else { return nil }
+        return "Default for \(target): \(template)"
     }
 }

@@ -15,10 +15,14 @@ import (
 	"github.com/CommandemAI/commandem/internal/swarmtemplate"
 )
 
+// botsLoadoutsUnreadable is what phone clients see when the Loadouts file
+// cannot be read; the detail stays on the Mac.
+const botsLoadoutsUnreadable = "The Loadouts file could not be read on your Mac."
+
 func (s *webServer) handleBots(w http.ResponseWriter, _ *http.Request) {
 	rows, err := swarmtemplate.Open().ListReadOnlyWithBuiltins()
 	if err != nil {
-		webJSON(w, http.StatusInternalServerError, map[string]string{"error": "list templates: " + err.Error()})
+		webJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not list templates"})
 		return
 	}
 	out := contract.BotsResponse{
@@ -35,7 +39,9 @@ func (s *webServer) handleBots(w http.ResponseWriter, _ *http.Request) {
 	// does not hide the templates.
 	f, err := loadout.Load()
 	if err != nil {
-		out.LoadoutsError = err.Error()
+		// A fixed message: err.Error() can carry the support-dir path and the
+		// parser's text, which a phone client has no business seeing.
+		out.LoadoutsError = botsLoadoutsUnreadable
 	} else {
 		for _, l := range f.Loadouts {
 			out.Loadouts = append(out.Loadouts, contract.BotLoadout{ID: l.ID, Name: l.Name, BuiltIn: l.BuiltIn, Agent: l.Agent})
