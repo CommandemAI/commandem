@@ -1,6 +1,6 @@
 # Measured evidence and token tiering
 
-Moved out of the README for the 1.2.0 beta. Nothing here changed in meaning; it is the long-form evidence behind several README claims.
+Moved out of the README for the 1.0.0 beta. Nothing here changed in meaning; it is the long-form evidence behind several README claims.
 
 ## Token tiering
 

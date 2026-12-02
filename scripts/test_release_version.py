@@ -93,12 +93,12 @@ class MinimumMacOSTests(unittest.TestCase):
 class SetDateTests(unittest.TestCase):
     """--set-date stamps the CHANGELOG heading of the current version."""
 
-    def repo(self, tmp, heading="## [1.2.0-beta.1] - Unreleased (draft, 2026-11-19)"):
+    def repo(self, tmp, heading="## [1.0.0-beta.1] - Unreleased (draft, 2026-11-19)"):
         repo = Path(tmp)
         (repo / "scripts").mkdir()
         (repo / "release").mkdir()
         shutil.copy(SCRIPT, repo / "scripts/release-version.sh")
-        (repo / "release/version.env").write_text("MARKETING_VERSION=1.2.0-beta.1\nBUILD_NUMBER_BASE=8000\n")
+        (repo / "release/version.env").write_text("MARKETING_VERSION=1.0.0-beta.1\nBUILD_NUMBER_BASE=8000\n")
         (repo / "CHANGELOG.md").write_text("# Changelog\n\n%s\n\nbody\n\n## [1.1.0] - 2026-10-01\n" % heading)
         return repo
 
@@ -112,7 +112,7 @@ class SetDateTests(unittest.TestCase):
             p = self.run_script(repo, "--set-date", "2026-11-27")
             self.assertEqual(p.returncode, 0, p.stderr)
             text = (repo / "CHANGELOG.md").read_text()
-            self.assertIn("## [1.2.0-beta.1] - 2026-11-27\n", text)
+            self.assertIn("## [1.0.0-beta.1] - 2026-11-27\n", text)
             self.assertNotIn("Unreleased", text)
             self.assertIn("## [1.1.0] - 2026-10-01", text)
             # idempotent
@@ -130,12 +130,12 @@ class SetDateTests(unittest.TestCase):
             repo = self.repo(tmp, heading="## [9.9.9] - Unreleased")
             p = self.run_script(repo, "--set-date", "2026-11-27")
             self.assertNotEqual(p.returncode, 0)
-            self.assertIn("1.2.0-beta.1", p.stderr)
+            self.assertIn("1.0.0-beta.1", p.stderr)
 
     def test_default_print_is_unchanged(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = self.repo(tmp)
-            self.assertEqual(self.run_script(repo, "--version").stdout, "1.2.0-beta.1\n")
+            self.assertEqual(self.run_script(repo, "--version").stdout, "1.0.0-beta.1\n")
 
 
 class GateWiringTests(unittest.TestCase):
