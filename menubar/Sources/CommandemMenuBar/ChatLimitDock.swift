@@ -47,8 +47,11 @@ enum ChatLimitDockPresentation {
     static func status(hold: CommandemChat.QuotaHold, heldCount: Int, title: String,
                        resumeDetail: String?, now: Date,
                        timeZone: TimeZone = .current) -> ChatLimitDockStatus {
-        let reset = hold.resetsAt ?? ChatUsageLimitPresentation.absoluteResetHint(in: hold.reason, timeZone: timeZone)
+        let reset = ChatUsageLimitPresentation.statedReset(hold)
+            ?? ChatUsageLimitPresentation.absoluteResetHint(in: hold.reason, timeZone: timeZone)
         let when = reset.map { resetPhrase($0, now: now, timeZone: timeZone) }
+        let recheck = reset == nil && hold.resumeSource == .recheck
+            ? hold.resetsAt.map { resetPhrase($0, now: now, timeZone: timeZone) } : nil
         let line: String
         if heldCount > 0 {
             let noun = heldCount == 1 ? "your message" : "your \(heldCount) messages"
@@ -59,6 +62,8 @@ enum ChatLimitDockPresentation {
             }
         } else if let when {
             line = "Resets at \(when). Nothing sends until you do"
+        } else if let recheck {
+            line = "Reset time not reported. Checking again at \(recheck). Nothing sends until you do"
         } else {
             line = "Reset time not reported. Nothing sends until you do"
         }
