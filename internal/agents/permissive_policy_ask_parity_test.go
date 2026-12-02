@@ -336,16 +336,28 @@ func parityPinOwnedMake(t *testing.T, root string) string {
 	if err := os.WriteFile(filepath.Join(home, ".zprofile"), []byte("export PATH='"+bin+":/usr/bin:/bin'\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	const probeDeadline = 3 * time.Second
+	started := time.Now()
+	ctx, cancel := context.WithTimeout(t.Context(), probeDeadline)
 	defer cancel()
 	probe := exec.CommandContext(ctx, localShellPath(), "-lc", "command -v make")
 	probe.Dir = root
 	probe.Env = os.Environ()
 	raw, err := probe.Output()
 	if err != nil || strings.TrimSpace(string(raw)) != makePath {
-		t.Fatalf("PARITY_INVALID: login shell did not resolve owned make: %q %v", raw, err)
+		t.Fatalf("PARITY_INVALID: login shell did not resolve owned make: %q %v (elapsed %s of %s deadline, timed out=%v, load %s)",
+			raw, err, time.Since(started).Round(time.Millisecond), probeDeadline, ctx.Err() != nil, parityLoadAvg())
 	}
 	return marker
+}
+
+// parityLoadAvg reports the 1-minute load average for failure messages.
+func parityLoadAvg() string {
+	b, err := exec.Command("/usr/sbin/sysctl", "-n", "vm.loadavg").Output()
+	if err != nil {
+		return "unknown"
+	}
+	return strings.TrimSpace(string(b))
 }
 
 func parityLocal(t *testing.T, source paritySource, command string) {
