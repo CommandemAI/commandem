@@ -14,6 +14,7 @@ struct StatusView: View {
     @EnvironmentObject var api: CommandemAPI
     @EnvironmentObject var reach: ReachabilityModel
     @EnvironmentObject var reviews: MobileReviewModel
+    @EnvironmentObject var feed: MobileChangeFeed
     @Environment(\.mobileTheme) private var mobileTheme
     @State private var data: StatusResponse?
     @State private var queue: QueueResponse?
@@ -128,6 +129,9 @@ struct StatusView: View {
             // Auto-refresh honoring the server's refresh_ms (its --interval),
             // floor 3s. The .task dies with the view, so no loop outlives it.
             .task { await pollLoop() }
+            // A needs_you or lanes change reads sooner than the next tick.
+            .onChange(of: feed.needsYouTick) { _, _ in Task { await load() } }
+            .onChange(of: feed.lanesTick) { _, _ in Task { await load() } }
         }
     }
 

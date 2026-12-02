@@ -7,10 +7,9 @@ import SwiftUI
 struct MobileBridgeView: View {
     @EnvironmentObject var api: CommandemAPI
     @Environment(\.mobileTheme) private var mobileTheme
+    @EnvironmentObject var feed: MobileChangeFeed
     @StateObject private var model = MobileBridgeModel()
     @State private var filter = ""
-    /// Same cadence as the web Bridge and the Needs you poll.
-    private static let pollSeconds: UInt64 = 8
     let openTab: (MobileRootTab) -> Void
 
     private var screen: MobileBridgeScreen {
@@ -41,6 +40,10 @@ struct MobileBridgeView: View {
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                         .accessibilityIdentifier("bridge.error")
+                    }
+                    if let note = feed.quietNote {
+                        Text(note).font(.footnote).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("bridge.updating")
                     }
                     if let message = screen.staleMessage {
                         Text(message).font(.footnote).foregroundStyle(StatusPalette.info(theme: mobileTheme))
@@ -78,11 +81,11 @@ struct MobileBridgeView: View {
         }
         .task(id: api.activeProfileID) {
             model.reset()
-            while !Task.isCancelled {
-                await load()
-                try? await Task.sleep(nanoseconds: Self.pollSeconds * 1_000_000_000)
-            }
+            await load()
         }
+        // The change feed refreshes this read: on a `bridge` change, on every
+        // connect, and every 15s while the stream is down or unsupported.
+        .onChange(of: feed.bridgeTick) { _, _ in Task { await load() } }
     }
 
     private func load() async { await model.refresh { try await api.bridge() } }

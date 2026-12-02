@@ -73,6 +73,19 @@ old claim was wrong):
   flag and `webConfig.Events`, the `event_topics` vocab key, then
   `go mod tidy`; the REST routes never depended on any of it.
 
+- Not adopted: `connect-swift` (and SwiftProtobuf) for the iOS client of the
+  change-notification stream (Mission m-2eef1ff3, 2026-12-02). Reason: the
+  stream is one notify-only server-streaming call carrying three tiny events,
+  and the iOS logic package (`ios/Package.swift`) compiles a whitelist of
+  Foundation-only files so `swift test` runs in seconds with no simulator. A
+  generated client would add two package dependencies, a generated target and
+  codegen tooling for about 150 lines of work: a 5-byte envelope decoder plus
+  protojson `JSONSerialization` over `MobileTransport.bytes(for:)`
+  (`ios/Sources/MobileChangeStream.swift`), which also keeps the pinned
+  certificate and plain-HTTP policy in one place. Revisit if the service grows
+  past notify-only (unary calls, client streaming, or many messages), when
+  hand-rolled framing stops paying for itself.
+
 Browser for site and screenshot checks (not a module dependency): the
 callers that drive headless Chrome (`internal/webshot`, `internal/webverify`,
 the `scripts/check_*.cjs` site checks) prefer an already installed Playwright

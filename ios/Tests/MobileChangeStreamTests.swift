@@ -1,0 +1,227 @@
+import XCTest
+@testable import Commandem
+
+// Live change notifications: the Connect JSON framing, the 404 mapping, and
+// the feed that turns events into refreshes and falls back to polling. The
+// feed tests use a fake opener and millisecond timings; nothing touches a
+// network.
+
+final class ChangeFrameTests: XCTestCase {
+    private func frame(_ json: String, flags: UInt8 = 0) -> Data {
+        ConnectFrameDecoder.envelope(Data(json.utf8), flags: flags)
+    }
+
+    func testDecodesFramesSplitAcrossReads() throws {
+        var decoder = ConnectFrameDecoder()
+        let bytes = [UInt8](frame(#"{"ping":{}}"#) + frame(#"{"hello":{"schemaVersion":1,"epoch":"ab"}}"#))
+        var frames: [ConnectFrame] = []
+        for b in bytes { frames += try decoder.append([b]) }
+        XCTAssertEqual(frames.count, 2)
+        XCTAssertEqual(try ChangeEventDecoder.event(from: frames[0].payload), .ping)
+        XCTAssertEqual(try ChangeEventDecoder.event(from: frames[1].payload), .hello(schemaVersion: 1, epoch: "ab"))
+    }
+
+    func testChangedUsesProtojsonNamesAndStringSeq() throws {
+        let e = try ChangeEventDecoder.event(from: Data(#"{"changed":{"topic":"TOPIC_NEEDS_YOU","seq":"7"}}"#.utf8))
+        XCTAssertEqual(e, .changed(.needsYou, seq: 7))
+        XCTAssertNil(try ChangeEventDecoder.event(from: Data(#"{"changed":{"topic":"TOPIC_FUTURE","seq":"1"}}"#.utf8)),
+                     "an unknown topic is skipped, not fatal")
+    }
+
+    func testEndStreamErrorCarriesTheConnectCode() {
+        let err = ChangeEventDecoder.endError(from: Data(#"{"error":{"code":"resource_exhausted","message":"too many"}}"#.utf8))
+        XCTAssertEqual(err, .remote(code: "resource_exhausted", message: "too many"))
+        XCTAssertEqual(ChangeEventDecoder.endError(from: Data("{}".utf8)), .endedByServer)
+    }
+
+    func testOversizeLengthIsRefused() {
+        var decoder = ConnectFrameDecoder()
+        XCTAssertThrowsError(try decoder.append([0, 0xff, 0xff, 0xff, 0xff]))
+    }
+
+    func testRequestIsAConnectJSONStreamWithTheBearer() throws {
+        let req = try ConnectChangeStream.request(baseURL: "https://mac.local:7375/", token: "tok")
+        XCTAssertEqual(req.url?.absoluteString, "https://mac.local:7375/commandem.events.v1.EventsService/Watch")
+        XCTAssertEqual(req.httpMethod, "POST")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "Content-Type"), "application/connect+json")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
+        XCTAssertEqual(req.httpBody, ConnectFrameDecoder.envelope(Data("{}".utf8)))
+    }
+
+    func testStatusMapping() {
+        XCTAssertNoThrow(try ConnectChangeStream.check(status: 200))
+        XCTAssertThrowsError(try ConnectChangeStream.check(status: 404)) { XCTAssertEqual($0 as? ChangeStreamError, .notFound) }
+        XCTAssertThrowsError(try ConnectChangeStream.check(status: 429)) { XCTAssertEqual($0 as? ChangeStreamError, .status(429)) }
+    }
+
+    func testBackoffStaysInOneToSixtyWithJitter() {
+        for attempt in 0..<12 {
+            for r in [0.0, 0.5, 1.0] {
+                let d = MobileChangeFeed.backoff(attempt: attempt, random: r)
+                XCTAssertGreaterThanOrEqual(d, 1); XCTAssertLessThanOrEqual(d, 60)
+            }
+        }
+        XCTAssertLessThan(MobileChangeFeed.backoff(attempt: 3, random: 0), MobileChangeFeed.backoff(attempt: 3, random: 1),
+                          "jitter must move the delay")
+        XCTAssertEqual(MobileChangeFeed.backoff(attempt: 20, random: 1), 60)
+    }
+}
+
+/// Hands out one scripted stream per open() and records how often it was asked.
+final class FakeOpener: ChangeStreamOpening, @unchecked Sendable {
+    enum Script { case stream(AsyncThrowingStream<ChangeEvent, Error>.Continuation), fail(Error) }
+    private let lock = NSLock()
+    private var scripts: [(Error?, Bool)] = []
+    private(set) var opens = 0
+    private(set) var terminated = 0
+    private(set) var continuations: [AsyncThrowingStream<ChangeEvent, Error>.Continuation] = []
+    /// Errors to throw from open() for the first N attempts; then streams.
+    var failures: [Error] = []
+
+    func open() async throws -> AsyncThrowingStream<ChangeEvent, Error> {
+        lock.lock()
+        opens += 1
+        let failure = failures.isEmpty ? nil : failures.removeFirst()
+        lock.unlock()
+        if let failure { throw failure }
+        return AsyncThrowingStream { c in
+            self.lock.lock(); self.continuations.append(c); self.lock.unlock()
+            c.onTermination = { _ in self.lock.lock(); self.terminated += 1; self.lock.unlock() }
+        }
+    }
+
+    func send(_ event: ChangeEvent, on index: Int = -1) {
+        lock.lock(); let c = continuations[index < 0 ? continuations.count - 1 : index]; lock.unlock()
+        c.yield(event)
+    }
+    var openCount: Int { lock.lock(); defer { lock.unlock() }; return opens }
+    var terminatedCount: Int { lock.lock(); defer { lock.unlock() }; return terminated }
+}
+
+@MainActor
+final class MobileChangeFeedTests: XCTestCase {
+    private let fast = MobileChangeFeed.Timing(pingInterval: 0.08, pollInterval: 0.05, backoffMin: 0.01, backoffMax: 0.02)
+
+    private final class Log { var sets: [Set<EventTopic>] = []; var count: Int { sets.count } }
+
+    private func make(_ opener: FakeOpener, _ log: Log) -> MobileChangeFeed {
+        MobileChangeFeed(opener: opener, timing: fast, random: { 0 }, onRefresh: { log.sets.append($0) })
+    }
+
+    private func wait(_ what: String, timeout: TimeInterval = 3, _ cond: () -> Bool) async {
+        let end = Date().addingTimeInterval(timeout)
+        while !cond() && Date() < end { try? await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(cond(), "timed out waiting for: \(what)")
+    }
+
+    func testChangedRefreshesOnlyTheMatchingTopic() async {
+        let opener = FakeOpener(), log = Log()
+        let feed = make(opener, log)
+        feed.start()
+        await wait("open") { opener.openCount == 1 }
+        opener.send(.hello(schemaVersion: 1, epoch: "e1"))
+        await wait("hello refreshes all") { log.sets.contains(Set(EventTopic.allCases)) }
+        let before = log.count
+        opener.send(.changed(.needsYou, seq: 1))
+        await wait("needs_you refresh") { log.count == before + 1 }
+        XCTAssertEqual(log.sets.last, [.needsYou])
+        XCTAssertEqual(feed.needsYouTick, 2, "hello plus the change")
+        XCTAssertEqual(feed.lanesTick, 1, "lanes only moved with the hello")
+        XCTAssertEqual(feed.state, .live)
+        XCTAssertNil(feed.quietNote, "live says nothing")
+        feed.stop()
+    }
+
+    func testA404FallsBackToQuietPollingWithNoStreamRetries() async {
+        let opener = FakeOpener(), log = Log()
+        opener.failures = [ChangeStreamError.notFound]
+        let feed = make(opener, log)
+        feed.start()
+        await wait("unsupported") { feed.state == .unsupported }
+        await wait("polls") { log.count >= 3 }
+        XCTAssertEqual(opener.openCount, 1, "a server without --events is never asked again")
+        XCTAssertTrue(log.sets.allSatisfy { $0 == Set(EventTopic.allCases) })
+        XCTAssertNil(feed.quietNote, "the 404 case is silent")
+        feed.stop()
+    }
+
+    func testTwoMissedPingsDegradePollAndSayUpdatingEvery15s() async {
+        let opener = FakeOpener(), log = Log()
+        let feed = make(opener, log)
+        feed.start()
+        await wait("open") { opener.openCount == 1 }
+        opener.send(.hello(schemaVersion: 1, epoch: "e1"))
+        await wait("live") { feed.state == .live }
+        // The socket stays open and silent: no ping, no change.
+        await wait("degraded") { feed.state == .degraded }
+        XCTAssertEqual(feed.quietNote, MobileChangeFeed.degradedNote(fast))
+        XCTAssertEqual(MobileChangeFeed.degradedNote(), "Updating every 15s")
+        let at = log.count
+        await wait("fallback poll") { log.count > at }
+        await wait("reconnect attempt") { opener.openCount >= 2 }
+        XCTAssertGreaterThanOrEqual(opener.terminatedCount, 1, "the silent stream was dropped")
+        feed.stop()
+    }
+
+    func testAPingKeepsTheStreamLive() async {
+        let opener = FakeOpener(), log = Log()
+        let feed = make(opener, log)
+        feed.start()
+        await wait("open") { opener.openCount == 1 }
+        opener.send(.hello(schemaVersion: 1, epoch: "e1"))
+        for _ in 0..<8 {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            opener.send(.ping)
+        }
+        XCTAssertEqual(feed.state, .live)
+        XCTAssertEqual(opener.openCount, 1)
+        feed.stop()
+    }
+
+    func testANewEpochRefreshesEverything() async {
+        let opener = FakeOpener(), log = Log()
+        let feed = make(opener, log)
+        feed.start()
+        await wait("open") { opener.openCount == 1 }
+        opener.send(.hello(schemaVersion: 1, epoch: "e1"))
+        await wait("first hello") { feed.lastEpoch == "e1" }
+        opener.send(.changed(.lanes, seq: 1))
+        await wait("lanes") { log.sets.last == [.lanes] }
+        // The Mac restarted: the stream ends, the next one carries a new epoch.
+        opener.continuations[0].finish(throwing: ChangeStreamError.endedByServer)
+        await wait("reconnect") { opener.openCount == 2 }
+        await wait("second stream") { opener.continuations.count == 2 }
+        let before = log.sets.filter { $0 == Set(EventTopic.allCases) }.count
+        opener.send(.hello(schemaVersion: 1, epoch: "e2"))
+        await wait("epoch change") { feed.lastEpoch == "e2" }
+        await wait("refresh all") { log.sets.filter { $0 == Set(EventTopic.allCases) }.count > before }
+        XCTAssertEqual(feed.state, .live)
+        feed.stop()
+    }
+
+    func testStopEndsTheStreamAndAllPolling() async {
+        let opener = FakeOpener(), log = Log()
+        let feed = make(opener, log)
+        feed.start()
+        await wait("open") { opener.openCount == 1 }
+        opener.send(.hello(schemaVersion: 1, epoch: "e1"))
+        await wait("live") { feed.state == .live }
+        feed.stop()
+        XCTAssertEqual(feed.state, .idle)
+        await wait("stream torn down") { opener.terminatedCount == 1 }
+        let count = log.count, opens = opener.openCount
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(log.count, count, "a backgrounded app does not poll")
+        XCTAssertEqual(opener.openCount, opens, "a backgrounded app does not reconnect")
+    }
+
+    func testFailedConnectsRetryWithBackoffAndPollMeanwhile() async {
+        let opener = FakeOpener(), log = Log()
+        opener.failures = [ChangeStreamError.status(503), ChangeStreamError.status(503)]
+        let feed = make(opener, log)
+        feed.start()
+        await wait("third attempt streams") { opener.openCount == 3 }
+        XCTAssertNotEqual(feed.state, .unsupported)
+        feed.stop()
+    }
+}
