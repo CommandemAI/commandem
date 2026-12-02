@@ -25,6 +25,7 @@ type Vocab = {
   app_tab_labels: Record<string, string>;
   web_extra_sections: string[];
   web_extra_section_labels: Record<string, string>;
+  web_screen_labels: Record<string, string>;
 };
 
 function vocab(): Vocab {
@@ -54,6 +55,15 @@ test("NavTabs: the tab labels come from contract/vocab.json (shared tabs and web
   // Every label in the nav is a vocab label: no private web-only names.
   const known = new Set([...Object.values(v.app_tab_labels), ...Object.values(v.web_extra_section_labels)]);
   for (const l of labels) assert.ok(known.has(l), `nav label ${l} is not in contract/vocab.json`);
+});
+
+// Screens reached from another screen (Bots, from Fleet) are not nav
+// sections, so their label lives in web_screen_labels and never in the nav.
+test("vocab: Bots has a screen label and is not a nav section", () => {
+  const v = vocab();
+  assert.equal(v.web_screen_labels?.bots, "Bots");
+  assert.ok(!v.web_extra_sections.includes("bots"), "bots must not be a nav section");
+  assert.ok(!navLabels().includes("Bots") && !v.app_tabs.includes("bots"));
 });
 
 // Mission m-c47aba14 stage 4: the phone bar is the shared three tabs in the
