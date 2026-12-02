@@ -52,7 +52,8 @@ const (
 	maxRequestNonces = 200_000
 	maxPending       = 1_000
 	// maxPendingPerAddr bounds the unconfirmed enrollments one client
-	// address can hold; a new one evicts that address's oldest.
+	// address can hold for one email; a further one is refused until one
+	// expires (it never cancels a code already issued).
 	maxPendingPerAddr = 5
 	pendingTTL        = 15 * time.Minute
 	maxDevices        = 2_000
@@ -196,15 +197,13 @@ func (p *pendingDevices) put(d pendingDevice, now time.Time) error {
 			mine = append(mine, code)
 		}
 	}
-	for len(mine) >= maxPendingPerAddr {
-		oldest := 0
-		for i, code := range mine {
-			if p.m[code].requested.Before(p.m[mine[oldest]].requested) {
-				oldest = i
-			}
-		}
-		delete(p.m, mine[oldest])
-		mine = append(mine[:oldest], mine[oldest+1:]...)
+	// The email on an enroll is not authenticated, so a request naming the
+	// same email from the same address cannot be told from the person's own
+	// retry. A full bucket therefore refuses the new request and never
+	// cancels a code already issued; the bucket frees as codes expire. The
+	// global rule below is the only one that evicts.
+	if len(mine) >= maxPendingPerAddr {
+		return &statusError{http.StatusTooManyRequests, "too many unconfirmed device requests for this email from this address; confirm or wait for one to expire"}
 	}
 	// A full table makes room by dropping the globally oldest request, so
 	// one subscriber spread over many addresses (an IPv6 /56) cannot block
@@ -665,15 +664,34 @@ func (s *Server) confirmDevice(w http.ResponseWriter, r *http.Request) {
 
 // confirmPending stores the device for the signed-in person, audited.
 func (s *Server) confirmPending(w http.ResponseWriter, r *http.Request, p pendingDevice) bool {
-	email := who(r).session.Email
+	sess := who(r).session
+	email := sess.Email
 	return s.audited(w, r, "device.enroll", p.device.ID, func() error {
-		if err := s.objects.addDevice(deviceRecord{Schema: 1, ID: p.device.ID, Email: email, Subject: who(r).session.Subject, SignPub: p.device.SignPub,
-			EncPub: p.device.EncPub, State: deviceActive, ConfirmedAt: stamp(s.c.Now()), Statement: p.statement}); err != nil {
+		rec := deviceRecord{Schema: 1, ID: p.device.ID, Email: email, Subject: sess.Subject, SignPub: p.device.SignPub,
+			EncPub: p.device.EncPub, State: deviceActive, ConfirmedAt: stamp(s.c.Now()), Statement: p.statement}
+		// The role check ran before the body was read. Check the grant again
+		// where the device is added, under the objects lock that a grant
+		// revoke also holds while it ends the person's devices.
+		if err := s.objects.addDeviceIf(rec, func() error { return s.grantStillHolds(sess) }); err != nil {
 			return err
 		}
 		s.enrolling.drop(p.code)
 		return nil
 	})
+}
+
+var errGrantGone = &statusError{http.StatusForbidden, "your role was revoked or changed while this request was running; sign in again"}
+
+// grantStillHolds reports whether sess still stands on a granted role: the
+// role exists, the session was not ended since, and the role is still bound
+// to this issuer account (a revoke clears the binding, so a re-grant is a
+// different standing from the one the session was checked against).
+func (s *Server) grantStillHolds(sess session) error {
+	if !s.grants.role(sess.Email).atLeast(RoleViewer) || sess.IssuedAt < s.grants.sessionFloor(sess.Email) ||
+		s.grants.subject(sess.Email) != sess.Subject || sess.Subject == "" {
+		return errGrantGone
+	}
+	return nil
 }
 
 // listDevices names the devices of the workspace's current members, with

@@ -9,7 +9,8 @@ import (
 )
 
 // A device confirmed before the subject field existed carries none. When
-// its email is already bound at load, the bound subject is recorded on it.
+// its email is already bound at the one-time migration, the bound subject
+// is recorded on it.
 func TestLegacyDeviceGetsTheBoundSubjectAtLoad(t *testing.T) {
 	e := newEnv(t)
 	admin := e.signIn(adminEmail)
@@ -19,6 +20,15 @@ func TestLegacyDeviceGetsTheBoundSubjectAtLoad(t *testing.T) {
 	if bound == "" {
 		t.Fatal("alice is not bound after signing in: the check cannot fail")
 	}
+	// Data from before the migration marker existed.
+	e.srv.Close()
+	path := filepath.Join(e.cfg.DataDir, "team", "grants.json")
+	raw, _ := os.ReadFile(path)
+	var f map[string]any
+	json.Unmarshal(raw, &f)
+	delete(f, "device_subjects_backfilled")
+	out, _ := json.Marshal(f)
+	os.WriteFile(path, out, 0o600)
 	e.restart()
 	rec, ok := e.srv.objects.device(dev.ID())
 	if !ok || rec.Subject != bound {

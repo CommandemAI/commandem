@@ -305,9 +305,18 @@ func New(c Config) (*Server, error) {
 	for _, note := range notes {
 		fmt.Fprintln(c.Log, "commandem-server:", note)
 	}
-	if err := s.objects.backfillSubjects(s.grants.subject); err != nil {
-		s.lock.Close()
-		return nil, fmt.Errorf("device subjects: %w", err)
+	if !s.grants.deviceBackfillDone() {
+		// One time: tie devices confirmed before they carried a subject to
+		// the account bound now. Afterward a subjectless device is refused
+		// once its email is bound, so a later rebind cannot adopt it.
+		if err := s.objects.backfillSubjects(s.grants.subject); err != nil {
+			s.lock.Close()
+			return nil, fmt.Errorf("device subjects: %w", err)
+		}
+		if err := s.grants.markDeviceBackfill(); err != nil {
+			s.lock.Close()
+			return nil, fmt.Errorf("device subjects: %w", err)
+		}
 	}
 	for _, email := range s.grants.dropped {
 		// The role this email's binding protected is gone (hand edit,
