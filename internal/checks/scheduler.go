@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/registry"
 )
+
+var errCheckInterrupted = errors.New("check interrupted")
 
 // Scheduler runs each project's check_command on its
 // check_interval_minutes cadence. The tick loop fires every TickEvery
@@ -126,6 +129,10 @@ func (s *Scheduler) runOne(ctx context.Context, cfg registry.ProjectConfig) {
 	}()
 	prev := s.Store.Get(cfg.Name)
 	report, err := Run(ctx, cfg)
+	if errors.Is(err, errCheckInterrupted) {
+		s.LogFn("%s: %v", cfg.Name, err)
+		return
+	}
 	if err != nil {
 		s.LogFn("%s: run failed: %v", cfg.Name, err)
 		return

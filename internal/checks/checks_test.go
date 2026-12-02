@@ -206,7 +206,7 @@ func TestRun_FallbackToRawOutput(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if len(rep.Results) != 1 || rep.Results[0].Name != "(stdout)" {
+	if len(rep.Results) != 1 || rep.Results[0].Name != "check" {
 		t.Fatalf("expected single synthesized result, got %+v", rep.Results)
 	}
 	if rep.Results[0].OK {
@@ -575,7 +575,7 @@ func TestRun_EmptyJSONArrayFallsBack(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if len(rep.Results) != 1 || rep.Results[0].Name != "(stdout)" {
+	if len(rep.Results) != 1 || rep.Results[0].Name != "check" {
 		t.Errorf("empty JSON array should fall back to synthesized result, got %+v", rep.Results)
 	}
 }
@@ -631,5 +631,33 @@ func TestRunBoundsHungGrandchild(t *testing.T) {
 	case <-done:
 	case <-time.After(20 * time.Second):
 		t.Fatal("Run did not return for a hung check with a backgrounded grandchild")
+	}
+}
+
+func TestRunSilentFailureHasExitMessage(t *testing.T) {
+	report, err := Run(context.Background(), registry.ProjectConfig{
+		Name: "silent", CheckCommand: "exit 7", WorkingDir: t.TempDir(),
+	})
+	if err != nil || report == nil || len(report.Results) != 1 {
+		t.Fatalf("Run = %+v, %v", report, err)
+	}
+	result := report.Results[0]
+	if result.Name != "check" || result.OK || result.Msg != "exited with code 7" {
+		t.Fatalf("unexpected fallback result: %+v", result)
+	}
+}
+
+func TestRunOwnTimeoutHasMessage(t *testing.T) {
+	original := DefaultCheckTimeout
+	DefaultCheckTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { DefaultCheckTimeout = original })
+	report, err := Run(context.Background(), registry.ProjectConfig{
+		Name: "slow", CheckCommand: "exec sleep 30", WorkingDir: t.TempDir(),
+	})
+	if err != nil || report == nil || len(report.Results) != 1 {
+		t.Fatalf("Run = %+v, %v", report, err)
+	}
+	if result := report.Results[0]; result.OK || result.Msg != "timed out after 100ms" {
+		t.Fatalf("unexpected timeout result: %+v", result)
 	}
 }
