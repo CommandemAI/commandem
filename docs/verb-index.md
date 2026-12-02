@@ -751,6 +751,7 @@ commandem agents [<pat>]        # list .claude/agents/*.md per project
                               #   name is normalized to a kebab-case
                               #   identifier) -- how the Commander fleet
                               #   orchestrator gets a name of your choosing.
+commandem agents --shared          # shared persona library (support dir): list, or --create <name>; `agents <pat> --with-shared` adds it, project files win by name
 commandem profile [ls|show|rename|set-picture|generate|image-provider|names] [--json]
                               # agent profiles: the name, picture, tags and
                               #   record of each agent; the stable id (claude-4)

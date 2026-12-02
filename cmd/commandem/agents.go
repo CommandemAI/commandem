@@ -103,6 +103,10 @@ func loadAgentDefinitionRows(workingDir string) []agentDefinitionRow {
 func cmdAgents(cmd *cobra.Command, args []string) int {
 	asJSON, _ := cmd.Flags().GetBool("json")
 
+	if shared, _ := cmd.Flags().GetBool("shared"); shared {
+		return cmdAgentsShared(cmd, args, asJSON)
+	}
+
 	// Rename mode: `commandem agents <project> --rename <old> --to <new>` renames
 	// a subagent (its .md file + `name:` frontmatter) in one step -- how the
 	// master orchestrator agent (Commander) gets a name of your choosing.
@@ -176,6 +180,9 @@ func cmdAgents(cmd *cobra.Command, args []string) int {
 			stem := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(files[i].Path), ".md"), ".agent")
 			files[i].PersonaRole = roleBySlug[stem]
 		}
+		if withShared, _ := cmd.Flags().GetBool("with-shared"); withShared {
+			files = mergeSharedAgents(files)
+		}
 		out = append(out, agentsProject{
 			Project: p.Name, Dir: p.WorkingDir, Agents: files, Definitions: defs,
 		})
@@ -195,7 +202,12 @@ func loadAgentFiles(workingDir string) ([]agentFile, error) {
 	if workingDir == "" {
 		return nil, nil
 	}
-	dir := filepath.Join(workingDir, ".claude", "agents")
+	return loadAgentFilesDir(filepath.Join(workingDir, ".claude", "agents"))
+}
+
+// loadAgentFilesDir is loadAgentFiles for one explicit directory (a project's
+// .claude/agents or the shared persona library). A missing directory is empty.
+func loadAgentFilesDir(dir string) ([]agentFile, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
