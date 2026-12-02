@@ -12,6 +12,15 @@ import (
 	"time"
 )
 
+// loadAvgString reports the 1-minute load average for failure messages.
+func loadAvgString() string {
+	b, err := exec.Command("/usr/sbin/sysctl", "-n", "vm.loadavg").Output()
+	if err != nil {
+		return "unknown"
+	}
+	return strings.TrimSpace(string(b))
+}
+
 func TestSlotRunPassesExitCodeAndStatusShowsDefault(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
@@ -63,7 +72,7 @@ func TestSlotRunSerializesWithOneSlotAndStatusNamesHolder(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("holder never started")
+			t.Fatalf("holder never started within 10s deadline (elapsed %s, load %s; a held `slot run` waits on the load hold)", time.Since(deadline.Add(-10*time.Second)).Round(time.Millisecond), loadAvgString())
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -141,7 +150,7 @@ func TestSlotRunKilledWrapperRetainsChildLock(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("child did not start")
+			t.Fatalf("child did not start within 10s deadline (elapsed %s, load %s)", time.Since(deadline.Add(-10*time.Second)).Round(time.Millisecond), loadAvgString())
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -219,7 +228,7 @@ func TestSlotFastPriorityBypassesBusyGeneralSlots(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("holder never started")
+			t.Fatalf("holder never started within 10s deadline (elapsed %s, load %s; a held `slot run` waits on the load hold)", time.Since(deadline.Add(-10*time.Second)).Round(time.Millisecond), loadAvgString())
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
