@@ -27,14 +27,14 @@ final class SidebarFilterIconTierTests: XCTestCase {
     }
 
     func testLabelAndIconMapping() {
-        XCTAssertEqual(BucketLabel.of(.attention)?.short, "Waiting")
-        XCTAssertEqual(BucketLabel.of(.attention)?.long, "Waiting on you")
+        XCTAssertEqual(BucketLabel.of(.attention)?.short, "Needs you")
+        XCTAssertEqual(BucketLabel.of(.attention)?.long, "Needs you")
         XCTAssertEqual(BucketLabel.of(.attention)?.icon, "exclamationmark.bubble.fill")
         XCTAssertEqual(BucketLabel.of(.active)?.short, "Active")
         XCTAssertEqual(BucketLabel.of(.active)?.icon, "waveform")
         XCTAssertNil(BucketLabel.of(.quiet), "the quiet bucket has no chip")
         let projection = NeedsYouProjectProjection(projects: [], rawItemCount: 0, rawItemCountIsKnown: true, inboxOnlyItems: [])
-        XCTAssertEqual(projection.filterLabel, "Waiting on you (0)", "the full VoiceOver label keeps the long text")
+        XCTAssertEqual(projection.filterLabel, "Needs you (0)", "the full VoiceOver label keeps the long text")
     }
 
     func testWideShowsIconWordAndCountNarrowShowsIconAndCount() {
@@ -46,7 +46,7 @@ final class SidebarFilterIconTierTests: XCTestCase {
             print("sidebar-filter tier width=\(width) attention=\(attention) active=\(active)")
             XCTAssertTrue(attention.hasPrefix("[exclamationmark.bubble.fill]"), "icon always present at \(width): \(attention)")
             XCTAssertTrue(active.hasPrefix("[waveform]"), "icon always present at \(width): \(active)")
-            let wide = attention.contains("Waiting")
+            let wide = attention.contains("Needs you")
             if wide && breakpoint == nil { breakpoint = width }
             if let b = breakpoint, width >= b {
                 XCTAssertTrue(wide && active.contains("Active"), "once the words fit they stay: width \(width)")

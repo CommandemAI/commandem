@@ -210,7 +210,7 @@ enum BridgeDashboard {
 
     static func tiles(_ c: BridgeTileCounts) -> [OverviewTile] {
         var out: [OverviewTile] = []
-        out.append(countTile(id: "waiting", label: "Waiting on you", count: c.waiting, icon: "exclamationmark.bubble.fill",
+        out.append(countTile(id: "waiting", label: "Decisions", count: c.waiting, icon: "exclamationmark.bubble.fill",
                              tone: .needsYou, known: { $0 == 0 ? "Nothing waiting" : ($0 == 1 ? "1 decision" : "\($0) decisions") },
                              help: waitingHelp))
         out.append(countTile(id: "running", label: "Running", count: c.running, icon: "waveform", tone: .neutral,
@@ -356,7 +356,7 @@ enum BridgeDashboard {
             out.append(.note("Runs could not be read, so Running and Queued are unknown: " + BridgeDoc.clip(why, 160)))
         }
         if input.needsYouPhase == .failed {
-            out.append(.note("Part of the waiting list could not be read; Waiting on you may be incomplete."))
+            out.append(.note("Part of the waiting list could not be read; Decisions may be incomplete."))
         }
         if let idle = plan.idleLine { out.append(.note(idle)) }
         var quiet: [String] = []

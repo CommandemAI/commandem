@@ -14,7 +14,7 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 
 
 class NativeBatchTargetControls(unittest.TestCase):
-    def invoke(self, target, full=0, snapshot=0, display="awake"):
+    def invoke(self, target, full=0, snapshot=0, display="awake", in_vm=False):
         with tempfile.TemporaryDirectory(prefix="native-batch-control-") as raw:
             root = Path(raw)
             (root / "menubar").mkdir()
@@ -35,6 +35,10 @@ class NativeBatchTargetControls(unittest.TestCase):
             recorder.write_text("#!" + sys.executable + "\nimport json,os,sys\n"
                                 "with open(os.environ['NATIVE_CONTROL_MEMO_LOG'],'a') as out: out.write(json.dumps(sys.argv[1:])+'\\n')\n")
             recorder.chmod(0o700)
+            # The Makefile's e2e discrimination step calls the capped Go runner; stub it (no Go runs here).
+            capped = root / "scripts/git-hooks/go-test-capped.sh"
+            capped.write_text("#!/bin/sh\nexit 0\n")
+            capped.chmod(0o700)
             swift = ("#!" + sys.executable + "\nimport json,os,sys\n"
                      "args=sys.argv[1:]; filtered='--filter' in args; skipped='--skip' in args\n"
                      "snapshot=(not skipped and (not filtered or 'SnapshotTests' in args[args.index('--filter')+1]))\n"
@@ -71,6 +75,8 @@ class NativeBatchTargetControls(unittest.TestCase):
                    "NATIVE_CONTROL_MEMO_LOG": str(memo),
                    "NATIVE_CONTROL_DISPLAY": display, "COMMANDEM_SWIFT_TEST_FOCUSED_ROOT": str(root),
                    "COMMANDEM_COMMIT_TESTS": "1"}
+            if in_vm:
+                env["COMMANDEM_IN_VM"] = "1"
             if target.startswith("focused"):
                 # Deliver linked-workbench detection without creating a real
                 # repository/commit. All other fake git observations are empty;
@@ -119,8 +125,27 @@ class NativeBatchTargetControls(unittest.TestCase):
                 self.assertEqual([row["ordinary"] for row in rows], [True, False], result.stdout + result.stderr)
                 self.assertEqual([row["snapshot"] for row in rows], [False, True], result.stdout + result.stderr)
                 self.assertEqual(result.returncode == 0, full == 0 and snapshot == 0)
+                self.assertEqual(result.memo_records, [],
+                                 "On the host the relaunch cohort does not run, so no complete-suite memo may be written")
+                if full == 0:
+                    self.assertIn("relaunch cohort NOT RUN on the host", result.stdout + result.stderr)
+        for full, snapshot in [(0, 0), (3, 0), (0, 7), (3, 7)]:
+            with self.subTest(in_vm=True, full=full, snapshot=snapshot):
+                result, rows = self.invoke("swift-test-batch", full, snapshot, in_vm=True)
+                self.assertEqual(result.returncode == 0, full == 0 and snapshot == 0)
                 self.assertEqual(result.memo_records, [["record", "swift-full"]] if full == 0 and snapshot == 0 else [],
-                                 "Only both successful cohorts may write the complete-suite memo, exactly once")
+                                 "Only both successful cohorts, with the relaunch cohort run in the VM, may write the complete-suite memo, exactly once")
+
+    def testHostRefusesTheAppLaunchingTargets(self):
+        for target in ["menubar-relaunch-test", "soak"]:
+            with self.subTest(target=target):
+                result, rows = self.invoke(target)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(rows, [], "nothing may reach the native receiver on the host")
+                self.assertIn("-vm", result.stdout + result.stderr, "the refusal must name the VM target")
+        # Control that the refusal can be lifted only by the guest marker: with it set, the relaunch gate is reached.
+        result, rows = self.invoke("menubar-relaunch-test", in_vm=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def testLegacyAllTestsCallerStillIncludesSnapshotAndPropagatesItsFailure(self):
         result, rows = self.invoke("menubar-test", snapshot=7)
@@ -207,7 +232,8 @@ class NativeBatchTargetControls(unittest.TestCase):
                         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                         self.assertEqual(sum(row["argv"][:1] == ["build"] for row in rows), 1)
                         self.assertEqual(sum(row["argv"][:1] == ["test"] for row in rows), expected_tests)
-                        self.assertEqual(result.memo_records, [["record", "swift-full"]] if expected_tests else [])
+                        # Host run: the relaunch cohort is not run, so the complete-suite memo is never written here.
+                        self.assertEqual(result.memo_records, [])
                     else:
                         self.assertNotEqual(result.returncode, 0)
                         self.assertEqual(rows, [])

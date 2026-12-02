@@ -5,7 +5,7 @@
 # window appears on the host. Every step is bounded and fails with a message
 # that names the step.
 #
-#   scripts/vm-run.sh [--stage-extra DIR]... [--fetch REMOTE:LOCALDIR]... [--env K=V]... [--run-timeout S] -- CMD...
+#   scripts/vm-run.sh [--bare] [--share NAME:HOSTPATH[:ro]]... [--stage-extra DIR]... [--fetch REMOTE:LOCALDIR]... [--env K=V]... [--run-timeout S] -- CMD...
 #
 # CMD runs in the guest at ~/commandem-vm/run/repo, a mini checkout holding the
 # staged debug app (menubar/.build/debug/...), menubar/Resources/Info.plist and
@@ -13,6 +13,10 @@
 # copies a path under ~/commandem-vm/run/ back into LOCALDIR (after the run,
 # pass or fail). Build the debug app on the host first (swiftlock, see
 # docs/testing.md); this script never builds Swift.
+#
+# --share mounts a host directory into a guest this run boots (tart --dir), visible in the
+# guest at "/Volumes/My Shared Files/NAME" (swift-test-batch-vm shares Xcode read-only so the
+# guest can run xctest). A VM that is already running keeps the mounts it booted with.
 #
 # Environment:
 #   COMMANDEM_TEST_VM       VM to use (alias COMMANDEM_VM_NAME; default commandem-tahoe27-qa, macOS 27;
@@ -41,13 +45,15 @@ VMUSER="${COMMANDEM_VM_USER:-admin}"
 BOOT_T="${COMMANDEM_VM_BOOT_TIMEOUT:-180}"; SSH_T="${COMMANDEM_VM_SSH_TIMEOUT:-240}"
 COPY_T="${COMMANDEM_VM_COPY_TIMEOUT:-300}"; STOP_T="${COMMANDEM_VM_STOP_TIMEOUT:-90}"
 RUN_T=1500
-fetches=(); envs=(); extras=()
+fetches=(); envs=(); extras=(); bare=0; shares=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --fetch) fetches+=("${2:?--fetch REMOTE:LOCALDIR}"); shift 2 ;;
     --env) envs+=("${2:?--env K=V}"); shift 2 ;;
     --stage-extra) extras+=("${2:?--stage-extra DIR}"); shift 2 ;;
     --run-timeout) RUN_T="${2:?}"; shift 2 ;;
+    --bare) bare=1; shift ;;
+    --share) shares+=(--dir "${2:?--share NAME:HOSTPATH[:ro]}"); shift 2 ;;
     --) shift; break ;;
     *) echo "commandem: vm-run: unknown option $1 (use -- before the command)" >&2; exit 2 ;;
   esac
@@ -116,7 +122,7 @@ else
       sleep 15
     done
     echo "commandem: vm-run: booting $VM headless (timeout ${BOOT_T}s)"
-    nohup tart run --no-graphics "$VM" > "$work/tart-run.log" 2>&1 &
+    nohup tart run --no-graphics ${shares[@]+"${shares[@]}"} "$VM" > "$work/tart-run.log" 2>&1 &
     vmpid=$!
     sleep 6
     if kill -0 "$vmpid" 2>/dev/null; then
@@ -161,20 +167,26 @@ done
 # --- stage and copy in ---
 stage="$work/stage"; mkdir -p "$stage/repo/menubar/.build/debug" "$stage/repo/menubar/Resources" "$stage/go/bin"
 dbg="$repo/menubar/.build/debug"
-[ -x "$dbg/CommandemMenuBar" ] || fail stage "no debug app at $dbg/CommandemMenuBar. Build it first: swiftlock.sh ./menubar/swiftpm.sh build -c debug"
-cp "$dbg/CommandemMenuBar" "$stage/repo/menubar/.build/debug/"
-cp -R "$dbg"/*.bundle "$dbg"/*.framework "$stage/repo/menubar/.build/debug/" 2>/dev/null
-# libswiftCompatibilitySpan is back-deployed: older macOS has no copy in /usr/lib/swift.
-span="$(ls /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-*/macosx/libswiftCompatibilitySpan.dylib 2>/dev/null | head -1)"
-[ -n "$span" ] && cp "$span" "$stage/repo/menubar/.build/debug/"
-[ -x "$repo/menubar/.build/activation_observer" ] && cp "$repo/menubar/.build/activation_observer" "$stage/repo/menubar/.build/"
-cp "$repo/menubar/Resources/Info.plist" "$stage/repo/menubar/Resources/"
-cp -R "$repo/scripts" "$stage/repo/scripts"
-if [ -n "${COMMANDEM_VM_CLI:-}" ]; then cp "$COMMANDEM_VM_CLI" "$stage/go/bin/commandem"
-else (cd "$repo" && bounded 300 go build -o "$stage/go/bin/commandem" ./cmd/commandem) \
-       || fail stage "go build of the commandem CLI failed (or set COMMANDEM_VM_CLI to a prebuilt arm64 binary)"; fi
+if [ "$bare" = 1 ]; then
+  # --bare: no debug app and no CLI build; the command brings its own payload via --stage-extra
+  # (packaged-app install checks stage a built Commandem.app, not the SwiftPM debug binary).
+  cp -R "$repo/scripts" "$stage/repo/scripts"
+else
+  [ -x "$dbg/CommandemMenuBar" ] || fail stage "no debug app at $dbg/CommandemMenuBar. Build it first: swiftlock.sh ./menubar/swiftpm.sh build -c debug"
+  cp "$dbg/CommandemMenuBar" "$stage/repo/menubar/.build/debug/"
+  cp -R "$dbg"/*.bundle "$dbg"/*.framework "$stage/repo/menubar/.build/debug/" 2>/dev/null
+  # libswiftCompatibilitySpan is back-deployed: older macOS has no copy in /usr/lib/swift.
+  span="$(ls /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-*/macosx/libswiftCompatibilitySpan.dylib 2>/dev/null | head -1)"
+  [ -n "$span" ] && cp "$span" "$stage/repo/menubar/.build/debug/"
+  [ -x "$repo/menubar/.build/activation_observer" ] && cp "$repo/menubar/.build/activation_observer" "$stage/repo/menubar/.build/"
+  cp "$repo/menubar/Resources/Info.plist" "$stage/repo/menubar/Resources/"
+  cp -R "$repo/scripts" "$stage/repo/scripts"
+  if [ -n "${COMMANDEM_VM_CLI:-}" ]; then cp "$COMMANDEM_VM_CLI" "$stage/go/bin/commandem"
+  else (cd "$repo" && bounded 300 go build -o "$stage/go/bin/commandem" ./cmd/commandem) \
+         || fail stage "go build of the commandem CLI failed (or set COMMANDEM_VM_CLI to a prebuilt arm64 binary)"; fi
+fi
 extra_names=()
-for x in "${extras[@]}"; do cp -R "$x" "$stage/$(basename "$x")" && extra_names+=("$(basename "$x")") || fail stage "could not stage extra $x"; done
+for x in ${extras[@]+"${extras[@]}"}; do cp -R "$x" "$stage/$(basename "$x")" && extra_names+=("$(basename "$x")") || fail stage "could not stage extra $x"; done
 echo "commandem: vm-run: copying $(du -sh "$stage" | cut -f1) into the guest (timeout ${COPY_T}s)"
 # A freshly booted guest can drop a connection (banner timeout) while it is still settling: retry.
 prep_ok=0
@@ -194,7 +206,7 @@ vssh 'env COMMANDEM_IN_VM=1 bash ~/commandem-vm/run/repo/scripts/vm-guest-audio.
 
 # --- run ---
 envstr="COMMANDEM_IN_VM=1"
-for e in "${envs[@]}"; do envstr+=" $(printf '%q' "$e")"; done
+for e in ${envs[@]+"${envs[@]}"}; do envstr+=" $(printf '%q' "$e")"; done
 quoted="$(printf '%q ' "${cmd[@]}")"
 echo "commandem: vm-run: running in the guest (timeout ${RUN_T}s): ${cmd[*]}"
 bounded "$RUN_T" bash -c 'SSH_ASKPASS="$1" SSH_ASKPASS_REQUIRE=force DISPLAY=none ssh "${@:4}" "$2" "cd ~/commandem-vm/run/repo && env $3"' _ "$askpass" "$VMUSER@$ip" "$envstr $quoted" "${sshopts[@]}"
@@ -202,7 +214,7 @@ rc=$?
 [ $rc = 124 ] && echo "commandem: vm-run FAILED at run: the guest command exceeded ${RUN_T}s and was stopped" >&2
 
 # --- fetch back (even after a failed run) ---
-for f in "${fetches[@]}"; do
+for f in ${fetches[@]+"${fetches[@]}"}; do
   remote="${f%%:*}"; local_dir="${f#*:}"
   mkdir -p "$local_dir"
   bounded "$COPY_T" bash -c 'SSH_ASKPASS="$1" SSH_ASKPASS_REQUIRE=force DISPLAY=none ssh "${@:5}" "$2" "tar cf - -C ~/commandem-vm/run/$3 ." | tar xf - -C "$4"' _ "$askpass" "$VMUSER@$ip" "$remote" "$local_dir" "${sshopts[@]}" \

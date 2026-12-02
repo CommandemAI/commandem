@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -27,6 +28,7 @@ func withAnnounceNames(parent *cobra.Command) *cobra.Command {
 		leafCobra("rename <old> <new>", "Rename a tab while retaining old aliases and queued-note routing.", flags, cmdAnnounceNameRename),
 		leafCobra("switch <project> <preference-key> <agent>", "After a tab's agent changes, rename a provider-named @name to the new provider and tell the project's live lanes.", switchFlags, cmdAnnounceNameSwitch),
 		leafCobra("set <name> <provider@UUID>", "Bind a new name to one unique observed ledger tab; never silently rebind an existing name.", flags, cmdAnnounceNameSet),
+		leafCobra("prune", "Free names of tabs whose project is no longer registered; hand-set names are never touched. Dry run unless --apply.", pruneFlags, cmdAnnounceNamePrune),
 		leafCobra("ls", "Inspect permanent tab names, including offline tabs; read-only and not a liveness check.", flags, cmdAnnounceNameList),
 	)
 	parent.AddCommand(names)
@@ -369,7 +371,12 @@ func cmdAnnounceNameEnsure(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: announce name ensure requires project, agent and preference key; only --json is accepted")
 		return 2
 	}
+	announce.NameReclaimProbe = announceReclaimInput
 	b, err := announce.EnsureName(args[0], args[1], args[2])
+	if errors.Is(err, announce.ErrNameLimit) {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return announce.ExitNameLimit
+	}
 	return printAnnounceNameMutation(cmd, b, err)
 }
 func cmdAnnounceNameRename(cmd *cobra.Command, args []string) int {

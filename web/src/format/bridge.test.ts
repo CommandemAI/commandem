@@ -11,7 +11,7 @@ import { BRIDGE_TILES, bridgeNotes, bridgeTileViews, cardCountLabel, knownCount,
 const WAITING = BRIDGE_TILES[0];
 
 function tile(over: Partial<BridgeTile>): BridgeTile {
-  return { id: "waiting", label: "Waiting on you", state: "ok", value: 0, detail: "Nothing waiting", help: "help", ...over };
+  return { id: "waiting", label: "Decisions", state: "ok", value: 0, detail: "Nothing waiting", help: "help", ...over };
 }
 
 test("an unknown count is never drawn as 0", () => {
@@ -118,8 +118,14 @@ test("notes name each inexact tile once, and merge the two run tiles", () => {
     sources: {},
   };
   assert.deepEqual(bridgeNotes(data), [
-    "Waiting on you may be incomplete. Could not read: approvals.",
+    "Decisions may be incomplete. Could not read: approvals.",
     "Running and Queued are unknown, not zero. agents.json is corrupt",
   ]);
   assert.deepEqual(bridgeNotes(null), []);
+});
+
+test("card chips: the decisions count is singular for one", () => {
+  assert.equal(cardCountLabel("decisions", 1, "decision"), "1 decision");
+  assert.equal(cardCountLabel("decisions", 2, "decision"), "2 decisions");
+  assert.equal(cardCountLabel("decisions", null, "decision"), "decisions: unknown");
 });

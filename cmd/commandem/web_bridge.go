@@ -328,7 +328,7 @@ func buildBridge(in bridgeInput, now time.Time) bridgeResponse {
 		runsState = bridgeStatePartial
 	}
 	resp.Tiles = []bridgeTileJSON{
-		bridgeCountTile("waiting", "Waiting on you", waitingState, waitingN, waitingReason,
+		bridgeCountTile("waiting", "Decisions", waitingState, waitingN, waitingReason,
 			func(n int) string {
 				switch n {
 				case 0:

@@ -79,7 +79,43 @@ final class AgentTrackerTests: XCTestCase {
     func testMissingModelAndTaskAreNotReportedNotGuessed() {
         let t = tracker(slots(["claude-1"]), squadrons(member("claude-1", task: nil, model: nil)))
         XCTAssertEqual(t.rows[0].currentLine, "Task not reported")
-        XCTAssertEqual(t.rows[0].agentLine, "Claude, model not reported")
+        XCTAssertEqual(t.rows[0].agentLine, "Claude, model unknown", "it beat, so it started; the model is genuinely unknown")
+    }
+
+    // MARK: model text states
+
+    func testModelStatesNotStartedStartedUnknownAndKnown() {
+        XCTAssertEqual(LaneModelText.notStarted, "default model (not yet started)")
+        XCTAssertEqual(LaneModelText.unknown, "model unknown")
+        XCTAssertEqual(LaneModelText.text(model: nil, started: false), "default model (not yet started)")
+        XCTAssertEqual(LaneModelText.text(model: "", started: true), "model unknown")
+        XCTAssertEqual(LaneModelText.text(model: "opus", started: false), "opus", "a reported model wins over state")
+    }
+
+    func testSlotWithNoLaneIsNotStarted() {
+        XCTAssertEqual(tracker(slots(["codex-2"])).rows[0].agentLine, "Codex, default model (not yet started)")
+    }
+
+    func testStartedLaneWithNoModelIsUnknownNotNotStarted() {
+        // The fixture member has a heartbeat, so it started.
+        let t = tracker(slots(["claude-1"]), squadrons(member("claude-1", model: nil)))
+        XCTAssertEqual(t.rows[0].agentLine, "Claude, model unknown")
+    }
+
+    func testSlotRowShowsModelFromChatLedgerWhenTheMemberHasNone() {
+        let t = AgentTrackerBuilder.build(
+            workbenches: .ok(slots(["claude-1"])),
+            squadrons: .ok(squadrons(member("claude-1", chat: "claude@abc", model: nil))),
+            lanes: [], chatModels: ["claude@abc": "claude-sonnet-5-5"], now: now)
+        guard case .ok(let tr) = t else { return XCTFail() }
+        XCTAssertEqual(tr.rows[0].model, "claude-sonnet-5-5")
+        XCTAssertEqual(tr.rows[0].agentLine, "Claude, claude-sonnet-5-5")
+    }
+
+    func testLedgerDecodesOptionalModelAndIgnoresMissing() throws {
+        let json = #"[{"pid":1,"lstart":"x","project":"P","agent":"claude","address":"a@1","model":"m1"},{"pid":2,"lstart":"y","project":"P","agent":"claude","address":"a@2"}]"#
+        let entries = try JSONDecoder().decode([ChatProcessLedger.Entry].self, from: Data(json.utf8))
+        XCTAssertEqual(ChatProcessLedger.models(in: entries), ["a@1": "m1"])
     }
 
     func testSlotWithNoLaneIsIdleWithNothingInvented() {

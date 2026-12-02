@@ -11,6 +11,30 @@ final class ChatTabNamesTests: XCTestCase {
         XCTAssertEqual(value, .available(["new"]))
     }
 
+    /// A refusal for the 128-name cap is its own state, keyed by the exit
+    /// status Go documents, never by matching the error text. A different
+    /// failure (exit 1) stays "unavailable", and a later success clears it.
+    func testLimitRefusalShowsNameLimitReachedAndOtherFailuresDoNot() async throws {
+        let target = OpenChatTabName(project: "P", preferenceKey: "P", agent: "claude", commandemPath: "/fixture")
+        let empty = try reply([])
+        let refused = Reply(ok: false, output: "", exitCode: ChatTabNameReader.nameLimitExitCode)
+        let probe = Probe([refused, empty, Reply(ok: false, output: "", exitCode: 1), empty])
+        let names = reader(probe)
+        let ensured = await names.ensureName(target)
+        XCTAssertEqual(ensured, .limitReached)
+        let hover = await names.lookup(commandemPath: "/fixture", project: "P", preferenceKey: "P")
+        XCTAssertEqual(hover, .limitReached)
+        XCTAssertEqual(hover.detailText, "Name limit reached")
+        XCTAssertNil(hover.copyText)
+
+        // An unrelated failure of the same command is not a limit refusal.
+        let other = OpenChatTabName(project: "Q", preferenceKey: "Q", agent: "claude", commandemPath: "/fixture")
+        let failed = await names.ensureName(other)
+        XCTAssertEqual(failed, .unavailable)
+        let otherHover = await names.lookup(commandemPath: "/fixture", project: "Q", preferenceKey: "Q")
+        XCTAssertEqual(otherHover, .available([]), "an empty directory without a refusal keeps the old text")
+    }
+
     private typealias Reply = ChatTabNameReader.CaptureResult
     private struct Call: Equatable, Sendable {
         let path: String

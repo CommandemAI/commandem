@@ -161,6 +161,9 @@ final class ChatStartupHistoryTests: XCTestCase {
             }
             guard RenderWatch.enabled else { XCTFail("INSTRUMENT_INVALID: existing RenderWatch must be enabled"); return }
             RenderWatch.start()
+            #if DEBUG
+            defer { RenderWatch.stopSamplerForTesting() }
+            #endif
             let watchPath = f.watchRoot.appendingPathComponent("render_storms.log")
             let watchBefore = (try? String(contentsOf: watchPath, encoding: .utf8)) ?? ""
             let beganWall = Date()
@@ -464,6 +467,9 @@ final class ChatStartupHistoryTests: XCTestCase {
             let watchPath = f.watchRoot.appendingPathComponent("render_storms.log")
             let before = (try? String(contentsOf: watchPath, encoding: .utf8)) ?? ""
             RenderWatch.start()
+            #if DEBUG
+            defer { RenderWatch.stopSamplerForTesting() }
+            #endif
             let began = ProcessInfo.processInfo.systemUptime
             let stream = CommandemStream(model: f.model, diagnosticsSink: { _ in })
             stream.handle(line: try JSONSerialization.data(withJSONObject: ["event": "snapshot", "stale": false,

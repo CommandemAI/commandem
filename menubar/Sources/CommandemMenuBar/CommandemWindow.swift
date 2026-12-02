@@ -2888,6 +2888,7 @@ struct CommandemWindowView: View {
             workPaneBody(pane)
         }
         .equatable()
+        .background(PlantedStallProbe())
         .environment(\.renderContext, renderContext.inPane(pane.rawValue))
     }
 
@@ -7180,7 +7181,8 @@ struct ProjectDetailView: View {
             case .log:
                 LogPaneView(project: project.name, model: model,
                             findPaneKey: ChatRegistry.storageKey(for: project.name,
-                                                                 secondary: secondaryChat))
+                                                                 secondary: secondaryChat),
+                            onOpenConfig: { state.tab = .config })
                     .id(project.name)
             case .activity:
                 ActivityPaneView(project: project.name, model: model,
@@ -7259,6 +7261,7 @@ struct ProjectDetailView: View {
                     .id(project.name)
             }
         }
+        .background(PlantedStallProbe())
         .environment(\.renderContext, renderContext.inPane("detail:\(state.tab.rawValue)"))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("combined.project.detail." + ChatRegistry.storageKey(for: project.name, secondary: secondaryChat))

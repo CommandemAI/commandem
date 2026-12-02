@@ -162,11 +162,42 @@ final class AdmiralStepsTests: XCTestCase {
         XCTAssertEqual(v.calls.filter { $0.dropFirst().first == "register" }.count, 2, "retried once, then bound")
         _ = await s.pollOnce()
         XCTAssertEqual(v.calls.filter { $0.dropFirst().first == "register" }.count, 2, "no more tries once bound")
-        let v2 = Verbs()
-        v2.registerFailures = 100
-        let s2 = make(v2, Sink())
-        for _ in 0..<6 { _ = await s2.pollOnce() }
-        XCTAssertEqual(v2.calls.filter { $0.dropFirst().first == "register" }.count, 3, "bounded retries")
+    }
+
+    private let rawLedger = "commandem: the address must identify one unique tab with project and full preference key in the lane ledger; no name was changed."
+
+    /// Red first: three failures used to leave the name unregistered for good.
+    func testRegistrationKeepsRetryingWithBackoffAndNeverOncePerPollTwice() async {
+        let v = Verbs()
+        v.registerFailures = 100
+        let s = make(v, Sink())
+        for _ in 0..<30 { _ = await s.pollOnce() }
+        let n = v.calls.filter { $0.dropFirst().first == "register" }.count
+        XCTAssertGreaterThan(n, 3, "still retrying after three failures")
+        XCTAssertLessThan(n, 15, "backoff, not every poll")
+        v.registerFailures = 0
+        for _ in 0..<10 { _ = await s.pollOnce() }
+        XCTAssertNil(s.failure, "a later success clears the register failure")
+        let after = v.calls.filter { $0.dropFirst().first == "register" }.count
+        for _ in 0..<5 { _ = await s.pollOnce() }
+        XCTAssertEqual(v.calls.filter { $0.dropFirst().first == "register" }.count, after, "registered: no more tries")
+    }
+
+    func testRegisterRefusalsShowPlainTextNeverTheRawCLILine() async {
+        let s = AdmiralStepsStore(
+            runner: { args in
+                args.dropFirst().first == "register"
+                    ? .init(ok: false, output: "", stderr: self.rawLedger, exitCode: 1)
+                    : .init(ok: false, output: "", stderr: "bad", exitCode: 2) },
+            chatAddress: { "claude@00000000-0000-4000-8000-000000000001" }, pollInterval: .seconds(60))
+        _ = await s.pollOnce()
+        let f = s.failure ?? ""
+        XCTAssertFalse(f.contains("commandem:"), f)
+        XCTAssertFalse(f.contains("ledger"), f)
+        XCTAssertTrue(f.contains("not registered yet"), f)
+        XCTAssertEqual(AdmiralStepsStore.registerFailureText("commandem: register @admiral: name held by tab:3"),
+                       "The name @admiral is held by another tab. Free it there, then it registers here.")
+        XCTAssertFalse(f.contains("\u{2014}"))
     }
 
     func testAStrandedRowSaysItWasSkipped() {

@@ -79,7 +79,7 @@ test("NavTabs: the wide sidebar keeps Plan and Review after the shared tabs", ()
 
 test("NavTabs: the shared tab ids and order match contract/vocab.json", () => {
   const v = vocab();
-  assert.deepEqual(navLabels().slice(0, 3), v.app_tabs.map((id) => v.app_tab_labels[id]));
+  assert.deepEqual(navLabels().slice(0, v.app_tabs.length), v.app_tabs.map((id) => v.app_tab_labels[id]));
 });
 
 test("NavTabs: Bridge is the tab marked current on the default route", () => {

@@ -44,13 +44,19 @@ final class RenderWatchHostingTests: XCTestCase {
     // with -D RENDERWATCH_FOCUS_BASELINE to exercise the previous diagnostic path.
     func testBridgeRedrawUsesItsHostWhileAdmiralHasFirstResponder() throws {
         try XCTSkipUnless(RenderWatch.enabled)
+        // A sampler another class left running drains the recorder counts this
+        // test reads; stop it and prove it is stopped before measuring.
+        #if DEBUG
+        RenderWatch.stopSamplerForTesting()
+        XCTAssertFalse(RenderWatch.samplerRunningForTesting)
+        #endif
         _ = NSApplication.shared
         let frame = NSRect(x: 0, y: 0, width: 960, height: 640)
         let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let suite = "RenderWatchHostingTests.\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let driver = Driver()
         let editor = NSTextView(frame: .zero)

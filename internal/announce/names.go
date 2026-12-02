@@ -156,6 +156,10 @@ type NameBinding struct {
 	Project       string    `json:"project"`
 	PreferenceKey string    `json:"preference_key"`
 	CreatedAt     time.Time `json:"created_at"`
+	// Origin is "auto" when `announce name ensure` allocated the name. Absent
+	// (every older file, every hand-set or renamed name) is never read as
+	// automatic by itself; see autoProvable in prune.go.
+	Origin string `json:"origin,omitempty"`
 }
 
 type nameRegistry struct {
@@ -234,7 +238,7 @@ func setNameWithTrace(b NameBinding, trace *mailboxLockTrace, rebind bool) (Name
 		return old, nil
 	}
 	if len(bindings) >= MaxNames {
-		return NameBinding{}, errors.New("announce: lane name limit reached")
+		return NameBinding{}, ErrNameLimit
 	}
 	bindings = append(bindings, b)
 	sort.Slice(bindings, func(i, j int) bool { return bindings[i].Name < bindings[j].Name })

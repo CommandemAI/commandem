@@ -19,6 +19,14 @@ class DemoDataTest {
     }
 
     @Test
+    fun bridgeDecisionsTileMatchesApprovalsAndPlansOnTheInbox() = runBlocking {
+        val tile = api.bridge().tiles.first { it.id == "waiting" }
+        assertEquals("Decisions", tile.label)
+        val decisions = api.inbox().items.count { it.kind == "approval" || it.kind == "plan" }
+        assertEquals(decisions, tile.value)
+    }
+
+    @Test
     fun approvalsSpanProjectsAndKinds() = runBlocking {
         val approvals = api.approvals()
         assertTrue(approvals.approvals.size in 3..4)

@@ -208,12 +208,15 @@ final class AdmiralStatusStore: ObservableObject {
     func setPhaseForPreview(_ p: Phase) { phase = p }
 
     private var pollTask: Task<Void, Never>?
+    /// The interval the running poll loop uses (read back by the soak harness).
+    private(set) var pollInterval: Duration = .seconds(60)
 
     /// The toolbar badge needs a fresh status without any view being open.
     /// One loop on the main actor that only awaits: the runner (a subprocess)
     /// is nonisolated and runs off the main thread.
     func startPolling(commandemPath: @escaping @MainActor () -> String?, interval: Duration = .seconds(60)) {
         guard pollTask == nil else { return }
+        pollInterval = interval
         pollTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }

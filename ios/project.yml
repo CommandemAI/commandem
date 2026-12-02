@@ -119,6 +119,24 @@ targets:
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: ""
 
+  # Visual snapshots: renders each main screen from demo data to PNGs inside
+  # the headless simulator. Run via `make ios-snapshots` (never by hand on a
+  # visible Simulator). Hosted in the app so @testable import Commandem works.
+  CommandemSnapshotTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - SnapshotTests
+    dependencies:
+      - target: Commandem
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.commandem.snapshottests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+
 schemes:
   Commandem:
     build:
@@ -139,3 +157,13 @@ schemes:
     test:
       targets:
         - CommandemUITests
+
+  # Snapshots only: no UI-test or hosted-logic graph, so a failure elsewhere
+  # cannot block the renders and the renders cannot launch a UI-test runner.
+  CommandemSnapshots:
+    build:
+      targets:
+        Commandem: all
+    test:
+      targets:
+        - CommandemSnapshotTests

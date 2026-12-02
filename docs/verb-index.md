@@ -195,6 +195,7 @@ commandem announce --history --archived # also list archived (never deleted) not
 commandem announce --receipt <id> --json # inspect one retained note by its correlation ID
 commandem announce --ack <id> --evidence "<output>" # receiver marks a note acted on; refused without quoted evidence
 commandem announce name switch <project> <key> <agent> [--dry-run] [--json] # after a tab's agent changes, rename a provider-named @name to the new provider (old names stay aliases), note the renamed tab once and every other live lane of the SAME project once; refused in an agent run or plugin
+commandem announce name prune [--apply] [--json] # free the @names of tabs whose project is no longer registered (dry run unless --apply; `{"prune":{applied,dry_run,freed,max_names,tabs[]}}`); a hand-set or renamed name protects its whole tab, registered projects are never touched; `announce name ensure` also does this once at the 128-name cap and otherwise exits 3 ("limit reached") so the app can say "Name limit reached"
                               #   Legacy address/session/turn metadata stays
                               #   unknown; liveness/delivery are not verified.
 commandem announce --to @name --idempotency-key K --yes "<msg>" # named-mailbox

@@ -13,7 +13,7 @@ package i18n
 var messages = map[string]map[string]string{
 	// --- status: section headers + the muted footer ---
 	"status.attention_header": {
-		"en": "Waiting on you (%d):",
+		"en": "Needs you (%d):",
 		"es": "Esperando tu respuesta (%d):",
 		"de": "Wartet auf dich (%d):",
 	},

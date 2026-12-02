@@ -7689,6 +7689,7 @@ final class CommandemChat {
             // menu can show what "Default" actually is (the #50364 confusion).
             if let m = ev.model, !m.isEmpty {
                 sessionModel = m
+                laneLifecycle?.observedModel(m)
                 if (lastStartArgs?.agent ?? registryAgent) == "local" {
                     let ns = registryPreferenceKey.isEmpty ? registryProject : registryPreferenceKey
                     LocalModelTabCache.shared.record(model: m, namespace: ns)

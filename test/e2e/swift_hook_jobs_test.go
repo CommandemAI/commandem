@@ -35,6 +35,13 @@ type swiftHookJobsRun struct {
 
 func swiftHookJobsRecordedRun(t *testing.T, full bool, failure string) swiftHookJobsRun {
 	t.Helper()
+	return swiftHookJobsRecordedRunEnv(t, full, failure)
+}
+
+// swiftHookJobsRecordedRunEnv runs the hook with extra environment entries
+// (for example COMMANDEM_IN_VM=1 to model the guest side of the batch).
+func swiftHookJobsRecordedRunEnv(t *testing.T, full bool, failure string, extraEnv ...string) swiftHookJobsRun {
+	t.Helper()
 	root := newSelectionFixture(t)
 	home := filepath.Join(root, "private-home")
 	tmp := filepath.Join(root, "private-tmp")
@@ -139,6 +146,7 @@ exit 0
 	if full {
 		cmd.Env = append(cmd.Env, "COMMANDEM_FULL_SWIFT_TEST=1")
 	}
+	cmd.Env = append(cmd.Env, extraEnv...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = time.Second
@@ -198,7 +206,10 @@ func TestSwiftHookJobsBoundedRealExecution(t *testing.T) {
 			var wantAux []string
 			if tc.full {
 				wantCalls = 3
-				wantAux = []string{"relaunch", "go", "memo record swift-full"}
+				// Host batch: the relaunch cohort launches the app, so it is
+				// skipped, and with it the swift-full memo (only the VM batch
+				// that ran relaunch may record a complete-suite pass).
+				wantAux = []string{"go"}
 			}
 			if r.code != 0 || len(r.calls) != wantCalls {
 				t.Fatalf("INSTRUMENT INVALID: expected successful delivered native cohorts: %+v", r)
@@ -273,7 +284,7 @@ func TestSwiftHookJobsRecordingPreservesGateFailures(t *testing.T) {
 		{"focused/test", false, "test", 2, nil},
 		{"full/build", true, "build", 1, nil},
 		{"full/ordinary", true, "ordinary", 3, nil},
-		{"full/snapshot", true, "snapshot", 3, []string{"relaunch", "go"}},
+		{"full/snapshot", true, "snapshot", 3, []string{"go"}},
 		{"full/test", true, "test", 3, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -298,5 +309,40 @@ func TestSwiftHookJobsRecordingPreservesGateFailures(t *testing.T) {
 				t.Fatalf("failed batch dependency/memo receiver mismatch: got %q want %q", r.aux, tc.aux)
 			}
 		})
+	}
+}
+
+// Contract: the host batch never records swift-full (it skipped relaunch);
+// only a run that executed the relaunch cohort (COMMANDEM_IN_VM=1, the guest
+// side) records it, and the VM driver records on the host after a full pass.
+func TestSwiftHookJobsMemoRecordedOnlyWithRelaunch(t *testing.T) {
+	t.Parallel()
+	swiftHookJobsRequireActualXcode(t)
+	host := swiftHookJobsRecordedRun(t, true, "")
+	for _, line := range host.aux {
+		if strings.HasPrefix(line, "memo") || line == "relaunch" {
+			t.Fatalf("host batch must not run relaunch or record swift-full: %q", host.aux)
+		}
+	}
+	if !strings.Contains(host.stderr, "relaunch cohort NOT RUN on the host") {
+		t.Fatalf("host batch must disclose the skipped relaunch cohort: %q", host.stderr)
+	}
+	guest := swiftHookJobsRecordedRunEnv(t, true, "", "COMMANDEM_IN_VM=1")
+	if want := []string{"relaunch", "go", "memo record swift-full"}; !reflect.DeepEqual(guest.aux, want) {
+		t.Fatalf("relaunch-running batch must record swift-full: got %q want %q", guest.aux, want)
+	}
+	failed := swiftHookJobsRecordedRunEnv(t, true, "snapshot", "COMMANDEM_IN_VM=1")
+	for _, line := range failed.aux {
+		if strings.HasPrefix(line, "memo") {
+			t.Fatalf("failed batch must not record swift-full: %q", failed.aux)
+		}
+	}
+	vm, err := os.ReadFile(filepath.Join(filepath.Dir(swiftTestFocusedScript(t)), "..", "swift-test-batch-vm.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(vm), `if [ $green = 1 ]; then
+  "$repo/scripts/git-hooks/tested-tree.sh" record swift-full`) {
+		t.Fatal("swift-test-batch-vm.sh must record swift-full only after a full green pass")
 	}
 }

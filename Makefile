@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package release-script-test package notarize package-cli notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots live-snapshots-vm your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test android-release android-release-test play-screenshots play-screenshots-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck push-relay-test
+.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package release-script-test package notarize package-cli notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-snapshots ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots live-snapshots-vm swift-test-batch-vm soak-vm packaged-install-check-vm your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test android-release android-release-test play-screenshots play-screenshots-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck push-relay-test
 
 # Release packaging (docs/dev-workflow.md "Packaging a release"). `package`
 # embeds a universal commandem into a copy of the built app, signs it with the
@@ -316,13 +316,24 @@ menubar-test:
 # menubar-test remains the complete-batch alias for existing callers.
 # Keep this hermetic process cohort separate: other native tests retain shared
 # registry state. The account-using zero-turn Claude probe is not selected.
+# This cohort launches the app (LiveChatRelaunchRuntimeTests), so it refuses on the
+# host (owner directive 2026-11-28: nothing that launches the app runs on the owner's
+# desktop). Run it with `make swift-test-batch-vm`; the guest sets COMMANDEM_IN_VM=1.
 menubar-relaunch-test:
+	@if [ "$$COMMANDEM_IN_VM" != 1 ]; then \
+		echo "commandem: menubar-relaunch-test REFUSED on the host: it launches the app. Use: make swift-test-batch-vm (runs it in the Tart VM)." >&2; \
+		exit 1; \
+	fi
 	python3 scripts/test-live-relaunch.py
+# Host side of the batch: the relaunch cohort is skipped, loudly, and never counted.
+menubar-relaunch-host-notice:
+	@if [ "$$COMMANDEM_IN_VM" = 1 ]; then $(MAKE) menubar-relaunch-test; \
+	else echo "swift-test-batch: relaunch cohort NOT RUN on the host (it launches the app); run make swift-test-batch-vm for it" >&2; fi
 swift-test-full:
 	python3 scripts/native-qualification/with-awake-display.py -- $(MAKE) swift-test-full-awake
 swift-test-full-awake:
 	cd menubar && ./swiftpm.sh test --jobs 2 --skip '(^|\.)SnapshotTests/'
-	$(MAKE) menubar-relaunch-test
+	$(MAKE) menubar-relaunch-host-notice
 	COMMANDEM_E2E_SWIFT=1 scripts/git-hooks/go-test-capped.sh -count=1 -run '^TestSwiftTestFocusedDiscriminationControl$$' ./test/e2e
 snapshot-test:
 	python3 scripts/native-qualification/with-awake-display.py -- $(MAKE) snapshot-test-awake
@@ -335,9 +346,10 @@ swift-test-batch:
 	$(MAKE) snapshot-test || snapshot_status=$$?; \
 	printf 'swift-test-batch: full=%s snapshot=%s\n' "$$full_status" "$$snapshot_status"; \
 	if [ "$$full_status" -eq 0 ] && [ "$$snapshot_status" -eq 0 ]; then \
-		scripts/git-hooks/tested-tree.sh record swift-full || true; \
+		if [ "$$COMMANDEM_IN_VM" = 1 ]; then scripts/git-hooks/tested-tree.sh record swift-full || true; \
+		else echo "swift-test-batch: relaunch cohort did not run on the host, so no complete-suite memo is recorded; make swift-test-batch-vm records it"; fi; \
 	else exit 1; fi
-.PHONY: swift-test-batch snapshot-test swift-test-full-awake snapshot-test-awake
+.PHONY: menubar-relaunch-host-notice soak-refuse-host swift-test-batch snapshot-test swift-test-full-awake snapshot-test-awake
 # Re-run only the XCTest classes that failed in a previous full run:
 #   make swift-test-rerun-failed LOG=/tmp/batchN-swift.log
 # Triage only. The batch still ends with ONE complete `make swift-test-batch` on
@@ -383,6 +395,13 @@ ios-test-sim:
 	cd ios && xcodebuild test -project Commandem.xcodeproj -scheme Commandem \
 		-destination '$(IOS_SIM)' -derivedDataPath build \
 		CODE_SIGNING_ALLOWED=NO -quiet
+# iOS visual snapshots: every main screen (Needs you, Chats, Fleet, Bridge, a
+# project page with Plan, Queue, Review, Diff) from demo data, dark and light,
+# iPhone and iPad, to ios/.snapshots/*.png. Headless simulators only, with a
+# frontmost-app guard; see docs/testing.md. IOS_SNAPSHOT_BREAK=<screen> is the
+# planted control and must make this fail.
+ios-snapshots:
+	commandem slot run --label ios-snapshots -- ./scripts/ios_snapshots.py
 # A visible Duo device profile does not prove its iOS 27.1+ runtime exists.
 # This lane fails closed in that state. Pose changes happen in Simulator;
 # captures retain the exact runtime/device/display evidence, and verify requires
@@ -565,6 +584,24 @@ live-snapshots:
 live-snapshots-vm:
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
 	./scripts/live-snapshots-vm.sh
+# `make swift-test-batch-vm` -- the full Swift batch (ordinary, relaunch, snapshot cohorts)
+# inside the Tart VM, headless. Builds the test products and debug app on the host (no
+# activation), then scripts/swift-test-batch-vm.sh. Prints `swift-test-batch-vm: full=N
+# relaunch=N snapshot=N` and exits non-zero unless all are 0.
+# Planted control: `make swift-test-batch-vm PLANT_TEST_FAILURE=1` must exit non-zero.
+# BATCH_COHORTS="relaunch" runs a subset. See docs/testing.md.
+swift-test-batch-vm:
+	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build --build-tests -c debug
+	./scripts/swift-test-batch-vm.sh
+# `make soak-vm` -- the interaction soak in the Tart VM (the host `make soak` launches the
+# app and is refused on the host). SOAK_PLANT=nopass is the red control.
+soak-vm:
+	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
+	./scripts/soak-vm.sh
+# `make packaged-install-check-vm VM=commandem-sonoma-qa [APP=Commandem.app|.zip]` -- the
+# packaged-app install check (RC runbook F2). PLANT=corrupt-bundle is the red control.
+packaged-install-check-vm:
+	COMMANDEM_TEST_VM=$(or $(VM),commandem-sonoma-qa) ./scripts/packaged-install-check-vm.sh $(APP)
 # `make your-day` -- the owner's everyday flows against the REAL assembled app
 # with fake agents (test/fakeagents), isolated HOME/support/prefs, Midnight
 # theme. Report: menubar/.build/your-day/report-<timestamp>.json. See
@@ -614,6 +651,13 @@ SOAKSECOND ?= diff
 # COMMANDEM_SOAK_ALLOW_BUSY=1 overrides the load guard, loudly. The
 # concurrency guard has no override: two runs sharing one support dir is not a
 # trade-off, it is a broken measurement.
+# `make soak` launches the real app on the host, so it refuses (owner directive 2026-11-28).
+# The VM target is `make soak-vm`; COMMANDEM_IN_VM=1 (set by the guest) is the only way past.
+soak-refuse-host:
+	@if [ "$$COMMANDEM_IN_VM" != 1 ]; then \
+		echo "commandem: soak REFUSED on the host: it launches the app and types into it. Use: make soak-vm (Tart VM, headless)." >&2; \
+		exit 1; \
+	fi
 soak-preflight:
 	@# Match the EXECUTABLE, not any command line mentioning the module. A bare
 	@# -f "CommandemMenuBar" also matches swift-frontend's `-module-name
@@ -653,7 +697,7 @@ soak-preflight:
 
 # COMMANDEM_SOAK_HOME_WIDGETS supplies a home_widgets preference string.
 # LiveSoak writes it to the throwaway support settings.toml before model launch.
-soak: soak-preflight
+soak: soak-refuse-host soak-preflight
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
 	rm -rf "$(SOAKDIR)" && mkdir -p "$(SOAKDIR)"
 	./scripts/soak-seed-registry.sh "$(SOAKDIR)"

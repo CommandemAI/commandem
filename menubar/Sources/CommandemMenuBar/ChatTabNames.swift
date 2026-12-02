@@ -4,6 +4,9 @@ enum ChatTabNameLookup: Equatable, Sendable {
     /// Raw validated Go names; every alias belongs to the exact durable tab.
     case available([String])
     case unavailable
+    /// Go refused to allocate because the name registry is full
+    /// (`ChatTabNameReader.nameLimitExitCode`); not a read failure.
+    case limitReached
 
     var detailText: String {
         switch self {
@@ -17,6 +20,8 @@ enum ChatTabNameLookup: Equatable, Sendable {
             return prefix + shown + remainder
         case .unavailable:
             return "Permanent @name unavailable"
+        case .limitReached:
+            return "Name limit reached"
         }
     }
 
@@ -33,11 +38,13 @@ actor ChatTabNameReader {
         let ok: Bool
         let output: String
         let truncated: Bool
+        let exitCode: Int32
 
-        init(ok: Bool, output: String, truncated: Bool = false) {
+        init(ok: Bool, output: String, truncated: Bool = false, exitCode: Int32 = 0) {
             self.ok = ok
             self.output = output
             self.truncated = truncated
+            self.exitCode = exitCode
         }
     }
 
@@ -45,6 +52,9 @@ actor ChatTabNameReader {
     typealias Clock = @Sendable () -> Date
     static let shared = ChatTabNameReader()
     static let arguments = ["announce", "name", "ls", "--json"]
+    /// Exit status of `announce name ensure` when only the 128-name cap refused
+    /// it (`announce.ExitNameLimit` in Go).
+    static let nameLimitExitCode: Int32 = 3
     static let captureTimeout: TimeInterval = 8
     static let cacheTTL: TimeInterval = 10
 
@@ -90,13 +100,21 @@ actor ChatTabNameReader {
     // CLI paths also retain byte identity; no Unicode/path canonicalization.
     private var cache: [Data: Cached] = [:]
     private var flights: [Data: Flight] = [:]
+    /// Tabs whose last allocation was refused for the limit, so the hover can
+    /// say why instead of "No permanent @name assigned". Cleared on success.
+    private var limitRefused: Set<Data> = []
+
+    private static func tabKey(project: String, preferenceKey: String) -> Data {
+        Data((project + "\u{0}" + preferenceKey).utf8)
+    }
 
     init(capture: Capture? = nil, clock: Clock? = nil) {
         self.capture = capture ?? { path, arguments, timeout in
             let result = await CommandemExec.capture(commandemPath: path, arguments, timeout: timeout)
             // CommandemExec currently returns complete stdout, or ok=false on
             // its deadline; it does not truncate successful captures.
-            return CaptureResult(ok: result.ok && result.exitCode == 0, output: result.output)
+            return CaptureResult(ok: result.ok && result.exitCode == 0, output: result.output,
+                                 exitCode: result.exitCode)
         }
         self.clock = clock ?? { Date() }
     }
@@ -114,7 +132,12 @@ actor ChatTabNameReader {
             return .unavailable
         }
         let directory = await loadDirectory(path: path, forceRefresh: forceRefresh)
-        return directory.lookup(project: project, preferenceKey: preferenceKey)
+        let found = directory.lookup(project: project, preferenceKey: preferenceKey)
+        if case .available(let names) = found, names.isEmpty,
+           limitRefused.contains(Self.tabKey(project: project, preferenceKey: preferenceKey)) {
+            return .limitReached
+        }
+        return found
     }
 
     /// Every CURRENT (non-alias) name of one project, as (name, preferenceKey).
@@ -192,6 +215,11 @@ actor ChatTabNameReader {
             let binding: Binding
             enum CodingKeys: String, CodingKey { case schemaVersion = "schema_version", binding }
         }
+        let tab = Self.tabKey(project: target.project, preferenceKey: target.preferenceKey)
+        if !reply.ok, reply.exitCode == Self.nameLimitExitCode {
+            limitRefused.insert(tab)
+            return .limitReached
+        }
         guard reply.ok, !reply.truncated, reply.output.utf8.count <= 2_097_152,
               let assigned = try? JSONDecoder().decode(Assigned.self, from: Data(reply.output.utf8)),
               assigned.schemaVersion == 1 else { return .unavailable }
@@ -201,6 +229,7 @@ actor ChatTabNameReader {
               Data(binding.project.utf8) == Data(target.project.utf8),
               Data(binding.preferenceKey.utf8) == Data(target.preferenceKey.utf8),
               Self.validNamespace(binding) else { return .unavailable }
+        limitRefused.remove(tab)
         invalidate(commandemPath: target.commandemPath)
         return .available([binding.name])
     }

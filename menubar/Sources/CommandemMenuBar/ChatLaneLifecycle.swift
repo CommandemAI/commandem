@@ -22,6 +22,7 @@ final class ChatLaneLifecycle {
     // through every publish (the same always-resend discipline sessionID
     // already uses) so an ordinary turn-boundary event never wipes it.
     private var transportDir: String?
+    private var model: String?
     private var transportGeneration: UInt64?
     private var published = ChatLaneLifecycle.initialMetadata
 
@@ -63,6 +64,14 @@ final class ChatLaneLifecycle {
         // session identity as soon as the provider assigns or replaces it.
         // Duplicate events are filtered above, and the binding writes off-main.
         if next != nil || !busy { publishIfChanged() }
+    }
+
+    /// The model an init event reported. Empty never overwrites a known value;
+    /// an unchanged value publishes nothing (publishIfChanged filters it).
+    func observedModel(_ value: String?) {
+        guard let value, !value.isEmpty, value != model else { return }
+        model = value
+        publishIfChanged()
     }
 
     /// Called once right after a transport-capable spawn (dir known, generation
@@ -109,7 +118,8 @@ final class ChatLaneLifecycle {
         let metadata = ChatProcessLedger.Metadata(
             sessionID: sessionID, state: state?.rawValue,
             lastTurnEnd: lastTurnEnd, preview: preview,
-            transportDir: transportDir, transportGeneration: transportGeneration)
+            transportDir: transportDir, transportGeneration: transportGeneration,
+            model: model)
         guard metadata != published else { return }
         published = metadata
         publish(metadata)

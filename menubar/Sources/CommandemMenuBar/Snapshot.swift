@@ -1401,6 +1401,16 @@ enum Snapshot {
     /// Renderer parity: a SHORT chat (all rows on the SwiftUI path) whose
     /// assistant messages carry ```options and ```options-multi fences. Must
     /// show tappable choices, not a code card titled OPTIONS.
+    /// Output tab with no log set, and a real read error (kept distinct).
+    static func renderLogOutcomeSamples(into dir: String) {
+        shot("log-no-log-set", into: dir, size: CGSize(width: 560, height: 320)) {
+            LogOutcomeStateView(outcome: .noLogSet, onOpenConfig: {})
+        }
+        shot("log-read-failed", into: dir, size: CGSize(width: 560, height: 320)) {
+            LogOutcomeStateView(outcome: .readFailed(reason: "tail failed: permission denied"))
+        }
+    }
+
     static func renderShortChatOptionsSample(into dir: String) {
         let noop = ChatRowActions(
             copy: { _ in }, reply: { _ in }, editRewind: { _ in },
@@ -2992,6 +3002,7 @@ enum Snapshot {
         renderOptionsMultiComposerSample(into: dir)
         renderMentionSuggestionSamples(into: dir)
         renderShortChatOptionsSample(into: dir)
+        renderLogOutcomeSamples(into: dir)
         renderLocalModelLabelSample(into: dir)
         renderInferredOptionChipsSample(into: dir)
         renderInferredSectionTitlesSample(into: dir)
@@ -10219,6 +10230,7 @@ enum Snapshot {
         let reviewEmptyDoc = ReviewDoc.build(sections: ReviewPlan.plan(input: BridgeFixtures.reviewEmpty, scope: .all, now: bridgeNow),
                                              now: bridgeNow, lastDecided: "Commandem, merged yesterday")
         shot("79-review-empty", into: dir, size: CGSize(width: 720, height: 200)) { BridgeDocPreview(text: reviewEmptyDoc.text) }
+        renderChecksGateTiles(into: dir)
         renderBridgeSquadronSamples(into: dir)
         renderDashboardSamples(into: dir)
         #if DEBUG
@@ -11725,6 +11737,30 @@ enum SnapshotFootprint {
             h.seekToEndOfFile(); h.write(data); try? h.close()
         } else {
             FileManager.default.createFile(atPath: path, contents: data)
+        }
+    }
+}
+
+
+extension Snapshot {
+    /// Checks tab tiles for the newest real gate (Mission m-8440db10): a fresh
+    /// nightly pass, a failing slot-run, and only-stale. Fixture data only.
+    static func renderChecksGateTiles(into dir: String) {
+        let now = Date()
+        func tiles(_ c: ControlCheck) -> [OverviewTile] {
+            var s = ControlPaneState(hasManifest: true)
+            s.check = c
+            return ControlTiles.checks(s, now: now)
+        }
+        let cases: [(String, [OverviewTile])] = [
+            ("fresh-nightly", tiles(ControlCheck(ok: true, failing: [], startedAt: now.addingTimeInterval(-3 * 3600), source: "nightly"))),
+            ("failing-test-run", tiles(ControlCheck(ok: false, failing: ["test run"], startedAt: now.addingTimeInterval(-1800), source: "slot-run"))),
+            ("stale-only", tiles(ControlCheck(ok: false, failing: [], startedAt: now.addingTimeInterval(-70 * 86400), passing: 3, source: "check", stale: true))),
+        ]
+        for (name, t) in cases {
+            shot("checks-gates-\(name)", into: dir, size: CGSize(width: 760, height: 190)) {
+                ProjectTileGrid(tiles: t).padding(Space.sm)
+            }
         }
     }
 }
