@@ -16,6 +16,14 @@ rather than repeating them.
   terminals, file locks, paths, service supervision, notifications). Then a Windows sandbox design pass,
   which has started. The WSL stages in section 2 (S0 to S2, S5 to S7) are re-planned against the native
   core. S3 (desktop API) and S4 (parity shell) are unchanged and can start now.
+- **Sandbox modes (later the same day):** the default stays no-admin: a Job Object plus a
+  low-integrity write wall, disclosed honestly. An optional hardened mode may ask for admin once at
+  install: AppContainer profiles with a loopback exemption, or a dedicated sandbox user plus an
+  outbound firewall rule. The probes choose between them. Staged plan A to H is on the Mission:
+  probes first (A) in the ARM64 VM with a fake agent and a no-confinement control where every escape
+  must succeed, then the Job Object launcher (B), per-dimension posture on receipts plus a Windows
+  deny-list corpus (C), the write wall (D), AppContainer capture (E), AppContainer agent runs only if
+  probe 6 passes (F), hardened egress (G), and a non-root WSL backend (H).
 - **Store:** the draft stays hidden until the standalone app works.
 - **Beta canary:** approved in principle at the beta gate: criteria written first, a small sample, and
   the exact budget shown to the owner before any spend.
