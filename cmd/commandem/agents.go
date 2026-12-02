@@ -616,7 +616,19 @@ func editAgent(cmd *cobra.Command, args []string, rawName string) int {
 		fmt.Fprintf(os.Stderr, "commandem: read %s: %v\n", path, err)
 		return 1
 	}
-	content := string(raw)
+	content := applyAgentEditFlags(cmd, string(raw))
+	if err := store.WriteAtomic(path, []byte(content), 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: write %s: %v\n", path, err)
+		return 1
+	}
+	fmt.Printf("Updated agent %q in %s.\n", existing.Name, hit.Name)
+	return 0
+}
+
+// applyAgentEditFlags applies the --description/--model/--tools/--instructions
+// flags the caller actually set to an agent file's content; unset flags leave
+// their field alone. Shared by the project and the shared-library edit paths.
+func applyAgentEditFlags(cmd *cobra.Command, content string) string {
 	if cmd.Flags().Changed("description") {
 		v, _ := cmd.Flags().GetString("description")
 		content = replaceFrontmatterField(content, "description", descriptionFieldLines(v))
@@ -633,12 +645,7 @@ func editAgent(cmd *cobra.Command, args []string, rawName string) int {
 		v, _ := cmd.Flags().GetString("instructions")
 		content = replaceAgentBody(content, v)
 	}
-	if err := store.WriteAtomic(path, []byte(content), 0o644); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: write %s: %v\n", path, err)
-		return 1
-	}
-	fmt.Printf("Updated agent %q in %s.\n", existing.Name, hit.Name)
-	return 0
+	return content
 }
 
 // frontmatterFieldBounds returns the [start, end) line range key's entry
