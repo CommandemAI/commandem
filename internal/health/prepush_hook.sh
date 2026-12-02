@@ -604,6 +604,25 @@ if [ -f .pre-commit-config.yaml ] \
                 echo "pre-push REFUSED: exported tree differs from pushed tree $tree." >&2
                 exit 1
             fi
+            # Windows cross-check range logic (2026-12-02): tell the delegated
+            # windows-cross-check hook whether this push touches Go build inputs.
+            # Unknown (unresolvable base, diff failure) stays unset, which runs it.
+            go_changed=""
+            if [ "$_rsha" = "$zero" ]; then
+                xc_range=("$full_sha" --not --remotes)
+            else
+                xc_range=("$_rsha..$full_sha")
+            fi
+            if [ "$_rsha" != "$zero" ] && ! git rev-parse --verify -q "${_rsha}^{commit}" >/dev/null 2>&1; then
+                : # base commit not present locally: range unknown
+            elif xc_files="$(git log --format= --name-only "${xc_range[@]}" 2>/dev/null)"; then
+                if printf '%s\n' "$xc_files" | grep -Eq '(\.go$)|(^|/)go\.(mod|sum)$'; then
+                    go_changed=1
+                else
+                    go_changed=0
+                fi
+            fi
+            export COMMANDEM_PUSH_GO_CHANGED="$go_changed"
             skip_go=0
             if tt_msg="$(bash "$tt" check-tree go "$tree" "$_pp_tree" 2>&1)"; then
                 skip_go=1

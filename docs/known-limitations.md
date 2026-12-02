@@ -686,10 +686,13 @@ Generated from `docs/known-issues.json` (39 entries, as of 2026-11-29). A **know
   has an undefined helper); the gate covers `go build` only. Nothing here has
   run natively on Windows beyond the 2026-10-15 test run noted below.
   **Later W1 qualification.** Whole-module Windows build and vet are checked on
-  amd64 and arm64 only by `make cross-check`, which `make ci-local` runs by hand;
-  no git hook, pre-push step or hosted CI runs it (no `.github` workflows exist),
-  so a Windows break lands unseen until someone runs it (`internal/testleak`
-  and an `internal/terminals` test broke it on main in 2026-11/12). Team and account server storage refuses to open on Windows
+  amd64 and arm64 by `make cross-check` (run by `make ci-local`) and, for the
+  Windows build and vet halves, by the `windows-cross-check` pre-push hook
+  (owner decision 2026-12-02; skipped when the pushed range has no `.go`,
+  `go.mod` or `go.sum` change). Before that it was manual and a Windows break
+  landed unseen (`internal/testleak` and an `internal/terminals` test broke it
+  on main in 2026-11/12). Linux cross-builds still run only in `make
+  cross-check`; no hosted CI exists (no `.github` workflows). Team and account server storage refuses to open on Windows
   because the Unix audit and lock paths require no-follow file opens. The
   Ubuntu CI job runs selected native Go tests in addition to build and vet.
   Scope is limited to the listed Linux runtime packages.
