@@ -74,7 +74,7 @@ struct MobileBotsView: View {
         .listStyle(.insetGrouped)
         .mobileThemedScrollableBackground()
         .accessibilityIdentifier("bots.list")
-        .navigationTitle("Bots")
+        .navigationTitle(MobileBotsScreen.title)
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task {

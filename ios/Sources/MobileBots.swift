@@ -110,6 +110,10 @@ struct MobileBotLoadoutRow: Equatable {
 
 /// The screen's pure model: it only words what the server sent.
 struct MobileBotsScreen: Equatable {
+    /// The screen title and the Fleet link label; asserted equal to
+    /// contract/vocab.json web_screen_labels.bots by MobileBotsTests.
+    static let title = "Bots"
+
     var data: BotsResponse?
     var error: String?
 

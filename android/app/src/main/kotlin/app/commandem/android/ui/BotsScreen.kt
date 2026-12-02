@@ -77,7 +77,7 @@ internal fun BotsScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text("Bots") },
+                title = { Text(BotsModel.TITLE) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
