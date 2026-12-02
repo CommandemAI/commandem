@@ -224,7 +224,7 @@ enum ProjectOverviewSnapshotData {
             #"{"id":"claude-\#(i)","agent":"claude","model":\#(model),"task":"Check the model line","status":"running","staleness":"fresh","silent_seconds":60,"workbench_dir":"/w/claude-\#(i)","chat_address":"claude@s\#(i)","session_id":"sess-\#(i)","heartbeat_at":"\#(iso(now))"}"#
         }
         modelStates.squadrons = .ok(try! JSONDecoder().decode(SquadronListJSON.self,
-            from: Data(#"{"squadrons":[{"id":"sq-1","project":"Sample","open":true,"members":[\#(started(1, model: "null")),\#(started(2, model: "\"claude-sonnet-5-5\""))]}]}"#.utf8)).squadrons)
+            from: Data(#"{"squadrons":[{"id":"sq-1","project":"Sample","open":true,"members":[\#(started(1, model: "null")),\#(started(2, model: "\"fixture-model-b\""))]}]}"#.utf8)).squadrons)
         return [Sample(name: "tracker-model-states", inputs: modelStates),
                 Sample(name: "pending-activity", inputs: pendingActivity), Sample(name: "unknown-activity", inputs: unknownActivity),
                 Sample(name: "stale-jobs", inputs: staleJobs), Sample(name: "busy", inputs: busyFinal), Sample(name: "calm", inputs: calm),
