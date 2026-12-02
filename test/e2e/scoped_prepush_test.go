@@ -46,15 +46,19 @@ func copyScopeScripts(t *testing.T, work string, rels ...string) {
 func scopeModule(t *testing.T, home, work string) {
 	t.Helper()
 	files := map[string]string{
-		"go.mod":      "module example.com/scope\n\ngo 1.21\n",
-		"a/a.go":      "package a\n\nfunc A() int { return 1 }\n",
-		"a/a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n",
-		"b/b.go":      "package b\n\nimport \"example.com/scope/a\"\n\nfunc B() int { return a.A() }\n",
-		"b/b_test.go": "package b\n\nimport \"testing\"\n\nfunc TestBNeedsOne(t *testing.T) {\n\tif B() != 1 {\n\t\tt.Fatal(\"dependent saw a changed A\")\n\t}\n}\n",
-		"d/d.go":      "package d\n",
-		"d/d_test.go": "package d_test\n\nimport (\n\t\"testing\"\n\n\t\"example.com/scope/a\"\n)\n\nfunc TestDXtestNeedsOne(t *testing.T) {\n\tif a.A() != 1 {\n\t\tt.Fatal(\"xtest importer saw a changed A\")\n\t}\n}\n",
-		"c/c.go":      "package c\n",
-		"c/c_test.go": "package c\n\nimport \"testing\"\n\nfunc TestC(t *testing.T) {}\n",
+		"go.mod":                     "module example.com/scope\n\ngo 1.21\n",
+		"a/a.go":                     "package a\n\nfunc A() int { return 1 }\n",
+		"a/a_test.go":                "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n",
+		"b/b.go":                     "package b\n\nimport \"example.com/scope/a\"\n\nfunc B() int { return a.A() }\n",
+		"b/b_test.go":                "package b\n\nimport \"testing\"\n\nfunc TestBNeedsOne(t *testing.T) {\n\tif B() != 1 {\n\t\tt.Fatal(\"dependent saw a changed A\")\n\t}\n}\n",
+		"d/d.go":                     "package d\n",
+		"d/d_test.go":                "package d_test\n\nimport (\n\t\"testing\"\n\n\t\"example.com/scope/a\"\n)\n\nfunc TestDXtestNeedsOne(t *testing.T) {\n\tif a.A() != 1 {\n\t\tt.Fatal(\"xtest importer saw a changed A\")\n\t}\n}\n",
+		"c/c.go":                     "package c\n",
+		"c/c_test.go":                "package c\n\nimport \"testing\"\n\nfunc TestC(t *testing.T) {\n\t_ = \"x.md\" // names a doc: must not pull c in for a docs-only push\n}\n",
+		"cmd/commandem/main.go":      "package main\n\nimport \"example.com/scope/a\"\n\nfunc main() { _ = a.A() }\n",
+		"cmd/commandem/main_test.go": "package main\n\nimport \"testing\"\n\nfunc TestGoldenOutputs(t *testing.T) {}\n",
+		"test/e2e/e2e.go":            "package e2e\n",
+		"test/e2e/e2e_test.go":       "package e2e\n\nimport (\n\t\"testing\"\n\n\t\"example.com/scope/a\"\n)\n\nfunc TestSiteReferenceCLIContract(t *testing.T) { _ = a.A() }\n",
 	}
 	for rel, body := range files {
 		writeFixtureFile(t, work, rel, body)
@@ -72,8 +76,15 @@ func scopeRev(t *testing.T, home, work, rev string) string {
 	return strings.TrimSpace(out)
 }
 
-// runScope runs push-scope.py; returns its single stdout line and the package list.
 func runScope(t *testing.T, work, base, head string, env ...string) (string, string) {
+	t.Helper()
+	line, pk, _, _ := runScopeAt(t, work, base, head, env...)
+	return line, pk
+}
+
+// runScopeAt runs push-scope.py; returns its single stdout line, the package
+// list, the fast-check list and the output prefix.
+func runScopeAt(t *testing.T, work, base, head string, env ...string) (string, string, string, string) {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "scope")
 	cmd := exec.Command("python3", filepath.Join(scopeRepoRoot(t), "scripts", "git-hooks", "push-scope.py"),
@@ -84,7 +95,8 @@ func runScope(t *testing.T, work, base, head string, env ...string) (string, str
 		t.Fatalf("push-scope: %v\n%s", err, raw)
 	}
 	pk, _ := os.ReadFile(out + ".packages")
-	return strings.TrimSpace(string(raw)), string(pk)
+	ck, _ := os.ReadFile(out + ".checks")
+	return strings.TrimSpace(string(raw)), string(pk), string(ck), out
 }
 
 func scopeTestEnv(t *testing.T) []string {
@@ -413,5 +425,110 @@ exit 0
 	landed()
 	if !strings.Contains(steps(), "1 commits since last green: "+green[:9]) {
 		t.Fatalf("the owner step must give the range since the last green:\n%s", steps())
+	}
+}
+
+func scopeFixture(t *testing.T) (home, work string) {
+	t.Helper()
+	home = t.TempDir()
+	work = filepath.Join(home, "scope")
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mustHookGit(t, home, work, "init", "-q", "-b", "main")
+	mustHookGit(t, home, work, "config", "user.email", "t@e.com")
+	mustHookGit(t, home, work, "config", "user.name", "t")
+	copyScopeScripts(t, work, "scripts/go_package_jobs.py", "scripts/git-hooks/go-test-capped.sh", "scripts/git-hooks/go-test-events.py")
+	scopeModule(t, home, work)
+	return
+}
+
+func scopeCommit(t *testing.T, home, work, rel, body string) (string, string) {
+	t.Helper()
+	base := scopeRev(t, home, work, "HEAD")
+	writeFixtureFile(t, work, rel, body)
+	mustHookGit(t, home, work, "add", "-A")
+	mustHookGit(t, home, work, "commit", "-q", "-m", "chore: touch "+rel)
+	return base, scopeRev(t, home, work, "HEAD")
+}
+
+// Owner decision 2026-12-02: cmd/commandem and test/e2e (the slowest packages,
+// importing nearly everything) run in a scoped push only when a file inside
+// them changed; otherwise the background and nightly suites cover them.
+// (1) a leaf change runs neither; (2) a change inside cmd/commandem runs both;
+// a change inside test/e2e alone runs only it.
+func TestScopedPushSkipsCmdAndE2EUnlessTheyChanged(t *testing.T) {
+	home, work := scopeFixture(t)
+	const cmd, e2e = "example.com/scope/cmd/commandem\n", "example.com/scope/test/e2e\n"
+
+	base, head := scopeCommit(t, home, work, "a/a.go", "package a\n\nfunc A() int { return 1 }\n// leaf\n")
+	line, pk := runScope(t, work, base, head)
+	if !strings.HasPrefix(line, "scoped:") || strings.Contains(pk, "cmd/commandem") || strings.Contains(pk, "test/e2e") {
+		t.Fatalf("(1) a leaf change must not run cmd/commandem or test/e2e (both import it):\n%s\n%s", line, pk)
+	}
+	if !strings.Contains(pk, "scope/b\n") {
+		t.Fatalf("(1) control: ordinary dependents still run:\n%s", pk)
+	}
+
+	base, head = scopeCommit(t, home, work, "cmd/commandem/main.go", "package main\n\nimport \"example.com/scope/a\"\n\nfunc main() { _ = a.A() }\n// cmd\n")
+	_, pk = runScope(t, work, base, head)
+	if !strings.Contains(pk, cmd) || !strings.Contains(pk, e2e) {
+		t.Fatalf("(2) a change inside cmd/commandem must run cmd/commandem AND test/e2e:\n%s", pk)
+	}
+	base, head = scopeCommit(t, home, work, "cmd/commandem/testdata/golden/x.golden", "g\n")
+	_, pk = runScope(t, work, base, head)
+	if !strings.Contains(pk, cmd) || !strings.Contains(pk, e2e) {
+		t.Fatalf("(2) a golden under cmd/commandem must run both:\n%s", pk)
+	}
+
+	base, head = scopeCommit(t, home, work, "test/e2e/e2e.go", "package e2e\n\n// only\n")
+	_, pk = runScope(t, work, base, head)
+	if pk != e2e {
+		t.Fatalf("a test/e2e-only change runs only test/e2e:\n%s", pk)
+	}
+}
+
+// (3) A docs-only change runs zero Go test packages (c's test names x.md and
+// must not be pulled in) but still runs the fast checks: go build, docs
+// freshness, and for reference/verb-index pages the CLI contract tests.
+func TestScopedDocsOnlyPushRunsNoGoTestsButStillRunsFastChecks(t *testing.T) {
+	home, work := scopeFixture(t)
+	marker := filepath.Join(home, "freshness-ran")
+	writeFixtureFile(t, work, "scripts/verify_docs_freshness.py", "import pathlib\npathlib.Path(r'"+marker+"').write_text('ran')\n")
+	mustHookGit(t, home, work, "add", "-A")
+	mustHookGit(t, home, work, "commit", "-q", "-m", "chore: freshness stub")
+	env := scopeTestEnv(t)
+
+	base, head := scopeCommit(t, home, work, "docs/x.md", "# changed\n")
+	line, pk, checks, prefix := runScopeAt(t, work, base, head)
+	if !strings.HasPrefix(line, "scoped: 0 of") || pk != "" || checks != "docs-freshness\n" {
+		t.Fatalf("docs-only must select no packages and the freshness check: %q / %q / %q", line, pk, checks)
+	}
+	out, code := runCapped(t, work, env, prefix+".packages")
+	if code != 0 || !strings.Contains(out, "SCOPED run: 0+0") || strings.Contains(out, "step parallel") {
+		t.Fatalf("no Go test step may run for docs-only (exit %d):\n%s", code, out)
+	}
+	if _, err := os.Stat(marker); err != nil || !strings.Contains(out, "fast check docs-freshness") {
+		t.Fatalf("the docs freshness check must still run:\n%s", out)
+	}
+
+	// A reference page also runs the CLI contract checks, outside the scope.
+	base, head = scopeCommit(t, home, work, "gallery/reference-cli.json", "{}\n")
+	line, pk, checks, prefix = runScopeAt(t, work, base, head)
+	if pk != "" || checks != "docs-freshness\ncli-contract\n" {
+		t.Fatalf("a reference page selects the CLI contract checks, no packages: %q / %q / %q", line, pk, checks)
+	}
+	out, code = runCapped(t, work, env, prefix+".packages")
+	if code != 0 || !strings.Contains(out, "fast check cli-goldens") || !strings.Contains(out, "fast check site-pin") {
+		t.Fatalf("CLI contract checks must run (exit %d):\n%s", code, out)
+	}
+	// Control: a failing check fails the push even with zero packages.
+	writeFixtureFile(t, work, "scripts/verify_docs_freshness.py", "import sys\nsys.exit(3)\n")
+	out, code = runCapped(t, work, env, prefix+".packages")
+	if code != 0 || !strings.Contains(out, "WARNING docs-freshness is red") {
+		t.Fatalf("a red freshness check is advisory by default and says so (exit %d):\n%s", code, out)
+	}
+	if _, code := runCapped(t, work, append(env, "COMMANDEM_DOCS_FRESHNESS_BLOCKING=1"), prefix+".packages"); code == 0 {
+		t.Fatal("a failing docs check must fail a docs-only push when blocking")
 	}
 }
