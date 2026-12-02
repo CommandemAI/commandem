@@ -433,10 +433,13 @@ struct SettingsWindowView: View {
                    "statusline", "backup", "update", "notification", "login", "tray", "quit", "close", "window"],
     ]
 
-    private static let settingsGroups: [(title: String, sections: [SettingsSection])] = [
+    /// Sidebar groups. Input and System moved under Advanced; their raw values
+    /// (`keyboard`, `system`) are unchanged, so saved tabs and deep links hold.
+    static let settingsGroups: [(title: String, sections: [SettingsSection])] = [
         ("Agents & Work", [.agents, .loadouts, .security, .chat, .audio]),
         ("Workspace", [.appearance, .layout, .projects]),
-        ("App & Devices", [.notifications, .mobile, .keyboard, .system]),
+        ("App & Devices", [.notifications, .mobile]),
+        ("Advanced", [.keyboard, .system]),
     ]
 
     var body: some View {
