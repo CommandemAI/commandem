@@ -15,8 +15,10 @@ Mission 646 adds the complete declared-feature reference to this build. Follow
 `docs/reference-maintenance.md` when changing registries, controls or CLI help.
 Coverage of selected declarations is not certification of every runtime path.
 
-Before deployment, prevent unwanted Cloudflare Insights injection rather than
-widening the CSP. Keep the versioned `public, no-transform` response contract
+Cloudflare Web Analytics is intentional (owner decision 2026-12-02): the Pages
+project injects the beacon and the CSP allows its two hosts. Never hand-add the
+tag to static pages (double count). Before deployment, prevent any OTHER
+unwanted injection rather than widening the CSP further. Keep the versioned `public, no-transform` response contract
 or verify a scoped hosting configuration disables it. Inspect real browser
 requests: a Pages project read and ordinary curl can miss conditional injection.
 Production previously injected a script CSP blocked. Require

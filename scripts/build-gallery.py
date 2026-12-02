@@ -49,7 +49,7 @@ import pathlib
 import re
 import sys
 import tomllib
-from site_content import clean_links, pages, feed, sitemap, clean_route_headers, RESEARCH_ASSETS, apply_launch_state, PUBLIC_SITE_TOKENS, PUBLIC_RELEASE_LIVE, live_gate
+from site_content import BEACON_TAG, clean_links, pages, feed, sitemap, clean_route_headers, RESEARCH_ASSETS, apply_launch_state, PUBLIC_SITE_TOKENS, PUBLIC_RELEASE_LIVE, live_gate
 from site_styles import version_stylesheets, version_scripts
 from site_screenshots import screenshot_urls, version_screenshots, copy_screenshots
 
@@ -586,3 +586,16 @@ for name in RESEARCH_ASSETS:
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, target)
     print("copied reviewed research asset " + name)
+
+# Cloudflare Web Analytics (owner decision 2026-12-02). Pages-level injection is
+# not active on the live site, so the public beacon tag is added here, once per
+# built HTML page, so every current and future page gets exactly one. The token
+# is public by design. The CSP in gallery/_headers allows the two hosts.
+_beaconed = 0
+for _page in sorted((root / "dist").rglob("*.html")):
+    _html = _page.read_text(encoding="utf-8")
+    if "beacon.min.js" in _html or "</body>" not in _html:
+        continue
+    _page.write_text(_html.replace("</body>", BEACON_TAG + "</body>", 1), encoding="utf-8")
+    _beaconed += 1
+print("added Cloudflare Web Analytics beacon to %d page(s)" % _beaconed)

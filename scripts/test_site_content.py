@@ -302,6 +302,21 @@ class LaunchSectionTests(unittest.TestCase):
         self.assertIn("Strict-Transport-Security: max-age=15552000; includeSubDomains\n", text)
         self.assertNotIn("preload", text)
 
+    def test_csp_allows_cloudflare_web_analytics_hosts(self):
+        text = (self.ROOT / "gallery/_headers").read_text()
+        self.assertRegex(text, r"script-src [^;]*https://static\.cloudflareinsights\.com")
+        self.assertRegex(text, r"connect-src [^;]*https://cloudflareinsights\.com")
+
+    def test_privacy_discloses_site_analytics_and_index_scopes_telemetry_to_app(self):
+        priv = (self.ROOT / "gallery/privacy.html").read_text()
+        self.assertIn("Cloudflare Web Analytics", priv)
+        self.assertIn("cookieless", priv)
+        self.assertIn("No telemetry in the app", (self.ROOT / "gallery/index.html").read_text())
+
+    def test_beacon_tag_is_the_public_cloudflare_tag(self):
+        self.assertIn("static.cloudflareinsights.com/beacon.min.js", content.BEACON_TAG)
+        self.assertIn("65e4961597884f8fb1b66fbbc665255a", content.BEACON_TAG)
+
     def test_no_commandem_app_links_outside_registry(self):
         import re, subprocess
         out = subprocess.run(["git", "ls-files", "gallery", "README.md", "SECURITY.md", "CONTRIBUTING.md",

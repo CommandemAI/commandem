@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 import sys
-from site_content import (pages, CONTENT_PAGES, articles, feed, sitemap, clean_routes,
+from site_content import (BEACON_TAG, pages, CONTENT_PAGES, articles, feed, sitemap, clean_routes,
                           clean_links, apply_launch_state, PUBLIC_SITE_TOKENS,
                           RELEASES_DATA, matrix_errors, PUBLIC_RELEASE_LIVE, ORIGIN)
 from site_styles import version_stylesheets, stylesheet_errors, version_scripts, script_errors
@@ -346,7 +346,7 @@ def main():
     for _token, _value in PUBLIC_SITE_TOKENS.items():
         expected_docs = expected_docs.replace(_token, _value)
     expected_docs = clean_links(version_screenshots(ROOT, version_scripts(ROOT, version_stylesheets(ROOT, expected_docs))))
-    if docs_path.is_file() and docs != expected_docs:
+    if docs_path.is_file() and docs.replace(BEACON_TAG, "") != expected_docs:
         errors.append("Docs source and offline build differ")
     redirects = (DIST / "_redirects").read_text() if (DIST / "_redirects").is_file() else ""
     directives = "\n".join(line for line in redirects.splitlines()
@@ -364,6 +364,13 @@ def main():
         errors.append("unversioned site assets must not be cached immutable")
     if "Cache-Control: public, no-transform" not in headers:
         errors.append("reviewed payload preservation missing: hosting must not inject analytics")
+    for page in sorted(DIST.rglob("*.html")):
+        count = page.read_text(encoding="utf-8").count("beacon.min.js")
+        if "</body>" in page.read_text(encoding="utf-8") and count != 1:
+            errors.append(f"{page.relative_to(DIST)} has {count} analytics beacon tags (want exactly 1)")
+    csp = next((l for l in headers.splitlines() if "Content-Security-Policy" in l), "")
+    if "script-src" not in csp or "https://static.cloudflareinsights.com" not in csp or "https://cloudflareinsights.com" not in csp:
+        errors.append("CSP must allow Cloudflare Web Analytics (script-src static.cloudflareinsights.com, connect-src cloudflareinsights.com)")
     errors.extend(cache_freshness_errors(headers))
 
     if errors:
