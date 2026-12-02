@@ -10,6 +10,10 @@
 #   ISOLATE_SUPPORT=1 give the app a private COMMANDEM_SUPPORT_DIR (set INSIDE the wrapper,
 #     because sudo strips the environment) so the singleton lock cannot collide with anything;
 #   HANG_RECOVER_OFF=1 sets COMMANDEM_HANG_RECOVER_SECONDS=0 (freeze-recovery exit off);
+#   SKIP_LOGIN_ITEM_DISABLE=1 RED control: keep the old preflight (stop once, leave the app installed
+#     so the next boot auto-launches it); a reboot-then-check run must then show the boot-time
+#     instance running at preflight.
+#   KEEP_INSTALLED=1 leave /Applications/Commandem.app in place after the run.
 #   PREEXISTING=1 positive control: do NOT stop other instances, start one with `open` first
 #     and require the check to go red the same way a handoff does.
 set -u
@@ -40,8 +44,33 @@ stop_all() {
   pkill -x Commandem 2>/dev/null; for _ in $(seq 1 10); do pgrep -x Commandem > /dev/null || break; sleep 1; done
   pkill -9 -x Commandem 2>/dev/null; sleep 1
 }
-if [ "${PREEXISTING:-}" != 1 ]; then
-  if pgrep -x Commandem > /dev/null; then stop_all; note "preflight: stopped a running Commandem left over in the guest (see pkg-out/preflight.txt)"; fi
+pf() { echo "$*" | tee -a "$out/preflight.txt" >> "$res"; }
+if [ "${PREEXISTING:-}" = 1 ]; then
+  :
+elif [ "${SKIP_LOGIN_ITEM_DISABLE:-}" = 1 ]; then
+  # RED control: the pre-fix preflight.
+  if pgrep -x Commandem > /dev/null; then stop_all; pf "preflight: boot-time instance was running ($(sed -n '2p' "$out/preflight.txt" | tr -s ' ')); stopped once, login item NOT disabled (SKIP_LOGIN_ITEM_DISABLE=1)"
+  else pf "preflight: no instance running at script start (login item NOT disabled)"; fi
+else
+  # Disable the login item for this guest, then prove nothing is running and nothing holds the locks.
+  # What works here: sfltool resetbtm needs interactive authorization (denied over ssh, hangs on a
+  # GUI prompt) and System Events login items time out (no Automation grant), and the BTM database is
+  # not edited by hand. So: (1) clear the app's own "launch at login wanted" preference so it does not
+  # re-register itself, (2) stop every instance, (3) remove the installed bundle, so a login launch has
+  # nothing to open (it is reinstalled below for the check and removed again at exit). The BTM entry
+  # itself stays (dangling) in the guest.
+  if pgrep -x Commandem > /dev/null; then pf "preflight: boot-time instance was running ($(sed -n '2p' "$out/preflight.txt" | tr -s ' ')); stopping it"; fi
+  pf "login item before: $(sudo -n sfltool dumpbtm 2>/dev/null | grep -i -A8 'Name: Commandem' | grep -E 'Disposition|URL' | tr -s ' ' | tr '\n' ';')"
+  pf "login item before: app pref loginItem.wanted=$(defaults read com.scarcrux.commandem.menubar loginItem.wanted 2>&1 | head -1)"
+  defaults write com.scarcrux.commandem.menubar loginItem.wanted -bool false
+  stop_all
+  sudo -n rm -rf "$dest"
+  left="$(pgrep -x Commandem | tr '\n' ' ')"; held="$(locks)"
+  if [ -n "$left" ] || [ -n "$held" ]; then pf "FAIL preflight: after disabling, Commandem still running ($left) or locks held ($held)"; fail "preflight: could not clear Commandem and its locks"; fi
+  pf "login item disabled for this guest: loginItem.wanted=false, bundle removed from /Applications, BTM entry untouched. Verified: no Commandem process, no ui.lock/singleton.lock holder."
+fi
+if [ "${KEEP_INSTALLED:-}" != 1 ] && [ "${SKIP_LOGIN_ITEM_DISABLE:-}" != 1 ]; then
+  trap 'stop_all; sudo -n rm -rf "$dest"; sync; sudo -n sync; sleep 3; echo "cleanup: Commandem stopped and /Applications/Commandem.app removed and flushed to disk with sync (the VM is stopped right after; an unflushed delete came back at the next boot)" >> "$res"' EXIT
 fi
 sudo -n rm -rf "$dest"; sudo -n ditto "$root/payload/Commandem.app" "$dest" || fail "install: copy to /Applications failed"
 sudo -n xattr -cr "$dest" 2>/dev/null

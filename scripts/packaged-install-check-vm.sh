@@ -44,7 +44,7 @@ out="${PKGCHECK_OUT:-$repo/menubar/.pkg-check-vm/$vm${PLANT:+-$PLANT}${RUN_TAG:+
 rm -rf "$out"; mkdir -p "$out"
 start=$SECONDS
 envargs=()
-for k in RUNS ISOLATE_SUPPORT HANG_RECOVER_OFF; do [ -n "${!k:-}" ] && envargs+=(--env "$k=${!k}"); done
+for k in RUNS ISOLATE_SUPPORT HANG_RECOVER_OFF SKIP_LOGIN_ITEM_DISABLE KEEP_INSTALLED; do [ -n "${!k:-}" ] && envargs+=(--env "$k=${!k}"); done
 [ "${PLANT:-}" = preexisting ] && envargs+=(--env "PREEXISTING=1")
 "$here/vm-run.sh" --bare ${envargs[@]+"${envargs[@]}"} --stage-extra "$work/payload" --run-timeout $((300 + ${RUNS:-1} * 120)) --fetch "pkg-out:$out" -- ./scripts/packaged-install-guest.sh
 rc=$?
