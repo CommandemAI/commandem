@@ -97,6 +97,11 @@ func TestCustomACPFixture(t *testing.T) {
 			var p struct{ SessionID string }
 			_ = json.Unmarshal(msg.Params, &p)
 			update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "hello from fixture"}})
+			if result := os.Getenv("COMMANDEM_CUSTOM_ACP_USAGE_RESULT"); result != "" {
+				update(p.SessionID, map[string]any{"sessionUpdate": "usage_update", "used": 77, "size": 100})
+				response(promptID, json.RawMessage(result))
+				continue
+			}
 			if expectedHome := os.Getenv("COMMANDEM_CUSTOM_ACP_COPILOT_HOME"); expectedHome != "" {
 				if os.Getenv("COPILOT_HOME") != expectedHome || os.Getenv(agentaccount.CopilotTokenEnv) != copilotCredentialCanary ||
 					os.Getenv("GH_TOKEN") != "" || os.Getenv("GITHUB_TOKEN") != "" {
@@ -239,6 +244,49 @@ func TestCustomACPMessageStreamingAndApproval(t *testing.T) {
 	// normalization) keeps the precise "acp:fixture" attribution.
 	if stats.Unique != 3 || evidence[2].Provider != "acp" || evidence[2].Outcome != "allow" {
 		t.Fatalf("approval evidence: %+v stats=%+v", evidence, stats)
+	}
+}
+
+func TestCustomACPSeparatesContextAndTurnUsage(t *testing.T) {
+	for _, tc := range []struct {
+		name, result string
+		reported     bool
+		input        int
+		output       int
+	}{
+		{name: "omitted terminal usage", result: `{"stopReason":"end_turn"}`},
+		{name: "empty terminal usage", result: `{"stopReason":"end_turn","usage":{}}`},
+		{name: "legacy usage behind empty native object", result: `{"stopReason":"end_turn","usage":{},"_meta":{"quota":{"token_count":{"input_tokens":31,"output_tokens":7}}}}`, reported: true, input: 31, output: 7},
+		{name: "explicit zero usage", result: `{"stopReason":"end_turn","usage":{"inputTokens":0,"outputTokens":0}}`, reported: true},
+		{name: "native terminal usage", result: `{"stopReason":"end_turn","usage":{"inputTokens":11,"outputTokens":3}}`, reported: true, input: 11, output: 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			profile := customACPFixture(t, acpagent.SandboxNone)
+			t.Setenv("COMMANDEM_CUSTOM_ACP_USAGE_RESULT", tc.result)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			opts := ChatOpts{Project: "fixture-project", WorkingDir: t.TempDir(), Mode: "default", InteractiveApproval: true}
+			var contextUsage, turnUsage ChatEvent
+			_, err := runCustomACPTurn(ctx, profile, opts, "", "go", func(e ChatEvent) {
+				switch e.Event {
+				case "usage":
+					contextUsage = e
+				case "result":
+					turnUsage = e
+				}
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if contextUsage.UsageReported == nil || !*contextUsage.UsageReported ||
+				contextUsage.PromptTokens != 77 || contextUsage.ContextWindow != 100 {
+				t.Errorf("reported context usage lost after the result: %+v", contextUsage)
+			}
+			if turnUsage.UsageReported == nil || *turnUsage.UsageReported != tc.reported ||
+				turnUsage.PromptTokens != tc.input || turnUsage.OutputTokens != tc.output {
+				t.Errorf("terminal usage = %+v, want reported=%v input=%d output=%d", turnUsage, tc.reported, tc.input, tc.output)
+			}
+		})
 	}
 }
 
