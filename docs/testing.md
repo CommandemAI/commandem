@@ -171,6 +171,17 @@ results out. Build on the host first (the Makefile target does).
   `HANG_RECOVER_OFF=1`; control `PLANT=preexisting` starts a first instance with `open` and
   must go red with "exited by itself" (seen on sonoma). The corrupt-bundle control is red on
   both (`FAIL codesign`).
+  **Login item (2026-12-01):** the preflight now disables it for the guest, then verifies no
+  Commandem process and no `ui.lock`/`singleton.lock` holder before the check. `sfltool
+  resetbtm` needs interactive authorization (denied over ssh, hangs on a GUI prompt) and System
+  Events login items time out, and the BTM database is never edited by hand, so the preflight
+  sets the app's own `loginItem.wanted=false`, stops every instance and removes
+  `/Applications/Commandem.app`; the check reinstalls it and removes it again at exit, followed
+  by `sync` (an unflushed delete came back at the next boot because the VM is stopped hard).
+  What persists in a guest: the `loginItem.wanted=false` preference, no installed app between
+  runs, and the untouched (now dangling) BTM entry. `preflight.txt` records what was disabled.
+  Controls: `SKIP_LOGIN_ITEM_DISABLE=1` (old preflight, app left installed) shows the boot-time
+  instance at preflight on the next boot; `KEEP_INSTALLED=1` leaves the app in place.
 
 ## Sidebar stream lifecycle test catalog
 
