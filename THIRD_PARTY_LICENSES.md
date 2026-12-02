@@ -167,13 +167,11 @@ development-only tooling (`@raycast/eslint-config`, `typescript`,
 
 ## Fixtures from third-party tools
 
-`internal/agents/testdata/muse/schema/msp.schema.json` is the Muse Session
-Protocol schema exported by the Muse Code CLI (`muse schema
-generate-json-schema`, version 1.4.15) and added in commit `7708897cf`. Its
-license terms are not recorded in the repository. The export scan checks
-content findings and does not establish permission to redistribute this
-third-party fixture. Confirm vendor terms or replace the fixture before
-public distribution.
+The checked-in Muse adapter schema under
+`internal/agents/testdata/muse/schema/` is a hand-authored Commandem test
+fixture. It covers the messages used by the fake peer. Real CLI schema
+exports used for local development stay outside the public tree.
+
 
 ## Anthropic / external CLIs
 

@@ -11,9 +11,10 @@ Sources: `muse --help`, `muse exec --help`, `muse serve --help`, `muse schema`,
 provider is a built-in local stub, not a model; no network, account or spend.
 
 - `muse schema generate-json-schema --out DIR` exports the Muse Session
-  Protocol (MSP) v1 schema. Kept at
-  `internal/agents/testdata/muse/schema/msp.schema.json` (stable surface,
-  schema version 1, 75 methods, 47 notifications, 2 server requests).
+  Protocol (MSP) v1 schema. For a live check, export to the gitignored
+  directory `.muse-local-capture/`. The checked-in
+  `internal/agents/testdata/muse/schema/msp.schema.json` is a synthetic
+  contract covering the adapter's fake-peer tests.
 - `muse serve` speaks JSON-RPC 2.0, one JSON object per line, over stdio. The
   client owns the process. Observed handshake: `initialize` (reply carries
   `schema.version`, `sessionDurability`, `sandboxAvailability`, `museHome`),
@@ -152,7 +153,7 @@ proven equivalent to the `gemini-acp` column by
 | Claim | State |
 | --- | --- |
 | Echo-provider handshake, schema shapes, `initialized` requirement, UUIDv7 | Observed offline |
-| Fake host built from the exported schema validates every request and emitted notification | Tested |
+| Fake host checks the tested requests and notifications against the synthetic contract | Tested |
 | A real prompt-bound tool call arrives as `approval/request` and `approval/decide` is honored (allow runs it, deny blocks it) | Unverified |
 | Real `subject` shapes (shell command text, file `path` normalization, `access` values) | Unverified |
 | `promptUnmatched` and `denyUnmatched` do what their names say; whether the LLM judge fires under them | Unverified |

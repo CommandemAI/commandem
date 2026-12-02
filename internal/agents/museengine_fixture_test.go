@@ -1,13 +1,9 @@
 package agents
 
-// A fake `muse serve`, built from the schema the real binary exports
-// (testdata/muse/schema/msp.schema.json, `muse schema generate-json-schema`).
-// It is a re-exec of this test executable: no Muse binary, account or network
-// is involved. Every request the engine sends is validated against the real
-// schema's method params, and every notification or server request the fake
-// emits is validated against the real schema too, so the fake cannot drift
-// into shapes the real host would never send. What it cannot prove is how the
-// real, signed-in host behaves (see docs/design-muse-adapter.md "Unverified").
+// A fake muse serve using a hand-authored synthetic schema of the messages
+// these tests exercise. It re-executes the test binary without a Muse binary,
+// account, or network. The local contract checks keep the fake peer and adapter
+// in agreement. They do not establish compatibility with the real host.
 
 import (
 	"bufio"
@@ -244,8 +240,16 @@ func TestMuseFixture(t *testing.T) {
 	}
 	rawID := func(m map[string]any) json.RawMessage { b, _ := json.Marshal(m["id"]); return b }
 
+	checkClientRequest := func(method string, params map[string]any) error {
+		def, known := schema.params("methods", method)
+		if !known {
+			return fmt.Errorf("unknown method %s", method)
+		}
+		return schema.validate(def, normalize(params), method)
+	}
+
 	// next returns the next client message, validating requests against the
-	// real schema. Notifications ("initialized") and replies pass through.
+	// synthetic schema. Notifications ("initialized") and replies pass through.
 	next := func(wait time.Duration) (map[string]any, bool) {
 		select {
 		case m, ok := <-inbox:
@@ -255,14 +259,13 @@ func TestMuseFixture(t *testing.T) {
 			if method, isReq := m["method"].(string); isReq {
 				record(map[string]any{"method": method, "has_id": m["id"] != nil})
 				if m["id"] != nil {
-					def, known := schema.params("methods", method)
-					if !known {
+					p, _ := m["params"].(map[string]any)
+					if _, known := schema.params("methods", method); !known {
 						record(map[string]any{"event": "violation", "why": "unknown method " + method})
 						respondErr(rawID(m), -32601, "methodNotFound")
 						return m, true
 					}
-					p, _ := m["params"].(map[string]any)
-					if err := schema.validate(def, normalize(p), method); err != nil {
+					if err := checkClientRequest(method, p); err != nil {
 						record(map[string]any{"event": "violation", "why": "request " + err.Error()})
 						respondErr(rawID(m), -32602, "invalidParams")
 						return m, true
@@ -285,12 +288,15 @@ func TestMuseFixture(t *testing.T) {
 		method, _ := m["method"].(string)
 		record(map[string]any{"method": method, "has_id": m["id"] != nil})
 		p, _ := m["params"].(map[string]any)
+		if m["id"] != nil {
+			if err := checkClientRequest(method, p); err != nil {
+				record(map[string]any{"event": "violation", "why": "request " + err.Error()})
+				respondErr(rawID(m), -32602, "invalidParams")
+				continue
+			}
+		}
 		switch method {
 		case "initialize":
-			def, _ := schema.params("methods", "initialize")
-			if err := schema.validate(def, normalize(p), "initialize"); err != nil {
-				record(map[string]any{"event": "violation", "why": "request " + err.Error()})
-			}
 			availability, durability := "available", "durable"
 			if scenario == "sandbox-unavailable" {
 				availability = "unavailable"
@@ -313,10 +319,6 @@ func TestMuseFixture(t *testing.T) {
 		case "session/start", "session/resume":
 			if !initialized {
 				record(map[string]any{"event": "violation", "why": "session before initialized"})
-			}
-			def, _ := schema.params("methods", method)
-			if err := schema.validate(def, normalize(p), method); err != nil {
-				record(map[string]any{"event": "violation", "why": "request " + err.Error()})
 			}
 			if method == "session/start" {
 				if mode, _ := p["approvalMode"].(string); mode != "" {
