@@ -476,7 +476,9 @@ func runMuseScenario(e scenarioEnv) {
 		if os.Getenv("COMMANDEM_MUSE_FIXTURE_RECORD_APPROVAL_REQUEST") == "1" {
 			e.record(map[string]any{"event": "approval-request-witness", "method": "approval/request", "id": "srv-" + approvalID, "params": params})
 		}
-		e.serverRequest("srv-"+approvalID, "approval/request", params)
+		if e.name != "fold-only-write" {
+			e.serverRequest("srv-"+approvalID, "approval/request", params)
+		}
 		e.notify("approval/requested", params) // the real host also sends the fold; the engine must not duplicate the card
 		receipt := false
 		for {
@@ -522,6 +524,41 @@ func runMuseScenario(e scenarioEnv) {
 	}
 
 	switch e.name {
+	case "unasked-write", "unasked-shell", "unasked-read":
+		toolName := "write_file"
+		if e.name == "unasked-shell" {
+			toolName = "shell"
+		}
+		if e.name == "unasked-read" {
+			toolName = "read_file"
+		}
+		data := map[string]any{"tool": toolName, "args": "{}", "callId": "call-1"}
+		started(item("toolCall", "tool-1", "inProgress", data))
+		if e.mode != "denyUnmatched" && toolName != "read_file" {
+			writeEffect()
+		}
+		if e.mode == "denyUnmatched" && toolName != "read_file" {
+			completed(item("toolCall", "tool-1", "rejected", data))
+		} else {
+			completed(item("toolCall", "tool-1", "completed", data))
+			// A duplicate terminal notification must not repeat the notice.
+			completed(item("toolCall", "tool-1", "completed", data))
+		}
+		finish("completed", "")
+	case "fold-only-write":
+		data := map[string]any{"tool": "write_file", "args": "{}", "callId": "call-1"}
+		started(item("toolCall", "tool-1", "inProgress", data))
+		choice, id := request("appr-1", "tool-1", map[string]any{
+			"kind": "fileAccess", "access": "write", "path": "effect.txt", "toolName": "write_file",
+		}, false, 0)
+		settle("appr-1", "tool-1", id, choice, false, nil)
+		if choice == "allow-once" {
+			writeEffect()
+			completed(item("toolCall", "tool-1", "completed", data))
+		} else {
+			completed(item("toolCall", "tool-1", "rejected", data))
+		}
+		finish("completed", "")
 	case "reply", "resume", "wrong-workspace", "resume-other-id", "mode-ignored":
 		say("hello from synthetic muse", true)
 		finish("completed", "")
