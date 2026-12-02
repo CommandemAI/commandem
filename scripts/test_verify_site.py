@@ -34,6 +34,40 @@ verify_site = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verify_site)
 
 
+class SiteLaunchCTATests(unittest.TestCase):
+    pre = '<a class="btn small" href="https://commandem.ai/discord">Join the Discord</a>'
+    live = ('<a class="small btn" href="' +
+            verify_site.PUBLIC_SITE_TOKENS["__DOWNLOAD_URL__"] + '">Download</a>')
+
+    def test_rejects_mixed_navigation_ctas_in_a_built_page(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "index.html").write_text(f"<nav>{self.pre}</nav>")
+            (root / "reference.html").write_text(f"<nav>{self.pre}{self.live}</nav>")
+            self.assertEqual(verify_site.launch_cta_errors(root), [
+                "reference.html: navigation contains both PRE and LIVE launch buttons",
+            ])
+
+    def test_each_built_variant_can_link_to_discord_elsewhere(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "pre.html").write_text(f"<nav>{self.pre}</nav>")
+            (root / "live.html").write_text(f"<nav>{self.live}</nav><main>{self.pre}</main>")
+            self.assertEqual(verify_site.launch_cta_errors(root), [])
+
+    def test_each_authored_page_renders_separate_launch_variants(self):
+        for live in (False, True):
+            with self.subTest(live=live), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                for name in verify_site.pages(verify_site.ROOT):
+                    source = verify_site.ROOT / "gallery" / name
+                    built = verify_site.apply_launch_state(source.read_text(), live=live)
+                    for token, value in verify_site.PUBLIC_SITE_TOKENS.items():
+                        built = built.replace(token, value)
+                    (root / name).write_text(built)
+                self.assertEqual(verify_site.launch_cta_errors(root), [])
+
+
 class SiteReferencesTests(unittest.TestCase):
     def test_code_samples_require_shared_controls_not_inline_code(self):
         with tempfile.TemporaryDirectory() as folder:

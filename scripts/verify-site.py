@@ -14,7 +14,7 @@ from urllib.parse import unquote, urlparse
 import sys
 from site_content import (pages, CONTENT_PAGES, articles, feed, sitemap, clean_routes,
                           clean_links, apply_launch_state, PUBLIC_SITE_TOKENS,
-                          RELEASES_DATA, matrix_errors, PUBLIC_RELEASE_LIVE)
+                          RELEASES_DATA, matrix_errors, PUBLIC_RELEASE_LIVE, ORIGIN)
 from site_styles import version_stylesheets, stylesheet_errors, version_scripts, script_errors
 from site_screenshots import version_screenshots, screenshot_errors
 from verify_reference import reference_errors as feature_reference_errors
@@ -62,6 +62,41 @@ class References(HTMLParser):
     def handle_endtag(self, tag):
         if tag == "pre":
             self.pre_depth = max(0, self.pre_depth - 1)
+
+
+class NavigationLaunchButtons(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.nav_depth = 0
+        self.targets = set()
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "nav":
+            self.nav_depth += 1
+        if tag != "a" or not self.nav_depth:
+            return
+        values = dict(attrs)
+        if {"btn", "small"} <= set((values.get("class") or "").split()):
+            self.targets.add(values.get("href"))
+
+    def handle_endtag(self, tag):
+        if tag == "nav":
+            self.nav_depth = max(0, self.nav_depth - 1)
+
+
+def launch_cta_errors(root):
+    # LIVE hero/footer content may still link to Discord. The paired launch
+    # controls are the compact buttons in navigation.
+    targets = {ORIGIN + "/discord", PUBLIC_SITE_TOKENS["__DOWNLOAD_URL__"]}
+    errors = []
+    for page in sorted(root.rglob("*.html")):
+        parser = NavigationLaunchButtons()
+        parser.feed(page.read_text())
+        parser.close()
+        if targets <= parser.targets:
+            name = page.relative_to(root).as_posix()
+            errors.append(f"{name}: navigation contains both PRE and LIVE launch buttons")
+    return errors
 
 
 def parse_headers(text):
@@ -213,6 +248,7 @@ def main():
     errors.extend(code_copy_errors(ROOT / "gallery"))
     errors.extend(code_copy_errors(DIST))
     errors.extend(storefront_errors(DIST))
+    errors.extend(launch_cta_errors(DIST))
     errors.extend(feature_reference_errors(ROOT))
     actual_pages = {p.name for p in DIST.glob("*.html")}
     if actual_pages != set(pages(ROOT)):
