@@ -150,6 +150,14 @@ struct FleetView: View {
 
     private var runList: some View {
         List {
+            Section {
+                NavigationLink {
+                    MobileBotsView()
+                } label: {
+                    Label("Bots", systemImage: "square.stack.3d.up")
+                }
+                .accessibilityIdentifier("fleet.bots")
+            }
             projectSections
             if !inFlight.isEmpty {
                 Section(header: Text("In flight (\(inFlight.count))").foregroundStyle(StatusPalette.info(theme: mobileTheme))) {
