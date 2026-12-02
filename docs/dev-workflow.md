@@ -997,6 +997,11 @@ tree. `COMMANDEM_COMMIT_TESTS=1` forces the focused tests in a workbench;
 
 ### Update-path test (local, before anything is published)
 
+On the host `make update-path-test` refuses (it launches the throwaway app; owner override
+`COMMANDEM_ALLOW_HOST_APP_LAUNCH=1`). Run `make update-path-test-vm` instead: same positive and
+negative check in the Tart VM, with the good feed signed by a throwaway key (no keychain in the
+guest). The description below is what the check does.
+
 `make update-path-test` (`scripts/update-path-test.sh`; `UPDATE_PATH_ARGS="--app PATH"`
 to point at a built app, default `menubar/.build/Commandem.app`) proves the
 chain with no network beyond 127.0.0.1: it packages the app twice (ad hoc,
