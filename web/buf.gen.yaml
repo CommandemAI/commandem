@@ -1,9 +1,0 @@
-# Generates the TypeScript types for the change-notification stream from the
-# same proto the Go server serves (contract/proto/commandem/events/v1).
-# Run: npm run gen:events   (pinned buf + protoc-gen-es from devDependencies)
-version: v2
-clean: true
-plugins:
-  - local: node_modules/.bin/protoc-gen-es
-    out: src/gen
-    opt: target=ts

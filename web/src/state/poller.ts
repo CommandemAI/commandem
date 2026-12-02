@@ -42,6 +42,7 @@ export class Poller {
   private readonly clock: PollerClock;
 
   private inFlight = false;
+  private rerun = false;
   private backoffMs = 0;
   private timer: unknown = null;
   private stopped = true;
@@ -76,6 +77,23 @@ export class Poller {
       this.inFlight = false;
       this.ran = true;
     }
+    if (this.rerun) {
+      this.rerun = false;
+      await this.tick();
+    }
+  }
+
+  /** A change-notification refetch. Idle: a tick now. In flight: the data
+   * the notification announces may postdate what that fetch reads, so exactly
+   * ONE follow-up runs after it completes (any number of notifications in the
+   * meantime coalesce into it); dropping it would leave the screen stale
+   * until the next poll. */
+  refresh(): void {
+    if (this.inFlight) {
+      this.rerun = true;
+      return;
+    }
+    void this.tick();
   }
 
   private scheduleNext(): void {
