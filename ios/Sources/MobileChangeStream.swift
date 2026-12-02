@@ -272,7 +272,7 @@ final class MobileChangeFeed: ObservableObject {
             state = .connecting
             var wasLive = false
             do {
-                let stream = try await opener.open()
+                let stream = try await openWhilePolling()
                 wasLive = true
                 try await consume(stream)
             } catch ChangeStreamError.notFound {
@@ -289,6 +289,26 @@ final class MobileChangeFeed: ObservableObject {
             let delay = Self.backoff(attempt: attempt, timing: timing, random: random())
             attempt += 1
             await degradedWait(delay)
+        }
+    }
+
+    /// open() can hang before the response headers; the poll must not wait on
+    /// it. The poll runs beside the connect and ends when the connect answers.
+    private func openWhilePolling() async throws -> AsyncThrowingStream<ChangeEvent, Error> {
+        let opener = self.opener, sleep = self.sleep, poll = timing.pollInterval
+        let opening = Task { try await opener.open() }
+        let poller = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await sleep(poll) } catch { return }
+                if Task.isCancelled { return }
+                await self?.pollIfNotLive()
+            }
+        }
+        defer { poller.cancel() }
+        return try await withTaskCancellationHandler {
+            try await opening.value
+        } onCancel: {
+            opening.cancel()
         }
     }
 
