@@ -198,14 +198,26 @@ func TestWatchTimeoutRecoversWithoutGivingUp(t *testing.T) {
 			return nil, nil
 		},
 	}
-	var out bytes.Buffer
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	out := &bytes.Buffer{}
+	start := time.Now()
+	const deadline = 300 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	defer cancel()
-	Watch(ctx, baseConfig(f, func() string { return SourceBoth }, &out, func(Shot) {}))
+	Watch(ctx, baseConfig(f, func() string { return SourceBoth }, out, func(Shot) {}))
 	s := out.String()
 	if !strings.Contains(s, "will keep retrying") || !strings.Contains(s, "recovered") || strings.Contains(s, "unavailable") {
-		t.Fatalf("a transient timeout must read as retrying then recovered:\n%s", s)
+		t.Fatalf("a transient timeout must read as retrying then recovered (elapsed %s of %s deadline, mdfind calls=%d, load %s):\n%s",
+			time.Since(start), deadline, f.count("mdfind"), loadAvg(), s)
 	}
+}
+
+// loadAvg reports the 1-minute load average for failure messages.
+func loadAvg() string {
+	b, err := exec.Command("sysctl", "-n", "vm.loadavg").Output()
+	if err != nil {
+		return "unknown"
+	}
+	return strings.TrimSpace(string(b))
 }
 
 func TestWatchMissingBinaryIsPermanentAndStopsRetrying(t *testing.T) {
