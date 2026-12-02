@@ -205,6 +205,8 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var reachability = ReachabilityModel()
     @StateObject private var reviews = MobileReviewModel()
+    private static let feedOpener = ActiveMacChangeOpener()
+    @StateObject private var changeFeed = MobileChangeFeed(opener: RootView.feedOpener)
     @State private var selectedTab: MobileRootTab
     @AppStorage(MobileGestureShortcutPreferences.drawEnabledKey) private var drawEnabled = false
     @State private var showShortcuts = false
@@ -278,7 +280,20 @@ struct RootView: View {
         .id(api.activeProfileID ?? (api.demo ? "demo" : "unprofiled"))
         .environmentObject(reachability)
         .environmentObject(reviews)
+        .environmentObject(changeFeed)
         .task(id: api.activeProfileID) { reachability.start(api) }
+        // Live change notifications run only in the foreground (an inactive
+        // phase, such as the Face ID sheet, keeps the stream; background
+        // ends it and every poll). A Mac without --events answers 404 and
+        // the feed polls quietly.
+        .task(id: "\(scenePhase == .background):\(api.configured):\(api.demo):\(api.activeProfileID ?? "")") {
+            Self.feedOpener.api = api
+            changeFeed.stop()
+            if scenePhase != .background, api.configured, !api.demo { changeFeed.start() }
+        }
+        .onChange(of: changeFeed.needsYouTick) { _, _ in
+            Task { await reviews.refresh(api) }
+        }
         .task(id: "\(api.activeProfileID ?? "unprofiled"):\(api.demo)") {
             reviews.reset()
             await reviews.poll(api)
