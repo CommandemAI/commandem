@@ -8,8 +8,8 @@ import { navigate } from "../state/router";
 // The read-only Bots list: squadron templates (name, version, built-in or
 // yours, description) and Loadout names (GET /api/bots). Templates and
 // Loadouts are authored on the Mac; nothing here writes. Reached from the
-// Fleet screen, like Squadrons. "Bots" has no vocab.json label yet (the
-// vocab section labels cover only the nav tabs), so the title lives here.
+// Fleet screen, like Squadrons. The title is the vocab.json
+// web_screen_labels.bots label (asserted by BotsScreen.test.tsx).
 const BOTS_INTERVAL_MS = 30000;
 
 export function createBotsResource(api: ApiClient): PolledResource<BotsResponse> {
