@@ -69,6 +69,14 @@ func TestGrokACPFixture(t *testing.T) {
 			}
 			send(m.ID, map[string]any{"protocolVersion": version, "authMethods": []any{map[string]string{"id": auth}}, "agentCapabilities": map[string]any{"loadSession": strings.HasPrefix(scenario, "resume"), "promptCapabilities": map[string]bool{"image": false}}})
 		case "session/new":
+			switch scenario {
+			case "quota-at-start":
+				rpcErr(m.ID, "Rate limit reached; resets at 2026-12-03T00:00:00Z: "+grokSyntheticDiagnostic)
+				continue
+			case "auth-at-start":
+				rpcErr(m.ID, "401 Unauthorized: "+grokSyntheticDiagnostic)
+				continue
+			}
 			if scenario == "auth-required" {
 				rpcErr(m.ID, "synthetic cached authentication unavailable")
 				continue
@@ -110,6 +118,14 @@ func TestGrokACPFixture(t *testing.T) {
 					"timestamp": "2026-11-18T00:01:00Z", "content": map[string]string{"type": "text", "text": "saved Grok message"}}}})
 			send(m.ID, map[string]any{})
 		case "session/prompt":
+			switch scenario {
+			case "quota-at-prompt":
+				rpcErr(m.ID, "Rate limit reached; resets at 2026-12-03T00:00:00Z: "+grokSyntheticDiagnostic)
+				continue
+			case "auth-at-prompt":
+				rpcErr(m.ID, "Not logged in. Please run /login: "+grokSyntheticDiagnostic)
+				continue
+			}
 			if scenario == "prompt-diagnostic" {
 				rpcErr(m.ID, grokSyntheticDiagnostic)
 				continue
@@ -258,6 +274,9 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 	decisions := make(chan decisionLine, 1)
 	var events []ChatEvent
 	opts := ChatOpts{Project: "grok-qualification", AgentHome: filepath.Join(root, "grok-home"), WorkingDir: filepath.Join(root, "project"), InteractiveApproval: true, approvalDecisions: decisions}
+	if strings.HasPrefix(scenario, "quota-at-") {
+		opts.Account = "synthetic-profile"
+	}
 	if strings.HasPrefix(scenario, "permission-full-") {
 		opts.Mode, opts.Autonomy = "bypassPermissions", AutonomyFull
 		switch scenario {
@@ -779,5 +798,42 @@ func TestGrokLongReplayThroughSharedPreloadStillLoads(t *testing.T) {
 	}
 	if !found || methods["session/load"] != 1 {
 		t.Fatalf("long replay did not load: found=%t methods=%v", found, methods)
+	}
+}
+
+func TestGrokACPClassifiesProviderRefusalsWithoutLeakingText(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Grok shell fake peer does not run on Windows")
+	}
+	for _, tc := range []struct {
+		scenario, class string
+	}{
+		{"quota-at-start", chatErrorLimit},
+		{"quota-at-prompt", chatErrorLimit},
+		{"auth-at-start", chatErrorSignIn},
+		{"auth-at-prompt", chatErrorSignIn},
+		{"prompt-diagnostic", chatErrorTurnFailed},
+		{"disconnect", chatErrorTurnFailed},
+	} {
+		t.Run(tc.scenario, func(t *testing.T) {
+			err, _, _, _ := grokQualificationRun(t, tc.scenario)
+			if err == nil {
+				t.Fatal("the fixture's refusal was lost")
+			}
+			if strings.Contains(err.Error(), grokSyntheticDiagnostic) ||
+				strings.Contains(finalProviderDiagnostic(err), grokSyntheticDiagnostic) {
+				t.Fatal("raw provider text escaped the Grok adapter")
+			}
+			got := classifyChatError("grok", ChatEvent{Event: "error", Message: err.Error()}, err)
+			if got.ErrorClass != tc.class {
+				t.Errorf("error_class = %q, want %q", got.ErrorClass, tc.class)
+			}
+			if tc.class == chatErrorLimit {
+				var quota *QuotaExhaustedError
+				if !errors.As(err, &quota) || quota.Provider != "grok" || quota.Account != "synthetic-profile" || quota.ResetAt != "2026-12-03T00:00:00Z" {
+					t.Errorf("error does not preserve typed Grok quota and reset metadata: %v", err)
+				}
+			}
+		})
 	}
 }

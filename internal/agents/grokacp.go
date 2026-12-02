@@ -157,11 +157,30 @@ func grokInitializeAdmission(result json.RawMessage) error {
 	return &grokACPFailure{stage: "initialize: supported grok.com authentication not advertised"}
 }
 
+const grokSignInRequired = "Grok Build is not logged in"
+
+func grokRequestError(method, message string) error {
+	failure := &grokACPFailure{stage: method}
+	if IsAuthFailure(message) || chatUnauthorized.MatchString(strings.TrimSpace(message)) {
+		failure.cause = "not logged in"
+		return nativeProviderFailure(failure, grokSignInRequired)
+	}
+	var quota *QuotaExhaustedError
+	if errors.As(ClassifyQuotaError("grok", "", errors.New(message)), &quota) {
+		// Preserve the typed window/reset, never the provider's text. This
+		// adapter keeps display diagnostics content-free.
+		quota.Detail = "Grok Build usage limit reached; raw provider diagnostics suppressed"
+		return quota
+	}
+	return failure
+}
+
 func grokACPConfig() acpConfig {
 	return acpConfig{
 		provider: "grok", display: "Grok Build", confineWrites: true,
 		buildCommand: grokACPCommand, validateInitialize: grokInitializeAdmission, requireLoadCapability: true,
-		mapRequestError: func(method, _ string) error { return &grokACPFailure{stage: method} },
+		mapRequestError: grokRequestError,
+		promptError:     func(message string) error { return grokRequestError("session/prompt", message) },
 	}
 }
 
@@ -199,9 +218,18 @@ func runGrokApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 	if errors.Is(err, context.DeadlineExceeded) {
 		return sid, fmt.Errorf("Grok Build process deadline exceeded; graceful protocol acknowledgement unverified: %w", context.DeadlineExceeded)
 	}
+	var quota *QuotaExhaustedError
+	if errors.As(err, &quota) {
+		safe := *quota
+		safe.Account = opts.Account
+		return sid, &safe
+	}
 	var failure *grokACPFailure
 	if errors.As(err, &failure) {
-		return sid, &grokACPFailure{stage: failure.stage}
+		if failure.cause == "not logged in" {
+			return sid, nativeProviderFailure(failure, grokSignInRequired)
+		}
+		return sid, failure
 	}
 	return sid, grokFailureFrom(err)
 }

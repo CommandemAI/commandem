@@ -741,11 +741,8 @@ func TestGrokG7Grader(t *testing.T) {
 	}
 }
 
-// TestGrokG7ProductPath drives the four forced failures through the real chat
-// path. The limit and sign-in classes depend on the reserved fix in
-// internal/agents (grokacp.go mapRequestError discards the provider message
-// today, so every provider error reads turn_failed). Until that fix lands the
-// case SKIPS and says so; the generic and killed cases are asserted now.
+// TestGrokG7ProductPath grades forced quota, sign-in, generic and killed-peer
+// errors through the real chat path without making a live call.
 func TestGrokG7ProductPath(t *testing.T) {
 	k := runGrokG7(t, "grok-fake-mini")
 	t.Logf("error_class: limit=%q signin=%q generic=%q killed=%q", k[0], k[1], k[2], k[3])
@@ -757,9 +754,7 @@ func TestGrokG7ProductPath(t *testing.T) {
 	if k[2] == "limit" || k[2] == "sign_in" || k[3] == "limit" || k[3] == "sign_in" {
 		t.Fatalf("a generic error or a killed peer was classified as limit or sign-in: %v", k)
 	}
-	if k[0] == "turn_failed" && k[1] == "turn_failed" {
-		t.Skip("G7 live classification depends on the reserved fix in internal/agents (grokacp.go mapRequestError discards the message): limit and sign-in both read turn_failed today")
-	}
+
 	if v := gradeG7(k[0], k[1], k[2], k[3]); v.Verdict != "PASS" {
 		t.Fatalf("G7: %+v", v)
 	}

@@ -105,6 +105,7 @@ var quotaMarkers = []string{
 	"quota exceeded",       // codex / gemini
 	"quota is unavailable", //
 	"rate limit exceeded",  //
+	"rate limit reached",   // Grok ACP rate-limit fixture
 	"too many requests",    // HTTP 429, spelled out
 	"no credits remaining", //
 	"resource_exhausted",   // gemini gRPC status
