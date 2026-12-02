@@ -28,26 +28,44 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import app.commandem.android.data.ChangeFeed
+import app.commandem.android.data.ChangeStreamSource
+import app.commandem.android.data.ChangeTopic
 import app.commandem.android.data.CommandemApi
 import app.commandem.android.model.BridgeCard
 import app.commandem.android.model.BridgeResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.random.Random
 
 /** The same cadence as the web Bridge poll. */
 private const val BRIDGE_POLL_MS = 8000L
 
 /**
- * Network wrapper for [BridgeScreen]: reads GET /api/bridge on open and every
- * few seconds, keeping the last good read when a refresh fails.
+ * Network wrapper for [BridgeScreen]: reads GET /api/bridge on open, then
+ * refetches when the server says something changed ([changeSource], foreground
+ * only) or, without a source, every few seconds. The feed itself falls back to a
+ * 15 second poll when the stream is down or the server runs without --events.
+ * Keeps the last good read when a refresh fails.
  */
 @Composable
-fun BridgeScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onOpenProject: (String) -> Unit = {}) {
+fun BridgeScreenHost(
+    api: CommandemApi,
+    modifier: Modifier = Modifier,
+    onOpenProject: (String) -> Unit = {},
+    changeSource: ChangeStreamSource? = null,
+) {
     var data by remember(api) { mutableStateOf<BridgeResponse?>(null) }
     var error by remember(api) { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
-    LaunchedEffect(api, retry) {
-        while (true) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var feedNote by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(api, retry, changeSource) {
+        suspend fun read() {
             try {
                 data = api.bridge()
                 error = null
@@ -56,10 +74,40 @@ fun BridgeScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onOpenPro
             } catch (e: Exception) {
                 error = e.message?.takeIf { it.isNotBlank() } ?: "Could not read the Bridge."
             }
-            delay(BRIDGE_POLL_MS)
+        }
+        if (changeSource == null) {
+            while (true) {
+                read()
+                delay(BRIDGE_POLL_MS)
+            }
+        } else {
+            // Only while the app is visible: leaving the foreground cancels the stream.
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                val feed = ChangeFeed(
+                    changeSource,
+                    jitter = { Random.nextDouble() },
+                    onRefresh = { topics -> if (ChangeTopic.Bridge in topics) read() },
+                )
+                val watcher = launch { feed.state.collect { feedNote = feed.quietNote } }
+                try {
+                    feed.run()
+                } finally {
+                    watcher.cancel()
+                    feedNote = null
+                }
+            }
         }
     }
-    BridgeScreen(data, error, modifier, onOpenProject, onRetry = { retry++ })
+    Column(modifier) {
+        feedNote?.let { note ->
+            Text(
+                note,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("bridge.degraded"),
+            )
+        }
+    BridgeScreen(data, error, Modifier.weight(1f), onOpenProject, onRetry = { retry++ })
+    }
 }
 
 /** The Bridge tab: the four count tiles, then one capped card per active project. Read-only. */

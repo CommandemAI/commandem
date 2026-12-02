@@ -330,7 +330,7 @@ private fun HttpURLConnection.readErrorMessage(): String? {
 }
 
 /** Real [CommandemApi] over a configured [Connection]. */
-class HttpCommandemApi(private val connection: Connection) : CommandemApi {
+class HttpCommandemApi(internal val connection: Connection) : CommandemApi {
     override suspend fun mutationAccess(): MutationAccess = try {
         get(healthUrl(connection.baseUrl)) { raw ->
             val health = lenientApiJson.decodeFromString(WireHealth.serializer(), raw)
