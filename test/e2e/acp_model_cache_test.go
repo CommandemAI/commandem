@@ -71,6 +71,24 @@ func (r *acpCacheRig) sessions() int {
 	return strings.Count(string(b), `"event": "session-new"`)
 }
 
+// diagnose names why a second refresh missed the cache: the fake agent's own
+// log (version probes show as cli events, sessions as session-new) and the
+// cache files on disk with their versions.
+func (r *acpCacheRig) diagnose() string {
+	log, _ := os.ReadFile(r.logPath)
+	files, _ := filepath.Glob(filepath.Join(r.support, "acp_model_cache", "*.json"))
+	var b strings.Builder
+	b.WriteString("fake agent log:\n" + string(log) + "\ncache files:\n")
+	for _, f := range files {
+		raw, _ := os.ReadFile(f)
+		b.WriteString(f + ": " + string(raw) + "\n")
+	}
+	if len(files) == 0 {
+		b.WriteString("(none: the first run cached nothing, so its version probe likely failed)\n")
+	}
+	return b.String()
+}
+
 func (r *acpCacheRig) model(extraEnv []string, args ...string) (acpCacheWire, string, string, int) {
 	r.t.Helper()
 	out, stderr, code := r.c.runEnv(append(append([]string{}, r.env...), extraEnv...), args...)
@@ -101,7 +119,7 @@ func TestACPModelListRefreshOpensOneSession(t *testing.T) {
 				t.Fatalf("second run exit %d", code)
 			}
 			if got := r.sessions(); got != 1 {
-				t.Fatalf("%s: session-new events after two refreshes = %d, want 1", preset, got)
+				t.Fatalf("%s: session-new events after two refreshes = %d, want 1 (load %s)\n%s", preset, got, loadAvgString(), r.diagnose())
 			}
 			if first.CatalogSource != "live" || second.CatalogSource != "cache" {
 				t.Fatalf("catalog_source live/cache = %q/%q", first.CatalogSource, second.CatalogSource)
