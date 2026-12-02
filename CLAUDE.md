@@ -566,9 +566,9 @@ line.
 
 ## Route owner decisions through the Admiral
 
-When you need something only the owner can give (a decision, an approval, a sign-in), file it as an owner step instead of only asking in your own chat: `commandem roadmap --set N --add-task "<one-line ask>" --task-state ask --step-kind decision|task <project>`. Put the options and what happens next in the step's note. The Admiral asks the owner, records the answer, and relays it back to you. Keep working on anything that does not depend on the answer, and do not repeat the question in your own chat. Asking in chat with an options block is still right for a quick question inside a conversation the owner is actively having with you.
+When you need something only the owner can give (a decision, an approval, a sign-in), file it as an owner step instead of only asking in your own chat: `commandem roadmap --set N --add-task "<one-line ask>" --task-state ask --step-kind decision|task --task-note "<what happens next>" <project>`. Every owner step needs a note. A decision's note must also carry an `options` block with at least two options, recommended first; a task's note says the steps, link or command. To fix an existing step's note: `commandem roadmap --set N --task-note "M=<text>" <project>`. The Admiral asks the owner, records the answer, and relays it back to you. Keep working on anything that does not depend on the answer, and do not repeat the question in your own chat. Asking in chat with an options block is still right for a quick question inside a conversation the owner is actively having with you.
 
-Why: owner questions were scattered across dozens of chats, and the owner could not see them in one place or know which chat was waiting.
+Why: owner questions were scattered across dozens of chats, and the owner could not see them in one place or know which chat was waiting. Steps filed without a note left the owner with nothing to choose from, so the roadmap verb now refuses them.
 
 ## Name things by what they are, not by their id
 
@@ -598,8 +598,8 @@ Why: on 2026-11-28 four parallel lanes launched app windows that took the owner'
 
 Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
 
-- [2026-11-30; mem-f0753db2ad80] fix(hooks): require a Mission trailer per staged Mission file Trigger: four docs(roadmap) commits on 2026-11-30 passed commit-msg and were refused at push, forcing two ...
-- [2026-11-30; mem-6697440d5f9a] docs(roadmap): file the approved standards-and-states tasks Trigger: the 2026-11-30 standards-and-states audit; the owner accepted Fable's revised plan, including the ...
-- [2026-11-30; mem-99da0560041b] docs(roadmap): record the Admiral thinking investigation Trigger: thinking missing in the Admiral chat. Evidence: parity test 608b760dd clears the transcript builder ...
+- [2026-12-02; mem-b770eb7b9f08] fix(roadmap): default untyped owner steps to task The owner-step guard treated an omitted kind as decision, while the CLI help and owner-step readers treat it as task. ...
+- [2026-12-02; mem-ef64d12c98bc] test(roadmap): give the sync owner step a note Steps-guard requires actionable owner steps. Supply a note before moving the existing sync checklist task into ask so the ...
+- [2026-12-02; mem-ea06ba8b0598] fix(roadmap): refuse owner steps the owner cannot act on Trigger: three owner steps filed 2026-12-01 had no note or options and the app hid them ("no options and no ...
 
 <!-- commandem:managed:end -->
