@@ -18,7 +18,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -64,10 +63,7 @@ func Find(markers ...string) []proc {
 // login shells ignore SIGTERM, so it sends SIGKILL to the pid and its group.
 func Reap(markers ...string) {
 	for _, p := range Find(markers...) {
-		if pg, err := syscall.Getpgid(p.pid); err == nil && pg == p.pid {
-			_ = syscall.Kill(-pg, syscall.SIGKILL)
-		}
-		_ = syscall.Kill(p.pid, syscall.SIGKILL)
+		killProc(p.pid)
 	}
 }
 
@@ -104,10 +100,7 @@ func Guard(t testing.TB, extra ...string) {
 // Group makes cmd the leader of its own process group so KillGroup reaches its
 // descendants. Call before Start.
 func Group(cmd *exec.Cmd) {
-	if cmd.SysProcAttr == nil {
-		cmd.SysProcAttr = &syscall.SysProcAttr{}
-	}
-	cmd.SysProcAttr.Setpgid = true
+	setGroup(cmd)
 }
 
 // KillGroup stops a command started under Group. The caller closes stdin
@@ -125,13 +118,13 @@ func KillGroup(cmd *exec.Cmd) {
 	select {
 	case <-done:
 	case <-time.After(time.Second):
-		_ = syscall.Kill(-pid, syscall.SIGTERM)
+		termGroup(pid)
 		select {
 		case <-done:
 		case <-time.After(1500 * time.Millisecond):
 		}
 	}
-	_ = syscall.Kill(-pid, syscall.SIGKILL)
+	killGroup(pid)
 	<-done
 }
 
