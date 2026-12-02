@@ -9,7 +9,7 @@ under one set of rules, and keeps the evidence of what each agent did. A run is
 only called verified when its check was seen to fail on the unchanged code and
 pass on the agent's work. Anything less is labeled as less.
 
-Beta 1.2.0-beta.1. Site: [commandem.ai](https://commandem.ai). Community:
+Beta 1.0.0-beta.1. Site: [commandem.ai](https://commandem.ai). Community:
 [Discord](https://commandem.ai/discord).
 
 ![Overview: window capture of Commandem with example data (cost figures hidden)](docs/img/command-center.png)
