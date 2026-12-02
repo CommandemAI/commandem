@@ -152,6 +152,25 @@ final class ScreenNameGuardTests: XCTestCase {
         return out
     }
 
+    /// The palette rows now live in `PaletteTable`, not in the window source, so the
+    /// scanner reads them from the table: a row whose command routes to a pane is
+    /// that pane's `openWorkPane`; the few other direct destinations are named here.
+    static func paletteTableEntries() -> [Entry] {
+        let direct: [String: String] = [
+            "health": "openMonitor(.projects)", "monitor": "openMonitor(nil)",
+            "usage": "openMonitor(.providers)", "runMonitor": "openMonitor(.runs)",
+            "notifications": "openNeedsYou(.notifications)", "approvals": "openNeedsYou(.approvals)",
+            "inbox": "openNeedsYou(.inbox)", "week": "openWeek()", "receipts": "openReceipts()",
+        ]
+        return PaletteTable.rows.compactMap { row in
+            if let d = direct[row.command] { return Entry(title: row.title, destination: d, surface: "palette") }
+            if let p = WorkPane.forCommand(row.command) {
+                return Entry(title: row.title, destination: "openWorkPane(.\(p.rawValue))", surface: "palette")
+            }
+            return nil
+        }
+    }
+
     static func entryViolations(_ entries: [Entry]) -> (sameTitle: [String], twoTitles: [String]) {
         var sameTitle: [String] = []
         for (title, group) in Dictionary(grouping: entries, by: \.title) {
@@ -218,7 +237,7 @@ final class ScreenNameGuardTests: XCTestCase {
     func testPaletteAndToolbarTitlesMatchDestinations() throws {
         let files = try Self.sourceFiles()
         let window = try XCTUnwrap(files.first { $0.lastPathComponent == "CommandemWindow.swift" })
-        let entries = Self.entries(in: try String(contentsOf: window, encoding: .utf8))
+        let entries = Self.entries(in: try String(contentsOf: window, encoding: .utf8)) + Self.paletteTableEntries()
         XCTAssertGreaterThan(entries.count, 20, "must find the palette and toolbar entries")
         for e in entries {
             XCTAssertFalse(Self.retiredExact.contains(e.title), "\(e.surface) entry uses retired label \(e.title)")
