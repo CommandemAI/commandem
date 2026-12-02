@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { loadConfirmFull, saveConfirmFull } from "../state/chatModeStore";
 import { ApiClient, ApiError, clearStoredToken } from "../api/client";
 import type { HealthResponse, PairDevicesResponse } from "../api/types";
+import { ErrorRetry } from "../components/ErrorRetry";
 import { ConnectivityDiagnostics } from "../components/ConnectivityDiagnostics";
 import { urlBase64ToUint8Array } from "../format/push";
 import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
@@ -14,16 +15,24 @@ const HEALTH_INTERVAL_MS = 30000;
  * and Web Push opt-in -- docs/design-web-client.md section 2.10 + P3's
  * push/install scope. `onSignOut` lets the parent drop back to the auth
  * screen after a self-unpair (the stored token is now dead). */
-export function SettingsScreen(props: { api: ApiClient; onSignOut: () => void }): React.ReactElement {
+export function SettingsScreen(props: {
+  api: ApiClient;
+  onSignOut: () => void;
+  /** Test seams: inject the polled resources instead of creating them. */
+  healthResource?: PolledResource<HealthResponse>;
+  devicesResource?: PolledResource<PairDevicesResponse>;
+}): React.ReactElement {
   const { api, onSignOut } = props;
-  const healthResource = React.useMemo(
+  const ownHealth = React.useMemo(
     () => new PolledResource<HealthResponse>(() => api.getHealth(), { intervalMs: HEALTH_INTERVAL_MS }),
     [api],
   );
-  const devicesResource = React.useMemo(
+  const ownDevices = React.useMemo(
     () => new PolledResource<PairDevicesResponse>(() => api.getPairDevices(), { intervalMs: DEVICES_INTERVAL_MS }),
     [api],
   );
+  const healthResource = props.healthResource ?? ownHealth;
+  const devicesResource = props.devicesResource ?? ownDevices;
   useResourceLifecycle(healthResource);
   useResourceLifecycle(devicesResource);
   const health = useResource(healthResource);
@@ -64,6 +73,8 @@ export function SettingsScreen(props: { api: ApiClient; onSignOut: () => void })
               </p>
             )}
           </div>
+        ) : health.error ? (
+          <ErrorRetry what="This device's permissions" reason={health.error} onRetry={() => healthResource.refreshNow()} />
         ) : (
           <div className="loading" role="status" aria-label="Checking this device's permissions">
             Checking...
@@ -78,10 +89,16 @@ export function SettingsScreen(props: { api: ApiClient; onSignOut: () => void })
 
       <section className="section">
         <h2 className="subsection-header">Paired devices</h2>
-        {(devices.data?.devices ?? []).length === 0 ? (
+        {!devices.data && devices.error ? (
+          <ErrorRetry what="The paired devices" reason={devices.error} onRetry={() => devicesResource.refreshNow()} />
+        ) : !devices.data ? (
+          <div className="loading" role="status" aria-label="Checking paired devices">
+            Checking...
+          </div>
+        ) : (devices.data.devices ?? []).length === 0 ? (
           <div className="empty-state">No other devices paired.</div>
         ) : (
-          (devices.data?.devices ?? []).map((d) => (
+          (devices.data.devices ?? []).map((d) => (
             <div key={d.name} className="settings-row">
               <span className="settings-device-name">{d.name}</span>
               <span className="muted">{d.scope === "dispatch" ? "Can dispatch" : "Read-only"}</span>
