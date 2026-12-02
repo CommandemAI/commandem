@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release": "1.2.0-beta.1",
+  "release": "1.0.0-beta.1",
   "as_of": "2026-11-29",
   "entries": [
     {
@@ -10,7 +10,7 @@
       "kind": "known issue",
       "severity": "high",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -29,7 +29,7 @@
       "kind": "known issue",
       "severity": "low",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -48,14 +48,14 @@
       "kind": "known issue",
       "severity": "low",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
       ],
       "symptom": "Shells started before the UTF-8 fix can still display non-ASCII text (accents, symbols, box drawing) wrongly.",
       "workaround": "Relaunch Commandem so new terminal tabs start with UTF-8 shells. Existing tabs keep the old setting until then.",
-      "status": "fixed in 1.2.0-beta.1",
+      "status": "fixed in 1.0.0-beta.1",
       "fix_ref": "b295d6731",
       "since": "2026-11-25",
       "verification": "reproduced"
@@ -67,7 +67,7 @@
       "kind": "known issue",
       "severity": "medium",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -87,7 +87,7 @@
       "kind": "known issue",
       "severity": "low",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -106,7 +106,7 @@
       "kind": "known issue",
       "severity": "low",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -125,7 +125,7 @@
       "kind": "known issue",
       "severity": "low",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -144,7 +144,7 @@
       "kind": "limitation",
       "severity": "high",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -163,7 +163,7 @@
       "kind": "limitation",
       "severity": "high",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -182,7 +182,7 @@
       "kind": "limitation",
       "severity": "medium",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -201,7 +201,7 @@
       "kind": "limitation",
       "severity": "medium",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -220,7 +220,7 @@
       "kind": "limitation",
       "severity": "medium",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -239,7 +239,7 @@
       "kind": "limitation",
       "severity": "medium",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -258,7 +258,7 @@
       "kind": "limitation",
       "severity": "medium",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -277,7 +277,7 @@
       "kind": "limitation",
       "severity": "medium",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -296,7 +296,7 @@
       "kind": "limitation",
       "severity": "low",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -315,7 +315,7 @@
       "kind": "limitation",
       "severity": "medium",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -334,7 +334,7 @@
       "kind": "limitation",
       "severity": "low",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -353,7 +353,7 @@
       "kind": "limitation",
       "severity": "low",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -372,7 +372,7 @@
       "kind": "limitation",
       "severity": "medium",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS",
@@ -392,7 +392,7 @@
       "kind": "limitation",
       "severity": "low",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -411,7 +411,7 @@
       "kind": "limitation",
       "severity": "low",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -430,7 +430,7 @@
       "kind": "limitation",
       "severity": "low",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "server"
@@ -449,15 +449,15 @@
       "kind": "limitation",
       "severity": "high",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "server"
       ],
-      "symptom": "Team mode is off by default and ships as a labeled network-facing PREVIEW. An independent agent review (not an external audit or a live test) raised nine findings on the organization sign-in, roles and review code; the fixes were re-reviewed by agents, not by a person outside the project. The device, key, board and workspace code (106d53252, 3b95a668e) had no security review before the beta. A later agent review of it found two high-severity problems, fixed in commit 57fc40dff on main: a device key outlived an account rebind, and an unauthenticated enrollment plus one click on a link gave a permanent device with the victim's role. The confirm page now needs the code typed and shows the requesting address and time; revoking a grant ends that person's devices; people can list and end their own devices. A re-review of those fixes raised lower findings, fixed with tests: a second Admin could overwrite a workspace's recovery kit (only the workspace owner can now); an unsigned request naming an unknown device with a large body got a 413 instead of a 401; a full pending-enrollment table refused new requests; cross-site GETs of the confirm link could lock a person out of their real code; and a device with no recorded subject, or one whose binding was dropped at startup, kept working after an account rebind. A second re-review found three more, fixed after it with tests: a confirm whose role check passed but whose body stalled past a grant revoke could still add an active device (the grant is now checked again where the device is added, under the lock the revoke holds); the migration that ties old devices to the bound account ran at every start and so adopted an old device into a later rebind (it now runs once, behind a marker in the grants file, and a subjectless device is refused once its email is bound); and enrolls naming the same email from the same address could cancel that person's pending code, because the email on an enroll is not authenticated (a full per-address bucket now refuses the new request with a 429 and never cancels an issued code, so a shared address cannot start more than five unconfirmed requests for one email until one expires). The one-click confirm fix is f47b52223; 57fc40dff is the device-key binding fix. Still open: the global eviction for a full pending table stays by design, so enough enrollment requests from many addresses inside the 15 minute window can still push out the oldest pending code (disclosed, not fixed); a request from a legacy client that sends no Commandem-Body-SHA256 header still has its capped body read before the signature is checked (a transition limit: a request that names a known device id and sends the digest header is verified before any body is read, and unknown ids were already refused early); a binding cleared by hand while the grant stays leaves a device that carries a subject working until a new account binds (a known limit, not fixed: if an admin clears an account binding by hand, revoke that person's devices or the grant too, or the old device keeps working); the confirm link carries the code in its address, so a phished person can copy it; and a typed code is a property of the page, not of the server (the real boundary is the same-origin check, which holds); and the five-request rule lets anyone on a shared address (and every remote client behind a tunnel without --behind-proxy) block a named person's new enrollment from that address, by keeping five unconfirmed requests for that email pending, while they keep sending; the block clears 15 minutes after they stop (disclosed, not fixed). A retry of the same device from a full address used to cancel the code its holder already held; a refused request now changes nothing (fixed, with a test). Whether the 1.2.0-beta.1 build includes any of these fixes is unverified: no beta tag exists, so the build cannot be matched to a commit. All of these fixes are tested but not independently reviewed.",
+      "symptom": "Team mode is off by default and ships as a labeled network-facing PREVIEW. An independent agent review (not an external audit or a live test) raised nine findings on the organization sign-in, roles and review code; the fixes were re-reviewed by agents, not by a person outside the project. The device, key, board and workspace code (106d53252, 3b95a668e) had no security review before the beta. A later agent review of it found two high-severity problems, fixed in commit 57fc40dff on main: a device key outlived an account rebind, and an unauthenticated enrollment plus one click on a link gave a permanent device with the victim's role. The confirm page now needs the code typed and shows the requesting address and time; revoking a grant ends that person's devices; people can list and end their own devices. A re-review of those fixes raised lower findings, fixed with tests: a second Admin could overwrite a workspace's recovery kit (only the workspace owner can now); an unsigned request naming an unknown device with a large body got a 413 instead of a 401; a full pending-enrollment table refused new requests; cross-site GETs of the confirm link could lock a person out of their real code; and a device with no recorded subject, or one whose binding was dropped at startup, kept working after an account rebind. A second re-review found three more, fixed after it with tests: a confirm whose role check passed but whose body stalled past a grant revoke could still add an active device (the grant is now checked again where the device is added, under the lock the revoke holds); the migration that ties old devices to the bound account ran at every start and so adopted an old device into a later rebind (it now runs once, behind a marker in the grants file, and a subjectless device is refused once its email is bound); and enrolls naming the same email from the same address could cancel that person's pending code, because the email on an enroll is not authenticated (a full per-address bucket now refuses the new request with a 429 and never cancels an issued code, so a shared address cannot start more than five unconfirmed requests for one email until one expires). The one-click confirm fix is f47b52223; 57fc40dff is the device-key binding fix. Still open: the global eviction for a full pending table stays by design, so enough enrollment requests from many addresses inside the 15 minute window can still push out the oldest pending code (disclosed, not fixed); a request from a legacy client that sends no Commandem-Body-SHA256 header still has its capped body read before the signature is checked (a transition limit: a request that names a known device id and sends the digest header is verified before any body is read, and unknown ids were already refused early); a binding cleared by hand while the grant stays leaves a device that carries a subject working until a new account binds (a known limit, not fixed: if an admin clears an account binding by hand, revoke that person's devices or the grant too, or the old device keeps working); the confirm link carries the code in its address, so a phished person can copy it; and a typed code is a property of the page, not of the server (the real boundary is the same-origin check, which holds); and the five-request rule lets anyone on a shared address (and every remote client behind a tunnel without --behind-proxy) block a named person's new enrollment from that address, by keeping five unconfirmed requests for that email pending, while they keep sending; the block clears 15 minutes after they stop (disclosed, not fixed). A retry of the same device from a full address used to cancel the code its holder already held; a refused request now changes nothing (fixed, with a test). Whether the 1.0.0-beta.1 build includes any of these fixes is unverified: no beta tag exists, so the build cannot be matched to a commit. All of these fixes are tested but not independently reviewed.",
       "workaround": "Keep team mode off unless you have read the deploy guide and accept that. Do not expose the server to the public internet. If you clear an account binding by hand, also revoke the person's devices or the grant.",
       "status": "open",
-      "fix_ref": "external review not scheduled; high findings fixed in 57fc40dff and f47b52223; lower findings fixed after them (the latest ones on main at 5769a8a28); flood eviction and the items under Still open remain; inclusion in the 1.2.0-beta.1 build unverified",
+      "fix_ref": "external review not scheduled; high findings fixed in 57fc40dff and f47b52223; lower findings fixed after them (the latest ones on main at 5769a8a28); flood eviction and the items under Still open remain; inclusion in the 1.0.0-beta.1 build unverified",
       "since": "2026-11-25",
       "verification": "reproduced"
     },
@@ -468,7 +468,7 @@
       "kind": "limitation",
       "severity": "low",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "server"
@@ -487,7 +487,7 @@
       "kind": "limitation",
       "severity": "medium",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "server"
@@ -506,7 +506,7 @@
       "kind": "limitation",
       "severity": "low",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "server"
@@ -525,7 +525,7 @@
       "kind": "limitation",
       "severity": "medium",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "iOS",
@@ -546,7 +546,7 @@
       "kind": "limitation",
       "severity": "low",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "iOS",
@@ -567,7 +567,7 @@
       "kind": "limitation",
       "severity": "medium",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "iOS",
@@ -587,7 +587,7 @@
       "kind": "limitation",
       "severity": "medium",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "Windows"
@@ -606,7 +606,7 @@
       "kind": "limitation",
       "severity": "medium",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -625,7 +625,7 @@
       "kind": "limitation",
       "severity": "low",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -644,7 +644,7 @@
       "kind": "limitation",
       "severity": "low",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -663,7 +663,7 @@
       "kind": "known issue",
       "severity": "high",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -682,7 +682,7 @@
       "kind": "known issue",
       "severity": "medium",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
@@ -701,15 +701,15 @@
       "kind": "known issue",
       "severity": "medium",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "macOS"
       ],
       "symptom": "When a limit error carried no reset time that Commandem could read (seen with Codex), the hold fell back to a 30-minute recheck, and the notice, dock and banner presented that recheck time as if it were the provider's reset. A reset time the provider did state was not shown.",
       "workaround": "If your build predates the fix, treat the time as a recheck, not the true reset. Check the account's real reset in Usage, and use Resume once the limit has actually cleared.",
-      "status": "fixed in 1.2.0-beta.1",
-      "fix_ref": "8c4a5a1f9 (the notice now records where the resume time came from and shows a provider-stated time first); on branch agent/claude-4-usage-limit-reset, not landed; inclusion in the 1.2.0-beta.1 build unverified",
+      "status": "fixed in 1.0.0-beta.1",
+      "fix_ref": "8c4a5a1f9 (the notice now records where the resume time came from and shows a provider-stated time first); on branch agent/claude-4-usage-limit-reset, not landed; inclusion in the 1.0.0-beta.1 build unverified",
       "since": "2026-11-30",
       "verification": "reported, not reproduced"
     },
@@ -720,7 +720,7 @@
       "kind": "limitation",
       "severity": "high",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "Windows"
@@ -739,7 +739,7 @@
       "kind": "known issue",
       "severity": "low",
       "affected_versions": [
-        "1.2.0-beta.1"
+        "1.0.0-beta.1"
       ],
       "platforms": [
         "Linux"

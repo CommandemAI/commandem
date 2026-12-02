@@ -1,6 +1,6 @@
 # Overview reference: platforms, architecture, CLI tour, safety model, stack
 
-Moved out of the README for the 1.2.0 beta. The verb-by-verb catalog is [verb-index.md](verb-index.md).
+Moved out of the README for the 1.0.0 beta. The verb-by-verb catalog is [verb-index.md](verb-index.md).
 
 ## Platform support
 

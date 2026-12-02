@@ -12,7 +12,7 @@ import (
 // The release version scheme (release/version.env + scripts/release-version.sh):
 // the marketing version is a single constant, and Sparkle orders updates by the
 // build number (CFBundleVersion = total commit count). These prove the ordering
-// rather than the formatting: 1.2.0-beta.1 must sort above a 1.1.0 build and
+// rather than the formatting: 1.0.0-beta.1 must sort above a 1.1.0 build and
 // above every developer build, and a later build must sort above an earlier one.
 
 func releaseVersionScript(t *testing.T) string {
@@ -41,8 +41,8 @@ func TestReleaseVersionBetaOrdersAboveBuildsOf110(t *testing.T) {
 	script := filepath.Join(root, "scripts", "release-version.sh")
 	envFile := filepath.Join(root, "release", "version.env")
 
-	if v := runReleaseVersion(t, script, envFile, "--version"); v != "1.2.0-beta.1" {
-		t.Fatalf("marketing version = %q, want 1.2.0-beta.1 (release/version.env)", v)
+	if v := runReleaseVersion(t, script, envFile, "--version"); v != "1.0.0-beta.1" {
+		t.Fatalf("marketing version = %q, want 1.0.0-beta.1 (release/version.env)", v)
 	}
 
 	// A fixture repo shaped like ours: a tag, then more commits. Sparkle's

@@ -11,7 +11,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/package-cli.sh"
 NOTARIZE = ROOT / "scripts/notarize-cli.sh"
-ARCHIVE = "commandem-cli-1.2.0-beta.1-b99-macos-universal.zip"
+ARCHIVE = "commandem-cli-1.0.0-beta.1-b99-macos-universal.zip"
 
 
 class PackageCLITests(unittest.TestCase):
@@ -27,7 +27,7 @@ class PackageCLITests(unittest.TestCase):
         self.helper.parent.mkdir(parents=True)
         self.helper.write_text("""#!/bin/sh
 [ "$*" = 'version --json' ] || exit 2
-printf '{"version":"%s"}\n' "${FIXTURE_VERSION:-1.2.0-beta.1}"
+printf '{"version":"%s"}\n' "${FIXTURE_VERSION:-1.0.0-beta.1}"
 """)
         self.helper.chmod(0o755)
         self.server = self.helper.parent / "commandem-server"
@@ -82,7 +82,7 @@ printf 'TeamIdentifier=%s\n' "$team" >&2
 
     def write_plist(self, revision):
         self.plist.write_bytes(plistlib.dumps({
-            "CFBundleShortVersionString": "1.2.0-beta.1",
+            "CFBundleShortVersionString": "1.0.0-beta.1",
             "CFBundleVersion": "99",
             "CommandemGitCommit": revision,
         }))
@@ -140,7 +140,7 @@ printf 'TeamIdentifier=%s\n' "$team" >&2
         self.assertFalse(self.out.exists())
 
     def test_rejects_cli_version_that_differs_from_plist(self):
-        result = self.package(FIXTURE_VERSION="1.2.0-beta.1+other")
+        result = self.package(FIXTURE_VERSION="1.0.0-beta.1+other")
         self.assertEqual(result.returncode, 1)
         self.assertIn("CLI version", result.stderr)
         self.assertFalse(self.out.exists())

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Print the release marketing version and the Sparkle build number.
 #
-#   scripts/release-version.sh                  # "1.2.0-beta.1 6853"
+#   scripts/release-version.sh                  # "1.0.0-beta.1 6853"
 #   scripts/release-version.sh --version        # marketing version only
 #   scripts/release-version.sh --build [REF]    # build number at REF (default HEAD)
 #   scripts/release-version.sh --set-date YYYY-MM-DD
@@ -23,7 +23,7 @@ marketing() {
   v="$(sed -n 's/^MARKETING_VERSION=//p' "${ENVFILE}" 2>/dev/null | tail -1)"
   case "${v}" in
     [0-9]*.[0-9]*.[0-9]*) ;;
-    *) die "MARKETING_VERSION in ${ENVFILE} must look like 1.2.0 or 1.2.0-beta.1 (got '${v}')" ;;
+    *) die "MARKETING_VERSION in ${ENVFILE} must look like 1.0.0 or 1.0.0-beta.1 (got '${v}')" ;;
   esac
   case "${v}" in *[!0-9A-Za-z.-]*) die "MARKETING_VERSION has unexpected characters: ${v}" ;; esac
   printf '%s\n' "${v}"

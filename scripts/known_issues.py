@@ -29,7 +29,7 @@ SEV_ORDER = {"high": 0, "medium": 1, "low": 2}
 AREA_ORDER = ["chat", "terminal", "design", "dashboards", "loadouts", "squadrons", "agents",
               "accounts", "server", "sdk", "phone", "web", "windows", "cli", "install/updates", "privacy"]
 TITLE = "Known issues and limitations"
-LEDE = ("Where Commandem 1.2.0-beta.1 does not yet do what you would expect, and what to do instead. "
+LEDE = ("Where Commandem 1.0.0-beta.1 does not yet do what you would expect, and what to do instead. "
         "One list, kept current as problems are found and fixed.")
 
 
@@ -63,7 +63,7 @@ def meta_line(e):
 
 def render_md(data):
     lines = [BEGIN, "",
-             "## Known issues and limitations (1.2.0-beta.1)", "",
+             "## Known issues and limitations (1.0.0-beta.1)", "",
              f"Generated from `docs/known-issues.json` ({len(data['entries'])} entries, as of {data['as_of']}). "
              "A **known issue** is a bug with a fix pending. A **limitation** is by design or a platform limit. "
              "The same list is published on the site as \"Known issues and limitations\". "
@@ -148,7 +148,7 @@ def render_page(data):
     nav = "".join(f'<a href="#{i}">{e(l)}</a>' for i, l in toc)
     main = ('<main id="main" tabindex="-1"><p class="breadcrumb"><a href="./index.html">Home</a> / '
             f'<a href="./docs.html">Docs</a> / {TITLE}</p>'
-            f'<header><p class="kicker">Release 1.2.0-beta.1</p><h1>{TITLE}</h1><p class="lede">{e(LEDE)}</p>'
+            f'<header><p class="kicker">Release 1.0.0-beta.1</p><h1>{TITLE}</h1><p class="lede">{e(LEDE)}</p>'
             f'<p class="review">Reviewed {data["as_of"]}. Generated from one list; the same entries appear in the repository docs.</p></header>'
             f'<div class="layout"><article class="prose">{body}</article>'
             f'<aside class="toc"><details open><summary>On this page</summary><nav aria-label="On this page">{nav}</nav></details></aside></div></main>\n')

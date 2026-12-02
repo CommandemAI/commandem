@@ -2,9 +2,11 @@
 
 All notable changes to Commandem are documented here. Versions follow semver tags.
 
-## [1.2.0-beta.1] - Unreleased (draft, 2026-11-19)
+## [1.0.0-beta.1] - Unreleased (draft, 2026-11-19)
 
-The first public beta since 1.1.0. It is a large step: about 6,500 commits
+The first public beta, numbered 1.0.0-beta.1 (the owner's 2026-12-02 decision;
+updates are ordered by build number, not by this name, so it still updates
+an installed 1.1.0). It is a large step: about 6,500 commits
 landed since 1.1.0, and this list names only what you can see or feel. It is a
 beta, so expect rough edges; the limits are listed at the end.
 
@@ -170,7 +172,7 @@ beta, so expect rough edges; the limits are listed at the end.
 
 ### Release notes for the update prompt
 
-Commandem 1.2.0 beta 1. Chat is now the main screen, with the same behavior for
+Commandem 1.0.0 beta 1. Chat is now the main screen, with the same behavior for
 every agent. Missions show spec, tasks, work and evidence, and finished runs say
 whether a check verified them. One Inbox for approvals and notifications, and a
 Bridge for live work. This is a beta: report problems through the downloads

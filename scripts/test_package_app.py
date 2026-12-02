@@ -365,13 +365,13 @@ esac
     def test_release_constant_names_the_beta(self):
         with tempfile.TemporaryDirectory(prefix="cm-verenv-") as folder:
             envfile = Path(folder) / "version.env"
-            envfile.write_text("MARKETING_VERSION=1.2.0-beta.1\n")
+            envfile.write_text("MARKETING_VERSION=1.0.0-beta.1\n")
             p = self.run_script("--dry-run", "--build-number", "7000",
                                 env_extra={"COMMANDEM_VERSION_ENV": str(envfile)})
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn("version 1.2.0-beta.1 build 7000;", p.stdout)
-        self.assertIn("Commandem-1.2.0-beta.1-b7000-macos-arm64.zip", p.stdout)
-        self.assertIn("plutil -replace CFBundleShortVersionString -string 1.2.0-beta.1", p.stdout)
+        self.assertIn("version 1.0.0-beta.1 build 7000;", p.stdout)
+        self.assertIn("Commandem-1.0.0-beta.1-b7000-macos-arm64.zip", p.stdout)
+        self.assertIn("plutil -replace CFBundleShortVersionString -string 1.0.0-beta.1", p.stdout)
 
     def test_default_package_number_ignores_a_prior_staged_release(self):
         p = self.run_script("--dry-run", staged_build=4241, inferred_build=4243,
@@ -558,13 +558,13 @@ class MakeAppcastTests(unittest.TestCase):
 
     # --- release item assertions (runbook gap 9) ---
 
-    TAG_PREFIX = "https://github.com/CommandemAI/commandem/releases/download/v1.2.0-beta.1/"
-    ZIPNAME = "Commandem-1.2.0-beta.1-b8100-macos-arm64.zip"
-    NOTES = "Commandem 1.2.0 beta 1. Chat is now the main screen."
-    CHANGELOG = ("# Changelog\n\n## [1.2.0-beta.1] - 2026-11-27\n\nbody\n\n### Release notes for the update prompt\n\n"
+    TAG_PREFIX = "https://github.com/CommandemAI/commandem/releases/download/v1.0.0-beta.1/"
+    ZIPNAME = "Commandem-1.0.0-beta.1-b8100-macos-arm64.zip"
+    NOTES = "Commandem 1.0.0 beta 1. Chat is now the main screen."
+    CHANGELOG = ("# Changelog\n\n## [1.0.0-beta.1] - 2026-11-27\n\nbody\n\n### Release notes for the update prompt\n\n"
                  + NOTES + "\n\n## [1.1.0] - 2026-10-01\n\n### Release notes for the update prompt\n\nold\n")
 
-    def release_feed(self, size, url=None, version="1.2.0-beta.1", build="8100", sig="SIG==", notes=True, length=None):
+    def release_feed(self, size, url=None, version="1.0.0-beta.1", build="8100", sig="SIG==", notes=True, length=None):
         url = url or (self.TAG_PREFIX + self.ZIPNAME)
         desc = "<description><![CDATA[%s]]></description>" % self.NOTES if notes else ""
         sigattr = ' sparkle:edSignature="%s"' % sig if sig else ""

@@ -8,7 +8,7 @@ what needs you, dispatches work to agents (Claude, Codex, Gemini, Antigravity,
 local models) under one set of rules, and keeps the evidence of what they did.
 Everything runs on your Mac and never needs root.
 
-Current beta: **1.2.0-beta.1**. It is a beta: expect rough edges.
+Current beta: **1.0.0-beta.1**. It is a beta: expect rough edges.
 
 ## Install
 
@@ -44,7 +44,7 @@ offers "Relaunch to update" and never restarts itself. You can also download a
 newer zip by hand and replace the app.
 
 A newer build always has a higher build number (the `b<number>` in the file
-name), which is how updates are ordered. Version names such as `1.2.0-beta.2`
+name), which is how updates are ordered. Version names such as `1.0.0-beta.2`
 are for people.
 
 ## Report a problem

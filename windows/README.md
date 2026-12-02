@@ -250,8 +250,8 @@ Before transferring source to the Windows build machine, run
 `python3 scripts/windows_version.py --write` to stamp the package manifest
 from `release/version.env`. The release script tests check for a stale
 manifest. The About section under **Connection and devices** shows the
-marketing version (for example, `1.2.0-beta.1`), while MSIX uses its
-numeric equivalent (for example, `1.2.1.0`).
+marketing version (for example, `1.0.0-beta.1`), while MSIX uses its
+numeric equivalent (for example, `1.0.1.0`).
 
 This produces an **unsigned sideload build for the owner's own PCs, never a
 distributed or published package.** There is no Store submission, no

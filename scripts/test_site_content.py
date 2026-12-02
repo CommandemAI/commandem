@@ -409,8 +409,8 @@ class ScreenshotViewerHookTests(unittest.TestCase):
 
 class LiveGateTests(unittest.TestCase):
     ROOT = Path(__file__).resolve().parent.parent
-    ASSETS = ("Commandem-1.2.0-beta.1-b412-macos-arm64.zip", "Commandem-1.2.0-beta.1-b412-macos-arm64.zip.sha256",
-              "commandem-cli-1.2.0-beta.1-darwin-arm64.zip", "commandem-cli-1.2.0-beta.1-darwin-arm64.zip.sha256")
+    ASSETS = ("Commandem-1.0.0-beta.1-b412-macos-arm64.zip", "Commandem-1.0.0-beta.1-b412-macos-arm64.zip.sha256",
+              "commandem-cli-1.0.0-beta.1-darwin-arm64.zip", "commandem-cli-1.0.0-beta.1-darwin-arm64.zip.sha256")
     RELEASE = {"prerelease": False, "draft": False, "assets": [{"name": n} for n in ASSETS]}
 
     @classmethod
@@ -429,7 +429,7 @@ class LiveGateTests(unittest.TestCase):
                self.fetcher(release=dict(self.RELEASE, prerelease=True)),
                self.fetcher(release=dict(self.RELEASE, draft=True)),
                self.fetcher(release={"prerelease": False, "assets": [{"name": "notes.txt"}]}),
-               self.fetcher(release={"prerelease": False, "assets": [{"name": "Commandem-1.2.0-beta.1.dmg"}]}),
+               self.fetcher(release={"prerelease": False, "assets": [{"name": "Commandem-1.0.0-beta.1.dmg"}]}),
                # only the lowercase CLI zip: must not pass as the Desktop app
                self.fetcher(release={"prerelease": False, "assets": [{"name": n} for n in self.ASSETS[2:]]}),
                # Desktop zip without its checksum file
@@ -446,13 +446,13 @@ class LiveGateTests(unittest.TestCase):
     def test_live_release_entry_has_the_required_facts(self):
         for name in ("releases.html", "release-notes.html"):
             live = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=True)
-            for needle in ("1.2.0-beta.1", "Early December 2026", "macOS 14", "Apple silicon", "notarized",
+            for needle in ("1.0.0-beta.1", "Early December 2026", "macOS 14", "Apple silicon", "notarized",
                            "__RELEASE_SHA256_DESKTOP__", "__RELEASE_SHA256_CLI__", "Commandem Desktop",
                            "Commandem CLI", "MIT licensed", "Gemini", "Ask and Deny", "Plan mode is unavailable",
                            "loopback", "Workflow SDK", "Grok", "experimental", "Copilot, OpenCode and Cursor"):
                 self.assertIn(needle, live, (name, needle))
             pre = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=False)
-            self.assertNotIn("1.2.0-beta.1", pre, name)
+            self.assertNotIn("1.0.0-beta.1", pre, name)
 
     def test_release_matrix_lists_every_product_and_never_links_an_unapproved_file(self):
         data = json.loads(content.RELEASES_DATA.read_text())
