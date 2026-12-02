@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"runtime"
 	"strings"
 
 	"github.com/CommandemAI/commandem/internal/sandbox"
@@ -14,17 +15,32 @@ import (
 // launch_enforced_by): deny_list, agent_sandbox, kernel_sandbox, none,
 // unknown. "unknown" means Commandem has not verified the mechanism.
 type EnginePosture struct {
-	Engine       string `json:"engine"`
-	ModeUsed     string `json:"mode_used"`
-	Enforcement  string `json:"enforced_by"`
-	CostReported string `json:"cost_reported"` // yes | no | unknown
-	OperativeCap string `json:"operative_cap"` // budget | turns | none
+	SandboxDimensions *SandboxDimensions `json:"sandbox_dimensions,omitempty"`
+	Engine            string             `json:"engine"`
+	ModeUsed          string             `json:"mode_used"`
+	Enforcement       string             `json:"enforced_by"`
+	CostReported      string             `json:"cost_reported"` // yes | no | unknown
+	OperativeCap      string             `json:"operative_cap"` // budget | turns | none
+}
+
+// SandboxDimensions records the enforcement status of independent Windows
+// sandbox boundaries. They stay unknown until qualified on a native launch.
+type SandboxDimensions struct {
+	FilesystemRead  string `json:"filesystem_read"`
+	FilesystemWrite string `json:"filesystem_write"`
+	Network         string `json:"network"`
+	ProcessTree     string `json:"process_tree"`
+	PeerProcesses   string `json:"peer_processes"`
 }
 
 // PostureFor derives the posture from the engine name and the mode its turn
 // was handed. claudeMode is only read for claude; every other engine runs
 // plan or UnattendedAgentMode. Antigravity workers require host seatbelt support.
 func PostureFor(agent string, plan bool, claudeMode string) EnginePosture {
+	return postureForPlatform(runtime.GOOS, agent, plan, claudeMode)
+}
+
+func postureForPlatform(platform string, agent string, plan bool, claudeMode string) EnginePosture {
 	a := strings.ToLower(strings.TrimSpace(agent))
 	if a == "" {
 		a = "claude"
@@ -44,13 +60,25 @@ func PostureFor(agent string, plan bool, claudeMode string) EnginePosture {
 	case "gemini":
 		p.Enforcement = "agent_sandbox"
 	case "antigravity":
-		if sandbox.Available() {
+		if platform == "darwin" && sandbox.Available() {
 			p.Enforcement = "kernel_sandbox"
 		}
 	case "goose":
 		p.Enforcement, p.CostReported = "none", "no"
 	case "local":
 		p.Enforcement, p.CostReported = "none", "no"
+	}
+	if platform == "windows" {
+		p.SandboxDimensions = &SandboxDimensions{
+			FilesystemRead:  "unknown",
+			FilesystemWrite: "unknown",
+			Network:         "unknown",
+			ProcessTree:     "unknown",
+			PeerProcesses:   "unknown",
+		}
+		if p.Enforcement == "agent_sandbox" || p.Enforcement == "kernel_sandbox" {
+			p.Enforcement = "unknown"
+		}
 	}
 	return p
 }
