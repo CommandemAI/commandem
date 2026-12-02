@@ -99,3 +99,23 @@ test("the fleet route round-trips as #/fleet", () => {
   assert.equal(routeToHash({ screen: "fleet" }), "#/fleet");
   assert.deepEqual(parseHash("#/fleet"), { screen: "fleet" });
 });
+
+// Mission m-10ee9e67: untrusted hash segments must never throw before the
+// shell renders. A bad escape falls back to home and shows a quiet notice.
+import { toastSignal } from "./toast";
+
+for (const hash of ["#/chat/%", "#/project/%E0%A4%A", "#/diff/%zz", "#/squadron/%", "#/chat/a/%"]) {
+  test(`parseHash: a bad escape in ${hash} falls back to home with a notice, no throw`, () => {
+    toastSignal.set(null);
+    assert.deepEqual(parseHash(hash), { screen: "status" });
+    assert.equal(toastSignal.get(), "That link could not be read, so you are on the home screen.");
+  });
+}
+
+test("parseHash: a valid encoded id still routes (control) and shows no notice", () => {
+  toastSignal.set(null);
+  assert.deepEqual(parseHash("#/chat/a%20b"), { screen: "chat", project: "a b" });
+  assert.deepEqual(parseHash("#/chat/a%20b/s%2F1"), { screen: "chat", project: "a b", session: "s/1" });
+  assert.deepEqual(parseHash("#/project/my%20project"), { screen: "project", name: "my project" });
+  assert.equal(toastSignal.get(), null);
+});

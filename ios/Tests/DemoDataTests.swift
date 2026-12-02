@@ -11,6 +11,19 @@ final class DemoDataTests: XCTestCase {
         XCTAssertFalse(DemoData.projectDetail(name: "commandem").checks.isEmpty)
     }
 
+    /// The demo must not contradict itself: a summary never claims green while a
+    /// demo check fails, and the branch is "main".
+    func testDemoSummaryNeverClaimsGreenWhileACheckFails() {
+        let all = DemoData.status.attention + DemoData.status.active + DemoData.status.idle
+        for project in all {
+            let failing = DemoData.projectDetail(name: project.name).checks.filter { !$0.ok }
+            if project.summary.lowercased().contains("checks green") {
+                XCTAssertTrue(failing.isEmpty, "\(project.name) says checks green but \(failing.map(\.name)) fail")
+            }
+            if project.gitBranch == "master" { XCTFail("\(project.name) uses branch master; demo uses main") }
+        }
+    }
+
     // Mirrors FleetView's in-flight filter. If FleetView's set changes, update
     // both -- this test exists so the demo can't drift out from under it.
     private let inFlightPhases: Set<String> = ["queued", "planning", "executing"]

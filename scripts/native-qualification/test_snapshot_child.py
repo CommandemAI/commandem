@@ -66,6 +66,54 @@ class SnapshotSignalErrorPolicyControls(unittest.TestCase):
         self.assertTrue(any(row[0] == "read_only_census" for row in trace))
 
 
+class SnapshotCensusTimeoutControls(unittest.TestCase):
+    def close(self, census):
+        namespace = {"__name__": "snapshot_census_timeout_controls", "__file__": str(SCRIPT)}
+        exec(compile(SCRIPT.read_text(), str(SCRIPT), "exec"), namespace)
+        class Pipe:
+            def close(self): pass
+        class Child:
+            def __init__(self, pid): self.pid, self.stdin = pid, Pipe()
+            def wait(self, timeout): return 0
+        calls = []
+        def timed(group):
+            calls.append(group)
+            return census(len(calls))
+        clock = [0.0]
+        facts = namespace["close_owned_group"](Child(91001), Child(91002), "child_exit", 1.0,
+            send_signal=lambda group, kind: None, census=timed,
+            now=lambda: clock[0], sleep=lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+        return facts, calls
+
+    def testCensusThatTimesOutOnceThenReportsAbsentIsClosed(self):
+        def census(call):
+            if call == 1:
+                raise subprocess.TimeoutExpired("ps", 0.5)
+            return True
+        facts, calls = self.close(census)
+        self.assertEqual(facts["cleanup_status"], "closed")
+        self.assertTrue(facts["owned_group_absent"])
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(facts["cleanup_errors"], [])
+
+    def testCensusThatAlwaysTimesOutStaysUnknownAfterRetrying(self):
+        def census(call):
+            raise subprocess.TimeoutExpired("ps", 0.5)
+        facts, calls = self.close(census)
+        self.assertEqual(facts["cleanup_status"], "unknown_child_wait_or_group_presence")
+        self.assertFalse(facts["owned_group_absent"])
+        self.assertGreater(len(calls), 1, "a timeout must be retried until the deadline")
+        self.assertEqual([row["phase"] for row in facts["cleanup_errors"]], ["final_group_census"])
+        self.assertEqual(facts["cleanup_errors"][0]["error_type"], "TimeoutExpired")
+
+    def testCensusOsErrorStaysFatalWithoutRetry(self):
+        def census(call):
+            raise OSError(errno.EIO, "synthetic ps failure")
+        facts, calls = self.close(census)
+        self.assertEqual(facts["cleanup_status"], "unknown_child_wait_or_group_presence")
+        self.assertEqual(len(calls), 1)
+
+
 class SnapshotChildWatchdogControls(unittest.TestCase):
     def testClosedCallerAtEntryLaunchesNoGuardianOrRenderer(self):
         with tempfile.TemporaryDirectory(prefix="snapshot-child-closed-entry-") as raw:
