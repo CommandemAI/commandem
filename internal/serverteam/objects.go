@@ -258,6 +258,11 @@ func (o *teamObjects) device(id string) (deviceRecord, bool) {
 	return *d, true
 }
 
+// addDeviceEntryHook, when set by a test, runs as addDeviceIf is entered,
+// before the objects lock: where a grant revoke can land after any check
+// made outside the lock.
+var addDeviceEntryHook func()
+
 func (o *teamObjects) addDevice(d deviceRecord) error { return o.addDeviceIf(d, nil) }
 
 // addDeviceIf is addDevice with a check run inside the critical section,
@@ -266,6 +271,9 @@ func (o *teamObjects) addDevice(d deviceRecord) error { return o.addDeviceIf(d, 
 // grant here sees either the grant before the revoke (and the device is
 // then ended by it) or after it (and the check refuses).
 func (o *teamObjects) addDeviceIf(d deviceRecord, check func() error) error {
+	if addDeviceEntryHook != nil {
+		addDeviceEntryHook()
+	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if check != nil {

@@ -185,8 +185,8 @@ func (p *pendingDevices) put(d pendingDevice, now time.Time) error {
 		p.m = map[string]pendingDevice{}
 	}
 	for code, old := range p.m {
-		if !now.Before(old.expires) || old.device.ID == d.device.ID {
-			delete(p.m, code) // expired, or replaced by this new request
+		if !now.Before(old.expires) {
+			delete(p.m, code)
 		}
 	}
 	// One person asking from one address is bounded; someone else behind the
@@ -204,6 +204,14 @@ func (p *pendingDevices) put(d pendingDevice, now time.Time) error {
 	// global rule below is the only one that evicts.
 	if len(mine) >= maxPendingPerAddr {
 		return &statusError{http.StatusTooManyRequests, "too many unconfirmed device requests for this email from this address; confirm or wait for one to expire"}
+	}
+	// A refused request changes nothing, so a request for the same device
+	// replaces its earlier entry only now that it is accepted: a retry from a
+	// full address must not destroy a code the person already holds.
+	for code, old := range p.m {
+		if old.device.ID == d.device.ID {
+			delete(p.m, code)
+		}
 	}
 	// A full table makes room by dropping the globally oldest request, so
 	// one subscriber spread over many addresses (an IPv6 /56) cannot block
