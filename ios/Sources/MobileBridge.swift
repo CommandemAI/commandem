@@ -258,8 +258,8 @@ struct MobileBridgeScreen: Equatable {
         let rows = card.rows.map { row in
             MobileBridgeRowView(
                 kindLabel: kinds[row.kind] ?? row.kind,
-                title: row.title.isEmpty ? "Untitled run" : row.title,
-                meta: [row.detail, row.age, row.node.map { "on \($0)" }]
+                title: MobilePreviewText.plain(row.title).isEmpty ? "Untitled run" : MobilePreviewText.plain(row.title),
+                meta: [row.detail.map(MobilePreviewText.plain), row.age, row.node.map { "on \($0)" }]
                     .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " \u{00B7} "))
         }
         return MobileBridgeCardView(
