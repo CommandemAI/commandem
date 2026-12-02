@@ -24,8 +24,8 @@ explicit errors before launching a child or writing private content.
 | `internal/agents` state locks | Existing best-effort `flock` callback and permanent `.lck` identity | Real file locks; open/acquire failure returns a contextual error without running the callback. |
 | `internal/agents`, `internal/approvals` PID probes | Signal 0 and `ps -p PID -o lstart=` for PID reuse checks | Real `OpenProcess` / zero-time handle wait for liveness and `GetProcessTimes` creation identity. Unknown liveness probe failures conservatively count as alive. |
 | `internal/incognito` abandoned-owner probe | Signal 0, with EPERM counted as alive | Same native Windows liveness probe; uninspectable processes do not trigger abandoned-owner cleanup. |
-| `internal/agents` subprocess confinement / cancellation | `Setsid`, negative-PID SIGTERM, bounded wait | Explicit unsupported error in `exec.Cmd.Err`, so `Start` refuses the child; cancellation also returns an unsupported error. Windows Job Object containment and tree termination remain unfinished. |
-| `internal/agents` memory watchdog | `ps` RSS polling, PID identity recheck, group SIGTERM then SIGKILL | RSS reads return an explicit unsupported error. A requested positive memory limit is disclosed as unsupported on stderr. Agent launch is already refused by the process confinement seam. |
+| `internal/agents` subprocess lifecycle | `Setsid`, negative-PID SIGTERM, bounded wait | The Job Object launcher starts the child suspended, joins the process to a private job, and resumes it after verifying the thread. Cancellation and natural parent exit close the job. Native Windows verification is pending. |
+| `internal/agents` memory watchdog | `ps` RSS polling, PID identity recheck, group SIGTERM then SIGKILL | RSS reads return an explicit unsupported error. A requested positive memory limit is disclosed as unsupported on stderr. |
 | `internal/checks` check execution | `/bin/sh -c`, `Setpgid`, group SIGKILL, bounded wait | Explicit unsupported error before spawning: Windows shell execution and safe cancellation are not implemented. |
 | `internal/lowpri` | Existing nice-19 `setpriority` and `getpriority` | Real `SetPriorityClass(IDLE_PRIORITY_CLASS)` and priority-class readback; existing opt-out and demotion message retained. Windows priority is not a measured Unix nice equivalence. |
 | `internal/launchd` service paths / install / uninstall / status / logs | Darwin LaunchAgents / launchctl; Linux systemd user units | Every Windows service seam returns a contextual "not supported on Windows yet" error. No service files are written and no success is reported. |
@@ -215,3 +215,17 @@ passed 20/20, each still detecting 19/20 lost updates; the unchanged locked
 mutation control passed 20/20. Production reader/writer replacement remains
 unqualified. A retry wrapper is a proposed treatment, not an instrument or a
 validated fix; none was added to `prefs.go` or `internal/store`.
+
+### Run the Windows process lifecycle controls
+
+From the Stage B checkout in a Windows guest with Go and Python 3 on the path:
+
+```powershell
+py -3 scripts/windows-job-fixture.py --receipt "$env:TEMP\commandem-job-fixture.json"
+```
+
+The runner requires an explicit pass for direct-start refusal, cancellation
+with a live grandchild, and natural parent exit with an inherited pipe. It
+uses the test binary as the child and requires native Windows. The receipt
+covers process lifetime. Filesystem and network confinement have separate
+qualification.
