@@ -1,0 +1,120 @@
+package laneid
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/support"
+)
+
+type processAncestor struct {
+	pid   int
+	birth string
+}
+
+// AuthenticatedCaller identifies the nearest ancestor process that the chat
+// ledger binds to a lane. Environment identity hints, caller flags, and the
+// advisory workbench owner lookup cannot establish authority. An unavailable
+// ledger or process ancestry leaves the caller unverified. This identifies
+// the chat process boundary, including tools that run under it. The ledger
+// remains local state, and this cannot attest a distinct in-process sub-agent.
+func AuthenticatedCaller() (Identity, bool) {
+	snapshot, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+	if err != nil || len(snapshot.Lanes) == 0 {
+		return Identity{}, false
+	}
+	return authenticatedCallerFrom(observeProcessAncestors(), snapshot.Lanes)
+}
+
+func authenticatedCallerFrom(ancestors []processAncestor, lanes []chatlanes.Entry) (Identity, bool) {
+	for _, ancestor := range ancestors {
+		var found *chatlanes.Entry
+		for i := range lanes {
+			lane := &lanes[i]
+			if !MatchesProcess(*lane, func(pid int, birth string) bool {
+				return pid == ancestor.pid && sameProcessBirth(birth, ancestor.birth)
+			}) {
+				continue
+			}
+			if found != nil {
+				return Identity{}, false
+			}
+			found = lane
+		}
+		if found != nil {
+			id := Identity{
+				SessionID: str(found.SessionID), LaneKey: NormalizeKey(str(found.PreferenceKey)),
+				Address: str(found.Address), Agent: str(found.Agent), Account: str(found.Account),
+				PID: ancestor.pid, PIDStart: ancestor.birth, Source: "ancestry",
+			}
+			if id.Resolved() {
+				return id, true
+			}
+			return Identity{}, false
+		}
+	}
+	return Identity{}, false
+}
+
+func sameProcessBirth(recorded, observed string) bool {
+	observed = strings.Join(strings.Fields(observed), " ")
+	return observed != "" && strings.Join(strings.Fields(recorded), " ") == observed
+}
+
+func observeProcessAncestors() []processAncestor {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	// The system executable plus a fixed locale keep PATH and process-table
+	// formatting overrides out of this authority decision.
+	cmd := exec.CommandContext(ctx, "/bin/ps", "-axo", "pid=,ppid=,lstart=")
+	cmd.Env = []string{"LC_ALL=C"}
+	raw, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	return processAncestorsFrom(string(raw), os.Getpid())
+}
+
+func processAncestorsFrom(table string, caller int) []processAncestor {
+	type processRow struct {
+		ppid  int
+		birth string
+	}
+	rows := make(map[int]processRow)
+	for line := range strings.Lines(table) {
+		fields := strings.Fields(line)
+		if len(fields) < 3 {
+			continue
+		}
+		pid, pidErr := strconv.Atoi(fields[0])
+		ppid, parentErr := strconv.Atoi(fields[1])
+		if pidErr == nil && parentErr == nil {
+			rows[pid] = processRow{ppid: ppid, birth: strings.Join(fields[2:], " ")}
+		}
+	}
+
+	var ancestors []processAncestor
+	seen := map[int]bool{caller: true}
+	for pid := rows[caller].ppid; pid > 1 && len(ancestors) < 64; {
+		row, ok := rows[pid]
+		if !ok {
+			break
+		}
+		if seen[pid] {
+			return nil
+		}
+		seen[pid] = true
+		ancestors = append(ancestors, processAncestor{pid: pid, birth: row.birth})
+		pid = row.ppid
+	}
+	return ancestors
+}
