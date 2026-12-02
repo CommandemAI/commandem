@@ -83,6 +83,15 @@ struct MobileTranscriptBlock: Equatable {
 }
 
 enum MobileTranscriptParser {
+    static func isOptionsFence(_ language: String?) -> Bool {
+        language == "options" || language == "options-multi"
+    }
+
+    /// One option per non-empty line of an options fence.
+    static func optionLines(_ text: String) -> [String] {
+        text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
     // Splits a message into block-level units: fenced code (unchanged
     // whitespace, for horizontal-scroll rendering), ATX headings (`#`..`######`),
     // bullet lists (`-`/`*`/`+`), numbered lists (`1.`, `2.`, ...), simple
@@ -521,5 +530,61 @@ struct MobileTurnAccumulator: Equatable {
         default:
             break
         }
+    }
+}
+
+
+// MobilePreviewText turns agent-written markdown into one clean plain line for
+// a preview surface (session-list titles, Needs you reasons, Bridge rows).
+// Those views draw a verbatim `Text(String)`, which shows `**` and backticks
+// as typed; a one-line preview wants the words, not the markup, so the markup
+// is stripped here rather than rendered.
+enum MobilePreviewText {
+    static func plain(_ source: String) -> String {
+        var parts: [String] = []
+        var inFence = false
+        for raw in source.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("```") { inFence.toggle(); continue }
+            if line.isEmpty { continue }
+            if inFence { parts.append(line); continue }
+            var text = line
+            if text.hasPrefix("|"), text.hasSuffix("|"), text.count > 1 {
+                let cells = text.dropFirst().dropLast().split(separator: "|", omittingEmptySubsequences: false)
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                // A header separator row (`|---|:--:|`) carries no words.
+                if cells.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0 == "-" || $0 == ":" } }) { continue }
+                text = cells.filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
+            } else {
+                text = stripBlockMarker(text)
+            }
+            parts.append(inline(text))
+        }
+        return parts.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func stripBlockMarker(_ line: String) -> String {
+        var text = Substring(line)
+        while text.hasPrefix(">") { text = text.dropFirst().drop { $0 == " " } }
+        var hashes = 0
+        for ch in text { if ch == "#" { hashes += 1 } else { break } }
+        if (1...6).contains(hashes), text.dropFirst(hashes).first == " " {
+            return String(text.dropFirst(hashes + 1)).trimmingCharacters(in: .whitespaces)
+        }
+        for marker in ["- ", "* ", "+ "] where text.hasPrefix(marker) {
+            return String(text.dropFirst(marker.count))
+        }
+        // "12. " numbered items keep their number: it is part of the words.
+        return String(text)
+    }
+
+    // Inline emphasis, code and links through the same parser the bubble
+    // uses; on a parse failure the source stays as typed.
+    private static func inline(_ source: String) -> String {
+        guard let attributed = try? AttributedString(
+            markdown: source,
+            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace,
+                           failurePolicy: .returnPartiallyParsedIfPossible)) else { return source }
+        return String(attributed.characters)
     }
 }
