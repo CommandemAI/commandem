@@ -201,6 +201,49 @@ operational rules live in the lane rules file; this is the policy.
   nightly run on main (`scripts/nightly-suite.sh`); a failure files a Lookout
   owner step. Until the job is scheduled the coordinator runs it once a night.
 
+## Scoped pre-push tests, full suite in the background (owner decision 2026-12-02)
+
+Trigger: a push ran the whole `go test ./...` (15 to 20 minutes under load) for
+changes that touch one package. Mission m-8440db10.
+
+- **Scope.** `pre-push` runs `scripts/git-hooks/push-scope.py` on the exported
+  tree. It diffs the pushed range against the remote ref, maps changed files to
+  Go packages, and adds every package that imports them, directly or
+  transitively, counting test-only importers (`TestImports`, `XTestImports`).
+  A changed file outside any package (docs, gallery, contract) selects the
+  packages whose tests name that path or file name; `menubar/`, `ios/`, `web/`
+  and other shells select nothing. Non-test Go under `cmd/commandem` also adds
+  `test/e2e`, which drives the built binary.
+- **Always run.** `go-test-capped.sh` with `COMMANDEM_GO_TEST_SCOPE_FILE` first
+  runs `go build ./...` and `go vet` on the changed packages, then tests the
+  selected packages with the same serial-split rules (terminal tests stay
+  `-p 1`). The roadmap binding, secret scan and the Windows cross-check are
+  unchanged; CLI goldens run through `cmd/commandem`, which any internal change
+  reaches by import.
+- **Full suite still required** for `cmd/commandem/{agentq,runner,autopilot,
+  orchestrate}.go`, `internal/agents/*`, `internal/policy/*`, `scripts/git-hooks/*`
+  and its embedded copy, `.pre-commit-config.yaml`, `Makefile`, `go.mod`/`go.sum`,
+  `COMMANDEM_FULL_SUITE=1`, and any doubt: a new branch, a remote commit not
+  present locally, a failed diff or `go list`. The hook prints `pre-push: test
+  scope: full: <reason>` or `scoped: n of m packages`.
+- **Memo.** A scoped pass is recorded as `go-scoped-<hash of the scope>` by tree;
+  a full pass as `go`. A full pass satisfies a scoped push of the same tree; a
+  scoped pass never satisfies a full requirement.
+- **Background full suite.** `post-commit` (which post-merge delegates to) counts
+  each landing on the primary's `main`. On the Nth (`COMMANDEM_BACKGROUND_SUITE_EVERY`,
+  default 3, 0 disables) `scripts/git-hooks/background-suite.sh` starts
+  `scripts/nightly-suite.sh` detached on the exact main commit (label
+  `background`, logs under `<support>/background-suite/`). It records state in
+  `<support>/prepush-full-suite.json` (counter, `last_green`, `last_run`,
+  written by temp file and rename). A failure files an owner step on Mission
+  m-8440db10 (`COMMANDEM_BACKGROUND_SUITE_MISSION`; falls back to the first `now`
+  Mission) whose note gives the commits since the last green, the failing tests
+  and the log path. Nightly runs record `last_green` too.
+- **What scoping can miss.** Behavior that only a distant package's test
+  exercises through a path the import graph does not show (a spawned binary,
+  files read by name) is caught by the background and nightly runs, not by the
+  push. A red background run names the commit range to bisect.
+
 ## The recommended loop
 
 1. **Keep the app running.** Do Go/CLI work freely — it hot-swaps underneath.
@@ -821,7 +864,7 @@ finish with ONE complete pass (`make swift-test-batch`, and the full Go suite) o
 the final tree, with nothing changed after it. A green rerun of the failed
 classes says nothing about the classes it skipped. A full Go pass is recorded
 by tree hash (`make test-go-recorded`, `scripts/git-hooks/tested-tree.sh`) and
-`pre-push` then skips `go test ./...` only for that exact, clean tree
+`pre-push` then skips its Go tests only for that exact, clean tree
 (`COMMANDEM_FORCE_TESTS=1` forces the run; any doubt runs the tests). Hook
 durations go to `<git common dir>/commandem-hook/hook-timing.log`. Reading a
 full Swift log: XCTest's "N failures (0 unexpected)" counts thrown exceptions
