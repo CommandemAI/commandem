@@ -1002,7 +1002,7 @@ func parseTaskNote(raw string) (int, string, bool) {
 var ownerStepGuardOff bool
 
 // validateOwnerStep refuses an owner step (state ask) the owner could not act
-// on: it needs a note, and a decision (the default kind) needs an options
+// on: it needs a note, and an explicit decision needs an options
 // block with at least two choices. A task-kind step needs only a note saying
 // what to do. The app hides a step without these, so refuse at filing time.
 func validateOwnerStep(note, state, kind string, setIdx, taskNo int, project string) int {
@@ -1022,7 +1022,7 @@ func validateOwnerStep(note, state, kind string, setIdx, taskNo int, project str
 		fmt.Fprintf(os.Stderr, "commandem: an owner step needs a note: it has none, so the app would hide it from the owner. Add one (a decision needs an options block of at least two lines; a task needs the action): %s\n", fix)
 		return 2
 	}
-	if strings.ToLower(strings.TrimSpace(kind)) == rules.StepKindTask {
+	if rules.NormalizeStepKind(kind) == rules.StepKindTask {
 		return 0
 	}
 	if len(admiral.MatchOptions(parsed.Text)) < 2 {
