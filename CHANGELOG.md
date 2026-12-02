@@ -37,7 +37,16 @@ beta, so expect rough edges; the limits are listed at the end.
 
 ### Bridge and Inbox
 
-- The Bridge is one live screen for running work and health.
+- The Bridge is one live screen for running work and health. The "waiting"
+  tile is now Decisions on macOS (`e68a1d2e9`), web (`e94f06045`), iOS
+  (`558b5482b`) and Android (`595bc9ae5`), and the attention bucket is named
+  Needs you in the shared vocabulary (`7c0a1790e`, `3f2a97b5f`).
+- A project's Checks tab shows the newest real result from the check, nightly,
+  pre-push and slot-run gates, names the source, and marks results older than 7
+  days Stale instead of passing (`aba69126a`); the nightly now runs
+  `commandem check` (`c090b1528`). The Output tab shows an empty state instead
+  of raw CLI errors for a project without a log (`356d52224`) and accepts a
+  `~`-prefixed `log_glob` (`254058759`).
 - Inbox, Notifications and Approvals are now one Inbox, ordered by risk.
 - `commandem status` shows what needs you across every registered project, and
   `commandem stalled` lists sessions that stopped making progress.
@@ -61,7 +70,31 @@ beta, so expect rough edges; the limits are listed at the end.
 
 - macOS app (Apple silicon), packaged and notarized, with in-app updates
   through Sparkle. Everything runs on your Mac and never needs root.
-- iOS app and a web client for approvals, chat and roadmap on the go.
+- iOS app and a web client for approvals, chat and roadmap on the go. iOS,
+  Android and the web client share one tab bar from one contract: Needs you,
+  Chats, Fleet and Bridge (contract `305300b5c`; iOS `325200832`, `eab670ec5`;
+  Android `410cbf1f1`, `5d8b658c4`, `89c29169f`; web `390d39327`, `c0d1485cf`).
+  Needs you acts in place: Approve, Deny, Stop, Open, Ack and Snooze inline on
+  iOS (`299485c15`) and web (`b9fbebdae`), and Android merges approvals,
+  attention and inbox into it (`a1c552314`).
+- Team mode (`commandem server --mode team`) ships labeled as beta. Its
+  sign-in and device code went through a security review and the findings were
+  fixed, but the fixes are not independently reviewed. Review findings F1 to F9
+  (`61d77ccd6`) and N1 to N6 (`19efbc157`); devices are confirmed by a typed
+  code and can be self-revoked (`f47b52223`); device keys end with their
+  account binding (`57fc40dff`); pending enrollments are capped per address
+  (`b02fd279c`); unsigned device requests are refused before the body is read
+  (`3bcead422`); only the workspace owner stores the recovery kit (`00714af1c`);
+  cross-site confirm requests no longer count as wrong codes (`ab6223432`);
+  legacy and config-admin devices tie to the account (`076b08e4c`); revoking a
+  person's devices is one critical section (`eba4d175d`). The server names its
+  mode at startup (`b16660475`), and the known-issues entry discloses the
+  unreviewed code (`fab317d04`).
+- Release gates that activate the app run in a headless Tart VM, never on your
+  desktop: `make live-snapshots-vm` with controls that must fail (`25d665ae2`),
+  and `swift-test-batch-vm`, `soak-vm` and the packaged-app install check
+  (`5550ca831`). Host runs refuse or skip loudly. VM owners are recorded and
+  dead ones reported (`6cb139e41`).
 - Linux and Windows command-line builds exist but are not certified.
 
 ### Added in the final week before the beta
@@ -76,13 +109,20 @@ beta, so expect rough edges; the limits are listed at the end.
 
 **Squadrons and Probes**
 - Squadrons: a recorded group of agent lanes on one job, with
-  `commandem squadron new|join|beat|leave|ls|show|stop|close` and a Squadron
-  section on the Bridge.
+  `commandem squadron new|join|beat|leave|ls|show|stop|close|handoff` and a
+  Squadron section on the Bridge. `handoff` moves the coordinator role so the
+  Lookout follows the current coordinator (`cfd037b07`); `show` adds
+  `current_coordinator` (`24c55761d`), and records with handoffs are stamped v4
+  so older writers refuse them (`db7ebaae0`). Agent runs and plugins cannot
+  call it.
 - Probes: the things Commandem does on its own to keep a chat moving are now
   named and capped. New kinds are an idle nudge and a retry for transient
   errors, next to restart-continue, stuck-turn recovery and limit-reset resume.
 
 **Workbenches and credentials**
+- `commandem announce name prune [--apply]` frees `@name`s held by tabs of
+  unregistered projects (dry run by default; hand-set names are protected), so
+  new chat tabs get a name again (`560b243b1`).
 - A `[workbench]` section in `commandem.toml` sets ports, setup and teardown
   scripts, and ignored files to copy into each new workbench.
 - Credential grants can be limited to one agent and given an expiry, with an
@@ -121,6 +161,9 @@ beta, so expect rough edges; the limits are listed at the end.
   fail first.
 - Windows and Linux are not supported for run capture.
 - Some animation tests fail intermittently in full local runs.
+- Team mode ships labeled as beta; its late fixes lack an independent review.
+- The VM gates are proven on macOS 27 only; a macOS 15 run hit a main-thread
+  wedge and is not claimed.
 - Provider quirks remain: Claude accounts with weekly-only limits behave
   differently, and some Gemini accounts are not eligible. See
   `docs/known-limitations.md`.
