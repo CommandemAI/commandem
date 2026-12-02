@@ -98,6 +98,13 @@ old claim was wrong):
   decoder test pins the protojson shapes, and a server schema change must
   update it. Removal: delete `ChangeFeed.kt`, its tests and the
   `changeSource` parameter of `BridgeScreenHost`.
+  Android test-only dependency: Robolectric 4.15.1 plus Compose
+  `ui-test-junit4` on the JVM test classpath, for `BridgeRenderTest`. The repo
+  had no JVM render pattern (the screen tests under `androidTest` need an
+  emulator, which lanes must not launch on the host); Robolectric renders the
+  Compose tree without a window. It never ships in the app. Removal: delete
+  `BridgeRenderTest`, the two `testImplementation` lines and the catalog entry,
+  and set `isIncludeAndroidResources` back to false.
 
 Browser for site and screenshot checks (not a module dependency): the
 callers that drive headless Chrome (`internal/webshot`, `internal/webverify`,

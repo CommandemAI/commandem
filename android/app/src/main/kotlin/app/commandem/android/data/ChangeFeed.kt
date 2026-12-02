@@ -230,6 +230,10 @@ enum class ChangeFeedState { Idle, Connecting, Live, Degraded, Unsupported }
  * - changed: refetch that topic, or everything when seq skipped.
  * - two missed pings, a failure or a clean end: degraded, one refetch now and
  *   one every [Timing.pollMs] while reconnecting with a 1 to 60 s backoff.
+ * - before the first hello of a connection the feed also polls every
+ *   [Timing.pollMs], so a slow or silent connect never leaves the Bridge stale.
+ * - the backoff resets only once a connection has proved itself: a ping, or
+ *   one ping interval held after hello. A hello followed by a drop does not.
  * - 404: the server runs without --events. Poll silently, never show text.
  */
 class ChangeFeed(
@@ -243,7 +247,8 @@ class ChangeFeed(
         val pingIntervalMs: Long = 20_000,
         /** Slack on top of two ping intervals before the stream counts as down. */
         val graceMs: Long = 5_000,
-        val pollMs: Long = 15_000,
+        /** The Bridge poll the app always had (8 s); it runs whenever the stream is not live. */
+        val pollMs: Long = 8_000,
         val backoffMinMs: Long = 1_000,
         val backoffMaxMs: Long = 60_000,
     ) {
@@ -263,12 +268,7 @@ class ChangeFeed(
         private set
 
     /** Quiet text for the degraded case only. Unsupported (404) and live show nothing. */
-    val quietNote: String?
-        get() = if (mutableState.value == ChangeFeedState.Degraded) {
-            "Live updates are paused. Refreshing every ${timing.pollMs / 1000} seconds."
-        } else {
-            null
-        }
+    val quietNote: String? get() = quietNoteFor(mutableState.value, timing)
 
     private var sincePollMs = 0L
     private var lastSeq: Long? = null
@@ -278,7 +278,7 @@ class ChangeFeed(
         while (true) {
             mutableState.value = ChangeFeedState.Connecting
             val outcome = connectOnce()
-            if (outcome.sawHello) attempt = 0
+            if (outcome.proved) attempt = 0
             if ((outcome.error as? ChangeStreamException)?.kind == ChangeStreamException.Kind.NotFound) {
                 mutableState.value = ChangeFeedState.Unsupported
                 refresh(ALL)
@@ -291,7 +291,7 @@ class ChangeFeed(
         }
     }
 
-    private class Outcome(val sawHello: Boolean, val error: Throwable?)
+    private class Outcome(val proved: Boolean, val error: Throwable?)
 
     private suspend fun connectOnce(): Outcome = coroutineScope {
         val items = Channel<Item>(Channel.UNLIMITED)
@@ -306,19 +306,34 @@ class ChangeFeed(
             }
         }
         var sawHello = false
+        var sawPing = false
+        var helloAt = 0L
         var error: Throwable? = null
+        var lastItemAt = System.nanoTime()
+        var lastPollAt = lastItemAt
         while (true) {
-            val item = withTimeoutOrNull(timing.missedPingWindowMs) { items.receive() }
+            // Until hello the stream is not live, so the poll keeps running; the silence window still applies.
+            val silentMs = (System.nanoTime() - lastItemAt) / 1_000_000
+            val toPollMs = timing.pollMs - (System.nanoTime() - lastPollAt) / 1_000_000
+            val waitMs = if (sawHello) timing.missedPingWindowMs else minOf(timing.missedPingWindowMs - silentMs, toPollMs)
+            val item = withTimeoutOrNull(waitMs.coerceAtLeast(1)) { items.receive() }
             if (item == null) {
+                if (!sawHello && (System.nanoTime() - lastItemAt) / 1_000_000 < timing.missedPingWindowMs) {
+                    lastPollAt = System.nanoTime()
+                    refresh(ALL)
+                    continue
+                }
                 error = IOException("two pings missed")
                 break
             }
+            lastItemAt = System.nanoTime()
             if (item is Item.End) {
                 error = item.error
                 break
             }
             when (val event = (item as Item.Event).event) {
                 is ChangeEvent.Hello -> {
+                    if (!sawHello) helloAt = System.nanoTime()
                     sawHello = true
                     epoch = event.epoch
                     // A new epoch or a reconnect: seq counting starts over and everything is refetched.
@@ -331,11 +346,13 @@ class ChangeFeed(
                     lastSeq = event.seq
                     if (previous != null && event.seq > previous + 1) refresh(ALL) else refresh(setOf(event.topic))
                 }
-                ChangeEvent.Ping, ChangeEvent.Unknown -> Unit
+                ChangeEvent.Ping -> sawPing = true
+                ChangeEvent.Unknown -> Unit
             }
         }
         producer.cancel()
-        Outcome(sawHello, error)
+        val heldMs = if (sawHello) (System.nanoTime() - helloAt) / 1_000_000 else 0L
+        Outcome(sawPing || (sawHello && heldMs >= timing.pingIntervalMs), error)
     }
 
     /** Waits [totalMs], refetching everything each time the poll interval passes. */
@@ -363,6 +380,9 @@ class ChangeFeed(
 
     companion object {
         private val ALL = ChangeTopic.entries.toSet()
+
+        fun quietNoteFor(state: ChangeFeedState, timing: Timing): String? =
+            if (state == ChangeFeedState.Degraded) "Live updates are paused. Refreshing every ${timing.pollMs / 1000} seconds." else null
 
         /** 1, 2, 4 ... capped at the maximum; jitter (0 to 1) only ever shortens it, by up to half. */
         fun backoffMs(attempt: Int, timing: Timing = Timing(), random: Double = 1.0): Long {
