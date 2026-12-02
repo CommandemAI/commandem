@@ -34,6 +34,14 @@ struct ChatSession: Codable, Identifiable, Hashable {
     var sourceProject: String? = nil
     var workbenchAgent: String? = nil
 
+    /// The row title: the session's own title as plain text (it is often the
+    /// first words of an agent message, so it can carry markdown), or a short
+    /// id when there is none.
+    var listTitle: String {
+        let plain = MobilePreviewText.plain(title ?? "")
+        return plain.isEmpty ? "Session \(id.prefix(6))" : plain
+    }
+
     // The project to actually request this session from -- its own lane
     // when this came from a folded-in workbench, else the project the list
     // was requested for.

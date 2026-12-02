@@ -17,7 +17,9 @@ Environment:
   IOS_SNAPSHOT_RUNTIME  simulator runtime prefix (default "iOS 18.2")
   IOS_SNAPSHOT_PHONE    phone device name (default "iPhone 16 Pro")
   IOS_SNAPSHOT_PAD      iPad device name (default "iPad Pro 11-inch (M4)"); "none" skips it
-  IOS_SNAPSHOT_BREAK    planted control: screen name to render empty (must fail)
+  IOS_SNAPSHOT_BREAK    planted control: screen name to render empty (must fail);
+                        "chat_format" renders the chat bubble as plain Text (must fail)
+  IOS_SNAPSHOT_ONLY     "chat_format": run only the chat bubble formatting case
 
 App Store mode (`--store`, `make ios-store-screenshots`): Midnight (dark) only,
 five scenes, one folder per App Store Connect size class under <out>/<set>/NN-scene.png
@@ -249,6 +251,7 @@ def main(argv=None) -> int:
         devices = [(st["set"], st["device"]) for st in sets]
         raw = out / "raw"
         raw.mkdir()
+    only = os.environ.get("IOS_SNAPSHOT_ONLY", "")
 
     subprocess.run([str(ROOT / "scripts/ios_device.py"), "generate"], check=True)
 
@@ -271,6 +274,10 @@ def main(argv=None) -> int:
                    "-derivedDataPath", str(IOS / "build"), "-jobs", "2",
                    "-parallel-testing-enabled", "NO", "-maximum-concurrent-test-simulator-destinations", "1",
                    "CODE_SIGNING_ALLOWED=NO"]
+            if only == "chat_format":
+                cmd.append("-only-testing:CommandemSnapshotTests/IOSSnapshotTests/testChatBubbleRendersFixtureAsMarkdown")
+            elif only:
+                cmd.append(f"-only-testing:CommandemSnapshotTests/IOSSnapshotTests/{only}")
             log = out / f"xcodebuild-{kind}.log"
             with open(log, "w") as lf:
                 proc = subprocess.Popen(cmd, stdout=lf, stderr=subprocess.STDOUT, env=env, start_new_session=True)
@@ -324,12 +331,13 @@ def main(argv=None) -> int:
             print(f"ios store screenshots OK: {len(sets) * len(STORE_SCENES)} PNGs in {out}")
         return 1 if (problems or bad or failed) else 0
 
-    expected = [f"{k}-{s}-{sc}.png" for k, _ in devices for s in SCHEMES for sc in SCREENS]
+    screens = ["chat_format"] if only == "chat_format" else SCREENS
+    expected = [f"{k}-{s}-{sc}.png" for k, _ in devices for s in SCHEMES for sc in screens]
     missing = [e for e in expected if not (out / e).is_file()]
     bad = []
     for k, _ in devices:
         mf = out / f"manifest-{k}.json"
-        if mf.is_file():
+        if mf.is_file() and not only:
             bad += [e["file"] for e in json.loads(mf.read_text()) if not e["passed"]]
     if missing:
         failed = True
