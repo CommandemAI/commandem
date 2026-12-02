@@ -292,7 +292,7 @@
     "scripts/build-gallery.py": "26ba9e21be82ab1796ebcea50891f773cf3c15cacf1a4d0a28b11f1fa9bf8859",
     "scripts/reference_inventory.py": "787396bcf3a9078668406bd7bb4d2699f1cea0948521e70e55bf14127df2bdac",
     "scripts/reference_quality.py": "aab6a23ee6b6c9f124639b9818161f3a6551a61813c3a10912d99ea585b0abb6",
-    "scripts/site_screenshots.py": "b90e31571b5795f1f442eca7cc4cd4980544aec3fca1753e87e8e7dbebe4132b",
+    "scripts/site_screenshots.py": "997d4755991365c49772ce9997f39abead0296ce6c376f77338debc82f5eaafa",
     "scripts/site_styles.py": "8e1f4451ae0fbaaaf3d4640c30f4907df5ea3d020ce4984fbe60267634299701",
     "scripts/test_verify_site_package.py": "8b4c287ae64883c76d4c5481e74f44d202404f091c92ecea99fae6867a2b4dfa",
     "scripts/verify_reference.py": "cb32e9987cd51e2b836ddeb981e7b8c4abe15dc1189bde843c9cfc8b44b873ac",
