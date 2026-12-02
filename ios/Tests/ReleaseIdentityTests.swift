@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 
-// The submitted identity must match the launch: marketing version 1.2.0, the
+// The submitted identity must match the launch: marketing version 1.0.0, the
 // ai.commandem bundle id, and an export-compliance answer baked into the
 // Info.plist so TestFlight never stops on that question. Written red against
 // the 0.2.0 spec.
@@ -12,7 +12,7 @@ final class ReleaseIdentityTests: XCTestCase {
     }
 
     func testMarketingVersionIsTheLaunchVersion() throws {
-        XCTAssertTrue(try spec().contains("MARKETING_VERSION: \"1.2.0\""))
+        XCTAssertTrue(try spec().contains("MARKETING_VERSION: \"1.0.0\""))
     }
 
     func testBundleIdentifierIsTheSubmittedOne() throws {
