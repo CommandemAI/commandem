@@ -214,7 +214,7 @@ class ChangeFeedTest {
     }
 
     @Test
-    fun aMissingServerFlagPollsSilentlyEveryFifteenSeconds() {
+    fun aMissingServerFlagPollsSilentlyEveryEightSeconds() {
         val rec = Recorder()
         val notFound = ChangeStreamException(ChangeStreamException.Kind.NotFound, "404")
         val source = FakeSource({ _ -> throw notFound })
@@ -224,7 +224,7 @@ class ChangeFeedTest {
             if (++polls == 3) throw Stop()
         }, onRefresh = rec::refresh)
         runToStop(feed)
-        assertEquals(listOf(15_000L, 15_000, 15_000), rec.sleeps)
+        assertEquals(listOf(8_000L, 8_000, 8_000), rec.sleeps)
         assertEquals(ChangeFeedState.Unsupported, feed.state.value)
         assertNull("a 404 shows nothing", feed.quietNote)
         assertEquals(1, source.attempts)
@@ -240,7 +240,7 @@ class ChangeFeedTest {
         runToStop(feed)
         assertEquals(ChangeFeedState.Degraded, feed.state.value)
         assertNotNull(feed.quietNote)
-        assertTrue(feed.quietNote!!.contains("15 seconds"))
+        assertTrue(feed.quietNote!!.contains("8 seconds"))
         assertEquals(listOf(1_000L), rec.sleeps)
         // hello refetch, then the degraded refetch.
         assertEquals(listOf(ALL, ALL), rec.refreshes)
@@ -267,32 +267,89 @@ class ChangeFeedTest {
     }
 
     @Test
-    fun reconnectBackoffDoublesToTheCapAndResetsAfterAHello() {
+    fun reconnectBackoffDoublesAndAPingResetsIt() {
         val rec = Recorder()
         val bad = script { throw IOException("down") }
-        val source = FakeSource(bad, bad, bad, script(hello()) { throw IOException("dropped") }, bad)
+        val source = FakeSource(bad, bad, bad, script(hello(), ChangeEvent.Ping) { throw IOException("dropped") }, bad)
         var n = 0
         val feed = ChangeFeed(source, fastPing.copy(graceMs = 5_000), sleep = { ms ->
             rec.sleeps += ms
             if (++n == 5) throw Stop()
         }, onRefresh = rec::refresh)
         runToStop(feed)
-        // Three failures climb 1, 2, 4. The fourth connection saw a hello, so the next wait is back to 1.
+        // Three failures climb 1, 2, 4. The fourth connection got a ping, so the next wait is back to 1.
         assertEquals(listOf(1_000L, 2_000, 4_000, 1_000, 2_000), rec.sleeps)
     }
 
     @Test
-    fun aLongBackoffStillPollsEveryFifteenSeconds() {
+    fun aHelloThenAnImmediateDropDoesNotResetTheBackoff() {
+        val rec = Recorder()
+        val bad = script { throw IOException("down") }
+        val flap = script(hello()) { throw IOException("dropped at once") }
+        val source = FakeSource(bad, bad, flap, flap, bad)
+        var n = 0
+        // A long ping interval: an instant drop has held for far less than one interval.
+        val feed = ChangeFeed(source, ChangeFeed.Timing(pingIntervalMs = 60_000, pollMs = 1_000_000), sleep = { ms ->
+            rec.sleeps += ms
+            if (++n == 5) throw Stop()
+        }, onRefresh = rec::refresh)
+        runToStop(feed)
+        // A server that says hello and hangs up must not be retried at 1 s forever: it keeps climbing.
+        assertEquals(listOf(1_000L, 2_000, 4_000, 8_000, 16_000), rec.sleeps)
+    }
+
+    @Test
+    fun aConnectionThatHeldForAnIntervalResetsTheBackoff() {
+        val rec = Recorder()
+        val bad = script { throw IOException("down") }
+        val held = script(hello()) { kotlinx.coroutines.delay(40); throw IOException("dropped late") }
+        val source = FakeSource(bad, bad, held, bad)
+        var n = 0
+        val feed = ChangeFeed(source, ChangeFeed.Timing(pingIntervalMs = 20, graceMs = 5_000), sleep = { ms ->
+            rec.sleeps += ms
+            if (++n == 4) throw Stop()
+        }, onRefresh = rec::refresh)
+        runToStop(feed)
+        assertEquals(listOf(1_000L, 2_000, 1_000, 2_000), rec.sleeps)
+    }
+
+    @Test
+    fun theBridgeKeepsPollingUntilHelloArrives() {
+        val rec = Recorder()
+        // A connection that opens but never says hello.
+        val source = FakeSource(script())
+        val feed = ChangeFeed(source, ChangeFeed.Timing(pingIntervalMs = 5_000, pollMs = 20), onRefresh = rec::refresh)
+        drive(feed) { rec.refreshes.size >= 3 }
+        assertEquals(listOf(ALL, ALL, ALL), rec.refreshes.take(3))
+        assertEquals(ChangeFeedState.Connecting, feed.state.value)
+    }
+
+    @Test
+    fun pollingStopsOnceHelloArrives() {
+        val rec = Recorder()
+        val source = FakeSource(script(hello()))
+        val feed = ChangeFeed(source, ChangeFeed.Timing(pingIntervalMs = 5_000, pollMs = 20), onRefresh = rec::refresh)
+        runBlocking {
+            val job = launch { runCatching { feed.run() } }
+            kotlinx.coroutines.delay(150)
+            job.cancel()
+        }
+        // Only the hello refetch: a live stream does not also poll.
+        assertEquals(listOf(ALL), rec.refreshes)
+    }
+
+    @Test
+    fun aLongBackoffStillPollsEveryEightSeconds() {
         val rec = Recorder()
         val source = FakeSource(script { throw IOException("down") })
-        val timing = fastPing.copy(backoffMinMs = 40_000, backoffMaxMs = 60_000, pollMs = 15_000)
+        val timing = fastPing.copy(backoffMinMs = 40_000, backoffMaxMs = 60_000, pollMs = 8_000)
         var n = 0
         val feed = ChangeFeed(source, timing, sleep = { ms ->
             rec.sleeps += ms
             if (++n == 3) throw Stop()
         }, onRefresh = rec::refresh)
         runToStop(feed)
-        assertEquals(listOf(15_000L, 15_000, 10_000), rec.sleeps.take(3))
+        assertEquals(listOf(8_000L, 8_000, 8_000), rec.sleeps.take(3))
         // The degraded refetch on entry, then one after each full poll interval.
         assertEquals(listOf(ALL, ALL, ALL), rec.refreshes)
     }

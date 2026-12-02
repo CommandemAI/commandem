@@ -42,14 +42,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
-/** The same cadence as the web Bridge poll. */
+/** The same cadence as the web Bridge poll; ChangeFeed.Timing.pollMs matches it. */
 private const val BRIDGE_POLL_MS = 8000L
 
 /**
  * Network wrapper for [BridgeScreen]: reads GET /api/bridge on open, then
  * refetches when the server says something changed ([changeSource], foreground
  * only) or, without a source, every few seconds. The feed itself falls back to a
- * 15 second poll when the stream is down or the server runs without --events.
+ * 8 second poll when the stream is down or the server runs without --events.
  * Keeps the last good read when a refresh fails.
  */
 @Composable
@@ -99,15 +99,20 @@ fun BridgeScreenHost(
         }
     }
     Column(modifier) {
-        feedNote?.let { note ->
-            Text(
-                note,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("bridge.degraded"),
-            )
-        }
+        BridgeFeedNote(feedNote)
     BridgeScreen(data, error, Modifier.weight(1f), onOpenProject, onRetry = { retry++ })
     }
+}
+
+/** The quiet line shown above the Bridge only while live updates are paused. */
+@Composable
+internal fun BridgeFeedNote(note: String?) {
+    if (note == null) return
+    Text(
+        note,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("bridge.degraded"),
+    )
 }
 
 /** The Bridge tab: the four count tiles, then one capped card per active project. Read-only. */
