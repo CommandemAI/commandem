@@ -56,6 +56,7 @@ biometric = "1.1.0"
 # UI, so this app declares no CAMERA permission. See docs/dependencies-and-migrations.md.
 codeScanner = "16.1.0"
 junit = "4.13.2"
+robolectric = "4.15.1"
 androidxJunit = "1.2.1"
 espressoCore = "3.6.1"
 
@@ -84,6 +85,7 @@ androidx-material3-adaptive-navigation-suite = { group = "androidx.compose.mater
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 play-services-code-scanner = { group = "com.google.android.gms", name = "play-services-code-scanner", version.ref = "codeScanner" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
 
