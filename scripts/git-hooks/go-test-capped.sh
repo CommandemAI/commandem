@@ -190,7 +190,47 @@ if [ -n "$scope_file" ]; then
             "${private_go[@]}" vet "${changed_pkgs[@]}" || status=$?
         fi
     fi
-    echo "go-test-capped: global checks (build, vet ${#changed_pkgs[@]} changed) seconds=$(($(date +%s) - started)) exit=$status" >&2
+    # Fast docs checks named by push-scope.py (PREFIX.checks). They run even
+    # when no Go test package is selected (a docs-only push).
+    checks_file="${scope_file%.packages}.checks"
+    if [ -f "$checks_file" ]; then
+        in_scope() { grep -qxF -- "$module/$1" "$scope_file"; }
+        run_check() {
+            local label="$1"; shift
+            echo "go-test-capped: fast check $label" >&2
+            if [ -n "$slot_bin" ]; then
+                "$slot_bin" slot run --label "go-test-capped:$label" -- "$@" || status=$?
+            else
+                "$@" || status=$?
+            fi
+        }
+        while IFS= read -r check; do
+            case "$check" in
+                docs-freshness)
+                    # Advisory until the handbook review stamp is current: the
+                    # check was already red on main when this gate was added
+                    # (2026-12-02), and a gate red on the unchanged repo would
+                    # block every docs push. COMMANDEM_DOCS_FRESHNESS_BLOCKING=1
+                    # makes it fail the push once the owner restamps.
+                    if [ -f scripts/verify_docs_freshness.py ]; then
+                        before="$status"
+                        run_check docs-freshness python3 scripts/verify_docs_freshness.py
+                        if [ "$status" != "$before" ] && [ "${COMMANDEM_DOCS_FRESHNESS_BLOCKING:-}" != 1 ]; then
+                            status="$before"
+                            echo "go-test-capped: WARNING docs-freshness is red (advisory; COMMANDEM_DOCS_FRESHNESS_BLOCKING=1 enforces)" >&2
+                        fi
+                    fi ;;
+                cli-contract)
+                    in_scope cmd/commandem ||
+                        run_check cli-goldens "${private_go[@]}" test -count=1 -timeout 10m \
+                            -run '^(TestGoldenOutputs|TestEveryVerbDocumented|TestFlagPlaceholderIsSane)$' ./cmd/commandem
+                    in_scope test/e2e ||
+                        run_check site-pin "${private_go[@]}" test -count=1 -timeout 10m \
+                            -run '^(TestSiteReferenceCLIContract|TestSiteReferenceIdentityInventory)$' ./test/e2e ;;
+            esac
+        done < "$checks_file"
+    fi
+    echo "go-test-capped: global checks (build, vet ${#changed_pkgs[@]} changed, docs checks) seconds=$(($(date +%s) - started)) exit=$status" >&2
 fi
 if [ "${#parallel_args[@]}" -gt 0 ]; then
     step parallel "go test -p $jobs -timeout 30m -skip '$serial_tests' <${#parallel_args[@]} packages>" \

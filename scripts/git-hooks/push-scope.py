@@ -18,10 +18,19 @@ Exit 0 either way; a failure to decide prints "full: ..." (never a guess).
 
 Scope is the changed packages plus every package that imports them, directly
 or transitively, counting test-only importers (Imports, TestImports and
-XTestImports). A changed file outside any Go package maps to the packages whose
-tests mention its path or base name. Non-Go shells (menubar, ios, ...) map to
-nothing. test/e2e builds the binary, so it joins whenever non-test Go under
-cmd/commandem changed.
+XTestImports), EXCEPT cmd/commandem and test/e2e (owner decision 2026-12-02):
+those two are the slowest packages and import nearly everything, so they are
+in scope only when a file inside them changed (a change inside cmd/commandem
+runs both, since test/e2e drives the built binary). They run in the background
+suite every few landings and nightly. Accepted risk: a change in an internal
+package can break a cmd/commandem or e2e test that the push does not run.
+
+A changed file outside any Go package selects NO Go test package (no "tests
+that name the file" mapping: it pulled hub packages in for docs-only pushes).
+Instead PREFIX.checks lists fast checks to run: docs-freshness (any change
+under docs/ or gallery/) and cli-contract (verb index, reference pages, help
+goldens: the goldens, verb-doc, flag-placeholder and site-pin tests).
+Non-Go shells (menubar, ios, ...) select nothing.
 
 Full suite is required for: reserved files, the hooks and their embedded copy,
 internal/policy, go.mod/go.sum, build and hook config, COMMANDEM_FULL_SUITE=1,
@@ -134,31 +143,22 @@ def main():
         elif p.split("/")[0] not in INERT_TOP:
             outside.append(p)
 
-    # A changed file outside any package: packages whose tests name it.
-    if outside:
-        needles = set()
-        for p in outside:
-            needles.add(p)
-            needles.add(os.path.basename(p))
-        for ip, (rel, _, files) in pkgs.items():
-            hit = False
-            for f in files:
-                try:
-                    text = open(os.path.join(root, rel, f), encoding="utf-8", errors="replace").read()
-                except OSError:
-                    continue
-                if any(n in text for n in needles):
-                    hit = True
-                    break
-            if hit:
-                changed_pkgs.add(ip)
+    # Files outside any package select no Go test package. Docs and gallery
+    # changes get the fast docs checks instead (run by go-test-capped.sh).
+    checks = []
+    if any(p.startswith(("docs/", "gallery/")) for p in outside):
+        checks.append("docs-freshness")
+    if any(p in ("docs/verb-index.md",) or p.startswith("gallery/reference") for p in outside) or any(
+        p.startswith("cmd/commandem/testdata/golden/") for p in changed
+    ):
+        checks.append("cli-contract")
 
-    # test/e2e drives the built binary: cmd/commandem source changes reach it.
+    # cmd/commandem and test/e2e run together, and only when a file inside
+    # either changed (e2e drives the binary built from cmd/commandem).
     cmd_pkg = mod + "/cmd/commandem"
     e2e = mod + "/test/e2e"
-    if e2e in pkgs and any(
-        p.startswith("cmd/commandem/") and p.endswith(".go") and not p.endswith("_test.go") for p in changed
-    ):
+    heavy = {cmd_pkg, e2e}
+    if cmd_pkg in changed_pkgs and e2e in pkgs:
         changed_pkgs.add(e2e)
 
     rdeps = {}
@@ -170,15 +170,18 @@ def main():
     while queue:
         cur = queue.pop()
         for r in rdeps.get(cur, ()):
-            if r not in scope:
+            if r not in scope and r not in heavy:
                 scope.add(r)
                 queue.append(r)
 
     with open(a.out + ".packages", "w") as f:
         f.write("".join(p + "\n" for p in sorted(scope)))
+    with open(a.out + ".checks", "w") as f:
+        f.write("".join(c + "\n" for c in checks))
     with open(a.out + ".changed", "w") as f:
         f.write("".join(p + "\n" for p in sorted(changed_pkgs)))
-    print("scoped: %d of %d packages (%d changed, %d files in range)" % (len(scope), len(pkgs), len(changed_pkgs), len(changed)))
+    print("scoped: %d of %d packages (%d changed, %d files in range; checks: %s)" % (
+        len(scope), len(pkgs), len(changed_pkgs), len(changed), ",".join(checks) or "none"))
 
 
 if __name__ == "__main__":

@@ -210,16 +210,26 @@ changes that touch one package. Mission m-8440db10.
   tree. It diffs the pushed range against the remote ref, maps changed files to
   Go packages, and adds every package that imports them, directly or
   transitively, counting test-only importers (`TestImports`, `XTestImports`).
-  A changed file outside any package (docs, gallery, contract) selects the
-  packages whose tests name that path or file name; `menubar/`, `ios/`, `web/`
-  and other shells select nothing. Non-test Go under `cmd/commandem` also adds
-  `test/e2e`, which drives the built binary.
+  `cmd/commandem` and `test/e2e` are excluded from the reverse-dependency
+  closure (owner decision 2026-12-02: they are the slowest packages and import
+  nearly everything). They join a scoped push only when a file inside
+  `cmd/commandem` changed (both run, since e2e drives the built binary) or inside
+  `test/e2e` (it alone). A changed file outside any package selects no Go test
+  package; `menubar/`, `ios/`, `web/` and other shells select nothing.
+- **Accepted risk.** An internal change that breaks only a `cmd/commandem` or
+  e2e test (a golden, a verb's output, a site pin) passes the push and is caught
+  by the background suite (every 3 landings) or nightly, with the commit range
+  to bisect. A docs-only push runs zero Go test packages.
 - **Always run.** `go-test-capped.sh` with `COMMANDEM_GO_TEST_SCOPE_FILE` first
   runs `go build ./...` and `go vet` on the changed packages, then tests the
   selected packages with the same serial-split rules (terminal tests stay
-  `-p 1`). The roadmap binding, secret scan and the Windows cross-check are
-  unchanged; CLI goldens run through `cmd/commandem`, which any internal change
-  reaches by import.
+  `-p 1`). Docs checks stay in this fast layer even with zero packages:
+  `scripts/verify_docs_freshness.py` for any `docs/` or `gallery/` change (advisory
+  while the handbook review stamp is stale, which it was on 2026-12-02; set
+  `COMMANDEM_DOCS_FRESHNESS_BLOCKING=1` once restamped), plus the
+  CLI goldens, verb-doc and flag-placeholder tests and the site-pin tests when
+  `docs/verb-index.md`, `gallery/reference*` or help goldens change. The roadmap
+  binding and secret scan are unchanged.
 - **Full suite still required** for `cmd/commandem/{agentq,runner,autopilot,
   orchestrate}.go`, `internal/agents/*`, `internal/policy/*`, `scripts/git-hooks/*`
   and its embedded copy, `.pre-commit-config.yaml`, `Makefile`, `go.mod`/`go.sum`,
@@ -241,7 +251,7 @@ changes that touch one package. Mission m-8440db10.
   and the log path. Nightly runs record `last_green` too.
 - **What scoping can miss.** Behavior that only a distant package's test
   exercises through a path the import graph does not show (a spawned binary,
-  files read by name) is caught by the background and nightly runs, not by the
+  files read by name, `contract/` files) is caught by the background and nightly runs, not by the
   push. A red background run names the commit range to bisect.
 
 ## The recommended loop
