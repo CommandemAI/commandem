@@ -68,6 +68,19 @@ old claim was wrong):
   `internal/gen`, `contract/proto`, the `events` flag and `webConfig.Events`,
   the `event_topics` vocab key, then `go mod tidy`; the REST routes never
   depended on any of it.
+  Web client (same Mission): `@connectrpc/connect` and
+  `@connectrpc/connect-web` 2.3.0 with `@bufbuild/protobuf` 2.17.0 are
+  bundled into `web/dist/app.js` (they live in `web/package.json`
+  devDependencies like React: the shipped binary embeds the built bundle and
+  nothing installs them at runtime). Reason stdlib/fetch alone does not
+  meet: the Connect streaming envelope, JSON mapping and error-code mapping
+  (HTTP 404 becomes Unimplemented) are the contract with the Go handler, and
+  `eventsWatch.test.ts` decodes real envelopes through them. `@bufbuild/buf`
+  1.75.0 and `@bufbuild/protoc-gen-es` 2.17.0 are dev-time generators only:
+  `npm run gen:events` in `web/` rewrites `web/src/gen` from the proto
+  (pinned, reproducible, offline after `npm ci`). Removal: delete
+  `web/src/gen`, `web/src/state/events*.ts`, `web/buf.gen.yaml`, the
+  `EventsStream` effect in `App.tsx` and the five packages.
 
 Browser for site and screenshot checks (not a module dependency): the
 callers that drive headless Chrome (`internal/webshot`, `internal/webverify`,

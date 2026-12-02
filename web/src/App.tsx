@@ -7,6 +7,9 @@ import { BrandWordmark } from "./components/BrandWordmark";
 import { loadCachedSnapshot, saveCachedInbox, saveCachedStatus } from "./state/cache";
 import { parsePairingCode } from "./state/pairing";
 import { PolledResource } from "./state/resource";
+import { EventsStream } from "./state/events";
+import { createEventsWatch } from "./state/eventsWatch";
+import { pauseWhileHidden } from "./state/poller";
 import { installRouter, navigate, routeSignal } from "./state/router";
 import { toastSignal } from "./state/toast";
 import { useIsWide } from "./state/useIsWide";
@@ -190,6 +193,26 @@ function AuthenticatedApp(props: {
       }),
     [api, queueLimitSignal],
   );
+
+  // Live change notifications (behind `commandem web --events`; a server
+  // without it answers 404 and this stays silent). A `changed` refetches the
+  // matching resource; while the stream is healthy their polls relax to 60s.
+  useEffect(() => {
+    const stream = new EventsStream({
+      watch: createEventsWatch(token),
+      targets: {
+        bridge: [bridgeResource],
+        needs_you: [inboxResource, statusResource],
+        lanes: [queueResource],
+      },
+    });
+    stream.start();
+    const unsubscribeVisibility = pauseWhileHidden(stream);
+    return () => {
+      unsubscribeVisibility();
+      stream.stop();
+    };
+  }, [token, bridgeResource, inboxResource, statusResource, queueResource]);
 
   const roadmapResource = useMemo(() => createRoadmapResource(api), [api]);
 

@@ -28,11 +28,14 @@ export class PolledResource<T> {
   readonly stateSignal: Signal<ResourceState<T>>;
   private readonly poller: Poller;
   private unsubscribeVisibility: (() => void) | null = null;
+  private readonly baseIntervalMs: number;
+  private running = false;
 
   constructor(
     fetchFn: () => Promise<T>,
     opts: { intervalMs: number; initial?: T; onSuccess?: (data: T) => void },
   ) {
+    this.baseIntervalMs = opts.intervalMs;
     this.stateSignal = new Signal<ResourceState<T>>({
       data: opts.initial ?? null,
       error: null,
@@ -72,11 +75,13 @@ export class PolledResource<T> {
   }
 
   start(): void {
+    this.running = true;
     this.poller.start();
     this.unsubscribeVisibility = pauseWhileHidden(this.poller);
   }
 
   stop(): void {
+    this.running = false;
     this.poller.stop();
     this.unsubscribeVisibility?.();
     this.unsubscribeVisibility = null;
@@ -86,6 +91,19 @@ export class PolledResource<T> {
    * the same in-flight guard as the scheduled loop. */
   refreshNow(): void {
     void this.poller.tick();
+  }
+
+  /** The change-notification stream's refetch: only a resource a screen has
+   * started (and not stopped) is refreshed, so a change never wakes a
+   * resource nobody is looking at. */
+  refreshIfRunning(): void {
+    if (this.running) void this.poller.tick();
+  }
+
+  /** Relaxes the poll to `ms` while the stream is healthy; null restores the
+   * resource's own interval. */
+  setPollInterval(ms: number | null): void {
+    this.poller.setIntervalMs(ms ?? this.baseIntervalMs);
   }
 }
 
