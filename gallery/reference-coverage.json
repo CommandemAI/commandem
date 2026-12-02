@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "reviewed": "2026-12-02",
-  "source": "611b584fad242a8a8afdb0e57432a6f463ea09a5",
+  "source": "b553f14e3f1d77da69f3ed0e1c3be93f664e8f30",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -1222,7 +1222,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Launch squadron…",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-launch-squadron"
     },
@@ -1230,7 +1230,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Activity chart",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-activity-chart"
     },
@@ -1238,7 +1238,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Add project…",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-add-project"
     },
@@ -1246,7 +1246,7 @@
       "evidence": {
         "kind": "palette",
         "key": "All Settings",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-all-settings"
     },
@@ -1254,7 +1254,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Announce to active chats",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-announce-to-active-chats"
     },
@@ -1262,7 +1262,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Broadcast (run/queue/goal across projects)",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-broadcast-run-queue-goal-across-projects"
     },
@@ -1270,7 +1270,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Configure Loadouts",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-configure-loadouts"
     },
@@ -1278,7 +1278,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Configure Profiles",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-configure-profiles"
     },
@@ -1286,7 +1286,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Configure Security",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-configure-security"
     },
@@ -1294,7 +1294,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Guide (help / concepts)",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-guide-help-concepts"
     },
@@ -1302,7 +1302,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Keyboard shortcuts",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-keyboard-shortcuts"
     },
@@ -1310,7 +1310,7 @@
       "evidence": {
         "kind": "palette",
         "key": "New project (guided)",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-new-project-guided"
     },
@@ -1318,7 +1318,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Notifications (everything that needs you)",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-notifications-everything-that-needs-you"
     },
@@ -1326,7 +1326,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Peer review workspace",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-peer-review-workspace"
     },
@@ -1334,7 +1334,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Plan",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-plan"
     },
@@ -1342,7 +1342,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Provider usage",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-provider-usage"
     },
@@ -1350,7 +1350,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Review inbox",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-review-inbox"
     },
@@ -1358,7 +1358,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Run receipts",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-run-receipts"
     },
@@ -1366,7 +1366,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Save current view…",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-save-current-view"
     },
@@ -1374,7 +1374,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Saved Views…",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-saved-views"
     },
@@ -1382,7 +1382,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Toggle current / condensed sidebar",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-toggle-current-condensed-sidebar"
     },
@@ -1390,7 +1390,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Toggle second pane",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-toggle-second-pane"
     },
@@ -1398,7 +1398,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Tool approvals",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-tool-approvals"
     },
@@ -1406,7 +1406,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Week (weekly review)",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-week-weekly-review"
     },
@@ -2998,7 +2998,7 @@
       "evidence": {
         "kind": "palette",
         "key": "All projects",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-all-projects"
     },
@@ -3069,7 +3069,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Credentials",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-settings.html#credential-routes"
     },
@@ -3077,7 +3077,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Fleet terminal (⌥⌘T)",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#fleet-terminal"
     },
@@ -3130,7 +3130,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Log",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-log"
     },
@@ -3138,7 +3138,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Run signals",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-run-signals"
     },
@@ -3146,7 +3146,7 @@
       "evidence": {
         "kind": "palette",
         "key": "Runner settings",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-runner-settings"
     },
@@ -3479,6 +3479,46 @@
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-248"
+    },
+    "palette:Discover recipes": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Discover recipes",
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
+      },
+      "target": "reference-navigation.html#palette-discover-recipes"
+    },
+    "palette:Import from a folder…": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Import from a folder…",
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
+      },
+      "target": "reference-navigation.html#palette-import-from-a-folder"
+    },
+    "palette:Manage groups…": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Manage groups…",
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
+      },
+      "target": "reference-navigation.html#palette-manage-groups"
+    },
+    "palette:New group…": {
+      "evidence": {
+        "kind": "palette",
+        "key": "New group…",
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
+      },
+      "target": "reference-navigation.html#palette-new-group"
+    },
+    "palette:What's new": {
+      "evidence": {
+        "kind": "palette",
+        "key": "What's new",
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
+      },
+      "target": "reference-navigation.html#palette-what-s-new"
     }
   }
 }
