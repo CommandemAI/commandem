@@ -19,6 +19,7 @@ import type {
   SessionsResponse,
   StatusResponse,
   SwarmDetailResponse,
+  BotsResponse,
   SwarmsResponse,
   ThemesResponse,
 } from "./types";
@@ -205,6 +206,12 @@ export class ApiClient {
 
   getRoadmap(): Promise<RoadmapResponse> {
     return this.request<RoadmapResponse>("/api/roadmap");
+  }
+
+  /** The read-only Bots list: squadron templates and Loadout names
+   * (GET /api/bots). No write route exists. */
+  getBots(): Promise<BotsResponse> {
+    return this.request<BotsResponse>("/api/bots");
   }
 
   /** The bounded, newest-first swarm list (GET /api/swarms, S11). Read-only

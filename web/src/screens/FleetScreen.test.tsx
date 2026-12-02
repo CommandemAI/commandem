@@ -21,7 +21,7 @@ test("FleetScreen: titled Fleet, lists projects and links to the fuller views", 
   const html = renderToStaticMarkup(React.createElement(FleetScreen, { api, status: resource, gate: "ok" }));
   assert.match(html, /<h1>Fleet<\/h1>/);
   assert.match(html, /alpha/);
-  for (const label of ["Plan", "Review", "Squadrons"]) {
+  for (const label of ["Plan", "Review", "Bots", "Squadrons"]) {
     assert.match(html, new RegExp(`aria-label="${label}"`), `missing link to ${label}`);
   }
 });

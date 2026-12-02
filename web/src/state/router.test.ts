@@ -15,6 +15,11 @@ test("routeToHash: a diff route encodes as #/diff/<project>, URL-encoding the pr
   assert.equal(routeToHash({ screen: "diff", project: "my project" }), "#/diff/my%20project");
 });
 
+test("bots route round-trips through the hash", () => {
+  assert.equal(routeToHash({ screen: "bots" }), "#/bots");
+  assert.deepEqual(parseHash("#/bots"), { screen: "bots" });
+});
+
 test("routeToHash: squadrons list and squadron detail routes", () => {
   assert.equal(routeToHash({ screen: "squadrons" }), "#/squadrons");
   assert.equal(routeToHash({ screen: "squadron", id: "sw-1234567890-abcdef" }), "#/squadron/sw-1234567890-abcdef");
