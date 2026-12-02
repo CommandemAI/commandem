@@ -226,3 +226,46 @@ object BridgeDecoder {
         )
     }
 }
+
+@kotlinx.serialization.Serializable
+private data class WireBotTemplate(
+    val name: String? = null,
+    val description: String? = null,
+    val version: Int? = null,
+    val builtin: Boolean? = null,
+    val shadows_builtin: Boolean? = null,
+)
+
+@kotlinx.serialization.Serializable
+private data class WireBotLoadout(
+    val id: String? = null,
+    val name: String? = null,
+    val built_in: Boolean? = null,
+    val agent: String? = null,
+)
+
+@kotlinx.serialization.Serializable
+private data class WireBots(
+    val templates: List<WireBotTemplate>? = null,
+    val loadouts: List<WireBotLoadout>? = null,
+    val loadouts_error: String? = null,
+)
+
+/** Decodes a raw GET /api/bots body. Null lists and missing fields degrade to empty. */
+object BotsDecoder {
+    fun decode(raw: String): app.commandem.android.model.BotsResponse {
+        val wire = lenientApiJson.decodeFromString(WireBots.serializer(), raw)
+        return app.commandem.android.model.BotsResponse(
+            templates = wire.templates.orEmpty().map {
+                app.commandem.android.model.BotTemplate(
+                    it.name.orEmpty(), it.description.orEmpty(), it.version ?: 0,
+                    it.builtin ?: false, it.shadows_builtin ?: false,
+                )
+            },
+            loadouts = wire.loadouts.orEmpty().map {
+                app.commandem.android.model.BotLoadout(it.id.orEmpty(), it.name.orEmpty(), it.built_in ?: false, it.agent.orEmpty())
+            },
+            loadoutsError = wire.loadouts_error?.takeIf { it.isNotBlank() },
+        )
+    }
+}

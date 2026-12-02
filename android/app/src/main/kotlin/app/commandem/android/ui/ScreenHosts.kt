@@ -95,6 +95,7 @@ fun HomeScreenHost(
     colorBlindSafe: Boolean = false,
     navChrome: NavChrome = NavChrome.BOTTOM_BAR,
     onProjectClick: (String) -> Unit = {},
+    onOpenBots: (() -> Unit)? = null,
 ) {
     var state by remember(api) { mutableStateOf<LoadState<StatusResponse>>(LoadState.Loading) }
     var refreshToken by remember(api) { mutableIntStateOf(0) }
@@ -116,6 +117,7 @@ fun HomeScreenHost(
             navChrome = navChrome,
             onRefresh = { refreshToken++ },
             onProjectClick = onProjectClick,
+            onOpenBots = onOpenBots,
         )
         is LoadState.Loading -> Scaffold(modifier = modifier, topBar = { TopAppBar(title = { Text("Commandem", maxLines = 1, overflow = TextOverflow.Ellipsis) }) }) { _ ->
             LoadingBox(Modifier.fillMaxSize())
