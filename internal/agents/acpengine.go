@@ -789,8 +789,6 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 		return nil
 	}
 
-	inputTokens, outputTokens := 0, 0
-	usageReported := false
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	approvalTimeout := permTimeout
@@ -1130,7 +1128,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				}
 			case "usage_update":
 				if header.Size > 0 {
-					usageReported = true
+					usageReported := true
 					emit(ChatEvent{Event: "usage", Ts: nowRFC(), UsageReported: &usageReported, PromptTokens: header.Used, ContextWindow: header.Size})
 				}
 			}
@@ -1148,8 +1146,8 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			var response struct {
 				StopReason string `json:"stopReason"`
 				Usage      *struct {
-					InputTokens  int `json:"inputTokens"`
-					OutputTokens int `json:"outputTokens"`
+					InputTokens  *int `json:"inputTokens"`
+					OutputTokens *int `json:"outputTokens"`
 				} `json:"usage"`
 				Meta struct {
 					Quota struct {
@@ -1166,13 +1164,20 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			if len(pending) > 0 {
 				return sid, fmt.Errorf("%s completed a turn with unresolved approvals", cfg.display)
 			}
-			if response.Usage != nil {
-				inputTokens, outputTokens = response.Usage.InputTokens, response.Usage.OutputTokens
+			inputTokens := response.Meta.Quota.TokenCount.InputTokens
+			outputTokens := response.Meta.Quota.TokenCount.OutputTokens
+			usageReported := inputTokens > 0 || outputTokens > 0
+			// An empty native usage object does not report any turn counts.
+			// Explicit zeros are valid and take precedence over legacy quota metadata.
+			if usage := response.Usage; usage != nil && (usage.InputTokens != nil || usage.OutputTokens != nil) {
+				inputTokens, outputTokens = 0, 0
+				if usage.InputTokens != nil {
+					inputTokens = *usage.InputTokens
+				}
+				if usage.OutputTokens != nil {
+					outputTokens = *usage.OutputTokens
+				}
 				usageReported = true
-			} else {
-				inputTokens = response.Meta.Quota.TokenCount.InputTokens
-				outputTokens = response.Meta.Quota.TokenCount.OutputTokens
-				usageReported = inputTokens > 0 || outputTokens > 0
 			}
 			emit(ChatEvent{Event: "result", Ts: nowRFC(), Session: sid, UsageReported: &usageReported, PromptTokens: inputTokens, OutputTokens: outputTokens, Flagged: response.StopReason == "refusal", StopReason: response.StopReason})
 			return sid, nil
