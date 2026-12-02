@@ -1192,7 +1192,7 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 	var stderr geminiStderrBuf
 	cmd.Stderr = &stderr
 	prepareProviderChild(ctx, cmd, agent.Name(), false)
-	if err := cmd.Start(); err != nil {
+	if err := startReapedProcess(ctx, cmd); err != nil {
 		return "", err
 	}
 	if err := ProviderRequestWritten(ctx); err != nil {

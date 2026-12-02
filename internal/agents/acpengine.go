@@ -398,7 +398,7 @@ func openACPPeer(ctx context.Context, cfg acpConfig, opts ChatOpts, liveTurn boo
 			cmd.Env = copilotAccountEnv(cmd.Env, opts.AgentHome, secret)
 		}
 	}
-	if err = cmd.Start(); err != nil {
+	if err = startReapedProcess(ctx, cmd); err != nil {
 		_ = stdin.Close()
 		_ = stdout.Close()
 		return nil, err
