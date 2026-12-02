@@ -50,6 +50,26 @@ old claim was wrong):
   passing once reverted). The built `web/dist/` output is committed, so
   this dependency is a DEV-TIME tool only, never a runtime one.
 
+- `connectrpc.com/connect` + `google.golang.org/protobuf` - the live
+  change-notification stream, `commandem web --events` (Mission m-2eef1ff3,
+  owner decision 2026-12-02). Reason stdlib alone does not meet: one typed
+  schema (`contract/proto/commandem/events/v1/events.proto`) that generates
+  clients for Swift, Kotlin and TypeScript, plus server streaming over plain
+  HTTP/1.1 with framing, error codes and deadlines that the three clients
+  would otherwise each hand-roll (the first design hand-rolled NDJSON). Scope
+  is a PILOT: one service (`EventsService.Watch`), notify-only, mounted beside
+  the REST routes, dark unless `--events` is set; no existing route or JSON
+  shape changed. Generated Go is committed under `internal/gen/proto`;
+  regenerate with `go generate ./internal/gen`, which runs
+  `go run github.com/bufbuild/buf/cmd/buf@v1.75.0 generate` in
+  `contract/proto` with `protoc-gen-go@v1.36.12` and
+  `protoc-gen-connect-go@v1.21.1` pinned in `buf.gen.yaml` (nothing installed
+  globally; buf and the plugins are `go run` tools, never in `go.mod`).
+  HOW TO REMOVE if the pilot is dropped: delete `cmd/commandem/web_events*.go`,
+  `internal/gen`, `contract/proto`, the `events` flag and `webConfig.Events`,
+  the `event_topics` vocab key, then `go mod tidy`; the REST routes never
+  depended on any of it.
+
 Browser for site and screenshot checks (not a module dependency): the
 callers that drive headless Chrome (`internal/webshot`, `internal/webverify`,
 the `scripts/check_*.cjs` site checks) prefer an already installed Playwright
