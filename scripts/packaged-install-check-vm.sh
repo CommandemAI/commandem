@@ -9,6 +9,10 @@
 # Only ONE QA VM can run at a time while another lane's VM holds the second slot: the gate
 # refuses a third running VM rather than waiting forever (COMMANDEM_VM_GATE_WAIT to wait).
 #
+# Knobs: RUNS=N (repeat the smoke N times in one boot), ISOLATE_SUPPORT=1 (private support dir for
+# the app), HANG_RECOVER_OFF=1, RUN_TAG=x (suffix for the output dir).
+# PLANT=preexisting: positive control, a first instance is started with `open` and not stopped;
+# the check must go red with "exited by itself" (a handoff to the first instance).
 # PLANT=corrupt-bundle: the staged copy of the app has its executable overwritten with
 # garbage. The check MUST go red; with PLANT set the script exits 0 only if it did.
 set -uo pipefail
@@ -35,10 +39,14 @@ if [ "${PLANT:-}" = corrupt-bundle ]; then
   printf 'planted corruption, not a Mach-O\n' > "$exe"
   echo "commandem: PLANT=corrupt-bundle: overwrote $(basename "$exe") in the staged copy"
 fi
-out="${PKGCHECK_OUT:-$repo/menubar/.pkg-check-vm/$vm}"
+# One output dir per VM and mode, so a control never overwrites the evidence of the run before it.
+out="${PKGCHECK_OUT:-$repo/menubar/.pkg-check-vm/$vm${PLANT:+-$PLANT}${RUN_TAG:+-$RUN_TAG}}"
 rm -rf "$out"; mkdir -p "$out"
 start=$SECONDS
-"$here/vm-run.sh" --bare --stage-extra "$work/payload" --run-timeout 600 --fetch "pkg-out:$out" -- ./scripts/packaged-install-guest.sh
+envargs=()
+for k in RUNS ISOLATE_SUPPORT HANG_RECOVER_OFF; do [ -n "${!k:-}" ] && envargs+=(--env "$k=${!k}"); done
+[ "${PLANT:-}" = preexisting ] && envargs+=(--env "PREEXISTING=1")
+"$here/vm-run.sh" --bare ${envargs[@]+"${envargs[@]}"} --stage-extra "$work/payload" --run-timeout $((300 + ${RUNS:-1} * 120)) --fetch "pkg-out:$out" -- ./scripts/packaged-install-guest.sh
 rc=$?
 echo "commandem: packaged-install-check run took $((SECONDS - start))s on $vm (guest exit $rc)"
 [ -f "$out/sw_vers.txt" ] && { echo "commandem: guest macOS:"; sed 's/^/  /' "$out/sw_vers.txt"; }
