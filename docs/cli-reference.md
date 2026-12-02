@@ -2555,6 +2555,7 @@ Serve a mobile-responsive web dashboard for project status and dispatch.
 | flag | meaning |
 |---|---|
 | `--allow-dispatch` | Enable the mutating dispatch endpoint (ack/snooze/open/run/stop). Off = status-only. |
+| `--events` | Serve the live change-notification stream (ConnectRPC, notify-only; clients refetch on a change). Off = the path is a 404. |
 | `--interval` | Status refresh interval. |
 | `--listen` | Explicit host:port to bind (e.g. 0.0.0.0:7375). Default: this Mac and Tailscale only. |
 | `--listen-lan` | Also accept devices on your local network (binds all interfaces; they must use HTTPS). Default off. |

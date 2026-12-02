@@ -1880,6 +1880,7 @@ func subcommands() []*cobra.Command {
 				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
 				fs.String("interval", "5s", "Status refresh interval.")
 				fs.Bool("allow-dispatch", false, "Enable the mutating dispatch endpoint (ack/snooze/open/run/stop). Off = status-only.")
+				fs.Bool("events", false, "Serve the live change-notification stream (ConnectRPC, notify-only; clients refetch on a change). Off = the path is a 404.")
 				fs.Bool("rotate-cert", false, "Replace the HTTPS certificate key, print the new pin and exit. Every paired device must pair again.")
 				fs.Bool("yes", false, "With --rotate-cert: do not ask for confirmation.")
 			}, cmdWeb),

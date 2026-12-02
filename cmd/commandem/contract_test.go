@@ -80,7 +80,8 @@ type wireVocab struct {
 		Singular string `json:"singular"`
 		Plural   string `json:"plural"`
 	} `json:"probe_noun"`
-	DefaultRegistryURL string `json:"default_registry_url"`
+	DefaultRegistryURL string   `json:"default_registry_url"`
+	EventTopics        []string `json:"event_topics"`
 }
 
 func loadVocab(t *testing.T) wireVocab {

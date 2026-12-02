@@ -5,6 +5,7 @@ Usage:
 
 Flags:
       --allow-dispatch      Enable the mutating dispatch endpoint (ack/snooze/open/run/stop). Off = status-only.
+      --events              Serve the live change-notification stream (ConnectRPC, notify-only; clients refetch on a change). Off = the path is a 404.
   -h, --help                help for web
       --interval string     Status refresh interval. (default "5s")
       --listen string       Explicit host:port to bind (e.g. 0.0.0.0:7375). Default: this Mac and Tailscale only.

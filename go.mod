@@ -7,6 +7,7 @@ toolchain go1.27.4
 require golang.org/x/sync v0.21.0
 
 require (
+	connectrpc.com/connect v1.21.1
 	github.com/BurntSushi/toml v1.6.0
 	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/charmbracelet/bubbletea v1.3.10
@@ -21,6 +22,7 @@ require (
 	golang.org/x/sys v0.48.0
 	golang.org/x/term v0.46.0
 	golang.org/x/text v0.39.0
+	google.golang.org/protobuf v1.36.12
 )
 
 require (

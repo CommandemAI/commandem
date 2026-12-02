@@ -119,7 +119,8 @@ func cmdWeb(cmd *cobra.Command, _ []string) int {
 	}
 
 	plan := planWebBinds(listen, listenLAN, webPort, net.InterfaceAddrs)
-	httpSrv, startErr := buildWebServer(plan.Addrs[0], token, binPath, interval, allowDispatch)
+	events, _ := cmd.Flags().GetBool("events")
+	httpSrv, startErr := buildWebServerEvents(plan.Addrs[0], token, binPath, interval, allowDispatch, events)
 	if startErr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", startErr)
 		return 1
@@ -191,12 +192,18 @@ func validateWebToken(token string, allowDispatch bool) error {
 // is ready to serve but not yet started (caller calls ListenAndServe).
 // Used by both the standalone cmdWeb and the consolidated daemon.
 func buildWebServer(listen, token, binPath string, interval time.Duration, allowDispatch bool) (*http.Server, error) {
+	return buildWebServerEvents(listen, token, binPath, interval, allowDispatch, false)
+}
+
+// buildWebServerEvents is buildWebServer plus the opt-in event stream.
+func buildWebServerEvents(listen, token, binPath string, interval time.Duration, allowDispatch, events bool) (*http.Server, error) {
 	srv := newWebServer(webConfig{
 		Token:         token,
 		BinPath:       binPath,
 		Interval:      interval,
 		Rate:          webDefaultRate,
 		AllowDispatch: allowDispatch,
+		Events:        events,
 	})
 	return &http.Server{
 		Addr:              listen,
@@ -310,10 +317,18 @@ type webConfig struct {
 	// status-only unless the operator explicitly opts in, so a stray
 	// network peer with the token still cannot run/stop processes.
 	AllowDispatch bool
+	// Events mounts the live change-notification stream (ConnectRPC,
+	// web_events.go). Off by default: without it the Connect path is a 404.
+	Events bool
 }
 
 type webServer struct {
 	cfg webConfig
+	// events and eventsHandler are nil unless cfg.Events is set.
+	events        *eventsHub
+	eventsHandler http.Handler
+	// bridgeGather replaces gatherBridge in tests (nil in production).
+	bridgeGather func(context.Context) bridgeInput
 	// news defaults to process-wide bounded read admission; private test seams
 	// do not add a public configuration or authorization bypass.
 	news projectNewsRuntime
@@ -438,6 +453,14 @@ func (s *webServer) reviewTotalCached() int {
 }
 
 func newWebServer(cfg webConfig) *webServer {
+	s := newWebServerBase(cfg)
+	if cfg.Events {
+		s.enableEvents()
+	}
+	return s
+}
+
+func newWebServerBase(cfg webConfig) *webServer {
 	return &webServer{
 		devices:     newDeviceAuther(),
 		idem:        newIdemGuard(),
@@ -516,6 +539,15 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The Connect event stream is absent (a plain 404, for every caller)
+	// unless `commandem web --events` mounted it; present, it sits behind the
+	// same auth gate below and needs only read scope.
+	onEvents := strings.HasPrefix(r.URL.Path, eventsServicePrefix)
+	if onEvents && s.events == nil {
+		http.NotFound(w, r)
+		return
+	}
+
 	// Auth gate (everything else: the /api/* data + dispatch surface).
 	// A request authenticates with EITHER the static --token-file token or a
 	// per-device token minted by `commandem pair` (revocable individually).
@@ -530,6 +562,11 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
+	}
+
+	if onEvents {
+		s.serveEvents(w, r)
+		return
 	}
 
 	// Routes (all authenticated), dispatched through webRoutes -- the single
