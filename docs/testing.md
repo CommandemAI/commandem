@@ -101,6 +101,68 @@ execution. Persistent asleep or unknown state fails as `INSTRUMENT_INVALID`;
 assertions alone are not readiness. Fake-tool Go controls inject display
 readings into the real policy and do not manipulate the owner's display.
 
+## Native gates that launch the app run in the VM only
+
+Owner directive 2026-11-28: nothing that activates an app or takes focus runs on
+the owner's desktop. Three gates launch the app, so each has a VM target and the
+host form refuses:
+
+| Host target | Host behavior | VM target |
+|---|---|---|
+| `make swift-test-batch` | ordinary and snapshot cohorts run (no launch); the relaunch cohort (`LiveChatRelaunchRuntimeTests`) is **not run** and says so; no complete-suite memo is recorded | `make swift-test-batch-vm` |
+| `make menubar-relaunch-test` | refuses (exit 1) unless `COMMANDEM_IN_VM=1` | `make swift-test-batch-vm` |
+| `make soak` | refuses (exit 1) unless `COMMANDEM_IN_VM=1` | `make soak-vm` |
+
+All three VM targets share `scripts/vm-load-gate.sh` (refuse with exit 75 when
+the 1-minute load is 14 or more, or two VMs already run; `COMMANDEM_VM_GATE_WAIT=<s>`
+waits) and `vm-gate-guard.sh` (one gate run per VM). They boot `commandem-tahoe27-qa`
+headless through `scripts/vm-run.sh`, copy the build in, run a guest script and copy the
+results out. Build on the host first (the Makefile target does).
+
+- `make swift-test-batch-vm`: builds the test bundle on the host
+  (`swiftpm.sh build --build-tests -c debug`). The guest has no Xcode, so `vm-run.sh --share`
+  mounts the host's Xcode read-only (`tart --dir`, seen at `/Volumes/My Shared Files/xcode`);
+  the guest script links it to `/Applications/Xcode.app`, runs `xcode-select -s` and
+  `xcodebuild -license accept` (guest-only state; the fixtures use `#!/usr/bin/python3`, which
+  needs an active developer dir) and runs the bundle with `xctest -XCTest <classes>`, one
+  cohort at a time (ordinary, relaunch, snapshot; class lists from `swift test list`). Each
+  cohort is bounded (`BATCH_COHORT_TIMEOUT`, default 3000 s). Prints
+  `swift-test-batch-vm: ordinary=N relaunch=N snapshot=N` and exits 0 only when all are 0 and
+  each ran at least one test; a missing share is a harness failure (70).
+  Knobs: `BATCH_COHORTS="ordinary relaunch"` (subset), `BATCH_CLASSES='<ERE>'` (scope to
+  matching classes).
+  **Known gap (2026-12-01):** the relaunch cohort is green in the guest (18 of 18, about
+  130 s). The full ordinary cohort is NOT green there: a first attempt showed 64 failures
+  in the first 2,700 tests and then hung on `CollaborationCapturedRetryReviewTests`
+  (killed after 14 minutes). Not triaged; the 4 CPU / 4 GB guest and host-only fixtures
+  are suspects. Until that is triaged the full-batch gate for ordinary and snapshot
+  cohorts stays `make swift-test-batch` on the host, and the VM target is the home of the
+  app-launching cohort.
+  **Planted control:** `make swift-test-batch-vm PLANT_TEST_FAILURE=1` sets
+  `COMMANDEM_PLANT_TEST_FAILURE=1`, which makes `PlantedFailureControlTests` fail; the batch
+  exits non-zero and prints `CONTROL HELD` when the log names the planted failure (or says
+  the red came from elsewhere). The same scoped command without the knob exits 0. Seen on
+  2026-12-01 with `BATCH_COHORTS="ordinary relaunch"
+  BATCH_CLASSES='PlantedFailureControlTests$|LiveChatRelaunchRuntimeTests$'`: planted run
+  exit 1 (make exit 2) in 114 s; clean run exit 0 in 80 s.
+- `make soak-vm`: launches the debug app with `COMMANDEM_SOAK=1` in the guest GUI session
+  against a staged throwaway support dir; PASS needs the explicit
+  `commandem-soak: PASS` line. Control: `SOAK_PLANT=nopass` (the app is not started, the
+  verdict must be red). **Not calibrated:** the first VM soak (2026-12-01) ran to a verdict but
+  read FAIL with `rl.dispatch` STALLs on the 4 CPU guest; whether that is the VM or the code
+  is unknown, so a VM soak FAIL is not yet evidence of a regression.
+- `make packaged-install-check-vm VM=commandem-sonoma-qa|commandem-sequoia-qa [APP=...]`:
+  the packaged-app install check (RC gates 9 and 10). Boots headless, copies the built
+  `Commandem.app` (or a package zip) in, records `sw_vers`, installs to `/Applications`,
+  verifies the signature, launches it in the guest GUI session, requires it alive for 15 s,
+  quits it gracefully and records the exit status and any new crash report. Default app:
+  `menubar/.build/Commandem.app`. Control: `PLANT=corrupt-bundle` overwrites the staged
+  executable and the check must go red. Only one QA VM can run at a time while
+  `pathem-tahoe27-dev` holds the other slot. Seen 2026-12-01 with the installed 1.1.0 app:
+  macOS 14.8.7 (sonoma) PASS in 38 s; macOS 15.7.7 (sequoia) FAIL, the app exits by itself
+  with status 0 within 15 s of launch (not diagnosed); the corrupt-bundle control is red on
+  both (`FAIL codesign`).
+
 ## Sidebar stream lifecycle test catalog
 
 `SidebarStreamLifecycleReceivingTests` launches a fresh owned XCTest worker with
@@ -517,6 +579,10 @@ calls. Mission 1125. Pieces:
   it to FAIL. A flow is not done until its control was seen failing.
 
 ## How the app is tested under interaction (`make soak`)
+
+> Since 2026-12-01 `make soak` refuses on the host (it launches the app); run it with
+> `make soak-vm` (see "Native gates that launch the app run in the VM only"). The text
+> below describes the harness itself, which is unchanged.
 
 The third harness, and for UI-PERF changes the REQUIRED bar. Born 2026-08-09,
 when three typing-driven freezes shipped in one day past unit suites, both

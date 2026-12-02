@@ -22,11 +22,12 @@ make install                   # universal Go binary (distribution)
 ./menubar/build.sh release install   # app -> /Applications/Commandem.app
 go build ./... && go vet ./...
 make test                     # capped Go suite with private HOME/support, includes e2e
-make swift-test-batch          # ordinary + mandatory snapshot cohorts; merge batches only
+make swift-test-batch          # ordinary + snapshot cohorts on the host (no app launch); merge batches only
+make swift-test-batch-vm       # whole batch incl. the app-launching relaunch cohort, in the Tart VM
 make ci-local                  # the whole server gate, locally
 make snapshots                 # off-screen render of each view
 make live-snapshots            # the real assembled window
-make soak                      # typing under load; required for UI-perf changes
+make soak-vm                   # typing under load, in the Tart VM; required for UI-perf changes (host `make soak` refuses)
 ```
 
 Install only from main HEAD in the primary checkout. A build never restarts the
