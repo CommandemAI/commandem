@@ -183,6 +183,7 @@ func (f *fakeIssuer) set(change func()) {
 }
 
 type env struct {
+	enrolls int
 	t       *testing.T
 	srv     *Server
 	cfg     Config

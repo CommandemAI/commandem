@@ -258,9 +258,21 @@ func (o *teamObjects) device(id string) (deviceRecord, bool) {
 	return *d, true
 }
 
-func (o *teamObjects) addDevice(d deviceRecord) error {
+func (o *teamObjects) addDevice(d deviceRecord) error { return o.addDeviceIf(d, nil) }
+
+// addDeviceIf is addDevice with a check run inside the critical section,
+// after the objects lock is taken. revokeAllFor holds the same lock from
+// choosing a person's devices to ending them, so a check that reads the
+// grant here sees either the grant before the revoke (and the device is
+// then ended by it) or after it (and the check refuses).
+func (o *teamObjects) addDeviceIf(d deviceRecord, check func() error) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	if check != nil {
+		if err := check(); err != nil {
+			return err
+		}
+	}
 	if _, ok := o.devices[d.ID]; ok {
 		return &statusError{http.StatusConflict, "this device is already confirmed"}
 	}
@@ -312,7 +324,11 @@ func (o *teamObjects) devicesOf(members map[string]workspaceMember) []deviceView
 
 // backfillSubjects records on each active device that carries no subject the
 // subject its email is bound to, so a binding changed later ends the device.
-// Devices whose email is not bound stay without one (see deviceSigned).
+// It is a one-time migration for devices confirmed before devices carried a
+// subject (the caller runs it once, behind a persisted marker): run at every
+// start it would tie an old device to whichever account is bound now, which
+// is the very rebind it exists to catch. Devices whose email is not bound
+// stay without one, and are refused once it is (see deviceSigned).
 func (o *teamObjects) backfillSubjects(bound func(email string) string) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()

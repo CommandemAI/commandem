@@ -116,7 +116,10 @@ func (e *env) enrollExisting(d *teamkeys.DeviceKeys, owner *user) {
 func (e *env) startEnroll(d *teamkeys.DeviceKeys, email string) string {
 	e.t.Helper()
 	body, _ := json.Marshal(map[string]string{"email": email, "statement": statement(e.t, e, d)})
-	w := e.do(call{method: "POST", path: "/v1/enroll", body: string(body)})
+	// Each Mac comes from its own address, so a test that starts many
+	// enrollments for one email does not meet the per-address bound.
+	e.enrolls++
+	w := e.do(call{method: "POST", path: "/v1/enroll", body: string(body), remote: fmt.Sprintf("198.51.%d.%d:4000", e.enrolls/250, e.enrolls%250+1)})
 	var got struct {
 		Code, ConfirmURL, Fingerprint string
 	}

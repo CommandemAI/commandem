@@ -50,6 +50,11 @@ type grantsFile struct {
 	// role, recorded at that person's first sign-in. An email is a name the
 	// issuer can hand to someone else; the subject is the account itself.
 	Subjects map[string]string `json:"subjects,omitempty"`
+	// DeviceSubjectsBackfilled is additive: set once the one-time migration
+	// that ties devices confirmed before devices carried a subject has run.
+	// Absent means it has not; a file stamped with a newer schema is never
+	// rewritten, so a downgrade cannot lose it.
+	DeviceSubjectsBackfilled bool `json:"device_subjects_backfilled,omitempty"`
 }
 
 // grantStore holds explicit role grants keyed by lowercase email. It is the
@@ -137,8 +142,25 @@ func openGrants(dir string, admins []string) (*grantStore, error) {
 			g.dropped = append(g.dropped, email)
 		}
 	}
+	g.data.DeviceSubjectsBackfilled = loaded.DeviceSubjectsBackfilled
 	g.disk = data
 	return g, nil
+}
+
+// deviceBackfillDone reports whether the device-subject migration has run.
+func (g *grantStore) deviceBackfillDone() bool {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	return g.data.DeviceSubjectsBackfilled
+}
+
+// markDeviceBackfill records that the migration ran.
+func (g *grantStore) markDeviceBackfill() error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	next := g.copyLocked()
+	next.DeviceSubjectsBackfilled = true
+	return g.save(next)
 }
 
 func (g *grantStore) role(email string) Role {
@@ -177,7 +199,8 @@ func (g *grantStore) save(next grantsFile) error {
 }
 
 func (g *grantStore) copyLocked() grantsFile {
-	next := grantsFile{Schema: grantsSchema, Grants: map[string]Grant{}, SessionFloor: map[string]int64{}, Subjects: map[string]string{}}
+	next := grantsFile{Schema: grantsSchema, Grants: map[string]Grant{}, SessionFloor: map[string]int64{}, Subjects: map[string]string{},
+		DeviceSubjectsBackfilled: g.data.DeviceSubjectsBackfilled}
 	for k, v := range g.data.Subjects {
 		next.Subjects[k] = v
 	}
