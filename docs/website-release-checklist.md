@@ -117,9 +117,21 @@ Inspect finite proxy failure codes and verify all three real registry routes.
 6. Compare the release label and examples against the artifact being released.
    `pre-release` and a reviewed source SHA are not an installed app version or
    a public download promise. Planned guides must remain explicitly planned.
-7. Record launch verification on Mission 645; keep Mission 637's human acceptance
-   open until observed. Request separate publication
-   approval before deploying, publishing private source, or changing visibility.
+7. Record launch verification on Mission 645 and keep Mission 637's human
+   acceptance open until observed. Obtain separate publication approval before
+   deployment.
+8. Deploy the reviewed `dist/` from the same checkout after approval.
+
+   ```sh
+   ./scripts/deploy-website.sh
+   ```
+
+   The script rechecks the static site and confirms that the package matches a
+   fresh tracked-input build before running
+   `wrangler pages deploy dist --project-name polaris-gallery --branch main`.
+   Record the returned deployment ID and check the live pages, headers, and
+   browser requests. Source publication and visibility changes require their
+   own approval.
 
 ## Why this gate exists
 
