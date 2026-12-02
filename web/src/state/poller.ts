@@ -37,7 +37,7 @@ export interface PollerOptions {
  * up to `maxBackoffMs`, resetting to the base interval on the next success. */
 export class Poller {
   private readonly fn: () => Promise<void>;
-  private readonly intervalMs: number;
+  private intervalMs: number;
   private readonly maxBackoffMs: number;
   private readonly clock: PollerClock;
 
@@ -106,6 +106,20 @@ export class Poller {
     }
   }
 
+  /** Changes the base interval (the change-notification stream relaxes the
+   * 8s polls to 60s while it is healthy and restores them when it is not).
+   * A timer already waiting is re-armed at the new delay so a restore to the
+   * fast cadence takes effect now, not after the old long wait. */
+  setIntervalMs(ms: number): void {
+    if (ms === this.intervalMs) return;
+    this.intervalMs = ms;
+    if (this.timer !== null && !this.stopped) {
+      this.clock.clearTimeout(this.timer);
+      this.timer = null;
+      this.scheduleNext();
+    }
+  }
+
   isInFlight(): boolean {
     return this.inFlight;
   }
@@ -121,7 +135,7 @@ export class Poller {
  * No-op (and safely skippable) outside a DOM environment -- callers in
  * tests simply don't call this. Returns an unsubscribe function. */
 export function pauseWhileHidden(
-  poller: Poller,
+  poller: { start(): void; stop(): void },
   doc: Pick<Document, "addEventListener" | "removeEventListener"> & {
     visibilityState?: string;
   } = document,
