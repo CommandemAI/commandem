@@ -22,8 +22,9 @@ make install                   # universal Go binary (distribution)
 ./menubar/build.sh release install   # app -> /Applications/Commandem.app
 go build ./... && go vet ./...
 make test                     # capped Go suite with private HOME/support, includes e2e
-make swift-test-batch          # ordinary + snapshot cohorts on the host (no app launch); merge batches only
-make swift-test-batch-vm       # whole batch incl. the app-launching relaunch cohort, in the Tart VM
+make swift-test-batch          # REFUSES on the host (an xctest process went frontmost 2026-12-02); owner override COMMANDEM_ALLOW_HOST_SWIFT_BATCH=1
+make swift-test-batch-vm       # whole batch (ordinary, relaunch, snapshot cohorts) in the Tart VM
+make update-path-test-vm       # Sparkle update-path check in the Tart VM (host `make update-path-test` refuses)
 make ci-local                  # the whole server gate, locally
 make snapshots                 # off-screen render of each view
 make live-snapshots            # the real assembled window
