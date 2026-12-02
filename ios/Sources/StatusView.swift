@@ -390,7 +390,7 @@ struct ProjectRow: View {
             }
             Text(project.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             if showSuggest, let s = project.suggest, !s.isEmpty {
-                Text(s).font(.caption2).foregroundStyle(StatusPalette.warn(theme: mobileTheme)).italic().lineLimit(2)
+                Text(MobileInlineCode.attributed(s)).font(.caption2).foregroundStyle(StatusPalette.warn(theme: mobileTheme)).italic().lineLimit(2)
             }
         }
         .padding(.vertical, 2)
