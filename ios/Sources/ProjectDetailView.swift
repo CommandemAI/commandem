@@ -19,7 +19,7 @@ struct ProjectDetailView: View {
     var body: some View {
         Form {
             Section("Status") {
-                LabeledContent("Bucket", value: bucket.capitalized)
+                LabeledContent("Bucket", value: MobileBucket.label(forWire: bucket))
                 LabeledContent("Summary") {
                     Text(summary).multilineTextAlignment(.trailing)
                 }

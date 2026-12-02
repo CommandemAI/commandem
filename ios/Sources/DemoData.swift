@@ -31,11 +31,11 @@ enum DemoData {
             Project(name: "commandem", workingDir: "~/Code/commandem", bucket: "attention",
                     summary: "PR #42 awaiting review · checks green",
                     tags: "git:+2 · claude:active", suggest: "review the PR, then `commandem next commandem`",
-                    gitBranch: "master", gitDirty: true, gitAhead: 2, gitBehind: 0),
+                    gitBranch: "main", gitDirty: false, gitAhead: 2, gitBehind: 0),
             Project(name: "beacon", workingDir: "~/Code/beacon", bucket: "attention",
                     summary: "nightly check failing: test_alerts.py",
                     tags: "checks:1 failing", suggest: "investigate the failing check",
-                    gitBranch: "master", gitDirty: false, gitAhead: 0, gitBehind: 1),
+                    gitBranch: "main", gitDirty: false, gitAhead: 0, gitBehind: 1),
         ],
         active: [
             Project(name: "gamesim", workingDir: "~/Code/gamesim", bucket: "active",
