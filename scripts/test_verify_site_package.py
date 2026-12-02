@@ -13,10 +13,11 @@ from verify_site_package import (ROOT, isolated_build, inventory_errors,
 class SitePackageTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.environment = patch.dict(os.environ)
+        cls.environment = patch.dict(os.environ, {
+            "COMMANDEM_RECIPE_REGISTRY": "https://registry.invalid/cli",
+            "POLARIS_RECIPE_REGISTRY": "https://registry.invalid/legacy",
+        })
         cls.environment.start()
-        os.environ.pop("COMMANDEM_RECIPE_REGISTRY", None)
-        os.environ.pop("POLARIS_RECIPE_REGISTRY", None)
         cls.addClassCleanup(cls.environment.stop)
         cls.build = isolated_build(ROOT)
         cls.expected = cls.build.__enter__()
@@ -37,6 +38,11 @@ class SitePackageTests(unittest.TestCase):
 
     def test_real_clean_build_passes(self):
         self.assertEqual(self.verdict(), [])
+
+    def test_storefront_uses_same_origin_registry_with_cli_overrides(self):
+        storefront = (self.output / "storefront.html").read_text()
+        self.assertIn("/api/registry", storefront)
+        self.assertNotIn("registry.invalid", storefront)
 
     def test_extra_unreviewed_file_is_rejected_and_preserved(self):
         (self.output / "packaging-control.txt").write_text("not a publication input")
