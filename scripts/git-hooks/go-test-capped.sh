@@ -81,6 +81,16 @@ fi
 serial_packages='internal/terminals internal/shellinteg'
 serial_tests='^(TestTerminal|TestMCPTerminal|TestSaveSkips)'
 
+# COMMANDEM_GO_TEST_SCOPE_FILE (pre-push only; Mission m-8440db10): a file of
+# import paths from push-scope.py. Only those packages are tested, after the
+# fast global checks (go build ./..., go vet on the changed packages in
+# <file minus .packages>.changed). The serial-package rules still apply to
+# every selected package. Unset, the whole suite runs exactly as before.
+scope_file="${COMMANDEM_GO_TEST_SCOPE_FILE:-}"
+if [ -n "$scope_file" ] && [ ! -f "$scope_file" ]; then
+    echo "go-test-capped: scope file $scope_file is missing; refusing to guess a scope" >&2
+    exit 2
+fi
 module="$("${private_go[@]}" list -m)" || exit "$?"
 listing="$("${private_go[@]}" list -f '{{.ImportPath}}	{{.Dir}}{{range .TestGoFiles}}	{{.}}{{end}}{{range .XTestGoFiles}}	{{.}}{{end}}' ./...)" || exit "$?"
 parallel_args=()
@@ -88,6 +98,9 @@ whole_args=()
 mixed_args=()
 while IFS="	" read -r import_path dir test_files; do
     [ -n "$import_path" ] || continue
+    if [ -n "$scope_file" ] && ! grep -qxF -- "$import_path" "$scope_file"; then
+        continue
+    fi
     is_whole=0
     for relative in $serial_packages; do
         [ "$import_path" = "$module/$relative" ] && is_whole=1
@@ -112,7 +125,7 @@ while IFS="	" read -r import_path dir test_files; do
 done <<EOF
 $listing
 EOF
-if [ "${#whole_args[@]}" -ne 2 ]; then
+if [ -z "$scope_file" ] && [ "${#whole_args[@]}" -ne 2 ]; then
     echo "go-test-capped: serial packages not all found ($serial_packages); refusing a split that could drop tests" >&2
     exit 2
 fi
@@ -158,10 +171,35 @@ step() {
     echo "go-test-capped: step $name exit=$rc seconds=$elapsed" >&2
     [ "$rc" -eq 0 ] || status="$rc"
 }
-step parallel "go test -p $jobs -timeout 30m -skip '$serial_tests' <${#parallel_args[@]} packages>" \
-    -p "$jobs" -timeout 30m -skip "$serial_tests" "${parallel_args[@]}"
-step serial-packages "go test -p 1 -timeout 30m ${whole_args[*]}" \
-    -p 1 -timeout 30m "${whole_args[@]}"
+if [ -n "$scope_file" ]; then
+    echo "go-test-capped: SCOPED run: ${#parallel_args[@]}+${#whole_args[@]} selected packages (scope $scope_file)" >&2
+    started="$(date +%s)"
+    if [ -n "$slot_bin" ]; then
+        "$slot_bin" slot run --label "go-test-capped:build" -- "${private_go[@]}" build ./... || status=$?
+    else
+        "${private_go[@]}" build ./... || status=$?
+    fi
+    changed_pkgs=()
+    if [ -f "${scope_file%.packages}.changed" ]; then
+        while IFS= read -r line; do [ -n "$line" ] && changed_pkgs+=("$line"); done < "${scope_file%.packages}.changed"
+    fi
+    if [ "${#changed_pkgs[@]}" -gt 0 ]; then
+        if [ -n "$slot_bin" ]; then
+            "$slot_bin" slot run --label "go-test-capped:vet" -- "${private_go[@]}" vet "${changed_pkgs[@]}" || status=$?
+        else
+            "${private_go[@]}" vet "${changed_pkgs[@]}" || status=$?
+        fi
+    fi
+    echo "go-test-capped: global checks (build, vet ${#changed_pkgs[@]} changed) seconds=$(($(date +%s) - started)) exit=$status" >&2
+fi
+if [ "${#parallel_args[@]}" -gt 0 ]; then
+    step parallel "go test -p $jobs -timeout 30m -skip '$serial_tests' <${#parallel_args[@]} packages>" \
+        -p "$jobs" -timeout 30m -skip "$serial_tests" "${parallel_args[@]}"
+fi
+if [ "${#whole_args[@]}" -gt 0 ]; then
+    step serial-packages "go test -p 1 -timeout 30m ${whole_args[*]}" \
+        -p 1 -timeout 30m "${whole_args[@]}"
+fi
 if [ "${#mixed_args[@]}" -gt 0 ]; then
     step serial-tests "go test -p 1 -timeout 30m -run '$serial_tests' ${mixed_args[*]}" \
         -p 1 -timeout 30m -run "$serial_tests" "${mixed_args[@]}"

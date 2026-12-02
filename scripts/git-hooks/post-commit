@@ -125,6 +125,16 @@ case "$branch" in
         skip_install_reason="branch $branch is not main -- skipping install; only main installs." ;;
 esac
 
+# Count a landing on the primary's main toward the background full suite
+# (owner decision 2026-12-02, Mission m-8440db10): pre-push tests only what a
+# push can affect, so after every N landings (default 3) the full suite runs
+# detached on this exact commit and files an owner step if it fails. The helper
+# is absent in fleet copies of the repo, so this is a no-op there.
+if [ "$branch" = main ] && [ -z "$skip_install_reason" ] && [ "${COMMANDEM_HOOK_DRYRUN:-}" != 1 ] \
+    && [ -f "$root/scripts/git-hooks/background-suite.sh" ]; then
+    bash "$root/scripts/git-hooks/background-suite.sh" landed "$root" >&2 || true
+fi
+
 # hookstate lives under the COMMON git dir (shared across every linked
 # worktree), NOT --git-dir (which for a linked worktree is that worktree's
 # OWN .git/worktrees/<name> subdir). This matters for two reasons below:

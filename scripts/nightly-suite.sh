@@ -12,7 +12,11 @@ script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 cd -- "${1:-$script_dir/..}"
 cd -- "$(git rev-parse --show-toplevel)"
 repo=$PWD
-sha=$(git rev-parse --verify refs/heads/main)
+# COMMANDEM_SUITE_SHA tests an exact commit instead of main (the background
+# run after every N landings; scripts/git-hooks/background-suite.sh).
+# COMMANDEM_SUITE_LABEL names the run in the failure step (default nightly).
+sha=$(git rev-parse --verify "${COMMANDEM_SUITE_SHA:-refs/heads/main}^{commit}")
+label=${COMMANDEM_SUITE_LABEL:-nightly}
 umask 077
 log_dir=${COMMANDEM_NIGHTLY_LOG_DIR:-$HOME/Library/Logs/Commandem/nightly}
 mkdir -p -- "$log_dir"
@@ -47,7 +51,8 @@ export COMMANDEM_GO_TEST_JSON_OUT="$log.test.jsonl"
 # The Mac slept 03:10 to 05:15 on 2026-12-01 and stalled the suite six times
 # for 15 minutes each (Mission m-ac98476b). On macOS, caffeinate -i holds an
 # idle-sleep assertion for the whole run; elsewhere run unwrapped and say so.
-suite=(commandem slot run --label nightly -- make test)
+# Never a push scope inherited from a hook environment.
+suite=(env -u COMMANDEM_GO_TEST_SCOPE_FILE commandem slot run --label "$label" -- make test)
 if command -v caffeinate >/dev/null 2>&1; then
     suite=(caffeinate -i "${suite[@]}")
     echo "nightly-suite: running under caffeinate -i to prevent idle sleep" >> "$log"
@@ -70,29 +75,54 @@ fi
 verdict=fail
 [[ "$status" == 0 ]] && verdict=pass
 printf 'nightly-suite: result=%s project=Commandem at=%s\n' "$verdict" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$log"
+# Remember the last green commit (additive state file under the support dir).
+recorder=$repo/scripts/git-hooks/background-suite.sh
+record() { [[ -f "$recorder" ]] && bash "$recorder" record "$sha" "$1" "$log" "$label" || true; }
+last_green=
+[[ -f "$recorder" ]] && last_green=$(bash "$recorder" last-green 2>/dev/null || true)
 if [[ "$status" == 0 ]]; then
+    record pass
     echo "nightly-suite: PASS at $sha"
     exit 0
 fi
+record fail
 
 echo "nightly-suite: FAIL at $sha ($what exit $status), log $log" >&2
 # Order matches the positional mutation. The expected ID makes a concurrent
 # roadmap reorder refuse the write instead of attaching it to a different Mission.
 export COMMANDEM_NO_ROADMAP_AUTOSYNC=1
-if target=$(commandem roadmap --json --sort order Commandem | python3 -c '
-import json, sys
+# Owner step note: what ran, the commits since the last green, the failing
+# tests and the log, so the next reader needs no log archaeology.
+since="no earlier green run recorded"
+if [[ -n "$last_green" ]] && git -C "$repo" cat-file -e "$last_green^{commit}" 2>/dev/null; then
+    n=$(git -C "$repo" rev-list --count "$last_green..$sha" 2>/dev/null || echo "?")
+    since="$n commits since last green: ${last_green:0:9}..${sha:0:9}"
+fi
+failing=$(grep -E '^(--- FAIL|FAIL[[:space:]])' "$log" 2>/dev/null | head -8 | tr '\n' ';' || true)
+[[ -n "$failing" ]] || failing="see log"
+title="Nightly suite failed at $sha"
+[[ "$label" == nightly ]] || title="Background full suite failed at ${sha:0:9}"
+note="$label full suite: $what exited $status at $sha. $since. Failing: $failing Log: $log"
+if target=$(commandem roadmap --json --sort order Commandem | MISSION="${COMMANDEM_SUITE_MISSION:-}" python3 -c '
+import json, os, sys
 missions = json.load(sys.stdin)["missions"]
+want = os.environ.get("MISSION", "")
 for index, mission in enumerate(missions, 1):
-    if mission["status"] == "now" and mission.get("id"):
+    if want and mission.get("id") == want:
         print(index, mission["id"])
         break
 else:
-    sys.exit("nightly-suite: no current Mission for the failure step")
+    for index, mission in enumerate(missions, 1):
+        if mission["status"] == "now" and mission.get("id"):
+            print(index, mission["id"])
+            break
+    else:
+        sys.exit("nightly-suite: no current Mission for the failure step")
 '); then
     read -r index mission <<< "$target"
     if ! commandem roadmap --set "$index" --expect-id "$mission" \
-        --add-task "Nightly suite failed at $sha" --task-state ask --step-kind task \
-        --task-note "$what exited $status. Log: $log" Commandem; then
+        --add-task "$title" --task-state ask --step-kind task \
+        --task-note "$note" Commandem; then
         echo "nightly-suite: could not file failure step for $mission" >&2
     fi
 else
