@@ -6,8 +6,16 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import app.commandem.android.contract.bots.Bots
+import app.commandem.android.contract.bots.Loadout
+import app.commandem.android.contract.bots.Template
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
-/** GET /api/bots, in the shape the Go handler writes (cmd/commandem/web_bots.go on the web Bots branch). */
+/**
+ * GET /api/bots. The contract tests build the body from the generated type
+ * (contract/gen/kotlin/bots.kt, from contract/schema/bots.v1.json), not hand JSON.
+ */
 class BotsDecoderTest {
     private val body = """
         {"templates":[
@@ -52,5 +60,40 @@ class BotsDecoderTest {
         val b = demo.bots()
         assertEquals(setOf(true, false), b.templates.map { it.builtin }.toSet())
         assertTrue(b.loadouts.isNotEmpty())
+    }
+
+    private fun contractBody(): String = Json.encodeToString(
+        Bots(
+            templates = listOf(
+                Template(builtin = true, description = "d1", name = "t1", shadowsBuiltin = true, version = 4),
+            ),
+            loadouts = listOf(Loadout(agent = "a1", builtIn = true, id = "i1", name = "l1")),
+            loadoutsError = "e1",
+        ),
+    )
+
+    @Test
+    fun contractTypeRoundTripsThroughTheDecoder() {
+        val b = BotsDecoder.decode(contractBody())
+        val t = b.templates.single()
+        assertEquals("t1", t.name)
+        assertEquals("d1", t.description)
+        assertEquals(4, t.version)
+        assertTrue(t.builtin)
+        assertTrue(t.shadowsBuiltin)
+        val l = b.loadouts.single()
+        assertEquals("i1", l.id)
+        assertEquals("l1", l.name)
+        assertEquals("a1", l.agent)
+        assertTrue(l.builtIn)
+        assertEquals("e1", b.loadoutsError)
+    }
+
+    @Test
+    fun contractTypeWithNothingSetDecodes() {
+        val b = BotsDecoder.decode(Json { encodeDefaults = true }.encodeToString(Bots()))
+        assertTrue(b.templates.isEmpty())
+        assertTrue(b.loadouts.isEmpty())
+        assertNull(b.loadoutsError)
     }
 }

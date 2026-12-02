@@ -7,6 +7,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.io.File
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /** The Bots screen model: same wording and rules as web BotsScreen.tsx. */
 class BotsModelTest {
@@ -86,5 +90,18 @@ class BotsModelTest {
         val all = BotsModel.templateRows(data).map { it.versionLine } +
             listOfNotNull(BotsModel.failureMessage(null, "x"), BotsModel.staleMessage(data, "x"))
         all.forEach { assertFalse(it, it.contains('—')) }
+    }
+
+    /** Renaming web_screen_labels.bots in contract/vocab.json must fail here. */
+    @Test
+    fun titleIsTheVocabLabel() {
+        val vocab = Json.parseToJsonElement(
+            generateSequence(File("").absoluteFile) { it.parentFile }
+                .map { File(it, "contract/vocab.json") }
+                .first { it.isFile }
+                .readText(),
+        ).jsonObject
+        val label = vocab.getValue("web_screen_labels").jsonObject.getValue("bots").jsonPrimitive.content
+        assertEquals(label, BotsModel.TITLE)
     }
 }

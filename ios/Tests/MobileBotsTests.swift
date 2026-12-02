@@ -1,9 +1,10 @@
 import XCTest
 @testable import Commandem
 
-// The read-only Bots screen: GET /api/bots decoded as the Go handler writes it
-// (cmd/commandem/web_bots.go on the web Bots branch), and the screen model that
-// words it. Same rules as web/src/screens/BotsScreen.tsx: a failed read never
+// The read-only Bots screen: GET /api/bots decoded from payloads built out of
+// contract/schema/bots.v1.json (generated from the Go handler's type), and the
+// screen model that words it. A schema field the decoder does not read, or a
+// renamed vocab label, fails here. Same rules as web/src/screens/BotsScreen.tsx: a failed read never
 // looks like an empty list, and an unreadable Loadouts file never hides the
 // templates.
 final class MobileBotsTests: XCTestCase {
@@ -20,6 +21,72 @@ final class MobileBotsTests: XCTestCase {
       ]
     }
     """#
+
+    // MARK: contract/schema/bots.v1.json
+
+    private static func schema() throws -> [String: Any] {
+        let url = IOSSourceTree.root.deletingLastPathComponent().appendingPathComponent("contract/schema/bots.v1.json")
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+    }
+
+    /// A value for a schema node with every property filled, each string
+    /// distinct ("<path>") so a decoder that reads the wrong key shows up.
+    private static func sample(_ node: [String: Any], path: String) -> Any {
+        let types = (node["type"] as? [String]) ?? [node["type"] as? String ?? "object"]
+        if types.contains("array"), let items = node["items"] as? [String: Any] {
+            return [sample(items, path: path + "[]")]
+        }
+        if types.contains("object"), let props = node["properties"] as? [String: [String: Any]] {
+            return Dictionary(uniqueKeysWithValues: props.map { ($0.key, sample($0.value, path: path + "." + $0.key)) })
+        }
+        if types.contains("boolean") { return true }
+        if types.contains("integer") { return 7 }
+        return path
+    }
+
+    func testSchemaFilledPayloadDecodesEveryField() throws {
+        let schema = try Self.schema()
+        let payload = try XCTUnwrap(Self.sample(schema, path: "$") as? [String: Any])
+        let data = try JSONSerialization.data(withJSONObject: payload)
+        let r = try JSONDecoder().decode(BotsResponse.self, from: data)
+        XCTAssertEqual(r.templates.count, 1)
+        XCTAssertEqual(r.templates[0].name, "$.templates[].name")
+        XCTAssertEqual(r.templates[0].description, "$.templates[].description")
+        XCTAssertEqual(r.templates[0].version, 7)
+        XCTAssertTrue(r.templates[0].builtin)
+        XCTAssertEqual(r.templates[0].shadowsBuiltin, true)
+        XCTAssertEqual(r.loadouts.count, 1)
+        XCTAssertEqual(r.loadouts[0].id, "$.loadouts[].id")
+        XCTAssertEqual(r.loadouts[0].name, "$.loadouts[].name")
+        XCTAssertEqual(r.loadouts[0].agent, "$.loadouts[].agent")
+        XCTAssertEqual(r.loadouts[0].builtIn, true)
+        XCTAssertEqual(r.loadoutsError, "$.loadouts_error")
+    }
+
+    func testSchemaRequiredOnlyPayloadDecodes() throws {
+        let schema = try Self.schema()
+        XCTAssertEqual((schema["required"] as? [String])?.sorted(), ["loadouts", "templates"])
+        let r = try JSONDecoder().decode(BotsResponse.self, from: Data(#"{"templates":null,"loadouts":null}"#.utf8))
+        XCTAssertEqual(r.templates, [])
+        XCTAssertEqual(r.loadouts, [])
+    }
+
+    func testSchemaPropertySetIsTheOneTheModelKnows() throws {
+        let schema = try Self.schema()
+        let top = try XCTUnwrap(schema["properties"] as? [String: Any])
+        XCTAssertEqual(Set(top.keys), ["templates", "loadouts", "loadouts_error"])
+        let tItems = try XCTUnwrap(((top["templates"] as? [String: Any])?["items"] as? [String: Any])?["properties"] as? [String: Any])
+        XCTAssertEqual(Set(tItems.keys), ["name", "description", "version", "builtin", "shadows_builtin"])
+        let lItems = try XCTUnwrap(((top["loadouts"] as? [String: Any])?["items"] as? [String: Any])?["properties"] as? [String: Any])
+        XCTAssertEqual(Set(lItems.keys), ["id", "name", "agent", "built_in"])
+    }
+
+    func testTitleIsTheVocabLabel() throws {
+        let url = IOSSourceTree.root.deletingLastPathComponent().appendingPathComponent("contract/vocab.json")
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let labels = try XCTUnwrap(object["web_screen_labels"] as? [String: String])
+        XCTAssertEqual(MobileBotsScreen.title, labels["bots"])
+    }
 
     private func decode(_ json: String) throws -> BotsResponse {
         try JSONDecoder().decode(BotsResponse.self, from: Data(json.utf8))

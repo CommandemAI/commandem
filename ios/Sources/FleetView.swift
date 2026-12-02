@@ -154,7 +154,7 @@ struct FleetView: View {
                 NavigationLink {
                     MobileBotsView()
                 } label: {
-                    Label("Bots", systemImage: "square.stack.3d.up")
+                    Label(MobileBotsScreen.title, systemImage: "square.stack.3d.up")
                 }
                 .accessibilityIdentifier("fleet.bots")
             }
