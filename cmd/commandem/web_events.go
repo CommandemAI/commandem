@@ -280,11 +280,13 @@ func eventsHash(parts []string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// bridgeDigest hashes a Bridge response without its time-derived fields
-// (generated_at and each row's age), which move every tick and would make
-// every digest differ.
+// bridgeDigest hashes Bridge content that warrants a refetch. The snapshot
+// cache can go stale and refresh without changing that content. Keep its
+// freshness flag on the REST response and out of the stream digest, just
+// like timestamps and row ages.
 func bridgeDigest(resp bridgeResponse) string {
 	resp.GeneratedAt = ""
+	resp.Stale = false
 	cards := make([]bridgeCardJSON, len(resp.Cards))
 	for i, c := range resp.Cards {
 		rows := make([]bridgeRowJSON, len(c.Rows))

@@ -26,17 +26,18 @@ import (
 
 // eventsFixture is a mutable stand-in for the sources the Bridge reads.
 type eventsFixture struct {
-	mu   sync.Mutex
-	runs []*agents.AgentRun
-	wait []nextitem.Item
-	age  int // changes on every gather: a time-derived field the digest must ignore
+	mu         sync.Mutex
+	runs       []*agents.AgentRun
+	wait       []nextitem.Item
+	age        int // changes on every gather: a time-derived field the digest must ignore
+	cycleStale bool
 }
 
 func (f *eventsFixture) gather(context.Context) bridgeInput {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.age++
-	in := bridgeInput{WaitingSources: okSources()}
+	in := bridgeInput{WaitingSources: okSources(), Stale: f.cycleStale && f.age%4 >= 2}
 	for _, it := range f.wait {
 		it.Age = time.Duration(f.age * int(time.Second)).String()
 		in.Waiting = append(in.Waiting, it)
@@ -536,5 +537,54 @@ func TestEventsTopicsMatchVocab(t *testing.T) {
 	assertSetEqual(t, "event_topics", got, v.EventTopics)
 	if len(eventsv1.Topic_name) != len(eventsTopics)+1 { // + TOPIC_UNSPECIFIED
 		t.Fatalf("proto has %d topics, the server delivers %d", len(eventsv1.Topic_name)-1, len(eventsTopics))
+	}
+}
+
+func TestEventsBridgeIgnoresIdleCacheRefreshes(t *testing.T) {
+	rig := newEventsRig(t, eventsRigOpts{events: true})
+	rig.fx.mu.Lock()
+	rig.fx.cycleStale = true
+	rig.fx.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	stream, err := rig.watch(ctx, "test-web-token", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	mustHello(t, stream)
+
+	countBridgeChanges := func() int {
+		t.Helper()
+		changes := 0
+		rig.fx.mu.Lock()
+		start := rig.fx.age
+		rig.fx.mu.Unlock()
+		// End on a ping after two complete stale/fresh cycles. Counting
+		// gathers keeps a delayed ticker from shortening the window.
+		for {
+			event, err := next(t, stream, 2*time.Second)
+			if err != nil {
+				t.Fatalf("watch ended before the observation window: %v", err)
+			}
+			if event.GetPing() != nil {
+				rig.fx.mu.Lock()
+				elapsed := rig.fx.age - start
+				rig.fx.mu.Unlock()
+				if elapsed >= 8 {
+					return changes
+				}
+			}
+			if change := event.GetChanged(); change != nil && change.GetTopic() == eventsv1.Topic_TOPIC_BRIDGE {
+				changes++
+			}
+		}
+	}
+	if got := countBridgeChanges(); got != 0 {
+		t.Errorf("idle cache refreshes emitted %d Bridge changes, want 0", got)
+	}
+	rig.fx.addRun("real-change", agents.Executing)
+	if got := countBridgeChanges(); got != 1 {
+		t.Errorf("one content mutation emitted %d Bridge changes, want 1", got)
 	}
 }
