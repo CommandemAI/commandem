@@ -44,7 +44,6 @@ A contributor who needs richer YAML should use `+++ TOML +++` instead; this
 is documented in docs/recipe-format.md.
 """
 import json
-import os
 import pathlib
 import re
 import sys
@@ -483,15 +482,9 @@ for a in artifacts:
     _by_kind[a["kind"]] = _by_kind.get(a["kind"], 0) + 1
 print("storefront: " + ", ".join("%d %s" % (n, k) for k, n in sorted(_by_kind.items())))
 
-# The live community registry the gallery fetches approved submissions from
-# (POLARIS_RECIPE_REGISTRY overrides; empty disables the merge). A trailing-slash
-# is trimmed client-side. Kept as a plain string token so index (which doesn't
-# use it) simply carries an unused constant.
-registry_url = (os.environ.get("COMMANDEM_RECIPE_REGISTRY")
-                or os.environ.get("POLARIS_RECIPE_REGISTRY")
-                or "/api/registry").strip().rstrip("/")
-if registry_url != "/api/registry":
-    raise SystemExit("Website registry must use /api/registry; external client endpoints are refused.")
+# The public gallery uses the same-origin route. CLI registry overrides
+# apply to local recipe commands and must not affect the static site build.
+registry_url = "/api/registry"
 
 if PUBLIC_RELEASE_LIVE:
     try:
