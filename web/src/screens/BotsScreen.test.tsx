@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -63,4 +64,14 @@ test("BotsScreen: an unreadable Loadouts file says so and keeps the templates", 
   assert.match(html, /review-pair/);
   assert.match(html, /Loadouts could not be read: loadouts file is unreadable/);
   assert.doesNotMatch(html, /No Loadouts yet/);
+});
+
+// Renaming web_screen_labels.bots in contract/vocab.json must fail here: the
+// screen title and the Fleet link are asserted against the vocab, not a literal.
+test("BotsScreen: the title is the vocab web_screen_labels.bots label", () => {
+  const v = JSON.parse(readFileSync("../contract/vocab.json", "utf8")) as { web_screen_labels: Record<string, string> };
+  const label = v.web_screen_labels.bots;
+  assert.ok(label, "vocab has no web_screen_labels.bots");
+  const html = render(seeded({ templates: [], loadouts: [] }));
+  assert.ok(html.includes(`<h1>${label}</h1>`), `Bots title is not the vocab label ${label}`);
 });
