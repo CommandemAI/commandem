@@ -42,6 +42,8 @@ git worktree add --quiet --detach --no-checkout "$checkout" "$sha" >> "$log" 2>&
 added=1
 git -C "$checkout" reset --quiet --hard "$sha" >> "$log" 2>&1
 status=0
+# Per-test durations for every package, next to the log (Mission m-b804d195).
+export COMMANDEM_GO_TEST_JSON_OUT="$log.test.jsonl"
 (cd -- "$checkout" && commandem slot run --label nightly -- make test) >> "$log" 2>&1 || status=$?
 if [[ "$status" == 0 ]]; then
     echo "nightly-suite: PASS at $sha"
