@@ -87,7 +87,7 @@ func OpenGaps(now time.Time) []Row {
 // polls); gaps past the bound are kept, never silently dropped.
 const maxLandedChecks = 12
 
-// dropLanded removes a gap whose work is already on BaseRef: its head is an
+// dropLanded removes a gap whose work is already on the selected trunk: its head is an
 // ancestor, or every commit it carries is patch-equivalent there (cherry-pick
 // or rebase landing). Any git failure keeps the gap: fail visible, not silent.
 func dropLanded(gaps []Row) []Row {
@@ -107,18 +107,58 @@ func landedOnBase(r Row) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	err := safegit.Command(ctx, r.Worktree, "merge-base", "--is-ancestor", r.Head, BaseRef).Run()
+	trunk := trunkCommit(ctx, r.Worktree)
+	if trunk == "" {
+		return false
+	}
+	err := safegit.Command(ctx, r.Worktree, "merge-base", "--is-ancestor", r.Head, trunk).Run()
 	if err == nil {
 		return true
 	}
 	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 {
 		return false // unreadable: keep the gap
 	}
-	out, err := safegit.Command(ctx, r.Worktree, "cherry", BaseRef, r.Head).Output()
+	out, err := safegit.Command(ctx, r.Worktree, "cherry", trunk, r.Head).Output()
 	if err != nil {
 		return false
 	}
 	return !strings.Contains("\n"+string(out), "\n+")
+}
+
+// trunkCommit pins the newest comparable trunk using local refs only. When
+// the refs diverge, origin/main is the upstream history. A local main that
+// contains origin/main may also include work this checkout already landed.
+func trunkCommit(ctx context.Context, dir string) string {
+	resolve := func(ref string) (string, bool) {
+		out, err := safegit.Output(ctx, dir, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+		if err == nil {
+			return strings.TrimSpace(out), true
+		}
+		ee, ok := err.(*exec.ExitError)
+		return "", ok && ee.ExitCode() == 1 // ref is absent
+	}
+	local, ok := resolve("refs/heads/" + BaseRef)
+	if !ok {
+		return ""
+	}
+	upstream, ok := resolve("refs/remotes/origin/" + BaseRef)
+	if !ok {
+		return ""
+	}
+	if upstream == "" || local == upstream {
+		return local
+	}
+	if local == "" {
+		return upstream
+	}
+	err := safegit.Command(ctx, dir, "merge-base", "--is-ancestor", upstream, local).Run()
+	if err == nil {
+		return local
+	}
+	if ee, ok := err.(*exec.ExitError); ok && ee.ExitCode() == 1 {
+		return upstream
+	}
+	return ""
 }
 
 // Result is the outcome of checking one handoff.
@@ -155,7 +195,11 @@ func Check(ctx context.Context, dir, project string, now time.Time) Result {
 		return Result{}
 	}
 	head, _ := git("rev-parse", "--short", "HEAD")
-	base, ok := git("merge-base", BaseRef, "HEAD")
+	trunk := trunkCommit(ctx, dir)
+	if trunk == "" {
+		return Result{}
+	}
+	base, ok := git("merge-base", trunk, "HEAD")
 	if !ok || base == "" {
 		return Result{}
 	}
