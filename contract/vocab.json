@@ -20,6 +20,7 @@
   "app_tab_labels": {"needs_you": "Needs you", "chats": "Chats", "fleet": "Fleet", "bridge": "Bridge"},
   "web_extra_sections": ["plan", "bridge", "review", "squadrons"],
   "web_extra_section_labels": {"plan": "Plan", "bridge": "Bridge", "review": "Review", "squadrons": "Squadrons"},
+  "web_screen_labels": {"bots": "Bots"},
   "agent_phases": [
     "queued",
     "planning",
