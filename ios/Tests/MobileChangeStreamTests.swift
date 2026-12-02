@@ -77,12 +77,16 @@ final class FakeOpener: ChangeStreamOpening, @unchecked Sendable {
     private(set) var continuations: [AsyncThrowingStream<ChangeEvent, Error>.Continuation] = []
     /// Errors to throw from open() for the first N attempts; then streams.
     var failures: [Error] = []
+    /// When set, open() never answers (a connect that hangs before headers).
+    var hangs = false
 
     func open() async throws -> AsyncThrowingStream<ChangeEvent, Error> {
         lock.lock()
         opens += 1
         let failure = failures.isEmpty ? nil : failures.removeFirst()
+        let hang = hangs
         lock.unlock()
+        if hang { try await Task.sleep(nanoseconds: 60_000_000_000) }
         if let failure { throw failure }
         return AsyncThrowingStream { c in
             self.lock.lock(); self.continuations.append(c); self.lock.unlock()
@@ -252,6 +256,19 @@ final class MobileChangeFeedTests: XCTestCase {
         await wait("open") { opener.openCount == 1 }
         // The socket is open (a proxy, or a server that has not spoken) but no hello.
         await wait("polls while only connected") { log.count >= 3 }
+        XCTAssertNotEqual(feed.state, .live)
+        feed.stop()
+    }
+
+    func testAHangingConnectKeepsPolling() async {
+        let opener = FakeOpener(), log = Log()
+        opener.hangs = true
+        let feed = MobileChangeFeed(opener: opener, timing: slowPing, random: { 0 }, onRefresh: { log.sets.append($0) })
+        feed.start()
+        await wait("open called") { opener.openCount == 1 }
+        // open() never returns: 4+ poll intervals pass with no response headers.
+        await wait("polls while the connect hangs") { log.count >= 4 }
+        XCTAssertEqual(opener.openCount, 1, "still the one hanging connect")
         XCTAssertNotEqual(feed.state, .live)
         feed.stop()
     }
