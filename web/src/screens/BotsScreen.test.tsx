@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { BotsResponse } from "../api/types";
+import { PolledResource } from "../state/resource";
+import { BotsScreen } from "./BotsScreen";
+
+function seeded(data: BotsResponse): PolledResource<BotsResponse> {
+  return new PolledResource<BotsResponse>(() => Promise.resolve(data), { intervalMs: 999999, initial: data });
+}
+
+function render(resource: PolledResource<BotsResponse>): string {
+  return renderToStaticMarkup(React.createElement(BotsScreen, { resource }));
+}
+
+test("BotsScreen: lists templates with version, built-in vs yours, description, and Loadout names", () => {
+  const html = render(
+    seeded({
+      templates: [
+        { name: "review-pair", description: "Two reviewers", version: 1, builtin: true },
+        { name: "nightly", description: "My nightly sweep", version: 3, builtin: false },
+        { name: "audit", version: 2, builtin: false, shadows_builtin: true },
+      ],
+      loadouts: [
+        { id: "l1", name: "Careful", agent: "claude" },
+        { id: "l2", name: "Fast" },
+      ],
+    }),
+  );
+  assert.match(html, /<h1>Bots<\/h1>/);
+  assert.match(html, /review-pair/);
+  assert.match(html, /Version 1 · Built-in/);
+  assert.match(html, /Version 3 · Yours/);
+  assert.match(html, /My nightly sweep/);
+  assert.match(html, /replaces the built-in/);
+  assert.match(html, /Careful/);
+  assert.match(html, /Fast/);
+});
+
+test("BotsScreen: empty lists show empty states, not a blank screen", () => {
+  const html = render(seeded({ templates: [], loadouts: [] }));
+  assert.match(html, /No squadron templates yet/);
+  assert.match(html, /No Loadouts yet/);
+});
+
+test("BotsScreen: a fetch error with no data shows the error, not an empty list", () => {
+  const resource = new PolledResource<BotsResponse>(() => Promise.reject(new Error("boom")), { intervalMs: 999999 });
+  resource.stateSignal.set({ data: null, error: "boom", loading: false, stale: false, fetchedAt: null });
+  const html = render(resource);
+  assert.match(html, /Could not reach the server: boom/);
+  assert.doesNotMatch(html, /No squadron templates yet/);
+});
+
+test("BotsScreen: an unreadable Loadouts file says so and keeps the templates", () => {
+  const html = render(
+    seeded({
+      templates: [{ name: "review-pair", version: 1, builtin: true }],
+      loadouts: [],
+      loadouts_error: "loadouts file is unreadable",
+    }),
+  );
+  assert.match(html, /review-pair/);
+  assert.match(html, /Loadouts could not be read: loadouts file is unreadable/);
+  assert.doesNotMatch(html, /No Loadouts yet/);
+});

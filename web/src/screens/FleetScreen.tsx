@@ -27,6 +27,7 @@ export function FleetScreen(props: {
       <div className="fleet-views">
         <ActionButton label="Plan" onClick={() => navigate({ screen: "roadmap" })} title="Open the fleet-wide Plan" />
         <ActionButton label="Review" onClick={() => navigate({ screen: "queue" })} title="Open the fleet-wide Review" />
+        <ActionButton label="Bots" onClick={() => navigate({ screen: "bots" })} title="Open Bots" />
         <ActionButton label="Squadrons" onClick={() => navigate({ screen: "squadrons" })} title="Open Squadrons" />
       </div>
       <input

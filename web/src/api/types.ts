@@ -47,6 +47,7 @@ import type { CommandemApiQueueV1 } from "../../../contract/gen/typescript/queue
 import type { CommandemApiRoadmapV1 } from "../../../contract/gen/typescript/roadmap";
 import type { CommandemApiStatusV1 } from "../../../contract/gen/typescript/status";
 import type { CommandemApiSwarmV1 } from "../../../contract/gen/typescript/swarm";
+import type { CommandemApiBotsV1 } from "../../../contract/gen/typescript/bots";
 import type { CommandemApiSwarmsV1 } from "../../../contract/gen/typescript/swarms";
 
 // ---- GET /api/status --------------------------------------------------
@@ -163,6 +164,10 @@ export type RoadmapCampaign = NonNullable<RoadmapResponse["campaigns"]>[number];
 // ---- GET /api/swarms -------------------------------------------------------
 
 export type SwarmsResponse = CommandemApiSwarmsV1;
+
+// ---- GET /api/bots ---------------------------------------------------------
+
+export type BotsResponse = CommandemApiBotsV1;
 export type SwarmRow = NonNullable<SwarmsResponse["swarms"]>[number];
 export type SwarmReportTotals = SwarmRow["worker_counts"];
 
