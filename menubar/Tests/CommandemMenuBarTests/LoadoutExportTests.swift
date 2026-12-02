@@ -38,6 +38,30 @@ final class LoadoutExportTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), future, "a newer-schema file must not be rewritten")
     }
 
+    func testCorruptExistingFileIsQuarantinedNotOverwritten() throws {
+        let dir = tempDir()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent(LoadoutExport.fileName)
+        let corrupt = "{ not json"
+        try corrupt.write(to: url, atomically: true, encoding: .utf8)
+        XCTAssertEqual(LoadoutExport.write(WorkModeStore.builtIns, into: dir), .written)
+        let q = dir.appendingPathComponent(LoadoutExport.fileName + ".corrupt")
+        XCTAssertEqual(try String(contentsOf: q, encoding: .utf8), corrupt, "the corrupt bytes must be kept")
+        let doc = try JSONDecoder().decode(LoadoutExport.Document.self, from: Data(contentsOf: url))
+        XCTAssertEqual(doc.schemaVersion, 1)
+    }
+
+    func testNewerSchemaWithUnknownRowShapeIsStillRefused() throws {
+        let dir = tempDir()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent(LoadoutExport.fileName)
+        let future = #"{"schema_version":9,"loadouts":[{"id":7,"label":"new shape"}]}"#
+        try future.write(to: url, atomically: true, encoding: .utf8)
+        XCTAssertEqual(LoadoutExport.write(WorkModeStore.builtIns, into: dir), .refusedNewerSchema)
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), future)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path + ".corrupt"))
+    }
+
     func testBuiltInsAreExportedAndSyncIsInertUnderTests() {
         XCTAssertTrue(LoadoutExport.rows(from: WorkModeStore.builtIns).contains { $0.name == "Fast Coding" && $0.builtIn == true })
         // Under XCTest the prefs override is set: the sync must not touch the real support directory.

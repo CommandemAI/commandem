@@ -40,6 +40,11 @@ enum LoadoutExport {
         }
     }
 
+    private struct VersionStamp: Decodable {
+        var schemaVersion: Int
+        enum CodingKeys: String, CodingKey { case schemaVersion = "schema_version" }
+    }
+
     static func rows(from modes: [WorkMode]) -> [Row] {
         func keep(_ s: String) -> String? { s.isEmpty ? nil : s }
         return modes.map { m in
@@ -66,13 +71,22 @@ enum LoadoutExport {
         do {
             let data = try encode(modes)
             let target = dir.appendingPathComponent(fileName)
-            if let existing = try? Data(contentsOf: target) {
-                if existing == data { return .unchanged }
-                if let doc = try? JSONDecoder().decode(Document.self, from: existing),
-                   doc.schemaVersion > schemaVersion { return .refusedNewerSchema }
-            }
             try fm.createDirectory(at: dir, withIntermediateDirectories: true,
                                    attributes: [.posixPermissions: 0o700])
+            if let existing = try? Data(contentsOf: target) {
+                if existing == data { return .unchanged }
+                // Read only the version stamp, so a newer file whose rows have
+                // a shape this build cannot decode is still left alone.
+                if let stamp = try? JSONDecoder().decode(VersionStamp.self, from: existing) {
+                    if stamp.schemaVersion > schemaVersion { return .refusedNewerSchema }
+                } else {
+                    // Not a loadouts document: keep its bytes as <name>.corrupt
+                    // and write fresh, never overwrite in place.
+                    let q = dir.appendingPathComponent(fileName + ".corrupt")
+                    try? fm.removeItem(at: q)
+                    try fm.moveItem(at: target, to: q)
+                }
+            }
             let tmp = dir.appendingPathComponent(".\(fileName).\(UUID().uuidString).tmp")
             guard fm.createFile(atPath: tmp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
                 return .failed("could not create temp file")
