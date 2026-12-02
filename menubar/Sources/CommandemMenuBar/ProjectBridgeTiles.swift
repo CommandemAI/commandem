@@ -19,22 +19,28 @@ enum OverviewWorkTiles {
                      systemImage: image, unknown: true)
     }
 
+    /// The Waiting on you tile for one needs list. Shared by the saved-data
+    /// build and the live overlay so the tile and the list cannot disagree.
+    static func waiting(needs: OverviewSource<[OverviewNeed]>) -> OverviewTile {
+        switch needs {
+        case .unavailable(let why):
+            return unknown("waiting", "Waiting on you", "hand.raised.fill", why)
+        case .ok(let rows):
+            return OverviewTile(id: "waiting", label: "Waiting on you", value: "\(rows.count)",
+                                detail: rows.isEmpty ? "Nothing needs you" : "Needs your decision",
+                                systemImage: "hand.raised.fill", tone: rows.isEmpty ? .neutral : .needsYou,
+                                destination: rows.isEmpty ? nil : .approvals,
+                                destinationLabel: rows.isEmpty ? nil : "Inbox")
+        }
+    }
+
     /// Waiting on you, Running, Queued, Failed in 24h.
     static func make(tracker: [ProjectDashboardSnapshot.TrackerRow]?, trackerWhy: String,
                      needs: OverviewSource<[OverviewNeed]>,
                      receipts: OverviewSource<[OverviewReceipt]>, project: String, now: Date) -> [OverviewTile] {
         var out: [OverviewTile] = []
 
-        switch needs {
-        case .unavailable(let why):
-            out.append(unknown("waiting", "Waiting on you", "hand.raised.fill", why))
-        case .ok(let rows):
-            out.append(OverviewTile(id: "waiting", label: "Waiting on you", value: "\(rows.count)",
-                                    detail: rows.isEmpty ? "Nothing needs you" : "Needs your decision",
-                                    systemImage: "hand.raised.fill", tone: rows.isEmpty ? .neutral : .needsYou,
-                                    destination: rows.isEmpty ? nil : .approvals,
-                                    destinationLabel: rows.isEmpty ? nil : "Inbox"))
-        }
+        out.append(waiting(needs: needs))
 
         if let tracker {
             let inFlight: Set<String> = ["executing", "planning", "working", "running"]
