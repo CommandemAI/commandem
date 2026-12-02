@@ -615,6 +615,8 @@ struct SearchPaneView: View {
                 case .revealInFinder:
                     NSWorkspace.shared.activateFileViewerSelecting(
                         [URL(fileURLWithPath: "\(workingDir)/\(match.file)")])
+                case .newFile, .newFolder, .rename, .moveToTrash:
+                    break // Sidebar-only operations are not emitted for search rows.
                 }
             })
         }

@@ -1175,8 +1175,8 @@ struct FilesPaneView: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(
                     "\(workingDir)/\(node.relativePath)", forType: .string)
-            case .copyPathLine, .copyMatchText:
-                break // Search-only operations are not emitted for file rows.
+            case .copyPathLine, .copyMatchText, .newFile, .newFolder, .rename, .moveToTrash:
+                break // Search-only and sidebar-only operations are not emitted here.
             }
         })
     }

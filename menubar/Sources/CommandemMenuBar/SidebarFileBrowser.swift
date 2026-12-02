@@ -20,6 +20,7 @@ struct SidebarFileBrowser: View {
     @AppStorage("commandem.files.showIgnored") private var showIgnored = true
     @State private var expandedDirs: Set<String> = []
     @State private var watcher: FSEventsWatcher?
+    @StateObject private var edits = FileTreeActionModel()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -27,6 +28,16 @@ struct SidebarFileBrowser: View {
             Divider()
             searchField
             Divider()
+            if let pending = edits.nameFieldPending {
+                FileTreeNameBar(
+                    pending: pending, error: edits.error,
+                    initialName: pending.kind == .rename
+                        ? (pending.target.relativePath as NSString).lastPathComponent : "",
+                    onCommit: { edits.commit(name: $0) },
+                    onCancel: { edits.cancel() })
+                    .id(pending)
+                Divider()
+            }
             if let err = files.lastError {
                 Text(err).font(.caption).foregroundStyle(.red).padding(Space.sm)
             }
@@ -63,6 +74,36 @@ struct SidebarFileBrowser: View {
             Task { await files.load(workingDir: workingDir, showIgnored: showIgnored) }
         }
         .onDisappear { watcher?.stop(); watcher = nil }
+        .onAppear { wireEdits() }
+        .alert("Move to Trash?", isPresented: Binding(
+            get: { edits.trashPrompt != nil },
+            set: { if !$0 { edits.cancel() } })) {
+            Button("Move to Trash", role: .destructive) { edits.confirmTrash() }
+            Button("Cancel", role: .cancel) { edits.cancel() }
+        } message: {
+            Text(edits.trashPrompt ?? "")
+        }
+    }
+
+    /// Outcome handling: refresh the tree, open a new file, keep expansion on a renamed folder.
+    private func wireEdits() {
+        edits.onOutcome = { outcome in
+            switch outcome {
+            case .created(let rel, let isDir):
+                let parent = (rel as NSString).deletingLastPathComponent
+                if !parent.isEmpty { expandedDirs.insert(parent) }
+                if isDir { expandedDirs.insert(rel) }
+                edits.selection = rel
+                if !isDir { onOpenFile(rel) }
+            case .renamed(let old, let new):
+                expandedDirs = Set(expandedDirs.map { dir in
+                    dir == old ? new : (dir.hasPrefix(old + "/") ? new + dir.dropFirst(old.count) : dir)
+                })
+            case .trashed(let rel):
+                expandedDirs = expandedDirs.filter { $0 != rel && !$0.hasPrefix(rel + "/") }
+            }
+            Task { await files.load(workingDir: workingDir, showIgnored: showIgnored) }
+        }
     }
 
     private var header: some View {
@@ -123,6 +164,7 @@ struct SidebarFileBrowser: View {
     private func dirRow(_ node: FileNode, depth: Int) -> some View {
         let expanded = expandedDirs.contains(node.id)
         return Button {
+            edits.selection = node.relativePath
             withAnimation(Motion.animation(.easeInOut(duration: 0.15))) {
                 if expanded { expandedDirs.remove(node.id) } else { expandedDirs.insert(node.id) }
             }
@@ -138,13 +180,15 @@ struct SidebarFileBrowser: View {
             // Dot-folders (.git, .claude, ...) are hidden -- dim like dotfiles.
             .opacity(node.name.hasPrefix(".") ? 0.5 : 1)
             .padding(.leading, CGFloat(depth) * 14 + 8).padding(.vertical, 3)
+            .background(edits.selection == node.relativePath ? Color.accentColor.opacity(0.15) : .clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu { fileContextMenu(node) }
     }
 
     private func fileRow(_ node: FileNode, depth: Int) -> some View {
-        Button { onOpenFile(node.relativePath) } label: {
+        Button { edits.selection = node.relativePath; onOpenFile(node.relativePath) } label: {
             HStack(spacing: Space.xs) {
                 Color.clear.frame(width: 11)
                 Image(systemName: node.icon).font(.caption).foregroundStyle(node.iconColor)
@@ -159,6 +203,7 @@ struct SidebarFileBrowser: View {
             // they read as background, not primary content (owner report).
             .opacity(node.name.hasPrefix(".") ? 0.5 : 1)
             .padding(.leading, CGFloat(depth) * 14 + 8).padding(.vertical, 2)
+            .background(edits.selection == node.relativePath ? Color.accentColor.opacity(0.15) : .clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -168,7 +213,10 @@ struct SidebarFileBrowser: View {
 
     // Tree and filtered rows share the same captured node/owner operations.
     private func fileContextMenu(_ node: FileNode) -> some View {
-        ContextMenuItems(entries: FileContextMenu.entries(for: .sidebar) { action in
+        // The target is frozen here, from the row's own node, never from the selection.
+        let target = FileTreeTarget(root: workingDir, relativePath: node.relativePath,
+                                    isDirectory: node.isDirectory)
+        return ContextMenuItems(entries: FileContextMenu.entries(for: .sidebar) { action in
             switch action {
             case .openInVSCode:
                 openFileInVSCode("\(workingDir)/\(node.relativePath)")
@@ -178,6 +226,10 @@ struct SidebarFileBrowser: View {
             case .copyPath:
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString("\(workingDir)/\(node.relativePath)", forType: .string)
+            case .newFile: edits.begin(.newFile, target: target)
+            case .newFolder: edits.begin(.newFolder, target: target)
+            case .rename: edits.begin(.rename, target: target)
+            case .moveToTrash: edits.begin(.trash, target: target)
             case .copyPathLine, .copyMatchText:
                 break // Search-only operations are not emitted for file rows.
             }
