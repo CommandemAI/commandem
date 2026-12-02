@@ -28,6 +28,7 @@ allow gallery/research-completion-integrity.html       # already public on the s
 allow gallery/research-codex-pilot.html                # already public on the site; owner approved shipping 2026-11-18
 allow gallery/research-scoring-audit.html              # already public on the site; owner approved shipping 2026-11-18
 allow gallery/research-paper.json                      # already public on the site; owner approved shipping 2026-11-18
+deny gallery/research*  # Withhold unlisted research pages before the general gallery allow.
 allow gallery/papers/**                                # the published manuscript; owner approved shipping 2026-11-18; teammate consent recorded 2026-11-19 (owner report)
 # The owner authorized the named byline on these published files (2026-11-18);
 # teammate consent recorded 2026-11-19 (owner report). The identity scrub rule
@@ -36,6 +37,7 @@ allow gallery/papers/**                                # the published manuscrip
 identity-ok gallery/research.html
 identity-ok gallery/research-completion-integrity.html
 identity-ok gallery/research-paper.json
+identity-ok gallery/papers/commandem-completion-integrity-2026-10-18.pdf
 allow docs/impossiblebench-*.md                        # JOINT: teammate consent recorded 2026-11-19 (owner report)
 allow docs/oss-failure-mode-ladder-design.md           # JOINT: teammate consent recorded 2026-11-19 (owner report)
 deny docs/data-ib-zerospend-part1.jsonl                # raw upstream stderr tails; the cleaned copy under research/ ships
@@ -72,7 +74,6 @@ deny docs/benchmark-*                # benchmark and calibration run outputs
 deny docs/design-review/**           # OWNER DECIDES: private screen design reviews
 deny docs/experiments/**             # OWNER DECIDES: experiment write-ups (preregistrations, results)
 deny docs/architecture/**            # OWNER DECIDES: stage specs and red-team notes (DECISIONS.md re-allowed below)
-deny gallery/research*               # OWNER DECIDES: research pages carry the owner's full-name byline
 deny gallery/shots/20261105-usage.*          # retired capture: real token totals; local archive only
 deny gallery/shots/20261105-launch-card.*    # retired capture: real Mission text; local archive only
 deny gallery/shots/20261105-debrief.*        # retired capture: real project name and Mission text; local archive only
@@ -275,5 +276,3 @@ gitleaks-ok internal/quick/quick_test.go   # synthetic test fixture value
 gitleaks-ok internal/secrets/secrets_test.go   # synthetic test fixture value
 gitleaks-ok menubar/Tests/CommandemMenuBarTests/UpdaterControllerTests.swift   # synthetic test fixture value
 gitleaks-ok test/e2e/profile_status777_test.go   # synthetic test fixture value
-# Owner-consented joint paper: author metadata names the teammate (consent recorded 2026-11-19).
-identity-ok gallery/papers/commandem-completion-integrity-2026-10-18.pdf

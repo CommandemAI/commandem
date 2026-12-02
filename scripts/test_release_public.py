@@ -325,6 +325,30 @@ class CuratedTreeTests(ReleaseFixture):
         self.assertEqual(code, 0, report)
         self.assertEqual(report["unshipped_doc_refs_total"], 0)
 
+    def test_public_gate_flags_a_name_on_a_withheld_gallery_page(self):
+        synthetic_name = "Fixture Researchperson"
+        self.rules.write_text(synthetic_name + "==>Example Research Team\n")
+        gallery = self.repo / "gallery"
+        gallery.mkdir()
+        # Both pages use an identity held only in the private fixture rules.
+        # The paper has consent. The withheld draft is still website source.
+        (gallery / "research.html").write_text("<p>By " + synthetic_name + "</p>")
+        draft = gallery / "research-draft.html"
+        draft.write_text("<p>By " + synthetic_name + "</p>")
+        self.allow.write_text(
+            ALLOW + "allow gallery/research.html\n"
+            "identity-ok gallery/research.html\n"
+            "deny gallery/research*\nallow gallery/**\n"
+        )
+        self.commit()
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual((code, report["finding_counts"]), (1, {"identity": 1}))
+
+        draft.write_text("<p>By Example Research Team</p>")
+        self.commit()
+        code, report = self.run_gate("--allow", self.allow)
+        self.assertEqual((code, report["finding_counts"]), (0, {}))
+
     def test_identity_match_is_red_unless_exact_path_is_listed(self):
         # The owner authorized a named byline on specific published files
         # (2026-11-18). Only an exact-path `identity-ok` line exempts a file;

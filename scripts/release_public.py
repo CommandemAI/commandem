@@ -350,21 +350,30 @@ def archive_entries(data):
     return entries
 
 
+def identity_findings(entries, rules, fingerprints):
+    byte_rules = [rule.encode("utf-8").lower() for rule in rules]
+    folded_rules = [rule.casefold() for rule in rules]
+    count = 0
+    for name, body, _ in entries:
+        if fingerprints is not None and ("identity-ok " + name) in fingerprints:
+            continue
+        payload = name.encode("utf-8") + b"\n" + body
+        lowered = payload.lower()
+        folded = payload.decode("utf-8", errors="replace").casefold()
+        if any(rule in lowered for rule in byte_rules) or any(rule in folded for rule in folded_rules):
+            count += 1
+    return count
+
+
 def inspect(entries, rules, fingerprints=None):
     """fingerprints=None is the legacy path-exempt mode; a set (even empty) is the
     curated mode, where every credential-shaped match must be listed by fingerprint."""
     findings = Counter()
     excluded = 0
-    byte_rules = [rule.encode("utf-8").lower() for rule in rules]
-    folded_rules = [rule.casefold() for rule in rules]
+    count = identity_findings(entries, rules, fingerprints)
+    if count:
+        findings["identity"] = count
     for name, body, _ in entries:
-        payload = name.encode("utf-8") + b"\n" + body
-        lowered = payload.lower()
-        folded = payload.decode("utf-8", errors="replace").casefold()
-        exempt = fingerprints is not None and ("identity-ok " + name) in fingerprints
-        if not exempt and (any(rule in lowered for rule in byte_rules) or
-                           any(rule in folded for rule in folded_rules)):
-            findings["identity"] += 1
         for label, pattern in IDENTIFIER_PATTERNS:
             if pattern.search(body):
                 findings[label] += 1
@@ -561,10 +570,19 @@ def main():
             data = archive_path.read_bytes()
         entries = archive_entries(data)
         allow_rules = None
+        withheld_gallery = []
         if args.allow is not None:
             allow_rules, placeholders, fixtures = load_allow(args.allow)
             total = len(entries)
-            entries = [e for e in entries if allowed(e[0], allow_rules)]
+            included = []
+            for entry in entries:
+                if allowed(entry[0], allow_rules):
+                    included.append(entry)
+                elif entry[0].startswith("gallery/"):
+                    # The deploy build reads gallery independently of the
+                    # public repository export. A deny is not an identity waiver.
+                    withheld_gallery.append(entry)
+            entries = included
             if not entries:
                 raise Refusal("empty_export")
             report["allow_list_withheld_files"] = total - len(entries)
@@ -576,6 +594,9 @@ def main():
             (PUBLIC_EXPORT_MARKER, b"Present only in the public one-commit export; see release/version.env BUILD_NUMBER_BASE.\n", False)]
         findings, excluded = inspect(entries, rules, fixtures if allow_rules is not None else None)
         if allow_rules is not None:
+            withheld_identities = identity_findings(withheld_gallery, rules, fixtures)
+            if withheld_identities:
+                findings["identity"] = findings.get("identity", 0) + withheld_identities
             findings.update(tree_findings(entries, placeholders))
             report["unshipped_doc_refs_total"] = unshipped_doc_refs(entries)[1]
         if args.verify and (args.stage is None or allow_rules is None):
