@@ -406,28 +406,24 @@ final class ChatLimitResumeIntegrationTests: XCTestCase {
         }
     }
 
-    func testTypedTakeoverCancelsGeneratedIntentAndKeepsPassiveHeldFollowUpAtDueCallback() async throws {
+    func testOwnerMessagesDuringHoldKeepStagedResumeAtReset() async throws {
         try await withFixture { fixture, _ in
             let controller = try await stage(fixture)
-            fixture.chat.send("Synthetic typed follow-up")
-            try await waitRequest(fixture.client, .cancel)
-            try await waitPhase(controller, nil)
-            XCTAssertEqual(fixture.chat.heldSends.map(\.text), ["Synthetic typed follow-up"])
-            XCTAssertTrue(fixture.chat.messages.contains { $0.role == "user" && $0.queued })
-            XCTAssertEqual(fixture.chat.quotaHold?.sendAtReset, false)
-            // This admits only the callback's decision boundary. No elapsed
-            // scheduler/wake claim is inferred from invoking a DEBUG seam.
-            fixture.chat.quotaHold?.resetsAt = Date().addingTimeInterval(-1)
-            guard let due = fixture.chat.quotaHold?.resetsAt, due <= Date() else { throw Invalid.deadline }
-            fixture.chat.fireLimitResetForTesting()
-            XCTAssertNil(fixture.chat.quotaHold)
-            XCTAssertEqual(fixture.chat.heldSends.map(\.text), ["Synthetic typed follow-up"])
-            XCTAssertNil(fixture.chat.pendingResend)
-            XCTAssertTrue(fixture.restarts.isEmpty)
-            XCTAssertNil(fixture.chat.processIdentifierForTesting)
+            fixture.chat.armSendAtReset(true)
+            fixture.chat.send("First synthetic owner follow-up", authorship: .ownerComposed)
+            fixture.chat.send("Second synthetic owner follow-up", authorship: .ownerComposed)
+
+            XCTAssertEqual(fixture.chat.heldSends.map(\.text),
+                           ["First synthetic owner follow-up", "Second synthetic owner follow-up"])
+            XCTAssertEqual(controller.pending?.phase, .pending, "held input must preserve the staged episode")
             let requests = await fixture.client.requests()
-            XCTAssertEqual(requests.filter { $0.action == .stage }.count, 1)
-            XCTAssertFalse(requests.contains { $0.action == .release })
+            XCTAssertFalse(requests.contains { $0.action == .cancel })
+
+            await fixture.client.setCheck(.ready)
+            await fixture.chat.tickLimitResume(now: fixture.reset.addingTimeInterval(1))
+            XCTAssertEqual(fixture.restarts.count, 1, "the reset must reopen the exact session")
+            XCTAssertEqual(controller.pending?.phase, .waitingForProvider)
+            XCTAssertEqual(fixture.chat.heldCount, 2, "hold input until the resume reaches the transport")
         }
     }
 

@@ -192,6 +192,61 @@ final class NamedAnnounceTransportTests: XCTestCase {
         XCTAssertEqual(chat.messages.filter { $0.role == "user" }.count, 1, "A deadline must never resend the input")
     }
 
+    func testHeldOwnerInputFollowsRecoveryPipeWrite() async throws {
+        let pipe = Pipe()
+        let received = root.appendingPathComponent("held-recovery.jsonl")
+        XCTAssertTrue(FileManager.default.createFile(atPath: received.path, contents: nil,
+                                                       attributes: [.posixPermissions: 0o600]))
+        let output = try FileHandle(forWritingTo: received)
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/usr/bin/head")
+        child.arguments = ["-n", "3"]
+        child.standardInput = pipe
+        child.standardOutput = output
+        child.standardError = FileHandle.nullDevice
+        let exited = expectation(description: "local recovery receiver")
+        child.terminationHandler = { _ in exited.fulfill() }
+        try child.run()
+        let chat = CommandemChat()
+        defer {
+            chat.stop()
+            try? pipe.fileHandleForWriting.close()
+            try? output.close()
+            if child.isRunning { child.terminate() }
+            child.waitUntilExit()
+        }
+        chat.setLastStartArgsForTesting(commandemPath: "/usr/bin/false", project: "Fixture", agent: "claude")
+        chat.registryAgent = "claude"
+        chat.testSeedLimitResumeStdioProcess(child, stdin: pipe.fileHandleForWriting)
+        chat.handle(Data(#"{"event":"hello","provider":"claude"}"#.utf8))
+        chat.connected = true
+        chat.handle(Data(#"{"event":"ready"}"#.utf8))
+        let texts = ["First held owner instruction", "Second held owner instruction"]
+        let bubbles = texts.map { CommandemChat.ChatMessage(role: "user", text: $0, queued: true) }
+        chat.messages.append(contentsOf: bubbles)
+        chat.testSetHeldSends(zip(bubbles, texts).map { bubble, text in
+            CommandemChat.HeldSend(id: bubble.id, text: text, images: [], wire: nil,
+                                   roadmapRef: nil, authorship: .ownerComposed)
+        })
+        chat.testArmHeldResumeReceipt()
+        let acknowledged = expectation(description: "continuation write acknowledged")
+        chat.sendNamedAnnounce("Synthetic background-agent continuation", automaticReason: .quotaResume) { accepted in
+            XCTAssertTrue(accepted)
+            acknowledged.fulfill()
+        }
+        await fulfillment(of: [acknowledged, exited], timeout: 10)
+        let bytes = try String(contentsOf: received, encoding: .utf8)
+        let continuation = try XCTUnwrap(bytes.range(of: "Synthetic background-agent continuation"))
+        let first = try XCTUnwrap(bytes.range(of: texts[0]))
+        let second = try XCTUnwrap(bytes.range(of: texts[1]))
+        XCTAssertLessThan(continuation.lowerBound, first.lowerBound)
+        XCTAssertLessThan(first.lowerBound, second.lowerBound)
+        XCTAssertTrue(chat.heldSends.isEmpty)
+        let owners = chat.messages.filter { texts.contains($0.text) }
+        XCTAssertEqual(owners.map(\.text), texts)
+        XCTAssertTrue(owners.allSatisfy { $0.authorship == .ownerComposed && $0.automaticReason == nil })
+    }
+
     func testActualPipeWriteAcknowledgesOnceAndPreservesExactText() async throws {
         let input = Pipe()
         let output = root.appendingPathComponent("received.jsonl")

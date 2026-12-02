@@ -1113,6 +1113,8 @@ final class CommandemChat {
     @ObservationIgnored private var limitResumeLookup: LimitResumeLookup?
     @ObservationIgnored private var limitResumeInternalLifecycle = false
     @ObservationIgnored private var limitResumeControlsAutomaticReset = false
+    @ObservationIgnored private var dispatchHeldOnLimitResume = false
+    @ObservationIgnored private var heldResumeDeliveryGeneration: Int?
     @ObservationIgnored private var limitResumeObservedAccount: String?
     private var limitResumeDisclosureHoldStartedAt: Date?
 #if DEBUG
@@ -4784,8 +4786,20 @@ final class CommandemChat {
         // reached the model while the receipt said delivered. A busy
         // steering-capable lane now takes it as a steer, and the receipt
         // (completion) fires only when the provider confirms.
+        let deliveryGeneration = generation
+        let recoveryDelivery = automaticReason == .quotaResume
+            && heldResumeDeliveryGeneration == deliveryGeneration
         send(text, wire: wire, tierRouted: true, authorship: authorship, automaticReason: automaticReason,
-             transportReceipt: completion, announceObservation: observation)
+             transportReceipt: { [weak self] accepted in
+                 completion(accepted)
+                 guard recoveryDelivery, let self, self.generation == deliveryGeneration,
+                       self.heldResumeDeliveryGeneration == deliveryGeneration else { return }
+                 self.heldResumeDeliveryGeneration = nil
+                 guard accepted, self.connected, !self.loading, self.process?.isRunning == true,
+                       self.stdin != nil, self.quotaHold == nil, !self.incognitoActive,
+                       self.lastStartArgs?.privacyMode.usesEphemeralRetention != true else { return }
+                 self.dispatchHeldSends(automaticReason: .quotaResume, preserveTarget: true)
+             }, announceObservation: observation)
     }
 
     /// Retire our exited proxy before an explicit queued request starts another.
@@ -4831,9 +4845,15 @@ final class CommandemChat {
             }
         }
         if transportReceipt != nil && (!tierRouted || !canAcceptNamedAnnounce) { return }
+        let ownerFollowUp = !auto && !tierRouted && !force && automaticReason == nil
+        let awaitingHeldRecovery = ownerFollowUp && ((limitResumeSpec != nil && !heldSends.isEmpty)
+            || heldResumeDeliveryGeneration == generation)
         if !auto && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty) {
-            cancelLimitResume(source: .manualSend) // a new instruction supersedes a generated continuation
-            limitResumeControlsAutomaticReset = false
+            if !(tierRouted && automaticReason == .quotaResume)
+                && (!ownerFollowUp || (quotaHold == nil && !awaitingHeldRecovery)) {
+                cancelLimitResume(source: .manualSend)
+                limitResumeControlsAutomaticReset = false
+            }
             awaitingAutoOutcome = nil // human takeover invalidates telemetry, not loop policy
         }
         if !tierRouted { beginTurnEvidence(auto: auto, automaticReason: automaticReason) }  // evidence only
@@ -4841,7 +4861,7 @@ final class CommandemChat {
             let sent = text.trimmingCharacters(in: .whitespacesAndNewlines)
             if !sent.isEmpty { resolveSuggestionSeed(against: sent) }
         }
-        if !tierRouted && !auto && !busy && quotaHold == nil && lastStartArgs != nil {
+        if !tierRouted && !auto && !busy && quotaHold == nil && !awaitingHeldRecovery && lastStartArgs != nil {
             // Preserve routing as-is. Its asynchronous provider/session
             // changes are outside this exact-lane observation slice.
             announceObservation?.record(.retired, reason: .routingUnobserved)
@@ -4891,7 +4911,7 @@ final class CommandemChat {
             quotaHold = nil
             ChatTrace.note("HOLD-DROPPED \(traceProject) legacy-hold-past-reset")
         }
-        if quotaHold != nil && !force {
+        if (quotaHold != nil || awaitingHeldRecovery) && !force {
             let message = ChatMessage(role: "user", text: ChatAutomaticReason.envelope(images.isEmpty ? trimmed
                                       : "\(trimmed)  🖼 \(images.count)", reason: automaticReason), queued: true,
                                       originalPlainText: originalPlainText,
@@ -6009,6 +6029,8 @@ final class CommandemChat {
             lookup.cancelSource = cancellationSource
         }
         limitResumeLookup = nil
+        dispatchHeldOnLimitResume = false
+        heldResumeDeliveryGeneration = nil
         restoredLimitResumeSpec = nil
         limitResumeSpec = nil // synchronous barrier before any queued callback can restart
         limitResumeDisclosureHoldStartedAt = nil
@@ -6041,8 +6063,9 @@ final class CommandemChat {
     private func restartForLimitResume(_ spec: ChatLimitResumeSpec) -> Bool {
         let id = ChatLimitResumeID.forEpisode(spec.binding.episode)
         guard matchesLimitResume(binding: spec.binding, id: id), let args = lastStartArgs,
-              heldSends.isEmpty, pendingResend == nil, pendingConfirm == nil,
+              pendingResend == nil, pendingConfirm == nil,
               pendingPlan == nil, process == nil else { return false }
+        let drainHeld = quotaHold?.sendAtReset == true
 #if DEBUG
         if let probe = limitResumeRestartForTesting { return probe(spec) }
 #endif
@@ -6059,6 +6082,7 @@ final class CommandemChat {
         // race the one audited mailbox attempt for this recovery.
         resumeContinuationPending = false
         pendingHeldDispatch = false
+        dispatchHeldOnLimitResume = drainHeld
         return process != nil
     }
 
@@ -6200,6 +6224,8 @@ final class CommandemChat {
     func limitResumeAttemptClaimed(binding: ChatLimitResumeSpec.Binding, id: String) {
         guard matchesLimitResume(binding: binding, id: id), let spec = limitResumeSpec else { return }
         limitResumeController?.namedAttemptClaimed(spec: spec, id: id)
+        if dispatchHeldOnLimitResume && !heldSends.isEmpty { heldResumeDeliveryGeneration = generation }
+        dispatchHeldOnLimitResume = false
         restoredLimitResumeSpec = nil
         limitResumeSpec = nil
         limitResumeControlsAutomaticReset = false
@@ -7144,7 +7170,7 @@ final class CommandemChat {
         pendingHeldDispatch = !heldSends.isEmpty
     }
 
-    private func dispatchHeldSends(automaticReason: ChatAutomaticReason? = nil) {
+    private func dispatchHeldSends(automaticReason: ChatAutomaticReason? = nil, preserveTarget: Bool = false) {
         commitLive()
         let batch = heldSends
         heldSends = []
@@ -7164,8 +7190,9 @@ final class CommandemChat {
         }
         for h in batch {
             carryTurnEvidenceForRetry(from: h.id)
+            if preserveTarget { beginTurnEvidence(auto: false, automaticReason: h.automaticReason) }
             send(h.text, images: h.images, wire: h.wire, roadmapRef: h.roadmapRef, force: true,
-                 authorship: h.authorship, automaticReason: h.automaticReason)
+                 tierRouted: preserveTarget, authorship: h.authorship, automaticReason: h.automaticReason)
         }
     }
 
@@ -9990,6 +10017,7 @@ extension CommandemChat {
     /// pause-for-quit persistence tests need a held queue without driving a
     /// real quota-hold episode end to end.
     func testSetHeldSends(_ items: [HeldSend]) { heldSends = items }
+    func testArmHeldResumeReceipt() { heldResumeDeliveryGeneration = generation }
     /// Drives the exact call a "historical: true" stream event makes --
     /// the seam for pinning discardLateHistoricalReplay without needing a
     /// real stream-json event decoded off a fake process.
