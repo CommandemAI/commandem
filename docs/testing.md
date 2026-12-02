@@ -159,8 +159,17 @@ results out. Build on the host first (the Makefile target does).
   `menubar/.build/Commandem.app`. Control: `PLANT=corrupt-bundle` overwrites the staged
   executable and the check must go red. Only one QA VM can run at a time while
   `pathem-tahoe27-dev` holds the other slot. Seen 2026-12-01 with the installed 1.1.0 app:
-  macOS 14.8.7 (sonoma) PASS in 38 s; macOS 15.7.7 (sequoia) FAIL, the app exits by itself
-  with status 0 within 15 s of launch (not diagnosed); the corrupt-bundle control is red on
+  macOS 14.8.7 (sonoma) PASS in 38 s; macOS 15.7.7 (sequoia) FAIL once, with the app exiting by itself
+  with status 0 within 15 s; after the script fix below it passed 11 of 11 runs on sequoia and
+  5 of 5 on sonoma with a 1.1.0 build from main. The cause is the app's singleton guard: the
+  app is a login item in both guests, so a Commandem is already running (holding
+  `.singleton.lock` and `ui.lock`) at boot, and a second instance logs `duplicate instance ...
+  quitting (singleton lock held)` and exits 0 by design. The check now judges aliveness on the
+  launched child PID, prints `app.log`, the `instance-guard.log` tail and a process census on
+  an early exit, records `preflight.txt` (census, lock holders, `sfltool dumpbtm`), and writes
+  each control to its own output dir. Knobs: `RUNS=N`, `ISOLATE_SUPPORT=1`,
+  `HANG_RECOVER_OFF=1`; control `PLANT=preexisting` starts a first instance with `open` and
+  must go red with "exited by itself" (seen on sonoma). The corrupt-bundle control is red on
   both (`FAIL codesign`).
 
 ## Sidebar stream lifecycle test catalog
