@@ -109,6 +109,41 @@ def find_device(name: str, runtime: str) -> tuple[str, str]:
     raise SystemExit(f"commandem: no available simulator '{name}' on runtime '{runtime}'")
 
 
+MAX_LOAD = 100.0
+
+
+def load_refusal(load: float | None = None) -> str | None:
+    """Refuse to start a simulator run on a machine already over the load cap."""
+    load = os.getloadavg()[0] if load is None else load
+    cap = float(os.environ.get("IOS_SNAPSHOT_MAX_LOAD", MAX_LOAD))
+    if load >= cap:
+        return f"1-minute load {load:.0f} is at or above {cap:.0f}; not booting a simulator"
+    return None
+
+
+def shutdown(udid: str) -> None:
+    subprocess.run(["xcrun", "simctl", "shutdown", udid], capture_output=True)
+
+
+class booted_device:
+    """Boot `udid` if needed; always shut down what we booted, even on failure or kill."""
+
+    def __init__(self, udid: str, state: str):
+        self.udid, self.state, self.mine = udid, state, False
+
+    def __enter__(self):
+        if self.state != "Booted":
+            run(["xcrun", "simctl", "boot", self.udid])  # headless: never `open -a Simulator`
+            self.mine = True
+        run(["xcrun", "simctl", "bootstatus", self.udid, "-b"])
+        return self
+
+    def __exit__(self, *exc):
+        if self.mine:
+            shutdown(self.udid)
+        return False
+
+
 def descendants(pid: int) -> set[int]:
     out = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True).stdout
     kids: dict[int, list[int]] = {}
@@ -172,6 +207,13 @@ def main(argv=None) -> int:
         if not problems:
             print(f"ios store screenshots OK: {len(STORE_SETS) * len(STORE_SCENES)} PNGs in {out}")
         return 1 if problems else 0
+    refusal = load_refusal()
+    if refusal:
+        print(f"commandem: {refusal}", file=sys.stderr)
+        return 2
+    # SIGTERM/SIGHUP become SystemExit so every `finally` (simulator shutdown) runs.
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, lambda *_: sys.exit(143))
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     runtime = os.environ.get("IOS_SNAPSHOT_RUNTIME", "iOS 18.2")
@@ -187,18 +229,13 @@ def main(argv=None) -> int:
 
     subprocess.run([str(ROOT / "scripts/ios_device.py"), "generate"], check=True)
 
-    booted: list[str] = []
     guard_total = {"samples": 0, "front": {}, "tripped": None}
     failed = False
-    try:
-        for kind, name in devices:
-            if store:
-                ensure_device(name, runtime)
-            udid, state = find_device(name, runtime)
-            if state != "Booted":
-                run(["xcrun", "simctl", "boot", udid])  # headless: never `open -a Simulator`
-                booted.append(udid)
-            run(["xcrun", "simctl", "bootstatus", udid, "-b"])
+    for kind, name in devices:  # strictly one device at a time
+        if store:
+            ensure_device(name, runtime)
+        udid, state = find_device(name, runtime)
+        with booted_device(udid, state):
             env = dict(os.environ, TEST_RUNNER_COMMANDEM_IOS_SNAPSHOT_DIR=str(out),
                        TEST_RUNNER_COMMANDEM_IOS_SNAPSHOT_BREAK=broken)
             if store:  # Midnight only, five scenes, files tagged by size set
@@ -209,27 +246,32 @@ def main(argv=None) -> int:
             cmd = ["xcodebuild", "test", "-project", str(IOS / "Commandem.xcodeproj"),
                    "-scheme", "CommandemSnapshots", "-destination", f"id={udid}",
                    "-derivedDataPath", str(IOS / "build"), "-jobs", "2",
-                   "-parallel-testing-enabled", "NO", "CODE_SIGNING_ALLOWED=NO"]
+                   "-parallel-testing-enabled", "NO", "-maximum-concurrent-test-simulator-destinations", "1",
+                   "CODE_SIGNING_ALLOWED=NO"]
             log = out / f"xcodebuild-{kind}.log"
             with open(log, "w") as lf:
                 proc = subprocess.Popen(cmd, stdout=lf, stderr=subprocess.STDOUT, env=env, start_new_session=True)
                 guard = Guard(proc.pid)
                 guard.start()
-                rc = proc.wait()
-                guard.stop.set()
-                guard.join()
-            guard_total["samples"] += guard.samples
-            for k, v in guard.front.items():
-                guard_total["front"][k] = guard_total["front"].get(k, 0) + v
-            guard_total["tripped"] = guard_total["tripped"] or guard.tripped
-            print(f"{kind} ({name}): xcodebuild exit {rc}; log {log}")
-            if rc != 0:
-                failed = True
-                tail = [l for l in log.read_text(errors="replace").splitlines() if "error:" in l or "looks blank" in l]
-                print("\n".join(tail[:20]))
-    finally:
-        for udid in booted:
-            subprocess.run(["xcrun", "simctl", "shutdown", udid], capture_output=True)
+                try:
+                    rc = proc.wait()
+                finally:
+                    if proc.poll() is None:
+                        try:
+                            os.killpg(proc.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                    guard.stop.set()
+                    guard.join()
+        guard_total["samples"] += guard.samples
+        for k, v in guard.front.items():
+            guard_total["front"][k] = guard_total["front"].get(k, 0) + v
+        guard_total["tripped"] = guard_total["tripped"] or guard.tripped
+        print(f"{kind} ({name}): xcodebuild exit {rc}; log {log}")
+        if rc != 0:
+            failed = True
+            tail = [l for l in log.read_text(errors="replace").splitlines() if "error:" in l or "looks blank" in l]
+            print("\n".join(tail[:20]))
 
     (out / "guard.json").write_text(json.dumps(guard_total, indent=2, sort_keys=True))
     sim_front = guard_total["front"].get("Simulator", 0)

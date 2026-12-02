@@ -68,5 +68,43 @@ class StoreModeTest(unittest.TestCase):
             self.assertEqual(s.main(["--store", "--verify-only", "--out", d]), 0)
 
 
+class SimulatorHygieneTest(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+        self._run, self._shut = s.run, s.shutdown
+        s.run = lambda cmd, **kw: self.calls.append(cmd) or ""
+        s.shutdown = lambda udid: self.calls.append(["shutdown", udid])
+
+    def tearDown(self):
+        s.run, s.shutdown = self._run, self._shut
+
+    def test_every_booted_device_is_shut_down_one_at_a_time(self):
+        for udid in ("A", "B", "C"):
+            with s.booted_device(udid, "Shutdown"):
+                booted = [c for c in self.calls if c[:3] == ["xcrun", "simctl", "boot"]]
+                downs = [c for c in self.calls if c[0] == "shutdown"]
+                self.assertEqual(len(booted) - len(downs), 1)  # never two up at once
+        self.assertEqual([c[1] for c in self.calls if c[0] == "shutdown"], ["A", "B", "C"])
+
+    def test_shutdown_happens_on_failure_and_kill(self):
+        for exc in (RuntimeError, SystemExit):
+            self.calls.clear()
+            with self.assertRaises(exc):
+                with s.booted_device("X", "Shutdown"):
+                    raise exc()
+            self.assertIn(["shutdown", "X"], self.calls)
+
+    def test_already_booted_device_is_left_alone(self):
+        with s.booted_device("Y", "Booted"):
+            pass
+        self.assertNotIn(["shutdown", "Y"], self.calls)
+        self.assertFalse([c for c in self.calls if c[:3] == ["xcrun", "simctl", "boot"]])
+
+    def test_load_gate(self):
+        self.assertIsNotNone(s.load_refusal(100.0))
+        self.assertIsNotNone(s.load_refusal(808.0))
+        self.assertIsNone(s.load_refusal(99.0))
+
+
 if __name__ == "__main__":
     unittest.main()
