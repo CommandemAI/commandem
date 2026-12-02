@@ -80,12 +80,11 @@ func TestSubagentNotificationsMapToStates(t *testing.T) {
 	cases := []struct {
 		fixture string
 		status  Status
-		ready   string
 		blocked bool
 	}{
-		{"notify_waiting.jsonl", StatusWaitingOwner, "", false},
-		{"notify_ready.jsonl", StatusDone, "6f05c22b1", false},
-		{"notify_failed.jsonl", StatusBlocked, "", true},
+		{"notify_waiting.jsonl", StatusWaitingOwner, false},
+		{"notify_ready.jsonl", StatusDone, false},
+		{"notify_failed.jsonl", StatusBlocked, true},
 	}
 	for _, c := range cases {
 		t.Run(c.fixture, func(t *testing.T) {
@@ -95,20 +94,19 @@ func TestSubagentNotificationsMapToStates(t *testing.T) {
 			playFixture(t, e, "agent_start.jsonl", now)
 			playFixture(t, e, c.fixture, now.Add(time.Minute))
 			m := subMember(t, st, sq.ID)
-			if m.Status != c.status || m.ReadyHead != c.ready || (m.BlockedReason != "") != c.blocked {
+			if m.Status != c.status || m.ReadyHead != "" || m.ReadyAt != nil || (m.BlockedReason != "") != c.blocked {
 				t.Fatalf("%s: status %s ready %q blocked %q", c.fixture, m.Status, m.ReadyHead, m.BlockedReason)
 			}
 		})
 	}
 }
 
-func TestSubagentReadyWithoutShaStillReady(t *testing.T) {
-	got := ClassifySubagent(SubagentEvent{Status: "completed", Result: "READY: tests pass"})
-	if got.ReadyHead == "" || got.Status != StatusDone {
-		t.Fatalf("a READY result without a SHA is still READY: %+v", got)
-	}
-	if got := ClassifySubagent(SubagentEvent{Status: "completed", Result: "Finished the audit; nothing to land."}); got.ReadyHead != "" {
-		t.Fatalf("plain completion is done, not READY: %+v", got)
+func TestSubagentReadyProseStaysCompletionProse(t *testing.T) {
+	for _, result := range []string{"READY: tests pass", "READY at 6f05c22b1"} {
+		got := ClassifySubagent(SubagentEvent{Status: "completed", Result: result})
+		if got.Status != StatusDone || !got.Terminal || got.Task != result {
+			t.Fatalf("completion prose was lost: %+v", got)
+		}
 	}
 }
 
@@ -158,25 +156,28 @@ func TestSubagentObserveQueuesAndCloseDrains(t *testing.T) {
 		}
 	}
 	e.Close()
-	if m := subMember(t, st, sq.ID); m.ReadyHead != "6f05c22b1" {
+	if m := subMember(t, st, sq.ID); m.Status != StatusDone || m.Task != "READY" || m.ReadyHead != "" || m.ReadyAt != nil {
 		t.Fatalf("queued frames must apply in order before Close returns: %+v", m)
 	}
 }
 
-func TestSubagentCitedIdIsNotReady(t *testing.T) {
-	for _, res := range []string{
-		"Finished the audit for Mission m-7a418a8a; nothing to land.",
-		"Reported to squadron sq-0827e9d4, no changes.",
-		"Fixed in 6f05c22b1 and verified.",
-	} {
-		got := ClassifySubagent(SubagentEvent{Status: "completed", Result: res})
-		if got.ReadyHead != "" || got.Status != StatusDone {
-			t.Fatalf("%q: a cited id or bare SHA is done, not READY: %+v", res, got)
-		}
+func TestSubagentCompletionCannotReplaceTrustedReady(t *testing.T) {
+	st, sq := subStore(t)
+	e := &SubagentEnroller{Store: st, Project: "Proj"}
+	now := time.Now().UTC()
+	playFixture(t, e, "agent_start.jsonl", now)
+	id := subMember(t, st, sq.ID).ID
+	head := "ca76129ff4c54a1cb68a1ca13c484389cba9b626"
+	if err := st.Update(sq.ID, func(s *Squadron) error {
+		_, _, err := s.Beat(BeatInput{ID: id, ReadyHead: &head}, now)
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
-	got := ClassifySubagent(SubagentEvent{Status: "completed", Result: "READY\nMission m-7a418a8a, head 6f05c22b1."})
-	if got.ReadyHead != "6f05c22b1" {
-		t.Fatalf("a READY result picks the SHA, not the Mission id: %+v", got)
+	playFixture(t, e, "notify_ready.jsonl", now.Add(time.Minute))
+	m := subMember(t, st, sq.ID)
+	if m.Status != StatusDone || m.ReadyHead != head || m.ReadyAt == nil || !m.ReadyAt.Equal(now) {
+		t.Fatalf("completion must preserve trusted READY: %+v", m)
 	}
 }
 
