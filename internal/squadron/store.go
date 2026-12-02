@@ -1,6 +1,7 @@
 package squadron
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,11 +55,12 @@ func (st *Store) Create(s *Squadron) error {
 		if _, err := os.Stat(p); err == nil {
 			return fmt.Errorf("%w: %s", ErrExists, s.ID)
 		}
-		return write(p, s)
+		return write(p, s, nil)
 	})
 }
 
-// Load reads one record. A corrupt file is quarantined to <id>.json.corrupt and
+// Load reads one record and restamps older records when their lock is free.
+// A corrupt file is quarantined to <id>.json.corrupt and
 // reported as ErrNotFound (read as empty), never returned for a caller to save
 // over. A newer-schema record reads fine; only writes are refused.
 func (st *Store) Load(id string) (*Squadron, error) {
@@ -70,9 +72,56 @@ func (st *Store) Load(id string) (*Squadron, error) {
 	if err != nil {
 		return nil, err
 	}
+	return st.prepare(sq), nil
+}
+
+// prepare handles the two read migrations allowed on the writable store.
+// A busy writer can defer restamping to the next read.
+func (st *Store) prepare(sq *Squadron) *Squadron {
+	if sq.SchemaVersion < CurrentSchemaVersion {
+		if updated, err := st.restamp(sq.ID); err == nil {
+			sq = updated
+		}
+	}
 	if sq.Handle == "" {
 		sq = st.backfill(sq)
 	}
+	return sq
+}
+
+func (st *Store) restamp(id string) (*Squadron, error) {
+	p, err := st.path(id)
+	if err != nil {
+		return nil, err
+	}
+	release, ok, err := store.TryLock(p)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrStoreBusy
+	}
+	defer release()
+
+	sq, raw, err := readRecord(p)
+	if err != nil || sq.SchemaVersion >= CurrentSchemaVersion {
+		return sq, err
+	}
+	// Restamping changes only the stamp. The regular writer applies bounds
+	// and known field changes, so it is deliberately avoided here.
+	var record map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &record); err != nil {
+		return nil, err
+	}
+	record["schema_version"] = json.RawMessage(fmt.Sprint(CurrentSchemaVersion))
+	encoded, err := json.MarshalIndent(record, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	if err := store.WriteAtomic(p, encoded, 0o600); err != nil {
+		return nil, err
+	}
+	sq.SchemaVersion = CurrentSchemaVersion
 	return sq, nil
 }
 
@@ -143,7 +192,7 @@ func (st *Store) update(id string, fn func(*Squadron) error, nonblocking bool) e
 		return err
 	}
 	mutate := func() error {
-		s, err := read(p)
+		s, prior, err := readRecord(p)
 		if err != nil {
 			return err
 		}
@@ -157,7 +206,7 @@ func (st *Store) update(id string, fn func(*Squadron) error, nonblocking bool) e
 			}
 			return err
 		}
-		return write(p, s)
+		return write(p, s, prior)
 	}
 	if nonblocking {
 		release, ok, err := store.TryLock(p)
@@ -176,7 +225,8 @@ func (st *Store) update(id string, fn func(*Squadron) error, nonblocking bool) e
 // ErrSkipWrite is returned by an Update callback to skip persisting.
 var ErrSkipWrite = errNoChange
 
-// List returns every readable record, newest first. Corrupt files are
+// List returns every readable record, newest first, restamping older records
+// when their locks are free. Corrupt files are
 // quarantined and skipped; a missing directory is empty.
 func (st *Store) List() ([]*Squadron, error) {
 	out, err := st.listAll()
@@ -185,9 +235,7 @@ func (st *Store) List() ([]*Squadron, error) {
 	}
 	// Backfill oldest first so the earliest squadron keeps the plain handle.
 	for i := len(out) - 1; i >= 0; i-- {
-		if out[i].Handle == "" {
-			out[i] = st.backfill(out[i])
-		}
+		out[i] = st.prepare(out[i])
 	}
 	return out, nil
 }
@@ -312,12 +360,19 @@ func resolveFrom(ref string, all []*Squadron) (*Squadron, error) {
 }
 
 func read(p string) (*Squadron, error) {
+	sq, _, err := readRecord(p)
+	return sq, err
+}
+
+// readRecord provides the original object to locked writers so future fields
+// can survive a read-modify-write without appearing in the typed view.
+func readRecord(p string) (*Squadron, []byte, error) {
 	b, err := os.ReadFile(p)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("%w: %s", ErrNotFound, filepath.Base(p))
+		return nil, nil, fmt.Errorf("%w: %s", ErrNotFound, filepath.Base(p))
 	}
 	if err != nil {
-		return nil, fmt.Errorf("squadron: read %s: %w", p, err)
+		return nil, nil, fmt.Errorf("squadron: read %s: %w", p, err)
 	}
 	var s Squadron
 	if err := json.Unmarshal(b, &s); err != nil || !IsID(s.ID) {
@@ -329,23 +384,31 @@ func read(p string) (*Squadron, error) {
 		} else {
 			log.Errorf("squadron: corrupt %s (quarantine failed: %v): %v", p, qerr, err)
 		}
-		return nil, fmt.Errorf("%w: %s was corrupt and is quarantined", ErrNotFound, filepath.Base(p))
+		return nil, nil, fmt.Errorf("%w: %s was corrupt and is quarantined", ErrNotFound, filepath.Base(p))
 	}
 	if s.Members == nil {
 		s.Members = []Member{}
 	}
-	return &s, nil
+	return &s, b, nil
 }
 
-func write(p string, s *Squadron) error {
-	s.SchemaVersion = BaseSchemaVersion
-	if len(s.Handoffs) > 0 {
-		s.SchemaVersion = HandoffSchemaVersion
-	}
+func write(p string, s *Squadron, prior []byte) error {
+	s.SchemaVersion = CurrentSchemaVersion
 	s.Bound()
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return fmt.Errorf("squadron: encode %s: %w", s.ID, err)
+	}
+	if len(prior) > 0 {
+		merged, err := preserveRecordFields(prior, b)
+		if err != nil {
+			return fmt.Errorf("squadron: retain record fields for %s: %w", s.ID, err)
+		}
+		var indented bytes.Buffer
+		if err := json.Indent(&indented, merged, "", "  "); err != nil {
+			return fmt.Errorf("squadron: indent %s: %w", s.ID, err)
+		}
+		b = indented.Bytes()
 	}
 	return store.WriteAtomic(p, b, 0o600)
 }
