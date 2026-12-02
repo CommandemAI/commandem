@@ -685,8 +685,11 @@ Generated from `docs/known-issues.json` (39 entries, as of 2026-11-29). A **know
   `internal/interactionevents` uses `syscall.Stat_t`, `internal/agentaccount`
   has an undefined helper); the gate covers `go build` only. Nothing here has
   run natively on Windows beyond the 2026-10-15 test run noted below.
-  **Later W1 qualification.** Whole-module Windows build and vet are gated on
-  amd64 and arm64. Team and account server storage refuses to open on Windows
+  **Later W1 qualification.** Whole-module Windows build and vet are checked on
+  amd64 and arm64 only by `make cross-check`, which `make ci-local` runs by hand;
+  no git hook, pre-push step or hosted CI runs it (no `.github` workflows exist),
+  so a Windows break lands unseen until someone runs it (`internal/testleak`
+  and an `internal/terminals` test broke it on main in 2026-11/12). Team and account server storage refuses to open on Windows
   because the Unix audit and lock paths require no-follow file opens. The
   Ubuntu CI job runs selected native Go tests in addition to build and vet.
   Scope is limited to the listed Linux runtime packages.
