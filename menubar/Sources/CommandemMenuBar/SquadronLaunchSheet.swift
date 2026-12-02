@@ -10,6 +10,8 @@ struct SquadronLaunchSheet: View {
     var modes: [WorkMode] = WorkModeStore.all()
     var openBridge: () -> Void = {}
     var close: () -> Void = {}
+    /// Opens the fleet Bots page (nil hides the link).
+    var manageTemplates: (() -> Void)?
     /// The project the owner is looking at; its default template prefills.
     var contextProject: String?
     @Environment(\.overviewAppearance) private var appearance
@@ -55,7 +57,15 @@ struct SquadronLaunchSheet: View {
 
     private var templateCard: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
-            step(1, "Template")
+            HStack {
+                step(1, "Template")
+                Spacer()
+                if let manageTemplates {
+                    Button("Manage templates", action: manageTemplates)
+                        .buttonStyle(.link).controlSize(.small)
+                        .accessibilityIdentifier("squadronLaunch.manageTemplates")
+                }
+            }
             if let note = model.prefillNote { SquadronLaunchNote(text: note) }
             if model.templates.isEmpty {
                 SquadronLaunchNote(text: "No saved templates yet. Save one with commandem swarm template save.")
@@ -257,7 +267,11 @@ struct SquadronLaunchSheetHost: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: SquadronLaunchModel
 
-    init(commandemPath: String?, projects: [String], contextProject: String? = nil, openBridge: @escaping () -> Void = {}) {
+    var manageTemplates: (() -> Void)?
+
+    init(commandemPath: String?, projects: [String], contextProject: String? = nil, openBridge: @escaping () -> Void = {},
+         manageTemplates: (() -> Void)? = nil) {
+        self.manageTemplates = manageTemplates
         self.commandemPath = commandemPath
         self.projects = projects
         self.contextProject = contextProject
@@ -270,6 +284,6 @@ struct SquadronLaunchSheetHost: View {
 
     var body: some View {
         SquadronLaunchSheet(model: model, projects: projects, openBridge: openBridge, close: { dismiss() },
-                            contextProject: contextProject)
+                            manageTemplates: manageTemplates, contextProject: contextProject)
     }
 }

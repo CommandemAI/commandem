@@ -246,8 +246,7 @@ struct DesignTabHost: View {
                         leave: { state.tab = DesignTabRouting.captureDetour },
                         returnHere: { state.tab = DesignTabRouting.tab }))
             case .bots:
-                BotsSectionHost(project: project, commandemPath: model.commandemPath,
-                                projects: model.projects.map(\.name))
+                BotsMovedNotice(open: { model.pendingWindowCommand = WorkPane.bots.command })
             }
         }
     }

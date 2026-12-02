@@ -1201,7 +1201,8 @@ struct CommandemWindowView: View {
                     SquadronLaunchSheetHost(commandemPath: model.commandemPath,
                                             projects: model.projects.map(\.name),
                                             contextProject: selection,
-                                            openBridge: { openWorkPane(.bridge) })
+                                            openBridge: { openWorkPane(.bridge) },
+                                            manageTemplates: openBotsFromLaunchSheet)
                 }
             // ⌘[ / ⌘]: move the sidebar selection to the prev/next project.
             Button("") { moveSelection(-1) }.keyboardShortcut(prevB.keyEquivalent, modifiers: prevB.modifiers)
@@ -2776,6 +2777,13 @@ struct CommandemWindowView: View {
         }
     }
 
+    /// The launch sheet's "Manage templates" link: close the sheet, then queue
+    /// the Bots page. A method, not a closure in the sheet's builder (type-check ceiling).
+    private func openBotsFromLaunchSheet() {
+        showSquadronLaunch = false
+        model.pendingWindowCommand = WorkPane.bots.command
+    }
+
     // The ONE opener for every WorkPane: closes the sibling super-panes first
     // (only one up at a time), then slides the pane in like Home.
     private func openWorkPane(_ pane: WorkPane, file: StaticString = #fileID, line: UInt = #line) {
@@ -2976,6 +2984,9 @@ struct CommandemWindowView: View {
                                                     previewPlanMode: RoadmapBoardView.harnessPlanMode,
                                                     coordinationProject: coordinationProject,
                                                     coordinationCache: workbenchLaneCache))
+        case .bots: return AnyView(BotsFleetPane(commandemPath: model.commandemPath,
+                                                 projects: model.projects.map(\.name),
+                                                 contextProject: selection))
         }
     }
 

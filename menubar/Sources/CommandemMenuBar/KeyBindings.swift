@@ -177,6 +177,8 @@ struct KBCommandAction: Identifiable, Equatable {
         .init("peerReviews", "Peer review workspace", "reviews"),
         // Command id stays "roadmapBoard" so saved shortcuts keep working.
         .init("roadmapBoard", "Plan", "roadmapBoard"),
+        // New id; no shortcut was saved before. PaletteTableTests pins the slot.
+        .init("bots", "Bots", "bots"),
         // Id "agentRuns" is frozen (saved shortcuts); it now opens the Bridge.
         .init("agentRuns", ProductWorkspace.bridge.title, "bridge",
               KeyBinding(key: "b", cmd: true, opt: true)),

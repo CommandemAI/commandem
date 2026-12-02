@@ -5,7 +5,7 @@ import SwiftUI
 enum BotsSnapshotCatalog {
     static let names: [String] = ["bots-section", "bots-builder"].flatMap { kind in
         ["midnight", "light"].flatMap { scheme in ["980", "520"].map { "\(kind)-\(scheme)-\($0).png" } }
-    } + AgentProfileSnapshotCatalog.names
+    } + ["midnight", "light"].map { "bots-fleet-\($0)-980.png" } + AgentProfileSnapshotCatalog.names
 }
 
 extension Snapshot {
@@ -41,6 +41,22 @@ extension Snapshot {
             let theme = toolbarFixtureThemeForBar(dark: dark)
             ThemeStore.verificationOverride = theme
             withAppearancePref(dark: dark) {
+                do {
+                    let model = BotsModel(run: { _ in .init(ok: false, output: "", stderr: "fixture", exitCode: 1) })
+                    model.preloadForSnapshot(rows: rows, draft: draft, openedFrom: ("dev-team", 3, false),
+                                             history: history, defaultTemplate: "night-shift")
+                    shot("bots-fleet-" + (dark ? "midnight" : "light") + "-980", into: dir, size: CGSize(width: 980, height: 1760)) {
+                        BotsFleetContent(model: model, projects: ["Harbor", "Lighthouse"], project: .constant("Harbor"), modes: modes) { p in
+                            AgentPersonaSettingsPane(fixtureProject: p, agents: personas)
+                        }
+                        .padding(Space.lg)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .themedSurface(.base, fallback: Color.clear)
+                        .themedForeground()
+                        .tint(Color(hex: theme.accent))
+                        .preferredColorScheme(dark ? .dark : .light)
+                    }
+                }
                 for width in [980, 520] {
                     for kind in ["section", "builder"] {
                         let model = BotsModel(run: { _ in .init(ok: false, output: "", stderr: "fixture", exitCode: 1) })
