@@ -25,13 +25,12 @@ import (
 // CurrentSchemaVersion is the newest schema this binary understands. Update
 // refuses to rewrite a file stamped higher, so a downgrade cannot strip
 // unknown fields.
-const CurrentSchemaVersion = 4
+const CurrentSchemaVersion = 5
 
-// BaseSchemaVersion is what a record without hand-offs is stamped with, so
-// binaries that know only v3 keep working on it.
+// BaseSchemaVersion identifies pre-handoff records.
 const BaseSchemaVersion = 3
 
-// HandoffSchemaVersion stamps a record that carries Handoffs. A binary built
+// HandoffSchemaVersion identifies historical records that carry Handoffs. A binary built
 // before the handoff verb (24c55761d) knows only v3, drops the unknown field
 // on rewrite, and lost the owner's hand-off on 2026-12-01; the stamp makes it
 // refuse instead.
@@ -360,7 +359,7 @@ func NewID() string {
 // New builds an empty squadron.
 func New(title, project string, now time.Time) *Squadron {
 	return &Squadron{
-		SchemaVersion: BaseSchemaVersion,
+		SchemaVersion: CurrentSchemaVersion,
 		ID:            NewID(),
 		Title:         truncate(strings.TrimSpace(title), maxTitleBytes),
 		Project:       project,
