@@ -20,6 +20,10 @@ extension Snapshot {
             AgentPersonaFile(path: "/p/.claude/agents/planner.md", name: "planner",
                              description: "Plans multi-step work before implementation.",
                              model: "sonnet", tools: ["search", "fetch"]),
+            // From the shared library (listed read-only through the project).
+            AgentPersonaFile(path: "/support/agents/release-notes.md", name: "release-notes",
+                             description: "Drafts release notes from merged work; shared by every project.",
+                             model: "sonnet", tools: ["Read", "Grep"], source: "shared", readOnly: true),
         ]
         let rows: [BotsTemplateRow] = [
             .init(name: "bug-squad", description: "Squad leader, reproducer, fixer and verifier.",
@@ -67,7 +71,7 @@ extension Snapshot {
                                                      history: history, defaultTemplate: "night-shift", defaultProject: "Harbor")
                         }
                         let name = "bots-\(kind)-" + (dark ? "midnight" : "light") + "-\(width)"
-                        let height: CGFloat = kind == "section" ? (width == 980 ? 660 : 700) : (width == 980 ? 1640 : 2020)
+                        let height: CGFloat = kind == "section" ? (width == 980 ? 760 : 820) : (width == 980 ? 1640 : 2020)
                         shot(name, into: dir, size: CGSize(width: CGFloat(width), height: height)) {
                             BotsSectionContent(model: model, project: "Harbor", projects: ["Harbor", "Lighthouse"], modes: modes) {
                                 AgentPersonaSettingsPane(fixtureProject: "Harbor", agents: personas)
