@@ -25,7 +25,7 @@ struct ProjectDetailView: View {
                 }
                 if let suggested = suggest, !suggested.isEmpty {
                     LabeledContent("Suggested") {
-                        Text(suggested).foregroundStyle(StatusPalette.warn(theme: mobileTheme))
+                        Text(MobileInlineCode.attributed(suggested)).foregroundStyle(StatusPalette.warn(theme: mobileTheme))
                             .multilineTextAlignment(.trailing)
                     }
                 }
