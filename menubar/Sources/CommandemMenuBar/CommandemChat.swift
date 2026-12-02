@@ -1437,6 +1437,9 @@ final class CommandemChat {
         guard heldSends.count >= 2,
               heldSends.allSatisfy({
                   $0.images.isEmpty && $0.wire == nil && $0.roadmapRef == nil
+                      // An automatic note is not the owner's text: a merge would
+                      // re-send it as one owner-typed numbered item.
+                      && $0.automaticReason == nil && !$0.authorship.isAutomaticOrigin
                       && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
               }) else { return nil }
         return HeldBurstMerge(ids: heldSends.map(\.id), texts: heldSends.map(\.text))
@@ -4892,7 +4895,8 @@ final class CommandemChat {
             let message = ChatMessage(role: "user", text: ChatAutomaticReason.envelope(images.isEmpty ? trimmed
                                       : "\(trimmed)  🖼 \(images.count)", reason: automaticReason), queued: true,
                                       originalPlainText: originalPlainText,
-                                      hadImages: !auto && !images.isEmpty, automaticReason: automaticReason)
+                                      hadImages: !auto && !images.isEmpty, automaticReason: automaticReason,
+                                      authorship: wireAuthorship)
             heldSends.append(HeldSend(id: message.id, text: text, images: images, wire: wire,
                                       roadmapRef: roadmapRef, automaticReason: automaticReason,
                                       authorship: authorship))
@@ -4917,7 +4921,8 @@ final class CommandemChat {
             retireExitedProxyForDisconnectedSend()
             let message = ChatMessage(role: "user", text: ChatAutomaticReason.envelope(images.isEmpty ? trimmed
                                       : "\(trimmed)  🖼 \(images.count)", reason: automaticReason), queued: true,
-                                      originalPlainText: originalPlainText, hadImages: !images.isEmpty, automaticReason: automaticReason)
+                                      originalPlainText: originalPlainText, hadImages: !images.isEmpty, automaticReason: automaticReason,
+                                      authorship: wireAuthorship)
             heldSends.append(HeldSend(id: message.id, text: text, images: images, wire: wire,
                                       roadmapRef: roadmapRef, automaticReason: automaticReason,
                                       authorship: authorship))
