@@ -323,8 +323,3 @@ def sitemap(root: Path):
         ET.SubElement(url, "loc").text = ORIGIN + route
     return xml_text(tree)
 
-
-# Cloudflare Web Analytics beacon (public token by design). Added once per built
-# page by scripts/build-gallery.py; verify-site.py requires exactly one.
-BEACON_TAG = ('<script defer src="https://static.cloudflareinsights.com/beacon.min.js" '
-              'data-cf-beacon=\'{"token": "65e4961597884f8fb1b66fbbc665255a"}\'></script>')

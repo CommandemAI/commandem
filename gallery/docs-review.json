@@ -289,7 +289,7 @@
     "menubar/Sources/GestureContract/GestureTypes.swift": "436d9fb3fb3f0e19681ab1f90ceb1e2aa738addb1298e78a02e128bc72103d15",
     "menubar/Sources/GestureContract/GestureVisualRing.swift": "3989a9f6f4f2c9193fe801301cf9c54fd13a64e36a22613572076423f3d1db62",
     "menubar/build.sh": "0438441f1a534d665cf509de787234b187adefac3cc0d64eff88257cc8e033ff",
-    "scripts/build-gallery.py": "9dbf8d96c742e83d7b5529d9e13e1b790e596d74ee3f6a7db91f4160124c7a08",
+    "scripts/build-gallery.py": "26ba9e21be82ab1796ebcea50891f773cf3c15cacf1a4d0a28b11f1fa9bf8859",
     "scripts/reference_inventory.py": "787396bcf3a9078668406bd7bb4d2699f1cea0948521e70e55bf14127df2bdac",
     "scripts/reference_quality.py": "aab6a23ee6b6c9f124639b9818161f3a6551a61813c3a10912d99ea585b0abb6",
     "scripts/site_screenshots.py": "b90e31571b5795f1f442eca7cc4cd4980544aec3fca1753e87e8e7dbebe4132b",
