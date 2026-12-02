@@ -18,7 +18,7 @@ import (
 // the broker regardless of lineage. socketPeerPID uses SO_PEERCRED (captured at
 // connect, so -- unlike darwin's LOCAL_PEERPID -- it survives the peer closing);
 // peerProcessTable snapshots pid->ppid from /proc. The broker's handle() treats
-// any failure as DENY on Linux (only the remaining-platform stub skips).
+// any failure as DENY on Linux (the remaining-platform stub also refuses).
 
 func socketPeerPID(conn net.Conn) (int, error) {
 	uc, ok := conn.(*net.UnixConn)
