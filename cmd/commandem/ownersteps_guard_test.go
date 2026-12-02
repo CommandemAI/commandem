@@ -28,11 +28,11 @@ func TestOwnerStepGuardRefusesAskWithNoNote(t *testing.T) {
 
 func TestOwnerStepGuardRefusesDecisionWithoutOptions(t *testing.T) {
 	alpha := guardFixture(t)
-	code, out, stderr := guardAsk(t, alpha, "--add-task", "Pick one", "--task-state", "ask", "--task-note", "Which store do you want?")
+	code, out, stderr := guardAsk(t, alpha, "--add-task", "Pick one", "--task-state", "ask", "--step-kind", "decision", "--task-note", "Which store do you want?")
 	if code == 0 || out != "" || !strings.Contains(stderr, "options block") {
 		t.Fatalf("want refusal naming the missing options: code=%d out=%q stderr=%q", code, out, stderr)
 	}
-	code, _, stderr = guardAsk(t, alpha, "--add-task", "Pick one", "--task-state", "ask", "--task-note", "Pick.\n```options\nonly one\n```")
+	code, _, stderr = guardAsk(t, alpha, "--add-task", "Pick one", "--task-state", "ask", "--step-kind", "decision", "--task-note", "Pick.\n```options\nonly one\n```")
 	if code == 0 {
 		t.Fatalf("one option must be refused: %s", stderr)
 	}
@@ -83,6 +83,33 @@ func TestOwnerStepGuardSetsNoteOnExistingTaskAndGuardsTransition(t *testing.T) {
 	}
 	if code, _, stderr := guardAsk(t, alpha, "--task-note", "9=x"); code == 0 {
 		t.Fatalf("out-of-range task must fail: %s", stderr)
+	}
+}
+
+func TestOwnerStepGuardTransitionsDefaultToTask(t *testing.T) {
+	for _, transition := range []struct {
+		name string
+		args []string
+	}{
+		{name: "set", args: []string{"--task-state", "1=ask"}},
+		{name: "cycle", args: []string{"--cycle-task", "1"}},
+	} {
+		t.Run(transition.name, func(t *testing.T) {
+			alpha := guardFixture(t)
+			if code, _, stderr := guardAsk(t, alpha, "--add-task", "Confirm the writer is ready"); code != 0 {
+				t.Fatalf("add task: exit %d: %s", code, stderr)
+			}
+			if code, _, stderr := guardAsk(t, alpha, "--task-state", "1=done"); code != 0 {
+				t.Fatalf("mark task done: exit %d: %s", code, stderr)
+			}
+			args := append([]string{"--task-note", "1=Confirm the writer is ready to ship."}, transition.args...)
+			if code, _, stderr := guardAsk(t, alpha, args...); code != 0 {
+				t.Fatalf("a task needs only an action note: exit %d: %s", code, stderr)
+			}
+			if got := listOwnerSteps(t); got.Count != 1 {
+				t.Fatalf("want one owner step, got %d", got.Count)
+			}
+		})
 	}
 }
 
