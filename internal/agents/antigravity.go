@@ -68,7 +68,7 @@ func (*antigravityAgent) commandAt(ctx context.Context, home, dir, resume, promp
 	args = antigravityPrintArgs(args, prompt)
 	cmd := antigravitybin.CommandAt(ctx, home, args...)
 	cmd.Dir = dir
-	return cmd
+	return confineAntigravityCommand(ctx, cmd)
 }
 
 func (*antigravityAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {

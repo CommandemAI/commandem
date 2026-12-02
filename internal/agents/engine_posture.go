@@ -1,6 +1,10 @@
 package agents
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/CommandemAI/commandem/internal/sandbox"
+)
 
 // EnginePosture is the truthful record of how one engine was actually run:
 // which permission mode it received and what, if anything, enforces its
@@ -19,7 +23,7 @@ type EnginePosture struct {
 
 // PostureFor derives the posture from the engine name and the mode its turn
 // was handed. claudeMode is only read for claude; every other engine runs
-// plan or UnattendedAgentMode. A pure table: the one place it lives.
+// plan or UnattendedAgentMode. Antigravity workers require host seatbelt support.
 func PostureFor(agent string, plan bool, claudeMode string) EnginePosture {
 	a := strings.ToLower(strings.TrimSpace(agent))
 	if a == "" {
@@ -39,6 +43,10 @@ func PostureFor(agent string, plan bool, claudeMode string) EnginePosture {
 		p.Enforcement, p.CostReported = "agent_sandbox", "no"
 	case "gemini":
 		p.Enforcement = "agent_sandbox"
+	case "antigravity":
+		if sandbox.Available() {
+			p.Enforcement = "kernel_sandbox"
+		}
 	case "goose":
 		p.Enforcement, p.CostReported = "none", "no"
 	case "local":

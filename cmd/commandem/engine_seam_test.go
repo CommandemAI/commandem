@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 // fakeEngineBin puts a recording stand-in for an engine CLI first on PATH.
@@ -214,14 +215,26 @@ func TestAdmitEngineD1D2(t *testing.T) {
 	for _, engine := range []string{"goose", "antigravity"} {
 		for _, surface := range []engineSurface{engineSurfaceRunner, engineSurfaceApprove, engineSurfaceFanout} {
 			for _, phase := range []enginePhase{enginePlan, engineExecute} {
-				if _, err := admitEngine(engineAdmission{Agent: engine, Surface: surface, Phase: phase, Verify: "true"}); err == nil ||
-					!strings.Contains(err.Error(), "is refused in") {
+				_, err := admitEngine(engineAdmission{Agent: engine, Surface: surface, Phase: phase, Verify: "true"})
+				if engine == "antigravity" && sandbox.Available() {
+					if err != nil {
+						t.Errorf("%s on %s phase %d: seatbelt admission refused (%v)", engine, surface, phase, err)
+					}
+					continue
+				}
+				if err == nil || !strings.Contains(err.Error(), "is refused in") {
 					t.Errorf("%s on %s phase %d: not refused (%v)", engine, surface, phase, err)
 				}
 			}
 		}
-		// Autopilot's existing behavior is unchanged.
-		if _, err := admitEngine(engineAdmission{Agent: engine, Surface: engineSurfaceAutopilot, Phase: engineExecute, Verify: "true"}); err != nil {
+		// Squadron workers start an autopilot subprocess. Keep the same
+		// seatbelt requirement on that entry point.
+		_, err := admitEngine(engineAdmission{Agent: engine, Surface: engineSurfaceAutopilot, Phase: engineExecute, Verify: "true"})
+		if engine == "antigravity" && !sandbox.Available() {
+			if err == nil || !strings.Contains(err.Error(), "require macOS seatbelt") {
+				t.Errorf("antigravity autopilot did not refuse without seatbelt: %v", err)
+			}
+		} else if err != nil {
 			t.Errorf("%s on autopilot refused: %v", engine, err)
 		}
 	}
