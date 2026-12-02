@@ -352,6 +352,12 @@ func Payloads() []PayloadSpec {
 			Description: "Body of GET /api/swarm?id=<ref>: one swarm's bounded, redacted report (S11). Generated from internal/contract.SwarmDetailResponse by `go generate ./internal/contract/...`; do not hand-edit.",
 			Type:        reflect.TypeOf(SwarmDetailResponse{}),
 		},
+		{
+			ID:          "bots",
+			Title:       "commandem /api/bots v1",
+			Description: "Body of GET /api/bots: the read-only Bots list, squadron templates (built-in and the owner's own) and Loadout names. Generated from internal/contract.BotsResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(BotsResponse{}),
+		},
 	}
 }
 
