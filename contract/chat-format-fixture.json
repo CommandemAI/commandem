@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "source": "chat-format-fixture.md",
+  "note": "Each client renders chat-format-fixture.md and asserts these elements. Text values must appear in the rendered output without markdown markup (no **, *, backticks, pipes or fences).",
+  "elements": [
+    {"kind": "heading", "level": 1, "text": "Release check"},
+    {"kind": "bold", "text": "green"},
+    {"kind": "italic", "text": "quarantined"},
+    {"kind": "inline_code", "text": "commandem slot run"},
+    {"kind": "code_block", "language": "bash", "text": "commandem slot run --label check -- go test ./internal/rules"},
+    {"kind": "ordered_list", "items": ["Run the focused tests.", "Read the diff.", "Land the batch."]},
+    {"kind": "unordered_list", "items": ["Web renders tables.", "iOS renders bubbles as markdown.", "Android follows the same fixture."]},
+    {"kind": "table", "header": ["Client", "Tables", "Options"], "rows": [["Web", "yes", "yes"], ["iOS", "yes", "yes"]]},
+    {"kind": "link", "text": "testing guide", "url": "https://commandem.ai/guide-testing.html"},
+    {"kind": "options", "multi": false, "items": ["Land the batch now", "Rerun the tests first"]}
+  ],
+  "forbidden_in_rendered_text": ["**", "| Client |", "|---|", "```"]
+}
