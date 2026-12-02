@@ -627,7 +627,14 @@ on Linux by design, so Linux only builds and vets.) So `on:` is `pull_request` +
 only. The **local** pre-commit (gofmt/vet + secret scan) and pre-push
 (`go test ./...`) hooks are the enforcement for main; server CI stays the
 trust gate for EXTERNAL PRs, where it still runs automatically, plus a manual
-"Run workflow" button. **`make ci-local` runs the ENTIRE server gate locally**
+"Run workflow" button. The pre-push stage also runs `windows-cross-check`
+(`scripts/git-hooks/windows-cross-check.sh`, added 2026-12-02): `go build` and
+`go vet ./...` for windows/amd64 and windows/arm64 through the build slot
+(label `cross-check`) at the shared package cap, about 35 s on a warm cache. It
+skips itself when `pre-push` finds no `.go`, `go.mod` or `go.sum` in the pushed
+range (it exports `COMMANDEM_PUSH_GO_CHANGED=0`; unknown runs it), or with
+`COMMANDEM_SKIP_CROSS_CHECK=1`. A failure names the GOOS/GOARCH, the tool and
+the file:line errors. **`make ci-local` runs the ENTIRE server gate locally**
 (build + fmt/vet + tests + `make cross-check` (windows and linux
 cross-builds, added 2026-11-24) + govulncheck + golangci-lint, same pinned version +
 config) -- added 2026-09-12 when the account hit 90% of its monthly Actions

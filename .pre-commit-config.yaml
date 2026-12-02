@@ -100,6 +100,18 @@ repos:
         require_serial: true
         types: [go]
         stages: [pre-push]
+      # Windows build gate (owner decision 2026-12-02): main broke the Windows
+      # build twice unseen because `make cross-check` was manual. Skips itself
+      # when the pushed range holds no .go/go.mod/go.sum change (pre-push
+      # exports COMMANDEM_PUSH_GO_CHANGED); see the script header.
+      - id: windows-cross-check
+        name: windows build + vet (amd64, arm64)
+        entry: scripts/git-hooks/windows-cross-check.sh
+        language: script
+        pass_filenames: false
+        require_serial: true
+        types: [go]
+        stages: [pre-push]
       - id: go-mod-tidy
         name: go mod tidy
         entry: bash -c 'go mod tidy && git diff --exit-code go.mod go.sum'
