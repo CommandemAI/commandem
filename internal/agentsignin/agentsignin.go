@@ -60,7 +60,7 @@ var claims = map[string]Claim{
 	},
 	"antigravity": {
 		SignIn: Supported, SignInDetail: "Launching the antigravity CLI opens its own Google sign-in/consent flow in Terminal; wired via model --agent antigravity --sign-in, and per named profile via account --agent antigravity login <name> (profile HOME replaced; sign-in separation unverified).",
-		AccountCheck: Degraded, AccountCheckDetail: "No dedicated status command: `model --agent antigravity` (its model-catalog fetch) doubles as an implicit connectivity probe -- a nonzero exit is the only signal, with no explicit logged-in boolean.",
+		AccountCheck: Degraded, AccountCheckDetail: "`model --agent antigravity --check-account` runs an `agy models` probe without a model turn. Commandem reports signed_in as true for a recognized model list and false for a recognized sign-in request. Other failures leave sign-in unknown.",
 	},
 	"grok": {
 		SignIn: Supported, SignInDetail: "EXPERIMENTAL: `grok login` (browser OAuth or --device-auth); wired via model --agent grok --sign-in (verified against installed grok 1.0.62 --help).",
