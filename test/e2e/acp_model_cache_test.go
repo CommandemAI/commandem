@@ -154,6 +154,37 @@ func TestACPModelListRefreshOpensOneSession(t *testing.T) {
 	}
 }
 
+func TestACPModelListRefreshReusesUnreportedCopilotCatalog(t *testing.T) {
+	r := newACPCacheRig(t)
+	args := []string{"model", "--agent", "copilot", "--json"}
+	noModels := []string{"FAKE_ACP_MODELS="}
+	first, _, stderr, code := r.model(noModels, args...)
+	if code != 0 || first.CatalogStatus != "unavailable" || len(first.Models) != 0 ||
+		first.CatalogSource != "live" || r.sessions() != 1 {
+		t.Fatalf("first no-list answer: exit=%d wire=%+v sessions=%d stderr=%s", code, first, r.sessions(), stderr)
+	}
+	second, _, stderr, code := r.model(noModels, args...)
+	if code != 0 || second.CatalogStatus != "unavailable" || len(second.Models) != 0 ||
+		second.CatalogSource != "cache" || r.sessions() != 1 ||
+		first.FetchedAt == "" || second.FetchedAt != first.FetchedAt {
+		t.Fatalf("second refresh must not reopen a session: exit=%d wire=%+v sessions=%d first fetched=%q stderr=%s",
+			code, second, r.sessions(), first.FetchedAt, stderr)
+	}
+
+	// An explicit refresh still asks the agent and replaces the no-list
+	// observation when the peer starts reporting a catalog.
+	refreshed, _, stderr, code := r.model(nil, append(args, "--refresh")...)
+	if code != 0 || refreshed.CatalogStatus != "available" || refreshed.CatalogSource != "live" ||
+		len(refreshed.Models) != 2 || r.sessions() != 2 {
+		t.Fatalf("explicit refresh: exit=%d wire=%+v sessions=%d stderr=%s", code, refreshed, r.sessions(), stderr)
+	}
+	if cached, _, _, code := r.model(noModels, args...); code != 0 ||
+		cached.CatalogStatus != "available" || cached.CatalogSource != "cache" ||
+		len(cached.Models) != 2 || r.sessions() != 2 {
+		t.Fatalf("replacement cache: exit=%d wire=%+v sessions=%d", code, cached, r.sessions())
+	}
+}
+
 // An upgraded CLI must not read the old list.
 func TestACPModelListCacheIsKeyedByCLIVersion(t *testing.T) {
 	r := newACPCacheRig(t)
