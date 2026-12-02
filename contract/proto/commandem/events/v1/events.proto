@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package commandem.events.v1;
+
+option go_package = "github.com/CommandemAI/commandem/internal/gen/proto/commandem/events/v1;eventsv1";
+
+// EventsService is the live change-notification stream (Mission m-2eef1ff3).
+// It is notify-only: an event says THAT something changed, never WHAT. A
+// client refetches the matching REST endpoint (/api/bridge, the Needs you
+// reads) when it sees a change. There is no persistence and no replay: seq
+// is in memory and epoch changes on every server start, so a client refetches
+// everything on connect, on an epoch change and on a seq gap.
+service EventsService {
+  rpc Watch(WatchRequest) returns (stream Event);
+}
+
+// WatchRequest is empty today. Topics is reserved for narrowing later; an
+// empty list means every topic.
+message WatchRequest {
+  repeated Topic topics = 1;
+}
+
+// Topic names mirror contract/vocab.json "event_topics".
+enum Topic {
+  TOPIC_UNSPECIFIED = 0;
+  TOPIC_BRIDGE = 1;
+  TOPIC_NEEDS_YOU = 2;
+  TOPIC_LANES = 3;
+}
+
+message Event {
+  oneof event {
+    Hello hello = 1;
+    Changed changed = 2;
+    Ping ping = 3;
+  }
+}
+
+// Hello is always the first event on a stream.
+message Hello {
+  uint32 schema_version = 1;
+  // epoch changes on every server start; seq restarts with it.
+  string epoch = 2;
+}
+
+// Changed says a topic's state moved. seq increases by one per change across
+// all topics within one epoch.
+message Changed {
+  Topic topic = 1;
+  uint64 seq = 2;
+}
+
+// Ping is a liveness beat every 20 seconds. Two missed pings mean the stream
+// is down and the client must fall back to polling.
+message Ping {}

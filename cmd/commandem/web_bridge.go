@@ -503,7 +503,7 @@ func (s *webServer) gatherBridge(ctx context.Context) bridgeInput {
 func (s *webServer) handleBridge(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	in := s.gatherBridge(ctx)
+	in := s.bridgeInputFor(ctx)
 	if err := ctx.Err(); err != nil && !errors.Is(err, context.Canceled) {
 		// A timed-out gather is not an empty Bridge.
 		http.Error(w, `{"error":"the Bridge could not be read in time"}`, http.StatusGatewayTimeout)
