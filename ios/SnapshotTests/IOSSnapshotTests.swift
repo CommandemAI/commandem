@@ -53,6 +53,8 @@ final class IOSSnapshotTests: XCTestCase {
         let colors: Int
         let nearBlack: Double
         let passed: Bool
+        var cardGray: Double? = nil
+        var cardSurface: Double? = nil
     }
 
     @MainActor
@@ -87,7 +89,8 @@ final class IOSSnapshotTests: XCTestCase {
                 if let data = image.pngData() { try data.write(to: dir.appendingPathComponent(name)) }
                 entries.append(Entry(file: name, screen: screen, scheme: scheme, device: device,
                                      width: Int(image.size.width * image.scale), height: Int(image.size.height * image.scale),
-                                     opaque: m.opaque, content: m.content, colors: m.colors, nearBlack: m.nearBlack, passed: ok))
+                                     opaque: m.opaque, content: m.content, colors: m.colors, nearBlack: m.nearBlack, passed: ok,
+                                     cardGray: cards?.gray, cardSurface: cards?.surface))
                 XCTAssertTrue(ok, "\(name) looks blank or unthemed (cards: gray \(cards?.gray ?? -1), surface \(cards?.surface ?? -1)): opaque \(m.opaque), content \(m.content), colors \(m.colors), near-black \(m.nearBlack)")
             }
         }
