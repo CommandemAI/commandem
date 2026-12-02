@@ -125,6 +125,15 @@ def shutdown(udid: str) -> None:
     subprocess.run(["xcrun", "simctl", "shutdown", udid], capture_output=True)
 
 
+OURS: list[str] = []  # simulators this run booted, in order
+
+
+def still_running(udids: list[str]) -> list[str]:
+    data = json.loads(run(["xcrun", "simctl", "list", "-j", "devices"]))
+    return [d["udid"] for ds in data["devices"].values() for d in ds
+            if d["udid"] in udids and d["state"] in ("Booted", "Booting")]
+
+
 class booted_device:
     """Boot `udid` if needed; always shut down what we booted, even on failure or kill."""
 
@@ -132,9 +141,14 @@ class booted_device:
         self.udid, self.state, self.mine = udid, state, False
 
     def __enter__(self):
+        left = still_running(OURS) if OURS else []
+        if left:
+            raise SystemExit(f"commandem: simulator(s) {left} booted earlier by this run are still running; "
+                             "refusing to start another set")
         if self.state != "Booted":
             run(["xcrun", "simctl", "boot", self.udid])  # headless: never `open -a Simulator`
             self.mine = True
+            OURS.append(self.udid)
         run(["xcrun", "simctl", "bootstatus", self.udid, "-b"])
         return self
 
