@@ -153,7 +153,34 @@ func swarmTemplateApplyLoadout(l *swarmTemplateLoadouts, routing swarmtemplate.R
 	if merr != nil {
 		return route, view, mode, merr
 	}
-	return route, view, mode, lo.CheckPrivacy()
+	if perr := lo.CheckPrivacy(); perr != nil {
+		return route, view, mode, perr
+	}
+	// A worker's own Loadout supplies route fields but never relaxes the
+	// squadron-wide Loadout's limits: that Loadout is always resolved (so an
+	// unknown one is refused), its privacy is checked, and a read-only mode
+	// stays read-only for every worker.
+	if source == "worker" {
+		if wide := strings.TrimSpace(routing.Loadout); wide != "" && wide != ref {
+			wl, werr := l.resolve(wide)
+			if werr != nil {
+				// No view: an unknown squadron-wide Loadout is refused outright.
+				return route, nil, mode, werr
+			}
+			wm, werr := loadout.ResolveMode(wl.PermissionMode)
+			if werr != nil {
+				return route, view, mode, fmt.Errorf("squadron-wide Loadout %q: %w", wl.Name, werr)
+			}
+			if perr := wl.CheckPrivacy(); perr != nil {
+				return route, view, mode, perr
+			}
+			if wm.ReadOnly && !mode.ReadOnly {
+				mode = wm
+				view.Mode, view.ModeNote, view.ReadOnly = wm.Declared, "squadron-wide Loadout "+wl.Name+" keeps this worker read-only: "+wm.Note, true
+			}
+		}
+	}
+	return route, view, mode, nil
 }
 
 func swarmTemplatePrintLoadout(out io.Writer, w swarmTemplatePreviewWorker) {
