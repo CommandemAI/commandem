@@ -33,6 +33,7 @@ struct ProjectDetailView: View {
                     LabeledContent("Tags", value: tags.trimmingCharacters(in: .whitespaces))
                 }
             }
+            .mobileThemedRowBackground()
 
             if let branch = gitBranch, !branch.isEmpty {
                 Section("Git") {
@@ -42,6 +43,7 @@ struct ProjectDetailView: View {
                         LabeledContent("Ahead / behind", value: "\(gitAhead) / \(gitBehind)")
                     }
                 }
+            .mobileThemedRowBackground()
             }
 
             if let checks = detail?.checks, !checks.isEmpty {
@@ -56,6 +58,7 @@ struct ProjectDetailView: View {
                         }
                     }
                 }
+            .mobileThemedRowBackground()
             }
 
             Section("Plan and review") {
@@ -73,12 +76,14 @@ struct ProjectDetailView: View {
                     .accessibilityIdentifier("project.section.\(section.rawValue)")
                 }
             }
+            .mobileThemedRowBackground()
 
             Section("Dispatch") {
                 actionButton("Acknowledge", systemImage: "bell.slash", action: "ack")
                 actionButton("Snooze 24h", systemImage: "clock", action: "snooze")
                 actionButton("Open in Claude (on the Mac)", systemImage: "arrow.up.forward.app", action: "open")
             }
+            .mobileThemedRowBackground()
             if loading { ProgressView("Refreshing project…") }
             if let message {
                 Label(message, systemImage: messageIsError ? "exclamationmark.triangle.fill" : "checkmark.circle")
