@@ -1,6 +1,6 @@
 # Play Console Data safety draft
 
-Review these answers against the actual 1.2.0 build and the current Play
+Review these answers against the actual 1.0.0-beta.1 build and the current Play
 questionnaire before enrolling it beyond internal testing. They are a draft
 for the submitting organization.
 
