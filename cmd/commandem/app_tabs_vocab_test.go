@@ -19,6 +19,7 @@ func TestAppTabsVocabIsPinned(t *testing.T) {
 		TabLabels   map[string]string `json:"app_tab_labels"`
 		Extra       []string          `json:"web_extra_sections"`
 		ExtraLabels map[string]string `json:"web_extra_section_labels"`
+		Screens     map[string]string `json:"web_screen_labels"`
 	}
 	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
 	if err != nil {
@@ -40,6 +41,19 @@ func TestAppTabsVocabIsPinned(t *testing.T) {
 	wantExtra := map[string]string{"plan": "Plan", "bridge": "Bridge", "review": "Review", "squadrons": "Squadrons"}
 	if !reflect.DeepEqual(v.ExtraLabels, wantExtra) {
 		t.Errorf("web_extra_section_labels = %v, want %v", v.ExtraLabels, wantExtra)
+	}
+	// Screens reached from another screen (not a nav section) carry their
+	// label here. Bots is opened from Fleet, so it is not in web_extra_sections.
+	wantScreens := map[string]string{"bots": "Bots"}
+	if !reflect.DeepEqual(v.Screens, wantScreens) {
+		t.Errorf("web_screen_labels = %v, want %v", v.Screens, wantScreens)
+	}
+	for id := range v.Screens {
+		for _, x := range v.Extra {
+			if x == id {
+				t.Errorf("screen %q is also a nav section; keep one home for its label", id)
+			}
+		}
 	}
 	// Every id has a label and no label is orphaned.
 	for _, id := range v.Tabs {
