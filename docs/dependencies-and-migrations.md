@@ -60,9 +60,8 @@ old claim was wrong):
   is a PILOT: one service (`EventsService.Watch`), notify-only, mounted beside
   the REST routes, dark unless `--events` is set; no existing route or JSON
   shape changed. Generated Go is committed under `internal/gen/proto`;
-  regenerate with `go generate ./internal/gen`, which runs
-  `go run github.com/bufbuild/buf/cmd/buf@v1.75.0 generate` in
-  `contract/proto` with `protoc-gen-go@v1.36.12` and
+  regenerate with `go generate ./internal/gen`, which runs Buf v1.75.0
+  in `contract/proto` with `protoc-gen-go@v1.36.12` and
   `protoc-gen-connect-go@v1.21.1` pinned in `buf.gen.yaml` (nothing installed
   globally; buf and the plugins are `go run` tools, never in `go.mod`).
   HOW TO REMOVE if the pilot is dropped: delete `cmd/commandem/web_events*.go`,
