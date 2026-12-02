@@ -178,7 +178,12 @@ func baseEnv(home string) []string {
 		// Slot state follows the real support dir unless told otherwise (a temp
 		// HOME falls back to it), so e2e slot cases would share the live fleet's
 		// slots and receipts. Keep them in the throwaway HOME's support dir.
-		"COMMANDEM_SLOT_SUPPORT_DIR=" + supportPath(home)}
+		"COMMANDEM_SLOT_SUPPORT_DIR=" + supportPath(home),
+		// The slot load hold (internal/buildslot, covered by its own tests)
+		// keeps a `slot run` waiting while the machine's 1-minute load is high.
+		// These cases test queueing, not the host's load, so a loaded build
+		// machine must not stall their fixed deadlines.
+		"COMMANDEM_SLOT_MAX_LOAD=off"}
 	if runtime.GOOS == "windows" {
 		env = append(env, "USERPROFILE="+home)
 	}
