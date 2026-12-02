@@ -44,7 +44,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 IOS = ROOT / "ios"
 SCREENS = ["needs_you", "chats", "fleet", "bridge",
-           "project", "project_plan", "project_queue", "project_review", "project_diff"]
+           "bots", "project", "project_plan", "project_queue", "project_review", "project_diff"]
 SCHEMES = ["dark", "light"]
 POLL = 0.2
 STORE_SCENES = ["needs_you", "chats", "fleet", "bridge", "project"]

@@ -25,7 +25,7 @@ import XCTest
 //   COMMANDEM_IOS_SNAPSHOT_SCREENS  comma list, default every screen (store mode: five scenes)
 final class IOSSnapshotTests: XCTestCase {
     static let screens = ["needs_you", "chats", "fleet", "bridge",
-                          "project", "project_plan", "project_queue", "project_review", "project_diff"]
+                          "bots", "project", "project_plan", "project_queue", "project_review", "project_diff"]
 
     /// Floors. Opaque: the window must not be transparent. Content: share of
     /// pixels that differ from the dominant color. Colors: distinct 4-bit
@@ -127,6 +127,8 @@ final class IOSSnapshotTests: XCTestCase {
             switch screen {
             case "needs_you", "chats", "fleet", "bridge":
                 content = AnyView(RootView())
+            case "bots":
+                content = AnyView(NavigationStack { MobileBotsView() })
             case "project":
                 content = AnyView(NavigationStack { ProjectDetailView(project: project) })
             case "project_plan":
