@@ -524,11 +524,11 @@ func TestScopedDocsOnlyPushRunsNoGoTestsButStillRunsFastChecks(t *testing.T) {
 	}
 	// Control: a failing check fails the push even with zero packages.
 	writeFixtureFile(t, work, "scripts/verify_docs_freshness.py", "import sys\nsys.exit(3)\n")
-	out, code = runCapped(t, work, env, prefix+".packages")
-	if code != 0 || !strings.Contains(out, "WARNING docs-freshness is red") {
-		t.Fatalf("a red freshness check is advisory by default and says so (exit %d):\n%s", code, out)
+	if out, code := runCapped(t, work, env, prefix+".packages"); code == 0 {
+		t.Fatalf("a red freshness check must fail a docs-only push by default:\n%s", out)
 	}
-	if _, code := runCapped(t, work, append(env, "COMMANDEM_DOCS_FRESHNESS_BLOCKING=1"), prefix+".packages"); code == 0 {
-		t.Fatal("a failing docs check must fail a docs-only push when blocking")
+	out, code = runCapped(t, work, append(env, "COMMANDEM_DOCS_FRESHNESS_ADVISORY=1"), prefix+".packages")
+	if code != 0 || !strings.Contains(out, "WARNING docs-freshness is red") {
+		t.Fatalf("the advisory escape must pass and say so (exit %d):\n%s", code, out)
 	}
 }

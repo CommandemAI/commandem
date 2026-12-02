@@ -224,9 +224,8 @@ changes that touch one package. Mission m-8440db10.
   runs `go build ./...` and `go vet` on the changed packages, then tests the
   selected packages with the same serial-split rules (terminal tests stay
   `-p 1`). Docs checks stay in this fast layer even with zero packages:
-  `scripts/verify_docs_freshness.py` for any `docs/` or `gallery/` change (advisory
-  while the handbook review stamp is stale, which it was on 2026-12-02; set
-  `COMMANDEM_DOCS_FRESHNESS_BLOCKING=1` once restamped), plus the
+  `scripts/verify_docs_freshness.py` for any `docs/` or `gallery/` change (blocking; `COMMANDEM_DOCS_FRESHNESS_ADVISORY=1`
+  reports a red check without failing, disclosed on stderr), plus the
   CLI goldens, verb-doc and flag-placeholder tests and the site-pin tests when
   `docs/verb-index.md`, `gallery/reference*` or help goldens change. The roadmap
   binding and secret scan are unchanged.
