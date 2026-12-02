@@ -4,13 +4,12 @@ package capbroker
 
 import "net"
 
-// The remaining-platform stub (not darwin, not linux -- e.g. a future windows
-// port). socketPeerPID/peerProcessTable return errNoPeer so the lineage check
-// is SKIPPED (the token + argv match + hardened exec remain). inLineage/handle
-// distinguish this compile-time stub (errNoPeer -> skip) from a runtime failure
-// on darwin/linux (-> deny), so the fail-open is confined to platforms that
-// structurally cannot read the process table. darwin uses LOCAL_PEERPID + ps
-// (peer_darwin.go); linux uses SO_PEERCRED + /proc (peer_linux.go).
+// The remaining-platform stub (not darwin, not linux, e.g. windows).
+// socketPeerPID/peerProcessTable return errNoPeer and the broker REFUSES the
+// peer (fail closed, see peerDenyReason) until a real implementation exists:
+// without a lineage check the token alone would be the only caller binding.
+// darwin uses LOCAL_PEERPID + ps (peer_darwin.go); linux uses SO_PEERCRED +
+// /proc (peer_linux.go).
 func socketPeerPID(conn net.Conn) (int, error) { return 0, errNoPeer }
 
 func peerProcessTable() (map[int]int, error) { return nil, errNoPeer }

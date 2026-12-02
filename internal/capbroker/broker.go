@@ -267,16 +267,15 @@ func (b *Broker) handle(conn net.Conn, progress *requestProgress) {
 		return
 	}
 	// Peer must trace up to this run's supervisor (design attack #12). A
-	// concurrent run's caller traces to a different supervisor -> denied. Only
-	// the compile-time non-darwin stub (errNoPeer) SKIPS; on darwin any failure
-	// to establish the caller pid OR the process table is a DENY, never a skip
-	// -- that is the attack signature, not "unknowable". pid + table were
-	// captured together above, so there is no window to forge an edge between.
-	if !errors.Is(peerErr, errNoPeer) {
-		if peerErr != nil || peerPID <= 0 || tblErr != nil || !walkLineage(peerPID, b.supervisorPID, tbl) {
-			deny("caller is not part of this run (peer unverifiable or lineage does not reach the run supervisor)")
-			return
-		}
+	// concurrent run's caller traces to a different supervisor -> denied. Any
+	// failure to establish the caller pid or the process table is a DENY, never
+	// a skip -- that is the attack signature, not "unknowable". This includes a
+	// platform with no peer implementation (errNoPeer): it refuses rather than
+	// falling back to the token alone. pid + table were captured together
+	// above, so there is no window to forge an edge between.
+	if reason := peerDenyReason(peerPID, peerErr, tbl, tblErr, b.supervisorPID); reason != "" {
+		deny(reason)
+		return
 	}
 	// Auth passed; extend the deadline for the (possibly long) mediated exec.
 	conn.SetDeadline(time.Now().Add(10 * time.Minute))
@@ -568,7 +567,22 @@ func (b *Broker) execMediated(argv []string, dir string, conn net.Conn, enc *jso
 // (the non-darwin stub). Distinguished from a runtime `ps` failure so inLineage
 // fails CLOSED on darwin and only SKIPS where the table is unavailable by
 // construction. Defined here (untagged) so both peer files + inLineage see it.
-var errNoPeer = errors.New("process table unavailable on this platform")
+var errNoPeer = errors.New("peer lineage check is not supported on this platform; refusing")
+
+// peerDenyReason decides whether the connected peer may proceed. It returns ""
+// to admit, or the self-describing refusal reason. Fail-closed: an
+// unsupported platform (errNoPeer), an unreadable peer pid or process table,
+// or a chain that does not reach the supervisor are all refusals. Pure and
+// untagged so every platform's decision is testable on any OS.
+func peerDenyReason(peerPID int, peerErr error, tbl map[int]int, tblErr error, supervisorPID int) string {
+	if errors.Is(peerErr, errNoPeer) || errors.Is(tblErr, errNoPeer) {
+		return errNoPeer.Error()
+	}
+	if peerErr != nil || peerPID <= 0 || tblErr != nil || !walkLineage(peerPID, supervisorPID, tbl) {
+		return "caller is not part of this run (peer unverifiable or lineage does not reach the run supervisor)"
+	}
+	return ""
+}
 
 // inLineage reports whether callerPID has ancestorPID in its parent chain, read
 // from a SINGLE process-table snapshot. This binds a caller to its run: the
@@ -578,15 +592,14 @@ var errNoPeer = errors.New("process table unavailable on this platform")
 // supervisor. A re-audit (2026-09-11) showed the old per-hop `ps` walk was
 // fail-open to a reap race (100% at <=8ms); the snapshot + fail-CLOSED semantics
 // close it: a pid missing from the table, or a chain that reaches init without
-// the ancestor, is DENIED. Only the compile-time non-darwin stub (errNoPeer)
-// skips -- there the token is the fallback and the ceiling is documented.
+// the ancestor, is DENIED. An unsupported platform (errNoPeer) is also denied.
 func inLineage(callerPID, ancestorPID int) bool {
 	if callerPID == ancestorPID {
 		return true
 	}
 	tbl, err := peerProcessTable()
 	if err != nil {
-		return errors.Is(err, errNoPeer) // non-darwin stub -> skip; a real ps failure -> deny
+		return false // unsupported platform or a real read failure -> deny
 	}
 	return walkLineage(callerPID, ancestorPID, tbl)
 }
