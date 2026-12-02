@@ -289,7 +289,7 @@ enum ClickWindowCapture {
         let rj = "[" + ([reviewReceipt] + otherReceipts).joined(separator: ",") + "]"
         if let rs = try? JSONDecoder().decode([OverviewReceipt].self, from: Data(rj.utf8)) { out.receipts = .ok(rs) }
         out.commitDates = .ok(D.commitDates(now: now))
-        let usage = UsageFixtures.report(now: now, days: 30, scale: 0.0055, weekendDip: true)
+        let usage = UsageFixtures.report(now: now, days: 30, scale: 0.0055, weekendDip: true, includeGemini: false)
         let activity = OverviewActivity.make(usage, now: now)
         out.agentActivity = activity
         if let days = activity.value?.days {

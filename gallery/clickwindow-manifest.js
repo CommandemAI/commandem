@@ -39,11 +39,11 @@ window.COMMANDEM_CLICKWINDOW = {
   caption: "Example data. Screenshots, not a live app.",
   screens: [
     { id: "chat", label: "Chat",
-      alt: "Chat: Claude shows Codex and Gemini notes, a Commandem notice and a squadron chip beside the Harbor Desk Overview. Example data.",
+      alt: "Chat: Claude shows Codex and Antigravity notes, a Commandem notice and a squadron chip beside the Harbor Desk Overview. Example data.",
       src: "./shots/cw-chat-dual-expanded.png", webp: "./shots/cw-chat-dual-expanded.webp", width: 1440, height: 900,
       variants: {
       "dual-expanded": {
-        alt: "Chat: Claude shows Codex and Gemini notes, a Commandem notice and a squadron chip beside the Harbor Desk Overview. Example data.",
+        alt: "Chat: Claude shows Codex and Antigravity notes, a Commandem notice and a squadron chip beside the Harbor Desk Overview. Example data.",
         src: "./shots/cw-chat-dual-expanded.png", webp: "./shots/cw-chat-dual-expanded.webp", width: 1440, height: 900,
         hotspots: [
           { target: "chat", label: "Chat", x: 30.97, y: 5.00, w: 2.36, h: 3.33 },
@@ -72,7 +72,7 @@ window.COMMANDEM_CLICKWINDOW = {
           { target: "@sidebar", label: "Sidebar", x: 5.76, y: 0.78, w: 1.81, h: 2.89 }
         ] },
       "single-expanded": {
-        alt: "Chat: Claude shows Codex and Gemini notes, a Commandem notice and the Harbor launch squadron chip. Example data.",
+        alt: "Chat: Claude shows Codex and Antigravity notes, a Commandem notice and the Harbor launch squadron chip. Example data.",
         src: "./shots/cw-chat-expanded.png", webp: "./shots/cw-chat-expanded.webp", width: 1440, height: 900,
         hotspots: [
           { target: "chat", label: "Chat", x: 30.97, y: 5.00, w: 2.36, h: 3.33 },
@@ -85,7 +85,7 @@ window.COMMANDEM_CLICKWINDOW = {
           { target: "@panes", label: "Panes", x: 19.51, y: 0.78, w: 1.81, h: 2.89 }
         ] },
       "single-collapsed": {
-        alt: "Chat: Harbor Desk with Claude, Codex and Gemini tabs open and a conversation about showing the return date at checkout, with the composer showing Claude Sonnet and weekly use at 34%. One pane. The sidebar is collapsed to project icons with status badges. Example data.",
+        alt: "Chat: Harbor Desk with Claude, Codex and Antigravity tabs open and a conversation about showing the return date at checkout, with the composer showing Claude Sonnet and weekly use at 34%. One pane. The sidebar is collapsed to project icons with status badges. Example data.",
         src: "./shots/cw-chat.png", webp: "./shots/cw-chat.webp", width: 1440, height: 900,
         hotspots: [
           { target: "chat", label: "Chat", x: 12.92, y: 5.00, w: 2.36, h: 3.33 },
