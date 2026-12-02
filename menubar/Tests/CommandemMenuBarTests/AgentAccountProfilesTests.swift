@@ -33,6 +33,10 @@ final class AgentAccountProfilesTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o700],
                                               ofItemAtPath: shim.path)
 
+        // refreshCodex fills static catalogs; put them back so later tests
+        // (the composer menu inventory) do not see first-model / second-model.
+        let savedCodex = ChatProviderModels.snapshotCodexForTesting()
+        addTeardownBlock { @MainActor in ChatProviderModels.restoreCodexForTesting(savedCodex) }
         await ChatProviderModels.refreshCodex(commandemPath: shim.path,
                                               account: "first", force: true)
         await ChatProviderModels.refreshCodex(commandemPath: shim.path,
