@@ -5217,9 +5217,10 @@ extension LiveSnapshot {
                       f.width >= 12, f.height >= 10 else { continue }
                 let r = root.convert(win.convertFromScreen(f), from: nil)
                 guard !r.intersects(panelRect), root.bounds.contains(CGPoint(x: r.midX, y: r.midY)),
-                      let owner = admiralOwningView(n) else { continue }
+                      let owner = admiralOwningView(n),
+                      let point = admiralProbePoint(frame: r, owner: owner, root: root) else { continue }
                 swiftUITested += 1
-                let hit = host.hitTest(root.convert(CGPoint(x: r.midX, y: r.midY), to: host))
+                let hit = host.hitTest(root.convert(point, to: host))
                 if let hit, hit === owner || hit.isDescendant(of: owner) { swiftUIReached += 1 }
                 else { misses.append("button \(combinedID(n) ?? "?") owner=\(type(of: owner)) hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil")") }
             }
@@ -5253,6 +5254,17 @@ extension LiveSnapshot {
     }
 
     /// The nearest NSView that owns an accessibility node.
+    /// Where a real click at the owner's accessibility frame would land. The
+    /// frame (`r`, root coordinates) is unclipped, so a chip scrolled out of its
+    /// tab strip still reports a frame whose center sits over whatever is
+    /// beneath the strip (the transcript). Aim at the part the owner really
+    /// shows, or nil when none of it is on screen.
+    @MainActor static func admiralProbePoint(frame r: NSRect, owner: NSView, root: NSView) -> CGPoint? {
+        let shown = root.convert(owner.visibleRect, from: owner).intersection(r)
+        guard !shown.isNull, shown.width >= 1, shown.height >= 1 else { return nil }
+        return CGPoint(x: shown.midX, y: shown.midY)
+    }
+
     @MainActor private static func admiralOwningView(_ node: NSObject) -> NSView? {
         var cur: NSObject? = node
         for _ in 0..<40 {
