@@ -53,13 +53,14 @@ final class TopRightClusterReachabilityTests: XCTestCase {
         XCTAssertTrue(try source("CoreStageButtons.swift").contains(#"case .bridge: ProductWorkspace.bridge.systemImage"#), "Bridge icon")
         XCTAssertTrue(w.contains("Inbox: approvals, review, and notification history"), "Inbox icon")
         XCTAssertTrue(try source("CoreStageButtons.swift").contains(#"case .plan: "roadmapBoard""#), "Plan icon")
-        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Plan")"#))
-        XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.bridge.title)"))
+        XCTAssertTrue(w.contains("PaletteTable.rows.map"))
+        XCTAssertTrue(PaletteTable.rows.contains(PaletteRow(title: "Plan", command: "roadmapBoard")))
+        XCTAssertTrue(PaletteTable.rows.contains(PaletteRow(title: ProductWorkspace.bridge.title, command: "bridge")))
     }
 
     func testUsageRoutesToMonitorProvidersWithUsageDetails() throws {
         let w = try source("CommandemWindow.swift")
-        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Provider usage") { openMonitor(.providers) }"#))
+        XCTAssertTrue(PaletteTable.rows.contains(PaletteRow(title: "Provider usage", command: "usage")))
         XCTAssertTrue(w.contains(#"case "usage": openMonitor(.providers)"#))
         // Usage is now a work pane: the window mounts it in the .usage arm and
         // Monitor's "Usage details" hands off to it through the pane host.
