@@ -3,6 +3,7 @@
 package agents
 
 import (
+	"context"
 	"os/exec"
 	"syscall"
 	"time"
@@ -34,4 +35,8 @@ func reapProcessGroup(cmd *exec.Cmd) {
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
 	}
 	cmd.WaitDelay = 5 * time.Second
+}
+
+func startReapedProcess(_ context.Context, cmd *exec.Cmd) error {
+	return cmd.Start()
 }
