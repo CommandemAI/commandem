@@ -207,17 +207,14 @@ if [ -n "$scope_file" ]; then
         while IFS= read -r check; do
             case "$check" in
                 docs-freshness)
-                    # Advisory until the handbook review stamp is current: the
-                    # check was already red on main when this gate was added
-                    # (2026-12-02), and a gate red on the unchanged repo would
-                    # block every docs push. COMMANDEM_DOCS_FRESHNESS_BLOCKING=1
-                    # makes it fail the push once the owner restamps.
+                    # Blocking by default. COMMANDEM_DOCS_FRESHNESS_ADVISORY=1
+                    # (disclosed escape) reports a red check without failing.
                     if [ -f scripts/verify_docs_freshness.py ]; then
                         before="$status"
                         run_check docs-freshness python3 scripts/verify_docs_freshness.py
-                        if [ "$status" != "$before" ] && [ "${COMMANDEM_DOCS_FRESHNESS_BLOCKING:-}" != 1 ]; then
+                        if [ "$status" != "$before" ] && [ "${COMMANDEM_DOCS_FRESHNESS_ADVISORY:-}" = 1 ]; then
                             status="$before"
-                            echo "go-test-capped: WARNING docs-freshness is red (advisory; COMMANDEM_DOCS_FRESHNESS_BLOCKING=1 enforces)" >&2
+                            echo "go-test-capped: WARNING docs-freshness is red (advisory: COMMANDEM_DOCS_FRESHNESS_ADVISORY=1)" >&2
                         fi
                     fi ;;
                 cli-contract)
