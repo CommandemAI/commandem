@@ -4,6 +4,15 @@
 # 127.0.0.1, and a B signed with a different key is rejected.
 #
 #   scripts/update-path-test.sh [--app PATH] [--work DIR] [--timeout SECS]
+#   scripts/update-path-test.sh --prepare DIR [--throwaway-key] [--app PATH]   (host-safe: packages and signs, launches nothing)
+#   scripts/update-path-test.sh --run DIR                                      (launches the app: VM guest only)
+#
+# HOST REFUSAL: running the app (the default mode and --run) refuses unless
+# COMMANDEM_IN_VM=1 (the Tart guest) or the owner sets COMMANDEM_ALLOW_HOST_APP_LAUNCH=1
+# (owner directive 2026-11-28: nothing that launches an app runs on the owner's desktop;
+# the host launched the throwaway app on 2026-12-02). Use `make update-path-test-vm`.
+# --throwaway-key signs the "good" feed with a key file generated in DIR (public half
+# derived and written into the packaged apps), because the VM has no login keychain.
 #
 # Uses a built app (default menubar/.build/Commandem.app; build it first with
 # menubar/build.sh release). Never notarizes, uploads or publishes; never
@@ -31,6 +40,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="${ROOT}/menubar/.build/Commandem.app"
 WORK=""
+MODE=all
+PREPARE_DIR=""
+THROWAWAY=0
 TIMEOUT=240
 ID="com.scarcrux.commandem.updatetest"
 BIN="${ROOT}/menubar/.build/artifacts/sparkle/Sparkle/bin"
@@ -43,17 +55,35 @@ while [ $# -gt 0 ]; do
     --app) APP="${2:?}"; shift ;;
     --work) WORK="${2:?}"; shift ;;
     --timeout) TIMEOUT="${2:?}"; shift ;;
+    --prepare) MODE=prepare; WORK="${2:?}"; shift ;;
+    --run) MODE=run; WORK="${2:?}"; shift ;;
+    --throwaway-key) THROWAWAY=1 ;;
     -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
   shift
 done
-[ -d "${APP}" ] || die "no app at ${APP}; build it first (menubar/build.sh release)."
-[ -x "${BIN}/sign_update" ] || die "Sparkle tools missing at ${BIN}"
+if [ "${MODE}" != prepare ] && [ "${COMMANDEM_IN_VM:-}" != 1 ] && [ "${COMMANDEM_ALLOW_HOST_APP_LAUNCH:-}" != 1 ]; then
+  die "REFUSED on the host: this test launches the throwaway app, which can take the owner's desktop. Use: make update-path-test-vm (runs it in the Tart VM). The owner can override with COMMANDEM_ALLOW_HOST_APP_LAUNCH=1."
+fi
+if [ "${MODE}" != run ]; then
+  [ -d "${APP}" ] || die "no app at ${APP}; build it first (menubar/build.sh release)."
+  [ -x "${BIN}/sign_update" ] || die "Sparkle tools missing at ${BIN}"
+fi
 [ -n "${WORK}" ] || WORK="$(mktemp -d /tmp/commandem-update-path.XXXXXX)"
 mkdir -p "${WORK}"
 WORK="$(cd "${WORK}" && pwd)"
-PUB="$(tr -d '[:space:]' < "${ROOT}/release/sparkle-public-ed-key")"
+if [ "${MODE}" = run ]; then
+  GOODKEY=""; PUB=""
+elif [ "${THROWAWAY}" = 1 ]; then
+  GOODKEY="${WORK}/good.key"
+  python3 -I -c 'import os,base64;print(base64.b64encode(os.urandom(32)).decode())' > "${GOODKEY}"
+  chmod 600 "${GOODKEY}"
+  PUB="$(python3 -I "${ROOT}/scripts/ed25519_pub.py" "${GOODKEY}")" || die "could not derive the public key"
+else
+  GOODKEY=""
+  PUB="$(tr -d '[:space:]' < "${ROOT}/release/sparkle-public-ed-key")"
+fi
 PLACEHOLDER_FEED="https://update-path-test.invalid/appcast.xml"
 SRVPID=""; APPPID=""
 
@@ -85,6 +115,9 @@ package() { # build-number out-dir
   rm -f "$2/stage/Commandem-0.0.0-updatetest-b$1-macos-arm64.zip"
   ditto -c -k --keepParent "${st}" "$2/Commandem-0.0.0-updatetest-b$1-macos-arm64.zip"
 }
+if [ "${MODE}" = run ]; then
+  PORT="$(cat "${WORK}/port")"; PREFIX="http://127.0.0.1:${PORT}/"
+else
 echo "== packaging A (build ${BN_A}) and B (build ${BN_B})"
 package "${BN_A}" "${WORK}/pkgA"
 package "${BN_B}" "${WORK}/pkgB"
@@ -92,12 +125,13 @@ ZIP_B="$(ls "${WORK}"/pkgB/Commandem-*-b${BN_B}-*.zip)"
 
 PORT="$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')"
 PREFIX="http://127.0.0.1:${PORT}/"
+echo "${PORT}" > "${WORK}/port"
 
 # 2. appcast for B only, signed by the real Commandem key (Keychain).
 mkdir -p "${WORK}/feed-good"
 cp "${ZIP_B}" "${WORK}/feed-good/"
-echo "== generating appcast (signs with the keychain account 'commandem')"
-"${ROOT}/scripts/make-appcast.sh" --archives "${WORK}/feed-good" --download-url-prefix "${PREFIX}good/" >"${WORK}/appcast.log" 2>&1 \
+echo "== generating appcast (signs with ${GOODKEY:-the keychain account 'commandem'})"
+"${ROOT}/scripts/make-appcast.sh" --archives "${WORK}/feed-good" --download-url-prefix "${PREFIX}good/" ${GOODKEY:+--ed-key-file "${GOODKEY}"} >"${WORK}/appcast.log" 2>&1 \
   || { cat "${WORK}/appcast.log" >&2; die "make-appcast failed"; }
 SIG="$(sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p' "${WORK}/feed-good/appcast.xml" | head -1)"
 [ -n "${SIG}" ] || SIG="$(sed -n 's|.*<sparkle:edSignature>\(.*\)</sparkle:edSignature>.*|\1|p' "${WORK}/feed-good/appcast.xml" | head -1)"
@@ -112,6 +146,11 @@ BADSIG="$("${BIN}/sign_update" --ed-key-file "${WORK}/throwaway.key" -p "${ZIP_B
 [ -n "${BADSIG}" ] && [ "${BADSIG}" != "${SIG}" ] || die "throwaway signature not produced or equals the real one"
 sed -e "s|${SIG}|${BADSIG}|" -e "s|/good/|/bad/|g" "${WORK}/feed-good/appcast.xml" > "${WORK}/feed-bad/appcast.xml"
 grep -q "${BADSIG}" "${WORK}/feed-bad/appcast.xml" || die "could not build the negative appcast"
+fi
+if [ "${MODE}" = prepare ]; then
+  echo "prepared: ${WORK} (apps, signed feeds, port ${PORT}); nothing was launched"
+  exit 0
+fi
 mkdir -p "${WORK}/serve"
 ln -sfn "${WORK}/feed-good" "${WORK}/serve/good"
 ln -sfn "${WORK}/feed-bad" "${WORK}/serve/bad"
@@ -130,9 +169,25 @@ run_case() { # name feed-subdir  -> sets RESULT_VERSION
   defaults write "${ID}" SUAutomaticallyUpdate -bool true
   defaults write "${ID}" SUSendProfileInfo -bool false
   echo "== case ${name}: installed A=$(version_of "${inst}/Commandem.app"), feed ${PREFIX}${dir}/appcast.xml"
-  HOME="${home}" COMMANDEM_HOME="${home}/support" COMMANDEM_SUPPORT_DIR="${home}/support" \
-    "${inst}/Commandem.app/Contents/MacOS/Commandem" >"${WORK}/app-${name}.log" 2>&1 &
-  APPPID=$!
+  if [ "${COMMANDEM_IN_VM:-}" = 1 ]; then
+    # Guest: start the app in the logged-in GUI session (launchctl asuser), as the other guest gates do.
+    rm -f "${WORK}/app.pid"
+    {
+      echo '#!/bin/sh'
+      echo "export HOME='${home}' COMMANDEM_HOME='${home}/support' COMMANDEM_SUPPORT_DIR='${home}/support'"
+      echo "'${inst}/Commandem.app/Contents/MacOS/Commandem' > '${WORK}/app-${name}.log' 2>&1 &"
+      echo "echo \$! > '${WORK}/app.pid'"
+      echo "wait \$!"
+    } > "${WORK}/wrap-${name}.sh"; chmod +x "${WORK}/wrap-${name}.sh"
+    sudo -n launchctl asuser "$(id -u)" sudo -n -u "$(id -un)" -H "${WORK}/wrap-${name}.sh" &
+    for _ in $(seq 1 50); do [ -s "${WORK}/app.pid" ] && break; sleep 0.2; done
+    APPPID="$(cat "${WORK}/app.pid" 2>/dev/null || true)"
+    [ -n "${APPPID}" ] || die "the app wrapper never started in the guest GUI session"
+  else
+    HOME="${home}" COMMANDEM_HOME="${home}/support" COMMANDEM_SUPPORT_DIR="${home}/support" \
+      "${inst}/Commandem.app/Contents/MacOS/Commandem" >"${WORK}/app-${name}.log" 2>&1 &
+    APPPID=$!
+  fi
   # Sparkle's automatic mode downloads and verifies in the background, then
   # installs when the app quits. Wait until the archive was fetched, give the
   # verification a few seconds, quit A the way a user would (SIGTERM), then
