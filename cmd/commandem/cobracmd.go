@@ -1636,6 +1636,8 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("agents [<pattern>]", "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend). Agent Builder: `--templates`, `--create --template <slug>`, `--validate`, `--source <name>` (print the exact stored TOML/YAML/JSON, read-only), `--compile --engine <...>`, `--check`, `--import`/`--export --to managed-agents`, `--export --to managed-agents --deploy [--execute]` (originate + publish a local definition to Managed Agents), `--export --to outcome-gate` (stdout-only unreviewed manual draft), `--check-findings -` (stdin-only committed-location check), `--convert --to <toml|yaml|json>`.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("shared", false, "Scope to the shared persona library in the support directory (every project can use it): list it, or --create one. No project pattern.")
+				fs.Bool("with-shared", false, "With a project listing: also list shared personas whose name that project does not use (a project file of the same name wins). Shared rows are read-only there.")
 				fs.String("rename", "", "Rename this agent (by name/filename) in the given project.")
 				fs.String("to", "", "New name for --rename; target for --export (managed-agents|outcome-gate|schedule-rule) or --convert (toml|yaml|json).")
 				fs.String("show", "", "Print just this agent's instructions body (no frontmatter), read-only.")

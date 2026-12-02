@@ -30,6 +30,7 @@ Flags:
       --output string           With --export --to managed-agents: write to this file instead of stdout.
       --rename string           Rename this agent (by name/filename) in the given project.
       --set string              Edit these fields of an agent definition from a JSON patch on stdin ({"description":"...","tools.allow":["read"]}), keeping the source file's comments and encoding. Previews and validates by default; --apply writes.
+      --shared                  Scope to the shared persona library in the support directory (every project can use it): list it, or --create one. No project pattern.
       --show string             Print just this agent's instructions body (no frontmatter), read-only.
       --source string           Print this agent definition's exact stored TOML/YAML/JSON source, read-only (the Raw-toggle backend).
       --template string         With --create: instantiate this built-in template slug as the new agent definition.
@@ -38,5 +39,6 @@ Flags:
       --to string               New name for --rename; target for --export (managed-agents|outcome-gate|schedule-rule) or --convert (toml|yaml|json).
       --tools string            With --create/--edit: comma-separated tool allowlist.
       --validate string         Validate this agent definition's schema, fleet policy, and outcome gate (if any).
+      --with-shared             With a project listing: also list shared personas whose name that project does not use (a project file of the same name wins). Shared rows are read-only there.
       --yaml                    With --export --to managed-agents: emit YAML instead of JSON.
       --yes                     With --deploy --execute: skip the confirmation prompt.
