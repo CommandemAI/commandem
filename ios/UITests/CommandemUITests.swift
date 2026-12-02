@@ -29,6 +29,10 @@ final class CommandemUITests: XCTestCase {
         app.buttons["Fleet"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["fleet.list"].waitForExistence(timeout: 5))
 
+        app.buttons["Bridge"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["bridge.list"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["bridge.tile.waiting"].exists)
+
         // The inbox is not a root any more: Needs you carries the approvals
         // and plans, and a project page carries its own Review page.
         app.buttons["Needs you"].tap()

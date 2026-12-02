@@ -1,13 +1,16 @@
 import Foundation
 
 /// The root destinations of the phone and tablet shell: the shared layout,
-/// exactly Needs you / Chats / Fleet in that order. Ids and order mirror
-/// `app_tabs` in contract/vocab.json; labels mirror `app_tab_labels`. iOS and
-/// Android are a matched pair, so no fourth root destination is added here.
+/// Needs you / Chats / Fleet / Bridge in that order. Ids and order mirror
+/// `app_tabs` in contract/vocab.json; labels mirror `app_tab_labels`. Owner
+/// decision 2026-12-01: Bridge is the fourth tab on iOS, Android and web.
+/// vocab.json lists it today only under `web_extra_sections`, so the table
+/// here carries it until `app_tabs` does.
 enum MobileRootTab: String, CaseIterable, Identifiable {
     case needsYou = "needs_you"
     case chats
     case fleet
+    case bridge
 
     var id: String { rawValue }
 
@@ -16,6 +19,7 @@ enum MobileRootTab: String, CaseIterable, Identifiable {
         case .needsYou: "Needs you"
         case .chats: "Chats"
         case .fleet: "Fleet"
+        case .bridge: "Bridge"
         }
     }
 
@@ -24,6 +28,7 @@ enum MobileRootTab: String, CaseIterable, Identifiable {
         case .needsYou: "bell.badge"
         case .chats: "bubble.left.and.bubble.right"
         case .fleet: "point.3.connected.trianglepath.dotted"
+        case .bridge: "gauge.with.dots.needle.bottom.50percent"
         }
     }
 

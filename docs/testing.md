@@ -101,6 +101,88 @@ execution. Persistent asleep or unknown state fails as `INSTRUMENT_INVALID`;
 assertions alone are not readiness. Fake-tool Go controls inject display
 readings into the real policy and do not manipulate the owner's display.
 
+## Native gates that launch the app run in the VM only
+
+Owner directive 2026-11-28: nothing that activates an app or takes focus runs on
+the owner's desktop. Three gates launch the app, so each has a VM target and the
+host form refuses:
+
+| Host target | Host behavior | VM target |
+|---|---|---|
+| `make swift-test-batch` | ordinary and snapshot cohorts run (no launch); the relaunch cohort (`LiveChatRelaunchRuntimeTests`) is **not run** and says so; no complete-suite memo is recorded | `make swift-test-batch-vm` |
+| `make menubar-relaunch-test` | refuses (exit 1) unless `COMMANDEM_IN_VM=1` | `make swift-test-batch-vm` |
+| `make soak` | refuses (exit 1) unless `COMMANDEM_IN_VM=1` | `make soak-vm` |
+
+All three VM targets share `scripts/vm-load-gate.sh` (refuse with exit 75 when
+the 1-minute load is 14 or more, or two VMs already run; `COMMANDEM_VM_GATE_WAIT=<s>`
+waits) and `vm-gate-guard.sh` (one gate run per VM). They boot `commandem-tahoe27-qa`
+headless through `scripts/vm-run.sh`, copy the build in, run a guest script and copy the
+results out. Build on the host first (the Makefile target does).
+
+- `make swift-test-batch-vm`: builds the test bundle on the host
+  (`swiftpm.sh build --build-tests -c debug`). The guest has no Xcode, so `vm-run.sh --share`
+  mounts the host's Xcode read-only (`tart --dir`, seen at `/Volumes/My Shared Files/xcode`);
+  the guest script links it to `/Applications/Xcode.app`, runs `xcode-select -s` and
+  `xcodebuild -license accept` (guest-only state; the fixtures use `#!/usr/bin/python3`, which
+  needs an active developer dir) and runs the bundle with `xctest -XCTest <classes>`, one
+  cohort at a time (ordinary, relaunch, snapshot; class lists from `swift test list`). Each
+  cohort is bounded (`BATCH_COHORT_TIMEOUT`, default 3000 s). Prints
+  `swift-test-batch-vm: ordinary=N relaunch=N snapshot=N` and exits 0 only when all are 0 and
+  each ran at least one test; a missing share is a harness failure (70).
+  Knobs: `BATCH_COHORTS="ordinary relaunch"` (subset), `BATCH_CLASSES='<ERE>'` (scope to
+  matching classes).
+  **Known gap (2026-12-01):** the relaunch cohort is green in the guest (18 of 18, about
+  130 s). The full ordinary cohort is NOT green there: a first attempt showed 64 failures
+  in the first 2,700 tests and then hung on `CollaborationCapturedRetryReviewTests`
+  (killed after 14 minutes). Not triaged; the 4 CPU / 4 GB guest and host-only fixtures
+  are suspects. Until that is triaged the full-batch gate for ordinary and snapshot
+  cohorts stays `make swift-test-batch` on the host, and the VM target is the home of the
+  app-launching cohort.
+  **Planted control:** `make swift-test-batch-vm PLANT_TEST_FAILURE=1` sets
+  `COMMANDEM_PLANT_TEST_FAILURE=1`, which makes `PlantedFailureControlTests` fail; the batch
+  exits non-zero and prints `CONTROL HELD` when the log names the planted failure (or says
+  the red came from elsewhere). The same scoped command without the knob exits 0. Seen on
+  2026-12-01 with `BATCH_COHORTS="ordinary relaunch"
+  BATCH_CLASSES='PlantedFailureControlTests$|LiveChatRelaunchRuntimeTests$'`: planted run
+  exit 1 (make exit 2) in 114 s; clean run exit 0 in 80 s.
+- `make soak-vm`: launches the debug app with `COMMANDEM_SOAK=1` in the guest GUI session
+  against a staged throwaway support dir; PASS needs the explicit
+  `commandem-soak: PASS` line. Control: `SOAK_PLANT=nopass` (the app is not started, the
+  verdict must be red). **Not calibrated:** the first VM soak (2026-12-01) ran to a verdict but
+  read FAIL with `rl.dispatch` STALLs on the 4 CPU guest; whether that is the VM or the code
+  is unknown, so a VM soak FAIL is not yet evidence of a regression.
+- `make packaged-install-check-vm VM=commandem-sonoma-qa|commandem-sequoia-qa [APP=...]`:
+  the packaged-app install check (RC gates 9 and 10). Boots headless, copies the built
+  `Commandem.app` (or a package zip) in, records `sw_vers`, installs to `/Applications`,
+  verifies the signature, launches it in the guest GUI session, requires it alive for 15 s,
+  quits it gracefully and records the exit status and any new crash report. Default app:
+  `menubar/.build/Commandem.app`. Control: `PLANT=corrupt-bundle` overwrites the staged
+  executable and the check must go red. Only one QA VM can run at a time while
+  `pathem-tahoe27-dev` holds the other slot. Seen 2026-12-01 with the installed 1.1.0 app:
+  macOS 14.8.7 (sonoma) PASS in 38 s; macOS 15.7.7 (sequoia) FAIL once, with the app exiting by itself
+  with status 0 within 15 s; after the script fix below it passed 11 of 11 runs on sequoia and
+  5 of 5 on sonoma with a 1.1.0 build from main. The cause is the app's singleton guard: the
+  app is a login item in both guests, so a Commandem is already running (holding
+  `.singleton.lock` and `ui.lock`) at boot, and a second instance logs `duplicate instance ...
+  quitting (singleton lock held)` and exits 0 by design. The check now judges aliveness on the
+  launched child PID, prints `app.log`, the `instance-guard.log` tail and a process census on
+  an early exit, records `preflight.txt` (census, lock holders, `sfltool dumpbtm`), and writes
+  each control to its own output dir. Knobs: `RUNS=N`, `ISOLATE_SUPPORT=1`,
+  `HANG_RECOVER_OFF=1`; control `PLANT=preexisting` starts a first instance with `open` and
+  must go red with "exited by itself" (seen on sonoma). The corrupt-bundle control is red on
+  both (`FAIL codesign`).
+  **Login item (2026-12-01):** the preflight now disables it for the guest, then verifies no
+  Commandem process and no `ui.lock`/`singleton.lock` holder before the check. `sfltool
+  resetbtm` needs interactive authorization (denied over ssh, hangs on a GUI prompt) and System
+  Events login items time out, and the BTM database is never edited by hand, so the preflight
+  sets the app's own `loginItem.wanted=false`, stops every instance and removes
+  `/Applications/Commandem.app`; the check reinstalls it and removes it again at exit, followed
+  by `sync` (an unflushed delete came back at the next boot because the VM is stopped hard).
+  What persists in a guest: the `loginItem.wanted=false` preference, no installed app between
+  runs, and the untouched (now dangling) BTM entry. `preflight.txt` records what was disabled.
+  Controls: `SKIP_LOGIN_ITEM_DISABLE=1` (old preflight, app left installed) shows the boot-time
+  instance at preflight on the next boot; `KEEP_INSTALLED=1` leaves the app in place.
+
 ## Sidebar stream lifecycle test catalog
 
 `SidebarStreamLifecycleReceivingTests` launches a fresh owned XCTest worker with
@@ -210,6 +292,41 @@ useful:
   (or an agent) runs, not part of the hermetic Go/Swift unit suites. Keep
   the harness itself hermetic otherwise: fixture data only, no network, no
   real registry, no focus steal.
+
+## How the iOS app is tested visually (`make ios-snapshots`)
+
+The iOS twin of `make snapshots`. `ios/SnapshotTests/IOSSnapshotTests.swift`
+(target `CommandemSnapshotTests`, scheme `CommandemSnapshots`, hosted in the
+app) renders each main screen from `DemoData` in a hosting controller inside a
+real `UIWindow`, inside a HEADLESS simulator process, to PNGs under
+`ios/.snapshots/` (gitignored): Needs you, Chats, Fleet, Bridge, and a project
+page with its Plan, Queue, Review and Diff pages; dark (Midnight) and light
+(Paper); an iPhone (default iPhone 16 Pro) and an iPad (iPad Pro 11-inch M4,
+`IOS_SNAPSHOT_PAD=none` skips it). 36 PNGs plus `manifest-<device>.json`.
+
+`scripts/ios_snapshots.py` drives it and is wrapped in `commandem slot run
+--label ios-snapshots` by the Makefile (`-jobs 2`). Doctrine:
+
+- **Never the owner's desktop.** Simulators are booted with `simctl boot` only;
+  Simulator.app is never opened and no UI-test runner or key window is used.
+  A guard polls `lsappinfo front` every 0.2 s for the whole run and kills the
+  run if Simulator, or any process descended from the run, comes to the front.
+  The sample count and front-app tally are printed and saved to
+  `ios/.snapshots/guard.json`.
+- **Non-blank means content, not opacity.** Each PNG must be at least 99%
+  opaque, have at least 0.1% of pixels differing from its dominant color and at
+  least 20 distinct 4-bit colors. An empty view still paints an opaque
+  background, so opacity alone would pass it. The floors are checked in the
+  test; the script also fails on a missing PNG or a guard trip.
+- **The check can fail.** `IOS_SNAPSHOT_BREAK=<screen> make ios-snapshots`
+  renders that screen empty and must exit non-zero (the planted control).
+- **Eyeball the renders** before shipping an iOS UI change, as with
+  `make snapshots`. A new or restyled iOS screen gets a case in
+  `IOSSnapshotTests.screens`.
+- Dev-run only: it needs xcodebuild and an installed iOS simulator runtime, so
+  it is not in `go test` or pre-commit. `make ios-test` still runs the logic
+  tests; the snapshot sources live outside `ios/Tests` because SwiftPM
+  compiles that directory without the SwiftUI views.
 
 ## How the ASSEMBLED window is tested visually (`make live-snapshots`)
 
@@ -517,6 +634,10 @@ calls. Mission 1125. Pieces:
   it to FAIL. A flow is not done until its control was seen failing.
 
 ## How the app is tested under interaction (`make soak`)
+
+> Since 2026-12-01 `make soak` refuses on the host (it launches the app); run it with
+> `make soak-vm` (see "Native gates that launch the app run in the VM only"). The text
+> below describes the harness itself, which is unchanged.
 
 The third harness, and for UI-PERF changes the REQUIRED bar. Born 2026-08-09,
 when three typing-driven freezes shipped in one day past unit suites, both

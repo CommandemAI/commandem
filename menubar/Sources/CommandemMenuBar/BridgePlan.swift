@@ -28,7 +28,7 @@ enum BridgeSectionID: String, CaseIterable, Equatable {
 
     var title: String {
         switch self {
-        case .waiting: return "Waiting on you"
+        case .waiting: return "Decisions"
         case .trouble: return "Trouble"
         case .running: return "Running"
         case .queued: return "Queued"

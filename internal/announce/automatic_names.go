@@ -33,7 +33,7 @@ func mutateNameDirectory(change func([]NameBinding) ([]NameBinding, NameBinding,
 		return result, nil
 	}
 	if len(next) > MaxNames {
-		return NameBinding{}, errors.New("announce: lane name limit reached (old aliases are retained for delivery)")
+		return NameBinding{}, ErrNameLimit
 	}
 	sort.Slice(next, func(i, j int) bool { return next[i].Name < next[j].Name })
 	data, err := json.MarshalIndent(nameRegistry{NamedSchemaVersion, next}, "", "  ")
@@ -80,18 +80,27 @@ func EnsureName(project, agent, key string) (NameBinding, error) {
 	}
 	base := projectSlug + "-" + agentSlug
 	return mutateNameDirectory(func(bs []NameBinding) ([]NameBinding, NameBinding, error) {
-		used := map[string]bool{}
 		for _, b := range bs {
-			used[b.Name] = true
 			if b.Project == project && b.PreferenceKey == key && b.AliasFor == "" {
 				return nil, b, nil
 			}
+		}
+		// At the cap, free the groups no live tab or registered project
+		// needs before refusing; a hand-set name is never reclaimed.
+		if len(bs) >= MaxNames && NameReclaimProbe != nil {
+			if in, ok := NameReclaimProbe(); ok {
+				bs = ReclaimForAllocation(bs, in, MaxNames-1)
+			}
+		}
+		used := map[string]bool{}
+		for _, b := range bs {
+			used[b.Name] = true
 		}
 		name := base
 		for i := 2; used[name]; i++ {
 			name = fmt.Sprintf("%s-%d", base, i)
 		}
-		b := NameBinding{Name: name, Project: project, PreferenceKey: key, CreatedAt: time.Now().UTC()}
+		b := NameBinding{Name: name, Project: project, PreferenceKey: key, CreatedAt: time.Now().UTC(), Origin: "auto"}
 		return append(bs, b), b, nil
 	})
 }
@@ -127,6 +136,7 @@ func RenameName(old, name string) (NameBinding, error) {
 			}
 		}
 		b.Name = name
+		b.Origin = "" // a rename is a choice, not an allocation
 		return append(bs, b), b, nil
 	})
 }

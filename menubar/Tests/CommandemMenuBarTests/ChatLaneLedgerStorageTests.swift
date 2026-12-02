@@ -54,6 +54,28 @@ final class ChatLaneLedgerStorageTests: XCTestCase {
         XCTAssertFalse(store.sawMainCallback, "birth, read and write callbacks must all run off main")
     }
 
+    func testInitEventModelLandsInTheWrittenEntryAndOnlyWhenItChanges() throws {
+        let store = try Store()
+        let queue = DispatchQueue(label: "lane-storage.model")
+        let binding = makeBinding(store, queue: queue)
+        defer { finish(binding, queue: queue, store: store) }
+        drain(binding)
+        XCTAssertNil(try store.snapshot().first { $0.pid == pid }?.model, "no init event yet: nothing guessed")
+        store.resetSaves()
+        let published = Published()
+        MainActor.assumeIsolated {
+            let lifecycle = ChatLaneLifecycle(ephemeral: false) { published.items.append($0); binding.update($0) }
+            lifecycle.observedModel("claude-sonnet-5-5")
+            lifecycle.observedModel("claude-sonnet-5-5")
+            lifecycle.observedModel("")
+            lifecycle.observedModel(nil)
+        }
+        drain(binding)
+        XCTAssertEqual(try store.snapshot().first { $0.pid == pid }?.model, "claude-sonnet-5-5")
+        XCTAssertEqual(published.items.count, 1, "an unchanged or empty model publishes nothing")
+        XCTAssertEqual(store.saveCount, 1)
+    }
+
     func testQueuedSnapshotsCoalesceToLatestAndDeduplicate() throws {
         let store = try Store()
         let queue = DispatchQueue(label: "lane-storage.coalesce")
@@ -339,3 +361,5 @@ final class ChatLaneLedgerStorageTests: XCTestCase {
         }
     }
 }
+
+private final class Published { var items: [ChatProcessLedger.Metadata] = [] }

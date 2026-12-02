@@ -75,6 +75,10 @@ enum ChatProcessLedger {
         // silent lane). Observational and additive: a row written before the
         // field existed has none, and the Go reader treats that as unknown.
         var account: String? = nil
+        // The model the lane reported at its init event. Additive and
+        // observational: absent until the Go side records it, and never
+        // guessed here.
+        var model: String? = nil
 
         // Match exactly the immutable receipt fields that existed before lane
         // metadata. State/session/preview changes cannot change cleanup authority.
@@ -87,7 +91,7 @@ enum ChatProcessLedger {
 
         enum CodingKeys: String, CodingKey, CaseIterable {
             case pid, lstart, project, agent, ownerPid, ownerLstart, preferenceKey
-            case address, state, preview, account
+            case address, state, preview, account, model
             case sessionID = "session_id"
             case lastTurnEnd = "last_turn_end"
             case transportDir = "transport_dir"
@@ -111,6 +115,14 @@ enum ChatProcessLedger {
         return ThemeStore.supportDir.appendingPathComponent("chat_processes.json")
     }
     private static let lock = NSLock()
+
+    /// Reported model per chat address. Entries with no address or no model
+    /// are left out; callers treat a missing key as "not reported".
+    static func models(in entries: [Entry]) -> [String: String] {
+        var out: [String: String] = [:]
+        for e in entries { if let a = e.address, let m = e.model, !m.isEmpty { out[a] = m } }
+        return out
+    }
 
     private static func load() -> [Entry] {
         guard let data = try? Data(contentsOf: path),
@@ -238,6 +250,9 @@ enum ChatProcessLedger {
         // plain replace, not a merge -- the same discipline sessionID already uses.
         var transportDir: String? = nil
         var transportGeneration: UInt64? = nil
+        // The model the provider's init event reported. Carried and replaced
+        // like sessionID; nil until an init event names one.
+        var model: String? = nil
     }
 
     private static let writerQueue = DispatchQueue(label: "commandem.chat-lane-ledger", qos: .utility)
@@ -425,6 +440,7 @@ enum ChatProcessLedger {
             updated.preview = metadata.preview
             updated.transportDir = metadata.transportDir
             updated.transportGeneration = metadata.transportGeneration
+            updated.model = metadata.model
             if registration {
                 entries.removeAll { $0.pid == original.pid }
                 entries.append(updated)

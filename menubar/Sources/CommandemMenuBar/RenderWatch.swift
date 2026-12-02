@@ -536,6 +536,10 @@ enum RenderWatch {
         return la[0] / Double(max(cores, 1)) > 0.6
     }
 
+    /// Whole milliseconds of a measured wedge, for the `ms=` field on STALL lines
+    /// (the `%.1f` seconds field cannot show a 150-400 ms stall).
+    static func stallMillis(_ seconds: TimeInterval) -> Int { Int((seconds * 1000).rounded()) }
+
     /// shouldLogStall: the service-side decision -- a completed wedge of
     /// `duration` logs as a STALL when the tier is on, it met the threshold,
     /// and the HANG tier didn't already own the episode (a >=5s wedge logs
@@ -651,6 +655,7 @@ enum RenderWatch {
         counts[Recorder(view: view, context: context), default: 0] += 1
         if beatSentAt != nil, Thread.isMainThread { recordActivityLocked(context) }
         cumulative[view, default: 0] += 1
+        cumulativeByPane[context.pane, default: [:]][view, default: 0] += 1
         lock.unlock()
     }
 
@@ -666,6 +671,20 @@ enum RenderWatch {
     static func cumulativeSnapshot() -> [String: Int] {
         lock.withLock { cumulative }
     }
+
+    /// The same lifetime totals split by the HOSTING PANE tag the recorder
+    /// already carries ("bridge", "plan", "detail:chat", "admiral", "sidebar",
+    /// "?" for an unscoped view): pane -> view -> count. `cumulative` sums
+    /// these across panes, so per-screen render rates need no view-to-screen
+    /// table (Mission m-e1c2f028, Admiral coupling study).
+    private static var cumulativeByPane: [String: [String: Int]] = [:]
+
+    static func cumulativePaneSnapshot() -> [String: [String: Int]] {
+        lock.withLock { cumulativeByPane }
+    }
+
+    /// The work pane on screen over the detail tab ("" when none), as last marked.
+    static var shownWorkPane: String { lock.withLock { lastPane } }
 
     /// The lifetime totals, sorted busiest-first, formatted "Name xN".
     static func evalReport(top n: Int = 12) -> String {
@@ -739,6 +758,11 @@ enum RenderWatch {
     #endif
 
     #if DEBUG
+    static var stallThresholdForTesting: TimeInterval { stallThreshold }
+    static var stormLogURLForTesting: URL { stormLog }
+    #endif
+
+    #if DEBUG
     /// Test seam: hold the same lock the crash path contends on.
     static func withLockHeldForTesting(_ body: () -> Void) {
         lock.lock(); defer { lock.unlock() }
@@ -794,7 +818,13 @@ enum RenderWatch {
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 10) {
             if let line = RecoveryRelaunch.consumeReceipt() { persist("RELAUNCH-RECEIPT " + line) }
         }
-        schedule(on: DispatchQueue(label: "commandem.renderwatch", qos: .utility))
+        let samplerQueue = DispatchQueue(label: "commandem.renderwatch", qos: .utility)
+        lock.lock()
+        samplerGeneration += 1
+        let generation = samplerGeneration
+        sampler = samplerQueue
+        lock.unlock()
+        schedule(on: samplerQueue, generation: generation)
         #if DEBUG
         debugFreezeIfRequested()
         #endif
@@ -816,12 +846,40 @@ enum RenderWatch {
     }
     #endif
 
-    private static func schedule(on q: DispatchQueue) {
+    /// The sampler loop. A generation counter lets a debug test stop it; in a
+    /// release build the generation never changes, so the loop is unchanged.
+    private static var samplerGeneration = 0
+    private static var sampler: DispatchQueue?
+
+    private static func schedule(on q: DispatchQueue, generation: Int) {
         q.asyncAfter(deadline: .now() + 1) {
+            guard lock.withLock({ samplerGeneration == generation }) else { return }
             sample()
-            schedule(on: q)
+            schedule(on: q, generation: generation)
         }
     }
+
+    #if DEBUG
+    /// Test seam: stop the 1 s sampler a test started (or inherited) so its
+    /// drain of the recorder counts cannot race a test that reads them, and
+    /// let `start()` run again later. Waits (bounded) for a sample already
+    /// in flight, so nothing drains after this returns.
+    static func stopSamplerForTesting() {
+        let q: DispatchQueue? = lock.withLock {
+            samplerGeneration += 1
+            started = false
+            let q = sampler
+            sampler = nil
+            return q
+        }
+        guard let q else { return }
+        let done = DispatchSemaphore(value: 0)
+        q.async { done.signal() }
+        _ = done.wait(timeout: .now() + 3)
+    }
+
+    static var samplerRunningForTesting: Bool { lock.withLock { sampler != nil && started } }
+    #endif
 
     static func drainSampleCounts() -> [String: Int] {
         countsByView(drainRecorderCounts())
@@ -849,6 +907,10 @@ enum RenderWatch {
         let schema = 1
         let since: String
         let counts: [String: Int]
+        /// Additive (schema stays 1): lifetime totals per hosting pane, and
+        /// per pane per view. `counts` keeps summing across panes.
+        let countsByPane: [String: Int]
+        let countsByPaneView: [String: [String: Int]]
     }
 
     private static let processStart = RelaunchReceipt.currentProcessStart()
@@ -863,7 +925,10 @@ enum RenderWatch {
                             temp: fm.temporaryDirectory, pid: ProcessInfo.processInfo.processIdentifier)
         } ?? diagnosticsRoot
         let directory = root.appendingPathComponent("diagnostics", isDirectory: true)
-        let snapshot = CountsExport(since: stampFormatter.string(from: processStart), counts: cumulativeSnapshot())
+        let byPaneView = cumulativePaneSnapshot()
+        let snapshot = CountsExport(since: stampFormatter.string(from: processStart), counts: cumulativeSnapshot(),
+                                    countsByPane: byPaneView.mapValues { $0.values.reduce(0, +) },
+                                    countsByPaneView: byPaneView)
         let data = try JSONEncoder().encode(snapshot)
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         try data.write(to: directory.appendingPathComponent("renderwatch-counts.json"), options: .atomic)
@@ -873,6 +938,11 @@ enum RenderWatch {
     private static var nextCountsExport: DispatchTime = .now()
 
     private static func sample() {
+        #if DEBUG
+        // Admiral coupling study control: queue the planted stall BEFORE the
+        // heartbeat so the beat waits behind it (enqueue-to-service = the stall).
+        PlantedStall.sampleTick()
+        #endif
         // AX REQUEST RATE (phase 170): how many accessibility requests actually
         // arrived in the last second. This is the measurement that replaced an
         // inference -- a TCC grant cannot distinguish an input-event monitor
@@ -1379,8 +1449,8 @@ enum RenderWatch {
                 // moments self-documenting instead of invisible.
                 let s = String(format: "%.1f", stalled)
                 let topS = { () -> String in lock.lock(); defer { lock.unlock() }; return topViewsLocked(3) }()
-                log("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS)", window: activity.window)
-                persist("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS)" + loadNote(), window: activity.window)
+                log("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS) ms=\(stallMillis(stalled))", window: activity.window)
+                persist("STALL main busy \(s)s pane=\(ctx) views=\(topS.isEmpty ? "none" : topS) ms=\(stallMillis(stalled))" + loadNote(), window: activity.window)
                 // Same content-shape record as the HANG path: every felt lag
                 // becomes a repro recipe, not only the full freezes.
                 MainActor.assumeIsolated {

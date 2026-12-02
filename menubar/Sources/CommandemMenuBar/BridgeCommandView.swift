@@ -414,9 +414,9 @@ struct BridgeCommand: Equatable {
         let agent = displayAgent(l.agent)
         let model = text(l.model)
         let who: String
-        if let agent, let model { who = agent + " · " + model }
-        else if let agent { who = agent + " · model not reported" }
-        else { who = "Agent not reported" }
+        if let agent {
+            who = agent + " · " + LaneModelText.text(model: model, started: text(l.last_update) != nil)
+        } else { who = "Agent not reported" }
         let id = l.id ?? ((l.project ?? "") + "/" + (l.name ?? ""))
         var actions: [BridgeAction] = []
         switch l.kind {
