@@ -620,8 +620,15 @@ func TestGrokG8LiveReaderOnFakeProfiles(t *testing.T) {
 	if v := c.runG8(); v.Verdict != "INCONCLUSIVE" || !strings.Contains(v.Reason, "no account usage command") {
 		t.Fatalf("no usage command must be INCONCLUSIVE with the reason, got %+v", v)
 	}
-	// With a usage source, the signed-in profile reads a value and PASSES.
+	// A session context percentage is not a subscription balance.
 	usage := filepath.Join(t.TempDir(), "usage.sh")
+	writeF(t, usage, "#!/bin/sh\necho '41% of the session context window'\n")
+	_ = os.Chmod(usage, 0700)
+	c.cfg.usageCmd = []string{usage}
+	if v := c.runG8(); v.Verdict != "INCONCLUSIVE" {
+		t.Fatalf("session usage must be INCONCLUSIVE, got %+v", v)
+	}
+	// With account usage, the signed-in profile reads a value and PASSES.
 	writeF(t, usage, "#!/bin/sh\necho '41% used'\n")
 	_ = os.Chmod(usage, 0700)
 	c.cfg.usageCmd = []string{usage}
