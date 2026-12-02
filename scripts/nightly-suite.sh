@@ -44,7 +44,17 @@ git -C "$checkout" reset --quiet --hard "$sha" >> "$log" 2>&1
 status=0
 # Per-test durations for every package, next to the log (Mission m-b804d195).
 export COMMANDEM_GO_TEST_JSON_OUT="$log.test.jsonl"
-(cd -- "$checkout" && commandem slot run --label nightly -- make test) >> "$log" 2>&1 || status=$?
+# The Mac slept 03:10 to 05:15 on 2026-12-01 and stalled the suite six times
+# for 15 minutes each (Mission m-ac98476b). On macOS, caffeinate -i holds an
+# idle-sleep assertion for the whole run; elsewhere run unwrapped and say so.
+suite=(commandem slot run --label nightly -- make test)
+if command -v caffeinate >/dev/null 2>&1; then
+    suite=(caffeinate -i "${suite[@]}")
+    echo "nightly-suite: running under caffeinate -i to prevent idle sleep" >> "$log"
+else
+    echo "nightly-suite: caffeinate not found; the machine may sleep during the run" >> "$log"
+fi
+(cd -- "$checkout" && "${suite[@]}") >> "$log" 2>&1 || status=$?
 # The cheap check (build, vet, gofmt) also runs nightly so the project's
 # Checks tab, fed by its stored report, never goes stale while the suite
 # passes. It runs after the suite whatever the suite's result.

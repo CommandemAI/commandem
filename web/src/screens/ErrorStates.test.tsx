@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ApiClient } from "../api/client";
+import type { HealthResponse, PairDevicesResponse } from "../api/types";
+import { PolledResource, type ResourceState } from "../state/resource";
+import { ChatScreen } from "./ChatScreen";
+import { SettingsScreen } from "./SettingsScreen";
+
+// Mission m-10ee9e67: a server 503 must read as an error with its reason and
+// a retry, never as "No other devices paired" / "No projects match".
+const api = new ApiClient("fake-token");
+const REASON = "Service Unavailable (503)";
+
+function resource<T>(state: Partial<ResourceState<T>>): PolledResource<T> {
+  const r = new PolledResource<T>(() => new Promise<T>(() => {}), { intervalMs: 999999 });
+  r.stateSignal.set({ data: null, error: null, loading: false, stale: false, fetchedAt: null, ...state });
+  return r;
+}
+function settings(health: PolledResource<HealthResponse>, devices: PolledResource<PairDevicesResponse>): string {
+  return renderToStaticMarkup(
+    React.createElement(SettingsScreen, { api, onSignOut: () => {}, healthResource: health, devicesResource: devices } as any),
+  );
+}
+function chats(extra: Record<string, unknown>, projects: unknown[] = []): string {
+  return renderToStaticMarkup(
+    React.createElement(ChatScreen, { api, route: { screen: "chat" }, projects, deviceScope: "dispatch", ...extra } as any),
+  );
+}
+
+test("Settings on a 503: error with reason and Try again, no false 'No other devices paired' or endless Checking", () => {
+  const html = settings(resource<HealthResponse>({ error: REASON }), resource<PairDevicesResponse>({ error: REASON }));
+  assert.equal((html.match(/role="alert"/g) ?? []).length, 2, "both sections show an error");
+  assert.ok(html.includes(REASON));
+  assert.equal((html.match(/Try again/g) ?? []).length, 2);
+  assert.doesNotMatch(html, /No other devices paired/);
+  assert.doesNotMatch(html, /Checking\.\.\./);
+});
+
+test("Settings control: a 200 with an empty device list still says no other devices paired", () => {
+  const html = settings(
+    resource<HealthResponse>({ data: { device_scope: "dispatch", allow_dispatch: true } as HealthResponse }),
+    resource<PairDevicesResponse>({ data: { devices: [] } as unknown as PairDevicesResponse }),
+  );
+  assert.match(html, /No other devices paired/);
+  assert.doesNotMatch(html, /role="alert"/);
+});
+
+test("Chats on a 503: error with reason and Try again, not 'No projects match'", () => {
+  const html = chats({ projectsError: REASON, onRetryProjects: () => {} });
+  assert.match(html, /role="alert"/);
+  assert.ok(html.includes(REASON));
+  assert.match(html, /Try again/);
+  assert.doesNotMatch(html, /No projects match/);
+});
+
+test("Chats control: a true-empty list (no error) still says no projects match", () => {
+  const html = chats({ projectsError: null });
+  assert.match(html, /No projects match/);
+  assert.doesNotMatch(html, /role="alert"/);
+});

@@ -51,7 +51,10 @@ struct ChatQuotaHoldBanner: View, Equatable {
             parts.append("\(provider) · usage limit")
         }
         if heldCount > 0 { parts.append("\(heldCount) held") }
-        if let at = hold.resetsAt {
+        if let at = hold.resetsAt, hold.resumeSource == .recheck {
+            let f = DateFormatter(); f.timeStyle = .short; f.dateStyle = .none
+            parts.append("checking again \(f.string(from: at))")
+        } else if let at = hold.resetsAt {
             let f = DateFormatter(); f.timeStyle = .short; f.dateStyle = .none
             parts.append("resets \(f.string(from: at)) (in \(relative(at, now: now)))")
         }

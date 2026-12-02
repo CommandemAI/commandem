@@ -256,6 +256,11 @@ REVIEW_FILES = ("scripts/site_styles.py", "scripts/site_screenshots.py", "script
     "gallery/" + slug + ".html" for slug in CONTENT_PAGES + ARTICLE_PAGES
 ) + CONTRACTS
 MAX_AGE_DAYS = 30
+# Pages whose review date is owned by a data file that is only moved when its
+# entries are re-checked (known-issues: docs/known-issues.json as_of). They may
+# carry an older date than the manifest, never a newer one, and never past the
+# 30-day window. Source and release must still match the manifest.
+DATA_DATED_PAGES = ("known-issues",)
 
 
 class Metadata(HTMLParser):
@@ -321,7 +326,19 @@ def freshness_errors(root, today):
             if page.duplicates:
                 errors.append("duplicate content metadata: " + slug)
             for field in ("reviewed", "source", "release"):
-                if page.values.get("commandem-content-" + field) != manifest[field]:
+                found = page.values.get("commandem-content-" + field)
+                if field == "reviewed" and slug in DATA_DATED_PAGES:
+                    try:
+                        own = date.fromisoformat(found)
+                    except (TypeError, ValueError):
+                        errors.append("content metadata differs from review manifest: " + slug + "/" + field)
+                        continue
+                    if own > reviewed:
+                        errors.append("content metadata date is newer than the review: " + slug)
+                    elif (today - own).days > MAX_AGE_DAYS:
+                        errors.append("content metadata date is older than 30 days: " + slug)
+                    continue
+                if found != manifest[field]:
                     errors.append("content metadata differs from review manifest: " + slug + "/" + field)
         return errors, manifest
     except (OSError, ValueError, TypeError, KeyError) as exc:
