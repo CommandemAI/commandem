@@ -198,10 +198,7 @@ struct ProjectOverviewTab: View {
     }
 
     private func liveNeeds(_ m: ProjectOverviewModel) -> ProjectOverviewModel {
-        guard let rows = OverviewNeeds.live(model.needsYou, project: project) else { return m }
-        var out = m
-        out.needsYou = rows
-        return out
+        m.withLiveNeeds(model.needsYou, project: project)
     }
 
     // MARK: body
