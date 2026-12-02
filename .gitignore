@@ -125,3 +125,6 @@ windows/**/obj/
 # Local Swift wire-package build products.
 contract/.build/
 !/internal/launch/
+
+# Local Muse CLI schema captures from live checks
+/.muse-local-capture/
