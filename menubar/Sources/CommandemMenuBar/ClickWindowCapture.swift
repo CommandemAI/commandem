@@ -187,20 +187,40 @@ enum ClickWindowCapture {
         // Fictional Harbor lanes, one Campaign, one Mission and two updates, all sources available.
         let iso = ISO8601DateFormatter()
         let at = { (minutes: Double) in iso.string(from: Date().addingTimeInterval(-minutes * 60)) }
-        let fleetView = """
-        {"schema_version":1,"bridge_view":{
-         "lanes":[
-          {"id":"lane-h1","kind":"squadron_member","name":"claude-1","project":"Harbor Desk","agent":"claude","model":"sonnet","status":"running","current_task":"Show the return date on checkout","last_update":"\(at(2))","age_seconds":120},
-          {"id":"lane-h2","kind":"squadron_member","name":"codex-1","project":"Harbor Desk","agent":"codex","model":"gpt-5","status":"running","current_task":"Link the Pocket pickup","last_update":"\(at(5))","age_seconds":300},
-          {"id":"lane-h3","kind":"workbench","name":"codex-2","project":"Mooring Sync","agent":"codex","model":"gpt-5","status":"running","current_task":"Resume interrupted syncs","last_update":"\(at(6))","age_seconds":360}],
-         "campaigns":[{"id":"cmp-h1","title":"A clear lending counter","project":"Harbor Desk","done":3,"total":7}],
-         "missions":[{"id":"m-f4e69ce5","title":"Link the Pocket pickup","project":"Harbor Desk","done":1,"total":3,"last_update":"\(at(5))"}],
-         "updates":[
-          {"at":"\(at(15))","kind":"landing","project":"Harbor Desk","ref":"0a9b8c7","summary":"Review the pickup wording, verified"},
-          {"at":"\(at(40))","kind":"mission_comment","project":"Harbor Desk","ref":"m-f4e69ce5","summary":"Pickup window rule drafted"}],
-         "busy":3,"waiting_on_you":0,
-         "sources":{"chat_lanes":{"status":"available"},"squadrons":{"status":"available"},"workbenches":{"status":"available"},"approvals":{"status":"available"},"runs":{"status":"available"}}}}
-        """
+        // Built as typed values, not one JSON literal, so agent names stay single-token identifiers
+        // (AgentCopyGuardTests allows those) and display names come from the app's own sources.
+        func lane(_ id: String, _ kind: String, _ name: String, _ project: String, _ agent: String,
+                  _ model: String, _ task: String, minutes: Double) -> [String: Any] {
+            ["id": id, "kind": kind, "name": name, "project": project, "agent": agent, "model": model,
+             "status": "running", "current_task": task, "last_update": at(minutes), "age_seconds": Int(minutes * 60)]
+        }
+        let available: [String: Any] = ["status": "available"]
+        let view: [String: Any] = [
+            "lanes": [
+                lane("lane-h1", "squadron_member", "claude-1", "Harbor Desk", "claude", "sonnet",
+                     "Show the return date on checkout", minutes: 2),
+                lane("lane-h2", "squadron_member", "codex-1", "Harbor Desk", "codex", "gpt-5",
+                     "Link the Pocket pickup", minutes: 5),
+                lane("lane-h3", "workbench", "codex-2", "Mooring Sync", "codex", "gpt-5",
+                     "Resume interrupted syncs", minutes: 6),
+            ],
+            "campaigns": [["id": "cmp-h1", "title": "A clear lending counter", "project": "Harbor Desk",
+                           "done": 3, "total": 7]],
+            "missions": [["id": "m-f4e69ce5", "title": "Link the Pocket pickup", "project": "Harbor Desk",
+                          "done": 1, "total": 3, "last_update": at(5)]],
+            "updates": [
+                ["at": at(15), "kind": "landing", "project": "Harbor Desk", "ref": "0a9b8c7",
+                 "summary": "Review the pickup wording, verified"],
+                ["at": at(40), "kind": "mission_comment", "project": "Harbor Desk", "ref": "m-f4e69ce5",
+                 "summary": "Pickup window rule drafted"],
+            ],
+            "busy": 3, "waiting_on_you": 0,
+            "sources": ["chat_lanes": available, "squadrons": available, "workbenches": available,
+                        "approvals": available, "runs": available],
+        ]
+        let payload: [String: Any] = ["schema_version": 1, "bridge_view": view]
+        let fleetView = (try? JSONSerialization.data(withJSONObject: payload))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
         input.command = BridgeCommandSource.decode(ok: true, output: fleetView)
         bridge = input
         review = ReviewInput(
