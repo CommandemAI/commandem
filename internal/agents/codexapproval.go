@@ -174,7 +174,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 		return sid, err
 	}
 	prepareProviderChild(ctx, cmd, "codex", opts.Unattended)
-	if err = cmd.Start(); err != nil {
+	if err = startReapedProcess(ctx, cmd); err != nil {
 		return sid, err
 	}
 	tlog("app-server spawned")

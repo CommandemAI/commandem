@@ -1736,7 +1736,7 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 			return nil, nil, nil, false, fmt.Errorf("chat: stdout pipe: %w", oerr)
 		}
 		prepareProviderChild(ctx, c, "claude", opts.Unattended)
-		if serr := c.Start(); serr != nil {
+		if serr := startReapedProcess(ctx, c); serr != nil {
 			si.Close()
 			so.Close()
 			return nil, nil, nil, false, fmt.Errorf("chat: start claude: %w", serr)

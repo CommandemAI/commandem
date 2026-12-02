@@ -57,7 +57,7 @@ func ReadCodexQuotaAt(ctx context.Context, home string) (CodexQuotaReport, error
 	if err != nil {
 		return CodexQuotaReport{}, err
 	}
-	if err = cmd.Start(); err != nil {
+	if err = startReapedProcess(ctx, cmd); err != nil {
 		return CodexQuotaReport{}, err
 	}
 	defer func() { _ = in.Close(); _ = cmd.Cancel(); _ = out.Close(); _ = cmd.Wait() }()
