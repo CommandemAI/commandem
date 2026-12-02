@@ -12,8 +12,8 @@ import (
 )
 
 // The Claude stream pump must hand every raw line to the sub-agent enroller:
-// a background Agent start joins the sole open squadron and the READY
-// notification marks the member READY at the SHA it names.
+// a background Agent start joins the sole open squadron and its notification
+// marks it done. Only verified reports can mark a member READY.
 func TestPumpOutputEnrollsBackgroundSubagents(t *testing.T) {
 	st := squadron.OpenAt(t.TempDir())
 	sq := squadron.New("lane work", "Proj", time.Now())
@@ -39,8 +39,8 @@ func TestPumpOutputEnrollsBackgroundSubagents(t *testing.T) {
 	if err != nil || len(got.Members) != 1 {
 		t.Fatalf("the pump must enroll the background agent: %v %+v", err, got)
 	}
-	if m := got.Members[0]; m.ReadyHead != "6f05c22b1" || m.EnrolledBy != "dispatch" {
-		t.Fatalf("READY notification must reach the member: %+v", m)
+	if m := got.Members[0]; m.Status != squadron.StatusDone || m.Task != "READY" || m.ReadyHead != "" || m.ReadyAt != nil || m.EnrolledBy != "dispatch" {
+		t.Fatalf("completion must reach the member as prose: %+v", m)
 	}
 }
 
