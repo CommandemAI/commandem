@@ -24,6 +24,13 @@ struct AgentPersonaFile: Decodable, Equatable, Identifiable {
     var id: String { path }
     var toolsText: String { (tools ?? []).joined(separator: ", ") }
     var isReadOnly: Bool { readOnly ?? false }
+    /// A row from the shared persona library (`<support>/agents`), listed
+    /// through a project with `--with-shared`. It is read-only THROUGH the
+    /// project but editable in the library itself; a project file of the same
+    /// name wins and never appears here as shared.
+    var isShared: Bool { source == "shared" }
+    /// A read-only VS Code `.github/agents` file (not the shared library).
+    var isVSCode: Bool { isReadOnly && !isShared }
 
     enum CodingKeys: String, CodingKey {
         case path, name, description, model, tools, source
@@ -76,7 +83,7 @@ final class AgentPersonaSettingsModel {
         guard let path, !project.isEmpty else { agents = []; return }
         generation += 1
         let request = generation
-        let result = await CommandemExec.capture(commandemPath: path, ["agents", project, "--json"])
+        let result = await CommandemExec.capture(commandemPath: path, Self.listArgs(project: project))
         guard request == generation, !Task.isCancelled else { return }
         guard result.ok, let data = result.output.data(using: .utf8),
               let next = try? JSONDecoder().decode([AgentPersonaProjectEntry].self, from: data) else {
@@ -90,6 +97,26 @@ final class AgentPersonaSettingsModel {
         if !error.isEmpty { error = "" }
     }
 
+    /// The listing argv: the project's files plus the shared library's
+    /// personas the project does not name (project files win by name).
+    nonisolated static func listArgs(project: String) -> [String] {
+        ["agents", project, "--with-shared", "--json"]
+    }
+
+    /// Where a persona verb points: the project, or the shared library.
+    nonisolated static func scopeArgs(project: String, shared: Bool) -> [String] {
+        shared ? ["agents", "--shared"] : ["agents", project]
+    }
+
+    nonisolated static func deleteArgs(project: String, name: String, shared: Bool) -> [String] {
+        // The app confirms in its own alert, so the CLI prompt is answered.
+        scopeArgs(project: project, shared: shared) + ["--delete", name] + (shared ? ["--yes"] : [])
+    }
+
+    nonisolated static func showArgs(project: String, name: String, shared: Bool) -> [String] {
+        scopeArgs(project: project, shared: shared) + ["--show", name]
+    }
+
     /// Saves through `commandem agents`. Returns true on success (including an
     /// edit with nothing to change). On an edit only CHANGED fields are sent,
     /// because the Go side rewrites exactly the fields whose flags are present:
@@ -97,9 +124,9 @@ final class AgentPersonaSettingsModel {
     /// explicit `--model ""`, which removes the override.
     @discardableResult
     func save(path: String?, project: String, original: AgentPersonaDraft?,
-              draft: AgentPersonaDraft) async -> Bool {
+              draft: AgentPersonaDraft, shared: Bool = false) async -> Bool {
         guard let path, !saving else { return false }
-        guard let args = Self.saveArgs(project: project, original: original, draft: draft) else {
+        guard let args = Self.saveArgs(project: project, original: original, draft: draft, shared: shared) else {
             return true
         }
         saving = true
@@ -116,10 +143,11 @@ final class AgentPersonaSettingsModel {
     /// The exact `commandem agents` argv for a save, or nil when an edit
     /// changes nothing. Pure, so the field-selection rules are unit-tested.
     nonisolated static func saveArgs(project: String, original: AgentPersonaDraft?,
-                                     draft: AgentPersonaDraft) -> [String]? {
+                                     draft: AgentPersonaDraft, shared: Bool = false) -> [String]? {
+        let scope = scopeArgs(project: project, shared: shared)
         guard let original else {
-            var args = ["agents", project, "--create", draft.name,
-                        "--description", draft.description]
+            var args = scope + ["--create", draft.name,
+                                "--description", draft.description]
             if !draft.model.isEmpty { args += ["--model", draft.model] }
             if !draft.tools.isEmpty { args += ["--tools", draft.tools.joined(separator: ",")] }
             if !draft.instructions.isEmpty { args += ["--instructions", draft.instructions] }
@@ -131,7 +159,7 @@ final class AgentPersonaSettingsModel {
         if draft.tools != original.tools { changes += ["--tools", draft.tools.joined(separator: ",")] }
         if draft.instructions != original.instructions { changes += ["--instructions", draft.instructions] }
         guard !changes.isEmpty else { return nil }
-        return ["agents", project, "--edit", original.name] + changes
+        return scope + ["--edit", original.name] + changes
     }
 
     /// The CLI reports failures on stderr; stdout is usually empty then.
@@ -143,11 +171,12 @@ final class AgentPersonaSettingsModel {
     }
 
     @discardableResult
-    func delete(path: String?, project: String, name: String) async -> Bool {
+    func delete(path: String?, project: String, name: String, shared: Bool = false) async -> Bool {
         guard let path, !saving else { return false }
         saving = true
         defer { saving = false }
-        let result = await CommandemExec.capture(commandemPath: path, ["agents", project, "--delete", name])
+        let result = await CommandemExec.capture(commandemPath: path,
+            Self.deleteArgs(project: project, name: name, shared: shared))
         guard result.ok else {
             error = Self.failureText(result, fallback: "Deleting the persona failed.")
             return false
@@ -193,10 +222,10 @@ final class AgentPersonaSettingsModel {
     /// read is reported as a failure, never as an empty body: the edit sheet
     /// must not let a load error turn into a Save that erases the file's body.
     static func loadInstructions(path: String?, project: String,
-                                 name: String) async -> AgentInstructionsLoad {
+                                 name: String, shared: Bool = false) async -> AgentInstructionsLoad {
         guard let path else { return .failed("commandem path not resolved yet.") }
         let result = await CommandemExec.capture(commandemPath: path,
-            ["agents", project, "--show", name])
+            showArgs(project: project, name: name, shared: shared))
         guard result.ok else {
             return .failed(failureText(result, fallback: "Loading the instructions failed."))
         }
@@ -341,12 +370,15 @@ struct AgentPersonaSettingsPane: View {
             Button("Cancel", role: .cancel) { pendingDelete = nil }
             Button("Delete", role: .destructive) {
                 if let name = pendingDelete?.name {
-                    Task { await model.delete(path: commandemPath, project: project, name: name) }
+                    let shared = pendingDelete?.isShared ?? false
+                    Task { await model.delete(path: commandemPath, project: project, name: name, shared: shared) }
                 }
                 pendingDelete = nil
             }
         } message: {
-            Text("This removes \(pendingDelete?.name ?? "")'s .claude/agents file and, if it was built in the Agent Builder, its definition and every other file Commandem generated from it. Files written by hand are left in place. This cannot be undone.")
+            Text(pendingDelete?.isShared == true
+                 ? "This removes \(pendingDelete?.name ?? "") from the shared library, so every project that relies on it loses it. A project persona of the same name is not touched. This cannot be undone."
+                 : "This removes \(pendingDelete?.name ?? "")'s .claude/agents file and, if it was built in the Agent Builder, its definition and every other file Commandem generated from it. Files written by hand are left in place. This cannot be undone.")
         }
     }
 
@@ -361,10 +393,16 @@ struct AgentPersonaSettingsPane: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(agent.name).font(.body.weight(.medium))
-                    if agent.isReadOnly {
+                    if agent.isVSCode {
                         Label("VS Code, read-only", systemImage: "lock")
                             .font(.caption2).foregroundStyle(.secondary)
                             .help("Read from .github/agents. Make an editable copy to change it here; the copy takes precedence.")
+                    }
+                    if agent.isShared {
+                        Label("Shared", systemImage: "person.2")
+                            .font(.caption2).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("persona.shared")
+                            .help("From the shared library, available to every project. A persona in this project with the same name takes precedence.")
                     }
                 }
                 Text(agent.description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -379,8 +417,15 @@ struct AgentPersonaSettingsPane: View {
                 }
             }
             Spacer()
-            if agent.isReadOnly {
+            if agent.isVSCode {
                 Button("Make editable copy") { sheet = .duplicate(of: agent) }.buttonStyle(.link)
+            } else if agent.isShared {
+                Button("Edit shared") { sheet = AgentPersonaSheetRequest(kind: .edit, source: agent) }
+                    .buttonStyle(.link)
+                Button("Override in project") { sheet = .duplicate(of: agent) }.buttonStyle(.link)
+                Button(role: .destructive) { pendingDelete = agent } label: {
+                    Image(systemName: "trash")
+                }.buttonStyle(.plain).help("Delete from the shared library")
             } else {
                 Button("Edit") { sheet = AgentPersonaSheetRequest(kind: .edit, source: agent) }
                     .buttonStyle(.link)
@@ -493,18 +538,24 @@ struct AgentPersonaEditSheet: View {
     @State private var load: AgentInstructionsLoad = .loading
     @State private var saveError = ""
 
+    /// Editing a shared persona writes the library; for create and duplicate
+    /// the owner picks the scope with the toggle (a project copy by default).
+    @State private var saveToShared = false
     private var isCreate: Bool { existing == nil }
+    private var targetsShared: Bool { existing?.isShared ?? saveToShared }
     private var title: String {
         if let template {
+            if template.isShared { return "Project copy of \(template.name)" }
             return template.isReadOnly ? "Editable copy of \(template.name)" : "Duplicate \(template.name)"
         }
+        if existing?.isShared == true { return "Edit shared persona \(existing?.name ?? "")" }
         return isCreate ? "New persona" : "Edit \(existing?.name ?? "")"
     }
     /// A VS Code persona's tool names (search, fetch) and model names are not
     /// the vocabulary a .claude/agents file uses, so they are named here but
     /// not copied into the editable file.
     private var droppedNote: String {
-        guard let template, template.isReadOnly else { return "" }
+        guard let template, template.isVSCode else { return "" }
         var parts: [String] = []
         if !template.toolsText.isEmpty { parts.append("tools (\(template.toolsText))") }
         if let m = template.model, !m.isEmpty { parts.append("model (\(m))") }
@@ -538,6 +589,14 @@ struct AgentPersonaEditSheet: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if existing?.isShared == true {
+                Label("Shared library: every project that does not have its own persona of this name uses this one.",
+                      systemImage: "person.2")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if isCreate && template?.isShared != true {
+                Toggle("Add to the shared library (available to every project)", isOn: $saveToShared)
+                    .font(.caption)
+            }
             Text("Instructions").font(.caption).foregroundStyle(.secondary)
             instructionsEditor
             if !saveError.isEmpty { Text(saveError).font(.caption).foregroundStyle(.red) }
@@ -555,7 +614,7 @@ struct AgentPersonaEditSheet: View {
             guard let source = existing ?? template else { load = .loaded(""); return }
             name = template != nil ? request.suggestedName : source.name
             description = source.description
-            let fromVSCode = source.isReadOnly && template != nil
+            let fromVSCode = source.isVSCode && template != nil
             modelText = fromVSCode ? "" : (source.model ?? "")
             toolsText = fromVSCode ? "" : source.toolsText
             if let fixtureBody {
@@ -563,7 +622,7 @@ struct AgentPersonaEditSheet: View {
                 load = .loaded(fixtureBody)
                 return
             }
-            await loadBody(source.name)
+            await loadBody(source)
         }
     }
 
@@ -577,7 +636,7 @@ struct AgentPersonaEditSheet: View {
                     .font(.callout)
                 Text(message).font(.caption).foregroundStyle(.red)
                 Button("Retry") {
-                    if let source = existing ?? template { Task { await loadBody(source.name) } }
+                    if let source = existing ?? template { Task { await loadBody(source) } }
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 160, alignment: .topLeading)
@@ -589,10 +648,10 @@ struct AgentPersonaEditSheet: View {
         }
     }
 
-    private func loadBody(_ agentName: String) async {
+    private func loadBody(_ source: AgentPersonaFile) async {
         load = .loading
         let result = await AgentPersonaSettingsModel.loadInstructions(
-            path: commandemPath, project: project, name: agentName)
+            path: commandemPath, project: project, name: source.name, shared: source.isShared)
         if case .loaded(let text) = result { instructions = text }
         load = result
     }
@@ -627,7 +686,7 @@ struct AgentPersonaEditSheet: View {
         if !isCreate && original == nil { return }
         Task {
             let ok = await model.save(path: commandemPath, project: project,
-                                      original: original, draft: draft())
+                                      original: original, draft: draft(), shared: targetsShared)
             if ok { dismiss() } else { saveError = model.error }
         }
     }
