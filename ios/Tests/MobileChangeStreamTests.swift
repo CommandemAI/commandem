@@ -145,7 +145,7 @@ final class MobileChangeFeedTests: XCTestCase {
         feed.stop()
     }
 
-    func testTwoMissedPingsDegradePollAndSayUpdatingEvery15s() async {
+    func testTwoMissedPingsDegradePollAndSayUpdatingEvery8s() async {
         let opener = FakeOpener(), log = Log()
         let feed = make(opener, log)
         feed.start()
@@ -155,7 +155,7 @@ final class MobileChangeFeedTests: XCTestCase {
         // The socket stays open and silent: no ping, no change.
         await wait("degraded") { feed.state == .degraded }
         XCTAssertEqual(feed.quietNote, MobileChangeFeed.degradedNote(fast))
-        XCTAssertEqual(MobileChangeFeed.degradedNote(), "Updating every 15s")
+        XCTAssertEqual(MobileChangeFeed.degradedNote(), "Updating every 8s")
         let at = log.count
         await wait("fallback poll") { log.count > at }
         await wait("reconnect attempt") { opener.openCount >= 2 }
@@ -223,5 +223,102 @@ final class MobileChangeFeedTests: XCTestCase {
         await wait("third attempt streams") { opener.openCount == 3 }
         XCTAssertNotEqual(feed.state, .unsupported)
         feed.stop()
+    }
+    // MARK: polling holds until `hello`, not until a socket opens
+
+    /// A long ping window so the silence watchdog never degrades the feed: any
+    /// poll seen here comes from the not-live poll itself.
+    private let slowPing = MobileChangeFeed.Timing(pingInterval: 30, pollInterval: 0.05, backoffMin: 0.01, backoffMax: 0.02)
+
+    func testThePollDefaultsToTheOldEightSecondBridgeLoop() {
+        XCTAssertEqual(MobileChangeFeed.Timing().pollInterval, 8)
+    }
+
+    func testA404KeepsPollingAtTheConfiguredCadence() async {
+        let opener = FakeOpener(), log = Log()
+        opener.failures = [ChangeStreamError.notFound]
+        let feed = MobileChangeFeed(opener: opener, timing: slowPing, random: { 0 }, onRefresh: { log.sets.append($0) })
+        feed.start()
+        await wait("unsupported") { feed.state == .unsupported }
+        await wait("keeps polling") { log.count >= 4 }
+        XCTAssertEqual(opener.openCount, 1)
+        feed.stop()
+    }
+
+    func testConnectedWithoutHelloKeepsPolling() async {
+        let opener = FakeOpener(), log = Log()
+        let feed = MobileChangeFeed(opener: opener, timing: slowPing, random: { 0 }, onRefresh: { log.sets.append($0) })
+        feed.start()
+        await wait("open") { opener.openCount == 1 }
+        // The socket is open (a proxy, or a server that has not spoken) but no hello.
+        await wait("polls while only connected") { log.count >= 3 }
+        XCTAssertNotEqual(feed.state, .live)
+        feed.stop()
+    }
+
+    func testHelloStopsThePoll() async {
+        let opener = FakeOpener(), log = Log()
+        let feed = MobileChangeFeed(opener: opener, timing: slowPing, random: { 0 }, onRefresh: { log.sets.append($0) })
+        feed.start()
+        await wait("open") { opener.openCount == 1 }
+        opener.send(.hello(schemaVersion: 1, epoch: "e1"))
+        await wait("live") { feed.state == .live }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        let settled = log.count
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(log.count, settled, "a live stream replaces the poll")
+        feed.stop()
+    }
+
+    // MARK: one load per trigger
+
+    func testOneStatusTickPerTrigger() async {
+        let opener = FakeOpener(), log = Log()
+        let feed = MobileChangeFeed(opener: opener, timing: slowPing, random: { 0 }, onRefresh: { log.sets.append($0) })
+        feed.start()
+        await wait("open") { opener.openCount == 1 }
+        opener.send(.hello(schemaVersion: 1, epoch: "e1"))
+        await wait("live") { feed.state == .live }
+        XCTAssertEqual(feed.statusTick, 1, "hello moves needs_you and lanes but is ONE status trigger")
+        opener.send(.changed(.lanes, seq: 1))
+        await wait("lanes") { feed.statusTick == 2 }
+        opener.send(.changed(.bridge, seq: 2))
+        await wait("bridge") { feed.bridgeTick == 2 }
+        XCTAssertEqual(feed.statusTick, 2, "bridge is not a status trigger")
+        feed.stop()
+    }
+}
+
+@MainActor
+final class GuardedLoadTests: XCTestCase {
+    private final class Probe { var started = 0, running = 0, maxRunning = 0 }
+
+    private func make(_ probe: Probe) -> GuardedLoad {
+        GuardedLoad {
+            probe.started += 1
+            probe.running += 1
+            probe.maxRunning = max(probe.maxRunning, probe.running)
+            try? await Task.sleep(nanoseconds: 60_000_000)
+            probe.running -= 1
+        }
+    }
+
+    func testOneTriggerIsOneLoad() async {
+        let probe = Probe()
+        await make(probe).trigger()
+        XCTAssertEqual(probe.started, 1)
+    }
+
+    func testTriggersDuringALoadNeverOverlapAndCoalesceToOneRerun() async {
+        let probe = Probe()
+        let guarded = make(probe)
+        async let a: Void = guarded.trigger()
+        try? await Task.sleep(nanoseconds: 10_000_000)
+        async let b: Void = guarded.trigger()
+        async let c: Void = guarded.trigger()
+        async let d: Void = guarded.trigger()
+        _ = await (a, b, c, d)
+        XCTAssertEqual(probe.maxRunning, 1, "no two fetches race")
+        XCTAssertEqual(probe.started, 2, "one load plus one trailing rerun for the changes that arrived mid-fetch")
     }
 }
