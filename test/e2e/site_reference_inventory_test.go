@@ -74,8 +74,10 @@ import (
 // Read-only lane capacity adds only the commandem capacity identity.
 // Play store assets adds only the commandem store identity.
 // Refusal log adds only the commandem refusals identity.
-const siteReferenceReviewedRowCount = "629"
-const siteReferenceAuthoredIdentitySHA256 = "336951d94e4879696905ebbd672a72e3372d30571c3e7591a7a199ba2d0704e3"
+// 2026-12-02: the palette table moved to PaletteCommandTable and gained Discover
+// recipes, Import from a folder, Manage groups, New group and What's new: 629 -> 634.
+const siteReferenceReviewedRowCount = "634"
+const siteReferenceAuthoredIdentitySHA256 = "b4dc3fc7df7bbaf36cb10b1da5fcd7f36ca03b684d5b470d26e236c3ffc4aa9f"
 const siteReferenceServedIdentitySHA256 = "25aed2dd41adbd2b4822718c3c0489aa5765bc4c40071e6e5b4e7b6321c51458"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label

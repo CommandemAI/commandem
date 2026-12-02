@@ -24,7 +24,7 @@ CONTROL_FILES = tuple(UI + name + ".swift" for name in (
     "CapBrokerSettings", "PolicySettingsPane", "DirectivesSettingsPane",
     "DependenciesSettingsPane", "DesktopGestureSettings", "ProjectNewsRegion",
 ))
-SOURCES = tuple(dict.fromkeys([v[0] for v in REGISTRIES.values()] + list(CONTROL_FILES) + [UI + "HomeWidget.swift"]))
+SOURCES = tuple(dict.fromkeys([v[0] for v in REGISTRIES.values()] + list(CONTROL_FILES) + [UI + "HomeWidget.swift", UI + "PaletteCommandTable.swift"]))
 
 
 def enum_cases(text, name):
@@ -57,9 +57,13 @@ def inventory(root: Path):
         out["widget:" + key] = {"kind": "widget", "key": key, "title": title, "source": UI + "HomeWidget.swift"}
     # Static palette entries complement typed workspace destinations. Dynamic
     # saved-view names and interpolated provider/account values are excluded.
-    for title in re.findall(r'PaletteCommand\(title: "([^"\n]+)"\)', (root / (UI + "CommandemWindow.swift")).read_text()):
-        if "\\(" not in title:
-            out["palette:" + title] = {"kind": "palette", "key": title, "source": UI + "CommandemWindow.swift"}
+    # Palette rows live in PaletteCommandTable (title literal + frozen command);
+    # a few one-off rows may still be declared inline in the window.
+    for source, pattern in ((UI + "CommandemWindow.swift", r'PaletteCommand\(title: "([^"\n]+)"\)'),
+                            (UI + "PaletteCommandTable.swift", r'PaletteRow\(title: "([^"\n]+)"')):
+        for title in re.findall(pattern, (root / source).read_text()):
+            if "\\(" not in title:
+                out["palette:" + title] = {"kind": "palette", "key": title, "source": source}
     for path in CONTROL_FILES:
         text = (root / path).read_text()
         # Static labels only; dynamic model/account strings are never exported.
