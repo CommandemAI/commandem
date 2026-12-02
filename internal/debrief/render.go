@@ -189,6 +189,8 @@ func postureLine(p *agents.EnginePosture) string {
 	enforce := p.Enforcement
 	if enforce == "none" || enforce == "unknown" || enforce == "" {
 		enforce = "unverified (nothing known to confine this engine)"
+	} else if p.Engine == "antigravity" && enforce == "kernel_sandbox" {
+		enforce = "kernel_sandbox (filesystem writes confined; network egress is unconstrained)"
 	}
 	cost := "cost reported"
 	if p.CostReported != "yes" {
