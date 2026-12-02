@@ -95,7 +95,13 @@ the device key, with no cookie or token on disk. Headers:
 `Commandem-Device`, `Commandem-Time` (Unix seconds), `Commandem-Nonce`
 (base64, at least 16 bytes) and `Commandem-Signature` (base64 Ed25519 from
 teamkeys `SignRequest`, over this server's origin, the method, the request
-path with its query, the SHA-256 of the body, the time and the nonce). Bodies
+path with its query, the SHA-256 of the body, the time and the nonce). A
+request with a body should also send the optional `Commandem-Body-SHA256`
+(base64 of that hash). When present, the server verifies the signature
+against it before reading the body (a forged request is a 401 that read
+nothing), then reads at most the route's limit and checks the body hashes to
+it (401 if not). When absent (older clients) the server reads the body under
+its limit first, then verifies the signature over it. Bodies
 are JSON with `Content-Type: application/json`. The server refuses a time
 more than 5 minutes off, a nonce it has seen, a request signed before it
 last started, and any `Origin` other than its own. The role is read from the

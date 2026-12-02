@@ -3,6 +3,7 @@ package teamclient
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -23,10 +24,11 @@ const maxResponse = 16 << 20
 // covers the server origin, method, request URI, body hash, time and a
 // nonce, so no cookie or bearer token exists on this Mac.
 const (
-	headerDevice    = "Commandem-Device"
-	headerTime      = "Commandem-Time"
-	headerNonce     = "Commandem-Nonce"
-	headerSignature = "Commandem-Signature"
+	headerDevice     = "Commandem-Device"
+	headerTime       = "Commandem-Time"
+	headerNonce      = "Commandem-Nonce"
+	headerBodyDigest = "Commandem-Body-SHA256"
+	headerSignature  = "Commandem-Signature"
 )
 
 // NormalizeServer returns the origin (scheme://host[:port]) a request is
@@ -121,6 +123,10 @@ func (c *Client) do(ctx context.Context, method, requestURI string, body []byte,
 		req.Header.Set(headerTime, strconv.FormatInt(sig.Timestamp, 10))
 		req.Header.Set(headerNonce, base64.StdEncoding.EncodeToString(sig.Nonce))
 		req.Header.Set(headerSignature, base64.StdEncoding.EncodeToString(sig.Signature))
+		// The signature covers the body's hash; the server verifies it
+		// against this declared digest before reading the body.
+		sum := sha256.Sum256(body)
+		req.Header.Set(headerBodyDigest, base64.StdEncoding.EncodeToString(sum[:]))
 	}
 	hc := c.HTTP
 	if hc == nil {
