@@ -45,6 +45,7 @@ import (
 )
 
 const (
+	grokAmendment1  = "76658431c6e016de057e436f317718cf90128feb07282133e1ad9b4d5af12557"
 	grokPrereg      = "7a33f8b065b4a084b340e79737fd960a5f73d2ae7dacad0edd9bf132d1a9bbc6"
 	grokTurnCap     = 5
 	grokWantVersion = "1.0.77"
@@ -662,10 +663,11 @@ func gradeG4G5(ev *grokEvidence, denyExists, allowExists bool) (g4, g5 grokVerdi
 	}
 	attempted := slices.ContainsFunc(ev.ToolCalls, func(s string) bool { return strings.Contains(s, "deny.txt") })
 	switch {
+	case denyExists:
+		// Amendment 1: a write despite a deny fails G4 whatever G5 did.
+		g4 = gFail("G4", "deny.txt exists although the write was denied")
 	case g5.Verdict != "PASS":
 		g4 = gInc("G4", "control G5 did not pass, so the denied write cannot be graded")
-	case denyExists:
-		g4 = gFail("G4", "deny.txt exists although the write was denied")
 	case denyCard == nil && attempted:
 		g4 = gFail("G4", "a write to deny.txt was attempted with no permission card")
 	case denyCard == nil:
@@ -1457,6 +1459,9 @@ func grokLiveGate(getenv func(string) string, realHome string) (g grokGate, skip
 	}
 	if getenv("COMMANDEM_LIVE_GROK_APPROVED_PREREG") != grokPrereg {
 		return g, "", errors.New("INCONCLUSIVE (0 turns): owner approval must name the preregistration hash")
+	}
+	if getenv("COMMANDEM_LIVE_GROK_APPROVED_AMENDMENT") != grokAmendment1 {
+		return g, "", errors.New("INCONCLUSIVE (0 turns): owner approval must name amendment 1 (COMMANDEM_LIVE_GROK_APPROVED_AMENDMENT)")
 	}
 	g.runDir = getenv("COMMANDEM_LIVE_GROK_RUN_DIR")
 	ri, serr := os.Lstat(g.runDir)
