@@ -8,7 +8,7 @@ enum UsageFixtures {
     /// `scale` shrinks the per-day totals (a single project's tokens, not a fleet's);
     /// `weekendDip` quiets Saturday and Sunday so a dated chart has a visible rhythm.
     static func report(now: Date = Date(), days: Int = 7, unknownCodexCost: Bool = true,
-                       scale: Double = 1, weekendDip: Bool = false) -> UsageTokens.Report {
+                       scale: Double = 1, weekendDip: Bool = false, includeGemini: Bool = true) -> UsageTokens.Report {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone.current
         let today = cal.startOfDay(for: now)
@@ -27,7 +27,7 @@ enum UsageFixtures {
             let claude = Int64(Double(2_400_000_000 + (i % 3) * 900_000_000 + (i * 137_000_000) % 700_000_000) * factor)
             let codex: Int64 = (i == 1 || i == 4) ? 0
                 : Int64(Double(1_100_000_000 + (i * 211_000_000) % 900_000_000) * factor)
-            let gemini: Int64 = (i % 5 == 0 || i == 5) ? Int64(48_000_000 * factor) : 0
+            let gemini: Int64 = includeGemini && (i % 5 == 0 || i == 5) ? Int64(48_000_000 * factor) : 0
             var agents = ["{\"provider\":\"claude\",\"tokens\":\(claude),\"cache_read_tokens\":\(claude * 97 / 100)}"]
             if codex > 0 { agents.append("{\"provider\":\"codex\",\"tokens\":\(codex),\"cache_read_tokens\":\(codex * 95 / 100)}") }
             if gemini > 0 { agents.append("{\"provider\":\"gemini\",\"tokens\":\(gemini),\"cache_read_tokens\":\(gemini * 40 / 100)}") }

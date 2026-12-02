@@ -2683,6 +2683,8 @@ enum LiveSnapshot {
         HarnessPrefs.store.set("dark", forKey: ThemePrefs.modeKey)
         ClickWindowCapture.install()
         if let w = mainWindow() {
+            // App-wide too: the VM is in Light mode, and AppKit text views (the Plan list) took it.
+            NSApp.appearance = NSAppearance(named: .darkAqua)
             w.appearance = NSAppearance(named: .darkAqua)
             NSWindow.allowsAutomaticWindowTabbing = false
             w.tabbingMode = .disallowed

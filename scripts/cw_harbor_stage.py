@@ -49,6 +49,16 @@ def main(argv):
     env = dict(clean, COMMANDEM_SUPPORT_DIR=str(support))
     subprocess.run(["commandem", "theme", "use", "Commandem Midnight"], check=True, env=env,
                    stdout=subprocess.DEVNULL)
+    # Standing directives current: without a managed block every project reads "behind on
+    # directives" and the Notifications screen carries a directive-sync row. Apply, then commit
+    # so the working trees stay clean.
+    benv = dict(env, HOME=str(home), COMMANDEM_HOME=str(support), COMMANDEM_NO_DEMOTE="1")
+    subprocess.run(["commandem", "brief", "--apply"], check=True, env=benv, stdout=subprocess.DEVNULL)
+    gid = ["-c", "user.name=Commandem Demo", "-c", "user.email=demo@users.noreply.github.com", "-c", "commit.gpgSign=false"]
+    for repo in sorted((fleet / "projects").iterdir()):
+        subprocess.run(["git", "-C", str(repo), *gid, "add", "-A"], check=True, env=clean, stdout=subprocess.DEVNULL)
+        subprocess.run(["git", "-C", str(repo), *gid, "commit", "-q", "-m", "docs: sync standing directives"],
+                       check=True, env=clean, stdout=subprocess.DEVNULL)
     # Rewrite host paths to guest paths in text files (never inside .git objects).
     mapping = {str(support): f"{guest}/live-support", str(fleet): f"{guest}/cw-fleet", str(home): f"{guest}/cw-home"}
     changed = 0

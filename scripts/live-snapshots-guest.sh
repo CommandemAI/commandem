@@ -78,6 +78,13 @@ if [ "${CW_HARBOR:-}" = 1 ]; then
   cw_started="$(ps -p "$cw_sleeper" -o lstart= | sed 's/^ *//; s/ *$//')"
   sed -i '' -e "s|\"owner_pid\": [0-9]*|\"owner_pid\": $cw_sleeper|" -e "s|\"proc_started\": \"[^\"]*\"|\"proc_started\": \"$cw_started\"|" "$support/approvals/appr-h1.json" || exit 1
   ln -sfn "$HOME/go" "$root/cw-home/go"   # the app finds the commandem CLI under HOME/go/bin
+  # Stand-in agent CLIs for the demo environment: the VM has none installed, so the profile menu would
+  # list no accounts and chats would read "disconnected". Each answers --version and otherwise idles.
+  mkdir -p "$root/cw-bin"
+  for cli in claude codex agy; do
+    printf '#!/bin/sh\ncase "$1" in --version|-v) echo "1.0.0 (demo stand-in)";; *) exec sleep 86400;; esac\n' > "$root/cw-bin/$cli"
+    chmod +x "$root/cw-bin/$cli"
+  done
   # Claude transcripts for the stalled session: the app may hand the CLI the real home rather than
   # the exported HOME, so mirror them there too (disposable VM; fleet paths only).
   # Re-assert transcript mtimes (the staged copy may not keep them; a fresh mtime reads as a live
@@ -112,7 +119,7 @@ uid="$(id -u)"; user="$(id -un)"
   echo "echo \$\$ > '$root/app.pid'"
   echo "export COMMANDEM_SUPPORT_DIR='$support' COMMANDEM_HOME='$support' COMMANDEM_LIVE_SNAPSHOT='$live' COMMANDEM_LIVE_SNAPSHOT_ACTIVATE=1"
   [ "${COMMANDEM_PLAN_MOUNT_HOST_GATE:-}" = 1 ] && echo "export COMMANDEM_PLAN_MOUNT_HOST_GATE=1"
-  [ "${CW_HARBOR:-}" = 1 ] && echo "export HOME='$root/cw-home' COMMANDEM_TEMP_ATTENTION=1"
+  [ "${CW_HARBOR:-}" = 1 ] && echo "export HOME='$root/cw-home' COMMANDEM_TEMP_ATTENTION=1 PATH='$root/cw-bin':\"\$PATH\" COMMANDEM_CLAUDE_BIN='$root/cw-bin/claude'"
   [ -n "${COMMANDEM_BUILD_COMMIT:-}" ] && echo "export COMMANDEM_BUILD_COMMIT='$COMMANDEM_BUILD_COMMIT'"
   [ -n "${COMMANDEM_LIVE_SNAPSHOT_SEED_TURNS:-}" ] && echo "export COMMANDEM_LIVE_SNAPSHOT_SEED_TURNS='$COMMANDEM_LIVE_SNAPSHOT_SEED_TURNS'"
   [ -n "${COMMANDEM_LIVE_SNAPSHOT_PLANT:-}" ] && echo "export COMMANDEM_LIVE_SNAPSHOT_PLANT='$COMMANDEM_LIVE_SNAPSHOT_PLANT'"

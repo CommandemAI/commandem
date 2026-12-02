@@ -171,38 +171,38 @@
     "cw-chat.png": {
       "source_case": "clickwindow-chat",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
-      "source_revision": null,
-      "captured": "2026-11-19",
+      "capture_entrypoint": "CW_HARBOR=1 COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow COMMANDEM_CW_STATES=1 HANG_NO_SAMPLE=1 make live-snapshots-vm, in the Tart clone commandem-capture-qa (1920x1200), composited by the WindowServer at 100% opacity",
+      "source_revision": "b553f14e3",
+      "captured": "2026-12-02",
       "appearance": "dark",
       "appearance_forced": "midnight",
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "1e08e46c30c6e7a9fe4938f1bec12fa35b4ee1ab9fb7b045928afb187fa81f99",
+      "png_sha256": "c90138efc4b922307bcefab000055bf12bbacf72a553c3454a86f32997629172",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: single pane, collapsed sidebar, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py staged by scripts/cw_harbor_stage.py), Midnight theme, no cost figures, Claude, Codex and Antigravity only (no Gemini). 1440x900 at 1x. Regenerated 2026-12-02; replaces the 2026-11-19 capture."
     },
     "cw-overview.png": {
       "source_case": "clickwindow-overview",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
-      "source_revision": null,
-      "captured": "2026-11-19",
+      "capture_entrypoint": "CW_HARBOR=1 COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow COMMANDEM_CW_STATES=1 HANG_NO_SAMPLE=1 make live-snapshots-vm, in the Tart clone commandem-capture-qa (1920x1200), composited by the WindowServer at 100% opacity",
+      "source_revision": "b553f14e3",
+      "captured": "2026-12-02",
       "appearance": "dark",
       "appearance_forced": "midnight",
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "32a2a9525df61e8582e14f72d94a19dd890a1601a7fc3d9433ab8038fc518fbd",
+      "png_sha256": "babc84a7edc9e1056b8c7e1a1438f34c946c76c54d39f1313faf6c6e51b82bf9",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: single pane, collapsed sidebar, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py staged by scripts/cw_harbor_stage.py), Midnight theme, no cost figures, Claude, Codex and Antigravity only (no Gemini). 1440x900 at 1x. Regenerated 2026-12-02; replaces the 2026-11-19 capture."
     },
     "cw-plan.png": {
       "source_case": "clickwindow-plan",
@@ -225,20 +225,20 @@
     "cw-review.png": {
       "source_case": "clickwindow-review",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
-      "source_revision": null,
-      "captured": "2026-11-19",
+      "capture_entrypoint": "CW_HARBOR=1 COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow COMMANDEM_CW_STATES=1 HANG_NO_SAMPLE=1 make live-snapshots-vm, in the Tart clone commandem-capture-qa (1920x1200), composited by the WindowServer at 100% opacity",
+      "source_revision": "b553f14e3",
+      "captured": "2026-12-02",
       "appearance": "dark",
       "appearance_forced": "midnight",
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "93d1291462558c251a280aad7d2974fcfe006ee916ccec0e4cc57a3b8c62e4cc",
+      "png_sha256": "00bc16cb93d16829652481889600079e25006e229c03796e03132e8d15d850c7",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: single pane, collapsed sidebar, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py staged by scripts/cw_harbor_stage.py), Midnight theme, no cost figures, Claude, Codex and Antigravity only (no Gemini). 1440x900 at 1x. Regenerated 2026-12-02; replaces the 2026-11-19 capture."
     },
     "crop-chat.png": {
       "source_case": "homepage-crop-chat",
@@ -315,38 +315,38 @@
     "cw-chat-expanded.png": {
       "source_case": "clickwindow-chat",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow COMMANDEM_CW_ONLY_COORDINATION=1",
-      "source_revision": null,
-      "captured": "2026-11-20",
+      "capture_entrypoint": "CW_HARBOR=1 COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow COMMANDEM_CW_STATES=1 HANG_NO_SAMPLE=1 make live-snapshots-vm, in the Tart clone commandem-capture-qa (1920x1200), composited by the WindowServer at 100% opacity",
+      "source_revision": "b553f14e3",
+      "captured": "2026-12-02",
       "appearance": "dark",
       "appearance_forced": "midnight",
       "stream_connected": true,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "9c9463799e92ee4d981f261423031e74f642c83ef1373b7cdb1745d598452a86",
+      "png_sha256": "ad6f0470c395f3daae1a2cbcea2491ba03e40edbf80c3ea29828d031ea0d9dea",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet from scripts/demo_fleet.py, Midnight theme, 1440x900 at 1x, composited at 100% opacity. Codex and Gemini operator notes, a Commandem notice and the linked squadron composer chip."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py staged by scripts/cw_harbor_stage.py), Midnight theme, no cost figures, Claude, Codex and Antigravity only (no Gemini). 1440x900 at 1x. Regenerated 2026-12-02; replaces the 2026-11-19 capture."
     },
     "cw-overview-expanded.png": {
       "source_case": "clickwindow-overview",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
-      "source_revision": null,
-      "captured": "2026-11-19",
+      "capture_entrypoint": "CW_HARBOR=1 COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow COMMANDEM_CW_STATES=1 HANG_NO_SAMPLE=1 make live-snapshots-vm, in the Tart clone commandem-capture-qa (1920x1200), composited by the WindowServer at 100% opacity",
+      "source_revision": "b553f14e3",
+      "captured": "2026-12-02",
       "appearance": "dark",
       "appearance_forced": "midnight",
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "ce8f7b4cc4e2480733b1d1a6f3662861125c7353b2b64252961744241b49ece5",
+      "png_sha256": "e4fda386c6a4a67d010043964f4f68245875456624c15abf13e22f70295c2f68",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: single pane, expanded sidebar, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py staged by scripts/cw_harbor_stage.py), Midnight theme, no cost figures, Claude, Codex and Antigravity only (no Gemini). 1440x900 at 1x. Regenerated 2026-12-02; replaces the 2026-11-19 capture."
     },
     "cw-plan-expanded.png": {
       "source_case": "clickwindow-plan",
@@ -387,92 +387,92 @@
     "cw-review-expanded.png": {
       "source_case": "clickwindow-review",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
-      "source_revision": null,
-      "captured": "2026-11-19",
-      "appearance": "dark",
-      "appearance_forced": "midnight",
-      "stream_connected": null,
-      "contains_reconnecting": false,
-      "contains_loading": false,
-      "png_sha256": "ebec961a68402258c0992f465f9616ce19fdb92a1a10f0d732dca289480ab75b",
-      "pixels": [
-        1440,
-        900
-      ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: single pane, expanded sidebar, 1440x900 at 1x."
-    },
-    "cw-chat-dual.png": {
-      "source_case": "clickwindow-chat",
-      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "CW_HARBOR=1 COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow COMMANDEM_CW_STATES=1 make live-snapshots-vm, in the Tart clone commandem-capture-qa (1920x1200), composited by the WindowServer at 100% opacity",
-      "source_revision": "237b64953",
+      "capture_entrypoint": "CW_HARBOR=1 COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow COMMANDEM_CW_STATES=1 HANG_NO_SAMPLE=1 make live-snapshots-vm, in the Tart clone commandem-capture-qa (1920x1200), composited by the WindowServer at 100% opacity",
+      "source_revision": "b553f14e3",
       "captured": "2026-12-02",
       "appearance": "dark",
       "appearance_forced": "midnight",
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "7d684470ddb4525a4a50180c52ae21be5d488422cbb1caafc1ece23d13b28902",
+      "png_sha256": "1299fcb39f0f85721ab9e58d1b11d8f1fb6e280f6e9d6dc235ce7bdf38a9b0c3",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py staged by scripts/cw_harbor_stage.py), Midnight theme, no cost figures. Claude, Codex and Antigravity tabs, no Gemini anywhere. Click-window screen: dual pane, collapsed sidebar, 1440x900 at 1x. Replaces the 2026-11-19 capture, which showed a Gemini tab."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py staged by scripts/cw_harbor_stage.py), Midnight theme, no cost figures, Claude, Codex and Antigravity only (no Gemini). 1440x900 at 1x. Regenerated 2026-12-02; replaces the 2026-11-19 capture."
+    },
+    "cw-chat-dual.png": {
+      "source_case": "clickwindow-chat",
+      "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
+      "capture_entrypoint": "CW_HARBOR=1 COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow COMMANDEM_CW_STATES=1 HANG_NO_SAMPLE=1 make live-snapshots-vm, in the Tart clone commandem-capture-qa (1920x1200), composited by the WindowServer at 100% opacity",
+      "source_revision": "b553f14e3",
+      "captured": "2026-12-02",
+      "appearance": "dark",
+      "appearance_forced": "midnight",
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "95e224353a3af50aa48e26f534c254e475e2ffd81dc5a9fcb659a941185b6e91",
+      "pixels": [
+        1440,
+        900
+      ],
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py staged by scripts/cw_harbor_stage.py), Midnight theme, no cost figures, Claude, Codex and Antigravity only (no Gemini). 1440x900 at 1x. Regenerated 2026-12-02; replaces the 2026-11-19 capture."
     },
     "cw-chat-dual-expanded.png": {
       "source_case": "clickwindow-chat",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow COMMANDEM_CW_ONLY_COORDINATION=1",
-      "source_revision": null,
-      "captured": "2026-11-20",
+      "capture_entrypoint": "CW_HARBOR=1 COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow COMMANDEM_CW_STATES=1 HANG_NO_SAMPLE=1 make live-snapshots-vm, in the Tart clone commandem-capture-qa (1920x1200), composited by the WindowServer at 100% opacity",
+      "source_revision": "b553f14e3",
+      "captured": "2026-12-02",
       "appearance": "dark",
       "appearance_forced": "midnight",
       "stream_connected": true,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "56e5c335d17aa50a143b9bc0553791f88c69dcaa2c3eb16d61f7b82d6ec6028a",
+      "png_sha256": "285b9fdb8f5457916ce603f50b6abe3d68e9b0ac6db7f1ca692e42cd29c57ebb",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet from scripts/demo_fleet.py, Midnight theme, 1440x900 at 1x, composited at 100% opacity. Codex and Gemini operator notes, a Commandem notice and the linked squadron composer chip. Overview shows the Gemini review as done and verified."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py staged by scripts/cw_harbor_stage.py), Midnight theme, no cost figures, Claude, Codex and Antigravity only (no Gemini). 1440x900 at 1x. Regenerated 2026-12-02; replaces the 2026-11-19 capture."
     },
     "cw-overview-dual.png": {
       "source_case": "clickwindow-overview",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
-      "source_revision": null,
-      "captured": "2026-11-19",
+      "capture_entrypoint": "CW_HARBOR=1 COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow COMMANDEM_CW_STATES=1 HANG_NO_SAMPLE=1 make live-snapshots-vm, in the Tart clone commandem-capture-qa (1920x1200), composited by the WindowServer at 100% opacity",
+      "source_revision": "b553f14e3",
+      "captured": "2026-12-02",
       "appearance": "dark",
       "appearance_forced": "midnight",
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "bca8eb3635e6789093d13028dd7e946b50c26c98f7adec31732190b736c47060",
+      "png_sha256": "8cd5eee28405665cae454244a48693b32791c4ab4fec8d358d537b4df17a223c",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: dual pane, collapsed sidebar, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py staged by scripts/cw_harbor_stage.py), Midnight theme, no cost figures, Claude, Codex and Antigravity only (no Gemini). 1440x900 at 1x. Regenerated 2026-12-02; replaces the 2026-11-19 capture."
     },
     "cw-overview-dual-expanded.png": {
       "source_case": "clickwindow-overview",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
-      "source_revision": null,
-      "captured": "2026-11-19",
+      "capture_entrypoint": "CW_HARBOR=1 COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow COMMANDEM_CW_STATES=1 HANG_NO_SAMPLE=1 make live-snapshots-vm, in the Tart clone commandem-capture-qa (1920x1200), composited by the WindowServer at 100% opacity",
+      "source_revision": "b553f14e3",
+      "captured": "2026-12-02",
       "appearance": "dark",
       "appearance_forced": "midnight",
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "cfd4061af360ad2cbf93a23e3f4583da63a7ac2688532006150c14b05627bb50",
+      "png_sha256": "a58f5cf6228f57b6b982705abfe2a96cc285c3465908873461925148eadcc823",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window screen: dual pane, expanded sidebar, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py staged by scripts/cw_harbor_stage.py), Midnight theme, no cost figures, Claude, Codex and Antigravity only (no Gemini). 1440x900 at 1x. Regenerated 2026-12-02; replaces the 2026-11-19 capture."
     },
     "cw-plan-dual.png": {
       "source_case": "clickwindow-plan",
@@ -585,20 +585,20 @@
     "cw-state-notifications.png": {
       "source_case": "clickwindow-state-notifications",
       "source_file": "menubar ClickWindowCapture harness composite (Harbor example data)",
-      "capture_entrypoint": "COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow, composited by the WindowServer at 100% opacity (all shots log composited)",
-      "source_revision": null,
-      "captured": "2026-11-19",
+      "capture_entrypoint": "CW_HARBOR=1 COMMANDEM_LIVE_SNAPSHOT_ONLY=clickwindow COMMANDEM_CW_STATES=1 HANG_NO_SAMPLE=1 make live-snapshots-vm, in the Tart clone commandem-capture-qa (1920x1200), composited by the WindowServer at 100% opacity",
+      "source_revision": "b553f14e3",
+      "captured": "2026-12-02",
       "appearance": "dark",
       "appearance_forced": "midnight",
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "532f1654c1023756dab966c1b7ddae16da7a4e936af8acc3c7eef721005b9b2e",
+      "png_sha256": "d273f654f49ae63102b4057cb775c5855c300e4da1e35d5c93ebab1ce9a3b3fb",
       "pixels": [
         1440,
         900
       ],
-      "note": "Fictional Harbor fleet (scripts/demo_fleet.py), Midnight theme, no cost figures. Click-window state (open menu, popover, sheet or filter), dual pane with expanded sidebar, composited from this app's own windows, 1440x900 at 1x."
+      "note": "Fictional Harbor fleet (scripts/demo_fleet.py staged by scripts/cw_harbor_stage.py), Midnight theme, no cost figures, Claude, Codex and Antigravity only (no Gemini). 1440x900 at 1x. Regenerated 2026-12-02; replaces the 2026-11-19 capture."
     },
     "cw-state-palette.png": {
       "source_case": "clickwindow-state-palette",
