@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/CommandemAI/commandem/internal/agentcli"
+	"github.com/CommandemAI/commandem/internal/agentspec"
 )
 
 func validLevel(l Level) bool {
@@ -30,13 +31,18 @@ func TestEveryRegisteredAgentHasAnExplicitClaim(t *testing.T) {
 	}
 }
 
-// Two agents sit outside agentcli's interactive-dispatch registry
-// (antigravity is chat-only; local is the OpenAI-compatible chat server) but
-// are still part of the owner's named roster ("claude, codex, gemini,
-// antigravity, grok, copilot, aider, goose, local, acp:*"), so they get
-// their own explicit check.
-func TestOutOfRegistryAgentsHaveAnExplicitClaim(t *testing.T) {
-	for _, name := range []string{"antigravity", "local"} {
+// Built-in chat providers and ACP presets can be offered without appearing in
+// the interactive-dispatch registry. Read those catalogs directly so new
+// entries are covered without adding another hand-maintained roster.
+func TestChatProvidersAndACPPresetsHaveExplicitClaims(t *testing.T) {
+	var names []string
+	for _, spec := range agentspec.Registry() {
+		names = append(names, spec.Name)
+	}
+	for _, preset := range agentspec.ACPPresets() {
+		names = append(names, preset.Name)
+	}
+	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
 			c, ok := For(name)
 			if !ok {
@@ -44,6 +50,18 @@ func TestOutOfRegistryAgentsHaveAnExplicitClaim(t *testing.T) {
 			}
 			assertClaimWellFormed(t, c)
 		})
+	}
+}
+
+func TestAntigravityClaimNamesAccountCheckProbe(t *testing.T) {
+	claim, _ := For("antigravity")
+	for _, want := range []string{"--check-account", "agy models", "signed_in"} {
+		if !strings.Contains(claim.AccountCheckDetail, want) {
+			t.Errorf("Antigravity account check claim omits %q: %s", want, claim.AccountCheckDetail)
+		}
+	}
+	if claim.AccountCheck != Degraded {
+		t.Errorf("Antigravity account check claim = %q, want a limited model-list probe", claim.AccountCheck)
 	}
 }
 
