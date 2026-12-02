@@ -46,6 +46,11 @@ enum ApprovalAttention {
     static let capCategory = "commandem.approval-needed-cap"
     static let allowAction = "commandem.approval.allow"
     static let denyAction = "commandem.approval.deny"
+    /// A blocked-command notification is a denial that already happened, so it
+    /// has no approval id to answer. Its one action writes the same allow rule
+    /// the Notifications pane's "Allow here" button writes.
+    static let blockedCategory = "commandem.blocked"
+    static let blockedAllowAction = "commandem.blocked.allow"
 
     /// The timeout line the Go proxy posts into the chat when a card goes
     /// unanswered ("Waited 5 minutes for your answer. The request did not run...").

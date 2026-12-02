@@ -18,6 +18,7 @@ enum NotificationDestination {
     static let projectDiff = "project-diff"
     static let projectBoard = "project-board"
     static let projectRoadmap = "project-roadmap"
+    static let projectChat = "project-chat"
     static let inbox = "inbox"
     static let notifications = "notifications"
     static let reviews = "reviews"
@@ -68,6 +69,7 @@ enum NotificationDestination {
         case projectDiff: return proj.isEmpty ? .none : .projectTab(proj, .diff)
         case projectBoard: return proj.isEmpty ? .none : .projectTab(proj, .board)
         case projectRoadmap: return proj.isEmpty ? .none : .projectTab(proj, .roadmap)
+        case projectChat: return proj.isEmpty ? .none : .projectTab(proj, .chat)
         case deployFailed: return failedDeployRoute(project: proj)
         case inbox: return .windowCommand("inbox")
         case notifications: return .windowCommand("notifications")
@@ -99,7 +101,11 @@ enum NotificationDestination {
         case .conflict: return hasProject ? (projectRoadmap, nil) : (notifications, nil)
         // These rows carry their own action buttons (Relaunch, Allow here,
         // Sync now) in the Notifications pane; there is no project item.
-        case .update, .blocked, .directiveSync: return (notifications, nil)
+        case .update, .directiveSync: return (notifications, nil)
+        // A blocked command was refused in that project's chat; the click goes
+        // there. The reference carries the allow pattern for the action button.
+        case .blocked:
+            return hasProject ? (projectChat, item.pattern) : (notifications, nil)
         case .deployFailed: return hasProject ? (deployFailed, nil) : nil
         case .system: return nil
         }

@@ -43,7 +43,7 @@ final class NotificationDestinationTests: XCTestCase {
             .message: NotificationDestination.projectBoard,
             .conflict: NotificationDestination.projectRoadmap,
             .update: NotificationDestination.notifications,
-            .blocked: NotificationDestination.notifications,
+            .blocked: NotificationDestination.projectChat,
             .directiveSync: NotificationDestination.notifications,
             .deployFailed: NotificationDestination.deployFailed,
             .system: nil,
@@ -148,6 +148,86 @@ final class NotificationDestinationTests: XCTestCase {
         XCTAssertEqual(routes, [.debrief(runID: "r-7")])
         XCTAssertEqual(approvals, 0)
         XCTAssertEqual(activations, 1)
+    }
+
+    // Owner report 2026-12-02: a notification for a blocked command could not
+    // be acted on and a click did not land in the project. A blocked item is a
+    // denial that already happened (an audit "deny" row), so there is no
+    // approval id; it carries the allow pattern instead.
+    func testBlockedNotificationUsesBlockedCategoryAndCarriesThePattern() throws {
+        var blocked = item(.blocked, project: "P", ref: "git push")
+        blocked = NotifItem(id: blocked.id, kind: .blocked, urgency: 50, project: "P",
+                            title: "t", detail: "d", age: "1m", ref: "git push",
+                            url: nil, node: nil, pattern: "git push")
+        let target = try XCTUnwrap(NotificationDestination.destination(for: blocked))
+        XCTAssertEqual(target.destination, NotificationDestination.projectChat)
+        XCTAssertEqual(target.reference, "git push")
+        let content = NotificationManager.content(
+            title: "t", body: "b", destination: target.destination,
+            reference: target.reference, project: "P", kind: .blocked)
+        XCTAssertEqual(content.categoryIdentifier, ApprovalAttention.blockedCategory)
+        XCTAssertEqual(content.userInfo["reference"] as? String, "git push")
+        XCTAssertEqual(NotificationManager.blockedActions().map(\.identifier),
+                       [ApprovalAttention.blockedAllowAction])
+        // A blocked row with no pattern keeps the plain evidence category.
+        XCTAssertEqual(NotificationManager.content(title: "t", body: "b", kind: .blocked)
+            .categoryIdentifier, NotificationManager.evidenceCategory)
+    }
+
+    func testClickOnBlockedNotificationOpensTheProjectChat() {
+        var routes: [NotificationDestination.Route] = []
+        let effects = NotificationManager.ResponseEffects(
+            privacyMode: { _ in .standard }, record: { _ in },
+            openApproval: { _, _ in XCTFail("a denial has no approval card") },
+            openRoute: { routes.append($0) }, activate: {})
+        let info = NotificationManager.content(
+            title: "t", body: "b", destination: NotificationDestination.projectChat,
+            reference: "git push", project: "P", kind: .blocked).userInfo
+        NotificationManager.handleResponse(
+            identifier: "x", actionIdentifier: UNNotificationDefaultActionIdentifier,
+            info: info, effects: effects, completion: {})
+        XCTAssertEqual(routes, [.projectTab("P", .chat)])
+    }
+
+    func testAllowActionOnBlockedNotificationAddsTheRuleForThatProject() {
+        var added: [(String, String)] = []
+        var completed = false
+        var effects = NotificationManager.ResponseEffects(
+            privacyMode: { _ in .standard }, record: { _ in },
+            openApproval: { _, _ in }, openRoute: { _ in XCTFail("no window for an action") },
+            activate: {})
+        effects.allowBlocked = { pattern, project, done in added.append((pattern, project)); done(true) }
+        let info = NotificationManager.content(
+            title: "t", body: "b", destination: NotificationDestination.projectChat,
+            reference: "git push", project: "P", kind: .blocked).userInfo
+        NotificationManager.handleResponse(
+            identifier: "x", actionIdentifier: ApprovalAttention.blockedAllowAction,
+            info: info, effects: effects, completion: { completed = true })
+        XCTAssertEqual(added.count, 1)
+        XCTAssertEqual(added.first?.0, "git push")
+        XCTAssertEqual(added.first?.1, "P")
+        XCTAssertTrue(completed)
+    }
+
+    // A feed-delivered pending approval keeps the approval category and routes
+    // a click to its card with the id and project.
+    func testFeedApprovalUsesApprovalCategoryAndClickOpensItsCard() throws {
+        let target = try XCTUnwrap(NotificationDestination.destination(
+            for: item(.approval, project: "P", ref: "ap-9")))
+        let info = NotificationManager.content(
+            title: "t", body: "b", destination: target.destination,
+            reference: target.reference, project: "P", kind: .approval).userInfo
+        XCTAssertEqual(NotificationManager.content(
+            title: "t", body: "b", kind: .approval).categoryIdentifier, ApprovalAttention.category)
+        var opened: [(String, String)] = []
+        let effects = NotificationManager.ResponseEffects(
+            privacyMode: { _ in .standard }, record: { _ in },
+            openApproval: { opened.append(($0, $1)) }, openRoute: { _ in }, activate: {})
+        NotificationManager.handleResponse(
+            identifier: "x", actionIdentifier: UNNotificationDefaultActionIdentifier,
+            info: info, effects: effects, completion: {})
+        XCTAssertEqual(opened.first?.0, "ap-9")
+        XCTAssertEqual(opened.first?.1, "P")
     }
 
     func testReceiptsEmptyStateSaysNotWrittenYetForAFocusedRun() {

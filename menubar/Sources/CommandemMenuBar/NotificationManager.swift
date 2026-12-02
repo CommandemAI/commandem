@@ -183,6 +183,11 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                                    intentIdentifiers: [],
                                    hiddenPreviewsBodyPlaceholder: ApprovalAttention.lockedPlaceholder,
                                    options: [.customDismissAction]),
+            UNNotificationCategory(identifier: ApprovalAttention.blockedCategory,
+                                   actions: Self.blockedActions(),
+                                   intentIdentifiers: [],
+                                   hiddenPreviewsBodyPlaceholder: ApprovalAttention.lockedPlaceholder,
+                                   options: [.customDismissAction]),
             UNNotificationCategory(identifier: ApprovalAttention.capCategory, actions: [],
                                    intentIdentifiers: [],
                                    hiddenPreviewsBodyPlaceholder: ApprovalAttention.lockedPlaceholder,
@@ -208,6 +213,12 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                               options: [.authenticationRequired]),
          UNNotificationAction(identifier: ApprovalAttention.denyAction, title: "Deny",
                               options: [.authenticationRequired, .destructive])]
+    }
+
+    /// Blocked-command notifications: one action that adds the allow rule.
+    static func blockedActions() -> [UNNotificationAction] {
+        [UNNotificationAction(identifier: ApprovalAttention.blockedAllowAction,
+                              title: "Allow here", options: [.authenticationRequired])]
     }
 
     // The injected access carries only status/decision values. Production
@@ -412,6 +423,16 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                 SnapshotDelegate.dockModel?.pendingApprovals.removeAll { $0.id == id }
             }
         }
+        /// Adds the allow rule for a blocked command (pattern, project) and
+        /// reports whether the CLI accepted it.
+        var allowBlocked: (String, String, @escaping (Bool) -> Void) -> Void = { pattern, project, done in
+            Task { @MainActor in
+                let path = SnapshotDelegate.dockModel?.commandemPath
+                let r = await CommandemExec.capture(
+                    commandemPath: path, ["policy", "add", "allow", pattern, project])
+                done(r.ok)
+            }
+        }
         /// A short follow-up notification (already handled, or failed).
         var postFollowUp: (_ id: String, _ title: String, _ body: String) -> Void = { id, title, body in
             NotificationManager.shared.post(
@@ -439,6 +460,24 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             actionIdentifier: actionIdentifier, info: info) {
             handleApprovalAction(identifier: identifier, decision: decision, info: info,
                                  effects: effects, completion: completion)
+            return
+        }
+        if actionIdentifier == ApprovalAttention.blockedAllowAction,
+           let pattern = info["reference"] as? String, !pattern.isEmpty,
+           let project = info["project"] as? String, !project.isEmpty {
+            effects.record(NotificationEvidence.row(
+                identifier: identifier, kind: .blocked, stage: "acted", surface: "native",
+                action: "allow", project: project,
+                attempt: Int(info["commandem_attempt"] as? String ?? "") ?? 1,
+                privacyMode: effects.privacyMode(project),
+                interruption: info["commandem_interruption"] as? String))
+            effects.allowBlocked(pattern, project) { ok in
+                if !ok {
+                    effects.postFollowUp(identifier, "Rule not added",
+                                         "Open Commandem to allow it from Notifications.")
+                }
+                completion()
+            }
             return
         }
         defer { completion() }
@@ -517,7 +556,9 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         // Passive: delivered to Notification Center without lighting the screen,
         // banner or sound. Needs no entitlement (unlike timeSensitive/critical).
         content.interruptionLevel = passive ? .passive : .active
-        content.categoryIdentifier = category ?? (kind == .approval ? ApprovalAttention.category : evidenceCategory)
+        content.categoryIdentifier = category ?? (kind == .approval ? ApprovalAttention.category
+                                                     : (kind == .blocked && reference?.isEmpty == false
+                                                        ? ApprovalAttention.blockedCategory : evidenceCategory))
         var info: [String: String] = ["commandem_kind": kind.rawValue,
                                       "commandem_attempt": String(attempt)]
         if let destination { info["destination"] = destination }
