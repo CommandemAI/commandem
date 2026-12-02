@@ -1,6 +1,9 @@
 package app.commandem.android.data
 
 import app.commandem.android.model.ApprovalsResponse
+import app.commandem.android.model.BotLoadout
+import app.commandem.android.model.BotTemplate
+import app.commandem.android.model.BotsResponse
 import app.commandem.android.model.BridgeResponse
 import app.commandem.android.model.BridgeTile
 import app.commandem.android.model.ChatOptionsResponse
@@ -41,6 +44,16 @@ internal class DemoCommandemApi(private val loadStatus: suspend () -> StatusResp
         runs = DemoData.runs,
         total = DemoData.runs.size,
         counts = DemoData.runs.groupingBy { it.phase }.eachCount(),
+    )
+
+    override suspend fun bots() = BotsResponse(
+        templates = listOf(
+            BotTemplate("review-pair", "Two reviewers read the same change.", 1, builtin = true, shadowsBuiltin = false),
+            BotTemplate("nightly-sweep", "Tidy the roadmap and report.", 3, builtin = false, shadowsBuiltin = false),
+            BotTemplate("audit", "", 2, builtin = false, shadowsBuiltin = true),
+        ),
+        loadouts = listOf(BotLoadout("careful", "Careful", false, "claude"), BotLoadout("fast", "Fast", true, "")),
+        loadoutsError = null,
     )
 
     override suspend fun bridge() = BridgeResponse(

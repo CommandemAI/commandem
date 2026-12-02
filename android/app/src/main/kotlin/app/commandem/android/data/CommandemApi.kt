@@ -12,6 +12,7 @@ import app.commandem.android.model.InboxResponse
 import app.commandem.android.model.PairDevicesResponse
 import app.commandem.android.model.ProjectDetail
 import app.commandem.android.model.QueueResponse
+import app.commandem.android.model.BotsResponse
 import app.commandem.android.model.BridgeResponse
 import app.commandem.android.model.RunDiff
 import app.commandem.android.model.RoadmapResponse
@@ -151,6 +152,10 @@ interface CommandemApi {
     suspend fun runDiff(project: String, branch: String): RunDiff =
         throw ApiException("Diffs are not available here.")
 
+    /** GET /api/bots: squadron templates and Loadout names. Read-only. */
+    suspend fun bots(): BotsResponse =
+        throw ApiException("Bots are not available here.")
+
     /** GET /api/bridge: tile counts and capped project cards (same as the web Bridge). Read-only. */
     suspend fun bridge(): BridgeResponse =
         throw ApiException("The Bridge is not available here.")
@@ -203,6 +208,7 @@ internal fun projectUrl(base: String, name: String): String {
     val encoded = URLEncoder.encode(name, "UTF-8")
     return "${normalizeBaseUrl(base)}/api/project?name=$encoded"
 }
+internal fun botsUrl(base: String): String = "${normalizeBaseUrl(base)}/api/bots"
 internal fun bridgeUrl(base: String): String = "${normalizeBaseUrl(base)}/api/bridge"
 internal fun runDiffUrl(base: String, project: String, branch: String): String {
     val p = URLEncoder.encode(project, "UTF-8")
@@ -367,6 +373,9 @@ class HttpCommandemApi(private val connection: Connection) : CommandemApi {
 
     override suspend fun project(name: String): ProjectDetail =
         get(projectUrl(connection.baseUrl, name), ProjectDetailDecoder::decode)
+
+    override suspend fun bots(): BotsResponse =
+        get(botsUrl(connection.baseUrl), BotsDecoder::decode)
 
     override suspend fun bridge(): BridgeResponse =
         get(bridgeUrl(connection.baseUrl), BridgeDecoder::decode)

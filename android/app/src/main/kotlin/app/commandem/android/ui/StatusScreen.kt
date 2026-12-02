@@ -32,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -92,6 +93,7 @@ fun StatusScreen(
     navChrome: NavChrome = NavChrome.BOTTOM_BAR,
     onRefresh: () -> Unit = {},
     onProjectClick: (String) -> Unit = {},
+    onOpenBots: (() -> Unit)? = null,
 ) = BoxWithConstraints(modifier) {
     val actionPlan = remember(navChrome, maxWidth) { appBarActionPlanFor(navChrome, maxWidth, listOf(AppBarAction.REFRESH)) }
     Scaffold(
@@ -110,7 +112,10 @@ fun StatusScreen(
     ) { padding ->
         val isEmpty = status.attention.isEmpty() && status.active.isEmpty() && status.idle.isEmpty()
         if (isEmpty) {
-            EmptyState(Modifier.padding(padding).fillMaxSize())
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                if (onOpenBots != null) BotsLinkRow(onOpenBots)
+                EmptyState(Modifier.fillMaxSize())
+            }
             return@Scaffold
         }
         LazyColumn(
@@ -120,6 +125,7 @@ fun StatusScreen(
                 .testTag("status.list"),
             contentPadding = PaddingValues(vertical = 8.dp),
         ) {
+            if (onOpenBots != null) item(key = "bots-link") { BotsLinkRow(onOpenBots) }
             bucketSection(
                 title = "Needs attention",
                 projects = status.attention,
@@ -350,5 +356,16 @@ private fun EmptyState(modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** The Fleet entry to the read-only Bots screen. */
+@Composable
+private fun BotsLinkRow(onOpenBots: () -> Unit) {
+    TextButton(
+        onClick = onOpenBots,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("status.bots"),
+    ) {
+        Text("Bots", modifier = Modifier.fillMaxWidth())
     }
 }

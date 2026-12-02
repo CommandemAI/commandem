@@ -48,6 +48,7 @@ fun HomeAdaptiveHost(
     navChrome: NavChrome = NavChrome.BOTTOM_BAR,
     onNavigateToProjectDetail: (String) -> Unit = {},
     onOpenChat: (String) -> Unit = {},
+    onOpenBots: () -> Unit = {},
     onOpenSection: (String, ProjectSection) -> Unit = { _, _ -> },
 ) {
     when (arrangement) {
@@ -57,6 +58,7 @@ fun HomeAdaptiveHost(
             colorBlindSafe = colorBlindSafe,
             navChrome = navChrome,
             onProjectClick = onNavigateToProjectDetail,
+            onOpenBots = onOpenBots,
         )
         PaneArrangement.LIST_DETAIL -> {
             // The library's PLAIN calculatePaneScaffoldDirective (the
@@ -88,6 +90,7 @@ fun HomeAdaptiveHost(
                             api = api,
                             colorBlindSafe = colorBlindSafe,
                             navChrome = navChrome,
+                            onOpenBots = onOpenBots,
                             onProjectClick = { name ->
                                 scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, name) }
                             },

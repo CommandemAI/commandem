@@ -218,6 +218,7 @@ private fun CommandemNavigation(
                     navChrome = navChrome,
                     onNavigateToProjectDetail = { name -> navController.navigate(Routes.projectDetail(name)) },
                     onOpenChat = { name -> navController.navigate(Routes.chatSessions(name)) },
+                    onOpenBots = { navController.navigate(Routes.BOTS) },
                     onOpenSection = { project, section -> navController.navigate(ProjectSections.routeFor(section, project)) },
                 )
             }
@@ -229,6 +230,12 @@ private fun CommandemNavigation(
                     api = currentApi,
                     onOpenProject = { name -> navController.navigate(Routes.projectDetail(name)) },
                 )
+            }
+        }
+        composable(Routes.BOTS) {
+            val currentApi = api
+            if (currentApi != null) {
+                BotsScreenHost(api = currentApi, onBack = { navController.popBackStack() })
             }
         }
         composable(Routes.INBOX) {
@@ -400,6 +407,7 @@ internal object Routes {
     const val CHATS = AppTabs.CHATS
     const val FLEET = AppTabs.FLEET
     const val BRIDGE = AppTabs.BRIDGE
+    const val BOTS = "bots"
     const val INBOX = "inbox"
     const val QUEUE = "queue"
     const val APPROVALS = "approvals"
