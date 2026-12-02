@@ -28,7 +28,7 @@ internal object BridgeModel {
     const val LOADING = "..."
 
     private val defs = listOf(
-        "waiting" to "Waiting on you",
+        "waiting" to "Decisions",
         "running" to "Running",
         "queued" to "Queued",
         "failed" to "Failed, last 24h",
@@ -101,14 +101,15 @@ internal object BridgeModel {
         return out
     }
 
-    private fun chip(noun: String, count: Int?): String? = when (count) {
+    private fun chip(noun: String, count: Int?, singular: String = noun): String? = when (count) {
         null -> "$noun: unknown"
         0 -> null
+        1 -> "1 $singular"
         else -> "$count $noun"
     }
 
     fun chips(card: BridgeCard): List<String> = listOfNotNull(
-        chip("waiting on you", card.waiting),
+        chip("decisions", card.waiting, "decision"),
         chip("running", card.running),
         chip("queued", card.queued),
         chip("failed in 24h", card.failed),
@@ -119,7 +120,7 @@ internal object BridgeModel {
     fun hiddenRows(card: BridgeCard): Int = (card.rowsTotal - card.rows.size).coerceAtLeast(0)
 
     fun rowLabel(kind: String): String = when (kind) {
-        "waiting" -> "Waiting on you"
+        "waiting" -> "Decisions"
         "running" -> "Running"
         "queued" -> "Queued"
         "failed" -> "Failed"

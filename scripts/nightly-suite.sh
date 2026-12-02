@@ -45,12 +45,27 @@ status=0
 # Per-test durations for every package, next to the log (Mission m-b804d195).
 export COMMANDEM_GO_TEST_JSON_OUT="$log.test.jsonl"
 (cd -- "$checkout" && commandem slot run --label nightly -- make test) >> "$log" 2>&1 || status=$?
+# The cheap check (build, vet, gofmt) also runs nightly so the project's
+# Checks tab, fed by its stored report, never goes stale while the suite
+# passes. It runs after the suite whatever the suite's result.
+check_status=0
+commandem check Commandem >> "$log" 2>&1 || check_status=$?
+what="make test"
+if [[ "$status" == 0 && "$check_status" != 0 ]]; then
+    status=$check_status
+    what="commandem check Commandem"
+fi
+# Durable result line: the Checks tab reads it (internal/gates). at= is the
+# finish time of the run.
+verdict=fail
+[[ "$status" == 0 ]] && verdict=pass
+printf 'nightly-suite: result=%s project=Commandem at=%s\n' "$verdict" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$log"
 if [[ "$status" == 0 ]]; then
     echo "nightly-suite: PASS at $sha"
     exit 0
 fi
 
-echo "nightly-suite: FAIL at $sha (exit $status), log $log" >&2
+echo "nightly-suite: FAIL at $sha ($what exit $status), log $log" >&2
 # Order matches the positional mutation. The expected ID makes a concurrent
 # roadmap reorder refuse the write instead of attaching it to a different Mission.
 export COMMANDEM_NO_ROADMAP_AUTOSYNC=1
@@ -67,7 +82,7 @@ else:
     read -r index mission <<< "$target"
     if ! commandem roadmap --set "$index" --expect-id "$mission" \
         --add-task "Nightly suite failed at $sha" --task-state ask --step-kind task \
-        --task-note "make test exited $status. Log: $log" Commandem; then
+        --task-note "$what exited $status. Log: $log" Commandem; then
         echo "nightly-suite: could not file failure step for $mission" >&2
     fi
 else

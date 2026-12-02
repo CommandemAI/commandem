@@ -141,6 +141,8 @@ struct ProjectOverviewInputs: Equatable {
     /// Agent tracker sources (`workbench ls`, `squadron ls`); see AgentTracker.swift.
     var workbenches: OverviewSource<[WorkbenchSlotJSON]> = .unavailable("Not read yet")
     var squadrons: OverviewSource<[SquadronJSON]> = .unavailable("Not read yet")
+    /// Reported model per chat address, from the chat process ledger.
+    var chatModels: [String: String] = [:]
     /// Campaigns from the Roadmap view's own load; nil-safe default until it reports.
     var campaigns: OverviewSource<[OverviewCampaignRow]> = .unavailable("The roadmap is still loading")
 }
@@ -1082,7 +1084,8 @@ struct ProjectOverviewModel: Equatable {
             repoTiles: tiles.filter { ["checks", "uncommitted", "sync", "missions"].contains($0.id) },
             agentTracker: AgentTrackerBuilder.build(
                 workbenches: i.workbenches, squadrons: i.squadrons,
-                lanes: snap?.tracker.status.isAvailable == true ? snap?.tracker.rows : nil, now: now),
+                lanes: snap?.tracker.status.isAvailable == true ? snap?.tracker.rows : nil,
+                chatModels: i.chatModels, now: now),
             tokensHeader: OverviewTokensHeader.make(i.tokens),
             campaigns: OverviewCampaigns.build(i.campaigns))
     }

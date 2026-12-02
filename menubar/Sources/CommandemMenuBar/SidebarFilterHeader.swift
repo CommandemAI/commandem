@@ -260,8 +260,8 @@ struct SidebarFilterHeaderPreview: View {
     var body: some View {
         SidebarFilterHeader(selection: $choice, options: [
             SidebarFilterOption(value: Choice.all, label: "All", id: "p.all"),
-            SidebarFilterOption(value: Choice.attention, label: "Waiting on you (\(activeCount))", id: "p.attention",
-                                shortLabel: "Waiting", compactLabel: "Waiting", count: activeCount,
+            SidebarFilterOption(value: Choice.attention, label: "Needs you (\(activeCount))", id: "p.attention",
+                                shortLabel: "Needs you", compactLabel: "Needs you", count: activeCount,
                                 icon: BucketLabel.attention.icon, word: BucketLabel.attention.short),
             SidebarFilterOption(value: Choice.active, label: "Active (\(activeCount))", id: "p.active",
                                 shortLabel: "Active", compactLabel: "Active", count: activeCount,

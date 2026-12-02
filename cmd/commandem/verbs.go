@@ -27,6 +27,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/cache"
 	"github.com/CommandemAI/commandem/internal/checks"
 	"github.com/CommandemAI/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/gates"
 	"github.com/CommandemAI/commandem/internal/project"
 	"github.com/CommandemAI/commandem/internal/quick"
 	"github.com/CommandemAI/commandem/internal/registry"
@@ -524,6 +525,12 @@ func cmdSnooze(cmd *cobra.Command, args []string) int {
 
 // ----- log ----------------------------------------------------------
 
+// exitNoLogResolvable is the exit code of `commandem log` when the project has
+// no log to show (no last_completion, no matching log_glob). It is distinct
+// from 1 (a real failure) so the app's Output tab can show its empty state by
+// exit code, never by matching stderr prose. Existing codes are unchanged.
+const exitNoLogResolvable = 3
+
 func cmdLog(cmd *cobra.Command, args []string) int {
 	linesStr, _ := cmd.Flags().GetString("lines")
 	follow, _ := cmd.Flags().GetBool("follow")
@@ -577,7 +584,7 @@ func cmdLog(cmd *cobra.Command, args []string) int {
 			"  Edit the project's commandem.toml to match the actual log layout, ")
 		fmt.Fprintln(os.Stderr,
 			"  or run the project until completion_marker is tripped.")
-		return 1
+		return exitNoLogResolvable
 	}
 
 	fmt.Fprintf(os.Stderr, "commandem: tailing %s\n", logPath)
@@ -631,13 +638,15 @@ func cmdLog(cmd *cobra.Command, args []string) int {
 // working_dir and returns the path of the newest matching file by
 // mtime. ok=false if the glob expanded to nothing or the working_dir
 // itself is unreadable. The glob is interpreted relative to
-// working_dir (the commandem.toml convention); absolute globs work too
-// since filepath.Glob handles both.
+// working_dir (the commandem.toml convention); absolute and ~-prefixed
+// globs work too.
 func newestLogByGlob(workingDir, glob string) (string, bool) {
 	if glob == "" || workingDir == "" {
 		return "", false
 	}
-	pattern := glob
+	// A leading "~" expands to HOME so a log outside the repo (for example
+	// ~/Library/Logs/...) resolves; only still-relative globs join working_dir.
+	pattern := support.ExpandHome(glob)
 	if !filepath.IsAbs(pattern) {
 		pattern = filepath.Join(workingDir, pattern)
 	}
@@ -916,6 +925,14 @@ func cmdCheck(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		rep := store.Get(cfg.Name)
+		if rep == nil && jsonOut {
+			// No stored check report, but the other real gates (nightly,
+			// pre-push, slot-run) may have results: answer with them and a
+			// null "report". Without any gate the frozen error below stays.
+			if gs := gates.Collect(cfg.Name, cfg.WorkingDir, nil, time.Now()); len(gs) > 0 {
+				return emitJSON(map[string]any{"report": nil, "gates": gs})
+			}
+		}
 		if rep == nil {
 			// The menubar Control pane tells "never ran" from a real failure by this
 			// exact text ("no stored check report"); ControlPaneTests pins it.
@@ -923,7 +940,10 @@ func cmdCheck(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		if jsonOut {
-			return emitJSON(map[string]any{"report": rep})
+			// "report" is frozen; "gates" is additive: the newest real gate
+			// result per source (check, nightly, pre-push, slot-run).
+			return emitJSON(map[string]any{"report": rep,
+				"gates": gates.Collect(cfg.Name, cfg.WorkingDir, rep, time.Now())})
 		}
 		fmt.Printf("%s: last check %s (exit %d, %s)\n", cfg.Name,
 			map[bool]string{true: "PASSED", false: "FAILED"}[rep.AllOK()],

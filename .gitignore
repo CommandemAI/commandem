@@ -51,6 +51,9 @@ polaris.1
 menubar/.snapshots/
 menubar/.live-snapshots/
 menubar/.live-snapshots-vm/
+menubar/.pkg-check-vm/
+menubar/.soak-vm/
+menubar/.swift-batch-vm/
 menubar/.live-support/
 
 # SwiftPM build dir for the iOS logic-test harness (ios/Package.swift)

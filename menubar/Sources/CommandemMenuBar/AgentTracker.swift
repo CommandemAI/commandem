@@ -62,6 +62,20 @@ enum AgentSlotStatus: String, Equatable, Sendable {
     }
 }
 
+/// The one place the "which model" fallback text lives. Decided from state,
+/// never a guessed model name: a lane that has not emitted its first init
+/// event runs the agent's default model; a lane that started but reports no
+/// model is honestly unknown.
+enum LaneModelText {
+    static let notStarted = "default model (not yet started)"
+    static let unknown = "model unknown"
+
+    static func text(model: String?, started: Bool) -> String {
+        if let m = model, !m.isEmpty { return m }
+        return started ? unknown : notStarted
+    }
+}
+
 struct AgentTrackerRow: Equatable, Identifiable {
     let id: String
     /// Slot name (workbench pool name) or "Chat lane".
@@ -69,6 +83,9 @@ struct AgentTrackerRow: Equatable, Identifiable {
     let isSlot: Bool
     let agent: String
     let model: String?
+    /// True once the lane has shown any sign of running (session, heartbeat,
+    /// finished turn). Only picks the fallback text when `model` is nil.
+    var started = true
     let status: AgentSlotStatus
     let statusNote: String?
     /// Fully formed, so the view never decides what a missing field means.
@@ -83,7 +100,7 @@ struct AgentTrackerRow: Equatable, Identifiable {
         guard let n = statusNote else { return status.label }
         return n.hasPrefix(status.label) ? n : status.label + ": " + n
     }
-    var agentLine: String { agent + ", " + (model ?? "model not reported") }
+    var agentLine: String { agent + ", " + LaneModelText.text(model: model, started: started) }
 }
 
 struct AgentTracker: Equatable {
@@ -113,6 +130,7 @@ enum AgentTrackerBuilder {
     static func build(workbenches: OverviewSource<[WorkbenchSlotJSON]>,
                       squadrons: OverviewSource<[SquadronJSON]>,
                       lanes: [ProjectDashboardSnapshot.TrackerRow]?,
+                      chatModels: [String: String] = [:],
                       now: Date) -> OverviewSource<AgentTracker> {
         if workbenches.value == nil, squadrons.value == nil, lanes == nil {
             return .unavailable(workbenches.reason ?? squadrons.reason ?? "No lane source could be read")
@@ -130,12 +148,12 @@ enum AgentTrackerBuilder {
                 .max { ($0.member.heartbeat_at ?? "") < ($1.member.heartbeat_at ?? "") }
             let lane = match.flatMap { m in laneRows.first { $0.id == m.member.chat_address } }
             if let lane { usedLanes.insert(lane.id) }
-            rows.append(slotRow(slot, match: match, lane: lane, now: now))
+            rows.append(slotRow(slot, match: match, lane: lane, chatModels: chatModels, now: now))
         }
         for lane in laneRows where lane.kind == "lane" && !usedLanes.contains(lane.id) {
             // A lane owned by a squadron member without a workbench is still a lane.
             let owner = members.first { $0.member.chat_address == lane.id }
-            rows.append(laneRow(lane, owner: owner, now: now))
+            rows.append(laneRow(lane, owner: owner, chatModels: chatModels, now: now))
         }
         rows.sort { ($0.status.order, $0.name) < ($1.status.order, $1.name) }
         let slotRows = rows.filter(\.isSlot)
@@ -143,6 +161,11 @@ enum AgentTrackerBuilder {
         return .ok(AgentTracker(rows: rows, slotTotal: total,
                                 busy: slotRows.filter { $0.status == .running }.count,
                                 waiting: rows.filter { $0.status == .waiting }.count))
+    }
+
+    /// First non-empty model among the sources, in order; nil when none reports one.
+    private static func known(_ candidates: String?...) -> String? {
+        candidates.compactMap { $0 }.first { !$0.isEmpty }
     }
 
     private static func provider(of slotName: String) -> String {
@@ -157,10 +180,11 @@ enum AgentTrackerBuilder {
 
     private static func slotRow(_ slot: WorkbenchSlotJSON,
                                 match: (squadron: String, member: SquadronMemberJSON)?,
-                                lane: ProjectDashboardSnapshot.TrackerRow?, now: Date) -> AgentTrackerRow {
+                                lane: ProjectDashboardSnapshot.TrackerRow?,
+                                chatModels: [String: String], now: Date) -> AgentTrackerRow {
         guard let (squadronID, m) = match else {
             return AgentTrackerRow(
-                id: "slot:" + slot.agent, name: slot.agent, isSlot: true, agent: provider(of: slot.agent), model: nil,
+                id: "slot:" + slot.agent, name: slot.agent, isSlot: true, agent: provider(of: slot.agent), model: nil, started: false,
                 status: .idle, statusNote: "No lane reported on this slot",
                 currentLine: "Not reported", lastLine: "Not reported",
                 actions: slot.dir.map { _ in [] } ?? [])
@@ -212,12 +236,15 @@ enum AgentTrackerBuilder {
         return AgentTrackerRow(
             id: "slot:" + slot.agent, name: slot.agent, isSlot: true,
             agent: (m.agent?.isEmpty == false ? m.agent!.prefix(1).uppercased() + m.agent!.dropFirst() : provider(of: slot.agent)),
-            model: m.model?.isEmpty == false ? m.model : nil,
+            model: known(m.model, lane?.model, m.chat_address.flatMap { chatModels[$0] }),
+            started: [m.session_id, m.heartbeat_at, lane?.sessionID].contains { $0?.isEmpty == false }
+                || lane?.lastTurnEnd != nil,
             status: status, statusNote: note, currentLine: current, lastLine: last, actions: actions)
     }
 
     private static func laneRow(_ lane: ProjectDashboardSnapshot.TrackerRow,
-                                owner: (squadron: String, member: SquadronMemberJSON)?, now: Date) -> AgentTrackerRow {
+                                owner: (squadron: String, member: SquadronMemberJSON)?,
+                                chatModels: [String: String], now: Date) -> AgentTrackerRow {
         var status = AgentSlotStatus.idle
         var note: String? = "State not confirmed"
         if lane.appOwnedState == true {
@@ -241,7 +268,8 @@ enum AgentTrackerBuilder {
         return AgentTrackerRow(
             id: "lane:" + lane.id, name: owner?.member.id ?? "Chat lane", isSlot: false,
             agent: agent.prefix(1).uppercased() + agent.dropFirst(),
-            model: lane.model?.isEmpty == false ? lane.model : nil,
+            model: known(lane.model, chatModels[lane.id]),
+            started: lane.sessionID?.isEmpty == false || lane.lastTurnEnd != nil,
             status: status, statusNote: note,
             currentLine: status == .idle ? "Nothing running" : (task ?? "Task not reported"),
             lastLine: last, actions: actions, opensProjectChat: opensChat)
@@ -254,6 +282,8 @@ enum AgentTrackerLoader {
     struct Result: Equatable {
         var workbenches: OverviewSource<[WorkbenchSlotJSON]>
         var squadrons: OverviewSource<[SquadronJSON]>
+        /// Model by chat address from the chat process ledger; empty until Go records one.
+        var chatModels: [String: String] = [:]
     }
 
     static func load(commandemPath: String?, project: String) async -> Result {
@@ -262,8 +292,15 @@ enum AgentTrackerLoader {
         let (w, s) = await (wb, sq)
         return await Task.detached(priority: .utility) { () -> Result in
             Result(workbenches: decodeWorkbenches(ok: w.ok, output: w.output),
-                   squadrons: decodeSquadrons(ok: s.ok, output: s.output))
+                   squadrons: decodeSquadrons(ok: s.ok, output: s.output),
+                   chatModels: chatModels())
         }.value
+    }
+
+    /// Bounded read-only ledger observation, off main (this runs detached).
+    static func chatModels() -> [String: String] {
+        guard case .available(let entries) = ChatProcessLedger.observedSnapshot() else { return [:] }
+        return ChatProcessLedger.models(in: entries)
     }
 
     static func decodeWorkbenches(ok: Bool, output: String) -> OverviewSource<[WorkbenchSlotJSON]> {

@@ -14,6 +14,7 @@ struct OverviewExtras: Equatable {
     var agentActivity: OverviewSource<OverviewActivity> = .unavailable("Reading cached agent activity…")
     var workbenches: OverviewSource<[WorkbenchSlotJSON]> = .unavailable("Loading")
     var squadrons: OverviewSource<[SquadronJSON]> = .unavailable("Loading")
+    var chatModels: [String: String] = [:]
 }
 
 /// Reads the supplementary sources. Every call runs off the main thread
@@ -248,7 +249,8 @@ struct ProjectOverviewTab: View {
                                            missionCounts: missionCounts, tokens: extras.tokens,
                                            commitDates: extras.commitDates, checks: extras.checks,
                                            newsUnread: newsUnread, receiptAttributionNote: extras.receiptAttributionNote, agentActivity: extras.agentActivity,
-                                           workbenches: extras.workbenches, squadrons: extras.squadrons, campaigns: campaigns)
+                                           workbenches: extras.workbenches, squadrons: extras.squadrons,
+                                           chatModels: extras.chatModels, campaigns: campaigns)
         let inputs = ClickWindowCapture.active ? ClickWindowCapture.overviewInputs(raw) : raw
         let made = ProjectOverviewModel.make(inputs, now: Date())
         if built != made { built = made }
@@ -290,6 +292,7 @@ struct ProjectOverviewTab: View {
         guard !Task.isCancelled else { return }
         extras.workbenches = l.workbenches
         extras.squadrons = l.squadrons
+        extras.chatModels = l.chatModels
         if let current = displayed { rebuild(current) }
         let r = await receipts
         guard !Task.isCancelled else { return }

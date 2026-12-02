@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -79,7 +80,45 @@ func OpenGaps(now time.Time) []Row {
 			out = append(out, r)
 		}
 	}
+	return dropLanded(out)
+}
+
+// maxLandedChecks bounds the git calls one OpenGaps makes (it runs on Admiral
+// polls); gaps past the bound are kept, never silently dropped.
+const maxLandedChecks = 12
+
+// dropLanded removes a gap whose work is already on BaseRef: its head is an
+// ancestor, or every commit it carries is patch-equivalent there (cherry-pick
+// or rebase landing). Any git failure keeps the gap: fail visible, not silent.
+func dropLanded(gaps []Row) []Row {
+	var out []Row
+	for i, r := range gaps {
+		if i < maxLandedChecks && landedOnBase(r) {
+			continue
+		}
+		out = append(out, r)
+	}
 	return out
+}
+
+func landedOnBase(r Row) bool {
+	if r.Head == "" || r.Worktree == "" {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err := safegit.Command(ctx, r.Worktree, "merge-base", "--is-ancestor", r.Head, BaseRef).Run()
+	if err == nil {
+		return true
+	}
+	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 {
+		return false // unreadable: keep the gap
+	}
+	out, err := safegit.Command(ctx, r.Worktree, "cherry", BaseRef, r.Head).Output()
+	if err != nil {
+		return false
+	}
+	return !strings.Contains("\n"+string(out), "\n+")
 }
 
 // Result is the outcome of checking one handoff.

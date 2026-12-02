@@ -621,6 +621,8 @@ struct RootView: View {
             ChatView()
         case .fleet:
             NavigationStack { FleetView() }
+        case .bridge:
+            MobileBridgeView(openTab: selectRoot)
         }
     }
 }
