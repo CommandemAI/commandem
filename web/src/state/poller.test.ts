@@ -156,3 +156,33 @@ test("Poller.stop cancels the pending timer and start() does not double-schedule
   assert.equal(pendingCount(), 1);
   poller.stop();
 });
+
+test("Poller.refresh during an in-flight fetch triggers exactly one follow-up after it completes", async () => {
+  let calls = 0;
+  const resolvers: Array<() => void> = [];
+  const poller = new Poller(
+    () =>
+      new Promise<void>((resolve) => {
+        calls++;
+        resolvers.push(resolve);
+      }),
+    { intervalMs: 8000, clock: makeFakeClock().clock },
+  );
+  poller.refresh(); // fetch #1 starts
+  assert.equal(calls, 1);
+  // Three `changed` frames land while #1 is still in flight: the data they
+  // announce may postdate what #1 reads, so ONE follow-up is owed, not zero
+  // (the lost-update bug) and not three.
+  poller.refresh();
+  poller.refresh();
+  poller.refresh();
+  assert.equal(calls, 1, "no second fetch may overlap the first");
+  resolvers[0]();
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  assert.equal(calls, 2, "exactly one follow-up after the first completes");
+  resolvers[1]();
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  assert.equal(calls, 2, "the follow-up does not breed another");
+  poller.refresh(); // idle: an ordinary refresh runs at once
+  assert.equal(calls, 3);
+});

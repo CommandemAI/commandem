@@ -52,35 +52,26 @@ old claim was wrong):
 
 - `connectrpc.com/connect` + `google.golang.org/protobuf` - the live
   change-notification stream, `commandem web --events` (Mission m-2eef1ff3,
-  owner decision 2026-12-02). Reason stdlib alone does not meet: one typed
+  owner decision 2026-12-02). SERVER SIDE ONLY: Go modules, the one place a
+  dependency is justified. Reason stdlib alone does not meet: one typed
   schema (`contract/proto/commandem/events/v1/events.proto`) that generates
-  clients for Swift, Kotlin and TypeScript, plus server streaming over plain
-  HTTP/1.1 with framing, error codes and deadlines that the three clients
-  would otherwise each hand-roll (the first design hand-rolled NDJSON). Scope
-  is a PILOT: one service (`EventsService.Watch`), notify-only, mounted beside
-  the REST routes, dark unless `--events` is set; no existing route or JSON
-  shape changed. Generated Go is committed under `internal/gen/proto`;
-  regenerate with `go generate ./internal/gen`, which runs Buf v1.75.0
-  in `contract/proto` with `protoc-gen-go@v1.36.12` and
+  the Go server and the Swift and Kotlin clients, plus server streaming over
+  plain HTTP/1.1 with framing, error codes and deadlines (the first design
+  hand-rolled NDJSON). The web client takes NO package for it: it is a
+  hand-written fetch reader of the Connect JSON stream (5-byte envelopes,
+  `web/src/state/eventsWatch.ts`, about 100 lines), so `web/package.json`
+  gained nothing and has no connect, buf or protobuf entry. Scope is a PILOT:
+  one service (`EventsService.Watch`), notify-only, mounted beside the REST
+  routes, dark unless `--events` is set; no existing route or JSON shape
+  changed. Generated Go is committed under `internal/gen/proto`; regenerate
+  with `go generate ./internal/gen`, which runs Buf v1.75.0 in
+  `contract/proto` with `protoc-gen-go@v1.36.12` and
   `protoc-gen-connect-go@v1.21.1` pinned in `buf.gen.yaml` (nothing installed
   globally; buf and the plugins are `go run` tools, never in `go.mod`).
   HOW TO REMOVE if the pilot is dropped: delete `cmd/commandem/web_events*.go`,
-  `internal/gen`, `contract/proto`, the `events` flag and `webConfig.Events`,
-  the `event_topics` vocab key, then `go mod tidy`; the REST routes never
-  depended on any of it.
-  Web client (same Mission): `@connectrpc/connect` and
-  `@connectrpc/connect-web` 2.3.0 with `@bufbuild/protobuf` 2.17.0 are
-  bundled into `web/dist/app.js` (they live in `web/package.json`
-  devDependencies like React: the shipped binary embeds the built bundle and
-  nothing installs them at runtime). Reason stdlib/fetch alone does not
-  meet: the Connect streaming envelope, JSON mapping and error-code mapping
-  (HTTP 404 becomes Unimplemented) are the contract with the Go handler, and
-  `eventsWatch.test.ts` decodes real envelopes through them. `@bufbuild/buf`
-  1.75.0 and `@bufbuild/protoc-gen-es` 2.17.0 are dev-time generators only:
-  `npm run gen:events` in `web/` rewrites `web/src/gen` from the proto
-  (pinned, reproducible, offline after `npm ci`). Removal: delete
-  `web/src/gen`, `web/src/state/events*.ts`, `web/buf.gen.yaml`, the
-  `EventsStream` effect in `App.tsx` and the five packages.
+  `internal/gen`, `contract/proto`, `web/src/state/events*.ts`, the `events`
+  flag and `webConfig.Events`, the `event_topics` vocab key, then
+  `go mod tidy`; the REST routes never depended on any of it.
 
 Browser for site and screenshot checks (not a module dependency): the
 callers that drive headless Chrome (`internal/webshot`, `internal/webverify`,

@@ -97,7 +97,7 @@ export class PolledResource<T> {
    * started (and not stopped) is refreshed, so a change never wakes a
    * resource nobody is looking at. */
   refreshIfRunning(): void {
-    if (this.running) void this.poller.tick();
+    if (this.running) this.poller.refresh();
   }
 
   /** Relaxes the poll to `ms` while the stream is healthy; null restores the

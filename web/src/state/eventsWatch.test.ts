@@ -70,3 +70,36 @@ test("a 429 is an ordinary failure, not a permanent one", async () => {
     (e) => !(e instanceof EventsUnavailableError),
   );
 });
+
+test("frames split across arbitrary chunk boundaries still decode", async () => {
+  const bytes = [envelope(0, { hello: { schemaVersion: 1, epoch: "e" } }), envelope(0, { changed: { topic: "TOPIC_LANES", seq: "2" } })];
+  const all = new Uint8Array(bytes.reduce((n, b) => n + b.length, 0));
+  let o = 0;
+  for (const b of bytes) (all.set(b, o), (o += b.length));
+  const chunks: Uint8Array[] = [];
+  for (let i = 0; i < all.length; i += 3) chunks.push(all.slice(i, i + 3));
+  const fetchImpl = (async () => new Response(streamOf(...chunks), { status: 200 })) as typeof fetch;
+  const watch = createEventsWatch("t", { baseUrl: "http://commandem.test", fetch: fetchImpl });
+  const got: WireEvent[] = [];
+  for await (const ev of watch(new AbortController().signal)) got.push(ev);
+  assert.deepEqual(got, [
+    { kind: "hello", epoch: "e" },
+    { kind: "changed", topic: "lanes", seq: 2 },
+  ]);
+});
+
+test("an end-stream error frame: unauthenticated is permanent, unavailable is not", async () => {
+  const run = async (code: string) => {
+    const fetchImpl = (async () =>
+      new Response(streamOf(envelope(2, { error: { code, message: "x" } })), { status: 200 })) as typeof fetch;
+    const watch = createEventsWatch("t", { baseUrl: "http://commandem.test", fetch: fetchImpl });
+    await assert.rejects(
+      async () => {
+        for await (const _ of watch(new AbortController().signal)) void _;
+      },
+      (e) => e instanceof EventsUnavailableError === (code === "unauthenticated"),
+    );
+  };
+  await run("unauthenticated");
+  await run("unavailable");
+});
