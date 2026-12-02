@@ -3,6 +3,7 @@
 from datetime import date, timedelta
 from hashlib import sha256
 import json
+import re
 from pathlib import Path
 import tempfile
 import unittest
@@ -45,6 +46,27 @@ class FreshnessTests(unittest.TestCase):
         self.assertEqual(self.errors(self.today + timedelta(days=30)), [])
         self.assertTrue(self.errors(self.today + timedelta(days=31)))
         self.assertTrue(self.errors(self.today - timedelta(days=1)))
+
+    def test_data_dated_page_keeps_its_own_older_review_date(self):
+        # known-issues takes its date from docs/known-issues.json as_of, which
+        # is only moved when the entries are re-checked. An older, in-window
+        # date is allowed there and nowhere else; a future or expired one is not.
+        def stamp(slug, days_ago):
+            path = "gallery/" + slug + ".html"
+            page = self.root / path
+            day = (self.today - timedelta(days=days_ago)).isoformat()
+            page.write_text(re.sub(r'(commandem-content-reviewed" content=")[^"]*', r"\g<1>" + day, page.read_text()))
+            self.manifest["sha256"][path] = sha256(page.read_bytes()).hexdigest()
+            self.save()
+        stamp("known-issues", 3)
+        self.assertEqual(self.errors(), [])
+        stamp("known-issues", -1)
+        self.assertIn("content metadata date is newer than the review: known-issues", self.errors())
+        stamp("known-issues", 31)
+        self.assertIn("content metadata date is older than 30 days: known-issues", self.errors())
+        stamp("known-issues", 0)
+        stamp("reference", 3)
+        self.assertIn("content metadata differs from review manifest: reference/reviewed", self.errors())
 
     def test_each_contract_and_content_change_requires_review(self):
         for path in checker.REVIEW_FILES:

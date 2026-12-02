@@ -18,7 +18,7 @@ The dated sections after the block are the longer engineering notes behind some 
 
 ## Known issues and limitations (1.2.0-beta.1)
 
-Generated from `docs/known-issues.json` (39 entries, as of 2026-12-02). A **known issue** is a bug with a fix pending. A **limitation** is by design or a platform limit. The same list is published on the site as "Known issues and limitations". Entries marked "reported, not reproduced" have not been reproduced by us.
+Generated from `docs/known-issues.json` (39 entries, as of 2026-11-29). A **known issue** is a bug with a fix pending. A **limitation** is by design or a platform limit. The same list is published on the site as "Known issues and limitations". Entries marked "reported, not reproduced" have not been reproduced by us.
 
 ### Known issues
 
