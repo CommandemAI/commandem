@@ -28,6 +28,7 @@ import { createRoadmapResource, RoadmapScreen } from "./screens/RoadmapScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { ShareScreen } from "./screens/ShareScreen";
 import { createSwarmDetailResource, SquadronDetailScreen } from "./screens/SquadronDetailScreen";
+import { BotsScreen, createBotsResource } from "./screens/BotsScreen";
 import { createSwarmsLimitSignal, createSwarmsResource, SquadronsScreen } from "./screens/SquadronsScreen";
 
 // Poll cadences. Status/Inbox are the "glance from my phone" surfaces, so
@@ -278,6 +279,11 @@ function AuthenticatedApp(props: {
     return createSwarmsResource(api, swarmsLimitSignal);
   }, [api, swarmsLimitSignal, route.screen]);
 
+  const botsResource = useMemo(() => {
+    if (route.screen !== "bots") return null;
+    return createBotsResource(api);
+  }, [api, route.screen]);
+
   const swarmID = route.screen === "squadron" ? route.id : null;
   const swarmDetailResource = useMemo(() => {
     if (!swarmID) return null;
@@ -362,6 +368,7 @@ function AuthenticatedApp(props: {
           {route.screen === "squadrons" && swarmsResource && (
             <SquadronsScreen resource={swarmsResource} limitSignal={swarmsLimitSignal} />
           )}
+          {route.screen === "bots" && botsResource && <BotsScreen resource={botsResource} />}
           {route.screen === "squadron" && swarmDetailResource && (
             <SquadronDetailScreen
               api={api}
