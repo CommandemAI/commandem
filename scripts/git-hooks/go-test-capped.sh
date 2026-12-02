@@ -136,8 +136,17 @@ step() {
         fi
         runner+=(-- "${private_go[@]}")
     fi
-    "${runner[@]}" test -json "$@" \
-        | python3 "$script_dir/go-test-events.py" "$name" "$log_dir" "$run"
+    # COMMANDEM_GO_TEST_JSON_OUT (opt-in, nightly only; Mission m-b804d195):
+    # append every raw `go test -json` event, so per-test Elapsed is kept for
+    # every package. Unset, the pipeline below is exactly the pre-push one.
+    if [ -n "${COMMANDEM_GO_TEST_JSON_OUT:-}" ]; then
+        "${runner[@]}" test -json "$@" \
+            | tee -a "$COMMANDEM_GO_TEST_JSON_OUT" \
+            | python3 "$script_dir/go-test-events.py" "$name" "$log_dir" "$run"
+    else
+        "${runner[@]}" test -json "$@" \
+            | python3 "$script_dir/go-test-events.py" "$name" "$log_dir" "$run"
+    fi
     rc=${PIPESTATUS[0]}
     elapsed="$(($(date +%s) - started))"
     if [ -n "$log_dir" ]; then

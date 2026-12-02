@@ -126,6 +126,36 @@ esac
         self.assertEqual([(r["package"], r["test"]) for r in failures],
                          [("fixture/test/e2e", "TestFixture/sub")] * 2)
 
+    def test_json_out_keeps_events_without_changing_the_gate(self):
+        self.fake_slot()
+        self.executable("go", """
+case "$1" in
+env) printf '%s\\n' "$FIXTURE/$2";;
+list)
+    if [ "$2" = -m ]; then echo fixture; exit; fi
+    printf 'fixture/internal/%s\\t%s\\n' terminals "$FIXTURE" shellinteg "$FIXTURE"
+    printf 'fixture/cmd/commandem\\t%s\\n' "$FIXTURE";;
+test)
+    printf '%s\\n' "$*" >> "$FIXTURE/go-calls"
+    echo '{"Action":"pass","Package":"fixture/cmd/commandem","Test":"TestFixture","Elapsed":1.5}'
+    echo '{"Action":"pass","Package":"fixture/cmd/commandem","Elapsed":2}';;
+esac
+""")
+        entry = str(HOOKS / "go-test-capped.sh")
+        plain = self.run_cmd("bash", entry, "--serial-split")
+        calls = (self.root / "go-calls").read_text()
+        (self.root / "go-calls").unlink()
+        out = self.root / "events.jsonl"
+        self.assertFalse(out.exists())
+        self.env["COMMANDEM_GO_TEST_JSON_OUT"] = str(out)
+        timed = self.run_cmd("bash", entry, "--serial-split")
+        self.assertEqual((self.root / "go-calls").read_text(), calls)
+        self.assertEqual(timed.stdout, plain.stdout)
+        events = [json.loads(line) for line in out.read_text().splitlines()]
+        tests = [e for e in events if e.get("Test") == "TestFixture"]
+        self.assertEqual(len(tests), 2, "one per step, each with elapsed")
+        self.assertTrue(all(e["Elapsed"] == 1.5 for e in tests))
+
     def configure_push(self):
         helper = self.repo / "scripts/git-hooks/tested-tree.sh"
         helper.parent.mkdir(parents=True)
