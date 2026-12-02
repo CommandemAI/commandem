@@ -25,6 +25,9 @@ enum ChatPrivacyAuthorship: String, CaseIterable, Codable, Hashable {
 
     var isOwner: Bool { self == .ownerComposed || self == .ownerRelayed }
 
+    /// The app, another lane or an agent supplied it: never the owner's text.
+    var isAutomaticOrigin: Bool { self == .automatic || self == .relayed || self == .agent }
+
     /// The claim when the app, not the owner's typing, supplies the text or
     /// the moment of sending: never `owner_composed`.
     var resent: ChatPrivacyAuthorship { self == .ownerComposed ? .ownerRelayed : self }
