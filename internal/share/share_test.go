@@ -19,7 +19,7 @@ max_turns = 5
 [[worker]]
 project = "{{repo}}"
 account = "work-account"
-task = "Read /Users/someone/Code/secret-project/notes.md and report."
+task = "Read /Users/fixture/Code/secret-project/notes.md and report."
 
 [params]
 repo = { required = true, description = "project" }
@@ -30,7 +30,7 @@ func TestSanitizeTemplateStripsAccountAndPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(body, "work-account") || strings.Contains(body, "/Users/someone") {
+	if strings.Contains(body, "work-account") || strings.Contains(body, "/Users/fixture") {
 		t.Fatalf("account or path survived:\n%s", body)
 	}
 	if !strings.Contains(body, "<path>") {

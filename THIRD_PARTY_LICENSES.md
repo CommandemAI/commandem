@@ -51,8 +51,23 @@ confirmed via `GOOS=windows go list -deps`): `github.com/erikgeiser/coninput`
 `spf13/cobra`, `inconshreveable/mousetrap` and the Apache-2.0 portions of
 `go.yaml.in/yaml/v3` are Apache-2.0. Per §4 of that
 license their copyright notices are retained in their respective module
-source (`go.sum`-pinned); Commandem adds no NOTICE file of its own because
-it includes no Apache-2.0 source directly.
+source (`go.sum`-pinned).
+
+## Bundled Anthropic skill
+
+The bundled `frontend-design` skill is an unmodified copy from Anthropic's
+official Claude Code plugin marketplace, licensed under Apache-2.0. The
+upstream license and provenance travel with the skill in its
+[`LICENSE.txt`](internal/skill/builtin/frontend-design/LICENSE.txt) and
+[`NOTICE.md`](internal/skill/builtin/frontend-design/NOTICE.md).
+
+## Vendor identification marks
+
+`AgentIcon.swift` uses geometry from the Claude, OpenAI, Gemini,
+Antigravity, and Grok marks for service identification. The marks remain
+the property of their respective owners. Commandem's MIT license does not
+grant trademark rights or imply endorsement. Sources and geometry selections
+are recorded in the [agent mark provenance notice](docs/assets/agent-icons/NOTICE.json).
 
 ## Swift (menubar app) dependencies
 
@@ -155,8 +170,10 @@ development-only tooling (`@raycast/eslint-config`, `typescript`,
 `internal/agents/testdata/muse/schema/msp.schema.json` is the Muse Session
 Protocol schema exported by the Muse Code CLI (`muse schema
 generate-json-schema`, version 1.4.15) and added in commit `7708897cf`. Its
-license terms are not recorded in the repository; treat it as unverified
-third-party material until the vendor's terms are confirmed.
+license terms are not recorded in the repository. The export scan checks
+content findings and does not establish permission to redistribute this
+third-party fixture. Confirm vendor terms or replace the fixture before
+public distribution.
 
 ## Anthropic / external CLIs
 
