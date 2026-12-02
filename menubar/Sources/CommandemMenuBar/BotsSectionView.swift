@@ -10,12 +10,14 @@ struct BotsSectionView<Personas: View>: View {
     let projects: [String]
     var modes: [WorkMode] = WorkModeStore.all()
     var profiles: AgentProfilesModel? = nil
+    /// The fleet page sets this: Apply needs an explicitly chosen project.
+    var explicitApplyTarget = false
     @ViewBuilder var personas: () -> Personas
 
     var body: some View {
         ScrollView {
             BotsSectionContent(model: model, project: project, projects: projects, modes: modes,
-                               profiles: profiles, personas: personas)
+                               profiles: profiles, explicitApplyTarget: explicitApplyTarget, personas: personas)
                 .padding(Space.lg)
         }
         .task {
@@ -32,6 +34,7 @@ struct BotsSectionContent<Personas: View>: View {
     let projects: [String]
     var modes: [WorkMode] = WorkModeStore.all()
     var profiles: AgentProfilesModel? = nil
+    var explicitApplyTarget = false
     @ViewBuilder var personas: () -> Personas
     @State private var applyTarget: String = ""
 
@@ -52,6 +55,9 @@ struct BotsSectionContent<Personas: View>: View {
 
     private var personasCard: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
+            Text("Personas belong to one project: \(project). Templates and Loadouts below are shared by every project.")
+                .font(.caption).foregroundStyle(.secondary)
+                .accessibilityIdentifier("bots.personas.scope")
             personas()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -213,7 +219,7 @@ struct BotsSectionContent<Personas: View>: View {
     }
 
     private var applyRow: some View {
-        let target = applyTarget.isEmpty ? project : applyTarget
+        let target = BotsApplyTarget.resolve(picked: applyTarget, current: project, explicit: explicitApplyTarget)
         let name = (model.draft?.name ?? "").trimmingCharacters(in: .whitespaces)
         let saved = model.rows.contains { $0.name == name }
         return VStack(alignment: .leading, spacing: 4) {
@@ -221,15 +227,19 @@ struct BotsSectionContent<Personas: View>: View {
             Text("Apply to project").font(.subheadline.weight(.semibold))
             Text("A project's default template opens ready in the launch sheet.").font(.caption).foregroundStyle(.secondary)
             HStack {
-                Picker("Project", selection: Binding(get: { target }, set: { applyTarget = $0 })) {
+                Picker("Project", selection: Binding(get: { target ?? "" }, set: { applyTarget = $0 })) {
+                    if target == nil { Text("Choose a project").tag("") }
                     ForEach(projects, id: \.self) { Text($0).tag($0) }
                 }
                 .frame(maxWidth: 260)
-                Button("Apply") { Task { await model.applyToProject(target, template: name) } }
-                    .disabled(!saved)
+                .accessibilityIdentifier("bots.builder.applyProject")
+                Button("Apply") { if let target { Task { await model.applyToProject(target, template: name) } } }
+                    .disabled(!saved || target == nil)
                     .accessibilityIdentifier("bots.builder.apply")
-                Button("Clear default") { Task { await model.clearDefault(project: target) } }
+                Button("Clear default") { if let target { Task { await model.clearDefault(project: target) } } }
+                    .disabled(target == nil)
             }
+            if target == nil { Text("Pick the project this default is for.").font(.caption).foregroundStyle(.secondary) }
             if !saved { Text("Save the template first.").font(.caption).foregroundStyle(.secondary) }
             if let n = model.defaultNote { BotsNote(text: n) }
             if let e = model.defaultError { BotsNote(text: e, bad: true) }
@@ -279,10 +289,12 @@ struct BotsSectionHost: View {
     let project: String
     let commandemPath: String?
     let projects: [String]
+    var explicitApplyTarget = false
     @StateObject private var model: BotsModel
     @StateObject private var profiles: AgentProfilesModel
 
-    init(project: String, commandemPath: String?, projects: [String]) {
+    init(project: String, commandemPath: String?, projects: [String], explicitApplyTarget: Bool = false) {
+        self.explicitApplyTarget = explicitApplyTarget
         self.project = project
         self.commandemPath = commandemPath
         self.projects = projects
@@ -297,8 +309,20 @@ struct BotsSectionHost: View {
     }
 
     var body: some View {
-        BotsSectionView(model: model, project: project, projects: projects, profiles: profiles) {
+        BotsSectionView(model: model, project: project, projects: projects, profiles: profiles,
+                        explicitApplyTarget: explicitApplyTarget) {
             AgentPersonaSettingsPane(project: project, commandemPath: commandemPath)
         }
+    }
+}
+
+/// Which project an Apply or Clear acts on. Pure, so a test can prove the
+/// picked project (not the page's current one) is the one that is written.
+enum BotsApplyTarget {
+    /// The picked project when there is one; otherwise the current project,
+    /// unless the page needs an explicit choice (the fleet page), then nil.
+    static func resolve(picked: String, current: String, explicit: Bool) -> String? {
+        if !picked.isEmpty { return picked }
+        return explicit ? nil : current
     }
 }

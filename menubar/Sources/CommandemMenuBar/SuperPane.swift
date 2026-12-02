@@ -71,6 +71,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
     case discover, branchReview, gitRollup, brief, insights, matrix
     case receipts, replay, context
     case plan
+    case bots
     case fleetTerminal
     case credentials
     /// Bridge and Review: the live hosts of BridgeDoc and ReviewDoc (design-review 10).
@@ -103,6 +104,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .credentials: return "Credentials"
         case .fleetTerminal: return "Fleet terminal"
         case .plan: return "Plan"
+        case .bots: return "Bots"
         }
     }
 
@@ -131,6 +133,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .credentials: return "key"
         case .fleetTerminal: return "terminal"
         case .plan: return "rectangle.3.group"
+        case .bots: return "person.3"
         }
     }
 
@@ -163,6 +166,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .credentials: return "credentials"
         case .fleetTerminal: return "fleetTerminal"
         case .plan: return "roadmapBoard"
+        case .bots: return "bots"
         }
     }
 
