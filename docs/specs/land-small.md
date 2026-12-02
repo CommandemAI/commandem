@@ -34,6 +34,7 @@ criteria 1, 2, 3 and 6. Show each red before the check exists.
 Runs `make test` on a fresh checkout of main through `slot run --label
 nightly`; on failure files an owner step with
 `commandem roadmap --set <current Mission> --add-task "Nightly suite failed
-at <sha>" --task-state ask --step-kind task Commandem` and the log path.
+at <sha>" --task-state ask --step-kind task --task-note "<what failed and the log path>"
+Commandem`; the guard refuses an owner step without a note.
 Ship a LaunchAgent plist template (not loaded) under `scripts/launchd/`;
 loading it is the owner's step.
