@@ -21,6 +21,7 @@ enum PaletteTable {
         PaletteRow(title: "Credentials", command: "credentials"),
         PaletteRow(title: "Fleet terminal (⌥⌘T)", command: "fleetTerminal"),
         PaletteRow(title: "Plan", command: "roadmapBoard"),
+        PaletteRow(title: "Bots", command: WorkPane.bots.command),
         PaletteRow(title: ProductWorkspace.bridge.title, command: "bridge"),
         PaletteRow(title: ProductWorkspace.review.title, command: "review"),
         PaletteRow(title: "Runner settings", command: "runner"),
