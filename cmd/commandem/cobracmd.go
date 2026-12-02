@@ -1636,7 +1636,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("agents [<pattern>]", "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend). Agent Builder: `--templates`, `--create --template <slug>`, `--validate`, `--source <name>` (print the exact stored TOML/YAML/JSON, read-only), `--compile --engine <...>`, `--check`, `--import`/`--export --to managed-agents`, `--export --to managed-agents --deploy [--execute]` (originate + publish a local definition to Managed Agents), `--export --to outcome-gate` (stdout-only unreviewed manual draft), `--check-findings -` (stdin-only committed-location check), `--convert --to <toml|yaml|json>`.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-				fs.Bool("shared", false, "Scope to the shared persona library in the support directory (every project can use it): list it, or --create one. No project pattern.")
+				fs.Bool("shared", false, "Scope to the shared persona library in the support directory (every project can use it): list it, or --create, --show, --edit, --delete one (delete prompts unless --yes). No project pattern.")
 				fs.Bool("with-shared", false, "With a project listing: also list shared personas whose name that project does not use (a project file of the same name wins). Shared rows are read-only there.")
 				fs.String("rename", "", "Rename this agent (by name/filename) in the given project.")
 				fs.String("to", "", "New name for --rename; target for --export (managed-agents|outcome-gate|schedule-rule) or --convert (toml|yaml|json).")
@@ -1668,7 +1668,7 @@ func subcommands() []*cobra.Command {
 				fs.String("output", "", "With --export --to managed-agents: write to this file instead of stdout.")
 				fs.Bool("deploy", false, "With --export --to managed-agents: originate a fresh Managed Agents create-agent request from this LOCAL definition (never an imported one) instead of printing the export; dry-run preview unless --execute.")
 				fs.Bool("execute", false, "With --deploy: create the agent on the one registered Managed Agents fleet surface and link its returned id as the default (dry-run preview without --execute).")
-				fs.Bool("yes", false, "With --deploy --execute: skip the confirmation prompt.")
+				fs.Bool("yes", false, "With --deploy --execute or --shared --delete: skip the confirmation prompt.")
 				fs.String("convert", "", "Convert this agent definition to a different encoding; requires --to.")
 				fs.String("encoding", "", "With --create --template/--import --apply: the new definition's encoding (toml, yaml, or json; default the agent_format preference).")
 				fs.String("name", "", "With --import: override the imported definition's display name (and its derived slug).")

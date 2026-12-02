@@ -97,3 +97,122 @@ func TestAgentsSharedLibraryAndProjectOverride(t *testing.T) {
 		t.Fatalf("the project file must never change: %q", b)
 	}
 }
+
+func newSharedCLI(t *testing.T) (*cli, string) {
+	t.Helper()
+	c := newCLI(t)
+	if _, stderr, code := c.run("agents", "--shared", "--create", "planner",
+		"--description", "plans work", "--model", "sonnet", "--instructions", "Plan first."); code != 0 {
+		t.Fatalf("seed shared create exit %d: %s", code, stderr)
+	}
+	out, _, _ := c.run("agents", "--shared", "--json")
+	var l struct {
+		S struct {
+			Agents []struct {
+				Path string `json:"path"`
+			} `json:"agents"`
+		} `json:"shared_agents"`
+	}
+	if err := json.Unmarshal([]byte(out), &l); err != nil || len(l.S.Agents) != 1 {
+		t.Fatalf("seed listing: %v\n%s", err, out)
+	}
+	return c, l.S.Agents[0].Path
+}
+
+func TestAgentsSharedShow(t *testing.T) {
+	t.Parallel()
+	c, _ := newSharedCLI(t)
+	out, stderr, code := c.run("agents", "--shared", "--show", "planner")
+	if code != 0 || !strings.Contains(out, "Plan first.") || strings.Contains(out, "description:") {
+		t.Fatalf("show: code=%d out=%q stderr=%q", code, out, stderr)
+	}
+	out, _, code = c.run("agents", "--shared", "--show", "Planner", "--json")
+	var d struct {
+		A struct {
+			Name         string `json:"name"`
+			Model        string `json:"model"`
+			Instructions string `json:"instructions"`
+		} `json:"shared_agent"`
+	}
+	if err := json.Unmarshal([]byte(out), &d); code != 0 || err != nil || d.A.Name != "planner" || d.A.Model != "sonnet" || !strings.Contains(d.A.Instructions, "Plan first.") {
+		t.Fatalf("show --json: code=%d err=%v out=%s", code, err, out)
+	}
+	if _, stderr, code = c.run("agents", "--shared", "--show", "../etc/passwd"); code == 0 || !strings.Contains(stderr, "no shared agent") {
+		t.Fatalf("unknown name must fail cleanly: code=%d stderr=%q", code, stderr)
+	}
+}
+
+func TestAgentsSharedEdit(t *testing.T) {
+	t.Parallel()
+	c, path := newSharedCLI(t)
+	repo := c.gitRepo("alpha")
+	projDir := filepath.Join(repo, ".claude", "agents")
+	_ = os.MkdirAll(projDir, 0o755)
+	projFile := filepath.Join(projDir, "planner.md")
+	projBody := "---\nname: planner\ndescription: project planner\n---\nMine.\n"
+	_ = os.WriteFile(projFile, []byte(projBody), 0o644)
+
+	if _, stderr, code := c.run("agents", "--shared", "--edit", "planner", "--description", "plans better", "--instructions", "Plan twice."); code != 0 {
+		t.Fatalf("edit exit %d: %s", code, stderr)
+	}
+	b, _ := os.ReadFile(path)
+	if !strings.Contains(string(b), "plans better") || !strings.Contains(string(b), "Plan twice.") || !strings.Contains(string(b), "model: sonnet") {
+		t.Fatalf("edit must change only the given fields:\n%s", b)
+	}
+	out, _, code := c.run("agents", "--shared", "--edit", "planner", "--model", "opus", "--json")
+	if code != 0 || !strings.Contains(out, `"shared_agent"`) || !strings.Contains(out, `"opus"`) {
+		t.Fatalf("edit --json: code=%d %s", code, out)
+	}
+	if _, _, code = c.run("agents", "--shared", "--edit", "nope", "--model", "x"); code == 0 {
+		t.Fatal("editing a missing shared agent must fail")
+	}
+	// Unattended runs may not rewrite the library.
+	if _, stderr, code := c.runEnv([]string{"COMMANDEM_AGENT_RUN=1"}, "agents", "--shared", "--edit", "planner", "--model", "haiku"); code == 0 || !strings.Contains(stderr, "unattended") {
+		t.Fatalf("edit must be refused in an agent run: code=%d %q", code, stderr)
+	}
+	if b, _ := os.ReadFile(projFile); string(b) != projBody {
+		t.Fatalf("project file must never change: %q", b)
+	}
+}
+
+func TestAgentsSharedDelete(t *testing.T) {
+	t.Parallel()
+	c, path := newSharedCLI(t)
+	repo := c.gitRepo("alpha")
+	projDir := filepath.Join(repo, ".claude", "agents")
+	_ = os.MkdirAll(projDir, 0o755)
+	projFile := filepath.Join(projDir, "planner.md")
+	_ = os.WriteFile(projFile, []byte("---\nname: planner\ndescription: project planner\n---\nMine.\n"), 0o644)
+
+	// Unattended runs are refused; the file stays.
+	if _, stderr, code := c.runEnv([]string{"COMMANDEM_AGENT_RUN=1"}, "agents", "--shared", "--delete", "planner", "--yes"); code == 0 || !strings.Contains(stderr, "unattended") {
+		t.Fatalf("delete must be refused in an agent run: code=%d %q", code, stderr)
+	}
+	// --json has no prompt channel, so it needs --yes.
+	if _, _, code := c.run("agents", "--shared", "--delete", "planner", "--json"); code == 0 {
+		t.Fatal("--json delete without --yes must be refused")
+	}
+	// A declined prompt keeps the file.
+	if _, _, code := c.runStdin("n\n", "agents", "--shared", "--delete", "planner"); code == 0 {
+		t.Fatal("declined delete must exit non-zero")
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("declined delete removed the file: %v", err)
+	}
+	// An accepted prompt deletes.
+	if out, stderr, code := c.runStdin("y\n", "agents", "--shared", "--delete", "planner"); code != 0 || !strings.Contains(out, "Deleted shared agent") {
+		t.Fatalf("confirmed delete: code=%d out=%q err=%q", code, out, stderr)
+	}
+	if _, err := os.Stat(path); err == nil {
+		t.Fatal("file still present after confirmed delete")
+	}
+	if _, err := os.Stat(projFile); err != nil {
+		t.Fatalf("the project file of the same name must survive: %v", err)
+	}
+	// --yes --json on a fresh one.
+	c.run("agents", "--shared", "--create", "second")
+	out, _, code := c.run("agents", "--shared", "--delete", "second", "--yes", "--json")
+	if code != 0 || !strings.Contains(out, `"deleted_shared_agent"`) {
+		t.Fatalf("delete --yes --json: code=%d %s", code, out)
+	}
+}
