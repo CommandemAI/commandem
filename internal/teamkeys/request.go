@@ -18,7 +18,10 @@ type RequestSignature struct {
 }
 
 func requestMessage(audience, device, method, path string, body []byte, ts int64, nonce []byte) []byte {
-	sum := sha256.Sum256(body)
+	return requestMessageDigest(audience, device, method, path, sha256.Sum256(body), ts, nonce)
+}
+
+func requestMessageDigest(audience, device, method, path string, sum [sha256.Size]byte, ts int64, nonce []byte) []byte {
 	return frame([]byte(audience), []byte(device), []byte(strings.ToUpper(method)), []byte(path), sum[:], u64(uint64(ts)), nonce)
 }
 
@@ -42,6 +45,14 @@ func (d *DeviceKeys) SignRequest(audience, method, path string, body []byte, now
 // timestamp more than skew from now. Replay inside the window is the
 // caller's nonce cache.
 func VerifyRequest(dev DevicePublic, audience, method, path string, body []byte, sig RequestSignature, now time.Time, skew time.Duration) error {
+	return VerifyRequestDigest(dev, audience, method, path, sha256.Sum256(body), sig, now, skew)
+}
+
+// VerifyRequestDigest is VerifyRequest for a caller that holds the SHA-256 of
+// the body, not the body: the signature covers only that hash, so a server
+// can refuse a forged request before reading the body, then check the body
+// it reads against the same hash.
+func VerifyRequestDigest(dev DevicePublic, audience, method, path string, sum [sha256.Size]byte, sig RequestSignature, now time.Time, skew time.Duration) error {
 	if sig.Device != dev.ID || len(sig.Nonce) < 16 {
 		return ErrBadSignature
 	}
@@ -52,7 +63,7 @@ func VerifyRequest(dev DevicePublic, audience, method, path string, body []byte,
 	if d > skew || d < -skew {
 		return ErrRequestExpired
 	}
-	if !verifyMessage(dev.SignPub, ctxRequest, requestMessage(audience, sig.Device, method, path, body, sig.Timestamp, sig.Nonce), sig.Signature) {
+	if !verifyMessage(dev.SignPub, ctxRequest, requestMessageDigest(audience, sig.Device, method, path, sum, sig.Timestamp, sig.Nonce), sig.Signature) {
 		return ErrBadSignature
 	}
 	return nil
