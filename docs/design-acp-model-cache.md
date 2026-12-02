@@ -33,8 +33,11 @@ agent's own log across two refreshes per preset: 2 before this change, 1 after.
   current_model`. Written with `store.WriteAtomic`, 0600 file in a 0700 folder.
 - **Resilience:** an unparsable file is renamed to `<name>.corrupt` and read as a
   miss. A file stamped with a newer schema is a miss and is never overwritten.
-- **What is cached:** only successful catalogs (`available` or `empty`). Errors
-  and `unavailable` are never cached.
+- **What is cached:** successful observations (`available` or `empty`). When
+  Copilot opens the session but omits its catalog, the cache stores an empty
+  observation. The CLI still reports `unavailable` and tells the owner they
+  can type a model ID. Launch, authentication, and transport errors remain
+  uncached.
 - **Privacy:** the file holds model ids and display labels only. No
   conversation, prompt, path or credential, so it needs no privacy gate.
 
@@ -42,7 +45,7 @@ agent's own log across two refreshes per preset: 2 before this change, 1 after.
 
 `model --agent <preset> --json` keeps every existing field. Two additive fields:
 `catalog_source` (`live` or `cache`) and `fetched_at` (RFC 3339, when the list was
-actually read from the agent; omitted when the read failed). The text output is
+actually observed; omitted when the read failed). The text output is
 unchanged except one stderr line saying the list came from the cache and its age.
 
 ## Refresh

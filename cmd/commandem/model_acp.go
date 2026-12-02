@@ -133,9 +133,13 @@ func cmdModelACP(agent string, jsonOut bool, account agentaccount.Profile, refre
 	if !fromCache {
 		cat, err := acpModelsReader(ctx, profile, account)
 		wire.CatalogSource = "live"
+		if agent == "copilot" && errors.Is(err, agents.ErrACPModelListUnreported) {
+			// The peer opened the session but omitted its catalog. Cache the
+			// empty observation so routine refreshes do not repeat session/new.
+			// The wire still presents this as unavailable below.
+			err = nil
+		}
 		switch {
-		case agent == "copilot" && errors.Is(err, agents.ErrACPModelListUnreported):
-			wire.CatalogStatus, wire.CatalogText = "unavailable", copilotNoModelList
 		case err != nil:
 			wire.CatalogStatus, wire.CatalogText = "unavailable", err.Error()
 		case len(cat.Models) == 0:
@@ -149,7 +153,7 @@ func cmdModelACP(agent string, jsonOut bool, account agentaccount.Profile, refre
 			}
 		}
 		if err == nil {
-			// Only a successful read is kept, and never under an unknown version.
+			// Keep successful observations only when the CLI version is known.
 			entry := acpmodelcache.Entry{Status: wire.CatalogStatus, Models: wire.Models, Current: wire.Current}
 			if len(wire.ModelLabels) > 0 {
 				entry.ModelLabels = wire.ModelLabels
