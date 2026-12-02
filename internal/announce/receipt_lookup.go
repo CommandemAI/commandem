@@ -73,13 +73,9 @@ func lookupBaseReceipt(id string, now time.Time) (ReceiptView, error) {
 	if !errors.Is(err, os.ErrNotExist) {
 		return ReceiptView{}, err
 	}
-	named, err := readReceiptDocument(support.InspectionPath("announce_named", id+".json"), MaxNamedRecordBytes)
+	named, err := lookupNamedRecord(id)
 	if err == nil {
-		var record NamedRecord
-		if json.Unmarshal(named, &record) != nil || record.ID != id || ValidateNamedRecord(record) != nil {
-			return ReceiptView{}, errors.New("invalid named announce note")
-		}
-		return projectReceipt(namedReceipt(record, now), now), nil
+		return projectReceipt(namedReceipt(named, now), now), nil
 	}
 	if !errors.Is(err, os.ErrNotExist) {
 		return ReceiptView{}, fmt.Errorf("inspect named announce note: %w", err)
@@ -98,6 +94,18 @@ func lookupBaseReceipt(id string, now time.Time) (ReceiptView, error) {
 		return ReceiptView{}, ErrReceiptNotFound
 	}
 	return staged, stagedErr
+}
+
+func lookupNamedRecord(id string) (NamedRecord, error) {
+	raw, err := readReceiptDocument(support.InspectionPath("announce_named", id+".json"), MaxNamedRecordBytes)
+	if err != nil {
+		return NamedRecord{}, err
+	}
+	var record NamedRecord
+	if json.Unmarshal(raw, &record) != nil || record.ID != id || ValidateNamedRecord(record) != nil {
+		return NamedRecord{}, errors.New("invalid named announce note")
+	}
+	return record, nil
 }
 
 func lookupRoutingReceipt(id string) (Receipt, error) {
