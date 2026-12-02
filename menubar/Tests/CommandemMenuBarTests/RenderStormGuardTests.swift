@@ -239,7 +239,7 @@ final class RenderStormGuardTests: XCTestCase {
         // systemImage: "checkmark.shield") was removed outright rather than
         // merely re-labeled, so the ratchet's downward half applies.
         // Ratchet to the observed count after the window menu cleanup.
-        "CommandemWindow.swift": 26,
+        "CommandemWindow.swift": 20,
         "CommandemApp.swift": 2,
         "RoadmapBoardView.swift": 2,
     ]

@@ -2394,6 +2394,17 @@ struct CommandemCommands: Commands {
         // Packaged builds only: renders nothing without the Sparkle keys.
         CommandGroup(after: .appInfo) { UpdaterMenuItem() }
         CommandGroup(after: .appSettings) {
+            // The Configure menu, folded in after Settings.
+            Button(ConfigurationDestination.profiles.title + "…") {
+                run(ConfigurationDestination.profiles.windowCommand)
+            }
+            Button(ConfigurationDestination.loadouts.title + "…") {
+                run(ConfigurationDestination.loadouts.windowCommand)
+            }
+            Button(ConfigurationDestination.security.title + " Settings…") {
+                run(ConfigurationDestination.security.windowCommand)
+            }
+            Divider()
             Button("Accounts and Usage") { run("profileMenu") }
                 .keyboardShortcut("u", modifiers: [.control, .command])
         }
@@ -2526,7 +2537,6 @@ struct CommandemCommands: Commands {
             Group {
                 Button(ProductWorkspace.bridge.title + "…") { run("bridge") }
                 Button(ProductWorkspace.review.title + "…") { run("review") }
-                Button("Runner Settings…") { run("runner") }
                 Button("Receipts…") { run("receipts") }
                 Button(ProductWorkspace.commandCenter.title + "…") { run("commandCenter") }
             }
@@ -2534,41 +2544,21 @@ struct CommandemCommands: Commands {
             Button("Approvals") { run("approvals") }
             Button("Peer Reviews…") { run("reviews") }
         }
-        CommandMenu("Configure") {
-            Button(ConfigurationDestination.profiles.title + "…") {
-                run(ConfigurationDestination.profiles.windowCommand)
-            }
-            Button(ConfigurationDestination.loadouts.title + "…") {
-                run(ConfigurationDestination.loadouts.windowCommand)
-            }
-            Button(ConfigurationDestination.security.title + " Settings…") {
-                run(ConfigurationDestination.security.windowCommand)
-            }
-            Divider()
-            Button(ConfigurationDestination.allSettings.title + "…") {
-                run(ConfigurationDestination.allSettings.windowCommand)
-            }
-        }
         CommandMenu("Tools") {
             Group {
                 Button("Usage") { run("usage") }
                 Button("Health in " + ProductWorkspace.monitor.title) { run("monitor:projects") }
                 Button(ProductWorkspace.monitor.title) { run("monitor") }
-				Button(ProductWorkspace.experiments.title + "…") { run("experiments") }
-				Button(ProductWorkspace.automations.title + "…") { run("automations") }
                 Button(ProductWorkspace.fleet.title + "…") { run("fleet") }
                 Button("Log") { run("activity") }
-                Button(ProductPaneName.gitAcrossProjects + "…") { run("gitRollup") }
             }
             Divider()
             Group {
-                Button(ProductWorkspace.matrix.title + "…") { run("allGraph") }
                 Button("Insights…") { run("insights") }
                 Button("Plan…") { run("roadmapBoard") }
-                Button("Discover Recipes / Plugins…") { run("discover") }
-                Button(ProductPaneName.standingDirectives + "…") { run("brief") }
                 Button("Manage Groups…") { run("manageGroups") }
                 Menu("Workspace") { WorkspaceMenuContent(model: model) }
+                AdvancedToolsSubmenu { run($0) }
             }
         }
         CommandGroup(after: .windowArrangement) {

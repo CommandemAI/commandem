@@ -3913,6 +3913,20 @@ enum Snapshot {
         shot("26a-settings-security", into: dir, size: CGSize(width: 640, height: 900)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
+        // Input and System moved under the Advanced sidebar group; the sidebar
+        // must show that group with Input selected.
+        HarnessPrefs.store.set("keyboard", forKey: "commandem.settingsTab")
+        trace("26a-settings-advanced-group")
+        shot("26a-settings-advanced-group", into: dir, size: CGSize(width: 640, height: 720)) {
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
+        }
+        // A system Menu cannot render off screen, so this lays out the real
+        // AdvancedMenu.items as the overflow menu's tail (Advanced, then Guide
+        // and Keyboard shortcuts). The live menu is the window-level check.
+        trace("04c-overflow-menu-advanced")
+        shot("04c-overflow-menu-advanced", into: dir, size: CGSize(width: 300, height: 360)) {
+            OverflowMenuTailPreview()
+        }
         trace("37-privacy-redesign")
         renderPrivacyRedesignSamples(into: dir)
         // Pin each reorganized owner: conversation behavior remains in Chat,

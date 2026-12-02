@@ -3325,9 +3325,6 @@ struct CommandemWindowView: View {
                     }
                 }
                 .disabled(!dualPaneDefault)
-                Button { openWorkPane(.matrix) } label: {
-                    Label(ProductWorkspace.matrix.title + "…", systemImage: ProductWorkspace.matrix.systemImage)
-                }
                 Divider()
                 // Buttons, not a Picker: a Picker in a Menu is an
                 // AppKitPopUpAdaptor re-synced on every eager menu build.
@@ -3393,9 +3390,6 @@ struct CommandemWindowView: View {
                     }
                 }
                 Divider()
-                Button { createGroupPreselect = []; showCreateGroup = true } label: {
-                    Label("New group…", systemImage: "folder.badge.plus")
-                }
                 Button { showManageGroups = true } label: {
                     Label("Manage groups…", systemImage: "folder.badge.gearshape")
                 }
@@ -3520,20 +3514,13 @@ struct CommandemWindowView: View {
                 Button { openDesignTab() } label: { Text("Design") }
                     .disabled(selection == nil)
                 Button { openHome(inlet: "goal") } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
-                Button { openWorkPane(.discover) } label: { Label("Discover recipes", systemImage: "square.grid.2x2") }
-                Button { openWorkPane(.gitRollup) } label: { Label(ProductPaneName.gitAcrossProjects, systemImage: "point.3.connected.trianglepath.dotted") }
-                Button { openWorkPane(.brief) } label: { Label(ProductPaneName.standingDirectives, systemImage: "doc.text.magnifyingglass") }
                 Divider()
                 Button { openMonitor(.projects) } label: { Label("Health", systemImage: "stethoscope") }
                 Button { openMonitor(nil) } label: {
                     Label(ProductWorkspace.monitor.title, systemImage: ProductWorkspace.monitor.systemImage)
                 }
-                Button { openWorkPane(.automations) } label: {
-                    Text(ProductWorkspace.automations.title)
-                }
-                Button { openWorkPane(.matrix) } label: {
-                    Text(ProductWorkspace.matrix.title)
-                }
+                // Automations, Matrix, Discover, Git across projects and Standing
+                // Directives live under Advanced (bottom of this menu).
                 // "Tool approvals" (checkmark.shield) was a duplicate of
                 // the "Inbox" row above (renamed from "Needs You"
                 // 2026-10-29) -- removed (owner decision 2026-10-28,
@@ -3543,7 +3530,6 @@ struct CommandemWindowView: View {
                 Button { openNeedsYou(.inbox) } label: { Text("Review inbox") }
                 Divider()
                 Button { showingAdd = true } label: { Label("Add project…", systemImage: "plus") }
-                Button { showGuidedNew = true } label: { Label("New project (guided)…", systemImage: "wand.and.stars") }
                 Button { showingImportFolder = true } label: { Text("Import from a folder…") }
                 Button { showChangelog = true } label: { Label("What's new", systemImage: "sparkles") }
                 Divider()
@@ -3553,6 +3539,7 @@ struct CommandemWindowView: View {
                     Label("Stack split panes vertically", systemImage: "rectangle.split.1x2")
                 }
                 Divider()
+                AdvancedOverflowSubmenu { openWorkPane($0) }
                 Button { showHelp = true } label: { Label("Guide (help)…", systemImage: "questionmark.circle") }
                 Button { showShortcuts = true } label: { Label("Keyboard shortcuts…", systemImage: "keyboard") }
             } label: {
@@ -3578,7 +3565,7 @@ struct CommandemWindowView: View {
                         })
                 }
             }
-            .help("Settings, All projects, Activity chart, Agents, Runner, \(ProductPaneName.gitAcrossProjects), \(ProductPaneName.standingDirectives), Health, \(ProductWorkspace.monitor.title), Keyboard shortcuts")
+            .help("Settings, All projects, Activity chart, Agents, Health, \(ProductWorkspace.monitor.title), Advanced (\(ProductPaneName.gitAcrossProjects), \(ProductPaneName.standingDirectives), Runner, Discover and more), Keyboard shortcuts")
         }
         .buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
     }

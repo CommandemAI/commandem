@@ -269,7 +269,8 @@ final class WorkPaneRoutingTests: XCTestCase {
         }
         XCTAssertTrue(w.contains("Button { openWorkPane(.bridge) } label: { Label(ProductWorkspace.bridge.title"), "toolbar bridge")
         XCTAssertFalse(w.contains("Button { openWorkPane(.runner) } label"), "toolbar runner is a Bridge header button now (R19)")
-        XCTAssertTrue(w.contains("Button { openWorkPane(.automations) } label"), "toolbar automations")
+        XCTAssertTrue(AdvancedMenu.items.contains { $0.pane == .automations }, "Advanced automations")
+        XCTAssertTrue(w.contains("AdvancedOverflowSubmenu { openWorkPane($0) }"), "toolbar Advanced submenu")
         XCTAssertTrue(w.contains("SidebarAgentRunsPanel(model: model) { openWorkPane(.bridge) }"), "sidebar panel")
         XCTAssertTrue(w.contains("case .agents: return AnyView(AgentsView(model: model, paneHost: workPaneHost))"))
         XCTAssertTrue(w.contains("case .runner: return AnyView(RunnerPanelView(model: model, paneHost: workPaneHost))"))

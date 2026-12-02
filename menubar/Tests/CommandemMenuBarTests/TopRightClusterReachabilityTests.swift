@@ -38,6 +38,19 @@ final class TopRightClusterReachabilityTests: XCTestCase {
             last = r.upperBound
         }
         XCTAssertFalse(t.contains("allSettings.title"), "label is Settings…, not All Settings")
+        // Advanced sits at the bottom, directly above Guide and Keyboard shortcuts.
+        let adv = try XCTUnwrap(t.range(of: "AdvancedOverflowSubmenu"))
+        let guide = try XCTUnwrap(t.range(of: #"Label("Guide (help)…""#))
+        let keys = try XCTUnwrap(t.range(of: #"Label("Keyboard shortcuts…""#))
+        XCTAssertLessThan(adv.lowerBound, guide.lowerBound)
+        XCTAssertLessThan(guide.lowerBound, keys.lowerBound)
+        XCTAssertEqual(t[adv.upperBound..<guide.lowerBound].filter { $0 == "\n" }.count, 1,
+                       "nothing between Advanced and Guide")
+        XCTAssertFalse(t.contains("New project (guided)"), "guided new is not an overflow row")
+        for moved in [#"Label("Discover recipes""#, "openWorkPane(.gitRollup)", "openWorkPane(.brief)",
+                      "openWorkPane(.matrix)", "openWorkPane(.automations)"] {
+            XCTAssertFalse(t.contains(moved), "\(moved) lives under Advanced")
+        }
         // Settings section precedes the first non-settings row.
         XCTAssertLessThan(try XCTUnwrap(t.range(of: #"Text("Settings…")"#)).lowerBound,
                           try XCTUnwrap(t.range(of: "Week (weekly review)")).lowerBound)
@@ -91,6 +104,7 @@ final class TopRightClusterReachabilityTests: XCTestCase {
         let app = try source("CommandemApp.swift")
         XCTAssertTrue(app.contains("ConfigurationDestination.profiles.windowCommand"))
         XCTAssertTrue(app.contains("ConfigurationDestination.loadouts.windowCommand"))
-        XCTAssertTrue(app.contains("ConfigurationDestination.allSettings.windowCommand"))
+        // All Settings is the Settings scene itself (Cmd-,); the window still routes its command.
+        XCTAssertTrue(try source("CommandemWindow.swift").contains("ConfigurationDestination.allSettings.windowCommand"))
     }
 }
