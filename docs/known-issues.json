@@ -696,7 +696,7 @@
     },
     {
       "id": "KI-037",
-      "title": "The usage-limit notice can show the 30-minute recheck as a reset time",
+      "title": "The usage-limit notice could show the 30-minute recheck as a reset time",
       "area": "accounts",
       "kind": "known issue",
       "severity": "medium",
@@ -706,10 +706,10 @@
       "platforms": [
         "macOS"
       ],
-      "symptom": "When a limit error carries no reset time that Commandem can read (seen with Codex), the hold falls back to a 30-minute recheck. Until the fix lands, the notice presents that recheck time as if it were the provider's reset.",
-      "workaround": "Treat the time as a recheck, not the true reset. Check the account's real reset in Usage, and use Resume once the limit has actually cleared.",
-      "status": "fix in progress",
-      "fix_ref": "The fallback to the usage cache and the bounded recheck is built and tested, not yet landed. Not observed on a live Codex hold.",
+      "symptom": "When a limit error carried no reset time that Commandem could read (seen with Codex), the hold fell back to a 30-minute recheck, and the notice, dock and banner presented that recheck time as if it were the provider's reset. A reset time the provider did state was not shown.",
+      "workaround": "If your build predates the fix, treat the time as a recheck, not the true reset. Check the account's real reset in Usage, and use Resume once the limit has actually cleared.",
+      "status": "fixed in 1.2.0-beta.1",
+      "fix_ref": "8c4a5a1f9 (the notice now records where the resume time came from and shows a provider-stated time first); on branch agent/claude-4-usage-limit-reset, not landed; inclusion in the 1.2.0-beta.1 build unverified",
       "since": "2026-11-30",
       "verification": "reported, not reproduced"
     },
