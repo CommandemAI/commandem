@@ -16,8 +16,8 @@ import (
 // (2026-09-11) found that returning 0-on-any-failure let a caller SKIP the
 // lineage check by closing the socket after writing (LOCAL_PEERPID then returns
 // ENOTCONN): the caller keeps the side effect, loses only the output. So the
-// error is now surfaced and the broker treats a darwin failure as DENY (only
-// the non-darwin errNoPeer stub skips). Read it right after Accept, before the
+// error is now surfaced and the broker treats a darwin failure as DENY (the
+// non-darwin errNoPeer stub is refused too). Read it right after Accept, before the
 // peer can close.
 func socketPeerPID(conn net.Conn) (int, error) {
 	uc, ok := conn.(*net.UnixConn)

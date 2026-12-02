@@ -696,6 +696,17 @@ Generated from `docs/known-issues.json` (39 entries, as of 2026-11-29). A **know
   because the Unix audit and lock paths require no-follow file opens. The
   Ubuntu CI job runs selected native Go tests in addition to build and vet.
   Scope is limited to the listed Linux runtime packages.
+  **Windows CapBroker fails closed (2026-12-02).** On a platform with no peer
+  implementation (Windows, any other non-darwin/linux) the broker used to skip
+  the caller-lineage check and rely on the routing token alone. It now refuses
+  every peer with "peer lineage check is not supported on this platform;
+  refusing" until a real Windows implementation exists. Linux has a real check
+  (SO_PEERCRED and /proc). `internal/screenlock` on Windows is unchanged on
+  purpose: it only serializes macOS screen-holder tests, not a user-facing
+  screen lock, and its callers turn an error into a test failure. Also found:
+  `GOOS=windows go build ./...` fails again in `internal/testleak`
+  (`syscall.Kill`, `Setpgid`, added in `1d725f000`), so the whole-module
+  Windows gate claim above does not hold today.
   The older claim that `internal/store` fails on `syscall.Flock`/`SysProcAttr.Setpgid`/
   Unix signals was true before that commit and is now stale; `internal/store`
   no longer calls those syscalls directly (it goes through
