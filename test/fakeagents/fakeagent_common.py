@@ -35,6 +35,8 @@ def now_iso():
 
 def log(agent, event, **fields):
     path = os.environ.get("FAKE_AGENT_LOG") or os.path.join(os.path.expanduser("~"), "fakeagent.log")
+    if agent == "antigravity" and event == "doctor-live" and os.environ.get("FAKE_AGY_DOCTOR_HOME_LOG") == "1":
+        path = os.path.join(os.environ["HOME"], ".gemini", "fake-doctor-home.jsonl")
     try:
         with open(path, "a") as f:
             f.write(json.dumps(dict(ts=now_iso(), agent=agent, pid=os.getpid(), event=event, **fields)) + "\n")
