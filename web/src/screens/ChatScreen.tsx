@@ -19,6 +19,7 @@ import {
   type LiveChatMessage,
 } from "../state/chatReducer";
 import { classifyChatFailure, describeChatFailure, dispatchGate, DISPATCH_GATE_MESSAGES } from "../state/dispatchGate";
+import { ErrorRetry } from "../components/ErrorRetry";
 import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
 import { shouldLoadHistory } from "../state/chatSession";
 import { NEW_CHAT_SESSION, navigate, type Route } from "../state/router";
@@ -34,10 +35,16 @@ export function ChatScreen(props: {
   projects: ProjectRow[];
   deviceScope: string;
   allowDispatch?: boolean;
+  /** Why the project list could not be read, and how to read it again. A
+   * failed read is shown as an error, never as "No projects match". */
+  projectsError?: string | null;
+  onRetryProjects?: () => void;
 }): React.ReactElement {
   const { api, route, projects, deviceScope, allowDispatch = true } = props;
   if (!("project" in route)) {
-    return <ChatProjectPicker api={api} projects={projects} />;
+    return (
+      <ChatProjectPicker api={api} projects={projects} error={props.projectsError} onRetry={props.onRetryProjects} />
+    );
   }
   if (!("session" in route)) {
     return <ChatSessionList key={route.project} api={api} project={route.project} />;
@@ -56,7 +63,12 @@ export function ChatScreen(props: {
 
 // ---- Project picker (no project chosen yet) -------------------------------
 
-function ChatProjectPicker(props: { api: ApiClient; projects: ProjectRow[] }): React.ReactElement {
+function ChatProjectPicker(props: {
+  api: ApiClient;
+  projects: ProjectRow[];
+  error?: string | null;
+  onRetry?: () => void;
+}): React.ReactElement {
   const { api } = props;
   const [filter, setFilter] = useState("");
   const [opening, setOpening] = useState<string | null>(null);
@@ -117,7 +129,9 @@ function ChatProjectPicker(props: { api: ApiClient; projects: ProjectRow[] }): R
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
       />
-      {filtered.length === 0 ? (
+      {props.projects.length === 0 && props.error ? (
+        <ErrorRetry what="The project list" reason={props.error} onRetry={props.onRetry ?? (() => {})} />
+      ) : filtered.length === 0 ? (
         <div className="empty-state">No projects match.</div>
       ) : (
         filtered.map((p) => (
