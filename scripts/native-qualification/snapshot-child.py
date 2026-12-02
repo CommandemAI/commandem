@@ -80,15 +80,23 @@ def close_owned_group(guardian, renderer, outcome, grace, *, send_signal=os.kill
 
     read_absence = actual_census if census is None else census
     deadline = now() + 2
+    census_timeout = None
     while now() < deadline:
         try:
-            if read_absence(guardian.pid):
+            absent = read_absence(guardian.pid)
+            census_timeout = None
+            if absent:
                 facts["owned_group_absent"] = True
                 break
+        except subprocess.TimeoutExpired as error:
+            # A slow ps is not evidence either way: retry until the deadline.
+            census_timeout = error
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             facts["cleanup_errors"].append(error_fact("final_group_census", error))
             break
         sleep(0.05)
+    if census_timeout is not None and not facts["owned_group_absent"]:
+        facts["cleanup_errors"].append(error_fact("final_group_census", census_timeout))
     closed = (facts["guardian_reaped"] and facts["owned_group_absent"]
               and (renderer is None or facts["renderer_reaped"]))
     facts["cleanup_status"] = "closed" if closed else "unknown_child_wait_or_group_presence"
