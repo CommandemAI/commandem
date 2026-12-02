@@ -852,12 +852,26 @@ struct OverviewNeed: Equatable, Identifiable {
     }
 }
 
+extension ProjectOverviewModel {
+    /// This page with the ONE live needs-you list laid over the saved
+    /// dashboard's: the list and the Waiting on you tile both read it. Pure, so
+    /// a view body never reads a file or runs a process. Unknown stays saved.
+    func withLiveNeeds(_ summary: NeedsYouSummary, project: String) -> ProjectOverviewModel {
+        guard let rows = OverviewNeeds.live(summary, project: project) else { return self }
+        var out = self
+        out.needsYou = rows
+        let tile = OverviewWorkTiles.waiting(needs: rows)
+        if let i = out.workTiles.firstIndex(where: { $0.id == tile.id }) { out.workTiles[i] = tile }
+        return out
+    }
+}
+
 enum OverviewNeeds {
     /// This project's rows of the ONE shared list, or nil while that list is
     /// not known yet (the saved dashboard's own rows then stand in).
     static func live(_ summary: NeedsYouSummary, project: String) -> OverviewSource<[OverviewNeed]>? {
         guard summary.isKnown else { return nil }
-        return .ok(summary.items(for: project).filter { $0.kind != .ownerStep }.map(OverviewNeed.init(live:))) // steps: ProjectYourStepsSection
+        return .ok(summary.items(for: project).map(OverviewNeed.init(live:))) // owner steps count too: the tile and the sidebar do
     }
 
     /// Decodes the opaque rows against the real NeedsItem keys. A row without a

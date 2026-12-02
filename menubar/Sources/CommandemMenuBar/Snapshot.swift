@@ -2514,6 +2514,28 @@ enum Snapshot {
         }
     }
 
+    /// Mission m-a78cf336: a project whose only live items are three owner
+    /// steps, over a saved dashboard that says nothing needs the owner. The
+    /// Waiting on you tile and the Needs you list must both say 3.
+    /// COMMANDEM_SNAPSHOT_ONLY=overview-live-needs renders just this.
+    static func renderOverviewLiveNeedsSample(into dir: String) {
+        let steps = (1...3).map {
+            NextItemWire(id: "step:\($0)", source: "snapshot", kind: NeedsYouItem.Kind.ownerStep.rawValue,
+                         project: "Sample", reason: "Owner step \($0)")
+        }
+        let summary = NeedsYouStore(preview: .next(steps, failed: [], muted: 0)).currentSummary(model: fixtureModel())
+        guard let calm = ProjectOverviewSnapshotData.samples(now: Date()).first(where: { $0.name == "calm" }) else { return }
+        let page = ProjectOverviewModel.make(calm.inputs, now: Date()).withLiveNeeds(summary, project: "Sample")
+        for dark in [true, false] {
+            withAppearancePref(dark: dark) {
+                shot("overview-live-needs-\(dark ? "dark" : "light")", into: dir, size: CGSize(width: 900, height: 1900)) {
+                    ProjectOverviewContent(model: page, width: 900).padding(Space.lg)
+                        .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+        }
+    }
+
     /// Synthetic component snapshots. No collector, real registry, provider,
     /// clock-derived claim or reconstruction of the owner's five items.
     static func renderScopedNeedsYouSamples(into dir: String) {
@@ -2876,6 +2898,10 @@ enum Snapshot {
         }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "stored-plan-review-current" {
             renderStoredPlanReviewCurrent(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "overview-live-needs" {
+            renderOverviewLiveNeedsSample(into: dir)
             return
         }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "loadout-chip" {
