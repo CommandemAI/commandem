@@ -84,6 +84,14 @@ func headlessAgentTurn(ctx context.Context, agent TurnAgent, project, workingDir
 		return "", "", 0, fmt.Errorf("%w: --max-budget-usd is not enforceable through agent %q: this adapter cannot enforce the remaining per-turn budget", ErrRunBudget, agent.Name())
 	}
 
+	if agent.Name() == "antigravity" {
+		confined, cleanup, err := prepareAntigravitySeatbelt(ctx, agentHome, workingDir, mode)
+		if err != nil {
+			return "", "", 0, err
+		}
+		defer cleanup()
+		ctx = confined
+	}
 	opts := ChatOpts{
 		Project:       project,
 		WorkingDir:    workingDir,

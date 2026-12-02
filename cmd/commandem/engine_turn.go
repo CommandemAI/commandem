@@ -7,6 +7,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/autopilot"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 // engineSurface names which execute seam is asking an engine to run.
@@ -204,6 +205,8 @@ func engineMechanismLine(agent string) string {
 		return fmt.Sprintf("%s: every tool auto-approved (%s) behind the deny-by-name egress floor (best effort, a wrapper can slip past it).", p.Engine, p.ModeUsed)
 	case "agent_sandbox":
 		return fmt.Sprintf("%s: runs under its own native sandbox (mode %s). The claude deny-list floor does not apply; the --verify gate is required.", p.Engine, p.ModeUsed)
+	case "kernel_sandbox":
+		return fmt.Sprintf("%s: Commandem's macOS seatbelt confines worker writes to the workspace, provider state and private scratch (mode %s). Network egress is not confined by this profile; the --verify gate is required.", p.Engine, p.ModeUsed)
 	case "none":
 		return fmt.Sprintf("%s: NO sandbox and no tool floor (mode %s). Only the --verify gate guards it.", p.Engine, p.ModeUsed)
 	}
@@ -243,25 +246,21 @@ func printFanoutConfirm(engines []string, claudeLines [3]string, count, fanout i
 	}
 }
 
-// refuseUnverifiedSandboxEngine is owner decision D2 (2026-11-12). goose has no
-// sandbox and antigravity's confinement is unverified, so a fan-out or the
-// runner would multiply an unconfined worker. Autopilot (one watched run, with
-// its own disclosure) is unchanged.
+// refuseUnverifiedSandboxEngine admits Antigravity workers only when the OS
+// write wall is available. Goose remains limited to standalone autopilot.
 func refuseUnverifiedSandboxEngine(agent string, surface engineSurface) error {
-	if surface == engineSurfaceAutopilot {
-		return nil
-	}
 	n := strings.ToLower(strings.TrimSpace(agent))
-	var why string
 	switch n {
 	case "goose":
-		why = "goose has no sandbox (it can write outside the working directory)"
+		if surface != engineSurfaceAutopilot {
+			return fmt.Errorf("--agent goose is refused in %s runs: goose has no sandbox (it can write outside the working directory). Run it one at a time with `commandem autopilot <project> <goal> --agent goose --verify <cmd>`, or use claude, codex or gemini here", surface)
+		}
 	case "antigravity":
-		why = "Commandem has not verified what antigravity's sandbox confines"
-	default:
-		return nil
+		if !sandbox.Available() {
+			return fmt.Errorf("--agent antigravity is refused in %s runs: Antigravity workers require macOS seatbelt (sandbox-exec)", surface)
+		}
 	}
-	return fmt.Errorf("--agent %s is refused in %s runs: %s, and these runs would start several unattended workers. Run it one at a time with `commandem autopilot <project> <goal> --agent %s --verify <cmd>`, or use claude, codex or gemini here", n, surface, why, n)
+	return nil
 }
 
 // refuseDollarCapForCostlessEngine is owner decision D1 (2026-11-12). A dollar

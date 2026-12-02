@@ -188,8 +188,12 @@ and **no silent execution**:
   Failed): a tool-less `local` run is refused on every execute seam;
   an explicit dollar cap (`--max-budget-usd`, a template `max_budget_usd`) on
   an engine that reports no cost is refused and names `--max-turns`; goose
-  and antigravity are refused in fan-outs, the runner and `approve --run`
-  until a sandbox is verified for each (autopilot unchanged); `approve --run`
+  is refused in fan-outs, the runner and `approve --run` (autopilot unchanged);
+  Antigravity workers, including Squadron workers and standalone autopilot,
+  require macOS seatbelt. Their write profile allows the workspace in execute
+  mode, the selected account's provider state and private scratch. Plan
+  workers cannot write the workspace. This profile does not confine network
+  egress. `approve --run`
   does NOT waive the verify gate for a non-claude engine; `op start`
   refuses a non-claude lane whose Mission has no gate (`reviewed_gate_required`,
   already enforced, now test-pinned). The posture is
