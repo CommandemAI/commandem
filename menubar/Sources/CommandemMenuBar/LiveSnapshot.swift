@@ -2825,6 +2825,16 @@ enum LiveSnapshot {
                 model.queueWindowCommand(WorkPane.bridge.command, because: "snapshot-capture")
                 await settle(3.0)
                 capture("cw-bridge" + suffix)
+                if !dual && ClickWindowCapture.bridgeScrollCandidates {
+                    // The Bridge runs past the window bottom; which scroll lands a card gap on the last
+                    // row depends on the fleet, so capture candidates and let the site's edge-clip
+                    // measure (scripts/png_luminance.py) choose offline.
+                    for offset in stride(from: 25, through: 400, by: 25) {
+                        scrollContent(to: CGFloat(offset), label: "bridge")
+                        await settle(0.5)
+                        capture("cw-bridge\(suffix)-s\(offset)")
+                    }
+                }
                 model.pendingWindowCommand = WorkPane.closeCommand
                 await settle(1.0)
                 model.pendingWindowCommand = WorkPane.review.command
@@ -2919,6 +2929,9 @@ enum LiveSnapshot {
         resetChats()
         ChatTabStore.select(tabIDs[0], in: pane)
         await arrange(true, .chat, .overview)
+        // Same scroll as the dual Overview captures, so a card gap lands on the window's last row.
+        scrollContent(to: ClickWindowCapture.dualOverviewScroll, label: "overview-right", side: .right)
+        await settle(0.8)
         // (a) sidebar filter chips
         model.pendingWindowCommand = "filter:attention"
         await settle(1.5)
@@ -2952,6 +2965,8 @@ enum LiveSnapshot {
         await settle(1.0)
         model.navigate(to: name)
         await arrange(true, .chat, .overview)
+        scrollContent(to: ClickWindowCapture.dualOverviewScroll, label: "overview-right", side: .right)
+        await settle(0.8)
         // (i) the command palette sheet
         model.pendingWindowCommand = "palette"
         await settle(2.0)

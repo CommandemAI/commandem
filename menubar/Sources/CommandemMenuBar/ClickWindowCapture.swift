@@ -18,6 +18,8 @@ enum ClickWindowCapture {
         CGFloat(Double(ProcessInfo.processInfo.environment["COMMANDEM_CW_DUAL_SCROLL"] ?? "") ?? 205)
     }
     /// COMMANDEM_CW_STATES=1 also captures the clickable states (menus, filters, tabs).
+    /// COMMANDEM_CW_BRIDGE_CANDIDATES=1 also captures the single-pane Bridge at a range of scroll offsets.
+    static var bridgeScrollCandidates: Bool { ProcessInfo.processInfo.environment["COMMANDEM_CW_BRIDGE_CANDIDATES"] == "1" }
     static var captureStates: Bool { ProcessInfo.processInfo.environment["COMMANDEM_CW_STATES"] == "1" }
     static var onlyStates: Bool { ProcessInfo.processInfo.environment["COMMANDEM_CW_ONLY_STATES"] == "1" }
     static var onlyCoordination: Bool {

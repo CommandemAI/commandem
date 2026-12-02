@@ -71,6 +71,9 @@ fi
 ( while :; do echo "$(date -u +%FT%TZ) ncpu=$(/usr/sbin/sysctl -n hw.ncpu) $(uptime | sed 's/.*load averages: *//') installed_app=$(pgrep -f '/Applications/Commandem.app/Contents/MacOS' | wc -l | tr -d ' ')"; ps -axo pid,etime,pcpu,rss,command | grep -i '[c]ommandem' | cut -c1-160 > "$diag/processes-during-last.txt" 2>&1; sleep 5; done ) > "$diag/load.log" 2>&1 &
 loadpid=$!
 if [ "${CW_HARBOR:-}" = 1 ]; then
+  # System appearance Dark: custom-drawn colors (the Plan mission list's textBackgroundColor blocks)
+  # resolve against the SYSTEM appearance, not the window's, so a Light guest drew them grey.
+  defaults write -g AppleInterfaceStyle -string Dark
   # Harbor demo fleet (staged from the host): give the pending approval a live owner process
   # in THIS guest, or the registry drops it. Also record whether the guest has git.
   sleep 7200 >/dev/null 2>&1 &
@@ -129,7 +132,7 @@ uid="$(id -u)"; user="$(id -un)"
   [ -n "${COMMANDEM_LIVE_SNAPSHOT_MIN_STATES:-}" ] && echo "export COMMANDEM_LIVE_SNAPSHOT_MIN_STATES='$COMMANDEM_LIVE_SNAPSHOT_MIN_STATES'"
   [ -n "${COMMANDEM_LIVE_SNAPSHOT_ONLY:-}" ] && echo "export COMMANDEM_LIVE_SNAPSHOT_ONLY='$COMMANDEM_LIVE_SNAPSHOT_ONLY'"
   # Click-window capture knobs (COMMANDEM_CW_STATES, _ONLY_STATES, scroll offsets).
-  for cw in COMMANDEM_CW_STATES COMMANDEM_CW_ONLY_STATES COMMANDEM_CW_ONLY_COORDINATION COMMANDEM_CW_EXPAND_SQUADRON COMMANDEM_CW_OVERVIEW_SCROLL COMMANDEM_CW_DUAL_SCROLL; do
+  for cw in COMMANDEM_CW_STATES COMMANDEM_CW_BRIDGE_CANDIDATES COMMANDEM_CW_ONLY_STATES COMMANDEM_CW_ONLY_COORDINATION COMMANDEM_CW_EXPAND_SQUADRON COMMANDEM_CW_OVERVIEW_SCROLL COMMANDEM_CW_DUAL_SCROLL; do
     [ -n "${!cw:-}" ] && echo "export $cw='${!cw}'"
   done
   echo "'$repo/menubar/.build/debug/CommandemMenuBar' > '$log' 2>&1"
