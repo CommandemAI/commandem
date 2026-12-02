@@ -2603,6 +2603,61 @@ enum LiveSnapshot {
         }
     }
 
+    /// Scrolls whatever scroll view sits under the middle of the content area by `dy` points with a
+    /// synthetic wheel event routed through the responder chain, the way a trackpad would. Used where
+    /// `scrollContent` cannot find the pane's scroll view (the Bridge reports no scrollable document).
+    /// Logs the ancestor scroll view's offset before and after, so a capture can prove it moved.
+    @MainActor
+    private static func wheelScrollContent(by dy: CGFloat, label: String) {
+        guard let cv = mainWindow()?.contentView else { return }
+        let point = NSPoint(x: cv.bounds.midX + 80, y: cv.bounds.midY)
+        guard let hit = cv.hitTest(point) else { log("clickwindow: \(label) wheel: nothing under the content centre"); return }
+        var view: NSView? = hit
+        while let v = view, !(v is NSScrollView) { view = v.superview }
+        let sv = view as? NSScrollView
+        let before = sv?.contentView.bounds.origin.y ?? -1
+        guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                               wheel1: Int32(-dy), wheel2: 0, wheel3: 0),
+              let event = NSEvent(cgEvent: cg) else { return }
+        hit.scrollWheel(with: event)
+        log("clickwindow: \(label) wheel \(Int(dy)) via \(type(of: hit)) -> \(sv.map { String(describing: type(of: $0)) } ?? "no scroll view") offset \(before) -> \(sv?.contentView.bounds.origin.y ?? -1)")
+    }
+
+    @MainActor
+    private static func allTextViews(_ v: NSView, into out: inout [NSTextView]) {
+        if let tv = v as? NSTextView { out.append(tv) }
+        v.subviews.forEach { allTextViews($0, into: &out) }
+    }
+
+    /// Logs, for every NSTextView in the window, its effective appearance and what the dynamic
+    /// text-background color resolves to under it and under the drawing context's current appearance.
+    @MainActor
+    private static func logPlanColorEvidence() {
+        guard let root = mainWindow()?.contentView else { return }
+        var tvs: [NSTextView] = []
+        allTextViews(root, into: &tvs)
+        func lum(_ c: NSColor) -> String {
+            let d = c.usingColorSpace(.deviceRGB) ?? c
+            return String(format: "%.2f", d.redComponent)
+        }
+        log("clickwindow: plan evidence: window=\(mainWindow()?.effectiveAppearance.name.rawValue ?? "?") NSApp=\(NSApp.effectiveAppearance.name.rawValue) current=\(NSAppearance.current.name.rawValue) textViews=\(tvs.count)")
+        for (i, tv) in tvs.enumerated() {
+            var resolved = "?"
+            tv.effectiveAppearance.performAsCurrentDrawingAppearance { resolved = lum(.textBackgroundColor) }
+            let cur = lum(.textBackgroundColor)
+            log("clickwindow: plan textview \(i) size=\(Int(tv.frame.width))x\(Int(tv.frame.height)) effective=\(tv.effectiveAppearance.name.rawValue) ownAppearance=\(tv.appearance?.name.rawValue ?? "nil") textBackground(viewAppearance)=\(resolved) textBackground(current)=\(cur) layoutManager=\(type(of: tv.layoutManager as Any))")
+        }
+    }
+
+    @MainActor
+    private static func forceTextViewsDark() {
+        guard let root = mainWindow()?.contentView else { return }
+        var tvs: [NSTextView] = []
+        allTextViews(root, into: &tvs)
+        for tv in tvs { tv.appearance = NSAppearance(named: .darkAqua); tv.needsDisplay = true }
+        log("clickwindow: forced \(tvs.count) text view(s) to darkAqua")
+    }
+
     enum ScrollSide { case tallest, left, right }
 
     /// Scrolls the tallest scroll view in the content area (right of the sidebar) to `y`
@@ -2805,6 +2860,15 @@ enum LiveSnapshot {
                 capture("cw-overview" + suffix)
                 await arrange(dual: dual, left: planTab, right: .chat)
                 capture("cw-plan" + suffix)
+                if !dual && ClickWindowCapture.bridgeScrollCandidates {
+                    // Evidence for the grey mission list: what each text view and the drawing context
+                    // resolve, then the same screen with each text view forced dark.
+                    logPlanColorEvidence()
+                    await settle(0.5)
+                    forceTextViewsDark()
+                    await settle(1.5)
+                    capture("cw-plan\(suffix)-tvdark")
+                }
                 await arrange(dual: dual, left: .chat, right: .overview)
                 if dual { scrollContent(to: ClickWindowCapture.dualOverviewScroll, label: "overview-right", side: .right); await settle(0.8) }
                 capture("cw-chat" + suffix)
@@ -2829,10 +2893,10 @@ enum LiveSnapshot {
                     // The Bridge runs past the window bottom; which scroll lands a card gap on the last
                     // row depends on the fleet, so capture candidates and let the site's edge-clip
                     // measure (scripts/png_luminance.py) choose offline.
-                    for offset in stride(from: 25, through: 400, by: 25) {
-                        scrollContent(to: CGFloat(offset), label: "bridge")
+                    for step in 1...16 {
+                        wheelScrollContent(by: 25, label: "bridge")
                         await settle(0.5)
-                        capture("cw-bridge\(suffix)-s\(offset)")
+                        capture("cw-bridge\(suffix)-s\(step * 25)")
                     }
                 }
                 model.pendingWindowCommand = WorkPane.closeCommand
