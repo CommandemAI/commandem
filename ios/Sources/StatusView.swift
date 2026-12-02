@@ -18,6 +18,9 @@ struct StatusView: View {
     @Environment(\.mobileTheme) private var mobileTheme
     @State private var data: StatusResponse?
     @State private var queue: QueueResponse?
+    /// The one entry to load(): timer, pull to refresh, change ticks and
+    /// post-action reloads all share it, so fetches never double up or race.
+    @StateObject private var guardedLoad = GuardedLoad()
     @State private var error: String?
     @State private var loading = true
     @State private var lastChecked: Date?
@@ -107,7 +110,7 @@ struct StatusView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button("Refresh", systemImage: "arrow.clockwise") { Task { await load() } }
+                        Button("Refresh", systemImage: "arrow.clockwise") { Task { await guardedLoad.trigger() } }
                         if api.demo {
                             Button("Exit demo", systemImage: "xmark.circle") { api.signOut() }
                         } else {
@@ -124,14 +127,18 @@ struct StatusView: View {
             } message: { _ in
                 Text("Stops this worker at its next turn boundary.")
             }
-            .refreshable { await load() }
+            .refreshable { await guardedLoad.trigger() }
             .sheet(isPresented: $showSettings) { SettingsView() }
             // Auto-refresh honoring the server's refresh_ms (its --interval),
             // floor 3s. The .task dies with the view, so no loop outlives it.
-            .task { await pollLoop() }
+            .task {
+                guardedLoad.work = { await load() }
+                await pollLoop()
+            }
             // A needs_you or lanes change reads sooner than the next tick.
-            .onChange(of: feed.needsYouTick) { _, _ in Task { await load() } }
-            .onChange(of: feed.lanesTick) { _, _ in Task { await load() } }
+            // One tick covers both topics, and every trigger goes through the
+            // one guarded load, so a hello is one fetch and none overlap.
+            .onChange(of: feed.statusTick) { _, _ in Task { await guardedLoad.trigger() } }
         }
     }
 
@@ -179,18 +186,18 @@ struct StatusView: View {
     }
 
     private func pollLoop() async {
-        await load()
+        await guardedLoad.trigger()
         while !Task.isCancelled {
             let ms = max(data?.refreshMs ?? 5000, 3000)
             try? await Task.sleep(for: .milliseconds(ms))
             if Task.isCancelled { return }
-            await load()
+            await guardedLoad.trigger()
         }
     }
 
     private func retry() async {
         await reach.refresh(api)
-        await load()
+        await guardedLoad.trigger()
     }
 
     /// Routes one inline Needs you action to the existing endpoint. Approve is
@@ -235,7 +242,7 @@ struct StatusView: View {
                 MobileHaptics.notify(.success)
                 actionMessage = "Acknowledged \(project.name)."
                 actionMessageIsError = false
-                await load()
+                await guardedLoad.trigger()
             } catch {
                 actionMessage = error.localizedDescription
                 actionMessageIsError = true
@@ -251,7 +258,7 @@ struct StatusView: View {
                 MobileHaptics.notify(.success)
                 actionMessage = "Snoozed \(project.name) for 24h."
                 actionMessageIsError = false
-                await load()
+                await guardedLoad.trigger()
             } catch {
                 actionMessage = error.localizedDescription
                 actionMessageIsError = true
@@ -306,7 +313,7 @@ struct StatusView: View {
                 MobileHaptics.notify(.warning)
                 actionMessage = "Kill sent for \(run.project)."
                 actionMessageIsError = false
-                await load()
+                await guardedLoad.trigger()
             } catch {
                 actionMessage = error.localizedDescription
                 actionMessageIsError = true
