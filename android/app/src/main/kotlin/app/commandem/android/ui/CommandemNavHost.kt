@@ -44,6 +44,7 @@ import app.commandem.android.data.IncomingPairingLink
 import app.commandem.android.data.OwnerGate
 import app.commandem.android.data.PairingScanner
 import app.commandem.android.data.CommandemApi
+import app.commandem.android.data.ConnectChangeStreamSource
 import app.commandem.android.data.Connection
 import app.commandem.android.data.CredentialStore
 import app.commandem.android.data.HttpCommandemApi
@@ -226,8 +227,13 @@ private fun CommandemNavigation(
         composable(Routes.BRIDGE) {
             val currentApi = api
             if (currentApi != null) {
+                // One stream per token is plenty (the server allows two); demo and test fakes have none.
+                val changeSource = remember(currentApi) {
+                    (currentApi as? HttpCommandemApi)?.let { ConnectChangeStreamSource(it.connection) }
+                }
                 BridgeScreenHost(
                     api = currentApi,
+                    changeSource = changeSource,
                     onOpenProject = { name -> navController.navigate(Routes.projectDetail(name)) },
                 )
             }

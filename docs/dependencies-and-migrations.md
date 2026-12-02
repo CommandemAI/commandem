@@ -86,6 +86,19 @@ old claim was wrong):
   past notify-only (unary calls, client streaming, or many messages), when
   hand-rolled framing stops paying for itself.
 
+- Android client of the change-notification stream (`android/.../data/ChangeFeed.kt`): NO new dependency. It
+  is a hand-written Connect JSON stream reader (a flag byte, a 4-byte
+  big-endian length, a JSON payload) over the existing
+  `withCommandemConnection` gate, decoding with the existing
+  `kotlinx-serialization-json`. connect-kotlin was not chosen: it would add
+  protobuf-javalite, OkHttp and a generated target for one notify-only call,
+  and it would open its own sockets, which `TransportGateTest` forbids
+  outside `Transport.kt` (the Tailscale and certificate-pin policy lives
+  there). The cost is that the three event shapes are decoded by hand; the
+  decoder test pins the protojson shapes, and a server schema change must
+  update it. Removal: delete `ChangeFeed.kt`, its tests and the
+  `changeSource` parameter of `BridgeScreenHost`.
+
 Browser for site and screenshot checks (not a module dependency): the
 callers that drive headless Chrome (`internal/webshot`, `internal/webverify`,
 the `scripts/check_*.cjs` site checks) prefer an already installed Playwright
