@@ -20,6 +20,9 @@ import XCTest
 // Environment (pass to xcodebuild as TEST_RUNNER_<NAME>):
 //   COMMANDEM_IOS_SNAPSHOT_DIR    output directory (required)
 //   COMMANDEM_IOS_SNAPSHOT_BREAK  screen name to render empty (control)
+//   COMMANDEM_IOS_SNAPSHOT_TAG      file/manifest prefix instead of iphone|ipad
+//   COMMANDEM_IOS_SNAPSHOT_SCHEMES  comma list, default "dark,light" (store mode: "dark")
+//   COMMANDEM_IOS_SNAPSHOT_SCREENS  comma list, default every screen (store mode: five scenes)
 final class IOSSnapshotTests: XCTestCase {
     static let screens = ["needs_you", "chats", "fleet", "bridge",
                           "project", "project_plan", "project_queue", "project_review", "project_diff"]
@@ -55,11 +58,13 @@ final class IOSSnapshotTests: XCTestCase {
         let broken = env["COMMANDEM_IOS_SNAPSHOT_BREAK"] ?? ""
         let dir = URL(fileURLWithPath: dirPath, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        let device = env["COMMANDEM_IOS_SNAPSHOT_TAG"] ?? (UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone")
+        let schemes = (env["COMMANDEM_IOS_SNAPSHOT_SCHEMES"] ?? "dark,light").split(separator: ",").map(String.init)
+        let screens = env["COMMANDEM_IOS_SNAPSHOT_SCREENS"].map { $0.split(separator: ",").map(String.init) } ?? Self.screens
 
         var entries: [Entry] = []
-        for scheme in ["dark", "light"] {
-            for screen in Self.screens {
+        for scheme in schemes {
+            for screen in screens {
                 let image = render(screen: screen, scheme: scheme, empty: screen == broken)
                 let name = "\(device)-\(scheme)-\(screen).png"
                 let m = Self.measure(image)

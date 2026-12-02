@@ -18,6 +18,15 @@ Environment:
   IOS_SNAPSHOT_PHONE    phone device name (default "iPhone 16 Pro")
   IOS_SNAPSHOT_PAD      iPad device name (default "iPad Pro 11-inch (M4)"); "none" skips it
   IOS_SNAPSHOT_BREAK    planted control: screen name to render empty (must fail)
+
+App Store mode (`--store`, `make ios-store-screenshots`): Midnight (dark) only,
+five scenes, one folder per App Store Connect size class under <out>/<set>/NN-scene.png
+(default out ios/.store-screenshots). Nothing is uploaded; the owner uploads by hand.
+Sizes were checked offline against the simulator device list (see STORE_SETS):
+  iphone-6.9  iPhone 16 Pro Max        1320x2868
+  iphone-6.5  iPhone 11 Pro Max        1242x2688  (device created locally if absent)
+  ipad-13     iPad Pro 13-inch (M4)    2064x2752
+`--verify-only` skips the simulator and only checks an existing <out>.
 """
 from __future__ import annotations
 
@@ -38,6 +47,50 @@ SCREENS = ["needs_you", "chats", "fleet", "bridge",
            "project", "project_plan", "project_queue", "project_review", "project_diff"]
 SCHEMES = ["dark", "light"]
 POLL = 0.2
+STORE_SCENES = ["needs_you", "chats", "fleet", "bridge", "project"]
+STORE_SETS = [
+    {"set": "iphone-6.9", "device": "iPhone 16 Pro Max", "size": (1320, 2868)},
+    {"set": "iphone-6.5", "device": "iPhone 11 Pro Max", "size": (1242, 2688)},
+    {"set": "ipad-13", "device": "iPad Pro 13-inch (M4)", "size": (2064, 2752)},
+]
+
+
+def png_size(path: Path) -> tuple[int, int] | None:
+    head = path.read_bytes()[:24] if path.is_file() else b""
+    if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+
+
+def verify_store(out: Path) -> list[str]:
+    """Problems with a store output tree: a missing scene or a wrong pixel size."""
+    out = Path(out)
+    problems = []
+    for st in STORE_SETS:
+        for i, scene in enumerate(STORE_SCENES, 1):
+            f = out / st["set"] / f"{i:02d}-{scene}.png"
+            size = png_size(f)
+            if size is None:
+                problems.append(f"{st['set']}: missing scene {scene} ({f.name})")
+            elif size != st["size"]:
+                problems.append(f"{st['set']}: {scene} is {size[0]}x{size[1]}, need {st['size'][0]}x{st['size'][1]}")
+    return problems
+
+
+def ensure_device(name: str, runtime: str) -> None:
+    """Create a simulator for `name` on `runtime` if none exists (headless, no UI)."""
+    try:
+        find_device(name, runtime)
+        return
+    except SystemExit:
+        pass
+    types = json.loads(run(["xcrun", "simctl", "list", "-j", "devicetypes"]))["devicetypes"]
+    tid = next((t["identifier"] for t in types if t["name"] == name), None)
+    rts = json.loads(run(["xcrun", "simctl", "list", "-j", "runtimes", "available"]))["runtimes"]
+    rid = next((r["identifier"] for r in rts if r["name"].replace(" ", "") == runtime.replace(" ", "")), None)
+    if not tid or not rid:
+        raise SystemExit(f"commandem: cannot create simulator '{name}' on '{runtime}'")
+    run(["xcrun", "simctl", "create", name, tid, rid])
 
 
 def run(cmd, **kw):
@@ -102,11 +155,23 @@ class Guard(threading.Thread):
             self.stop.wait(POLL)
 
 
-def main() -> int:
-    out = Path(os.environ.get("IOS_SNAPSHOT_OUT", IOS / ".snapshots")).resolve()
+def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    store = "--store" in argv
+    verify_only = "--verify-only" in argv
+    out_arg = argv[argv.index("--out") + 1] if "--out" in argv else None
+    default_out = IOS / (".store-screenshots" if store else ".snapshots")
+    out = Path(out_arg or os.environ.get("IOS_SNAPSHOT_OUT", default_out)).resolve()
     if " " in str(out):
         print("commandem: IOS_SNAPSHOT_OUT must not contain spaces", file=sys.stderr)
         return 2
+    if store and verify_only:
+        problems = verify_store(out)
+        for p in problems:
+            print(f"commandem: {p}", file=sys.stderr)
+        if not problems:
+            print(f"ios store screenshots OK: {len(STORE_SETS) * len(STORE_SCENES)} PNGs in {out}")
+        return 1 if problems else 0
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     runtime = os.environ.get("IOS_SNAPSHOT_RUNTIME", "iOS 18.2")
@@ -115,6 +180,10 @@ def main() -> int:
     if pad.lower() != "none":
         devices.append(("ipad", pad))
     broken = os.environ.get("IOS_SNAPSHOT_BREAK", "")
+    if store:
+        devices = [(st["set"], st["device"]) for st in STORE_SETS]
+        raw = out / "raw"
+        raw.mkdir()
 
     subprocess.run([str(ROOT / "scripts/ios_device.py"), "generate"], check=True)
 
@@ -123,6 +192,8 @@ def main() -> int:
     failed = False
     try:
         for kind, name in devices:
+            if store:
+                ensure_device(name, runtime)
             udid, state = find_device(name, runtime)
             if state != "Booted":
                 run(["xcrun", "simctl", "boot", udid])  # headless: never `open -a Simulator`
@@ -130,6 +201,11 @@ def main() -> int:
             run(["xcrun", "simctl", "bootstatus", udid, "-b"])
             env = dict(os.environ, TEST_RUNNER_COMMANDEM_IOS_SNAPSHOT_DIR=str(out),
                        TEST_RUNNER_COMMANDEM_IOS_SNAPSHOT_BREAK=broken)
+            if store:  # Midnight only, five scenes, files tagged by size set
+                env.update(TEST_RUNNER_COMMANDEM_IOS_SNAPSHOT_DIR=str(raw),
+                           TEST_RUNNER_COMMANDEM_IOS_SNAPSHOT_TAG=kind,
+                           TEST_RUNNER_COMMANDEM_IOS_SNAPSHOT_SCHEMES="dark",
+                           TEST_RUNNER_COMMANDEM_IOS_SNAPSHOT_SCREENS=",".join(STORE_SCENES))
             cmd = ["xcodebuild", "test", "-project", str(IOS / "Commandem.xcodeproj"),
                    "-scheme", "CommandemSnapshots", "-destination", f"id={udid}",
                    "-derivedDataPath", str(IOS / "build"), "-jobs", "2",
@@ -161,6 +237,27 @@ def main() -> int:
           f"tripped: {guard_total['tripped']}, front apps: {guard_total['front']}")
     if guard_total["tripped"]:
         failed = True
+
+    if store:
+        for st in STORE_SETS:
+            (out / st["set"]).mkdir(exist_ok=True)
+            for i, scene in enumerate(STORE_SCENES, 1):
+                src = raw / f"{st['set']}-dark-{scene}.png"
+                if src.is_file():
+                    shutil.copyfile(src, out / st["set"] / f"{i:02d}-{scene}.png")
+        problems = verify_store(out)
+        for p in problems:
+            print(f"commandem: {p}", file=sys.stderr)
+        bad = []
+        for st in STORE_SETS:
+            mf = raw / f"manifest-{st['set']}.json"
+            if mf.is_file():
+                bad += [e["file"] for e in json.loads(mf.read_text()) if not e["passed"]]
+        if bad:
+            print(f"commandem: blank PNGs: {bad}", file=sys.stderr)
+        if not (problems or bad or failed):
+            print(f"ios store screenshots OK: {len(STORE_SETS) * len(STORE_SCENES)} PNGs in {out}")
+        return 1 if (problems or bad or failed) else 0
 
     expected = [f"{k}-{s}-{sc}.png" for k, _ in devices for s in SCHEMES for sc in SCREENS]
     missing = [e for e in expected if not (out / e).is_file()]
