@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-const shareE2ETemplate = "name='shared-team'\ndescription='Two reviewers'\n[caps]\nmax_turns=2\nfanout=1\nmax_budget_usd=1\nverify='true'\n[[worker]]\nproject='Fixture'\naccount='my-work-account'\ntask='Read /Users/nobody/Code/private/notes.md then review.'\n"
+const shareE2ETemplate = "name='shared-team'\ndescription='Two reviewers'\n[caps]\nmax_turns=2\nfanout=1\nmax_budget_usd=1\nverify='true'\n[[worker]]\nproject='Fixture'\naccount='my-work-account'\ntask='Read /Users/fixture/Code/private/notes.md then review.'\n"
 
 const shareE2ELoadouts = `{"schema_version":1,"loadouts":[{"id":"lo-9","name":"deep-review","agent":"claude","model":"opus","account":"my-work-account","permission_mode":"plan","ask":{"when":"audits and second opinions","never_ask":["write code"]}}]}`
 
@@ -55,7 +55,7 @@ func TestShareExportImportRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, leak := range []string{"my-work-account", "/Users/nobody"} {
+	for _, leak := range []string{"my-work-account", "/Users/fixture"} {
 		if strings.Contains(string(body), leak) {
 			t.Fatalf("%q survived export:\n%s", leak, body)
 		}

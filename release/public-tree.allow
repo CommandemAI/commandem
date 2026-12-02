@@ -162,6 +162,7 @@ allow docs/design-mobile-transcript-grouping.md  # read by internal/providerpari
 allow docs/provider-mode-contract.md  # required by the agent and live doctor contract tests
 allow docs/design-gemini-full-owner-rules.md  # installed-version verdict linked from provider-mode-contract
 allow docs/verifier-escape-rate.md   # generated table pinned by internal/verifier tests
+allow docs/assets/agent-icons/NOTICE.json  # provenance for bundled identification marks
 allow docs/img/**                    # screenshots README uses
 allow docs/receipt-study/**          # inputs scripts/receipt_study and its tests read; synthetic, identity-clean
 allow docs/demo.gif

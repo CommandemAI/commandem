@@ -183,10 +183,10 @@ final class ComposerPasteTests: XCTestCase {
     }
 
     func testPathsOutsideTempDirsAndNonImagesStayText() throws {
-        XCTAssertFalse(ComposerPaste.isTempPath("/Users/someone/Pictures/a.png"))
+        XCTAssertFalse(ComposerPaste.isTempPath("/Users/fixture/Pictures/a.png"))
         XCTAssertTrue(ComposerPaste.isTempPath("/var/folders/ab/cd/T/TemporaryItems/NSIRD_screencaptureui_X/Shot.png"))
         let pb = pasteboard()
-        pb.setString("/Users/someone/Pictures/a.png", forType: .string)
+        pb.setString("/Users/fixture/Pictures/a.png", forType: .string)
         XCTAssertEqual(run(pb).0, .notAttachment)
         let txt = tempDir().appendingPathComponent("notes.txt")
         try Data("hi".utf8).write(to: txt)

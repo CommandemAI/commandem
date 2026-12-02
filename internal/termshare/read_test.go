@@ -251,7 +251,7 @@ func withProcs(t *testing.T, procs []Proc) {
 func TestShareRefusedFromChatProxyDescendant(t *testing.T) {
 	none := func(string) string { return "" }
 	withProcs(t, []Proc{
-		{PID: 100, PPID: 1, Command: "/Users/o/go/bin/commandem chat --agent claude --mode ask App"},
+		{PID: 100, PPID: 1, Command: "/Users/fixture/go/bin/commandem chat --agent claude --mode ask App"},
 		{PID: 200, PPID: 100, Command: "claude --print"},
 		{PID: 300, PPID: 200, Command: "/bin/zsh -c commandem terminal share App"},
 		{PID: 400, PPID: 1, Command: "-zsh"},

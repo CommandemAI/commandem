@@ -21,7 +21,11 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR G
 ref="${1:-}"
 msgfile="${2:-}"
 [ -n "$ref" ] || { echo "usage: land.sh <ref> [msgfile]" >&2; exit 2; }
-cd "${LAND_REPO:-/Users/scarcrux/Code/Commandem}" || exit 1
+if [ -z "${LAND_REPO:-}" ]; then
+  LAND_REPO=$(git -C "$(dirname -- "$0")" worktree list --porcelain | sed -n '1s/^worktree //p') || exit 1
+  [ -n "$LAND_REPO" ] || { echo "REFUSED: cannot find the primary checkout" >&2; exit 1; }
+fi
+cd "$LAND_REPO" || exit 1
 [ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] || {
   echo "REFUSED: land.sh requires main to be checked out" >&2; exit 1;
 }

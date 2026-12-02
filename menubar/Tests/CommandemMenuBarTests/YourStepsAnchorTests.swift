@@ -55,7 +55,7 @@ final class YourStepsAnchorTests: XCTestCase {
 
     func testRedactionMaskDoesNotBreakTheMatch() {
         let (all, _) = msgs()
-        let real = CommandemChat.ChatMessage(role: "assistant", text: "Use sk-live-0123456789abcdef now.  \(ask)")
+        let real = CommandemChat.ChatMessage(role: "assistant", text: "Use example-token now.  \(ask)")
         let masked = "Use [redacted:token] now.  " + ask
         XCTAssertEqual(NeedsYouAnchor.resolve("uuid:abc", in: all + [real], excerpt: masked), real.id)
     }

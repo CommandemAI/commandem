@@ -81,13 +81,13 @@ func TestRunRefusedUnderAgentRunAndPlugin(t *testing.T) {
 func TestRunRefusedInPlanModeFromProxyArgv(t *testing.T) {
 	isolate(t)
 	for _, argv := range []string{
-		"/Users/o/go/bin/commandem chat --agent claude --mode plan App",
-		"/Users/o/go/bin/commandem chat --mode=plan --agent claude App",
+		"/Users/fixture/go/bin/commandem chat --agent claude --mode plan App",
+		"/Users/fixture/go/bin/commandem chat --mode=plan --agent claude App",
 	} {
 		_, r := Prepare(runInput("npm run dev"), testDeps(tableOf("/bin/zsh", "claude", argv)))
 		wantRefusal(t, r, ReasonPlanMode)
 	}
-	req, r := Prepare(runInput("npm run dev"), testDeps(tableOf("/bin/zsh", "claude", "/Users/o/go/bin/commandem chat --agent claude --mode ask App")))
+	req, r := Prepare(runInput("npm run dev"), testDeps(tableOf("/bin/zsh", "claude", "/Users/fixture/go/bin/commandem chat --agent claude --mode ask App")))
 	if r != nil || req.AccessMode != "ask" {
 		t.Fatalf("ask mode: req=%+v r=%+v", req, r)
 	}
@@ -96,7 +96,7 @@ func TestRunRefusedInPlanModeFromProxyArgv(t *testing.T) {
 func TestUnattendedAncestorRefuses(t *testing.T) {
 	isolate(t)
 	for _, verb := range []string{"runner", "autopilot", "orchestrate", "conduct", "swarm"} {
-		_, r := Prepare(runInput("npm run dev"), testDeps(tableOf("/bin/zsh", "claude", "/Users/o/go/bin/commandem "+verb+" App")))
+		_, r := Prepare(runInput("npm run dev"), testDeps(tableOf("/bin/zsh", "claude", "/Users/fixture/go/bin/commandem "+verb+" App")))
 		wantRefusal(t, r, ReasonUnattended)
 	}
 	// An unreadable process table fails closed.
@@ -570,7 +570,7 @@ func TestCheckRevalidatesForgedRequest(t *testing.T) {
 
 func TestVerifiedOnlyWithLedgerMatch(t *testing.T) {
 	isolate(t)
-	chat := "/Users/o/go/bin/commandem chat --agent claude --mode full App"
+	chat := "/Users/fixture/go/bin/commandem chat --agent claude --mode full App"
 	tbl := tableOf("/bin/zsh", "claude", chat)
 	proxy := tbl[80]
 	if proxy.Command != chat {
@@ -613,7 +613,7 @@ func TestVerifiedOnlyWithLedgerMatch(t *testing.T) {
 }
 
 func TestParseTable(t *testing.T) {
-	out := "  1     0 Mon Nov 24 08:00:00 2026 /sbin/launchd\n 90  1 Tue Nov  5 09:00:01 2026 /Users/o/go/bin/commandem chat --mode ask App\nbad line\n"
+	out := "  1     0 Mon Nov 24 08:00:00 2026 /sbin/launchd\n 90  1 Tue Nov  5 09:00:01 2026 /Users/fixture/go/bin/commandem chat --mode ask App\nbad line\n"
 	tbl := ParseTable(out)
 	if len(tbl) != 2 || tbl[90].Lstart != "Tue Nov 5 09:00:01 2026" || !strings.HasSuffix(tbl[90].Command, "chat --mode ask App") {
 		t.Fatalf("%+v", tbl)
