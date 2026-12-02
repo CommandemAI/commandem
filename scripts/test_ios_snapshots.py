@@ -71,12 +71,15 @@ class StoreModeTest(unittest.TestCase):
 class SimulatorHygieneTest(unittest.TestCase):
     def setUp(self):
         self.calls = []
-        self._run, self._shut = s.run, s.shutdown
+        self._run, self._shut, self._still = s.run, s.shutdown, s.still_running
+        s.OURS.clear()
+        s.still_running = lambda udids: []
         s.run = lambda cmd, **kw: self.calls.append(cmd) or ""
         s.shutdown = lambda udid: self.calls.append(["shutdown", udid])
 
     def tearDown(self):
-        s.run, s.shutdown = self._run, self._shut
+        s.run, s.shutdown, s.still_running = self._run, self._shut, self._still
+        s.OURS.clear()
 
     def test_every_booted_device_is_shut_down_one_at_a_time(self):
         for udid in ("A", "B", "C"):
@@ -98,6 +101,16 @@ class SimulatorHygieneTest(unittest.TestCase):
         with s.booted_device("Y", "Booted"):
             pass
         self.assertNotIn(["shutdown", "Y"], self.calls)
+        self.assertFalse([c for c in self.calls if c[:3] == ["xcrun", "simctl", "boot"]])
+
+    def test_refuses_next_set_while_an_earlier_one_still_runs(self):
+        with s.booted_device("A", "Shutdown"):
+            pass
+        s.still_running = lambda udids: ["A"]  # shutdown did not take
+        self.calls.clear()
+        with self.assertRaises(SystemExit):
+            with s.booted_device("B", "Shutdown"):
+                self.fail("must not boot B")
         self.assertFalse([c for c in self.calls if c[:3] == ["xcrun", "simctl", "boot"]])
 
     def test_load_gate(self):
