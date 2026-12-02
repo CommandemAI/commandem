@@ -911,3 +911,61 @@ func TestMuseRequestWithChoicesStillGoesToTheCard(t *testing.T) {
 		t.Fatalf("a request with choices must still be carded and decided: confirms=%d methods=%v", r.count("confirm"), r.methods())
 	}
 }
+
+func TestMuseDisclosesMutatingToolWithoutApproval(t *testing.T) {
+	for _, tc := range []struct {
+		scenario, tool string
+	}{
+		{"unasked-write", "write_file"},
+		{"unasked-shell", "shell"},
+	} {
+		t.Run(tc.tool, func(t *testing.T) {
+			r := runMuseFixture(t, museRunSpec{scenario: tc.scenario})
+			if r.err != nil || !r.effect() || r.count("confirm") != 0 || r.methods()["approval/decide"] != 0 {
+				t.Fatalf("fake did not reproduce a completed effect without approval: err=%v, effect=%v, cards=%d, decisions=%d",
+					r.err, r.effect(), r.count("confirm"), r.methods()["approval/decide"])
+			}
+			want := "Muse ran " + tc.tool + " without asking Commandem"
+			if got := strings.Count(r.notices(), want); got != 1 {
+				t.Errorf("wanted one %q notice; got %d in %q", want, got, r.notices())
+			}
+		})
+	}
+}
+
+func TestMuseSilentReadAndRejectedWriteDoNotClaimExecution(t *testing.T) {
+	read := runMuseFixture(t, museRunSpec{scenario: "unasked-read"})
+	if read.err != nil || read.count("tool_result") != 1 || strings.Contains(read.notices(), "without asking Commandem") {
+		t.Fatalf("unexpected read result: err=%v, results=%d, notices=%q", read.err, read.count("tool_result"), read.notices())
+	}
+	plan := runMuseFixture(t, museRunSpec{
+		scenario: "unasked-write",
+		opts:     func(o *ChatOpts) { o.Mode = "plan" },
+	})
+	consumed := plan.find("prompt-consumed")
+	if plan.err != nil || plan.effect() || plan.count("confirm") != 0 ||
+		len(consumed) != 1 || consumed[0]["mode"] != "denyUnmatched" ||
+		strings.Contains(plan.notices(), "without asking Commandem") {
+		t.Fatalf("unexpected plan result: err=%v, effect=%v, cards=%d, consumed=%v, notices=%q",
+			plan.err, plan.effect(), plan.count("confirm"), consumed, plan.notices())
+	}
+}
+
+func TestMuseNotificationWithChoicesCardsTheWrite(t *testing.T) {
+	r := runMuseFixture(t, museRunSpec{
+		scenario: "fold-only-write",
+		resume:   "019a0000-0000-7000-8000-0000000000bb",
+		decide:   allow,
+	})
+	mode := r.find("set-mode")
+	decisions := r.find("decided")
+	if r.err != nil || !r.effect() || r.count("confirm") != 1 || len(decisions) != 1 ||
+		decisions[0]["choice"] != "allow-once" || decisions[0]["receipt_first"] != false ||
+		len(mode) != 1 || mode[0]["mode"] != "promptUnmatched" {
+		t.Fatalf("resumed onRequest peer must switch modes and decide the notification: err=%v, effect=%v, cards=%d, modes=%v, decisions=%v",
+			r.err, r.effect(), r.count("confirm"), mode, decisions)
+	}
+	if strings.Contains(r.notices(), "without asking Commandem") {
+		t.Fatalf("a carded write must not be reported as unasked: %q", r.notices())
+	}
+}

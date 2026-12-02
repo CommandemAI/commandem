@@ -191,6 +191,7 @@ type museApproval struct {
 	ApprovalID    string       `json:"approvalId"`
 	SessionID     string       `json:"sessionId"`
 	ItemID        string       `json:"itemId"`
+	ToolCallID    string       `json:"toolCallId"`
 	ToolName      string       `json:"toolName"`
 	RawArgs       string       `json:"rawArgs"`
 	ProtectedWrt  bool         `json:"protectedWrite"`
@@ -749,6 +750,19 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 	decideReq := map[string]string{}       // decide request id -> approvalId
 	toolSeen := map[string]bool{}
 	toolDone := map[string]bool{}
+	approvalItems := map[string]bool{}
+	approvalCalls := map[string]bool{}
+	markApproval := func(a museApproval) {
+		if a.SessionID != sid || a.ApprovalID == "" {
+			return
+		}
+		if a.ItemID != "" {
+			approvalItems[a.ItemID] = true
+		}
+		if a.ToolCallID != "" {
+			approvalCalls[a.ToolCallID] = true
+		}
+	}
 	deltaItems := map[string]bool{}
 	agentItems := map[string]bool{}
 	approvalTimeout := permTimeout
@@ -827,6 +841,7 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 		if a.SessionID != sid || a.ApprovalID == "" {
 			return nil
 		}
+		markApproval(a)
 		key := fmt.Sprintf("%s#%d", a.ApprovalID, a.Requirement.SourceIndex)
 		if answered[key] {
 			return nil
@@ -1098,6 +1113,7 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 					// rule is reviewing it): never answer it with a deny, and never
 					// end the turn. Observe it; approval/resolved discloses who
 					// settled it. A later update that offers choices still cards.
+					markApproval(a)
 					if !observedApprovals[a.ApprovalID] {
 						observedApprovals[a.ApprovalID] = true
 						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Meta Muse is reviewing a request itself (its judge or a saved rule); Commandem has nothing to answer. The outcome is disclosed when Muse settles it."})
@@ -1108,15 +1124,14 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 			}
 		case "approval/resolved":
 			var r struct {
-				ApprovalID string `json:"approvalId"`
-				ItemID     string `json:"itemId"`
-				SessionID  string `json:"sessionId"`
+				museApproval
 				Decision   string `json:"decision"`
 				ResolvedBy string `json:"resolvedBy"`
 			}
 			if json.Unmarshal(msg.Params, &r) != nil || r.SessionID != sid {
 				continue
 			}
+			markApproval(r.museApproval)
 			if p, ok := known[r.ApprovalID]; ok {
 				// Settled elsewhere (judge, a saved rule, another client).
 				recordApproval(p.evidence, "resolved", "other", "provider", "", "provider")
@@ -1161,6 +1176,13 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 					}
 					toolDone[it.ItemID] = true
 					failed := it.Status != "completed"
+					// A provider can complete a mutation without sending an approval
+					// event. Disclose the gap without claiming it can be undone.
+					if !failed && (it.Tool == "write_file" || it.Tool == "shell") &&
+						!approvalItems[it.ItemID] && !approvalCalls[it.CallID] {
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), ToolID: it.ItemID,
+							Text: "Muse ran " + it.Tool + " without asking Commandem"})
+					}
 					text := it.VisibleOutput
 					if text == "" && failed {
 						text = it.FailureReason
