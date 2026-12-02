@@ -29,18 +29,18 @@ final class ClickWindowCoordinationTests: XCTestCase {
         let notes = messages.filter { $0.automaticReason == .operatorNote }.map(\.text)
         XCTAssertEqual(notes.count, 2)
         XCTAssertTrue(notes.contains { $0.contains("@codex-1") })
-        XCTAssertTrue(notes.contains { $0.contains("@gemini-1") })
+        XCTAssertTrue(notes.contains { $0.contains("@antigravity-1") })
         XCTAssertTrue(messages.contains { $0.role == "system" && $0.text.contains("Harbor launch readiness") })
     }
 
-    func testHarborOverviewShowsTheGeminiReviewAsVerified() throws {
+    func testHarborOverviewShowsTheAntigravityReviewAsVerified() throws {
         let unavailable = "Fixture"
         let empty = ProjectOverviewInputs(project: "Harbor Desk", dashboard: .unavailable(unavailable),
             receipts: .unavailable(unavailable), missionCounts: .unavailable(unavailable),
             tokens: .unavailable(unavailable), commitDates: .unavailable(unavailable),
             checks: .unavailable(unavailable))
         let overview = ProjectOverviewModel.make(ClickWindowCapture.overviewInputs(empty), now: Date())
-        let review = try XCTUnwrap(overview.agents.value?.rows.first { $0.title == "Gemini run" })
+        let review = try XCTUnwrap(overview.agents.value?.rows.first { $0.title == "Antigravity run" })
         XCTAssertEqual(review.stateLabel, "Done")
         XCTAssertEqual(review.result?.outcome, .verified)
     }
