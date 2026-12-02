@@ -39,10 +39,12 @@ var squadronLoadFixture = sync.OnceValues(func() (string, error) {
 
 func tickSquadronWithLoad(t *testing.T, f takeLeaseFixture, load string) {
 	t.Helper()
+	built := time.Now()
 	binary, err := squadronLoadFixture()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("build the squadron load fixture CLI: %v (after %s, load %s)", err, time.Since(built).Round(time.Millisecond), loadAvgString())
 	}
+	t.Logf("squadron load fixture ready after %s (load %s)", time.Since(built).Round(time.Millisecond), loadAvgString())
 	out, stderr, code := f.runBinary(t, binary, "", []string{squadronFixtureLoad + "=" + load}, "admiral", "tick", "--once", "--json")
 	if code != 0 {
 		t.Fatalf("admiral tick (%s) = %d: %s%s", load, code, out, stderr)

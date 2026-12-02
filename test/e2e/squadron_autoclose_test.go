@@ -7,13 +7,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func runSquadronAutoClose(t *testing.T, f takeLeaseFixture, args ...string) string {
 	t.Helper()
+	started := time.Now()
 	out, stderr, code := f.run(t, "", nil, args...)
 	if code != 0 {
-		t.Fatalf("%v = %d: %s%s", args, code, out, stderr)
+		t.Fatalf("%v = %d after %s (load %s): %s%s", args, code, time.Since(started).Round(time.Millisecond), loadAvgString(), out, stderr)
 	}
 	return out
 }
