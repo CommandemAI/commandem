@@ -119,6 +119,7 @@ func TestRoadmapGitHubSync(t *testing.T) {
 		{"roadmap", "alpha", "--add", "Ship sync", "--status", "now"},
 		{"roadmap", "alpha", "--set", "1", "--add-task", "write the parser"},
 		{"roadmap", "alpha", "--set", "1", "--add-task", "ship the writer"},
+		{"roadmap", "alpha", "--set", "1", "--task-note", "2=Confirm the writer is ready to ship."},
 		{"roadmap", "alpha", "--set", "1", "--task-state", "2=ask"},
 	} {
 		if _, stderr, code := c.run(args...); code != 0 {
