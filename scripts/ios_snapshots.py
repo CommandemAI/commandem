@@ -62,11 +62,11 @@ def png_size(path: Path) -> tuple[int, int] | None:
     return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
 
 
-def verify_store(out: Path) -> list[str]:
+def verify_store(out: Path, sets=None) -> list[str]:
     """Problems with a store output tree: a missing scene or a wrong pixel size."""
     out = Path(out)
     problems = []
-    for st in STORE_SETS:
+    for st in (sets or STORE_SETS):
         for i, scene in enumerate(STORE_SCENES, 1):
             f = out / st["set"] / f"{i:02d}-{scene}.png"
             size = png_size(f)
@@ -236,8 +236,14 @@ def main(argv=None) -> int:
     if pad.lower() != "none":
         devices.append(("ipad", pad))
     broken = os.environ.get("IOS_SNAPSHOT_BREAK", "")
+    sets = STORE_SETS
+    if "--only" in argv:  # re-shoot one size set, e.g. --only ipad-13
+        sets = [st for st in STORE_SETS if st["set"] == argv[argv.index("--only") + 1]]
+        if not sets:
+            print("commandem: --only needs one of " + ", ".join(st["set"] for st in STORE_SETS), file=sys.stderr)
+            return 2
     if store:
-        devices = [(st["set"], st["device"]) for st in STORE_SETS]
+        devices = [(st["set"], st["device"]) for st in sets]
         raw = out / "raw"
         raw.mkdir()
 
@@ -295,24 +301,24 @@ def main(argv=None) -> int:
         failed = True
 
     if store:
-        for st in STORE_SETS:
+        for st in sets:
             (out / st["set"]).mkdir(exist_ok=True)
             for i, scene in enumerate(STORE_SCENES, 1):
                 src = raw / f"{st['set']}-dark-{scene}.png"
                 if src.is_file():
                     shutil.copyfile(src, out / st["set"] / f"{i:02d}-{scene}.png")
-        problems = verify_store(out)
+        problems = verify_store(out, sets)
         for p in problems:
             print(f"commandem: {p}", file=sys.stderr)
         bad = []
-        for st in STORE_SETS:
+        for st in sets:
             mf = raw / f"manifest-{st['set']}.json"
             if mf.is_file():
                 bad += [e["file"] for e in json.loads(mf.read_text()) if not e["passed"]]
         if bad:
             print(f"commandem: blank PNGs: {bad}", file=sys.stderr)
         if not (problems or bad or failed):
-            print(f"ios store screenshots OK: {len(STORE_SETS) * len(STORE_SCENES)} PNGs in {out}")
+            print(f"ios store screenshots OK: {len(sets) * len(STORE_SCENES)} PNGs in {out}")
         return 1 if (problems or bad or failed) else 0
 
     expected = [f"{k}-{s}-{sc}.png" for k, _ in devices for s in SCHEMES for sc in SCREENS]

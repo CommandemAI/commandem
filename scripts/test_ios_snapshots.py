@@ -54,6 +54,13 @@ class StoreModeTest(unittest.TestCase):
             self.assertIn("ipad-13", problems[0])
             self.assertIn("bridge", problems[0])
 
+    def test_only_set_verification_ignores_other_sets(self):
+        with tempfile.TemporaryDirectory() as d:
+            fill(d, skip=("iphone-6.9", "chats"))
+            only = [x for x in s.STORE_SETS if x["set"] == "ipad-13"]
+            self.assertEqual(s.verify_store(d, only), [])
+            self.assertTrue(s.verify_store(d))
+
     def test_wrong_pixel_size_fails(self):
         with tempfile.TemporaryDirectory() as d:
             fill(d, wrong_size=("iphone-6.9", "fleet"))
