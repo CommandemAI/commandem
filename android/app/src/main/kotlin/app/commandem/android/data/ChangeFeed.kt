@@ -228,8 +228,8 @@ enum class ChangeFeedState { Idle, Connecting, Live, Degraded, Unsupported }
  *
  * - hello: refetch everything (the first connect, a reconnect, a new epoch).
  * - changed: refetch that topic, or everything when seq skipped.
- * - two missed pings, a failure or a clean end: degraded, one refetch now and
- *   one every [Timing.pollMs] while reconnecting with a 1 to 60 s backoff.
+ * - two missed pings, a failure or a clean end: degraded, one refetch every
+ *   [Timing.pollMs] (never faster, however short the backoff) while reconnecting with a 1 to 60 s backoff.
  * - before the first hello of a connection the feed also polls every
  *   [Timing.pollMs], so a slow or silent connect never leaves the Bridge stale.
  * - the backoff resets only once a connection has proved itself: a ping, or
@@ -285,7 +285,9 @@ class ChangeFeed(
                 while (true) waitPolling(timing.pollMs)
             }
             mutableState.value = ChangeFeedState.Degraded
-            refresh(ALL)
+            // A failed reconnect is not a reason to refetch: while the stream is down the poll runs
+            // once per pollMs (waitPolling), however short the backoff.
+            if (sincePollMs >= timing.pollMs) refresh(ALL)
             waitPolling(backoffMs(attempt, timing, jitter()))
             attempt++
         }

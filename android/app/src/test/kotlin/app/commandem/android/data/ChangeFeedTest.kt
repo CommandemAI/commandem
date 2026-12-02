@@ -206,9 +206,9 @@ class ChangeFeedTest {
         val feed = ChangeFeed(source, fastPing.copy(graceMs = 5_000), sleep = { rec.sleeps += it }, onRefresh = rec::refresh)
         drive(feed) { rec.refreshes.lastOrNull() == setOf(ChangeTopic.NeedsYou) }
         assertEquals("B", feed.epoch)
-        // hello A, changed 40, lost stream (degraded refetch), hello B, changed 1, changed 2.
+        // hello A, changed 40, lost stream (no refetch: the poll window has not passed), hello B, changed 1, changed 2.
         assertEquals(
-            listOf(ALL, setOf(ChangeTopic.Bridge), ALL, ALL, setOf(ChangeTopic.Bridge), setOf(ChangeTopic.NeedsYou)),
+            listOf(ALL, setOf(ChangeTopic.Bridge), ALL, setOf(ChangeTopic.Bridge), setOf(ChangeTopic.NeedsYou)),
             rec.refreshes,
         )
     }
@@ -242,8 +242,8 @@ class ChangeFeedTest {
         assertNotNull(feed.quietNote)
         assertTrue(feed.quietNote!!.contains("8 seconds"))
         assertEquals(listOf(1_000L), rec.sleeps)
-        // hello refetch, then the degraded refetch.
-        assertEquals(listOf(ALL, ALL), rec.refreshes)
+        // Only the hello refetch: going down does not refetch before the poll window passes.
+        assertEquals(listOf(ALL), rec.refreshes)
     }
 
     @Test
@@ -350,8 +350,24 @@ class ChangeFeedTest {
         }, onRefresh = rec::refresh)
         runToStop(feed)
         assertEquals(listOf(8_000L, 8_000, 8_000), rec.sleeps.take(3))
-        // The degraded refetch on entry, then one after each full poll interval.
-        assertEquals(listOf(ALL, ALL, ALL), rec.refreshes)
+        // One refetch after each full poll interval (the third sleep stops the run before its refetch).
+        assertEquals(listOf(ALL, ALL), rec.refreshes)
+    }
+
+    @Test
+    fun failedReconnectsNeverRefetchFasterThanOncePerPollWindow() {
+        // Virtual clock: only the injected sleep advances it.
+        var clock = 0L
+        val refreshAt = mutableListOf<Long>()
+        val source = FakeSource(*Array(40) { script { throw IOException("down") } })
+        val feed = ChangeFeed(source, ChangeFeed.Timing(pollMs = 8_000), sleep = { ms ->
+            clock += ms
+            if (clock >= 40_000) throw Stop()
+        }, onRefresh = { refreshAt += clock })
+        runToStop(feed)
+        // Backoff 1, 2, 4, 8, 16 s: several failed reconnects land inside every 8 s window.
+        assertTrue("polled at least a few times: $refreshAt", refreshAt.size >= 3)
+        refreshAt.zipWithNext { a, b -> assertTrue("refetches $a and $b ms are under 8 s apart: $refreshAt", b - a >= 8_000) }
     }
 
     @Test
