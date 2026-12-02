@@ -641,6 +641,8 @@ var webRoutes = []webRoute{
 	// steer, add, remove or merge a swarm (see web_swarms.go).
 	{http.MethodGet, "/api/swarms", false, (*webServer).handleSwarms},
 	{http.MethodGet, "/api/swarm", false, (*webServer).handleSwarm},
+	// /api/bots is read-only: squadron templates + Loadout names (web_bots.go).
+	{http.MethodGet, "/api/bots", false, (*webServer).handleBots},
 	{http.MethodGet, "/api/roadmap", false, (*webServer).handleRoadmap},
 	{http.MethodGet, "/api/comments", false, (*webServer).handleLocalComments},
 	{http.MethodPost, "/api/comments", false, (*webServer).handleAddLocalComment},

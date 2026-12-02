@@ -1,0 +1,74 @@
+{
+  "$id": "https://commandem.app/contract/bots.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Body of GET /api/bots: the read-only Bots list, squadron templates (built-in and the owner's own) and Loadout names. Generated from internal/contract.BotsResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "loadouts": {
+      "items": {
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "built_in": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "loadouts_error": {
+      "type": "string"
+    },
+    "templates": {
+      "items": {
+        "properties": {
+          "builtin": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "shadows_builtin": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "builtin",
+          "name",
+          "version"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "loadouts",
+    "templates"
+  ],
+  "title": "commandem /api/bots v1",
+  "type": "object"
+}
