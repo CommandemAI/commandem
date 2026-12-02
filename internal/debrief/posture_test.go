@@ -14,7 +14,6 @@ func TestDebriefNamesTheRealPostureAndFlagsUnverifiedEnforcement(t *testing.T) {
 	}{
 		{"codex", "agent_sandbox"},
 		{"goose", "unverified"},
-		{"antigravity", "unverified"},
 	} {
 		run := baseRun()
 		run.Agent = tc.engine
@@ -39,6 +38,23 @@ func TestDebriefNamesTheRealPostureAndFlagsUnverifiedEnforcement(t *testing.T) {
 	d := Build(Inputs{Now: now, Run: baseRun(), Receipt: baseReceipt(), Git: fakeGit{}})
 	if d.Posture != nil || strings.Contains(Render(d), "Ran under:") {
 		t.Error("a run with no recorded posture must not show one")
+	}
+}
+
+func TestDebriefDisclosesAntigravityWorkerWriteAndNetworkScope(t *testing.T) {
+	run := baseRun()
+	run.Agent = "antigravity"
+	run.Posture = &agents.EnginePosture{Engine: run.Agent, ModeUsed: "acceptEdits", Enforcement: "kernel_sandbox"}
+	out := Render(Build(Inputs{Now: now, Run: run, Receipt: baseReceipt(), Git: fakeGit{}}))
+	for _, want := range []string{"filesystem writes", "network egress is unconstrained"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("debrief does not disclose %q:\n%s", want, out)
+		}
+	}
+	// Historical records keep the uncertainty they recorded.
+	run.Posture.Enforcement = "unknown"
+	if out := Render(Build(Inputs{Now: now, Run: run, Receipt: baseReceipt(), Git: fakeGit{}})); !strings.Contains(out, "unverified") {
+		t.Errorf("historical posture lost its uncertainty:\n%s", out)
 	}
 }
 

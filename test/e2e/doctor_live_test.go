@@ -70,7 +70,12 @@ type fakeEvent map[string]any
 
 func (le *liveEnv) fakeLog(t *testing.T) []fakeEvent {
 	t.Helper()
-	f, err := os.Open(le.log)
+	return readDoctorFakeEvents(t, le.log)
+}
+
+func readDoctorFakeEvents(t *testing.T, path string) []fakeEvent {
+	t.Helper()
+	f, err := os.Open(path)
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -213,7 +218,7 @@ func TestDoctorLiveYesRunsFakesPerAccountAndChecksHome(t *testing.T) {
 	le := newLiveEnv(t)
 	le.addAccount(t, "claude", "work")
 	le.addAccount(t, "antigravity", "work")
-	stdout, stderr, code := le.run(t, nil, "doctor", "--live", "--yes", "--json")
+	stdout, stderr, code := le.run(t, []string{"FAKE_AGY_DOCTOR_HOME_LOG=1"}, "doctor", "--live", "--yes", "--json")
 	if code != 0 {
 		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
@@ -260,10 +265,14 @@ func TestDoctorLiveYesRunsFakesPerAccountAndChecksHome(t *testing.T) {
 			}
 		case "gemini":
 			t.Fatalf("the default Plan probe started Gemini: %v", ev)
-		case "antigravity":
-			if homes["HOME"] == workAgy {
-				sawAgyWork = true
-			}
+		}
+	}
+	// The worker can append evidence in the selected provider state, inside the
+	// same write wall as a real turn. The shared fake log is outside that wall.
+	for _, ev := range readDoctorFakeEvents(t, filepath.Join(workAgy, ".gemini", "fake-doctor-home.jsonl")) {
+		if homes, ok := ev["homes"].(map[string]any); ok && ev["event"] == "doctor-live" &&
+			ev["agent"] == "antigravity" && homes["HOME"] == workAgy {
+			sawAgyWork = true
 		}
 	}
 	if !sawClaudeWork || !sawAgyWork || !sawDefault {

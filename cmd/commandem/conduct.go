@@ -265,9 +265,15 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	}
 
 	if !yes {
-		fmt.Printf("\n%s\n", i18n.T("conduct.confirm_1", len(plans), fanout))
-		fmt.Println(i18n.T("conduct.confirm_2"))
-		fmt.Println(i18n.T("conduct.confirm_3"))
+		var rosterEngines []string
+		for _, row := range conductRolePlanWithOverride(plans, byName, agentName, model, workerRole) {
+			rosterEngines = append(rosterEngines, executionRole(row.roleRow).Agent)
+		}
+		printFanoutConfirm(rosterEngines, [3]string{
+			"\n" + i18n.T("conduct.confirm_1", len(plans), fanout),
+			i18n.T("conduct.confirm_2"),
+			i18n.T("conduct.confirm_3"),
+		}, len(plans), fanout, ", one per assignment")
 		if len(allowLifted) > 0 {
 			fmt.Printf("  --allow: %s LIFTED for every worker (escape hatch; hard floor stays denied).\n", strings.Join(allowLifted, ", "))
 		}

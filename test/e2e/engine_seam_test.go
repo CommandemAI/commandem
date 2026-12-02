@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 // engineSeamEnv puts recording fake engine CLIs first on PATH. Every refusal
@@ -188,15 +190,19 @@ func TestDollarCapRefusedForCostlessEngine(t *testing.T) {
 	noRunRecords(t, c)
 }
 
-// D2: goose and antigravity are refused in fan-outs until a sandbox is
-// verified for each; claude is unaffected.
+// Goose has no write wall. Antigravity is only refused where the worker
+// cannot be confined by seatbelt.
 func TestUnverifiedSandboxEnginesRefusedInFanouts(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 	c.gitRepo("beta")
 	env, invoked := engineSeamEnv(t, c, "goose", "agy", "antigravity")
-	for _, engine := range []string{"goose", "antigravity"} {
+	engines := []string{"goose"}
+	if !sandbox.Available() {
+		engines = append(engines, "antigravity")
+	}
+	for _, engine := range engines {
 		_, se, code := c.runEnv(env, "orchestrate", "alpha", "--task", "one", "--task", "two", "--agent", engine,
 			"--verify", "true", "--execute", "--yes")
 		if code == 0 || !strings.Contains(se, "is refused in fan-out runs") {
@@ -210,6 +216,34 @@ func TestUnverifiedSandboxEnginesRefusedInFanouts(t *testing.T) {
 	}
 	if invoked() {
 		t.Error("an engine binary was run")
+	}
+	noRunRecords(t, c)
+}
+
+func TestAntigravityFanoutDisclosesSeatbeltBeforeConfirmation(t *testing.T) {
+	t.Parallel()
+	if !sandbox.Available() {
+		t.Skip("seatbelt unavailable; covered by fan-out refusal")
+	}
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	c.gitRepo("beta")
+	env, invoked := seatbeltAntigravityFake(t, c)
+	cases := [][]string{
+		{"orchestrate", "alpha", "--task", "one", "--task", "two"},
+		{"conduct", "improve", "--all", "--assign", "alpha=one", "--assign", "beta=two"},
+	}
+	for _, args := range cases {
+		// No --yes or stdin. The confirmation explains the planned posture,
+		// then the candidate run is canceled.
+		out, stderr, code := c.runEnv(env, append(args, "--agent", "antigravity", "--verify", "true", "--execute")...)
+		if code != 0 || !strings.Contains(out+stderr, "macOS seatbelt") ||
+			!strings.Contains(out+stderr, "Network egress is not confined") {
+			t.Errorf("%s: code %d, out %q, stderr %q", args[0], code, out, stderr)
+		}
+	}
+	if invoked() {
+		t.Error("a provider ran before confirmation")
 	}
 	noRunRecords(t, c)
 }
@@ -262,18 +296,18 @@ func TestApproveDoesNotWaiveTheVerifyGateForCodex(t *testing.T) {
 	}
 }
 
-// Engine canary P5 (2026-11-12): enqueue accepted --agent goose|antigravity|local
-// and staged a run the runner would always refuse. It must refuse up front,
-// before any run record, and never run an engine.
+// Enqueue refuses engines the runner cannot use before creating a run record.
 func TestEnqueueRefusesEnginesTheRunnerAlwaysRefuses(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
 	c.gitRepo("alpha")
 	env, invoked := engineSeamEnv(t, c, "goose", "agy", "antigravity", "codex")
 	cases := map[string]string{
-		"goose":       "no sandbox",
-		"antigravity": "not verified",
-		"local":       "offer the model no tools",
+		"goose": "no sandbox",
+		"local": "offer the model no tools",
+	}
+	if !sandbox.Available() {
+		cases["antigravity"] = "require macOS seatbelt"
 	}
 	for agent, want := range cases {
 		_, se, code := c.runEnv(env, "enqueue", "alpha", "--agent", agent, "do the thing")
@@ -288,4 +322,42 @@ func TestEnqueueRefusesEnginesTheRunnerAlwaysRefuses(t *testing.T) {
 		t.Error("an engine binary was run")
 	}
 	noRunRecords(t, c)
+}
+
+func TestEnqueueStagesAntigravityOnSeatbeltHost(t *testing.T) {
+	t.Parallel()
+	if !sandbox.Available() {
+		t.Skip("seatbelt unavailable; covered by enqueue refusal")
+	}
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	env, invoked := seatbeltAntigravityFake(t, c)
+	out, stderr, code := c.runEnv(env, "enqueue", "alpha", "--no-mission", "--agent", "antigravity", "do the thing")
+	if code != 0 {
+		t.Fatalf("enqueue: code %d, out %q, stderr %q", code, out, stderr)
+	}
+	raw, err := os.ReadFile(supportPath(c.home, "agents.json"))
+	if err != nil || !strings.Contains(string(raw), `"agent": "antigravity"`) {
+		t.Fatalf("queued Antigravity run missing: %v, %s", err, raw)
+	}
+	if invoked() {
+		t.Error("enqueue started the provider")
+	}
+}
+
+func seatbeltAntigravityFake(t *testing.T, c *cli) ([]string, func() bool) {
+	t.Helper()
+	marker := filepath.Join(c.home, ".gemini", "antigravity-invoked")
+	if err := os.MkdirAll(filepath.Dir(marker), 0700); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(t.TempDir(), "agy")
+	body := "#!/bin/sh\nprintf invoked > \"$HOME/.gemini/antigravity-invoked\"\nexit 1\n"
+	if err := os.WriteFile(bin, []byte(body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	return []string{"COMMANDEM_ANTIGRAVITY_BIN=" + bin}, func() bool {
+		_, err := os.Stat(marker)
+		return err == nil
+	}
 }
