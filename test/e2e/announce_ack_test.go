@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestAnnounceAckActedRealBinary(t *testing.T) {
+func TestAnnounceAckRefusesUndeliveredNoteRealBinary(t *testing.T) {
 	const project = "ack-fixture"
 	c := newCLI(t)
 	env := []string{"COMMANDEM_SUPPORT_DIR=" + filepath.Join(c.home, "ack-support")}
@@ -46,12 +46,11 @@ func TestAnnounceAckActedRealBinary(t *testing.T) {
 		t.Fatalf("refused ack changed state: %s", got)
 	}
 	out, stderr, code = c.runEnv(env, "announce", "--ack", id, "--evidence", "go test ok exit 0")
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if code != 0 || stderr != "" || !strings.HasPrefix(lines[len(lines)-1], "acted "+id+" ") {
-		t.Fatalf("ack: exit=%d stderr=%q out=%q", code, stderr, out)
+	if code != 1 || !strings.Contains(stderr, "verified lane") {
+		t.Fatalf("ack without verified delivery: exit=%d stderr=%q out=%q", code, stderr, out)
 	}
-	if got := lifecycle(); got != "acted|go test ok exit 0" {
-		t.Fatalf("after ack: %s", got)
+	if got := lifecycle(); strings.HasPrefix(got, "acted") {
+		t.Fatalf("refused ack changed state: %s", got)
 	}
 	if _, _, code := c.runEnv(env, "announce", "--ack", "no-such-note", "--evidence", "x"); code != 1 {
 		t.Fatalf("unknown note exit=%d", code)
