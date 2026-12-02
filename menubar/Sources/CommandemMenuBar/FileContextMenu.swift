@@ -8,6 +8,10 @@ enum FileContextMenu {
         case copyPath
         case copyPathLine
         case copyMatchText
+        case newFile
+        case newFolder
+        case rename
+        case moveToTrash
 
         var menuIdentifier: String { "file.context." + rawValue }
     }
@@ -34,12 +38,28 @@ enum FileContextMenu {
                         dispatch: @escaping (Action) -> Void) -> [ContextMenuEntry<Action>] {
         let rows: [(Action, String)]
         switch surface {
-        case .files, .sidebar:
+        case .files:
             rows = [
                 (.openInVSCode, "Open in VS Code"),
                 (.revealInFinder, "Reveal in Finder"),
                 (.copyPath, "Copy Path")
             ]
+        case .sidebar:
+            // The sidebar tree also edits: new items, rename, Trash. Separators
+            // keep the destructive row apart from the legacy three.
+            let legacy: [(Action, String)] = [
+                (.openInVSCode, "Open in VS Code"),
+                (.revealInFinder, "Reveal in Finder"),
+                (.copyPath, "Copy Path")
+            ]
+            var entries = legacy.map { entry($0.0, $0.1, capabilities, dispatch) }
+            entries.append(.separator)
+            entries += [(Action.newFile, "New File"), (.newFolder, "New Folder")]
+                .map { entry($0.0, $0.1, capabilities, dispatch) }
+            entries.append(.separator)
+            entries += [(Action.rename, "Rename"), (.moveToTrash, "Move to Trash")]
+                .map { entry($0.0, $0.1, capabilities, dispatch) }
+            return entries
         case .searchResult:
             rows = [
                 (.openInVSCode, "Open in VS Code"),
@@ -49,11 +69,14 @@ enum FileContextMenu {
                 (.revealInFinder, "Reveal in Finder")
             ]
         }
-        return rows.map { action, title in
-            .action(ContextMenuAction(id: action, title: title,
-                                      disabledReason: capabilities.disabledReasons[action]) {
-                dispatch(action)
-            })
-        }
+        return rows.map { entry($0.0, $0.1, capabilities, dispatch) }
+    }
+
+    private static func entry(_ action: Action, _ title: String, _ capabilities: Capabilities,
+                              _ dispatch: @escaping (Action) -> Void) -> ContextMenuEntry<Action> {
+        .action(ContextMenuAction(id: action, title: title,
+                                  disabledReason: capabilities.disabledReasons[action]) {
+            dispatch(action)
+        })
     }
 }

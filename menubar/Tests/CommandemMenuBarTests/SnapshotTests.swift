@@ -63,6 +63,12 @@ final class SnapshotTests: XCTestCase {
         // individually (see the comment in Snapshot.swift).
         var expected = [
             "23g-operation-plan-preview.png",
+            "filetree-menu-light.png",
+            "filetree-namebar-new-light.png",
+            "filetree-namebar-rename-error-light.png",
+            "filetree-menu-dark.png",
+            "filetree-namebar-new-dark.png",
+            "filetree-namebar-rename-error-dark.png",
             "overview-busy-1200-dark.png",
             "overview-busy-620-light.png",
             "overview-failed-sources-1200-light.png",
