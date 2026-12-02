@@ -71,3 +71,10 @@ test("Markdown: a markdown link whose URL itself contains a quote cannot break o
   const html = render('[text](https://example.com/"onmouseover="alert(1))');
   assert.ok(!html.includes('onmouseover="alert'), `attribute injection escaped the href: ${html}`);
 });
+
+test("Markdown: a table without a separator row stays a paragraph, and cells keep inline markup", () => {
+  assert.doesNotMatch(render("a | b\nc | d"), /<table/);
+  const html = render("| H |\n|:-:|\n| **x** |");
+  assert.match(html, /<th style="text-align:center">H<\/th>/);
+  assert.match(html, /<td style="text-align:center"><strong>x<\/strong><\/td>/);
+});
