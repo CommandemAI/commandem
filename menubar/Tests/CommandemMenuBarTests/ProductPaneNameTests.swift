@@ -24,12 +24,14 @@ final class ProductPaneNameTests: XCTestCase {
     }
 
     func testMenuItemsReadTheConstant() throws {
+        // Both menus read the one Advanced list, which reads the constants.
         let app = try source("CommandemApp.swift")
-        XCTAssertTrue(app.contains(#"Button(ProductPaneName.gitAcrossProjects + "…") { run("gitRollup") }"#))
-        XCTAssertTrue(app.contains(#"Button(ProductPaneName.standingDirectives + "…") { run("brief") }"#))
+        XCTAssertTrue(app.contains("AdvancedToolsSubmenu { run($0) }"))
         let window = try source("CommandemWindow.swift")
-        XCTAssertTrue(window.contains("Label(ProductPaneName.gitAcrossProjects,"))
-        XCTAssertTrue(window.contains("Label(ProductPaneName.standingDirectives,"))
+        XCTAssertTrue(window.contains("AdvancedOverflowSubmenu { openWorkPane($0) }"))
+        let advanced = try source("AdvancedMenu.swift")
+        XCTAssertTrue(advanced.contains("Item(pane: .gitRollup, title: ProductPaneName.gitAcrossProjects)"))
+        XCTAssertTrue(advanced.contains("Item(pane: .brief, title: ProductPaneName.standingDirectives)"))
         XCTAssertTrue(PaletteTable.rows.contains(PaletteRow(title: ProductPaneName.gitAcrossProjects, command: "gitRollup")))
         XCTAssertTrue(PaletteTable.rows.contains(PaletteRow(title: ProductPaneName.standingDirectives, command: "brief")))
     }

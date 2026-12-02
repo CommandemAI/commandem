@@ -39,6 +39,7 @@ struct ManageGroupsView: View {
     @State private var editDesc = ""
     @State private var pickEmoji = false
     @State private var deleteTarget: GroupInfo?
+    @State private var showCreate = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -46,6 +47,9 @@ struct ManageGroupsView: View {
                 Label("Manage groups", systemImage: "folder.badge.gearshape")
                     .font(.headline)
                 Spacer()
+                Button { showCreate = true } label: {
+                    Label("New group…", systemImage: "folder.badge.plus")
+                }
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
             .padding()
@@ -64,7 +68,7 @@ struct ManageGroupsView: View {
                 VStack(spacing: Space.sm) {
                     Image(systemName: "folder").font(.largeTitle).foregroundStyle(.secondary)
                     Text("No groups yet").foregroundStyle(.secondary)
-                    Text("Create one from the Group menu or a project's right-click menu.")
+                    Text("Create one with New group above or from a project's right-click menu.")
                         .font(.caption).foregroundStyle(.tertiary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).padding(30)
@@ -94,6 +98,9 @@ struct ManageGroupsView: View {
         }
         .frame(width: 480, height: 420)
         .task { await reload() }
+        .sheet(isPresented: $showCreate, onDismiss: { scheduleReload() }) {
+            CreateGroupView(model: model)
+        }
         // A sheet (not an alert) so the emoji field gets the same picker the
         // project avatar + New-group flow use -- group-emoji consistency.
         .sheet(isPresented: Binding(
