@@ -36,6 +36,10 @@ final class IOSSnapshotTests: XCTestCase {
     static let colorFloor = 20
     /// Dark Bridge: share of near-black pixels must stay under this.
     static let nearBlackCeiling = 0.01
+    /// Dark project page: share of system-gray pixels must stay under this,
+    /// and share of Midnight surface pixels must clear the floor.
+    static let systemGrayCeiling = 0.02
+    static let surfaceFloor = 0.15
 
     struct Entry: Codable {
         let file: String
@@ -73,13 +77,18 @@ final class IOSSnapshotTests: XCTestCase {
                 // TextField ignoring the theme). Midnight's darkest surface is
                 // #0a0f1e, so any max-channel < 8 pixel is an unthemed one.
                 let themed = scheme == "dark" && screen == "bridge"
-                let ok = m.opaque >= Self.opaqueFloor && m.content >= Self.contentFloor && m.colors >= Self.colorFloor
+                // The project page cards must use the Midnight surface (#171c2d),
+                // not the system grouped gray (#1c1c1e): neutral-gray pixels must be
+                // rare and surface-colored pixels common. Dark project page only.
+                let cards = (scheme == "dark" && screen == "project") ? Self.cardSurfaces(image) : nil
+                let cardsOK = cards.map { $0.gray < Self.systemGrayCeiling && $0.surface > Self.surfaceFloor } ?? true
+                let ok = cardsOK && m.opaque >= Self.opaqueFloor && m.content >= Self.contentFloor && m.colors >= Self.colorFloor
                     && (!themed || m.nearBlack < Self.nearBlackCeiling)
                 if let data = image.pngData() { try data.write(to: dir.appendingPathComponent(name)) }
                 entries.append(Entry(file: name, screen: screen, scheme: scheme, device: device,
                                      width: Int(image.size.width * image.scale), height: Int(image.size.height * image.scale),
                                      opaque: m.opaque, content: m.content, colors: m.colors, nearBlack: m.nearBlack, passed: ok))
-                XCTAssertTrue(ok, "\(name) looks blank or unthemed: opaque \(m.opaque), content \(m.content), colors \(m.colors), near-black \(m.nearBlack)")
+                XCTAssertTrue(ok, "\(name) looks blank or unthemed (cards: gray \(cards?.gray ?? -1), surface \(cards?.surface ?? -1)): opaque \(m.opaque), content \(m.content), colors \(m.colors), near-black \(m.nearBlack)")
             }
         }
         let encoder = JSONEncoder()
@@ -156,6 +165,30 @@ final class IOSSnapshotTests: XCTestCase {
     }
 
     // MARK: pixel floors
+
+    /// Share of pixels that are neutral system gray (r, g, b within 3 of each
+    /// other, 24...40) versus close to Midnight's surface #171c2d (23, 28, 45).
+    static func cardSurfaces(_ image: UIImage) -> (gray: Double, surface: Double) {
+        guard let cg = image.cgImage else { return (1, 0) }
+        let w = cg.width, h = cg.height
+        var buf = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = CGContext(data: &buf, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return (1, 0) }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var gray = 0, surface = 0, total = 0
+        for y in Swift.stride(from: 0, to: h, by: 3) {
+            for x in Swift.stride(from: 0, to: w, by: 3) {
+                let i = (y * w + x) * 4
+                let r = Int(buf[i]), g = Int(buf[i + 1]), b = Int(buf[i + 2])
+                total += 1
+                if abs(r - g) <= 3 && abs(g - b) <= 3 && (24...40).contains(g) { gray += 1 }
+                if abs(r - 23) <= 3 && abs(g - 28) <= 3 && abs(b - 45) <= 3 { surface += 1 }
+            }
+        }
+        guard total > 0 else { return (1, 0) }
+        return (Double(gray) / Double(total), Double(surface) / Double(total))
+    }
 
     static func measure(_ image: UIImage) -> (opaque: Double, content: Double, colors: Int, nearBlack: Double) {
         guard let cg = image.cgImage else { return (0, 0, 0, 0) }
