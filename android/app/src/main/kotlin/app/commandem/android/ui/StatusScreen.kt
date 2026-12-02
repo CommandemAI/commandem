@@ -366,6 +366,6 @@ private fun BotsLinkRow(onOpenBots: () -> Unit) {
         onClick = onOpenBots,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("status.bots"),
     ) {
-        Text("Bots", modifier = Modifier.fillMaxWidth())
+        Text(BotsModel.TITLE, modifier = Modifier.fillMaxWidth())
     }
 }

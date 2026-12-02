@@ -21,6 +21,9 @@ internal data class BotLoadoutRow(val id: String, val name: String, val badge: S
  * never looks like an empty list; an unreadable Loadouts file keeps the templates.
  */
 internal object BotsModel {
+    /** The screen title and the Fleet link label; BotsModelTest asserts it equals vocab.json web_screen_labels.bots. */
+    const val TITLE = "Bots"
+
     fun phase(data: BotsResponse?, error: String?): BotsPhase = when {
         data != null -> if (error != null) BotsPhase.Stale else BotsPhase.Ok
         error != null -> BotsPhase.Failed
