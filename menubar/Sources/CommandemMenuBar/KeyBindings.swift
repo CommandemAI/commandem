@@ -206,6 +206,24 @@ struct KBCommandAction: Identifiable, Equatable {
         // Keep the command ID for existing user key bindings.
         .init("saveWorkspace", "Save current view", "saveWorkspace"),
         .init("guidedProject", "New project (guided)", "guidedNew"),
+        // Added so every row of PaletteTable has a shortcut slot (the test
+        // PaletteTableTests pins it). Ids are new; none were saved before.
+        .init("notifications", "Notifications", "notifications"),
+        .init("week", "Week (weekly review)", "week"),
+        .init("credentials", "Credentials", "credentials"),
+        .init("fleetTerminal", "Fleet terminal", "fleetTerminal"),
+        .init("automations", ProductWorkspace.automations.title, "automations"),
+        .init("discover", "Discover recipes", "discover"),
+        .init("configureProfiles", "Configure Profiles", ConfigurationDestination.profiles.windowCommand),
+        .init("configureLoadouts", "Configure Loadouts", ConfigurationDestination.loadouts.windowCommand),
+        .init("configureSecurity", "Configure Security", ConfigurationDestination.security.windowCommand),
+        .init("configureAllSettings", "All Settings", ConfigurationDestination.allSettings.windowCommand),
+        .init("launchSquadron", "Launch squadron", "launchSquadron"),
+        .init("importFolder", "Import from a folder", "importFolder"),
+        .init("newGroup", "New group", "newGroup"),
+        .init("manageGroups", "Manage groups", "manageGroups"),
+        .init("savedViews", "Saved Views", "savedViews"),
+        .init("changelog", "What's new", "changelog"),
     ]
 
     static let navigation: [KBCommandAction] = [

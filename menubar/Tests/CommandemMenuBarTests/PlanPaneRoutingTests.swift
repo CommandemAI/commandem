@@ -20,7 +20,7 @@ final class PlanPaneRoutingTests: XCTestCase {
 
     func testEveryPlanEntryPointOpensThePane() throws {
         let w = try source("CommandemWindow.swift")
-        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Plan") { openWorkPane(.plan) }"#), "palette")
+        XCTAssertTrue(PaletteTable.rows.contains(PaletteRow(title: "Plan", command: WorkPane.plan.command)), "palette")
         // The Home onBoard entry is gone: Home merged into Bridge (152799f6a) and
         // the window no longer mounts HomeCommandCenter or OverviewDialog.
         XCTAssertFalse(w.contains("onBoard:"), "no Home onBoard entry remains to route")

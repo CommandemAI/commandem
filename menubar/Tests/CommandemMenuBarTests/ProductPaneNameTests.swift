@@ -30,8 +30,8 @@ final class ProductPaneNameTests: XCTestCase {
         let window = try source("CommandemWindow.swift")
         XCTAssertTrue(window.contains("Label(ProductPaneName.gitAcrossProjects,"))
         XCTAssertTrue(window.contains("Label(ProductPaneName.standingDirectives,"))
-        XCTAssertTrue(window.contains("PaletteCommand(title: ProductPaneName.gitAcrossProjects)"))
-        XCTAssertTrue(window.contains("PaletteCommand(title: ProductPaneName.standingDirectives)"))
+        XCTAssertTrue(PaletteTable.rows.contains(PaletteRow(title: ProductPaneName.gitAcrossProjects, command: "gitRollup")))
+        XCTAssertTrue(PaletteTable.rows.contains(PaletteRow(title: ProductPaneName.standingDirectives, command: "brief")))
     }
 
     /// No file but the table may spell either name, in any casing, as a literal.

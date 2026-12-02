@@ -262,10 +262,11 @@ final class WorkPaneRoutingTests: XCTestCase {
                   "ExperimentsView(model: model", "ReviewsDialog(model: model"] {
             XCTAssertEqual(w.components(separatedBy: v).count - 1, 1, "\(v) mounted exactly once")
         }
-        XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.bridge.title) { openWorkPane(.bridge) }"), "palette bridge")
-        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Runner settings") { openWorkPane(.runner) }"#), "palette runner")
-        XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.automations.title) { openWorkPane(.automations) }"), "palette automations")
-        XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.experiments.title) { openWorkPane(.experiments) }"), "palette experiments")
+        for (title, pane) in [(ProductWorkspace.bridge.title, WorkPane.bridge), ("Runner settings", .runner),
+                              (ProductWorkspace.automations.title, .automations),
+                              (ProductWorkspace.experiments.title, .experiments)] {
+            XCTAssertTrue(PaletteTable.rows.contains(PaletteRow(title: title, command: pane.command)), "palette \(title)")
+        }
         XCTAssertTrue(w.contains("Button { openWorkPane(.bridge) } label: { Label(ProductWorkspace.bridge.title"), "toolbar bridge")
         XCTAssertFalse(w.contains("Button { openWorkPane(.runner) } label"), "toolbar runner is a Bridge header button now (R19)")
         XCTAssertTrue(w.contains("Button { openWorkPane(.automations) } label"), "toolbar automations")
@@ -286,7 +287,7 @@ final class WorkPaneRoutingTests: XCTestCase {
         XCTAssertTrue(w.contains(#"openReviews(focus: "\(project)#\(number)")"#), "Needs You row")
         XCTAssertTrue(w.contains(#"openReviews(focus: String(c.dropFirst("reviewsFocus:".count)))"#), "reviewsFocus: command")
         XCTAssertTrue(w.contains(#"case "reviews": openReviews(focus: nil)"#), "plain reviews clears focus")
-        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Peer review workspace") {"#))
+        XCTAssertTrue(PaletteTable.rows.contains(PaletteRow(title: "Peer review workspace", command: "reviews")))
         let r = try XCTUnwrap(w.range(of: "private func openReviews(focus: String?)"))
         let body = String(w[r.lowerBound...].prefix(160))
         XCTAssertTrue(body.contains("initialReviewID = focus") && body.contains("openWorkPane(.reviews)"))
@@ -352,12 +353,12 @@ final class WorkPaneRoutingTests: XCTestCase {
         // Review & Merge is reached from the Review screen's Merge/Reject links and the
         // frozen "reviewMerge" command (Home deep links focus a branch); its own palette
         // and toolbar entries were replaced by Review (R07/R20/R24).
-        XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.review.title) { openWorkPane(.review) }"))
+        XCTAssertTrue(PaletteTable.rows.contains(PaletteRow(title: ProductWorkspace.review.title, command: "review")))
         XCTAssertEqual(ProductPaneName.gitAcrossProjects, "Git across projects")
         XCTAssertEqual(ProductPaneName.standingDirectives, "Standing Directives")
-        XCTAssertTrue(w.contains(#"PaletteCommand(title: ProductPaneName.gitAcrossProjects) { openWorkPane(.gitRollup) }"#))
-        XCTAssertTrue(w.contains(#"PaletteCommand(title: ProductPaneName.standingDirectives) { openWorkPane(.brief) }"#))
-        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Activity chart") { openWorkPane(.insights) }"#))
+        XCTAssertTrue(PaletteTable.rows.contains(PaletteRow(title: ProductPaneName.gitAcrossProjects, command: "gitRollup")))
+        XCTAssertTrue(PaletteTable.rows.contains(PaletteRow(title: ProductPaneName.standingDirectives, command: "brief")))
+        XCTAssertTrue(PaletteTable.rows.contains(PaletteRow(title: "Activity chart", command: "insights")))
     }
 
     /// In pane mode each view hides its own Done/title and drops the fixed sheet frame.

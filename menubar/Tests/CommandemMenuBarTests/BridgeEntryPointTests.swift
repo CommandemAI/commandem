@@ -62,8 +62,8 @@ final class BridgeEntryPointTests: XCTestCase {
 
     func testPaletteMenuAndKeyBindingEntriesExist() throws {
         let w = try source("CommandemWindow.swift")
-        XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.bridge.title) { openWorkPane(.bridge) }"))
-        XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.review.title) { openWorkPane(.review) }"))
+        XCTAssertTrue(PaletteTable.rows.contains(PaletteRow(title: ProductWorkspace.bridge.title, command: "bridge")))
+        XCTAssertTrue(PaletteTable.rows.contains(PaletteRow(title: ProductWorkspace.review.title, command: "review")))
         XCTAssertTrue(w.contains("Button { openWorkPane(.bridge) } label: { Label(ProductWorkspace.bridge.title"))
         XCTAssertTrue(w.contains("Button { openWorkPane(.review) } label: { Label(ProductWorkspace.review.title"))
         let paneBody = try XCTUnwrap(w.range(of: "private func workPaneBody("))

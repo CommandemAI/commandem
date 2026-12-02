@@ -1262,76 +1262,15 @@ struct CommandemWindowView: View {
     }
 
     // paletteCommands are the app-level "do anything" entries for the command
-    // palette -- every dialog/view + a couple of layout toggles. Kept here (not
-    // in the palette) because they toggle this view's @State. Each dismisses
-    // the palette then runs on the next tick (see runItem), so opening another
-    // sheet doesn't collide with the palette's own sheet.
+    // palette. The static rows live in PaletteTable (one table, one test that
+    // every pane and sheet command has a row); each row queues its window
+    // command, the same dispatch menus and saved shortcuts use. The palette
+    // dismisses first, then runs on the next tick (see runItem), so opening
+    // another sheet doesn't collide with the palette's own sheet.
     private var paletteCommands: [PaletteCommand] {
-        [
-            PaletteCommand(title: "All projects") { selectProjectFromUser(nil) },
-            PaletteCommand(title: "Notifications (everything that needs you)") { openNeedsYou(.notifications) },
-            PaletteCommand(title: "Week (weekly review)") { openWeek() },
-            PaletteCommand(title: "Peer review workspace") {
-                openReviews(focus: nil)
-            },
-            PaletteCommand(title: "Credentials") { openWorkPane(.credentials) },
-            PaletteCommand(title: "Fleet terminal (⌥⌘T)") { openWorkPane(.fleetTerminal) },
-            PaletteCommand(title: "Plan") { openWorkPane(.plan) },
-            PaletteCommand(title: ProductWorkspace.bridge.title) { openWorkPane(.bridge) },
-            PaletteCommand(title: ProductWorkspace.review.title) { openWorkPane(.review) },
-            PaletteCommand(title: "Runner settings") { openWorkPane(.runner) },
-            // Review C3: "Broadcast" IS the home inlet -- one canonical
-            // broadcast surface, so every entry point focuses it.
-            PaletteCommand(title: "Broadcast (run/queue/goal across projects)") {
-                openHome(inlet: "goal")
-            },
-            PaletteCommand(title: "Announce to active chats") {
-                openHome(inlet: "announce")
-            },
-            PaletteCommand(title: "Run signals") { openMonitor(.runs) },
-            PaletteCommand(title: ProductPaneName.gitAcrossProjects) { openWorkPane(.gitRollup) },
-            PaletteCommand(title: ProductPaneName.standingDirectives) { openWorkPane(.brief) },
-            PaletteCommand(title: "Engineering health (\(ProductWorkspace.monitor.title))") { openMonitor(.projects) },
-            PaletteCommand(title: ProductWorkspace.monitor.title) { openMonitor(nil) },
-            PaletteCommand(title: ProductWorkspace.automations.title) { openWorkPane(.automations) },
-            PaletteCommand(title: ProductWorkspace.experiments.title) { openWorkPane(.experiments) },
-            PaletteCommand(title: ProductWorkspace.fleet.title + " (nodes, swarms)") {
-                FleetWindow.show(model: model)
-            },
-            PaletteCommand(title: ProductWorkspace.matrix.title + " (cross-project relationships)") {
-                openWorkPane(.matrix)
-            },
-            PaletteCommand(title: "Provider usage") { openMonitor(.providers) },
-            PaletteCommand(title: "Configure Profiles") { showProfileManager = true },
-            PaletteCommand(title: "Configure Loadouts") { showLoadoutManager = true },
-            PaletteCommand(title: "Launch squadron…") { showSquadronLaunch = true },
-            PaletteCommand(title: "Configure Security") {
-                TestPrefsOverride.defaults.set(SettingsSection.security.rawValue,
-                                          forKey: "commandem.settingsTab")
-                showSettingsPane()
-            },
-            PaletteCommand(title: "All Settings") { showSettingsPane() },
-            PaletteCommand(title: "Activity chart") { openWorkPane(.insights) },
-            PaletteCommand(title: "Log") { openWorkPane(.activity) },
-            PaletteCommand(title: "Tool approvals") { openNeedsYou(.approvals) },
-            PaletteCommand(title: "Review inbox") { openNeedsYou(.inbox) },
-            PaletteCommand(title: "Run receipts") { openReceipts() },
-            PaletteCommand(title: "Add project…") { showingAdd = true },
-            PaletteCommand(title: "Save current view…") {
-                workspaceName = ""
-                workspaceNamePrompt = true
-            },
-            PaletteCommand(title: "Saved Views…") { showSavedViews = true },
-            PaletteCommand(title: "New project (guided)") { showGuidedNew = true },
-            PaletteCommand(title: "Guide (help / concepts)") { showHelp = true },
-            PaletteCommand(title: "Keyboard shortcuts") { showShortcuts = true },
-            PaletteCommand(title: "Toggle current / condensed sidebar") {
-                withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
-                    sidebarCollapsed.toggle()
-                }
-            },
-            PaletteCommand(title: "Toggle second pane") { toggleSecondPane() },
-        ] + workspaceCommands + customPaletteCommands
+        PaletteTable.rows.map { row in
+            PaletteCommand(title: row.title) { model.queueWindowCommand(row.command, because: "palette") }
+        } + workspaceCommands + customPaletteCommands
     }
 
     // -- Custom palette commands (customizable-surfaces phase 2) -----------
@@ -4677,6 +4616,7 @@ struct CommandemWindowView: View {
             case "commandCenter": openHome(inlet: "goal")
             case "changelog": showChangelog = true
             case "manageGroups": showManageGroups = true
+            case "newGroup": createGroupPreselect = []; showCreateGroup = true
             case "shortcuts": showShortcuts = true
             case "help": showHelp = true
             case ConfigurationDestination.profiles.windowCommand:
