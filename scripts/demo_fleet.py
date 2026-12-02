@@ -131,6 +131,9 @@ def harden(root, now, env):
         manifest = repo / "commandem.toml"
         text = manifest.read_text()
         text = re.sub(r'^note = "Seeded scenario status[^\n]*\n', "", text, flags=re.M)
+        # demo_workspace marks three tasks per project "ask" (owner steps). On ten projects that is
+        # 30 "Needs you" items; the story here is three (approval, stalled session, failing check).
+        text = re.sub(r'^state = "ask"\n', "", text, flags=re.M)
         if "[hooks]" not in text:
             text = text.replace('tags = ["demo", "harbor"]\n',
                                 'tags = ["demo", "harbor"]\n\n[hooks]\nroadmap_push_binding = false\n'
@@ -225,7 +228,7 @@ def write_state(root, support, home, now):
     runs = [
         run("run-h1", "Harbor Desk", "claude", "sonnet", "Show the return date on checkout", "executing", 18),
         run("run-h2", "Harbor Desk", "codex", "gpt-5", "Link the Pocket pickup", "executing", 9),
-        run("run-h5", "Harbor Desk", "gemini", "gemini-2.5-pro", "Review the pickup wording", "executing", 4),
+        run("run-h5", "Harbor Desk", "antigravity", "default", "Review the pickup wording", "executing", 4),
         run("run-h3", "Mooring Sync", "codex", "gpt-5", "Resume interrupted syncs", "executing", 6),
         run("run-h4", "Kiosk Sketch", "claude", "sonnet", "Try a large-text kiosk screen", "queued", 2),
     ]
@@ -334,7 +337,7 @@ def write_profile_and_usage(support, home, names, now):
     (work / "usage.json").write_text(json.dumps(claude_cache("work")))
     # Codex quota has no cache seam in the Go reader (it asks the provider's app
     # server), so the capture harness decodes this file with the app's own
-    # CodexQuotaReport decoder. Gemini has no percentage meter in the app.
+    # CodexQuotaReport decoder. Antigravity has no percentage meter in the app.
     (demo / "codex_quota.json").write_text(json.dumps({
         "account": "personal", "checkedAt": iso(now),
         "rateLimits": {"limitId": "codex",

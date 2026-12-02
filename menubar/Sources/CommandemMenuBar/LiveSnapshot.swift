@@ -2713,7 +2713,7 @@ enum LiveSnapshot {
         model.pendingWindowCommand = "clickwindowCapture:single"   // one pane, one toolbar
         await settle(1.5)
         let state = ChatRegistry.shared.viewState(for: name)
-        // Three agent tabs (Claude, Codex, Gemini) on the selected project, each
+        // Three agent tabs (Claude, Codex, Antigravity) on the selected project, each
         // with its own fictional conversation about the lending desk.
         let now = Date()
         let pane = ChatRegistry.storageKey(for: name)
@@ -2722,7 +2722,7 @@ enum LiveSnapshot {
         ClickWindowCapture.installOwnerProfile()
         var chats: [String: CommandemChat] = [:]
         let tabSetup: [(agent: String, model: String, account: String?)] = [
-            ("claude", "sonnet", "work"), ("codex", "gpt-5-codex", "personal"), ("gemini", "gemini-2.5-pro", nil)]
+            ("claude", "sonnet", "work"), ("codex", "gpt-5-codex", "personal"), ("antigravity", "default", nil)]
         for (id, tab) in zip(tabIDs, tabSetup) {
             let key = ChatRegistry.chatTabKey(paneKey: pane, tab: id)
             if let account = tab.account {
@@ -2927,7 +2927,7 @@ enum LiveSnapshot {
         model.pendingWindowCommand = "filter:all"
         await settle(1.0)
         // (b) the other agent tabs
-        for (index, agent) in [(1, "codex"), (2, "gemini")] {
+        for (index, agent) in [(1, "codex"), (2, "antigravity")] {
             let key = ChatRegistry.chatTabKey(paneKey: pane, tab: tabIDs[index])
             ChatTabStore.select(tabIDs[index], in: pane)
             await settle(1.5)

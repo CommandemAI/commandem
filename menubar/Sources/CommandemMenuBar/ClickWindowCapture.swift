@@ -81,7 +81,7 @@ enum ClickWindowCapture {
                 m("user", "Good. Keep that wording for the guide too.", 300),
                 m("assistant", "Done. I will reuse the same sentence in the late-return page, so the two never drift apart.", 240),
             ]
-        case "gemini":
+        case "antigravity":
             return [
                 m("user", "Is the return-note wording clear to someone picking up a tripod for the first time?", 5200),
                 m("assistant", "Mostly. \"Check the case, accessories, and return-date label\" is clear, but \"accessories\" is vague for a tripod. I would name the usual parts: legs, quick-release plate and bag.\n\nSuggested wording:\n\n> Check the bag, the legs and the quick-release plate, then the return-date label.", 5100),
@@ -96,10 +96,10 @@ enum ClickWindowCapture {
                 m("user", "What happens if the API reports zero available units?", 1100),
                 tool("Bash", "python3 -I -c \"from harbor import can_checkout; print(can_checkout(0, False))\"", "False", "cl-2"),
                 m("assistant", "The desk refuses the checkout and keeps the item on the shelf list. Three things matter here:\n\n- **Zero units:** `can_checkout(0, False)` is `False`, so no loan is created.\n- **Overdue:** `can_checkout(2, True)` is also `False`.\n- **Neither:** the borrower gets the return-date label, which is the new text.", 1050),
-                m("user", "Have Codex draft the pickup window and ask Gemini to review the wording.", 400),
+                m("user", "Have Codex draft the pickup window and ask Antigravity to review the wording.", 400),
                 m("system", "Commandem: Opened Harbor launch readiness and linked the pickup and wording lanes.", 390),
                 note("@codex-1", lane: "codex@3f1b5000-0000-4000-8000-000000000001", "The pickup window closes at the stated minute. Both boundary checks passed.", 340, now),
-                note("@gemini-1", lane: "gemini@3f1b5000-0000-4000-8000-000000000002", "Use ‘Ready until 4:30 PM’ on the pickup screen. It tells borrowers when to arrive.", 270, now),
+                note("@antigravity-1", lane: "antigravity@3f1b5000-0000-4000-8000-000000000002", "Use ‘Ready until 4:30 PM’ on the pickup screen. It tells borrowers when to arrive.", 270, now),
                 m("assistant", "I added the pickup rule and the reviewed wording to the Harbor Desk handoff.", 210),
             ]
         }
@@ -167,7 +167,7 @@ enum ClickWindowCapture {
             members: [
                 F.squadronMember(id: "claude-1", role: "coordinator", task: "Show the return date on checkout", runID: "run-h1", commit: "a1b2c3d"),
                 F.squadronMember(id: "codex-1", agent: "codex", model: "gpt-5", task: "Link the Pocket pickup", runID: "run-h2"),
-                F.squadronMember(id: "gemini-1", role: "reviewer", agent: "gemini", model: "gemini-2.5-pro",
+                F.squadronMember(id: "antigravity-1", role: "reviewer", agent: "antigravity", model: "default",
                                  task: "Review the pickup wording", status: "done", commit: "0a9b8c7",
                                  commitMinutesAgo: 15, gradeState: "verified",
                                  gradeLabel: "Verified by check (failed on base 1a88, passed on work 0a9b)", failFirst: "seen"),
@@ -182,6 +182,26 @@ enum ClickWindowCapture {
             squadron = fixture
         }
         input.squadrons = squadron.map { [$0] } ?? []
+        // The fixture never reads the fleet view, so without this the Bridge says "Loading lanes,
+        // Campaigns, Missions and updates" forever (not a race; there is nothing to wait for).
+        // Fictional Harbor lanes, one Campaign, one Mission and two updates, all sources available.
+        let iso = ISO8601DateFormatter()
+        let at = { (minutes: Double) in iso.string(from: Date().addingTimeInterval(-minutes * 60)) }
+        let fleetView = """
+        {"schema_version":1,"bridge_view":{
+         "lanes":[
+          {"id":"lane-h1","kind":"squadron_member","name":"claude-1","project":"Harbor Desk","agent":"claude","model":"sonnet","status":"running","current_task":"Show the return date on checkout","last_update":"\(at(2))","age_seconds":120},
+          {"id":"lane-h2","kind":"squadron_member","name":"codex-1","project":"Harbor Desk","agent":"codex","model":"gpt-5","status":"running","current_task":"Link the Pocket pickup","last_update":"\(at(5))","age_seconds":300},
+          {"id":"lane-h3","kind":"workbench","name":"codex-2","project":"Mooring Sync","agent":"codex","model":"gpt-5","status":"running","current_task":"Resume interrupted syncs","last_update":"\(at(6))","age_seconds":360}],
+         "campaigns":[{"id":"cmp-h1","title":"A clear lending counter","project":"Harbor Desk","done":3,"total":7}],
+         "missions":[{"id":"m-f4e69ce5","title":"Link the Pocket pickup","project":"Harbor Desk","done":1,"total":3,"last_update":"\(at(5))"}],
+         "updates":[
+          {"at":"\(at(15))","kind":"landing","project":"Harbor Desk","ref":"0a9b8c7","summary":"Review the pickup wording, verified"},
+          {"at":"\(at(40))","kind":"mission_comment","project":"Harbor Desk","ref":"m-f4e69ce5","summary":"Pickup window rule drafted"}],
+         "busy":3,"waiting_on_you":0,
+         "sources":{"chat_lanes":{"status":"available"},"squadrons":{"status":"available"},"workbenches":{"status":"available"},"approvals":{"status":"available"},"runs":{"status":"available"}}}}
+        """
+        input.command = BridgeCommandSource.decode(ok: true, output: fleetView)
         bridge = input
         review = ReviewInput(
             receipts: [
@@ -226,7 +246,7 @@ enum ClickWindowCapture {
                   current: "Show the return date on checkout", run: "run-h1"),
             D.row(kind: "run", id: "run-h2", agent: "codex", state: "executing", live: true,
                   current: "Link the Pocket pickup", run: "run-h2"),
-            D.row(kind: "run", id: "run-h6", agent: "gemini", state: "done",
+            D.row(kind: "run", id: "run-h6", agent: "antigravity", state: "done",
                   recorded: "Review the pickup wording", run: "run-h6"),
         ].joined(separator: ",") + "]"
         let missions = """
@@ -265,7 +285,7 @@ enum ClickWindowCapture {
         let otherReceipts = plan.enumerated().map { index, job in
             rc("hr\(index)", job.0, job.1, job.2, agent: index % 3 == 0 ? "codex" : "claude")
         }
-        let reviewReceipt = rc("run-h6", 0.003, "Review the pickup wording", "verified", agent: "gemini")
+        let reviewReceipt = rc("run-h6", 0.003, "Review the pickup wording", "verified", agent: "antigravity")
         let rj = "[" + ([reviewReceipt] + otherReceipts).joined(separator: ",") + "]"
         if let rs = try? JSONDecoder().decode([OverviewReceipt].self, from: Data(rj.utf8)) { out.receipts = .ok(rs) }
         out.commitDates = .ok(D.commitDates(now: now))
