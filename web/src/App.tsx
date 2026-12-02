@@ -272,8 +272,14 @@ function AuthenticatedApp(props: {
   const [projects, setProjects] = useState<ProjectRow[]>(() =>
     flattenProjects(statusResource.stateSignal.get().data),
   );
+  const [projectsError, setProjectsError] = useState<string | null>(() => statusResource.stateSignal.get().error);
   useEffect(
-    () => statusResource.stateSignal.subscribe(() => setProjects(flattenProjects(statusResource.stateSignal.get().data))),
+    () =>
+      statusResource.stateSignal.subscribe(() => {
+        const s = statusResource.stateSignal.get();
+        setProjects(flattenProjects(s.data));
+        setProjectsError(s.error);
+      }),
     [statusResource],
   );
 
@@ -343,7 +349,7 @@ function AuthenticatedApp(props: {
             />
           )}
           {route.screen === "chat" && (
-            <ChatScreen api={api} route={route} projects={projects} deviceScope={deviceScope} allowDispatch={allowDispatch} />
+            <ChatScreen api={api} route={route} projects={projects} deviceScope={deviceScope} allowDispatch={allowDispatch} projectsError={projectsError} onRetryProjects={() => statusResource.refreshNow()} />
           )}
           {route.screen === "roadmap" && <RoadmapScreen resource={roadmapResource} />}
           {route.screen === "settings" && <SettingsScreen api={api} onSignOut={onSignOut} />}

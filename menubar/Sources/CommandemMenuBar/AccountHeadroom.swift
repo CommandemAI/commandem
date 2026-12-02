@@ -126,7 +126,8 @@ enum ChatQuotaHoldNotice {
         ChatNoticeItem(id: id, kind: .quotaHold,
             title: ChatUsageLimitPresentation.title(provider: providerLabel, account: account),
             supportingText: ChatUsageLimitPresentation.resetHint(
-                structuredReset: hold.resetsAt, reason: hold.reason, now: now),
+                structuredReset: hold.resetsAt, reason: hold.reason, now: now,
+                resumeSource: hold.resumeSource),
             primaryActionTitle: offer?.buttonTitle ?? "Open Usage",
             hasDetails: true, hasAvailableDetailAction: true)
     }

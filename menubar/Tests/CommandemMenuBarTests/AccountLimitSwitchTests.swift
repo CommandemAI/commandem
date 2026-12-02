@@ -580,6 +580,7 @@ final class AccountLimitSwitchChatTests: XCTestCase {
         chat.enterQuotaHold(kind: .limit, raw: "Codex turn failed: You\u{2019}ve hit your usage limit. Try again later.", midTurn: true)
         let at = try XCTUnwrap(chat.quotaHold?.resetsAt, "a hold with no reset time sits forever")
         XCTAssertEqual(at.timeIntervalSince1970, reset.timeIntervalSince1970, accuracy: 2)
+        XCTAssertEqual(chat.quotaHold?.resumeSource, .usageCache)
     }
     @MainActor
     func testHoldWithNoResetAnywhereGetsABoundedRecheck() async throws {
@@ -591,6 +592,18 @@ final class AccountLimitSwitchChatTests: XCTestCase {
         let at = try XCTUnwrap(chat.quotaHold?.resetsAt, "no reset and no recheck")
         XCTAssertGreaterThan(at.timeIntervalSince(now), 0)
         XCTAssertLessThanOrEqual(at.timeIntervalSince(now), 3600)
+        XCTAssertEqual(chat.quotaHold?.resumeSource, .recheck)
+        let hold = try XCTUnwrap(chat.quotaHold)
+        // Shown as a recheck, never as a reset; a provider-stated hint still wins.
+        let shown = try XCTUnwrap(ChatUsageLimitPresentation.resetHint(
+            structuredReset: hold.resetsAt, reason: hold.reason, now: now, resumeSource: hold.resumeSource))
+        XCTAssertTrue(shown.hasPrefix("Checking again at "), shown)
+        XCTAssertFalse(shown.contains("Available after") || shown.lowercased().contains("reset"), shown)
+        let withHint = try XCTUnwrap(ChatUsageLimitPresentation.resetHint(
+            structuredReset: hold.resetsAt, reason: "Try again at Dec 25th, 2099 5:34 PM.", now: now,
+            resumeSource: .recheck))
+        XCTAssertTrue(withHint.contains("Dec 25") && withHint.hasPrefix("Available after"), withHint)
+        XCTAssertNil(ChatUsageLimitPresentation.statedReset(hold))
     }
     @MainActor
 

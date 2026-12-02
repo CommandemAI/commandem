@@ -7,3 +7,4 @@ DerivedData/
 Sources/Info.plist
 build-testflight/
 .snapshots/
+.store-screenshots/

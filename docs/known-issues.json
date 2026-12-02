@@ -655,6 +655,101 @@
       "fix_ref": "platform limit",
       "since": "2026-09-23",
       "verification": "reproduced"
+    },
+    {
+      "id": "KI-035",
+      "title": "Muse can write inside the workspace without an approval card",
+      "area": "agents/local",
+      "kind": "known issue",
+      "severity": "high",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "With the approval mode promptUnmatched, a Meta Muse chat wrote a file inside the workspace and Commandem showed no approval card. The Muse event stream carried no approval request for that write.",
+      "workaround": "Do not rely on approval cards for Muse. Treat Muse as able to write inside the workspace unprompted, use it only in a workspace you can restore, and review its changes afterward.",
+      "status": "open",
+      "fix_ref": "investigating; the cause is most likely Muse deciding on its own before Commandem is asked (inferred, not confirmed). The fix is either a spawn change or marking Muse as ungated for approvals.",
+      "since": "2026-12-01",
+      "verification": "reported, not reproduced"
+    },
+    {
+      "id": "KI-036",
+      "title": "Grok usage-limit and sign-in errors read as generic failures",
+      "area": "agents/grok",
+      "kind": "known issue",
+      "severity": "medium",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "When Grok hits a usage limit or needs a new sign-in, the chat shows a generic failure instead of a limit or sign-in message. Commandem does not recognize these as limits, so it does not hold the chat or offer resume or account actions.",
+      "workaround": "Read the error text in the chat. If it mentions a limit, wait for the reset. If it mentions sign-in, run `grok` in a terminal and sign in again, then resend.",
+      "status": "fix in progress",
+      "fix_ref": "The adapter drops the provider's message before classification; the fix keeps it and adds Grok limit markers. Not landed. A live check is preregistered but not yet run.",
+      "since": "2026-12-01",
+      "verification": "reported, not reproduced"
+    },
+    {
+      "id": "KI-037",
+      "title": "The usage-limit notice could show the 30-minute recheck as a reset time",
+      "area": "accounts",
+      "kind": "known issue",
+      "severity": "medium",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "When a limit error carried no reset time that Commandem could read (seen with Codex), the hold fell back to a 30-minute recheck, and the notice, dock and banner presented that recheck time as if it were the provider's reset. A reset time the provider did state was not shown.",
+      "workaround": "If your build predates the fix, treat the time as a recheck, not the true reset. Check the account's real reset in Usage, and use Resume once the limit has actually cleared.",
+      "status": "fixed in 1.2.0-beta.1",
+      "fix_ref": "8c4a5a1f9 (the notice now records where the resume time came from and shows a provider-stated time first); on branch agent/claude-4-usage-limit-reset, not landed; inclusion in the 1.2.0-beta.1 build unverified",
+      "since": "2026-11-30",
+      "verification": "reported, not reproduced"
+    },
+    {
+      "id": "KI-038",
+      "title": "Windows standalone has no kernel sandbox by default",
+      "area": "windows",
+      "kind": "limitation",
+      "severity": "high",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "Windows"
+      ],
+      "symptom": "Commandem on Windows has no kernel-level sandbox for agent runs by default. Agents run under the deny list only, which is disclosed at spawn and in receipts. A wrapped command can slip the deny list.",
+      "workaround": "Review what an agent will run, keep unattended runs off Windows for now, or run agents on a Mac or Linux machine you control. The default no-admin mode is planned as a Job Object plus a low-integrity write wall; it does not protect reads, the network or your other processes.",
+      "status": "open",
+      "fix_ref": "planned; stage A probes finished 2026-12-01 on one Windows 11 ARM64 VM. AppContainer agent runs failed on Git Bash. A sandbox-user plus firewall mode needs admin once at install.",
+      "since": "2026-12-01",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-039",
+      "title": "Linux test suite has drifted: 5 packages fail and 11 lose tests",
+      "area": "cli",
+      "kind": "known issue",
+      "severity": "low",
+      "affected_versions": [
+        "1.2.0-beta.1"
+      ],
+      "platforms": [
+        "Linux"
+      ],
+      "symptom": "On Linux, 5 Go packages fail and 11 lose test files. The earlier Linux-portable pass of 192 packages no longer holds across the current 324 packages.",
+      "workaround": "Run the full test suite on a Mac. Treat a Linux run as a partial check only.",
+      "status": "open",
+      "fix_ref": "investigating; some failures come from macOS-only capture and native-home code. A split between Mac and Linux tests is designed, not built.",
+      "since": "2026-12-02",
+      "verification": "reproduced"
     }
   ]
 }

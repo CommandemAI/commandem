@@ -445,6 +445,44 @@ exit "$FIXTURE_TEST_EXIT"
                     self.assertNotIn("roadmap", calls)
                 self.assertEqual(self.git("worktree", "list", "--porcelain"), before)
 
+    def caffeinate_shim(self):
+        self.shim("caffeinate", """printf '%s | caffeinate %s\\n' "$PWD" "$*" >> "$FIXTURE_LOG"
+[ "$1" = -i ] || exit 97
+shift
+exec "$@"
+""")
+
+    def test_nightly_runs_the_suite_under_caffeinate(self):
+        self.caffeinate_shim()
+        self.shim("make", "echo 'fixture suite ran'\n")
+        self.env["FIXTURE_MAIN"] = self.main
+        result = self.invoke("nightly-suite.sh", str(self.repo))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        calls = self.log.read_text()
+        self.assertIn("| caffeinate -i commandem slot run --label nightly -- make test\n", calls)
+        # The sleep guard wraps the suite, so it starts before the slot run.
+        self.assertLess(calls.index("| caffeinate -i "), calls.index("| slot run --label nightly"))
+        logs = list((self.root / "logs").glob(f"{self.main}.*"))
+        self.assertTrue(any("running under caffeinate -i" in l.read_text() for l in logs))
+
+    def test_nightly_still_runs_where_caffeinate_is_absent(self):
+        # A PATH of symlinks to the tools the script needs, without caffeinate.
+        farm = self.root / "farm"
+        farm.mkdir()
+        for tool in ("bash", "env", "dirname", "mktemp", "rm", "mkdir", "date", "cat", "uname", "sed"):
+            found = shutil.which(tool)
+            if found:
+                (farm / tool).symlink_to(found)
+        self.shim("make", "echo 'fixture suite ran'\n")
+        self.env["FIXTURE_MAIN"] = self.main
+        self.env["PATH"] = f"{self.bin}:{farm}"
+        result = self.invoke("nightly-suite.sh", str(self.repo))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("caffeinate", self.log.read_text())
+        self.assertIn("/main | slot run --label nightly -- make test", self.log.read_text())
+        logs = list((self.root / "logs").glob(f"{self.main}.*"))
+        self.assertTrue(any("caffeinate not found" in l.read_text() for l in logs))
+
     def test_nightly_runs_the_cheap_check(self):
         self.shim("make", "exit 0\n")
         self.env["FIXTURE_MAIN"] = self.main

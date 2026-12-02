@@ -4,6 +4,7 @@
 // doctrine's "don't convert/add what doesn't need it" spirit applied to
 // dependencies).
 import { Signal } from "./signal";
+import { showToast } from "./toast";
 
 /** Chat's session id sentinel for "start a fresh session" (resume: "") --
  * a literal string rather than `undefined` so the route stays a plain,
@@ -31,7 +32,32 @@ export type Route =
 // unit test: routeToHash below only proves the encode direction, and the
 // share_target redirect (web.go's shareTargetRedirectPath) depends on this
 // function correctly reading back what it wrote.
+const DECODED_SCREENS = new Set(["project", "diff", "squadron", "swarm", "chat"]);
+
+/** The one guard for untrusted hash segments: decodes every path segment of
+ * the screens that carry ids, or returns null on a bad escape (e.g. "%"). */
+function decodeSegments(rest: string[]): string[] | null {
+  try {
+    return rest.map((segment) => decodeURIComponent(segment));
+  } catch {
+    return null;
+  }
+}
+
 export function parseHash(hash: string): Route {
+  const path = hash.replace(/^#\/?/, "");
+  const [pathPart] = path.split("?");
+  const [first, ...raw] = pathPart.split("/").filter(Boolean);
+  if (DECODED_SCREENS.has(first) && decodeSegments(raw) === null) {
+    showToast("That link could not be read, so you are on the home screen.");
+    return { screen: "status" };
+  }
+  return parseDecodedHash(hash);
+}
+
+// Segments reaching here were already validated by parseHash's guard, so the
+// decodeURIComponent calls below cannot throw.
+function parseDecodedHash(hash: string): Route {
   const path = hash.replace(/^#\/?/, "");
   // "share" is the only screen that carries a QUERY STRING alongside its
   // name (the Web Share Target redirect -- see web.go's shareTargetRedirectPath):
