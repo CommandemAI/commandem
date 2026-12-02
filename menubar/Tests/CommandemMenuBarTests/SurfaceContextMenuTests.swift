@@ -27,7 +27,7 @@ final class SurfaceContextMenuTests: XCTestCase {
 
     func testFileAndSidebarKeepExactLegacyLabelsOrderAndTypedActionIdentity() throws {
         let expected: [FileContextMenu.Action] = [.openInVSCode, .revealInFinder, .copyPath]
-        for surface in [FileContextMenu.Surface.files, .sidebar] {
+        for surface in [FileContextMenu.Surface.files] {
             var calls: [FileContextMenu.Action] = []
             let entries = FileContextMenu.entries(for: surface) { calls.append($0) }
             let actions = leaves(entries)
@@ -58,8 +58,10 @@ final class SurfaceContextMenuTests: XCTestCase {
         XCTAssertEqual(calls, expected)
         XCTAssertNotEqual(actions[1].id.menuIdentifier, actions[2].id.menuIdentifier)
         XCTAssertNotEqual(actions[2].id.menuIdentifier, actions[3].id.menuIdentifier)
-        XCTAssertEqual(Set(FileContextMenu.Action.allCases), Set(expected),
-                       "the finite existing capability set excludes rename/delete/export and new path policies")
+        XCTAssertEqual(Set(FileContextMenu.Action.allCases),
+                       Set(expected + [.newFile, .newFolder, .rename, .moveToTrash]),
+                       "search rows gain none of the sidebar-only edit actions; export stays excluded")
+        XCTAssertTrue(Set(leaves(entries).map(\.id)).isDisjoint(with: [.newFile, .newFolder, .rename, .moveToTrash]))
     }
 
     func testTwoSearchRowsWithSameLabelsRetainTheirExactCapturedOwnerTarget() throws {

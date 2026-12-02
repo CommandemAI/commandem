@@ -2903,6 +2903,10 @@ enum Snapshot {
             renderOverviewLiveNeedsSample(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "filetree-menu" {
+            renderFileTreeMenuSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "loadout-chip" {
             renderLoadoutChipSamples(into: dir)
             return
@@ -3032,6 +3036,7 @@ enum Snapshot {
         renderInferredOptionChipsSample(into: dir)
         renderInferredSectionTitlesSample(into: dir)
         renderYourStepsSamples(into: dir)
+        renderFileTreeMenuSamples(into: dir)
         renderAttentionFeedbackSamples(into: dir)
         renderUserBubbleCodeSample(into: dir)
         renderOperatorNoteCards(into: dir)
