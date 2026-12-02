@@ -212,13 +212,19 @@ enum ProfileUsageText {
 }
 
 enum ProfileMenuBuilder {
-    static func rows(_ input: ProfileMenuInput) -> [ProfileMenuRow] {
+    /// Capture-only: COMMANDEM_CAPTURE_HIDE_PROVIDERS (comma-separated ids) omits providers from
+    /// the account list so marketing captures can leave one out. Unset in every normal run.
+    /// Read once per menu build, never per frame.
+    static func rows(_ input: ProfileMenuInput,
+                     environment: [String: String] = ProcessInfo.processInfo.environment) -> [ProfileMenuRow] {
+        let hidden = Set((environment["COMMANDEM_CAPTURE_HIDE_PROVIDERS"] ?? "")
+            .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
         var out: [ProfileMenuRow] = []
         let name = input.ownerName.trimmingCharacters(in: .whitespaces)
         out.append(.header(name.isEmpty ? "Profile" : name))
         out.append(.separator)
         out.append(.header("Accounts"))
-        for provider in ProfileUsageText.providers where input.installed[provider] != false {
+        for provider in ProfileUsageText.providers where input.installed[provider] != false && !hidden.contains(provider) {
             out.append(providerRow(provider, input))
         }
         // The 2026-10-30 failure, as one quiet row that exists only when true.

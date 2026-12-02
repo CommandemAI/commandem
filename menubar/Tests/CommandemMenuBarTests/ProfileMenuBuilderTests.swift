@@ -20,6 +20,26 @@ final class ProfileMenuBuilderTests: XCTestCase {
         rows.flatMap { [$0] + flatten($0.submenu) }
     }
 
+    private func accountTitles(environment: [String: String]) -> [String] {
+        var input = ProfileMenuInput(ownerName: "Alex", rows: [], now: now, timeZone: utc)
+        input.accounts = ["claude": ["default"], "codex": ["default"], "gemini": ["default"], "antigravity": ["default"]]
+        return ProfileMenuBuilder.rows(input, environment: environment).map(\.title).filter { $0.contains(" · ") }
+    }
+
+    func testCaptureHookHidesGeminiOnlyWhenSet() {
+        let hidden = accountTitles(environment: ["COMMANDEM_CAPTURE_HIDE_PROVIDERS": "gemini"])
+        XCTAssertFalse(hidden.contains { $0.hasPrefix("Gemini") }, "capture hook drops Gemini: \(hidden)")
+        for other in ["Claude", "Codex", "Antigravity"] {
+            XCTAssertTrue(hidden.contains { $0.hasPrefix(other) }, "\(other) stays: \(hidden)")
+        }
+    }
+
+    func testWithoutCaptureHookGeminiIsListed() {
+        let shown = accountTitles(environment: [:])
+        XCTAssertTrue(shown.contains { $0.hasPrefix("Gemini") }, "normal run lists Gemini: \(shown)")
+        XCTAssertEqual(shown.count, 4)
+    }
+
     func testLoadingBeforeTheFirstRead() {
         XCTAssertEqual(value(nil).text, "checking…")
     }

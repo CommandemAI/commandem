@@ -2677,6 +2677,8 @@ enum LiveSnapshot {
         func settle(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
         // Midnight, dark, set explicitly on the prefs and on the window itself
         // (the earlier run rendered light content inside dark chrome).
+        // Capture-only: marketing shots leave Gemini out of the profile menu. Normal runs never set this.
+        setenv("COMMANDEM_CAPTURE_HIDE_PROVIDERS", "gemini", 1)
         HarnessPrefs.store.set("midnight", forKey: ThemePrefs.presetKey)
         HarnessPrefs.store.set("dark", forKey: ThemePrefs.modeKey)
         ClickWindowCapture.install()
