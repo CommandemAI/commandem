@@ -64,7 +64,7 @@ final class LoadoutExportTests: XCTestCase {
 
     func testBuiltInsAreExportedAndSyncIsInertUnderTests() {
         XCTAssertTrue(LoadoutExport.rows(from: WorkModeStore.builtIns).contains { $0.name == "Fast Coding" && $0.builtIn == true })
-        // Under XCTest the prefs override is set: the sync must not touch the real support directory.
+        // A scratch defaults suite is not the standard defaults, so mayExport refuses: the sync must not touch the real support directory.
         let real = CommandemSupportDir.resolved.appendingPathComponent(LoadoutExport.fileName)
         let before = try? Data(contentsOf: real)
         let suite = ScratchDefaults(suiteName: "loadout-export-\(UUID().uuidString)")!

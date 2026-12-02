@@ -10,7 +10,7 @@ import (
 )
 
 // FromSwarm captures the surviving roster verbatim, without run state. A
-// worker's recorded Loadout label is carried, never expanded. The owner can parameterize the saved TOML later.
+// worker's recorded Loadout label is carried by name, not expanded into its fields; a re-run resolves the name again against the current Loadouts, and the Loadout is not recorded on the AgentRun receipt. The owner can parameterize the saved TOML later.
 func FromSwarm(s *swarm.Swarm, name string) ([]byte, error) {
 	if s == nil {
 		return nil, fmt.Errorf("source swarm is nil")
