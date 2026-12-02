@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/laneid"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -32,16 +33,15 @@ func cmdAnnounceAck(cmd *cobra.Command, args []string) int {
 	}
 	id, _ := flags.GetString("ack")
 	evidence, _ := flags.GetString("evidence")
-	from, _ := flags.GetString("from")
-	if from == "" {
-		from = os.Getenv("COMMANDEM_CHAT_ADDRESS")
-	}
-	if from == "" {
-		from = os.Getenv("COMMANDEM_CHAT_AGENT")
-	}
+	claimed, _ := flags.GetString("from")
 	if strings.TrimSpace(id) == "" {
 		fmt.Fprintln(os.Stderr, "commandem: --ack needs a note ID.")
 		return 2
+	}
+	caller, _ := laneid.AuthenticatedCaller()
+	from := caller.Address
+	if claimed != "" && claimed != from {
+		from = ""
 	}
 	ack, created, err := announce.RecordActed(id, evidence, from, time.Now().UTC())
 	if err != nil {

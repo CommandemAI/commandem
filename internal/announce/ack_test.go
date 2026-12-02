@@ -27,7 +27,15 @@ func TestUnackedNoteIsNotActed(t *testing.T) {
 
 func TestRecordActedMarksActedWithEvidence(t *testing.T) {
 	now := stageAckFixture(t, "ack-ok")
-	ack, created, err := RecordActed("ack-ok", "git push exit 0", "codex", now.Add(time.Second))
+	const recipient = "codex@11111111-1111-4111-8111-111111111111"
+	if err := WriteReceipt(Receipt{
+		SchemaVersion: ReceiptSchemaVersion, ID: "ack-ok", Project: "Fixture",
+		Outcome: OutcomeDelivered, Reason: ReasonLiveLaneAccepted, StagedAt: now,
+		ResolvedAt: now, To: recipient, MatchingLanes: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ack, created, err := RecordActed("ack-ok", "git push exit 0", recipient, now.Add(time.Second))
 	if err != nil || !created || ack.Evidence != "git push exit 0" {
 		t.Fatalf("ack: %+v created=%v err=%v", ack, created, err)
 	}
@@ -35,7 +43,7 @@ func TestRecordActedMarksActedWithEvidence(t *testing.T) {
 	if err != nil || v.Lifecycle != ReceiptActed || v.ActedAt == nil || v.ActedEvidence != "git push exit 0" {
 		t.Fatalf("lookup after ack: %+v, %v", v, err)
 	}
-	again, created, err := RecordActed("ack-ok", "different", "", now.Add(3*time.Second))
+	again, created, err := RecordActed("ack-ok", "different", recipient, now.Add(3*time.Second))
 	if err != nil || created || again.Evidence != "git push exit 0" {
 		t.Fatalf("first ack must win: %+v created=%v err=%v", again, created, err)
 	}

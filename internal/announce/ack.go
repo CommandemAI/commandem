@@ -25,6 +25,8 @@ const (
 var (
 	ErrAckNeedsEvidence = errors.New("an acted ack must quote the verifying output (--evidence)")
 	ErrAckEvidenceSize  = errors.New("ack evidence is too long; quote only the verifying line(s)")
+	ErrAckBusy          = errors.New("another acknowledgment is being recorded for this note")
+	ErrAckRecipient     = errors.New("acknowledgment requires the verified lane that received this note")
 	ErrAckExpired       = errors.New("the note expired before it was acted on")
 )
 
@@ -51,9 +53,9 @@ func ackPath(id string) string {
 	return filepath.Join(d, sanitizeReceiptID(id)+".json")
 }
 
-// RecordActed writes the ack for an existing, unexpired note. The first ack
-// wins: a repeat returns the stored one with created=false and rewrites
-// nothing.
+// RecordActed writes the ack for an existing, delivered note. The caller
+// must supply a lane address established through authenticated ancestry.
+// The first ack wins; a repeat returns the stored record without rewriting it.
 func RecordActed(id, evidence, from string, now time.Time) (ack Ack, created bool, err error) {
 	evidence = strings.TrimSpace(evidence)
 	if evidence == "" {
@@ -69,25 +71,53 @@ func RecordActed(id, evidence, from string, now time.Time) (ack Ack, created boo
 	if view.Lifecycle == ReceiptExpired {
 		return Ack{}, false, ErrAckExpired
 	}
-	if prior, ok := readAck(id); ok {
-		return prior, false, nil
+	if view.Outcome != OutcomeDelivered || !ValidLaneAddress(from) || !ackRecipientMatches(id, from) {
+		return Ack{}, false, ErrAckRecipient
 	}
 	path := ackPath(id)
 	if path == "" {
 		return Ack{}, false, errors.New("announce support path unavailable")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return Ack{}, false, err
+	}
+	unlock, locked, err := store.TryLock(path)
+	if err != nil {
+		return Ack{}, false, err
+	}
+	if !locked {
+		return Ack{}, false, ErrAckBusy
+	}
+	defer unlock()
+	if prior, ok := readAck(id); ok {
+		return prior, false, nil
 	}
 	ack = Ack{SchemaVersion: AckSchemaVersion, ID: id, ActedAt: now.UTC(), Evidence: evidence, From: from}
 	data, err := json.Marshal(ack)
 	if err != nil {
 		return Ack{}, false, err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return Ack{}, false, err
-	}
 	if err := store.WriteAtomic(path, append(data, '\n'), 0o600); err != nil {
 		return Ack{}, false, err
 	}
 	return ack, true, nil
+}
+
+// A provider class or broadcast does not name a particular receiving lane.
+// Named notes carry the actual recipient in their terminal mailbox record.
+func ackRecipientMatches(id, from string) bool {
+	routed, routingErr := lookupRoutingReceipt(id)
+	if routingErr == nil && ValidLaneAddress(routed.To) {
+		return routed.Outcome == OutcomeDelivered && routed.MatchingLanes == 1 && routed.To == from
+	}
+	if routingErr != nil && !errors.Is(routingErr, os.ErrNotExist) {
+		return false
+	}
+	named, err := lookupNamedRecord(id)
+	if err != nil || named.Outcome != OutcomeDelivered || named.RecipientAddress != from {
+		return false
+	}
+	return routingErr != nil || (routed.To == "@"+named.Name && routed.Project == named.Project)
 }
 
 // readAck returns a valid ack for the exact ID. An unreadable, mismatched or
