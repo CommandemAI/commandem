@@ -68,7 +68,7 @@ func (e *env) signedAt(d *teamkeys.DeviceKeys, audience, method, path, body stri
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	h := SignedRequestHeaders(sig)
+	h := SignedBodyHeaders(sig, []byte(body))
 	for k, v := range extra {
 		h[k] = v
 	}

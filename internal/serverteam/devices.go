@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -39,10 +40,11 @@ import (
 // through either path, so a route cannot be stricter on one than the other.
 
 const (
-	headerDevice    = "Commandem-Device"
-	headerTime      = "Commandem-Time"
-	headerNonce     = "Commandem-Nonce"
-	headerSignature = "Commandem-Signature"
+	headerDevice     = "Commandem-Device"
+	headerTime       = "Commandem-Time"
+	headerNonce      = "Commandem-Nonce"
+	headerSignature  = "Commandem-Signature"
+	headerBodyDigest = "Commandem-Body-SHA256"
 
 	// requestSkew is how far a request's timestamp may be from the server
 	// clock. The nonce cache remembers each nonce for this long after its
@@ -214,8 +216,9 @@ func (p *pendingDevices) put(d pendingDevice, now time.Time) error {
 		}
 	}
 	// A full table makes room by dropping the globally oldest request, so
-	// one subscriber spread over many addresses (an IPv6 /56) cannot block
-	// everyone's enrollment.
+	// one subscriber spread over many addresses (an IPv6 /56 holds many /64s,
+	// and addr is already keyed by /64 through ipKey) cannot block everyone's
+	// enrollment.
 	for len(p.m) >= maxPending {
 		var oldest string
 		for code, old := range p.m {
@@ -338,11 +341,16 @@ func (s *Server) strictOrigin(r *http.Request) string {
 type deviceHandler func(w http.ResponseWriter, r *http.Request, rec workspaceRecord, dev deviceRecord, body []byte)
 
 // deviceSigned serves a route to device-signed requests. In order: strict
-// origin; the request must name a confirmed, active device (401, before any
-// body is read, so an unsigned request is never a 413); the body read under
-// its cap (413, nothing done, when over); the signature must verify for
-// this server's origin, the timestamp lie in the window and not before this
-// process started, and the nonce be new (401); then the per-user limit, the
+// origin; the request must name a confirmed, active device (401); the
+// signature, made over the body's SHA-256, must verify for this server's
+// origin with the timestamp in the window (401). When the request declares
+// that digest in the optional headerBodyDigest this happens before any body
+// byte is read, so a forged request is never a 413 and never costs a read,
+// and the body read under its cap (413 when over) must then hash to the
+// digest (401). Without the header (a legacy client) the body is read first
+// and the signature verified over it. Then the timestamp
+// must not be before this process started and the nonce must be new (401);
+// then the per-user limit, the
 // shared role rule (403) and, for a workspace route, the shared membership
 // rule (the missing-workspace 404). The body is handed on and also restored
 // to r.Body, so a handler written for the session path reads it unchanged.
@@ -363,6 +371,31 @@ func (s *Server) deviceSigned(route string, need Role, maxBody int64, scoped boo
 			http.Error(w, "this device is not confirmed on this server, or was revoked", http.StatusUnauthorized)
 			return
 		}
+		// The signature covers the SHA-256 of the body, not the body. A
+		// client that declares that digest in headerBodyDigest is verified
+		// against it before a byte of the body is read, so a forger is
+		// refused 401 at no cost; the body is then read under its cap and
+		// must hash to the digest. A legacy client that sends no digest
+		// keeps the old order: capped read, then verify over the body.
+		digest, declared, ok := declaredBodyDigest(r)
+		if !ok {
+			http.Error(w, "the "+headerBodyDigest+" header must be the base64 SHA-256 of the body", http.StatusUnauthorized)
+			return
+		}
+		verify := func(sum [sha256.Size]byte) bool {
+			if err := teamkeys.VerifyRequestDigest(dev.public(), s.origin, r.Method, r.URL.RequestURI(), sum, sig, now, requestSkew); err != nil {
+				if errors.Is(err, teamkeys.ErrRequestExpired) {
+					http.Error(w, "request time is outside the allowed window; check this Mac's clock", http.StatusUnauthorized)
+				} else {
+					http.Error(w, "device signature does not verify for this server", http.StatusUnauthorized)
+				}
+				return false
+			}
+			return true
+		}
+		if declared && !verify(digest) {
+			return
+		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 		if err != nil {
 			var tooBig *http.MaxBytesError
@@ -373,12 +406,12 @@ func (s *Server) deviceSigned(route string, need Role, maxBody int64, scoped boo
 			http.Error(w, "could not read the request body", http.StatusBadRequest)
 			return
 		}
-		if err := teamkeys.VerifyRequest(dev.public(), s.origin, r.Method, r.URL.RequestURI(), body, sig, now, requestSkew); err != nil {
-			if errors.Is(err, teamkeys.ErrRequestExpired) {
-				http.Error(w, "request time is outside the allowed window; check this Mac's clock", http.StatusUnauthorized)
+		if declared {
+			if sha256.Sum256(body) != digest {
+				http.Error(w, "request body does not match the digest the signature covers", http.StatusUnauthorized)
 				return
 			}
-			http.Error(w, "device signature does not verify for this server", http.StatusUnauthorized)
+		} else if !verify(sha256.Sum256(body)) {
 			return
 		}
 		if time.Unix(sig.Timestamp, 0).Before(s.started.Truncate(time.Second)) {
@@ -490,6 +523,35 @@ func SignedRequestHeaders(sig teamkeys.RequestSignature) map[string]string {
 		headerNonce:     b64std.EncodeToString(sig.Nonce),
 		headerSignature: b64std.EncodeToString(sig.Signature),
 	}
+}
+
+// SignedBodyHeaders is SignedRequestHeaders plus the body digest the
+// signature covers; a request that carries a body must send both.
+func SignedBodyHeaders(sig teamkeys.RequestSignature, body []byte) map[string]string {
+	h := SignedRequestHeaders(sig)
+	h[headerBodyDigest] = BodyDigestHeader(body)
+	return h
+}
+
+// declaredBodyDigest is the body hash a device-signed request declares in
+// its optional header. declared is false when the header is absent (a legacy
+// client); ok is false when it is present but malformed.
+func declaredBodyDigest(r *http.Request) (sum [sha256.Size]byte, declared, ok bool) {
+	v := r.Header.Get(headerBodyDigest)
+	if v == "" {
+		return sum, false, true
+	}
+	raw, err := b64std.DecodeString(v)
+	if err != nil || len(raw) != sha256.Size {
+		return sum, true, false
+	}
+	return [sha256.Size]byte(raw), true, true
+}
+
+// BodyDigestHeader is the value of the body-digest header for a body.
+func BodyDigestHeader(body []byte) string {
+	sum := sha256.Sum256(body)
+	return b64std.EncodeToString(sum[:])
 }
 
 // ConfirmPath is the stable browser address the Mac opens for the one
