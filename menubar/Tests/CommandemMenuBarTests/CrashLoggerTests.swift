@@ -89,11 +89,19 @@ final class RenderLogTagTests: XCTestCase {
             .appendingPathComponent("renderlog-tag-\(UUID().uuidString)")
         let log = dir.appendingPathComponent("render_storms.log")
         defer { try? FileManager.default.removeItem(at: dir) }
-        RenderWatch.persistForTesting("STALL probe", to: log)
-        let text = try String(contentsOf: log, encoding: .utf8)
         let pid = ProcessInfo.processInfo.processIdentifier
-        XCTAssertNotNil(text.range(of: "^\\S+ \\[pid=\(pid) build=\\S+\\] STALL probe\n$",
-                                   options: .regularExpression), text)
+        // STALL lines carry the window field after the message: the id when
+        // the window is known, "?" when it is not. Each form is pinned exactly.
+        RenderWatch.persistForTesting("STALL probe", to: log, window: "tag-fixture")
+        RenderWatch.persistForTesting("STALL probe", to: log)
+        let lines = try String(contentsOf: log, encoding: .utf8)
+            .split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+        XCTAssertEqual(lines.count, 2, lines.joined(separator: "\n"))
+        for (line, window) in zip(lines, ["tag-fixture", "?"]) {
+            XCTAssertNotNil(line.range(of: "^\\S+ \\[pid=\(pid) build=\\S+\\] STALL probe window=\(NSRegularExpression.escapedPattern(for: window))$",
+                                       options: .regularExpression), line)
+            XCTAssertTrue(line.hasSuffix(" window=\(window)"), "window field present: \(line)")
+        }
     }
 }
 
