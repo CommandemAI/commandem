@@ -47,6 +47,8 @@ final class BotsModel: ObservableObject {
     @Published private(set) var openError: String?
     /// The default template of `defaultProject`, as the manifest records it.
     @Published private(set) var defaultTemplate: String?
+    /// The project `defaultTemplate` was read for, so a view never shows one project's default under another.
+    @Published private(set) var defaultProject: String?
     @Published private(set) var defaultError: String?
     @Published private(set) var defaultNote: String?
 
@@ -62,12 +64,13 @@ final class BotsModel: ObservableObject {
     /// Snapshot harness only: a fixed state without a CLI.
     func preloadForSnapshot(rows: [BotsTemplateRow], draft: SquadronTemplateDraft? = nil,
                             openedFrom: (name: String, version: Int, builtin: Bool)? = nil,
-                            history: [BotsHistoryRow] = [], defaultTemplate: String? = nil) {
+                            history: [BotsHistoryRow] = [], defaultTemplate: String? = nil, defaultProject: String? = nil) {
         self.rows = rows
         self.draft = draft
         self.openedFrom = openedFrom
         self.history = history
         self.defaultTemplate = defaultTemplate
+        self.defaultProject = defaultProject
     }
 
     // MARK: list and open
@@ -231,6 +234,7 @@ final class BotsModel: ObservableObject {
         }
         defaultError = nil
         defaultTemplate = e.template_default.template.isEmpty ? nil : e.template_default.template
+        defaultProject = project
         if let verb {
             defaultNote = verb == "cleared"
                 ? "\(project) no longer has a default template."
