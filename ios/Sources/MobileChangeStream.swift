@@ -190,7 +190,8 @@ final class MobileChangeFeed: ObservableObject {
 
     nonisolated struct Timing {
         var pingInterval: TimeInterval = 20
-        var pollInterval: TimeInterval = 15
+        /// The old Bridge loop: 8s whenever no live stream has said hello.
+        var pollInterval: TimeInterval = 8
         var backoffMin: TimeInterval = 1
         var backoffMax: TimeInterval = 60
     }
@@ -199,6 +200,7 @@ final class MobileChangeFeed: ObservableObject {
     @Published private(set) var bridgeTick = 0
     @Published private(set) var needsYouTick = 0
     @Published private(set) var lanesTick = 0
+    @Published private(set) var statusTick = 0
     private(set) var lastEpoch: String?
 
     /// Quiet text for the degraded case only. Unsupported (404) is silent.
@@ -260,6 +262,8 @@ final class MobileChangeFeed: ObservableObject {
         if topics.contains(.bridge) { bridgeTick += 1 }
         if topics.contains(.needsYou) { needsYouTick += 1 }
         if topics.contains(.lanes) { lanesTick += 1 }
+        // One trigger for the Status read however many of its topics moved.
+        if topics.contains(.needsYou) || topics.contains(.lanes) { statusTick += 1 }
         onRefresh?(topics)
     }
 
@@ -293,6 +297,7 @@ final class MobileChangeFeed: ObservableObject {
         sawEvent = false
         let interval = timing.pingInterval
         let sleep = self.sleep
+        let poll = timing.pollInterval
         try await withThrowingTaskGroup(of: Void.self) { group in
             group.addTask { [weak self] in
                 for try await event in stream { await self?.handle(event) }
@@ -307,9 +312,21 @@ final class MobileChangeFeed: ObservableObject {
                     if misses >= 2 { throw ChangeStreamError.missedPings }
                 }
             }
+            // Connected is not live: until `hello` arrives the stream proves
+            // nothing, so the poll keeps running beside it.
+            group.addTask { [weak self] in
+                while true {
+                    try await sleep(poll)
+                    await self?.pollIfNotLive()
+                }
+            }
             defer { group.cancelAll() }
             try await group.next()
         }
+    }
+
+    private func pollIfNotLive() {
+        if state != .live { deliver(Set(EventTopic.allCases)) }
     }
 
     private func takeSawEvent() -> Bool {
@@ -353,5 +370,37 @@ final class MobileChangeFeed: ObservableObject {
             if Task.isCancelled { return }
             deliver(Set(EventTopic.allCases))
         }
+    }
+}
+
+/// One guarded load for a view fed by several triggers (a timer, a pull to
+/// refresh, a change tick). A trigger that arrives while a load runs never
+/// starts a second fetch beside it: it marks one trailing rerun (what changed
+/// mid-fetch is read once after) and waits for the whole chain.
+@MainActor
+final class GuardedLoad: ObservableObject {
+    /// A view sets this once it is installed, so the closure sees live state.
+    var work: () async -> Void
+    private var inflight: Task<Void, Never>?
+    private var rerun = false
+
+    init(_ work: @escaping () async -> Void = {}) { self.work = work }
+
+    func trigger() async {
+        if let running = inflight {
+            rerun = true
+            await running.value
+            return
+        }
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            repeat {
+                self.rerun = false
+                await self.work()
+            } while self.rerun
+            self.inflight = nil
+        }
+        inflight = task
+        await task.value
     }
 }
