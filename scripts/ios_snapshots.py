@@ -141,6 +141,9 @@ class booted_device:
         self.udid, self.state, self.mine = udid, state, False
 
     def __enter__(self):
+        refusal = load_refusal()  # re-checked before EVERY set, not only at start
+        if refusal:
+            raise SystemExit(f"commandem: {refusal}")
         left = still_running(OURS) if OURS else []
         if left:
             raise SystemExit(f"commandem: simulator(s) {left} booted earlier by this run are still running; "

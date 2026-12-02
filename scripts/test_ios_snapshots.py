@@ -120,6 +120,21 @@ class SimulatorHygieneTest(unittest.TestCase):
                 self.fail("must not boot B")
         self.assertFalse([c for c in self.calls if c[:3] == ["xcrun", "simctl", "boot"]])
 
+    def test_load_is_rechecked_before_each_set(self):
+        loads = iter([(10.0, 0, 0), (150.0, 0, 0)])
+        real = os.getloadavg
+        os.getloadavg = lambda: next(loads)
+        try:
+            with s.booted_device("A", "Shutdown"):
+                pass
+            self.calls.clear()
+            with self.assertRaises(SystemExit):
+                with s.booted_device("B", "Shutdown"):
+                    self.fail("must not boot B under load 150")
+        finally:
+            os.getloadavg = real
+        self.assertFalse([c for c in self.calls if c[:3] == ["xcrun", "simctl", "boot"]])
+
     def test_load_gate(self):
         self.assertIsNotNone(s.load_refusal(100.0))
         self.assertIsNotNone(s.load_refusal(808.0))
