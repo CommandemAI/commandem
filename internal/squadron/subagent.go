@@ -14,10 +14,10 @@ import (
 )
 
 // Background sub-agents started from a chat (Claude's Agent tool) enroll in the
-// chat's open squadron on their own and report progress and READY from the
+// chat's open squadron on their own and report progress from the
 // task-notification messages the stream carries, so the Bridge shows them
 // without anyone beating by hand. Everything here is deterministic parsing and
-// state mapping; no model output decides anything.
+// state mapping. Completion prose carries no authority to set READY.
 
 // SubagentKind is what a stream frame says about a sub-agent.
 type SubagentKind string
@@ -193,7 +193,6 @@ type SubagentState struct {
 	Status      Status
 	Task        string
 	Blocked     string // set for a failure
-	ReadyHead   string // set when the result is READY
 	Terminal    bool
 	Description string
 }
@@ -229,7 +228,7 @@ func capLine(s string, n int) string {
 // ClassifySubagent maps a notification to the member's state.
 //
 //	failed|killed|error|cancelled|stopped -> blocked, with the reason
-//	completed, result starts with READY -> done + ReadyHead (a bare SHA is done only)
+//	completed, result starts with READY or names a SHA -> done with result prose
 //	completed, an "agent is being resumed / will notify again" note -> waiting
 //	waiting|paused|blocked|needs_input -> waiting
 //	completed otherwise -> done
@@ -252,16 +251,9 @@ func ClassifySubagent(ev SubagentEvent) SubagentState {
 		res := strings.TrimSpace(ev.Result)
 		upper := strings.ToUpper(res)
 		resumed := strings.Contains(ev.Note, "being resumed") || strings.Contains(ev.Note, "notify again")
-		// READY needs the prefix. A bare SHA or a cited id means the agent
-		// finished, not that it handed over a head.
-		if strings.HasPrefix(upper, "READY") {
-			sha := SubagentReadySHA(res)
-			if sha == "" {
-				sha = "reported"
-			}
-			return SubagentState{Status: StatusDone, Task: capLine(res, 140), ReadyHead: sha, Terminal: true}
-		}
-		if SubagentReadySHA(res) != "" {
+		// A completion may include handoff prose, but only the squadron
+		// beat path can record READY evidence for a verified head.
+		if strings.HasPrefix(upper, "READY") || SubagentReadySHA(res) != "" {
 			return SubagentState{Status: StatusDone, Task: capLine(res, 140), Terminal: true}
 		}
 		if resumed {
@@ -321,7 +313,7 @@ const subagentQueue = 64
 // Observe parses a stream line and queues any sub-agent frames for a worker.
 // It never blocks: a full queue drops the frame, and the drop is reported
 // through Notify (the first one at once, the total at Close) so a lost
-// enrollment or READY is never silent.
+// enrollment or progress is never silent.
 func (e *SubagentEnroller) Observe(raw []byte) {
 	if e == nil || !subagentCandidate(raw) {
 		return
@@ -499,9 +491,6 @@ func (e *SubagentEnroller) Apply(ev SubagentEvent, now time.Time) error {
 					}
 					if state.Blocked != "" {
 						in.Blocked = &state.Blocked
-					}
-					if state.ReadyHead != "" {
-						in.ReadyHead = &state.ReadyHead
 					}
 					changed, _, err := s.Beat(in, now)
 					if err == nil && !changed {
