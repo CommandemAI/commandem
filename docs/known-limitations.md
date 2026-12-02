@@ -18,7 +18,7 @@ The dated sections after the block are the longer engineering notes behind some 
 
 ## Known issues and limitations (1.2.0-beta.1)
 
-Generated from `docs/known-issues.json` (34 entries, as of 2026-11-29). A **known issue** is a bug with a fix pending. A **limitation** is by design or a platform limit. The same list is published on the site as "Known issues and limitations". Entries marked "reported, not reproduced" have not been reproduced by us.
+Generated from `docs/known-issues.json` (39 entries, as of 2026-11-29). A **known issue** is a bug with a fix pending. A **limitation** is by design or a platform limit. The same list is published on the site as "Known issues and limitations". Entries marked "reported, not reproduced" have not been reproduced by us.
 
 ### Known issues
 
@@ -52,6 +52,30 @@ Generated from `docs/known-issues.json` (34 entries, as of 2026-11-29). A **know
 - **KI-007: The Gemini model list can show "unavailable"** (low severity; macOS; status: open; fix: not fixed in this beta; since 2026-11-25; reported, not reproduced)
   - Symptom: The model picker for Gemini can list its models as unavailable even when the account works.
   - Workaround: No known workaround in this beta.
+
+#### agents/grok
+
+- **KI-036: Grok usage-limit and sign-in errors read as generic failures** (medium severity; macOS; status: fix in progress; fix: The adapter drops the provider's message before classification; the fix keeps it and adds Grok limit markers. Not landed. A live check is preregistered but not yet run.; since 2026-12-01; reported, not reproduced)
+  - Symptom: When Grok hits a usage limit or needs a new sign-in, the chat shows a generic failure instead of a limit or sign-in message. Commandem does not recognize these as limits, so it does not hold the chat or offer resume or account actions.
+  - Workaround: Read the error text in the chat. If it mentions a limit, wait for the reset. If it mentions sign-in, run `grok` in a terminal and sign in again, then resend.
+
+#### agents/local
+
+- **KI-035: Muse can write inside the workspace without an approval card** (high severity; macOS; status: open; fix: investigating; the cause is most likely Muse deciding on its own before Commandem is asked (inferred, not confirmed). The fix is either a spawn change or marking Muse as ungated for approvals.; since 2026-12-01; reported, not reproduced)
+  - Symptom: With the approval mode promptUnmatched, a Meta Muse chat wrote a file inside the workspace and Commandem showed no approval card. The Muse event stream carried no approval request for that write.
+  - Workaround: Do not rely on approval cards for Muse. Treat Muse as able to write inside the workspace unprompted, use it only in a workspace you can restore, and review its changes afterward.
+
+#### accounts
+
+- **KI-037: The usage-limit notice can show the 30-minute recheck as a reset time** (medium severity; macOS; status: fix in progress; fix: The fallback to the usage cache and the bounded recheck is built and tested, not yet landed. Not observed on a live Codex hold.; since 2026-11-30; reported, not reproduced)
+  - Symptom: When a limit error carries no reset time that Commandem can read (seen with Codex), the hold falls back to a 30-minute recheck. Until the fix lands, the notice presents that recheck time as if it were the provider's reset.
+  - Workaround: Treat the time as a recheck, not the true reset. Check the account's real reset in Usage, and use Resume once the limit has actually cleared.
+
+#### cli
+
+- **KI-039: Linux test suite has drifted: 5 packages fail and 11 lose tests** (low severity; Linux; status: open; fix: investigating; some failures come from macOS-only capture and native-home code. A split between Mac and Linux tests is designed, not built.; since 2026-12-02)
+  - Symptom: On Linux, 5 Go packages fail and 11 lose test files. The earlier Linux-portable pass of 192 packages no longer holds across the current 324 packages.
+  - Workaround: Run the full test suite on a Mac. Treat a Linux run as a partial check only.
 
 ### Limitations
 
@@ -156,6 +180,9 @@ Generated from `docs/known-issues.json` (34 entries, as of 2026-11-29). A **know
 
 #### windows
 
+- **KI-038: Windows standalone has no kernel sandbox by default** (high severity; Windows; status: open; fix: planned; stage A probes finished 2026-12-01 on one Windows 11 ARM64 VM. AppContainer agent runs failed on Git Bash. A sandbox-user plus firewall mode needs admin once at install.; since 2026-12-01)
+  - Symptom: Commandem on Windows has no kernel-level sandbox for agent runs by default. Agents run under the deny list only, which is disclosed at spawn and in receipts. A wrapped command can slip the deny list.
+  - Workaround: Review what an agent will run, keep unattended runs off Windows for now, or run agents on a Mac or Linux machine you control. The default no-admin mode is planned as a Job Object plus a low-integrity write wall; it does not protect reads, the network or your other processes.
 - **KI-031: The Windows client has not been run on Windows for this release** (medium severity; Windows; status: open; fix: planned; since 2026-11-25)
   - Symptom: The Windows client is a remote client for a Mac, not Commandem for Windows. Its pinning and approval changes have never been compiled or run on Windows. Earlier versions ran on an ARM64 virtual machine with synthetic data only.
   - Workaround: Treat it as a source preview. It is not part of this download.
