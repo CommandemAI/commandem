@@ -254,24 +254,36 @@ func TestSchedulerTick_ContextCancelDuringWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	configs := []registry.ProjectConfig{
-		{Name: "slow", WorkingDir: t.TempDir(), CheckCommand: "sleep 1"},
+		{Name: "slow", WorkingDir: t.TempDir(), CheckCommand: "touch started && exec sleep 30"},
 		{Name: "blocked", WorkingDir: t.TempDir(), CheckCommand: "true"},
 	}
 
-	logFn, _ := capturingLog(t)
+	logFn, logs := capturingLog(t)
 	s := &Scheduler{Store: store, Concurrency: 1, LogFn: logFn}
 
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	done := make(chan struct{})
 	go func() {
 		s.tick(ctx, func() ([]registry.ProjectConfig, error) { return configs, nil })
 		close(done)
 	}()
 
-	// "slow" occupies the only slot for a full second; cancelling well
-	// within that window deterministically forces "blocked" onto the
-	// ctx.Done() branch instead of ever acquiring the semaphore.
-	time.Sleep(100 * time.Millisecond)
+	// Wait until the first check holds the only slot before canceling.
+	started := filepath.Join(configs[0].WorkingDir, "started")
+	startDeadline := time.After(5 * time.Second)
+	poll := time.NewTicker(10 * time.Millisecond)
+	defer poll.Stop()
+	for {
+		if _, err := os.Stat(started); err == nil {
+			break
+		}
+		select {
+		case <-poll.C:
+		case <-startDeadline:
+			t.Fatal("the first check never started")
+		}
+	}
 	cancel()
 
 	select {
@@ -280,8 +292,8 @@ func TestSchedulerTick_ContextCancelDuringWait(t *testing.T) {
 		t.Fatal("tick did not return after ctx cancellation")
 	}
 
-	if store.Get("slow") == nil {
-		t.Error("expected the first (slow) project to have run before cancellation")
+	if store.Get("slow") != nil || !containsSubstr(logs(), "slow: check interrupted") {
+		t.Errorf("first check should log an interruption without storing a report, got %v", logs())
 	}
 	if store.Get("blocked") != nil {
 		t.Error("expected the second project to never run once ctx was cancelled while waiting")
@@ -597,5 +609,37 @@ func TestSchedulerRun_TicksRepeatedlyUntilCancelled(t *testing.T) {
 	}
 	if !containsSubstr(logs(), "shutdown") {
 		t.Errorf("expected a 'shutdown' log line, got %v", logs())
+	}
+}
+
+func TestRunOneInterruptedPreservesLastResult(t *testing.T) {
+	for _, name := range []string{"signal", "parent deadline"} {
+		t.Run(name, func(t *testing.T) {
+			store, err := LoadStoreAt(filepath.Join(t.TempDir(), "check_state.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			previous := &Report{ProjectName: "Project", ExitCode: 0, Results: []Result{{Name: "last", OK: true}}}
+			if err := store.Set("Project", previous); err != nil {
+				t.Fatal(err)
+			}
+			ctx := context.Background()
+			command := "kill -TERM $$"
+			if name == "parent deadline" {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, 100*time.Millisecond)
+				defer cancel()
+				command = "exec sleep 30"
+			}
+			logFn, logs := capturingLog(t)
+			s := &Scheduler{Store: store, LogFn: logFn}
+			s.runOne(ctx, registry.ProjectConfig{Name: "Project", CheckCommand: command, WorkingDir: t.TempDir()})
+			if got := store.Get("Project"); got == nil || got.Results[0].Name != "last" || !got.AllOK() {
+				t.Errorf("last report replaced: %+v", got)
+			}
+			if !containsSubstr(logs(), "interrupted") {
+				t.Errorf("expected interruption log, got %v", logs())
+			}
+		})
 	}
 }

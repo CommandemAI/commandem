@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os/exec"
 	"strings"
 	"syscall"
@@ -17,16 +18,17 @@ import (
 
 // Run executes the project's check_command via `/bin/sh -c` (so users
 // can use shell features in their command). Working dir is the
-// project's working_dir. Exit code is preserved; the error return is
-// reserved for environmental failures (couldn't fork, etc.), not
-// check-failed states -- those surface via Result.OK and ExitCode.
+// project's working_dir. Exit code is preserved. Environmental
+// errors and interruptions return no report; completed check failures
+// surface via Result.OK and ExitCode.
 // A per-check timeout (DefaultCheckTimeout) prevents a hanging
 // check_command from blocking the scheduler slot indefinitely.
 func Run(ctx context.Context, cfg registry.ProjectConfig) (*Report, error) {
 	if cfg.CheckCommand == "" {
 		return nil, errors.New("project has no check_command (not a periodic project)")
 	}
-	checkCtx, cancel := context.WithTimeout(ctx, DefaultCheckTimeout)
+	timeout := DefaultCheckTimeout
+	checkCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	started := time.Now()
 	cmd := exec.CommandContext(checkCtx, "/bin/sh", "-c", cfg.CheckCommand)
@@ -53,12 +55,21 @@ func Run(ctx context.Context, cfg registry.ProjectConfig) (*Report, error) {
 	out, runErr := cmd.Output()
 	duration := time.Since(started)
 
+	if runErr != nil && ctx.Err() != nil {
+		return nil, fmt.Errorf("%w: %w", errCheckInterrupted, ctx.Err())
+	}
+	timedOut := runErr != nil && errors.Is(checkCtx.Err(), context.DeadlineExceeded)
 	exitCode := 0
 	var stderr string
 	var exitErr *exec.ExitError
 	if errors.As(runErr, &exitErr) {
 		exitCode = exitErr.ExitCode()
 		stderr = string(exitErr.Stderr)
+		if exitCode == -1 && !timedOut {
+			return nil, fmt.Errorf("%w: %v", errCheckInterrupted, exitErr)
+		}
+	} else if timedOut {
+		exitCode = -1
 	} else if runErr != nil {
 		return nil, runErr
 	}
@@ -73,7 +84,7 @@ func Run(ctx context.Context, cfg registry.ProjectConfig) (*Report, error) {
 	}
 
 	trimmed := strings.TrimSpace(string(out))
-	if strings.HasPrefix(trimmed, "[") {
+	if !timedOut && strings.HasPrefix(trimmed, "[") {
 		var results []Result
 		if err := json.Unmarshal([]byte(trimmed), &results); err == nil && len(results) > 0 {
 			report.Results = results
@@ -87,11 +98,16 @@ func Run(ctx context.Context, cfg registry.ProjectConfig) (*Report, error) {
 	if msg == "" {
 		msg = strings.TrimSpace(stderr)
 	}
+	if timedOut {
+		msg = fmt.Sprintf("timed out after %s", timeout)
+	} else if msg == "" && exitCode != 0 {
+		msg = fmt.Sprintf("exited with code %d", exitCode)
+	}
 	if len(msg) > 400 {
 		msg = strutil.Ellipsis(msg, 400)
 	}
 	report.Results = []Result{{
-		Name: "(stdout)",
+		Name: "check",
 		OK:   exitCode == 0,
 		Msg:  msg,
 	}}
