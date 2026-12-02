@@ -63,15 +63,12 @@ window.COMMANDEM_CLICKWINDOW = {
           { target: "@state", label: "Profile menu", state: "profile", x: 0.28, y: 96.22, w: 17.08, h: 3.33 }
         ] },
       "dual-collapsed": {
-        alt: "Chat: Harbor Desk with Claude, Codex and Gemini tabs open and a conversation about showing the return date at checkout, with the composer showing Claude Sonnet and weekly use at 34%. Two panes side by side. The sidebar is collapsed to project icons with status badges. Example data.",
+        alt: "Chat: Harbor Desk with Claude, Codex and Antigravity tabs open and a conversation about showing the return date at checkout, with the composer showing Claude Sonnet and weekly use at 34%. Two panes side by side. The sidebar is collapsed to project icons with status badges. Example data.",
         src: "./shots/cw-chat-dual.png", webp: "./shots/cw-chat-dual.webp", width: 1440, height: 900,
         hotspots: [
-          { target: "chat", label: "Chat", x: 12.99, y: 5.00, w: 2.36, h: 3.33 },
-          { target: "overview", label: "Overview", x: 15.76, y: 5.00, w: 2.36, h: 3.33 },
-          { target: "plan", label: "Plan", x: 18.33, y: 5.00, w: 2.36, h: 3.33 },
-          { target: "overview", label: "Home", x: 31.11, y: 0.67, w: 2.08, h: 3.11 },
-          { target: "bridge", label: "Bridge", x: 35.35, y: 0.67, w: 2.08, h: 3.11 },
-          { target: "review", label: "Review", x: 37.29, y: 0.67, w: 2.08, h: 3.11 },
+          { target: "chat", label: "Chat", x: 13.06, y: 5.22, w: 4.31, h: 3.20 },
+          { target: "overview", label: "Bridge", x: 18.19, y: 5.22, w: 4.72, h: 3.20 },
+          { target: "plan", label: "Plan", x: 23.33, y: 5.22, w: 3.75, h: 3.20 },
           { target: "@sidebar", label: "Sidebar", x: 5.76, y: 0.78, w: 1.81, h: 2.89 }
         ] },
       "single-expanded": {

@@ -29,6 +29,9 @@ envargs+=(--env "COMMANDEM_BUILD_COMMIT=$stamp")
 [ -n "${PLANT:-}" ] && envargs+=(--env "COMMANDEM_LIVE_SNAPSHOT_PLANT=$PLANT")
 [ -n "${GUEST_QUIT_INSTALLED:-}" ] && envargs+=(--env "GUEST_QUIT_INSTALLED=$GUEST_QUIT_INSTALLED")
 [ -n "${ONLY:-}" ] && envargs+=(--env "COMMANDEM_LIVE_SNAPSHOT_ONLY=$ONLY")
+for cw in COMMANDEM_CW_STATES COMMANDEM_CW_ONLY_STATES COMMANDEM_CW_ONLY_COORDINATION COMMANDEM_CW_EXPAND_SQUADRON COMMANDEM_CW_OVERVIEW_SCROLL COMMANDEM_CW_DUAL_SCROLL; do
+  [ -n "${!cw:-}" ] && envargs+=(--env "$cw=${!cw}")
+done
 # Plan-mount experiment (Mission m-aa38f554): treatment switches forwarded into the guest.
 [ -n "${HANG_NO_SAMPLE:-}" ] && envargs+=(--env "COMMANDEM_HANG_NO_SAMPLE=$HANG_NO_SAMPLE")
 [ -n "${DASH_STRIP_COLUMNS:-}" ] && envargs+=(--env "COMMANDEM_DASH_STRIP_COLUMNS=$DASH_STRIP_COLUMNS")
@@ -41,8 +44,17 @@ envargs+=(--env "COMMANDEM_BUILD_COMMIT=$stamp")
 # Seed the fixture registry here (the guest may have no git) and point it at the guest path.
 seed="$(mktemp -d /tmp/commandem-live-seed.XXXXXX)"; trap 'rm -rf "$seed"; vm_gate_release' EXIT
 guest_support="/Users/${COMMANDEM_VM_USER:-admin}/commandem-vm/run/live-support"
+stage_extra=(--stage-extra "$seed/live-support")
+if [ "${CW_HARBOR:-}" = 1 ]; then
+  # Click-window mode (Mission m-914cd4b5): the fictional Harbor fleet, not the soak fixture.
+  envargs+=(--env "CW_HARBOR=1")
+  guest_run="/Users/${COMMANDEM_VM_USER:-admin}/commandem-vm/run"
+  python3 "$here/cw_harbor_stage.py" "$seed/cw" "$guest_run" || { echo "commandem: live-snapshots-vm FAILED: could not stage the Harbor fleet" >&2; exit 1; }
+  stage_extra=(--stage-extra "$seed/cw/live-support" --stage-extra "$seed/cw/cw-fleet" --stage-extra "$seed/cw/cw-home")
+else
 "$here/soak-seed-registry.sh" "$seed/live-support" >/dev/null || { echo "commandem: live-snapshots-vm FAILED: could not seed the fixture registry" >&2; exit 1; }
 sed -i '' "s|$seed/live-support|$guest_support|g" "$seed"/live-support/projects/*.toml
+fi
 # Keep a host sample spanning the actual guest mount, rather than using
 # host load at boot or after the VM has stopped.
 host_load="$seed/host-load.jsonl"
@@ -50,7 +62,7 @@ python3 "$here/vm-mount-verdict.py" sample "$host_load" &
 host_load_pid=$!
 trap 'kill "$host_load_pid" 2>/dev/null; wait "$host_load_pid" 2>/dev/null; rm -rf "$seed"; vm_gate_release' EXIT
 start=$SECONDS
-"$here/vm-run.sh" --stage-extra "$seed/live-support" --run-timeout $((hang + 120)) "${envargs[@]}" --fetch "live:$livedir" -- ./scripts/live-snapshots-guest.sh
+"$here/vm-run.sh" "${stage_extra[@]}" --run-timeout $((hang + 120)) "${envargs[@]}" --fetch "live:$livedir" -- ./scripts/live-snapshots-guest.sh
 rc=$?
 kill "$host_load_pid" 2>/dev/null
 wait "$host_load_pid" 2>/dev/null

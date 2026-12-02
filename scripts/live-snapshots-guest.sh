@@ -70,6 +70,34 @@ if [ "${GUEST_PS_LOG:-}" = 1 ] || [ "${GUEST_STOP_MEDIAANALYSISD:-}" = 1 ]; then
 fi
 ( while :; do echo "$(date -u +%FT%TZ) ncpu=$(/usr/sbin/sysctl -n hw.ncpu) $(uptime | sed 's/.*load averages: *//') installed_app=$(pgrep -f '/Applications/Commandem.app/Contents/MacOS' | wc -l | tr -d ' ')"; ps -axo pid,etime,pcpu,rss,command | grep -i '[c]ommandem' | cut -c1-160 > "$diag/processes-during-last.txt" 2>&1; sleep 5; done ) > "$diag/load.log" 2>&1 &
 loadpid=$!
+if [ "${CW_HARBOR:-}" = 1 ]; then
+  # Harbor demo fleet (staged from the host): give the pending approval a live owner process
+  # in THIS guest, or the registry drops it. Also record whether the guest has git.
+  sleep 7200 >/dev/null 2>&1 &
+  cw_sleeper=$!
+  cw_started="$(ps -p "$cw_sleeper" -o lstart= | sed 's/^ *//; s/ *$//')"
+  sed -i '' -e "s|\"owner_pid\": [0-9]*|\"owner_pid\": $cw_sleeper|" -e "s|\"proc_started\": \"[^\"]*\"|\"proc_started\": \"$cw_started\"|" "$support/approvals/appr-h1.json" || exit 1
+  ln -sfn "$HOME/go" "$root/cw-home/go"   # the app finds the commandem CLI under HOME/go/bin
+  # Claude transcripts for the stalled session: the app may hand the CLI the real home rather than
+  # the exported HOME, so mirror them there too (disposable VM; fleet paths only).
+  # Re-assert transcript mtimes (the staged copy may not keep them; a fresh mtime reads as a live
+  # session and suppresses the stalled state). Ages match scripts/demo_fleet.py: 48m, 2m, 4m.
+  tp="$root/cw-home/.claude/projects"
+  find "$tp" -name '7c1e2a90-*.jsonl' -exec touch -t "$(date -v-48M +%Y%m%d%H%M.%S)" {} +
+  find "$tp" -name '5a7d0e11-*02.jsonl' -exec touch -t "$(date -v-2M +%Y%m%d%H%M.%S)" {} +
+  find "$tp" -name '5a7d0e11-*04.jsonl' -exec touch -t "$(date -v-4M +%Y%m%d%H%M.%S)" {} +
+  mkdir -p "$HOME/.claude/projects" && cp -Rp "$tp/." "$HOME/.claude/projects/"
+  { echo "== transcript mtimes"; find "$tp" -name '*.jsonl' -exec stat -f '%Sm %N' -t %H:%M:%S {} +; date +%H:%M:%S; } >> "$diag/cw-harbor.txt"
+  { echo "git: $(command -v git || echo none)"; echo "sleeper: $cw_sleeper started=$cw_started"; } >> "$diag/cw-harbor.txt"
+  # Evidence: what the CLI counts for the staged fleet, with the app's env and with the real home.
+  for h in "$root/cw-home" "$HOME"; do
+    echo "== HOME=$h" >> "$diag/cw-harbor.txt"
+    HOME="$h" COMMANDEM_SUPPORT_DIR="$support" COMMANDEM_HOME="$support" COMMANDEM_TEMP_ATTENTION=1 \
+      "$HOME/go/bin/commandem" inbox --next --json --no-prs 2>&1 | grep -E '"(kind|project)"' >> "$diag/cw-harbor.txt"
+    HOME="$h" COMMANDEM_SUPPORT_DIR="$support" COMMANDEM_HOME="$support" COMMANDEM_TEMP_ATTENTION=1 \
+      "$HOME/go/bin/commandem" stalled 2>&1 | head -5 >> "$diag/cw-harbor.txt"
+  done
+fi
 # The fixture registry is seeded on the host and staged in (the guest may have no git).
 if [ ! -d "$support/projects" ]; then
   rm -rf "$support"; mkdir -p "$support"
@@ -84,6 +112,7 @@ uid="$(id -u)"; user="$(id -un)"
   echo "echo \$\$ > '$root/app.pid'"
   echo "export COMMANDEM_SUPPORT_DIR='$support' COMMANDEM_HOME='$support' COMMANDEM_LIVE_SNAPSHOT='$live' COMMANDEM_LIVE_SNAPSHOT_ACTIVATE=1"
   [ "${COMMANDEM_PLAN_MOUNT_HOST_GATE:-}" = 1 ] && echo "export COMMANDEM_PLAN_MOUNT_HOST_GATE=1"
+  [ "${CW_HARBOR:-}" = 1 ] && echo "export HOME='$root/cw-home' COMMANDEM_TEMP_ATTENTION=1"
   [ -n "${COMMANDEM_BUILD_COMMIT:-}" ] && echo "export COMMANDEM_BUILD_COMMIT='$COMMANDEM_BUILD_COMMIT'"
   [ -n "${COMMANDEM_LIVE_SNAPSHOT_SEED_TURNS:-}" ] && echo "export COMMANDEM_LIVE_SNAPSHOT_SEED_TURNS='$COMMANDEM_LIVE_SNAPSHOT_SEED_TURNS'"
   [ -n "${COMMANDEM_LIVE_SNAPSHOT_PLANT:-}" ] && echo "export COMMANDEM_LIVE_SNAPSHOT_PLANT='$COMMANDEM_LIVE_SNAPSHOT_PLANT'"
@@ -92,6 +121,10 @@ uid="$(id -u)"; user="$(id -un)"
   [ -n "${COMMANDEM_DASH_STRIP_COLUMNS:-}" ] && echo "export COMMANDEM_DASH_STRIP_COLUMNS='$COMMANDEM_DASH_STRIP_COLUMNS'"
   [ -n "${COMMANDEM_LIVE_SNAPSHOT_MIN_STATES:-}" ] && echo "export COMMANDEM_LIVE_SNAPSHOT_MIN_STATES='$COMMANDEM_LIVE_SNAPSHOT_MIN_STATES'"
   [ -n "${COMMANDEM_LIVE_SNAPSHOT_ONLY:-}" ] && echo "export COMMANDEM_LIVE_SNAPSHOT_ONLY='$COMMANDEM_LIVE_SNAPSHOT_ONLY'"
+  # Click-window capture knobs (COMMANDEM_CW_STATES, _ONLY_STATES, scroll offsets).
+  for cw in COMMANDEM_CW_STATES COMMANDEM_CW_ONLY_STATES COMMANDEM_CW_ONLY_COORDINATION COMMANDEM_CW_EXPAND_SQUADRON COMMANDEM_CW_OVERVIEW_SCROLL COMMANDEM_CW_DUAL_SCROLL; do
+    [ -n "${!cw:-}" ] && echo "export $cw='${!cw}'"
+  done
   echo "'$repo/menubar/.build/debug/CommandemMenuBar' > '$log' 2>&1"
   echo "echo \$? > '$root/app.status'"
 } > "$root/app-wrapper.sh"
