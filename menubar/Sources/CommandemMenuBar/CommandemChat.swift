@@ -1121,10 +1121,15 @@ final class CommandemChat {
     @ObservationIgnored var limitResumeRestartForTesting: ((ChatLimitResumeSpec) -> Bool)?
 #endif
 
+    enum ResumeSource: String, Equatable { case provider, usageCache, recheck }
+
     struct QuotaHold: Equatable {
         var kind: ChatCapacityError.Kind
         var reason: String        // the provider's own first line, verbatim
-        var resetsAt: Date?       // rate_limit_event's resetsAt, else parsed from the text
+        var resetsAt: Date?       // when the hold resumes (see resumeSource), else parsed from the text
+        /// Where `resetsAt` came from. Only `.provider` is a reset the provider
+        /// stated; `.recheck` is our own timer and must never be shown as a reset.
+        var resumeSource: ResumeSource = .provider
         var hits: Int             // limit responses absorbed in this episode
         var startedAt: Date
         var sendAtReset: Bool     // user armed auto-dispatch of held messages
@@ -6229,14 +6234,17 @@ final class CommandemChat {
         // Sources, in order: the provider's rate_limit event, the reset in the text,
         // the account usage cache (Codex words its refusal with no reset: 2026-11-30),
         // then a bounded recheck so a limit hold can never wait forever.
-        let reset: Date? = rateLimit?.resetsAt ?? ChatCapacityError.resetDate(in: raw, now: now)
-            ?? (kind == .limit && lastStartArgs != nil
-                ? (usageCacheReset(now: now) ?? now.addingTimeInterval(Self.noResetRecheck)) : nil)
+        var reset: Date? = rateLimit?.resetsAt ?? ChatCapacityError.resetDate(in: raw, now: now)
+        var source = ResumeSource.provider
+        if reset == nil, kind == .limit, lastStartArgs != nil {
+            if let cached = usageCacheReset(now: now) { reset = cached; source = .usageCache }
+            else { reset = now.addingTimeInterval(Self.noResetRecheck); source = .recheck }
+        }
         var farResetNotice: String? = nil
         let hadHold = quotaHold != nil
         if var h = quotaHold {
             h.hits += 1
-            if h.resetsAt == nil { h.resetsAt = reset }
+            if h.resetsAt == nil { h.resetsAt = reset; h.resumeSource = source }
             h.midTurn = h.midTurn || midTurn
             quotaHold = h
         } else {
@@ -6245,7 +6253,7 @@ final class CommandemChat {
             // only -- it never rewrites the persisted preference, so a normal
             // 5-hour hold right after still waits by default.
             let isFarReset = reset.map { $0.timeIntervalSince(now) > Self.farResetThreshold } ?? false
-            var created = QuotaHold(kind: kind, reason: reason, resetsAt: reset, hits: 1,
+            var created = QuotaHold(kind: kind, reason: reason, resetsAt: reset, resumeSource: source, hits: 1,
                                     startedAt: now,
                                     sendAtReset: ChatLifecyclePrefs.sendAtReset && !isFarReset,
                                     midTurn: midTurn)
@@ -6518,7 +6526,7 @@ final class CommandemChat {
         guard !target.isEmpty, target != current else { return false }
         accountSwitchTask?.cancel()
         accountSwitchTask = nil
-        let until = hold.resetsAt ?? ChatUsageLimitPresentation.absoluteResetHint(in: hold.reason)
+        let until = ChatUsageLimitPresentation.statedReset(hold) ?? ChatUsageLimitPresentation.absoluteResetHint(in: hold.reason)
         let old = hold.agent.isEmpty ? current : hold.account
         if accountSwitchEpisode.agent != args.agent { accountSwitchEpisode = .init(agent: args.agent) }
         accountSwitchEpisode.left.insert(current)

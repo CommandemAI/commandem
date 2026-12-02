@@ -10,8 +10,27 @@ enum ChatUsageLimitPresentation {
         return "\(provider) · \(account) · usage limit"
     }
 
+    /// The reset the provider or the account's usage cache names; nil when the
+    /// hold's time is only our own recheck timer.
+    static func statedReset(_ hold: CommandemChat.QuotaHold) -> Date? {
+        hold.resumeSource == .recheck ? nil : hold.resetsAt
+    }
+
+    /// "Checking again at <time>": the recheck fallback, never worded as a reset.
+    static func recheckLine(_ at: Date, timeZone: TimeZone = .current) -> String {
+        "Checking again at \(resetLabel(at, timeZone: timeZone))"
+    }
+
     static func resetHint(structuredReset: Date?, reason: String, now: Date,
+                          resumeSource: CommandemChat.ResumeSource = .provider,
                           timeZone: TimeZone = .current) -> String? {
+        if resumeSource == .recheck {
+            if let hint = absoluteResetHint(in: reason, timeZone: timeZone) {
+                return hint > now ? "Available after \(resetLabel(hint, timeZone: timeZone))"
+                                  : "Reported reset: \(resetLabel(hint, timeZone: timeZone))"
+            }
+            return structuredReset.map { recheckLine($0, timeZone: timeZone) }
+        }
         guard let reset = structuredReset ?? absoluteResetHint(in: reason, timeZone: timeZone) else { return nil }
         let label = resetLabel(reset, timeZone: timeZone)
         return reset > now ? "Available after \(label)" : "Reported reset: \(label)"

@@ -313,9 +313,20 @@ import XCTest
                 XCTAssertEqual(driver.model.pendingUsageProject, project)
                 XCTAssertEqual(driver.model.pendingWindowCommand, "usageDetails")
             }
-            // The new raw reset parser is presentation-only. Current quota
-            // scheduling receives no structured reset for this provider text.
-            XCTAssertNil(driver.chat.quotaHold?.resetsAt)
+            // The raw reset parser is presentation-only. The hold still has a resume
+            // time (never held forever), but its source is our recheck timer and the
+            // notice must not show that time as a reset.
+            let hold = try XCTUnwrap(driver.chat.quotaHold)
+            XCTAssertEqual(hold.resumeSource, .recheck, "no structured reset: the source is the recheck")
+            let fallback = try XCTUnwrap(hold.resetsAt, "a limit hold always has a resume time")
+            XCTAssertLessThanOrEqual(fallback.timeIntervalSinceNow, CommandemChat.noResetRecheck + 5)
+            // Every label that carries the fallback time must say it is a recheck.
+            let phrases = [ChatLimitDockPresentation.resetPhrase(fallback, now: Date()),
+                           ChatUsageLimitPresentation.resetLabel(fallback)]
+            let shownAsReset = labels.filter { label in
+                phrases.contains { label.contains($0) } && !label.contains("Checking again")
+            }
+            XCTAssertTrue(shownAsReset.isEmpty, "RECHECK_FALLBACK_MUST_NOT_BE_SHOWN_AS_A_RESET: \(shownAsReset)")
             XCTAssertNil(driver.chat.limitResumeController?.pending,
                 "This absolute raw hint does not change the existing qualified-resume contract")
         }

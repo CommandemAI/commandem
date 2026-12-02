@@ -8632,7 +8632,7 @@ enum Snapshot {
         // Mission 443: chat checkout routing. Both states share a row so the
         // branch label and compact Land/main controls stay visually reviewable.
         trace("57-chat-quota-hold")
-        shot("57-chat-quota-hold", into: dir, size: CGSize(width: 720, height: 120)) {
+        shot("57-chat-quota-hold", into: dir, size: CGSize(width: 720, height: 170)) {
             let now = Date()
             let hold = CommandemChat.QuotaHold(
                 kind: .limit,
@@ -8642,7 +8642,16 @@ enum Snapshot {
             let credits = CommandemChat.QuotaHold(
                 kind: .credits, reason: "Credit balance is too low",
                 resetsAt: nil, hits: 1, startedAt: now, sendAtReset: false)
+            // No reset stated by the provider: the time is our own recheck, worded as such.
+            let recheck = CommandemChat.QuotaHold(
+                kind: .limit, reason: "You've hit your usage limit. Try again later.",
+                resetsAt: now.addingTimeInterval(30 * 60), resumeSource: .recheck,
+                hits: 1, startedAt: now, sendAtReset: false)
             return VStack(alignment: .leading, spacing: 14) {
+                ChatQuotaHoldBanner(hold: recheck, heldCount: 0, currentAgent: "codex",
+                                    window: nil, now: now,
+                                    combineCount: nil, onSendAtReset: { _ in }, onCombine: {}, onSendNow: {},
+                                    onSwitchAgent: { _ in }, onDismiss: {})
                 ChatQuotaHoldBanner(hold: hold, heldCount: 2, currentAgent: "claude",
                                     window: "five_hour", now: now,
                                     combineCount: 2, onSendAtReset: { _ in }, onCombine: {}, onSendNow: {},
