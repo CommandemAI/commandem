@@ -66,6 +66,15 @@ enum DemoData {
      "cards_total":1,"card_cap":6,"row_cap":3,"sources":{"waiting":{"status":"ok"},"runs":{"status":"ok"},"receipts":{"status":"ok"}}}
     """#.utf8))
 
+    // A Bots read for demo mode: the same shape the Go handler writes.
+    static let bots: BotsResponse = try! JSONDecoder().decode(BotsResponse.self, from: Data(#"""
+    {"templates":[
+     {"name":"review-pair","description":"Two reviewers read the same change.","version":1,"builtin":true},
+     {"name":"nightly-sweep","description":"Tidy the roadmap and report.","version":3,"builtin":false},
+     {"name":"audit","version":2,"builtin":false,"shadows_builtin":true}],
+     "loadouts":[{"id":"careful","name":"Careful","agent":"claude"},{"id":"fast","name":"Fast","built_in":true}]}
+    """#.utf8))
+
     static let queue = QueueResponse(
         runs: [
             WebRun(runID: "demo-1", project: "commandem", task: "Add unit tests for the attention rules package",
