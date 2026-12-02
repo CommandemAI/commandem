@@ -278,6 +278,20 @@ final class AdmiralStepsTests: XCTestCase {
         XCTAssertEqual(sink.texts, ["CLICKED POST"])
     }
 
+    /// Rows carry Go's real message shape (marker with the step id, project,
+    /// title). Clicking the second step must post text that names the second.
+    private static let namedRows = #"{"admiral_steps":{"count":2,"awaiting":0,"next_id":"alpha:m-1:t-1","steps":[{"id":"alpha:m-1:t-1","project":"alpha","task_id":"t-1","title":"Pick the store","kind":"decision","status":"pending","message":"[commandem owner step t-1] Owner step from alpha: Pick the store"},{"id":"beta:m-2:t-2","project":"beta","task_id":"t-2","title":"Approve the release","kind":"decision","status":"pending","message":"[commandem owner step t-2] Owner step from beta: Approve the release"}]}}"#
+
+    func testResolvePostedTextNamesTheClickedStep() async {
+        let sink = Sink()
+        let r = await resolveStore(sink, json: Self.namedRows).resolve(project: "beta", taskID: "t-2")
+        XCTAssertEqual(r, .posted)
+        XCTAssertEqual(sink.texts.count, 1)
+        let text = sink.texts.first ?? ""
+        for want in ["t-2", "beta", "Approve the release"] { XCTAssertTrue(text.contains(want), "post lacks \(want): \(text)") }
+        for other in ["t-1", "alpha", "Pick the store"] { XCTAssertFalse(text.contains(other), "post names the other step (\(other)): \(text)") }
+    }
+
     func testResolveSaysWhyItCannotPost() async {
         let sink = Sink()
         let asked = await resolveStore(sink, json: Self.twoRows).resolve(project: "beta", taskID: "t-3")
