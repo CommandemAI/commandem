@@ -307,3 +307,26 @@ func TestSwarmTemplateLoadoutDisclosureAndAvailability(t *testing.T) {
 		t.Fatalf("blockers must make execution unavailable: %+v", blocked)
 	}
 }
+
+// F6: a worker's own Loadout must not shadow the squadron-wide Loadout's
+// mode or privacy, and an unknown squadron-wide Loadout is refused even when
+// every worker names its own.
+func TestSwarmTemplateWorkerLoadoutKeepsSquadronWideLimits(t *testing.T) {
+	f := templateCLISetup(t)
+	writeTestLoadouts(t, f.support,
+		loadout.Loadout{ID: "w", Name: "wide-plan", Agent: "claude", PermissionMode: "plan"},
+		loadout.Loadout{ID: "s", Name: "wide-strict", Agent: "claude", PermissionMode: "bypassPermissions", PrivacyMode: "strict"},
+		loadout.Loadout{ID: "o", Name: "own-full", Agent: "claude", PermissionMode: "bypassPermissions"})
+	plan := loadoutPreview(t, f, "shadow", "name='shadow'\n[routing]\nloadout='wide-plan'\n[[worker]]\nproject='Alpha'\ntask='1'\nloadout='own-full'\n")
+	if !plan.Workers[0].LoadoutApplied.ReadOnly {
+		t.Fatalf("worker Loadout shadowed the squadron-wide read-only mode: %+v", plan.Workers[0].LoadoutApplied)
+	}
+	bad := loadoutPreview(t, f, "shadow2", "name='shadow2'\n[routing]\nloadout='wide-strict'\n[[worker]]\nproject='Alpha'\ntask='1'\nloadout='own-full'\n")
+	if len(bad.LoadoutBlockers) != 1 {
+		t.Fatalf("squadron-wide strict privacy was shadowed: %v", bad.LoadoutBlockers)
+	}
+	templateCLISave(t, "shadow3", "name='shadow3'\n[routing]\nloadout='nope'\n[[worker]]\nproject='Alpha'\ntask='1'\nloadout='own-full'\n")
+	if se := templateCLIFail(t, "run", "shadow3", "--json"); !strings.Contains(se, "unknown Loadout") {
+		t.Fatal(se)
+	}
+}
