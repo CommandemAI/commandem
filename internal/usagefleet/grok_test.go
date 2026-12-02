@@ -55,6 +55,24 @@ func TestGrokUsageUnknownIsNeverZero(t *testing.T) {
 	}
 }
 
+func TestGrokUsageRejectsAmbiguousText(t *testing.T) {
+	for _, output := range []string{
+		"1000% used",
+		"-37% used",
+		"37% of the session context window",
+		"Session context: 37% used",
+		"37% used\n45% used",
+	} {
+		t.Run(output, func(t *testing.T) {
+			command := usageScript(t, "printf '%s\\n' '"+output+"'")
+			u := ReadGrokUsage(context.Background(), GrokUsageInput{Home: grokHome(t, true), Command: command})
+			if u.UsedPct != nil || u.Reason == "" {
+				t.Fatalf("ambiguous account usage %+v; want unknown with a reason", u)
+			}
+		})
+	}
+}
+
 func TestGrokUsageReadsAValueForASignedInProfile(t *testing.T) {
 	for out, want := range map[string]float64{"37% used": 37, `{"used_percent": 12.5}`: 12.5, "0% used": 0} {
 		u := ReadGrokUsage(context.Background(), GrokUsageInput{Home: grokHome(t, true), Command: usageScript(t, "echo '"+strings.ReplaceAll(out, "'", "")+"'")})

@@ -4,11 +4,10 @@ package usagefleet
 //
 // The installed Grok CLI (verified against 1.0.62's help, see
 // agentaccount.GrokStatus) has no account-level usage or quota verb: its
-// `usage` takes a session id and `status`/`whoami` do not exist. So by default
-// this reader has nothing to read and says so. The rule it enforces is the
-// fleet's own: unknown is null with a reason, never 0%. A signed-out profile
-// is unknown without ever running anything. A Command can be supplied once a
-// real usage source is observed; until then it stays unset.
+// `usage` takes a session id and `status`/`whoami` do not exist. The account
+// dashboard shows subscription usage, but no machine-readable command has
+// been verified. Unknown usage is null with a reason. A signed-out profile
+// is unknown without running anything.
 
 import (
 	"bytes"
@@ -25,7 +24,8 @@ import (
 
 // GrokUsageInput selects the profile to read. Command is the argv of a usage
 // source that prints either JSON ({"used_percent": 37}) or text ("37% used").
-// Empty means Grok exposes none. Env is the child environment.
+// Leave Command empty until an account-level source is verified. Env is the
+// child environment.
 type GrokUsageInput struct {
 	Home    string
 	Command []string
@@ -43,10 +43,10 @@ type GrokUsage struct {
 
 const (
 	GrokReasonSignedOut = "not signed in: Grok usage is unknown"
-	GrokReasonNoCommand = "Grok exposes no account usage command (its usage verb needs a session id and it has no status verb), so usage is unknown"
+	GrokReasonNoCommand = "no account usage command is verified for Grok; subscription usage is unknown"
 )
 
-var grokPercentText = regexp.MustCompile(`(?i)(\d{1,3}(?:\.\d+)?)\s*%\s*(?:used|of)`)
+var grokPercentText = regexp.MustCompile(`(?i)^(\d{1,3}(?:\.\d+)?)\s*%\s*used$`)
 
 // ReadGrokUsage never reports 0% for a value it did not read.
 func ReadGrokUsage(ctx context.Context, in GrokUsageInput) GrokUsage {
@@ -90,7 +90,8 @@ func parseGrokPercent(s string) (float64, bool) {
 	var j struct {
 		UsedPercent *float64 `json:"used_percent"`
 	}
-	if json.Unmarshal([]byte(strings.TrimSpace(s)), &j) == nil && j.UsedPercent != nil {
+	s = strings.TrimSpace(s)
+	if json.Unmarshal([]byte(s), &j) == nil && j.UsedPercent != nil {
 		return clampPct(*j.UsedPercent)
 	}
 	if m := grokPercentText.FindStringSubmatch(s); m != nil {
