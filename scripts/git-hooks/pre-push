@@ -624,18 +624,45 @@ if [ -f .pre-commit-config.yaml ] \
             fi
             export COMMANDEM_PUSH_GO_CHANGED="$go_changed"
             skip_go=0
-            if tt_msg="$(bash "$tt" check-tree go "$tree" "$_pp_tree" 2>&1)"; then
-                skip_go=1
-                echo "pre-push: skipping go test ./... -- $tt_msg" >&2
+            # SCOPED TESTS (owner decision 2026-12-02, Mission m-8440db10): test
+            # the changed Go packages and everything that imports them, not the
+            # whole suite. The full suite runs nightly and in the background
+            # every few landings (scripts/git-hooks/background-suite.sh). Any
+            # doubt (new branch, unknown base, reserved/hook/policy/go.mod file
+            # in the range, COMMANDEM_FULL_SUITE=1) is the full suite. A scoped
+            # pass is memoized under its own suite name, scope included, so it
+            # never satisfies a full requirement; a full pass satisfies both.
+            ps="$(git rev-parse --show-toplevel 2>/dev/null)/scripts/git-hooks/push-scope.py"
+            go_suite=go
+            scope_file=""
+            if [ -f "$ps" ] && scope_msg="$(python3 "$ps" --repo "$_pp_tree" --base "$_rsha" --head "$full_sha" --out "$export_root/scope" 2>&1)"; then
+                case "$scope_msg" in
+                    scoped:*)
+                        scope_file="$export_root/scope.packages"
+                        go_suite="go-scoped-$(shasum -a 256 "$scope_file" | cut -c1-16)"
+                        ;;
+                esac
+                echo "pre-push: test scope: $scope_msg" >&2
             else
-                echo "pre-push: Go memo miss for tree $tree -- $tt_msg" >&2
+                echo "pre-push: test scope: full (scoping unavailable)" >&2
+            fi
+            if [ "$go_suite" != go ] && tt_msg="$(bash "$tt" check-tree go "$tree" "$_pp_tree" 2>&1)"; then
+                # A recorded FULL pass of this exact tree covers a scoped need.
+                skip_go=1
+                echo "pre-push: skipping go tests -- $tt_msg" >&2
+            elif tt_msg="$(bash "$tt" check-tree "$go_suite" "$tree" "$_pp_tree" 2>&1)"; then
+                skip_go=1
+                echo "pre-push: skipping go tests ($go_suite) -- $tt_msg" >&2
+            else
+                echo "pre-push: Go memo miss for tree $tree ($go_suite) -- $tt_msg" >&2
             fi
             echo "pre-push: testing exported $full_sha (tree $tree), export took $(( $(date +%s) - export_start ))s" >&2
             _ct_tree="$tree"
             if [ "$skip_go" = 1 ]; then
                 (cd "$_pp_tree" && SKIP="${SKIP:+$SKIP,}go-test-all" pre-commit run --hook-stage pre-push --all-files </dev/null) || exit 1
             else
-                (cd "$_pp_tree" && COMMANDEM_GO_TEST_LOG_DIR="$_ct_dir" \
+                (cd "$_pp_tree" && export COMMANDEM_GO_TEST_LOG_DIR="$_ct_dir" &&
+                    if [ -n "$scope_file" ]; then export COMMANDEM_GO_TEST_SCOPE_FILE="$scope_file"; else unset COMMANDEM_GO_TEST_SCOPE_FILE; fi &&
                     pre-commit run --hook-stage pre-push --all-files </dev/null) || exit 1
                 # The suite passed on exactly this tree: record it (refused
                 # when the export was modified or its tree is not $tree).
@@ -644,7 +671,7 @@ if [ -f .pre-commit-config.yaml ] \
                     *)
                         if grep -q 'go-test-all' "$_pp_tree/.pre-commit-config.yaml" &&
                             grep -q 'pre-push' "$_pp_tree/.pre-commit-config.yaml"; then
-                            bash "$tt" record-export go "$tree" "$_pp_tree" >&2 || true
+                            bash "$tt" record-export "$go_suite" "$tree" "$_pp_tree" >&2 || true
                         fi
                         ;;
                 esac
