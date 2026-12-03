@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -45,7 +46,7 @@ func (s *webServer) handleLocalComments(w http.ResponseWriter, r *http.Request) 
 	}
 	view, err := collabsync.DefaultNativeStore().ReadThread(target)
 	if err != nil {
-		webJSON(w, http.StatusInternalServerError, map[string]string{"error": "local comment store unavailable"})
+		webReadFailure(w, http.StatusInternalServerError, "read local comments", err)
 		return
 	}
 	writeWebLocalComments(w, http.StatusOK, view, nil)
@@ -93,12 +94,19 @@ func (s *webServer) handleAddLocalComment(w http.ResponseWriter, r *http.Request
 		Visibility: collabsync.VisibilityProject,
 	})
 	if err != nil {
-		webJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		message := "Could not save the comment. Reload the thread and try again."
+		if errors.Is(err, collabsync.ErrInvalidReplyParent) {
+			message = collabsync.ErrInvalidReplyParent.Error()
+		} else {
+			logWebReadFailure("save local comment", err)
+		}
+		webJSON(w, http.StatusBadRequest, map[string]string{"error": message})
 		return
 	}
 	view, err := collabsync.DefaultNativeStore().ReadThread(target)
 	if err != nil {
-		webJSON(w, http.StatusInternalServerError, map[string]string{"error": "local comment store unavailable"})
+		logWebReadFailure("reload local comments after saving", err)
+		webJSON(w, http.StatusInternalServerError, map[string]string{"error": "The comment was saved. Reload the thread to see it."})
 		return
 	}
 	writeWebLocalComments(w, http.StatusCreated, view, &posted)
