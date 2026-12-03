@@ -692,7 +692,7 @@ extension TranscriptDoc {
             let ref = string.substring(with: r)
             var attrs: [NSAttributedString.Key: Any] = [
                 .font: mono,
-                .backgroundColor: NSColor.secondaryLabelColor.withAlphaComponent(0.12),
+                .backgroundColor: NSColor.adaptive(.secondaryLabelColor, alpha: 0.12),
             ]
             if NoteFileRefs.resolveForRender(ref, root: root) != nil {
                 attrs[.foregroundColor] = ink

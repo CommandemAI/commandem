@@ -218,7 +218,7 @@ final class ChatTabBarContainerView: NSView {
         // overflow chevron in the crowded strip (2026-11-25).
         overflowButton.wantsLayer = true
         overflowButton.layer?.cornerRadius = 6
-        overflowButton.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.10).cgColor
+        applyOverflowButtonColor()
         overflowButton.contentTintColor = .labelColor
 
         scrollView.drawsBackground = false
@@ -268,6 +268,18 @@ final class ChatTabBarContainerView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// The overflow chevron's fill is a fixed CGColor; re-resolve it against this view's own
+    /// appearance, now and whenever the appearance changes.
+    private func applyOverflowButtonColor() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            overflowButton.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.10).cgColor
+        }
+    }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyOverflowButtonColor()
+    }
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
@@ -542,14 +554,25 @@ private final class ChatTabEdgeFadeView: NSView {
     init(leading: Bool) {
         super.init(frame: .zero)
         wantsLayer = true
-        gradient.colors = [NSColor.windowBackgroundColor.withAlphaComponent(0.9).cgColor,
-                           NSColor.windowBackgroundColor.withAlphaComponent(0).cgColor]
+        applyGradientColors()
         gradient.startPoint = leading ? CGPoint(x: 0, y: 0.5) : CGPoint(x: 1, y: 0.5)
         gradient.endPoint = leading ? CGPoint(x: 1, y: 0.5) : CGPoint(x: 0, y: 0.5)
         layer?.addSublayer(gradient)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// Gradient stops are fixed CGColors; re-resolve them against this view's own appearance.
+    private func applyGradientColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            gradient.colors = [NSColor.windowBackgroundColor.withAlphaComponent(0.9).cgColor,
+                               NSColor.windowBackgroundColor.withAlphaComponent(0).cgColor]
+        }
+    }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyGradientColors()
+    }
     override var isFlipped: Bool { false }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
