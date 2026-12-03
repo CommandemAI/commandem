@@ -88,6 +88,10 @@ data class ChatEvent (
 
     val id: String? = null,
     val images: List<Image>? = null,
+
+    @SerialName("images_available")
+    val imagesAvailable: Boolean? = null,
+
     val incognito: Boolean? = null,
 
     @SerialName("max_attempts")

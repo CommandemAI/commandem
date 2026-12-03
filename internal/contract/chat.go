@@ -49,6 +49,7 @@ import (
 // shape -- shape is the whole contract (see schema.go's doc comment).
 type ChatEvent struct {
 	Capabilities        []string                `json:"capabilities,omitempty"`
+	ImagesAvailable     *bool                   `json:"images_available,omitempty"`
 	Provider            string                  `json:"provider,omitempty"`
 	Account             string                  `json:"account,omitempty"`
 	Event               string                  `json:"event"`

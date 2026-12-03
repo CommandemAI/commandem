@@ -181,6 +181,9 @@ type ChatEvent struct {
 	ownerTerminal    bool // completes an accepted turn, not an unowned duplicate frame
 	// Capabilities describes implemented adapter actions, not vendor CLI features.
 	Capabilities []string `json:"capabilities,omitempty"`
+	// ImagesAvailable is populated on session-scoped capability events only.
+	// A pointer preserves explicit false on unsupported or revoked peers.
+	ImagesAvailable *bool `json:"images_available,omitempty"`
 	// PersonaSlug / PersonaEnforcement / PersonaLabel ride the hello of a tab
 	// that picked a Persona (personadelivery.go): which persona, how well this
 	// engine on this route enforces it (vocab.json persona_enforcement), and
@@ -473,6 +476,7 @@ type ChatOpts struct {
 	// behavior, so a raw `commandem chat` / old client never regresses.
 	InteractiveApproval bool
 	acpPeerOwner        *acpPeerOwner
+	acpCapabilityEmit   func(ChatEvent)
 	musePeerOwner       *musePeerOwner
 	approvalDecisions   <-chan decisionLine
 	approvalTimeout     time.Duration
