@@ -1,5 +1,21 @@
 # Verb index and command catalog
 
+> Product language (Mission m-004f079c, Stage 6): the labels are Account (a
+> provider sign-in), Profile (an agent's identity card), Persona (an agent
+> definition), Guardrails (the security posture), Member, Squadron template,
+> Tier and Loadout (see `concept_labels` in `contract/vocab.json`). Verbs,
+> flags, stored keys and `--json` keys keep their names; where an entry below
+> still says "profile" for a sign-in, read it as Account. The `profile` verb
+> is the agent identity card; a few flags (`--profile`, `--connection-profile`)
+> keep their frozen names.
+>
+> Roles: the Admiral is the one fleet orchestrator (it replaces the name
+> Commander; `@commander` and the `commander` sub-agent name stay as hidden
+> aliases, and `admiral` and `commander` cannot be squadron member names). The
+> Coordinator is a separate role, held by one lane at a time and handed off,
+> and it is not merged into the Admiral. The Admiral stays above it for owner
+> decisions, approvals and the fleet view.
+
 > Moved verbatim from the root CLAUDE.md (original line ranges: 55,672 823,2086). Unedited.
 
 ## Build & Run
@@ -154,7 +170,7 @@ commandem model --agent antigravity --sign-in # native Terminal sign-in; also su
 commandem model --agent claude --sign-in --embedded --account api --console # Anthropic Console sign-in (API-credit billing); claude only, refused elsewhere and without --sign-in. The app's "Sign in with" choice uses it
 commandem chat <pat> --agent grok --approve # EXPERIMENTAL Grok Build over ACP: watched only, --sandbox workspace, no effort/plan/YOLO; see agent-runtime.md "Grok Build"
 commandem model --agent grok --sign-in --embedded # EXPERIMENTAL: runs `grok login` in the current terminal;
-                              #   no isolated profile unless an account/GROK_HOME is selected
+                              #   no isolated account home unless an account/GROK_HOME is selected
 commandem model --agent codex --check-account # native login status, selected non-secret metadata; also claude
 commandem model --agent grok --check-account # EXPERIMENTAL: grok exposes no status/whoami command, so this
                               #   reports signed_in/out/unknown from the documented auth.json cache's
@@ -167,16 +183,16 @@ commandem model --stress [<name>] [--json] # local model stress battery for the 
                               #   --execute is refused inside an agent run or a plugin (the child must run
                               #   without that marker or no tools are sent). Harness verdict and model
                               #   score are reported apart, never combined. Notes: docs/local-harness-tests.md
-commandem setup --json --only agents # read-only registered agent profiles; bounded free status, no cache or setup writes
+commandem setup --json --only agents # read-only registered agent accounts; bounded free status, no cache or setup writes
 commandem setup cli --install|--uninstall|--status [--json] # link the app's embedded CLI onto PATH (user-writable dir, no root; never overwrites your own binary)
 commandem setup --json --only gh # opt-in content-free GitHub status; no Commandem setup/cache writes
 commandem setup --check --only codex # agent-only readiness; unknown needs attention; other kinds not checked
 commandem reminders --include-owned --json # include project-agent reminders; default rows remain snoozes/focus
 commandem reminders Project --add TEXT --owner SLUG --at RFC3339 # one-shot; delivery requires notify or daemon --notify
 commandem account --agent codex add work # isolated CODEX_HOME; sign in without logging out another account
-commandem account --agent claude add work # isolated CLAUDE_CONFIG_DIR; Gemini profiles are supported too
-commandem account --agent gemini login work # native sign-in inside that profile's isolated GEMINI_CLI_HOME
-commandem account --agent antigravity add work # own HOME per profile (agy keeps state under $HOME/.gemini); git/ssh/gh config symlinked; isolation checked in the 2026-11-30 live canary, two real accounts side by side untried
+commandem account --agent claude add work # isolated CLAUDE_CONFIG_DIR; Gemini accounts are supported too
+commandem account --agent gemini login work # native sign-in inside that account's isolated GEMINI_CLI_HOME
+commandem account --agent antigravity add work # own HOME per account (agy keeps state under $HOME/.gemini); git/ssh/gh config symlinked; isolation checked in the 2026-11-30 live canary, two real accounts side by side untried
 commandem account --agent antigravity login work # launches agy's own sign-in in Terminal under that HOME; Commandem never completes it
 commandem account --agent antigravity status work --json # signed_in true/false from the read-only `agy models` probe under that HOME (no model turn); exit 1 when it cannot be told
 commandem chat <pat> --agent codex --account work # account selection also applies to Claude, Gemini and Antigravity chat/history
@@ -277,7 +293,7 @@ commandem retry --run ID           # stage a NEW queued run from a failed/killed
                                 #   and never rewrites the terminal source record
 commandem retry --run ID --account work
                                 #   explicitly reroute the queued retry to a
-                                #   validated named Profile; never auto-starts
+                                #   validated named account; never auto-starts
 commandem assist <pat> "<ask>"    # request ORCHESTRATOR HELP from inside a
                               #   project (phase 264): stages a plan-only
                               #   help run for owner approval + posts a
