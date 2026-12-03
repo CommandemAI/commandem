@@ -26,18 +26,19 @@ const (
 // ReceiptView is an exact note's content-free state. Outcome retains the
 // routing vocabulary, including routes outside the delivery lifecycle.
 type ReceiptView struct {
-	SchemaVersion  int              `json:"schema_version"`
-	ID             string           `json:"id"`
-	Project        string           `json:"project"`
-	MissionRef     string           `json:"mission_ref,omitempty"`
-	Lifecycle      ReceiptLifecycle `json:"lifecycle,omitempty"`
-	Outcome        Outcome          `json:"outcome,omitempty"`
-	StagedAt       time.Time        `json:"staged_at"`
-	ResolvedAt     *time.Time       `json:"resolved_at,omitempty"`
-	ReadAt         *time.Time       `json:"read_at,omitempty"`
-	ProviderStatus string           `json:"provider_status,omitempty"`
-	ActedAt        *time.Time       `json:"acted_at,omitempty"`
-	ActedEvidence  string           `json:"acted_evidence,omitempty"`
+	SchemaVersion     int              `json:"schema_version"`
+	ID                string           `json:"id"`
+	Project           string           `json:"project"`
+	MissionRef        string           `json:"mission_ref,omitempty"`
+	Lifecycle         ReceiptLifecycle `json:"lifecycle,omitempty"`
+	CoordinationState string           `json:"coordination_state,omitempty"`
+	Outcome           Outcome          `json:"outcome,omitempty"`
+	StagedAt          time.Time        `json:"staged_at"`
+	ResolvedAt        *time.Time       `json:"resolved_at,omitempty"`
+	ReadAt            *time.Time       `json:"read_at,omitempty"`
+	ProviderStatus    string           `json:"provider_status,omitempty"`
+	ActedAt           *time.Time       `json:"acted_at,omitempty"`
+	ActedEvidence     string           `json:"acted_evidence,omitempty"`
 }
 
 var (
@@ -59,6 +60,10 @@ func LookupReceipt(id string, now time.Time) (ReceiptView, error) {
 		return view, nil
 	}
 	if ack, ok := readAck(id); ok && !ack.ActedAt.After(now) {
+		if view.Outcome == OutcomeDelivered && view.ResolvedAt != nil &&
+			!ack.ActedAt.Before(*view.ResolvedAt) && ackRecipientMatches(id, ack.From) {
+			view.CoordinationState = "acked"
+		}
 		view.Lifecycle, view.ActedAt, view.ActedEvidence = ReceiptActed, &ack.ActedAt, ack.Evidence
 	}
 	return view, nil
@@ -144,7 +149,7 @@ func lookupStagedReceipt(id string) (ReceiptView, error) {
 		return ReceiptView{}, os.ErrNotExist
 	}
 	return ReceiptView{SchemaVersion: ReceiptSchemaVersion, ID: id, Project: record.Project,
-		Lifecycle: ReceiptStaged, StagedAt: record.CreatedAt}, nil
+		Lifecycle: ReceiptStaged, CoordinationState: string(OutcomeStored), StagedAt: record.CreatedAt}, nil
 }
 
 func projectReceipt(receipt Receipt, now time.Time) ReceiptView {
@@ -153,10 +158,12 @@ func projectReceipt(receipt Receipt, now time.Time) ReceiptView {
 	switch receipt.Outcome {
 	case OutcomeStored:
 		view.Lifecycle, view.ResolvedAt = ReceiptStaged, nil
+		view.CoordinationState = string(OutcomeStored)
 	case OutcomeDelivered:
 		view.Lifecycle = ReceiptDelivered
 		statuses, _ := DeliveryStatuses([]Receipt{receipt}, now)
 		view.ProviderStatus = statuses[0].Status
+		view.CoordinationState = coordinationLifecycle(receipt, statuses[0], now)
 		if receipt.ReadAt != nil && !receipt.ReadAt.After(now) {
 			view.Lifecycle, view.ReadAt = ReceiptRead, receipt.ReadAt
 		}
