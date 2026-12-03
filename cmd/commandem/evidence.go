@@ -36,6 +36,13 @@ type runEvidenceBundle struct {
 }
 
 func cmdEvidence(cmd *cobra.Command, args []string) int {
+	if cmd.Flags().Changed("mission") || cmd.Flags().Changed("attach") {
+		return cmdMissionEvidence(cmd, args)
+	}
+	if cmd.Flags().Changed("json") {
+		fmt.Fprintln(os.Stderr, "commandem: --json requires --mission")
+		return 2
+	}
 	ref, _ := cmd.Flags().GetString("swarm")
 	if (ref == "" && len(args) != 1) || (ref != "" && len(args) != 0) || (cmd.Flags().Changed("swarm") && ref == "") {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem evidence <run-id> [--output PATH] or commandem evidence --swarm <swarm> [--output PATH]")
