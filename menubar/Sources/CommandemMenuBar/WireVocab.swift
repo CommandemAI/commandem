@@ -688,3 +688,37 @@ enum ChatErrorClassVocab: String, CaseIterable {
     case blockedSend = "blocked_send"
     case unknown
 }
+
+/// Lane-name format mirror of contract/vocab.json `lane_names`. Go mints the
+/// name (`announce name ensure`) from the registered workbench project; the
+/// app only shows what Go bound, so this mirror exists to pin the shared
+/// format. A lane in a workbench is `@<project>-wb-<slot>`; a main-checkout
+/// lane keeps `@<project>-<agent>`. Retired names stay as aliases in Go.
+enum LaneNameVocab {
+    static let workbenchInfix = "wb"
+    static let workbenchFormat = "@{project}-wb-{slot}"
+    static let mainCheckoutFormat = "@{project}-{agent}"
+
+    /// Lowercase [a-z0-9-] slug, matching Go's announce.nameSlug.
+    static func slug(_ raw: String) -> String {
+        var out = ""
+        for scalar in raw.lowercased().unicodeScalars {
+            if (scalar.value >= 97 && scalar.value <= 122) || (scalar.value >= 48 && scalar.value <= 57) {
+                out.unicodeScalars.append(scalar)
+            } else if !out.isEmpty, !out.hasSuffix("-") {
+                out += "-"
+            }
+        }
+        while out.hasSuffix("-") { out.removeLast() }
+        return out.isEmpty ? "project" : out
+    }
+
+    /// The handle (without "@") for a lane. A workbench slot, when the lane is
+    /// registered as one, wins over the agent word.
+    static func handle(project: String, agent: String, workbenchSlot: String?) -> String {
+        if let slot = workbenchSlot, !slot.isEmpty {
+            return "\(slug(project))-\(workbenchInfix)-\(slug(slot))"
+        }
+        return "\(slug(project))-\(slug(agent))"
+    }
+}
