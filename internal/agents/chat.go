@@ -423,12 +423,13 @@ type ChatImageReference struct {
 
 // ChatOpts configures one proxy session.
 type ChatOpts struct {
-	CheckScopeID         string // explicit isolated Mission-check epoch; no ordinary chat default
-	approvalConversation string
-	toolGrantProvider    string
-	Project              string // display name (lock + hello)
-	WorkingDir           string // claude runs here
-	AgentHome            string // selected account's vendor state root; empty inherits the process default
+	codexImageAttachments []string // per-turn base64 input; never persisted in the local chat copy
+	CheckScopeID          string   // explicit isolated Mission-check epoch; no ordinary chat default
+	approvalConversation  string
+	toolGrantProvider     string
+	Project               string // display name (lock + hello)
+	WorkingDir            string // claude runs here
+	AgentHome             string // selected account's vendor state root; empty inherits the process default
 	// CarryOverSession (Admiral tab only) lets Chat copy a resume session that
 	// lives under a sibling account into this account, instead of only warning.
 	CarryOverSession bool

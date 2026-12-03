@@ -311,6 +311,9 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		(agent.Name() == "muse" && MuseApprovalEnabled(opts)) ||
 		APIProviderToolEnabled(agent.Name(), opts)
 	capabilities := []string{"interrupt"}
+	if agent.Name() == "codex" {
+		capabilities = append(capabilities, "images")
+	}
 	if interactive {
 		capabilities = append(capabilities, "approvals")
 	}
@@ -658,16 +661,17 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: agent.Name() + ": invalid chat input; expected a JSON text message"})
 				continue
 			}
-			if len(msg.Images) > 0 {
+			if len(msg.Images) > 0 && agent.Name() != "codex" {
 				emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: agent.Name() + ": image attachments are not supported by this chat adapter; no part of this message was sent"})
 				continue
 			}
 			text := strings.TrimSpace(msg.Text)
-			if text == "" {
+			fields := strings.Fields(text)
+			if len(fields) == 0 && len(msg.Images) == 0 {
 				continue
 			}
-			if strings.Fields(text)[0] == "/compact" || strings.Fields(text)[0] == "/fork" {
-				emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: agent.Name() + ": this chat adapter does not support " + strings.Fields(text)[0] + "; the command was not sent as a prompt"})
+			if len(fields) > 0 && (fields[0] == "/compact" || fields[0] == "/fork") {
+				emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: agent.Name() + ": this chat adapter does not support " + fields[0] + "; the command was not sent as a prompt"})
 				continue
 			}
 			markWaiting(false)
@@ -678,6 +682,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			cancelTurn = cancel
 			sid := resumeID
 			turnOpts := privacyTurnOpts(opts, msg, "turn")
+			turnOpts.codexImageAttachments = msg.Images
 			turnOpts.privacyLabel = privacyLabelEmitter(emit, firstNonEmpty(msg.ID, msg.PrivacyMessageID))
 			// The Commandem-kept copy writes nothing for a held, labeled or
 			// privacy-override turn, a private tab, or a skip-list agent.
@@ -1045,8 +1050,16 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 			fmt.Fprintln(os.Stderr, line)
 		}
 	}
+	var codexImages [][]byte
+	if len(opts.codexImageAttachments) > 0 {
+		codexImages, err = decodeCodexChatImages(opts.codexImageAttachments)
+		if err != nil {
+			emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: err.Error()})
+			return resumeID, nil
+		}
+	}
 	if agent.Name() == "codex" && CodexApprovalEnabled(opts) {
-		return runCodexApprovalTurn(ctx, opts, resumeID, text, emit)
+		return runCodexApprovalTurn(ctx, opts, resumeID, text, emit, codexImages...)
 	}
 	if agent.Name() == "gemini" && GeminiApprovalEnabled(opts) {
 		return runGeminiApprovalTurn(ctx, opts, resumeID, text, emit)
@@ -1107,6 +1120,19 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 		cmd = agy.commandAt(ctx, opts.AgentHome, opts.WorkingDir, resumeID, text, opts.Model, mode, opts.Effort)
 	} else {
 		cmd = agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, mode, opts.Effort)
+	}
+	if len(codexImages) > 0 {
+		paths, cleanup, err := stageCodexChatImages(codexImages)
+		if err != nil {
+			emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: err.Error()})
+			return resumeID, nil
+		}
+		defer cleanup()
+		var imageArgs []string
+		for _, path := range paths {
+			imageArgs = append(imageArgs, "--image="+path)
+		}
+		cmd.Args = insertBeforeMarker(cmd.Args, "--", imageArgs)
 	}
 	if len(opts.personaArgs) > 0 {
 		cmd.Args = insertBeforePrompt(cmd.Args, opts.personaArgs)
