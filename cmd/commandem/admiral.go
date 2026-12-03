@@ -24,6 +24,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/squadron"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/sysmon"
+	"github.com/CommandemAI/commandem/internal/writewindow"
 )
 
 // cmdAdmiral is the thin verb: wiring only. Gathering, the triggers and the
@@ -304,14 +305,27 @@ func admiralSources() admiral.Sources {
 		}
 		return all, err
 	})
+	lanes := sync.OnceValues(func() ([]chatlanes.Entry, error) {
+		snapshot, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+		if err == nil && snapshot.SourceStatus != chatlanes.SourceAvailable {
+			err = fmt.Errorf("chat lane ledger is %s", snapshot.SourceStatus)
+		}
+		if err == nil && len(snapshot.Warnings) > 0 {
+			err = fmt.Errorf("chat lane ledger has %d field or row warnings", len(snapshot.Warnings))
+		}
+		return snapshot.Lanes, err
+	})
 	prefs, _ := support.LoadPreferencesReadOnly()
 	return admiral.Sources{
+		WriteWindows:    writewindow.New(support.InspectionPath("write-windows")).ActiveLeases,
+		ChatLanes:       lanes,
+		ProcessMatches:  admiralProcessMatches,
 		SupportDir:      support.Dir(),
 		LaneLiveMinutes: prefs.LaneLiveMinutes,
 		Squadrons: func() ([]rules.AdmSquadron, error) {
 			all, err := boards()
 			deps, now := squadronDepsFor(true), time.Now()
-			lanes, _ := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+			chatEntries, _ := lanes()
 			var out []rules.AdmSquadron
 			n, _ := resolveBuildSlots()
 			slotSessions := buildslot.ActiveSessions(n)
@@ -319,7 +333,7 @@ func admiralSources() admiral.Sources {
 				if sq.Closed() {
 					continue
 				}
-				q := admiral.FromView(squadron.Derive(sq, now, deps), lanes.Lanes, admiralProcessMatches)
+				q := admiral.FromView(squadron.Derive(sq, now, deps), chatEntries, admiralProcessMatches)
 				q.CoordinatorBuildSlot = q.CoordinatorSession != "" && slotSessions[q.CoordinatorSession]
 				out = append(out, q)
 			}
