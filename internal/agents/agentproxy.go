@@ -269,6 +269,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		return ErrGeminiPlanUnavailable
 	}
 	ctx = WithPrivacy(ctx, ChatPrivacy(opts)) // exported to every provider child (applyRunID)
+	_, customACP := agent.(*acpCustomAgent)
 	switch agent.(type) {
 	case *acpCustomAgent, grokTurnAgent:
 		opts.acpPeerOwner = &acpPeerOwner{ctx: ctx}
@@ -615,6 +616,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		terminal     *ChatEvent
 		roadmapRef   string
 		copyTurn     *chatCopyTurn
+		unsentSeed   string
 	}
 	done := make(chan completion, 1)
 	var cancelTurn context.CancelFunc
@@ -661,7 +663,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: agent.Name() + ": invalid chat input; expected a JSON text message"})
 				continue
 			}
-			if len(msg.Images) > 0 && !chatImagesSupported(agent, opts) {
+			if len(msg.Images) > 0 && !customACP && !chatImagesSupported(agent, opts) {
 				emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: agent.Name() + ": image attachments are not supported by this chat adapter; no part of this message was sent"})
 				continue
 			}
@@ -674,6 +676,21 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: agent.Name() + ": this chat adapter does not support " + fields[0] + "; the command was not sent as a prompt"})
 				continue
 			}
+			turnOpts := privacyTurnOpts(opts, msg, "turn")
+			if customACP && len(msg.Images) > 0 {
+				if turnOpts.PrivacyAuthorization != nil {
+					emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: "ACP image attachments cannot use a text-only privacy authorization; no part of this message was sent"})
+					continue
+				}
+				images, err := decodeChatImages("ACP", msg.Images)
+				if err != nil {
+					emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: err.Error()})
+					continue
+				}
+				turnOpts.acpImages = images
+			} else {
+				turnOpts.codexImageAttachments = msg.Images
+			}
 			markWaiting(false)
 			if msg.ID != "" {
 				emit(ChatEvent{Event: "input_started", Ts: nowRFC(), UserMessageID: msg.ID})
@@ -681,8 +698,6 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			turnCtx, cancel := context.WithCancel(ctx)
 			cancelTurn = cancel
 			sid := resumeID
-			turnOpts := privacyTurnOpts(opts, msg, "turn")
-			turnOpts.codexImageAttachments = msg.Images
 			turnOpts.privacyLabel = privacyLabelEmitter(emit, firstNonEmpty(msg.ID, msg.PrivacyMessageID))
 			// The Commandem-kept copy writes nothing for a held, labeled or
 			// privacy-override turn, a private tab, or a skip-list agent.
@@ -704,12 +719,10 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			}
 			turnSeq++
 			seq := turnSeq
-			turnPrompt := msg.Text
-			if freshSeed != "" {
-				turnPrompt = freshSeed + turnPrompt
-				freshSeed = ""
-			}
-			go func(roadmapRef, prompt string, sequence int, bridge *providerApprovalBridge) {
+			seed := freshSeed
+			turnPrompt := seed + msg.Text
+			freshSeed = ""
+			go func(roadmapRef, prompt, seed string, sequence int, bridge *providerApprovalBridge) {
 				defer bridge.close()
 				// Publish the terminal only from the owner loop. Otherwise a
 				// Stop between a vendor result and this completion can emit
@@ -737,16 +750,28 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				var manifest contextmanifest.Manifest
 				var next string
 				var err error
+				var unsentSeed string
 				if turnOpts.PrivacyAuthorization == nil {
 					err = privacyPreflight(turnOpts, agent.Name(), prompt, agent.Name() != "local", privacyRecoveryTurnScope(turnOpts))
 				}
 				if err != nil {
 					captureDeniedContext(turnOpts, agent.Name(), turnOpts.approvalConversation, sid, prompt, sequence)
 				} else {
-					if turnOpts.PrivacyAuthorization == nil {
+					if len(turnOpts.acpImages) > 0 {
+						// The caption belongs to the delivered context only
+						// after this peer accepts an image-bearing write.
+						turnOpts.onACPImagePromptSent = func(sessionID string) {
+							manifest = captureInteractiveContext(turnOpts, agent.Name(), prompt, sessionID, sequence)
+						}
+					} else if turnOpts.PrivacyAuthorization == nil {
 						manifest = captureInteractiveContext(turnOpts, agent.Name(), prompt, sid, sequence)
 					}
 					next, err = runAgentTurnWithRetry(turnCtx, agent, turnOpts, sid, prompt, emitTurn)
+					if len(turnOpts.acpImages) > 0 && errors.Is(err, errACPImagePromptUnsupported) {
+						unsentSeed = seed
+						emitTurn(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: errACPImagePromptUnsupported.Error()})
+						err = nil
+					}
 					if turnOpts.PrivacyAuthorization != nil {
 						if err == nil {
 							manifest = captureInteractiveContext(turnOpts, agent.Name(), prompt, sid, sequence)
@@ -775,8 +800,8 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				// return (and tests can remove their support dir) while the bridge
 				// is still unlinking its approval entry.
 				bridge.close()
-				done <- completion{ownerContext: turnCtx, sid: next, err: err, terminal: terminal, roadmapRef: roadmapRef, copyTurn: copyTurn}
-			}(msg.RoadmapRef, turnPrompt, seq, approvalBridge)
+				done <- completion{ownerContext: turnCtx, sid: next, err: err, terminal: terminal, roadmapRef: roadmapRef, copyTurn: copyTurn, unsentSeed: unsentSeed}
+			}(msg.RoadmapRef, turnPrompt, seed, seq, approvalBridge)
 		}
 		// The queue head stays owned here until its disposition is known. A
 		// non-steering head blocks later requests, preserving old-client FIFO.
@@ -806,6 +831,9 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			}
 			return ctx.Err()
 		case result := <-done:
+			if result.unsentSeed != "" {
+				freshSeed = result.unsentSeed
+			}
 			// The RPC goroutine publishes a consumed request's reply BEFORE
 			// completion. If absent, it never read/wrote that request: queue it.
 			if inFlightSteer != nil {

@@ -20,8 +20,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -340,16 +342,21 @@ func (o *acpPeerOwner) close() {
 }
 
 type acpPeer struct {
-	enc      *json.Encoder
-	stdin    io.WriteCloser
-	incoming <-chan acpRPC
-	readErr  <-chan error
-	stderr   *codexStderr
-	secret   string
-	close    func()
-	sid      string
-	nextID   int
+	enc         *json.Encoder
+	stdin       io.WriteCloser
+	incoming    <-chan acpRPC
+	readErr     <-chan error
+	stderr      *codexStderr
+	secret      string
+	close       func()
+	sid         string
+	nextID      int
+	initialized bool
+	loadSession bool
+	imagePrompt bool
 }
+
+var errACPImagePromptUnsupported = errors.New("ACP peer did not advertise image prompts; no part of this message was sent")
 
 func (p *acpPeer) stderrText() string {
 	text := string(p.stderr.snapshot())
@@ -503,38 +510,48 @@ func initializeACPSession(ctx context.Context, peer *acpPeer, cfg acpConfig, opt
 		}
 	}
 
-	result, err := request("initialize", map[string]any{
-		"protocolVersion": 1,
-		"clientInfo":      map[string]string{"name": "commandem", "version": "1"},
-		"clientCapabilities": map[string]any{
-			"fs":       map[string]bool{"readTextFile": false, "writeTextFile": false},
-			"terminal": false,
-			"auth":     map[string]bool{"terminal": false},
-		},
-	})
-	if err != nil {
-		return sid, err
-	}
-	var initialized struct {
-		ProtocolVersion   int `json:"protocolVersion"`
-		AgentCapabilities struct {
-			LoadSession bool `json:"loadSession"`
-		} `json:"agentCapabilities"`
-	}
-	if json.Unmarshal(result, &initialized) != nil || initialized.ProtocolVersion != 1 {
-		return sid, fmt.Errorf("%s ACP negotiated an unsupported protocol version", cfg.display)
-	}
-
-	if cfg.validateInitialize != nil {
-		if err := cfg.validateInitialize(result); err != nil {
+	if !peer.initialized {
+		result, err := request("initialize", map[string]any{
+			"protocolVersion": 1,
+			"clientInfo":      map[string]string{"name": "commandem", "version": "1"},
+			"clientCapabilities": map[string]any{
+				"fs":       map[string]bool{"readTextFile": false, "writeTextFile": false},
+				"terminal": false,
+				"auth":     map[string]bool{"terminal": false},
+			},
+		})
+		if err != nil {
 			return sid, err
 		}
+		var initialized struct {
+			ProtocolVersion   int `json:"protocolVersion"`
+			AgentCapabilities struct {
+				LoadSession        bool `json:"loadSession"`
+				PromptCapabilities struct {
+					Image bool `json:"image"`
+				} `json:"promptCapabilities"`
+			} `json:"agentCapabilities"`
+		}
+		if json.Unmarshal(result, &initialized) != nil || initialized.ProtocolVersion != 1 {
+			return sid, fmt.Errorf("%s ACP negotiated an unsupported protocol version", cfg.display)
+		}
+		if cfg.validateInitialize != nil {
+			if err := cfg.validateInitialize(result); err != nil {
+				return sid, err
+			}
+		}
+		peer.initialized = true
+		peer.loadSession = initialized.AgentCapabilities.LoadSession
+		peer.imagePrompt = initialized.AgentCapabilities.PromptCapabilities.Image
+	}
+	if len(opts.acpImages) != 0 && !peer.imagePrompt {
+		return sid, errACPImagePromptUnsupported
 	}
 
 	backlog = nil // Only session/load updates can produce history.
 	sessionMethod := "session/new"
 	sessionParams := map[string]any{"cwd": opts.WorkingDir, "mcpServers": []any{}}
-	if sid != "" && cfg.requireLoadCapability && !initialized.AgentCapabilities.LoadSession {
+	if sid != "" && cfg.requireLoadCapability && !peer.loadSession {
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: cfg.display + " cannot resume the saved session. Starting a new conversation."})
 		sid = ""
 	}
@@ -542,7 +559,7 @@ func initializeACPSession(ctx context.Context, peer *acpPeer, cfg acpConfig, opt
 		sessionMethod = "session/load"
 		sessionParams["sessionId"] = sid
 	}
-	result, err = request(sessionMethod, sessionParams)
+	result, err := request(sessionMethod, sessionParams)
 	if err != nil {
 		if cfg.display == "Gemini CLI" {
 			// ACP rejects an ineligible account at session/new with different
@@ -702,12 +719,13 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 	}
 	keepPeerAfterStop := false
 	defer func() {
+		imageRefused := errors.Is(retErr, errACPImagePromptUnsupported)
 		if owner == nil {
 			peer.close()
-		} else if retErr != nil && !keepPeerAfterStop {
+		} else if retErr != nil && !keepPeerAfterStop && !imageRefused {
 			owner.close()
 		}
-		if retErr != nil {
+		if retErr != nil && !imageRefused {
 			text := peer.stderrText()
 			if cfg.cleanStderr != nil {
 				text = cfg.cleanStderr(text)
@@ -735,6 +753,11 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 	} else if resume != peer.sid {
 		return sid, fmt.Errorf("%s ACP peer belongs to a different session", cfg.display)
 	}
+	if len(opts.acpImages) != 0 && !peer.imagePrompt {
+		// This turn was never sent. Keep an owned initialized peer so the
+		// following text send can create or continue its original session.
+		return sid, errACPImagePromptUnsupported
+	}
 
 	peer.nextID++
 	promptID := fmt.Sprintf("commandem-%d", peer.nextID)
@@ -744,11 +767,23 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			return sid, err
 		}
 	}
+	input := make([]any, 0, len(opts.acpImages)+1)
+	if prompt != "" || len(opts.acpImages) == 0 {
+		input = append(input, map[string]any{"type": "text", "text": prompt})
+	}
+	for _, image := range opts.acpImages {
+		// JSON encodes []byte as base64. ACP consumes inline bytes, so
+		// this route never needs to stage a local file or grant file access.
+		input = append(input, map[string]any{"type": "image", "mimeType": http.DetectContentType(image), "data": image})
+	}
 	if err := enc.Encode(map[string]any{
 		"jsonrpc": "2.0", "id": promptID, "method": "session/prompt",
-		"params": map[string]any{"sessionId": sid, "prompt": []any{map[string]any{"type": "text", "text": prompt}}},
+		"params": map[string]any{"sessionId": sid, "prompt": input},
 	}); err != nil {
 		return sid, err
+	}
+	if len(opts.acpImages) != 0 && opts.onACPImagePromptSent != nil {
+		opts.onACPImagePromptSent(sid)
 	}
 
 	toolState := map[string]acpToolCall{}
