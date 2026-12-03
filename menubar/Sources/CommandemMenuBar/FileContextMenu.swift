@@ -63,10 +63,10 @@ enum FileContextMenu {
         case .searchResult:
             rows = [
                 (.openInVSCode, "Open in VS Code"),
-                (.copyPath, "Copy path"),
-                (.copyPathLine, "Copy path:line"),
-                (.copyMatchText, "Copy match text"),
-                (.revealInFinder, "Reveal in Finder")
+                (.revealInFinder, "Reveal in Finder"),
+                (.copyPath, "Copy Path"),
+                (.copyPathLine, "Copy Path:Line"),
+                (.copyMatchText, "Copy Match Text")
             ]
         }
         return rows.map { entry($0.0, $0.1, capabilities, dispatch) }
