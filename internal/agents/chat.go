@@ -2879,6 +2879,11 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 	}
 	contextTurn := contextmanifest.NextSequence(contextOwner) - 1
 	for sc.Scan() {
+		// The caller owns the reader. A blocked Scan may finish after Chat
+		// canceled, so do not process or persist a newly returned line.
+		if ctx.Err() != nil {
+			return
+		}
 		line := strings.TrimSpace(sc.Text())
 		if line == "" {
 			continue
