@@ -22,6 +22,8 @@ import (
 // `make install-native` replaces ~/go/bin/commandem under the
 // launchd-installed (KeepAlive=true) daemon. The process must notice and
 // exit cleanly (status 0, naming the reason on stderr).
+const daemonLoadCeiling = 60 * time.Second
+
 func TestDaemonExitsOnBinarySwap(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
@@ -53,8 +55,11 @@ func TestDaemonExitsOnBinarySwap(t *testing.T) {
 		}
 	}()
 
-	if !waitForSubstring(&stderr, "notification watcher started", 5*time.Second) {
-		t.Fatalf("daemon never logged readiness within 5s; stderr so far:\n%s", stderr.String())
+	// Both waits below return the moment their condition holds; the ceiling
+	// only bounds a genuine hang, so it is sized for a saturated host
+	// (the whole test took ~7s at load 300) rather than an idle one.
+	if !waitForSubstring(&stderr, "notification watcher started", daemonLoadCeiling) {
+		t.Fatalf("daemon never logged readiness within %s; stderr so far:\n%s", daemonLoadCeiling, stderr.String())
 	}
 
 	atomicReplaceExecutable(t, exePath)
@@ -65,8 +70,8 @@ func TestDaemonExitsOnBinarySwap(t *testing.T) {
 		if err != nil {
 			t.Errorf("daemon exited non-zero after a binary swap: %v\nstderr:\n%s", err, stderr.String())
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatalf("daemon did not exit within 5s of its binary being replaced (interval=200ms); stderr so far:\n%s", stderr.String())
+	case <-time.After(daemonLoadCeiling):
+		t.Fatalf("daemon did not exit within %s of its binary being replaced (interval=200ms); stderr so far:\n%s", daemonLoadCeiling, stderr.String())
 	}
 
 	if !strings.Contains(stderr.String(), "installed binary was replaced") {
