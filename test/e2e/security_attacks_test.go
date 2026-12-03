@@ -28,6 +28,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/CommandemAI/commandem/internal/groupsettle"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -646,21 +647,14 @@ func reapedAfterEPERM(err error, target int, liveTargets func([]procRow) int) bo
 
 func settleAfterEPERM(err error, probe func() error, table func() ([]procRow, error),
 	liveTargets func([]procRow) int, bound time.Duration) bool {
-	deadline := time.Now().Add(bound)
-	for errors.Is(err, syscall.EPERM) {
-		if rows, perr := table(); perr == nil && liveTargets(rows) == 0 {
-			return true
+	census := func() (int, error) {
+		rows, perr := table()
+		if perr != nil {
+			return 0, perr // an unreadable table is unknown, never settled
 		}
-		if !time.Now().Before(deadline) {
-			return false
-		}
-		time.Sleep(10 * time.Millisecond)
-		err = probe()
-		if errors.Is(err, syscall.ESRCH) {
-			return true
-		}
+		return liveTargets(rows), nil
 	}
-	return false
+	return groupsettle.Settle(err, probe, census, bound) == groupsettle.Settled
 }
 
 // fakeStarted reports whether the fake log proves a fake process launched
