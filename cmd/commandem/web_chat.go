@@ -65,7 +65,7 @@ func (s *webServer) handleSessions(w http.ResponseWriter, r *http.Request) {
 	provider := normalizedWebChatProvider(r.URL.Query().Get("provider"))
 	sessions, err := cachedWebSessionsFor(provider, p.WorkingDir)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		webReadFailure(w, http.StatusInternalServerError, "list chat sessions", err)
 		return
 	}
 	// Fold each of this project's workbench LANES' own sessions in too,
@@ -393,7 +393,7 @@ func (s *webServer) handleSessionMessages(w http.ResponseWriter, r *http.Request
 	provider := normalizedWebChatProvider(r.URL.Query().Get("provider"))
 	before, limit, perr := parseWebSessionPaging(r.URL.Query())
 	if perr != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, perr.Error()), http.StatusBadRequest)
+		http.Error(w, `{"error":"invalid session paging; check before and limit"}`, http.StatusBadRequest)
 		return
 	}
 	revision, revErr := webSessionRevision(provider, p.WorkingDir, id)
@@ -406,7 +406,11 @@ func (s *webServer) handleSessionMessages(w http.ResponseWriter, r *http.Request
 	}
 	snapshot, err := cachedWebSnapshotFor(provider, p.WorkingDir, id, revision)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusNotFound)
+		if errors.Is(err, os.ErrNotExist) {
+			http.Error(w, `{"error":"session not found"}`, http.StatusNotFound)
+		} else {
+			webReadFailure(w, http.StatusNotFound, "read chat session", err)
+		}
 		return
 	}
 	page, hasMore, nextBefore := pageWebChatMessages(snapshot.Messages, before, limit)
@@ -440,7 +444,7 @@ func parseWebSessionPaging(q url.Values) (before *int, limit int, err error) {
 	if raw := strings.TrimSpace(q.Get("limit")); raw != "" {
 		n, perr := strconv.Atoi(raw)
 		if perr != nil || n <= 0 {
-			return nil, 0, fmt.Errorf("invalid limit %q", raw)
+			return nil, 0, errors.New("invalid limit")
 		}
 		if n > webSessionPageMax {
 			n = webSessionPageMax
@@ -450,7 +454,7 @@ func parseWebSessionPaging(q url.Values) (before *int, limit int, err error) {
 	if raw := strings.TrimSpace(q.Get("before")); raw != "" {
 		n, perr := strconv.Atoi(raw)
 		if perr != nil || n < 0 {
-			return nil, 0, fmt.Errorf("invalid before %q", raw)
+			return nil, 0, errors.New("invalid before")
 		}
 		before = &n
 	}
@@ -838,7 +842,7 @@ type webApproval = contract.Approval
 func (s *webServer) handleApprovals(w http.ResponseWriter, _ *http.Request) {
 	entries, err := approvals.List()
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		webReadFailure(w, http.StatusInternalServerError, "list approvals", err)
 		return
 	}
 	items := make([]webApproval, 0, len(entries))
@@ -885,7 +889,7 @@ func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Reques
 	}
 	e, ok, err := approvals.Get(d.ID)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		webReadFailure(w, http.StatusInternalServerError, "read an approval", err)
 		return
 	}
 	if !ok {
@@ -1548,8 +1552,17 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		}
 		// The stream already started (status 200 sent), so surface the error as
 		// a final NDJSON error event rather than an HTTP code.
+		_, message := webReadFailureCopy(http.StatusInternalServerError)
+		// Preserve the established fixed validation hint without reflecting
+		// arbitrary errors. The agent currently returns an untyped error.
+		const incognitoResume = "incognito chat must start fresh; resume and fork would load or retain prior conversation state"
+		if err.Error() == incognitoResume {
+			message = incognitoResume
+		} else {
+			logWebReadFailure("chat turn", err)
+		}
 		enc := json.NewEncoder(fw)
-		_ = enc.Encode(map[string]string{"event": "error", "message": err.Error()})
+		_ = enc.Encode(map[string]string{"event": "error", "message": message})
 	}
 }
 
@@ -1719,7 +1732,7 @@ func (s *webServer) handlePair(w http.ResponseWriter, r *http.Request) {
 	// power (Mission 803).
 	token, finalName, err := mintDeviceTokenForSource(name, scope, loopbackOnly)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		webReadFailure(w, http.StatusInternalServerError, "mint a paired device token", err)
 		return
 	}
 	writeJSON(w, contract.PairResponse{Token: token, Name: finalName, Scope: scope, AllowDispatch: s.cfg.AllowDispatch})
@@ -1738,7 +1751,7 @@ func (s *webServer) handlePair(w http.ResponseWriter, r *http.Request) {
 func (s *webServer) handlePairDevices(w http.ResponseWriter, _ *http.Request) {
 	ds, err := loadDevices()
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		webReadFailure(w, http.StatusInternalServerError, "list paired devices", err)
 		return
 	}
 	ls, _ := loadLastSeen() // best-effort, same as pairList
@@ -1764,7 +1777,7 @@ func (s *webServer) handlePairDevices(w http.ResponseWriter, _ *http.Request) {
 func (s *webServer) handleUnpairCurrent(w http.ResponseWriter, r *http.Request) {
 	name, found, err := revokeDeviceToken(bearerToken(r))
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		webReadFailure(w, http.StatusInternalServerError, "revoke a paired device", err)
 		return
 	}
 	if !found {
@@ -1824,7 +1837,7 @@ func (s *webServer) handleRunDiff(w http.ResponseWriter, r *http.Request) {
 
 	diff, stat, truncated, err := gitBranchDiff(p.WorkingDir, branch)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		webReadFailure(w, http.StatusInternalServerError, "read run diff", err)
 		return
 	}
 	redacted, _ := secrets.Redact(diff)
