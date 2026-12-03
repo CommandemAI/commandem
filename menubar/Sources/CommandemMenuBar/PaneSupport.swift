@@ -32,16 +32,39 @@ enum MatrixLoadMessage {
         raw.lowercased().contains("already in progress")
     }
 
-    /// The text to show, or nil when nothing should be shown (a failed refresh
-    /// while an older result is on screen keeps showing it, as before).
+    /// The text to show. A failed refresh over an older result keeps that result
+    /// on screen and says so.
     static func text(raw: String, hasData: Bool, title: String) -> String? {
         if isBusy(raw) {
             return hasData ? "A refresh is running. Showing the last result."
                            : "A refresh is running. Try again in a moment."
         }
-        if hasData { return nil }
+        if hasData { return "Couldn't refresh the \(title). Showing the last result." }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "Couldn't load the \(title)." : trimmed
+    }
+}
+
+/// What a Matrix load leaves on screen (audit 2026-12-03, source review item 5).
+/// An unreadable result is never drawn as a blank or stale graph without saying so.
+struct MatrixLoadResolution {
+    var graph: SessionGraphData?
+    /// Full-pane read-failure state (no graph to fall back on).
+    var error: String?
+    /// One line over a still-shown older graph.
+    var notice: String?
+
+    static func resolve(ok: Bool, output: String, combined: String, hasData: Bool, title: String) -> MatrixLoadResolution {
+        guard ok else {
+            let m = MatrixLoadMessage.text(raw: combined, hasData: hasData, title: title)
+            return hasData ? MatrixLoadResolution(notice: m) : MatrixLoadResolution(error: m)
+        }
+        if let d = output.data(using: .utf8), let g = try? JSONDecoder().decode(SessionGraphData.self, from: d) {
+            return MatrixLoadResolution(graph: g)
+        }
+        return hasData
+            ? MatrixLoadResolution(notice: "Couldn't read the refreshed \(title). Showing the last result.")
+            : MatrixLoadResolution(error: "Couldn't read the \(title). Its output was not valid.")
     }
 }
 

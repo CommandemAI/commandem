@@ -28,6 +28,8 @@ struct AllSessionsGraphView: View {
     var paneHost: WorkPaneHost? = nil
     private var inPane: Bool { paneHost != nil }
     private let preview: SessionGraphData?
+    /// Snapshot seam: render the read-failure state (a preview never shells).
+    private let previewError: String?
 
     @Environment(\.dismiss) private var dismiss
     @State private var data: SessionGraphData?
@@ -49,14 +51,16 @@ struct AllSessionsGraphView: View {
 
     /// Pane form: the window owns one stable `actions` object.
     init(commandemPath: String?, preview: SessionGraphData? = nil,
-         actions: MatrixPaneActions, paneHost: WorkPaneHost? = nil) {
+         actions: MatrixPaneActions, paneHost: WorkPaneHost? = nil, previewError: String? = nil) {
         self.paneHost = paneHost
+        self.previewError = previewError
+        _loadError = State(initialValue: previewError)
         self.commandemPath = commandemPath
         self.actions = actions
         self.preview = preview
         _data = State(initialValue: preview)
         _derived = State(initialValue: preview.map(Self.derive))
-        _loading = State(initialValue: preview == nil)
+        _loading = State(initialValue: preview == nil && previewError == nil)
     }
 
     /// Closure form for hosts that are not a pane (snapshots, tests). It wraps
@@ -66,10 +70,10 @@ struct AllSessionsGraphView: View {
     init(commandemPath: String?, preview: SessionGraphData? = nil,
          onSelectProject: @escaping (String) -> Void,
          onOpenSession: @escaping (SessionGraphNode) -> Void = { _ in },
-         paneHost: WorkPaneHost? = nil) {
+         paneHost: WorkPaneHost? = nil, previewError: String? = nil) {
         self.init(commandemPath: commandemPath, preview: preview,
                   actions: MatrixPaneActions(selectProject: onSelectProject, openSession: onOpenSession),
-                  paneHost: paneHost)
+                  paneHost: paneHost, previewError: previewError)
     }
 
     var body: some View {
@@ -130,7 +134,7 @@ struct AllSessionsGraphView: View {
         .frame(minWidth: inPane ? nil : 900, idealWidth: inPane ? nil : 1180, maxWidth: .infinity,
                minHeight: inPane ? nil : 640, idealHeight: inPane ? nil : 840, maxHeight: .infinity)
         .task {
-            if preview == nil { await load() }
+            if preview == nil, previewError == nil { await load() }
         }
         .onDisappear { gate.invalidate() }
         .sheet(isPresented: $showLabelingQueue) {
@@ -146,10 +150,14 @@ struct AllSessionsGraphView: View {
         } else if loading {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let loadError {
-            VStack(spacing: 6) {
+            VStack(spacing: Space.sm) {
                 Image(systemName: "exclamationmark.triangle").font(.title).foregroundStyle(.secondary)
                 Text(loadError).font(.caption).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).textSelection(.enabled)
+                Button("Try again") { Task { await load(force: true) } }.controlSize(.small)
+                    .accessibilityIdentifier("matrix.tryagain")
             }
+            .padding(Space.md)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let data, let derived {
             graph(data, derived)
@@ -436,19 +444,15 @@ struct AllSessionsGraphView: View {
         // A newer load (or a closed pane) owns the state now: drop this result.
         guard gate.isCurrent(ticket) else { return }
         loading = false
-        guard res.ok, let json = res.output.data(using: .utf8) else {
-            let message = MatrixLoadMessage.text(raw: res.combined, hasData: data != nil,
-                                                 title: ProductWorkspace.matrix.title)
-            if data == nil { loadError = message } else { loadNotice = message }
-            return
-        }
-        if let fresh = try? JSONDecoder().decode(SessionGraphData.self, from: json) {
+        let outcome = MatrixLoadResolution.resolve(ok: res.ok, output: res.output, combined: res.combined,
+                                                   hasData: data != nil, title: ProductWorkspace.matrix.title)
+        if let fresh = outcome.graph {
             data = fresh
             derived = Self.derive(fresh)
             analysis = nil   // re-fetched -> the LLM analysis may be stale
-        } else if data == nil {
-            loadError = "Couldn't parse the \(ProductWorkspace.matrix.title)."
         }
+        loadError = outcome.error
+        loadNotice = outcome.notice
     }
 
     static func indexStatusHelp(_ stats: SessionGraphBuildStats) -> String {

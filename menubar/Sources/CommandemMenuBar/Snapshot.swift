@@ -5476,6 +5476,12 @@ enum Snapshot {
                                      onSelectProject: { _ in }, paneHost: WorkPaneHost())
             }
         }
+        shot("20c-matrix-read-failed", into: dir, size: CGSize(width: 650, height: 360)) {
+            SuperPaneChrome(title: WorkPane.matrix.title, icon: WorkPane.matrix.icon, host: WorkPaneHost(), contentKey: "matrix-failed") {
+                AllSessionsGraphView(commandemPath: nil, onSelectProject: { _ in }, paneHost: WorkPaneHost(),
+                                     previewError: "Couldn't read the Matrix. Its output was not valid.")
+            }
+        }
         shot("20c-matrix-wide", into: dir, size: CGSize(width: 1300, height: 760)) {
             SuperPaneChrome(title: WorkPane.matrix.title, icon: WorkPane.matrix.icon, host: WorkPaneHost(), contentKey: "matrix") {
                 AllSessionsGraphView(commandemPath: nil, preview: gData,
