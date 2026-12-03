@@ -93,7 +93,7 @@ extension CommandemAPI {
 
     private func probeReachability(baseURL: String, token: String) async -> Reachability {
         let normalized = ConnectionProfileCatalog.normalizedURL(baseURL)
-        guard let url = URL(string: normalized + "/api/health") else { return .error("bad URL") }
+        guard let url = URL(string: normalized + "/api/health") else { return .error(MobileReadFailure.reason(for: APIError.badURL)) }
         var req = URLRequest(url: url)
         req.timeoutInterval = 6
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -101,13 +101,13 @@ extension CommandemAPI {
             let (data, resp) = try await MobileTransport.data(for: req)
             guard let http = resp as? HTTPURLResponse else { return .unreachable }
             if http.statusCode == 401 { return .badToken }
-            guard http.statusCode == 200 else { return .error("HTTP \(http.statusCode)") }
+            guard http.statusCode == 200 else { return .error(MobileReadFailure.reason(for: APIError.status(http.statusCode))) }
             let h = try JSONDecoder().decode(HealthResponse.self, from: data)
             return .reachable(allowDispatch: h.allowDispatch ?? false, version: h.version)
         } catch let e as URLError where e.code == .timedOut || e.code == .cannotConnectToHost || e.code == .networkConnectionLost {
             return .unreachable
         } catch {
-            return .error(error.localizedDescription)
+            return .error(MobileReadFailure.reason(for: error))
         }
     }
 
