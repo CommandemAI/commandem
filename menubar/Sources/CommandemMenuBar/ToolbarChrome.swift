@@ -357,9 +357,21 @@ final class ToolbarHairlineView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.6).cgColor
+        applyColor()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// A layer color is a fixed CGColor: set once it keeps the shade of the appearance it was
+    /// resolved under. Re-resolve against this view's own appearance whenever that changes.
+    private func applyColor() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.6).cgColor
+        }
+    }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColor()
+    }
 
     func layoutHairline(in bounds: NSRect) {
         frame = NSRect(x: 0, y: 0, width: bounds.width, height: 1)

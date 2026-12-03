@@ -352,7 +352,7 @@ enum TranscriptDoc {
                 if intent.contains(.code) {
                     font = NSFont.monospacedSystemFont(ofSize: base.pointSize - 1,
                                                        weight: .regular)
-                    attrs[.backgroundColor] = NSColor.secondaryLabelColor.withAlphaComponent(0.12)
+                    attrs[.backgroundColor] = NSColor.adaptive(.secondaryLabelColor, alpha: 0.12)
                 }
             }
             var fg = color
@@ -4479,6 +4479,7 @@ struct HoverBarSpec {
 ///  - A SEPARATOR before destructive-ish/rewind actions (Edit onward), so
 ///    "copy this" and "rewrite history" are not adjacent identical buttons.
 final class HoverActionBar: NSView {
+    private weak var blurView: NSVisualEffectView?
     private let spec: HoverBarSpec
     private let onAction: (String, UUID) -> Void
 
@@ -4489,6 +4490,17 @@ final class HoverActionBar: NSView {
         static let icon: CGFloat = 13
         static let inset: CGFloat = 4
         static let gap: CGFloat = 1
+    }
+
+    /// The border is a fixed CGColor; re-resolve it against this view's own appearance.
+    private func applyBorderColor() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            blurView?.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.6).cgColor
+        }
+    }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyBorderColor()
     }
 
     init(spec: HoverBarSpec, onAction: @escaping (String, UUID) -> Void) {
@@ -4507,7 +4519,8 @@ final class HoverActionBar: NSView {
         blur.wantsLayer = true
         blur.layer?.cornerRadius = Metrics.corner
         blur.layer?.borderWidth = 1
-        blur.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.6).cgColor
+        blurView = blur
+        applyBorderColor()
         blur.translatesAutoresizingMaskIntoConstraints = false
         addSubview(blur)
 
