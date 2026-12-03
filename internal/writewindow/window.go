@@ -15,14 +15,16 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/roadmap"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 )
 
-// Older writers must not discard hold metadata or release-token digests.
+// Keep separate writer fences for ordinary, tokenized, and Mission-linked leases.
 const (
 	legacySchemaVersion = 2
-	schemaVersion       = 3
+	tokenSchemaVersion  = 3
+	schemaVersion       = 4
 )
 
 // DefaultHoldTTL limits a new hold when the caller supplies no duration.
@@ -41,6 +43,7 @@ const (
 // Lease is the persisted state for one resolved project.
 type Lease struct {
 	Project       string    `json:"project"`
+	MissionRef    string    `json:"mission_ref,omitempty"`
 	State         State     `json:"state"`
 	Reason        string    `json:"reason"`
 	HolderSession string    `json:"holder_session,omitempty"`
@@ -134,12 +137,19 @@ func holdTokenDigest(token string) string {
 // A zero TTL selects DefaultHoldTTL.
 type HoldOptions struct {
 	HolderSession string
+	MissionRef    string
 	TTL           time.Duration
 	token         string
 }
 
 // HoldWithOptions records a hold with the caller's supplied metadata.
 func (s Store) HoldWithOptions(project, reason string, opts HoldOptions) (Lease, error) {
+	if opts.MissionRef != "" {
+		ref, ok := roadmap.ParseRef(opts.MissionRef)
+		if !ok || ref.ID == "" || ref.Project != strings.TrimSpace(project) {
+			return Lease{}, errors.New("write window hold needs a canonical Mission ref in its own project")
+		}
+	}
 	if opts.TTL < 0 {
 		return Lease{}, errors.New("write window hold TTL must be positive")
 	}
@@ -234,16 +244,23 @@ func (s Store) access(project string, next State, reason string, opts HoldOption
 		return current, nil
 	}
 	want := Lease{Project: project, State: next, Reason: reason, UpdatedAt: now}
+	if next == Released {
+		want.MissionRef = current.MissionRef
+	}
 	if next == Held {
+		want.MissionRef = opts.MissionRef
 		want.HolderSession = opts.HolderSession
 		want.HeldAt = now
 		want.ExpiresAt = now.Add(opts.TTL)
 	}
 	doc := document{SchemaVersion: legacySchemaVersion, Lease: want}
 	if next == Held && opts.token != "" {
-		doc.SchemaVersion = schemaVersion
+		doc.SchemaVersion = tokenSchemaVersion
 		doc.HoldTokenSHA256 = holdTokenDigest(opts.token)
 		want.holdTokenSHA256 = doc.HoldTokenSHA256
+	}
+	if want.MissionRef != "" {
+		doc.SchemaVersion = schemaVersion
 	}
 	data, err := json.Marshal(doc)
 	if err != nil {

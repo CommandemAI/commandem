@@ -1025,9 +1025,12 @@ commandem web --token-file F    # mobile web dashboard: status + dispatch
 - `commandem window open|hold|release [<project>] --reason R` records a local
   Git write window for a registered project and its linked worktrees. The
   holder session is recorded when known. Holds default to two hours and
-  accept a `--ttl` duration. Use `--json` for the resulting named window
-  object. An active hold refuses workbench land and pushes with its holder
-  and reason. Expired holds explain why the operation can proceed. Raw Git
+  accept a `--ttl` duration. A hold can link an existing Mission in the base
+  project with `--mission Project@m-id`. A legacy `Project#N` input is stored
+  as the durable ID. The resulting `--json` window includes `mission_ref`
+  when linked, including after release. An active hold refuses workbench
+  land and pushes with its holder and reason. Expired holds explain why the
+  operation can proceed. Raw Git
   pushes use the installed pre-push hook. Older or missing readers allow
   pushes on hosts with no window state and refuse when it may exist.
 - `commandem workbench take <provider> [<project>] [--json]` and `commandem workbench take --release <slot> [<project>]` (Missions m-d5a7034b, "workbench take hands one slot to one lane") hands out a free slot from a small per-provider pool (`<provider>-1..N`, N = `workbench_pool_size` pref, default 4, max 16) instead of one workbench per task. A slot is free when it has no uncommitted changes, no commits missing from trunk and no running process with its cwd inside; a free slot is brought to trunk with `merge --ff-only` (never a reset) and its path is printed alone on stdout (details on stderr; `--json` key `take`). A new slot is created only while fewer than N exist; otherwise it refuses and names why each slot is busy. The whole decision runs under a per-project lock (bounded 60s wait, then a plain refusal) and writes a RESERVATION (`<support>/workbench-reservations/<project>.json`, schema 1: slot, owner pid + start time of the nearest agent ancestor else the caller, time) that makes the slot busy for other takers and shows in `workbench ls` as "reserved by pid N since T" (`--json` `reserved`); `take --json` adds `reserved_until`. The owner is the nearest agent ancestor process (matched on comm and args; `COMMANDEM_TAKE_OWNER_PID` overrides); when none is identified the reservation is held by TTL alone. A reservation lapses when an identified owner is gone and the slot is untouched after 2 minutes, or after 30 minutes with the slot untouched, and is dropped the moment the slot has uncommitted changes or unlanded commits; `take --release <slot>` clears the reservation and owner lease now. `workbench rm` and `prune --apply` clear removed slots' reservations. A corrupt file is quarantined and read as empty; a newer-schema file is never rewritten. A slot whose folder was deleted is cleaned and recreated. `workbench prune`/`doctor` (with `--apply`) and `workbench rm` also remove registry entries whose folder is gone plus prunable git worktree records (branches kept); counts under `dead_workbenches` in `--json`.
