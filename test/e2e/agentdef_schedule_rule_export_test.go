@@ -192,7 +192,7 @@ func scheduleRuleCLIFixtureBuild778(t *testing.T, root, support string) schedule
 // excluded from mode ownership, just as a normal --help invocation bypasses RunE.
 func scheduleRuleCLIExpectedFlags778() map[string]string {
 	return map[string]string{
-		"json": "bool", "rename": "string", "to": "string", "show": "string", "source": "string", "set": "string",
+		"json": "bool", "shared": "bool", "with-shared": "bool", "rename": "string", "to": "string", "show": "string", "source": "string", "set": "string",
 		"create": "string", "edit": "string", "delete": "string", "description": "string",
 		"model": "string", "tools": "string", "instructions": "string", "templates": "bool",
 		"template": "string", "check-findings": "string", "check-name": "string", "template-gate": "string", "evidence-path": "string",
