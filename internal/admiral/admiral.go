@@ -15,6 +15,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/lanelive"
 	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/squadron"
+	"github.com/CommandemAI/commandem/internal/writewindow"
 )
 
 // Label is the one user-facing name of the orchestrator.
@@ -58,7 +59,9 @@ type Status struct {
 	Muted        []Mute `json:"muted,omitempty"`
 	// BuildSlots is the effective build-slot limit the watch last saw and when
 	// it last changed (load-adaptive slots).
-	BuildSlots *SlotsInfo `json:"build_slots,omitempty"`
+	BuildSlots        *SlotsInfo     `json:"build_slots,omitempty"`
+	WriteWindows      *[]WriteWindow `json:"write_windows,omitempty"`
+	ObservedChatLanes *int           `json:"observed_chat_lanes,omitempty"`
 }
 
 // Mute is one trigger silenced until a time.
@@ -74,6 +77,9 @@ type Sources struct {
 	SupportDir      string
 	LaneLiveMinutes int
 	Squadrons       func() ([]rules.AdmSquadron, error)
+	WriteWindows    func(time.Time) ([]writewindow.Lease, error)
+	ChatLanes       func() ([]chatlanes.Entry, error)
+	ProcessMatches  func(int, string) bool
 	Usage           func() ([]rules.AdmAccount, error)
 	Load            func() (loadPerCore float64, heavyBusy int, err error)
 	// Slots reports the effective build-slot limit; optional.
@@ -175,6 +181,25 @@ func Gather(src Sources) Status {
 	}
 
 	st := Status{GeneratedAt: now.UTC(), Escalations: rules.EvaluateAdmiral(snap), Sources: rows}
+	var holds []writewindow.Lease
+	var lanes []chatlanes.Entry
+	if src.WriteWindows != nil {
+		v, err := src.WriteWindows(now)
+		holds = v
+		note("write_windows", err)
+	}
+	if src.ChatLanes != nil {
+		v, err := src.ChatLanes()
+		lanes = v
+		note("chat_lanes", err)
+	}
+	windows, laneCount := observeCoordination(holds, lanes, src.ProcessMatches)
+	if src.WriteWindows != nil {
+		st.WriteWindows = &windows
+	}
+	if src.ChatLanes != nil {
+		st.ObservedChatLanes = &laneCount
+	}
 	if src.GateRegressions != nil {
 		v, err := src.GateRegressions()
 		st.Escalations = append(st.Escalations, rules.GateRegressionTriggers(v)...)
@@ -328,6 +353,18 @@ func Text(st Status) string {
 	}
 	for _, e := range st.Escalations {
 		fmt.Fprintf(&b, "  %s L%d %s %s: %s\n", e.Trigger, e.Level, orDash(e.Project), e.Subject, e.Evidence)
+	}
+	if st.ObservedChatLanes != nil {
+		fmt.Fprintf(&b, "  observed chat sessions: %d\n", *st.ObservedChatLanes)
+	}
+	if st.WriteWindows != nil {
+		for _, hold := range *st.WriteWindows {
+			expiry := "expiry unknown"
+			if !hold.ExpiresAt.IsZero() {
+				expiry = "expires " + hold.ExpiresAt.Format(time.RFC3339)
+			}
+			fmt.Fprintf(&b, "  write window held for %s (%s, holder %s)\n", hold.Project, expiry, hold.HolderStatus)
+		}
 	}
 	var bad []string
 	for _, s := range st.Sources {
