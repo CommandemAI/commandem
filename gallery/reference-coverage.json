@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "reviewed": "2026-12-02",
-  "source": "b553f14e3f1d77da69f3ed0e1c3be93f664e8f30",
+  "source": "9d38bcbbc35c41dee30d1b1e3a4143e08019fae7",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -1257,6 +1257,14 @@
         "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-announce-to-active-chats"
+    },
+    "palette:Bots": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Bots",
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
+      },
+      "target": "reference-navigation.html#palette-bots"
     },
     "palette:Broadcast (run/queue/goal across projects)": {
       "evidence": {
