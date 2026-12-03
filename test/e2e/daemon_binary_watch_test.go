@@ -24,6 +24,14 @@ import (
 // exit cleanly (status 0, naming the reason on stderr).
 const daemonLoadCeiling = 60 * time.Second
 
+// daemonExitLatencyBound is how long after the swap the daemon may take to
+// exit. It is separate from daemonLoadCeiling, which only bounds a hang: a
+// daemon that exits after 50 s is not hung but is not noticing the swap at
+// its 200ms watch interval either. Measured 2026-12-03 over 15 runs at host
+// load about 30: 25ms to 279ms. The bound leaves about 18x headroom over the
+// worst run.
+const daemonExitLatencyBound = 5 * time.Second
+
 func TestDaemonExitsOnBinarySwap(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
@@ -63,10 +71,16 @@ func TestDaemonExitsOnBinarySwap(t *testing.T) {
 	}
 
 	atomicReplaceExecutable(t, exePath)
+	swapped := time.Now()
 
 	select {
 	case err := <-done:
 		reaped = true
+		latency := time.Since(swapped)
+		t.Logf("swap-to-exit latency %s (bound %s)", latency, daemonExitLatencyBound)
+		if latency > daemonExitLatencyBound {
+			t.Errorf("daemon exited %s after its binary was replaced, over the %s latency bound (watch interval 200ms; the %s ceiling is only for hangs)", latency, daemonExitLatencyBound, daemonLoadCeiling)
+		}
 		if err != nil {
 			t.Errorf("daemon exited non-zero after a binary swap: %v\nstderr:\n%s", err, stderr.String())
 		}
