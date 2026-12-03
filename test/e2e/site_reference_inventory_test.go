@@ -76,8 +76,8 @@ import (
 // Refusal log adds only the commandem refusals identity.
 // 2026-12-02: the palette table moved to PaletteCommandTable and gained Discover
 // recipes, Import from a folder, Manage groups, New group and What's new: 629 -> 634.
-const siteReferenceReviewedRowCount = "634"
-const siteReferenceAuthoredIdentitySHA256 = "b4dc3fc7df7bbaf36cb10b1da5fcd7f36ca03b684d5b470d26e236c3ffc4aa9f"
+const siteReferenceReviewedRowCount = "635"
+const siteReferenceAuthoredIdentitySHA256 = "c3408360b8c39a2d7981723a4e2bd97356cb672315d193c2e01c936997c21142"
 const siteReferenceServedIdentitySHA256 = "25aed2dd41adbd2b4822718c3c0489aa5765bc4c40071e6e5b4e7b6321c51458"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
