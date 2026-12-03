@@ -25,25 +25,27 @@ final class ComposerAgentMentionTests: XCTestCase {
     }
 
     func testLeadingTokenOffersAgentFirstWithAtAndTrailingSpace() {
-        let out = completions(text: "@co", tokenLocation: 0, tokenLength: 3,
+        let out = completions(text: "@ad", tokenLocation: 0, tokenLength: 3,
                               agentMention: "Commander")
-        XCTAssertEqual(out.first, "@Commander ",
-                       "leading '@co' must offer the summon candidate first, '@' kept + trailing space so the accepted text parses as a summon")
+        XCTAssertEqual(out.first, "@Admiral ",
+                       "leading '@ad' must offer the summon candidate first, '@' kept + trailing space so the accepted text parses as a summon")
         // The accepted completion round-trips through the summon parser.
-        XCTAssertEqual(CommanderSummon.parse("@Commander status", agentName: "Commander"), "status")
+        XCTAssertEqual(CommanderSummon.parse("@Admiral status", agentName: "Commander"), "status")
+        // The old name is a hidden alias: it is not offered.
+        XCTAssertFalse(completions(text: "@co", tokenLocation: 0, tokenLength: 3, agentMention: "Commander").contains("@Commander "))
     }
 
     func testMatchIsCaseInsensitive() {
-        let out = completions(text: "@COM", tokenLocation: 0, tokenLength: 4,
+        let out = completions(text: "@ADM", tokenLocation: 0, tokenLength: 4,
                               agentMention: "Commander")
-        XCTAssertEqual(out.first, "@Commander ")
+        XCTAssertEqual(out.first, "@Admiral ")
     }
 
     func testBareLeadingAtOffersAgent() {
         // Manual completion on a bare '@' (empty query): the name still shows.
         let out = completions(text: "@", tokenLocation: 0, tokenLength: 1,
                               agentMention: "Commander")
-        XCTAssertEqual(out.first, "@Commander ")
+        XCTAssertEqual(out.first, "@Admiral ")
     }
 
     func testMidTextTokenNeverOffersAgent() {
@@ -51,13 +53,13 @@ final class ComposerAgentMentionTests: XCTestCase {
         // files only, so accepting can't produce text submit treats as plain.
         let out = completions(text: "fix @co", tokenLocation: 4, tokenLength: 3,
                               agentMention: "Commander")
-        XCTAssertFalse(out.contains("@Commander "))
+        XCTAssertFalse(out.contains("@Admiral "))
     }
 
     func testNonPrefixQueryOffersNoAgent() {
         let out = completions(text: "@zzz", tokenLocation: 0, tokenLength: 4,
                               agentMention: "Commander")
-        XCTAssertFalse(out.contains("@Commander "))
+        XCTAssertFalse(out.contains("@Admiral "))
     }
 
     func testEmptyAgentMentionDisarms() {
