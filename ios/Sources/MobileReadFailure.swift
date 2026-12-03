@@ -41,8 +41,11 @@ enum MobileReadFailure {
     /// The reason shown to the owner. A server's own message (APIError.message)
     /// and an unmapped 4xx keep their specific text; everything else uses the
     /// shared plain words.
-    static func reason(for error: Error) -> String {
+    static func reason(for error: Error, pairing: Bool = false) -> String {
         let kind = kind(for: error)
+        // Pairing a device with a bad code is a 401 too; there the specific
+        // text ("Invalid token.") is the useful one, not "pair it again".
+        if pairing, let api = error as? APIError, case .status(401) = api { return api.errorDescription ?? words["unauthorized"]! }
         if kind == .unknown, let api = error as? APIError {
             switch api {
             case .message(let text) where !text.isEmpty: return text

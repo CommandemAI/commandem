@@ -224,7 +224,7 @@ struct StatusView: View {
                 actionMessage = "Opening \(project) on the Mac."
                 actionMessageIsError = false
             } catch {
-                actionMessage = error.localizedDescription
+                actionMessage = MobileReadFailure.reason(for: error)
                 actionMessageIsError = true
             }
         }
@@ -243,7 +243,7 @@ struct StatusView: View {
                 actionMessageIsError = false
                 await guardedLoad.trigger()
             } catch {
-                actionMessage = error.localizedDescription
+                actionMessage = MobileReadFailure.reason(for: error)
                 actionMessageIsError = true
             }
         }
@@ -259,7 +259,7 @@ struct StatusView: View {
                 actionMessageIsError = false
                 await guardedLoad.trigger()
             } catch {
-                actionMessage = error.localizedDescription
+                actionMessage = MobileReadFailure.reason(for: error)
                 actionMessageIsError = true
             }
         }
@@ -279,7 +279,7 @@ struct StatusView: View {
                 actionMessage = accepted == "deny" ? "Denied from this phone." : "Allowed from this phone."
                 actionMessageIsError = false
             } catch {
-                actionMessage = error.localizedDescription
+                actionMessage = MobileReadFailure.reason(for: error)
                 actionMessageIsError = true
             }
         }
@@ -298,7 +298,7 @@ struct StatusView: View {
                 actionMessage = decision == "deny" ? "Plan denied." : "Plan approved."
                 actionMessageIsError = false
             } catch {
-                actionMessage = error.localizedDescription
+                actionMessage = MobileReadFailure.reason(for: error)
                 actionMessageIsError = true
             }
         }
@@ -314,7 +314,7 @@ struct StatusView: View {
                 actionMessageIsError = false
                 await guardedLoad.trigger()
             } catch {
-                actionMessage = error.localizedDescription
+                actionMessage = MobileReadFailure.reason(for: error)
                 actionMessageIsError = true
             }
         }
@@ -646,7 +646,7 @@ struct SettingsView: View {
                                 try await api.revokeOnMacAndRemoveProfile(profile.id)
                                 pendingRemoval = nil
                             } catch {
-                                connectionError = error.localizedDescription
+                                connectionError = MobileReadFailure.reason(for: error)
                             }
                         }
                     }

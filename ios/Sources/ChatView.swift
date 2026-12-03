@@ -99,7 +99,7 @@ struct ChatView: View {
             data = try await api.status()
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            self.error = MobileReadFailure.reason(for: error)
         }
         loading = false
     }
@@ -219,7 +219,7 @@ struct ChatLatestView: View {
             MobileChatCache.saveSessions(fresh, project: project, provider: "all")
             route = MobileChatEntry.route(project: project, sessions: fresh, fallbackProvider: "claude")
         } catch {
-            self.error = error.localizedDescription
+            self.error = MobileReadFailure.reason(for: error)
         }
     }
 }
@@ -401,7 +401,7 @@ struct SessionListView: View {
             // A failed background refresh keeps showing the cached list
             // rather than replacing it with an error; only surface the
             // error when there was nothing to fall back to.
-            if sessions.isEmpty { self.error = error.localizedDescription }
+            if sessions.isEmpty { self.error = MobileReadFailure.reason(for: error) }
         }
         loading = false
         refreshingFromCache = false
@@ -675,7 +675,7 @@ struct ChatSessionView: View {
                                            pattern: scope.isEmpty ? "" : a.pattern,
                                            sessionID: sessionID)
             }
-            catch { sendError = "approval failed: \(error.localizedDescription)" }
+            catch { sendError = "approval failed: \(MobileReadFailure.reason(for: error))" }
         }
     }
 
@@ -925,7 +925,7 @@ struct ChatSessionView: View {
             // than blanking it; only surface the error when there was
             // nothing to fall back to.
             usingCachedTranscript = false
-            if messages.isEmpty { loadError = error.localizedDescription }
+            if messages.isEmpty { loadError = MobileReadFailure.reason(for: error) }
         }
     }
 
@@ -1131,7 +1131,7 @@ struct ChatSessionView: View {
         } catch {
             guard streamID == id else { return }
             if !Task.isCancelled && (error as? URLError)?.code != .cancelled {
-                sendError = error.localizedDescription
+                sendError = MobileReadFailure.reason(for: error)
             }
         }
         guard streamID == id else { return }

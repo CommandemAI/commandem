@@ -480,7 +480,7 @@ private struct LocalCommentsView: View {
                 readWitnessOutcome = .otherFailure
             }
             #endif
-            if response == nil { self.error = error.localizedDescription }
+            if response == nil { self.error = MobileReadFailure.reason(for: error) }
         }
     }
 
@@ -498,7 +498,7 @@ private struct LocalCommentsView: View {
             draft = "" // only a server-confirmed durable write consumes the draft
             error = nil
         } catch {
-            self.error = error.localizedDescription // draft intentionally retained
+            self.error = MobileReadFailure.reason(for: error) // draft intentionally retained
         }
         posting = false
     }

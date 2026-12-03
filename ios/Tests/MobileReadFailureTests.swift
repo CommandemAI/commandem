@@ -51,4 +51,25 @@ final class MobileReadFailureTests: XCTestCase {
             XCTAssertFalse(w.contains("\u{2014}") || w.contains("\u{2013}"), w)
         }
     }
+
+    // A user-facing error never shows localizedDescription (for example
+    // "The operation couldn't be completed. (NSURLErrorDomain error -1004.)").
+    // The chat stream file is the one allowed use (logging and the item owned
+    // by the chat lane); every other view routes through MobileReadFailure.
+    func testNoViewShowsRawLocalizedDescription() throws {
+        let allowed: Set<String> = ["CommandemAPI+Chat.swift", "MobileReadFailure.swift"]
+        var offenders: [String] = []
+        for source in try IOSSourceTree.swiftSources() where !allowed.contains(source.name) {
+            for (n, line) in source.text.split(separator: "\n", omittingEmptySubsequences: false).enumerated()
+            where line.contains(".localizedDescription") && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+                offenders.append("\(source.name):\(n + 1)")
+            }
+        }
+        XCTAssertEqual(offenders, [])
+    }
+
+    func testPairingKeepsTheSpecificInvalidTokenText() {
+        XCTAssertEqual(MobileReadFailure.reason(for: APIError.status(401), pairing: true), "Invalid token.")
+        XCTAssertEqual(MobileReadFailure.reason(for: APIError.status(401)), MobileReadFailure.words["unauthorized"])
+    }
 }
