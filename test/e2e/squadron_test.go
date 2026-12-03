@@ -933,6 +933,51 @@ func TestSquadronStopNoteDeliveredToCoordinatorChatAddress(t *testing.T) {
 	}
 }
 
+func TestSquadronStopNoteGoesToSuccessorAfterHandoff(t *testing.T) {
+	c, env, project := squadronDeliveryFixture(t)
+	const creator = "claude@33333333-3333-4333-8333-333333333333"
+	const successor = "claude@44444444-4444-4444-8444-444444444444"
+	raw, err := json.Marshal([]map[string]any{
+		{"pid": 8301, "lstart": "Sun Oct 25 00:00:00 2026", "project": project,
+			"agent": "claude", "preferenceKey": project + "\x01tab:creator", "address": creator, "state": "idle"},
+		{"pid": 8302, "lstart": "Sun Oct 25 00:00:00 2026", "project": project,
+			"agent": "claude", "preferenceKey": project + "\x01tab:successor", "address": successor, "state": "idle"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	announceLanesBinaryWrite(t, filepath.Join(c.home, "support", "chat_processes.json"), string(raw))
+	run := func(args ...string) string {
+		t.Helper()
+		out, errOut, code := c.runEnv(env, args...)
+		if code != 0 {
+			t.Fatalf("%v: %d %s", args, code, errOut)
+		}
+		return out
+	}
+	id := strings.TrimSpace(run("squadron", "new", project, "--title", "Handoff", "--as", "creator", "--chat-address", creator))
+	run("squadron", "join", "--squadron", id, "--as", "successor", "--chat-address", successor, "--in-process")
+	run("squadron", "join", "--squadron", id, "--as", "sub", "--in-process")
+	run("squadron", "handoff", project, "--squadron", id, "--to", "successor")
+	detail := stopActionDetail(t, run("squadron", "stop", id, "--member", "sub", "--json"), "sub")
+	dir := filepath.Join(c.home, "support", "announce")
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 1 {
+		t.Fatalf("expected one staged stop note: %v, %v", files, err)
+	}
+	raw, err = os.ReadFile(filepath.Join(dir, files[0].Name()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var note struct{ To, Message string }
+	if err := json.Unmarshal(raw, &note); err != nil {
+		t.Fatal(err)
+	}
+	if note.To != successor || !strings.Contains(note.Message, `stop only lane "sub"`) {
+		t.Fatalf("stop note must target the successor and only stop sub: %+v (reported %q)", note, detail)
+	}
+}
+
 func stopActionDetail(t *testing.T, out, member string) string {
 	t.Helper()
 	for _, m := range squadronStopJSON(t, out)["members"].([]any) {
