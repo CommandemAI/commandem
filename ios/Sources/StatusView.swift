@@ -17,7 +17,7 @@ struct StatusView: View {
     @EnvironmentObject var feed: MobileChangeFeed
     @Environment(\.mobileTheme) private var mobileTheme
     @State private var data: StatusResponse?
-    @State private var queue: QueueResponse?
+    @State private var queueState = StatusQueueState()
     /// The one entry to load(): timer, pull to refresh, change ticks and
     /// post-action reloads all share it, so fetches never double up or race.
     @StateObject private var guardedLoad = GuardedLoad()
@@ -54,7 +54,7 @@ struct StatusView: View {
     }
 
     private var inFlightRuns: [WebRun] {
-        (queue?.runs ?? []).filter { ["queued", "planning", "executing"].contains($0.phase) }
+        (queueState.queue?.runs ?? []).filter { ["queued", "planning", "executing"].contains($0.phase) }
     }
 
     var body: some View {
@@ -174,8 +174,24 @@ struct StatusView: View {
 
     @ViewBuilder
     private var runningSection: some View {
-        if !inFlightRuns.isEmpty {
-            Section("Running (\(inFlightRuns.count))") {
+        if !inFlightRuns.isEmpty || queueState.error != nil {
+            Section(inFlightRuns.isEmpty ? "Running" : "Running (\(inFlightRuns.count))") {
+                if let queueError = queueState.error {
+                    HStack(spacing: 8) {
+                        Label(queueError, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                        Spacer()
+                        Button(MobileReadFailure.retryLabel) {
+                            Task { await guardedLoad.trigger() }
+                        }
+                        .font(.caption)
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("status.queue.retry")
+                    }
+                    .accessibilityIdentifier("status.queue.error")
+                    .mobileThemedRowBackground()
+                }
                 ForEach(inFlightRuns) { run in
                     RunRow(run: run) { killTarget = run }
                         .mobileThemedRowBackground()
@@ -366,7 +382,13 @@ struct StatusView: View {
 
     private func load() async {
         if data == nil { loading = true }
-        async let queueResult: QueueResponse? = try? api.queue()
+        async let queueResult: Result<QueueResponse, Error> = {
+            do {
+                return .success(try await api.queue())
+            } catch {
+                return .failure(error)
+            }
+        }()
         do {
             let fresh = try await api.status()
             // Change-detected on the BUCKETS: ts changes every fetch, so a
@@ -381,7 +403,7 @@ struct StatusView: View {
             // Keep stale data on a failed background poll.
             if data == nil { self.error = MobileReadFailure.reason(for: error) }
         }
-        queue = await queueResult
+        queueState.apply(await queueResult)
         loading = false
     }
 }
