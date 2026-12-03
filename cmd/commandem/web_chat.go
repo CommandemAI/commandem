@@ -1529,7 +1529,13 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	if agentName == "claude" {
-		err = agents.Chat(ctx, opts, in, out)
+		// The request owns either a finite string reader or the read end
+		// of its steering pipe, so the classifier can be drained on exit.
+		ownedIn, ok := in.(io.ReadCloser)
+		if !ok {
+			ownedIn = io.NopCloser(in)
+		}
+		err = agents.ChatWithOwnedInput(ctx, opts, ownedIn, out)
 	} else if agent, ok := agents.LookupTurnAgent(agentName); ok {
 		err = agents.ChatViaAgent(ctx, agent, opts, in, out)
 	}
