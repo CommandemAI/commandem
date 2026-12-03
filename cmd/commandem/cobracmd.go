@@ -592,7 +592,7 @@ func subcommands() []*cobra.Command {
 		leafCobra("vm lease <take|renew|release|ls|reap> [<vm>]", "Fleet-wide lease on a Tart VM or simulator so lanes stop colliding (`reap` is a dry run; `--apply` clears dead or expired leases and stops only VMs it reaped).",
 			func(fs *pflag.FlagSet) {
 				fs.String("owner", "", "Lane holding the lease (default COMMANDEM_SESSION_ID).")
-				fs.String("project", "", "With take: project the lease is for.")
+				fs.String("for-project", "", "With take: the project the lease is for (a name, not a scope pattern; the positional is the VM).")
 				fs.String("purpose", "", "With take: what the VM is used for.")
 				fs.String("kind", "vm", "With take: vm or simulator (a simulator lease is never stopped by reap).")
 				fs.Int("pid", 0, "With take: holder pid; the lease is reapable once it dies (default none, expiry only).")
