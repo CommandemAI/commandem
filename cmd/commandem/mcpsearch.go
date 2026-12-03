@@ -167,12 +167,14 @@ func mcpRegistrySearch(ctx context.Context, baseURL, query string, limit int) (*
 		return nil, fmt.Errorf("query MCP registry: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		// The response body and reason phrase are upstream text. Use only
+		// the parsed status code so opaque secrets and HTML stay upstream.
+		return nil, fmt.Errorf("MCP registry returned HTTP %d. Check the registry URL or try again later", resp.StatusCode)
+	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, mcpRegistryMaxBody))
 	if err != nil {
 		return nil, fmt.Errorf("read MCP registry response: %w", err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("MCP registry returned %s: %s", resp.Status, strings.TrimSpace(string(body)))
 	}
 	// Reject a bare-array response (the superseded /v0 contract) loudly
 	// rather than silently decoding it into an empty Servers slice -- a

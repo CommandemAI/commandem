@@ -117,6 +117,31 @@ func TestAntigravityModelCatalogVendorFailureCleanStdout(t *testing.T) {
 	}
 }
 
+func TestAntigravityModelFailureKeepsProviderDiagnosticsPrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX fake agy")
+	}
+	for _, tc := range []struct {
+		name, diagnostic, hint string
+	}{
+		{"sign-in", "sign-in required", "commandem account --agent antigravity login"},
+		{"generic", "request rejected", "Check the Antigravity CLI setup and try again"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+			t.Setenv("COMMANDEM_NO_REDACT", "1")
+			fakeAntigravityModelCatalog(t, "fixture-private-stdout\n", tc.diagnostic+" fixture-private-stderr\n", "3")
+			code, out, stderr := runAntigravityModelCatalog(t, true)
+			if code != 1 || out != "" {
+				t.Fatal("failed model check must exit 1 with empty stdout")
+			}
+			if strings.Contains(stderr, "fixture-private-") || !strings.Contains(stderr, tc.hint) {
+				t.Error("model failure exposed raw provider diagnostics or omitted its next step")
+			}
+		})
+	}
+}
+
 func TestAntigravityModelCatalogMetadataAndSeparatedWarning(t *testing.T) {
 	const catalog = "synthetic-high\tSynthetic Model (High)\nsynthetic-low\tSynthetic Model (Low)\n"
 	fakeAntigravityModelCatalog(t, catalog, "synthetic provider warning\n", "0")
@@ -220,7 +245,8 @@ func TestAntigravityModelCatalogPlainUnknownFormatPreserved(t *testing.T) {
 func TestAntigravityModelCatalogVendorErrorOutputNotJSON(t *testing.T) {
 	fakeAntigravityModelCatalog(t, "synthetic vendor stdout diagnostic\n", "synthetic vendor stderr diagnostic\n", "3")
 	code, out, stderr := runAntigravityModelCatalog(t, true)
-	if code != 1 || out != "" || !strings.Contains(stderr, "stdout diagnostic") || !strings.Contains(stderr, "stderr diagnostic") {
+	const want = "Antigravity model check failed. Check the Antigravity CLI setup and try again.\n"
+	if code != 1 || out != "" || stderr != want {
 		t.Fatalf("vendor failure split %d/%q/%q", code, out, stderr)
 	}
 }

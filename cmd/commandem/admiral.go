@@ -285,10 +285,13 @@ func admiralFileOwnerStep(title, note string) error {
 	if err != nil {
 		return err
 	}
-	out, err := exec.Command(bin, "roadmap", p.Name, "--set", strconv.Itoa(idx+1), "--expect-id", cfg.Missions[idx].Id,
-		"--add-task", title, "--task-note", note, "--task-state", "ask").CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("roadmap write failed: %v: %s", err, strings.TrimSpace(string(out)))
+	return admiralRunOwnerStepRoadmap(exec.Command(bin, "roadmap", p.Name, "--set", strconv.Itoa(idx+1), "--expect-id", cfg.Missions[idx].Id,
+		"--add-task", title, "--task-note", note, "--task-state", "ask"))
+}
+
+func admiralRunOwnerStepRoadmap(cmd *exec.Cmd) error {
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("roadmap write failed (%s). Review the owner step in Plan and try again", subprocessFailureCategory(err))
 	}
 	return nil
 }

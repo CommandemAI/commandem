@@ -108,11 +108,20 @@ func acpRegister(engine string) func(string) (acpserver.Plan, error) {
 		if err != nil {
 			return acpserver.Plan{}, err
 		}
-		if out, err := exec.Command(exe, "add", cwd, "--yes").CombinedOutput(); err != nil {
-			return acpserver.Plan{}, fmt.Errorf("commandem add failed: %s", strings.TrimSpace(string(out)))
+		if err := registerACPFolder(exec.Command(exe, "add", cwd, "--yes")); err != nil {
+			return acpserver.Plan{}, err
 		}
 		return acpResolvePlan(cwd, engine)
 	}
+}
+
+func registerACPFolder(cmd *exec.Cmd) error {
+	// A failed add can echo paths or other data from the child. ACP
+	// reuses this error in both session updates and prompt failures.
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("commandem add failed. Run commandem add manually for this folder, then reopen the editor session")
+	}
+	return nil
 }
 
 // acpOwnerDeny re-tests a gated call against effective owner policy.
@@ -145,7 +154,12 @@ func (chatProcBackend) Start(ctx context.Context, p acpserver.Plan) (acpserver.C
 	}
 	cmd := exec.CommandContext(ctx, exe, p.Argv...)
 	cmd.Dir = p.WorkingDir
-	cmd.Stderr = os.Stderr // diagnostics only; stdout stays protocol frames
+	return startACPChatProc(cmd)
+}
+
+func startACPChatProc(cmd *exec.Cmd) (acpserver.Chat, error) {
+	// The editor consumes structured stdout events. Leave stderr unset
+	// so os/exec discards unstructured child diagnostics.
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

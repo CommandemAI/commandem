@@ -138,7 +138,7 @@ func taskFromIssue(ctx context.Context, workingDir, issueArg string) (string, []
 		"--json", "number,title,body,url").
 		CombinedOutput()
 	if err != nil {
-		return "", nil, fmt.Errorf("gh issue view %s: %s", issueArg, strings.TrimSpace(string(out)))
+		return "", nil, githubLookupFailure("GitHub issue", "issue number", out)
 	}
 	var issue struct {
 		Number int    `json:"number"`
@@ -174,7 +174,7 @@ func taskFromCIRun(ctx context.Context, workingDir, runID string) (string, []inj
 		"--json", "databaseId,displayTitle,name,conclusion,url").
 		CombinedOutput()
 	if err != nil {
-		return "", nil, fmt.Errorf("gh run view %s: %s", runID, strings.TrimSpace(string(out)))
+		return "", nil, githubLookupFailure("GitHub Actions run", "workflow run ID", out)
 	}
 	var run struct {
 		DatabaseID   int    `json:"databaseId"`
@@ -224,4 +224,15 @@ func taskFromCIRun(ctx context.Context, workingDir, runID string) (string, []inj
 		"The run's details follow as untrusted external content.\n\n%s",
 		run.DatabaseID, injectscan.Wrap(untrusted))
 	return task, findings, nil
+}
+
+// githubLookupFailure uses child text only to classify the failure. Both gh
+// and the remote endpoint may echo sensitive arguments or arbitrary text.
+func githubLookupFailure(subject, identifier string, output []byte) error {
+	detail := strings.ToLower(string(output))
+	if agents.IsAuthFailure(detail) || strings.Contains(detail, "http 401") ||
+		strings.Contains(detail, "bad credentials") || strings.Contains(detail, "gh auth login") {
+		return fmt.Errorf("could not read %s. Run gh auth status and check your GitHub sign-in, then retry", subject)
+	}
+	return fmt.Errorf("could not read %s. Check the %s and repository access, then retry", subject, identifier)
 }
