@@ -1103,7 +1103,8 @@ struct CommandemApp: App {
                     model.needsYouStore.startPolling(model: model)
                     // "Not for me" dismissals survive a relaunch: read the Go corpus
                     // once, off the main thread (AttentionFeedback.swift).
-                    AttentionFeedback.shared.loadAcknowledged(commandemPath: model.commandemPath)
+                    AttentionFeedback.shared.loadAcknowledged(commandemPath: model.commandemPath,
+                                                              onFailure: { model.flash($0) })
                     // Render-storm watchdog (POLARIS_TRACE_RENDERS=1; no-op
                     // otherwise). Real-time surface is a background osascript
                     // notification (fires even while main is pegged); the flash

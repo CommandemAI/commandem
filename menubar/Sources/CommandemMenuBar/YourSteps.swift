@@ -410,6 +410,9 @@ final class NeedsYouChatMarkers {
     /// stored by the Go recorder (AttentionFeedback.swift).
     private(set) var acknowledgedTurns: Set<UUID> = []
     private(set) var persistedKeys: Set<String> = []
+    /// Why the persisted dismissals could not be read (nil when the last read worked).
+    /// An unreadable corpus is not an empty one: the last good keys stay in place.
+    private(set) var persistedReadFailure: String?
     /// A turn the owner raised ("Should have flagged me"), per project.
     private(set) var raisedTurn: [String: UUID] = [:]
 
@@ -435,6 +438,11 @@ final class NeedsYouChatMarkers {
     func loadPersisted(_ keys: [String]) {
         let next = Set(keys)
         if next != persistedKeys { persistedKeys = next }
+        if persistedReadFailure != nil { persistedReadFailure = nil }
+    }
+    /// A failed read keeps the last good keys and records why.
+    func notePersistedReadFailed(_ why: String) {
+        if persistedReadFailure != why { persistedReadFailure = why }
     }
     func raise(turn: UUID, project: String) {
         acknowledgedTurns.remove(turn)
