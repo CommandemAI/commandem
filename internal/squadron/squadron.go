@@ -25,7 +25,9 @@ import (
 // CurrentSchemaVersion is the newest schema this binary understands. Update
 // refuses to rewrite a file stamped higher, so a downgrade cannot strip
 // unknown fields.
-const CurrentSchemaVersion = 5
+// Schema 6 fences writers which preserve authority fields but would update
+// the handoff history without moving the corresponding authoritative binding.
+const CurrentSchemaVersion = 6
 
 // BaseSchemaVersion identifies pre-handoff records.
 const BaseSchemaVersion = 3
@@ -316,11 +318,21 @@ type Handoff struct {
 	At   time.Time `json:"at"`
 }
 
+// CoordinatorBinding is the authority-owned coordinator member and durable lane.
+type CoordinatorBinding struct {
+	MemberID string `json:"member_id"`
+	LaneKey  string `json:"lane_key"`
+}
+
 // Squadron is the stored record.
 type Squadron struct {
-	SchemaVersion int    `json:"schema_version"`
-	ID            string `json:"id"`
-	Title         string `json:"title"`
+	// These bindings are changed only by purpose-specific verified enrollment,
+	// handoff, and owner recovery. Session and address reports cannot set them.
+	CoordinatorBinding *CoordinatorBinding `json:"coordinator_binding,omitempty"`
+	TrustedMemberLanes map[string]string   `json:"trusted_member_lanes,omitempty"`
+	SchemaVersion      int                 `json:"schema_version"`
+	ID                 string              `json:"id"`
+	Title              string              `json:"title"`
 	// Handle is the short readable slug made from the title. The hex ID stays
 	// the stable key; the handle is what people type.
 	Handle      string `json:"handle,omitempty"`

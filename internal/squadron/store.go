@@ -51,12 +51,17 @@ func (st *Store) Create(s *Squadron) error {
 	if s.Handle == "" {
 		s.Handle = UniqueHandle(Slug(s.Title), st.openHandles(s.ID))
 	}
-	return store.WithLock(p, func() error {
-		if _, err := os.Stat(p); err == nil {
-			return fmt.Errorf("%w: %s", ErrExists, s.ID)
-		}
-		return write(p, s, nil)
-	})
+	release, err := store.Lock(p)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if _, err := os.Stat(p); err == nil {
+		return fmt.Errorf("%w: %s", ErrExists, s.ID)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return write(p, s, nil)
 }
 
 // Load reads one record and restamps older records when their lock is free.
@@ -219,7 +224,12 @@ func (st *Store) update(id string, fn func(*Squadron) error, nonblocking bool) e
 		defer release()
 		return mutate()
 	}
-	return store.WithLock(p, mutate)
+	release, err := store.Lock(p)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return mutate()
 }
 
 // ErrSkipWrite is returned by an Update callback to skip persisting.

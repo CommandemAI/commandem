@@ -672,7 +672,7 @@ func squadronJoin(cmd *cobra.Command, rest []string) int {
 	var warns []squadron.ClaimWarning
 	err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error {
 		var err error
-		warns, err = s.Join(in, time.Now())
+		warns, err = joinSquadronMember(s, in, time.Now(), verifiedSquadronLaneKey)
 		return err
 	})
 	if err != nil {
@@ -1792,7 +1792,7 @@ func squadronHandoff(cmd *cobra.Command, rest []string) int {
 	}
 	var handoff squadron.Handoff
 	err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error {
-		if err := s.HandOff(to, time.Now()); err != nil {
+		if err := handOffSquadron(s, to, time.Now()); err != nil {
 			return err
 		}
 		handoff = s.Handoffs[len(s.Handoffs)-1]
