@@ -62,8 +62,10 @@ struct ComposerChatState: Equatable {
     var sessionModel = ""
     var capabilities: [String]?
     var capabilityProvider: String?
+    var negotiatedImages: Bool?
 
     func supports(_ action: String, agent: String) -> Bool {
+        if action == "images", capabilityProvider == agent, let negotiatedImages { return negotiatedImages }
         if capabilityProvider == agent, let capabilities { return capabilities.contains(action) }
         return agent.isEmpty || agent == "claude"
     }
@@ -72,6 +74,7 @@ struct ComposerChatState: Equatable {
     @MainActor init(_ chat: CommandemChat) {
         capabilities = chat.adapterCapabilities
         capabilityProvider = chat.capabilityProvider
+        negotiatedImages = chat.negotiatedImages
         connected = chat.connected
         busy = chat.busy
         hasSession = !(chat.sessionID ?? "").isEmpty
@@ -324,7 +327,8 @@ struct ComposerCommandMenu: View, Equatable {
             items.append(ChatLimitResumeTabMenu.item(chat: chat))
             let conversationItems = items.filter { !$0.isHeader }
             items = [
-                .init(title: state.supports("images", agent: chatAgent) ? "Attach image…" : "Images unavailable for this agent",
+                .init(title: state.supports("images", agent: chatAgent) ? "Attach image…"
+                        : (state.negotiatedImages == false ? "Images declined by this agent" : "Images unavailable for this agent"),
                       disabled: !state.supports("images", agent: chatAgent)) { attachImage() },
             ]
 
