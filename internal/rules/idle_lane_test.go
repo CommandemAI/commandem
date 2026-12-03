@@ -88,3 +88,28 @@ func TestReadyWorkForCountsOnlyOpenNonOwnerTasks(t *testing.T) {
 		t.Fatalf("empty roadmap has ready work: %+v", w)
 	}
 }
+
+func TestReadyWorkForRetainsOnlyUnambiguousPersistedID(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		topID string
+		altID string
+		want  string
+	}{
+		{name: "same title with different ID", topID: "t-abcd0001", altID: "t-abcd0002", want: "t-abcd0001"},
+		{name: "legacy top", altID: "t-abcd0002"},
+		{name: "duplicate", topID: "t-abcd0001", altID: "t-abcd0001"},
+		{name: "malformed", topID: "invalid", altID: "t-abcd0002"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			missions := []registry.Mission{
+				{Status: "next", Title: "Next", Tasks: []registry.MissionTask{{Id: tc.altID, Title: "Same task title"}}},
+				{Status: "now", Title: "Now", Tasks: []registry.MissionTask{{Id: tc.topID, Title: "Same task title"}}},
+			}
+			work := ReadyWorkFor("P", missions)
+			if work.TopTaskID != tc.want || work.Mission != "Now" || work.Count != 2 {
+				t.Fatalf("ready work = %+v, want top task ID %q from Now", work, tc.want)
+			}
+		})
+	}
+}
