@@ -59,6 +59,9 @@ func cmdAnnounceReceipt(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Printf("%s  %s  %s\n", receipt.ID, status, receipt.Project)
 	fmt.Printf("  staged at %s\n", receipt.StagedAt.Format(time.RFC3339Nano))
+	if receipt.MissionRef != "" {
+		fmt.Printf("  Mission %s\n", receipt.MissionRef)
+	}
 	if receipt.ResolvedAt != nil {
 		fmt.Printf("  resolved at %s\n", receipt.ResolvedAt.Format(time.RFC3339Nano))
 	}

@@ -86,6 +86,7 @@ Flags:
       --kind string              Declare a note kind (status, ready, failure, decision, question, or bounce). Untagged notes use immediate handling. Valid READY reports use ready. A bounce needs --branch and --reason-class.
       --lanes                    Inspect the persisted chat lane ledger snapshot; not verified live. Accepts only --json; stages nothing.
       --message-file string      Read the message from this file, or - for stdin, so a long brief never sits on the command line. Pass only the project pattern as the argument.
+      --mission string           Link one exact live note to a Mission in its destination project (Project@m-id).
   -n, --n int                    With --history: maximum recent outcomes (0 = all). (default 20)
       --not-owner                Never mark the note as the owner's, even from an interactive terminal.
       --options string           Suggested replies shown on the note, separated by | (e.g. "yes|no|later").

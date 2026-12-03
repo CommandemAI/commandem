@@ -71,6 +71,10 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	historyN, _ := cmd.Flags().GetInt("n")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	if history {
+		if cmd.Flags().Changed("mission") {
+			fmt.Fprintln(os.Stderr, "commandem: --mission is only for staging a note.")
+			return 2
+		}
 		if kind != "" {
 			fmt.Fprintln(os.Stderr, "commandem: --kind is only for staging a note.")
 			return 2
@@ -115,6 +119,12 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		from = os.Getenv("COMMANDEM_CHAT_AGENT")
 	}
 	to, from = normalizeAnnounceAddress(to), normalizeAnnounceAddress(from)
+	missionRaw, _ := cmd.Flags().GetString("mission")
+	if cmd.Flags().Changed("mission") && (strings.TrimSpace(missionRaw) == "" ||
+		!announce.ValidLaneAddress(to) || draft || cmd.Flags().Changed("when")) {
+		fmt.Fprintln(os.Stderr, "commandem: --mission requires an exact live --to provider@UUID; no note staged.")
+		return 2
+	}
 	fromProject := ""
 	fromName := ""
 	if inferredSender {
@@ -180,6 +190,10 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 
 	explicit := splitProjectsList(projectsCSV)
 	broadcast := all || group != "" || tag != "" || theater != "" || len(explicit) > 0
+	if missionRaw != "" && broadcast {
+		fmt.Fprintln(os.Stderr, "commandem: --mission requires one exact destination project; no note staged.")
+		return 2
+	}
 	fileMessage, hasFile, ferr := announceMessageFromFile(cmd)
 	if ferr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v. No note staged.\n", ferr)
@@ -228,6 +242,18 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	sort.Slice(projects, func(i, j int) bool { return projects[i].Name < projects[j].Name })
+	var missionRef string
+	if missionRaw != "" {
+		if len(projects) != 1 || pattern != projects[0].Name {
+			fmt.Fprintln(os.Stderr, "commandem: --mission requires one exact destination project; no note staged.")
+			return 2
+		}
+		missionRef, err = resolveMissionRefFlag(missionRaw, projects[0].Name, projects[0].WorkingDir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v. No note staged.\n", err)
+			return 2
+		}
+	}
 
 	if dryRun {
 		if jsonOut {
@@ -278,7 +304,12 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			FromOwner:   fromOwner,
 			Options:     options,
 		}
-		if err := announce.Write(rec); err != nil {
+		if missionRef != "" {
+			err = announce.WriteMissionNote(rec, missionRef)
+		} else {
+			err = announce.Write(rec)
+		}
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: stage %s: %v\n", p.Name, err)
 			return 1
 		}
