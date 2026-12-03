@@ -20,7 +20,7 @@ const AbandonGrace = 30 * time.Minute
 // observed (ClaimInventoryKnown); an unobserved ledger is not evidence. One
 // live lane keeps the board open. Closing finalizes only members with no live process.
 func deriveAbandon(s *Squadron, members []MemberView, now time.Time, thr time.Duration, d Deps) (ready bool, reason, attention string) {
-	if s.Closed() || len(members) == 0 {
+	if s.Standing || s.Closed() || len(members) == 0 {
 		return false, "", ""
 	}
 	bound := thr + AbandonGrace

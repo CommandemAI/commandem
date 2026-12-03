@@ -22,7 +22,7 @@ type AutoCloseBlocker struct {
 // maintenance pass touches Git. A newly allocated slot may already look landed
 // in Git, even though its member has only just started.
 func (s *Squadron) MayAutoClose() bool {
-	if s.Closed() || len(s.Members) == 0 || !s.queueTerminal() {
+	if s.Standing || s.Closed() || len(s.Members) == 0 || !s.queueTerminal() {
 		return false
 	}
 	for _, m := range s.Members {
@@ -34,7 +34,7 @@ func (s *Squadron) MayAutoClose() bool {
 }
 
 func deriveAutoClose(s *Squadron, observe func(Member) string) (bool, []AutoCloseBlocker) {
-	if s.Closed() || len(s.Members) == 0 || observe == nil {
+	if s.Standing || s.Closed() || len(s.Members) == 0 || observe == nil {
 		return false, nil
 	}
 	var blockers []AutoCloseBlocker

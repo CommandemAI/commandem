@@ -237,6 +237,7 @@ type View struct {
 	Project       string `json:"project"`
 	MissionRef    string `json:"mission_ref,omitempty"`
 	SwarmID       string `json:"swarm_id,omitempty"`
+	Standing      bool   `json:"standing,omitempty"`
 	// Coordinator is the creation-time coordinator (frozen meaning);
 	// CurrentCoordinator applies the latest hand-off.
 	Coordinator        string        `json:"coordinator,omitempty"`
@@ -313,7 +314,7 @@ func Derive(s *Squadron, now time.Time, d Deps) View {
 	thr := StaleThreshold(d.StaleMinutes)
 	mins := int(thr / time.Minute)
 	v := View{
-		SchemaVersion: s.SchemaVersion, ID: s.ID, Title: s.Title, Project: s.Project,
+		SchemaVersion: s.SchemaVersion, ID: s.ID, Title: s.Title, Project: s.Project, Standing: s.Standing,
 		MissionRef: s.MissionRef, SwarmID: s.SwarmID, Coordinator: s.Coordinator, CurrentCoordinator: s.CurrentCoordinator(), Handoffs: s.Handoffs, OriginChat: s.OriginChat, OriginChatTab: s.OriginChatTab,
 		CreatedAt: s.CreatedAt, ClosedAt: s.ClosedAt, FinishedAt: s.FinishedAt, Open: !s.Closed(), StaleMinutes: mins,
 		PlannedTasks: s.PlannedTasks, Queue: s.Queue, Events: s.Events,
@@ -330,7 +331,7 @@ func Derive(s *Squadron, now time.Time, d Deps) View {
 	}
 	v.PlannedTasks = s.boardTaskViews(v.Members)
 	v.AutoCloseReady, v.AutoCloseBlockers = deriveAutoClose(s, d.AutoClose)
-	v.AutoCloseQueuePending = d.AutoClose != nil && !s.Closed() && !s.queueTerminal()
+	v.AutoCloseQueuePending = d.AutoClose != nil && !s.Standing && !s.Closed() && !s.queueTerminal()
 	v.AutoCloseReady = v.AutoCloseReady && !v.AutoCloseQueuePending
 	v.AutoCloseAbandoned, v.AutoCloseReason, v.AutoCloseAttention = deriveAbandon(s, v.Members, now, thr, d)
 	v.Overlaps = overlaps(v.Members)

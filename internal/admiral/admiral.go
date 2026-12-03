@@ -276,7 +276,7 @@ func FromView(v squadron.View, lanes []chatlanes.Entry, processMatches func(int,
 		coordinator = v.Coordinator
 	}
 	q := rules.AdmSquadron{
-		ID: v.ID, Title: v.Title, Project: v.Project, Open: v.Open, StaleMinutes: v.StaleMinutes,
+		ID: v.ID, Title: v.Title, Project: v.Project, Open: v.Open, Standing: v.Standing, StaleMinutes: v.StaleMinutes,
 		Coordinator: coordinator, CoordinatorSilentSeconds: v.CoordinatorSilentSeconds,
 	}
 	if v.Queue != nil {
