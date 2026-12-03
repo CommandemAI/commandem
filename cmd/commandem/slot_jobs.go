@@ -1,0 +1,257 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/buildslot"
+)
+
+// A queued `slot run` must never vanish silently (Mission m-a7a462a7).
+// Trigger: 2026-12-03 15:46 a Pathem codex lane queued a job at position 7 and
+// ended its turn; Codex failed the background command (exit -1) 57 ms after the
+// turn completed and the waiter died with it. Nothing said so, and the lane
+// kept believing it was queued. These helpers give every queued job a durable
+// record, say why a job did not run, and offer a detached mode that outlives
+// the session that started it.
+const (
+	// slotDetachEnv=1 starts the job in its own session so the end of the turn
+	// or session that started it cannot kill the waiter.
+	slotDetachEnv = "COMMANDEM_SLOT_DETACH"
+	// slotJobEnv names the job record a detached child adopts.
+	slotJobEnv = "COMMANDEM_SLOT_JOB_ID"
+	// slotDetachedEnv marks the detached child itself.
+	slotDetachedEnv = "COMMANDEM_SLOT_DETACHED"
+)
+
+// slotJob is the live record of this process's job. Updates are best effort:
+// a record that cannot be written must never stop the build.
+type slotJob struct {
+	job buildslot.Job
+	ok  bool
+}
+
+func newSlotJob(label string, argv []string) *slotJob {
+	id := os.Getenv(slotJobEnv)
+	if !buildslot.ValidJobID(id) {
+		id = buildslot.NewJobID()
+	}
+	cwd, _ := os.Getwd()
+	j := buildslot.NewJob(id, label, slotReceiptCommand(argv), cwd, time.Now())
+	if os.Getenv(slotDetachedEnv) == "1" {
+		j.Detached = true
+		j.Log = filepath.Join(buildslot.JobsDir(), id+".log")
+	}
+	s := &slotJob{job: j}
+	s.ok = buildslot.WriteJob(j) == nil
+	if !s.ok {
+		fmt.Fprintln(os.Stderr, "commandem: slot: could not record this job; it will still run, but `slot status` will not show it.")
+	}
+	return s
+}
+
+func (s *slotJob) update(f func(*buildslot.Job)) {
+	if s == nil || !s.ok {
+		return
+	}
+	f(&s.job)
+	_ = buildslot.WriteJob(s.job)
+}
+
+// slotWaitFailed records and prints why a queued job did not run and returns
+// the exit code: 128+signal for a catchable signal, else 1.
+func slotWaitFailed(s *slotJob, label string, err error, sig os.Signal, now time.Time) int {
+	code := 1
+	reason := err.Error()
+	name := ""
+	if sig != nil {
+		name = sig.String()
+		if n, ok := sig.(syscall.Signal); ok {
+			code = 128 + int(n)
+			name = signalName(n)
+		}
+		reason = fmt.Sprintf("this process received %s while the job was queued (the session or turn that started it ended, or it was stopped); %s", name, err.Error())
+	}
+	id := ""
+	if s != nil {
+		id = s.job.ID
+		s.update(func(j *buildslot.Job) {
+			j.State, j.EndedAt, j.Reason, j.Signal = buildslot.JobGone, now, reason, name
+			var wf *buildslot.WaitFailure
+			if errors.As(err, &wf) {
+				j.Position, j.Gate = wf.Position, wf.Gate
+				if wf.Threshold > 0 {
+					j.Load, j.Threshold = wf.Load, wf.Threshold
+				}
+			}
+		})
+	}
+	fmt.Fprintf(os.Stderr, "commandem: slot: job %s (%s) did not run: %s\n", id, label, reason)
+	if id != "" {
+		fmt.Fprintf(os.Stderr, "commandem: slot: `commandem slot status %s` shows it as gone with this reason.\n", id)
+	}
+	return code
+}
+
+func signalName(s syscall.Signal) string {
+	switch s {
+	case syscall.SIGHUP:
+		return "SIGHUP"
+	case syscall.SIGINT:
+		return "SIGINT"
+	case syscall.SIGTERM:
+		return "SIGTERM"
+	}
+	return s.String()
+}
+
+// slotDetach starts the same `slot run` in its own session and returns at
+// once. The child keeps waiting after this process, its turn or its session
+// ends, and records its result on the job.
+func slotDetach(label, prioFlag string, argv []string) int {
+	exe, err := os.Executable()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: slot: cannot detach: %v\n", err)
+		return 1
+	}
+	if err := buildslot.CheckDir(); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: slot run: %v\n", err)
+		return 1
+	}
+	id := buildslot.NewJobID()
+	if err := os.MkdirAll(buildslot.JobsDir(), 0o700); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: slot: cannot detach: %v\n", err)
+		return 1
+	}
+	logPath := filepath.Join(buildslot.JobsDir(), id+".log")
+	lf, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: slot: cannot detach: %v\n", err)
+		return 1
+	}
+	defer lf.Close()
+	args := []string{"slot", "run", "--label", label}
+	if prioFlag != "" {
+		args = append(args, "--priority", prioFlag)
+	}
+	args = append(args, "--")
+	args = append(args, argv...)
+	child := exec.Command(exe, args...)
+	env := make([]string, 0, len(os.Environ())+3)
+	for _, e := range os.Environ() {
+		if !strings.HasPrefix(e, slotDetachEnv+"=") {
+			env = append(env, e)
+		}
+	}
+	child.Env = append(env, slotJobEnv+"="+id, slotDetachedEnv+"=1")
+	child.Stdin, child.Stdout, child.Stderr = nil, lf, lf
+	slotDetachAttrs(child)
+	if err := child.Start(); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: slot: cannot detach: %v\n", err)
+		return 1
+	}
+	pid := child.Process.Pid
+	_ = child.Process.Release()
+	// The child writes its own record; this one covers the moments before it
+	// does, with the child's pid, so a child that dies at once still reads gone.
+	cwd, _ := os.Getwd()
+	j := buildslot.Job{ID: id, Label: label, Command: slotReceiptCommand(argv), CWD: cwd, State: buildslot.JobQueued,
+		Detached: true, PID: pid, PIDStart: buildslot.ProcStart(pid), QueuedAt: time.Now(), Log: logPath}
+	_ = buildslot.WriteJob(j)
+	fmt.Fprintf(os.Stderr, "commandem: slot: job %s (%s) is queued in the background and will outlive this session or turn.\n", id, label)
+	fmt.Fprintf(os.Stderr, "commandem: slot: result: `commandem slot status %s`; its output: %s\n", id, logPath)
+	return 0
+}
+
+func slotJobLine(j buildslot.Job, now time.Time) string {
+	age := now.Sub(j.QueuedAt).Round(time.Second)
+	switch j.State {
+	case buildslot.JobQueued:
+		pos := ""
+		if j.Position > 0 {
+			pos = fmt.Sprintf(" at position %d", j.Position)
+		}
+		return fmt.Sprintf("  job %s  queued%s  %s  waiting %s", j.ID, pos, labelOrDash(j.Label), age)
+	case buildslot.JobRunning:
+		return fmt.Sprintf("  job %s  running  %s  for %s", j.ID, labelOrDash(j.Label), now.Sub(j.StartedAt).Round(time.Second))
+	case buildslot.JobDone:
+		code := -1
+		if j.ExitCode != nil {
+			code = *j.ExitCode
+		}
+		return fmt.Sprintf("  job %s  done  %s  exit %d", j.ID, labelOrDash(j.Label), code)
+	}
+	return fmt.Sprintf("  job %s  GONE  %s  did not run: %s", j.ID, labelOrDash(j.Label), j.Reason)
+}
+
+func labelOrDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+// slotPrintJobs lists the jobs that matter on the status screen: anything
+// queued or running, anything gone, and the few most recent finished.
+func slotPrintJobs(jobs []buildslot.Job, now time.Time) {
+	if len(jobs) == 0 {
+		return
+	}
+	fmt.Println("  jobs (last 24h):")
+	shownDone := 0
+	for _, j := range jobs {
+		if j.State == buildslot.JobDone {
+			if shownDone >= 3 {
+				continue
+			}
+			shownDone++
+		}
+		fmt.Println(slotJobLine(j, now))
+	}
+}
+
+// slotShowJob prints one job in full: `commandem slot status <job id>`.
+func slotShowJob(id string, jsonOut bool) int {
+	if !buildslot.ValidJobID(id) {
+		fmt.Fprintf(os.Stderr, "commandem: %q is not a slot job id (16 hex digits, printed when the job was queued).\n", id)
+		return 2
+	}
+	now := time.Now()
+	var found *buildslot.Job
+	for _, j := range buildslot.ObserveJobs(now, nil) {
+		j := j
+		if j.ID == id {
+			found = &j
+		}
+	}
+	if found == nil {
+		fmt.Fprintf(os.Stderr, "commandem: no slot job %s (records are kept for 24 hours).\n", id)
+		return 1
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"job": found})
+	}
+	fmt.Println(strings.TrimPrefix(slotJobLine(*found, now), "  "))
+	if found.Command != "" {
+		fmt.Printf("  command: %s\n  cwd: %s\n", found.Command, found.CWD)
+	}
+	if found.Log != "" {
+		fmt.Printf("  output: %s\n", found.Log)
+	}
+	if found.State == buildslot.JobGone && found.Signal != "" {
+		fmt.Printf("  ended by: %s\n", found.Signal)
+	}
+	if found.State == buildslot.JobDone && found.ExitCode != nil && *found.ExitCode != 0 {
+		return *found.ExitCode & 0xff
+	}
+	if found.State == buildslot.JobGone {
+		return 1
+	}
+	return 0
+}

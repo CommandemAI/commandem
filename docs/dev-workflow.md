@@ -107,6 +107,22 @@ at a time through `commandem slot run` and use the Swift FIFO for native work.
 These limits reduce concurrent compiler work; they do not guarantee that the
 app cannot hang or establish the cause of a past hang.
 
+A queued `slot run` never vanishes silently (Mission m-a7a462a7). Each job has a
+record under the slot directory (`jobs/<id>.json`, 0600) that survives its
+waiter: `commandem slot status` lists queued, running, finished and GONE jobs,
+and `commandem slot status <id>` shows one (non-zero for a gone job or a failed
+run). A waiter that receives SIGHUP, SIGTERM or SIGINT, loses its queue record
+or cannot read the queue prints which gate held it, the load, how long it waited
+and what to do, and exits non-zero (128 plus the signal for a signal). A waiter
+killed outright (SIGKILL) cannot speak; the next `slot status` reads its record
+as gone with the parent chain it was started under. Evidence for this design:
+on 2026-12-03 a Codex lane ended its turn 22 s after queuing at position 7 and
+the runtime failed the background command (exit -1) 57 ms later. To keep a job
+alive when the session or turn that started it ends, start it detached with
+`COMMANDEM_SLOT_DETACH=1 commandem slot run --label X -- <command>`: it returns
+at once with a job id, runs in its own session (it ignores SIGHUP), writes its
+output to `jobs/<id>.log` and records its exit code on the job.
+
 ## Do ongoing tasks survive rebuilds and restarts?
 
 **Durable state — always.** Everything Commandem tracks is on disk with atomic

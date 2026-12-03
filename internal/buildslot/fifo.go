@@ -168,8 +168,92 @@ type Request struct {
 	OnHold     func(load float64, p LoadPolicy, waited time.Duration)
 }
 
-// AcquireWith is AcquireQueued with the fast lane and a dynamic limit.
+// errTicketGone is the queue record of a waiting job vanishing under it.
+var errTicketGone = fmt.Errorf("build queue ticket disappeared")
+
+// waitState is what a waiter last knew, so a failure can say where the job
+// stood when it ended.
+type waitState struct {
+	began     time.Time
+	now       func() time.Time
+	position  int
+	load      float64
+	threshold float64
+	held      bool // the load gate was holding it at the last check
+}
+
+// WaitFailure is why a queued job did not get a slot. It is self-describing:
+// which gate, the load, how long it waited, and what to do.
+type WaitFailure struct {
+	Reason    string // ticket_removed, queue_error, interrupted, wait_expired
+	Gate      string // "queue" or "load hold"
+	Waited    time.Duration
+	Position  int
+	Load      float64
+	Threshold float64
+	Cause     error
+}
+
+func (w *WaitFailure) Unwrap() error { return w.Cause }
+
+func (w *WaitFailure) Error() string {
+	var why string
+	switch w.Reason {
+	case "ticket_removed":
+		why = "its queue record was removed while it waited (reaped by another process or deleted), so it will not run"
+	case "interrupted":
+		why = "the wait was interrupted before a slot was free (" + w.Cause.Error() + ")"
+	case "wait_expired":
+		why = "the wait expired before a slot was free (" + w.Cause.Error() + ")"
+	default:
+		why = "the queue could not be read (" + w.Cause.Error() + ")"
+	}
+	parts := []string{fmt.Sprintf("the job did NOT run: %s", why)}
+	parts = append(parts, fmt.Sprintf("it waited %s at queue position %d (gate: %s", w.Waited.Round(time.Second), w.Position, w.Gate))
+	if w.Threshold > 0 {
+		parts[len(parts)-1] += fmt.Sprintf("; load %.0f, limit %.0f", w.Load, w.Threshold)
+	}
+	parts[len(parts)-1] += ")"
+	parts = append(parts, "run it again; to keep a queued job alive when the session or turn that started it ends, start it detached (COMMANDEM_SLOT_DETACH=1) and read the result with `commandem slot status <job id>`")
+	return strings.Join(parts, "; ")
+}
+
+func (st *waitState) failure(err error) error {
+	if err == nil {
+		return nil
+	}
+	w := &WaitFailure{Gate: "queue", Position: st.position, Load: st.load, Threshold: st.threshold, Cause: err}
+	if st.held {
+		w.Gate = "load hold"
+	}
+	if st.now != nil && !st.began.IsZero() {
+		w.Waited = st.now().Sub(st.began)
+	}
+	switch {
+	case err == errTicketGone:
+		w.Reason = "ticket_removed"
+	case err == context.Canceled:
+		w.Reason = "interrupted"
+	case err == context.DeadlineExceeded:
+		w.Reason = "wait_expired"
+	default:
+		w.Reason = "queue_error"
+	}
+	return w
+}
+
+// AcquireWith is AcquireQueued with the fast lane and a dynamic limit. A job
+// that cannot get a slot returns a *WaitFailure that names why.
 func AcquireWith(ctx context.Context, req Request) (*Held, error) {
+	st := &waitState{}
+	held, err := acquireWith(ctx, req, st)
+	if err != nil {
+		return nil, st.failure(err)
+	}
+	return held, nil
+}
+
+func acquireWith(ctx context.Context, req Request, st *waitState) (*Held, error) {
 	q := queueGeneral
 	if req.Fast {
 		q = queueFast
@@ -199,6 +283,7 @@ func AcquireWith(ctx context.Context, req Request) (*Held, error) {
 		notify = 30 * time.Second
 	}
 	began := now()
+	st.began, st.now = began, now
 	var lastNote time.Time
 	var hold HoldInfo
 	pollEvery := 100 * time.Millisecond
@@ -216,12 +301,14 @@ func AcquireWith(ctx context.Context, req Request) (*Held, error) {
 		pos := sort.SearchStrings(names, name) + 1
 		if pos > len(names) || names[pos-1] != name {
 			closeQueue(lock)
-			return nil, fmt.Errorf("build queue ticket disappeared")
+			return nil, errTicketGone
 		}
+		st.position = pos
 		var held *Held
 		holding := false
 		if pos == 1 && !req.Fast && req.Policy.Threshold > 0 {
 			load := loadFn()
+			st.load, st.threshold, st.held = load, req.Policy.Threshold, false
 			if load > req.Policy.Threshold {
 				running := 0
 				if st, serr := Status(n); serr == nil {
@@ -239,6 +326,7 @@ func AcquireWith(ctx context.Context, req Request) (*Held, error) {
 				hold = HoldInfo{Reason: "load", Outcome: outcome, Load: load, Threshold: req.Policy.Threshold, Running: running}
 				if !admit {
 					holding = true
+					st.held = true
 					if lastNote.IsZero() || now().Sub(lastNote) >= notify {
 						lastNote = now()
 						if req.OnHold != nil {
