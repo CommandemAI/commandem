@@ -24,6 +24,7 @@ func (l *swarmLaunch) squadronFor(project string, now time.Time) string {
 	}
 	s := squadron.New(l.title, project, now)
 	s.SwarmID = l.id
+	s.MissionRef = l.missionRefs[project]
 	s.OriginChat = strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS"))
 	if s.OriginChat != "" {
 		s.OriginChatTab = strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_PREFERENCE_KEY"))
