@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import CommandemMenuBar
 
 /// Mission m-004f079c: the Admiral's staff on the Bridge, read from the
@@ -101,5 +102,26 @@ final class BridgeStaffTests: XCTestCase {
         input.squadrons = nil
         let none = BridgeDashboard.derive(input: input, scope: .all, debriefFailedOnly: false, now: BridgeFixtures.now)
         XCTAssertFalse(none.items.contains { if case .staff = $0 { return true }; return false })
+    }
+
+    private func rgb(_ color: Color) -> [CGFloat] {
+        let c = NSColor(color).usingColorSpace(.sRGB) ?? .black
+        return [c.redComponent, c.greenComponent, c.blueComponent]
+    }
+
+    @MainActor func testBlockedAndStaleRowsHaveDistinctNonDefaultColors() throws {
+        let seats = BridgeStaff.board(try fullBoard()).seats
+        let blocked = seats[1], stale = seats[4]
+        XCTAssertEqual(blocked.state, "blocked"); XCTAssertEqual(stale.state, "STALE")
+        XCTAssertNotEqual(blocked.tone, stale.tone)
+        XCTAssertNotEqual(blocked.tone, .neutral); XCTAssertNotEqual(stale.tone, .neutral)
+        for dark in [true, false] {
+            let appearance = OverviewAppearance.cached(palette: .current(dark: dark, accentName: "system"),
+                                                       level: ChatColourLevel.parse(""))
+            let neutral = rgb(appearance.dash(.neutral))
+            let b = rgb(appearance.dash(blocked.tone)), s = rgb(appearance.dash(stale.tone))
+            XCTAssertNotEqual(b, s, "blocked and stale resolve to different theme colors (dark=\(dark))")
+            XCTAssertNotEqual(b, neutral); XCTAssertNotEqual(s, neutral)
+        }
     }
 }
