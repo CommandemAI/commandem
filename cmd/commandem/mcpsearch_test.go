@@ -145,15 +145,23 @@ func TestMCPRegistrySearchLimitClamped(t *testing.T) {
 }
 
 func TestMCPRegistrySearchHTTPError(t *testing.T) {
+	const marker = "fixture-upstream-private-body"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnprocessableEntity)
-		_, _ = w.Write([]byte(`{"title":"Unprocessable Entity","status":422}`))
+		_, _ = w.Write([]byte(marker + strings.Repeat("padding", 128)))
 	}))
 	defer srv.Close()
 
-	_, err := mcpRegistrySearch(t.Context(), srv.URL, "x", 10)
-	if err == nil {
-		t.Fatal("expected an error on a non-200 response")
+	resp, err := mcpRegistrySearch(t.Context(), srv.URL, "x", 10)
+	if err == nil || resp != nil {
+		t.Fatal("non-200 response must return an error and no result")
+	}
+	if strings.Contains(err.Error(), marker) {
+		t.Error("HTTP error exposed the planted upstream body")
+	}
+	if !strings.Contains(err.Error(), "HTTP 422") ||
+		!strings.Contains(err.Error(), "Check the registry URL or try again later") {
+		t.Error("HTTP error omitted the status or recovery hint")
 	}
 }
 
@@ -217,6 +225,25 @@ func TestMCPSearchDispatchJSON(t *testing.T) {
 	}
 	if payload.Query != "zzz" {
 		t.Errorf("query = %q, want zzz", payload.Query)
+	}
+}
+
+func TestMCPSearchDispatchJSONFailureKeepsStdoutEmpty(t *testing.T) {
+	const marker = "fixture-upstream-private-body"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(marker))
+	}))
+	defer srv.Close()
+	t.Setenv("COMMANDEM_MCP_REGISTRY_URL", srv.URL)
+
+	code, stdout := execVerbStdout(t, "mcp", "search", "fixture", "--json")
+	if code != 1 || stdout != "" {
+		t.Fatal("JSON failure must exit 1 with empty stdout")
+	}
+	code, output := execVerb(t, "mcp", "search", "fixture", "--json")
+	if code != 1 || strings.Contains(output, marker) || !strings.Contains(output, "HTTP 503") {
+		t.Error("diagnostic must keep the HTTP status and omit the upstream body")
 	}
 }
 

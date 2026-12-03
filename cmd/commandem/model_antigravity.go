@@ -118,7 +118,22 @@ func cmdModelAntigravity(jsonOut bool, profile agentaccount.Profile) int {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		fmt.Fprintf(os.Stderr, "Antigravity model check failed: %v\n%s%s", err, stderr.String(), stdout.String())
+		// Failed catalog probes can emit vendor text on either stream.
+		// Classify it locally without copying it to the diagnostic.
+		switch {
+		case cmd.Err != nil:
+			fmt.Fprintln(os.Stderr, antigravitybin.NotFoundMsg)
+		case ctx.Err() != nil:
+			fmt.Fprintln(os.Stderr, "Antigravity model check timed out. Try again.")
+		case antigravitySignedOutText.MatchString(stdout.String() + "\n" + stderr.String()):
+			login := "commandem account --agent antigravity login"
+			if profile.Managed {
+				login += fmt.Sprintf(" %q", profile.Name)
+			}
+			fmt.Fprintf(os.Stderr, "Antigravity model check needs sign-in. Run %s, then retry.\n", login)
+		default:
+			fmt.Fprintln(os.Stderr, "Antigravity model check failed. Check the Antigravity CLI setup and try again.")
+		}
 		return 1
 	}
 	if stderr.Len() > 0 {
