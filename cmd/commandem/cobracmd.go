@@ -1237,9 +1237,9 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("output", "", "Atomically write the JSON bundle to this path with mode 0600 (default: stdout).")
 				fs.String("swarm", "", "Export one swarm instead of a run: its record, report and per-worker run bundles (id, id prefix or name).")
-				fs.String("mission", "", "List screenshots from this exact Mission ID in the given project.")
-				fs.String("attach", "", "With --mission, import a finalized PNG into the private Mission store.")
-				fs.Bool("json", false, "With --mission, emit Mission screenshot metadata as JSON.")
+				fs.String("mission", "", "List captures from this exact Mission ID in the given project.")
+				fs.String("attach", "", "With --mission, import a finalized PNG or MP4 into the private Mission store.")
+				fs.Bool("json", false, "With --mission, emit Mission capture metadata as JSON.")
 			}, cmdEvidence),
 		withProjectCompletion(leafCobra("kill", "Hard kill the agent runtime + drop a cross-process stop sentinel.",
 			func(fs *pflag.FlagSet) {

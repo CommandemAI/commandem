@@ -17,12 +17,12 @@ import (
 const (
 	maxScreenshotBytes  = 16 << 20
 	maxScreenshotPixels = 16 << 20
-	screenshotPrefix    = "capture-"
+	capturePrefix       = "capture-"
 	screenshotSuffix    = ".png"
 )
 
-// Screenshot describes a local review artifact and carries no verifier grade.
-type Screenshot struct {
+// Capture describes a local review artifact and carries no verifier grade.
+type Capture struct {
 	Link   string `json:"link"`
 	Kind   string `json:"kind"`
 	Bytes  int64  `json:"bytes"`
@@ -67,25 +67,26 @@ func (s Store) AttachScreenshot(missionID, source string) error {
 		return errors.New("Mission screenshot PNG is incomplete or invalid")
 	}
 	digest := sha256.Sum256(data)
-	name := screenshotPrefix + hex.EncodeToString(digest[:]) + screenshotSuffix
+	name := capturePrefix + hex.EncodeToString(digest[:]) + screenshotSuffix
 	_, err = s.Write(missionID, name, data)
 	return err
 }
 
-// Screenshots lists local screenshot metadata in store order. Other evidence,
+// Captures lists local screenshot and recording metadata in store order. Other evidence,
 // including verifier reports and receipts, retains its existing discovery path.
-func (s Store) Screenshots(missionID string) ([]Screenshot, error) {
+func (s Store) Captures(missionID string) ([]Capture, error) {
 	links, err := s.List(missionID)
 	if err != nil {
 		return nil, err
 	}
-	shots := make([]Screenshot, 0)
+	captures := make([]Capture, 0)
 	for _, link := range links {
 		name := path.Base(link)
-		if !strings.HasPrefix(name, screenshotPrefix) || !strings.HasSuffix(name, screenshotSuffix) {
+		ext := path.Ext(name)
+		if !strings.HasPrefix(name, capturePrefix) || (ext != screenshotSuffix && ext != ".mp4") {
 			continue
 		}
-		digest := strings.TrimSuffix(strings.TrimPrefix(name, screenshotPrefix), screenshotSuffix)
+		digest := strings.TrimSuffix(strings.TrimPrefix(name, capturePrefix), ext)
 		if len(digest) != sha256.Size*2 {
 			continue
 		}
@@ -98,9 +99,13 @@ func (s Store) Screenshots(missionID string) ([]Screenshot, error) {
 		}
 		info, err := os.Stat(file)
 		if err != nil {
-			return nil, fmt.Errorf("read Mission screenshot metadata: %w", err)
+			return nil, fmt.Errorf("read Mission capture metadata: %w", err)
 		}
-		shots = append(shots, Screenshot{Link: link, Kind: "screenshot", Bytes: info.Size(), SHA256: digest})
+		kind := "screenshot"
+		if ext == ".mp4" {
+			kind = "recording"
+		}
+		captures = append(captures, Capture{Link: link, Kind: kind, Bytes: info.Size(), SHA256: digest})
 	}
-	return shots, nil
+	return captures, nil
 }
