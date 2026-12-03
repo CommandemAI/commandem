@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -28,6 +29,13 @@ func cmdWindow(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	flags := cmd.Flags()
+	tokenize, _ := flags.GetBool("tokenize")
+	tokenStdin, _ := flags.GetBool("hold-token-stdin")
+	jsonOut, _ := flags.GetBool("json")
+	if (tokenize && (action != "hold" || !jsonOut)) || (tokenStdin && action != "release") {
+		fmt.Fprintln(os.Stderr, "commandem: --tokenize requires window hold --json, and --hold-token-stdin requires window release.")
+		return 2
+	}
 	if action == "show" || action == "check" {
 		if flags.Changed("reason") || flags.Changed("ttl") {
 			fmt.Fprintln(os.Stderr, "commandem: --reason and --ttl are for write window changes.")
@@ -37,7 +45,6 @@ func cmdWindow(cmd *cobra.Command, args []string) int {
 		if code != 0 {
 			return code
 		}
-		jsonOut, _ := flags.GetBool("json")
 		return inspectWriteWindow(project, action, jsonOut)
 	}
 	reason, _ := flags.GetString("reason")
@@ -63,21 +70,39 @@ func cmdWindow(cmd *cobra.Command, args []string) int {
 	store := writewindow.Default()
 	var lease writewindow.Lease
 	var err error
+	var token string
 	switch action {
 	case "open":
 		lease, err = store.Open(project, reason)
 	case "hold":
 		opts.HolderSession = writeWindowCallerSession()
-		lease, err = store.HoldWithOptions(project, reason, opts)
+		if tokenize {
+			lease, token, err = store.HoldTokenized(project, reason, opts)
+		} else {
+			lease, err = store.HoldWithOptions(project, reason, opts)
+		}
 	case "release":
-		lease, err = store.Release(project, reason)
+		if tokenStdin {
+			var raw []byte
+			raw, err = io.ReadAll(io.LimitReader(os.Stdin, 66))
+			if err == nil {
+				value := strings.TrimSuffix(string(raw), "\n")
+				lease, err = store.ReleaseTokenized(project, reason, value)
+			}
+		} else {
+			lease, err = store.Release(project, reason)
+		}
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	if jsonOut, _ := flags.GetBool("json"); jsonOut {
-		return emitJSON(map[string]any{"window": lease})
+	if jsonOut {
+		out := map[string]any{"window": lease}
+		if token != "" {
+			out["hold_token"] = token
+		}
+		return emitJSON(out)
 	}
 	fmt.Printf("commandem: write window for %q is %s. %s\n", lease.Project, lease.State, lease.Reason)
 	return 0
