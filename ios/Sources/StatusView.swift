@@ -549,8 +549,8 @@ struct SettingsView: View {
                     }
                     .disabled(!fullPalette.isEmpty)
 
-                    if let error = api.themeLoadError {
-                        Label("Using the last downloaded themes. \(error)", systemImage: "wifi.slash")
+                    if let reason = api.themeLoadError {
+                        Label("Using the last downloaded themes. \(reason)", systemImage: "wifi.slash")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else if api.themeCatalog.themes.isEmpty {
