@@ -30,6 +30,9 @@ func main() {
 	if len(os.Args) >= 2 && os.Args[1] == stashguard.NoteArg {
 		os.Exit(stashguard.RunNote(os.Args[2:]))
 	}
+	if len(os.Args) >= 2 && os.Args[1] == stashguard.PostPushArg {
+		os.Exit(stashguard.RunPostPush(os.Args[2:]))
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--internal-write-window-preflight" {
 		os.Exit(gitPushWriteWindowPreflight())
 	}
