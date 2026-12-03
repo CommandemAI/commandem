@@ -3567,7 +3567,7 @@ struct CommandemWindowView: View {
                         onDefault: { setSavedViewDefault($0, for: project) },
                         onDelete: { id in
                             do { try savedViews.delete(id) }
-                            catch { model.flash(error.localizedDescription) }
+                            catch { model.flash(UserErrorText.describe(error, fallback: "Could not delete that Saved View.")) }
                         })
                 }
             }
@@ -4665,7 +4665,7 @@ struct CommandemWindowView: View {
                     try savedViews.save(view)
                     try savedViews.setDefault(view, for: view.primary.project)
                     applySavedView(view)
-                } catch { model.flash(error.localizedDescription) }
+                } catch { model.flash(UserErrorText.describe(error, fallback: "Could not save that Saved View.")) }
             case "savedViewsFixtureLeave" where LiveSnapshot.savedViewsOnly:
                 showSavedViews = false
                 // Deliberately perturb the primary preference before leaving:
@@ -4690,7 +4690,7 @@ struct CommandemWindowView: View {
                     let actual = try captureSavedView(named: "Build + review")
                     try JSONEncoder().encode(actual).write(to:
                         URL(fileURLWithPath: LiveSnapshot.dir!).appendingPathComponent("saved-view-restored.json"))
-                } catch { model.flash(error.localizedDescription) }
+                } catch { model.flash(UserErrorText.describe(error, fallback: "Could not save that Saved View.")) }
             case "palette:overview": selectProjectFromUser(nil)
             // The assembled home (the command-center super-pane over a cleared
             // selection). Used by the live-snapshot harness to capture the
@@ -5308,7 +5308,7 @@ struct CommandemWindowView: View {
             let view = try captureSavedView(named: name)
             try savedViews.save(view)
             model.flash("Saved View \(view.name) saved")
-        } catch { model.flash(error.localizedDescription) }
+        } catch { model.flash(UserErrorText.describe(error, fallback: "Could not save that Saved View.")) }
     }
 
     private func captureSavedView(named name: String) throws -> ProjectSavedView {
@@ -5341,7 +5341,7 @@ struct CommandemWindowView: View {
                 model.flash("\(project) opens with Saved View \(view.name)")
                 if selection == project { applySavedView(view) }
             } else { model.flash("\(project) uses its ordinary default view") }
-        } catch { model.flash(error.localizedDescription) }
+        } catch { model.flash(UserErrorText.describe(error, fallback: "Could not set the default Saved View.")) }
     }
 
     private func considerProjectSavedViewDefault() {
@@ -5415,7 +5415,7 @@ struct CommandemWindowView: View {
                 didDefaultPanes = true
                 updateDisplayedChats()
                 model.flash("Opened Saved View \(view.name)\(automatic ? " (project default)" : "")")
-            } catch { model.flash("Saved View not applied: \(error.localizedDescription)") }
+            } catch { model.flash(UserErrorText.describe(error, fallback: "Saved View not applied.")) }
         }
     }
 
@@ -5564,15 +5564,15 @@ struct CommandemWindowView: View {
         case .setSavedDefault(let v): setSavedViewDefault(v, for: p.name)
         case .deleteSavedView(let v):
             do { try savedViews.delete(v.id) }
-            catch { model.flash(error.localizedDescription) }
+            catch { model.flash(UserErrorText.describe(error, fallback: "Could not delete that Saved View.")) }
         case .defaultLastUsed:
             do { try savedViews.setDefault(nil, for: p.name) }
-            catch { model.flash(error.localizedDescription); return }
+            catch { model.flash(UserErrorText.describe(error, fallback: "Could not set the default Saved View.")); return }
             ProjectDefaultViewPrefs.set(nil, for: p.name)
             model.flash("\(p.name) reopens on its last-used view")
         case .defaultTab(let t):
             do { try savedViews.setDefault(nil, for: p.name) }
-            catch { model.flash(error.localizedDescription); return }
+            catch { model.flash(UserErrorText.describe(error, fallback: "Could not set the default Saved View.")); return }
             ProjectDefaultViewPrefs.set(t, for: p.name)
             // Apply live too -- setting a default then switching to the
             // project and NOT seeing it would read as broken.
