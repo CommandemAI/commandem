@@ -75,3 +75,16 @@ func TestStandingBuildAdmissionRefusesUnboundCoordinatorLabel(t *testing.T) {
 		t.Fatal("advisory coordinator label granted build admission")
 	}
 }
+
+func TestStandingBuildAdmissionRefusesAssignedSeatBeforeJoin(t *testing.T) {
+	root := t.TempDir()
+	board := squadron.New("Staff fixture", "Fixture", time.Now())
+	board.Standing = true
+	board.StaffSeatLanes = map[squadron.StaffSeat]string{squadron.StaffAuditor: "Fixture\x01staff-auditor"}
+	if err := squadron.OpenAt(filepath.Join(root, "squadrons")).Create(board); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkStandingBuildAdmission(root, func(string) string { return "Fixture|staff-auditor" }); err == nil {
+		t.Fatal("verified staff seat received build admission before joining")
+	}
+}

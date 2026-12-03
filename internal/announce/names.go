@@ -261,10 +261,15 @@ func ListNames() ([]NameBinding, error) {
 }
 
 func LookupName(name string) (NameBinding, error) {
+	return LookupNameAt(support.InspectionPath("announce_names.json"), name)
+}
+
+// LookupNameAt reads an authority-selected routing directory.
+func LookupNameAt(path, name string) (NameBinding, error) {
 	if !ValidName(name) {
 		return NameBinding{}, errors.New("announce: invalid lane name")
 	}
-	bindings, err := ListNames()
+	bindings, err := readNames(path)
 	if err != nil {
 		return NameBinding{}, err
 	}

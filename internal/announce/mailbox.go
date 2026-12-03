@@ -71,15 +71,48 @@ func StageNamed(name string, r Record, now time.Time) (NamedRecord, error) {
 	return stageNamedWithTrace(name, r, now, trace)
 }
 
+// StageNamedPinned stages only to the project and raw preference key the
+// caller already validated. Take the name registry lock before the mailbox
+// lock and hold both through staging, so a concurrent rebind cannot retarget
+// this note. The expected binding supplies routing, not caller authority.
+func StageNamedPinned(expected NameBinding, r Record, now time.Time) (NamedRecord, error) {
+	if !ValidName(expected.Name) || !validPreferenceKey(expected.Project, expected.PreferenceKey) {
+		return NamedRecord{}, errors.New("announce: expected exact lane name and tab binding")
+	}
+	path := support.Path("announce_names.json")
+	if path == "" {
+		return NamedRecord{}, errors.New("announce: support directory unavailable")
+	}
+	trace := newMailboxLockTrace()
+	defer trace.flush()
+	release, err := namedLockScoped(path+".lck", mailboxLockScope{mailboxLockStoreNames, mailboxLockStageNamed}, trace)
+	if err != nil {
+		return NamedRecord{}, err
+	}
+	defer release()
+	binding, err := LookupNameAt(path, expected.Name)
+	if err != nil {
+		return NamedRecord{}, err
+	}
+	if binding.Project != expected.Project || binding.PreferenceKey != expected.PreferenceKey {
+		return NamedRecord{}, errors.New("announce: named lane binding changed before staging")
+	}
+	return stageNamedBinding(binding, r, now, trace)
+}
+
 func stageNamedWithTrace(name string, r Record, now time.Time, trace *mailboxLockTrace) (NamedRecord, error) {
 	b, err := LookupName(name)
 	if err != nil {
 		return NamedRecord{}, err
 	}
+	return stageNamedBinding(b, r, now, trace)
+}
+
+func stageNamedBinding(b NameBinding, r Record, now time.Time, trace *mailboxLockTrace) (NamedRecord, error) {
 	if now.IsZero() {
 		return NamedRecord{}, errors.New("announce: named note needs a creation time")
 	}
-	if (r.Project != "" && r.Project != b.Project) || (r.To != "" && r.To != "@"+name) || r.Draft {
+	if (r.Project != "" && r.Project != b.Project) || (r.To != "" && r.To != "@"+b.Name) || r.Draft {
 		return NamedRecord{}, errors.New("announce: named destination conflicts with project, recipient, or draft")
 	}
 	now = now.UTC()

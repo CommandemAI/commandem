@@ -47,6 +47,11 @@ func checkStandingBuildAdmission(root string, callerLane func(string) string) er
 		if !board.Standing || board.Closed() {
 			continue
 		}
+		for _, rawKey := range board.StaffSeatLanes {
+			if laneid.NormalizeKey(rawKey) == key {
+				return errors.New("standing squadron staff cannot take build slots or workbenches; ask the coordinator")
+			}
+		}
 		for memberID, trustedKey := range board.TrustedMemberLanes {
 			if trustedKey != key {
 				continue
