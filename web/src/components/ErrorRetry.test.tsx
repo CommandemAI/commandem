@@ -13,3 +13,14 @@ test("ErrorRetry: Try again calls onRetry", () => {
   button.props.onClick();
   assert.equal(calls, 1);
 });
+
+test("ErrorRetry: the button says the shared Try again label and the reason ends in one period", () => {
+  const tree = ErrorRetry({ what: "The thing", reason: "Commandem took too long to answer.", onRetry: () => {} });
+  const kids = React.Children.toArray((tree.props as { children: React.ReactNode }).children) as React.ReactElement<{
+    children: React.ReactNode;
+  }>[];
+  const button = kids.find((c) => c.type === "button")!;
+  assert.equal(String(button.props.children), "Try again");
+  const text = JSON.stringify(kids[0].props.children);
+  assert.ok(!text.includes(".."), text);
+});

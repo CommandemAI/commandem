@@ -1,4 +1,5 @@
 import React from "react";
+import { READ_FAILURE_LABELS } from "../api/readFailure";
 
 /** The shared read-failure block: says what could not be read and why, and
  * offers Try again. A failed read is never shown as an empty list. Same
@@ -7,10 +8,10 @@ export function ErrorRetry(props: { what: string; reason: string; onRetry: () =>
   return (
     <div className="dash-error" role="alert">
       <div>
-        {props.what} could not be read: {props.reason}.
+        {props.what} could not be read: {props.reason.replace(/\.+$/, "")}.
       </div>
       <button type="button" className="btn" onClick={props.onRetry}>
-        Try again
+        {READ_FAILURE_LABELS.retry}
       </button>
     </div>
   );

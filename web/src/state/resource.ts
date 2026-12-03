@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { ApiError } from "../api/client";
+import { readFailureReason } from "../api/readFailure";
 import { Poller, pauseWhileHidden } from "./poller";
 import { Signal } from "./signal";
 
@@ -56,7 +56,7 @@ export class PolledResource<T> {
           });
           opts.onSuccess?.(data);
         } catch (err) {
-          const message = err instanceof ApiError ? err.message : "Network error";
+          const message = readFailureReason(err);
           this.stateSignal.update((prev) => ({
             data: prev.data,
             error: message,
