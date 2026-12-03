@@ -417,6 +417,7 @@ extension ChatPaneView {
                           agentMention: AgentIdentityPrefs.name,
                           agentMentions: MentionRoute.agents,
                           mentionProject: project,
+                          mentionInsideAdmiral: AdmiralTab.isTab(namespace: chatNamespace),
                           onSend: submit,
                           onManualClear: chat.abandonSuggestionOnManualDraftClear,
                           onFocusChange: { composerFocused = $0 },
@@ -1229,7 +1230,8 @@ extension ChatPaneView {
         // through the named announce path (bounded) instead of this chat.
         if chat.pendingImages.isEmpty,
            let relay = CrossProjectMention.parse(
-               text, entries: MentionDirectory.shared.crossProjectEntries(currentProject: project)) {
+               text, entries: MentionDirectory.shared.crossProjectEntries(
+                   currentProject: project, insideAdmiral: AdmiralTab.isTab(namespace: chatNamespace))) {
             let original = draft
             draft = ""
             draftSaveTask?.cancel()

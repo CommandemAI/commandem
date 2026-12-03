@@ -294,7 +294,7 @@ final class MentionAdmiralEntryTests: XCTestCase {
     }
 
     func testAdmiralIsOfferedWhenTheChatExistsAndLabeledAdmiral() {
-        let all = MentionCommands.entries(commander: "Commander", agents: MentionRoute.agents, admiral: true)
+        let all = MentionCommands.entries(commander: "Commander", agents: MentionRoute.agents)
         let ranked = MentionSuggestionRanker.rank(all, query: "adm", counts: [:], leading: true)
         XCTAssertEqual(ranked.map(\.handle), ["admiral"])
         XCTAssertEqual(ranked.first?.caption, "Admiral")
@@ -303,9 +303,9 @@ final class MentionAdmiralEntryTests: XCTestCase {
                        "it routes only at the start of a message, like the other addresses")
     }
 
-    func testNoAdmiralEntryWithoutAChatAndNoDuplicateWhenTheCommanderIsNamedAdmiral() {
-        XCTAssertFalse(MentionCommands.entries(commander: "Commander", agents: []).contains { $0.handle == "admiral" })
-        let named = MentionCommands.entries(commander: "Admiral", agents: [], admiral: true)
+    func testNoAdmiralEntryInsideTheAdmiralAndNoDuplicateWhenTheCommanderIsNamedAdmiral() {
+        XCTAssertFalse(MentionCommands.entries(commander: "Commander", agents: [], insideAdmiral: true).contains { $0.handle == "admiral" })
+        let named = MentionCommands.entries(commander: "Admiral", agents: [])
         XCTAssertEqual(named.filter { $0.handle.lowercased() == "admiral" }.count, 1)
     }
 

@@ -46,19 +46,19 @@ enum MentionCommands {
     /// The reserved name of the Admiral chat (`commandem admiral register`).
     static let admiralHandle = "admiral"
 
-    /// `admiral` is true when an Admiral chat exists: `@admiral` is then always
-    /// offered (labeled "Admiral"), whatever the Commander persona is called,
-    /// because the Admiral chat sits in its own panel and never appears in a
-    /// project's tab list. A typed `@admiral` routes through AdmiralTab.handoff.
-    static func entries(commander: String, agents: [String], admiral: Bool = false) -> [MentionEntry] {
+    /// `@admiral` is offered in every chat except the Admiral itself (a
+    /// self-mention is hidden). It does not depend on the Admiral chat having
+    /// been opened yet: a typed `@admiral` creates it through AdmiralTab.handoff.
+    /// If the Commander persona is itself named "admiral", one row is listed.
+    static func entries(commander: String, agents: [String], insideAdmiral: Bool = false) -> [MentionEntry] {
         var out: [MentionEntry] = []
-        if admiral && commander.lowercased() != admiralHandle {
+        if !insideAdmiral {
             out.append(MentionEntry(handle: admiralHandle, kind: .command,
-                                    detail: "Send this to the Admiral chat",
+                                    detail: "Send to the Admiral chat",
                                     caption: AdmiralBranding.name, leadingOnly: true))
         }
-        if !commander.isEmpty {
-            out.append(MentionEntry(handle: commander, kind: .command, detail: "Summon the fleet orchestrator",
+        if !commander.isEmpty && !(commander.lowercased() == admiralHandle && !insideAdmiral) {
+            out.append(MentionEntry(handle: commander, kind: .command, detail: "Summon the Commander agent here",
                                     leadingOnly: true))
         }
         out.append(MentionEntry(handle: "super", kind: .command, detail: "Run this turn on the super model"))
@@ -198,9 +198,16 @@ final class MentionDirectory: @unchecked Sendable {
     }
 
     /// Other projects' live named lanes, from memory (render-path safe).
-    func crossProjectEntries(currentProject: String) -> [MentionEntry] {
+    func crossProjectEntries(currentProject: String, insideAdmiral: Bool = false) -> [MentionEntry] {
         lock.lock(); let l = lanes; lock.unlock()
-        return CrossProjectMention.entries(lanes: l, currentProject: currentProject)
+        return CrossProjectMention.entries(lanes: l, currentProject: currentProject, includeCurrent: insideAdmiral)
+    }
+
+    /// Every candidate the composer ranks, in source order.
+    func allEntries(project: String, commander: String, agents: [String], insideAdmiral: Bool) -> [MentionEntry] {
+        MentionCommands.entries(commander: commander, agents: agents, insideAdmiral: insideAdmiral)
+            + tabEntries(project: project)
+            + crossProjectEntries(currentProject: project, insideAdmiral: insideAdmiral)
     }
     func setLanes(_ new: [MentionLane]) { lock.lock(); lanes = new; lock.unlock() }
 

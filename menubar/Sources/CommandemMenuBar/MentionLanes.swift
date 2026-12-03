@@ -74,12 +74,16 @@ enum CrossProjectMention {
     /// Rows for live lanes of other projects. Only lanes with a registered
     /// permanent @name are offered (a provider@UUID address changes per session
     /// and is not a handle). A name already used wins once, first lane first.
-    static func entries(lanes: [MentionLane], currentProject: String) -> [MentionEntry] {
+    /// `includeCurrent` is for the Admiral chat: it has no pane of its own, so
+    /// its host project's lanes (commandem-claude-1, ...) are offered too,
+    /// straight from the ledger; the Admiral's own name is never offered.
+    static func entries(lanes: [MentionLane], currentProject: String, includeCurrent: Bool = false) -> [MentionEntry] {
         let mine = Data(currentProject.utf8)
         var seen = Set<String>()
         var out: [MentionEntry] = []
-        for lane in lanes where Data(lane.project.utf8) != mine && !lane.project.isEmpty {
-            for name in lane.names.sorted() where seen.insert(name).inserted {
+        for lane in lanes where (includeCurrent || Data(lane.project.utf8) != mine) && !lane.project.isEmpty {
+            for name in lane.names.sorted()
+            where !(includeCurrent && name.lowercased() == MentionCommands.admiralHandle) && seen.insert(name).inserted {
                 out.append(MentionEntry(handle: name, kind: .lane, agent: lane.agent,
                                         detail: "\(lane.project), \(ChatAgentPrefs.label(lane.agent))",
                                         project: lane.project))
