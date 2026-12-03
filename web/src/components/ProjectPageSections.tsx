@@ -5,6 +5,7 @@ import { PROJECT_SECTIONS, scopeInbox, scopeMissions, scopeReceipts, scopeRuns }
 import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
 import { navigate } from "../state/router";
 import { ActionButton } from "./ActionButton";
+import { ErrorRetry } from "./ErrorRetry";
 import { ReceiptRow, RunQueueRow } from "./QueueRow";
 
 const MAX_ROWS = 5;
@@ -40,11 +41,22 @@ export function ProjectPageSections(props: {
   const items = scopeInbox(inboxState.data?.items ?? [], project);
   const files = diffState.data?.files ?? [];
 
+  // A failed read with nothing cached is an error, never an empty section.
+  const failed = <T,>(s: { data: T | null; error: string | null }) => (s.data ? null : s.error);
+  const retry = (what: string, err: string | null, r: PolledResource<any>) =>
+    err ? <ErrorRetry what={what} reason={err} onRetry={() => r.refreshNow()} /> : null;
+  const roadmapErr = failed(roadmapState);
+  const queueErr = failed(queueState);
+  const inboxErr = failed(inboxState);
+  const diffErr = failed(diffState);
+
   return (
     <>
       <section className="section project-plan">
         <Heading id="plan" />
-        {missions.length === 0 ? (
+        {roadmapErr ? (
+          retry("The Plan", roadmapErr, roadmap)
+        ) : missions.length === 0 ? (
           <div className="empty-state">No Missions for this project.</div>
         ) : (
           <ul className="roadmap-mission-list">
@@ -66,7 +78,9 @@ export function ProjectPageSections(props: {
 
       <section className="section project-queue">
         <Heading id="queue" />
-        {runs.length === 0 && receipts.length === 0 ? (
+        {queueErr ? (
+          retry("The runs", queueErr, queue)
+        ) : runs.length === 0 && receipts.length === 0 ? (
           <div className="empty-state">No runs for this project.</div>
         ) : (
           <>
@@ -82,7 +96,9 @@ export function ProjectPageSections(props: {
 
       <section className="section project-review">
         <Heading id="review" />
-        {items.length === 0 ? (
+        {inboxErr ? (
+          retry("The review list", inboxErr, inbox)
+        ) : items.length === 0 ? (
           <div className="empty-state">Nothing to review here.</div>
         ) : (
           items.slice(0, MAX_ROWS).map((item) => (
@@ -101,7 +117,9 @@ export function ProjectPageSections(props: {
 
       <section className="section project-diff">
         <Heading id="diff" />
-        {diffState.data?.error ? (
+        {diffErr ? (
+          retry("The diff", diffErr, diff)
+        ) : diffState.data?.error ? (
           <div className="empty-state">{diffState.data.error}</div>
         ) : !diffState.data?.dirty || files.length === 0 ? (
           <div className="empty-state">No uncommitted changes.</div>
