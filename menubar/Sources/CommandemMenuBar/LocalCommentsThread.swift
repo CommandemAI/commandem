@@ -645,8 +645,8 @@ enum LocalCommentThreadDocument {
                 output.append(NSAttributedString(string: "\n", attributes: [.font: meta]))
             }
             DocDecor.applyCard(output,
-                               CardDecoration(fill: NSColor.textBackgroundColor.withAlphaComponent(0.48),
-                                              stroke: NSColor.separatorColor.withAlphaComponent(0.5),
+                               CardDecoration(fill: NSColor.adaptive(.textBackgroundColor, alpha: 0.48),
+                                              stroke: NSColor.adaptive(.separatorColor, alpha: 0.5),
                                               edge: comment.tombstone == true
                                                 ? NSColor.tertiaryLabelColor : NSColor.controlAccentColor),
                                range: NSRange(location: start, length: output.length - start))

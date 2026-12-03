@@ -223,8 +223,8 @@ extension RoadmapView {
             out.append(NSAttributedString(string: "\n"))
             DocDecor.applyCard(out,
                                CardDecoration(
-                                  fill: NSColor.textBackgroundColor.withAlphaComponent(0.35),
-                                  stroke: NSColor.separatorColor.withAlphaComponent(0.45)),
+                                  fill: NSColor.adaptive(.textBackgroundColor, alpha: 0.35),
+                                  stroke: NSColor.adaptive(.separatorColor, alpha: 0.45)),
                                range: NSRange(location: msStart, length: out.length - msStart))
             out.append(NSAttributedString(string: "\n", attributes: [
                 .font: NSFont.systemFont(ofSize: 7),
@@ -342,8 +342,8 @@ extension RoadmapView {
             // message bubbles are the same mechanism.
             DocDecor.applyCard(out,
                                CardDecoration(
-                                  fill: NSColor.textBackgroundColor.withAlphaComponent(0.45),
-                                  stroke: NSColor.separatorColor.withAlphaComponent(0.5),
+                                  fill: NSColor.adaptive(.textBackgroundColor, alpha: 0.45),
+                                  stroke: NSColor.adaptive(.separatorColor, alpha: 0.5),
                                   edge: statusNSColor(st)),
                                range: NSRange(location: lineStart, length: out.length - lineStart))
             // A blank line OUTSIDE the card range, so consecutive cards are
@@ -535,11 +535,10 @@ extension RoadmapView {
             // mission reads as raised rather than as a different kind of object.
             DocDecor.applyCard(out,
                                CardDecoration(
-                                  fill: NSColor.textBackgroundColor
-                                      .withAlphaComponent(isSel ? 0.75 : 0.45),
+                                  fill: NSColor.adaptive(.textBackgroundColor, alpha: isSel ? 0.75 : 0.45),
                                   stroke: isSel
                                       ? NSColor.controlAccentColor.withAlphaComponent(0.55)
-                                      : NSColor.separatorColor.withAlphaComponent(0.5),
+                                      : NSColor.adaptive(.separatorColor, alpha: 0.5),
                                   edge: statusNSColor(st)),
                                range: NSRange(location: cardStart, length: out.length - cardStart))
             // Right-click Pin/Unpin (docs/design-roadmap-pin-sort.md):
@@ -869,8 +868,8 @@ extension RoadmapView {
                                  range: NSRange(location: start, length: out.length - start))
                 DocDecor.applyCard(out,
                                    CardDecoration(
-                                      fill: NSColor.textBackgroundColor.withAlphaComponent(0.35),
-                                      stroke: NSColor.separatorColor.withAlphaComponent(0.4),
+                                      fill: NSColor.adaptive(.textBackgroundColor, alpha: 0.35),
+                                      stroke: NSColor.adaptive(.separatorColor, alpha: 0.4),
                                       edge: color),
                                    range: NSRange(location: start, length: out.length - start))
                 out.append(NSAttributedString(string: "\n", attributes: [
@@ -926,7 +925,7 @@ extension RoadmapView {
     static func statusNSColor(_ s: String) -> NSColor {
         switch s {
         case "done", "now", "next": return NSColor(MissionStatusPalette.color(s))
-        default: return NSColor.secondaryLabelColor.withAlphaComponent(0.35)
+        default: return NSColor.adaptive(.secondaryLabelColor, alpha: 0.35)
         }
     }
 }
@@ -2817,8 +2816,8 @@ struct RoadmapView: View {
                              range: NSRange(location: cardStart, length: out.length - cardStart))
             out.addAttribute(DocDecor.cardAttr,
                              value: CardDecoration(
-                                fill: NSColor.textBackgroundColor.withAlphaComponent(0.45),
-                                stroke: NSColor.separatorColor.withAlphaComponent(0.5),
+                                fill: NSColor.adaptive(.textBackgroundColor, alpha: 0.45),
+                                stroke: NSColor.adaptive(.separatorColor, alpha: 0.5),
                                 edge: tint),
                              range: NSRange(location: cardStart, length: out.length - cardStart))
             // Right-click Pin/Unpin (docs/design-roadmap-pin-sort.md): see

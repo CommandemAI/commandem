@@ -29,6 +29,24 @@ final class BarDecoration: NSObject {
     }
 }
 
+extension NSColor {
+    /// `base` at `alpha`, resolved when it is DRAWN, against the drawing view's appearance.
+    ///
+    /// `NSColor.textBackgroundColor.withAlphaComponent(_:)` resolves the dynamic system color
+    /// against the appearance current at the moment of the call and freezes the result. Documents
+    /// are assembled outside any drawing pass, under the process (system) appearance, so on a Light
+    /// system the card fills of a dark-themed window froze to white (Mission m-10ee9e67: the Plan
+    /// mission list drew grey). This keeps the color dynamic: the provider runs at draw time with
+    /// the appearance AppKit is drawing under, and only then applies the alpha. Nothing blocks.
+    static func adaptive(_ base: NSColor, alpha: CGFloat) -> NSColor {
+        NSColor(name: nil) { appearance in
+            var resolved = base
+            appearance.performAsCurrentDrawingAppearance { resolved = base.usingColorSpace(.deviceRGB) ?? base }
+            return resolved.withAlphaComponent(alpha)
+        }
+    }
+}
+
 /// A CARD: a rounded, filled panel drawn behind a whole mission or campaign.
 ///
 /// This is what makes a document look like a designed list rather than a text

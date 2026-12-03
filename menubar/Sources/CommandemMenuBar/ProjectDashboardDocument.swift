@@ -223,8 +223,8 @@ struct ProjectDashboardDocument: NSViewRepresentable {
             let items = blocks.contains { $0.emphasizeFirstLine } && section == .needsYou
             output.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 5)]))
             DocDecor.applyCard(output, CardDecoration(
-                fill: NSColor.labelColor.withAlphaComponent(0.045),
-                stroke: NSColor.separatorColor.withAlphaComponent(0.5),
+                fill: NSColor.adaptive(.labelColor, alpha: 0.045),
+                stroke: NSColor.adaptive(.separatorColor, alpha: 0.5),
                 edge: warns ? style.warning : (items ? style.link : nil)),
                 range: NSRange(location: cardStart, length: output.length - cardStart))
         }
