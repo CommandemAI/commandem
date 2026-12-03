@@ -140,6 +140,10 @@ func mcpRegistryShortName(name string) string {
 // parameter (not a package global) so a test points it at an httptest
 // server; the real CLI path uses mcpRegistryEffectiveBaseURL().
 func mcpRegistrySearch(ctx context.Context, baseURL, query string, limit int) (*mcpRegistryResponse, error) {
+	return mcpRegistrySearchWithClient(ctx, http.DefaultClient, baseURL, query, limit)
+}
+
+func mcpRegistrySearchWithClient(ctx context.Context, client *http.Client, baseURL, query string, limit int) (*mcpRegistryResponse, error) {
 	if limit <= 0 {
 		limit = mcpRegistryDefaultLimit
 	}
@@ -148,7 +152,7 @@ func mcpRegistrySearch(ctx context.Context, baseURL, query string, limit int) (*
 	}
 	u, err := url.Parse(strings.TrimRight(baseURL, "/") + "/v0.1/servers")
 	if err != nil {
-		return nil, fmt.Errorf("bad MCP registry URL: %w", err)
+		return nil, fmt.Errorf("invalid MCP registry URL. Check COMMANDEM_MCP_REGISTRY_URL and try again")
 	}
 	q := u.Query()
 	q.Set("search", query)
@@ -157,14 +161,14 @@ func mcpRegistrySearch(ctx context.Context, baseURL, query string, limit int) (*
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("could not create the MCP registry request. Check COMMANDEM_MCP_REGISTRY_URL and try again")
 	}
 	// Anonymous read, by design: GET /v0.1/servers* carries no auth
 	// requirement in the registry's own spec. Never attach a credential
 	// here -- there is nothing commandem holds that this endpoint needs.
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("query MCP registry: %w", err)
+		return nil, fmt.Errorf("could not contact the MCP registry. Check the network connection and registry URL, then try again")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -174,7 +178,7 @@ func mcpRegistrySearch(ctx context.Context, baseURL, query string, limit int) (*
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, mcpRegistryMaxBody))
 	if err != nil {
-		return nil, fmt.Errorf("read MCP registry response: %w", err)
+		return nil, fmt.Errorf("could not read the MCP registry response. Try again")
 	}
 	// Reject a bare-array response (the superseded /v0 contract) loudly
 	// rather than silently decoding it into an empty Servers slice -- a
@@ -186,7 +190,7 @@ func mcpRegistrySearch(ctx context.Context, baseURL, query string, limit int) (*
 	}
 	var out mcpRegistryResponse
 	if err := json.Unmarshal(body, &out); err != nil {
-		return nil, fmt.Errorf("parse MCP registry response: %w", err)
+		return nil, fmt.Errorf("could not decode the MCP registry response. Check the registry URL or try again later")
 	}
 	return &out, nil
 }

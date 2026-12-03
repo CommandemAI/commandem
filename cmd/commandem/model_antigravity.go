@@ -99,6 +99,8 @@ func (b *antigravityCatalogBuffer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+const antigravityModelHomeFailure = "Could not prepare the Antigravity account home. Check the account setup and try again."
+
 func cmdModelAntigravity(jsonOut bool, profile agentaccount.Profile) int {
 	var observed []string
 	finish := modelpool.BeginAntigravityCatalogObservation(profile)
@@ -106,7 +108,7 @@ func cmdModelAntigravity(jsonOut bool, profile agentaccount.Profile) int {
 	home := profile.RuntimeHome("antigravity")
 	if home != "" {
 		if err := antigravitybin.EnsureHome(home); err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			fmt.Fprintln(os.Stderr, antigravityModelHomeFailure)
 			return 1
 		}
 	}
@@ -137,7 +139,7 @@ func cmdModelAntigravity(jsonOut bool, profile agentaccount.Profile) int {
 		return 1
 	}
 	if stderr.Len() > 0 {
-		fmt.Fprint(os.Stderr, stderr.String())
+		fmt.Fprintln(os.Stderr, "Antigravity reported a model catalog warning. Check the Antigravity CLI if the catalog looks incomplete.")
 	}
 	if stderr.overflow {
 		fmt.Fprintln(os.Stderr, "Antigravity model diagnostic exceeded the display limit.")
@@ -175,7 +177,7 @@ func antigravityAccountReport(ctx context.Context, home, accountName string) (re
 	}
 	if home != "" {
 		if err := antigravitybin.EnsureHome(home); err != nil {
-			return nil, err.Error(), false
+			return nil, antigravityModelHomeFailure, false
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
