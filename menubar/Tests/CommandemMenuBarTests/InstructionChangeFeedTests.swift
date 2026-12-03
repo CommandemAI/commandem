@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import CommandemMenuBar
 
 // The Log entry for an instruction or memory file change (Mission m-b2780a88).
@@ -54,5 +55,32 @@ final class ActivityCommitDetailTests: XCTestCase {
                   ActivityCommitDetail.unreadable(sha: "a", workingDir: "/w")] {
             XCTAssertFalse(s.contains("\u{2014}"), s)
         }
+    }
+}
+
+// The patch is a scrolled region, so it renders as one document and not a
+// stack of one Text per line (CLAUDE.md Swift rule).
+final class ActivityPatchDocumentTests: XCTestCase {
+    func testPatchIsOneDocumentWithPerLineColorsAndKeepsBlankLines() {
+        let lines = ["diff --git a/x b/x", "--- a/x", "+++ b/x", "@@ -1 +1 @@", "-old", "+new", "", " ctx"]
+        let (doc, truncated) = ActivityCommitDetail.patchDocument(lines: lines, cap: 600)
+        XCTAssertFalse(truncated)
+        XCTAssertEqual(String(doc.characters), lines.joined(separator: "\n"))
+        func color(_ needle: String) -> Color? {
+            doc.runs.first { String(doc[$0.range].characters).contains(needle) }?.foregroundColor
+        }
+        XCTAssertNotEqual(color("-old"), color("+new"), "removed and added differ")
+        XCTAssertNotEqual(color("+new"), color(" ctx"))
+        XCTAssertNotEqual(color("@@"), color("+new"))
+        XCTAssertEqual(color("+++ b/x"), color("--- a/x"), "file headers are not add or remove lines")
+        XCTAssertNotEqual(color("+++ b/x"), color("+new"))
+    }
+
+    func testPatchIsCappedByLinesAndReportsTruncation() {
+        let lines = (0..<50).map { "+line \($0)" }
+        let (doc, truncated) = ActivityCommitDetail.patchDocument(lines: lines, cap: 10)
+        XCTAssertTrue(truncated)
+        XCTAssertEqual(String(doc.characters).components(separatedBy: "\n").count, 10)
+        XCTAssertFalse(String(doc.characters).contains("+line 10"))
     }
 }
