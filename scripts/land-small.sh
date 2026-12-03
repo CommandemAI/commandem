@@ -20,12 +20,15 @@ base=$(git merge-base "$main" "$head")
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/commandem-land-small.XXXXXX")
 checkout=$scratch/merged
 added=0
-held=0
+hold_token=
 release_window() {
-    [[ "$held" == 1 ]] || return 0
-    held=0
-    commandem window release Commandem --reason "land-small finished: $branch" ||
-        { echo "land-small: could not release the landing write window" >&2; return 1; }
+    [[ -n "$hold_token" ]] || return 0
+    if ! printf '%s\n' "$hold_token" | commandem window release Commandem --reason "land-small finished: $branch" --hold-token-stdin; then
+        hold_token=
+        echo "land-small: could not release the landing write window" >&2
+        return 1
+    fi
+    hold_token=
 }
 cleanup() {
     local status=$?
@@ -186,9 +189,11 @@ landing_signal=0
 trap 'landing_signal=129' HUP
 trap 'landing_signal=130' INT
 trap 'landing_signal=143' TERM
-commandem window hold Commandem --reason "land-small: $branch" ||
+# Never trace the response or the token passed to the release pipe.
+set +x
+hold_token=$(commandem window hold Commandem --reason "land-small: $branch" --ttl 45m --tokenize --json |
+    python3 -c 'import json,re,sys; token=json.load(sys.stdin)["hold_token"]; assert re.fullmatch(r"[0-9a-f]{64}",token); print(token)') ||
     die "could not acquire the landing write window"
-held=1
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM

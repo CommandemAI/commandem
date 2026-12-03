@@ -537,6 +537,10 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("reason", "", "Required explanation for opening, holding, or releasing the window.")
 				fs.String("ttl", "", "With hold: duration until the hold expires (default 2h).")
+				fs.Bool("tokenize", false, "With hold --json: return a private release token.")
+				fs.Bool("hold-token-stdin", false, "With release: read the private hold token from stdin.")
+				_ = fs.MarkHidden("tokenize")
+				_ = fs.MarkHidden("hold-token-stdin")
 				fs.Bool("json", false, "Emit a named window object.")
 			}, cmdWindow)),
 		withProjectCompletion(leafCobra("workbench [ls|new|take|claim|owns|land|rm|prune] [agent|provider|slot] [<pattern>]", "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`take` hands out a free pool slot; `land` returns each branch to trunk; `prune` removes idle ones).",

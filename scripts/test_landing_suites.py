@@ -11,8 +11,10 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 
 
@@ -85,6 +87,13 @@ case "$1" in
         case "$2" in
             check)
                 [ "$#" = 3 ] || exit 97
+                if [ -e "$FIXTURE_WINDOW" ]; then
+                    if [ "${FIXTURE_ADVANCE_CLOCK:-0}" = 1 ]; then
+                        rm "$FIXTURE_WINDOW"
+                    else
+                        exit 1
+                    fi
+                fi
                 [ "${FIXTURE_WINDOW_OPEN:-0}" = 1 ] && exit 0
                 echo 'fixture write window held by another lane' >&2
                 exit 1 ;;
@@ -92,13 +101,18 @@ case "$1" in
                 [ "${FIXTURE_WINDOW_OPEN:-0}" = 1 ] && [ ! -e "$FIXTURE_WINDOW" ] &&
                     [ "$4" = --reason ] && [ -n "$5" ] && [ -n "${COMMANDEM_SESSION_ID:-}" ] || exit 97
                 [ "${FIXTURE_HOLD_REFUSE:-0}" = 0 ] || exit 1
+                [ "$#" = 9 ] && [ "$6" = --ttl ] && [ "$7" = 45m ] &&
+                    [ "$8" = --tokenize ] && [ "$9" = --json ] || exit 97
                 printf '%s\\n' "$COMMANDEM_SESSION_ID" > "$FIXTURE_WINDOW"
                 printf 'holder=%s\\n' "$COMMANDEM_SESSION_ID" >> "$FIXTURE_LOG"
                 if [ -n "${FIXTURE_ADVANCE_REF:-}" ]; then
                     git update-ref "$FIXTURE_ADVANCE_REF" "$FIXTURE_MAIN"
-                fi ;;
+                fi
+                echo '{"hold_token":"0000000000000000000000000000000000000000000000000000000000000001"}' ;;
             release)
-                [ "$4" = --reason ] && [ -n "$5" ] &&
+                [ "$4" = --reason ] && [ -n "$5" ] && [ "$6" = --hold-token-stdin ] || exit 97
+                IFS= read -r fixture_token
+                [ "$fixture_token" = 0000000000000000000000000000000000000000000000000000000000000001 ] &&
                     [ "$(cat "$FIXTURE_WINDOW")" = "${COMMANDEM_SESSION_ID:-}" ] || exit 97
                 rm "$FIXTURE_WINDOW" ;;
             *) exit 97 ;;
@@ -336,12 +350,55 @@ exit "${FIXTURE_INSTALL_EXIT:-0}"
         self.assertEqual(offsets, sorted(offsets), calls)
         self.assertEqual(calls.count(" | window hold Commandem"), 1)
         self.assertEqual(calls.count(" | window release Commandem"), 1)
+        self.assertRegex(calls, r"(?m)\| window hold Commandem .*--tokenize --json$")
+        self.assertRegex(calls, r"(?m)\| window release Commandem .*--hold-token-stdin$")
         self.assertFalse((self.root / "window").exists())
+        self.assertNotIn("0000000000000000000000000000000000000000000000000000000000000001", calls + result.stdout)
         self.assertEqual(self.git("show", "-s", "--format=%(trailers:only)", merged).split(),
                          ["Mission:", "m-aaaaaaaa", "Mission:", "m-bbbbbbbb"])
         after = self.git("worktree", "list", "--porcelain").splitlines()
         before[1] = f"HEAD {merged}"
         self.assertEqual(after, before)
+
+    def test_killed_landing_leaves_hold_until_expiry(self):
+        branch, tree = self.candidate(["pkg/changed.go"])
+        self.evidence(tree, (0, "go test ./pkg"))
+        self.open_landing()
+        script = self.scripts / "land-small.sh"
+        shutil.copyfile(SOURCE / "land-small.sh", script)
+        hook = self.root / "hooks" / "pre-merge-commit"
+        original_hook = hook.read_text()
+        hook.write_text(original_hook + 'echo ready > "$FIXTURE_REPO/../mid-hold"\nsleep 60\n')
+        with subprocess.Popen(
+            ("/bin/bash", str(script), branch, "--land"),
+            cwd=self.repo, env=self.env, start_new_session=True,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        ) as proc:
+            try:
+                deadline = time.monotonic() + 30
+                while not (self.root / "mid-hold").exists() and proc.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                self.assertTrue((self.root / "mid-hold").exists())
+            finally:
+                if proc.poll() is None:
+                    os.killpg(proc.pid, signal.SIGKILL)
+            self.assertEqual(proc.wait(timeout=5), -signal.SIGKILL)
+
+        self.assertTrue((self.root / "window").exists())
+        calls = self.log.read_text()
+        self.assertIn("--ttl 45m --tokenize --json", calls)
+        self.assertNotIn(" | window release", calls)
+        hook.write_text(original_hook)
+        self.git("reset", "--merge", self.main)
+        blocked = self.invoke("land-small.sh", branch, "--land")
+        self.assertNotEqual(blocked.returncode, 0, blocked.stdout)
+        self.assert_unmerged()
+
+        # Advance the fake window clock. The store test covers real expiry.
+        self.env["FIXTURE_ADVANCE_CLOCK"] = "1"
+        result = self.invoke("land-small.sh", branch, "--land")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertFalse((self.root / "window").exists())
 
     def test_merge_hook_refusal_aborts_and_releases(self):
         branch, tree = self.candidate(["pkg/changed.go"])

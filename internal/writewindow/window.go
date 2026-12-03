@@ -2,7 +2,10 @@
 package writewindow
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,8 +19,11 @@ import (
 	"github.com/CommandemAI/commandem/internal/support"
 )
 
-// A version 1 writer must not discard hold metadata by rewriting version 2.
-const schemaVersion = 2
+// Older writers must not discard hold metadata or release-token digests.
+const (
+	legacySchemaVersion = 2
+	schemaVersion       = 3
+)
 
 // DefaultHoldTTL limits a new hold when the caller supplies no duration.
 const DefaultHoldTTL = 2 * time.Hour
@@ -42,7 +48,8 @@ type Lease struct {
 	UpdatedAt     time.Time `json:"updated_at,omitzero"`
 	ExpiresAt     time.Time `json:"expires_at,omitzero"`
 	// Expired is derived when the lease is read and is never stored.
-	Expired bool `json:"expired,omitempty"`
+	Expired         bool `json:"expired,omitempty"`
+	holdTokenSHA256 string
 }
 
 var (
@@ -67,6 +74,7 @@ func Default() Store { return New(support.Path("write-windows")) }
 type document struct {
 	SchemaVersion int `json:"schema_version"`
 	Lease
+	HoldTokenSHA256 string `json:"hold_token_sha256,omitempty"`
 }
 
 // Read loads the lease. A missing or successfully quarantined lease returns
@@ -85,9 +93,41 @@ func (s Store) Hold(project, reason string) (Lease, error) {
 	return s.HoldWithOptions(project, reason, HoldOptions{})
 }
 
-// Release records the end of the window and clears any active hold.
+// Release records the end of a legacy or inactive window.
 func (s Store) Release(project, reason string) (Lease, error) {
 	return s.access(project, Released, reason, HoldOptions{}, store.Lock)
+}
+
+// HoldTokenized acquires a hold and returns its private release token only
+// when the lease was successfully written.
+func (s Store) HoldTokenized(project, reason string, opts HoldOptions) (Lease, string, error) {
+	var random [32]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return Lease{}, "", fmt.Errorf("generate write window token: %w", err)
+	}
+	token := hex.EncodeToString(random[:])
+	opts.token = token
+	lease, err := s.HoldWithOptions(project, reason, opts)
+	if err != nil {
+		return lease, "", err
+	}
+	return lease, token, nil
+}
+
+// ReleaseTokenized releases the same active lease that issued token. A token
+// cannot release an expired, replaced, missing, or legacy lease.
+func (s Store) ReleaseTokenized(project, reason, token string) (Lease, error) {
+	if len(token) != 64 {
+		return Lease{}, errors.New("invalid write window hold token")
+	}
+	if _, err := hex.DecodeString(token); err != nil {
+		return Lease{}, errors.New("invalid write window hold token")
+	}
+	return s.access(project, Released, reason, HoldOptions{token: token}, store.Lock)
+}
+
+func holdTokenDigest(token string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(token)))
 }
 
 // HoldOptions supplies the caller's known chat session and an optional TTL.
@@ -95,6 +135,7 @@ func (s Store) Release(project, reason string) (Lease, error) {
 type HoldOptions struct {
 	HolderSession string
 	TTL           time.Duration
+	token         string
 }
 
 // HoldWithOptions records a hold with the caller's supplied metadata.
@@ -174,8 +215,19 @@ func (s Store) access(project string, next State, reason string, opts HoldOption
 	if !writing {
 		return current, nil
 	}
-	if current.State == Held && !current.Expired && next != Released {
+	active := current.State == Held && !current.Expired
+	if active && next != Released {
 		return current, heldError(current)
+	}
+	if next == Released {
+		switch {
+		case opts.token != "":
+			if !active || subtle.ConstantTimeCompare([]byte(current.holdTokenSHA256), []byte(holdTokenDigest(opts.token))) != 1 {
+				return current, errors.New("write window token does not match an active hold")
+			}
+		case active && current.holdTokenSHA256 != "":
+			return current, errors.New("active write window requires its hold token")
+		}
 	}
 	project = strings.TrimSpace(project)
 	if next != Held && current.Project == project && current.State == next && current.Reason == reason {
@@ -187,7 +239,13 @@ func (s Store) access(project string, next State, reason string, opts HoldOption
 		want.HeldAt = now
 		want.ExpiresAt = now.Add(opts.TTL)
 	}
-	data, err := json.Marshal(document{SchemaVersion: schemaVersion, Lease: want})
+	doc := document{SchemaVersion: legacySchemaVersion, Lease: want}
+	if next == Held && opts.token != "" {
+		doc.SchemaVersion = schemaVersion
+		doc.HoldTokenSHA256 = holdTokenDigest(opts.token)
+		want.holdTokenSHA256 = doc.HoldTokenSHA256
+	}
+	data, err := json.Marshal(doc)
 	if err != nil {
 		return current, err
 	}
@@ -228,6 +286,7 @@ func load(path, project string, writing bool) (Lease, error) {
 		err = doc.validate(project)
 	}
 	if err == nil {
+		doc.Lease.holdTokenSHA256 = doc.HoldTokenSHA256
 		return doc.Lease, nil
 	}
 	if newer {
