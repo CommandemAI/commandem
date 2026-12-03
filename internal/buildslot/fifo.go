@@ -323,11 +323,10 @@ const (
 // a queue for one. Rows without a session stamp are ignored.
 func ActiveSessions(n int) map[string]bool {
 	out := map[string]bool{}
-	if states, err := Status(n); err == nil {
-		for _, s := range states {
-			if s.Busy && s.Holder != nil && s.Holder.Session != "" {
-				out[s.Holder.Session] = true
-			}
+	states, _ := Status(n)
+	for _, s := range append(states, FastStatus()) {
+		if s.Busy && s.Holder != nil && s.Holder.Session != "" {
+			out[s.Holder.Session] = true
 		}
 	}
 	for _, q := range []string{queueGeneral, queueFast} {

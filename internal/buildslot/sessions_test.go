@@ -37,3 +37,19 @@ func TestActiveSessionsHolderAndWaiter(t *testing.T) {
 		t.Fatalf("ActiveSessions = %v, want holder and waiter", got)
 	}
 }
+
+func TestActiveSessionsFastHolder(t *testing.T) {
+	isolate(t)
+	held, err := tryFor(t, Request{N: func() int { return 1 }, Fast: true, Label: "fixture", Session: "fast-session"}, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(held.Release)
+	if !ActiveSessions(1)["fast-session"] {
+		t.Error("fast slot holder's session is missing from active sessions")
+	}
+	held.Release()
+	if ActiveSessions(1)["fast-session"] {
+		t.Error("released fast slot holder still appears active")
+	}
+}

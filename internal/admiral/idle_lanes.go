@@ -12,15 +12,31 @@ import (
 // IdleLanes projects the chat ledger onto live lanes in state idle. A lane
 // counts only with a verified process, a known project and a parseable last
 // turn end. A running background child on an open squadron excludes its
-// exact parent address and session. nameFor and baseOf map a ledger row to
+// exact parent address and session. A verified busy row or build-slot claim
+// for the exact session also excludes it. nameFor and baseOf map a ledger row to
 // its current lane name and base project's roadmap.
-func IdleLanes(lanes []chatlanes.Entry, boards []*squadron.Squadron, processMatches func(int, string) bool,
+func IdleLanes(lanes []chatlanes.Entry, boards []*squadron.Squadron, slotSessions map[string]bool, processMatches func(int, string) bool,
 	nameFor func(chatlanes.Entry) string, baseOf func(string) string) []rules.AdmIdleLane {
 	waiting := runningSubagentParents(boards, baseOf)
+	busySessions := make(map[idleLedgerSession]bool)
+	for _, lane := range lanes {
+		if lane.State != chatlanes.StateBusy {
+			continue
+		}
+		if identity, ok := idleSessionIdentity(lane); ok && laneid.MatchesProcess(lane, processMatches) {
+			busySessions[identity] = true
+		}
+	}
 	var out []rules.AdmIdleLane
 	for _, l := range lanes {
 		if l.State != chatlanes.StateIdle || l.Project == nil || *l.Project == "" || l.LastTurnEnd == nil ||
 			!laneid.MatchesProcess(l, processMatches) {
+			continue
+		}
+		if l.SessionID != nil && *l.SessionID != "" && slotSessions[*l.SessionID] {
+			continue
+		}
+		if identity, ok := idleSessionIdentity(l); ok && busySessions[identity] {
 			continue
 		}
 		project := baseOf(*l.Project)
@@ -45,6 +61,16 @@ func IdleLanes(lanes []chatlanes.Entry, boards []*squadron.Squadron, processMatc
 		out = append(out, rules.AdmIdleLane{Key: key, Name: nameFor(l), Project: project, Agent: agent, IdleSince: ended})
 	}
 	return out
+}
+
+type idleLedgerSession struct{ project, agent, session string }
+
+func idleSessionIdentity(lane chatlanes.Entry) (idleLedgerSession, bool) {
+	if lane.Project == nil || *lane.Project == "" || lane.Agent == nil || *lane.Agent == "" ||
+		lane.SessionID == nil || *lane.SessionID == "" {
+		return idleLedgerSession{}, false
+	}
+	return idleLedgerSession{*lane.Project, *lane.Agent, *lane.SessionID}, true
 }
 
 type subagentParent struct{ project, address, session string }

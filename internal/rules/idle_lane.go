@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/roadmap"
 	"github.com/CommandemAI/commandem/internal/support"
 )
 
@@ -132,16 +133,47 @@ func IdleLaneTriggers(now time.Time, minutes int, lanes []AdmIdleLane, work []Ad
 const idleGateEnd = `[ \t]*(?:$|[,;:).!?—–])`
 
 var idleTaskDeferral = regexp.MustCompile(
-	`(?i)\b(?:(?:after|when)[ \t]+[^,;:().!?—–\r\n]{1,80}?[ \t]+ships|when[ \t]+approved)` + idleGateEnd +
+	`(?i)\b(?:(?:after|when)[ \t]+[^,;:().!?—–\r\n]{1,80}?[ \t]+ships|when[ \t]+approved|after[ \t]+authorization)` + idleGateEnd +
 		`|(?:^|[.!?;:(—–])[ \t]*needs[ \t]+owner(?:[ \t]+(?:approval|decision|sign[ -]?off))?` + idleGateEnd,
 )
 
+const idleGateMonth = `(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)`
+
+var idleTitleDateGate = regexp.MustCompile(`(?i)\buntil[ \t]+(\d{4}-\d{2}-\d{2}|` +
+	idleGateMonth + `\.?[ \t]+\d{1,2}(?:,?[ \t]+\d{4})?)` + idleGateEnd)
+
+func idleTitleDatePending(title string, now time.Time) bool {
+	if now.IsZero() {
+		return false
+	}
+	today := now.Format(time.DateOnly)
+	for _, match := range idleTitleDateGate.FindAllStringSubmatch(title, -1) {
+		date := strings.Fields(strings.NewReplacer(".", "", ",", "").Replace(match[1]))
+		// A date without a year is in the watch's current local year.
+		if len(date) == 2 {
+			date = append(date, strconv.Itoa(now.Year()))
+		}
+		calendarDate := strings.Join(date, " ")
+		for _, layout := range []string{time.DateOnly, "Jan 2 2006", "January 2 2006"} {
+			if start, err := time.Parse(layout, calendarDate); err == nil {
+				if start.Format(time.DateOnly) > today {
+					return true
+				}
+				break
+			}
+		}
+	}
+	return false
+}
+
 // ReadyWorkFor reads one project's roadmap: pending tasks on now or next
-// Missions once their planned start day has arrived. A zero clock leaves dates
-// ungated. Done, ask (owner step), skipped, and explicitly deferred tasks never count. Top is the first pending task on a now
-// Mission, else on a next one, in roadmap order.
-func ReadyWorkFor(project string, missions []registry.Mission, now time.Time) AdmReadyWork {
+// Missions whose prerequisites are complete and planned start day has arrived.
+// A zero clock leaves dates ungated. Done, ask (owner step), skipped, and
+// explicitly deferred tasks never count. Top is the first pending task on a
+// now Mission, else on a next one, in roadmap order.
+func ReadyWorkFor(project string, projects map[string][]registry.Mission, now time.Time) AdmReadyWork {
 	w := AdmReadyWork{Project: project}
+	missions := projects[project]
 	today := ""
 	if !now.IsZero() {
 		today = now.Format(time.DateOnly)
@@ -153,7 +185,7 @@ func ReadyWorkFor(project string, missions []registry.Mission, now time.Time) Ad
 			r = 2
 		}
 		for _, m := range missions {
-			if m.Status != status {
+			if m.Status != status || !missionDependenciesDone(m.DependsOn, projects) {
 				continue
 			}
 			// The roadmap stores calendar dates without a time zone. Compare
@@ -164,7 +196,8 @@ func ReadyWorkFor(project string, missions []registry.Mission, now time.Time) Ad
 				}
 			}
 			for _, t := range m.Tasks {
-				if t.TaskState() != registry.TaskStatePending || strings.TrimSpace(t.Title) == "" || idleTaskDeferral.MatchString(t.Title) {
+				if t.TaskState() != registry.TaskStatePending || strings.TrimSpace(t.Title) == "" ||
+					idleTaskDeferral.MatchString(t.Title) || idleTitleDatePending(t.Title, now) {
 					continue
 				}
 				w.Count++
@@ -178,4 +211,26 @@ func ReadyWorkFor(project string, missions []registry.Mission, now time.Time) Ad
 		w.TopTaskID = ""
 	}
 	return w
+}
+
+func missionDependenciesDone(dependencies []string, projects map[string][]registry.Mission) bool {
+	for _, raw := range dependencies {
+		ref, ok := roadmap.ParseRef(strings.TrimSpace(raw))
+		if !ok {
+			return false
+		}
+		missions := projects[ref.Project]
+		index, found := ref.Resolve(missions)
+		if !found || missions[index].Status != "done" {
+			return false
+		}
+		if id := missions[index].Id; id != "" {
+			for i, mission := range missions {
+				if i != index && mission.Id == id {
+					return false
+				}
+			}
+		}
+	}
+	return true
 }

@@ -22,7 +22,11 @@ func admiralIdleLaneMinutes(pref int) int {
 
 // admiralIdleLanes lists idle live lanes from the chat ledger, named by the
 // trusted name registry and normalized to their base project.
-func admiralIdleLanes(lanes func() ([]chatlanes.Entry, error), boards func() ([]*squadron.Squadron, error)) func() ([]rules.AdmIdleLane, error) {
+func admiralIdleLanes(
+	lanes func() ([]chatlanes.Entry, error),
+	boards func() ([]*squadron.Squadron, error),
+	slotSessions func() map[string]bool,
+) func() ([]rules.AdmIdleLane, error) {
 	return func() ([]rules.AdmIdleLane, error) {
 		entries, err := lanes()
 		if err != nil {
@@ -43,7 +47,7 @@ func admiralIdleLanes(lanes func() ([]chatlanes.Entry, error), boards func() ([]
 			}
 			return announce.NameForPreferenceKey(*l.PreferenceKey)
 		}
-		return admiral.IdleLanes(entries, openBoards, admiralProcessMatches, nameFor,
+		return admiral.IdleLanes(entries, openBoards, slotSessions(), admiralProcessMatches, nameFor,
 			func(p string) string { return workbenchlane.NormalizeProject(p, tagged) }), nil
 	}
 }
@@ -55,7 +59,7 @@ func admiralReadyWork() ([]rules.AdmReadyWork, error) {
 		return nil, err
 	}
 	now := time.Now()
-	var out []rules.AdmReadyWork
+	projects := make(map[string][]registry.Mission, len(configs))
 	for _, c := range configs {
 		if workbenchlane.IsLaneProject(c.Tags, c.WorkingDir) {
 			continue
@@ -64,7 +68,11 @@ func admiralReadyWork() ([]rules.AdmReadyWork, error) {
 		if err != nil {
 			continue // a project without a readable roadmap has no ready work
 		}
-		if w := rules.ReadyWorkFor(c.Name, cfg.Missions, now); w.Count > 0 {
+		projects[c.Name] = cfg.Missions
+	}
+	var out []rules.AdmReadyWork
+	for _, c := range configs {
+		if w := rules.ReadyWorkFor(c.Name, projects, now); w.Count > 0 {
 			out = append(out, w)
 		}
 	}

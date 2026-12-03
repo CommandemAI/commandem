@@ -321,6 +321,10 @@ func admiralSources() admiral.Sources {
 		}
 		return snapshot.Lanes, err
 	})
+	slotSessions := sync.OnceValue(func() map[string]bool {
+		n, _ := resolveBuildSlots()
+		return buildslot.ActiveSessions(n)
+	})
 	prefs, _ := support.LoadPreferencesReadOnly()
 	return admiral.Sources{
 		WriteWindows:    writewindow.New(support.InspectionPath("write-windows")).ActiveLeases,
@@ -333,19 +337,18 @@ func admiralSources() admiral.Sources {
 			deps, now := squadronDepsFor(true), time.Now()
 			chatEntries, _ := lanes()
 			var out []rules.AdmSquadron
-			n, _ := resolveBuildSlots()
-			slotSessions := buildslot.ActiveSessions(n)
+			activeSlots := slotSessions()
 			for _, sq := range all {
 				if sq.Closed() {
 					continue
 				}
 				q := admiral.FromView(squadron.Derive(sq, now, deps), chatEntries, admiralProcessMatches)
-				q.CoordinatorBuildSlot = q.CoordinatorSession != "" && slotSessions[q.CoordinatorSession]
+				q.CoordinatorBuildSlot = q.CoordinatorSession != "" && activeSlots[q.CoordinatorSession]
 				out = append(out, q)
 			}
 			return out, err
 		},
-		IdleLanes:       admiralIdleLanes(lanes, boards),
+		IdleLanes:       admiralIdleLanes(lanes, boards, slotSessions),
 		ReadyWork:       admiralReadyWork,
 		IdleLaneMinutes: admiralIdleLaneMinutes(prefs.IdleLaneMinutes),
 		GateRegressions: func() ([]rules.AdmGateRegression, error) {
