@@ -1,0 +1,100 @@
+package templates
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Stage 6 (Mission m-004f079c), owner decision 2026-12-03: Commander merges
+// into the Admiral. ONE persona definition (.claude/agents/admiral.md) backs
+// the Admiral chat, the in-place summon and the "commander" sub-agent alias.
+
+func agentFile(t *testing.T, name string) (front map[string]string, tools []string, body string) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", ".claude", "agents", name))
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	parts := strings.SplitN(string(b), "---\n", 3)
+	if len(parts) != 3 {
+		t.Fatalf("%s: no frontmatter", name)
+	}
+	front = map[string]string{}
+	inTools := false
+	for _, line := range strings.Split(parts[1], "\n") {
+		switch {
+		case strings.HasPrefix(line, "  - ") && inTools:
+			tools = append(tools, strings.TrimSpace(strings.TrimPrefix(line, "  - ")))
+		case strings.HasPrefix(line, "tools:"):
+			inTools = true
+		case !strings.HasPrefix(line, " ") && strings.Contains(line, ":"):
+			inTools = false
+			k, v, _ := strings.Cut(line, ":")
+			front[k] = strings.TrimSpace(v)
+		}
+	}
+	return front, tools, strings.TrimSpace(parts[2])
+}
+
+func TestAdmiralIsTheOnePersonaDefinition(t *testing.T) {
+	front, tools, body := agentFile(t, "admiral.md")
+	if front["name"] != "admiral" {
+		t.Fatalf("admiral.md name = %q", front["name"])
+	}
+	for _, want := range []string{"Bash", "Read", "Grep", "Glob", "Edit", "Write", "Task"} {
+		found := false
+		for _, g := range tools {
+			found = found || g == want
+		}
+		if !found {
+			t.Errorf("admiral.md lost the commander tool %q: %v", want, tools)
+		}
+	}
+	for _, w := range dispatchTriggerWant {
+		if !strings.Contains(body, w) {
+			t.Errorf("admiral.md missing %q", w)
+		}
+	}
+	for _, w := range admiralInlineWant {
+		if !strings.Contains(body, w) {
+			t.Errorf("admiral.md missing the keep-context-small text %q", w)
+		}
+	}
+}
+
+// The "commander" sub-agent name stays only as an alias: it carries the same
+// tools, and its body points at admiral.md instead of repeating it.
+func TestCommanderAgentFileIsAnAliasOfTheAdmiral(t *testing.T) {
+	front, tools, body := agentFile(t, "commander.md")
+	_, adTools, adBody := agentFile(t, "admiral.md")
+	if front["name"] != "commander" {
+		t.Fatalf("commander.md name = %q (the alias keeps its name)", front["name"])
+	}
+	if strings.Join(tools, ",") != strings.Join(adTools, ",") {
+		t.Errorf("alias tools %v differ from the Admiral's %v", tools, adTools)
+	}
+	if !strings.Contains(body, ".claude/agents/admiral.md") {
+		t.Errorf("alias body must point at admiral.md: %q", body)
+	}
+	if len(body) >= len(adBody)/4 {
+		t.Errorf("alias body repeats the persona (%d vs %d bytes); it must only point at it", len(body), len(adBody))
+	}
+}
+
+// The shipped template is the same single definition (slug stays commander:
+// stored keys are not renamed; only the display name changes).
+func TestCommanderTemplateCarriesTheAdmiralDefinition(t *testing.T) {
+	_, _, body := agentFile(t, "admiral.md")
+	doc, err := Store().LoadTemplate("commander")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Definition.Name != "Admiral" {
+		t.Errorf("template display name = %q, want Admiral", doc.Definition.Name)
+	}
+	if strings.TrimSpace(doc.Definition.System) != body {
+		t.Errorf("commander.toml system differs from .claude/agents/admiral.md: two definitions")
+	}
+}
