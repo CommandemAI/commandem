@@ -1,6 +1,7 @@
+import { readFailureReason } from "../api/readFailure";
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { loadConfirmFull, saveConfirmFull } from "../state/chatModeStore";
-import { ApiClient, ApiError, clearStoredToken } from "../api/client";
+import { ApiClient, clearStoredToken } from "../api/client";
 import type { HealthResponse, PairDevicesResponse } from "../api/types";
 import { ErrorRetry } from "../components/ErrorRetry";
 import { ConnectivityDiagnostics } from "../components/ConnectivityDiagnostics";
@@ -194,7 +195,7 @@ function PushSection(props: { api: ApiClient }): React.ReactElement {
       setSubscribed(true);
       showToast("Notifications turned on");
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : "Could not turn on notifications");
+      showToast(readFailureReason(err));
     } finally {
       setBusy(false);
     }
@@ -212,7 +213,7 @@ function PushSection(props: { api: ApiClient }): React.ReactElement {
       setSubscribed(false);
       showToast("Notifications turned off");
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : "Could not turn off notifications");
+      showToast(readFailureReason(err));
     } finally {
       setBusy(false);
     }
