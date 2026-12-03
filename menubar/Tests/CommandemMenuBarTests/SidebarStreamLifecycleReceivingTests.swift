@@ -8,9 +8,13 @@ import XCTest
 @MainActor
 final class SidebarStreamLifecycleReceivingTests: XCTestCase {
     private enum Case: String { case healthy, wrongBirth, byteObservation, ignoreTerm, heldStdout, busyHeldStdout }
+    /// The last `wait` that gave up: its deadline, elapsed time and load.
+    /// `invalid` appends it, so a failed wait names itself.
+    nonisolated(unsafe) private static var lastWaitTimeout = ""
     private static func invalid(_ field: String) -> NSError {
         NSError(domain: "SidebarLifecycleInstrument", code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "INSTRUMENT_INVALID field=" + field])
+                userInfo: [NSLocalizedDescriptionKey: "INSTRUMENT_INVALID field=" + field
+                    + (lastWaitTimeout.isEmpty ? "" : " last_wait=[" + lastWaitTimeout + "]")])
     }
     private func parent(_ selected: Case) throws {
         guard ProcessInfo.processInfo.environment["COMMANDEM_SIDEBAR_LIFECYCLE_CHILD"] == nil else { throw Self.invalid("recursive_parent") }
@@ -259,11 +263,14 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
         guard result.count <= 96 else { throw invalid("event_bound") }; return result
     }
     private static func wait(seconds: Double, _ predicate: @MainActor () throws -> Bool) async throws -> Bool {
-        let end = ProcessInfo.processInfo.systemUptime + seconds
+        let begin = ProcessInfo.processInfo.systemUptime
+        let end = begin + seconds
         while ProcessInfo.processInfo.systemUptime < end {
             if try predicate() { return true }; try await Task.sleep(nanoseconds: 50_000_000)
         }
-        return try predicate()
+        if try predicate() { return true }
+        lastWaitTimeout = FlakeDiagnostics.timeout("lifecycle wait", elapsed: ProcessInfo.processInfo.systemUptime - begin, deadline: seconds)
+        return false
     }
     @MainActor private final class Completion { var returned = false }
     private static func joined(_ original: Task<Void, Never>, seconds: Double) async throws -> Bool {
