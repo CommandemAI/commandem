@@ -20,6 +20,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// slotActiveJob is the job of the run in progress (nil for a nested run), so
+// the finish below can record its result.
+var slotActiveJob *slotJob
+
 // slotHeldEnv marks a process tree that already holds a slot, so a nested
 // `slot run` (hook -> build.sh) runs directly instead of deadlocking on itself.
 const slotHeldEnv = "COMMANDEM_SLOT_HELD"
@@ -65,6 +69,9 @@ func cmdSlot(cmd *cobra.Command, args []string) int {
 	switch action {
 	case "status", "ls":
 		jsonOut, _ := cmd.Flags().GetBool("json")
+		if len(args) > 1 {
+			return slotShowJob(args[1], jsonOut)
+		}
 		return slotStatus(jsonOut)
 	case "stats":
 		jsonOut, _ := cmd.Flags().GetBool("json")
@@ -98,6 +105,9 @@ func slotStatus(jsonOut bool) int {
 		if scale != nil {
 			out["scale"] = scale
 		}
+		if jobs := buildslot.ObserveJobs(time.Now(), nil); len(jobs) > 0 {
+			out["jobs"] = jobs // additive: queued, running, gone and recent jobs
+		}
 		return emitJSON(out)
 	}
 	fmt.Printf("build slots: %d (%s)\n", n, source)
@@ -130,6 +140,7 @@ func slotStatus(jsonOut bool) int {
 	if w := buildslot.Summarize(buildslot.ReadRecords(time.Now().Add(-24 * time.Hour))).Overall; w.Count > 0 {
 		fmt.Printf("  last 24h: %d runs, wait p50 %.0fs p95 %.0fs\n", w.Count, w.WaitP50, w.WaitP95)
 	}
+	slotPrintJobs(buildslot.ObserveJobs(time.Now(), nil), time.Now())
 	return 0
 }
 
@@ -192,6 +203,9 @@ func slotRun(label, prioFlag string, argv []string) int {
 	if !qosOK {
 		fmt.Fprintln(os.Stderr, "commandem: nice not found for background priority; running at normal priority.")
 	}
+	if os.Getenv(slotHeldEnv) == "" && os.Getenv(slotDetachEnv) == "1" && os.Getenv(slotDetachedEnv) != "1" {
+		return slotDetach(label, prioFlag, argv)
+	}
 	child := exec.Command(wrapped[0], wrapped[1:]...)
 	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
 	child.Env = append(os.Environ(), "COMMANDEM_SLOT_PRIORITY="+string(prio))
@@ -216,7 +230,27 @@ func slotRun(label, prioFlag string, argv []string) int {
 		if policy.Threshold <= 0 {
 			fmt.Fprintf(os.Stderr, "commandem: slot: load hold disabled (%s).\n", policy.Source)
 		}
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		job := newSlotJob(label, argv)
+		ctx, cancel := context.WithCancel(context.Background())
+		sigc := make(chan os.Signal, 1)
+		if os.Getenv(slotDetachedEnv) == "1" {
+			// A detached job outlives its terminal and session: a hangup is not an order to stop.
+			signal.Ignore(syscall.SIGHUP)
+			signal.Notify(sigc, os.Interrupt, syscall.SIGTERM)
+		} else {
+			signal.Notify(sigc, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+		}
+		var gotSig os.Signal
+		sigDone := make(chan struct{})
+		go func() {
+			defer close(sigDone)
+			select {
+			case s := <-sigc:
+				gotSig = s
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
 		held, err := buildslot.AcquireWith(ctx, buildslot.Request{
 			N:       func() int { n, _ := resolveBuildSlots(); return n },
 			Label:   label,
@@ -225,10 +259,12 @@ func slotRun(label, prioFlag string, argv []string) int {
 			Session: writeWindowCallerSession(),
 			Policy:  policy,
 			OnHold: func(load float64, p buildslot.LoadPolicy, waited time.Duration) {
+				job.update(func(j *buildslot.Job) { j.Load, j.Threshold, j.Gate = load, p.Threshold, "load hold" })
 				fmt.Fprintf(os.Stderr, "commandem: slot: waiting: load %.0f > %.0f (owner rule, %s); waited %s, starvation guard at %s.\n",
 					load, p.Threshold, p.Source, waited.Round(time.Second), p.MaxWait)
 			},
 			OnWait: func(st []buildslot.SlotState, position int) {
+				job.update(func(j *buildslot.Job) { j.Position = position })
 				fmt.Fprintf(os.Stderr, "commandem: waiting for a build slot; queue position %d", position)
 				for _, s := range st {
 					if s.Holder != nil {
@@ -241,14 +277,17 @@ func slotRun(label, prioFlag string, argv []string) int {
 				}
 				fmt.Fprintln(os.Stderr, " ...")
 			}})
-		stop()
+		signal.Stop(sigc)
+		cancel()
+		<-sigDone
 		if err != nil {
-			if ctx.Err() == nil { // a Ctrl-C while queued is the caller leaving, not a refusal
+			if gotSig == nil { // a signal while queued is the caller leaving, not a refusal
 				_ = refusals.Record(refusals.SourceBuildSlot, "slot_acquire", argv[0])
 			}
-			fmt.Fprintf(os.Stderr, "commandem: slot: %v\n", err)
-			return 1
+			return slotWaitFailed(job, label, err, gotSig, time.Now())
 		}
+		job.update(func(j *buildslot.Job) { j.State, j.StartedAt, j.Position = buildslot.JobRunning, time.Now(), 0 })
+		slotActiveJob = job
 		defer held.Release()
 		child.Env = append(child.Env, slotHeldEnv+"=1")
 		// The child inherits the lock's open file description, so the slot
@@ -284,6 +323,12 @@ func slotRun(label, prioFlag string, argv []string) int {
 	rec.SlotDirFallback = dirFallback
 	if err := child.Start(); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: slot run: %v\n", err)
+		if job := slotActiveJob; job != nil {
+			slotActiveJob = nil
+			job.update(func(j *buildslot.Job) {
+				j.State, j.EndedAt, j.Reason = buildslot.JobGone, time.Now(), "the command could not be started: "+err.Error()
+			})
+		}
 		return 127
 	}
 	sigs := make(chan os.Signal, 4)
@@ -297,6 +342,14 @@ func slotRun(label, prioFlag string, argv []string) int {
 	signal.Stop(sigs)
 	close(sigs)
 	code := slotExitCode(err)
+	if job := slotActiveJob; job != nil {
+		slotActiveJob = nil
+		job.update(func(j *buildslot.Job) {
+			j.State, j.EndedAt = buildslot.JobDone, time.Now()
+			c := code
+			j.ExitCode = &c
+		})
+	}
 	if logged {
 		switch label {
 		case "go-test-capped:parallel", "go-test-capped:serial-packages", "go-test-capped:serial-tests":
