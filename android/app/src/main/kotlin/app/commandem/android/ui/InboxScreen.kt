@@ -149,6 +149,28 @@ internal fun ErrorBox(message: String, modifier: Modifier = Modifier, onRetry: (
     }
 }
 
+/**
+ * A warning above (or instead of) a list that loaded only in part: says which
+ * read failed and offers Try again, so a failed read is never an all-clear.
+ */
+@Composable
+internal fun PartialBanner(message: String, tag: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = LocalReadRetry.current) {
+    androidx.compose.foundation.layout.Column(modifier = modifier.padding(16.dp)) {
+        Text(
+            text = message,
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.testTag(tag),
+        )
+        if (onRetry != null) {
+            androidx.compose.material3.OutlinedButton(
+                onClick = onRetry,
+                modifier = Modifier.padding(top = 8.dp).testTag("error.retry"),
+            ) { Text(ReadFailure.RETRY) }
+        }
+    }
+}
+
 @Composable
 internal fun EmptyBox(message: String, modifier: Modifier = Modifier) {
     androidx.compose.foundation.layout.Box(modifier = modifier, contentAlignment = Alignment.Center) {

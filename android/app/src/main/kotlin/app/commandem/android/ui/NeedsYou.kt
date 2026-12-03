@@ -45,6 +45,30 @@ internal fun needsYouRows(
         inbox.filter { it.kind != "approval" }.map { NeedsYouRow.InboxEntry(it) })
         .distinctBy { it.key }
 
+/** What the Needs you tab shows: the list state plus a warning when a feed could not be read. */
+internal data class NeedsYouLoad(val state: LoadState<List<NeedsYouRow>>, val partial: String?)
+
+/**
+ * Combines the three reads without letting a failed one look like "nothing".
+ * All three failing is an error; one or two failing keeps what loaded and
+ * says which feed is missing, so an empty list is never a false all-clear.
+ */
+internal fun needsYouLoad(
+    approvals: Result<List<Approval>>,
+    attention: Result<List<Project>>,
+    inbox: Result<List<InboxItem>>,
+): NeedsYouLoad {
+    val failures = listOf("approvals" to approvals, "projects" to attention, "inbox" to inbox).filter { it.second.isFailure }
+    if (failures.size == 3) {
+        val cause = failures.first().second.exceptionOrNull()!!
+        return NeedsYouLoad(LoadState.Error(ReadFailure.reason(cause, "Could not load what needs you.")), null)
+    }
+    val rows = needsYouRows(approvals.getOrDefault(emptyList()), attention.getOrDefault(emptyList()), inbox.getOrDefault(emptyList()))
+    val partial = if (failures.isEmpty()) null
+    else "Could not read your ${failures.joinToString(", ") { it.first }}. This list may be incomplete."
+    return NeedsYouLoad(LoadState.Loaded(rows), partial)
+}
+
 /** Approve is one tap: exactly one decision call, no scope, no extra gate. */
 internal suspend fun approveOnce(api: CommandemApi, gate: OwnerGate, id: String): OwnerAuthResult =
     decideApproval(api, gate, id, "allow")

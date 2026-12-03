@@ -73,3 +73,13 @@ val LocalReadRetry = compositionLocalOf<(() -> Unit)?> { null }
 fun ProvideReadRetry(onRetry: () -> Unit, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalReadRetry provides onRetry, content = content)
 }
+
+/** Runs a read and returns its outcome; cancellation still propagates. */
+internal suspend fun <T> readResult(block: suspend () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
