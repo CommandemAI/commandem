@@ -113,10 +113,12 @@ func IdleLaneTriggers(now time.Time, minutes int, lanes []AdmIdleLane, work []Ad
 }
 
 // ReadyWorkFor reads one project's roadmap: pending tasks on now or next
-// Missions. Done, ask (owner step) and skipped tasks never count. Top is the
-// first pending task on a now Mission, else on a next one, in roadmap order.
-func ReadyWorkFor(project string, missions []registry.Mission) AdmReadyWork {
+// Missions once their planned start day has arrived. Done, ask (owner step),
+// and skipped tasks never count. Top is the first pending task on a now
+// Mission, else on a next one, in roadmap order.
+func ReadyWorkFor(project string, missions []registry.Mission, now time.Time) AdmReadyWork {
 	w := AdmReadyWork{Project: project}
+	today := now.Format(time.DateOnly)
 	rank := 3
 	for _, status := range []string{"now", "next"} {
 		r := 1
@@ -125,6 +127,11 @@ func ReadyWorkFor(project string, missions []registry.Mission) AdmReadyWork {
 		}
 		for _, m := range missions {
 			if m.Status != status {
+				continue
+			}
+			// The roadmap stores calendar dates without a time zone. Compare
+			// them with the watch's local day, including the start day itself.
+			if _, err := time.Parse(time.DateOnly, m.PlannedStart); err == nil && m.PlannedStart > today {
 				continue
 			}
 			for _, t := range m.Tasks {
