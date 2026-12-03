@@ -54,7 +54,7 @@ func (s *webServer) handleProjectDiff(w http.ResponseWriter, r *http.Request) {
 	}
 	configs, err := registry.Load()
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		webReadFailure(w, http.StatusInternalServerError, "read project registry for diff", err)
 		return
 	}
 	var dir, canonical string
@@ -84,9 +84,9 @@ func (s *webServer) handleProjectDiff(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// A git failure must not masquerade as a clean tree (the same
 		// invariant diff.go's collectDiff states for the CLI path):
-		// Dirty stays false, Files stays empty, and the real failure is
-		// surfaced instead of silently reporting "nothing changed".
-		resp.Error = fmt.Sprintf("git diff failed: %v", err)
+		// Keep the existing response envelope while withholding git's details.
+		logWebReadFailure("read project diff", err)
+		_, resp.Error = webReadFailureCopy(http.StatusInternalServerError)
 		writeJSON(w, resp)
 		return
 	}
