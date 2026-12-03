@@ -64,11 +64,74 @@ func nameSlug(s string) string {
 	return s
 }
 
+// WorkbenchInfix and WorkbenchNameFormat pin the lane-name format for a lane
+// that runs in a registered workbench. Both mirror contract/vocab.json
+// `lane_names` and are asserted against it on the Go and Swift sides.
+const (
+	WorkbenchInfix      = "wb"
+	WorkbenchNameFormat = "@{project}-wb-{slot}"
+)
+
+// WorkbenchIdentity says which base project and pool slot a registered
+// workbench project belongs to, e.g. {"Commandem", "claude-4"}.
+type WorkbenchIdentity struct{ Base, Slot string }
+
+// WorkbenchProbe resolves a registered project name to its workbench identity
+// from the registry (tag or worktree path), never from the name's shape. Nil
+// or ok=false means a main-checkout lane: its name is unchanged.
+var WorkbenchProbe func(project string) (WorkbenchIdentity, bool)
+
 // EnsureName allocates once per durable tab, independent of process/session or later agent switches.
 func EnsureName(project, agent, key string) (NameBinding, error) {
 	if !validPreferenceKey(project, key) || strings.TrimSpace(agent) == "" {
 		return NameBinding{}, errors.New("announce: invalid tab identity")
 	}
+	base := mainCheckoutBase(project, agent)
+	wanted := ""
+	if WorkbenchProbe != nil {
+		if id, ok := WorkbenchProbe(project); ok && strings.TrimSpace(id.Base) != "" && strings.TrimSpace(id.Slot) != "" {
+			base = workbenchBase(id)
+			wanted = base
+		}
+	}
+	return mutateNameDirectory(func(bs []NameBinding) ([]NameBinding, NameBinding, error) {
+		current := -1
+		for i, b := range bs {
+			if b.Project == project && b.PreferenceKey == key && b.AliasFor == "" {
+				current = i
+				break
+			}
+		}
+		if current >= 0 {
+			b := bs[current]
+			// A workbench lane takes its wb name once. Only a name this
+			// command allocated moves; the old name stays an alias so a note
+			// already addressed to it still routes. A hand-set name stays.
+			if wanted == "" || b.Origin != "auto" || nameHasBase(b.Name, wanted) {
+				return nil, b, nil
+			}
+			name := uniqueName(bs, wanted)
+			for i := range bs {
+				if bs[i].Name == b.Name || bs[i].AliasFor == b.Name {
+					bs[i].AliasFor = name
+				}
+			}
+			b.Name = name
+			return append(bs, b), b, nil
+		}
+		// At the cap, free the groups no live tab or registered project
+		// needs before refusing; a hand-set name is never reclaimed.
+		if len(bs) >= MaxNames && NameReclaimProbe != nil {
+			if in, ok := NameReclaimProbe(); ok {
+				bs = ReclaimForAllocation(bs, in, MaxNames-1)
+			}
+		}
+		b := NameBinding{Name: uniqueName(bs, base), Project: project, PreferenceKey: key, CreatedAt: time.Now().UTC(), Origin: "auto"}
+		return append(bs, b), b, nil
+	})
+}
+
+func mainCheckoutBase(project, agent string) string {
 	agentSlug := nameSlug(laneProviderWord(agent))
 	if len(agentSlug) > 12 {
 		agentSlug = strings.TrimRight(agentSlug[:12], "-")
@@ -78,31 +141,55 @@ func EnsureName(project, agent, key string) (NameBinding, error) {
 	if len(projectSlug) > limit {
 		projectSlug = strings.TrimRight(projectSlug[:limit], "-")
 	}
-	base := projectSlug + "-" + agentSlug
-	return mutateNameDirectory(func(bs []NameBinding) ([]NameBinding, NameBinding, error) {
-		for _, b := range bs {
-			if b.Project == project && b.PreferenceKey == key && b.AliasFor == "" {
-				return nil, b, nil
-			}
+	return projectSlug + "-" + agentSlug
+}
+
+// workbenchBase is `<project>-wb-<slot>`, trimmed to leave room for a numeric
+// suffix inside the 48-character name limit.
+func workbenchBase(id WorkbenchIdentity) string {
+	slot := nameSlug(id.Slot)
+	if len(slot) > 16 {
+		slot = strings.TrimRight(slot[:16], "-")
+	}
+	suffix := "-" + WorkbenchInfix + "-" + slot
+	project := nameSlug(id.Base)
+	if limit := 44 - len(suffix); len(project) > limit {
+		project = strings.TrimRight(project[:limit], "-")
+	}
+	return project + suffix
+}
+
+// nameHasBase reports name == base or base plus a numeric collision suffix.
+func nameHasBase(name, base string) bool {
+	rest, ok := strings.CutPrefix(name, base)
+	if !ok {
+		return false
+	}
+	if rest == "" {
+		return true
+	}
+	n, found := strings.CutPrefix(rest, "-")
+	if !found || n == "" {
+		return false
+	}
+	for _, r := range n {
+		if r < '0' || r > '9' {
+			return false
 		}
-		// At the cap, free the groups no live tab or registered project
-		// needs before refusing; a hand-set name is never reclaimed.
-		if len(bs) >= MaxNames && NameReclaimProbe != nil {
-			if in, ok := NameReclaimProbe(); ok {
-				bs = ReclaimForAllocation(bs, in, MaxNames-1)
-			}
-		}
-		used := map[string]bool{}
-		for _, b := range bs {
-			used[b.Name] = true
-		}
-		name := base
-		for i := 2; used[name]; i++ {
-			name = fmt.Sprintf("%s-%d", base, i)
-		}
-		b := NameBinding{Name: name, Project: project, PreferenceKey: key, CreatedAt: time.Now().UTC(), Origin: "auto"}
-		return append(bs, b), b, nil
-	})
+	}
+	return true
+}
+
+func uniqueName(bs []NameBinding, base string) string {
+	used := map[string]bool{}
+	for _, b := range bs {
+		used[b.Name] = true
+	}
+	name := base
+	for i := 2; used[name]; i++ {
+		name = fmt.Sprintf("%s-%d", base, i)
+	}
+	return name
 }
 
 // RenameName retains old aliases, so queued records remain valid and old names never rebind.
