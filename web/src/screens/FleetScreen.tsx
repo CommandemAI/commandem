@@ -2,9 +2,10 @@ import React, { useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { StatusResponse } from "../api/types";
 import { ActionButton } from "../components/ActionButton";
+import { ResourceError } from "../components/ErrorRetry";
 import { ProjectSections } from "../components/ProjectSections";
 import type { DispatchGate } from "../state/dispatchGate";
-import { PolledResource } from "../state/resource";
+import { PolledResource, useResource } from "../state/resource";
 import { navigate } from "../state/router";
 
 /** The shared Fleet tab: every registered project in its attention bucket,
@@ -19,6 +20,7 @@ export function FleetScreen(props: {
 }): React.ReactElement {
   const { api, status, gate } = props;
   const [filter, setFilter] = useState("");
+  const state = useResource(status);
   return (
     <div className="screen screen-fleet">
       <div className="screen-header">
@@ -38,6 +40,9 @@ export function FleetScreen(props: {
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
       />
+      {/* With no data ProjectSections shows the blocking error; with data on screen a failed refresh is
+          shown here, above the last good projects. */}
+      {state.error && state.data && <ResourceError what="Fleet status" reason={state.error} resource={status} />}
       <ProjectSections api={api} gate={gate} resource={status} filter={filter} />
     </div>
   );
