@@ -192,7 +192,11 @@ private fun MessageBubble(message: ChatMessage, onOptionSelected: (String) -> Un
             modifier = Modifier.widthIn(max = 320.dp).testTag("chat.bubble.${message.role}"),
         ) {
             if (displayText.isNotBlank()) {
-                Text(text = displayText, modifier = Modifier.padding(10.dp))
+                if (isUser) {
+                    Text(text = displayText, modifier = Modifier.padding(10.dp))
+                } else {
+                    ChatMarkdownText(parseChatMarkdown(displayText), Modifier.padding(10.dp))
+                }
             }
         }
         if (optionsBlock != null) {
