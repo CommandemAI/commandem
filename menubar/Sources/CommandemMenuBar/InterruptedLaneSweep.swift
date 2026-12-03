@@ -52,7 +52,7 @@ enum InterruptedLaneSweep {
 
     /// Starts one lane through the same guarded start the planned relaunch uses. The chat's own `ready`
     /// handler then makes the decision, so this adds no second policy.
-    static func startLane(_ lane: Lane, path: String) {
+    static func startLane(_ lane: Lane, path: String) async {
         let registry = ChatRegistry.shared
         let descriptor = OpenChatTabMount(project: lane.project, preferenceKey: lane.namespace,
             agent: lane.agent, chatStarted: false, ephemeral: false, fileTab: false, commandemPath: path)
@@ -68,13 +68,22 @@ enum InterruptedLaneSweep {
         }
         ChatTrace.note("INTERRUPTED-SWEEP start project=\(lane.project) namespace=\(lane.namespace) agent=\(lane.agent)")
         config.start(chat, exactResume: session, expectedGeneration: chat.generation)
+        // Hold the stagger slot until the lane is ready, exits, or 30 seconds pass.
+        for _ in 0..<150 {
+            if chat.canAcceptNamedAnnounce || !chat.isRunning { return }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
     }
 
+    /// Starts every pending lane, never more than `RelaunchStartPolicy.maxConcurrentReadiness` in flight
+    /// (the planned relaunch's own stagger, shared through `runStaggered`). A lane stays in flight until
+    /// `start` returns, so `start` should wait for the lane's readiness.
     @discardableResult
     static func run(open: [Lane], isMarked: (Lane) -> Bool, isRunning: (Lane) -> Bool,
-                    start: (Lane) -> Void) -> [Lane] {
+                    start: @escaping @MainActor (Lane) async -> Void) async -> [Lane] {
         let lanes = pending(open: open, isMarked: isMarked, isRunning: isRunning)
-        for lane in lanes { start(lane) }
+        var queue = lanes[...]
+        await RelaunchStartPolicy.runStaggered(next: { queue.popFirst() }, work: start)
         return lanes
     }
 }

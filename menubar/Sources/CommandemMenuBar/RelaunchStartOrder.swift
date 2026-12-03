@@ -8,6 +8,22 @@ enum RelaunchStartPolicy {
     /// deliberate stagger against a thundering herd while letting slow starts overlap.
     static let maxConcurrentReadiness = 4
     static func slots(running: Int) -> Int { max(0, maxConcurrentReadiness - running) }
+
+    /// Runs `work` for each item `next` yields, never more than `maxConcurrentReadiness` at once, until
+    /// `next` returns nil. The one stagger shared by the planned relaunch and the interrupted-lane sweep.
+    @MainActor
+    static func runStaggered<Item>(next: () -> Item?, work: @escaping @MainActor (Item) async -> Void) async {
+        await withTaskGroup(of: Void.self) { group in
+            var running = 0
+            while true {
+                if slots(running: running) == 0 { await group.next(); running -= 1; continue }
+                guard let item = next() else { break }
+                running += 1
+                group.addTask { @MainActor in await work(item) }
+            }
+            await group.waitForAll()
+        }
+    }
 }
 
 struct RelaunchStartItem: Equatable, Hashable {
