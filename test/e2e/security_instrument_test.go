@@ -599,3 +599,37 @@ func TestSecurityLiveGroupMembers(t *testing.T) {
 		}
 	}
 }
+
+// TestSecuritySettleAfterEPERM pins the loaded-host behavior: EPERM that turns
+// into ESRCH (with an unreadable process table meanwhile) is reaped; a live
+// survivor is reported at once; a permanent EPERM is bounded, not waited out.
+func TestSecuritySettleAfterEPERM(t *testing.T) {
+	badTable := func() ([]procRow, error) { return nil, errors.New("ps timed out") }
+	none := func([]procRow) int { return 0 }
+	t.Run("EPERM then ESRCH is reaped", func(t *testing.T) {
+		n := 0
+		probe := func() error {
+			if n++; n < 4 {
+				return syscall.EPERM
+			}
+			return syscall.ESRCH
+		}
+		if !settleAfterEPERM(syscall.EPERM, probe, badTable, none, 2*time.Second) {
+			t.Fatal("a group that settled to ESRCH was not treated as reaped")
+		}
+	})
+	t.Run("live survivor reports at once", func(t *testing.T) {
+		start := time.Now()
+		if settleAfterEPERM(syscall.EPERM, func() error { return nil }, badTable, none, 2*time.Second) {
+			t.Fatal("a live same-group survivor was treated as reaped")
+		}
+		if time.Since(start) > time.Second {
+			t.Fatal("a live survivor was waited on instead of reported at once")
+		}
+	})
+	t.Run("permanent EPERM is bounded and a fault", func(t *testing.T) {
+		if settleAfterEPERM(syscall.EPERM, func() error { return syscall.EPERM }, badTable, none, 100*time.Millisecond) {
+			t.Fatal("a permanent EPERM with no evidence was treated as reaped")
+		}
+	})
+}
