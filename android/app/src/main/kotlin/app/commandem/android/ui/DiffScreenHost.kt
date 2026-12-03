@@ -27,13 +27,13 @@ fun DiffScreenHost(api: CommandemApi, projectName: String, modifier: Modifier = 
     var diff by remember(api, projectName) { mutableStateOf<LoadState<RunDiff>?>(null) }
     var retry by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(api, projectName) {
+    LaunchedEffect(api, projectName, retry) {
         targets = try {
             LoadState.Loaded(DiffTargets.forProject(api.queue().receipts, projectName))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            LoadState.Error(e.message?.takeIf { it.isNotBlank() } ?: "Could not load diffs.")
+            LoadState.Error(ReadFailure.reason(e, "Could not load diffs."))
         }
     }
     LaunchedEffect(api, projectName, openBranch, retry) {
@@ -47,7 +47,7 @@ fun DiffScreenHost(api: CommandemApi, projectName: String, modifier: Modifier = 
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                LoadState.Error(e.message?.takeIf { it.isNotBlank() } ?: "Could not load changes.")
+                LoadState.Error(ReadFailure.reason(e, "Could not load changes."))
             }
         }
     }
@@ -61,16 +61,18 @@ fun DiffScreenHost(api: CommandemApi, projectName: String, modifier: Modifier = 
     }
     BackHandler(enabled = openBranch != null) { back() }
 
-    DiffScreen(
-        project = projectName,
-        targets = targets,
-        openBranch = openBranch,
-        diff = diff,
-        openFile = openFileRaw.takeIf { it >= 0 },
-        modifier = modifier,
-        onBack = ::back,
-        onOpenBranch = { openFileRaw = -1; openBranch = it },
-        onOpenFile = { openFileRaw = it },
-        onRetry = { retry++ },
-    )
+    ProvideReadRetry(onRetry = { retry++ }) {
+        DiffScreen(
+            project = projectName,
+            targets = targets,
+            openBranch = openBranch,
+            diff = diff,
+            openFile = openFileRaw.takeIf { it >= 0 },
+            modifier = modifier,
+            onBack = ::back,
+            onOpenBranch = { openFileRaw = -1; openBranch = it },
+            onOpenFile = { openFileRaw = it },
+            onRetry = { retry++ },
+        )
+    }
 }

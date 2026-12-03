@@ -122,14 +122,30 @@ internal fun LoadingBox(modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun ErrorBox(message: String, modifier: Modifier = Modifier) {
+internal fun ErrorBox(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = LocalReadRetry.current) {
     androidx.compose.foundation.layout.Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Text(
-            text = message,
-            color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(24.dp).testTag("error.message"),
-        )
+        androidx.compose.foundation.layout.Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(24.dp),
+        ) {
+            Text(
+                text = ReadFailure.TITLE,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.testTag("error.title"),
+            )
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 8.dp).testTag("error.message"),
+            )
+            if (onRetry != null) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onRetry,
+                    modifier = Modifier.padding(top = 12.dp).testTag("error.retry"),
+                ) { Text(ReadFailure.RETRY) }
+            }
+        }
     }
 }
 
