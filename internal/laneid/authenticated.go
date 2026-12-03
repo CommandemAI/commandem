@@ -32,6 +32,33 @@ func AuthenticatedCaller() (Identity, bool) {
 	return authenticatedCallerFrom(observeProcessAncestors(), snapshot.Lanes)
 }
 
+// AuthenticatedChatProcess resolves the running chat proxy itself. A process
+// inside that chat is its descendant and cannot authenticate as the proxy.
+func AuthenticatedChatProcess() (Identity, bool) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		return Identity{}, false
+	}
+	snapshot, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+	if err != nil || len(snapshot.Lanes) == 0 {
+		return Identity{}, false
+	}
+	pid := os.Getpid()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/bin/ps", "-p", strconv.Itoa(pid), "-o", "lstart=")
+	cmd.Env = []string{"LC_ALL=C"}
+	raw, err := cmd.Output()
+	if err != nil {
+		return Identity{}, false
+	}
+	id, ok := authenticatedCallerFrom([]processAncestor{{pid: pid, birth: string(raw)}}, snapshot.Lanes)
+	if !ok || id.LaneKey == "" {
+		return Identity{}, false
+	}
+	id.Source = "chat process"
+	return id, true
+}
+
 func authenticatedCallerFrom(ancestors []processAncestor, lanes []chatlanes.Entry) (Identity, bool) {
 	for _, ancestor := range ancestors {
 		var found *chatlanes.Entry

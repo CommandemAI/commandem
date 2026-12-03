@@ -118,10 +118,10 @@ func TestVerifiedMemberBindingDoesNotAdoptExistingLabels(t *testing.T) {
 
 func TestBoundHandoffOlderWriterRefusesRecord(t *testing.T) {
 	st, id := boundHandoffFixture(t)
-	if got, err := st.Load(id); err != nil || got.SchemaVersion != 6 {
-		t.Errorf("bound record needs schema 6: %+v, %v", got, err)
+	if got, err := st.Load(id); err != nil || got.SchemaVersion != CurrentSchemaVersion {
+		t.Errorf("bound record needs schema %d: %+v, %v", CurrentSchemaVersion, got, err)
 	}
-	for _, old := range []int{4, 5} {
+	for _, old := range []int{4, 5, 6} {
 		if err := legacyRewrite(t, filepath.Join(st.Dir(), id+".json"), old); !errors.Is(err, ErrNewerSchema) {
 			t.Errorf("schema-%d rewrite of bound board = %v, want newer-schema refusal", old, err)
 		}
