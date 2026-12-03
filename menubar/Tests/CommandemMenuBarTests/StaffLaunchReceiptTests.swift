@@ -63,6 +63,12 @@ final class StaffLaunchReceiptTests: XCTestCase {
 
     private func url(_ s: String) -> URL { URL(string: s)! }
 
+    /// Test-only: production code has no defaults; fixtures supply every field here.
+    private func rcpt(_ id: String = "0123456789abcdef0123456789abcdef", key: String = "k", pid: Int = 5,
+                      birth: String = "b", role: String = "auditor", auth: String = "a") -> StaffLaunchReceipt {
+        StaffLaunchReceipt(intentID: id, laneKey: key, pid: pid, processBirth: birth, role: role, authorizingLaneKey: auth)
+    }
+
     private func launch(_ link: String, root: URL, now: Date? = nil, starter: FakeStarter = FakeStarter())
         -> (result: Result<StaffLaunchContext, StaffLaunchRefusal>, starter: FakeStarter, notices: [String]) {
         var notices: [String] = []
@@ -240,8 +246,7 @@ final class StaffLaunchReceiptTests: XCTestCase {
 
     func testFirstRegistrationWritesExactlyOneReceiptWithLedgerPidAndBirth() {
         let run = register()
-        XCTAssertEqual(run.receipts, [StaffLaunchReceipt(intentID: intent, laneKey: key, pid: Int(pid), processBirth: birth,
-                                                         role: "auditor", authorizingLaneKey: "Fixture\u{1}admiral")])
+        XCTAssertEqual(run.receipts, [rcpt(intent, key: key, pid: Int(pid), birth: birth, role: "auditor", auth: "Fixture\u{1}admiral")])
     }
 
     func testMetadataUpdatesAndReattachWriteNothingMore() {
@@ -289,19 +294,117 @@ final class StaffLaunchReceiptTests: XCTestCase {
     }
 
     func testReceiptValidation() {
-        func r(_ id: String = "0123456789abcdef0123456789abcdef", key: String = "k", pid: Int = 5, birth: String = "b",
-               role: String = "auditor", auth: String = "a") -> StaffLaunchReceipt {
-            StaffLaunchReceipt(intentID: id, laneKey: key, pid: pid, processBirth: birth, role: role, authorizingLaneKey: auth)
-        }
-        XCTAssertTrue(r().isValid)
+        XCTAssertTrue(rcpt().isValid)
         for bad in ["", "ABCDEF0123456789abcdef0123456789", "0123456789abcdef0123456789abcde", "0123456789abcdef0123456789abcdefg"] {
-            XCTAssertFalse(r(bad).isValid, bad)
+            XCTAssertFalse(rcpt(bad).isValid, bad)
         }
-        XCTAssertFalse(r(pid: 0).isValid); XCTAssertFalse(r(key: " ").isValid); XCTAssertFalse(r(birth: "").isValid)
-        XCTAssertFalse(r(role: "").isValid); XCTAssertFalse(r(auth: "").isValid)
+        XCTAssertFalse(rcpt(pid: 0).isValid); XCTAssertFalse(rcpt(key: " ").isValid); XCTAssertFalse(rcpt(birth: "").isValid)
+        XCTAssertFalse(rcpt(role: "").isValid); XCTAssertFalse(rcpt(auth: "").isValid)
         let root = makeRoot()
-        XCTAssertFalse(StaffLaunchReceipt.write(r("bad"), root: root))
+        XCTAssertFalse(StaffLaunchReceipt.write(rcpt("bad"), root: root))
         XCTAssertFalse(FileManager.default.fileExists(atPath: StaffLaunchReceipt.directory(root: root).path))
+    }
+
+    // MARK: security review 2026-12-03
+
+    func testIntentLifetimeIsCappedAndCreatedAtCannotBeInTheFuture() throws {
+        // expires - created: exactly 5 minutes passes (the fixture); one second more is refused.
+        let long = makeRoot()
+        try plant(long) { $0["expires_at"] = "2026-12-03T15:05:01Z" }
+        assertRefused(link, root: long, .badLifetime)
+        let backwards = makeRoot()
+        try plant(backwards) { $0["created_at"] = "2026-12-03T15:06:00Z" }
+        assertRefused(link, root: backwards, .badLifetime)
+        // created_at more than 30 s after now is refused; within 30 s is allowed.
+        let future = makeRoot()
+        try plant(future) { $0["created_at"] = "2026-12-03T15:01:31Z"; $0["expires_at"] = "2026-12-03T15:04:00Z" }
+        assertRefused(link, root: future, .badLifetime)
+        let skewed = makeRoot()
+        try plant(skewed) { $0["created_at"] = "2026-12-03T15:01:30Z"; $0["expires_at"] = "2026-12-03T15:04:00Z" }
+        XCTAssertNotNil(try? launch(link, root: skewed).result.get())
+    }
+
+    func testIntentIsOneShotAndAReplayStartsNothing() throws {
+        let root = makeRoot()
+        try plant(root)
+        let starter = FakeStarter()
+        XCTAssertNotNil(try? launch(link, root: root, starter: starter).result.get())
+        let replay = launch(link, root: root, starter: starter)
+        XCTAssertEqual(replay.result, .failure(.missing))
+        XCTAssertEqual(starter.calls.count, 1, "the second open starts no chat")
+        // Renamed back before expiry: still refused once a receipt exists for the id.
+        let dir = StaffLaunchIntentStore.directory(root: root)
+        XCTAssertTrue(StaffLaunchReceipt.write(rcpt(intent), root: root))
+        try plant(root)
+        XCTAssertEqual(launch(link, root: root, starter: starter).result, .failure(.alreadyUsed))
+        XCTAssertEqual(starter.calls.count, 1)
+        _ = dir
+    }
+
+    func testReceiptIsNeverOverwrittenAndLeavesNoTempFile() throws {
+        let root = makeRoot()
+        XCTAssertTrue(StaffLaunchReceipt.write(rcpt(intent, pid: 111), root: root))
+        let file = StaffLaunchReceipt.directory(root: root).appendingPathComponent(intent + ".json")
+        let first = try Data(contentsOf: file)
+        XCTAssertFalse(StaffLaunchReceipt.write(rcpt(intent, pid: 222), root: root), "a second receipt for the same intent")
+        XCTAssertEqual(try Data(contentsOf: file), first)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path), [intent + ".json"])
+    }
+
+    func testReceiptWriteRefusesASymlinkedDirectoryAndNeverFollowsIt() throws {
+        let root = makeRoot()
+        let target = makeRoot()
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        let staff = root.appendingPathComponent("orchestration/staff", isDirectory: true)
+        try FileManager.default.createDirectory(at: staff, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: staff.appendingPathComponent("launch-receipts"), withDestinationURL: target)
+        XCTAssertFalse(StaffLaunchReceipt.write(rcpt(intent), root: root))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: target.path), [], "nothing written through the link")
+    }
+
+    func testIntentLoadRefusesHardLinksAndSymlinkedParents() throws {
+        let root = makeRoot()
+        try plant(root)
+        let dir = StaffLaunchIntentStore.directory(root: root)
+        try FileManager.default.linkItem(at: dir.appendingPathComponent(intent + ".json"),
+                                         to: root.appendingPathComponent("elsewhere.json"))
+        assertRefused(link, root: root, .unsafeFile)   // st_nlink == 2
+        let swapped = makeRoot()
+        let real = makeRoot()
+        try plant(real)
+        let staff = swapped.appendingPathComponent("orchestration/staff", isDirectory: true)
+        try FileManager.default.createDirectory(at: staff, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: staff.appendingPathComponent("launch-intents"),
+                                                   withDestinationURL: StaffLaunchIntentStore.directory(root: real))
+        assertRefused(link, root: swapped, .unsafeFile)
+        let readable = makeRoot()
+        try plant(readable, fileMode: 0o400)
+        assertRefused(link, root: readable, .unsafeFile)   // exactly 0600
+    }
+
+    func testLinkAcceptsOnlyTheExactForm() {
+        let good = url(link)
+        XCTAssertEqual(try? StaffLaunchRouter.intentID(from: good).get(), intent)
+        for bad in [
+            "commandem://staff/launch?intent=\(intent)#frag",
+            "commandem://staff:8080/launch?intent=\(intent)",
+            "commandem://user@staff/launch?intent=\(intent)",
+            "commandem://user:pw@staff/launch?intent=\(intent)",
+            "commandem://staff/launch/?intent=\(intent)",
+            "commandem://staff//launch?intent=\(intent)",
+            "commandem://staff/launch/extra?intent=\(intent)",
+            "commandem://staff/launch?intent=\(intent)&intent=\(intent)",
+            "commandem://staff/launch?intent=\(intent)&x=1",
+            "commandem://staff/launch?intent=%30123456789abcdef0123456789abcdef",
+            "commandem://staff/launch?intent=\(intent)%20",
+            "commandem://staff/launch?intent=\(intent)?",
+            "commandem://STAFF/launch?intent=\(intent)",
+            "COMMANDEM://staff/launch?intent=\(intent)",
+            "commandem://staff/launch?",
+            "commandem://staff/launch",
+        ] {
+            XCTAssertThrowsError(try StaffLaunchRouter.intentID(from: url(bad)).get(), bad)
+        }
     }
 
     func testSharedFixtureMismatchesDifferFromTheLedgerRow() throws {

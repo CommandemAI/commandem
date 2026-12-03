@@ -28,8 +28,9 @@ struct StaffLaunchReceipt: Codable, Equatable {
         case authorizingLaneKey = "authorizing_lane_key"
     }
 
-    init(intentID: String, laneKey: String, pid: Int, processBirth: String,
-         role: String = "auditor", authorizingLaneKey: String = "Fixture\u{1}admiral") {
+    /// Every field is required: a production caller can never write a
+    /// receipt stamped with placeholder values.
+    init(intentID: String, laneKey: String, pid: Int, processBirth: String, role: String, authorizingLaneKey: String) {
         self.role = role
         self.authorizingLaneKey = authorizingLaneKey
         self.schemaVersion = Self.schemaVersion
@@ -67,36 +68,41 @@ struct StaffLaunchReceipt: Codable, Equatable {
             .appendingPathComponent("launch-receipts", isDirectory: true)
     }
 
-    /// Blocking file I/O: call only from the ledger writer queue.
+    /// Blocking file I/O: call only from the ledger writer queue. Write-once:
+    /// a receipt for an intent id that already has one is never replaced. The
+    /// directory chain is opened with O_NOFOLLOW; the temp file has a random
+    /// name, is created O_EXCL|O_NOFOLLOW at 0600, fsynced, then renamed to the
+    /// final name only if that name does not exist.
     @discardableResult
     static func write(_ receipt: StaffLaunchReceipt, root: URL = defaultRoot) -> Bool {
         guard receipt.isValid else { return false }
-        let dir = directory(root: root)
-        let fm = FileManager.default
-        do {
-            try fm.createDirectory(at: dir, withIntermediateDirectories: true,
-                                   attributes: [.posixPermissions: 0o700])
-            // createDirectory applies the mode to the leaf only when it is new;
-            // enforce it every time.
-            try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys]
-            var data = try encoder.encode(receipt)
-            data.append(0x0A)
-            let final = dir.appendingPathComponent(receipt.intentID + ".json")
-            let temp = dir.appendingPathComponent("." + receipt.intentID + ".tmp")
-            try? fm.removeItem(at: temp)
-            guard fm.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
-                return false
-            }
-            if rename(temp.path, final.path) != 0 {
-                try? fm.removeItem(at: temp)
-                return false
+        guard case .success(let dirfd) = StaffLaunchFiles.openDirectory(
+            root: root, components: ["orchestration", "staff", "launch-receipts"], create: true) else { return false }
+        defer { close(dirfd) }
+        // Enforce 0700 on the directory we hold open (never through a path).
+        guard fchmod(dirfd, 0o700) == 0 else { return false }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard var data = try? encoder.encode(receipt) else { return false }
+        data.append(0x0A)
+        let final = receipt.intentID + ".json"
+        let temp = ".tmp-" + StaffLaunchFiles.randomSuffix()
+        let fd = openat(dirfd, temp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else { return false }
+        var ok = data.withUnsafeBytes { raw -> Bool in
+            var offset = 0
+            while offset < raw.count {
+                let n = Darwin.write(fd, raw.baseAddress!.advanced(by: offset), raw.count - offset)
+                if n <= 0 { return false }
+                offset += n
             }
             return true
-        } catch {
-            return false
         }
+        ok = ok && fsync(fd) == 0
+        close(fd)
+        if ok { ok = renameatx_np(dirfd, temp, dirfd, final, StaffLaunchFiles.renameExclusive) == 0 }
+        if !ok { unlinkat(dirfd, temp, 0) }
+        return ok
     }
 }
 

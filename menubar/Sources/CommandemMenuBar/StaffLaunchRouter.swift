@@ -26,7 +26,7 @@ struct StaffLaunchIntentRecord: Equatable {
 
 enum StaffLaunchRefusal: Error, Equatable {
     case badLink, invalidID, missing, unreadable, unsafeFile, malformed, unknownSchema
-    case idMismatch, missingField(String), expired, notStarted
+    case idMismatch, missingField(String), expired, notStarted, badLifetime, alreadyUsed
 
     /// Self-describing text for the log and the notice.
     var message: String {
@@ -41,6 +41,8 @@ enum StaffLaunchRefusal: Error, Equatable {
         case .idMismatch: return "Staff launch refused: the launch intent's id does not match its file name."
         case .missingField(let name): return "Staff launch refused: the launch intent is missing \(name)."
         case .expired: return "Staff launch refused: the launch intent has expired. Start the seat again from the Admiral."
+        case .badLifetime: return "Staff launch refused: the launch intent's lifetime is longer than 5 minutes or it was created in the future."
+        case .alreadyUsed: return "Staff launch refused: this launch intent was already used."
         case .notStarted: return "Staff launch refused: the seat chat could not be started."
         }
     }
@@ -53,22 +55,41 @@ enum StaffLaunchIntentStore {
             .appendingPathComponent("launch-intents", isDirectory: true)
     }
 
-    /// The only source of a `StaffLaunchContext`: the verified intent FILE.
+    /// An intent may live at most 5 minutes, and may not be created more than
+    /// 30 seconds in the future of this Mac's clock (allowed clock skew).
+    static let maxLifetime: TimeInterval = 300
+    static let allowedClockSkew: TimeInterval = 30
+    /// Intent files are small JSON; refuse anything larger.
+    static let maxBytes = 64 * 1024
+
+    /// The only source of a `StaffLaunchContext`: the verified intent FILE. It
+    /// is read through ONE descriptor (O_NOFOLLOW, then fstat on that fd) and
+    /// consumed on success: renamed to `<id>.used`, so a second open of the
+    /// same link, or a rename back before expiry, starts nothing.
     static func load(id: String, root: URL, now: Date = Date()) -> Result<StaffLaunchIntentRecord, StaffLaunchRefusal> {
         guard StaffLaunchReceipt.validIntentID(id) else { return .failure(.invalidID) }
-        let dir = directory(root: root)
-        let file = dir.appendingPathComponent(id + ".json")
+        let dirfd: Int32
+        switch StaffLaunchFiles.openDirectory(root: root, components: ["orchestration", "staff", "launch-intents"], create: false) {
+        case .failure(.missing): return .failure(.missing)
+        case .failure(.unsafe): return .failure(.unsafeFile)
+        case .success(let fd): dirfd = fd
+        }
+        defer { close(dirfd) }
+        let name = id + ".json"
+        let fd = openat(dirfd, name, O_RDONLY | O_NOFOLLOW)
+        guard fd >= 0 else {
+            switch errno {
+            case ENOENT: return .failure(.missing)
+            case ELOOP: return .failure(.unsafeFile)
+            default: return .failure(.unreadable)
+            }
+        }
+        defer { close(fd) }
         var st = stat()
-        if lstat(file.path, &st) != 0 { return .failure(errno == ENOENT ? .missing : .unreadable) }
-        // Regular file (never a symlink), ours, and private.
-        guard (st.st_mode & S_IFMT) == S_IFREG, st.st_uid == getuid(), st.st_mode & 0o077 == 0 else {
-            return .failure(.unsafeFile)
-        }
-        var dst = stat()
-        guard stat(dir.path, &dst) == 0, dst.st_uid == getuid(), dst.st_mode & 0o022 == 0 else {
-            return .failure(.unsafeFile)
-        }
-        guard let data = try? Data(contentsOf: file) else { return .failure(.unreadable) }
+        // A regular file, ours, exactly 0600, with no other hard links.
+        guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG, st.st_uid == getuid(),
+              st.st_mode & 0o777 == 0o600, st.st_nlink == 1 else { return .failure(.unsafeFile) }
+        guard let data = StaffLaunchFiles.read(fd: fd, limit: maxBytes) else { return .failure(.unreadable) }
         guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             return .failure(.malformed)
         }
@@ -93,6 +114,23 @@ enum StaffLaunchIntentStore {
         guard let expires = parseDate(fields["expires_at"]!) else { return .failure(.missingField("expires_at")) }
         // Expired when now >= expires_at.
         guard now < expires else { return .failure(.expired) }
+        guard created <= expires, expires.timeIntervalSince(created) <= maxLifetime,
+              created <= now.addingTimeInterval(allowedClockSkew) else { return .failure(.badLifetime) }
+        // A receipt already exists for this id: the intent was used.
+        if case .success(let receipts) = StaffLaunchFiles.openDirectory(
+            root: root, components: ["orchestration", "staff", "launch-receipts"], create: false) {
+            var existing = stat()
+            let used = fstatat(receipts, name, &existing, AT_SYMLINK_NOFOLLOW) == 0
+            close(receipts)
+            if used { return .failure(.alreadyUsed) }
+        }
+        // Consume atomically: the entry we rename must be the inode we read.
+        var current = stat()
+        guard fstatat(dirfd, name, &current, AT_SYMLINK_NOFOLLOW) == 0,
+              current.st_ino == st.st_ino, current.st_dev == st.st_dev,
+              renameatx_np(dirfd, name, dirfd, id + ".used", StaffLaunchFiles.renameExclusive) == 0 else {
+            return .failure(.missing)
+        }
         return .success(StaffLaunchIntentRecord(
             intentID: intentID, boardID: fields["board_id"]!, role: fields["role"]!, project: fields["project"]!,
             expectedPriorLaneKey: prior, expectedLaneKey: fields["expected_lane_key"]!,
@@ -127,13 +165,26 @@ enum StaffLaunchRouter {
         url.scheme == "commandem" && url.host == "staff"
     }
 
+    /// Accepts exactly `commandem://staff/launch?intent=<32 lowercase hex>`:
+    /// no fragment, port, user, password, extra or doubled path segment, extra
+    /// or duplicate parameter, or percent-encoding. The whole string must equal
+    /// the canonical form for the id it carries.
     static func intentID(from url: URL) -> Result<String, StaffLaunchRefusal> {
-        guard isStaffLaunch(url), url.pathComponents.filter({ $0 != "/" }) == ["launch"],
-              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-              items.count == 1, items[0].name == "intent", let id = items[0].value else {
+        guard isStaffLaunch(url),
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.scheme == "commandem", parts.host == "staff", parts.path == "/launch",
+              parts.port == nil, parts.user == nil, parts.password == nil, parts.fragment == nil,
+              let items = parts.queryItems, items.count == 1, items[0].name == "intent",
+              let id = items[0].value, StaffLaunchReceipt.validIntentID(id) else {
+            // Distinguish a malformed id from a malformed link for the notice.
+            if let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems, items.count == 1,
+               items[0].name == "intent", isStaffLaunch(url), url.pathComponents.filter({ $0 != "/" }) == ["launch"],
+               url.fragment == nil, url.port == nil, url.user == nil, url.password == nil {
+                return .failure(.invalidID)
+            }
             return .failure(.badLink)
         }
-        return StaffLaunchReceipt.validIntentID(id) ? .success(id) : .failure(.invalidID)
+        return url.absoluteString == "commandem://staff/launch?intent=" + id ? .success(id) : .failure(.badLink)
     }
 
     @discardableResult
