@@ -20,7 +20,7 @@ import time
 
 
 def close_owned_group(guardian, renderer, outcome, grace, *, send_signal=os.killpg,
-                      census=None, now=time.monotonic, sleep=time.sleep):
+                      census=None, now=time.monotonic, sleep=time.sleep, absence_timeout=2):
     """Retain signal failures while independently attempting every closure leg.
 
     The guardian is deliberately not polled/reaped until BOTH group signal
@@ -79,7 +79,7 @@ def close_owned_group(guardian, renderer, outcome, grace, *, send_signal=os.kill
         return group not in {int(value) for value in listing.stdout.split()}
 
     read_absence = actual_census if census is None else census
-    deadline = now() + 2
+    deadline = now() + absence_timeout
     census_timeout = None
     while now() < deadline:
         try:
