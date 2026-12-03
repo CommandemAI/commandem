@@ -56,8 +56,10 @@ object ReadFailure {
      * every other failure uses the shared plain words, and an exception with
      * no usable message falls back to [fallback].
      */
-    fun reason(error: Throwable, fallback: String): String {
+    fun reason(error: Throwable, fallback: String, pairing: Boolean = false): String {
         val kind = kind(error)
+        // A bad pairing code is a 401 too; there the server's own text is the useful one.
+        if (pairing && error is ApiException && error.statusCode == 401 && !error.message.isNullOrBlank()) return error.message!!
         if (kind != Kind.UNKNOWN) return words(kind)
         val message = error.message?.takeIf { it.isNotBlank() }
         return if (error is ApiException && message != null) message else fallback
