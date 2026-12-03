@@ -188,7 +188,7 @@ struct SettingsWindowView: View {
     // with --approve; this section keeps its separate native sign-in route.
     // Named account profiles and a discovered model catalog remain unavailable.
     @State private var showGrokSetup = false
-    static let grokSupportSummary = "Experimental chat with Default mode and approval cards. Pick a model from the list Grok reports, keep named account profiles, and resume saved conversations. Sign in natively; Commandem can only say sign-in is not verified."
+    static let grokSupportSummary = "Experimental chat with Default mode and approval cards. Pick a model from the list Grok reports, keep named accounts, and resume saved conversations. Sign in natively; Commandem can only say sign-in is not verified."
     // A plain (non-observed) reference: Settings only needs the resolved
     // commandem path to shell `prefs --json`; it must not re-render on the
     // stream's ticks.
@@ -486,7 +486,7 @@ struct SettingsWindowView: View {
                     Spacer()
                     Button("Manage Loadouts…") { showLoadouts = true }
                 }
-                Text("Account credentials remain in provider-owned account profiles. Loadouts remember only the account name.")
+                Text("Account credentials remain in provider-owned accounts. Loadouts remember only the account name.")
                     .font(.caption).foregroundStyle(.secondary)
             } }
             if showsTab("agents") { Section("Agent identity") {
@@ -517,9 +517,9 @@ struct SettingsWindowView: View {
                     }
                     Spacer()
                     Button("Set up agent…") { presentAgentSetup() }
-                    Button("Manage Profiles…") { showAgentModelManager = true }
+                    Button("Manage Accounts…") { showAgentModelManager = true }
                 }
-                Text("Add and sign into account profiles, order or hide providers and models, and set global or per-project account, agent, model, effort, and tool defaults.")
+                Text("Add and sign into accounts, order or hide providers and models, and set global or per-project account, agent, model, effort, and tool defaults.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             }
@@ -631,7 +631,7 @@ struct SettingsWindowView: View {
                 PrivacyMessagesSettings(commandemPath: model.commandemPath,
                                         projects: model.projects.map(\.name))
                 HStack {
-                    Button("Profile evidence…") { showAgentModelManager = true }
+                    Button("Account evidence…") { showAgentModelManager = true }
                     Button("Loadout presets…") { showLoadouts = true }
                     Spacer()
                     Label("\(ChatAgentPrefs.label("claude")) Incognito verified",

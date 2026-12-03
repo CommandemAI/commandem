@@ -185,7 +185,7 @@ struct AgentsView: View {
                         .foregroundStyle(.secondary)
                 }
                 if let account = r.account, !account.isEmpty {
-                    Text("profile=\(account)").font(.caption2)
+                    Text("account=\(account)").font(.caption2)
                         .foregroundStyle(.secondary)
                 }
                 if r.unattended == true {

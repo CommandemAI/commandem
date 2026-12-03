@@ -673,12 +673,12 @@ struct MonitorView: View {
                                         Image(systemName: actionIcon(.reroute))
                                         Text("Reroute…")
                                         Spacer()
-                                        Text(signal.account ?? "Profile")
+                                        Text(signal.account ?? "Account")
                                             .font(.caption2.monospaced()).foregroundStyle(.secondary)
                                     }.frame(maxWidth: .infinity, alignment: .leading)
                                 }
                                 .buttonStyle(.bordered)
-                                .help("Choose an explicit destination Profile and stage a new queued run. Nothing starts until the runner.")
+                                .help("Choose an explicit destination Account and stage a new queued run. Nothing starts until the runner.")
                             }
                         }
                         Text("Mutations preview the exact target, use existing guarded commands, and report success or failure before All signals refreshes.")
@@ -829,10 +829,10 @@ struct MonitorView: View {
 }
 
 private func correlationRule(_ key: String) -> String {
-    if key.hasPrefix("quota:") { return "same provider Profile and quota window" }
+    if key.hasPrefix("quota:") { return "same provider Account and quota window" }
     if key.hasPrefix("node:") { return "same execution node" }
     if key.hasPrefix("approval:") { return "same approval identity" }
-    if key.hasPrefix("privacy:") { return "same project, provider, and Profile privacy decision" }
+    if key.hasPrefix("privacy:") { return "same project, provider, and Account privacy decision" }
     if key.hasPrefix("project:") { return "same project identity" }
     return "exact source-supplied identity"
 }
@@ -866,13 +866,13 @@ private struct MonitorRerouteSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
             Label("Reroute queued retry", systemImage: "arrow.triangle.branch").font(.title2.bold())
-            Text("Source run \(runID) used \(provider)/\(sourceAccount). Choose the exact destination Profile. This stages a new run for review; it does not start execution.")
+            Text("Source run \(runID) used \(provider)/\(sourceAccount). Choose the exact destination Account. This stages a new run for review; it does not start execution.")
                 .foregroundStyle(.secondary).textSelection(.enabled)
-            if loading { ProgressView("Loading \(provider) Profiles…") }
+            if loading { ProgressView("Loading \(provider) Accounts…") }
             else if let errorText { Text(errorText).foregroundStyle(StatusPalette.bad) }
-            else if accounts.isEmpty { Text("No alternate Profiles are configured for this provider.").foregroundStyle(.secondary) }
+            else if accounts.isEmpty { Text("No alternate Accounts are configured for this provider.").foregroundStyle(.secondary) }
             else {
-                Picker("Destination Profile", selection: $selected) {
+                Picker("Destination Account", selection: $selected) {
                     ForEach(accounts) { account in Text(account.name + (account.managed ? " · isolated" : "")).tag(account.name) }
                 }
                 Text("Result: retry --run \(runID) --account \(selected)").font(.caption.monospaced()).foregroundStyle(.secondary)
@@ -894,7 +894,7 @@ private struct MonitorRerouteSheet: View {
                                                   ["account", "--agent", provider, "list", "--json"])
         guard result.ok, let data = result.output.data(using: .utf8),
               let decoded = try? JSONDecoder().decode(AccountIndex.self, from: data) else {
-            errorText = result.combined.isEmpty ? "Profiles could not be loaded." : result.combined
+            errorText = result.combined.isEmpty ? "Accounts could not be loaded." : result.combined
             loading = false; return
         }
         accounts = decoded.accounts.filter { $0.name.caseInsensitiveCompare(sourceAccount) != .orderedSame }
