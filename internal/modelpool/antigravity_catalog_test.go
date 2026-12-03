@@ -63,3 +63,59 @@ func TestCustomModelPoolKeepsItsDeclaredRoutes(t *testing.T) {
 		t.Fatalf("explicit pool unexpectedly changed: %+v", got)
 	}
 }
+
+func TestAntigravityTierMatchesEffortSuffixedCatalogSlugs(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", root)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", root)
+	profile := agentaccount.Profile{
+		Name:      "work",
+		Home:      filepath.Join(root, "profile"),
+		Managed:   true,
+		CreatedAt: time.Now().Add(-time.Minute),
+	}
+	liveCatalog := []string{
+		"gemini-4-neon-high",
+		"gemini-4-neon-medium",
+		"gemini-4-carbon-medium",
+		"gemini-4-carbon-high",
+		"gemini-4-hydrogen-medium",
+		"gemini-4-hydrogen-low",
+		"gemini-pro-orchestrator",
+		"claude-opus-5-5-high",
+	}
+	BeginAntigravityCatalogObservation(profile)(liveCatalog)
+	got := ReadAntigravityTierCatalog(profile, time.Now())
+	for _, want := range []string{
+		"gemini-4-carbon-high",
+		"gemini-4-carbon-medium",
+		"gemini-4-neon-medium",
+		"gemini-4-neon-high",
+		"gemini-4-hydrogen-medium",
+		"gemini-4-hydrogen-low",
+	} {
+		if !slices.Contains(got, want) {
+			t.Fatalf("expected %q in observed tier catalog, got %v", want, got)
+		}
+	}
+	for _, unwanted := range []string{"gemini-pro-orchestrator", "claude-opus-5-5-high"} {
+		if slices.Contains(got, unwanted) {
+			t.Fatalf("unexpected non-tier model %q in observed catalog %v", unwanted, got)
+		}
+	}
+
+	assertPick := func(tier string, catalog []string, wantModel string) {
+		t.Helper()
+		entries := antigravityTierEntries(tier, Inputs{
+			AntigravityCatalogs: map[string][]string{"work": catalog},
+		})
+		if len(entries) != 1 || entries[0].Model != wantModel {
+			t.Fatalf("tier %q with %v: got %+v, want model %q", tier, catalog, entries, wantModel)
+		}
+	}
+	assertPick("super", got, "gemini-4-carbon-high")
+	assertPick("research", got, "gemini-4-carbon-high")
+	assertPick("worker", got, "gemini-4-neon-medium")
+	assertPick("worker", []string{"gemini-4-hydrogen-medium", "gemini-4-hydrogen-low"}, "gemini-4-hydrogen-medium")
+	assertPick("trivial", got, "gemini-4-hydrogen-low")
+}
