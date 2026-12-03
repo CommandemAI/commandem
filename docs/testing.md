@@ -134,11 +134,11 @@ host form refuses:
 | `make menubar-relaunch-test` | refuses (exit 1) unless `COMMANDEM_IN_VM=1` | `make swift-test-batch-vm` |
 | `make soak` | refuses (exit 1) unless `COMMANDEM_IN_VM=1` | `make soak-vm` |
 
-All three VM targets share `scripts/vm-load-gate.sh` (refuse with exit 75 when
+All the VM targets (`swift-test-batch-vm`, `live-snapshots-vm`, `soak-vm`, `packaged-install-check-vm`, `update-path-test-vm`) share `scripts/vm-load-gate.sh` (refuse with exit 75 when
 the 1-minute load is 14 or more, or two VMs already run; `COMMANDEM_VM_GATE_WAIT=<s>`
 waits) and `vm-gate-guard.sh` (one gate run per VM). They boot `commandem-tahoe27-qa`
 headless through `scripts/vm-run.sh`, copy the build in, run a guest script and copy the
-results out. Build on the host first (the Makefile target does).
+results out. Build on the host first (the Makefile target does). `scripts/vm-load-gate-test.sh` (fake load, no VM) proves the wait and refusal and fails if any `*-vm.sh` script skips the gate.
 
 - `make update-path-test-vm [APP=path]`: the Sparkle update-path check in the guest. The host
   packages A and B ad hoc and signs the good feed with a throwaway key whose public half is
