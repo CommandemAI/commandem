@@ -10,6 +10,7 @@ struct RoadmapView: View {
     @State private var roadmap: RoadmapResponse?
     @State private var loading = true
     @State private var error: String?
+    @State private var stale: String?
 
     var body: some View {
         NavigationStack {
@@ -58,8 +59,13 @@ struct RoadmapView: View {
                 }
             }
             .safeAreaInset(edge: .top) {
-                ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
-                                   onRetry: { Task { await retry() } })
+                VStack(spacing: 8) {
+                    ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
+                                       onRetry: { Task { await retry() } })
+                    if let stale {
+                        StaleDataBanner(reason: stale, onRetry: { Task { await load() } }).padding(.horizontal, 12)
+                    }
+                }
             }
             .navigationTitle("Roadmap")
             .toolbar {
@@ -103,8 +109,11 @@ struct RoadmapView: View {
         do {
             roadmap = try await api.roadmap()
             error = nil
+            stale = nil
         } catch {
-            if roadmap == nil { self.error = MobileReadFailure.reason(for: error) }
+            let outcome = MobileRefresh.apply(current: roadmap, result: Result<RoadmapResponse, Error>.failure(error))
+            if let reason = outcome.blockingReason { self.error = reason }
+            stale = outcome.staleReason
         }
         loading = false
     }

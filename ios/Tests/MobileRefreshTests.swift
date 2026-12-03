@@ -37,4 +37,20 @@ final class MobileRefreshTests: XCTestCase {
         XCTAssertEqual(queue, ["run-a", "run-b"], "queued runs must not vanish on a failed poll")
         XCTAssertEqual(stale, MobileReadFailure.words["timeout"])
     }
+
+    /// Item 4: a list screen (chat sessions, transcript) that loaded once, then fails a refresh.
+    func testListRefreshFailureKeepsRowsAndRaisesAStaleNotice() {
+        let loaded = MobileRefresh.applyList(current: [] as [String], result: .success(["a", "b"]))
+        let failed = MobileRefresh.applyList(current: loaded.value ?? [], result: .failure(APIError.status(503)))
+        XCTAssertEqual(failed.value, ["a", "b"], "rows already on screen must stay")
+        XCTAssertEqual(failed.staleReason, MobileReadFailure.words["server"], "the failure must be shown, not swallowed")
+        XCTAssertNil(failed.blockingReason)
+    }
+
+    func testListFailureWithNoRowsIsBlocking() {
+        let failed = MobileRefresh.applyList(current: [] as [String], result: .failure(URLError(.cannotConnectToHost)))
+        XCTAssertEqual(failed.value, [])
+        XCTAssertEqual(failed.blockingReason, MobileReadFailure.words["refused"])
+        XCTAssertNil(failed.staleReason)
+    }
 }
