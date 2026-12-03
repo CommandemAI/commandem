@@ -199,7 +199,7 @@ struct AgentRunRow: View, Equatable {
                 Text(r.phase).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 if let account = r.account, !account.isEmpty {
-                    Text("profile=\(account)").font(.caption2).foregroundStyle(.secondary)
+                    Text("account=\(account)").font(.caption2).foregroundStyle(.secondary)
                 }
                 if let m = r.model, !m.isEmpty { Text(m).font(.caption2).foregroundStyle(.secondary) }
                 if let t = r.out_tokens, t > 0 { Text("\(t) tok").font(.caption2).foregroundStyle(.secondary) }
@@ -264,8 +264,8 @@ struct AgentRunJSON: Decodable, Identifiable, Equatable {
 
     var id: String { run_id }
     var quotaResetLabel: String {
-        guard let reset = quota_reset_at, !reset.isEmpty else { return "Profile quota exhausted; reset time unavailable" }
-        return "Profile quota exhausted; resets \(reset)"
+        guard let reset = quota_reset_at, !reset.isEmpty else { return "Account quota exhausted; reset time unavailable" }
+        return "Account quota exhausted; resets \(reset)"
     }
     var isInFlight: Bool { phase == "planning" || phase == "executing" || phase == "waiting_quota" }
     var isPending: Bool {

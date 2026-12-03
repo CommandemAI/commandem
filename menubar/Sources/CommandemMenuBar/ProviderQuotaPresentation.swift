@@ -176,7 +176,7 @@ enum ClaudeQuotaPresentation {
             let pct = w.pctUsed ?? 0
             footer.append("Activity estimate: ~\(pct)% of the current window;\nexact percentages need an interactive terminal.")
         } else if usage?.real == nil {
-            footer.append("No exact percentage is cached for this Profile yet;\nRefresh exact % runs one minimal provider turn.")
+            footer.append("No exact percentage is cached for this Account yet;\nRefresh exact % runs one minimal provider turn.")
         }
         if let rl = rateLimit {
             footer.append("Live limit: \(rl.status)" + (rl.overage ? " (on overage)" : ""))

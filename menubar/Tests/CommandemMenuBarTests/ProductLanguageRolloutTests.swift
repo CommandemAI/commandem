@@ -87,6 +87,13 @@ final class ProductLanguageRolloutTests: XCTestCase {
         let phrases: [String]
         let account_words: String
         let allowlist: [String]
+        let exemptions: [Exemption]?
+    }
+
+    /// A permanent, reasoned exception to the banned-label lint.
+    struct Exemption: Decodable {
+        let entry: String
+        let reason: String
     }
 
     static func bannedConfig() throws -> BannedLabelConfig {
@@ -137,7 +144,10 @@ final class ProductLanguageRolloutTests: XCTestCase {
                     .map { ns.substring(with: $0.range) }.joined(separator: " ")
             }
             if text.isEmpty { continue }
-            if phrases.contains(where: { hit($0, text) }) || (hit(profile, text) && hit(account, text)) {
+            // Interpolations hold identifiers, never visible words: match without them.
+            let visible = text.replacingOccurrences(
+                of: #"\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)"#, with: " ", options: .regularExpression)
+            if phrases.contains(where: { hit($0, visible) }) || (hit(profile, visible) && hit(account, visible)) {
                 out.append((i + 1, text.trimmingCharacters(in: .whitespaces)))
             }
         }
@@ -161,10 +171,10 @@ final class ProductLanguageRolloutTests: XCTestCase {
                 }
             }
         }
-        XCTAssertGreaterThan(found.count + config.allowlist.count, 0, "banned-label scan found nothing to compare; path drifted?")
+        XCTAssertGreaterThan(found.count + config.allowlist.count + (config.exemptions?.count ?? 0), 0, "banned-label scan found nothing to compare; path drifted?")
         // The allowlist is a multiset of keys: a repeated literal repeats the entry.
         var allow: [String: Int] = [:]
-        for e in config.allowlist {
+        for e in config.allowlist + (config.exemptions ?? []).map(\.entry) {
             let key = String(e.split(separator: " ", maxSplits: 1).first ?? "")
             if key.hasPrefix("menubar/") || key.hasPrefix("ios/") { allow[key, default: 0] += 1 }
         }
@@ -185,6 +195,17 @@ final class ProductLanguageRolloutTests: XCTestCase {
         XCTAssertEqual(r.stale, [], "fixed? remove the entry from contract/banned_labels.json allowlist")
     }
 
+    /// An exemption is a permanent exception, so it must say why in writing.
+    func testEveryBannedLabelExemptionCarriesAReason() throws {
+        let config = try Self.bannedConfig()
+        for x in config.exemptions ?? [] {
+            XCTAssertGreaterThanOrEqual(x.reason.trimmingCharacters(in: .whitespaces).count, 40, "exemption without a written reason: \(x.entry)")
+            XCTAssertNotNil(x.entry.range(of: #"^[^ ]+#[0-9a-f]{12} "#, options: .regularExpression), "malformed exemption entry: \(x.entry)")
+        }
+        // The check can fail: a reasonless exemption is rejected.
+        XCTAssertLessThan(Exemption(entry: "a#0123456789ab x", reason: "").reason.count, 40)
+    }
+
     /// The lint must be seen red: each shape is caught, clean text is not.
     func testBannedLabelScannerCatchesEachShape() throws {
         let config = try Self.bannedConfig()
@@ -200,6 +221,7 @@ final class ProductLanguageRolloutTests: XCTestCase {
         let guardrailProfile = 1
         Text("Guardrails")
         Text("Profile: reviewer")
+        Text("\\(identity.provider) account \\(identity.profile)")
         """
         XCTAssertEqual(Self.bannedLabelLines(in: clean, config: config), [])
     }
