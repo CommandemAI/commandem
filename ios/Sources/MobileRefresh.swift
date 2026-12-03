@@ -24,4 +24,17 @@ enum MobileRefresh {
                                   : .init(value: current, staleReason: reason)
         }
     }
+
+    /// For screens that hold an array (chat sessions, transcript): an empty array means nothing on screen,
+    /// so a failure is blocking only then; with rows showing it is a stale notice and the rows stay.
+    static func applyList<Element>(current: [Element], result: Result<[Element], Error>) -> MobileRefreshOutcome<[Element]> {
+        switch result {
+        case .success(let fresh):
+            return .init(value: fresh)
+        case .failure(let error):
+            let reason = MobileReadFailure.reason(for: error)
+            return current.isEmpty ? .init(value: current, blockingReason: reason)
+                                   : .init(value: current, staleReason: reason)
+        }
+    }
 }

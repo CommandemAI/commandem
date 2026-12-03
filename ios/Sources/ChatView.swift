@@ -237,6 +237,7 @@ struct SessionListView: View {
     @State private var sessions: [ChatSession] = []
     @State private var loading = true
     @State private var error: String?
+    @State private var stale: String?
     @State private var providers = ChatProviderOption.fallbacks
     @State private var provider = "all"
     // true while the agent/model list is the built-in fallback (the server
@@ -348,7 +349,7 @@ struct SessionListView: View {
         .mobileThemedScrollableBackground()
         .overlay {
             if loading && sessions.isEmpty { ProgressView() }
-            else if let error { ContentUnavailableView("Couldn't load sessions", systemImage: "exclamationmark.bubble", description: Text(error)) }
+            else if let error { ReadFailureView(reason: error, onRetry: { Task { await load() } }) }
         }
         .navigationTitle(project)
         .navigationBarTitleDisplayMode(.inline)
@@ -357,6 +358,7 @@ struct SessionListView: View {
                 ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
                                    onRetry: { Task { await retry() } })
                 if refreshingFromCache { UpdatingIndicator() }
+                if let stale { StaleDataBanner(reason: stale, onRetry: { Task { await load() } }).padding(.horizontal, 12) }
             }
         }
         .navigationDestination(for: ChatRoute.self) { route in
@@ -397,11 +399,13 @@ struct SessionListView: View {
             sessions = fresh
             MobileChatCache.saveSessions(fresh, project: project, provider: provider)
             error = nil
+            stale = nil
         } catch {
-            // A failed background refresh keeps showing the cached list
-            // rather than replacing it with an error; only surface the
-            // error when there was nothing to fall back to.
-            if sessions.isEmpty { self.error = MobileReadFailure.reason(for: error) }
+            // A failed refresh keeps the rows on screen (cached or earlier) and says why; the blocking
+            // error is only for an empty list (audit item 4).
+            let outcome = MobileRefresh.applyList(current: sessions, result: .failure(error))
+            if let reason = outcome.blockingReason { self.error = reason }
+            stale = outcome.staleReason
         }
         loading = false
         refreshingFromCache = false
@@ -925,7 +929,9 @@ struct ChatSessionView: View {
             // than blanking it; only surface the error when there was
             // nothing to fall back to.
             usingCachedTranscript = false
-            if messages.isEmpty { loadError = MobileReadFailure.reason(for: error) }
+            // The cached transcript stays, and the banner (reason plus Try again) now shows over it too.
+            loadError = MobileRefresh.applyList(current: messages, result: .failure(error)).blockingReason
+                ?? MobileRefresh.applyList(current: messages, result: .failure(error)).staleReason
         }
     }
 

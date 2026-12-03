@@ -9,6 +9,7 @@ struct ProjectPlanView: View {
     @EnvironmentObject var api: CommandemAPI
     @State private var roadmap: RoadmapResponse?
     @State private var error: String?
+    @State private var stale: String?
 
     var body: some View {
         Group {
@@ -28,14 +29,21 @@ struct ProjectPlanView: View {
                 ProgressView("Loading plan…")
             }
         }
+        .safeAreaInset(edge: .top) {
+            if let stale { StaleDataBanner(reason: stale, onRetry: { Task { await load() } }).padding(.horizontal, 12) }
+        }
         .navigationTitle("\(project) plan")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
     }
 
     private func load() async {
-        do { roadmap = try await api.roadmap(); error = nil }
-        catch { if roadmap == nil { self.error = MobileReadFailure.reason(for: error) } }
+        do { roadmap = try await api.roadmap(); error = nil; stale = nil }
+        catch {
+            let outcome = MobileRefresh.apply(current: roadmap, result: Result<RoadmapResponse, Error>.failure(error))
+            if let reason = outcome.blockingReason { self.error = reason }
+            stale = outcome.staleReason
+        }
     }
 }
 
@@ -44,6 +52,7 @@ struct ProjectQueueView: View {
     @EnvironmentObject var api: CommandemAPI
     @State private var data: QueueResponse?
     @State private var error: String?
+    @State private var stale: String?
     @State private var message: String?
     @State private var reviewTarget: RunReviewTarget?
 
@@ -76,11 +85,13 @@ struct ProjectQueueView: View {
                     }
                 }
             } else if let error {
-                ContentUnavailableView("Couldn't load the queue", systemImage: "list.bullet.rectangle",
-                                       description: Text(error))
+                ReadFailureView(reason: error, onRetry: { Task { await load() } })
             } else {
                 ProgressView("Loading queue…")
             }
+        }
+        .safeAreaInset(edge: .top) {
+            if let stale { StaleDataBanner(reason: stale, onRetry: { Task { await load() } }).padding(.horizontal, 12) }
         }
         .navigationTitle("\(project) queue")
         .navigationBarTitleDisplayMode(.inline)
@@ -90,8 +101,12 @@ struct ProjectQueueView: View {
     }
 
     private func load() async {
-        do { data = try await api.queue(); error = nil }
-        catch { if data == nil { self.error = MobileReadFailure.reason(for: error) } }
+        do { data = try await api.queue(); error = nil; stale = nil }
+        catch {
+            let outcome = MobileRefresh.apply(current: data, result: Result<QueueResponse, Error>.failure(error))
+            if let reason = outcome.blockingReason { self.error = reason }
+            stale = outcome.staleReason
+        }
     }
 
     private func kill(_ run: WebRun) async {
