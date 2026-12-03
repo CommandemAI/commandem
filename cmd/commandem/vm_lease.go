@@ -60,7 +60,7 @@ func cmdVM(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 		kind, _ := cmd.Flags().GetString("kind")
-		project, _ := cmd.Flags().GetString("project")
+		project, _ := cmd.Flags().GetString("for-project")
 		purpose, _ := cmd.Flags().GetString("purpose")
 		pid, _ := cmd.Flags().GetInt("pid")
 		l, err := env.Take(vmlease.TakeInput{Name: name, Kind: kind, Owner: owner, Session: session,

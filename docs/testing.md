@@ -593,6 +593,12 @@ The guest has no git and no Vision runtime, so the fixture registry is seeded on
 the host and the Agent Setup check reads the accessibility tree (enabled in
 activation mode).
 
+Lanes share these VMs and macOS runs at most two at once. Take a lease before booting one:
+`commandem vm lease take <vm> --owner <lane> --pid <long-lived pid> --purpose <text>` (exit 3 when another
+live lane holds it or two leased VMs are running), release it when done, and let
+`commandem vm lease reap` (dry run; `--apply` stops only VMs whose lease it reaped) clear leftovers.
+`vm-run.sh` owner records are read, not replaced: a VM a live runner still claims is never stopped.
+
 Do not edit `vm-run.sh` or the live-snapshot scripts while a VM run is in
 progress: bash reads scripts incrementally and a mid-run edit corrupts the run.
 

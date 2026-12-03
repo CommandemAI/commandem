@@ -42,7 +42,7 @@ func TestVMLeaseTakeRefuseReapEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	pid := strconv.Itoa(holder.Process.Pid)
-	if _, errb, code := run("take", "vm-a", "--owner", "lane-1", "--pid", pid, "--purpose", "qa", "--project", "Commandem"); code != 0 {
+	if _, errb, code := run("take", "vm-a", "--owner", "lane-1", "--pid", pid, "--purpose", "qa", "--for-project", "Commandem"); code != 0 {
 		t.Fatalf("take exited %d: %s", code, errb)
 	}
 	// Double take by another lane: refused, exit 3, clean stdout.

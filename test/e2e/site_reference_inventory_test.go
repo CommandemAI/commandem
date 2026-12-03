@@ -76,8 +76,9 @@ import (
 // Refusal log adds only the commandem refusals identity.
 // 2026-12-02: the palette table moved to PaletteCommandTable and gained Discover
 // recipes, Import from a folder, Manage groups, New group and What's new: 629 -> 634.
-const siteReferenceReviewedRowCount = "635"
-const siteReferenceAuthoredIdentitySHA256 = "c3408360b8c39a2d7981723a4e2bd97356cb672315d193c2e01c936997c21142"
+// 2026-12-03: `vm lease` adds only the commandem vm CLI identity (reviewed against cmd/commandem/vm_lease.go): 635 -> 636.
+const siteReferenceReviewedRowCount = "636"
+const siteReferenceAuthoredIdentitySHA256 = "cf064df8659d2e047cc94f704f2181b95b4b26c5a5d001f30b7dee0ce5775998"
 const siteReferenceServedIdentitySHA256 = "25aed2dd41adbd2b4822718c3c0489aa5765bc4c40071e6e5b4e7b6321c51458"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
