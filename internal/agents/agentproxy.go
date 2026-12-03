@@ -311,10 +311,11 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		(strings.HasPrefix(agent.Name(), "acp:") && customACPApprovalEnabled(opts)) ||
 		(agent.Name() == "muse" && MuseApprovalEnabled(opts)) ||
 		APIProviderToolEnabled(agent.Name(), opts)
-	// Grok can send image prompts only on the watched ACP route and only
-	// after this peer advertises image support. Keep hello unchanged.
+	// Watched provider ACP images require this peer to advertise image
+	// support. This per-turn route does not change the hello capabilities.
 	_, grokACP := agent.(grokTurnAgent)
-	negotiatedACPImages := customACP || (grokACP && interactive)
+	watchedGeminiACP := agent.Name() == "gemini" && GeminiApprovalEnabled(opts)
+	negotiatedACPImages := customACP || watchedGeminiACP || (grokACP && interactive)
 	capabilities := []string{"interrupt"}
 	if chatImagesSupported(agent, opts) {
 		capabilities = append(capabilities, "images")
