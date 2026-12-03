@@ -32,6 +32,9 @@ struct ComposerField: NSViewRepresentable {
     // (snapshot fixtures, callers with no project) and leaves native completion.
     var mentionProject: String = ""
     var mentionDirectory: MentionDirectory = .shared
+    /// True in the Admiral's own chat: no @admiral self-entry, and the host
+    /// project's own lanes are offered (the Admiral has no pane of its own).
+    var mentionInsideAdmiral = false
     var mentionFrequency: MentionFrequency = .shared
     var onSend: () -> Void
     // A native edit to empty is distinct from a programmatic send/restore/flush
@@ -138,6 +141,7 @@ struct ComposerField: NSViewRepresentable {
         context.coordinator.agentMentions = agentMentions
         context.coordinator.mentionProject = mentionProject
         context.coordinator.mentionDirectory = mentionDirectory
+        context.coordinator.mentionInsideAdmiral = mentionInsideAdmiral
         context.coordinator.mentionFrequency = mentionFrequency
         context.coordinator.reloadFiles(workingDir)
 
@@ -240,6 +244,7 @@ struct ComposerField: NSViewRepresentable {
         context.coordinator.agentMentions = agentMentions
         context.coordinator.mentionProject = mentionProject
         context.coordinator.mentionDirectory = mentionDirectory
+        context.coordinator.mentionInsideAdmiral = mentionInsideAdmiral
         context.coordinator.mentionFrequency = mentionFrequency
         context.coordinator.reloadFiles(workingDir)
         // Kept fresh every render, the same way tv.onSend is above -- the
@@ -390,6 +395,7 @@ struct ComposerField: NSViewRepresentable {
         var agentMentions: [String] = []
         var mentionProject = ""
         var mentionDirectory: MentionDirectory = .shared
+        var mentionInsideAdmiral = false
         var mentionFrequency: MentionFrequency = .shared
         // The open @ suggestion list. Selection + entries are plain memory;
         // the panel is only (re)shown when they change.
@@ -609,10 +615,8 @@ struct ComposerField: NSViewRepresentable {
             dismissedTokenStart = nil
             let query = ns.substring(with: NSRange(location: r.location + 1, length: r.length - 1))
             let leading = ns.substring(to: r.location).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            let all = MentionCommands.entries(commander: agentMention, agents: agentMentions,
-                                              admiral: AdmiralTab.chatExists)
-                + mentionDirectory.tabEntries(project: mentionProject)
-                + mentionDirectory.crossProjectEntries(currentProject: mentionProject)
+            let all = mentionDirectory.allEntries(project: mentionProject, commander: agentMention,
+                                                  agents: agentMentions, insideAdmiral: mentionInsideAdmiral)
             let ranked = MentionSuggestionRanker.rank(all, query: query,
                                                       counts: mentionFrequency.snapshot, leading: leading)
             if mentionState.entries.isEmpty { mentionDirectory.refreshIfStale(project: mentionProject) }
