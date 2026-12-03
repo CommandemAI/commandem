@@ -1205,6 +1205,9 @@ Export one run's lifecycle, receipt, diffstat, policy decisions, and A2A events 
 
 | flag | meaning |
 |---|---|
+| `--attach` | With --mission, import a finalized PNG into the private Mission store. |
+| `--json` | With --mission, emit Mission screenshot metadata as JSON. |
+| `--mission` | List screenshots from this exact Mission ID in the given project. |
 | `--output` | Atomically write the JSON bundle to this path with mode 0600 (default: stdout). |
 | `--swarm` | Export one swarm instead of a run: its record, report and per-worker run bundles (id, id prefix or name). |
 
