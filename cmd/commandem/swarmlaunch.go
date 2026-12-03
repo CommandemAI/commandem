@@ -35,21 +35,23 @@ type swarmSpec struct {
 	poolReasons []string
 	// briefs is the delivered Orders per roster position (nil entries where
 	// none were sent); beginSwarm stores each text and stamps its id.
-	briefs []*deliveredOrders
+	briefs      []*deliveredOrders
+	missionRefs map[string]string
 }
 
 // swarmLaunch is one live launch's handle on its record. Record updates
 // after creation are best-effort: the durable link is the swarm_id stamped on
 // every AgentRun, so a failed record write warns and never stops a worker.
 type swarmLaunch struct {
-	mu      sync.RWMutex // protects assignment mapping while added workers arrive
-	st      *swarm.Store
-	id      string
-	workers []string   // assignment index -> roster worker id
-	caps    swarm.Caps // the caps every worker is launched with
-	teamMu  sync.Mutex
-	teams   map[string]string // project -> squadron for this launch
-	title   string
+	mu          sync.RWMutex // protects assignment mapping while added workers arrive
+	st          *swarm.Store
+	id          string
+	workers     []string   // assignment index -> roster worker id
+	caps        swarm.Caps // the caps every worker is launched with
+	teamMu      sync.Mutex
+	teams       map[string]string // project -> squadron for this launch
+	title       string
+	missionRefs map[string]string // immutable validated refs by project
 }
 
 // newSwarmSpec builds the spec from a launch verb's --name and hidden
@@ -114,6 +116,7 @@ func beginSwarm(spec *swarmSpec, roster []swarm.Worker, caps swarm.Caps, verify 
 	spec.launch = l
 	if len(s.Workers) > 1 {
 		l.teams = make(map[string]string)
+		l.missionRefs = spec.missionRefs
 		l.title = s.Name
 		if l.title == "" {
 			l.title = "Swarm " + s.ID
