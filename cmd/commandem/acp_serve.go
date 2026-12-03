@@ -9,6 +9,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -147,10 +148,12 @@ type chatProc struct {
 	mu     sync.Mutex
 }
 
+var errACPChatStart = errors.New("Check the Commandem installation and reopen the editor session")
+
 func (chatProcBackend) Start(ctx context.Context, p acpserver.Plan) (acpserver.Chat, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		return nil, err
+		return nil, errACPChatStart
 	}
 	cmd := exec.CommandContext(ctx, exe, p.Argv...)
 	cmd.Dir = p.WorkingDir
@@ -162,14 +165,14 @@ func startACPChatProc(cmd *exec.Cmd) (acpserver.Chat, error) {
 	// so os/exec discards unstructured child diagnostics.
 	in, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, err
+		return nil, errACPChatStart
 	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, err
+		return nil, errACPChatStart
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, err
+		return nil, errACPChatStart
 	}
 	c := &chatProc{cmd: cmd, in: in, events: make(chan acpserver.Event, 64)}
 	go func() {
