@@ -15,6 +15,7 @@ package agents
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/CommandemAI/commandem/internal/worktree"
 	"os"
@@ -177,6 +178,9 @@ func runGeminiApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt st
 		stderrFailing:        geminiStderrFailing,
 		promptError:          func(m string) error { return geminiRetiredModelError(m) },
 	}, opts, resume, prompt, emit)
+	if errors.Is(err, errACPImagePromptUnsupported) {
+		return sid, errACPImagePromptUnsupported
+	}
 	if err == nil {
 		ClearGeminiIneligibleObservation()
 	}
