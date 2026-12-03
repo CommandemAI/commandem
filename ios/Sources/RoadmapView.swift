@@ -54,8 +54,7 @@ struct RoadmapView: View {
                         }
                     }
                 } else if let error {
-                    ContentUnavailableView("Couldn't load roadmaps", systemImage: "map",
-                                           description: Text(error))
+                    ReadFailureView(reason: error, onRetry: { Task { await load() } })
                 }
             }
             .safeAreaInset(edge: .top) {
@@ -105,7 +104,7 @@ struct RoadmapView: View {
             roadmap = try await api.roadmap()
             error = nil
         } catch {
-            if roadmap == nil { self.error = error.localizedDescription }
+            if roadmap == nil { self.error = MobileReadFailure.reason(for: error) }
         }
         loading = false
     }
@@ -130,9 +129,7 @@ struct DiagnosticsPlanningSyncView: View {
                     .navigationTitle("Planning Sync")
                     .navigationBarTitleDisplayMode(.inline)
             } else {
-                ContentUnavailableView(
-                    "Couldn't load Planning Sync", systemImage: "point.3.connected.trianglepath.dotted",
-                    description: Text(error ?? "Unknown error"))
+                ReadFailureView(reason: error ?? MobileReadFailure.words["unknown"]!, onRetry: { Task { await load() } })
                     .navigationTitle("Planning Sync")
                     .navigationBarTitleDisplayMode(.inline)
             }
@@ -151,7 +148,7 @@ struct DiagnosticsPlanningSyncView: View {
                 error = "The Mac returned no Planning Sync data."
             }
         } catch {
-            self.error = error.localizedDescription
+            self.error = MobileReadFailure.reason(for: error)
         }
         loading = false
     }
