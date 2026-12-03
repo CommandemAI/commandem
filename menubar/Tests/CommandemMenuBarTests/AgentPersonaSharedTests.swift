@@ -52,4 +52,17 @@ final class AgentPersonaSharedTests: XCTestCase {
         XCTAssertEqual(AgentPersonaSettingsModel.deleteArgs(project: "alpha", name: "planner", shared: false),
                        ["agents", "alpha", "--delete", "planner"])
     }
+
+    /// Dispatch does not read <support>/agents; the library is only listed in
+    /// every project. The editor text must not promise that a project "uses" it.
+    func testEditorTextClaimsListingNotUse() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/CommandemMenuBar/AgentPersonaSettings.swift")
+        let src = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertFalse(src.contains("uses this one"))
+        XCTAssertFalse(src.contains("relies on it"))
+        XCTAssertFalse(src.contains("available to every project"))
+        XCTAssertTrue(src.contains("listed in every project"))
+    }
 }
