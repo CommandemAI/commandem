@@ -95,7 +95,9 @@ enum ChatRefDetector {
     static func target(of url: URL) -> ChatRefTarget? {
         if url.scheme == "commandem-ref", let host = url.host, let kind = ChatRefKind(rawValue: host) {
             let v = url.path.dropFirst().removingPercentEncoding ?? String(url.path.dropFirst())
-            return v.isEmpty ? nil : ChatRefTarget(kind: kind, value: v)
+            guard !v.isEmpty else { return nil }
+            let t = ChatRefTarget(kind: kind, value: v)
+            return ChatRefCache.isSafe(t) ? t : nil
         }
         if url.scheme == "commandem", url.host == "roadmap" {
             let comps = url.pathComponents.filter { $0 != "/" }
@@ -171,12 +173,28 @@ struct ChatRefCard: Equatable {
     var title: String
     var lines: [String]
     var pending = false
+    /// A "not yet" or "not found" answer: it can change, so it expires sooner.
+    var negative = false
 }
 
 /// Cache-only reads, a background fill. Safe to call from a render path or a
 /// hover handler: `card(for:root:)` never waits on a lookup.
+///
+/// Bounds (all stated here, all tested):
+///  - at most `maxCards` cached cards, least recently used evicted first;
+///  - at most `maxConcurrent` git lookups at once, at most `maxQueued` waiting,
+///    and one lookup per identical key (a repeat read while it is in flight
+///    starts nothing);
+///  - a negative answer ("not on main yet", "not found") expires after
+///    `negativeTTL` seconds, a positive one after `positiveTTL`.
 final class ChatRefCache: @unchecked Sendable {
     static let shared = ChatRefCache()
+    static let maxCards = 256
+    static let maxConcurrent = 4
+    static let maxQueued = 64
+    static let negativeTTL: TimeInterval = 60
+    static let positiveTTL: TimeInterval = 3600
+    static let subjectLimit = 100
 
     typealias GitRunner = @Sendable (_ root: String, _ args: [String]) async -> String?
     /// Runs `git` off the main thread with a deadline; nil on any failure.
@@ -187,17 +205,27 @@ final class ChatRefCache: @unchecked Sendable {
     }
     /// Live lanes (project, names), from MentionDirectory's in-memory copy.
     var laneSource: @Sendable () -> [MentionLane] = { MentionDirectory.shared.allLanes() }
+    /// The clock the TTLs read; tests inject their own.
+    var now: @Sendable () -> Date = { Date() }
     /// Called on the main queue when a lookup finishes.
     var onUpdate: (@Sendable (ChatRefTarget) -> Void)?
 
+    private struct Entry { var card: ChatRefCard; var at: Date; var tick: UInt64 }
+    private struct Job { let key: String; let target: ChatRefTarget; let root: String }
     private let lock = NSLock()
-    private var cards: [String: ChatRefCard] = [:]
+    private var entries: [String: Entry] = [:]
+    private var tick: UInt64 = 0
     private var inFlight = Set<String>()
+    private var running = 0
+    private var queue: [Job] = []
     private var laneEpochValue = 0
     private var lastLaneNames: Set<String> = []
 
     /// Changes when the set of live lane names changes (a document-cache key part).
     var laneEpoch: Int { _ = knownLaneNames(); lock.lock(); defer { lock.unlock() }; return laneEpochValue }
+
+    var cachedCardCountForTesting: Int { lock.lock(); defer { lock.unlock() }; return entries.count }
+    var queuedCountForTesting: Int { lock.lock(); defer { lock.unlock() }; return queue.count }
 
     /// Lowercase names of live lanes, for the linker. Cache read only.
     func knownLaneNames() -> Set<String> {
@@ -211,46 +239,122 @@ final class ChatRefCache: @unchecked Sendable {
     private func key(_ t: ChatRefTarget, _ root: String?) -> String { "\(t.kind.rawValue):\(t.value):\(root ?? "-")" }
 
     func resetForTesting() {
-        lock.lock(); cards.removeAll(); inFlight.removeAll(); lastLaneNames = []; laneEpochValue = 0; lock.unlock()
+        lock.lock(); entries.removeAll(); inFlight.removeAll(); queue.removeAll(); running = 0
+        lastLaneNames = []; laneEpochValue = 0; lock.unlock()
     }
 
     /// What to show now. Missions, tasks and lanes answer from in-memory
     /// indexes; commits and branches answer from the cache and schedule one
-    /// background `git` lookup on a miss.
+    /// bounded background `git` lookup on a miss or an expired entry.
     func card(for t: ChatRefTarget, root: String?) -> ChatRefCard {
         switch t.kind {
         case .mission, .task: return Self.missionCard(t)
         case .lane: return laneCard(t)
         case .commit, .branch:
-            let k = key(t, root)
-            lock.lock()
-            if let hit = cards[k] { lock.unlock(); return hit }
-            let start = inFlight.insert(k).inserted
-            lock.unlock()
             let pending = ChatRefCard(title: Self.shortTitle(t), lines: ["Looking up\u{2026}"], pending: true)
-            guard start else { return pending }
+            guard Self.isSafe(t) else { return Self.refused(t) }
             guard let root, !root.isEmpty else {
-                finish(k, t, ChatRefCard(title: Self.shortTitle(t), lines: ["No project folder to look this up in."]))
-                return cards[k] ?? pending
+                return ChatRefCard(title: Self.shortTitle(t), lines: ["No project folder to look this up in."], negative: true)
             }
-            let git = self.git
-            Task.detached(priority: .utility) { [weak self] in
-                let card = await Self.resolveGit(t, root: root, git: git)
-                self?.finish(k, t, card)
+            let k = key(t, root)
+            var job: Job?
+            lock.lock()
+            if var e = entries[k] {
+                let ttl = e.card.negative ? Self.negativeTTL : Self.positiveTTL
+                if now().timeIntervalSince(e.at) < ttl {
+                    tick += 1; e.tick = tick; entries[k] = e
+                    lock.unlock()
+                    return e.card
+                }
+                entries[k] = nil // expired: look again, show "Looking up" meanwhile
             }
+            if inFlight.contains(k) { lock.unlock(); return pending } // one lookup per key
+            let candidate = Job(key: k, target: t, root: root)
+            if running < Self.maxConcurrent {
+                running += 1; inFlight.insert(k); job = candidate
+            } else if queue.count < Self.maxQueued {
+                inFlight.insert(k); queue.append(candidate)
+            }
+            lock.unlock()
+            if let job { start(job) }
             return pending
         }
     }
 
-    private func finish(_ k: String, _ t: ChatRefTarget, _ card: ChatRefCard) {
-        lock.lock(); cards[k] = card; inFlight.remove(k); lock.unlock()
-        let cb = onUpdate
+    private func start(_ job: Job) {
+        let git = self.git
+        Task.detached(priority: .utility) { [weak self] in
+            let card = await Self.resolveGit(job.target, root: job.root, git: git)
+            self?.finish(job, card)
+        }
+    }
+
+    private func finish(_ job: Job, _ card: ChatRefCard) {
+        var next: Job?
+        lock.lock()
+        tick += 1
+        entries[job.key] = Entry(card: card, at: now(), tick: tick)
+        while entries.count > Self.maxCards, let oldest = entries.min(by: { $0.value.tick < $1.value.tick })?.key {
+            entries[oldest] = nil
+        }
+        inFlight.remove(job.key)
+        running -= 1
+        if !queue.isEmpty, running < Self.maxConcurrent { next = queue.removeFirst(); running += 1 }
+        lock.unlock()
+        if let next { start(next) }
+        let cb = onUpdate, t = job.target
         DispatchQueue.main.async { cb?(t) }
     }
 
     static func shortTitle(_ t: ChatRefTarget) -> String {
-        t.kind == .commit ? String(t.value.prefix(8)) : t.value
+        t.kind == .commit ? String(t.value.prefix(8)) : sanitize(t.value, limit: 80)
     }
+
+    // MARK: safety
+
+    /// A commit must be 7 to 40 hex; a branch must start with a letter or digit
+    /// and use only ref characters. Anything else (a leading "-", whitespace, a
+    /// control character) is never handed to git, even if a crafted link names it.
+    static func isSafe(_ t: ChatRefTarget) -> Bool {
+        switch t.kind {
+        case .commit:
+            return (7...40).contains(t.value.count)
+                && t.value.unicodeScalars.allSatisfy { "0123456789abcdef".unicodeScalars.contains($0) }
+        case .branch:
+            guard let first = t.value.unicodeScalars.first, t.value.count <= 200,
+                  CharacterSet.alphanumerics.contains(first), first.isASCII,
+                  !t.value.contains(".."), !t.value.hasSuffix("/"), !t.value.hasSuffix(".lock") else { return false }
+            return t.value.unicodeScalars.allSatisfy {
+                $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "._/-".unicodeScalars.contains($0))
+            }
+        default:
+            return true
+        }
+    }
+
+    static func refused(_ t: ChatRefTarget) -> ChatRefCard {
+        ChatRefCard(title: "Not a usable reference", lines: ["It was not looked up."], negative: true)
+    }
+
+    /// Text from git or a link, made safe to show: control characters and bidi
+    /// overrides removed, whitespace runs collapsed, length capped.
+    static func sanitize(_ s: String, limit: Int) -> String {
+        var out = String.UnicodeScalarView()
+        for u in s.unicodeScalars {
+            let v = u.value
+            let bidi = (0x202A...0x202E).contains(v) || (0x2066...0x2069).contains(v)
+                || v == 0x200E || v == 0x200F || v == 0x061C || (0x200B...0x200D).contains(v) || v == 0xFEFF
+                || v == 0x2028 || v == 0x2029
+            let control = v < 0x20 || (0x7F...0x9F).contains(v)
+            if bidi { continue }
+            out.append(control ? " " : u)
+        }
+        let collapsed = String(out).split(whereSeparator: { $0 == " " }).joined(separator: " ")
+        guard collapsed.count > limit else { return collapsed }
+        return String(collapsed.prefix(limit - 1)) + "\u{2026}"
+    }
+
+    // MARK: cards
 
     static func missionCard(_ t: ChatRefTarget) -> ChatRefCard {
         guard let e = MissionNameIndex.lookup(t.value) else {
@@ -268,38 +372,44 @@ final class ChatRefCache: @unchecked Sendable {
     private func laneCard(_ t: ChatRefTarget) -> ChatRefCard {
         let hit = laneSource().first { $0.names.contains { $0.lowercased() == t.value } }
         guard let hit else {
-            return ChatRefCard(title: "@" + t.value, lines: ["Not live right now."])
+            return ChatRefCard(title: "@" + Self.sanitize(t.value, limit: 60), lines: ["Not live right now."])
         }
-        return ChatRefCard(title: "@" + t.value, lines: ["Project: \(hit.project)", "State: live (\(ChatAgentPrefs.label(hit.agent)))"])
+        return ChatRefCard(title: "@" + Self.sanitize(t.value, limit: 60),
+                           lines: ["Project: \(hit.project)", "State: live (\(ChatAgentPrefs.label(hit.agent)))"])
     }
 
+    /// Every git call here ends user-derived revisions with `--` (or builds a
+    /// revision that cannot start with "-"), and only validated values get here.
     static func resolveGit(_ t: ChatRefTarget, root: String, git: GitRunner) async -> ChatRefCard {
+        guard isSafe(t) else { return refused(t) }
         switch t.kind {
         case .commit:
-            guard let subject = await git(root, ["log", "-1", "--format=%s", t.value]), !subject.isEmpty else {
-                return ChatRefCard(title: shortTitle(t), lines: ["Not found in this project."])
+            guard let subject = await git(root, ["log", "-1", "--format=%s", t.value, "--"]), !subject.isEmpty else {
+                return ChatRefCard(title: shortTitle(t), lines: ["Not found in this project."], negative: true)
             }
-            let onMain = await onMainLine(root: root, rev: t.value, git: git)
-            return ChatRefCard(title: subject, lines: [shortTitle(t), onMain])
+            let main = await onMainLine(root: root, rev: t.value, git: git)
+            return ChatRefCard(title: sanitize(subject, limit: subjectLimit), lines: [shortTitle(t), main.text],
+                               negative: main.negative)
         case .branch:
             guard await git(root, ["rev-parse", "--verify", "--quiet", t.value + "^{commit}"]) != nil else {
-                return ChatRefCard(title: t.value, lines: ["No such branch in this project."])
+                return ChatRefCard(title: shortTitle(t), lines: ["No such branch in this project."], negative: true)
             }
             if t.value == "main" { return ChatRefCard(title: "main", lines: ["The trunk."]) }
-            return ChatRefCard(title: t.value, lines: [await onMainLine(root: root, rev: t.value, git: git)])
+            let main = await onMainLine(root: root, rev: t.value, git: git)
+            return ChatRefCard(title: shortTitle(t), lines: [main.text], negative: main.negative)
         default:
             return ChatRefCard(title: t.value, lines: [])
         }
     }
 
-    private static func onMainLine(root: String, rev: String, git: GitRunner) async -> String {
+    private static func onMainLine(root: String, rev: String, git: GitRunner) async -> (text: String, negative: Bool) {
         for base in ["main", "origin/main"] {
             if await git(root, ["rev-parse", "--verify", "--quiet", base]) == nil { continue }
             // Commits reachable from rev and not from base; zero means contained.
-            let ok = await git(root, ["rev-list", "--count", "\(rev)", "^\(base)"])
-            if let ok, let n = Int(ok) { return n == 0 ? "On main" : "Not on main yet" }
+            let n = await git(root, ["rev-list", "--count", rev, "^" + base, "--"])
+            if let n, let count = Int(n) { return count == 0 ? ("On main", false) : ("Not on main yet", true) }
         }
-        return "Could not tell whether it is on main."
+        return ("Could not tell whether it is on main.", true)
     }
 }
 
