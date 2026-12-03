@@ -54,7 +54,7 @@ func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile, ref
 	}
 	switch agent {
 	case "antigravity":
-		return cmdModelAntigravity(jsonOut, account.RuntimeHome("antigravity"))
+		return cmdModelAntigravity(jsonOut, account)
 	case "gemini":
 		return cmdModelGemini(jsonOut, account.RuntimeHome("gemini"))
 	case "codex":

@@ -41,8 +41,9 @@ type Entry struct {
 
 // Pool is the ordered entry list for one tier.
 type Pool struct {
-	Tier  string  `toml:"tier"`
-	Entry []Entry `toml:"entry"`
+	Tier    string  `toml:"tier"`
+	Entry   []Entry `toml:"entry"`
+	builtIn bool
 }
 
 // Pools is the parsed file.
@@ -56,10 +57,10 @@ type Pools struct {
 func Defaults() Pools {
 	e := func(agent, model, effort string) Entry { return Entry{Agent: agent, Model: model, Effort: effort} }
 	return Pools{SchemaVersion: SchemaVersion, WhenUnknown: FirstDeclared, Pool: []Pool{
-		{Tier: string(roles.Super), Entry: []Entry{e("claude", "opus", "high"), e("codex", "", "high")}},
-		{Tier: string(roles.Worker), Entry: []Entry{e("claude", "sonnet", ""), e("codex", "", "")}},
-		{Tier: string(roles.Research), Entry: []Entry{e("claude", "opus", ""), e("gemini", "", "")}},
-		{Tier: string(roles.Trivial), Entry: []Entry{e("claude", "haiku", "")}},
+		{Tier: string(roles.Super), builtIn: true, Entry: []Entry{e("claude", "opus", "high"), e("codex", "", "high")}},
+		{Tier: string(roles.Worker), builtIn: true, Entry: []Entry{e("claude", "sonnet", ""), e("codex", "", "")}},
+		{Tier: string(roles.Research), builtIn: true, Entry: []Entry{e("claude", "opus", ""), e("gemini", "", "")}},
+		{Tier: string(roles.Trivial), builtIn: true, Entry: []Entry{e("claude", "haiku", "")}},
 	}}
 }
 

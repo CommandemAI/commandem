@@ -1,0 +1,65 @@
+package modelpool
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/agentaccount"
+)
+
+func TestAntigravityTierObservationIsScopedToManagedProfileGeneration(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", root)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", root)
+	profile := agentaccount.Profile{Name: "work", Home: filepath.Join(root, "profile"), Managed: true, CreatedAt: time.Now().Add(-time.Minute)}
+	models := []string{"gemini-4-carbon", "gemini-4-hydrogen", "gemini-pro-orchestrator", "gemini-3.1-flash-lite"}
+	BeginAntigravityCatalogObservation(profile)(models)
+	now := time.Now()
+	if got := ReadAntigravityTierCatalog(profile, now); !slices.Equal(got, models[:2]) {
+		t.Fatalf("stored only approved families: got %v", got)
+	}
+	recreated := profile
+	recreated.CreatedAt = now
+	if got := ReadAntigravityTierCatalog(recreated, now); len(got) != 0 {
+		t.Fatalf("same nickname on a different profile generation reused catalog %v", got)
+	}
+	legacy := profile
+	legacy.CreatedAt = time.Time{}
+	BeginAntigravityCatalogObservation(legacy)(models)
+	if got := ReadAntigravityTierCatalog(legacy, now); len(got) != 0 {
+		t.Fatalf("generation-less profile reused catalog %v", got)
+	}
+	other := profile
+	other.Name = "other"
+	raw, err := os.ReadFile(antigravityCatalogPath(profile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(antigravityCatalogPath(other), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := ReadAntigravityTierCatalog(other, now); len(got) != 0 {
+		t.Fatalf("copied catalog claimed another profile: %v", got)
+	}
+	BeginAntigravityCatalogObservation(profile)(nil)
+	if got := ReadAntigravityTierCatalog(profile, now); len(got) != 0 {
+		t.Fatalf("unavailable observation failed to clear previous hint: %v", got)
+	}
+}
+
+func TestCustomModelPoolKeepsItsDeclaredRoutes(t *testing.T) {
+	cfg, err := Parse([]byte("[[pool]]\ntier='worker'\n[[pool.entry]]\nagent='codex'\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Pick("worker", Inputs{
+		Pools:               cfg.Merged(),
+		AntigravityCatalogs: map[string][]string{"work": {"gemini-4-neon"}},
+	})
+	if got.Agent != "codex" || len(got.Considered) != 1 {
+		t.Fatalf("explicit pool unexpectedly changed: %+v", got)
+	}
+}
