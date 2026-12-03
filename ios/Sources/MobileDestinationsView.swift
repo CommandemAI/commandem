@@ -172,7 +172,7 @@ struct DiagnosticsDestinationsPickerView: View {
             projects = (s.attention + s.active + s.idle).map(\.name).sorted()
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            self.error = MobileReadFailure.reason(for: error)
         }
         loading = false
     }

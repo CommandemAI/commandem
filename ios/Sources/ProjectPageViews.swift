@@ -91,7 +91,7 @@ struct ProjectQueueView: View {
 
     private func load() async {
         do { data = try await api.queue(); error = nil }
-        catch { if data == nil { self.error = error.localizedDescription } }
+        catch { if data == nil { self.error = MobileReadFailure.reason(for: error) } }
     }
 
     private func kill(_ run: WebRun) async {
@@ -100,7 +100,7 @@ struct ProjectQueueView: View {
             message = "Kill sent."
             MobileHaptics.notify(.warning)
             await load()
-        } catch { message = error.localizedDescription }
+        } catch { message = MobileReadFailure.reason(for: error) }
     }
 }
 
@@ -136,7 +136,7 @@ struct ProjectDiffsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             do { targets = MobileProjectScope.diffTargets(try await api.queue().receipts ?? [], project: project) }
-            catch { self.error = error.localizedDescription }
+            catch { self.error = MobileReadFailure.reason(for: error) }
         }
     }
 }

@@ -174,7 +174,7 @@ struct ApprovalsView: View {
                 decisionError = nil
                 MobileHaptics.notify(accepted == "deny" ? .warning : .success)
             } catch {
-                decisionError = error.localizedDescription
+                decisionError = MobileReadFailure.reason(for: error)
                 await load()
             }
         }
@@ -193,7 +193,7 @@ struct ApprovalsView: View {
                 decisionError = nil
                 MobileHaptics.notify(decision == "deny" ? .warning : .success)
             } catch {
-                decisionError = error.localizedDescription
+                decisionError = MobileReadFailure.reason(for: error)
                 await load()
             }
         }

@@ -230,7 +230,7 @@ struct FleetView: View {
             MobileHaptics.notify(.warning)
             await load()
         } catch {
-            message = error.localizedDescription
+            message = MobileReadFailure.reason(for: error)
             messageIsError = true
         }
     }
@@ -454,7 +454,7 @@ struct ComposeTaskView: View {
         } catch {
             // A silently-swallowed error here left the ProgressView spinning
             // forever with no way out; surface it with a Retry instead.
-            projectsError = error.localizedDescription
+            projectsError = MobileReadFailure.reason(for: error)
         }
     }
 
@@ -469,7 +469,7 @@ struct ComposeTaskView: View {
             MobileHaptics.notify(.success)
             dismiss()
         } catch {
-            self.error = error.localizedDescription
+            self.error = MobileReadFailure.reason(for: error)
         }
     }
 }
@@ -584,7 +584,7 @@ struct ConductView: View {
                                              group: scope)
             if plan.isEmpty { error = "The conductor assigned no projects for this goal." }
         } catch {
-            self.error = error.localizedDescription
+            self.error = MobileReadFailure.reason(for: error)
         }
     }
 
@@ -598,7 +598,7 @@ struct ConductView: View {
             onDispatched(plan.count)
             dismiss()
         } catch {
-            self.error = error.localizedDescription
+            self.error = MobileReadFailure.reason(for: error)
         }
     }
 }
