@@ -37,10 +37,11 @@ type AdmIdleLane struct {
 // Missions, owner steps excluded. Top is the first by Mission status
 // (now before next) then roadmap order.
 type AdmReadyWork struct {
-	Project string
-	Count   int
-	Mission string // title of the Mission holding Top
-	Top     string // title of the top ready task
+	Project   string
+	Count     int
+	Mission   string // title of the Mission holding Top
+	Top       string // title of the top ready task
+	TopTaskID string // durable ID of Top, when present and unambiguous
 }
 
 // IdleLaneTriggers returns at most one escalation naming every idle lane whose
@@ -96,7 +97,11 @@ func IdleLaneTriggers(now time.Time, minutes int, lanes []AdmIdleLane, work []Ad
 	var parts []string
 	for _, p := range projects {
 		w := ready[p]
-		parts = append(parts, fmt.Sprintf("%s: %s; ready %d, top %q (Mission %q)", p, strings.Join(byProject[p], ", "), w.Count, w.Top, w.Mission))
+		top := fmt.Sprintf("%q", w.Top)
+		if w.TopTaskID != "" {
+			top += " (" + w.TopTaskID + ")"
+		}
+		parts = append(parts, fmt.Sprintf("%s: %s; ready %d, top %s (Mission %q)", p, strings.Join(byProject[p], ", "), w.Count, top, w.Mission))
 	}
 	ref := fmt.Sprintf("idle:%x", h.Sum(nil)[:6])
 	return []AdmiralEscalation{{
@@ -128,10 +133,13 @@ func ReadyWorkFor(project string, missions []registry.Mission) AdmReadyWork {
 				}
 				w.Count++
 				if r < rank {
-					rank, w.Mission, w.Top = r, m.Title, t.Title
+					rank, w.Mission, w.Top, w.TopTaskID = r, m.Title, t.Title, t.Id
 				}
 			}
 		}
+	}
+	if w.TopTaskID != "" && registry.ValidateTaskIDs(missions) != nil {
+		w.TopTaskID = ""
 	}
 	return w
 }

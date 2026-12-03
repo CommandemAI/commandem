@@ -20,7 +20,7 @@ func TestAdmiralIdleLaneReadyWorkRealBinary(t *testing.T) {
 	env := []string{"COMMANDEM_SUPPORT_DIR=" + state}
 	repo := c.gitRepo("idle-fixture")
 	manifest := func(task string) string {
-		return "name = \"idle-fixture\"\n[[mission]]\nid = \"m-12345678\"\ntitle = \"Ship it\"\nstatus = \"now\"\n[[mission.task]]\ntitle = \"" + task + "\"\n" + "[[mission.task]]\ntitle = \"owner thing\"\nstate = \"ask\"\n"
+		return "name = \"idle-fixture\"\n[[mission]]\nid = \"m-12345678\"\ntitle = \"Ship it\"\nstatus = \"now\"\n[[mission.task]]\nid = \"t-12345678\"\ntitle = \"" + task + "\"\n" + "[[mission.task]]\nid = \"t-87654321\"\ntitle = \"owner thing\"\nstate = \"ask\"\n"
 	}
 	writeF(t, filepath.Join(repo, "commandem.toml"), manifest("write the fix"))
 	if _, stderr, code := c.runEnv(env, "add", repo); code != 0 {
@@ -61,7 +61,8 @@ func TestAdmiralIdleLaneReadyWorkRealBinary(t *testing.T) {
 		return ""
 	}
 	lane(30 * time.Minute)
-	if ev := fires(); !strings.Contains(ev, "write the fix") || strings.Contains(ev, "owner thing") {
+	if ev := fires(); !strings.Contains(ev, "write the fix") || !strings.Contains(ev, "t-12345678") ||
+		strings.Contains(ev, "owner thing") || strings.Contains(ev, "t-87654321") {
 		t.Fatalf("idle lane with ready work did not fire on the ready task: %q", ev)
 	}
 	lane(2 * time.Minute)
