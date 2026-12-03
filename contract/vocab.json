@@ -21,6 +21,16 @@
   "web_extra_sections": ["plan", "bridge", "review", "squadrons"],
   "web_extra_section_labels": {"plan": "Plan", "bridge": "Bridge", "review": "Review", "squadrons": "Squadrons"},
   "web_screen_labels": {"bots": "Bots"},
+  "concept_labels": {
+    "account": {"singular": "Account", "plural": "Accounts"},
+    "profile": {"singular": "Profile", "plural": "Profiles"},
+    "persona": {"singular": "Persona", "plural": "Personas"},
+    "guardrails": {"singular": "Guardrails", "plural": "Guardrails"},
+    "member": {"singular": "Member", "plural": "Members"},
+    "squadron_template": {"singular": "Squadron template", "plural": "Squadron templates"},
+    "tier": {"singular": "Tier", "plural": "Tiers"},
+    "loadout": {"singular": "Loadout", "plural": "Loadouts"}
+  },
   "agent_phases": [
     "queued",
     "planning",

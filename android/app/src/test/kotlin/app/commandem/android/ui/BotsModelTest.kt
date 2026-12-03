@@ -104,4 +104,31 @@ class BotsModelTest {
         val label = vocab.getValue("web_screen_labels").jsonObject.getValue("bots").jsonPrimitive.content
         assertEquals(label, BotsModel.TITLE)
     }
+
+    /** concept_labels in contract/vocab.json is the owner-approved vocabulary (2026-12-03). */
+    @Test
+    fun conceptLabelsArePinned() {
+        val vocab = Json.parseToJsonElement(
+            generateSequence(File("").absoluteFile) { it.parentFile }
+                .map { File(it, "contract/vocab.json") }
+                .first { it.isFile }
+                .readText(),
+        ).jsonObject
+        val labels = vocab.getValue("concept_labels").jsonObject
+        val want = mapOf(
+            "account" to listOf("Account", "Accounts"),
+            "profile" to listOf("Profile", "Profiles"),
+            "persona" to listOf("Persona", "Personas"),
+            "guardrails" to listOf("Guardrails", "Guardrails"),
+            "member" to listOf("Member", "Members"),
+            "squadron_template" to listOf("Squadron template", "Squadron templates"),
+            "tier" to listOf("Tier", "Tiers"),
+            "loadout" to listOf("Loadout", "Loadouts"),
+        )
+        assertEquals(want.keys, labels.keys)
+        for ((id, pair) in want) {
+            val o = labels.getValue(id).jsonObject
+            assertEquals(pair, listOf("singular", "plural").map { o.getValue(it).jsonPrimitive.content })
+        }
+    }
 }

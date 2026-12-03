@@ -77,6 +77,99 @@ final class ProductLanguageRolloutTests: XCTestCase {
         XCTAssertEqual(Self.labelLiteralViolations(in: clean, terms: Self.canonical + Self.retired), [])
     }
 
+    // MARK: Banned labels (Mission m-004f079c Stage 6, slice 2)
+
+    /// contract/banned_labels.json is shared with scripts/banned_labels.cjs
+    /// (TS, Kotlin, CLI help). This side owns the Swift sources of the macOS
+    /// and iOS apps.
+    struct BannedLabelConfig: Decodable {
+        let phrases: [String]
+        let account_words: String
+        let allowlist: [String]
+    }
+
+    static func bannedConfig() throws -> BannedLabelConfig {
+        let url = repoRoot().appendingPathComponent("contract/banned_labels.json")
+        return try JSONDecoder().decode(BannedLabelConfig.self, from: Data(contentsOf: url))
+    }
+
+    static func repoRoot() -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    }
+
+    /// Line numbers (1-based) whose string literals carry a banned label. Only
+    /// the text inside literals counts; comments and identifiers never do.
+    static func bannedLabelLines(in source: String, config: BannedLabelConfig) -> [Int] {
+        func re(_ p: String) -> NSRegularExpression? { try? NSRegularExpression(pattern: p, options: .caseInsensitive) }
+        let phrases = config.phrases.compactMap { re($0.replacingOccurrences(of: " ", with: "\\s+")) }
+        let profile = re(#"\bprofiles?\b"#)
+        let account = re(config.account_words)
+        let literal = try? NSRegularExpression(pattern: #""(?:[^"\\]|\\.)*""#)
+        func hit(_ r: NSRegularExpression?, _ t: String) -> Bool {
+            r?.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) != nil
+        }
+        var out: [Int] = []
+        var inRaw = false
+        for (i, line) in source.components(separatedBy: "\n").enumerated() {
+            let t = line.trimmingCharacters(in: .whitespaces)
+            let wasRaw = inRaw
+            if (line.components(separatedBy: "\"\"\"").count - 1) % 2 == 1 { inRaw.toggle() }
+            if !wasRaw, t.hasPrefix("//") || t.hasPrefix("*") || t.hasPrefix("/*") { continue }
+            var text = line
+            if !wasRaw && !inRaw {
+                let ns = line as NSString
+                text = (literal?.matches(in: line, range: NSRange(location: 0, length: ns.length)) ?? [])
+                    .map { ns.substring(with: $0.range) }.joined(separator: " ")
+            }
+            if text.isEmpty { continue }
+            if phrases.contains(where: { hit($0, text) }) || (hit(profile, text) && hit(account, text)) { out.append(i + 1) }
+        }
+        return out
+    }
+
+    private func bannedLabelViolations() throws -> (new: [String], stale: [String]) {
+        let config = try Self.bannedConfig()
+        let root = Self.repoRoot()
+        var found: [String] = []
+        for dir in ["menubar/Sources", "ios/Sources"] {
+            guard let walker = FileManager.default.enumerator(atPath: root.appendingPathComponent(dir).path) else { continue }
+            for case let rel as String in walker where rel.hasSuffix(".swift") && !rel.contains(".build") {
+                let path = dir + "/" + rel
+                let text = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+                found += Self.bannedLabelLines(in: text, config: config).map { "\(path):\($0)" }
+            }
+        }
+        XCTAssertGreaterThan(found.count + config.allowlist.count, 0, "banned-label scan found nothing to compare; path drifted?")
+        let allow = Set(config.allowlist.filter { $0.hasPrefix("menubar/") || $0.hasPrefix("ios/") })
+        return (found.filter { !allow.contains($0) }.sorted(), allow.subtracting(found).sorted())
+    }
+
+    func testNoBannedLabelInSwiftLiteralsBeyondTheAllowlist() throws {
+        let r = try bannedLabelViolations()
+        XCTAssertEqual(r.new, [], "banned label (see contract/vocab.json concept_labels); fix it, do not allowlist it")
+        XCTAssertEqual(r.stale, [], "fixed? remove the entry from contract/banned_labels.json allowlist")
+    }
+
+    /// The lint must be seen red: each shape is caught, clean text is not.
+    func testBannedLabelScannerCatchesEachShape() throws {
+        let config = try Self.bannedConfig()
+        let drift = """
+        Text("Guardrail profile")
+        Text("Security personas")
+        Text("Crew role: none")
+        Text("Pick a Profile to sign in")
+        """
+        XCTAssertEqual(Self.bannedLabelLines(in: drift, config: config), [1, 2, 3, 4])
+        let clean = """
+        // guardrail profile in a comment
+        let guardrailProfile = 1
+        Text("Guardrails")
+        Text("Profile: reviewer")
+        """
+        XCTAssertEqual(Self.bannedLabelLines(in: clean, config: config), [])
+    }
+
     func testEachSurfaceTitleEqualsItsConstant() {
         XCTAssertEqual(ProjectDetailView.Tab.graph.displayName, ProductWorkspace.matrix.title)
         // Storage/route identifier stays compatible.

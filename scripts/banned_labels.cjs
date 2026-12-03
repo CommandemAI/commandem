@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+// Banned user-facing labels (Mission m-004f079c Stage 6, slice 2).
+//
+// The owner-approved vocabulary (contract/vocab.json concept_labels) retires
+// four phrasings as user-facing text. This scanner reads contract/banned_labels.json
+// (patterns plus an allowlist of today's violations as "path:line") and scans
+// TS, Kotlin and Go (CLI help) string literals. The Swift side runs the same
+// JSON from ProductLanguageRolloutTests (Swift sources of menubar and ios).
+// A hit that is not allowlisted fails; an allowlist entry that no longer hits
+// also fails, so the list can only shrink as later slices fix the labels.
+//
+// Standalone: node scripts/banned_labels.cjs [--root DIR]   (exit 1 on drift)
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const REPO = path.resolve(__dirname, '..');
+const CONFIG = path.join(REPO, 'contract', 'banned_labels.json');
+// Languages this runner owns; Swift is scanned by the XCTest.
+const ROOTS = [
+  { dir: 'web/src', exts: ['.ts', '.tsx'], raw: ['`'] },
+  { dir: 'android/app/src/main', exts: ['.kt'], raw: ['"""'] },
+  { dir: 'cmd/commandem', exts: ['.go'], raw: ['`'] },
+];
+const SKIP = /(_test\.go|\.test\.tsx?|node_modules|[\\/]dist)/;
+
+function loadConfig() { return JSON.parse(fs.readFileSync(CONFIG, 'utf8')); }
+
+function compile(cfg) {
+  return cfg.phrases.map(p => ({ id: p, re: new RegExp(p.replace(/ /g, '\\s+'), 'i') }))
+    .concat([{ id: 'profile-for-account', test: l => /\bprofiles?\b/i.test(l) && new RegExp(cfg.account_words, 'i').test(l) }]);
+}
+
+// Lines that can hold a user-facing literal: not a comment; returns the text of
+// the string literals on the line (or the whole line inside a raw string).
+function literalLines(text, rawDelims) {
+  const out = [];
+  let inRaw = null;
+  text.split('\n').forEach((line, i) => {
+    const t = line.trim();
+    const wasRaw = inRaw;
+    for (const d of rawDelims) {
+      const n = line.split(d).length - 1;
+      if (n % 2 === 1) inRaw = inRaw === d ? null : (inRaw || d);
+    }
+    if (!wasRaw && (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*'))) return;
+    if (wasRaw || inRaw) { out.push([i + 1, line]); return; }
+    // Only the text inside string literals counts, never identifiers.
+    const lits = line.match(/"(?:[^"\\]|\\.)*"|`[^`]*`?/g);
+    if (lits) out.push([i + 1, lits.join(' ')]);
+  });
+  return out;
+}
+
+function scanText(text, rawDelims, rules) {
+  const hits = [];
+  for (const [n, line] of literalLines(text, rawDelims)) {
+    for (const r of rules) {
+      if (r.re ? r.re.test(line) : r.test(line)) { hits.push({ line: n, rule: r.id }); break; }
+    }
+  }
+  return hits;
+}
+
+function walk(dir, exts, acc) {
+  if (!fs.existsSync(dir)) return acc;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (SKIP.test(p)) continue;
+    if (e.isDirectory()) walk(p, exts, acc);
+    else if (exts.includes(path.extname(e.name))) acc.push(p);
+  }
+  return acc;
+}
+
+function scanRepo(root) {
+  const cfg = loadConfig();
+  const rules = compile(cfg);
+  const found = [];
+  for (const r of ROOTS) {
+    for (const f of walk(path.join(root, r.dir), r.exts, [])) {
+      for (const h of scanText(fs.readFileSync(f, 'utf8'), r.raw, rules)) {
+        found.push({ key: path.relative(root, f) + ':' + h.line, rule: h.rule });
+      }
+    }
+  }
+  const owned = new Set(ROOTS.map(r => r.dir));
+  const allow = new Set(cfg.allowlist.filter(k => [...owned].some(d => k.startsWith(d + '/'))));
+  const keys = new Set(found.map(h => h.key));
+  return {
+    newViolations: found.filter(h => !allow.has(h.key)),
+    staleAllowlist: [...allow].filter(k => !keys.has(k)),
+    total: found.length,
+  };
+}
+
+// Self-test: every language shape must be caught, clean text must not.
+function selfTest() {
+  const rules = compile(loadConfig());
+  const bad = [
+    ['const t = "Guardrail profile";', ['`']],
+    ['label = "Crew role: none"', ['"""']],
+    ['Short: "Security personas for agents",', ['`']],
+    ['const t = `Pick a Profile to sign in`;', ['`']],
+  ];
+  const clean = [
+    ['// guardrail profile in a comment', ['`']],
+    ['const t = "Guardrails";', ['`']],
+    ['const t = "Profile: reviewer";', ['`']],
+  ];
+  return bad.every(([s, d]) => scanText(s, d, rules).length === 1) && clean.every(([s, d]) => scanText(s, d, rules).length === 0);
+}
+
+module.exports = { scanRepo, selfTest, scanText, compile };
+
+if (require.main === module) {
+  const i = process.argv.indexOf('--root');
+  const root = i > 0 ? path.resolve(process.argv[i + 1]) : REPO;
+  if (!selfTest()) { console.error('banned-labels self-test: scanner cannot go red'); process.exit(2); }
+  const r = scanRepo(root);
+  console.log(JSON.stringify({ phase: 'banned-labels', hits: r.total, new: r.newViolations.length, stale: r.staleAllowlist.length }));
+  if (r.newViolations.length || r.staleAllowlist.length) {
+    for (const v of r.newViolations) console.error('banned label (' + v.rule + '): ' + v.key);
+    for (const k of r.staleAllowlist) console.error('stale allowlist entry (fixed? remove it): ' + k);
+    process.exit(1);
+  }
+  console.log('PASS: banned labels (TS, Kotlin, CLI help)');
+}

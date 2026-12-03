@@ -88,6 +88,23 @@ final class MobileBotsTests: XCTestCase {
         XCTAssertEqual(MobileBotsScreen.title, labels["bots"])
     }
 
+    /// concept_labels in contract/vocab.json is the owner-approved vocabulary (2026-12-03).
+    func testConceptLabelsArePinned() throws {
+        let url = IOSSourceTree.root.deletingLastPathComponent().appendingPathComponent("contract/vocab.json")
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let labels = try XCTUnwrap(object["concept_labels"] as? [String: [String: String]])
+        let want: [String: [String]] = [
+            "account": ["Account", "Accounts"], "profile": ["Profile", "Profiles"],
+            "persona": ["Persona", "Personas"], "guardrails": ["Guardrails", "Guardrails"],
+            "member": ["Member", "Members"], "squadron_template": ["Squadron template", "Squadron templates"],
+            "tier": ["Tier", "Tiers"], "loadout": ["Loadout", "Loadouts"],
+        ]
+        XCTAssertEqual(Set(labels.keys), Set(want.keys))
+        for (id, pair) in want {
+            XCTAssertEqual([labels[id]?["singular"], labels[id]?["plural"]], pair.map { Optional($0) }, id)
+        }
+    }
+
     private func decode(_ json: String) throws -> BotsResponse {
         try JSONDecoder().decode(BotsResponse.self, from: Data(json.utf8))
     }
