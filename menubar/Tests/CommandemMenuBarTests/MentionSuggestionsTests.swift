@@ -31,7 +31,7 @@ final class MentionSuggestionSourceTests: XCTestCase {
         let ranked = MentionSuggestionRanker.rank(all, query: "", counts: [:], leading: true)
         XCTAssertTrue(ranked.map(\.handle).contains("harbor-build"))
         XCTAssertTrue(ranked.map(\.handle).contains("super"))
-        XCTAssertTrue(ranked.map(\.handle).contains("Commander"))
+        XCTAssertTrue(ranked.map(\.handle).contains("admiral"))
         XCTAssertTrue(ranked.allSatisfy { !$0.detail.isEmpty }, "every row carries a one-line description")
     }
 
@@ -84,7 +84,7 @@ final class MentionSuggestionSourceTests: XCTestCase {
     func testPrefixFilteringIsCaseInsensitive() {
         let entries = MentionCommands.entries(commander: "Commander", agents: ["claude", "codex"]) + [tab("harbor")]
         let ranked = MentionSuggestionRanker.rank(entries, query: "CO", counts: [:], leading: true)
-        XCTAssertEqual(ranked.map(\.handle), ["codex", "Commander"])
+        XCTAssertEqual(ranked.map(\.handle), ["codex"], "the old name is a hidden alias: not listed")
         XCTAssertFalse(ranked.contains { $0.handle == "harbor" })
         XCTAssertEqual(MentionSuggestionRanker.rank(entries, query: "zz", counts: [:], leading: true), [])
     }
@@ -182,7 +182,8 @@ final class ComposerMentionListTests: XCTestCase {
         XCTAssertTrue(handles.contains("harbor-build"))
         XCTAssertTrue(handles.contains("reviewer"))
         XCTAssertTrue(handles.contains("super"))
-        XCTAssertTrue(handles.contains("Commander"))
+        XCTAssertTrue(handles.contains("admiral"))
+        XCTAssertFalse(handles.contains("Commander"), "@commander is a hidden alias")
         XCTAssertNil(f.coordinator.mentionState.selected, "bare @ preselects nothing, so Return still sends")
         XCTAssertEqual(f.tv.string, "@")
     }

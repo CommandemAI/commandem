@@ -60,7 +60,8 @@ final class MentionNarrowingTests: XCTestCase {
         XCTAssertEqual(list(d, "commandem-claude-1", insideAdmiral: true), ["commandem-claude-1"])
         let c = list(d, "c", insideAdmiral: true)
         XCTAssertTrue(c.contains("commandem-codex-1") && c.contains("commandem-claude-1") && c.contains("claude")
-                      && c.contains("codex") && c.contains("commander"), "\(c)")
+                      && c.contains("codex"), "\(c)")
+        XCTAssertFalse(c.contains("commander"), "@commander is a hidden alias, never listed")
         XCTAssertTrue(c.allSatisfy { $0.lowercased().hasPrefix("c") })
     }
 
@@ -75,22 +76,30 @@ final class MentionNarrowingTests: XCTestCase {
         XCTAssertFalse(list(d, "commandem", insideAdmiral: false).contains("commandem-claude-1"))
     }
 
-    // Admiral entry: no stored namespace, ordinary chat.
+    // Admiral entry: no stored namespace, ordinary chat. ONE entry: @commander is a hidden alias.
     func testAdmiralIsListedInANormalChatEvenBeforeItsChatIsCreated() {
         XCTAssertFalse(AdmiralTab.chatExists)
         let e = MentionCommands.entries(commander: "Commander", agents: [])
-        XCTAssertEqual(e.first { $0.handle == "admiral" }?.detail, "Send to the Admiral chat")
-        XCTAssertEqual(e.first { $0.handle == "Commander" }?.detail, "Summon the Commander agent here")
+        XCTAssertEqual(e.filter { $0.handle.lowercased() == "admiral" }.count, 1)
+        XCTAssertEqual(e.first { $0.handle == "admiral" }?.detail, "Summon the Admiral here")
+        XCTAssertFalse(e.contains { $0.handle.lowercased() == "commander" }, "the old name is not offered")
     }
 
     func testAdmiralIsHiddenInsideTheAdmiral() {
         let e = MentionCommands.entries(commander: "Commander", agents: [], insideAdmiral: true)
-        XCTAssertFalse(e.contains { $0.handle == "admiral" })
-        XCTAssertTrue(e.contains { $0.handle == "Commander" })
+        XCTAssertFalse(e.contains { $0.handle.lowercased() == "admiral" || $0.handle.lowercased() == "commander" })
     }
 
-    func testCommanderNamedAdmiralStillYieldsOneEntry() {
-        let e = MentionCommands.entries(commander: "Admiral", agents: [])
-        XCTAssertEqual(e.filter { $0.handle.lowercased() == "admiral" }.count, 1)
+    func testEitherDefaultNameYieldsOneEntry() {
+        for name in ["Admiral", "Commander", "commander"] {
+            let e = MentionCommands.entries(commander: name, agents: [])
+            XCTAssertEqual(e.filter { $0.detail.contains("Admiral") && $0.kind == .command && $0.leadingOnly }.count, 1, name)
+        }
+    }
+
+    func testACustomNameIsStillOffered() {
+        let e = MentionCommands.entries(commander: "Rex", agents: [])
+        XCTAssertTrue(e.contains { $0.handle == "Rex" })
+        XCTAssertTrue(e.contains { $0.handle == "admiral" })
     }
 }
