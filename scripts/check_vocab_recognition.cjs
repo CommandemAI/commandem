@@ -344,6 +344,22 @@ function run() {
   }
   console.log(JSON.stringify({ phase: 'consistency', retired_label_hits: evidence.consistency.length }));
 
+  // === PART D: banned user-facing labels (Mission m-004f079c Stage 6). =======
+  // Owner-approved vocabulary retires "guardrail profile", "security persona",
+  // "Crew role" and "Profile" for a provider account. scripts/banned_labels.cjs
+  // scans TS, Kotlin and the Go CLI help strings against an allowlist of today's
+  // violations (contract/banned_labels.json); Swift is scanned by
+  // ProductLanguageRolloutTests from the same file.
+  {
+    const banned = require('./banned_labels.cjs');
+    check(banned.selfTest(), 'banned-labels: self-test failed, the scanner cannot go red');
+    const r = banned.scanRepo(path.resolve(__dirname, '..'));
+    for (const v of r.newViolations) check(false, `banned-labels: ${v.rule} at ${v.key}`);
+    for (const k of r.staleAllowlist) check(false, `banned-labels: stale allowlist entry ${k} (fixed? remove it)`);
+    evidence.bannedLabels = { hits: r.total, new: r.newViolations.length, stale: r.staleAllowlist.length };
+    console.log(JSON.stringify({ phase: 'banned-labels', hits: r.total, new: r.newViolations.length, stale: r.staleAllowlist.length }));
+  }
+
   evidence.failures = fail;
   return evidence;
 }

@@ -75,3 +75,24 @@ test("BotsScreen: the title is the vocab web_screen_labels.bots label", () => {
   const html = render(seeded({ templates: [], loadouts: [] }));
   assert.ok(html.includes(`<h1>${label}</h1>`), `Bots title is not the vocab label ${label}`);
 });
+
+// concept_labels in contract/vocab.json is the owner-approved vocabulary (2026-12-03).
+test("vocab concept_labels are pinned", () => {
+  const v = JSON.parse(readFileSync("../contract/vocab.json", "utf8")) as {
+    concept_labels: Record<string, { singular: string; plural: string }>;
+  };
+  const want: Record<string, [string, string]> = {
+    account: ["Account", "Accounts"],
+    profile: ["Profile", "Profiles"],
+    persona: ["Persona", "Personas"],
+    guardrails: ["Guardrails", "Guardrails"],
+    member: ["Member", "Members"],
+    squadron_template: ["Squadron template", "Squadron templates"],
+    tier: ["Tier", "Tiers"],
+    loadout: ["Loadout", "Loadouts"],
+  };
+  assert.deepEqual(Object.keys(v.concept_labels).sort(), Object.keys(want).sort());
+  for (const [id, [singular, plural]] of Object.entries(want)) {
+    assert.deepEqual(v.concept_labels[id], { singular, plural }, id);
+  }
+});
