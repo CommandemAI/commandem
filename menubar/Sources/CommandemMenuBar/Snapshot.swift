@@ -3803,6 +3803,11 @@ enum Snapshot {
             TerminalTabView(project: "Terminal Preview off", workingDir: "/Users/dev/api-server",
                             commandemPath: "/nonexistent/commandem")
         }
+        // Audit 2026-12-02: the empty pane with no commandem command says why Start is disabled.
+        shot("19d-terminal-no-command", into: dir, size: CGSize(width: 720, height: 300)) {
+            TerminalTabView(project: "Terminal Preview none", workingDir: "/Users/dev/api-server",
+                            commandemPath: nil)
+        }
         // Notes pane (mission 287): the per-project scratchpad. Renders the
         // composer bar + (empty-state under the harness, no CLI data) so a
         // layout regression is eyeballable.

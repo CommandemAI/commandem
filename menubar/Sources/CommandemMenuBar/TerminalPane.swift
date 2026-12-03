@@ -221,6 +221,16 @@ struct CommandemTerminal: NSViewRepresentable {
     }
 }
 
+/// Why the empty Terminal pane cannot start a shell (audit 2026-12-02, Mac Terminal).
+enum TerminalEmptyState {
+    /// The line under a disabled "Start terminal" button; nil when it is enabled.
+    static func hint(commandemPath: String?) -> String? {
+        commandemPath == nil
+            ? "Terminals start through the commandem command, and it was not found. Reinstall Commandem to restore it."
+            : nil
+    }
+}
+
 // TerminalTabView is the themed SwiftUI wrapper. It shows a session bar (one
 // pill per terminal + a "+" to add) and the selected session's terminal.
 // Sessions live in TerminalRegistry, so they + the selection persist across
@@ -304,6 +314,10 @@ struct TerminalTabView: View {
                     Button("Start terminal") {
                         Task { await addSession(restore: TerminalHistoryPreference.isOn() && PrivacyModePrefs.effective(project: project) == .standard) }
                     }.disabled(operationBusy || commandemPath == nil)
+                    if let hint = TerminalEmptyState.hint(commandemPath: commandemPath) {
+                        Text(hint).font(.callout).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center).padding(.horizontal, Space.lg)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
