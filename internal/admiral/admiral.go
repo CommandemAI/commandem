@@ -98,6 +98,11 @@ type Sources struct {
 	GateRegressions func() ([]rules.AdmGateRegression, error)
 	// DoneGaps lists done/READY handoffs with no covering test receipt.
 	DoneGaps func() ([]rules.AdmDoneGap, error)
+	// IdleLanes and ReadyWork feed the idle-lane trigger; both are needed.
+	// IdleLaneMinutes is its threshold (0 = rules.AdmIdleLaneMinutes).
+	IdleLanes       func() ([]rules.AdmIdleLane, error)
+	ReadyWork       func() ([]rules.AdmReadyWork, error)
+	IdleLaneMinutes int
 	// Unavailable names why a source cannot be read yet (Name -> reason),
 	// used for sources whose backing store does not exist in this slice.
 	Unavailable map[string]string
@@ -209,6 +214,18 @@ func Gather(src Sources) Status {
 		v, err := src.DoneGaps()
 		st.Escalations = append(st.Escalations, rules.DoneReceiptTriggers(v)...)
 		note("done_test_receipts", err)
+	}
+	if src.IdleLanes != nil && src.ReadyWork != nil {
+		lanes, lerr := src.IdleLanes()
+		work, werr := src.ReadyWork()
+		err := lerr
+		if err == nil {
+			err = werr
+		}
+		if err == nil {
+			st.Escalations = append(st.Escalations, rules.IdleLaneTriggers(now, src.IdleLaneMinutes, lanes, work)...)
+		}
+		note("idle_lane_ready_work", err)
 	}
 	if st.Escalations == nil {
 		st.Escalations = []Escalation{}
