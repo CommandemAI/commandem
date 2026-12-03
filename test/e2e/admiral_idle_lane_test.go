@@ -74,4 +74,9 @@ func TestAdmiralIdleLaneReadyWorkRealBinary(t *testing.T) {
 	if ev := fires(); ev != "" {
 		t.Fatalf("drained queue (owner step only) fired: %q", ev)
 	}
+	future := strings.Replace(manifest("wait for planned start"), "status = \"now\"\n", "status = \"now\"\nplanned_start = \"2100-01-01\"\n", 1)
+	writeF(t, filepath.Join(repo, "commandem.toml"), future)
+	if ev := fires(); ev != "" {
+		t.Fatalf("future-planned queue and owner step fired: %q", ev)
+	}
 }

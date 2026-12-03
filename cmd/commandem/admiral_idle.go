@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/CommandemAI/commandem/internal/admiral"
 	"github.com/CommandemAI/commandem/internal/announce"
@@ -54,6 +55,7 @@ func admiralReadyWork() ([]rules.AdmReadyWork, error) {
 	if err != nil {
 		return nil, err
 	}
+	now := time.Now()
 	var out []rules.AdmReadyWork
 	for _, c := range configs {
 		if workbenchlane.IsLaneProject(c.Tags, c.WorkingDir) {
@@ -63,7 +65,7 @@ func admiralReadyWork() ([]rules.AdmReadyWork, error) {
 		if err != nil {
 			continue // a project without a readable roadmap has no ready work
 		}
-		if w := rules.ReadyWorkFor(c.Name, cfg.Missions); w.Count > 0 {
+		if w := rules.ReadyWorkFor(c.Name, cfg.Missions, now); w.Count > 0 {
 			out = append(out, w)
 		}
 	}

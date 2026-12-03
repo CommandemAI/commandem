@@ -80,11 +80,11 @@ func TestReadyWorkForCountsOnlyOpenNonOwnerTasks(t *testing.T) {
 		}},
 		{Title: "done", Status: "done", Tasks: []registry.MissionTask{{Title: "old"}}},
 	}
-	w := ReadyWorkFor("P", ms)
+	w := ReadyWorkFor("P", ms, admNow)
 	if w.Count != 2 || w.Top != "n0" || w.Mission != "now one" {
 		t.Fatalf("got %+v", w)
 	}
-	if w := ReadyWorkFor("P", ms[2:3:3][:0]); w.Count != 0 {
+	if w := ReadyWorkFor("P", ms[2:3:3][:0], admNow); w.Count != 0 {
 		t.Fatalf("empty roadmap has ready work: %+v", w)
 	}
 }
@@ -106,10 +106,33 @@ func TestReadyWorkForRetainsOnlyUnambiguousPersistedID(t *testing.T) {
 				{Status: "next", Title: "Next", Tasks: []registry.MissionTask{{Id: tc.altID, Title: "Same task title"}}},
 				{Status: "now", Title: "Now", Tasks: []registry.MissionTask{{Id: tc.topID, Title: "Same task title"}}},
 			}
-			work := ReadyWorkFor("P", missions)
+			work := ReadyWorkFor("P", missions, admNow)
 			if work.TopTaskID != tc.want || work.Mission != "Now" || work.Count != 2 {
 				t.Fatalf("ready work = %+v, want top task ID %q from Now", work, tc.want)
 			}
 		})
+	}
+}
+
+func TestReadyWorkForUsesLocalPlannedStartDay(t *testing.T) {
+	local := time.FixedZone("fixture-local", -8*60*60)
+	start := time.Date(2034, time.May, 6, 0, 0, 0, 0, local)
+	missions := []registry.Mission{
+		{Status: "now", PlannedStart: "2034-05-06", Tasks: []registry.MissionTask{
+			{Id: "t-abcd0001", Title: "Planned work"},
+		}},
+		{Status: "now", Tasks: []registry.MissionTask{
+			{Id: "t-abcd0002", Title: "Owner step", State: "ask"},
+		}},
+	}
+	before := start.Add(-time.Second)
+	lanes := []AdmIdleLane{{Key: "fixture", Project: "P", IdleSince: before.Add(-time.Hour)}}
+	pending := ReadyWorkFor("P", missions, before)
+	if pending.Count != 0 || len(IdleLaneTriggers(before, 0, lanes, []AdmReadyWork{pending})) != 0 {
+		t.Fatalf("work fired before the local planned start: %+v", pending)
+	}
+	ready := ReadyWorkFor("P", missions, start)
+	if ready.Count != 1 || ready.TopTaskID != "t-abcd0001" || len(IdleLaneTriggers(start, 0, lanes, []AdmReadyWork{ready})) != 1 {
+		t.Fatalf("work on the local planned start day = %+v", ready)
 	}
 }
