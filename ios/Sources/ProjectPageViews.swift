@@ -23,7 +23,7 @@ struct ProjectPlanView: View {
                                            description: Text("Add a roadmap for \(project) on the Mac."))
                 }
             } else if let error {
-                ContentUnavailableView("Couldn't load the plan", systemImage: "map", description: Text(error))
+                ReadFailureView(reason: error, onRetry: { Task { await load() } })
             } else {
                 ProgressView("Loading plan…")
             }
@@ -35,7 +35,7 @@ struct ProjectPlanView: View {
 
     private func load() async {
         do { roadmap = try await api.roadmap(); error = nil }
-        catch { if roadmap == nil { self.error = error.localizedDescription } }
+        catch { if roadmap == nil { self.error = MobileReadFailure.reason(for: error) } }
     }
 }
 

@@ -36,8 +36,7 @@ struct FleetView: View {
             } else if data != nil {
                 runList
             } else if let error {
-                ContentUnavailableView("Couldn't reach Commandem", systemImage: "wifi.exclamationmark",
-                                       description: Text(error))
+                ReadFailureView(reason: error, onRetry: { Task { await load() } })
             }
         }
         .navigationTitle("Fleet")
@@ -216,7 +215,7 @@ struct FleetView: View {
         } catch {
             // Keep showing stale data on a failed poll; only surface the error
             // when there's nothing on screen yet.
-            if data == nil { self.error = error.localizedDescription }
+            if data == nil { self.error = MobileReadFailure.reason(for: error) }
         }
         loading = false
     }
@@ -342,9 +341,7 @@ struct RunDiffView: View {
                     .background(mobileTheme.map { Color(hex: $0.surfaces.elevated) } ?? Color(.secondarySystemBackground))
                 }
             } else if let error {
-                ContentUnavailableView(
-                    "Couldn't load changes", systemImage: "doc.text.magnifyingglass",
-                    description: Text(error))
+                ReadFailureView(reason: error, onRetry: { Task { await load() } })
             } else {
                 ProgressView("Loading changes…")
             }
@@ -365,7 +362,7 @@ struct RunDiffView: View {
     private func load() async {
         error = nil
         do { response = try await api.runDiff(project: target.project, branch: target.branch) }
-        catch { self.error = error.localizedDescription }
+        catch { self.error = MobileReadFailure.reason(for: error) }
     }
 }
 
