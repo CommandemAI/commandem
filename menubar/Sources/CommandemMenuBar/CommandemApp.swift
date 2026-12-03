@@ -1385,6 +1385,13 @@ struct CommandemApp: App {
             }
             return
         }
+        // commandem://staff/launch?intent=<id> -- the Admiral's seat launch. The id only
+        // points at the intent file the Go verb wrote; never activates the app.
+        if StaffLaunchRouter.isStaffLaunch(url) {
+            StaffLaunchRouter.handle(url, root: ThemeStore.supportDir, starter: UnwiredStaffSeatStarter(),
+                                     notice: { model.flash($0) })
+            return
+        }
         // commandem://relaunch -- the scriptable twin of the Relaunch button. Same
         // admission and chat pause; writes diagnostics/relaunch-receipt.json that
         // the new process completes with its pid and start time.
