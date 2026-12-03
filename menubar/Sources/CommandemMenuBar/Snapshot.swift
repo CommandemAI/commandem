@@ -1640,7 +1640,7 @@ enum Snapshot {
             MentionEntry(handle: "reviewer", kind: .tab, agent: "claude", role: .reviewer, detail: ChatAgentPrefs.label("claude") + " tab"),
             MentionEntry(handle: "scout", kind: .tab, agent: "gemini", detail: ChatAgentPrefs.label("gemini") + " tab"),
             MentionEntry(handle: "super", kind: .command, detail: "Run this turn on the super model"),
-            MentionEntry(handle: "Commander", kind: .command, detail: "Summon the fleet orchestrator", leadingOnly: true),
+            MentionEntry(handle: "admiral", kind: .command, detail: "Summon the Admiral here", leadingOnly: true),
             MentionEntry(handle: "codex", kind: .command, agent: "codex", detail: "Send this message to " + ChatAgentPrefs.label("codex"), leadingOnly: true),
         ]
         for (suffix, dark) in [("light", false), ("dark", true)] {
