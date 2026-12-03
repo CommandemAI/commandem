@@ -96,6 +96,7 @@ enum BridgeLive {
             input.runsState = .failed(String((why.isEmpty ? "commandem queue failed" : why).prefix(160)))
         }
         input.squadrons = await squadrons
+        if input.squadrons == nil { input.squadronsFailure = "squadron ls failed or its output was unreadable" }
         let p = await prefs
         input.squadronStopWithoutAsking = p.ok && stopWithoutAsking(prefsJSON: p.output)
         let r = await receipts

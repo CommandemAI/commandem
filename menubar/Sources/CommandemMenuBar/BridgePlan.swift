@@ -57,6 +57,8 @@ struct BridgeSectionPlan: Equatable, Identifiable {
     var total: Int = 0
     /// One-line sections, and the honest sentence for an unread section.
     var line: String? = nil
+    /// True for the one-line "could not read" stand-in of a list section.
+    var unread = false
     /// Squadron rows (only the `.squadrons` section); `rows` stays empty there.
     var squadrons: [BridgeSquadron] = []
     var id: BridgeSectionID { section }
@@ -128,6 +130,9 @@ struct BridgeInput: Equatable {
     var activeSquadrons: Int? = nil
     /// `squadron ls --json`. nil = not read; [] = read, none open.
     var squadrons: [SquadronJSON]? = nil
+    /// Why `squadrons` is nil when the read FAILED (as opposed to "not read yet").
+    /// A failed read is named in the Squadrons section, never drawn as quiet.
+    var squadronsFailure: String? = nil
     /// The remembered "stop without asking" answer (`squadron_stop_without_asking`).
     var squadronStopWithoutAsking: Bool = false
     var stopInForce: Bool? = nil
@@ -261,6 +266,9 @@ extension BridgePlan {
             } else if project != nil {
                 sections.append(BridgeSectionPlan(section: .squadrons, line: "No squadron is running."))
             }
+        } else if let why = input.squadronsFailure {
+            // A failed read is named in place; never a quiet or absent section.
+            sections.append(BridgeSectionPlan(section: .squadrons, line: "Squadrons: could not read the list (\(why))", unread: true))
         } else if project == nil, let n = input.activeSquadrons, n > 0 {
             sections.append(BridgeSectionPlan(section: .squadrons,
                                               rows: [BridgeRow(id: "squadrons", kind: .squadron, project: "",
@@ -321,6 +329,7 @@ extension BridgePlan {
             healthNote: note,
             windowNote: hasWaiting ? NeedsYouSummary.windowNote : nil,
             idleLine: runsEmpty && !hasLiveFleetWork && input.runsState.isOK && input.needsYouPhase == .ok
+                && input.squadronsFailure == nil
                 ? "Nothing running or waiting." : nil,
             showStopAll: !running.isEmpty || !queued.isEmpty || input.runnerUp == true,
             showAllowAgain: input.stopInForce == true,
