@@ -1107,7 +1107,7 @@ struct SettingsWindowView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Agent rules (fleet-wide)")
-                        Text("The guardrail profile (a one-pick security level) plus opt-in directives (privacy, secrets, testing, commits) propagated into every project's CLAUDE.md. Configure + push here.")
+                        Text("The Guardrails level (a one-pick security level) plus opt-in directives (privacy, secrets, testing, commits) propagated into every project's CLAUDE.md. Configure + push here.")
                             .font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
