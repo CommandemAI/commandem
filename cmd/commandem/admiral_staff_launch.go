@@ -2,11 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"time"
 
@@ -14,7 +14,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/stafflaunch"
 )
 
-const staffLaunchLifetime = 5 * time.Minute
+const staffLaunchBundleID = "com.scarcrux.commandem.menubar"
 
 func admiralStaffStart(ctx context.Context, args []string, jsonOut bool) int {
 	if len(args) != 2 || args[0] != "start" {
@@ -40,9 +40,9 @@ func admiralStaffStart(ctx context.Context, args []string, jsonOut bool) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	intents := stafflaunch.New(filepath.Join(root, "orchestration", "staff", "launch-intents"))
-	intent, err := requestStaffLaunch(board, role, intents, time.Now(), func(target string) error {
-		return exec.CommandContext(ctx, "/usr/bin/open", "-g", target).Run()
+	intents := stafflaunch.New(root)
+	intent, err := requestStaffLaunch(board, role, intents, time.Now(), func(name string, args ...string) error {
+		return exec.CommandContext(ctx, name, args...).Run()
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -57,18 +57,22 @@ func admiralStaffStart(ctx context.Context, args []string, jsonOut bool) int {
 
 // requestStaffLaunch receives the board returned by the trusted authority path.
 // The URL is a pointer to the intent and carries no authority of its own.
-func requestStaffLaunch(board *squadron.Squadron, role squadron.StaffSeat, intents stafflaunch.Store, now time.Time, open func(string) error) (stafflaunch.Intent, error) {
+func requestStaffLaunch(board *squadron.Squadron, role squadron.StaffSeat, intents stafflaunch.Store, now time.Time, open func(string, ...string) error) (stafflaunch.Intent, error) {
 	intent, err := intents.Create(stafflaunch.Spec{
 		BoardID: board.ID, Role: role, Project: board.Project,
 		ExpectedPriorLaneKey: board.StaffSeatLanes[role],
 		AuthorizingLaneKey:   board.OriginChatTab,
-	}, now, now.Add(staffLaunchLifetime))
+	}, now, now.Add(stafflaunch.MaxLifetime))
 	if err != nil {
 		return stafflaunch.Intent{}, fmt.Errorf("could not record staff launch intent: %w", err)
 	}
 	target := url.URL{Scheme: "commandem", Host: "staff", Path: "/launch", RawQuery: url.Values{"intent": {intent.ID}}.Encode()}
-	if err := open(target.String()); err != nil {
-		return intent, fmt.Errorf("could not hand off staff launch %s to the Commandem app: %w", intent.ID, err)
+	if err := open("/usr/bin/open", "-g", "-b", staffLaunchBundleID, target.String()); err != nil {
+		handoff := fmt.Errorf("could not hand off staff launch %s to the Commandem app: %w", intent.ID, err)
+		if revokeErr := intents.Consume(intent, now); revokeErr != nil && !errors.Is(revokeErr, stafflaunch.ErrUnavailable) {
+			return intent, errors.Join(handoff, fmt.Errorf("could not revoke staff launch intent: %w", revokeErr))
+		}
+		return intent, handoff
 	}
 	return intent, nil
 }
