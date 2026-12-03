@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/CommandemAI/commandem/internal/groupsettle"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -88,17 +89,8 @@ func groupAbsent(pid int) bool { return syscall.Kill(-pid, 0) == syscall.ESRCH }
 // within groupSettleBound. A live member answers success at once, so a real
 // same-group survivor is reported UNKNOWN immediately, as before.
 func groupSettled(pid int) bool {
-	deadline := time.Now().Add(groupSettleBound)
-	for {
-		err := syscall.Kill(-pid, 0)
-		if err == syscall.ESRCH {
-			return true
-		}
-		if err != syscall.EPERM || !time.Now().Before(deadline) {
-			return false
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	probe := func() error { return syscall.Kill(-pid, 0) }
+	return groupsettle.Settle(probe(), probe, nil, groupSettleBound) == groupsettle.Settled
 }
 
 const groupSettleBound = 2 * time.Second
