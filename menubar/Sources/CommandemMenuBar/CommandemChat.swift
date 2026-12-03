@@ -64,6 +64,36 @@ final class CommandemChat {
     private(set) var negotiatedImages: Bool?
     private var negotiatedImagesSession: String?
 
+    /// Peers whose image support is negotiated per session, after the first
+    /// send. While that answer is unknown, staging and sending are allowed
+    /// (the server falls back to text or declines in plain words).
+    nonisolated static func negotiatesImages(_ provider: String) -> Bool {
+        provider.hasPrefix("acp:") || provider == "grok" || provider == "gemini"
+    }
+
+    /// Shown when an image-only send was declined and nothing was sent.
+    static let imageOnlyDeclinedNotice = "This agent does not accept images, so nothing was sent."
+
+    /// Takes back the in-flight turn that carried an image when the server
+    /// refused it with blocked_send: the text and images return to the
+    /// composer. Keyed on the pending image, never on the message prose.
+    private func restoreDeclinedImageTurn() -> Bool {
+        guard busy || loading,
+              let index = messages.lastIndex(where: { $0.role == "user" && !$0.historical }),
+              let turn = sentTurns[messages[index].id], !turn.images.isEmpty else { return false }
+        messages.remove(at: index)
+        pendingImages = turn.images
+        if !turn.text.isEmpty { pendingDraft = turn.text }
+        noticeOccurrence = ChatNoticeOccurrence(text: Self.imageOnlyDeclinedNotice, category: nil)
+        loading = false
+        streamingBuf = ""; thinkingBuf = ""; flushRender()
+        busy = false
+        pendingConfirm = nil
+        clearSteering()
+        advanceQueue()
+        return true
+    }
+
     /// Plain-words reason shown when the peer declined images.
     static let imagesDeclinedNotice = "This agent declined images, so nothing was attached. Send the text, or switch to an agent that takes images."
 
@@ -103,8 +133,9 @@ final class CommandemChat {
     }
 
     func supportsAction(_ action: String, agent: String) -> Bool {
-        if action == "images", capabilityProvider == agent, let negotiatedImages {
-            return negotiatedImages
+        if action == "images", capabilityProvider == agent {
+            if let negotiatedImages { return negotiatedImages }
+            if Self.negotiatesImages(agent) { return true }
         }
         if capabilityProvider == agent, let adapterCapabilities {
             return adapterCapabilities.contains(action)
@@ -8442,6 +8473,7 @@ final class CommandemChat {
             // Leaving lastError set too would show the raw API text under it.
             lastError = nil
         case "error":
+            if ev.errorClass == ChatErrorClassVocab.blockedSend.rawValue, restoreDeclinedImageTurn() { break }
             if handleModelLimit(raw: ev.message ?? "") { break }
             noteTurnErrored(ev.message ?? "")
             // A refusal already routed to the banner above; don't also show
@@ -8810,6 +8842,16 @@ final class CommandemChat {
     func setPreloadedSIDForTesting(_ s: String?) { preloadedSID = s }
     func setHistoryBufferForTesting(_ b: [ChatMessage]) { historyBuffer = b }
     func setSessionIDForTesting(_ id: String?) { sessionID = id }
+    /// Test seam: a user bubble with its remembered turn, as send() leaves it.
+    @discardableResult
+    func seedSentTurnForTesting(text: String, images: [String]) -> UUID {
+        let bubble = ChatMessage(role: "user", text: text)
+        messages.append(bubble)
+        rememberSentTurn(bubble.id, SentTurn(text: text, images: images, wire: nil, roadmapRef: nil,
+                                             auto: false, authorship: .unknown, automaticReason: nil))
+        busy = true
+        return bubble.id
+    }
     // DEBUG-only relaunch capture input: sets actual queue facts, never sends,
     // starts a routing task, arms a timer, or calls a provider/CLI.
     func testSeedRelaunchQueueFacts(routing: Bool = false, routedQueue: Bool = false,

@@ -11,7 +11,7 @@ final class ChatNegotiatedImagesTests: XCTestCase {
     @MainActor func testNegotiatedImagesEnableThenRevokeForTheSameProvider() {
         let chat = CommandemChat()
         chat.handle(Data(#"{"event":"hello","provider":"grok","capabilities":["interrupt"]}"#.utf8))
-        XCTAssertFalse(chat.supportsAction("images", agent: "grok"), "no negotiation yet")
+        XCTAssertNil(chat.negotiatedImages, "no negotiation yet")
 
         chat.handle(Data(#"{"event":"capabilities","provider":"grok","session_id":"s1","images_available":true}"#.utf8))
         XCTAssertTrue(chat.supportsAction("images", agent: "grok"), "peer advertised image input")
@@ -25,8 +25,7 @@ final class ChatNegotiatedImagesTests: XCTestCase {
         let chat = CommandemChat()
         chat.handle(Data(#"{"event":"hello","provider":"grok","capabilities":["interrupt"]}"#.utf8))
         chat.handle(Data(#"{"event":"capabilities","provider":"gemini","images_available":true}"#.utf8))
-        XCTAssertFalse(chat.supportsAction("images", agent: "grok"))
-        XCTAssertFalse(chat.supportsAction("images", agent: "gemini"))
+        XCTAssertNil(chat.negotiatedImages, "another provider's event is not applied")
     }
 
     @MainActor func testMissingFlagAndNewHelloDoNotKeepStaleNegotiation() {
@@ -38,7 +37,7 @@ final class ChatNegotiatedImagesTests: XCTestCase {
         XCTAssertTrue(chat.supportsAction("images", agent: "grok"))
         // A new process spawn describes itself afresh.
         chat.handle(Data(#"{"event":"hello","provider":"grok","capabilities":["interrupt"]}"#.utf8))
-        XCTAssertFalse(chat.supportsAction("images", agent: "grok"))
+        XCTAssertNil(chat.negotiatedImages, "a new hello clears the grant (unknown, not refused)")
     }
 
     @MainActor func testStaticallyAdvertisedImagesStillWork() {

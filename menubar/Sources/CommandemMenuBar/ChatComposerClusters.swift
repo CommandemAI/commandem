@@ -65,7 +65,10 @@ struct ComposerChatState: Equatable {
     var negotiatedImages: Bool?
 
     func supports(_ action: String, agent: String) -> Bool {
-        if action == "images", capabilityProvider == agent, let negotiatedImages { return negotiatedImages }
+        if action == "images", capabilityProvider == agent {
+            if let negotiatedImages { return negotiatedImages }
+            if CommandemChat.negotiatesImages(agent) { return true }
+        }
         if capabilityProvider == agent, let capabilities { return capabilities.contains(action) }
         return agent.isEmpty || agent == "claude"
     }
