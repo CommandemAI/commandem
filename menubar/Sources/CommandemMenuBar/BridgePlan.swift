@@ -377,7 +377,7 @@ extension BridgePlan {
             members.append(entry)
         }
         var out = BridgeSquadron(id: sq.id, title: sq.title, project: sq.project, missionRef: sq.mission_ref,
-                                 coordinator: sq.coordinator, createdAt: sq.created_at, summary: sq.summary ?? SquadronSummaryJSON(),
+                                 coordinator: sq.effectiveCoordinator, createdAt: sq.created_at, summary: sq.summary ?? SquadronSummaryJSON(),
                                  overlaps: sq.overlaps ?? [], coordinatorSilent: sq.coordinator_silent, members: members)
         out.overlapFiles = sq.overlap_files
         out.landingOrder = sq.landing_order
