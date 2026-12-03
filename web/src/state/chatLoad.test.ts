@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ApiError } from "../api/client";
 import { READ_FAILURE_WORDS } from "../api/readFailure";
-import { loadTranscript } from "./chatLoad";
+import { loadTranscript, RESYNC_WARNING, resyncMessages } from "./chatLoad";
 
 const msg = { role: "user", text: "hi" } as any;
 
@@ -25,4 +25,15 @@ test("loadTranscript: a failure is reported in the shared plain words, then a re
 test("loadTranscript: a network failure reads as offline", async () => {
   const api = { getSessionMessages: async () => { throw new TypeError("Failed to fetch"); } };
   assert.deepEqual(await loadTranscript(api, "p", "s"), { error: READ_FAILURE_WORDS.offline });
+});
+
+// Web audit item 6: the resync after a failed send must not fail silently.
+test("resyncMessages: a failed resync carries a warning", async () => {
+  const api = { getSessionMessages: async () => { throw new TypeError("Failed to fetch"); } };
+  assert.deepEqual(await resyncMessages(api, "p", "s"), { warning: RESYNC_WARNING });
+});
+
+test("resyncMessages control: a good resync returns the messages and no warning", async () => {
+  const api = { getSessionMessages: async () => ({ messages: [msg] }) as any };
+  assert.deepEqual(await resyncMessages(api, "p", "s"), { messages: [msg] });
 });
