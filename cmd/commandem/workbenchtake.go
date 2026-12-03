@@ -78,6 +78,10 @@ func workbenchTake(cmd *cobra.Command, base *registry.ProjectConfig, provider st
 		fmt.Fprintln(os.Stderr, "commandem: workbench take needs a provider name, e.g. `claude`.")
 		return 2
 	}
+	if err := checkStaffBuildAdmission(); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: workbench take: %v\n", err)
+		return 1
+	}
 	store := reservationStore(base.Name)
 	lease := takeLeaseMetadata(cmd, base.Name, prov)
 	code := 1
