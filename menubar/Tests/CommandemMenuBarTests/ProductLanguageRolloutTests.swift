@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 @testable import CommandemMenuBar
 
@@ -98,9 +99,22 @@ final class ProductLanguageRolloutTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    /// Line numbers (1-based) whose string literals carry a banned label. Only
-    /// the text inside literals counts; comments and identifiers never do.
+    /// Allowlist key: path plus a hash of the offending literal text (never a
+    /// line number, so unrelated edits do not turn the lint red). An entry is
+    /// "path#hash12  preview"; the key is the text before the first space.
+    static func bannedKey(path: String, text: String) -> String {
+        let digest = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        return path + "#" + String(digest.prefix(12))
+    }
+
     static func bannedLabelLines(in source: String, config: BannedLabelConfig) -> [Int] {
+        bannedLabelHits(in: source, config: config).map(\.line)
+    }
+
+    /// Lines (1-based) and literal text whose string literals carry a banned
+    /// label. Only the text inside literals counts; comments and identifiers
+    /// never do.
+    static func bannedLabelHits(in source: String, config: BannedLabelConfig) -> [(line: Int, text: String)] {
         func re(_ p: String) -> NSRegularExpression? { try? NSRegularExpression(pattern: p, options: .caseInsensitive) }
         let phrases = config.phrases.compactMap { re($0.replacingOccurrences(of: " ", with: "\\s+")) }
         let profile = re(#"\bprofiles?\b"#)
@@ -109,7 +123,7 @@ final class ProductLanguageRolloutTests: XCTestCase {
         func hit(_ r: NSRegularExpression?, _ t: String) -> Bool {
             r?.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) != nil
         }
-        var out: [Int] = []
+        var out: [(line: Int, text: String)] = []
         var inRaw = false
         for (i, line) in source.components(separatedBy: "\n").enumerated() {
             let t = line.trimmingCharacters(in: .whitespaces)
@@ -123,7 +137,9 @@ final class ProductLanguageRolloutTests: XCTestCase {
                     .map { ns.substring(with: $0.range) }.joined(separator: " ")
             }
             if text.isEmpty { continue }
-            if phrases.contains(where: { hit($0, text) }) || (hit(profile, text) && hit(account, text)) { out.append(i + 1) }
+            if phrases.contains(where: { hit($0, text) }) || (hit(profile, text) && hit(account, text)) {
+                out.append((i + 1, text.trimmingCharacters(in: .whitespaces)))
+            }
         }
         return out
     }
@@ -132,17 +148,35 @@ final class ProductLanguageRolloutTests: XCTestCase {
         let config = try Self.bannedConfig()
         let root = Self.repoRoot()
         var found: [String] = []
+        var where_: [String: String] = [:]
         for dir in ["menubar/Sources", "ios/Sources"] {
             guard let walker = FileManager.default.enumerator(atPath: root.appendingPathComponent(dir).path) else { continue }
             for case let rel as String in walker where rel.hasSuffix(".swift") && !rel.contains(".build") {
                 let path = dir + "/" + rel
                 let text = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-                found += Self.bannedLabelLines(in: text, config: config).map { "\(path):\($0)" }
+                for h in Self.bannedLabelHits(in: text, config: config) {
+                    let key = Self.bannedKey(path: path, text: h.text)
+                    found.append(key)
+                    where_[key] = "\(path):\(h.line)"
+                }
             }
         }
         XCTAssertGreaterThan(found.count + config.allowlist.count, 0, "banned-label scan found nothing to compare; path drifted?")
-        let allow = Set(config.allowlist.filter { $0.hasPrefix("menubar/") || $0.hasPrefix("ios/") })
-        return (found.filter { !allow.contains($0) }.sorted(), allow.subtracting(found).sorted())
+        // The allowlist is a multiset of keys: a repeated literal repeats the entry.
+        var allow: [String: Int] = [:]
+        for e in config.allowlist {
+            let key = String(e.split(separator: " ", maxSplits: 1).first ?? "")
+            if key.hasPrefix("menubar/") || key.hasPrefix("ios/") { allow[key, default: 0] += 1 }
+        }
+        var have: [String: Int] = [:]
+        var fresh: [String] = []
+        for k in found {
+            have[k, default: 0] += 1
+            if have[k]! > (allow[k] ?? 0) { fresh.append(where_[k] ?? k) }
+        }
+        var stale: [String] = []
+        for (k, n) in allow where (have[k] ?? 0) < n { stale.append(k) }
+        return (fresh.sorted(), stale.sorted())
     }
 
     func testNoBannedLabelInSwiftLiteralsBeyondTheAllowlist() throws {

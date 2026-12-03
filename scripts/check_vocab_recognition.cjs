@@ -354,7 +354,7 @@ function run() {
     const banned = require('./banned_labels.cjs');
     check(banned.selfTest(), 'banned-labels: self-test failed, the scanner cannot go red');
     const r = banned.scanRepo(path.resolve(__dirname, '..'));
-    for (const v of r.newViolations) check(false, `banned-labels: ${v.rule} at ${v.key}`);
+    for (const v of r.newViolations) check(false, `banned-labels: ${v.rule} at ${v.where}`);
     for (const k of r.staleAllowlist) check(false, `banned-labels: stale allowlist entry ${k} (fixed? remove it)`);
     evidence.bannedLabels = { hits: r.total, new: r.newViolations.length, stale: r.staleAllowlist.length };
     console.log(JSON.stringify({ phase: 'banned-labels', hits: r.total, new: r.newViolations.length, stale: r.staleAllowlist.length }));
