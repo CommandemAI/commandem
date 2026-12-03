@@ -25,7 +25,7 @@ func firstPromptRow(t *testing.T, noLauncher bool) int {
 	}
 	defer m.Close(ctx, "P", work, s.ID)
 	dump := filepath.Join(t.TempDir(), "hc")
-	_ = attachCapture(t, m, "P", work, s.ID, 40, 100, 3*time.Second, func() {
+	_ = attachCapture(t, m, "P", work, s.ID, 40, 100, 3*time.Second, "PROMPT", func() {
 		cmd := exec.Command(m.Screen, "-c", "/dev/null", "-S", s.Socket, "-p", "0", "-X", "hardcopy", dump)
 		cmd.Env = m.env()
 		_ = cmd.Run()
