@@ -398,4 +398,31 @@ final class BridgeSquadronTests: XCTestCase {
         }
         XCTAssertEqual(SquadronMemberStatusVocab.from("a-future-status"), .running)
     }
+
+    // MARK: a failed squadron read is not an empty Bridge (UI audit 2026-12-03)
+
+    func testAFailedSquadronReadIsNamedInPlaceOfAQuietSection() throws {
+        var input = BridgeInput()
+        input.squadrons = nil
+        input.squadronsFailure = "squadron list could not be read"
+        for scope in [BridgeScope.all, .project("Commandem")] {
+            let plan = BridgePlan.plan(input: input, scope: scope)
+            let section = try XCTUnwrap(BridgePlan.section(.squadrons, in: plan), "\(scope)")
+            XCTAssertTrue(section.line?.contains("could not read") == true, section.line ?? "nil")
+            XCTAssertNil(plan.idleLine, "nothing is claimed idle while squadrons are unknown")
+            let doc = String(BridgeDoc.build(plan: plan, now: BridgeFixtures.now, width: 700).text.characters)
+            XCTAssertTrue(doc.contains("could not read"), doc)
+            XCTAssertFalse(doc.contains("Squadrons (0)"), "a failed read is never a zero count")
+            XCTAssertFalse(doc.contains("No squadron is running."))
+        }
+    }
+
+    func testAReadSquadronListAndAnUnreadOneWithoutFailureAreUnchanged() {
+        var read = BridgeInput()
+        read.squadrons = []
+        read.squadronsFailure = nil
+        XCTAssertEqual(BridgePlan.section(.squadrons, in: BridgePlan.plan(input: read, scope: .project("Commandem")))?.line,
+                       "No squadron is running.")
+        XCTAssertNil(BridgePlan.section(.squadrons, in: BridgePlan.plan(input: BridgeInput(), scope: .all)))
+    }
 }
