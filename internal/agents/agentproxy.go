@@ -661,6 +661,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		}
 	}
 	var eofSeen, confirmSeen atomic.Bool
+	firstProxyTurn := true
 	turnSeq := contextmanifest.NextSequence(opts.approvalConversation) - 1
 	for lines != nil || cancelTurn != nil || len(pending) > 0 {
 		if cancelTurn == nil && len(pending) > 0 {
@@ -698,9 +699,13 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 					continue
 				}
 				turnOpts.acpImages = images
+				// The project seed is added later. It cannot turn an image-only
+				// send into an owner-authorized text fallback.
+				turnOpts.acpAllowTextFallback = firstProxyTurn && text != ""
 			} else {
 				turnOpts.codexImageAttachments = msg.Images
 			}
+			firstProxyTurn = false
 			markWaiting(false)
 			if msg.ID != "" {
 				emit(ChatEvent{Event: "input_started", Ts: nowRFC(), UserMessageID: msg.ID})
@@ -769,8 +774,8 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				} else {
 					if len(turnOpts.acpImages) > 0 {
 						// The caption belongs to the delivered context only
-						// after this peer accepts an image-bearing write.
-						turnOpts.onACPImagePromptSent = func(sessionID string) {
+						// after this peer accepts the attached turn for delivery.
+						turnOpts.onACPAttachedTurnSent = func(sessionID string) {
 							manifest = captureInteractiveContext(turnOpts, agent.Name(), prompt, sessionID, sequence)
 						}
 					} else if turnOpts.PrivacyAuthorization == nil {

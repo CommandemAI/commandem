@@ -461,10 +461,14 @@ func TestCustomACPImageCapabilityGatesWholeTurn(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		capability string
+		firstTurn  bool
 	}{
-		{"advertised", "true"},
-		{"false", "false"},
-		{"omitted", ""},
+		{"advertised", "true", false},
+		{"false", "false", false},
+		{"omitted", "", false},
+		{"first-advertised", "true", true},
+		{"first-false", "false", true},
+		{"first-omitted", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("COMMANDEM_SUPPORT_DIR", "")
@@ -477,11 +481,15 @@ func TestCustomACPImageCapabilityGatesWholeTurn(t *testing.T) {
 			const caption = "must not travel without its image"
 			var input, output strings.Builder
 			enc := json.NewEncoder(&input)
-			for _, turn := range []userTurn{
+			turns := []userTurn{
 				{Text: "before the attachment"},
 				{Text: caption, Images: []string{image}},
 				{Text: "after the attachment"},
-			} {
+			}
+			if tc.firstTurn {
+				turns = turns[1:]
+			}
+			for _, turn := range turns {
 				if err := enc.Encode(turn); err != nil {
 					t.Fatal(err)
 				}
@@ -519,14 +527,20 @@ func TestCustomACPImageCapabilityGatesWholeTurn(t *testing.T) {
 					prompts = append(prompts, request.Prompt)
 				}
 			}
-			want := [][]block{{{Type: "text", Text: "before the attachment"}}}
-			wantBlocked := 1
+			var want [][]block
+			if !tc.firstTurn {
+				want = append(want, []block{{Type: "text", Text: "before the attachment"}})
+			}
+			wantBlocked, wantFallback := 1, 0
 			if tc.capability == "true" {
 				want = append(want, []block{
 					{Type: "text", Text: caption},
 					{Type: "image", MIMEType: "image/png", Data: image},
 				})
 				wantBlocked = 0
+			} else if tc.firstTurn {
+				want = append(want, []block{{Type: "text", Text: caption}})
+				wantBlocked, wantFallback = 0, 1
 			}
 			want = append(want, []block{{Type: "text", Text: "after the attachment"}})
 			if len(prompts) != len(want) {
@@ -540,7 +554,7 @@ func TestCustomACPImageCapabilityGatesWholeTurn(t *testing.T) {
 			if initializes != 1 || sessions != 1 {
 				t.Errorf("text continuation restarted the peer: initialize=%d, new/load=%d", initializes, sessions)
 			}
-			results, blocked := 0, 0
+			results, blocked, fallback := 0, 0, 0
 			gotSession, sawImages, sawRevoke := false, false, false
 			for line := range strings.Lines(output.String()) {
 				var e ChatEvent
@@ -569,9 +583,15 @@ func TestCustomACPImageCapabilityGatesWholeTurn(t *testing.T) {
 						sawRevoke = true
 					}
 				}
+				if e.Event == "notice" && e.Text == "This agent does not accept images. Sent the text only." {
+					fallback++
+				}
 				if e.Event == "error" && e.ErrorClass == chatErrorBlockedSend {
 					blocked++
 				}
+			}
+			if fallback != wantFallback {
+				t.Errorf("text-only notices = %d, want %d", fallback, wantFallback)
 			}
 			if results != len(want) || blocked != wantBlocked {
 				t.Errorf("chat wire results=%d blocked_send=%d, want %d and %d", results, blocked, len(want), wantBlocked)

@@ -3,6 +3,6 @@
   "ts": "2026-12-03T15:15:00Z",
   "provider": "acp:fixture",
   "account": "default",
-  "session": "synthetic-session",
+  "session_id": "synthetic-session",
   "images_available": false
 }

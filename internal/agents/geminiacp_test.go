@@ -496,8 +496,9 @@ func TestGeminiWatchedImagesNegotiateAndKeepApprovals(t *testing.T) {
 	}{
 		{"allow", "true", "allow", "proceed_once"},
 		{"deny", "true", "deny", "cancel"},
-		{"false", "false", "", ""},
-		{"absent", "", "", ""},
+		{"false", "false", "deny", "cancel"},
+		{"absent", "", "deny", "cancel"},
+		{"image-only", "false", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			geminiACPFixture(t)
@@ -524,11 +525,15 @@ func TestGeminiWatchedImagesNegotiateAndKeepApprovals(t *testing.T) {
 			enc := json.NewEncoder(supply)
 			started := make(chan error, 1)
 			go func() {
-				started <- enc.Encode(userTurn{Text: "image caption", Images: []string{image}})
+				caption := "image caption"
+				if tc.name == "image-only" {
+					caption = ""
+				}
+				started <- enc.Encode(userTurn{Text: caption, Images: []string{image}})
 			}()
 
 			dec := json.NewDecoder(output)
-			confirms, results, blocked := 0, 0, 0
+			confirms, results, blocked, fallback := 0, 0, 0, 0
 			sessionConfirmed := false
 			var imageStates []bool
 			for {
@@ -563,6 +568,10 @@ func TestGeminiWatchedImagesNegotiateAndKeepApprovals(t *testing.T) {
 					}
 					if err := enc.Encode(decisionLine{ConfirmID: e.ConfirmID, Decision: tc.decision}); err != nil {
 						t.Fatal(err)
+					}
+				case "notice":
+					if e.Text == "This agent does not accept images. Sent the text only." {
+						fallback++
 					}
 				case "result":
 					results++
@@ -606,11 +615,18 @@ func TestGeminiWatchedImagesNegotiateAndKeepApprovals(t *testing.T) {
 						}
 					}
 					if err := json.Unmarshal(msg.Params, &params); err != nil ||
-						params.SessionID != "gemini-owned" || len(params.Prompt) != 2 ||
+						params.SessionID != "gemini-owned" || len(params.Prompt) == 0 ||
 						params.Prompt[0].Type != "text" || params.Prompt[0].Text != "image caption" ||
-						params.Prompt[1].Type != "image" || params.Prompt[1].MIMEType != "image/png" ||
-						params.Prompt[1].Data != image {
-						t.Fatal("watched Gemini did not receive the exact inline PNG and caption")
+						params.Prompt[0].Data != "" {
+						t.Fatal("watched Gemini did not receive the exact caption")
+					}
+					if tc.capability == "true" {
+						if len(params.Prompt) != 2 || params.Prompt[1].Type != "image" ||
+							params.Prompt[1].MIMEType != "image/png" || params.Prompt[1].Data != image {
+							t.Fatal("watched Gemini did not receive the exact inline PNG")
+						}
+					} else if len(params.Prompt) != 1 {
+						t.Fatal("Gemini fallback must send the caption alone once")
 					}
 				case "":
 					if string(msg.ID) == "17" {
@@ -636,8 +652,18 @@ func TestGeminiWatchedImagesNegotiateAndKeepApprovals(t *testing.T) {
 			} else if strings.Join(methods, ",") != "initialize,session/new,session/prompt" ||
 				option != tc.wantOption || confirms != 1 || results != 1 || blocked != 0 {
 				t.Fatalf("supported peer methods=%v option=%q confirms=%d results=%d blocked=%d", methods, option, confirms, results, blocked)
-			} else if len(imageStates) != 2 || !imageStates[0] || imageStates[1] {
-				t.Fatalf("Gemini capabilities = %v, want [true false] for negotiation and peer close", imageStates)
+			}
+			switch {
+			case tc.capability == "true":
+				if fallback != 0 || len(imageStates) != 2 || !imageStates[0] || imageStates[1] {
+					t.Fatalf("Gemini advertised capability states=%v notices=%d", imageStates, fallback)
+				}
+			case tc.wantOption != "":
+				if fallback != 1 || len(imageStates) != 1 || imageStates[0] {
+					t.Fatalf("Gemini declined capability states=%v notices=%d", imageStates, fallback)
+				}
+			case fallback != 0:
+				t.Fatal("Gemini reported sending text for an image-only turn")
 			}
 		})
 	}
