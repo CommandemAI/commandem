@@ -867,7 +867,7 @@ commandem web --token-file F    # mobile web dashboard: status + dispatch
 
 - `commandem plan [--json]` cross-project planning snapshot: roadmaps, Week commitments, needs-you work and provider capacity in one read-only view (`--json` adds coverage details).
 - `commandem evidence <run-id> [--output PATH]` exports one run's lifecycle, receipt, diffstat, policy decisions and A2A events as a reviewable JSON bundle (see agent-runtime.md).
-- `commandem evidence --mission ID <project> [--attach PNG] [--json]` lists or imports local Mission screenshots. Attach finalized PNGs up to 16 MiB and 16 million pixels. The store keeps the exact bytes privately under a content-derived link and does not sync them or change Mission verification. JSON returns `{"mission_evidence":{"mission":"m-…","files":[...]}}`.
+- `commandem evidence --mission ID <project> [--attach FILE] [--json]` lists or imports local Mission captures. Attach finalized PNGs up to 16 MiB and 16 million pixels or finalized MP4 recordings up to 128 MiB. MP4 validation checks structure without testing playback. The store keeps the exact bytes privately under a content-derived link and does not sync them or change Mission verification. JSON returns `{"mission_evidence":{"mission":"m-…","files":[...]}}`.
 
 > Superseded (2026-11-12): the user-facing names are Squadron (was Swarm) and Crew (was Team); the CLI verb name `swarm` is unchanged.
 

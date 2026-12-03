@@ -129,20 +129,27 @@ func (s Store) Write(missionID, name string, data []byte) (string, error) {
 	if err := putArtifact(artifact, data); err != nil {
 		return "", err
 	}
+	if err := publishIndex(indexPath, doc, name); err != nil {
+		return "", err
+	}
+	return link, nil
+}
+
+func publishIndex(indexPath string, doc index, name string) error {
 	if !slices.Contains(doc.Files, name) {
 		doc.Files = append(doc.Files, name)
 		slices.Sort(doc.Files)
 		payload, err := json.Marshal(doc)
 		if err != nil {
-			return "", err
+			return err
 		}
 		// Publish discovery after the artifact is durable. A failed index
 		// write leaves the same bytes available for an idempotent retry.
 		if err := store.WriteAtomic(indexPath, payload, 0o600); err != nil {
-			return "", err
+			return err
 		}
 	}
-	return link, nil
+	return nil
 }
 
 func putArtifact(artifact string, data []byte) error {
