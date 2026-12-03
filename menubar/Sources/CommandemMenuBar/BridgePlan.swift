@@ -203,7 +203,8 @@ extension BridgePlan {
         let runByID = Dictionary(input.runs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var waiting: [BridgeRow] = []
         // Squadron membership: a run a live member owns is shown under its squadron only.
-        let scopedSquadrons = (input.squadrons ?? []).filter { inScope($0.project) && $0.open != false }
+        // The standing staff board has its own Bridge card; it is not an ordinary squadron.
+        let scopedSquadrons = (input.squadrons ?? []).filter { inScope($0.project) && $0.open != false && $0.standing != true }
         let ownerOf = SquadronBridge.ownedRuns(scopedSquadrons, runs: input.runs)
         let squadronTitles = Dictionary(scopedSquadrons.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
         let summaryByID = Dictionary((input.signals ?? []).map { ($0.id, $0.summary) }, uniquingKeysWith: { a, _ in a })
