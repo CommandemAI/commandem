@@ -777,7 +777,7 @@ struct ConfigPaneView: View {
         do {
             try editing.write(toFile: tmpPath, atomically: true, encoding: .utf8)
         } catch {
-            saveError = "write failed: \(error.localizedDescription)"
+            saveError = UserErrorText.describe(error, fallback: "Could not save the file.")
             return
         }
         let _ = await CommandemExec.capture(commandemPath: model.commandemPath,
@@ -786,7 +786,7 @@ struct ConfigPaneView: View {
         do {
             try editing.write(toFile: s.path, atomically: true, encoding: .utf8)
         } catch {
-            saveError = "write failed: \(error.localizedDescription)"
+            saveError = UserErrorText.describe(error, fallback: "Could not save the file.")
             return
         }
         // Re-sync the central registry from the just-written manifest.

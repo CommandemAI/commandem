@@ -143,7 +143,7 @@ struct BriefEditorView: View {
                               encoding: .utf8)
             savedText = content
         } catch {
-            lastError = "write failed: \(error.localizedDescription)"
+            lastError = UserErrorText.describe(error, fallback: "Could not save the brief.")
             saving = false
             return
         }
@@ -162,7 +162,7 @@ struct BriefEditorView: View {
                               encoding: .utf8)
             savedText = content
         } catch {
-            lastError = "write failed: \(error.localizedDescription)"
+            lastError = UserErrorText.describe(error, fallback: "Could not save the brief.")
             saving = false
             return
         }

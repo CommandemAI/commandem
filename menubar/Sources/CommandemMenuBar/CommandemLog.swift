@@ -84,7 +84,7 @@ final class CommandemLog: ObservableObject {
             try p.run()
         } catch {
             diagnostics?.stage(.spawnFailed)
-            lastError = "log spawn failed: \(error.localizedDescription)"
+            lastError = UserErrorText.describe(error, fallback: "Could not read the log.")
             return
         }
         process = p

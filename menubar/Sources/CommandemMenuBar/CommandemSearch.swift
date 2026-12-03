@@ -167,7 +167,8 @@ final class CommandemSearch: ObservableObject {
             results = groups
             totalMatches = total
         } catch {
-            lastError = "JSON decode: \(error.localizedDescription)"
+            NSLog("commandem: search decode failed: %@", String(describing: error))
+            lastError = UserErrorText.describe(error, fallback: "Could not read search results. Try again.")
             results = []
             totalMatches = 0
         }

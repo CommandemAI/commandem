@@ -138,7 +138,7 @@ struct AddProjectView: View {
         do {
             manifestText = try String(contentsOfFile: manifestPath, encoding: .utf8)
         } catch {
-            lastError = "read failed: \(error.localizedDescription)"
+            lastError = UserErrorText.describe(error, fallback: "Could not read the file.")
             return
         }
         loaded = true
@@ -157,7 +157,7 @@ struct AddProjectView: View {
             try manifestText.write(toFile: manifestPath,
                                    atomically: true, encoding: .utf8)
         } catch {
-            lastError = "write failed: \(error.localizedDescription)"
+            lastError = UserErrorText.describe(error, fallback: "Could not save the file.")
             return
         }
         // 2. Register the project (re-syncs the central registry from

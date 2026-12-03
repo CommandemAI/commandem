@@ -1364,7 +1364,7 @@ struct CommandemApp: App {
                 let coverage = Int(result.opaqueFraction * 100)
                 model.flash("Captured \(result.source.description) diagnostics (\(coverage)% coverage): \(result.url.lastPathComponent)")
             } catch {
-                model.flash("Couldn't capture window diagnostics: \(error.localizedDescription)")
+                model.flash(UserErrorText.describe(error, fallback: "Couldn't capture window diagnostics."))
             }
             return
         }
@@ -1381,7 +1381,7 @@ struct CommandemApp: App {
             InputDiagnostics.shared.record(reason: "manual", capture: true) { result in
                 switch result {
                 case .success: model.flash("Input state recorded: diagnostics/input-state.log")
-                case .failure(let error): model.flash("Could not record input state. \(error.localizedDescription)")
+                case .failure(let error): model.flash(UserErrorText.describe(error, fallback: "Could not record input state."))
                 }
             }
             return
@@ -1859,7 +1859,7 @@ struct MenuContent: View {
                         try LoginItem.setEnabled(want)
                         loginItemError = nil
                     } catch {
-                        loginItemError = error.localizedDescription
+                        loginItemError = UserErrorText.describe(error, fallback: "Could not change the login item.")
                     }
                 }))
             if let e = loginItemError {
