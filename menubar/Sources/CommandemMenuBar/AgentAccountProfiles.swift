@@ -283,6 +283,15 @@ enum AgentAccountPrefs {
 
     static func supports(_ agent: String) -> Bool { AgentAccountProfiles.supports(agent) }
 
+    /// True when the owner has saved a default account for new chats. That is
+    /// an explicit choice, so lane balancing leaves it alone.
+    static func hasExplicitGlobal(agent: String) -> Bool {
+        let defaults = TestPrefsOverride.defaults
+        let value = defaults.string(forKey: globalKey(agent))
+            ?? (agent == "codex" ? defaults.string(forKey: legacyCodexGlobal) : nil)
+        return !(value ?? "").isEmpty
+    }
+
     static func global(agent: String) -> String {
         let defaults = TestPrefsOverride.defaults
         let value = defaults.string(forKey: globalKey(agent))
