@@ -38,7 +38,8 @@ export function ChatScreen(props: {
   /** Why the project list could not be read, and how to read it again. A
    * failed read is shown as an error, never as "No projects match". */
   projectsError?: string | null;
-  onRetryProjects?: () => void;
+  /** Required: a Try again that does nothing is worse than none (web audit item 2). */
+  onRetryProjects: () => void;
 }): React.ReactElement {
   const { api, route, projects, deviceScope, allowDispatch = true } = props;
   if (!("project" in route)) {
@@ -130,7 +131,13 @@ function ChatProjectPicker(props: {
         onChange={(e) => setFilter(e.target.value)}
       />
       {props.projects.length === 0 && props.error ? (
-        <ErrorRetry what="The project list" reason={props.error} onRetry={props.onRetry ?? (() => {})} />
+        props.onRetry ? (
+          <ErrorRetry what="The project list" reason={props.error} onRetry={props.onRetry} />
+        ) : (
+          <div className="dash-error" role="alert">
+            The project list could not be read: {props.error.replace(/\.+$/, "")}.
+          </div>
+        )
       ) : filtered.length === 0 ? (
         <div className="empty-state">No projects match.</div>
       ) : (
