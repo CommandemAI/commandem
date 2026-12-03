@@ -1455,25 +1455,41 @@ func squadronEmitStop(sq *squadron.Squadron, plan []squadronStopResult, dry, clo
 	return 0
 }
 
-// squadronSendStopNote writes the stop note for an in-process lane. The note is
-// recorded in the squadron file either way; delivery goes through `announce` to
-// the coordinator's chat address when one is recorded, and the result says
-// plainly which happened.
+// squadronSendStopNote stages an exact stop notice. The stop request is
+// recorded independently even when the coordinator cannot be reached.
 func squadronSendStopNote(sq *squadron.Squadron, member string) string {
-	text := fmt.Sprintf("Owner stop request for squadron %s: stop only lane %q. The other lanes keep going.", sq.ID, member)
-	coord := sq.Member(sq.CurrentCoordinator())
-	if coord == nil || coord.ChatAddress == "" {
+	// Confirmation can outlive a handoff. Refresh before resolving the address.
+	current, err := squadron.Open().Load(sq.ID)
+	if err != nil || current.SchemaVersion > squadron.CurrentSchemaVersion {
+		return "recorded in the squadron only; the current coordinator could not be verified, so it was not delivered"
+	}
+	address := ""
+	bound := current.CoordinatorBinding != nil
+	if bound {
+		lane, ok := laneid.ResolveLiveLaneKey(current.VerifiedCoordinatorLaneKey())
+		if !ok {
+			return "recorded in the squadron only; the bound coordinator has no unique verified live address, so it was not delivered"
+		}
+		address = *lane.Address
+	} else if coord := current.Member(current.CurrentCoordinator()); coord != nil {
+		address = coord.ChatAddress
+	}
+	if address == "" {
 		return "recorded in the squadron only; the coordinator has no chat address recorded, so it was not delivered"
 	}
+	text := fmt.Sprintf("Owner stop request for squadron %s: stop only lane %q. The other lanes keep going.", current.ID, member)
 	exe, err := os.Executable()
 	if err != nil {
 		return "recorded in the squadron only; could not locate commandem to deliver it"
 	}
-	out, err := exec.Command(exe, "announce", "--to", coord.ChatAddress, "--yes", sq.Project, text).CombinedOutput()
+	out, err := exec.Command(exe, "announce", "--to", address, "--yes", current.Project, text).CombinedOutput()
 	if err != nil {
 		return "recorded in the squadron; delivery to the coordinator failed: " + strings.TrimSpace(string(out))
 	}
-	return "delivered to the coordinator at " + coord.ChatAddress
+	if bound {
+		return "staged for the coordinator at " + address
+	}
+	return "delivered to the coordinator at " + address
 }
 
 // squadronKillTree ends pid and its descendants, leaf first, SIGTERM then
