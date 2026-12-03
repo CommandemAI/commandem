@@ -69,7 +69,7 @@ import kotlinx.coroutines.CancellationException
  * describe the authenticated health response or its uncertainty locally;
  * they never invent an HTTP 403 that the server did not return.
  */
-private fun Exception.userMessage(fallback: String): String = message?.takeIf { it.isNotBlank() } ?: fallback
+private fun Exception.userMessage(fallback: String): String = ReadFailure.reason(this, fallback)
 
 /** Screens begin with unknown authority. A failed probe never enables actions. */
 @Composable
@@ -167,7 +167,8 @@ fun NeedsYouScreenHost(
             LoadState.Loaded(needsYouRows(approvals.orEmpty(), status.orEmpty(), inbox.orEmpty()))
         }
     }
-    LaunchedEffect(api) { load() }
+    var retryToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(retryToken, api) { load() }
 
     fun act(key: String, fallback: String, block: suspend () -> OwnerAuthResult?) {
         if (busyKey != null) return
@@ -187,19 +188,21 @@ fun NeedsYouScreenHost(
         }
     }
 
-    NeedsYouScreen(
-        state = state,
-        modifier = modifier,
-        mutationAccess = access,
-        busyKey = busyKey,
-        error = error,
-        onApprove = { id -> act("approval:$id", "Could not record that decision.") { approveOnce(api, ownerGate, id) } },
-        onDeny = { id -> act("approval:$id", "Could not record that decision.") { denyOnce(api, ownerGate, id) } },
-        onProjectAction = { action, project ->
-            if (action == ProjectAction.OPEN) onOpenProject(project)
-            else act("project:$project", "Could not ${action.verb} this project.") { runProjectAction(api, action, project); null }
-        },
-    )
+    ProvideReadRetry(onRetry = { retryToken++ }) {
+        NeedsYouScreen(
+            state = state,
+            modifier = modifier,
+            mutationAccess = access,
+            busyKey = busyKey,
+            error = error,
+            onApprove = { id -> act("approval:$id", "Could not record that decision.") { approveOnce(api, ownerGate, id) } },
+            onDeny = { id -> act("approval:$id", "Could not record that decision.") { denyOnce(api, ownerGate, id) } },
+            onProjectAction = { action, project ->
+                if (action == ProjectAction.OPEN) onOpenProject(project)
+                else act("project:$project", "Could not ${action.verb} this project.") { runProjectAction(api, action, project); null }
+            },
+        )
+    }
 }
 
 /**
@@ -215,7 +218,8 @@ fun ChatsScreenHost(
     onOpenChat: (project: String, sessionId: String) -> Unit = { _, _ -> },
 ) {
     var state by remember(api) { mutableStateOf<LoadState<List<ChatRow>>>(LoadState.Loading) }
-    LaunchedEffect(api) {
+    var retryToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(retryToken, api) {
         state = LoadState.Loading
         state = try {
             val status = api.status()
@@ -232,7 +236,9 @@ fun ChatsScreenHost(
             LoadState.Error(e.userMessage("Could not load chats."))
         }
     }
-    ChatsScreen(state = state, modifier = modifier, onOpen = { onOpenChat(it.project, it.session.id) })
+    ProvideReadRetry(onRetry = { retryToken++ }) {
+        ChatsScreen(state = state, modifier = modifier, onOpen = { onOpenChat(it.project, it.session.id) })
+    }
 }
 
 private const val CHAT_PROJECT_FANOUT = 12
@@ -240,7 +246,8 @@ private const val CHAT_PROJECT_FANOUT = 12
 @Composable
 fun InboxScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
     var state by remember(api) { mutableStateOf<LoadState<InboxResponse>>(LoadState.Loading) }
-    LaunchedEffect(api) {
+    var retryToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(retryToken, api) {
         state = LoadState.Loading
         state = try {
             LoadState.Loaded(api.inbox())
@@ -250,7 +257,9 @@ fun InboxScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: ()
             LoadState.Error(e.userMessage("Could not load the inbox."))
         }
     }
-    InboxScreen(state = state, modifier = modifier, onBack = onBack)
+    ProvideReadRetry(onRetry = { retryToken++ }) {
+        InboxScreen(state = state, modifier = modifier, onBack = onBack)
+    }
 }
 
 @Composable
@@ -278,40 +287,43 @@ fun QueueScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: ()
         }
     }
 
-    LaunchedEffect(api) { load(QueueDefaults.DEFAULT_LIMIT, isLoadMore = false) }
+    var retryToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(retryToken, api) { load(QueueDefaults.DEFAULT_LIMIT, isLoadMore = false) }
 
     val loaded = state as? LoadState.Loaded
     val canLoadMore = loaded != null &&
         loaded.value.runs.size < loaded.value.total &&
         limit < QueueDefaults.MAX_LIMIT
 
-    QueueScreen(
-        mutationAccess = access,
-        state = state,
-        modifier = modifier,
-        onBack = onBack,
-        onLoadMore = { scope.launch { load(nextQueueLimit(limit), isLoadMore = true) } },
-        canLoadMore = canLoadMore,
-        loadingMore = loadingMore,
-        killingRunId = killingRunId,
-        killError = killError,
-        onKill = { runId ->
-            killError = null
-            killingRunId = runId
-            scope.launch {
-                try {
-                    api.dispatch(action = "kill", flags = mapOf("run" to runId))
-                    load(limit, isLoadMore = false)
-                } catch (e: ApiException) {
-                    killError = e.userMessage("Could not kill that run.")
-                } catch (e: Exception) {
-                    killError = e.userMessage("Could not kill that run.")
-                } finally {
-                    killingRunId = null
+    ProvideReadRetry(onRetry = { retryToken++ }) {
+        QueueScreen(
+            mutationAccess = access,
+            state = state,
+            modifier = modifier,
+            onBack = onBack,
+            onLoadMore = { scope.launch { load(nextQueueLimit(limit), isLoadMore = true) } },
+            canLoadMore = canLoadMore,
+            loadingMore = loadingMore,
+            killingRunId = killingRunId,
+            killError = killError,
+            onKill = { runId ->
+                killError = null
+                killingRunId = runId
+                scope.launch {
+                    try {
+                        api.dispatch(action = "kill", flags = mapOf("run" to runId))
+                        load(limit, isLoadMore = false)
+                    } catch (e: ApiException) {
+                        killError = e.userMessage("Could not kill that run.")
+                    } catch (e: Exception) {
+                        killError = e.userMessage("Could not kill that run.")
+                    } finally {
+                        killingRunId = null
+                    }
                 }
-            }
-        },
-    )
+            },
+        )
+    }
 }
 
 @Composable
@@ -331,7 +343,8 @@ fun ProjectDetailScreenHost(
     var enqueuing by remember(projectName) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(api, projectName) {
+    var retryToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(retryToken, api, projectName) {
         state = LoadState.Loading
         state = try {
             LoadState.Loaded(api.project(projectName))
@@ -360,37 +373,39 @@ fun ProjectDetailScreenHost(
         }
     }
 
-    ProjectDetailScreen(
-        mutationAccess = access,
-        state = state,
-        modifier = modifier,
-        onBack = onBack,
-        onAck = { dispatch("ack", "Acknowledged.") },
-        onSnooze = { dispatch("snooze", "Snoozed for 24h.") },
-        dispatching = dispatching,
-        dispatchError = dispatchError,
-        dispatchSuccessMessage = dispatchSuccess,
-        onOpenChat = onOpenChat,
-        onOpenSection = onOpenSection,
-        enqueuing = enqueuing,
-        onEnqueue = { task ->
-            enqueuing = true
-            dispatchError = null
-            dispatchSuccess = null
-            scope.launch {
-                try {
-                    api.dispatch(action = "enqueue", project = projectName, flags = mapOf("task" to task))
-                    dispatchSuccess = "Queued."
-                } catch (e: ApiException) {
-                    dispatchError = e.userMessage("Could not queue that task.")
-                } catch (e: Exception) {
-                    dispatchError = e.userMessage("Could not queue that task.")
-                } finally {
-                    enqueuing = false
+    ProvideReadRetry(onRetry = { retryToken++ }) {
+        ProjectDetailScreen(
+            mutationAccess = access,
+            state = state,
+            modifier = modifier,
+            onBack = onBack,
+            onAck = { dispatch("ack", "Acknowledged.") },
+            onSnooze = { dispatch("snooze", "Snoozed for 24h.") },
+            dispatching = dispatching,
+            dispatchError = dispatchError,
+            dispatchSuccessMessage = dispatchSuccess,
+            onOpenChat = onOpenChat,
+            onOpenSection = onOpenSection,
+            enqueuing = enqueuing,
+            onEnqueue = { task ->
+                enqueuing = true
+                dispatchError = null
+                dispatchSuccess = null
+                scope.launch {
+                    try {
+                        api.dispatch(action = "enqueue", project = projectName, flags = mapOf("task" to task))
+                        dispatchSuccess = "Queued."
+                    } catch (e: ApiException) {
+                        dispatchError = e.userMessage("Could not queue that task.")
+                    } catch (e: Exception) {
+                        dispatchError = e.userMessage("Could not queue that task.")
+                    } finally {
+                        enqueuing = false
+                    }
                 }
-            }
-        },
-    )
+            },
+        )
+    }
 }
 
 /**
@@ -424,7 +439,8 @@ fun ApprovalsScreenHost(
         }
     }
 
-    LaunchedEffect(api) { load() }
+    var retryToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(retryToken, api) { load() }
 
     fun decide(id: String, decision: String, rememberScope: String) {
         if (decidingId != null) return
@@ -447,19 +463,21 @@ fun ApprovalsScreenHost(
         }
     }
 
-    ApprovalsScreen(
-        mutationAccess = access,
-        state = state,
-        modifier = modifier,
-        onBack = onBack,
-        decidingId = decidingId,
-        decidingError = decidingError,
-        onDecide = { id, decision -> decide(id, decision, "") },
-        onAlwaysAllow = { id, rememberScope -> decide(id, "allow", rememberScope) },
-        sessionUnlocked = checkRequired && unlocked,
-        onLockNow = { ownerGate.session.lockNow() },
-        onOpenSettings = onOpenSettings,
-    )
+    ProvideReadRetry(onRetry = { retryToken++ }) {
+        ApprovalsScreen(
+            mutationAccess = access,
+            state = state,
+            modifier = modifier,
+            onBack = onBack,
+            decidingId = decidingId,
+            decidingError = decidingError,
+            onDecide = { id, decision -> decide(id, decision, "") },
+            onAlwaysAllow = { id, rememberScope -> decide(id, "allow", rememberScope) },
+            sessionUnlocked = checkRequired && unlocked,
+            onLockNow = { ownerGate.session.lockNow() },
+            onOpenSettings = onOpenSettings,
+        )
+    }
 }
 
 /** Owns the Security setting: turning it off runs one owner check first. */
@@ -511,7 +529,8 @@ fun rememberUnavailableOwnerGate(): OwnerGate = remember {
 @Composable
 fun RoadmapScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
     var state by remember(api) { mutableStateOf<LoadState<RoadmapResponse>>(LoadState.Loading) }
-    LaunchedEffect(api) {
+    var retryToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(retryToken, api) {
         state = try {
             LoadState.Loaded(api.roadmap())
         } catch (e: ApiException) {
@@ -520,7 +539,9 @@ fun RoadmapScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: 
             LoadState.Error(e.userMessage("Could not load the roadmap."))
         }
     }
-    RoadmapScreen(state = state, modifier = modifier, onBack = onBack)
+    ProvideReadRetry(onRetry = { retryToken++ }) {
+        RoadmapScreen(state = state, modifier = modifier, onBack = onBack)
+    }
 }
 
 @Composable
@@ -534,7 +555,8 @@ fun ChatSessionsScreenHost(
 ) {
     val access = rememberMutationAccess(api)
     var state by remember(api, projectName) { mutableStateOf<LoadState<ChatSessionsResponse>>(LoadState.Loading) }
-    LaunchedEffect(api, projectName) {
+    var retryToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(retryToken, api, projectName) {
         state = LoadState.Loading
         state = try {
             LoadState.Loaded(api.sessions(projectName))
@@ -544,15 +566,17 @@ fun ChatSessionsScreenHost(
             LoadState.Error(e.userMessage("Could not load this project's chats."))
         }
     }
-    ChatSessionsScreen(
-        mutationAccess = access,
-        projectName = projectName,
-        state = state,
-        modifier = modifier,
-        onBack = onBack,
-        onSessionClick = onSessionClick,
-        onNewChat = onNewChat,
-    )
+    ProvideReadRetry(onRetry = { retryToken++ }) {
+        ChatSessionsScreen(
+            mutationAccess = access,
+            projectName = projectName,
+            state = state,
+            modifier = modifier,
+            onBack = onBack,
+            onSessionClick = onSessionClick,
+            onNewChat = onNewChat,
+        )
+    }
 }
 
 /**
@@ -609,7 +633,8 @@ fun ChatScreenHost(
     var streamingText by remember(sessionId) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(api, sessionId) {
+    var retryToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(retryToken, api, sessionId) {
         if (sessionId == null) {
             messages = emptyList()
             loadState = LoadState.Loaded(Unit)
@@ -683,35 +708,37 @@ fun ChatScreenHost(
         }
     }
 
-    ChatScreen(
-        mutationAccess = access,
-        title = projectName,
-        messages = messages,
-        loadState = loadState,
-        draft = draft,
-        onDraftChange = { draft = it },
-        onSend = { send(draft) },
-        onOptionSelected = { option -> send(option) },
-        streamingAssistantText = streamingText,
-        sending = sending,
-        sendError = sendError,
-        modifier = modifier,
-        onBack = onBack,
-        accessAgent = agent,
-        accessMode = accessMode,
-        onAccessModeSelected = { requested ->
-            accessError = null
-            scope.launch {
-                when (val result = accessController.select(requested)) {
-                    is AccessSwitchResult.Applied -> accessMode = result.mode
-                    is AccessSwitchResult.Refused -> accessError = result.reason
-                    is AccessSwitchResult.Canceled -> Unit
+    ProvideReadRetry(onRetry = { retryToken++ }) {
+        ChatScreen(
+            mutationAccess = access,
+            title = projectName,
+            messages = messages,
+            loadState = loadState,
+            draft = draft,
+            onDraftChange = { draft = it },
+            onSend = { send(draft) },
+            onOptionSelected = { option -> send(option) },
+            streamingAssistantText = streamingText,
+            sending = sending,
+            sendError = sendError,
+            modifier = modifier,
+            onBack = onBack,
+            accessAgent = agent,
+            accessMode = accessMode,
+            onAccessModeSelected = { requested ->
+                accessError = null
+                scope.launch {
+                    when (val result = accessController.select(requested)) {
+                        is AccessSwitchResult.Applied -> accessMode = result.mode
+                        is AccessSwitchResult.Refused -> accessError = result.reason
+                        is AccessSwitchResult.Canceled -> Unit
+                    }
                 }
-            }
-        },
-        accessError = accessError,
-        sessionUnlocked = checkRequired && unlocked,
-        onLockNow = { ownerGate.session.lockNow() },
-        onOpenSettings = onOpenSettings,
-    )
+            },
+            accessError = accessError,
+            sessionUnlocked = checkRequired && unlocked,
+            onLockNow = { ownerGate.session.lockNow() },
+            onOpenSettings = onOpenSettings,
+        )
+    }
 }
