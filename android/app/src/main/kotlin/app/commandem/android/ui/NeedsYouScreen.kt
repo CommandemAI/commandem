@@ -41,6 +41,7 @@ internal fun NeedsYouScreen(
     mutationAccess: MutationAccess = MutationAccess.Unknown,
     busyKey: String? = null,
     error: String? = null,
+    partial: String? = null,
     onApprove: (String) -> Unit = {},
     onDeny: (String) -> Unit = {},
     onProjectAction: (ProjectAction, String) -> Unit = { _, _ -> },
@@ -51,10 +52,12 @@ internal fun NeedsYouScreen(
             is LoadState.Error -> ErrorBox(state.message, Modifier.padding(padding).fillMaxSize())
             is LoadState.Loaded -> {
                 if (state.value.isEmpty()) {
-                    EmptyBox("Nothing needs you.", Modifier.padding(padding).fillMaxSize())
+                    if (partial != null) PartialBanner(partial, "needsyou.partial", Modifier.padding(padding))
+                    else EmptyBox("Nothing needs you.", Modifier.padding(padding).fillMaxSize())
                     return@Scaffold
                 }
                 Column(Modifier.padding(padding).fillMaxSize()) {
+                    if (partial != null) PartialBanner(partial, "needsyou.partial")
                     if (!mutationAccess.canMutate && mutationAccess.reason != null) {
                         Text(
                             mutationAccess.reason,

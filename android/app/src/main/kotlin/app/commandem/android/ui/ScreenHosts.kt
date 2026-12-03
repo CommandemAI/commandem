@@ -155,17 +155,17 @@ fun NeedsYouScreenHost(
     var state by remember(api) { mutableStateOf<LoadState<List<NeedsYouRow>>>(LoadState.Loading) }
     var busyKey by remember(api) { mutableStateOf<String?>(null) }
     var error by remember(api) { mutableStateOf<String?>(null) }
+    var partial by remember(api) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     suspend fun load() {
-        val approvals = try { api.approvals().approvals } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-        val status = try { api.status().attention } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-        val inbox = try { api.inbox().items } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-        state = if (approvals == null && status == null && inbox == null) {
-            LoadState.Error("Could not load what needs you.")
-        } else {
-            LoadState.Loaded(needsYouRows(approvals.orEmpty(), status.orEmpty(), inbox.orEmpty()))
-        }
+        val loaded = needsYouLoad(
+            approvals = readResult { api.approvals().approvals },
+            attention = readResult { api.status().attention },
+            inbox = readResult { api.inbox().items },
+        )
+        state = loaded.state
+        partial = loaded.partial
     }
     var retryToken by remember { mutableIntStateOf(0) }
     LaunchedEffect(retryToken, api) { load() }
@@ -195,6 +195,7 @@ fun NeedsYouScreenHost(
             mutationAccess = access,
             busyKey = busyKey,
             error = error,
+            partial = partial,
             onApprove = { id -> act("approval:$id", "Could not record that decision.") { approveOnce(api, ownerGate, id) } },
             onDeny = { id -> act("approval:$id", "Could not record that decision.") { denyOnce(api, ownerGate, id) } },
             onProjectAction = { action, project ->
@@ -218,26 +219,27 @@ fun ChatsScreenHost(
     onOpenChat: (project: String, sessionId: String) -> Unit = { _, _ -> },
 ) {
     var state by remember(api) { mutableStateOf<LoadState<List<ChatRow>>>(LoadState.Loading) }
+    var partial by remember(api) { mutableStateOf<String?>(null) }
     var retryToken by remember { mutableIntStateOf(0) }
     LaunchedEffect(retryToken, api) {
         state = LoadState.Loading
-        state = try {
-            val status = api.status()
+        val statusRead = readResult { api.status() }
+        val status = statusRead.getOrNull()
+        if (status == null) {
+            state = LoadState.Error(ReadFailure.reason(statusRead.exceptionOrNull()!!, "Could not load chats."))
+            partial = null
+        } else {
             val names = (status.attention + status.active + status.idle).map { it.name }.distinct().take(CHAT_PROJECT_FANOUT)
             val perProject = coroutineScope {
-                names.map { name ->
-                    async { name to (try { api.sessions(name).sessions } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }) }
-                }.awaitAll()
+                names.map { name -> async { name to readResult { api.sessions(name).sessions } } }.awaitAll()
             }
-            LoadState.Loaded(chatRows(perProject))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            LoadState.Error(e.userMessage("Could not load chats."))
+            val loaded = chatsLoad(perProject)
+            state = loaded.state
+            partial = loaded.partial
         }
     }
     ProvideReadRetry(onRetry = { retryToken++ }) {
-        ChatsScreen(state = state, modifier = modifier, onOpen = { onOpenChat(it.project, it.session.id) })
+        ChatsScreen(state = state, modifier = modifier, partial = partial, onOpen = { onOpenChat(it.project, it.session.id) })
     }
 }
 
