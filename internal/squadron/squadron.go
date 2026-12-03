@@ -28,7 +28,8 @@ import (
 // Schema 6 fences writers which preserve authority fields but would update
 // the handoff history without moving the corresponding authoritative binding.
 // Schema 7 fences enrollment writers that match sub-agents by unscoped tool ID.
-const CurrentSchemaVersion = 8
+// Schema 9 fences older writers from rewriting authoritative staff seat bindings.
+const CurrentSchemaVersion = 9
 
 // BaseSchemaVersion identifies pre-handoff records.
 const BaseSchemaVersion = 3
@@ -331,12 +332,13 @@ type CoordinatorBinding struct {
 type Squadron struct {
 	// These bindings are changed only by purpose-specific verified enrollment,
 	// handoff, and owner recovery. Session and address reports cannot set them.
-	CoordinatorBinding *CoordinatorBinding `json:"coordinator_binding,omitempty"`
-	TrustedMemberLanes map[string]string   `json:"trusted_member_lanes,omitempty"`
-	SchemaVersion      int                 `json:"schema_version"`
-	Standing           bool                `json:"standing,omitempty"` // explicit close only
-	ID                 string              `json:"id"`
-	Title              string              `json:"title"`
+	CoordinatorBinding *CoordinatorBinding  `json:"coordinator_binding,omitempty"`
+	TrustedMemberLanes map[string]string    `json:"trusted_member_lanes,omitempty"`
+	StaffSeatLanes     map[StaffSeat]string `json:"staff_seat_lanes,omitempty"`
+	SchemaVersion      int                  `json:"schema_version"`
+	Standing           bool                 `json:"standing,omitempty"` // explicit close only
+	ID                 string               `json:"id"`
+	Title              string               `json:"title"`
 	// Handle is the short readable slug made from the title. The hex ID stays
 	// the stable key; the handle is what people type.
 	Handle      string `json:"handle,omitempty"`
