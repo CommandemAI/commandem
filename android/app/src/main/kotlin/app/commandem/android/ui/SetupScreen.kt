@@ -91,10 +91,10 @@ fun SetupScreen(
                 onConnected(Connection(baseUrl = baseUrl, token = result.token, pin = pin))
             } catch (e: ApiException) {
                 pairing = false
-                pairError = e.message ?: "Could not pair."
+                pairError = ReadFailure.reason(e, "Could not pair.", pairing = true)
             } catch (e: Exception) {
                 pairing = false
-                pairError = e.message ?: "Could not pair."
+                pairError = ReadFailure.reason(e, "Could not pair.", pairing = true)
             }
         }
     }
@@ -266,10 +266,10 @@ fun SetupScreen(
                             onConnected(candidate)
                         } catch (e: ApiException) {
                             testing = false
-                            error = e.message ?: "Could not connect."
+                            error = ReadFailure.reason(e, "Could not connect.", pairing = true)
                         } catch (e: Exception) {
                             testing = false
-                            error = e.message ?: "Could not connect."
+                            error = ReadFailure.reason(e, "Could not connect.", pairing = true)
                         }
                     }
                 },
