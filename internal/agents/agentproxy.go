@@ -748,6 +748,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 						terminal = &e
 					} else {
 						if e.Event == "confirm" {
+							e = observeEngineApprovalCard(e, turnOpts, agent.Name())
 							confirmSeen.Store(true)
 							if eofSeen.Load() {
 								cancel()

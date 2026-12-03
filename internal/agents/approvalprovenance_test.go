@@ -1,0 +1,204 @@
+package agents
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/mcpelicitation"
+	"github.com/CommandemAI/commandem/internal/support"
+)
+
+type promptProvenanceWire struct {
+	Source string `json:"approval_source"`
+	Reason string `json:"approval_reason"`
+}
+
+func checkPublishedApprovalProvenance(t *testing.T, card ChatEvent, source, wantReason, wantPreview, forbidden string) {
+	t.Helper()
+	var wire promptProvenanceWire
+	cardData, err := json.Marshal(card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(cardData, &wire); err != nil {
+		t.Fatal(err)
+	}
+	if wire.Source != source || !strings.Contains(wire.Reason, wantReason) ||
+		(forbidden != "" && strings.Contains(wire.Reason, forbidden)) {
+		t.Errorf("confirm provenance did not provide source %q and a matching redacted reason", source)
+	}
+	entry, ok, err := approvals.Get(card.ConfirmID)
+	if err != nil || !ok {
+		t.Fatalf("get pending approval: present=%t error=%v", ok, err)
+	}
+	entryData, err := json.Marshal(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mirrored promptProvenanceWire
+	if err := json.Unmarshal(entryData, &mirrored); err != nil {
+		t.Fatal(err)
+	}
+	if mirrored != wire || mirrored.Source == "" {
+		t.Errorf("inbox provenance = %+v, confirm = %+v", mirrored, wire)
+	}
+
+	// Read before answering. A decision-only audit misses every outstanding
+	// card, including one whose proxy dies while waiting.
+	journal, err := os.Open(support.Path("policy_audit.jsonl"))
+	if err != nil {
+		t.Errorf("pending card has no audit evidence: %v", err)
+		return
+	}
+	defer journal.Close()
+	seen := 0
+	scanner := bufio.NewScanner(journal)
+	for scanner.Scan() {
+		if forbidden != "" && strings.Contains(scanner.Text(), forbidden) {
+			t.Error("planted secret was emitted into the approval audit")
+		}
+		var row struct {
+			promptProvenanceWire
+			ID       string `json:"id"`
+			Stage    string `json:"stage"`
+			Decision string `json:"decision"`
+			Preview  string `json:"preview"`
+			Tool     string `json:"tool"`
+		}
+		if err := json.Unmarshal(scanner.Bytes(), &row); err != nil {
+			t.Fatal(err)
+		}
+		if row.ID != card.ConfirmID || row.Stage != "presented" {
+			continue
+		}
+		seen++
+		if row.promptProvenanceWire != wire || row.Decision != "pending" ||
+			row.Tool != card.Tool || !strings.Contains(row.Preview, wantPreview) {
+			t.Errorf("pending audit provenance = %+v", row)
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if seen != 1 {
+		t.Errorf("found %d presented audit rows for %q, want one", seen, card.ConfirmID)
+	}
+}
+
+func TestApprovalProvenancePublishedBeforeClaudeDecision(t *testing.T) {
+	secret := "ghp" + "_" + strings.Repeat("a1B2c3", 6)
+	for _, tc := range []struct {
+		name, command, ask, source, reason, preview, secret string
+		tier                                                AutonomyTier
+		floor                                               bool
+	}{
+		{"owner-rule", "make release " + secret, "make release " + secret, "gate", "make release", "make release", secret, AutonomyGuarded, false},
+		{"outward", "git push", "", "gate", "outward", "git push", "", AutonomyGuarded, false},
+		{"floor", "ssh fixture.invalid uptime", "", "override", "hard guardrail", "ssh fixture.invalid uptime", "", AutonomyStandard, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := ""
+			if tc.ask != "" {
+				project = "ask = [" + strconv.Quote(tc.ask) + "]"
+			}
+			f := newOwnerRuleGateFixture(t, "# empty owner policy", project, tc.tier, false)
+			f.gate.allowOverride = tc.floor
+			conn := dialHook(t, f.gate, fmt.Sprintf(`{"tool_name":"Bash","tool_input":{"command":%q},"tool_use_id":"fixture-card"}`, tc.command))
+			defer conn.Close()
+			card := waitConfirm(t, f.events)
+			if card.ToolInput != tc.command {
+				t.Fatal("live preview changed")
+			}
+			checkPublishedApprovalProvenance(t, card, tc.source, tc.reason, tc.preview, tc.secret)
+			f.gate.resolve(card.ConfirmID, "deny", "", "", "")
+			if d := readDecision(t, conn); d.Decision != "deny" {
+				t.Fatal("approval provenance changed the decision")
+			}
+		})
+	}
+}
+
+func TestApprovalProvenancePublishedForAntigravityGateControl(t *testing.T) {
+	g, decisions, events := newTestAntigravityGate(t, "bypassPermissions")
+	command := "git -C " + strconv.Quote(g.workingDir) + " show HEAD"
+	// Submit the actual classified tool request only. No command is executed.
+	forward, _ := targetDraftForward(t, g, "run_command", map[string]any{"CommandLine": command})
+	conn := dialAntigravityHook(t, g, string(forward))
+	defer conn.Close()
+	card := waitConfirm(t, events)
+	checkPublishedApprovalProvenance(t, card, "gate", "protected gate", "git -C", "")
+	decisions <- decisionLine{ConfirmID: card.ConfirmID, Decision: "deny"}
+	if d := readAntigravityDecision(t, conn); d.Decision != "deny" {
+		t.Fatal("approval provenance changed the decision")
+	}
+	if _, err := io.Copy(io.Discard, conn); err != nil {
+		t.Fatalf("gate has not finished writing terminal evidence: %v", err)
+	}
+}
+
+// The generic engine publication path should cover both tool and typed MCP
+// cards. The fake emits the wire shape without running a provider or a tool.
+type provenanceFixtureEngine struct{ fakeAgent }
+
+func (*provenanceFixtureEngine) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
+	switch string(line) {
+	case "MSG":
+		return []ChatEvent{
+			{Event: "confirm", ConfirmID: "engine-tool", Tool: "Bash", ToolInput: "echo synthetic",
+				PolicyAsk: true, PolicyAskNote: "untrusted flag with no policy basis"},
+			{Event: "confirm", ConfirmID: "engine-policy", Tool: "Bash", ToolInput: "make release",
+				approvalPolicyCause: CauseAskRule, approvalPolicyNote: "make release"},
+			{Event: "confirm", ConfirmID: "engine-form", Tool: "MCP", Elicitation: &mcpelicitation.Request{Mode: "form"}},
+		}, "fixture-session"
+	case "DONE":
+		return []ChatEvent{{Event: "result"}}, ""
+	}
+	return nil, ""
+}
+
+func TestApprovalProvenancePublishedForEngineAndMCP(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	var out strings.Builder
+	if err := ChatViaAgent(t.Context(), &provenanceFixtureEngine{}, ChatOpts{
+		Project: "fixture", WorkingDir: t.TempDir(),
+	}, strings.NewReader("{\"text\":\"test\"}\n"), &out); err != nil {
+		t.Fatal(err)
+	}
+	cards := map[string]promptProvenanceWire{}
+	for _, line := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		var event struct {
+			promptProvenanceWire
+			Event string `json:"event"`
+			ID    string `json:"confirm_id"`
+		}
+		if err := json.Unmarshal([]byte(line), &event); err != nil {
+			t.Fatal(err)
+		}
+		if event.Event == "confirm" {
+			cards[event.ID] = event.promptProvenanceWire
+		}
+	}
+	if len(cards) != 3 || cards["engine-tool"].Source != "engine" || cards["engine-form"].Source != "engine" ||
+		cards["engine-policy"].Source != "gate" || !strings.Contains(cards["engine-policy"].Reason, "make release") ||
+		strings.Contains(cards["engine-tool"].Reason, "untrusted flag") || !strings.Contains(cards["engine-form"].Reason, "tool form") {
+		t.Errorf("missing engine provenance on live confirmations: %+v", cards)
+	}
+	raw, err := os.ReadFile(support.Path("policy_audit.jsonl"))
+	if err != nil {
+		t.Fatalf("missing audit for engine confirms: %v", err)
+	}
+	for _, id := range []string{"engine-tool", "engine-form", "engine-policy"} {
+		if n := strings.Count(string(raw), `"id":"`+id+`"`); n != 1 {
+			t.Errorf("presented audit rows for %s = %d, want 1", id, n)
+		}
+	}
+}

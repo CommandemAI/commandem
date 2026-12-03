@@ -24,6 +24,12 @@ data class StreamApprovals (
 
 @Serializable
 data class Item (
+    @SerialName("approval_reason")
+    val approvalReason: String? = null,
+
+    @SerialName("approval_source")
+    val approvalSource: String? = null,
+
     @SerialName("args_hash")
     val argsHash: String? = null,
 

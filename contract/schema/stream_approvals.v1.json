@@ -9,6 +9,12 @@
     "items": {
       "items": {
         "properties": {
+          "approval_reason": {
+            "type": "string"
+          },
+          "approval_source": {
+            "type": "string"
+          },
           "args_hash": {
             "type": "string"
           },

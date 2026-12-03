@@ -132,6 +132,7 @@ func (b *providerApprovalBridge) work() {
 			ID: op.event.ConfirmID, Project: b.project, Tool: op.event.Tool,
 			Preview: op.event.ToolInput, Diff: op.event.Diff, Socket: b.sock,
 			Nonce: op.nonce, Pattern: op.event.Pattern, Kind: kind,
+			ApprovalSource: op.event.ApprovalSource, ApprovalReason: op.event.ApprovalReason,
 			ExpiresAt: time.Now().Add(b.expires), PreferenceKey: approvalPreferenceKey(),
 		}
 		if b.incognito {

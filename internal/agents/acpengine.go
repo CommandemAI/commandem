@@ -979,7 +979,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			prior := toolState[call.ToolCallID]
 			toolState[call.ToolCallID] = call
 			preview, diff, _ := acpPreview(call)
-			card := ChatEvent{Event: "confirm", Ts: nowRFC(), Tool: acpToolLabel(call), ToolID: call.ToolCallID, ToolInput: cappedToolText(preview), Diff: cappedToolText(diff)}
+			card := ChatEvent{Event: "confirm", Ts: nowRFC(), Tool: acpToolLabel(call), ToolID: call.ToolCallID, ToolInput: cappedToolText(preview), Diff: cappedToolText(diff), approvalAuditInput: preview}
 			emit(ChatEvent{Event: "tool", Ts: nowRFC(), Tool: card.Tool, ToolID: card.ToolID, ToolInput: card.ToolInput})
 			actions := acpActions(opts.WorkingDir, call)
 			if cfg.confineWrites {
@@ -1044,8 +1044,12 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 					ordinary = ordinary || codexGuardedAllows(guarded, card.Tool, call.Title, actions, false)
 				}
 				card.PolicyAskNote, card.PolicyAsk = policyAskMatch(effective, card.Tool, call.Title)
+				if card.PolicyAsk {
+					card.approvalPolicyCause = CauseAskRule
+				}
 				if sourceErr != nil {
 					card.PolicyAskNote, card.PolicyAsk = sourceErr.Error(), true
+					card.approvalPolicyCause = CausePolicyUnavailable
 				}
 				// WebFetch is a named policy action. The Deny path above
 				// already handles it, and an explicit Ask still gets a card.
@@ -1114,6 +1118,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			}
 			if grantMatch.inactiveReason != "" {
 				card.PolicyAsk, card.PolicyAskNote = true, grantMatch.inactiveReason
+				card.approvalPolicyCause = CauseSavedGrant
 			}
 			card.ConfirmID = approvalID
 			card.Floor = unliftedFloor

@@ -26,6 +26,7 @@ func TestPolicyAuditJournalFieldsAndCountMode(t *testing.T) {
 {"ts":"2026-11-27T00:00:01Z","project":"p","tool":"Bash","kind":"gate","decision":"allow","v":2,"agent":"antigravity","mode":"bypassPermissions","cause":"unclassifiable_shell","causes":["unclassifiable_shell"],"prompted":true,"resolution":"owner_decision"}
 {"ts":"2026-11-27T00:00:02Z","project":"p","tool":"Read","kind":"gate","decision":"allow","v":2,"agent":"antigravity","mode":"default","cause":"read_only_tool","prompted":false,"resolution":"auto"}
 {"ts":"2026-11-27T00:00:03Z","project":"p","tool":"Read","kind":"gate","decision":"allow","v":2,"agent":"claude","cause":"mode_full","prompted":false,"resolution":"auto"}
+{"ts":"2026-11-27T00:00:04Z","project":"p","tool":"Bash","kind":"gate","decision":"pending","v":2,"agent":"antigravity","cause":"gate_control","prompted":true,"stage":"presented","approval_source":"gate","approval_reason":"Protected gate review"}
 `
 	if err := os.WriteFile(filepath.Join(support, "policy_audit.jsonl"), []byte(rows), 0o600); err != nil {
 		t.Fatal(err)
@@ -51,8 +52,12 @@ func TestPolicyAuditJournalFieldsAndCountMode(t *testing.T) {
 	if err := json.Unmarshal(run("policy", "audit", "--json"), &list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Audit) != 4 || list.Audit[0]["cause"] != nil || list.Audit[1]["cause"] != "unclassifiable_shell" || list.Audit[1]["prompted"] != true {
+	if len(list.Audit) != 5 || list.Audit[0]["cause"] != nil || list.Audit[1]["cause"] != "unclassifiable_shell" || list.Audit[1]["prompted"] != true {
 		t.Fatalf("audit = %v", list.Audit)
+	}
+	if pending := list.Audit[4]; pending["stage"] != "presented" ||
+		pending["approval_source"] != "gate" || pending["approval_reason"] != "Protected gate review" {
+		t.Fatalf("pending prompt provenance missing from policy audit: %v", pending)
 	}
 
 	var counts struct {

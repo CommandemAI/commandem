@@ -466,11 +466,6 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	// tried to); wait covers the time from the card to the outcome.
 	evalDone := time.Since(t0)
 	promptedAt := time.Now()
-	prompted := func(decision, reason, resolution, decider string) {
-		g.journal(journalRow{ID: id, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: decision, Reason: reason,
-			Cause: causes[0], Causes: causes, Prompted: true, Resolution: resolution, Decider: decider,
-			Eval: evalDone, Wait: time.Since(promptedAt)})
-	}
 
 	preview := previewToolInput(p.ToolName, p.ToolInput)
 	if shell.Uncertain {
@@ -493,9 +488,25 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 			allowPattern = sharedPattern(actions)
 		}
 	}
+	elevNote, elevated := MatchElevatedTool(p.ToolName, cmd)
+	card := ChatEvent{
+		Event: "confirm", Ts: nowRFC(), ConfirmID: id, Tool: p.ToolName, ToolInput: preview,
+		Diff: diff, Elevated: elevated, ElevatedNote: elevNote, Pattern: allowPattern,
+		PolicyAsk: isPolicyAsk, PolicyAskNote: askNote,
+	}
+	promptCauses := causes
+	if inactiveGrantReason != "" {
+		promptCauses = append([]string{CauseSavedGrant}, causes[1:]...)
+	}
+	card = antigravityApprovalProvenance(card, promptCauses[0], g.incognito)
+	card = journalPresentedApproval(card, journalRow{
+		Project: g.project, Agent: "antigravity", Mode: g.mode, Kind: "gate",
+		Cause: promptCauses[0], Causes: promptCauses, Preview: agyRawPreview(p), Eval: evalDone, Incognito: g.incognito,
+	})
 	entry := approvals.Entry{
 		ID: id, Project: g.project, Tool: p.ToolName, Preview: preview, Diff: diff,
 		Socket: g.sock, Pattern: allowPattern, Kind: "gate",
+		ApprovalSource: card.ApprovalSource, ApprovalReason: card.ApprovalReason,
 	}
 	if g.incognito {
 		entry.ArgsHash = HashToolArgs(preview)
@@ -505,13 +516,15 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	_ = approvals.Write(entry)
 	defer approvals.Remove(id)
 
-	elevNote, elevated := MatchElevatedTool(p.ToolName, cmd)
-	g.emit(ChatEvent{
-		Event: "confirm", Ts: nowRFC(), ConfirmID: id, Tool: p.ToolName, ToolInput: preview,
-		Diff: diff, Elevated: elevated, ElevatedNote: elevNote, Pattern: allowPattern,
-		PolicyAsk: isPolicyAsk, PolicyAskNote: askNote,
-	})
+	g.emit(card)
 	recordApproval(evidence, "presented", "", "provider", "", "chat")
+
+	prompted := func(decision, reason, resolution, decider string) {
+		g.journal(journalRow{ID: id, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: decision, Reason: reason,
+			Cause: causes[0], Causes: causes, Prompted: true, Resolution: resolution, Decider: decider,
+			ApprovalSource: card.ApprovalSource, ApprovalReason: card.ApprovalReason,
+			Eval: evalDone, Wait: time.Since(promptedAt)})
+	}
 
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()

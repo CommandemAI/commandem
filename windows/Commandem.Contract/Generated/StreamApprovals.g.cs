@@ -84,4 +84,10 @@ public sealed record ApprovalEntry
 
     [JsonPropertyName("expires_at")]
     public DateTimeOffset? ExpiresAt { get; init; }
+
+    [JsonPropertyName("approval_source")]
+    public string? ApprovalSource { get; init; }
+
+    [JsonPropertyName("approval_reason")]
+    public string? ApprovalReason { get; init; }
 }

@@ -784,6 +784,10 @@ func policyAudit(n int, jsonOut bool, project string, md bool, agent, by string)
 		PreviewCut bool     `json:"preview_cut,omitempty"`
 		ArgsHash   string   `json:"args_hash,omitempty"`
 		Incognito  bool     `json:"incognito,omitempty"`
+
+		Stage          string `json:"stage,omitempty"`
+		ApprovalSource string `json:"approval_source,omitempty"`
+		ApprovalReason string `json:"approval_reason,omitempty"`
 	}
 	// Parse ALL lines first, THEN filter by project, THEN tail -- so `--project`
 	// returns the last N for that project, not N-across-all-then-filtered.
@@ -795,6 +799,11 @@ func policyAudit(n int, jsonOut bool, project string, md bool, agent, by string)
 				continue
 			}
 			if agent != "" && !strings.EqualFold(e.Agent, agent) {
+				continue
+			}
+			// Decision aggregates and the decision-log export exclude pending
+			// card presentations, which have no outcome to count.
+			if (by != "" || md) && e.Stage == "presented" {
 				continue
 			}
 			all = append(all, e)
@@ -881,6 +890,8 @@ func policyAudit(n int, jsonOut bool, project string, md bool, agent, by string)
 			mark = "ALLOW"
 		case "deny":
 			mark = "DENY "
+		case "pending":
+			mark = "ASK"
 		}
 		kind := e.Kind
 		if kind == "" {

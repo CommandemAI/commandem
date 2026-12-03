@@ -742,23 +742,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		return
 	}
 	defer g.cleanupPendingOffer(offer)
-	entry := approvals.Entry{
-		ID: id, Project: g.project, Tool: p.ToolName,
-		Preview: preview, Diff: diff, Socket: g.sock, Nonce: nonce,
-		Pattern: allowPattern, Kind: auditKind, PreferenceKey: approvalPreferenceKey(),
-	}
-	if g.incognito {
-		// The live card still shows the argument (it is held in memory by the
-		// pane); only the DURABLE registry entry loses it.
-		entry.ArgsHash = HashToolArgs(preview)
-		entry.Preview, entry.Diff, entry.Pattern = "", "", ""
-		entry.Incognito = true
-	}
-	if err := approvals.Write(entry); err != nil {
-		log.Warnf("chatperm: approval registry write failed; inline card remains available: %v", err)
-	}
-
-	g.emit(ChatEvent{
+	card := ChatEvent{
 		Event:         "confirm",
 		Ts:            time.Now().UTC().Format(time.RFC3339),
 		ConfirmID:     id,
@@ -772,7 +756,30 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		PolicyAsk:     isPolicyAsk,
 		PolicyAskNote: askNote,
 		Pattern:       allowPattern,
+	}
+	card, cause := claudeApprovalProvenance(g, card, sourceErr != nil, inactiveGrantReason != "", repairReason != "")
+	card = journalPresentedApproval(card, journalRow{
+		Project: project, Agent: firstNonEmpty(provider, "claude"), Mode: g.tier.String(),
+		Kind: auditKind, Cause: cause, Preview: hookApprovalAuditPreview(p), Incognito: g.incognito,
 	})
+	entry := approvals.Entry{
+		ID: id, Project: g.project, Tool: p.ToolName,
+		Preview: preview, Diff: diff, Socket: g.sock, Nonce: nonce,
+		Pattern: allowPattern, Kind: auditKind, PreferenceKey: approvalPreferenceKey(),
+		ApprovalSource: card.ApprovalSource, ApprovalReason: card.ApprovalReason,
+	}
+	if g.incognito {
+		// The live card still shows the argument (it is held in memory by the
+		// pane); only the DURABLE registry entry loses it.
+		entry.ArgsHash = HashToolArgs(preview)
+		entry.Preview, entry.Diff, entry.Pattern = "", "", ""
+		entry.Incognito = true
+	}
+	if err := approvals.Write(entry); err != nil {
+		log.Warnf("chatperm: approval registry write failed; inline card remains available: %v", err)
+	}
+
+	g.emit(card)
 	recordApproval(evidence, "presented", "", "provider", "", "chat")
 	resolved := func(d permDecision) {
 		recordApproval(evidence, "resolved", d.Decision, d.source, d.scope, "shared_registry")
@@ -788,7 +795,8 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		g.emit(ChatEvent{Event: "confirm_resolved",
 			Ts: time.Now().UTC().Format(time.RFC3339), ConfirmID: id})
 		g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
-			Preview: preview, Kind: auditKind, Decision: d.Decision, Reason: d.Reason})
+			Preview: firstNonEmpty(hookApprovalAuditPreview(p), preview), Kind: auditKind, Decision: d.Decision, Reason: d.Reason,
+			ID: id, ApprovalSource: card.ApprovalSource, ApprovalReason: card.ApprovalReason})
 		// Log an approved escalation: a normally-blocked tool ran because the
 		// human said so (the doctrine: escalations are explicit AND logged).
 		if isFloor && d.Decision == "allow" {
@@ -1833,6 +1841,10 @@ type auditEntry struct {
 	EvalMS     int64    `json:"eval_ms,omitempty"`
 	WaitMS     int64    `json:"wait_ms,omitempty"`
 	PreviewCut bool     `json:"preview_cut,omitempty"`
+
+	Stage          string `json:"stage,omitempty"`
+	ApprovalSource string `json:"approval_source,omitempty"`
+	ApprovalReason string `json:"approval_reason,omitempty"`
 }
 
 // audit writes one gate outcome, redacting tool arguments when the session is

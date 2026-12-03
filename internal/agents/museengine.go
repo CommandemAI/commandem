@@ -865,7 +865,7 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 		if itemID == "" {
 			itemID = a.ApprovalID
 		}
-		card := ChatEvent{Event: "confirm", Ts: nowRFC(), Tool: verdict.tool, ToolID: itemID, ToolInput: cappedToolText(verdict.preview), FilePath: verdict.path}
+		card := ChatEvent{Event: "confirm", Ts: nowRFC(), Tool: verdict.tool, ToolID: itemID, ToolInput: cappedToolText(verdict.preview), FilePath: verdict.path, approvalAuditInput: verdict.preview}
 		if !toolSeen[itemID] {
 			toolSeen[itemID] = true
 			emit(ChatEvent{Event: "tool", Ts: nowRFC(), Tool: card.Tool, ToolID: itemID, ToolInput: card.ToolInput, FilePath: verdict.path})
@@ -902,6 +902,9 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 			eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(opts.WorkingDir))
 			_, card.Floor = sharedUnliftedFloorMatch(eff, verdict.tool, verdict.preview)
 			card.PolicyAskNote, card.PolicyAsk = policyAskMatch(eff, verdict.tool, verdict.preview)
+			if card.PolicyAsk {
+				card.approvalPolicyCause = CauseAskRule
+			}
 			guarded := opts
 			guarded.Autonomy = AutonomyGuarded
 			if a.Subject.Kind == "shell" && !card.Floor && !card.PolicyAsk && eff.ApprovalSourceError() == nil &&
@@ -940,6 +943,7 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 		}
 		if grantMatch.inactiveReason != "" {
 			card.PolicyAsk, card.PolicyAskNote = true, grantMatch.inactiveReason
+			card.approvalPolicyCause = CauseSavedGrant
 		}
 		card.ConfirmID = approvalID
 		if !card.Floor {

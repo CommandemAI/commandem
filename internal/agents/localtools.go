@@ -164,6 +164,10 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 	}
 
 	askNote, isAsk := policyAskMatch(eff, op.card.Tool, op.command)
+	askCause := ""
+	if isAsk {
+		askCause = CauseAskRule
+	}
 	if grantMatch.inactiveReason != "" {
 		if !sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended) || opts.approvalDecisions == nil {
 			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
@@ -171,6 +175,7 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 			return localchat.ToolResult{Text: grantMatch.inactiveReason, IsError: true}
 		}
 		askNote, isAsk = grantMatch.inactiveReason, true
+		askCause = CauseSavedGrant
 	}
 	// An ordinary policy Ask also needs a real owner channel. The earlier
 	// ignored-grant branch keeps its own explanation and refusal unchanged.
@@ -198,6 +203,7 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 	}
 	if op.askFirst && !isAsk && !fullAuto {
 		isAsk, askNote = true, "credential-shaped file ("+op.credential+"): its contents would be sent to a remote provider"
+		askCause = CauseUnknown
 	}
 	if !isAsk {
 		if _, configured := policyAllowMatch(eff, op.card.Tool, op.command); configured && !isFloor {
@@ -218,6 +224,8 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 	card.Ts = nowRFC()
 	card.ConfirmID = approvalID
 	card.PolicyAsk, card.PolicyAskNote = isAsk, askNote
+	card.approvalPolicyCause = askCause
+	card.approvalAuditInput = op.command
 	card.Floor, card.FloorNote = isFloor, "hard guardrail"
 	card.Elevated, card.ElevatedNote = isElevated, elevNote
 	emit(card)
