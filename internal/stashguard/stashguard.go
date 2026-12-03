@@ -693,6 +693,15 @@ if [ "$subcommand" = push ]; then
     new_sha=$("$real_git" -C "$tdir" rev-parse -q --verify "refs/remotes/$remote/$result_ref" 2>/dev/null || echo "$zero_sha")
   fi
   echo "commandem: push result: $remote $result_ref $(short_sha "$old_sha")..$(short_sha "$new_sha") exit=$rc" >&2
+  # A landing on main from any worktree refreshes the install (decision and
+  # disclosure live in the binary; a stale binary ignores the flag).
+  if [ "$rc" = 0 ] && [ "$result_ref" = main ] && [ -n "$lines" ] && [ -x "$guard_bin" ]; then
+    pushed_sha=$(printf '%s\n' "$lines" | sed -n '1s/^[^ ]* \([^ ]*\) .*/\1/p')
+    # An older binary does not know the flag and exits non-zero: stay silent.
+    if pp_out=$("$guard_bin" --internal-post-push-install "$tdir" "$remote" "$result_ref" "$pushed_sha" 2>&1); then
+      [ -z "$pp_out" ] || printf '%s\n' "$pp_out" >&2
+    fi
+  fi
   exit "$rc"
 fi
 

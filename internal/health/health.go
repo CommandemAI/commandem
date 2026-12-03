@@ -1203,6 +1203,9 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 	)
 	if isCommandemCheckout(c.WorkingDir) {
 		checks = append(checks, checkCheckoutBinaryShadow(c.WorkingDir))
+		if !brief.IsAgentWorkbenchConfig(c) {
+			checks = append(checks, checkInstalledLag(c.WorkingDir))
+		}
 	}
 	checks = append(checks, checkResearchReproducibility(c.WorkingDir)...)
 
