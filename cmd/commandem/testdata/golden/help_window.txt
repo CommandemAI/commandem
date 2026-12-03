@@ -4,7 +4,8 @@ Usage:
   commandem window [show|check|open|hold|release] [<project>] [flags]
 
 Flags:
-  -h, --help            help for window
-      --json            Emit a named window object.
-      --reason string   Required explanation for opening, holding, or releasing the window.
-      --ttl string      With hold: duration until the hold expires (default 2h).
+  -h, --help             help for window
+      --json             Emit a named window object.
+      --mission string   With hold: link a Mission in the base project.
+      --reason string    Required explanation for opening, holding, or releasing the window.
+      --ttl string       With hold: duration until the hold expires (default 2h).
