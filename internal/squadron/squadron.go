@@ -28,7 +28,7 @@ import (
 // Schema 6 fences writers which preserve authority fields but would update
 // the handoff history without moving the corresponding authoritative binding.
 // Schema 7 fences enrollment writers that match sub-agents by unscoped tool ID.
-const CurrentSchemaVersion = 7
+const CurrentSchemaVersion = 8
 
 // BaseSchemaVersion identifies pre-handoff records.
 const BaseSchemaVersion = 3
@@ -334,6 +334,7 @@ type Squadron struct {
 	CoordinatorBinding *CoordinatorBinding `json:"coordinator_binding,omitempty"`
 	TrustedMemberLanes map[string]string   `json:"trusted_member_lanes,omitempty"`
 	SchemaVersion      int                 `json:"schema_version"`
+	Standing           bool                `json:"standing,omitempty"` // explicit close only
 	ID                 string              `json:"id"`
 	Title              string              `json:"title"`
 	// Handle is the short readable slug made from the title. The hex ID stays
