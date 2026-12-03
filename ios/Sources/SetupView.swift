@@ -129,7 +129,7 @@ struct SetupView: View {
             try await api.connect(url: url, token: token)
             onConnected?()
         } catch {
-            self.error = error.localizedDescription
+            self.error = MobileReadFailure.reason(for: error, pairing: true)
         }
         testing = false
     }

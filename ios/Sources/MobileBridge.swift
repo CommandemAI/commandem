@@ -289,7 +289,7 @@ final class MobileBridgeModel: ObservableObject {
             error = nil
         } catch {
             guard !Task.isCancelled, !(error is CancellationError) else { return }
-            self.error = error.localizedDescription
+            self.error = MobileReadFailure.reason(for: error)
         }
     }
 }

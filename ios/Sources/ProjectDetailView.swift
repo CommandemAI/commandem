@@ -127,7 +127,7 @@ struct ProjectDetailView: View {
             detail = try await api.project(name: project.name)
             loadError = nil
         } catch {
-            loadError = error.localizedDescription
+            loadError = MobileReadFailure.reason(for: error)
         }
         loading = false
     }
@@ -142,7 +142,7 @@ struct ProjectDetailView: View {
                     messageIsError = false
                     await load()
                 } catch {
-                    message = error.localizedDescription
+                    message = MobileReadFailure.reason(for: error)
                     messageIsError = true
                 }
                 working = false

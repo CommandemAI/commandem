@@ -148,7 +148,7 @@ final class CommandemAPI: ObservableObject {
             try await pair(url: payload.url, code: payload.code, name: deviceName,
                            pin: payload.pin, parentID: scan.id)
         } catch {
-            pairingError = error.localizedDescription
+            pairingError = MobileReadFailure.reason(for: error, pairing: true)
         }
     }
 
@@ -297,7 +297,7 @@ final class CommandemAPI: ObservableObject {
         } catch {
             // Keep the last good palette active offline; the Settings footer
             // names the refresh failure without making the app unskinned.
-            themeLoadError = error.localizedDescription
+            themeLoadError = MobileReadFailure.reason(for: error)
         }
     }
 

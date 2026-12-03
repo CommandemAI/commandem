@@ -53,13 +53,13 @@ final class MobileReviewModel: ObservableObject {
             approvals = try await service.approvals()
             approvalError = nil
         } catch {
-            approvalError = error.localizedDescription
+            approvalError = MobileReadFailure.reason(for: error)
         }
         do {
             inbox = try await service.inbox()
             inboxError = nil
         } catch {
-            inboxError = error.localizedDescription
+            inboxError = MobileReadFailure.reason(for: error)
         }
         lastRefresh = Date()
         loading = false
