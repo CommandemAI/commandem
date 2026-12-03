@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/squadron"
 )
 
 // The Lookout names an idle lane whose project has ready work, outside any
@@ -26,6 +27,8 @@ func TestAdmiralIdleLaneReadyWorkRealBinary(t *testing.T) {
 	if _, stderr, code := c.runEnv(env, "add", repo); code != 0 {
 		t.Fatalf("add: %d %s", code, stderr)
 	}
+	const session = "fde24cdc-55af-41c0-889b-480ad0c03891"
+	const address = "claude@" + session
 	pid := os.Getpid()
 	birth := agents.ProcLstart(pid)
 	if birth == "" {
@@ -34,7 +37,7 @@ func TestAdmiralIdleLaneReadyWorkRealBinary(t *testing.T) {
 	lane := func(ago time.Duration) {
 		raw, _ := json.Marshal([]map[string]any{{
 			"pid": pid, "lstart": birth, "project": "idle-fixture", "agent": "claude",
-			"session_id": "fde24cdc-55af-41c0-889b-480ad0c03891", "address": "claude@fde24cdc-55af-41c0-889b-480ad0c03891",
+			"session_id": session, "address": address,
 			"state": "idle", "last_turn_end": time.Now().UTC().Add(-ago).Format(time.RFC3339),
 		}})
 		announceLanesBinaryWrite(t, filepath.Join(state, "chat_processes.json"), string(raw))
@@ -64,6 +67,46 @@ func TestAdmiralIdleLaneReadyWorkRealBinary(t *testing.T) {
 	if ev := fires(); !strings.Contains(ev, "write the fix") || !strings.Contains(ev, "t-12345678") ||
 		strings.Contains(ev, "owner thing") || strings.Contains(ev, "t-87654321") {
 		t.Fatalf("idle lane with ready work did not fire on the ready task: %q", ev)
+	}
+	board := squadron.New("Idle lane test board", "idle-fixture", time.Now())
+	store := squadron.OpenAt(filepath.Join(state, "squadrons"))
+	if err := store.Create(board); err != nil {
+		t.Fatal(err)
+	}
+	startChild := func(thread, toolID string) *squadron.SubagentEnroller {
+		t.Helper()
+		enroller := &squadron.SubagentEnroller{
+			Store: store, Project: "idle-fixture", SessionID: func() string { return thread },
+			Parent: func() (string, string) { return "idle-fixture|parent", address },
+		}
+		if err := enroller.Apply(squadron.SubagentEvent{Kind: squadron.SubagentStart, ToolUseID: toolID}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := store.Load(board.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range saved.Members {
+			if m.RunID == toolID && m.SubagentKey != "" && m.InProcess && m.Status == squadron.StatusRunning {
+				return enroller
+			}
+		}
+		t.Fatalf("child %s did not enroll as running", toolID)
+		return nil
+	}
+	startChild("different-thread", "toolu_unrelated")
+	if ev := fires(); ev == "" {
+		t.Fatal("an unrelated running child suppressed the idle lane")
+	}
+	child := startChild(session, "toolu_current")
+	if ev := fires(); ev != "" {
+		t.Fatalf("lane waiting on a running child fired: %q", ev)
+	}
+	if err := child.Apply(squadron.SubagentEvent{Kind: squadron.SubagentNotify, ToolUseID: "toolu_current", Status: "completed"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if ev := fires(); ev == "" {
+		t.Fatal("completed child suppressed the idle lane")
 	}
 	lane(2 * time.Minute)
 	if ev := fires(); ev != "" {
