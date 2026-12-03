@@ -64,6 +64,9 @@ final class CommandemChat {
     private(set) var negotiatedImages: Bool?
     private var negotiatedImagesSession: String?
 
+    /// Plain-words reason shown when the peer declined images.
+    static let imagesDeclinedNotice = "This agent declined images, so nothing was attached. Send the text, or switch to an agent that takes images."
+
     /// Live model switch (proxy `set_model`, internal/agents/chat_setmodel.go).
     /// Requires an EXPLICIT capability: unlike the established Claude actions,
     /// an older proxy without it must keep the restart path.
@@ -4995,6 +4998,9 @@ final class CommandemChat {
               transportReceipt: (@MainActor @Sendable (Bool) -> Void)? = nil,
               announceObservation: AnnounceDeliveryObservation? = nil) {
         if !auto { ownerSentSinceLaunch = true; probeOwnerSent() }
+        // Watched Gemini's peer lives for one turn, so its image answer does too:
+        // unknown again until the next turn's capabilities event arrives.
+        if capabilityProvider == "gemini" { negotiatedImages = nil }
         if let key = unsentStorageKey { ChatTurnGuardPrefs.clear(for: key, only: .stopped) } // a new turn supersedes a Stop
         // Only the named-mailbox entrypoint supplies this receipt. A callback
         // cannot certify delivery merely because send() returned or queued a
@@ -7730,7 +7736,9 @@ final class CommandemChat {
         // it has actually respawned claude and written the continuation) --
         // clear the banner here rather than special-casing every event type
         // that could follow a successful reconnect.
-        if reconnectStatus != nil, ev.event != "reconnecting" {
+        // A capabilities event is metadata (a late revoke on peer teardown):
+        // it must not clear reconnect progress or any other chat state.
+        if reconnectStatus != nil, ev.event != "reconnecting", ev.event != "capabilities" {
             reconnectStatus = nil
         }
         if consumeSavedHistoryEvent(ev) { return }
