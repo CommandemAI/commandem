@@ -18,6 +18,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/lanelive"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/roles"
+	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/support"
 )
 
@@ -125,6 +126,10 @@ var knownPrefs = []struct {
 	{
 		Key:  "lane_live_minutes",
 		Desc: fmt.Sprintf("minutes for Lookout's coordinator silence and recent chat activity (1-%d; default %d)", support.LaneLiveMinutesLimit, lanelive.DefaultMinutes),
+	},
+	{
+		Key:  "idle_lane_minutes",
+		Desc: fmt.Sprintf("minutes a chat lane may sit idle with ready work before Lookout wakes the Admiral (1-%d; default %d; the COMMANDEM_IDLE_LANE_MINUTES environment variable overrides it)", support.IdleLaneMinutesLimit, rules.AdmIdleLaneMinutes),
 	},
 	{Key: "squadron_claim_overlap_proceed", Desc: "when a squadron claim duplicates another member's, proceed without the stderr warning (default off: warn, record the overlap and proceed)", Valid: []string{"true", "false"}},
 	{Key: "squadron_stop_without_asking", Desc: "`squadron stop <id> --all` stops every member without its one confirmation (default off)", Valid: []string{"true", "false"}},
@@ -558,6 +563,9 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 	if key == "lane_live_minutes" {
 		return strconv.Itoa(int(lanelive.Window(prefs.LaneLiveMinutes).Minutes()))
 	}
+	if key == "idle_lane_minutes" {
+		return strconv.Itoa(rules.ResolveIdleLaneMinutes("", prefs.IdleLaneMinutes))
+	}
 	if key == "cli_auto_update_agents" {
 		return prefs.CLIAutoUpdateAgents
 	}
@@ -877,6 +885,12 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 			return fmt.Errorf("invalid value %q for %s (must be an integer from 1 to %d)", value, key, support.LaneLiveMinutesLimit)
 		}
 		prefs.LaneLiveMinutes = n
+	case "idle_lane_minutes":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > support.IdleLaneMinutesLimit {
+			return fmt.Errorf("invalid value %q for %s (must be a whole number of minutes from 1 to %d)", value, key, support.IdleLaneMinutesLimit)
+		}
+		prefs.IdleLaneMinutes = n
 	case "cli_auto_update":
 		prefs.CLIAutoUpdate = value == "true"
 	case "cli_auto_update_agents":
@@ -1057,6 +1071,10 @@ func prefsClear(prefs *support.Preferences, key string) error {
 	}
 	if key == "lane_live_minutes" {
 		prefs.LaneLiveMinutes = 0
+		return nil
+	}
+	if key == "idle_lane_minutes" {
+		prefs.IdleLaneMinutes = 0
 		return nil
 	}
 	if key == "cli_auto_update_agents" {
@@ -1275,6 +1293,8 @@ func prefsTemplateExample(key string) string {
 		return strconv.Itoa(support.CarryOverDefaultLimit)
 	case "lane_live_minutes":
 		return strconv.Itoa(lanelive.DefaultMinutes)
+	case "idle_lane_minutes":
+		return strconv.Itoa(rules.AdmIdleLaneMinutes)
 	case "auto_resume_after_limit", "fresh_chat_context":
 		return "true"
 	case "worker_mem_limit_mb", "attention_decay_hours":

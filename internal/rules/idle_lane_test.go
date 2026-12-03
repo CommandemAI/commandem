@@ -136,3 +136,42 @@ func TestReadyWorkForUsesLocalPlannedStartDay(t *testing.T) {
 		t.Fatalf("work on the local planned start day = %+v", ready)
 	}
 }
+
+// A preference of 20 keeps a lane idle for 15 minutes quiet; the default (10)
+// wakes it. The environment value overrides the preference in both directions.
+func TestIdleLanePreferenceSetsThreshold(t *testing.T) {
+	lanes, work := idleFixture(15*time.Minute, "claude-3")
+	if got := IdleLaneTriggers(admNow, ResolveIdleLaneMinutes("", 0), lanes, work); len(got) != 1 {
+		t.Fatalf("default threshold should wake a 15 minute idle lane, got %+v", got)
+	}
+	if got := IdleLaneTriggers(admNow, ResolveIdleLaneMinutes("", 20), lanes, work); len(got) != 0 {
+		t.Fatalf("a preference of 20 should keep a 15 minute idle lane quiet, got %+v", got)
+	}
+	// Env 5 beats pref 20: the lane wakes. Env 30 beats pref 5: it stays quiet.
+	if got := IdleLaneTriggers(admNow, ResolveIdleLaneMinutes("5", 20), lanes, work); len(got) != 1 {
+		t.Fatalf("env 5 must override pref 20 and wake the lane, got %+v", got)
+	}
+	if got := IdleLaneTriggers(admNow, ResolveIdleLaneMinutes("30", 5), lanes, work); len(got) != 0 {
+		t.Fatalf("env 30 must override pref 5 and keep the lane quiet, got %+v", got)
+	}
+}
+
+func TestResolveIdleLaneMinutes(t *testing.T) {
+	cases := []struct {
+		env  string
+		pref int
+		want int
+	}{
+		{"", 0, AdmIdleLaneMinutes},
+		{"", 20, 20},
+		{"7", 20, 7},
+		{"junk", 20, 20}, // an unusable env value does not hide the preference
+		{"0", 20, 20},
+		{"-3", 0, AdmIdleLaneMinutes},
+	}
+	for _, c := range cases {
+		if got := ResolveIdleLaneMinutes(c.env, c.pref); got != c.want {
+			t.Errorf("ResolveIdleLaneMinutes(%q, %d) = %d, want %d", c.env, c.pref, got, c.want)
+		}
+	}
+}
