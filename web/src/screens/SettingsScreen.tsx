@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { loadConfirmFull, saveConfirmFull } from "../state/chatModeStore";
 import { ApiClient, ApiError, clearStoredToken } from "../api/client";
 import type { HealthResponse, PairDevicesResponse } from "../api/types";
@@ -6,6 +6,7 @@ import { ErrorRetry } from "../components/ErrorRetry";
 import { ConnectivityDiagnostics } from "../components/ConnectivityDiagnostics";
 import { urlBase64ToUint8Array } from "../format/push";
 import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
+import { installPrompt } from "../state/installPrompt";
 import { showToast } from "../state/toast";
 
 const DEVICES_INTERVAL_MS = 30000;
@@ -120,28 +121,9 @@ export function SettingsScreen(props: {
 
 // ---- PWA install ------------------------------------------------------
 
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
-
 function InstallSection(): React.ReactElement {
-  const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
-  const [installed, setInstalled] = useState(false);
-
-  useEffect(() => {
-    const onPrompt = (e: Event) => {
-      e.preventDefault();
-      setDeferred(e as BeforeInstallPromptEvent);
-    };
-    const onInstalled = () => setInstalled(true);
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    window.addEventListener("appinstalled", onInstalled);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", onPrompt);
-      window.removeEventListener("appinstalled", onInstalled);
-    };
-  }, []);
+  const deferred = useSyncExternalStore(installPrompt.deferred.subscribe, installPrompt.deferred.get, installPrompt.deferred.get);
+  const installed = useSyncExternalStore(installPrompt.installed.subscribe, installPrompt.installed.get, installPrompt.installed.get);
 
   return (
     <section className="section">
@@ -154,7 +136,7 @@ function InstallSection(): React.ReactElement {
           className="btn btn-primary"
           onClick={() => {
             void deferred.prompt();
-            void deferred.userChoice.then(() => setDeferred(null));
+            void deferred.userChoice.then(() => installPrompt.deferred.set(null));
           }}
         >
           Install Commandem
