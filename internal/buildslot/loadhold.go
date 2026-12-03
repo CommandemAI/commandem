@@ -18,13 +18,21 @@ import (
 //   - sole job: nothing else heavy is running and load is under a higher hard
 //     ceiling (default 6 x cores), so non-build load never blocks the only job;
 //   - starvation guard: after MaxWait (default 10 min) the job is admitted if
-//     fewer than 2 heavy jobs run.
+//     fewer than 2 heavy jobs run;
+//   - extended guard: after ExtendedWaitFactor x MaxWait the job is admitted
+//     whenever a slot is free (the slot limit is then the only cap).
 //
 // Running jobs are never touched. The outcome is recorded in the receipt.
 const (
 	DefaultLoadPerCore     = 2.5
 	DefaultHardLoadPerCore = 6.0
 	DefaultMaxWait         = 10 * time.Minute
+	// ExtendedWaitFactor: after this many MaxWaits a head-of-queue job takes a
+	// FREE slot even with 2 heavy jobs running. Without it the job waited
+	// forever: the running jobs keep the load above the threshold themselves, so
+	// neither the load nor the "fewer than 2 running" guard ever cleared, while
+	// the slot list showed a free slot (a load-scaled limit above 2).
+	ExtendedWaitFactor = 3
 
 	EnvMaxLoad  = "COMMANDEM_SLOT_MAX_LOAD"  // absolute 1-minute load; "off" disables the hold
 	EnvHardLoad = "COMMANDEM_SLOT_HARD_LOAD" // absolute ceiling for the sole-job exit
@@ -95,6 +103,9 @@ func holdDecision(p LoadPolicy, load float64, running int, waited time.Duration)
 	if p.MaxWait > 0 && waited >= p.MaxWait && running < 2 {
 		return true, "starvation guard"
 	}
+	if p.MaxWait > 0 && waited >= ExtendedWaitFactor*p.MaxWait {
+		return true, "extended starvation guard" // the caller still needs a free slot
+	}
 	return false, ""
 }
 
@@ -123,6 +134,8 @@ func (h HoldInfo) Disclosure(waited time.Duration) string {
 		return fmt.Sprintf("admitted after %s: load %.0f > %.0f, only %d %s running", waited.Round(time.Second), h.Load, h.Threshold, h.Running, jobs)
 	case "hold bypassed: release":
 		return fmt.Sprintf("admitted at release priority: load %.0f > %.0f, the load hold was bypassed (still under the hard ceiling)", h.Load, h.Threshold)
+	case "extended starvation guard":
+		return fmt.Sprintf("admitted after %s into a free slot: load %.0f > %.0f with %d %s running (extended starvation guard)", waited.Round(time.Second), h.Load, h.Threshold, h.Running, jobs)
 	case "sole job":
 		return fmt.Sprintf("admitted: load %.0f > %.0f but no other heavy job is running (under the hard ceiling)", h.Load, h.Threshold)
 	}
