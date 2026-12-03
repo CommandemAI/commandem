@@ -1098,6 +1098,7 @@ struct ChatSessionView: View {
         activeTurnKey = key
         steering.provider = provider
         steering.availableReset()
+        var sawTerminal = false
         do {
             for try await ev in api.chatStream(project: project, resume: sessionID, message: text,
                                                mode: MobileAccessMode.effective(accessMode, agent: provider),
@@ -1116,7 +1117,7 @@ struct ChatSessionView: View {
                         }
                         sessionID = sid
                     }
-                    if ev.event == "result" { finishAssistantTurn() }
+                    if ev.event == "result" { sawTerminal = true; finishAssistantTurn() }
                 case "confirm":
                     // A tool wants permission; pause with an Allow/Deny sheet.
                     // The turn stays open server-side until we POST the decision.
@@ -1127,6 +1128,7 @@ struct ChatSessionView: View {
                             pattern: ev.pattern ?? "")
                     }
                 case "error":
+                    sawTerminal = true
                     sendError = ev.message ?? "The turn failed."
                 default:
                     break
@@ -1134,10 +1136,16 @@ struct ChatSessionView: View {
             }
             guard streamID == id, !Task.isCancelled else { return }
             finishAssistantTurn()
+            // The stream ended cleanly but the turn never said how it ended: the reply may be cut short.
+            if let notice = MobileStreamEnd.notice(error: nil, sawTerminal: sawTerminal, cancelled: false) {
+                sendError = notice
+            }
         } catch {
             guard streamID == id else { return }
-            if !Task.isCancelled && (error as? URLError)?.code != .cancelled {
-                sendError = MobileReadFailure.reason(for: error)
+            // Keep what already streamed, then say the reply was interrupted (not a raw transport string).
+            finishAssistantTurn()
+            if let notice = MobileStreamEnd.notice(error: error, sawTerminal: sawTerminal, cancelled: Task.isCancelled) {
+                sendError = notice
             }
         }
         guard streamID == id else { return }
