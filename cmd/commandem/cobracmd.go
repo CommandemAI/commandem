@@ -213,7 +213,7 @@ var verbGroupID = map[string]string{
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "identity": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
-	"archive": "registry", "notes": "registry", "bisect": "registry", "window": "registry", "workbench": "registry", "slot": "registry", "refusals": "registry", "terminal": "dispatch", "instructions": "registry", "attention-feedback": "status",
+	"archive": "registry", "notes": "registry", "bisect": "registry", "window": "registry", "workbench": "registry", "slot": "registry", "vm": "registry", "refusals": "registry", "terminal": "dispatch", "instructions": "registry", "attention-feedback": "status",
 	"vscode": "registry", "roadmap": "registry", "merge-driver": "registry", "manifest": "registry",
 	"redact": "registry", "store": "registry",
 	// Channels & servers
@@ -589,6 +589,19 @@ func subcommands() []*cobra.Command {
 				fs.String("since", "", "With stats: only runs that finished within this window (e.g. 90m, 36h, 7d).")
 				fs.Bool("json", false, "With status or stats: emit machine-readable output.")
 			}, cmdSlot),
+		leafCobra("vm lease <take|renew|release|ls|reap> [<vm>]", "Fleet-wide lease on a Tart VM or simulator so lanes stop colliding (`reap` is a dry run; `--apply` clears dead or expired leases and stops only VMs it reaped).",
+			func(fs *pflag.FlagSet) {
+				fs.String("owner", "", "Lane holding the lease (default COMMANDEM_SESSION_ID).")
+				fs.String("project", "", "With take: project the lease is for.")
+				fs.String("purpose", "", "With take: what the VM is used for.")
+				fs.String("kind", "vm", "With take: vm or simulator (a simulator lease is never stopped by reap).")
+				fs.Int("pid", 0, "With take: holder pid; the lease is reapable once it dies (default none, expiry only).")
+				fs.Duration("ttl", 2*time.Hour, "With take or renew: lease lifetime from now.")
+				fs.Bool("force", false, "With release: release a live lease another owner holds.")
+				fs.Bool("apply", false, "With reap: clear leases and stop the reaped, running VMs (default dry run).")
+				fs.Bool("dry-run", false, "With take, renew or release: check and report without writing.")
+				fs.Bool("json", false, "Emit a named object (lease, leases, release or reap).")
+			}, cmdVM),
 		leafCobra("refusals [--since 7d] [--json]", "Count guardrail refusals (git shim, hook bypass, build slot) and coordinator bounces from the content-free refusal log.",
 			func(fs *pflag.FlagSet) {
 				fs.String("since", "", "Only rows newer than this window (e.g. 90m, 36h, 7d).")
