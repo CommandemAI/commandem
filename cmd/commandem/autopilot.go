@@ -1032,7 +1032,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// review and the run still reports success.
 	if autoMerge && branch != "" && out.ExitCode() == autopilot.ExitGoalReached {
 		if merr := mergeWorktreeBranch(cfg.WorkingDir, branch); merr != nil {
-			fmt.Fprintf(os.Stderr, "commandem: --auto-merge: %v (branch %s left for manual merge).\n", merr, branch)
+			fmt.Fprintf(os.Stderr, "commandem: --auto-merge: %v. The branch was retained for manual review.\n", merr)
 		} else {
 			fmt.Printf("commandem: auto-merged %s into HEAD; branch deleted.\n", branch)
 		}
@@ -1403,9 +1403,8 @@ func auditAllow(allowWeb bool, allow []string) (lifted []string, ok bool) {
 // fast-forwardable (e.g. HEAD has advanced since the branch was cut), leaving
 // the branch for manual resolution.
 func mergeWorktreeBranch(dir, branch string) error {
-	out, err := safegit.CommandWithHooks(nil, dir, "merge", "--ff-only", branch).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("git merge --ff-only %s: %s", branch, strings.TrimSpace(string(out)))
+	if err := safegit.CommandWithHooks(nil, dir, "merge", "--ff-only", branch).Run(); err != nil {
+		return fmt.Errorf("fast-forward merge failed (%s). Review the branch and checkout state before trying again", subprocessFailureCategory(err))
 	}
 	_, _ = safegit.Command(nil, dir, "branch", "-D", branch).Output()
 	return nil
