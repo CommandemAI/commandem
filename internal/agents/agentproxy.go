@@ -311,6 +311,10 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		(strings.HasPrefix(agent.Name(), "acp:") && customACPApprovalEnabled(opts)) ||
 		(agent.Name() == "muse" && MuseApprovalEnabled(opts)) ||
 		APIProviderToolEnabled(agent.Name(), opts)
+	// Grok can send image prompts only on the watched ACP route and only
+	// after this peer advertises image support. Keep hello unchanged.
+	_, grokACP := agent.(grokTurnAgent)
+	negotiatedACPImages := customACP || (grokACP && interactive)
 	capabilities := []string{"interrupt"}
 	if chatImagesSupported(agent, opts) {
 		capabilities = append(capabilities, "images")
@@ -663,7 +667,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: agent.Name() + ": invalid chat input; expected a JSON text message"})
 				continue
 			}
-			if len(msg.Images) > 0 && !customACP && !chatImagesSupported(agent, opts) {
+			if len(msg.Images) > 0 && !negotiatedACPImages && !chatImagesSupported(agent, opts) {
 				emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: agent.Name() + ": image attachments are not supported by this chat adapter; no part of this message was sent"})
 				continue
 			}
@@ -677,7 +681,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				continue
 			}
 			turnOpts := privacyTurnOpts(opts, msg, "turn")
-			if customACP && len(msg.Images) > 0 {
+			if negotiatedACPImages && len(msg.Images) > 0 {
 				if turnOpts.PrivacyAuthorization != nil {
 					emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: "ACP image attachments cannot use a text-only privacy authorization; no part of this message was sent"})
 					continue
