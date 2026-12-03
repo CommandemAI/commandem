@@ -180,7 +180,7 @@ func (st *Store) backfill(sq *Squadron) *Squadron {
 // commandem wrote, and writes nothing when fn returns an error. fn may return
 // ErrSkipWrite to leave the file untouched with no error.
 func (st *Store) Update(id string, fn func(*Squadron) error) error {
-	return st.update(id, fn, false)
+	return st.updateRecord(id, func(s *Squadron, _ []byte) error { return fn(s) }, false)
 }
 
 // ErrStoreBusy means a best-effort mutation was skipped without waiting.
@@ -188,10 +188,10 @@ var ErrStoreBusy = errors.New("squadron record is locked by another writer")
 
 // TryUpdate uses the same atomic update as Update but never waits for its lock.
 func (st *Store) TryUpdate(id string, fn func(*Squadron) error) error {
-	return st.update(id, fn, true)
+	return st.updateRecord(id, func(s *Squadron, _ []byte) error { return fn(s) }, true)
 }
 
-func (st *Store) update(id string, fn func(*Squadron) error, nonblocking bool) error {
+func (st *Store) updateRecord(id string, fn func(*Squadron, []byte) error, nonblocking bool) error {
 	p, err := st.path(id)
 	if err != nil {
 		return err
@@ -205,7 +205,7 @@ func (st *Store) update(id string, fn func(*Squadron) error, nonblocking bool) e
 			return fmt.Errorf("%w (v%d > v%d): refusing to rewrite %s; run `commandem update`",
 				ErrNewerSchema, s.SchemaVersion, CurrentSchemaVersion, id)
 		}
-		if err := fn(s); err != nil {
+		if err := fn(s, prior); err != nil {
 			if errors.Is(err, ErrSkipWrite) {
 				return nil
 			}
