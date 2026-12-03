@@ -182,6 +182,15 @@ enum AdmiralEscalationText {
     }
 }
 
+/// What the drawer shows where the Admiral chat goes when the chat cannot be hosted yet.
+enum AdmiralChatPlaceholder {
+    static func text(projectCount: Int) -> String {
+        projectCount == 0
+            ? "Add a project to start \(AdmiralBranding.name). Its chat lives inside one of your projects."
+            : "Starting \(AdmiralBranding.name)..."
+    }
+}
+
 /// The titlebar button: icon plus a badge with the open escalation count.
 struct AdmiralToolbarButton: View {
     @ObservedObject var store: AdmiralStatusStore = .shared
@@ -361,7 +370,9 @@ struct AdmiralPanelHost<Content: View>: View {
                                 chatRegistry: registry, namespace: ns,
                                 openRoadmapRef: nil, onOpenCrossSearchResult: nil)
                 } else {
-                    Text("Starting \(AdmiralBranding.name)...").foregroundStyle(.secondary)
+                    Text(AdmiralChatPlaceholder.text(projectCount: names.count)).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center).padding(Space.md)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .frame(width: layout.width.map { CGFloat($0) }, alignment: side.alignment)

@@ -23,6 +23,7 @@ enum AdmiralSnapshotCatalog {
             for state in ["collapsed", "expanded"] { out.append("admiral-collapse-\(state)-\(scheme).png") }
             for state in ["collapsed", "steps-open", "escalations-open"] { out.append("admiral-collapse-pane400-\(state)-\(scheme).png") }
             for state in ["strip", "half", "composer", "relay"] { out.append("admiral-skin-\(state)-\(scheme).png") }
+            out.append("admiral-no-project-\(scheme).png")
             out.append("admiral-toolbar-badge-\(scheme).png")
             out.append("admiral-badge-sizes-\(scheme).png")
             out.append("admiral-profile-page-\(scheme).png")
@@ -267,6 +268,22 @@ extension Snapshot {
 
     static func renderAdmiralPanelScenes(dark: Bool, theme: LoadedTheme, into dir: String) {
         let scheme = dark ? "dark" : "light"
+        // No project can host the Admiral chat: the drawer says so instead of "Starting" forever.
+        shot("admiral-no-project-\(scheme)", into: dir, size: CGSize(width: 400, height: 420)) {
+            AdmiralPanelSurface(
+                store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
+                deliverer: AdmiralWakeDeliverer.fixture(on: true, undelivered: nil), steps: AdmiralStepsStore(),
+                commandemPath: nil, deliver: { _ in }, isPinned: false, setPinned: { _ in }, close: {}) {
+                Text(AdmiralChatPlaceholder.text(projectCount: 0)).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).padding(Space.md)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(width: 400)
+            .background(.regularMaterial)
+            .themedSurface(.base, fallback: Color.clear).themedForeground()
+            .tint(Color(hex: theme.accent))
+            .preferredColorScheme(dark ? .dark : .light)
+        }
         for w in AdmiralSnapshotCatalog.widths {
             let panelW: CGFloat = w > 600 ? 400 : 320
             func scene<B: View>(_ name: String, pinned: Bool = false, @ViewBuilder base: () -> B) {
