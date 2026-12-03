@@ -83,7 +83,10 @@ func Baseline() Contract {
 	}
 	for _, surface := range []Surface{Images, Compact, ForkRewind, QuickAnswer} {
 		for _, provider := range Providers {
-			if provider == "claude" {
+			if surface == Images && provider == "codex" {
+				d, n := same(Supported, "Fresh and resumed CLI turns and watched app-server turns attach images. Image follow-ups stay queued as their own turns.", "internal/agents/codex_chat_images_test.go")
+				claims = append(claims, claim(surface, provider, d, n))
+			} else if provider == "claude" {
 				d, n := same(Supported, "The Claude adapter advertises and tests this action.", "menubar/Tests/CommandemMenuBarTests")
 				claims = append(claims, claim(surface, provider, d, n))
 			} else {

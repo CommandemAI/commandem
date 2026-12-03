@@ -93,6 +93,9 @@ func runAgentTurnWithRetry(ctx context.Context, agent TurnAgent, opts ChatOpts, 
 				opts.privacyRecoveryContinuation = true
 			}
 			prompt = turnRetryContinuationPrompt
+			// The accepted turn already owns its images. Only a known
+			// rejection retries the original payload with attachments.
+			opts.codexImageAttachments = nil
 			opts = privacyAutomaticOpts(opts, "turn")
 		default:
 			return next, err
