@@ -198,6 +198,11 @@ func runGrokApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 	if err == nil {
 		return sid, nil
 	}
+	if errors.Is(err, errACPImagePromptUnsupported) {
+		// Only return Commandem's fixed refusal. The proxy needs its
+		// identity to restore the unsent seed and report blocked_send.
+		return sid, errACPImagePromptUnsupported
+	}
 	// A missing binary never spawns a process at all -- buildCommand returns
 	// before there is any child to produce a diagnostic, so this is the
 	// static, secret-free grokbin.NotFoundMsg string, not provider output.

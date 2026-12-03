@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/color"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -67,7 +68,10 @@ func TestGrokACPFixture(t *testing.T) {
 			if scenario == "auth-advertisement" {
 				auth = "synthetic-unsupported"
 			}
-			send(m.ID, map[string]any{"protocolVersion": version, "authMethods": []any{map[string]string{"id": auth}}, "agentCapabilities": map[string]any{"loadSession": strings.HasPrefix(scenario, "resume"), "promptCapabilities": map[string]bool{"image": false}}})
+			send(m.ID, map[string]any{"protocolVersion": version, "authMethods": []any{map[string]string{"id": auth}}, "agentCapabilities": map[string]any{"loadSession": strings.HasPrefix(scenario, "resume"), "promptCapabilities": map[string]bool{"image": scenario == "image-advertised"}}})
+			if scenario == "image-refused" {
+				fmt.Fprintln(os.Stderr, grokSyntheticDiagnostic)
+			}
 		case "session/new":
 			switch scenario {
 			case "quota-at-start":
@@ -119,6 +123,10 @@ func TestGrokACPFixture(t *testing.T) {
 			send(m.ID, map[string]any{})
 		case "session/prompt":
 			switch scenario {
+			case "image-advertised", "image-refused":
+				record(map[string]any{"image_fixture_prompt": m.Params})
+				send(m.ID, map[string]string{"stopReason": "end_turn"})
+				continue
 			case "quota-at-prompt":
 				rpcErr(m.ID, "Rate limit reached; resets at 2026-12-03T00:00:00Z: "+grokSyntheticDiagnostic)
 				continue
@@ -260,7 +268,11 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 	}
 	wrapper := filepath.Join(root, "grok-fake")
 	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
-	body := "#!/bin/sh\nCOMMANDEM_GROK_QUAL_PEER=1 COMMANDEM_GROK_QUAL_ROOT=" + quote(root) + " COMMANDEM_GROK_QUAL_SCENARIO=" + quote(scenario) + " COMMANDEM_GROK_QUAL_ARGS=\"$*\" exec " + quote(exe) + " -test.run=^TestGrokACPFixture$\n"
+	body := "#!/bin/sh\n"
+	if scenario == "image-unwatched" {
+		body += ": > " + quote(filepath.Join(root, "provider-invoked")) + "\n"
+	}
+	body += "COMMANDEM_GROK_QUAL_PEER=1 COMMANDEM_GROK_QUAL_ROOT=" + quote(root) + " COMMANDEM_GROK_QUAL_SCENARIO=" + quote(scenario) + " COMMANDEM_GROK_QUAL_ARGS=\"$*\" exec " + quote(exe) + " -test.run=^TestGrokACPFixture$\n"
 	if e := os.WriteFile(wrapper, []byte(body), 0700); e != nil {
 		t.Fatal(e)
 	}
@@ -269,7 +281,11 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 	t.Setenv("XAI_API_KEY", "synthetic-inherited-value")
 	t.Setenv("GROK_CONFIG", "synthetic-inherited-config")
 	t.Setenv("HTTPS_PROXY", "synthetic-inherited-proxy")
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	timeout := 3 * time.Second
+	if strings.HasPrefix(scenario, "image-") {
+		timeout = 10 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 	decisions := make(chan decisionLine, 1)
 	var events []ChatEvent
@@ -304,8 +320,26 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 		if err = grokACPAdmission(opts); err == nil {
 			_, err = loadACPChatHistory(ctx, grokACPConfig(), opts, opts.ResumeID, func(e ChatEvent) { events = append(events, e) })
 		}
-	} else if scenario == "multi-turn" || strings.HasPrefix(scenario, "resume") {
+	} else if scenario == "multi-turn" || strings.HasPrefix(scenario, "resume") || strings.HasPrefix(scenario, "image-") {
 		input := "{\"text\":\"first\"}\n{\"text\":\"second\"}\n"
+		if strings.HasPrefix(scenario, "image-") {
+			image := codexImageFixture(t, color.NRGBA{R: 255, A: 255})
+			var turns strings.Builder
+			enc := json.NewEncoder(&turns)
+			if scenario == "image-unwatched" {
+				opts.InteractiveApproval = false
+				opts.approvalDecisions = nil
+			}
+			if err := enc.Encode(userTurn{Text: "attachment caption", Images: []string{image}}); err != nil {
+				t.Fatal(err)
+			}
+			if scenario != "image-unwatched" {
+				if err := enc.Encode(userTurn{Text: "text continuation"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			input = turns.String()
+		}
 		if strings.HasPrefix(scenario, "resume") {
 			opts.ResumeID = "grok-synthetic-owned"
 			input = "{\"text\":\"continue\"}\n"
@@ -350,7 +384,7 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 		})
 	}
 	data, readErr := os.ReadFile(filepath.Join(root, "received.jsonl"))
-	if readErr != nil && strings.Contains(scenario, "-idle") && os.IsNotExist(readErr) {
+	if readErr != nil && (strings.Contains(scenario, "-idle") || scenario == "image-unwatched") && os.IsNotExist(readErr) {
 		// The saved session is shown from local files; the peer never started.
 		return err, nil, events, root
 	}
@@ -367,6 +401,93 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 	}
 	t.Logf("DELIVERED scenario=%s receipt=%s", scenario, strings.TrimSpace(string(data)))
 	return err, records, events, root
+}
+
+func TestGrokACPImagesRespectCapabilityAndWatch(t *testing.T) {
+	for _, scenario := range []string{"image-advertised", "image-refused", "image-unwatched"} {
+		t.Run(scenario, func(t *testing.T) {
+			err, records, events, root := grokQualificationRun(t, scenario)
+			if err != nil {
+				t.Fatal(err)
+			}
+			type block struct {
+				Type     string `json:"type"`
+				Text     string `json:"text"`
+				MIMEType string `json:"mimeType"`
+				Data     string `json:"data"`
+			}
+			var prompts [][]block
+			initialized := 0
+			for _, record := range records {
+				if record["method"] == "initialize" {
+					initialized++
+				}
+				if raw, exists := record["image_fixture_prompt"]; exists {
+					var request struct {
+						SessionID string  `json:"sessionId"`
+						Prompt    []block `json:"prompt"`
+					}
+					bytes, err := json.Marshal(raw)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := json.Unmarshal(bytes, &request); err != nil || request.SessionID != "grok-synthetic-owned" {
+						t.Fatalf("invalid Grok ACP prompt receipt: session=%q err=%v", request.SessionID, err)
+					}
+					prompts = append(prompts, request.Prompt)
+				}
+			}
+			wantPrompts, wantBlocked := 1, 1
+			switch scenario {
+			case "image-advertised":
+				wantPrompts, wantBlocked = 2, 0
+			case "image-unwatched":
+				wantPrompts = 0
+				if _, err := os.Stat(filepath.Join(root, "provider-invoked")); !os.IsNotExist(err) || len(records) != 0 {
+					t.Fatalf("unwatched Grok image send must refuse before spawn: wrapper marker error=%v", err)
+				}
+			}
+			if len(prompts) != wantPrompts {
+				t.Fatalf("Grok peer received %d prompts, want %d for %s", len(prompts), wantPrompts, scenario)
+			}
+			if wantPrompts > 0 {
+				last := prompts[len(prompts)-1]
+				if initialized != 1 || len(last) != 1 || last[0] != (block{Type: "text", Text: "text continuation"}) {
+					t.Fatal("Grok text continuation must use the original peer and carry no image")
+				}
+			}
+			if scenario == "image-advertised" {
+				first := prompts[0]
+				image := codexImageFixture(t, color.NRGBA{R: 255, A: 255})
+				if len(first) != 2 || first[0] != (block{Type: "text", Text: "attachment caption"}) ||
+					first[1] != (block{Type: "image", MIMEType: "image/png", Data: image}) {
+					t.Fatal("Grok image prompt did not preserve caption, MIME type, and exact fixture bytes")
+				}
+			}
+			blocked, results := 0, 0
+			for _, event := range events {
+				if event.Event == "hello" {
+					for _, capability := range event.Capabilities {
+						if capability == "images" {
+							t.Fatal("Grok hello must not advertise images before peer negotiation")
+						}
+					}
+				}
+				if strings.Contains(event.Message+event.Text, grokSyntheticDiagnostic) {
+					t.Fatal("Grok leaked raw peer diagnostics")
+				}
+				if event.Event == "error" && event.ErrorClass == chatErrorBlockedSend && strings.Contains(event.Message, "no part of this message was sent") {
+					blocked++
+				}
+				if event.Event == "result" && event.Session == "grok-synthetic-owned" {
+					results++
+				}
+			}
+			if blocked != wantBlocked || results != wantPrompts {
+				t.Fatalf("Grok chat results=%d safe blocked_send=%d, want %d and %d", results, blocked, wantPrompts, wantBlocked)
+			}
+		})
+	}
 }
 
 func TestGrokACPChatKeepsPeerAndReplaysOnResume(t *testing.T) {
