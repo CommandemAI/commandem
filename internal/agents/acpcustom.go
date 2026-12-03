@@ -237,6 +237,7 @@ func loadACPChatHistory(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 		peer.close()
 	} else {
 		opts.acpPeerOwner.peer = peer
+		peer.images.publish(sid, peer.imagePrompt)
 	}
 	return sid, nil
 }

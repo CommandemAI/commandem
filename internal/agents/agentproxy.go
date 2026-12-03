@@ -316,6 +316,11 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	_, grokACP := agent.(grokTurnAgent)
 	watchedGeminiACP := agent.Name() == "gemini" && GeminiApprovalEnabled(opts)
 	negotiatedACPImages := customACP || watchedGeminiACP || (grokACP && interactive)
+	if negotiatedACPImages {
+		// Use the synchronized chat writer, never a turn-local callback:
+		// a peer can disconnect while the composer is idle.
+		opts.acpCapabilityEmit = emit
+	}
 	capabilities := []string{"interrupt"}
 	if chatImagesSupported(agent, opts) {
 		capabilities = append(capabilities, "images")

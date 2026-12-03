@@ -323,6 +323,7 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 	} else if scenario == "multi-turn" || strings.HasPrefix(scenario, "resume") || strings.HasPrefix(scenario, "image-") {
 		input := "{\"text\":\"first\"}\n{\"text\":\"second\"}\n"
 		if strings.HasPrefix(scenario, "image-") {
+			opts.Account = "image-fixture-account"
 			image := codexImageFixture(t, color.NRGBA{R: 255, A: 255})
 			var turns strings.Builder
 			enc := json.NewEncoder(&turns)
@@ -465,6 +466,7 @@ func TestGrokACPImagesRespectCapabilityAndWatch(t *testing.T) {
 				}
 			}
 			blocked, results := 0, 0
+			sawSession, sawImages, sawRevoke := false, false, false
 			for _, event := range events {
 				if event.Event == "hello" {
 					for _, capability := range event.Capabilities {
@@ -482,9 +484,39 @@ func TestGrokACPImagesRespectCapabilityAndWatch(t *testing.T) {
 				if event.Event == "result" && event.Session == "grok-synthetic-owned" {
 					results++
 				}
+				if event.Event == "session" && event.Session == "grok-synthetic-owned" {
+					sawSession = true
+				}
+				if event.Event == "capabilities" {
+					raw, err := json.Marshal(event)
+					if err != nil {
+						t.Fatal(err)
+					}
+					var metadata struct {
+						ImagesAvailable *bool `json:"images_available"`
+					}
+					if err := json.Unmarshal(raw, &metadata); err != nil || metadata.ImagesAvailable == nil {
+						t.Fatal("Grok capability event lacks an explicit image state")
+					}
+					if !sawSession || event.Provider != "grok" || event.Account != "image-fixture-account" ||
+						event.Session != "grok-synthetic-owned" || scenario == "image-unwatched" {
+						t.Fatal("Grok capability escaped its watched provider/account/session scope")
+					}
+					if *metadata.ImagesAvailable {
+						sawImages = true
+					} else if sawImages {
+						sawRevoke = true
+					}
+				}
 			}
 			if blocked != wantBlocked || results != wantPrompts {
 				t.Fatalf("Grok chat results=%d safe blocked_send=%d, want %d and %d", results, blocked, wantPrompts, wantBlocked)
+			}
+			if scenario == "image-advertised" && (!sawImages || !sawRevoke) {
+				t.Fatalf("Grok peer did not publish and clear negotiated images: enabled=%v cleared=%v", sawImages, sawRevoke)
+			}
+			if scenario != "image-advertised" && sawImages {
+				t.Fatal("unqualified Grok peer published image support")
 			}
 		})
 	}

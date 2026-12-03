@@ -541,6 +541,7 @@ func TestCustomACPImageCapabilityGatesWholeTurn(t *testing.T) {
 				t.Errorf("text continuation restarted the peer: initialize=%d, new/load=%d", initializes, sessions)
 			}
 			results, blocked := 0, 0
+			gotSession, sawImages, sawRevoke := false, false, false
 			for line := range strings.Lines(output.String()) {
 				var e ChatEvent
 				if err := json.Unmarshal([]byte(line), &e); err != nil {
@@ -549,12 +550,37 @@ func TestCustomACPImageCapabilityGatesWholeTurn(t *testing.T) {
 				if e.Event == "result" && e.Session == "custom-owned" {
 					results++
 				}
+				if e.Event == "session" && e.Session == "custom-owned" {
+					gotSession = true
+				}
+				if e.Event == "capabilities" {
+					var wire struct {
+						ImagesAvailable *bool `json:"images_available"`
+					}
+					if err := json.Unmarshal([]byte(line), &wire); err != nil || wire.ImagesAvailable == nil {
+						t.Fatalf("capabilities missing an explicit image state: %v", err)
+					}
+					if !gotSession || e.Session != "custom-owned" || e.Provider != "acp:fixture" || e.Account != "default" {
+						t.Fatal("image metadata lacks confirmed session/account scope")
+					}
+					if *wire.ImagesAvailable {
+						sawImages = true
+					} else if sawImages {
+						sawRevoke = true
+					}
+				}
 				if e.Event == "error" && e.ErrorClass == chatErrorBlockedSend {
 					blocked++
 				}
 			}
 			if results != len(want) || blocked != wantBlocked {
 				t.Errorf("chat wire results=%d blocked_send=%d, want %d and %d", results, blocked, len(want), wantBlocked)
+			}
+			if tc.capability == "true" && (!sawImages || !sawRevoke) {
+				t.Fatalf("owned peer did not publish and clear negotiated images: enabled=%v cleared=%v", sawImages, sawRevoke)
+			}
+			if tc.capability != "true" && sawImages {
+				t.Fatal("peer without image support published a positive capability")
 			}
 			if wantBlocked != 0 {
 				if strings.Contains(output.String(), caption) || strings.Contains(output.String(), image) {
