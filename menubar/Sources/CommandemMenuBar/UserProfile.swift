@@ -246,8 +246,26 @@ enum ProfileDefaultAccountSwitch {
            !AgentAccountPrefs.hasOverride(agent: agent, for: project, preferenceKey: project) {
             return startedOn
         }
+        // A NEW Claude chat with no saved choice anywhere starts on the account
+        // with the fewest live lanes. Any saved choice (this key, the project,
+        // or the owner's default for new chats) wins; so does a pick already
+        // made for this key, which keeps the answer stable until the chat
+        // starts and its account is saved.
+        if agent == "claude",
+           !AgentAccountPrefs.hasOverride(agent: agent, for: project, preferenceKey: preferenceKey),
+           !AgentAccountPrefs.hasOverride(agent: agent, for: project, preferenceKey: project),
+           !AgentAccountPrefs.hasExplicitGlobal(agent: agent) {
+            if let chosen = balancedPicks[key] { return chosen }
+            if AgentAccountProfiles.isLoaded("claude"),
+               let chosen = ClaudeLaneBalanceCache.pick(accounts: AgentAccountProfiles.accounts(for: "claude")) {
+                balancedPicks[key] = chosen
+                return chosen
+            }
+        }
         return AgentAccountPrefs.account(agent: agent, for: project, preferenceKey: preferenceKey)
     }
+    @MainActor private static var balancedPicks: [Key: String] = [:]
+    @MainActor static func resetBalancedPicksForTesting() { balancedPicks = [:] }
     /// The account the live chat for this key started on, if any.
     @MainActor static func startedAccount(agent: String, project: String, preferenceKey: String) -> String? {
         let started = ChatRegistry.shared.existingChat(project: project, key: preferenceKey, agent: agent)?.startedAccount
@@ -270,6 +288,7 @@ enum ProfileDefaultAccountSwitch {
     }
     @MainActor static func clearPrivatePin(agent: String, project: String, preferenceKey: String) {
         privatePins[Key(project, preferenceKey, agent)] = nil
+        balancedPicks[Key(project, preferenceKey, agent)] = nil
     }
     /// Only a committed explicit choice retires a volatile default-preservation
     /// pin. Unchanged and deferred requests leave the pin intact.

@@ -1396,6 +1396,10 @@ struct CommandemWindowView: View {
         guard let sel = selection else { return }
         let pane = ChatRegistry.storageKey(for: sel, secondary: false)
         flushDepartingComposer(forPane: pane)
+        // Read the live lane counts outside the view body, for the NEXT new
+        // Claude chat's account pick (fewest live lanes; see ClaudeLaneBalancer).
+        let cliPath = model.commandemPath
+        Task { await ClaudeLaneBalanceCache.refresh(commandemPath: cliPath) }
         ChatTabStore.addTab(to: pane)
     }
 
