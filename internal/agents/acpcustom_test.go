@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"image/color"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -31,12 +33,23 @@ func TestCustomACPFixture(t *testing.T) {
 	expectResume := os.Getenv("COMMANDEM_CUSTOM_ACP_EXPECT_RESUME")
 	enc := json.NewEncoder(os.Stdout)
 	dec := json.NewDecoder(os.Stdin)
+	var imageTrace *json.Encoder
+	if path := os.Getenv("COMMANDEM_CUSTOM_ACP_IMAGE_TRACE"); path != "" {
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0600)
+		if err != nil {
+			os.Exit(20)
+		}
+		imageTrace = json.NewEncoder(f)
+	}
 	var promptID json.RawMessage
 	prompts := 0
 	for {
 		var msg acpRPC
 		if dec.Decode(&msg) != nil {
 			os.Exit(0)
+		}
+		if imageTrace != nil && imageTrace.Encode(msg) != nil {
+			os.Exit(21)
 		}
 		send := func(v any) {
 			if enc.Encode(v) != nil {
@@ -51,7 +64,11 @@ func TestCustomACPFixture(t *testing.T) {
 		}
 		switch msg.Method {
 		case "initialize":
-			response(msg.ID, map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]bool{"loadSession": os.Getenv("COMMANDEM_CUSTOM_ACP_NO_LOAD") == ""}, "agentInfo": map[string]string{"name": "fixture", "version": "1"}})
+			caps := map[string]any{"loadSession": os.Getenv("COMMANDEM_CUSTOM_ACP_NO_LOAD") == ""}
+			if image := os.Getenv("COMMANDEM_CUSTOM_ACP_IMAGE_CAPABILITY"); image != "" {
+				caps["promptCapabilities"] = map[string]bool{"image": image == "true"}
+			}
+			response(msg.ID, map[string]any{"protocolVersion": 1, "agentCapabilities": caps, "agentInfo": map[string]string{"name": "fixture", "version": "1"}})
 		case "session/new":
 			if expectedHome := os.Getenv("COMMANDEM_CUSTOM_ACP_COPILOT_CATALOG_HOME"); expectedHome != "" &&
 				(os.Getenv("COPILOT_HOME") != expectedHome || os.Getenv(agentaccount.CopilotTokenEnv) != copilotCredentialCanary ||
@@ -89,6 +106,10 @@ func TestCustomACPFixture(t *testing.T) {
 			}
 			response(msg.ID, map[string]any{})
 		case "session/prompt":
+			if imageTrace != nil {
+				response(msg.ID, map[string]any{"stopReason": "end_turn"})
+				continue
+			}
 			prompts++
 			if os.Getenv("COMMANDEM_CUSTOM_ACP_ONE_PEER") == "1" && strings.Contains(string(msg.Params), "second turn") && prompts != 2 {
 				os.Exit(8)
@@ -427,6 +448,214 @@ func TestCustomACPSecondTurnKeepsPeerWithoutLoadCapability(t *testing.T) {
 	}
 	if results != 2 {
 		t.Fatalf("got %d completed turns on the same ACP peer, want 2", results)
+	}
+}
+
+func TestCustomACPImageCapabilityGatesWholeTurn(t *testing.T) {
+	type block struct {
+		Type     string `json:"type"`
+		Text     string `json:"text"`
+		MIMEType string `json:"mimeType"`
+		Data     string `json:"data"`
+	}
+	for _, tc := range []struct {
+		name       string
+		capability string
+	}{
+		{"advertised", "true"},
+		{"false", "false"},
+		{"omitted", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("COMMANDEM_SUPPORT_DIR", "")
+			profile := customACPFixture(t, acpagent.SandboxNone)
+			stateDir := os.Getenv("COMMANDEM_HOME")
+			tracePath := filepath.Join(t.TempDir(), "requests.jsonl")
+			t.Setenv("COMMANDEM_CUSTOM_ACP_IMAGE_TRACE", tracePath)
+			t.Setenv("COMMANDEM_CUSTOM_ACP_IMAGE_CAPABILITY", tc.capability)
+			image := codexImageFixture(t, color.NRGBA{R: 255, A: 255})
+			const caption = "must not travel without its image"
+			var input, output strings.Builder
+			enc := json.NewEncoder(&input)
+			for _, turn := range []userTurn{
+				{Text: "before the attachment"},
+				{Text: caption, Images: []string{image}},
+				{Text: "after the attachment"},
+			} {
+				if err := enc.Encode(turn); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			opts := ChatOpts{Project: "fixture-project", WorkingDir: t.TempDir()}
+			if err := ChatViaAgent(ctx, &acpCustomAgent{profile: profile.Name}, opts, strings.NewReader(input.String()), &output); err != nil {
+				t.Fatal(err)
+			}
+			trace, err := os.ReadFile(tracePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var prompts [][]block
+			initializes, sessions := 0, 0
+			for line := range strings.Lines(string(trace)) {
+				var msg acpRPC
+				if err := json.Unmarshal([]byte(line), &msg); err != nil {
+					t.Fatal(err)
+				}
+				switch msg.Method {
+				case "initialize":
+					initializes++
+				case "session/new", "session/load":
+					sessions++
+				case "session/prompt":
+					var request struct {
+						SessionID string  `json:"sessionId"`
+						Prompt    []block `json:"prompt"`
+					}
+					if err := json.Unmarshal(msg.Params, &request); err != nil || request.SessionID != "custom-owned" {
+						t.Fatalf("invalid captured ACP prompt session: %q, %v", request.SessionID, err)
+					}
+					prompts = append(prompts, request.Prompt)
+				}
+			}
+			want := [][]block{{{Type: "text", Text: "before the attachment"}}}
+			wantBlocked := 1
+			if tc.capability == "true" {
+				want = append(want, []block{
+					{Type: "text", Text: caption},
+					{Type: "image", MIMEType: "image/png", Data: image},
+				})
+				wantBlocked = 0
+			}
+			want = append(want, []block{{Type: "text", Text: "after the attachment"}})
+			if len(prompts) != len(want) {
+				t.Fatalf("ACP peer received %d prompts, want %d for image capability %s", len(prompts), len(want), tc.name)
+			}
+			for i, blocks := range want {
+				if !slices.Equal(prompts[i], blocks) {
+					t.Errorf("ACP prompt %d did not preserve its exact text, MIME type and image data", i+1)
+				}
+			}
+			if initializes != 1 || sessions != 1 {
+				t.Errorf("text continuation restarted the peer: initialize=%d, new/load=%d", initializes, sessions)
+			}
+			results, blocked := 0, 0
+			for line := range strings.Lines(output.String()) {
+				var e ChatEvent
+				if err := json.Unmarshal([]byte(line), &e); err != nil {
+					t.Fatal(err)
+				}
+				if e.Event == "result" && e.Session == "custom-owned" {
+					results++
+				}
+				if e.Event == "error" && e.ErrorClass == chatErrorBlockedSend {
+					blocked++
+				}
+			}
+			if results != len(want) || blocked != wantBlocked {
+				t.Errorf("chat wire results=%d blocked_send=%d, want %d and %d", results, blocked, len(want), wantBlocked)
+			}
+			if wantBlocked != 0 {
+				if strings.Contains(output.String(), caption) || strings.Contains(output.String(), image) {
+					t.Fatal("blocked ACP payload appeared on the chat event stream")
+				}
+				if err := filepath.WalkDir(stateDir, func(path string, entry os.DirEntry, err error) error {
+					if err != nil {
+						return err
+					}
+					if !entry.Type().IsRegular() {
+						return nil
+					}
+					data, err := os.ReadFile(path)
+					if err != nil {
+						return err
+					}
+					if strings.Contains(string(data), caption) || strings.Contains(string(data), image) {
+						t.Errorf("blocked ACP payload persisted in %s", filepath.Base(path))
+					}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+type acpImageEventWriter func([]byte)
+
+func (f acpImageEventWriter) Write(data []byte) (int, error) {
+	f(data)
+	return len(data), nil
+}
+
+func TestCustomACPRefusesFirstImageBeforeCreatingSession(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", "")
+	profile := customACPFixture(t, acpagent.SandboxNone)
+	tracePath := filepath.Join(t.TempDir(), "requests.jsonl")
+	t.Setenv("COMMANDEM_CUSTOM_ACP_IMAGE_TRACE", tracePath)
+	t.Setenv("COMMANDEM_CUSTOM_ACP_IMAGE_CAPABILITY", "false")
+	image := codexImageFixture(t, color.NRGBA{R: 255, A: 255})
+	const caption = "refused first image caption"
+	const continuation = "text continuation"
+	var input strings.Builder
+	enc := json.NewEncoder(&input)
+	for _, turn := range []userTurn{{Text: caption, Images: []string{image}}, {Text: continuation}} {
+		if err := enc.Encode(turn); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var blockedTrace []byte
+	var blockedTraceErr error
+	blocked, results := 0, 0
+	output := acpImageEventWriter(func(data []byte) {
+		var event ChatEvent
+		if err := json.Unmarshal(data, &event); err != nil {
+			return
+		}
+		switch {
+		case event.Event == "error" && event.ErrorClass == chatErrorBlockedSend:
+			blocked++
+			// ChatViaAgent writes this terminal frame synchronously before
+			// it dispatches the next queued turn.
+			blockedTrace, blockedTraceErr = os.ReadFile(tracePath)
+		case event.Event == "result" && event.Session == "custom-owned":
+			results++
+		}
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	opts := ChatOpts{Project: "fixture-project", WorkingDir: t.TempDir(), NoSeed: true}
+	if err := ChatViaAgent(ctx, &acpCustomAgent{profile: profile.Name}, opts, strings.NewReader(input.String()), output); err != nil {
+		t.Fatal(err)
+	}
+	methods := func(trace []byte) []string {
+		t.Helper()
+		var out []string
+		for line := range strings.Lines(string(trace)) {
+			var request acpRPC
+			if err := json.Unmarshal([]byte(line), &request); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, request.Method)
+		}
+		return out
+	}
+	if got := methods(blockedTrace); blocked != 1 || blockedTraceErr != nil || !slices.Equal(got, []string{"initialize"}) {
+		t.Fatalf("first image refusal must follow initialize alone: methods=%v blocked_send=%d trace error=%v", got, blocked, blockedTraceErr)
+	}
+	fullTrace, err := os.ReadFile(tracePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := methods(fullTrace); results != 1 || !slices.Equal(got, []string{"initialize", "session/new", "session/prompt"}) {
+		t.Fatalf("text continuation must create one session on the original peer: methods=%v results=%d", got, results)
+	}
+	trace := string(fullTrace)
+	if strings.Contains(trace, caption) || strings.Contains(trace, image) || !strings.Contains(trace, continuation) {
+		t.Fatal("peer must receive only the text continuation, never the refused payload")
 	}
 }
 

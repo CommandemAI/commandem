@@ -424,7 +424,9 @@ type ChatImageReference struct {
 // ChatOpts configures one proxy session.
 type ChatOpts struct {
 	codexImageAttachments []string // per-turn base64 input; never persisted in the local chat copy
-	CheckScopeID          string   // explicit isolated Mission-check epoch; no ordinary chat default
+	acpImages             [][]byte // validated per-turn attachment bytes, never persisted
+	onACPImagePromptSent  func(sessionID string)
+	CheckScopeID          string // explicit isolated Mission-check epoch; no ordinary chat default
 	approvalConversation  string
 	toolGrantProvider     string
 	Project               string // display name (lock + hello)
