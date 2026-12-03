@@ -103,3 +103,35 @@ test("InboxScreen: a read-only device sees every inline action disabled", () => 
   );
   assert.equal((html.match(/disabled=""/g) ?? []).length, 3);
 });
+
+// Mission m-10ee9e67 (screen audit): the list merges three reads. When the
+// project-attention or runs read failed, "Nothing needs you right now." is a
+// false all-clear, not an empty result.
+function failed<T>(reason: string): PolledResource<T> {
+  const r = new PolledResource<T>(() => new Promise<T>(() => {}), { intervalMs: 999999 });
+  r.stateSignal.set({ data: null, error: reason, loading: false, stale: false, fetchedAt: null });
+  return r;
+}
+
+test("InboxScreen: a failed attention read is an error, never 'Nothing needs you'", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(InboxScreen, props(EMPTY, { status: failed<StatusResponse>("Service Unavailable (503)") })),
+  );
+  assert.match(html, /role="alert"/);
+  assert.match(html, /Service Unavailable \(503\)/);
+  assert.doesNotMatch(html, /Nothing needs you right now/);
+});
+
+test("InboxScreen: a failed runs read is an error, never 'Nothing needs you'", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(InboxScreen, props(EMPTY, { queue: failed<QueueResponse>("Bad Gateway (502)") })),
+  );
+  assert.match(html, /role="alert"/);
+  assert.doesNotMatch(html, /Nothing needs you right now/);
+});
+
+test("InboxScreen control: all three reads healthy and empty still says nothing needs you", () => {
+  const html = renderToStaticMarkup(React.createElement(InboxScreen, props(EMPTY)));
+  assert.match(html, /Nothing needs you right now\./);
+  assert.doesNotMatch(html, /role="alert"/);
+});
