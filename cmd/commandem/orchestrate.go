@@ -428,9 +428,13 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		roster = append(roster, swarm.Worker{Project: cfg.Name, Task: st.Task, Role: string(b.Role),
 			Agent: b.Agent, Model: b.Model, Effort: eff, Account: b.Account})
 	}
-	launch, lerr := beginSwarm(newSwarmSpec(swarm.OriginOrchestrate, swarmName, swarmIDFlag,
-		fmt.Sprintf("orchestrate %s: %d sub-tasks", cfg.Name, len(subtasks))),
-		roster, swarm.Caps{MaxTurns: maxTurns, MaxBudgetUSD: maxBudget, Fanout: fanout}, verifyCmd)
+	spec := newSwarmSpec(swarm.OriginOrchestrate, swarmName, swarmIDFlag,
+		fmt.Sprintf("orchestrate %s: %d sub-tasks", cfg.Name, len(subtasks)))
+	if swarmCanonicalMissionRef(*cfg, missionRef) {
+		spec.missionRefs = map[string]string{cfg.Name: missionRef}
+	}
+	launch, lerr := beginSwarm(spec, roster,
+		swarm.Caps{MaxTurns: maxTurns, MaxBudgetUSD: maxBudget, Fanout: fanout}, verifyCmd)
 	if lerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: refusing to dispatch orchestrate workers without a swarm record: %v\n", lerr)
 		return 1
@@ -1411,6 +1415,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			roster[i] = swarm.Worker{Project: a.proj.Name, Task: a.task, Role: string(b.Role),
 				Agent: b.Agent, Model: b.Model, Effort: effort, Account: b.Account, Loadout: initialOpts.loadout, Verify: initialOpts.verifyCmd}
 		}
+		o.swarm.missionRefs = swarmAssignmentMissionRefs(assignments, workerOptions)
 		l, err := beginSwarm(o.swarm, roster, swarm.Caps{MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget, Fanout: o.fanout}, o.verifyCmd)
 		if err != nil {
 			return nil, fmt.Errorf("refusing to dispatch %s workers without a swarm record: %w", o.kind, err)
