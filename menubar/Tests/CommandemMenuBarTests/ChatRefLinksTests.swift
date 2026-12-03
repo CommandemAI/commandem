@@ -32,6 +32,7 @@ final class ChatRefLinksTests: XCTestCase {
         MissionNameIndex.replaceAll(priorIndex)
         ChatRefCache.shared.laneSource = priorLanes
         ChatRefCache.shared.git = priorGit
+        ChatRefCache.shared.now = { Date() }
         ChatRefCache.shared.resetForTesting()
         super.tearDown()
     }
@@ -213,7 +214,7 @@ final class ChatRefLinksTests: XCTestCase {
     func testCommitNotOnMainAndUnknownCommit() async {
         ChatRefCache.shared.git = { _, args in
             switch args.first {
-            case "log": return args.last == "aaaaaaa1" ? "wip: something" : nil
+            case "log": return args.contains("aaaaaaa1") ? "wip: something" : nil
             case "rev-list": return "2"
             default: return "ok"
             }
@@ -282,6 +283,144 @@ final class ChatRefLinksTests: XCTestCase {
         XCTAssertTrue(linked.contains("agent/x-y"), "\(linked)")
         XCTAssertFalse(linked.contains("5f87cdfc3"), "a hash inside a fence is not linked: \(linked)")
     }
+
+    // MARK: review findings (Mission m-539f655a)
+
+    private func waitUntil(_ what: String, timeout: TimeInterval = 10, _ cond: @escaping () -> Bool) {
+        let done = expectation(description: what)
+        DispatchQueue.global().async {
+            for _ in 0..<Int(timeout / 0.02) { if cond() { done.fulfill(); return }; Thread.sleep(forTimeInterval: 0.02) }
+        }
+        wait(for: [done], timeout: timeout + 2)
+    }
+
+    /// Many distinct references never exceed the lookup caps: at most 4 git
+    /// calls at once, and a repeated read of one key starts no second lookup.
+    func testManyDistinctRefsKeepGitConcurrencyBounded() {
+        let gate = DispatchSemaphore(value: 0)
+        let counters = ConcurrencyCounter()
+        ChatRefCache.shared.git = { _, args in
+            counters.enter()
+            gate.wait()
+            counters.leave()
+            return args.first == "log" ? "subject" : "0"
+        }
+        for i in 0..<100 {
+            let hex = String(format: "%07x", 0xabc0000 + i)
+            _ = ChatRefCache.shared.card(for: ChatRefTarget(kind: .commit, value: hex + "a"), root: "/tmp/fixture")
+            _ = ChatRefCache.shared.card(for: ChatRefTarget(kind: .commit, value: hex + "a"), root: "/tmp/fixture") // dedupe
+        }
+        Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertLessThanOrEqual(counters.peak, ChatRefCache.maxConcurrent, "concurrent git lookups are capped")
+        XCTAssertLessThanOrEqual(ChatRefCache.shared.queuedCountForTesting, ChatRefCache.maxQueued)
+        for _ in 0..<2000 { gate.signal() }
+        waitUntil("drained") { ChatRefCache.shared.queuedCountForTesting == 0 && counters.current == 0 }
+        XCTAssertLessThanOrEqual(counters.peak, ChatRefCache.maxConcurrent)
+    }
+
+    /// The card cache is a bounded LRU: after more distinct refs than it holds,
+    /// the oldest is looked up again instead of staying cached forever.
+    func testCardCacheIsABoundedLRU() {
+        let logCalls = LockedList()
+        ChatRefCache.shared.git = { _, args in
+            if args.first == "log" { logCalls.append(args.joined(separator: " ")) }
+            return args.first == "log" ? "subject" : "0"
+        }
+        func hex(_ i: Int) -> String { String(format: "%08x", 0x1000000 + i) }
+        let n = ChatRefCache.maxCards + 40
+        for i in 0..<n {
+            let t = ChatRefTarget(kind: .commit, value: hex(i))
+            _ = ChatRefCache.shared.card(for: t, root: "/tmp/fixture")
+            waitUntil("resolved \(i)") { !ChatRefCache.shared.card(for: t, root: "/tmp/fixture").pending }
+        }
+        XCTAssertLessThanOrEqual(ChatRefCache.shared.cachedCardCountForTesting, ChatRefCache.maxCards)
+        let before = logCalls.items.count
+        _ = ChatRefCache.shared.card(for: ChatRefTarget(kind: .commit, value: hex(0)), root: "/tmp/fixture")
+        waitUntil("oldest looked up again") { logCalls.items.count > before }
+    }
+
+    /// A reference that is not a plain hash or ref name is never handed to git,
+    /// and every user-derived revision is followed by `--`.
+    func testUnsafeRefsNeverReachGitAndRevisionsEndWithDoubleDash() async {
+        let calls = LockedList()
+        let git: ChatRefCache.GitRunner = { _, args in calls.append(args.joined(separator: " ")); return "ok" }
+        for bad in ["-oops", "--output=x", "-", "--upload-pack=touch /tmp/x", "a b", "x\n--stat", ".hidden", "agent/../x"] {
+            let c = await ChatRefCache.resolveGit(ChatRefTarget(kind: .branch, value: bad), root: "/tmp/x", git: git)
+            XCTAssertEqual(c.title, "Not a usable reference", bad)
+        }
+        let c = await ChatRefCache.resolveGit(ChatRefTarget(kind: .commit, value: "--output=xxxxxxx"), root: "/tmp/x", git: git)
+        XCTAssertEqual(c.title, "Not a usable reference")
+        XCTAssertTrue(calls.items.isEmpty, "git was called for an unusable ref: \(calls.items)")
+        XCTAssertNil(ChatRefDetector.target(of: URL(string: "commandem-ref://branch/--output=x")!))
+        XCTAssertNil(ChatRefDetector.target(of: URL(string: "commandem-ref://commit/-oops")!))
+        _ = await ChatRefCache.resolveGit(ChatRefTarget(kind: .commit, value: "19e031a63"), root: "/tmp/x", git: git)
+        for line in calls.items where line.hasPrefix("log") || line.hasPrefix("rev-list") {
+            XCTAssertTrue(line.hasSuffix(" --"), "a revision must be followed by --: \(line)")
+        }
+        XCTAssertFalse(calls.items.contains { $0.split(separator: " ").contains { $0.hasPrefix("-") && $0 != "-1" && $0 != "--" && $0 != "--count" && $0 != "--format=%s" && $0 != "--verify" && $0 != "--quiet" } })
+    }
+
+    /// The commit subject is capped and cleaned before it is shown.
+    func testCommitSubjectIsCappedAndStrippedOfBidiAndControls() async {
+        let evil = "fix \u{202E}gnp.exe\u{202C} \u{2066}x\u{2069} tab\there \u{0007}bell \u{0085}nel " + String(repeating: "long ", count: 80)
+        let git: ChatRefCache.GitRunner = { _, args in args.first == "log" ? evil : "0" }
+        let c = await ChatRefCache.resolveGit(ChatRefTarget(kind: .commit, value: "19e031a63"), root: "/tmp/x", git: git)
+        XCTAssertLessThanOrEqual(c.title.count, ChatRefCache.subjectLimit)
+        for u in c.title.unicodeScalars {
+            XCTAssertFalse((0x202A...0x202E).contains(u.value) || (0x2066...0x2069).contains(u.value), "bidi U+\(String(u.value, radix: 16))")
+            XCTAssertFalse(u.value < 0x20 || (0x7F...0x9F).contains(u.value), "control U+\(String(u.value, radix: 16))")
+        }
+        XCTAssertTrue(c.title.hasPrefix("fix gnp.exe x tab here bell nel"), c.title)
+    }
+
+    /// "Not on main yet" and "not found" refresh after a short TTL; "On main" stays.
+    func testNegativeAnswersExpireSoonerThanPositiveOnes() {
+        let clock = ClockBox(Date(timeIntervalSince1970: 1_800_000_000))
+        ChatRefCache.shared.now = { clock.value }
+        let onMain = LockedFlag()
+        let logCalls = LockedList()
+        ChatRefCache.shared.git = { _, args in
+            if args.first == "log" { logCalls.append("log") }
+            if args.first == "log" { return "subject" }
+            if args.first == "rev-list" { return onMain.value ? "0" : "3" }
+            return "ok"
+        }
+        let t = ChatRefTarget(kind: .commit, value: "19e031a63")
+        _ = ChatRefCache.shared.card(for: t, root: "/tmp/fixture")
+        waitUntil("first") { !ChatRefCache.shared.card(for: t, root: "/tmp/fixture").pending }
+        XCTAssertEqual(ChatRefCache.shared.card(for: t, root: "/tmp/fixture").lines.last, "Not on main yet")
+        // Within the negative TTL: served from cache, no new lookup.
+        clock.value = clock.value.addingTimeInterval(ChatRefCache.negativeTTL - 1)
+        XCTAssertEqual(ChatRefCache.shared.card(for: t, root: "/tmp/fixture").lines.last, "Not on main yet")
+        XCTAssertEqual(logCalls.items.count, 1)
+        // Past it, with the commit now on main: a fresh lookup, then the new answer.
+        onMain.value = true
+        clock.value = clock.value.addingTimeInterval(2)
+        _ = ChatRefCache.shared.card(for: t, root: "/tmp/fixture")
+        waitUntil("refreshed") { ChatRefCache.shared.card(for: t, root: "/tmp/fixture").lines.last == "On main" }
+        XCTAssertEqual(logCalls.items.count, 2)
+        // A positive answer is still served well past the negative TTL.
+        clock.value = clock.value.addingTimeInterval(ChatRefCache.negativeTTL * 5)
+        XCTAssertEqual(ChatRefCache.shared.card(for: t, root: "/tmp/fixture").lines.last, "On main")
+        XCTAssertEqual(logCalls.items.count, 2)
+    }
+}
+
+private final class ClockBox: @unchecked Sendable {
+    private let lock = NSLock(); private var d: Date
+    init(_ d: Date) { self.d = d }
+    var value: Date { get { lock.lock(); defer { lock.unlock() }; return d } set { lock.lock(); d = newValue; lock.unlock() } }
+}
+private final class LockedFlag: @unchecked Sendable {
+    private let lock = NSLock(); private var b = false
+    var value: Bool { get { lock.lock(); defer { lock.unlock() }; return b } set { lock.lock(); b = newValue; lock.unlock() } }
+}
+private final class ConcurrencyCounter: @unchecked Sendable {
+    private let lock = NSLock(); private var cur = 0; private var high = 0
+    func enter() { lock.lock(); cur += 1; high = max(high, cur); lock.unlock() }
+    func leave() { lock.lock(); cur -= 1; lock.unlock() }
+    var peak: Int { lock.lock(); defer { lock.unlock() }; return high }
+    var current: Int { lock.lock(); defer { lock.unlock() }; return cur }
 }
 
 private final class LockedList: @unchecked Sendable {
