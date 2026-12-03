@@ -9,6 +9,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
+import png_luminance
 import site_screenshots
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -162,6 +163,81 @@ class ClickWindowTests(unittest.TestCase):
             text = (GALLERY / name).read_text()
             self.assertNotRegex(text, r"https?://", name)
             self.assertNotIn("eval(", text)
+
+
+# Known label boxes (pixel extents of the label ink in the 1440x900 capture), measured from the
+# committed PNGs. They tie each hotspot to what is actually drawn: the box must hold bright
+# pixels in the image, and the hotspot must cover the whole box.
+# Tab labels sit in the y 52..68 band; the toolbar icons (Bridge is "dial.medium", Review is
+# "checkmark.rectangle.stack" in ProductLanguage.swift) sit in y 10..30 and never move.
+TAB_Y = (52, 68)
+ICON_Y = (10, 30)
+TOOLBAR = {"Bridge pane": (502, 516, *ICON_Y), "Review pane": (531, 543, *ICON_Y)}
+
+
+def tabs(chat, bridge, plan):
+    return {"Chat": (*chat, *TAB_Y), "Overview": (*bridge, *TAB_Y), "Plan": (*plan, *TAB_Y)}
+
+
+COLLAPSED_TABS = tabs((197, 246), (265, 320), (345, 384))
+TAB_LABEL_BOXES = {
+    ("plan", "single-collapsed"): {**tabs((197, 246), (266, 318), (344, 384)), **TOOLBAR},
+    ("plan", "dual-collapsed"): {**tabs((197, 246), (266, 318), (344, 384)), **TOOLBAR},
+    ("plan", "single-expanded"): {**tabs((457, 506), (526, 578), (604, 644)), **TOOLBAR},
+    ("plan", "dual-expanded"): {**tabs((457, 475), (495, 505), (532, 572)), **TOOLBAR},
+    ("overview", "single-collapsed"): {**COLLAPSED_TABS, **TOOLBAR},
+    ("overview", "dual-collapsed"): {**COLLAPSED_TABS, **TOOLBAR},
+    ("overview", "single-expanded"): {**tabs((397, 446), (465, 520), (545, 584)), **TOOLBAR},
+    ("overview", "dual-expanded"): {**tabs((397, 415), (434, 489), (512, 522)), **TOOLBAR},
+    ("chat", "dual-collapsed"): {"Chat": (197, 247, *TAB_Y), "Bridge": (267, 319, *TAB_Y), "Plan": (345, 384, *TAB_Y), **TOOLBAR},
+}
+for _screen in ("bridge", "review"):  # pane screens have no tab row: only the toolbar icons
+    for _variant in ("dual-expanded", "dual-collapsed", "single-expanded", "single-collapsed"):
+        TAB_LABEL_BOXES[(_screen, _variant)] = dict(TOOLBAR)
+INK_LUMINANCE = 105
+MIN_INK_PIXELS = 15
+
+
+def ink_pixels(path, x0, x1, y0, y1):
+    """Pixels brighter than INK_LUMINANCE inside the box, read with the repo's own PNG decoder."""
+    width, height, color_type, channels, palette, raw, row_bytes, stride = png_luminance._decode(path)
+    count = 0
+    for y, row in enumerate(png_luminance._unfilter_rows(raw, height, row_bytes, stride, channels)):
+        if y < y0:
+            continue
+        if y > y1:
+            break
+        for x, (r, g, b) in enumerate(png_luminance._row_rgb(row, width, color_type, channels, palette)):
+            if x0 <= x <= x1 and 0.299 * r + 0.587 * g + 0.114 * b > INK_LUMINANCE:
+                count += 1
+    return count
+
+
+class TabHotspotTests(unittest.TestCase):
+    def variant(self, screen, variant):
+        screens = {s["id"]: s for s in manifest()["screens"]}
+        return screens[screen]["variants"][variant]
+
+    def test_label_boxes_hold_label_ink_in_the_image(self):
+        # Guards the table itself: a box over empty pixels would make the hotspot check vacuous.
+        for (screen, variant), boxes in TAB_LABEL_BOXES.items():
+            v = self.variant(screen, variant)
+            path = ROOT / "gallery" / v["src"].lstrip("./")
+            for label, (x0, x1, y0, y1) in boxes.items():
+                n = ink_pixels(path, x0, x1, y0, y1)
+                self.assertGreaterEqual(n, MIN_INK_PIXELS, f"{screen}/{variant} {label}: only {n} label pixels in its box")
+
+    def test_each_tab_hotspot_covers_its_label(self):
+        for (screen, variant), boxes in TAB_LABEL_BOXES.items():
+            v = self.variant(screen, variant)
+            by_label = {h["label"]: h for h in v["hotspots"]}
+            for label, (x0, x1, y0, y1) in boxes.items():
+                h = by_label[label]
+                left, right = h["x"] / 100 * 1440, (h["x"] + h["w"]) / 100 * 1440
+                top, bottom = h["y"] / 100 * 900, (h["y"] + h["h"]) / 100 * 900
+                self.assertTrue(left <= x0 and right >= x1 and top <= y0 and bottom >= y1,
+                                f"{screen}/{variant} {label}: hotspot x {left:.0f}-{right:.0f} y {top:.0f}-{bottom:.0f} "
+                                f"does not cover the label at x {x0}-{x1}, y {y0}-{y1}")
 
 
 if __name__ == "__main__":
