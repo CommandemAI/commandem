@@ -1,3 +1,4 @@
+import { ResourceError } from "../components/ErrorRetry";
 import React, { useMemo, useState } from "react";
 import { ApiError, type ApiClient } from "../api/client";
 import type { InboxResponse, ProjectRow, QueueResponse, StatusResponse } from "../api/types";
@@ -114,7 +115,7 @@ export function InboxScreen(props: {
     );
   }
   if (state.error && !state.data) {
-    return <div className="empty-state">Could not reach the server: {state.error}</div>;
+    return <ResourceError what="Your inbox" reason={state.error} resource={resource} />;
   }
 
   // The list merges three reads. A failed one is named, and an empty list is

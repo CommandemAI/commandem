@@ -1,3 +1,4 @@
+import { ResourceError } from "../components/ErrorRetry";
 import React from "react";
 import type { ApiClient } from "../api/client";
 import type { BotsResponse } from "../api/types";
@@ -29,7 +30,7 @@ export function BotsScreen(props: { resource: PolledResource<BotsResponse> }): R
     );
   }
   if (state.error && !state.data) {
-    return <div className="empty-state">Could not reach the server: {state.error}</div>;
+    return <ResourceError what="The Bots list" reason={state.error} resource={resource} />;
   }
 
   const templates = state.data?.templates ?? [];

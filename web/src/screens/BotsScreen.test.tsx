@@ -49,7 +49,8 @@ test("BotsScreen: a fetch error with no data shows the error, not an empty list"
   const resource = new PolledResource<BotsResponse>(() => Promise.reject(new Error("boom")), { intervalMs: 999999 });
   resource.stateSignal.set({ data: null, error: "boom", loading: false, stale: false, fetchedAt: null });
   const html = render(resource);
-  assert.match(html, /Could not reach the server: boom/);
+  assert.match(html, /could not be read: boom/);
+  assert.match(html, />Try again</);
   assert.doesNotMatch(html, /No squadron templates yet/);
 });
 

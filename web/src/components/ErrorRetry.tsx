@@ -16,3 +16,12 @@ export function ErrorRetry(props: { what: string; reason: string; onRetry: () =>
     </div>
   );
 }
+
+/** ErrorRetry wired to a polled resource: Try again refetches it now. */
+export function ResourceError(props: {
+  what: string;
+  reason: string;
+  resource: { refreshNow(): void };
+}): React.ReactElement {
+  return <ErrorRetry what={props.what} reason={props.reason} onRetry={() => props.resource.refreshNow()} />;
+}

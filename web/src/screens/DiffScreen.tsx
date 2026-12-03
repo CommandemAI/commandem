@@ -1,3 +1,4 @@
+import { ResourceError } from "../components/ErrorRetry";
 import React, { useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { ProjectDiffFile, ProjectDiffResponse } from "../api/types";
@@ -122,7 +123,7 @@ export function DiffScreen(props: {
     );
   }
   if (state.error && !state.data) {
-    return <div className="empty-state">Could not reach the server: {state.error}</div>;
+    return <ResourceError what="The diff" reason={state.error} resource={resource} />;
   }
 
   const data = state.data;

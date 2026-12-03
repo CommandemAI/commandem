@@ -1,3 +1,4 @@
+import { ResourceError } from "../components/ErrorRetry";
 import React, { useState } from "react";
 import { ApiClient, ApiError } from "../api/client";
 import type { QueueResponse } from "../api/types";
@@ -63,7 +64,7 @@ export function QueueScreen(props: {
     );
   }
   if (state.error && !state.data) {
-    return <div className="empty-state">Could not reach the server: {state.error}</div>;
+    return <ResourceError what="The queue" reason={state.error} resource={resource} />;
   }
 
   const data = state.data;
