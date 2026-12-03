@@ -221,7 +221,7 @@ var knownPrefs = []struct {
 	},
 	{
 		Key: "agent_name",
-		Desc: "display name of your fleet orchestration agent (default \"Commander\"); shown in chat + " +
+		Desc: "display name of your fleet orchestration agent (default \"Admiral\"); shown in chat + " +
 			"notifications. Display copy only -- never a persona prompt, never renames engine attribution.",
 	},
 	{
