@@ -54,7 +54,7 @@ fun BotsScreenHost(api: CommandemApi, onBack: () -> Unit, modifier: Modifier = M
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message?.takeIf { it.isNotBlank() } ?: "Could not read Bots."
+                error = ReadFailure.reason(e, "Could not read Bots.")
             }
             delay(BOTS_POLL_MS)
         }

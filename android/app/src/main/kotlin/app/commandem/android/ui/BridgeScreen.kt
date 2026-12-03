@@ -72,7 +72,7 @@ fun BridgeScreenHost(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message?.takeIf { it.isNotBlank() } ?: "Could not read the Bridge."
+                error = ReadFailure.reason(e, "Could not read the Bridge.")
             }
         }
         if (changeSource == null) {
