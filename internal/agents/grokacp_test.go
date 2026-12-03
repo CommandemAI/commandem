@@ -69,7 +69,7 @@ func TestGrokACPFixture(t *testing.T) {
 				auth = "synthetic-unsupported"
 			}
 			send(m.ID, map[string]any{"protocolVersion": version, "authMethods": []any{map[string]string{"id": auth}}, "agentCapabilities": map[string]any{"loadSession": strings.HasPrefix(scenario, "resume"), "promptCapabilities": map[string]bool{"image": scenario == "image-advertised"}}})
-			if scenario == "image-refused" {
+			if scenario == "image-refused" || scenario == "image-refused-only" {
 				fmt.Fprintln(os.Stderr, grokSyntheticDiagnostic)
 			}
 		case "session/new":
@@ -123,7 +123,7 @@ func TestGrokACPFixture(t *testing.T) {
 			send(m.ID, map[string]any{})
 		case "session/prompt":
 			switch scenario {
-			case "image-advertised", "image-refused":
+			case "image-advertised", "image-refused", "image-refused-only":
 				record(map[string]any{"image_fixture_prompt": m.Params})
 				send(m.ID, map[string]string{"stopReason": "end_turn"})
 				continue
@@ -331,7 +331,11 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 				opts.InteractiveApproval = false
 				opts.approvalDecisions = nil
 			}
-			if err := enc.Encode(userTurn{Text: "attachment caption", Images: []string{image}}); err != nil {
+			caption := "attachment caption"
+			if scenario == "image-refused-only" {
+				caption = ""
+			}
+			if err := enc.Encode(userTurn{Text: caption, Images: []string{image}}); err != nil {
 				t.Fatal(err)
 			}
 			if scenario != "image-unwatched" {
@@ -405,7 +409,7 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 }
 
 func TestGrokACPImagesRespectCapabilityAndWatch(t *testing.T) {
-	for _, scenario := range []string{"image-advertised", "image-refused", "image-unwatched"} {
+	for _, scenario := range []string{"image-advertised", "image-refused", "image-refused-only", "image-unwatched"} {
 		t.Run(scenario, func(t *testing.T) {
 			err, records, events, root := grokQualificationRun(t, scenario)
 			if err != nil {
@@ -438,10 +442,12 @@ func TestGrokACPImagesRespectCapabilityAndWatch(t *testing.T) {
 					prompts = append(prompts, request.Prompt)
 				}
 			}
-			wantPrompts, wantBlocked := 1, 1
+			wantPrompts, wantBlocked, wantFallback := 1, 1, 0
 			switch scenario {
 			case "image-advertised":
 				wantPrompts, wantBlocked = 2, 0
+			case "image-refused":
+				wantPrompts, wantBlocked, wantFallback = 2, 0, 1
 			case "image-unwatched":
 				wantPrompts = 0
 				if _, err := os.Stat(filepath.Join(root, "provider-invoked")); !os.IsNotExist(err) || len(records) != 0 {
@@ -465,7 +471,10 @@ func TestGrokACPImagesRespectCapabilityAndWatch(t *testing.T) {
 					t.Fatal("Grok image prompt did not preserve caption, MIME type, and exact fixture bytes")
 				}
 			}
-			blocked, results := 0, 0
+			if scenario == "image-refused" && (len(prompts[0]) != 1 || prompts[0][0] != (block{Type: "text", Text: "attachment caption"})) {
+				t.Fatal("Grok fallback must send the caption alone once")
+			}
+			blocked, results, fallback := 0, 0, 0
 			sawSession, sawImages, sawRevoke := false, false, false
 			for _, event := range events {
 				if event.Event == "hello" {
@@ -480,6 +489,9 @@ func TestGrokACPImagesRespectCapabilityAndWatch(t *testing.T) {
 				}
 				if event.Event == "error" && event.ErrorClass == chatErrorBlockedSend && strings.Contains(event.Message, "no part of this message was sent") {
 					blocked++
+				}
+				if event.Event == "notice" && event.Text == "This agent does not accept images. Sent the text only." {
+					fallback++
 				}
 				if event.Event == "result" && event.Session == "grok-synthetic-owned" {
 					results++
@@ -508,6 +520,9 @@ func TestGrokACPImagesRespectCapabilityAndWatch(t *testing.T) {
 						sawRevoke = true
 					}
 				}
+			}
+			if fallback != wantFallback {
+				t.Fatalf("Grok fallback notices=%d, want %d", fallback, wantFallback)
 			}
 			if blocked != wantBlocked || results != wantPrompts {
 				t.Fatalf("Grok chat results=%d safe blocked_send=%d, want %d and %d", results, blocked, wantPrompts, wantBlocked)
