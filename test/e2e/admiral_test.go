@@ -281,3 +281,12 @@ func TestAdmiralAckAndDeliver(t *testing.T) {
 		t.Fatalf("a refused verb must write nothing: %q", out)
 	}
 }
+
+func TestAdmiralStaffStartRejectsUnknownRole(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	out, stderr, code := c.run("admiral", "staff", "start", "definitely-not-a-role")
+	if code != 2 || out != "" || !strings.Contains(stderr, "unknown staff role") {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
+	}
+}

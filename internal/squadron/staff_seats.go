@@ -18,7 +18,8 @@ const (
 	StaffResearcher    StaffSeat = "researcher"
 )
 
-func (seat StaffSeat) valid() bool {
+// Valid reports whether seat names one of the five standing staff roles.
+func (seat StaffSeat) Valid() bool {
 	switch seat {
 	case StaffAuditor, StaffDiagnostician, StaffFleetWatch, StaffReleaseWatch, StaffResearcher:
 		return true
@@ -54,7 +55,7 @@ func (st *Store) BindStaffSeat(id string, seat StaffSeat, expectedKey string, ob
 func (s *Squadron) bindStaffSeat(seat StaffSeat, expectedKey string, evidence StaffSeatEvidence, matchesProcess func(int, string) bool) error {
 	admiralKey := s.Project + "\x01admiral"
 	binding := s.CoordinatorBinding
-	if !s.Standing || s.Closed() || s.Project == "" || !seat.valid() ||
+	if !s.Standing || s.Closed() || s.Project == "" || !seat.Valid() ||
 		s.OriginChatTab != admiralKey || binding == nil || binding.MemberID != "admiral" ||
 		s.CurrentCoordinator() != "admiral" || binding.LaneKey != laneid.NormalizeKey(admiralKey) ||
 		s.TrustedMemberLanes["admiral"] != binding.LaneKey {
