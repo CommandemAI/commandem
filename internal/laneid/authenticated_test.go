@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/support"
@@ -142,12 +141,6 @@ func TestAuthenticatedCallerObservesSystemParentDespiteHints(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		t.Skip("native process ancestry is not implemented on this platform")
 	}
-	// Timing, not identity: `ps` on a saturated host can exceed the 2s
-	// production bound, which correctly fails closed but is not what this
-	// test proves. Lengthen only the observation deadline.
-	prev := psDeadline
-	psDeadline = 60 * time.Second
-	t.Cleanup(func() { psDeadline = prev })
 	ancestors := observeProcessAncestors()
 	if os.Getppid() <= 1 {
 		t.Skip("test runner has no observable parent")
@@ -185,5 +178,17 @@ func TestAuthenticatedCallerObservesSystemParentDespiteHints(t *testing.T) {
 	got, ok := AuthenticatedCaller()
 	if !ok || got.PID != parent.pid || got.LaneKey != "actual-lane" || got.SessionID != "actual-session" || got.Address != actualAddress {
 		t.Fatalf("identified %+v, ok=%t; want the actual parent identity despite copied hints", got, ok)
+	}
+}
+
+func TestDarwinAncestrySurvivesPSTimeout(t *testing.T) {
+	if runtime.GOOS != "darwin" || os.Getppid() <= 1 {
+		t.Skip("requires an observable Darwin parent")
+	}
+	ancestors := observeProcessAncestorsWithFallback(func() []processAncestor {
+		return nil // The ps observation returned no rows before its deadline.
+	})
+	if len(ancestors) == 0 || ancestors[0].pid != os.Getppid() {
+		t.Fatalf("could not observe parent without ps: %+v", ancestors)
 	}
 }
