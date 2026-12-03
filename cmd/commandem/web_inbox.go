@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"os/exec"
-	"strings"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/contract"
@@ -94,14 +93,11 @@ func (s *webServer) handleInboxDecision(w http.ResponseWriter, r *http.Request) 
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, s.cfg.BinPath, argv...)
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		message := strings.TrimSpace(stderr.String())
-		if message == "" {
-			message = err.Error()
-		}
-		webJSON(w, http.StatusConflict, webDispatchResponse{Error: message})
+		logWebReadFailure("apply inbox plan decision", err)
+		webJSON(w, http.StatusConflict, webDispatchResponse{
+			Error: "Could not apply the plan decision. Refresh Needs You to check whether it is still pending.",
+		})
 		return
 	}
 	webJSON(w, http.StatusOK, webDispatchResponse{OK: true})

@@ -3,11 +3,15 @@ package collabsync
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
 	"strings"
 )
+
+// ErrInvalidReplyParent identifies a reply target that is no longer usable.
+var ErrInvalidReplyParent = errors.New("reply parent is missing, deleted, or belongs to another thread")
 
 var durableRoadmapObjectID = regexp.MustCompile(`^[cm]-[0-9a-f]{8}$`)
 
@@ -219,7 +223,7 @@ func (s *NativeStore) AddComment(target TargetRef, mutation CommentMutation) (Co
 		if entry.ParentID != "" {
 			parent, ok := findComment(state.Comments, entry.ParentID)
 			if !ok || parent.ThreadID != thread.ID || parent.Tombstone {
-				return fmt.Errorf("reply parent is missing, deleted, or belongs to another thread")
+				return ErrInvalidReplyParent
 			}
 		}
 		if _, ok := findComment(state.Comments, entry.ID); ok {

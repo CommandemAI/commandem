@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -31,7 +30,8 @@ func (s *webServer) handleSteps(w http.ResponseWriter, _ *http.Request) {
 	now := time.Now()
 	open, _, _, code := collectOwnerStepsAll("", false, now)
 	if code != 0 {
-		webJSON(w, http.StatusInternalServerError, contract.OwnerStepActionResponse{Error: "could not read the owner steps"})
+		_, message := webReadFailureCopy(http.StatusInternalServerError)
+		webJSON(w, http.StatusInternalServerError, contract.OwnerStepActionResponse{Error: message})
 		return
 	}
 	q := admiral.BuildStepQueueActive(open, now, admiral.Label, admiralStrandedLookup(), projectLastActivity())
@@ -80,7 +80,15 @@ func (s *webServer) handleStepAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := recordOwnerStepAnswer(req.ID, req.OptionIndex, "web", now, webStepRelayDeps())
 	if err != nil {
-		webJSON(w, answerErrorStatus(err), contract.OwnerStepActionResponse{ID: strings.TrimSpace(req.ID), Error: err.Error()})
+		status := answerErrorStatus(err)
+		var message string
+		if status == http.StatusInternalServerError {
+			logWebReadFailure("record owner step answer", err)
+			message = "Could not finish saving the answer. Reload the step and repeat the same choice if it is still open."
+		} else {
+			message = err.Error()
+		}
+		webJSON(w, status, contract.OwnerStepActionResponse{ID: strings.TrimSpace(req.ID), Error: message})
 		return
 	}
 	webJSON(w, http.StatusOK, contract.OwnerStepActionResponse{OK: true, ID: out.StepID, Recorded: out.Recorded, Closed: out.Closed, Relay: out.Relay})
@@ -126,7 +134,8 @@ func (s *webServer) handleStepDone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := markOwnerStepDone(hit[0]); err != nil {
-		webJSON(w, http.StatusInternalServerError, contract.OwnerStepActionResponse{ID: hit[0].ID(), Error: fmt.Sprintf("could not mark the step done: %v", err)})
+		logWebReadFailure("mark owner step done", err)
+		webJSON(w, http.StatusInternalServerError, contract.OwnerStepActionResponse{ID: hit[0].ID(), Error: "Could not mark the step done. Reload the step and try again if it is still open."})
 		return
 	}
 	webJSON(w, http.StatusOK, contract.OwnerStepActionResponse{OK: true, ID: hit[0].ID(), Closed: true})

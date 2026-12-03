@@ -20,6 +20,7 @@ package main
 // never a new route: kill/stop is a brake, and the brake already lives there.
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -44,12 +45,12 @@ func (s *webServer) handleSwarms(w http.ResponseWriter, r *http.Request) {
 	}
 	records, err := swarm.Open().List()
 	if err != nil {
-		webJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		webReadFailure(w, http.StatusInternalServerError, "load squadrons", err)
 		return
 	}
 	_, runs, receipts, err := swarmReadEvidence()
 	if err != nil {
-		webJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		webReadFailure(w, http.StatusInternalServerError, "load squadron evidence", err)
 		return
 	}
 	total := len(records)
@@ -83,7 +84,16 @@ func (s *webServer) handleSwarm(w http.ResponseWriter, r *http.Request) {
 	}
 	_, report, err := swarmReadReport(ref)
 	if err != nil {
-		webJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		switch {
+		case errors.Is(err, swarm.ErrNotFound):
+			webJSON(w, http.StatusNotFound, map[string]string{"error": "Squadron not found.", "code": "unknown"})
+		case errors.Is(err, swarm.ErrAmbiguous):
+			webJSON(w, http.StatusNotFound, map[string]string{"error": "More than one squadron matches. Use the squadron ID.", "code": "unknown"})
+		default:
+			// Preserve the report route's historical 404 even for a failed
+			// local read. The raw error is not a public validation hint.
+			webReadFailure(w, http.StatusNotFound, "load squadron report", err)
+		}
 		return
 	}
 	webJSON(w, http.StatusOK, map[string]any{"swarm": mcpSwarmReport(report)})
