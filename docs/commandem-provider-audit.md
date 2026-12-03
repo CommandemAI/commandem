@@ -26,7 +26,7 @@ policy, and attention. The vendor CLI owns the model and its tool loop.
 | Desktop chat lifetime | `ChatRegistry`, `ProjectViewState`, `CommandemChat`, `ChatPaneView` | Preferences, running session ownership, and displayed identity need to agree. |
 | History/search | `CommandemSessions`, `cmd/commandem/sessions.go`, `chatsearch.go`, `internal/sessiongraph`, `internal/sources/codex` | Cross-provider search/graphs already exist; ordinary history/resume is still Claude-oriented. |
 | Usage | `cmd/commandem/usage.go`, `internal/anthropicusage`, `CommandemUsage` | Aggregate consumption and quota are Claude-specific. Turn tokens are a different measurement. |
-| Product identity | `AgentIdentityPrefs`, `CommanderSummon`, `internal/persona` | The configurable Commander name is distinct from engine attribution and model identity. |
+| Product identity | `AgentIdentityPrefs`, `CommanderSummon`, `internal/persona` | The configurable Admiral name is distinct from engine attribution and model identity. |
 | Shipping | `Makefile`, `menubar/build.sh`, `scripts/git-hooks/post-commit` | Two installed artifacts must agree: the Swift app and the Go executable it launches. |
 
 Some comments and documentation lag the code: for example, `agentcli` still
@@ -129,7 +129,7 @@ actual provider/model metadata from the backend when available.
 The turn proxy decodes only `text`. Its command interface has no image argument.
 An image-only JSON input produced zero turns and no error in a local Go probe.
 The desktop's fork flag is only emitted for Claude; compact is sent as the text
-`/compact`. Commander summons are rewritten to a Claude subagent instruction
+`/compact`. Admiral summons are rewritten to a Claude subagent instruction
 without checking the provider.
 
 **Effect:** attached content can disappear silently; other actions suggest

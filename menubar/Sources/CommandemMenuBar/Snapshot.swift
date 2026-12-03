@@ -2095,8 +2095,8 @@ enum Snapshot {
                  hint("build-lane", "codex@8a60477f-1111-2222-3333-444455556666")),
             note("@audit-lane as reviewer", "Two findings on the header parse; both have repros.", 9,
                  "\n\nSuggested replies: Fix both | Defer" + hint("audit-lane", "gemini@2b1c0d3e-1111-2222-3333-444455556666")),
-            note("@commander as orchestrator", "Stage 2 is clear to start. Holding the integrate until you say go.", 6,
-                 hint("commander", "codex@9f8e7d6c-1111-2222-3333-444455556666")),
+            note("@admiral as orchestrator", "Stage 2 is clear to start. Holding the integrate until you say go.", 6,
+                 hint("admiral", "codex@9f8e7d6c-1111-2222-3333-444455556666")),
             note("@scratch-lane", "No role set on this tab, so it shows the provider icon.", 3,
                  hint("scratch-lane", "local@4a5b6c7d-1111-2222-3333-444455556666")),
         ]

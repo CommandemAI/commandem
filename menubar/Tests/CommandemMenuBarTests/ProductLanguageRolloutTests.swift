@@ -126,6 +126,9 @@ final class ProductLanguageRolloutTests: XCTestCase {
         let phrases = config.phrases.compactMap { re($0.replacingOccurrences(of: " ", with: "\\s+")) }
         let profile = re(#"\bprofiles?\b"#)
         let account = re(config.account_words)
+        // The fleet orchestrator is the Admiral; the old name Commander is a hidden alias and a stored
+        // slug. As a visible capitalized word it is banned (case-sensitive: the slug `commander` is a key).
+        let commander = try? NSRegularExpression(pattern: #"\bCommander\b"#)
         let literal = try? NSRegularExpression(pattern: #""(?:[^"\\]|\\.)*""#)
         func hit(_ r: NSRegularExpression?, _ t: String) -> Bool {
             r?.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) != nil
@@ -147,7 +150,8 @@ final class ProductLanguageRolloutTests: XCTestCase {
             // Interpolations hold identifiers, never visible words: match without them.
             let visible = text.replacingOccurrences(
                 of: #"\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)"#, with: " ", options: .regularExpression)
-            if phrases.contains(where: { hit($0, visible) }) || (hit(profile, visible) && hit(account, visible)) {
+            if phrases.contains(where: { hit($0, visible) }) || (hit(profile, visible) && hit(account, visible))
+                || hit(commander, visible) {
                 out.append((i + 1, text.trimmingCharacters(in: .whitespaces)))
             }
         }
@@ -214,14 +218,17 @@ final class ProductLanguageRolloutTests: XCTestCase {
         Text("Security personas")
         Text("Crew role: none")
         Text("Pick a Profile to sign in")
+        Text("Summon the Commander agent here")
         """
-        XCTAssertEqual(Self.bannedLabelLines(in: drift, config: config), [1, 2, 3, 4])
+        XCTAssertEqual(Self.bannedLabelLines(in: drift, config: config), [1, 2, 3, 4, 5])
         let clean = """
         // guardrail profile in a comment
         let guardrailProfile = 1
         Text("Guardrails")
         Text("Profile: reviewer")
         Text("\\(identity.provider) account \\(identity.profile)")
+        let slug = "commander"
+        // Commander in a comment
         """
         XCTAssertEqual(Self.bannedLabelLines(in: clean, config: config), [])
     }

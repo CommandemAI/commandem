@@ -1288,7 +1288,7 @@ section above or in `commandem <verb> -h`.
   (append-only board.jsonl + a separate read-set). Exposed over MCP as
   `commandem_board` (read) + `commandem_board_post` (post -- the WRITE
   tool, but of the enqueue-safety class: it stages a note the recipient
-  reads when it orients, never triggering a run), so Commander (or any
+  reads when it orients, never triggering a run), so the Admiral (or any
   agent in any repo) both learns what other repos need AND hands work off
   to them.
 - **Dispatch:** `open` open in a coding agent (claude default; `--agent
@@ -1549,7 +1549,7 @@ section above or in `commandem <verb> -h`.
   so `commandem queue` shows the fleet live and `kill --run <id>` stops
   one worker between turns; `agents` list .claude/agents (+ `agents
   <project> --rename <old> --to <new>` renames a subagent, e.g. the
-  Commander orchestrator). AGENT BUILDER (`design-agent-builder` (internal, not in this repo), A4):
+  Admiral orchestrator). AGENT BUILDER (`design-agent-builder` (internal, not in this repo), A4):
   the same verb also drives portable `commandem.agent` v1 definitions
   (`.commandem/agents/<slug>.toml|yaml|json`, `internal/agentdef`) --
   `agents --templates [--json]` lists the built-in templates (no project
