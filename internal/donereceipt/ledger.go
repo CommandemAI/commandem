@@ -93,12 +93,76 @@ const maxLandedChecks = 12
 func dropLanded(gaps []Row) []Row {
 	var out []Row
 	for i, r := range gaps {
-		if i < maxLandedChecks && landedOnBase(r) {
-			continue
+		if i < maxLandedChecks {
+			if landedOnBase(r) {
+				continue
+			}
+			var gone bool
+			if r, gone = reconcileContent(r); gone {
+				continue
+			}
 		}
 		out = append(out, r)
 	}
 	return out
+}
+
+// reconcileContent re-measures a carried gap against the current trunk. A
+// stored Missing list was computed against the base of its day; when the work
+// landed in a different shape (squash, conflict-resolved pick, a later commit
+// touching the same hunks) neither ancestry nor patch-equivalence sees it. So
+// compare content: files whose blob at the head equals the trunk's are landed.
+// No files left means the gap is dropped; otherwise Missing narrows to the
+// areas of the files still differing. Any git failure keeps the row as is.
+func reconcileContent(r Row) (Row, bool) {
+	if r.Head == "" || r.Worktree == "" {
+		return r, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	trunk := trunkCommit(ctx, r.Worktree)
+	if trunk == "" {
+		return r, false
+	}
+	base, err := safegit.Output(ctx, r.Worktree, "merge-base", trunk, r.Head)
+	if err != nil || strings.TrimSpace(base) == "" {
+		return r, false
+	}
+	own, err := safegit.Output(ctx, r.Worktree, "diff", "--name-only", strings.TrimSpace(base), r.Head)
+	if err != nil {
+		return r, false
+	}
+	var left []string
+	for _, f := range strings.Split(strings.TrimSpace(own), "\n") {
+		if f == "" {
+			continue
+		}
+		e := safegit.Command(ctx, r.Worktree, "diff", "--quiet", trunk, r.Head, "--", f).Run()
+		if e == nil {
+			continue // identical on trunk
+		}
+		if ee, ok := e.(*exec.ExitError); !ok || ee.ExitCode() != 1 {
+			return r, false
+		}
+		left = append(left, f)
+	}
+	if len(left) == 0 {
+		return r, strings.TrimSpace(own) != ""
+	}
+	areas := map[string]bool{}
+	for _, a := range Missing(Input{Changed: left}) {
+		areas[a] = true
+	}
+	var kept []string
+	for _, m := range r.Missing {
+		if areas[m] {
+			kept = append(kept, m)
+		}
+	}
+	if len(kept) > 0 {
+		r.Missing = kept
+	}
+	return r, false
 }
 
 func landedOnBase(r Row) bool {
