@@ -174,7 +174,7 @@ final class TranscriptMediaBuildPathProbeTests: XCTestCase {
         // the build must not make.
         let loadThread = "commandem.transcript-media.load"
         XCTAssertTrue(touched.entries.allSatisfy { !$0.main && $0.thread == loadThread },
-                      "only the picture's display load may touch the file: \(touched.entries)")
+                      "only the picture's display load may touch the file: \(touched.entries); \(FlakeDiagnostics.load())")
     }
 
     /// Control for the load-thread allowance above: a resolution touch is
