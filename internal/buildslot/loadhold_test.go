@@ -418,3 +418,39 @@ func TestSlotDirWorktreeAndRelativeFallBack(t *testing.T) {
 		t.Fatalf("relative: dir=%q fallback=%q", d, fb)
 	}
 }
+
+// A waiter at the head of the queue with a free slot, load above the threshold and
+// two heavy jobs running was held forever: the starvation guard needs fewer than 2
+// running, and the running jobs themselves keep the load up. After
+// ExtendedWaitFactor x MaxWait the free slot must be taken, with a disclosure.
+func TestLoadHoldExtendedGuardAdmitsIntoFreeSlotBehindTwoRunning(t *testing.T) {
+	isolate(t)
+	four := func() int { return 4 }
+	for _, l := range []string{"holder-1", "holder-2"} {
+		h, err := tryFor(t, Request{N: four, Label: l}, time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer h.Release()
+	}
+	var load atomic.Value
+	load.Store(63.0)
+	maxWait := 200 * time.Millisecond
+	req := Request{N: four, Label: "late", Policy: holdPolicy(maxWait), Load: fakeLoad(&load)}
+	if x, err := tryFor(t, req, 400*time.Millisecond); err == nil {
+		x.Release()
+		t.Fatal("admitted before the extended guard with 2 running")
+	}
+	start := time.Now()
+	h, err := tryFor(t, req, 5*time.Second)
+	if err != nil {
+		t.Fatalf("a free slot stayed unused behind 2 running jobs past the extended guard: %v", err)
+	}
+	defer h.Release()
+	if time.Since(start) > 3*time.Second || h.Hold == nil || h.Hold.Outcome != "extended starvation guard" {
+		t.Fatalf("hold = %+v after %v", h.Hold, time.Since(start))
+	}
+	if got := h.Hold.Disclosure(h.HoldWaited); !strings.Contains(got, "free slot") || !strings.Contains(got, "2 jobs running") {
+		t.Fatalf("disclosure = %q", got)
+	}
+}
