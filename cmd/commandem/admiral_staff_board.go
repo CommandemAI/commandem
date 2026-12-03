@@ -66,14 +66,9 @@ func newAdmiralStaffBoard(binding announce.NameBinding, target chatlanes.Entry, 
 	return sq, nil
 }
 
-// createAdmiralStaffBoard assembles the coordinator member and verified
-// binding before a single create. It never enrolls the standing staff roles
-// as live lanes. There is no command or automatic caller for this draft.
-func createAdmiralStaffBoard() (*squadron.Squadron, error) {
-	root, err := admiralStaffSupportRoot()
-	if err != nil {
-		return nil, err
-	}
+// createAdmiralStaffBoardAt assembles the coordinator member and verified
+// binding before a single create. It leaves the standing staff seats empty.
+func createAdmiralStaffBoardAt(root string) (*squadron.Squadron, error) {
 	ledger := filepath.Join(root, "chat_processes.json")
 	binding, err := announce.LookupNameAt(filepath.Join(root, "announce_names.json"), admiralRegisteredName)
 	if err != nil {
