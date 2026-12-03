@@ -176,7 +176,7 @@ export function DiffScreen(props: {
       </div>
       <h1>{project}: Diff</h1>
       {data?.error ? (
-        <div className="empty-state">{data.error}</div>
+        <ResourceError what="The diff" reason={data.error} resource={resource} />
       ) : !data?.dirty || files.length === 0 ? (
         <div className="empty-state">No uncommitted changes.</div>
       ) : (
