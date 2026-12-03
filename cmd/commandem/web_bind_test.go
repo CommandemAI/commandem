@@ -140,8 +140,13 @@ func TestWithFreePortSurvivesPortTakenBetweenPickAndBind(t *testing.T) {
 		}
 		return err
 	})
-	if picks != 2 {
-		t.Fatalf("expected one retry after the stolen port, picks=%d", picks)
+	// At least two picks proves the retry happened: pick 1 returned the stolen
+	// port, whose bind just failed with EADDRINUSE above, so withFreePort could
+	// only succeed by picking again. Exactly two is too strict: the second
+	// pick is a real free port that another process can also take before the
+	// bind, which legitimately costs a third pick.
+	if picks < 2 {
+		t.Fatalf("expected a retry after the stolen port, picks=%d", picks)
 	}
 }
 
