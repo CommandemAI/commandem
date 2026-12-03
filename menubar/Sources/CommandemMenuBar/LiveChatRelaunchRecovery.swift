@@ -242,7 +242,24 @@ final class LiveChatRelaunchRecovery {
                 }
                 await group.waitForAll()
             }
+            await self.sweepUnopenedInterruptedLanes(model: model, path: path)
         }
+    }
+
+    /// Crash-marked lanes whose tab was never opened this launch still get their Continue decision: they start
+    /// here (startup work, not a view body) and the chat's ready handler decides.
+    private func sweepUnopenedInterruptedLanes(model: CommandemModel, path: String) async {
+        guard !Task.isCancelled, !cancelled, !frozen, !KillSentinel.active, model.commandemPath == path else { return }
+        let open = InterruptedLaneSweep.openLanes(projects: Set(model.projects.map(\.name)))
+        var started: [CommandemChat] = []
+        InterruptedLaneSweep.run(open: open, isMarked: InterruptedLaneSweep.isMarked,
+                                 isRunning: InterruptedLaneSweep.isRunning, start: { lane in
+            InterruptedLaneSweep.startLane(lane, path: path)
+            if let chat = ChatRegistry.shared.existingChat(project: lane.project, key: lane.namespace, agent: lane.agent) {
+                started.append(chat)
+            }
+        })
+        note("CHAT-RELAUNCH reason=interrupted_lane_sweep lanes=\(started.count)")
     }
 
     /// A tab that could not reattach shows a plain line and a Reopen button instead of sitting empty.
