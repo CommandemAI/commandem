@@ -64,6 +64,7 @@ type AdmMember struct {
 type AdmSquadron struct {
 	ID, Title, Project       string
 	Open                     bool
+	Standing                 bool
 	StaleMinutes             int
 	QueuePaused              bool
 	PauseReason              string
@@ -234,7 +235,7 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 			// T6: a claim holder's account cannot act.
 			if len(m.Claims) > 0 && limited[m.Agent+"\x00"+m.Account] {
 				add("T6", 1, q.Project, m.ID, fmt.Sprintf("holds %s on %s account %q, which is at its limit", strings.Join(m.Claims, ","), m.Agent, m.Account), time.Time{}, mref)
-			} else if len(m.Claims) == 0 && m.ID != q.Coordinator && m.Account != "" && limited[m.Agent+"\x00"+m.Account] &&
+			} else if !q.Standing && len(m.Claims) == 0 && m.ID != q.Coordinator && m.Account != "" && limited[m.Agent+"\x00"+m.Account] &&
 				m.Status != "done" && m.Status != "stopped" {
 				// The lane holds no claim, but it cannot act on a spent account.
 				add("T6", 1, q.Project, m.ID, fmt.Sprintf("is on %s account %q, which is at its limit, so it cannot act", m.Agent, m.Account), time.Time{}, mref)
@@ -268,7 +269,7 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 				why = "the coordinator process is dead"
 			case coordLimited:
 				why = "the coordinator account is at its limit"
-			case working == 0:
+			case working == 0 && !q.Standing:
 				why = "none working: members finished or idle, waiting on the coordinator"
 			}
 			if why != "" {
