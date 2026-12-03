@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 internal fun ChatsScreen(
     state: LoadState<List<ChatRow>>,
     modifier: Modifier = Modifier,
+    partial: String? = null,
     onOpen: (ChatRow) -> Unit = {},
 ) {
     Scaffold(modifier = modifier, topBar = { TopAppBar(title = { Text(AppTabs.all[1].label) }) }) { padding ->
@@ -34,9 +35,12 @@ internal fun ChatsScreen(
             is LoadState.Error -> ErrorBox(state.message, Modifier.padding(padding).fillMaxSize())
             is LoadState.Loaded -> {
                 if (state.value.isEmpty()) {
-                    EmptyBox("No chats yet. Open a project in Fleet to start one.", Modifier.padding(padding).fillMaxSize())
+                    if (partial != null) PartialBanner(partial, "chats.partial", Modifier.padding(padding))
+                    else EmptyBox("No chats yet. Open a project in Fleet to start one.", Modifier.padding(padding).fillMaxSize())
                     return@Scaffold
                 }
+                Column(Modifier.padding(padding).fillMaxSize()) {
+                if (partial != null) PartialBanner(partial, "chats.partial")
                 LazyColumn(
                     Modifier.padding(padding).fillMaxSize().testTag("chats.list"),
                     contentPadding = PaddingValues(vertical = 8.dp),
@@ -63,6 +67,7 @@ internal fun ChatsScreen(
                             )
                         }
                     }
+                }
                 }
             }
         }
