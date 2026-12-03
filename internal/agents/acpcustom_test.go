@@ -636,18 +636,17 @@ func (f acpImageEventWriter) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
-func TestCustomACPRefusesFirstImageBeforeCreatingSession(t *testing.T) {
+func TestCustomACPBlocksUnsupportedFirstImageOnlyTurn(t *testing.T) {
 	t.Setenv("COMMANDEM_SUPPORT_DIR", "")
 	profile := customACPFixture(t, acpagent.SandboxNone)
 	tracePath := filepath.Join(t.TempDir(), "requests.jsonl")
 	t.Setenv("COMMANDEM_CUSTOM_ACP_IMAGE_TRACE", tracePath)
 	t.Setenv("COMMANDEM_CUSTOM_ACP_IMAGE_CAPABILITY", "false")
 	image := codexImageFixture(t, color.NRGBA{R: 255, A: 255})
-	const caption = "refused first image caption"
 	const continuation = "text continuation"
 	var input strings.Builder
 	enc := json.NewEncoder(&input)
-	for _, turn := range []userTurn{{Text: caption, Images: []string{image}}, {Text: continuation}} {
+	for _, turn := range []userTurn{{Images: []string{image}}, {Text: continuation}} {
 		if err := enc.Encode(turn); err != nil {
 			t.Fatal(err)
 		}
@@ -690,7 +689,7 @@ func TestCustomACPRefusesFirstImageBeforeCreatingSession(t *testing.T) {
 		return out
 	}
 	if got := methods(blockedTrace); blocked != 1 || blockedTraceErr != nil || !slices.Equal(got, []string{"initialize"}) {
-		t.Fatalf("first image refusal must follow initialize alone: methods=%v blocked_send=%d trace error=%v", got, blocked, blockedTraceErr)
+		t.Fatalf("image-only refusal must follow capability negotiation without creating a session: methods=%v blocked_send=%d trace error=%v", got, blocked, blockedTraceErr)
 	}
 	fullTrace, err := os.ReadFile(tracePath)
 	if err != nil {
@@ -700,7 +699,7 @@ func TestCustomACPRefusesFirstImageBeforeCreatingSession(t *testing.T) {
 		t.Fatalf("text continuation must create one session on the original peer: methods=%v results=%d", got, results)
 	}
 	trace := string(fullTrace)
-	if strings.Contains(trace, caption) || strings.Contains(trace, image) || !strings.Contains(trace, continuation) {
+	if strings.Contains(trace, `"type":"image"`) || strings.Contains(trace, image) || !strings.Contains(trace, continuation) {
 		t.Fatal("peer must receive only the text continuation, never the refused payload")
 	}
 }
