@@ -419,7 +419,7 @@ func TestHooksPrefParse(t *testing.T) {
 	}
 }
 
-// agent_name is the display identity of the fleet orchestrator (default "Commander").
+// agent_name is the display identity of the fleet orchestrator (default "Admiral").
 // It round-trips, defaults via AgentNameOr, and is bounded/single-line.
 func TestAgentNameRoundTripAndDefault(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
@@ -615,5 +615,25 @@ func TestLookoutNudgeDisabledRoundTrips(t *testing.T) {
 	}
 	if got, err = LoadPreferences(); err != nil || got.LookoutNudgeDisabled {
 		t.Fatalf("clearing did not round-trip: %+v (err %v)", got, err)
+	}
+}
+
+// Stage 6 (Mission m-004f079c): the default shown when NOTHING is saved is Admiral. A value the owner
+// saved explicitly, including the old default "Commander", is never rewritten or treated as unset.
+func TestAgentNameDefaultIsAdmiralAndASavedCommanderStays(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if got := (Preferences{}).AgentNameOr(); got != "Admiral" {
+		t.Fatalf("unset agent_name shows %q, want Admiral", got)
+	}
+	if err := SavePreferences(Preferences{AgentName: "Commander"}); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(SettingsPath())
+	if !strings.Contains(string(raw), `agent_name = "Commander"`) {
+		t.Fatalf("a saved Commander must stay in the file:\n%s", raw)
+	}
+	got, err := LoadPreferences()
+	if err != nil || got.AgentName != "Commander" || got.AgentNameOr() != "Commander" {
+		t.Fatalf("saved Commander changed: %+v (err %v)", got, err)
 	}
 }
