@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 )
 
 // PostPushArg is the hidden first argument the shim uses after a successful
@@ -132,7 +131,7 @@ func RunPostPush(args []string) int {
 	}, func(dir string) error {
 		cmd := exec.Command("make", "install-native")
 		cmd.Dir = dir
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		detachProcess(cmd)
 		log, err := os.OpenFile(filepath.Join(os.TempDir(), "commandem-post-push-install.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 		if err != nil {
 			return err
