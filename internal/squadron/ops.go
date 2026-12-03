@@ -527,6 +527,13 @@ func (s *Squadron) CurrentCoordinator() string {
 // HandOff passes the coordinator role to a live member. The creation-time
 // Coordinator is never rewritten; the change is appended to Handoffs.
 func (s *Squadron) HandOff(to string, now time.Time) error {
+	if s.CoordinatorBinding != nil {
+		return fmt.Errorf("bound handoff requires verified authority")
+	}
+	return s.handOff(to, now)
+}
+
+func (s *Squadron) handOff(to string, now time.Time) error {
 	to = strings.TrimSpace(to)
 	if to == "" {
 		return fmt.Errorf("a new coordinator is required (--to)")

@@ -51,7 +51,7 @@ func TestSchemaStampRestampsWritableRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.SchemaVersion != 5 || !errors.Is(legacyRewrite(t, path, 4), ErrNewerSchema) {
+	if got.SchemaVersion != CurrentSchemaVersion || !errors.Is(legacyRewrite(t, path, 4), ErrNewerSchema) {
 		t.Fatalf("writable read did not fence pre-stamp writers: schema %d", got.SchemaVersion)
 	}
 	raw, err = os.ReadFile(path)
@@ -97,7 +97,7 @@ func TestSchemaStampUpdatePreservesUnknownsByMemberIdentity(t *testing.T) {
 	if err := json.Unmarshal(raw, &stored); err != nil {
 		t.Fatal(err)
 	}
-	if stored.SchemaVersion != 5 || stored.Title != "Updated board" || !bytes.Contains(stored.FutureBoard, []byte("9007199254740993")) || len(stored.Queue.FutureQueue) != 2 {
+	if stored.SchemaVersion != CurrentSchemaVersion || stored.Title != "Updated board" || !bytes.Contains(stored.FutureBoard, []byte("9007199254740993")) || len(stored.Queue.FutureQueue) != 2 {
 		t.Fatalf("update dropped unknown board/queue data or stamp: %s", raw)
 	}
 	if len(stored.Events) != 1 || stored.Events[0].Seq != 2 || stored.Events[0].FutureEvent != "retained" {
