@@ -2,6 +2,7 @@ package modelpool
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -54,11 +55,12 @@ type Choice struct {
 // account names (used to expand "*"); an agent with none gets the default
 // account. LiveLanes counts running lanes by LaneKey(agent, account).
 type Inputs struct {
-	Pools     Pools
-	Accounts  map[string][]string
-	Rows      []usagefleet.Row
-	LiveLanes map[string]int
-	Now       time.Time
+	Pools               Pools
+	Accounts            map[string][]string
+	Rows                []usagefleet.Row
+	LiveLanes           map[string]int
+	AntigravityCatalogs map[string][]string
+	Now                 time.Time
 }
 
 // LaneKey is the LiveLanes map key.
@@ -83,6 +85,9 @@ func Pick(tier string, in Inputs) Choice {
 	for _, p := range pools.Pool {
 		if p.Tier == tier {
 			entries = p.Entry
+			if p.builtIn {
+				entries = append(slices.Clone(entries), antigravityTierEntries(tier, in)...)
+			}
 		}
 	}
 	type cand struct {
