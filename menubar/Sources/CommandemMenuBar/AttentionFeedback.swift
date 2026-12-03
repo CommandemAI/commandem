@@ -36,6 +36,8 @@ struct AttentionFeedbackRequest: Equatable {
     var stdin: String { privacy == PrivacyMode.standard.rawValue ? text : "" }
 }
 
+struct AcknowledgedReadFailure: Error, Equatable { let detail: String }
+
 @MainActor
 final class AttentionFeedback {
     static let shared = AttentionFeedback()
@@ -52,21 +54,35 @@ final class AttentionFeedback {
 
     /// Load the persisted "Not for me" keys once (at launch), off the main
     /// thread; the render path never reads a file or spawns a process.
-    func loadAcknowledged(commandemPath: String?, markers: NeedsYouChatMarkers = .shared) {
+    func loadAcknowledged(commandemPath: String?, markers: NeedsYouChatMarkers = .shared,
+                          onFailure: (@MainActor (String) -> Void)? = nil) {
         let read = reader
         Task.detached(priority: .utility) {
             let out = await read(["attention-feedback", "acks", "--json"], commandemPath)
-            let keys = Self.parseAcknowledged(out)
-            await MainActor.run { markers.loadPersisted(keys) }
+            let result = Self.readAcknowledged(out)
+            await MainActor.run {
+                switch result {
+                case .success(let keys): markers.loadPersisted(keys)
+                case .failure(let why):
+                    markers.notePersistedReadFailed(why.detail)
+                    onFailure?(Self.readFailureNotice)
+                }
+            }
         }
     }
 
-    nonisolated static func parseAcknowledged(_ json: String) -> [String] {
+    /// A missing key is a real, empty corpus; unparseable or empty output (a failed
+    /// command) is a failure, never an empty list.
+    nonisolated static func readAcknowledged(_ output: String) -> Result<[String], AcknowledgedReadFailure> {
         struct Reply: Decodable { let acknowledged: [String]? }
-        guard let data = json.data(using: .utf8),
-              let r = try? JSONDecoder().decode(Reply.self, from: data) else { return [] }
-        return r.acknowledged ?? []
+        guard let data = output.data(using: .utf8), !data.isEmpty else {
+            return .failure(AcknowledgedReadFailure(detail: "no output"))
+        }
+        do { return .success(try JSONDecoder().decode(Reply.self, from: data).acknowledged ?? []) }
+        catch { return .failure(AcknowledgedReadFailure(detail: String(output.prefix(120)))) }
     }
+
+    static let readFailureNotice = "Could not read your Not for me dismissals, so flags you dismissed earlier may show again."
 
     /// Acknowledge or raise the flag locally (immediately, in memory) and hand
     /// the example to the Go recorder off the main thread.
