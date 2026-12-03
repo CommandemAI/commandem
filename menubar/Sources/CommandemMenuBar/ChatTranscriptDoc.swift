@@ -426,7 +426,8 @@ enum TranscriptDoc {
                 + ":root=" + (style.fileRoot ?? "-") + ":fe=\(style.fileRefEpoch)" : ""
         // A picture reference renders differently with and without a media
         // root (a remote one is a link only where a root exists).
-        let mediaScope = m.text.contains("![") ? ":mr=" + (style.mediaRoot ?? "-") : ""
+        let mediaScope = (m.text.contains("![") ? ":mr=" + (style.mediaRoot ?? "-") : "")
+            + (m.text.contains("@") ? ":le=\(ChatRefCache.shared.laneEpoch)" : "")
         let base = noteStamp + mediaScope + "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.notSent):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.familyName ?? "-"):\(style.lineSpacing):\(style.densityScale):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped):rule=\(rule):look=\(style.userFill.rawValue)/\(style.agentFill.rawValue)/\(style.measure)/\(style.column.rawValue)/\(style.colour.rawValue):pal=\(paletteCacheKey([m], style: style)):nl=\(style.noteLook.rawValue)/\(style.thinkLook.rawValue)"
         // A privacy label repaints only its own message.
         let source = (m.privacyLabel.map { ":pl=" + $0.cacheToken } ?? "") + ":source=\(m.sourceID):revision=\(m.recordRevision):bodyLimited=\(m.messageBodyTruncated):partial=\(m.historyPartial):kind=\(m.historyActivityKind):reportedError=\(m.historyReportedError)"
@@ -1258,6 +1259,7 @@ enum TranscriptDoc {
                     linkRoadmapRefs(pr)   // bare #4 / mission 4 -> current project
                     linkMissionRefs(pr)   // <project>#4 -> that project (cross-project)
                     linkBareMissionIDs(pr) // bare m-/t- ids -> their Mission, named
+                    linkChatRefs(pr)       // commits, branches, known @lanes -> hover cards
                 }
                 if let pal, vivid {
                     tintStatusWords(pr, context: .prose, palette: pal)
@@ -4924,6 +4926,7 @@ class HoverTextView: TranscriptTextView {
         // TEXT under the bar -- that text may belong to a different bubble
         // (or none), and swapping the bar away mid-reach makes it unclickable.
         if let bar, bar.frame.insetBy(dx: -6, dy: -6).contains(p) { return }
+        updateRefHover(at: p, event: event)
         let idx = characterIndexForInsertion(at: p)
         var found: NSRange?
         if idx >= 0 && idx < ts.length {
@@ -4950,10 +4953,33 @@ class HoverTextView: TranscriptTextView {
         }
     }
 
+    /// Hover card for a Mission, commit, branch or lane link. Paint-only: it
+    /// reads the link attribute under the pointer and asks a floating panel to
+    /// show cached facts. No layout, no display invalidation, no preference.
+    private func updateRefHover(at p: NSPoint, event: NSEvent) {
+        var target: ChatRefTarget?
+        if let ts = textStorage, let lm = layoutManager, let tc = textContainer, ts.length > 0 {
+            let o = textContainerOrigin
+            let pt = NSPoint(x: p.x - o.x, y: p.y - o.y)
+            let glyph = lm.glyphIndex(for: pt, in: tc)
+            if glyph < lm.numberOfGlyphs {
+                let rect = lm.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: tc)
+                let ci = lm.characterIndexForGlyph(at: glyph)
+                if rect.contains(pt), ci < ts.length,
+                   let url = ts.attribute(.link, at: ci, effectiveRange: nil) as? URL {
+                    target = ChatRefDetector.target(of: url)
+                }
+            }
+        }
+        let screen = window?.convertPoint(toScreen: event.locationInWindow) ?? .zero
+        ChatRefHoverController.shared.hover(target, root: linkOpenRoute?.ownProjectRoots?().first, at: screen)
+    }
+
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         guard let lm = layoutManager as? BubbleLayoutManager else { return }
         lm.hoveredRange = nil
+        ChatRefHoverController.shared.hide()
         updateBar(range: nil)
     }
 
