@@ -3,12 +3,14 @@ package rules
 import (
 	"crypto/sha256"
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // TriggerIdleLaneReadyWork fires when a live lane sat idle past the threshold
@@ -20,15 +22,13 @@ const TriggerIdleLaneReadyWork = "idle_lane_ready_work"
 // AdmIdleLaneMinutes is the default idle threshold.
 const AdmIdleLaneMinutes = 10
 
-// ResolveIdleLaneMinutes picks the idle threshold in minutes. A valid positive
-// whole-number env value (COMMANDEM_IDLE_LANE_MINUTES) wins, then a positive
-// preference (idle_lane_minutes), then AdmIdleLaneMinutes. An unusable env value
-// falls through to the preference rather than silently changing the threshold.
+// ResolveIdleLaneMinutes picks the idle threshold in minutes. An in-range
+// environment override wins, followed by an in-range preference and the default.
 func ResolveIdleLaneMinutes(env string, pref int) int {
-	if n, err := strconv.Atoi(strings.TrimSpace(env)); err == nil && n > 0 {
+	if n, err := strconv.Atoi(strings.TrimSpace(env)); err == nil && n > 0 && n <= support.IdleLaneMinutesLimit {
 		return n
 	}
-	if pref > 0 {
+	if pref > 0 && pref <= support.IdleLaneMinutesLimit {
 		return pref
 	}
 	return AdmIdleLaneMinutes
@@ -127,13 +127,25 @@ func IdleLaneTriggers(now time.Time, minutes int, lanes []AdmIdleLane, work []Ad
 	}}
 }
 
+// Some roadmap titles spell out a release or owner prerequisite. Match
+// complete gate clauses so ordinary mentions of approval or owners stay ready.
+const idleGateEnd = `[ \t]*(?:$|[,;:).!?—–])`
+
+var idleTaskDeferral = regexp.MustCompile(
+	`(?i)\b(?:(?:after|when)[ \t]+[^,;:().!?—–\r\n]{1,80}?[ \t]+ships|when[ \t]+approved)` + idleGateEnd +
+		`|(?:^|[.!?;:(—–])[ \t]*needs[ \t]+owner(?:[ \t]+(?:approval|decision|sign[ -]?off))?` + idleGateEnd,
+)
+
 // ReadyWorkFor reads one project's roadmap: pending tasks on now or next
-// Missions once their planned start day has arrived. Done, ask (owner step),
-// and skipped tasks never count. Top is the first pending task on a now
+// Missions once their planned start day has arrived. A zero clock leaves dates
+// ungated. Done, ask (owner step), skipped, and explicitly deferred tasks never count. Top is the first pending task on a now
 // Mission, else on a next one, in roadmap order.
 func ReadyWorkFor(project string, missions []registry.Mission, now time.Time) AdmReadyWork {
 	w := AdmReadyWork{Project: project}
-	today := now.Format(time.DateOnly)
+	today := ""
+	if !now.IsZero() {
+		today = now.Format(time.DateOnly)
+	}
 	rank := 3
 	for _, status := range []string{"now", "next"} {
 		r := 1
@@ -146,11 +158,13 @@ func ReadyWorkFor(project string, missions []registry.Mission, now time.Time) Ad
 			}
 			// The roadmap stores calendar dates without a time zone. Compare
 			// them with the watch's local day, including the start day itself.
-			if _, err := time.Parse(time.DateOnly, m.PlannedStart); err == nil && m.PlannedStart > today {
-				continue
+			if today != "" && m.PlannedStart > today {
+				if _, err := time.Parse(time.DateOnly, m.PlannedStart); err == nil {
+					continue
+				}
 			}
 			for _, t := range m.Tasks {
-				if t.TaskState() != registry.TaskStatePending || strings.TrimSpace(t.Title) == "" {
+				if t.TaskState() != registry.TaskStatePending || strings.TrimSpace(t.Title) == "" || idleTaskDeferral.MatchString(t.Title) {
 					continue
 				}
 				w.Count++
