@@ -87,6 +87,13 @@ final class AppKitTranscriptFollowInFlightTests: XCTestCase {
         return nil
     }
 
+    /// Scroll geometry for a failure message: the pin distance and the numbers
+    /// it is made from, plus load. (UNCONVICTED: each assertion that uses this
+    /// failed once under load and passed focused; the cause is not yet known.)
+    private func geometry(_ scroll: NSScrollView) -> String {
+        "distance \(distance(scroll)), document height \(scroll.documentView?.bounds.height ?? -1), visible maxY \(scroll.contentView.bounds.maxY), origin y \(scroll.contentView.bounds.origin.y); \(FlakeDiagnostics.load())"
+    }
+
     private func distance(_ scroll: NSScrollView) -> CGFloat {
         scroll.documentView!.bounds.height - scroll.contentView.bounds.maxY
     }
@@ -149,7 +156,7 @@ final class AppKitTranscriptFollowInFlightTests: XCTestCase {
             hosting.rootView = view(base + messages(3, start: 40))
             hosting.layoutSubtreeIfNeeded()
             pump(hosting, 1.0)
-            XCTAssertGreaterThan(distance(scroll), 200, "scrolled-up reader must not be yanked")
+            XCTAssertGreaterThan(distance(scroll), 200, "scrolled-up reader must not be yanked (\(geometry(scroll)))")
         }
     }
 
@@ -319,7 +326,7 @@ final class AppKitTranscriptFollowInFlightTests: XCTestCase {
             XCTAssertLessThan(abs(distance(scroll)), 24, "precondition: wheel reached the bottom")
             stream(hosting, base: base, n: &n, count: 3, gap: 0.1)
             pump(hosting, 0.8)
-            XCTAssertLessThan(abs(distance(scroll)), 24, "reaching the bottom again must re-pin (distance \(distance(scroll)))")
+            XCTAssertLessThan(abs(distance(scroll)), 24, "reaching the bottom again must re-pin (\(geometry(scroll)))")
         }
     }
 
