@@ -232,16 +232,9 @@ final class LiveChatRelaunchRecovery {
                 items: targets.map { RelaunchStartItem(namespace: $0.configuration.key,
                     lastUsed: ChatLastRead.get($0.configuration.key) ?? ChatLastRead.get($0.configuration.project)) },
                 selected: ChatStartupHistory.visibleNamespaces(projects: Set(model.projects.map(\.name))))
-            await withTaskGroup(of: Void.self) { group in
-                var running = 0
-                while true {
-                    if RelaunchStartPolicy.slots(running: running) == 0 { await group.next(); running -= 1; continue }
-                    guard let item = startQueue.next(), let target = byNamespace[item.namespace] else { break }
-                    running += 1
-                    group.addTask { await self.run(target, model: model) }
-                }
-                await group.waitForAll()
-            }
+            await RelaunchStartPolicy.runStaggered(
+                next: { self.startQueue.next().flatMap { byNamespace[$0.namespace] } },
+                work: { target in await self.run(target, model: model) })
             await self.sweepUnopenedInterruptedLanes(model: model, path: path)
         }
     }
@@ -251,15 +244,10 @@ final class LiveChatRelaunchRecovery {
     private func sweepUnopenedInterruptedLanes(model: CommandemModel, path: String) async {
         guard !Task.isCancelled, !cancelled, !frozen, !KillSentinel.active, model.commandemPath == path else { return }
         let open = InterruptedLaneSweep.openLanes(projects: Set(model.projects.map(\.name)))
-        var started: [CommandemChat] = []
-        InterruptedLaneSweep.run(open: open, isMarked: InterruptedLaneSweep.isMarked,
-                                 isRunning: InterruptedLaneSweep.isRunning, start: { lane in
-            InterruptedLaneSweep.startLane(lane, path: path)
-            if let chat = ChatRegistry.shared.existingChat(project: lane.project, key: lane.namespace, agent: lane.agent) {
-                started.append(chat)
-            }
-        })
-        note("CHAT-RELAUNCH reason=interrupted_lane_sweep lanes=\(started.count)")
+        let lanes = await InterruptedLaneSweep.run(open: open, isMarked: InterruptedLaneSweep.isMarked,
+                                                   isRunning: InterruptedLaneSweep.isRunning,
+                                                   start: { await InterruptedLaneSweep.startLane($0, path: path) })
+        note("CHAT-RELAUNCH reason=interrupted_lane_sweep lanes=\(lanes.count)")
     }
 
     /// A tab that could not reattach shows a plain line and a Reopen button instead of sitting empty.
