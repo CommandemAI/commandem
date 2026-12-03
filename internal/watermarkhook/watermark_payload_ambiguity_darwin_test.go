@@ -47,7 +47,7 @@ func TestWatermarkAmbiguousPayloadCannotExecute(t *testing.T) {
 			}
 			if kind == "valid_canonical" {
 				if !executed || !complete {
-					t.Fatal("INSTRUMENT_INVALID: canonical healthy opposite did not execute and complete")
+					t.Fatalf("INSTRUMENT_INVALID: canonical healthy opposite did not execute and complete: executed=%t exit=%d stderr=%q", executed, result.ExitCode, result.Stderr)
 				}
 				delivered(t, f, file, "check")
 				return

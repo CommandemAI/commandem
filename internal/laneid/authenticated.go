@@ -67,11 +67,16 @@ func sameProcessBirth(recorded, observed string) bool {
 	return observed != "" && strings.Join(strings.Fields(recorded), " ") == observed
 }
 
+// psDeadline bounds the process-table read. Exceeding it leaves the caller
+// unverified (fail closed). It is a variable only so a test on a saturated
+// host can lengthen it; production keeps the 2s bound.
+var psDeadline = 2 * time.Second
+
 func observeProcessAncestors() []processAncestor {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), psDeadline)
 	defer cancel()
 	// The system executable plus a fixed locale keep PATH and process-table
 	// formatting overrides out of this authority decision.
