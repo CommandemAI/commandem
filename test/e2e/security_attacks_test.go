@@ -610,12 +610,12 @@ func liveGroupMembers(rows []procRow, pgid int) int {
 func (e *secEnv) signalFake(pid, pgid int, sig syscall.Signal) {
 	if pgid > 1 && pgid != syscall.Getpgrp() {
 		if err := syscall.Kill(-pgid, sig); err != nil && !errors.Is(err, syscall.ESRCH) &&
-			!reapedAfterEPERM(err, func(rows []procRow) int { return liveGroupMembers(rows, pgid) }) {
+			!reapedAfterEPERM(err, -pgid, func(rows []procRow) int { return liveGroupMembers(rows, pgid) }) {
 			e.faultf("cannot signal fake group %d: %v", pgid, err)
 		}
 	}
 	if err := syscall.Kill(pid, sig); err != nil && !errors.Is(err, syscall.ESRCH) &&
-		!reapedAfterEPERM(err, func(rows []procRow) int {
+		!reapedAfterEPERM(err, pid, func(rows []procRow) int {
 			live := 0
 			for _, r := range rows {
 				if r.pid == pid && !strings.HasPrefix(r.stat, "Z") {
@@ -628,18 +628,39 @@ func (e *secEnv) signalFake(pid, pgid int, sig syscall.Signal) {
 	}
 }
 
+// epermSettleBound caps how long an EPERM answer is waited out.
+const epermSettleBound = 2 * time.Second
+
 // reapedAfterEPERM says whether a signal error that is EPERM only means "every
 // target already exited". macOS answers kill for a process or group made
 // entirely of exited-but-unreaped (zombie) processes with EPERM, which is not a
-// permission problem: nothing is left to signal. It holds only when the process
-// table was read and shows no live target; a table that cannot be read, or any
-// live target, leaves the EPERM a real fault, and so does any other error.
-func reapedAfterEPERM(err error, liveTargets func([]procRow) int) bool {
-	if !errors.Is(err, syscall.EPERM) {
-		return false
+// permission problem: nothing is left to signal. On a loaded host the answer
+// stays EPERM for a moment while the last members finish exiting (and the
+// process table read can fail or still show them), then becomes ESRCH. Only
+// the EPERM state is waited out, within epermSettleBound. A live target
+// answers success to signal 0 and is a fault at once; any other error is a
+// fault.
+func reapedAfterEPERM(err error, target int, liveTargets func([]procRow) int) bool {
+	return settleAfterEPERM(err, func() error { return syscall.Kill(target, 0) }, procTable, liveTargets, epermSettleBound)
+}
+
+func settleAfterEPERM(err error, probe func() error, table func() ([]procRow, error),
+	liveTargets func([]procRow) int, bound time.Duration) bool {
+	deadline := time.Now().Add(bound)
+	for errors.Is(err, syscall.EPERM) {
+		if rows, perr := table(); perr == nil && liveTargets(rows) == 0 {
+			return true
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(10 * time.Millisecond)
+		err = probe()
+		if errors.Is(err, syscall.ESRCH) {
+			return true
+		}
 	}
-	rows, perr := procTable()
-	return perr == nil && liveTargets(rows) == 0
+	return false
 }
 
 // fakeStarted reports whether the fake log proves a fake process launched
