@@ -39,7 +39,9 @@ extension Snapshot {
             ThemeStore.verificationOverride = theme
             withAppearancePref(dark: dark) {
                 shot("bridge-staff-" + (dark ? "midnight" : "light") + "-760", into: dir, size: CGSize(width: 760, height: 330)) {
-                    BridgeStaffCard(board: BridgeStaffSnapshotCatalog.fixtureBoard, now: BridgeFixtures.now)
+                    OverviewAppearanceBoundary(appearanceOverride: nil) {
+                        BridgeStaffCard(board: BridgeStaffSnapshotCatalog.fixtureBoard, now: BridgeFixtures.now)
+                    }
                         .padding(Space.lg)
                         .frame(maxHeight: .infinity, alignment: .top)
                         .themedSurface(.base, fallback: Color.clear)

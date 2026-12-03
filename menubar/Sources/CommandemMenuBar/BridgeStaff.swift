@@ -55,9 +55,18 @@ enum BridgeStaff {
                 return BridgeStaffSeat(role: role, memberID: nil, state: nil, tone: .neutral, lastResult: nil)
             }
             return BridgeStaffSeat(role: role, memberID: member.id, state: BridgeDoc.memberStatusWord(member),
-                                   tone: BridgeSquadronCard.tone(member), lastResult: lastResult(member))
+                                   tone: tone(member), lastResult: lastResult(member))
         }
         return BridgeStaffBoard(id: squadron.id, project: squadron.project, title: squadron.title, seats: seats)
+    }
+
+    /// Reuses the squadron member tone mapping, but separates the two states
+    /// that share one tone there: a BLOCKED seat is a failure (red token) and a
+    /// STALE seat is an attention state (the needs-you token).
+    static func tone(_ m: SquadronMemberJSON) -> DashTone {
+        if m.stalenessVocab == .stale { return .needsYou }
+        if m.stalenessVocab != .dead, m.statusVocab == .blocked { return .failed }
+        return BridgeSquadronCard.tone(m)
     }
 
     private static func normalized(_ role: String?) -> String {
