@@ -2,6 +2,7 @@ package squadron
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -42,6 +43,16 @@ type SubagentEvent struct {
 	Summary     string
 	Result      string
 	Note        string
+}
+
+type queuedSubagentEvent struct {
+	event     SubagentEvent
+	sessionID string
+}
+
+type subagentTaskAlias struct {
+	sessionID string
+	taskID    string
 }
 
 // SubagentTool reports whether a tool name starts a sub-agent.
@@ -291,20 +302,22 @@ func SoleOpen(st *Store, project string) (*Squadron, string) {
 // concurrent use; Apply does file I/O, so a render or stream loop calls Observe
 // instead, which queues the work.
 type SubagentEnroller struct {
-	Store       *Store
-	Project     string
-	ChatAddress string
-	SessionID   func() string
+	Store     *Store
+	Project   string
+	SessionID func() string
+	// Parent resolves the verified chat ledger key and current chat address.
+	Parent func() (laneKey string, address string)
 	// Notify, when set, is told about an enrollment or an ambiguous outside.
 	Notify func(text string)
 
-	mu      sync.Mutex
-	task    map[string]string // task id -> tool-use id
-	started int
-	dropped atomic.Int64
+	mu        sync.Mutex
+	task      map[subagentTaskAlias]string // thread and task id -> tool-use id
+	parentKey string
+	address   string
+	dropped   atomic.Int64
 
 	once sync.Once
-	ch   chan SubagentEvent
+	ch   chan queuedSubagentEvent
 	done chan struct{}
 }
 
@@ -323,18 +336,19 @@ func (e *SubagentEnroller) Observe(raw []byte) {
 		return
 	}
 	e.once.Do(func() {
-		e.ch = make(chan SubagentEvent, subagentQueue)
+		e.ch = make(chan queuedSubagentEvent, subagentQueue)
 		e.done = make(chan struct{})
 		go func() {
 			defer close(e.done)
-			for ev := range e.ch {
-				_ = e.Apply(ev, time.Now())
+			for queued := range e.ch {
+				_ = e.apply(queued.event, time.Now(), queued.sessionID)
 			}
 		}()
 	})
+	session := e.sessionID()
 	for _, ev := range evs {
 		select {
-		case e.ch <- ev:
+		case e.ch <- queuedSubagentEvent{event: ev, sessionID: session}:
 		default:
 			if e.dropped.Add(1) == 1 {
 				e.note("Sub-agent updates are being dropped: the enrollment queue is full, so a sub-agent may be missing from its squadron or show a stale state.")
@@ -370,9 +384,9 @@ func subagentCandidate(raw []byte) bool {
 	return false
 }
 
-// MemberName names a sub-agent after its description: a slug, with a short
-// suffix from the tool-use id so two agents with one description stay apart.
-func SubagentMemberName(description, toolUseID string) string {
+// subagentMemberName combines a display slug with a prefix of the durable key.
+// The complete key is stored separately and controls all later updates.
+func subagentMemberName(description, key string) string {
 	var b strings.Builder
 	dash := false
 	for _, r := range strings.ToLower(description) {
@@ -394,14 +408,43 @@ func SubagentMemberName(description, toolUseID string) string {
 	if slug == "" {
 		slug = "sub-agent"
 	}
-	id := strings.TrimPrefix(toolUseID, "toolu_")
-	if len(id) > 4 {
-		id = id[len(id)-4:]
+	return slug + "-" + key[:16]
+}
+
+func (e *SubagentEnroller) sessionID() string {
+	if e.SessionID == nil {
+		return ""
 	}
-	if id != "" {
-		slug += "-" + strings.ToLower(id)
+	return e.SessionID()
+}
+
+func (e *SubagentEnroller) identity(session, toolID string) (key, address string) {
+	if e.Parent == nil || session == "" || toolID == "" {
+		return "", ""
 	}
-	return slug
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.parentKey == "" {
+		e.parentKey, e.address = e.Parent()
+	}
+	if e.parentKey == "" {
+		return "", ""
+	}
+	// Include lengths to keep component boundaries unambiguous. The domain
+	// distinguishes this provider's tool IDs from any future provider's IDs.
+	h := sha256.New()
+	fmt.Fprintf(h, "commandem/claude-subagent/v1:%d:%s%d:%s%d:%s",
+		len(e.parentKey), e.parentKey, len(session), session, len(toolID), toolID)
+	return fmt.Sprintf("%x", h.Sum(nil)), e.address
+}
+
+func (s *Squadron) subagentByKey(key string) *Member {
+	for i := range s.Members {
+		if s.Members[i].SubagentKey == key {
+			return &s.Members[i]
+		}
+	}
+	return nil
 }
 
 func (e *SubagentEnroller) note(text string) {
@@ -414,6 +457,10 @@ func (e *SubagentEnroller) note(text string) {
 // reports outside); a notification updates the member that start created,
 // found by its tool-use id wherever it was enrolled.
 func (e *SubagentEnroller) Apply(ev SubagentEvent, now time.Time) error {
+	return e.apply(ev, now, e.sessionID())
+}
+
+func (e *SubagentEnroller) apply(ev SubagentEvent, now time.Time, sessionID string) error {
 	st := e.Store
 	if st == nil {
 		st = Open()
@@ -425,12 +472,12 @@ func (e *SubagentEnroller) Apply(ev SubagentEvent, now time.Time) error {
 	ev.Result = secrets.Apply(ev.Result)
 	switch ev.Kind {
 	case SubagentLaunched:
-		if ev.TaskID != "" && ev.ToolUseID != "" {
+		if sessionID != "" && ev.TaskID != "" && ev.ToolUseID != "" {
 			e.mu.Lock()
 			if e.task == nil {
-				e.task = map[string]string{}
+				e.task = map[subagentTaskAlias]string{}
 			}
-			e.task[ev.TaskID] = ev.ToolUseID
+			e.task[subagentTaskAlias{sessionID: sessionID, taskID: ev.TaskID}] = ev.ToolUseID
 			e.mu.Unlock()
 		}
 		return nil
@@ -442,24 +489,40 @@ func (e *SubagentEnroller) Apply(ev SubagentEvent, now time.Time) error {
 			}
 			return nil
 		}
-		name := SubagentMemberName(ev.Description, ev.ToolUseID)
-		sid := ""
-		if e.SessionID != nil {
-			sid = e.SessionID()
+		key, address := e.identity(sessionID, ev.ToolUseID)
+		if key == "" {
+			e.note("Sub-agent is outside any squadron: its parent chat identity could not be verified.")
+			return nil
 		}
+		name := subagentMemberName(ev.Description, key)
 		task := ev.Description
 		if task == "" {
 			task = "background agent"
 		}
+		joined := false
 		err := st.Update(sq.ID, func(s *Squadron) error {
+			if m := s.subagentByKey(key); m != nil {
+				if m.ChatAddress == address || address == "" {
+					return ErrSkipWrite
+				}
+				m.ChatAddress = address
+				return nil
+			}
+			if s.Member(name) != nil {
+				return fmt.Errorf("sub-agent member name %q already exists with a different identity", name)
+			}
 			_, err := s.Join(JoinInput{
 				ID: name, Role: "sub-agent", Agent: "claude", Model: ev.Model,
-				Task: capLine(task, 140), RunID: ev.ToolUseID, ChatAddress: e.ChatAddress, SessionID: sid,
+				Task: capLine(task, 140), RunID: ev.ToolUseID, ChatAddress: address, SessionID: sessionID,
 				InProcess: true, EnrolledBy: "dispatch", Status: StatusRunning,
 			}, now)
+			if err == nil {
+				s.Member(name).SubagentKey = key
+				joined = true
+			}
 			return err
 		})
-		if err == nil {
+		if err == nil && joined {
 			e.note("Sub-agent \"" + capLine(task, 60) + "\" joined squadron " + sq.ID)
 		}
 		return err
@@ -467,10 +530,11 @@ func (e *SubagentEnroller) Apply(ev SubagentEvent, now time.Time) error {
 		toolID := ev.ToolUseID
 		if toolID == "" {
 			e.mu.Lock()
-			toolID = e.task[ev.TaskID]
+			toolID = e.task[subagentTaskAlias{sessionID: sessionID, taskID: ev.TaskID}]
 			e.mu.Unlock()
 		}
-		if toolID == "" {
+		key, address := e.identity(sessionID, toolID)
+		if key == "" {
 			return nil
 		}
 		all, _ := st.List()
@@ -478,14 +542,14 @@ func (e *SubagentEnroller) Apply(ev SubagentEvent, now time.Time) error {
 			if sq.Project != e.Project || sq.Closed() {
 				continue
 			}
-			for _, m := range sq.Members {
-				if m.RunID != toolID || m.LeftAt != nil {
-					continue
-				}
+			if m := sq.subagentByKey(key); m != nil && m.LeftAt == nil {
 				state := ClassifySubagent(ev)
-				id := m.ID
 				return st.Update(sq.ID, func(s *Squadron) error {
-					in := BeatInput{ID: id, Status: state.Status}
+					m := s.subagentByKey(key)
+					if m == nil || m.LeftAt != nil || s.Closed() {
+						return ErrSkipWrite
+					}
+					in := BeatInput{ID: m.ID, Status: state.Status, ChatAddress: &address}
 					if state.Task != "" {
 						in.Task = &state.Task
 					}

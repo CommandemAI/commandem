@@ -39,6 +39,12 @@ func subStore(t *testing.T) (*Store, *Squadron) {
 	return st, s
 }
 
+func testSubagentParent(laneKey, address string) func() (string, string) {
+	return func() (string, string) { return laneKey, address }
+}
+
+func testSubagentThread() string { return "fixture-thread" }
+
 func playFixture(t *testing.T, e *SubagentEnroller, name string, now time.Time) {
 	t.Helper()
 	for _, line := range fixtureLines(t, name) {
@@ -67,7 +73,7 @@ func subMember(t *testing.T, st *Store, id string) Member {
 
 func TestSubagentStartJoinsSoleOpenSquadron(t *testing.T) {
 	st, sq := subStore(t)
-	e := &SubagentEnroller{Store: st, Project: "Proj", ChatAddress: "claude@chat-1"}
+	e := &SubagentEnroller{Store: st, Project: "Proj", Parent: testSubagentParent("lane-1", "claude@chat-1"), SessionID: testSubagentThread}
 	playFixture(t, e, "agent_start.jsonl", time.Now())
 	m := subMember(t, st, sq.ID)
 	if m.EnrolledBy != "dispatch" || m.ChatAddress != "claude@chat-1" || m.Status != StatusRunning ||
@@ -89,7 +95,7 @@ func TestSubagentNotificationsMapToStates(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.fixture, func(t *testing.T) {
 			st, sq := subStore(t)
-			e := &SubagentEnroller{Store: st, Project: "Proj"}
+			e := &SubagentEnroller{Store: st, Project: "Proj", Parent: testSubagentParent("lane-1", ""), SessionID: testSubagentThread}
 			now := time.Now()
 			playFixture(t, e, "agent_start.jsonl", now)
 			playFixture(t, e, c.fixture, now.Add(time.Minute))
@@ -117,7 +123,7 @@ func TestSubagentNotEnrolledWhenAmbiguousOrForegroundOrSidechain(t *testing.T) {
 		t.Fatal(err)
 	}
 	var notes []string
-	e := &SubagentEnroller{Store: st, Project: "Proj", Notify: func(s string) { notes = append(notes, s) }}
+	e := &SubagentEnroller{Store: st, Project: "Proj", Parent: testSubagentParent("lane-1", ""), SessionID: testSubagentThread, Notify: func(s string) { notes = append(notes, s) }}
 	playFixture(t, e, "agent_start.jsonl", time.Now())
 	for _, id := range []string{sq.ID, other.ID} {
 		got, _ := st.Load(id)
@@ -140,7 +146,7 @@ func TestSubagentNotEnrolledWhenAmbiguousOrForegroundOrSidechain(t *testing.T) {
 func TestSubagentNoOpenSquadronIsSilent(t *testing.T) {
 	st := OpenAt(t.TempDir())
 	var notes []string
-	e := &SubagentEnroller{Store: st, Project: "Proj", Notify: func(s string) { notes = append(notes, s) }}
+	e := &SubagentEnroller{Store: st, Project: "Proj", Parent: testSubagentParent("lane-1", ""), SessionID: testSubagentThread, Notify: func(s string) { notes = append(notes, s) }}
 	playFixture(t, e, "agent_start.jsonl", time.Now())
 	if len(notes) != 0 {
 		t.Fatalf("no open squadron is the ordinary case and stays silent: %v", notes)
@@ -149,7 +155,7 @@ func TestSubagentNoOpenSquadronIsSilent(t *testing.T) {
 
 func TestSubagentObserveQueuesAndCloseDrains(t *testing.T) {
 	st, sq := subStore(t)
-	e := &SubagentEnroller{Store: st, Project: "Proj"}
+	e := &SubagentEnroller{Store: st, Project: "Proj", Parent: testSubagentParent("lane-1", ""), SessionID: testSubagentThread}
 	for _, f := range []string{"agent_start.jsonl", "notify_ready.jsonl"} {
 		for _, line := range fixtureLines(t, f) {
 			e.Observe(line)
@@ -163,7 +169,7 @@ func TestSubagentObserveQueuesAndCloseDrains(t *testing.T) {
 
 func TestSubagentCompletionCannotReplaceTrustedReady(t *testing.T) {
 	st, sq := subStore(t)
-	e := &SubagentEnroller{Store: st, Project: "Proj"}
+	e := &SubagentEnroller{Store: st, Project: "Proj", Parent: testSubagentParent("lane-1", ""), SessionID: testSubagentThread}
 	now := time.Now().UTC()
 	playFixture(t, e, "agent_start.jsonl", now)
 	id := subMember(t, st, sq.ID).ID
@@ -184,7 +190,7 @@ func TestSubagentCompletionCannotReplaceTrustedReady(t *testing.T) {
 func TestSubagentRedactsStoredText(t *testing.T) {
 	secret := "sk-ant-" + "api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH" // split so the repo secret scan skips this fixture
 	st, sq := subStore(t)
-	e := &SubagentEnroller{Store: st, Project: "Proj"}
+	e := &SubagentEnroller{Store: st, Project: "Proj", Parent: testSubagentParent("lane-1", ""), SessionID: testSubagentThread}
 	now := time.Now()
 	if err := e.Apply(SubagentEvent{Kind: SubagentStart, ToolUseID: subTool, Description: "use key " + secret}, now); err != nil {
 		t.Fatal(err)
@@ -208,7 +214,7 @@ func TestSubagentObserveReportsDroppedFrames(t *testing.T) {
 	var mu sync.Mutex
 	var notes []string
 	block := make(chan struct{})
-	e := &SubagentEnroller{Store: st, Project: "Proj", Notify: func(s string) {
+	e := &SubagentEnroller{Store: st, Project: "Proj", Parent: testSubagentParent("lane-1", ""), SessionID: testSubagentThread, Notify: func(s string) {
 		mu.Lock()
 		notes = append(notes, s)
 		mu.Unlock()
