@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/squadron"
 )
 
@@ -18,7 +20,9 @@ import (
 func TestAdmiralIdleLaneReadyWorkRealBinary(t *testing.T) {
 	c := newCLI(t)
 	state := filepath.Join(c.home, "idle-lane-support")
-	env := []string{"COMMANDEM_SUPPORT_DIR=" + state}
+	slotDir := t.TempDir()
+	t.Setenv(buildslot.EnvSlotSupportDir, slotDir)
+	env := []string{"COMMANDEM_SUPPORT_DIR=" + state, buildslot.EnvSlotSupportDir + "=" + slotDir, "COMMANDEM_BUILD_SLOTS=1"}
 	repo := c.gitRepo("idle-fixture")
 	manifest := func(task string) string {
 		return "name = \"idle-fixture\"\n[[mission]]\nid = \"m-12345678\"\ntitle = \"Ship it\"\nstatus = \"now\"\n[[mission.task]]\nid = \"t-12345678\"\ntitle = \"" + task + "\"\n" + "[[mission.task]]\nid = \"t-87654321\"\ntitle = \"owner thing\"\nstate = \"ask\"\n"
@@ -68,6 +72,55 @@ func TestAdmiralIdleLaneReadyWorkRealBinary(t *testing.T) {
 		strings.Contains(ev, "owner thing") || strings.Contains(ev, "t-87654321") {
 		t.Fatalf("idle lane with ready work did not fire on the ready task: %q", ev)
 	}
+	t.Run("exact session holds or waits for a slot", func(t *testing.T) {
+		one := func() int { return 1 }
+		other, err := buildslot.AcquireWith(t.Context(), buildslot.Request{N: one, Label: "fixture", Session: "unrelated-session"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer other.Release()
+		if ev := fires(); ev == "" {
+			t.Fatal("an unrelated holder suppressed the idle lane")
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+		waiting, result, done := make(chan struct{}, 1), make(chan error, 1), make(chan struct{})
+		defer func() { cancel(); <-done }()
+		go func() {
+			defer close(done)
+			held, err := buildslot.AcquireWith(ctx, buildslot.Request{N: one, Label: "fixture", Session: session,
+				OnWait: func([]buildslot.SlotState, int) {
+					select {
+					case waiting <- struct{}{}:
+					default:
+					}
+				}})
+			result <- err
+			if err == nil {
+				defer held.Release()
+				<-ctx.Done()
+			}
+		}()
+		select {
+		case <-waiting:
+		case <-ctx.Done():
+			t.Fatal("fixture session did not queue for the slot")
+		}
+		if ev := fires(); ev != "" {
+			t.Errorf("lane waiting for a slot fired: %q", ev)
+		}
+		other.Release()
+		if err := <-result; err != nil {
+			t.Fatal(err)
+		}
+		if ev := fires(); ev != "" {
+			t.Errorf("lane holding a slot fired: %q", ev)
+		}
+		cancel()
+		<-done
+		if ev := fires(); ev == "" {
+			t.Fatal("released slot suppressed the idle lane")
+		}
+	})
 	board := squadron.New("Idle lane test board", "idle-fixture", time.Now())
 	store := squadron.OpenAt(filepath.Join(state, "squadrons"))
 	if err := store.Create(board); err != nil {
@@ -122,4 +175,5 @@ func TestAdmiralIdleLaneReadyWorkRealBinary(t *testing.T) {
 	if ev := fires(); ev != "" {
 		t.Fatalf("future-planned queue and owner step fired: %q", ev)
 	}
+	t.Run("Mission dependencies", testAdmiralIdleLaneWaitsForMissionDependencies)
 }
