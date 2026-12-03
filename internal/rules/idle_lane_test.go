@@ -80,11 +80,11 @@ func TestReadyWorkForCountsOnlyOpenNonOwnerTasks(t *testing.T) {
 		}},
 		{Title: "done", Status: "done", Tasks: []registry.MissionTask{{Title: "old"}}},
 	}
-	w := ReadyWorkFor("P", ms, admNow)
+	w := readyWorkForFixture(ms, admNow)
 	if w.Count != 2 || w.Top != "n0" || w.Mission != "now one" {
 		t.Fatalf("got %+v", w)
 	}
-	if w := ReadyWorkFor("P", ms[2:3:3][:0], admNow); w.Count != 0 {
+	if w := readyWorkForFixture(ms[2:3:3][:0], admNow); w.Count != 0 {
 		t.Fatalf("empty roadmap has ready work: %+v", w)
 	}
 }
@@ -106,7 +106,7 @@ func TestReadyWorkForRetainsOnlyUnambiguousPersistedID(t *testing.T) {
 				{Status: "next", Title: "Next", Tasks: []registry.MissionTask{{Id: tc.altID, Title: "Same task title"}}},
 				{Status: "now", Title: "Now", Tasks: []registry.MissionTask{{Id: tc.topID, Title: "Same task title"}}},
 			}
-			work := ReadyWorkFor("P", missions, admNow)
+			work := readyWorkForFixture(missions, admNow)
 			if work.TopTaskID != tc.want || work.Mission != "Now" || work.Count != 2 {
 				t.Fatalf("ready work = %+v, want top task ID %q from Now", work, tc.want)
 			}
@@ -127,11 +127,11 @@ func TestReadyWorkForUsesLocalPlannedStartDay(t *testing.T) {
 	}
 	before := start.Add(-time.Second)
 	lanes := []AdmIdleLane{{Key: "fixture", Project: "P", IdleSince: before.Add(-time.Hour)}}
-	pending := ReadyWorkFor("P", missions, before)
+	pending := readyWorkForFixture(missions, before)
 	if pending.Count != 0 || len(IdleLaneTriggers(before, 0, lanes, []AdmReadyWork{pending})) != 0 {
 		t.Fatalf("work fired before the local planned start: %+v", pending)
 	}
-	ready := ReadyWorkFor("P", missions, start)
+	ready := readyWorkForFixture(missions, start)
 	if ready.Count != 1 || ready.TopTaskID != "t-abcd0001" || len(IdleLaneTriggers(start, 0, lanes, []AdmReadyWork{ready})) != 1 {
 		t.Fatalf("work on the local planned start day = %+v", ready)
 	}
@@ -196,7 +196,7 @@ func TestReadyWorkForSkipsExplicitTextGates(t *testing.T) {
 			missions := []registry.Mission{{Status: "now", Tasks: []registry.MissionTask{
 				{Id: "t-abcd0001", Title: tc.title},
 			}}}
-			work := ReadyWorkFor("P", missions, admNow)
+			work := readyWorkForFixture(missions, admNow)
 			lanes := []AdmIdleLane{{Key: "fixture", Project: "P", IdleSince: admNow.Add(-time.Hour)}}
 			wakes := IdleLaneTriggers(admNow, 0, lanes, []AdmReadyWork{work})
 			if (work.Count == 1) != tc.ready || (len(wakes) == 1) != tc.ready {
@@ -223,11 +223,80 @@ func TestResolveIdleLaneMinutesRejectsOutOfRangeOverride(t *testing.T) {
 }
 
 func TestReadyWorkForZeroTimeLeavesDatesUngated(t *testing.T) {
-	work := ReadyWorkFor("P", []registry.Mission{{
+	work := readyWorkForFixture([]registry.Mission{{
 		Status: "now", PlannedStart: "2100-01-01",
 		Tasks: []registry.MissionTask{{Id: "t-abcd0001", Title: "Fixture scheduled work"}},
 	}}, time.Time{})
 	if work.Count != 1 || work.TopTaskID != "t-abcd0001" {
 		t.Fatalf("zero-time read projected %+v, want the dated task", work)
+	}
+}
+
+func TestReadyWorkForTitleAuthorizationAndDateGates(t *testing.T) {
+	local := time.FixedZone("fixture-local", -8*60*60)
+	dec3 := time.Date(2034, time.December, 3, 23, 59, 0, 0, local)
+	dec4 := dec3.Add(time.Minute)
+	for _, tc := range []struct {
+		title string
+		now   time.Time
+		ready bool
+	}{
+		{"Run the smoke check after authorization", dec3, false},
+		{"After authorization, run the smoke check", dec3, false},
+		{"Confirm behavior after authorization expires", dec3, true},
+		{"Hold the fixture until Dec 4", dec3, false},
+		{"Hold the fixture until Dec 4", dec4, true},
+		{"Hold the fixture until Dec 6 — then rerun", dec4, false},
+		{"Hold the fixture until 2034-12-06", dec4, false},
+		{"Record Dec 6 test examples", dec4, true},
+		{"Document duration until Dec 6 records cycle", dec4, true},
+		{"Hold the fixture until Feb 31", dec4, true},
+		{"Hold the fixture until Dec 6", time.Time{}, true},
+	} {
+		t.Run(tc.title+tc.now.Format(time.DateOnly), func(t *testing.T) {
+			work := readyWorkForFixture([]registry.Mission{{Status: "now", Tasks: []registry.MissionTask{
+				{Title: tc.title, Id: "t-abcd0001"},
+			}}}, tc.now)
+			if (work.Count == 1) != tc.ready {
+				t.Fatalf("projected %d ready tasks, want ready=%v", work.Count, tc.ready)
+			}
+		})
+	}
+}
+
+func readyWorkForFixture(missions []registry.Mission, now time.Time) AdmReadyWork {
+	return ReadyWorkFor("P", map[string][]registry.Mission{"P": missions}, now)
+}
+
+func TestReadyWorkForResolvesOnlyCompletedMissionDependencies(t *testing.T) {
+	for _, tc := range []struct {
+		name, ref, status string
+		wantReady         bool
+		duplicate         bool
+	}{
+		{name: "cross-project pending", ref: "Q@m-abcdef01", status: "next"},
+		{name: "cross-project done", ref: "Q@m-abcdef01", status: "done", wantReady: true},
+		{name: "legacy done", ref: "Q#1", status: "done", wantReady: true},
+		{name: "missing project", ref: "R@m-abcdef01", status: "done"},
+		{name: "missing ID", ref: "Q@m-abcdef02", status: "done"},
+		{name: "invalid ref", ref: "not-a-ref", status: "done"},
+		{name: "unspecified project ordinal", ref: "1", status: "done"},
+		{name: "duplicate target ID", ref: "Q@m-abcdef01", status: "done", duplicate: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			projects := map[string][]registry.Mission{
+				"P": {{Status: "now", DependsOn: []string{tc.ref}, Tasks: []registry.MissionTask{
+					{Id: "t-abcd0001", Title: "Dependent fixture"},
+				}}},
+				"Q": {{Id: "m-abcdef01", Status: tc.status}},
+			}
+			if tc.duplicate {
+				projects["Q"] = append(projects["Q"], registry.Mission{Id: "m-abcdef01", Status: "next"})
+			}
+			work := ReadyWorkFor("P", projects, admNow)
+			if (work.TopTaskID == "t-abcd0001" && work.Count == 1) != tc.wantReady {
+				t.Fatalf("ready work = %+v, want ready=%v", work, tc.wantReady)
+			}
+		})
 	}
 }
