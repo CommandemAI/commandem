@@ -99,9 +99,9 @@ Generated from `docs/known-issues.json` (39 entries, as of 2026-11-29). A **know
 
 #### agents/antigravity
 
-- **KI-016: Antigravity named accounts: sign-in separation is unverified** (low severity; macOS; status: open; fix: unverified; since 2026-11-15; reported, not reproduced)
-  - Symptom: Named accounts keep conversations, settings and logs apart, but it is not known whether a sign-in made under a named account stays apart from the default one, because no second real account was used.
-  - Workaround: Do not rely on credential separation between Antigravity accounts.
+- **KI-016: Antigravity named accounts: two real accounts side by side are untested** (low severity; macOS; status: open; fix: unverified; since 2026-11-15; reported, not reproduced)
+  - Symptom: Named accounts keep conversations, settings and logs apart. A live check on 2026-11-30 showed a fresh named account signed out while the default stayed signed in, with separate login keychains, but two real accounts signed in side by side have not been tried.
+  - Workaround: Check with your own second account before relying on credential separation between Antigravity accounts.
 
 #### agents/codex
 
@@ -303,25 +303,30 @@ Generated from `docs/known-issues.json` (39 entries, as of 2026-11-29). A **know
 
 ## Agent sign-in and account verification
 
-- **Antigravity named accounts: state is separate, sign-in separation is
-  unverified (2026-11-15).** `commandem account --agent antigravity add <name>`
+- **Antigravity named accounts: state is separate, two real accounts side by
+  side are untried (2026-11-15, updated 2026-12-03).** `commandem account --agent antigravity add <name>`
   gives the profile its own `HOME`; agy keeps everything under
   `$HOME/.gemini/{antigravity-cli,config}` and has no config-dir flag
   (observed on agy 1.5.9: with another `HOME`, `agy models` reported "Please
   sign in" while the real account stayed signed in). Conversations, settings
   and logs are therefore separate. agy stores its token keyring-first with a
   file fallback, and it is NOT known whether a sign-in made under a replaced
-  `HOME` stays apart from the default account's, because no second real
-  account has been used. Until that check is done, do not rely on credential
-  separation. The default (unnamed) account is untouched and passes no
+  `HOME` stays apart from the default account's when two real accounts are
+  signed in. The 2026-11-30 live canary (owner-run, isolated support dir, no
+  model calls) showed a fresh named profile signed out while the default stayed
+  signed in, with distinct `login.keychain-db` files, so isolation is checked
+  for that case; two real accounts signed in side by side have not been tried,
+  so do not rely on credential separation until that is done. The default (unnamed) account is untouched and passes no
   override. A managed home links only `.gitconfig`, `.ssh`, `.config/gh` and
   `.config/git` back to the real home (symlinks, when those exist; nothing is
   copied; a real file already in the managed home is never replaced), so
   git, ssh and gh inside agy keep working; everything else under the real home
   (npm and other tool caches, shell dotfiles, other `.config` entries) is not
   carried over. Writes through a linked `.ssh` or `.config/gh` land in the real
-  home. `account status` and `logout` are not available for Antigravity (no
-  native status or logout command), and no data-use posture is asserted for it.
+  home. `account status` works for Antigravity through the read-only `agy models`
+  probe under the profile's home (signed in, signed out, or exit 1 when it
+  cannot be told); `logout` stays interactive, with no native command, and no
+  data-use posture is asserted for it.
   Dispatch paths other than chat, model and login repair the overlay only
   best-effort and do not refuse an unsafe managed home.
 - **Not every agent CLI has a status/whoami command, and commandem never
