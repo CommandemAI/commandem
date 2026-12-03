@@ -126,6 +126,10 @@ func observeProcessAncestorsWithFallback(fallback func() []processAncestor) []pr
 }
 
 func observePSAncestors() []processAncestor {
+	return processAncestorsFromRows(observePSRows(), os.Getpid())
+}
+
+func observePSRows() map[int]processRow {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		return nil
 	}
@@ -139,7 +143,7 @@ func observePSAncestors() []processAncestor {
 	if err != nil {
 		return nil
 	}
-	return processAncestorsFrom(string(raw), os.Getpid())
+	return processRowsFromPS(string(raw))
 }
 
 type processRow struct {
@@ -148,6 +152,10 @@ type processRow struct {
 }
 
 func processAncestorsFrom(table string, caller int) []processAncestor {
+	return processAncestorsFromRows(processRowsFromPS(table), caller)
+}
+
+func processRowsFromPS(table string) map[int]processRow {
 	rows := make(map[int]processRow)
 	for line := range strings.Lines(table) {
 		fields := strings.Fields(line)
@@ -161,7 +169,7 @@ func processAncestorsFrom(table string, caller int) []processAncestor {
 		}
 	}
 
-	return processAncestorsFromRows(rows, caller)
+	return rows
 }
 
 func processAncestorsFromRows(rows map[int]processRow, caller int) []processAncestor {

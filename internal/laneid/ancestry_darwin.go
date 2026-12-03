@@ -37,6 +37,10 @@ func darwinProcessBirth(pid int) string {
 }
 
 func observeDarwinAncestors() []processAncestor {
+	return processAncestorsFromRows(observeDarwinRows(), os.Getpid())
+}
+
+func observeDarwinRows() map[int]processRow {
 	// A single snapshot binds each parent PID and its birth time together.
 	table, err := unix.SysctlKinfoProcSlice("kern.proc.all")
 	if err != nil {
@@ -53,5 +57,5 @@ func observeDarwinAncestors() []processAncestor {
 			birth: formatProcessBirth(proc.Proc, zone),
 		}
 	}
-	return processAncestorsFromRows(rows, os.Getpid())
+	return rows
 }
