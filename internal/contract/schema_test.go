@@ -90,6 +90,7 @@ func validFixtures() []fixtureCase {
 		{"chat_event", "missing_optionals.json"},
 		{"chat_event", "unknown_fields.json"},
 		{"chat_event", "tool_result_failure.json"},
+		{"chat_event", "capabilities_false.json"},
 		{"chat_sessions", "normal.json"},
 		{"chat_session_messages", "normal.json"},
 		{"chat_options", "normal.json"},

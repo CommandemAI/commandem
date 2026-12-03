@@ -22,6 +22,9 @@ public sealed record ChatEvent
     [JsonPropertyName("capabilities")]
     public List<string>? Capabilities { get; init; }
 
+    [JsonPropertyName("images_available")]
+    public bool? ImagesAvailable { get; init; }
+
     [JsonPropertyName("provider")]
     public string? Provider { get; init; }
 

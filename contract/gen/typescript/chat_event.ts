@@ -115,6 +115,7 @@ export interface CommandemChatProxyNDJSONEventV1 {
     size_bytes: number;
     [k: string]: unknown;
   }[];
+  images_available?: boolean;
   incognito?: boolean;
   max_attempts?: number;
   message?: string;

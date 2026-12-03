@@ -346,6 +346,7 @@ type acpPeer struct {
 	stdin       io.WriteCloser
 	incoming    <-chan acpRPC
 	readErr     <-chan error
+	readDone    <-chan struct{}
 	stderr      *codexStderr
 	secret      string
 	close       func()
@@ -354,6 +355,7 @@ type acpPeer struct {
 	initialized bool
 	loadSession bool
 	imagePrompt bool
+	images      *acpPeerImages
 }
 
 var errACPImagePromptUnsupported = errors.New("ACP peer did not advertise image prompts; no part of this message was sent")
@@ -414,10 +416,17 @@ func openACPPeer(ctx context.Context, cfg acpConfig, opts ChatOpts, liveTurn boo
 
 	incoming := make(chan acpRPC, 16)
 	readErr := make(chan error, 1)
+	readDone := make(chan struct{})
 	readCtx, stop := context.WithCancel(ctx)
+	images := newACPPeerImages(cfg.provider, opts.Account, opts.acpCapabilityEmit)
 	go func() {
 		readFailure := error(io.EOF)
-		defer func() { readErr <- readFailure; close(incoming) }()
+		defer func() {
+			close(readDone)
+			readErr <- readFailure
+			close(incoming)
+			images.revoke()
+		}()
 		sc := bufio.NewScanner(stdout)
 		sc.Buffer(make([]byte, 4096), 16*1024*1024)
 		for sc.Scan() {
@@ -441,8 +450,9 @@ func openACPPeer(ctx context.Context, cfg acpConfig, opts ChatOpts, liveTurn boo
 		}
 	}()
 	return &acpPeer{
-		enc: json.NewEncoder(stdin), stdin: stdin, incoming: incoming, readErr: readErr, stderr: stderr, secret: secret,
+		enc: json.NewEncoder(stdin), stdin: stdin, incoming: incoming, readErr: readErr, readDone: readDone, stderr: stderr, secret: secret, images: images,
 		close: func() {
+			images.revoke()
 			stop()
 			_ = stdin.Close()
 			_ = cmd.Cancel()
@@ -706,6 +716,16 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 	processCtx := ctx
 	if owner != nil {
 		peer, processCtx = owner.peer, owner.ctx
+		if peer != nil {
+			select {
+			case <-peer.readDone:
+				// Reopen before any bytes of this turn are written. A peer
+				// may close stdout while its stdin still accepts requests.
+				owner.close()
+				peer = nil
+			default:
+			}
+		}
 	}
 	if peer == nil {
 		var err error
@@ -753,6 +773,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 	} else if resume != peer.sid {
 		return sid, fmt.Errorf("%s ACP peer belongs to a different session", cfg.display)
 	}
+	peer.images.publish(peer.sid, peer.imagePrompt)
 	if len(opts.acpImages) != 0 && !peer.imagePrompt {
 		// This turn was never sent. Keep an owned initialized peer so the
 		// following text send can create or continue its original session.

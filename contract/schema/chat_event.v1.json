@@ -374,6 +374,9 @@
       },
       "type": "array"
     },
+    "images_available": {
+      "type": "boolean"
+    },
     "incognito": {
       "type": "boolean"
     },

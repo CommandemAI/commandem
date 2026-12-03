@@ -529,6 +529,8 @@ func TestGeminiWatchedImagesNegotiateAndKeepApprovals(t *testing.T) {
 
 			dec := json.NewDecoder(output)
 			confirms, results, blocked := 0, 0, 0
+			sessionConfirmed := false
+			var imageStates []bool
 			for {
 				var e ChatEvent
 				if err := dec.Decode(&e); err == io.EOF {
@@ -546,6 +548,14 @@ func TestGeminiWatchedImagesNegotiateAndKeepApprovals(t *testing.T) {
 							t.Fatal("watched hello advertised images before peer negotiation")
 						}
 					}
+				case "session":
+					sessionConfirmed = e.Session == "gemini-owned"
+				case "capabilities":
+					if !sessionConfirmed || e.Session != "gemini-owned" || e.Provider != "gemini" ||
+						e.Account != "default" || e.ImagesAvailable == nil {
+						t.Fatal("Gemini capability lacks confirmed session/account scope")
+					}
+					imageStates = append(imageStates, *e.ImagesAvailable)
 				case "confirm":
 					confirms++
 					if tc.decision == "" {
@@ -617,12 +627,17 @@ func TestGeminiWatchedImagesNegotiateAndKeepApprovals(t *testing.T) {
 				}
 			}
 			if tc.wantOption == "" {
+				if len(imageStates) != 0 {
+					t.Fatalf("Gemini emitted capabilities before a session was confirmed: %v", imageStates)
+				}
 				if strings.Join(methods, ",") != "initialize" || option != "" || blocked != 1 || confirms != 0 || results != 0 {
 					t.Fatalf("unsupported peer methods=%v option=%q confirms=%d results=%d blocked=%d", methods, option, confirms, results, blocked)
 				}
 			} else if strings.Join(methods, ",") != "initialize,session/new,session/prompt" ||
 				option != tc.wantOption || confirms != 1 || results != 1 || blocked != 0 {
 				t.Fatalf("supported peer methods=%v option=%q confirms=%d results=%d blocked=%d", methods, option, confirms, results, blocked)
+			} else if len(imageStates) != 2 || !imageStates[0] || imageStates[1] {
+				t.Fatalf("Gemini capabilities = %v, want [true false] for negotiation and peer close", imageStates)
 			}
 		})
 	}
