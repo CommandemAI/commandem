@@ -264,12 +264,13 @@ enum ChatProcessLedger {
                      preferenceKey: String? = nil, address: String,
                      account: String? = nil,
                      initialMetadata: Metadata = Metadata(),
+                     staffLaunch: StaffLaunchAttachment? = nil,
                      stillCurrent: @escaping () -> Bool) -> Binding {
         Binding(pid: pid, project: project, agent: agent, preferenceKey: preferenceKey,
                 address: address, account: account, initialMetadata: initialMetadata, ownerPID: getpid(),
                 queue: writerQueue, birthLookup: realLstart,
                 read: { loadWriterEntries(at: path) }, write: saveWriterEntries,
-                stillCurrent: stillCurrent)
+                stillCurrent: stillCurrent, staffLaunch: staffLaunch)
     }
 
     /// A missing file is a fresh ledger; an unreadable or malformed file is
@@ -318,6 +319,7 @@ enum ChatProcessLedger {
         private let stillCurrent: () -> Bool
         private let read: () -> [Entry]?
         private let write: ([Entry]) -> Bool
+        private let staffLaunch: StaffLaunchAttachment?
         private let stateLock = NSLock()
         // Only short in-memory operations hold stateLock. No cancellation
         // caller can be held behind a slow persistence callback.
@@ -337,7 +339,9 @@ enum ChatProcessLedger {
              initialMetadata: Metadata = Metadata(), ownerPID: Int32,
              queue: DispatchQueue, birthLookup: @escaping (Int32) -> String,
              read: @escaping () -> [Entry]?, write: @escaping ([Entry]) -> Bool,
-             stillCurrent: @escaping () -> Bool = { true }) {
+             stillCurrent: @escaping () -> Bool = { true },
+             staffLaunch: StaffLaunchAttachment? = nil) {
+            self.staffLaunch = staffLaunch
             self.pid = pid
             self.project = project
             self.agent = agent
@@ -453,7 +457,18 @@ enum ChatProcessLedger {
             // spawn. Check the exact Process-backed witness only for first
             // registration; observed turn-end metadata may follow child exit.
             guard !isClosed, !registration || stillCurrent() else { return }
-            if write(entries) { markPersisted(metadata) }
+            if write(entries) {
+                markPersisted(metadata)
+                // Only the first registration of an Admiral-authorized seat
+                // launch records a receipt; updates and failed writes never do.
+                if registration, let launch = staffLaunch, launch.isCurrentGeneration(),
+                   updated.preferenceKey == launch.context.laneKey, updated.pid > 0 {
+                    _ = launch.sink(StaffLaunchReceipt(
+                        intentID: launch.context.intentID, laneKey: launch.context.laneKey,
+                        pid: Int(updated.pid), processBirth: updated.lstart,
+                        role: launch.context.role, authorizingLaneKey: launch.context.authorizingLaneKey))
+                }
+            }
         }
 
         private func removeReceipt() {

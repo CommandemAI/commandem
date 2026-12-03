@@ -36,6 +36,7 @@ enum WindowFocusEvidence {
             switch url.host {
             case "roadmap": return .named("url.roadmap")
             case "relaunch": return .named("url.relaunch")
+            case "staff": return .named("url.staff.launch")
             case "experiments": return .named("url.experiments")
             case "replay": return .named("url.replay")
             case "usage": return .named("url.usage")
