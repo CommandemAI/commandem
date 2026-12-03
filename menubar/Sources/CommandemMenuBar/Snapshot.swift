@@ -2650,6 +2650,11 @@ enum Snapshot {
                      open: [BridgeFixtures.squadronStale.id], height: 760)
         squadronShot("84-bridge-squadrons-conflict", BridgeFixtures.withSquadrons([BridgeFixtures.squadronConflict]),
                      open: [BridgeFixtures.squadronConflict.id], height: 760)
+        // The squadron read failed: the section names it instead of looking quiet.
+        var unread = BridgeFixtures.idle
+        unread.squadrons = nil
+        unread.squadronsFailure = "squadron ls failed or its output was unreadable"
+        squadronShot("85-bridge-squadrons-unread", unread, scope: .project("Commandem"), height: 260)
         renderSquadronCardAndComposerSamples(into: dir)
         renderExpandedSquadronSamples(into: dir)
     }

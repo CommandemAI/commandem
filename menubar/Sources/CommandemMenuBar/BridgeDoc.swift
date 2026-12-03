@@ -195,6 +195,11 @@ enum BridgeDoc {
                     _ = append(more)
                 }
                 if doc.truncated { break }
+            } else if section.unread, let line = section.line {
+                var p = AttributedString(line + "\n\n")
+                p.font = .caption
+                p.foregroundColor = StatusPalette.bad
+                guard append(p) else { break }
             } else if section.section.isList {
                 var head = AttributedString("\(section.section.title) (\(section.total))\n")
                 head.font = Font.subheadline.weight(.semibold)
