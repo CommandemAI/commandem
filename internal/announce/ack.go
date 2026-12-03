@@ -25,6 +25,7 @@ const (
 var (
 	ErrAckNeedsEvidence = errors.New("an acted ack must quote the verifying output (--evidence)")
 	ErrAckEvidenceSize  = errors.New("ack evidence is too long; quote only the verifying line(s)")
+	ErrAckExisting      = errors.New("an existing acknowledgment could not be verified and was preserved")
 	ErrAckBusy          = errors.New("another acknowledgment is being recorded for this note")
 	ErrAckRecipient     = errors.New("acknowledgment requires the verified lane that received this note")
 	ErrAckExpired       = errors.New("the note expired before it was acted on")
@@ -89,8 +90,14 @@ func RecordActed(id, evidence, from string, now time.Time) (ack Ack, created boo
 		return Ack{}, false, ErrAckBusy
 	}
 	defer unlock()
-	if prior, ok := readAck(id); ok {
+	if _, err := os.Lstat(path); err == nil {
+		prior, err := readAckDocument(path, id)
+		if err != nil {
+			return Ack{}, false, ErrAckExisting
+		}
 		return prior, false, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return Ack{}, false, ErrAckExisting
 	}
 	ack = Ack{SchemaVersion: AckSchemaVersion, ID: id, ActedAt: now.UTC(), Evidence: evidence, From: from}
 	data, err := json.Marshal(ack)
@@ -123,14 +130,20 @@ func ackRecipientMatches(id, from string) bool {
 // readAck returns a valid ack for the exact ID. An unreadable, mismatched or
 // newer-schema file reads as absent and is never modified.
 func readAck(id string) (Ack, bool) {
-	data, err := readReceiptDocument(support.InspectionPath("announce_acks", sanitizeReceiptID(id)+".json"), maxAckBytes)
+	path := support.InspectionPath("announce_acks", sanitizeReceiptID(id)+".json")
+	ack, err := readAckDocument(path, id)
+	return ack, err == nil
+}
+
+func readAckDocument(path, id string) (Ack, error) {
+	data, err := readReceiptDocument(path, maxAckBytes)
 	if err != nil {
-		return Ack{}, false
+		return Ack{}, err
 	}
 	var ack Ack
 	if json.Unmarshal(data, &ack) != nil || ack.ID != id || ack.SchemaVersion != AckSchemaVersion ||
 		ack.ActedAt.IsZero() || strings.TrimSpace(ack.Evidence) == "" {
-		return Ack{}, false
+		return Ack{}, ErrAckExisting
 	}
-	return ack, true
+	return ack, nil
 }
