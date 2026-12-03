@@ -1,6 +1,7 @@
 package stafflaunch
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -13,11 +14,11 @@ import (
 
 func launchFixture(t *testing.T) (Store, Intent, time.Time) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		t.Skip("private launch-intent file modes require Unix permissions")
 	}
 	now := time.Unix(200, 0).UTC()
-	s := New(filepath.Join(t.TempDir(), "launch-intents"))
+	s := New(t.TempDir())
 	intent, err := s.Create(Spec{
 		BoardID: "sq-1234abcd", Role: squadron.StaffAuditor, Project: "Fixture",
 		ExpectedPriorLaneKey: "Fixture\x01tab:old", ExpectedLaneKey: "Fixture\x01tab:new",
@@ -50,7 +51,7 @@ func TestStaffLaunchIntentSnapshotAndOneUse(t *testing.T) {
 	if err := s.Consume(snapshot, now); err != nil {
 		t.Fatalf("exact snapshot was refused: %v", err)
 	}
-	if err := New(s.dir).Consume(snapshot, now); !errors.Is(err, ErrUnavailable) {
+	if err := New(s.root).Consume(snapshot, now); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("replay of consumed intent: got %v, want unavailable", err)
 	}
 }
@@ -72,7 +73,7 @@ func TestStaffLaunchIntentHasOneConcurrentConsumer(t *testing.T) {
 	s, intent, now := launchFixture(t)
 	results := make(chan error, 2)
 	for range cap(results) {
-		go func() { results <- New(s.dir).Consume(intent, now) }()
+		go func() { results <- New(s.root).Consume(intent, now) }()
 	}
 	consumed := 0
 	for range cap(results) {
@@ -85,5 +86,57 @@ func TestStaffLaunchIntentHasOneConcurrentConsumer(t *testing.T) {
 	}
 	if consumed != 1 {
 		t.Fatalf("consumed %d times, want one", consumed)
+	}
+}
+
+func TestStaffLaunchIntentRejectsExcessLifetime(t *testing.T) {
+	s, intent, now := launchFixture(t)
+	intent.ExpiresAt = now.Add(5*time.Minute + time.Second)
+	if _, err := s.Create(intent.Spec, now, intent.ExpiresAt); err == nil {
+		t.Error("created an intent with a lifetime over five minutes")
+	}
+	data, err := json.Marshal(intent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.dir, intent.ID+".json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Read(intent.ID, now); err == nil {
+		t.Error("read an intent with a lifetime over five minutes")
+	}
+}
+
+func TestStaffLaunchIntentRefusesUntrustedPath(t *testing.T) {
+	for _, control := range []string{"hardlink", "redirected_parent", "writable_parent"} {
+		t.Run(control, func(t *testing.T) {
+			s, intent, now := launchFixture(t)
+			file := filepath.Join(s.dir, intent.ID+".json")
+			parent := filepath.Dir(s.dir)
+			switch control {
+			case "hardlink":
+				if err := os.Link(file, filepath.Join(s.dir, "extra-link")); err != nil {
+					t.Fatal(err)
+				}
+			case "redirected_parent":
+				realParent := parent + "-real"
+				if err := os.Rename(parent, realParent); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(realParent, parent); err != nil {
+					t.Fatal(err)
+				}
+			case "writable_parent":
+				if err := os.Chmod(parent, 0o770); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := s.Read(intent.ID, now); err == nil {
+				t.Errorf("read intent through %s", control)
+			}
+			if err := s.Consume(intent, now); err == nil {
+				t.Errorf("consumed intent through %s", control)
+			}
+		})
 	}
 }

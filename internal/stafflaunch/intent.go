@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -15,12 +14,14 @@ import (
 	"unicode/utf8"
 
 	"github.com/CommandemAI/commandem/internal/squadron"
-	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 )
 
 const SchemaVersion = 1
 const maxIntentBytes = 8 * 1024
+
+// MaxLifetime is the longest the app may accept a staff launch intent.
+const MaxLifetime = 5 * time.Minute
 
 var (
 	intentID       = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -46,9 +47,14 @@ type Intent struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
-type Store struct{ dir string }
+type Store struct {
+	root string
+	dir  string
+}
 
-func New(dir string) Store { return Store{dir: dir} }
+func New(root string) Store {
+	return Store{root: root, dir: filepath.Join(root, "orchestration", "staff", "launch-intents")}
+}
 
 // Create writes an owner-authorized spec. The caller supplies authority and
 // expiry; the store supplies only an unpredictable, unique identifier.
@@ -71,23 +77,16 @@ func (s Store) Create(spec Spec, now, expiresAt time.Time) (Intent, error) {
 	if err := support.GuardTestWrite(path); err != nil {
 		return Intent{}, err
 	}
-	if err := os.MkdirAll(s.dir, 0o700); err != nil {
+	dir, err := openIntentDirectory(s.root, true)
+	if err != nil {
 		return Intent{}, err
 	}
-	if err := s.privateDir(); err != nil {
-		return Intent{}, err
-	}
+	defer dir.close()
 	data, err := json.MarshalIndent(intent, "", "  ")
 	if err != nil || len(data) >= maxIntentBytes {
 		return Intent{}, errors.New("could not encode a bounded staff launch intent")
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return Intent{}, err
-	}
-	_, writeErr := f.Write(append(data, '\n'))
-	if err := errors.Join(writeErr, f.Sync(), f.Close()); err != nil {
-		_ = os.Remove(path)
+	if err := dir.create(intent.ID+".json", append(data, '\n')); err != nil {
 		return Intent{}, err
 	}
 	return intent, nil
@@ -95,14 +94,20 @@ func (s Store) Create(spec Spec, now, expiresAt time.Time) (Intent, error) {
 
 // Read returns a snapshot for a separate live-ledger check without consuming it.
 func (s Store) Read(id string, now time.Time) (Intent, error) {
-	path, err := s.path(id)
+	if _, err := s.path(id); err != nil {
+		return Intent{}, err
+	}
+	dir, err := openIntentDirectory(s.root, false)
 	if err != nil {
 		return Intent{}, err
 	}
-	if err := s.privateDir(); err != nil {
+	defer dir.close()
+	f, err := dir.open(id + ".json")
+	if err != nil {
 		return Intent{}, err
 	}
-	return readIntent(path, id, now)
+	defer f.Close()
+	return readIntent(f, id, now)
 }
 
 // Consume removes exactly the validated snapshot under the per-intent lock.
@@ -116,21 +121,24 @@ func (s Store) Consume(expected Intent, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	if err := s.privateDir(); err != nil {
-		return err
-	}
 	if err := support.GuardTestWrite(path); err != nil {
 		return err
 	}
-	release, locked, err := store.TryLock(path)
+	dir, err := openIntentDirectory(s.root, false)
 	if err != nil {
 		return err
 	}
-	if !locked {
-		return ErrBusy
+	defer dir.close()
+	name := expected.ID + ".json"
+	f, err := dir.open(name)
+	if err != nil {
+		return err
 	}
-	defer release()
-	got, err := readIntent(path, expected.ID, now)
+	defer f.Close()
+	if err := lockIntentFile(f); err != nil {
+		return err
+	}
+	got, err := readIntent(f, expected.ID, now)
 	if err != nil {
 		return err
 	}
@@ -138,26 +146,10 @@ func (s Store) Consume(expected Intent, now time.Time) error {
 	if got != expected {
 		return errors.New("staff launch intent changed before consumption")
 	}
-	return os.Remove(path)
+	return dir.remove(name, f)
 }
 
-func readIntent(path, id string, now time.Time) (Intent, error) {
-	info, err := os.Lstat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return Intent{}, ErrUnavailable
-	}
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
-		return Intent{}, errors.New("staff launch intent must be a private regular file")
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return Intent{}, err
-	}
-	defer f.Close()
-	opened, err := f.Stat()
-	if err != nil || !os.SameFile(info, opened) || opened.Mode().Perm() != 0o600 {
-		return Intent{}, errors.New("staff launch intent changed while opening")
-	}
+func readIntent(f io.Reader, id string, now time.Time) (Intent, error) {
 	data, err := io.ReadAll(io.LimitReader(f, maxIntentBytes+1))
 	if err != nil {
 		return Intent{}, err
@@ -174,21 +166,10 @@ func readIntent(path, id string, now time.Time) (Intent, error) {
 }
 
 func (s Store) path(id string) (string, error) {
-	if !filepath.IsAbs(s.dir) || !intentID.MatchString(id) {
+	if !filepath.IsAbs(s.root) || !intentID.MatchString(id) {
 		return "", errors.New("invalid staff launch intent location or ID")
 	}
 	return filepath.Join(s.dir, id+".json"), nil
-}
-
-func (s Store) privateDir() error {
-	info, err := os.Lstat(s.dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return ErrUnavailable
-	}
-	if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
-		return errors.New("staff launch intent directory must be private")
-	}
-	return nil
 }
 
 func (i Intent) validate(now time.Time) error {
@@ -199,7 +180,8 @@ func (i Intent) validate(now time.Time) error {
 		!validProject(i.Project) || !keyInProject(i.ExpectedLaneKey, i.Project) ||
 		(i.ExpectedPriorLaneKey != "" && !keyInProject(i.ExpectedPriorLaneKey, i.Project)) ||
 		i.ExpectedLaneKey == i.ExpectedPriorLaneKey || !validRawKey(i.AuthorizingLaneKey) ||
-		now.IsZero() || i.CreatedAt.IsZero() || i.CreatedAt.After(now) || !i.ExpiresAt.After(i.CreatedAt) {
+		now.IsZero() || i.CreatedAt.IsZero() || i.CreatedAt.After(now) || !i.ExpiresAt.After(i.CreatedAt) ||
+		i.ExpiresAt.Sub(i.CreatedAt) > MaxLifetime {
 		return errors.New("invalid staff launch intent")
 	}
 	if !now.Before(i.ExpiresAt) {
