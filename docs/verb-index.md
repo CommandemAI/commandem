@@ -172,7 +172,7 @@ commandem reminders Project --add TEXT --owner SLUG --at RFC3339 # one-shot; del
 commandem account --agent codex add work # isolated CODEX_HOME; sign in without logging out another account
 commandem account --agent claude add work # isolated CLAUDE_CONFIG_DIR; Gemini profiles are supported too
 commandem account --agent gemini login work # native sign-in inside that profile's isolated GEMINI_CLI_HOME
-commandem account --agent antigravity add work # own HOME per profile (agy keeps state under $HOME/.gemini); git/ssh/gh config symlinked; sign-in separation UNVERIFIED
+commandem account --agent antigravity add work # own HOME per profile (agy keeps state under $HOME/.gemini); git/ssh/gh config symlinked; isolation checked in the 2026-11-30 live canary, two real accounts side by side untried
 commandem account --agent antigravity login work # launches agy's own sign-in in Terminal under that HOME; Commandem never completes it
 commandem account --agent antigravity status work --json # signed_in true/false from the read-only `agy models` probe under that HOME (no model turn); exit 1 when it cannot be told
 commandem chat <pat> --agent codex --account work # account selection also applies to Claude and Gemini chat/history

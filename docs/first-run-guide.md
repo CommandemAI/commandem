@@ -53,7 +53,7 @@ project as idle, and says gh data is unavailable if `gh` is not logged in.
 
 Chat is the main way to work. Open the Commandem app, pick the project in the
 sidebar, and use its chat tab. Choose the agent in the picker (Claude, Codex,
-Gemini, Antigravity, or a local model). Nothing is queued: you watch the agent
+Antigravity, Gemini, or a local model). Nothing is queued: you watch the agent
 and approve its tool calls as they come.
 
 `commandem chat <project>` is the same session as a line-delimited JSON stream,
