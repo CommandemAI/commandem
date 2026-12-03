@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -81,6 +82,27 @@ func killOwned(id processIdentity) error {
 // absence; EPERM, a surviving group, or any other result is UNKNOWN.
 func groupAbsent(pid int) bool { return syscall.Kill(-pid, 0) == syscall.ESRCH }
 
+// groupSettled is groupAbsent after the root was reaped. On a loaded host the
+// probe answers EPERM while the group's last members are still exiting
+// (zombies), and ESRCH shortly after. Only that EPERM state is waited out,
+// within groupSettleBound. A live member answers success at once, so a real
+// same-group survivor is reported UNKNOWN immediately, as before.
+func groupSettled(pid int) bool {
+	deadline := time.Now().Add(groupSettleBound)
+	for {
+		err := syscall.Kill(-pid, 0)
+		if err == syscall.ESRCH {
+			return true
+		}
+		if err != syscall.EPERM || !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+const groupSettleBound = 2 * time.Second
+
 func runDriver(parent context.Context, c configuration, target string, payload []byte) runOutcome {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
@@ -148,10 +170,10 @@ func runDriver(parent context.Context, c configuration, target string, payload [
 		// Wait proves direct-child closure only. A same-group descendant may
 		// close all streams and outlive a successful parent. Do not signal a
 		// reaped-root group; retain private state and refuse on UNKNOWN.
-		absent := groupAbsent(cmd.Process.Pid)
+		absent := groupSettled(cmd.Process.Pid)
 		cleanupSafe = absent && !errors.Is(err, exec.ErrWaitDelay)
 		if !absent {
-			return runOutcome{err: ErrUnavailable, reason: "runtime parent exited but group closure is UNKNOWN; private runtime retained"}
+			return runOutcome{err: ErrUnavailable, reason: fmt.Sprintf("runtime parent exited but group closure is UNKNOWN (probe=%v); private runtime retained", syscall.Kill(-cmd.Process.Pid, 0))}
 		}
 		out, over := output.read()
 		_, errOver := stderr.read()
@@ -159,7 +181,7 @@ func runDriver(parent context.Context, c configuration, target string, payload [
 			return runOutcome{err: ErrUnavailable, reason: "runtime stream closure is UNKNOWN; private runtime retained"}
 		}
 		if parent.Err() != nil || ctx.Err() != nil || identityErr != nil || over || errOver || err != nil {
-			return runOutcome{err: ErrUnavailable, reason: "runtime failed or did not finish within the output and lifetime bounds"}
+			return runOutcome{err: ErrUnavailable, reason: fmt.Sprintf("runtime failed or did not finish within the output and lifetime bounds (wait=%v parent=%v ctx=%v identity=%v stdout_over=%t stderr_over=%t)", err, parent.Err(), ctx.Err(), identityErr, over, errOver)}
 		}
 		return runOutcome{stdout: out}
 	case <-ctx.Done():
