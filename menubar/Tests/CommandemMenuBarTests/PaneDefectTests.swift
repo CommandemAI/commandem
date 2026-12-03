@@ -34,12 +34,40 @@ final class PaneDefectTests: XCTestCase {
                        "A refresh is running. Try again in a moment.")
         XCTAssertFalse(MatrixLoadMessage.text(raw: raw, hasData: false, title: "Matrix")!
             .contains("no compatible cache"), "raw CLI text must not reach the owner")
-        // A different failure with data on screen stays silent (old behaviour);
-        // without data it is shown.
-        XCTAssertNil(MatrixLoadMessage.text(raw: "boom", hasData: true, title: "Matrix"))
+        // A different failure with data on screen says so over the older graph
+        // (audit 2026-12-03: it used to stay silent); without data it is shown.
+        XCTAssertEqual(MatrixLoadMessage.text(raw: "boom", hasData: true, title: "Matrix"),
+                       "Couldn't refresh the Matrix. Showing the last result.")
         XCTAssertEqual(MatrixLoadMessage.text(raw: " boom \n", hasData: false, title: "Matrix"), "boom")
         XCTAssertEqual(MatrixLoadMessage.text(raw: "", hasData: false, title: "Matrix"),
                        "Couldn't load the Matrix.")
+    }
+
+    // MARK: Matrix read failures (audit 2026-12-03, source review item 5)
+
+    func testAnUndecodableMatrixReadIsAnErrorNotABlankGraph() {
+        let r = MatrixLoadResolution.resolve(ok: true, output: "{\"nodes\": [", combined: "", hasData: false, title: "Matrix")
+        XCTAssertNil(r.graph)
+        XCTAssertEqual(r.error, "Couldn't read the Matrix. Its output was not valid.")
+    }
+
+    func testAnUndecodableRefreshOverAnOlderGraphSaysSo() {
+        let r = MatrixLoadResolution.resolve(ok: true, output: "garbage", combined: "", hasData: true, title: "Matrix")
+        XCTAssertNil(r.graph)
+        XCTAssertNil(r.error)
+        XCTAssertEqual(r.notice, "Couldn't read the refreshed Matrix. Showing the last result.")
+    }
+
+    func testAFailedRefreshOverAnOlderGraphSaysSo() {
+        let r = MatrixLoadResolution.resolve(ok: false, output: "", combined: "boom", hasData: true, title: "Matrix")
+        XCTAssertEqual(r.notice, "Couldn't refresh the Matrix. Showing the last result.")
+    }
+
+    func testAReadableEmptyMatrixIsAGraphNotAFailure() {
+        let r = MatrixLoadResolution.resolve(ok: true, output: "{\"nodes\":[],\"edges\":[]}", combined: "", hasData: false, title: "Matrix")
+        XCTAssertEqual(r.graph?.nodes.count, 0)
+        XCTAssertNil(r.error)
+        XCTAssertNil(r.notice)
     }
 
     // MARK: unsaved Brief text
