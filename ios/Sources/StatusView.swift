@@ -75,8 +75,7 @@ struct StatusView: View {
                     .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic),
                                 prompt: "Search projects")
                 } else if let error {
-                    ContentUnavailableView("Couldn't reach Commandem", systemImage: "wifi.exclamationmark",
-                                           description: Text(error))
+                    ReadFailureView(reason: error, onRetry: { Task { await load() } })
                 }
             }
             .safeAreaInset(edge: .top) {
@@ -380,7 +379,7 @@ struct StatusView: View {
             lastChecked = Date()
         } catch {
             // Keep stale data on a failed background poll.
-            if data == nil { self.error = error.localizedDescription }
+            if data == nil { self.error = MobileReadFailure.reason(for: error) }
         }
         queue = await queueResult
         loading = false
