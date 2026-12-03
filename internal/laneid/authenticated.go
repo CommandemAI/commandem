@@ -43,20 +43,31 @@ func AuthenticatedChatProcess() (Identity, bool) {
 		return Identity{}, false
 	}
 	pid := os.Getpid()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "/bin/ps", "-p", strconv.Itoa(pid), "-o", "lstart=")
-	cmd.Env = []string{"LC_ALL=C"}
-	raw, err := cmd.Output()
-	if err != nil {
+	birth := observeProcessBirth(pid)
+	if birth == "" {
 		return Identity{}, false
 	}
-	id, ok := authenticatedCallerFrom([]processAncestor{{pid: pid, birth: string(raw)}}, snapshot.Lanes)
+	id, ok := authenticatedCallerFrom([]processAncestor{{pid: pid, birth: birth}}, snapshot.Lanes)
 	if !ok || id.LaneKey == "" {
 		return Identity{}, false
 	}
 	id.Source = "chat process"
 	return id, true
+}
+
+func observeProcessBirth(pid int) string {
+	if runtime.GOOS == "darwin" {
+		return darwinProcessBirth(pid)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), psDeadline)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/bin/ps", "-p", strconv.Itoa(pid), "-o", "lstart=")
+	cmd.Env = []string{"LC_ALL=C"}
+	raw, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	return string(raw)
 }
 
 func authenticatedCallerFrom(ancestors []processAncestor, lanes []chatlanes.Entry) (Identity, bool) {
@@ -94,12 +105,21 @@ func sameProcessBirth(recorded, observed string) bool {
 	return observed != "" && strings.Join(strings.Fields(recorded), " ") == observed
 }
 
-// psDeadline bounds the process-table read. Exceeding it leaves the caller
-// unverified (fail closed). It is a variable only so a test on a saturated
-// host can lengthen it; production keeps the 2s bound.
-var psDeadline = 2 * time.Second
+// psDeadline bounds the process-table fallback on Linux.
+const psDeadline = 2 * time.Second
 
 func observeProcessAncestors() []processAncestor {
+	return observeProcessAncestorsWithFallback(observePSAncestors)
+}
+
+func observeProcessAncestorsWithFallback(fallback func() []processAncestor) []processAncestor {
+	if runtime.GOOS == "darwin" {
+		return observeDarwinAncestors()
+	}
+	return fallback()
+}
+
+func observePSAncestors() []processAncestor {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		return nil
 	}
@@ -116,11 +136,12 @@ func observeProcessAncestors() []processAncestor {
 	return processAncestorsFrom(string(raw), os.Getpid())
 }
 
+type processRow struct {
+	ppid  int
+	birth string
+}
+
 func processAncestorsFrom(table string, caller int) []processAncestor {
-	type processRow struct {
-		ppid  int
-		birth string
-	}
 	rows := make(map[int]processRow)
 	for line := range strings.Lines(table) {
 		fields := strings.Fields(line)
@@ -134,11 +155,15 @@ func processAncestorsFrom(table string, caller int) []processAncestor {
 		}
 	}
 
+	return processAncestorsFromRows(rows, caller)
+}
+
+func processAncestorsFromRows(rows map[int]processRow, caller int) []processAncestor {
 	var ancestors []processAncestor
 	seen := map[int]bool{caller: true}
 	for pid := rows[caller].ppid; pid > 1 && len(ancestors) < 64; {
 		row, ok := rows[pid]
-		if !ok {
+		if !ok || row.birth == "" {
 			break
 		}
 		if seen[pid] {
