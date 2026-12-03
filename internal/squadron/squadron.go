@@ -27,7 +27,8 @@ import (
 // unknown fields.
 // Schema 6 fences writers which preserve authority fields but would update
 // the handoff history without moving the corresponding authoritative binding.
-const CurrentSchemaVersion = 6
+// Schema 7 fences enrollment writers that match sub-agents by unscoped tool ID.
+const CurrentSchemaVersion = 7
 
 // BaseSchemaVersion identifies pre-handoff records.
 const BaseSchemaVersion = 3
@@ -199,9 +200,11 @@ type Member struct {
 	PID           int      `json:"pid,omitempty"`
 	PIDStarted    string   `json:"pid_started,omitempty"`
 	RunID         string   `json:"run_id,omitempty"`
-	ChatAddress   string   `json:"chat_address,omitempty"`
-	SessionID     string   `json:"session_id,omitempty"`
-	InProcess     bool     `json:"in_process,omitempty"` // runs inside the coordinator's process
+	// SubagentKey binds a verified provider tool use to its parent lane and thread.
+	SubagentKey string `json:"subagent_key,omitempty"`
+	ChatAddress string `json:"chat_address,omitempty"`
+	SessionID   string `json:"session_id,omitempty"`
+	InProcess   bool   `json:"in_process,omitempty"` // runs inside the coordinator's process
 	// FailFirstClaimed is a CLAIM that this check failed on the unchanged base.
 	// Only a verifier record can make it "seen"; a claim alone never verifies.
 	FailFirstClaimed string     `json:"fail_first_claimed,omitempty"`

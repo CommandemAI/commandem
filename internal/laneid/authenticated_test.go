@@ -3,6 +3,7 @@ package laneid
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -13,6 +14,52 @@ import (
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/support"
 )
+
+func TestAuthenticatedChatProcessRejectsAncestorAndSpoofedHints(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("native process birth is unavailable")
+	}
+	pid := os.Getpid()
+	cmd := exec.Command("/bin/ps", "-p", strconv.Itoa(pid), "-o", "lstart=")
+	cmd.Env = []string{"LC_ALL=C"}
+	birth, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ancestors := observeProcessAncestors()
+	if len(ancestors) == 0 {
+		t.Skip("test runner has no observable parent")
+	}
+	t.Setenv("COMMANDEM_CHAT_PREFERENCE_KEY", "spoof")
+	t.Setenv("COMMANDEM_TAKE_OWNER_PID", strconv.Itoa(ancestors[0].pid))
+	dir := t.TempDir()
+	t.Setenv("COMMANDEM_SUPPORT_DIR", dir)
+	path := filepath.Join(dir, "chat_processes.json")
+	save := func(rows ...chatlanes.Entry) {
+		t.Helper()
+		raw, err := json.Marshal(rows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ancestor := authenticatedFixture(int64(ancestors[0].pid), ancestors[0].birth, "other-session", "other-lane", "")
+	const selfAddress = "codex@12345678-1234-1234-1234-123456789abc"
+	self := authenticatedFixture(int64(pid), string(birth), "self-session", "self-lane", selfAddress)
+	stale := authenticatedFixture(int64(pid), "reused PID", "old-session", "old-lane", "")
+	for _, rows := range [][]chatlanes.Entry{{ancestor}, {ancestor, stale}, {self, self}} {
+		save(rows...)
+		if id, ok := AuthenticatedChatProcess(); ok {
+			t.Fatalf("unverified self was authenticated: %+v", id)
+		}
+	}
+	save(ancestor, self)
+	if id, ok := AuthenticatedChatProcess(); !ok || id.PID != pid || id.LaneKey != "self-lane" || id.Address != selfAddress {
+		t.Fatalf("authenticated chat = %+v, ok=%v, want ledger self", id, ok)
+	}
+}
 
 func authenticatedFixture(pid int64, birth, session, key, address string) chatlanes.Entry {
 	agent := "codex"

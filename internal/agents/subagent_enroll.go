@@ -2,9 +2,9 @@ package agents
 
 import (
 	"os"
-	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/laneid"
 	"github.com/CommandemAI/commandem/internal/squadron"
 )
 
@@ -25,9 +25,15 @@ func newSubagentEnroller(opts ChatOpts, emit func(ChatEvent), session func() str
 		return nil
 	}
 	return &squadron.SubagentEnroller{
-		Project:     opts.Project,
-		ChatAddress: strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS")),
-		SessionID:   session,
+		Project:   opts.Project,
+		SessionID: session,
+		Parent: func() (string, string) {
+			id, ok := laneid.AuthenticatedChatProcess()
+			if !ok || id.Agent != "claude" {
+				return "", ""
+			}
+			return id.LaneKey, id.Address
+		},
 		Notify: func(text string) {
 			emit(ChatEvent{Event: "notice", Ts: time.Now().UTC().Format(time.RFC3339), Text: text})
 		},

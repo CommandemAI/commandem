@@ -28,7 +28,11 @@ func TestPumpOutputEnrollsBackgroundSubagents(t *testing.T) {
 		}
 		stream.Write(b)
 	}
-	e := &squadron.SubagentEnroller{Store: st, Project: "Proj"}
+	e := &squadron.SubagentEnroller{
+		Store: st, Project: "Proj",
+		Parent:    func() (string, string) { return "fixture-lane", "claude@fixture" },
+		SessionID: func() string { return "fixture-thread" },
+	}
 	var pending atomic.Int32
 	if _, err := pumpOutputObserved(strings.NewReader(stream.String()), t.TempDir(), "Proj", "", "",
 		func(ChatEvent) {}, &pending, nil, nil, nil, nil, nil, nil, e.Observe); err != nil {
@@ -39,7 +43,8 @@ func TestPumpOutputEnrollsBackgroundSubagents(t *testing.T) {
 	if err != nil || len(got.Members) != 1 {
 		t.Fatalf("the pump must enroll the background agent: %v %+v", err, got)
 	}
-	if m := got.Members[0]; m.Status != squadron.StatusDone || m.Task != "READY" || m.ReadyHead != "" || m.ReadyAt != nil || m.EnrolledBy != "dispatch" {
+	if m := got.Members[0]; m.Status != squadron.StatusDone || m.Task != "READY" || m.ReadyHead != "" ||
+		m.ReadyAt != nil || m.EnrolledBy != "dispatch" || m.SubagentKey == "" {
 		t.Fatalf("completion must reach the member as prose: %+v", m)
 	}
 }
