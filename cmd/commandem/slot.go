@@ -166,6 +166,10 @@ func slotStats(jsonOut bool, sinceStr string) int {
 }
 
 func slotRun(label, prioFlag string, argv []string) int {
+	if err := checkStaffBuildAdmission(); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: slot run: %v\n", err)
+		return 1
+	}
 	prio := buildslot.DefaultPriority(label)
 	if prioFlag != "" {
 		p, err := buildslot.ParsePriority(prioFlag)
