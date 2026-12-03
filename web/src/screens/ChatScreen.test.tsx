@@ -12,7 +12,7 @@ function proj(name: string, bucket: string): ProjectRow {
 }
 function render(projects: ProjectRow[]): string {
   return renderToStaticMarkup(
-    React.createElement(ChatScreen, { api, route: { screen: "chat" }, projects, deviceScope: "dispatch" }),
+    React.createElement(ChatScreen, { api, route: { screen: "chat" }, projects, deviceScope: "dispatch", onRetryProjects: () => {} }),
   );
 }
 

@@ -60,3 +60,11 @@ test("Chats control: a true-empty list (no error) still says no projects match",
   assert.match(html, /No projects match/);
   assert.doesNotMatch(html, /role="alert"/);
 });
+
+// Web audit item 2: the project picker must never show a Try again that does nothing.
+test("Chats picker with an error and no retry handler offers no dead Try again button", () => {
+  const html = chats({ projectsError: REASON });
+  assert.match(html, /role="alert"/);
+  assert.ok(html.includes(REASON));
+  assert.doesNotMatch(html, /Try again/, "a Try again with no handler is a dead button");
+});
