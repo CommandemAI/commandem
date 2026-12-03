@@ -509,7 +509,7 @@ extension TranscriptDoc {
         // The body goes through the SAME markdown builder as a message, so a structured note reads as
         // paragraphs, lists, code and file references instead of one block of plain text (owner, 2026-11-13).
         let body = noteBody(shown, style: style, message: m.id, inset: textInset, tail: 12,
-                            linkInk: pal.noteInk(.link, on: base))
+                            linkInk: pal.noteInk(.link, on: base), refLinks: !card.fromOwner)
         if providerGradient != nil {
             // Fit only real Gemini file links, after the attributed builder has
             // supplied their actual inline .backgroundColor (if any).
@@ -706,10 +706,10 @@ extension TranscriptDoc {
     /// code fences, tables; single line breaks kept), set inside the card: every paragraph is inset, inner
     /// code cards are clipped to the card, tab stops move with the inset.
     static func noteBody(_ source: String, style: Style, message: UUID, inset: CGFloat, tail: CGFloat,
-                         linkInk: NSColor) -> NSMutableAttributedString {
+                         linkInk: NSColor, refLinks: Bool = false) -> NSMutableAttributedString {
         let body = NSMutableAttributedString()
         appendMarkdown(source, into: body, style: style, message: message, restrictNoteLinks: true,
-                       allowsInferredCallouts: false)
+                       allowsInferredCallouts: false, noteRefLinks: refLinks)
         while body.length > 0, body.string.hasSuffix("\n") {
             body.deleteCharacters(in: NSRange(location: body.length - 1, length: 1))
         }

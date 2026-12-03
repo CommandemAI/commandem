@@ -225,6 +225,63 @@ final class ChatRefLinksTests: XCTestCase {
                                                     root: "/tmp/x", git: ChatRefCache.shared.git)
         XCTAssertEqual(unknown.lines, ["Not found in this project."])
     }
+
+    // MARK: incoming lane notes
+
+    private let noteText = "Mission m-539f655a landed 19e031a63 on agent/claude-4-chat-ref-links; ask @commandem-claude-4."
+
+    private func refLinks(_ s: NSAttributedString) -> [String] {
+        var out: [String] = []
+        s.enumerateAttribute(.link, in: NSRange(location: 0, length: s.length)) { v, r, _ in
+            if let u = v as? URL, u.scheme == "commandem-ref" { out.append((s.string as NSString).substring(with: r)) }
+        }
+        return out
+    }
+
+    private func noteMessage(_ body: String, header: String = "[operator from @commandem-side] ") -> CommandemChat.ChatMessage {
+        CommandemChat.ChatMessage(role: "user",
+                                  text: ChatAutomaticReason.operatorNote.wirePrefix + header + body,
+                                  automaticReason: .operatorNote)
+    }
+
+    @MainActor func testLaneNoteCardLinksRefsInBothNoteLooks() {
+        defer { HarnessLookSwitch.note = .shipped }
+        for look: NoteLookVariant in [.today, .shipped] {
+            HarnessLookSwitch.note = look
+            let frag = TranscriptDoc.fragment(noteMessage(noteText),
+                                              style: TranscriptDoc.Style(bodySize: 13, designName: "default"))
+            let linked = refLinks(frag)
+            XCTAssertTrue(linked.contains("19e031a63"), "\(look): \(linked)")
+            XCTAssertTrue(linked.contains("agent/claude-4-chat-ref-links"), "\(look): \(linked)")
+            XCTAssertTrue(linked.contains("@commandem-claude-4"), "\(look): \(linked)")
+            XCTAssertTrue(linkedTexts(frag).contains { $0.hasPrefix("m-539f655a") },
+                          "\(look): the Mission id links to its page: \(linkedTexts(frag))")
+        }
+    }
+
+    @MainActor func testOwnersTypedMessageAndOwnersNoteStayPlain() {
+        defer { HarnessLookSwitch.note = .shipped }
+        let style = TranscriptDoc.Style(bodySize: 13, designName: "default")
+        let typed = CommandemChat.ChatMessage(role: "user", text: noteText)
+        XCTAssertEqual(refLinks(TranscriptDoc.fragment(typed, style: style)), [], "the owner's typed text stays plain")
+        for look: NoteLookVariant in [.today, .shipped] {
+            HarnessLookSwitch.note = look
+            let owner = noteMessage(noteText, header: "[operator from the owner] ")
+            XCTAssertEqual(refLinks(TranscriptDoc.fragment(owner, style: style)), [], "\(look): the owner's own note stays plain")
+        }
+    }
+
+    @MainActor func testFencedBlockInAPlainLaneNoteIsNotLinked() {
+        HarnessLookSwitch.note = .today
+        defer { HarnessLookSwitch.note = .shipped }
+        let body = "done 19e031a63\n```\ngit show 5f87cdfc3\n```\nthen agent/x-y"
+        let frag = TranscriptDoc.fragment(noteMessage(body),
+                                          style: TranscriptDoc.Style(bodySize: 13, designName: "default"))
+        let linked = refLinks(frag)
+        XCTAssertTrue(linked.contains("19e031a63"), "\(linked)")
+        XCTAssertTrue(linked.contains("agent/x-y"), "\(linked)")
+        XCTAssertFalse(linked.contains("5f87cdfc3"), "a hash inside a fence is not linked: \(linked)")
+    }
 }
 
 private final class LockedList: @unchecked Sendable {

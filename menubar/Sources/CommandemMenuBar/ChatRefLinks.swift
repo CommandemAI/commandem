@@ -113,6 +113,33 @@ struct ChatRefTarget: Hashable, Sendable {
 }
 
 extension TranscriptDoc {
+    /// Runs `link` over the parts of plain note text that are outside ``` fences,
+    /// so a fenced block in a raw (unrendered) note body is never linked.
+    static func linkOutsideFences(_ out: NSMutableAttributedString,
+                                  _ link: (NSMutableAttributedString) -> Void) {
+        let text = out.string as NSString
+        var parts: [NSRange] = []
+        var cursor = 0
+        var inFence = false
+        var lineStart = 0
+        while lineStart < text.length {
+            let lr = text.lineRange(for: NSRange(location: lineStart, length: 0))
+            let isFence = text.substring(with: lr).trimmingCharacters(in: .whitespaces).hasPrefix("```")
+            if isFence {
+                if !inFence, lr.location > cursor { parts.append(NSRange(location: cursor, length: lr.location - cursor)) }
+                inFence.toggle()
+                if !inFence { cursor = NSMaxRange(lr) }
+            }
+            lineStart = NSMaxRange(lr)
+        }
+        if !inFence, cursor < text.length { parts.append(NSRange(location: cursor, length: text.length - cursor)) }
+        for r in parts.reversed() {
+            let sub = NSMutableAttributedString(attributedString: out.attributedSubstring(from: r))
+            link(sub)
+            out.replaceCharacters(in: r, with: sub)
+        }
+    }
+
     /// Links commits, branches and known @lanes in prose. Ranges already
     /// carrying a link are skipped; inline code is linked and keeps its styling.
     static func linkChatRefs(_ out: NSMutableAttributedString,

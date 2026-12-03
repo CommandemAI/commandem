@@ -897,8 +897,11 @@ enum TranscriptDoc {
             // applied to exactly the body range (the header and action line
             // stay outside the bubble, like the old row).
             let bodyBuf = NSMutableAttributedString()
+            // The owner's OWN typed message keeps no commit/branch/lane links; an
+            // assistant turn or an automatic (announce, lane note) user turn gets them.
+            let ownerTyped = isUser && presentation.reason == nil && presentation.caption == nil
             appendMarkdown(shown, into: bodyBuf, style: style, message: m.id,
-                           allowsInferredCallouts: m.role == "assistant")
+                           allowsInferredCallouts: m.role == "assistant", chatRefLinks: !ownerTyped)
             // Never beside the message's own inferred chips: two chip blocks would compete.
             if m.role == "assistant", ChatTierRouting.escalationQuestion(m.text) != nil,
                InferredOptionChips.infer(displayText, role: m.role) == nil {
@@ -1233,7 +1236,8 @@ enum TranscriptDoc {
 
     static func appendMarkdown(_ text: String, into out: NSMutableAttributedString,
                                style: Style, message: UUID? = nil, restrictNoteLinks: Bool = false,
-                               allowsInferredCallouts: Bool = false, allowsOptionChips: Bool = true) {
+                               allowsInferredCallouts: Bool = false, allowsOptionChips: Bool = true,
+                               chatRefLinks: Bool = true, noteRefLinks: Bool = false) {
         let linkPolicy: InlineLinkPolicy = restrictNoteLinks ? .note(root: style.fileRoot) : .message
         let bodyStart = out.length
         var tableOrdinal = -1
@@ -1259,7 +1263,12 @@ enum TranscriptDoc {
                     linkRoadmapRefs(pr)   // bare #4 / mission 4 -> current project
                     linkMissionRefs(pr)   // <project>#4 -> that project (cross-project)
                     linkBareMissionIDs(pr) // bare m-/t- ids -> their Mission, named
-                    linkChatRefs(pr)       // commits, branches, known @lanes -> hover cards
+                    if chatRefLinks { linkChatRefs(pr) } // commits, branches, known @lanes -> hover cards
+                } else if noteRefLinks {
+                    // An incoming lane note: only KNOWN ids and lanes become links, and
+                    // they open nothing the note chose (roadmap deep link, copy, a card).
+                    linkBareMissionIDs(pr)
+                    linkChatRefs(pr)
                 }
                 if let pal, vivid {
                     tintStatusWords(pr, context: .prose, palette: pal)
