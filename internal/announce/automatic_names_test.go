@@ -78,3 +78,55 @@ func TestAutomaticNamesConcurrentAllocation(t *testing.T) {
 		t.Fatalf("lost allocation %d %v", len(bindings), e)
 	}
 }
+
+func workbenchProbeFixture(t *testing.T, on bool) {
+	t.Helper()
+	old := WorkbenchProbe
+	t.Cleanup(func() { WorkbenchProbe = old })
+	WorkbenchProbe = func(project string) (WorkbenchIdentity, bool) {
+		if on && project == "Commandem-claude-4" {
+			return WorkbenchIdentity{Base: "Commandem", Slot: "claude-4"}, true
+		}
+		return WorkbenchIdentity{}, false
+	}
+}
+
+func TestWorkbenchLaneGetsWbName(t *testing.T) {
+	namedFixture(t)
+	workbenchProbeFixture(t, true)
+	b, e := EnsureName("Commandem-claude-4", "claude", "Commandem-claude-4")
+	if e != nil || b.Name != "commandem-wb-claude-4" {
+		t.Fatalf("workbench lane name: %+v %v", b, e)
+	}
+}
+
+func TestWorkbenchRenameKeepsOldAliasDelivering(t *testing.T) {
+	namedFixture(t)
+	workbenchProbeFixture(t, false)
+	old, e := EnsureName("Commandem-claude-4", "claude", "Commandem-claude-4")
+	if e != nil || old.Name != "commandem-claude-4-claude" {
+		t.Fatalf("pre-change name: %+v %v", old, e)
+	}
+	workbenchProbeFixture(t, true)
+	got, e := EnsureName("Commandem-claude-4", "claude", "Commandem-claude-4")
+	if e != nil || got.Name != "commandem-wb-claude-4" {
+		t.Fatalf("renamed: %+v %v", got, e)
+	}
+	alias, e := LookupName("commandem-claude-4-claude")
+	if e != nil || alias.AliasFor != "commandem-wb-claude-4" || alias.PreferenceKey != old.PreferenceKey || alias.Project != old.Project {
+		t.Fatalf("old alias no longer routes to the same tab: %+v %v", alias, e)
+	}
+	again, e := EnsureName("Commandem-claude-4", "claude", "Commandem-claude-4")
+	if e != nil || again.Name != got.Name {
+		t.Fatalf("not idempotent: %+v %v", again, e)
+	}
+}
+
+func TestMainCheckoutLaneNameUnchanged(t *testing.T) {
+	namedFixture(t)
+	workbenchProbeFixture(t, true)
+	b, e := EnsureName("Commandem", "claude", "Commandem")
+	if e != nil || b.Name != "commandem-claude" {
+		t.Fatalf("main checkout name changed: %+v %v", b, e)
+	}
+}
