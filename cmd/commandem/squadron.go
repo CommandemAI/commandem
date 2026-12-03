@@ -68,6 +68,9 @@ func cmdSquadron(cmd *cobra.Command, args []string) int {
 	if cmd.Flags().Changed("ready") && action != "beat" {
 		return squadronUsage("--ready requires squadron beat.")
 	}
+	if action != "bind" && (cmd.Flags().Changed("confirm") || cmd.Flags().Changed("lane-key")) {
+		return squadronUsage("--confirm and --lane-key require squadron bind.")
+	}
 	switch action {
 	case "new":
 		return squadronNew(cmd, rest)
@@ -93,12 +96,14 @@ func cmdSquadron(cmd *cobra.Command, args []string) int {
 		return squadronRename(cmd, rest)
 	case "handoff":
 		return squadronHandoff(cmd, rest)
+	case "bind":
+		return squadronBind(cmd, rest)
 	case "claim", "done":
 		return squadronClaimOrDone(cmd, rest, action == "done")
 	case "queue", "release":
 		return squadronQueueControl(cmd, rest, action == "release")
 	}
-	return squadronUsage(fmt.Sprintf("unknown squadron action %q (new, fanout, join, beat, leave, ls, show, stop, close, link, rename, handoff, claim, done, queue, release)", action))
+	return squadronUsage(fmt.Sprintf("unknown squadron action %q (new, fanout, join, beat, leave, ls, show, stop, close, link, rename, handoff, bind, claim, done, queue, release)", action))
 }
 
 // squadronBaseName resolves a project pattern to its BASE project name: a
