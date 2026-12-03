@@ -117,7 +117,7 @@ enum ClickWindowCapture {
 
     @MainActor static func linkHarborChat(address: String) {
         guard active, var input = bridge, var squadron = input.squadrons?.first,
-              let owner = squadron.members.firstIndex(where: { $0.id == squadron.coordinator }) else { return }
+              let owner = squadron.members.firstIndex(where: { $0.id == squadron.effectiveCoordinator }) else { return }
         squadron.members[owner].chat_address = address
         input.squadrons = [squadron]
         bridge = input
