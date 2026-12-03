@@ -29,6 +29,7 @@ type ReceiptView struct {
 	SchemaVersion  int              `json:"schema_version"`
 	ID             string           `json:"id"`
 	Project        string           `json:"project"`
+	MissionRef     string           `json:"mission_ref,omitempty"`
 	Lifecycle      ReceiptLifecycle `json:"lifecycle,omitempty"`
 	Outcome        Outcome          `json:"outcome,omitempty"`
 	StagedAt       time.Time        `json:"staged_at"`
@@ -50,8 +51,12 @@ const maxStagedReceiptBytes = 4 << 20
 // store. A durable resolution takes precedence over a leftover staging file.
 func LookupReceipt(id string, now time.Time) (ReceiptView, error) {
 	view, err := lookupBaseReceipt(id, now)
-	if err != nil || view.Lifecycle == ReceiptExpired {
+	if err != nil {
 		return view, err
+	}
+	view.MissionRef = missionRefForReceipt(view)
+	if view.Lifecycle == ReceiptExpired {
+		return view, nil
 	}
 	if ack, ok := readAck(id); ok && !ack.ActedAt.After(now) {
 		view.Lifecycle, view.ActedAt, view.ActedEvidence = ReceiptActed, &ack.ActedAt, ack.Evidence
@@ -174,7 +179,7 @@ func readReceiptDocument(path string, maxBytes int64) ([]byte, error) {
 		return nil, err
 	}
 	flags, private := namedReadFlags()
-	if !directory.IsDir() || (private && filepath.Base(dir) == "announce_named" && !namedDirectorySafe(directory)) {
+	if !directory.IsDir() || (private && (filepath.Base(dir) == "announce_named" || filepath.Base(dir) == missionLinkDir) && !namedDirectorySafe(directory)) {
 		return nil, errors.New("announce state is not in a safe directory")
 	}
 	root, err := os.OpenRoot(dir)
