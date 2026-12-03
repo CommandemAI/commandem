@@ -75,6 +75,7 @@ struct MobileBridgeView: View {
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .refreshable { await load() }
+            .loadedMarker("bridge.loaded", when: model.phase != .loading)
             .navigationTitle("Bridge")
             .navigationBarTitleDisplayMode(.inline)
             .mobileThemedScrollableBackground()

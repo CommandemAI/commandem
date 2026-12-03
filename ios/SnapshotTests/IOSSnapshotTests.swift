@@ -59,7 +59,13 @@ final class IOSSnapshotTests: XCTestCase {
         let passed: Bool
         var cardGray: Double? = nil
         var cardSurface: Double? = nil
+        /// Time from showing the screen to its `<route>.loaded` readiness signal
+        /// (SnapshotReadiness), in milliseconds. nil for the planted-empty control.
+        var readyMs: Int? = nil
     }
+
+    /// How long a screen may take to show its readiness signal before the run fails.
+    static let readyTimeout: TimeInterval = 20
 
     @MainActor
     func testRenderAllScreens() throws {
@@ -75,7 +81,7 @@ final class IOSSnapshotTests: XCTestCase {
         var entries: [Entry] = []
         for scheme in schemes {
             for screen in screens {
-                let image = render(screen: screen, scheme: scheme, empty: screen == broken)
+                let (image, readiness) = render(screen: screen, scheme: scheme, empty: screen == broken)
                 let name = "\(device)-\(scheme)-\(screen).png"
                 let m = Self.measure(image)
                 // Themed dark screens have no pure-black regions: the Bridge
@@ -94,7 +100,12 @@ final class IOSSnapshotTests: XCTestCase {
                 entries.append(Entry(file: name, screen: screen, scheme: scheme, device: device,
                                      width: Int(image.size.width * image.scale), height: Int(image.size.height * image.scale),
                                      opaque: m.opaque, content: m.content, colors: m.colors, nearBlack: m.nearBlack, passed: ok,
-                                     cardGray: cards?.gray, cardSurface: cards?.surface))
+                                     cardGray: cards?.gray, cardSurface: cards?.surface,
+                                     readyMs: readiness.map { Int(($0.elapsed * 1000).rounded()) }))
+                if let readiness {
+                    print("SNAPSHOT-READY \(device) \(scheme) \(screen): \(readiness.isReady ? "ready" : "TIMED OUT") after \(Int((readiness.elapsed * 1000).rounded())) ms")
+                    XCTAssertTrue(readiness.isReady, "\(name): the \(SnapshotReadiness.identifier(for: screen) ?? screen) readiness signal never appeared within \(Self.readyTimeout) s")
+                }
                 XCTAssertTrue(ok, "\(name) looks blank or unthemed (cards: gray \(cards?.gray ?? -1), surface \(cards?.surface ?? -1)): opaque \(m.opaque), content \(m.content), colors \(m.colors), near-black \(m.nearBlack)")
             }
         }
@@ -197,7 +208,8 @@ final class IOSSnapshotTests: XCTestCase {
     // MARK: rendering
 
     @MainActor
-    private func render(screen: String, scheme: String, empty: Bool) -> UIImage {
+    private func render(screen: String, scheme: String, empty: Bool) -> (UIImage, SnapshotReadiness.Outcome?) {
+        SnapshotReadiness.shared.reset()
         let dark = scheme == "dark"
         let api = CommandemAPI(baseURL: "http://127.0.0.1:1", token: "snapshot", demo: true)
         let theme = MobileThemeSelection.resolve(dark ? "commandem-midnight" : "commandem-paper", in: DemoData.themes)
@@ -252,11 +264,18 @@ final class IOSSnapshotTests: XCTestCase {
         window.isHidden = false
         defer { window.isHidden = true }
 
-        // Demo data resolves in a few run-loop turns; give async loads time.
-        pump(seconds: 2.5)
+        // Wait for the route's own readiness signal (<route>.loaded) instead of a
+        // fixed sleep, then let layout settle for a moment. The planted-empty
+        // control has no content to load, so it is not waited on.
+        var readiness: SnapshotReadiness.Outcome?
+        if !empty, let id = SnapshotReadiness.identifier(for: screen) {
+            readiness = SnapshotReadiness.wait(for: id, timeout: Self.readyTimeout) { pump(seconds: $0) }
+        }
+        pump(seconds: 0.15)
         window.layoutIfNeeded()
         let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
-        return renderer.image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        let image = renderer.image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        return (image, readiness)
     }
 
     private func pump(seconds: TimeInterval) {
