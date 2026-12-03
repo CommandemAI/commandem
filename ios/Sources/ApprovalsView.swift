@@ -110,6 +110,9 @@ struct ApprovalsView: View {
                     .accessibilityIdentifier("review.list")
                 }
             }
+            .loadedMarker("projectReview.loaded",
+                          when: recoveryReviewFixture != "loading"
+                              && !(reviews.loading && reviews.approvals.isEmpty && reviews.inbox.isEmpty))
             .navigationTitle(project.map { "\($0) review" } ?? "Review")
             .safeAreaInset(edge: .top) {
                 VStack(spacing: 8) {

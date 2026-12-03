@@ -69,6 +69,7 @@ struct ChatView: View {
                     }
                 }
             }
+            .loadedMarker("chats.loaded", when: !(loading && data == nil))
             .navigationTitle("Chats")
             .safeAreaInset(edge: .top) {
                 ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,

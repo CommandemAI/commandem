@@ -39,6 +39,7 @@ struct FleetView: View {
                 ReadFailureView(reason: error, onRetry: { Task { await load() } })
             }
         }
+        .loadedMarker("fleet.loaded", when: !(loading && data == nil))
         .navigationTitle("Fleet")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top) {
