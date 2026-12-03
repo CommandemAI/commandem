@@ -1789,7 +1789,19 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 	}
 }
 
-func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retErr error) {
+func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error {
+	return chat(ctx, opts, in, out, nil)
+}
+
+// ChatWithOwnedInput consumes a request-local reader whose Close unblocks
+// Read. It drains input classification before returning to the caller.
+func ChatWithOwnedInput(ctx context.Context, opts ChatOpts, in io.ReadCloser, out io.Writer) error {
+	closeInput := sync.OnceFunc(func() { _ = in.Close() })
+	defer closeInput()
+	return chat(ctx, opts, in, out, closeInput)
+}
+
+func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, closeInput func()) (retErr error) {
 	ctx = WithPrivacy(ctx, ChatPrivacy(opts)) // exported to every provider child (applyRunID)
 	releaseMaintenance, maintenanceErr := cliupdate.BeginAgentUse("claude")
 	if maintenanceErr != nil {
@@ -2429,7 +2441,24 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	}
 	claudeWriter := &swappableWriter{w: stdin}
 	retryNow := make(chan struct{}, 1)
-	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts, senderDone, claudeWriter, &stdinMu, tail, sidecar, rs, rec, roadmap, retryNow, switcher)
+	inputCtx := ctx
+	var inputDone chan struct{}
+	if closeInput != nil {
+		var stopInput context.CancelFunc
+		inputCtx, stopInput = context.WithCancel(ctx)
+		inputDone = make(chan struct{})
+		defer func() {
+			stopInput()
+			closeInput()
+			<-inputDone
+		}()
+	}
+	go func(inputOpts ChatOpts) {
+		if inputDone != nil {
+			defer close(inputDone)
+		}
+		classifyInput(inputCtx, in, gate, emit, &pending, turns, agentStore, inputOpts, senderDone, claudeWriter, &stdinMu, tail, sidecar, rs, rec, roadmap, retryNow, switcher)
+	}(opts)
 
 	// senderCtx/senderCancel own the CURRENTLY-LIVE sendTurns goroutine's
 	// lifetime. A reconnect respawn starts a NEW sendTurns bound to the new
@@ -3119,7 +3148,7 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 	// otherwise looks exactly like clean EOF: the deferred close(turns)
 	// ends the session with no explanation. Surface it so an oversized
 	// message reads as an error, not a vanished chat.
-	if err := sc.Err(); err != nil {
+	if err := sc.Err(); err != nil && ctx.Err() == nil {
 		emit(ChatEvent{Event: "error",
 			Ts:      time.Now().UTC().Format(time.RFC3339),
 			Message: "chat: could not read your message (" + err.Error() + "); it may be too large"})
