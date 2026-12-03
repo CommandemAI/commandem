@@ -25,7 +25,13 @@ type processAncestor struct {
 // the chat process boundary, including tools that run under it. The ledger
 // remains local state, and this cannot attest a distinct in-process sub-agent.
 func AuthenticatedCaller() (Identity, bool) {
-	snapshot, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+	return AuthenticatedCallerAt(support.InspectionPath("chat_processes.json"))
+}
+
+// AuthenticatedCallerAt uses a ledger whose location is supplied by the
+// authority checking the caller.
+func AuthenticatedCallerAt(ledger string) (Identity, bool) {
+	snapshot, err := chatlanes.Read(ledger)
 	if err != nil || len(snapshot.Lanes) == 0 {
 		return Identity{}, false
 	}
