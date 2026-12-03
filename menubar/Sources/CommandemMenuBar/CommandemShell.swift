@@ -98,7 +98,7 @@ final class CommandemShell: ObservableObject {
             try p.run()
         } catch {
             lines.append(Line(kind: .status,
-                              text: "spawn failed: \(error.localizedDescription)"))
+                              text: UserErrorText.describe(error, fallback: "Could not start the command.")))
             running = false
             return
         }

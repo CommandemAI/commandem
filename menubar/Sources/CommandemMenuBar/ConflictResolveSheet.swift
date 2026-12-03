@@ -171,7 +171,7 @@ struct ConflictResolveSheet: View {
         do {
             try Self.unionResolve(content).write(toFile: fullPath, atomically: true, encoding: .utf8)
         } catch {
-            notice = "write failed for \(f): \(error.localizedDescription)"
+            notice = UserErrorText.describe(error, fallback: "Could not save \(f).")
             return
         }
         let add = await git(["add", "--", f])

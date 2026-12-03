@@ -43,7 +43,7 @@ final class CommandemFiles: ObservableObject {
             root = buildTree(name: (workingDir as NSString).lastPathComponent,
                              files: files, status: statusMap, meta: meta, sort: sort)
         } catch {
-            lastError = error.localizedDescription
+            lastError = UserErrorText.describe(error, fallback: "Could not read the folder.")
         }
     }
 
@@ -891,7 +891,7 @@ struct FilesPaneView: View {
                 await MainActor.run { savedFlash = false }
             }
         } catch {
-            editError = "Save failed: \(error.localizedDescription)"
+            editError = UserErrorText.describe(error, fallback: "Could not save the file.")
         }
     }
 

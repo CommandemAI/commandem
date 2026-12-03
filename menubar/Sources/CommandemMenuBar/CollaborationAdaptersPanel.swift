@@ -75,7 +75,7 @@ final class CollaborationAdaptersPanelModel: ObservableObject {
             error = nil
         } catch {
             snapshot = nil
-            self.error = "Collaboration contract mismatch: \(error.localizedDescription)"
+            self.error = UserErrorText.describe(error, fallback: "Could not read the collaboration contract.")
         }
     }
 }

@@ -3352,7 +3352,7 @@ final class CommandemChat {
             try p.run()
         } catch {
             retireRecoveryStream()
-            lastError = "chat spawn failed: \(error.localizedDescription)"
+            lastError = "chat spawn failed: " + UserErrorText.describe(error, fallback: "The chat process did not start.")
             mentionEvent?("error")
             return
         }
@@ -5078,7 +5078,7 @@ final class CommandemChat {
                     }
                     if steered { self?.providerConfirmations.removeValue(forKey: bubbleID) }
                     confirmation?(false)
-                    self?.lastError = "send failed: \(error.localizedDescription)"
+                    self?.lastError = "send failed: " + UserErrorText.describe(error, fallback: "The message was not delivered.")
                     self?.busy = false
                     self?.resetMatrixBridgeWrite(bubble.id, generation: writeGeneration)
                 }
@@ -5203,7 +5203,7 @@ final class CommandemChat {
                 try fh.write(contentsOf: data)
             } catch {
                 Task { @MainActor [weak self] in
-                    self?.markSidecar(sid, answer: "send failed: \(error.localizedDescription)",
+                    self?.markSidecar(sid, answer: "send failed: " + UserErrorText.describe(error, fallback: "The message was not delivered."),
                                       isError: true)
                 }
             }
