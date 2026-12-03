@@ -1,7 +1,7 @@
+import { readFailureReason } from "../api/readFailure";
 import { ResourceError } from "../components/ErrorRetry";
 import React from "react";
 import type { ApiClient } from "../api/client";
-import { ApiError } from "../api/client";
 import type { InboxResponse, ProjectDetail, ProjectDiffResponse, QueueResponse, RoadmapResponse } from "../api/types";
 import { ProjectPageSections } from "../components/ProjectPageSections";
 import { ProjectActions } from "../components/ProjectActions";
@@ -38,7 +38,7 @@ export function ProjectDetailScreen(props: {
         showToast(resp.error || "That action failed");
       }
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : "Network error");
+      showToast(readFailureReason(err));
     }
   }
 
