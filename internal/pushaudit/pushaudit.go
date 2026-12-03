@@ -277,7 +277,7 @@ func reflogAdvances(repoDir, remote, branch string) ([]Advance, bool, error) {
 	// %x1f (unit separator) delimits fields; a reflog subject (%gs) will
 	// not contain it, unlike a plain space or colon.
 	cmd := exec.Command("git", "-C", repoDir, "log", "-g",
-		"--date=iso-strict", "--format=%H%x1f%cI%x1f%gs", ref)
+		"--date=iso-strict", "--format=%H%x1f%gD%x1f%gs", ref)
 	var out, errOut bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errOut
@@ -303,7 +303,12 @@ func reflogAdvances(repoDir, remote, branch string) ([]Advance, bool, error) {
 		if len(parts) != 3 {
 			continue
 		}
-		sha, rawTime, subject := parts[0], parts[1], parts[2]
+		sha, selector, subject := parts[0], parts[1], parts[2]
+		rawTime, hasRef := strings.CutPrefix(selector, ref+"@{")
+		rawTime, hasEnd := strings.CutSuffix(rawTime, "}")
+		if !hasRef || !hasEnd {
+			continue
+		}
 		t, err := time.Parse(time.RFC3339, rawTime)
 		if err != nil {
 			continue

@@ -37,6 +37,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/missiongrade"
 	"github.com/CommandemAI/commandem/internal/missionstep"
 	"github.com/CommandemAI/commandem/internal/process"
+	"github.com/CommandemAI/commandem/internal/pushaudit"
 	"github.com/CommandemAI/commandem/internal/readyreport"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/roadmap"
@@ -1047,13 +1048,18 @@ func squadronShow(cmd *cobra.Command, rest []string) int {
 	}
 	v := squadronShowView(sq)
 	deferred := squadronCloseDeferred(v)
+	landingTimes := squadronReadyLandingTimes(sq)
 	if jsonOut {
 		return emitJSON(map[string]any{"squadron": struct {
 			squadron.View
-			AutoCloseDeferred *squadronCloseDeferral `json:"auto_close_deferred,omitempty"`
-		}{View: v, AutoCloseDeferred: deferred}})
+			AutoCloseDeferred *squadronCloseDeferral   `json:"auto_close_deferred,omitempty"`
+			ReadyLandingTimes []pushaudit.ReadyLanding `json:"ready_landing_times,omitempty"`
+		}{View: v, AutoCloseDeferred: deferred, ReadyLandingTimes: landingTimes}})
 	}
 	fmt.Println(squadronHeadline(v))
+	for _, timing := range landingTimes {
+		fmt.Printf("  %s: %ds from READY to origin/main observation (%s)\n", timing.Branch, timing.Seconds, timing.Source)
+	}
 	if v.CurrentCoordinator != "" && v.CurrentCoordinator != v.Coordinator {
 		fmt.Printf("  coordinator: %s (created by %s)\n", v.CurrentCoordinator, v.Coordinator)
 	}
