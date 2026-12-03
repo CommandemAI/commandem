@@ -162,7 +162,7 @@ enum SquadronChatUpdates {
         }
         let pending = row.planned_tasks.filter { $0.boardState == .pending }.count
         let hasLiveWorker = row.members.contains {
-            $0.id != row.coordinator && $0.isLive && $0.stalenessVocab != .dead
+            $0.id != row.effectiveCoordinator && $0.isLive && $0.stalenessVocab != .dead
         }
         if row.queue?.enabled == true && pending > 0 && !hasLiveWorker {
             lines.append("\(pending) pending, no live worker.")
@@ -178,7 +178,7 @@ enum SquadronChatUpdates {
         let end = ISODateCache.parse(finish)
         let time = finishTime(finish)
         guard squadron.queue != nil || !squadron.planned_tasks.isEmpty else {
-            let workers = squadron.members.filter { $0.id != squadron.coordinator && $0.dismissed != true }
+            let workers = squadron.members.filter { $0.id != squadron.effectiveCoordinator && $0.dismissed != true }
             let done = workers.filter { $0.statusVocab == .done }.count
             let stopped = workers.filter { $0.statusVocab == .stopped }.count
             let unresolved = workers.count - done - stopped

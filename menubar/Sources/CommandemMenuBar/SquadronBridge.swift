@@ -195,6 +195,9 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
     var project: String = ""
     var mission_ref: String? = nil
     var coordinator: String? = nil
+    /// Go-resolved coordinator now (internal/squadron View.CurrentCoordinator): the latest
+    /// hand-off's target. `coordinator` stays the frozen creation-time value.
+    var current_coordinator: String? = nil
     var origin_chat: String? = nil
     var origin_chat_tab: String? = nil
     var created_at: String? = nil
@@ -226,7 +229,7 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
         case overlap_files, landing_order, origin_chat_tab, queue, planned_tasks, events
         case auto_close_ready, auto_close_queue_pending, auto_close_blockers
         case auto_close_deferred
-        case id, title, project, mission_ref, coordinator, origin_chat, created_at, finished_at, open, members, overlaps, summary, coordinator_silent
+        case id, title, project, mission_ref, coordinator, current_coordinator, origin_chat, created_at, finished_at, open, members, overlaps, summary, coordinator_silent
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -235,6 +238,7 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
         project = try c.decodeIfPresent(String.self, forKey: .project) ?? ""
         mission_ref = try c.decodeIfPresent(String.self, forKey: .mission_ref)
         coordinator = try c.decodeIfPresent(String.self, forKey: .coordinator)
+        current_coordinator = try c.decodeIfPresent(String.self, forKey: .current_coordinator)
         origin_chat = try c.decodeIfPresent(String.self, forKey: .origin_chat)
         origin_chat_tab = try c.decodeIfPresent(String.self, forKey: .origin_chat_tab)
         created_at = try c.decodeIfPresent(String.self, forKey: .created_at)
@@ -253,6 +257,15 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
         auto_close_deferred = try c.decodeIfPresent(AutoCloseDeferral.self, forKey: .auto_close_deferred)
         auto_close_queue_pending = try c.decodeIfPresent(Bool.self, forKey: .auto_close_queue_pending)
         auto_close_blockers = try c.decodeIfPresent([AutoCloseBlocker].self, forKey: .auto_close_blockers)
+    }
+}
+
+extension SquadronJSON {
+    /// Who coordinates now. Reads the Go-provided `current_coordinator`; a record from
+    /// before hand-offs lacks it and falls back to the creation-time `coordinator`.
+    var effectiveCoordinator: String? {
+        if let c = current_coordinator, !c.isEmpty { return c }
+        return coordinator
     }
 }
 
@@ -350,7 +363,7 @@ struct SquadronChatMatch: Equatable {
                 let matching = squadron.members.filter { $0.isLive && matches($0) }
                 guard let first = matching.first else { continue }
                 matchedIDs.insert(squadron.id)
-                if let coordinator = matching.first(where: { $0.id == squadron.coordinator && $0.in_process != true }) {
+                if let coordinator = matching.first(where: { $0.id == squadron.effectiveCoordinator && $0.in_process != true }) {
                     results.append(Self(squadron: squadron, member: coordinator, source: source, role: .coordinator))
                 } else if let member = matching.first(where: { $0.in_process != true }) {
                     results.append(Self(squadron: squadron, member: member, source: source, role: .member))
