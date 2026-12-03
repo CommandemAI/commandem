@@ -2059,7 +2059,7 @@ Configure the standard directive modules (privacy/secrets/finish/commit) that `b
 
 ### `commandem persona [ls | show <name> | apply <name>]`
 
-Guardrails (security personas; `persona` still works): bundle directives + policy floor + autonomy into one posture.
+Guardrails (`persona` still works): bundle directives + policy floor + autonomy into one posture.
 
 | flag | meaning |
 |---|---|

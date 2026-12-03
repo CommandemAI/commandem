@@ -759,7 +759,7 @@
     },
     {
       "name": "persona",
-      "short": "Guardrails (security personas; `persona` still works): bundle directives + policy floor + autonomy into one posture.",
+      "short": "Guardrails (`persona` still works): bundle directives + policy floor + autonomy into one posture.",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false

@@ -449,7 +449,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("show-emails", false, "Include author email addresses (the scan's per-address counts and each repository's current user.email). Off by default.")
 				fs.Bool("json", false, "Emit a JSON object under the key \"identity\".")
 			}, cmdIdentity),
-		leafCobra("persona [ls | show <name> | apply <name>]", "Guardrails (security personas; `persona` still works): bundle directives + policy floor + autonomy into one posture.",
+		leafCobra("persona [ls | show <name> | apply <name>]", "Guardrails (`persona` still works): bundle directives + policy floor + autonomy into one posture.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("dry-run", false, "With apply: preview the changes, write nothing.")
 				fs.Bool("yes", false, "With apply: skip the confirmation prompt.")

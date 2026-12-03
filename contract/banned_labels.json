@@ -44,7 +44,6 @@
     "cmd/commandem/cobracmd.go#a8b66d009ff0  \"account\" \"\" \"Fallback named Profile for legacy queued runs without an",
     "cmd/commandem/cobracmd.go#b38608b4603b  \"account\" \"\" \"With test: Profile identity to display.\"",
     "cmd/commandem/cobracmd.go#b9676cf45552  \"account\" \"\" \"Named Claude or Codex Profile (empty = inherited/default",
-    "cmd/commandem/cobracmd.go#bc9cece2f72c  \"persona [ls | show <name> | apply <name>]\" \"Guardrails (security pers",
     "cmd/commandem/cobracmd.go#cc1fc361e7f3  \"agent\" \"claude\" \"Account provider: claude, codex, gemini, antigravity",
     "cmd/commandem/cobracmd.go#cc5b8f5f03b2  \"account\" \"\" \"op adjust route: exact registered Profile; empty resets ",
     "cmd/commandem/cobracmd.go#d3eb9827edf5  \"profile\" \"\" \"With --agent: boost items from this account profile. Als",
@@ -134,7 +133,6 @@
     "menubar/Sources/CommandemMenuBar/CommentDestination.swift#103d92fef2ac  \"provider\" \"local_markdown\" \"account\" \"profile\"",
     "menubar/Sources/CommandemMenuBar/ComposerProviderPill.swift#c09ea2499cbd  \"Profile \\(account).\"",
     "menubar/Sources/CommandemMenuBar/ComposerProviderPill.swift#ff1549b5bd2e  \"Profile \\(account), switching to \\(pendingProfile) after the current ",
-    "menubar/Sources/CommandemMenuBar/HomeCommandCenter.swift#94dae5d24b02  \"The standing agent guardrails: guardrail profile, hard-floor mode, an",
     "menubar/Sources/CommandemMenuBar/HomeStuckSessionsPanel.swift#0273f6a645e8  \"\\(provider)\\u{1f}\\(profile)\\u{1f}\\(project)\\u{1f}\\(sessionID ?? \" \")\"",
     "menubar/Sources/CommandemMenuBar/HomeStuckSessionsPanel.swift#0a942f356f9c  \"default\" \"\\(provider)/\\(profile)\"",
     "menubar/Sources/CommandemMenuBar/MonitorDialog.swift#4703c1c89b99  \"quota:\" \"same provider Profile and quota window\"",
@@ -167,7 +165,6 @@
     "menubar/Sources/CommandemMenuBar/SavedCommentDelivery.swift#a073238bf9f6  \"provider\" \"account\" \"profile\" \"project_id\" \"artifact_kind\" \"visibilit",
     "menubar/Sources/CommandemMenuBar/SavedCommentDelivery.swift#a47cd17af991  \"provider\" \"account\" \"profile\"",
     "menubar/Sources/CommandemMenuBar/SavedCommentDelivery.swift#aa333b74e422  \"id\" \"capability\" \"provider\" \"account\" \"profile\" \"local_project\" \"remo",
-    "menubar/Sources/CommandemMenuBar/SettingsWindow.swift#0c6493e766d9  \"The guardrail profile (a one-pick security level) plus opt-in directi",
     "menubar/Sources/CommandemMenuBar/SettingsWindow.swift#408a5490f186  \"Experimental chat with Default mode and approval cards. Pick a model ",
     "menubar/Sources/CommandemMenuBar/SettingsWindow.swift#5276b10be61e  \"Add and sign into account profiles, order or hide providers and model",
     "menubar/Sources/CommandemMenuBar/SettingsWindow.swift#96fed8bc6c5b  \"agents\" \"agent\" \"agents\" \"provider\" \"account\" \"accounts\" \"profile\" \"m",
@@ -179,7 +176,6 @@
     "menubar/Sources/CommandemMenuBar/Snapshot.swift#2d3c67546854  {\"id\":\"quota:old\",\"source\":\"runs\",\"kind\":\"quota\",\"state\":\"failed\",\"sev",
     "menubar/Sources/CommandemMenuBar/Snapshot.swift#4d601fa26050  \"Sign reg in as its own account (commandem model --agent codex --sign-",
     "menubar/Sources/CommandemMenuBar/Snapshot.swift#5f958b3361dd  \"Provider parity follow-up\" \"Codex: Resume and profile evidence share ",
-    "menubar/Sources/CommandemMenuBar/Snapshot.swift#77b64cf3f909  \"m-0000a006\" \"Security persona rename\" \"later\"",
     "menubar/Sources/CommandemMenuBar/Snapshot.swift#89118ba70db7  \"connection\" \"provider\" \"local_markdown\" \"account\" \"local-folder\" \"pro",
     "menubar/Sources/CommandemMenuBar/Snapshot.swift#8df5205dded5  \"id\" \"local-docs\" \"connection\" \"provider\" \"local_markdown\" \"account\" \"",
     "menubar/Sources/CommandemMenuBar/Snapshot.swift#8f22cccf098d  {\"id\":\"quota:codex:work:5-hour\",\"source\":\"runs\",\"kind\":\"quota\",\"state\"",
@@ -203,7 +199,6 @@
     "menubar/Sources/CommandemMenuBar/UserProfile.swift#0788e593e8bd  \"Profile, accounts and usage\"",
     "menubar/Sources/CommandemMenuBar/WorkModes.swift#1aa282705308  \"Role values use agent/model@effort. Profile names select provider-own",
     "menubar/Sources/CommandemMenuBar/WorkModes.swift#5129d799b7e3  \"Stores the profile name only. Authentication remains in the provider-",
-    "menubar/Sources/CommandemMenuBar/WorkModes.swift#7e835f28f8fa  \"Account profile\"",
-    "menubar/Sources/CommandemMenuBar/WorkModes.swift#c9b0cb32eb35  \"The guardrail profile and app appearance remain global; this project "
+    "menubar/Sources/CommandemMenuBar/WorkModes.swift#7e835f28f8fa  \"Account profile\""
   ]
 }

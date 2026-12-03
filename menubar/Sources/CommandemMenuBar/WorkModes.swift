@@ -524,7 +524,7 @@ enum WorkModeApplier {
             commands: commands,
             appliesAppPresentation: scope == .app && mode.applicationPolicy == .full,
             warning: scope == .project && !mode.persona.isEmpty
-                ? "The guardrail profile and app appearance remain global; this project received routing and chat defaults only."
+                ? "The Guardrails level and app appearance remain global; this project received routing and chat defaults only."
                 : nil)
     }
 
