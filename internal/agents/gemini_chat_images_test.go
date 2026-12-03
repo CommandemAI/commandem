@@ -122,7 +122,7 @@ func TestGeminiImageRefusalsDoNotSpawn(t *testing.T) {
 		watched          bool
 	}{
 		{name: "plain invalid", text: "never send this alone", data: "not base64"},
-		{name: "watched route", text: "never send this alone", watched: true},
+		{name: "watched invalid", text: "never send this alone", data: "not base64", watched: true},
 		{name: "private prompt", text: "token=AKIA" + strings.Repeat("8", 16)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

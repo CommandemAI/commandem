@@ -1,8 +1,11 @@
 package agents
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image/color"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -33,6 +36,17 @@ func TestGeminiACPFixture(t *testing.T) {
 		if dec.Decode(&msg) != nil {
 			os.Exit(0)
 		}
+		if receipt := os.Getenv("COMMANDEM_GEMINI_ACP_IMAGE_RECEIPT"); receipt != "" {
+			f, err := os.OpenFile(receipt, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+			if err != nil {
+				os.Exit(6)
+			}
+			err = json.NewEncoder(f).Encode(msg)
+			closeErr := f.Close()
+			if err != nil || closeErr != nil {
+				os.Exit(6)
+			}
+		}
 		send := func(v any) {
 			if enc.Encode(v) != nil {
 				os.Exit(2)
@@ -46,7 +60,15 @@ func TestGeminiACPFixture(t *testing.T) {
 		}
 		switch msg.Method {
 		case "initialize":
-			response(msg.ID, map[string]any{"protocolVersion": 1, "agentInfo": map[string]string{"name": "fixture", "version": "1"}, "agentCapabilities": map[string]any{"loadSession": true}})
+			capabilities := map[string]any{"loadSession": true}
+			switch os.Getenv("COMMANDEM_GEMINI_ACP_IMAGE_CAPABILITY") {
+			case "true":
+				capabilities["promptCapabilities"] = map[string]bool{"image": true}
+			case "false":
+				capabilities["promptCapabilities"] = map[string]bool{"image": false}
+				_, _ = os.Stderr.WriteString("synthetic-raw-gemini-diagnostic")
+			}
+			response(msg.ID, map[string]any{"protocolVersion": 1, "agentInfo": map[string]string{"name": "fixture", "version": "1"}, "agentCapabilities": capabilities})
 		case "session/new":
 			response(msg.ID, map[string]any{"sessionId": "gemini-owned"})
 			if os.Getenv("COMMANDEM_GEMINI_ACP_MODE") != "" {
@@ -465,5 +487,143 @@ func TestGeminiACPSilentTurnEndsWithBoundedError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "no response") || !strings.Contains(err.Error(), "fixture retrying quota") {
 		t.Fatalf("error lacks the explanation or stderr tail: %v", err)
+	}
+}
+
+func TestGeminiWatchedImagesNegotiateAndKeepApprovals(t *testing.T) {
+	for _, tc := range []struct {
+		name, capability, decision, wantOption string
+	}{
+		{"allow", "true", "allow", "proceed_once"},
+		{"deny", "true", "deny", "cancel"},
+		{"false", "false", "", ""},
+		{"absent", "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			geminiACPFixture(t)
+			root := t.TempDir()
+			receipt := filepath.Join(root, "receipt.jsonl")
+			t.Setenv("COMMANDEM_GEMINI_ACP_IMAGE_RECEIPT", receipt)
+			t.Setenv("COMMANDEM_GEMINI_ACP_IMAGE_CAPABILITY", tc.capability)
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+
+			input, supply := io.Pipe()
+			output, emit := io.Pipe()
+			defer input.Close()
+			defer supply.Close()
+			defer output.Close()
+			done := make(chan error, 1)
+			opts := ChatOpts{Project: "fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true}
+			go func() {
+				err := ChatViaAgent(ctx, geminiAgent{}, opts, input, emit)
+				_ = emit.Close()
+				done <- err
+			}()
+			image := codexImageFixture(t, color.NRGBA{R: 255, A: 255})
+			enc := json.NewEncoder(supply)
+			started := make(chan error, 1)
+			go func() {
+				started <- enc.Encode(userTurn{Text: "image caption", Images: []string{image}})
+			}()
+
+			dec := json.NewDecoder(output)
+			confirms, results, blocked := 0, 0, 0
+			for {
+				var e ChatEvent
+				if err := dec.Decode(&e); err == io.EOF {
+					break
+				} else if err != nil {
+					t.Fatal(err)
+				}
+				if strings.Contains(e.Message+e.Text, "synthetic-raw-gemini-diagnostic") {
+					t.Fatal("raw peer diagnostic appeared in chat")
+				}
+				switch e.Event {
+				case "hello":
+					for _, capability := range e.Capabilities {
+						if capability == "images" {
+							t.Fatal("watched hello advertised images before peer negotiation")
+						}
+					}
+				case "confirm":
+					confirms++
+					if tc.decision == "" {
+						t.Fatal("unsupported image caused a permission request")
+					}
+					if err := enc.Encode(decisionLine{ConfirmID: e.ConfirmID, Decision: tc.decision}); err != nil {
+						t.Fatal(err)
+					}
+				case "result":
+					results++
+					_ = supply.Close()
+				case "error":
+					if e.ErrorClass == chatErrorBlockedSend && strings.Contains(e.Message, "no part of this message was sent") {
+						blocked++
+					}
+					_ = supply.Close()
+				}
+			}
+			if err := <-started; err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(receipt)
+			if err != nil {
+				t.Fatalf("watched Gemini did not initialize: %v (blocked=%d)", err, blocked)
+			}
+			requests := json.NewDecoder(bytes.NewReader(data))
+			var methods []string
+			var option string
+			for {
+				var msg acpRPC
+				if err := requests.Decode(&msg); err == io.EOF {
+					break
+				} else if err != nil {
+					t.Fatal(err)
+				}
+				if msg.Method != "" {
+					methods = append(methods, msg.Method)
+				}
+				switch msg.Method {
+				case "session/prompt":
+					var params struct {
+						SessionID string `json:"sessionId"`
+						Prompt    []struct {
+							Type, Text, MIMEType, Data string
+						}
+					}
+					if err := json.Unmarshal(msg.Params, &params); err != nil ||
+						params.SessionID != "gemini-owned" || len(params.Prompt) != 2 ||
+						params.Prompt[0].Type != "text" || params.Prompt[0].Text != "image caption" ||
+						params.Prompt[1].Type != "image" || params.Prompt[1].MIMEType != "image/png" ||
+						params.Prompt[1].Data != image {
+						t.Fatal("watched Gemini did not receive the exact inline PNG and caption")
+					}
+				case "":
+					if string(msg.ID) == "17" {
+						var result struct {
+							Outcome struct {
+								OptionID string `json:"optionId"`
+							}
+						}
+						if err := json.Unmarshal(msg.Result, &result); err != nil {
+							t.Fatal(err)
+						}
+						option = result.Outcome.OptionID
+					}
+				}
+			}
+			if tc.wantOption == "" {
+				if strings.Join(methods, ",") != "initialize" || option != "" || blocked != 1 || confirms != 0 || results != 0 {
+					t.Fatalf("unsupported peer methods=%v option=%q confirms=%d results=%d blocked=%d", methods, option, confirms, results, blocked)
+				}
+			} else if strings.Join(methods, ",") != "initialize,session/new,session/prompt" ||
+				option != tc.wantOption || confirms != 1 || results != 1 || blocked != 0 {
+				t.Fatalf("supported peer methods=%v option=%q confirms=%d results=%d blocked=%d", methods, option, confirms, results, blocked)
+			}
+		})
 	}
 }
