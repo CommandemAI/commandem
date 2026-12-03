@@ -27,7 +27,7 @@ var triggerRE = regexp.MustCompile(`^T([1-9]|1[0-3])$`)
 
 // ValidTrigger reports whether s names a Lookout trigger.
 func ValidTrigger(s string) bool {
-	return triggerRE.MatchString(s) || s == rules.TriggerRegressedAfterPass || s == rules.TriggerDoneWithoutReceipt
+	return triggerRE.MatchString(s) || s == rules.TriggerRegressedAfterPass || s == rules.TriggerDoneWithoutReceipt || s == rules.TriggerIdleLaneReadyWork
 }
 
 // Alert is one frequency alert, ready to file.
@@ -539,7 +539,7 @@ const MaxMute = 30 * 24 * time.Hour
 // Mute silences one trigger for d.
 func (w *Watch) Mute(trigger string, d time.Duration) (time.Time, error) {
 	if !ValidTrigger(trigger) {
-		return time.Time{}, fmt.Errorf("unknown trigger %q (T1 to T13, %s or %s)", trigger, rules.TriggerRegressedAfterPass, rules.TriggerDoneWithoutReceipt)
+		return time.Time{}, fmt.Errorf("unknown trigger %q (T1 to T13, %s, %s or %s)", trigger, rules.TriggerRegressedAfterPass, rules.TriggerDoneWithoutReceipt, rules.TriggerIdleLaneReadyWork)
 	}
 	if d <= 0 || d > MaxMute {
 		return time.Time{}, fmt.Errorf("--for must be between 1s and %s", MaxMute)
