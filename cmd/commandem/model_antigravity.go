@@ -11,7 +11,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/antigravitybin"
+	"github.com/CommandemAI/commandem/internal/modelpool"
 )
 
 const (
@@ -97,7 +99,11 @@ func (b *antigravityCatalogBuffer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func cmdModelAntigravity(jsonOut bool, home string) int {
+func cmdModelAntigravity(jsonOut bool, profile agentaccount.Profile) int {
+	var observed []string
+	finish := modelpool.BeginAntigravityCatalogObservation(profile)
+	defer func() { finish(observed) }()
+	home := profile.RuntimeHome("antigravity")
 	if home != "" {
 		if err := antigravitybin.EnsureHome(home); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -125,11 +131,15 @@ func cmdModelAntigravity(jsonOut bool, home string) int {
 		fmt.Fprintln(os.Stderr, "Antigravity model catalog exceeds the 128 KiB limit; no model list was accepted.")
 		return 1
 	}
+	catalog := parseAntigravityModelCatalog(stdout.String())
+	if catalog.CatalogStatus == "available" && !stderr.overflow && !antigravitySignedOutText.MatchString(stderr.String()) {
+		observed = catalog.Models
+	}
 	if !jsonOut {
 		fmt.Fprint(os.Stdout, stdout.String())
 		return 0
 	}
-	return emitJSON(parseAntigravityModelCatalog(stdout.String()))
+	return emitJSON(catalog)
 }
 
 // antigravitySignedOutText matches the wording agy prints when its read-only
@@ -142,6 +152,12 @@ var antigravitySignedOutText = regexp.MustCompile(`(?i)(sign[ -]?in|log[ -]?in|l
 // model tokens. ok is false when the state cannot be told (a missing binary, a
 // timeout, an unrecognized failure), so the caller never guesses signed_in.
 func antigravityAccountReport(ctx context.Context, home, accountName string) (report map[string]any, detail string, ok bool) {
+	profile, _ := agentaccount.Resolve("antigravity", accountName)
+	var observed []string
+	if profile.RuntimeHome("antigravity") == home {
+		finish := modelpool.BeginAntigravityCatalogObservation(profile)
+		defer func() { finish(observed) }()
+	}
 	if home != "" {
 		if err := antigravitybin.EnsureHome(home); err != nil {
 			return nil, err.Error(), false
@@ -162,6 +178,9 @@ func antigravityAccountReport(ctx context.Context, home, accountName string) (re
 		if catalog := parseAntigravityModelCatalog(stdout.String()); catalog.CatalogStatus == "available" {
 			report["signed_in"] = true
 			report["model_count"] = len(catalog.Models)
+			if !stderr.overflow && !antigravitySignedOutText.MatchString(stderr.String()) {
+				observed = catalog.Models
+			}
 			return report, "", true
 		}
 	}

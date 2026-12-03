@@ -23,7 +23,13 @@ var swarmTemplatePoolInputs = func(now time.Time) modelpool.Inputs {
 			accounts[agent] = append(accounts[agent], p.Name)
 		}
 	}
-	return modelpool.Inputs{Accounts: accounts, Rows: readFleetUsageNoProbe(now).Rows, Now: now}
+	catalogs := map[string][]string{}
+	for _, p := range usageProfiles("antigravity") {
+		if models := modelpool.ReadAntigravityTierCatalog(p, now); len(models) > 0 {
+			catalogs[p.Name] = models
+		}
+	}
+	return modelpool.Inputs{Accounts: accounts, Rows: readFleetUsageNoProbe(now).Rows, Now: now, AntigravityCatalogs: catalogs}
 }
 
 func usageProfiles(agent string) []agentaccount.Profile {
