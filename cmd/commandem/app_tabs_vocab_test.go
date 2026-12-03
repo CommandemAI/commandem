@@ -65,3 +65,41 @@ func TestAppTabsVocabIsPinned(t *testing.T) {
 		t.Errorf("app_tab_labels has %d entries for %d tabs", len(v.TabLabels), len(v.Tabs))
 	}
 }
+
+// concept_labels is the owner-approved product vocabulary (2026-12-03): the
+// singular and plural user-facing name of each concept. Verbs, flags and
+// stored fields keep their old names; only labels use these.
+func TestConceptLabelsVocabIsPinned(t *testing.T) {
+	var v struct {
+		Concepts map[string]struct {
+			Singular string `json:"singular"`
+			Plural   string `json:"plural"`
+		} `json:"concept_labels"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][2]string{
+		"account":           {"Account", "Accounts"},
+		"profile":           {"Profile", "Profiles"},
+		"persona":           {"Persona", "Personas"},
+		"guardrails":        {"Guardrails", "Guardrails"},
+		"member":            {"Member", "Members"},
+		"squadron_template": {"Squadron template", "Squadron templates"},
+		"tier":              {"Tier", "Tiers"},
+		"loadout":           {"Loadout", "Loadouts"},
+	}
+	if len(v.Concepts) != len(want) {
+		t.Errorf("concept_labels has %d concepts, want %d", len(v.Concepts), len(want))
+	}
+	for k, w := range want {
+		got := v.Concepts[k]
+		if got.Singular != w[0] || got.Plural != w[1] {
+			t.Errorf("concept_labels.%s = %q/%q, want %q/%q", k, got.Singular, got.Plural, w[0], w[1])
+		}
+	}
+}

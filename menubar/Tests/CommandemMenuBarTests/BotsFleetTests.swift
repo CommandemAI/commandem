@@ -63,6 +63,25 @@ final class BotsFleetTests: XCTestCase {
         XCTAssertEqual(KBCommandAction.palette.first { $0.command == WorkPane.bots.command }?.title, label)
     }
 
+    /// concept_labels in contract/vocab.json is the owner-approved vocabulary (2026-12-03).
+    func testConceptLabelsArePinned() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("contract/vocab.json")
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let labels = try XCTUnwrap(object["concept_labels"] as? [String: [String: String]])
+        let want: [String: [String]] = [
+            "account": ["Account", "Accounts"], "profile": ["Profile", "Profiles"],
+            "persona": ["Persona", "Personas"], "guardrails": ["Guardrails", "Guardrails"],
+            "member": ["Member", "Members"], "squadron_template": ["Squadron template", "Squadron templates"],
+            "tier": ["Tier", "Tiers"], "loadout": ["Loadout", "Loadouts"],
+        ]
+        XCTAssertEqual(Set(labels.keys), Set(want.keys))
+        for (id, pair) in want {
+            XCTAssertEqual([labels[id]?["singular"], labels[id]?["plural"]], pair.map { Optional($0) }, id)
+        }
+    }
+
     func testBotsIsAWorkPaneWithItsOwnCommand() {
         XCTAssertEqual(WorkPane.forCommand("bots"), .bots)
         XCTAssertEqual(WorkPane.bots.title, "Bots")
