@@ -28,8 +28,11 @@ struct ChatSession: Codable, Identifiable, Hashable {
     // list. sourceProject is what must be passed to /api/session|/api/chat
     // to read or continue it (not the base project name); workbenchAgent
     // (e.g. "codex") is the small lane label the session row shows.
-    let sourceProject: String? = nil
-    let workbenchAgent: String? = nil
+    // `var`, not `let`: the synthesized Decodable skips an immutable property that
+    // has a default value, so these never decoded (t-0f3a22bb). They stay optional
+    // and nil for an older server that omits them.
+    var sourceProject: String? = nil
+    var workbenchAgent: String? = nil
 
     // The project to actually request this session from -- its own lane
     // when this came from a folded-in workbench, else the project the list
