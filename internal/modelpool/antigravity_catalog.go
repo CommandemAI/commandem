@@ -23,10 +23,27 @@ const antigravityCatalogSchema = 1
 const maxAntigravityTierEvidence = 8192
 
 var antigravityTierFamilies = map[roles.Role][]string{
-	roles.Super:    {"gemini-4-carbon"},
-	roles.Research: {"gemini-4-carbon"},
-	roles.Worker:   {"gemini-4-neon", "gemini-4-hydrogen"},
-	roles.Trivial:  {"gemini-4-hydrogen"},
+	roles.Super:    {"gemini-4-carbon-high", "gemini-4-carbon-medium", "gemini-4-carbon"},
+	roles.Research: {"gemini-4-carbon-high", "gemini-4-carbon-medium", "gemini-4-carbon"},
+	roles.Worker:   {"gemini-4-neon-medium", "gemini-4-neon-high", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-high", "gemini-4-neon", "gemini-4-hydrogen"},
+	roles.Trivial:  {"gemini-4-hydrogen-low", "gemini-4-hydrogen-medium", "gemini-4-hydrogen"},
+}
+
+var antigravityApprovedTierModels = []string{
+	"gemini-4-carbon",
+	"gemini-4-carbon-high",
+	"gemini-4-carbon-medium",
+	"gemini-4-carbon-low",
+	"gemini-4-neon",
+	"gemini-4-neon-xhigh",
+	"gemini-4-neon-high",
+	"gemini-4-neon-medium",
+	"gemini-4-neon-low",
+	"gemini-4-hydrogen",
+	"gemini-4-hydrogen-xhigh",
+	"gemini-4-hydrogen-high",
+	"gemini-4-hydrogen-medium",
+	"gemini-4-hydrogen-low",
 }
 
 type antigravityTierObservation struct {
@@ -65,7 +82,7 @@ func BeginAntigravityCatalogObservation(profile agentaccount.Profile) func([]str
 	return func(models []string) {
 		defer release()
 		var allowed []string
-		for _, model := range []string{"gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen"} {
+		for _, model := range antigravityApprovedTierModels {
 			if slices.Contains(models, model) {
 				allowed = append(allowed, model)
 			}

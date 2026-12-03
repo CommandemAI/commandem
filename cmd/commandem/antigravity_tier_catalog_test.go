@@ -109,3 +109,49 @@ func TestAntigravityTierUsesOnlyFreshNamedCatalog(t *testing.T) {
 	}
 	assertTier("worker", "", time.Now())
 }
+
+func TestAntigravityTierRoutesEffortSuffixedCatalog(t *testing.T) {
+	f := templateCLISetup(t)
+	bin := filepath.Join(f.root, "agy")
+	script := "#!/bin/sh\n" +
+		"if [ \"$#\" -ne 1 ] || [ \"$1\" != models ]; then exit 91; fi\n" +
+		"printf '%b' \"$AGY_CATALOG_MODELS\"\n"
+	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_ANTIGRAVITY_BIN", bin)
+	t.Setenv("AGY_CATALOG_MODELS",
+		"gemini-4-carbon-high\\tGemini 4 Carbon (High)\\n"+
+			"gemini-4-carbon-medium\\tGemini 4 Carbon (Medium)\\n"+
+			"gemini-4-neon-medium\\tGemini 4 Neon (Medium)\\n"+
+			"gemini-4-hydrogen-medium\\tGemini 4 Hydrogen (Medium)\\n"+
+			"gemini-4-hydrogen-low\\tGemini 4 Hydrogen (Low)\\n"+
+			"claude-opus-5-5-high\\tClaude Opus 5.5 (High)\\n")
+	p, err := agentaccount.Add("antigravity", "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := runModelAgentWithAccount(t, p); code != 0 {
+		t.Fatalf("named catalog: exit %d: %s", code, stderr)
+	}
+	now := time.Now()
+	for _, tc := range []struct {
+		tier string
+		want string
+	}{
+		{"super", "gemini-4-carbon-high"},
+		{"research", "gemini-4-carbon-high"},
+		{"worker", "gemini-4-neon-medium"},
+		{"trivial", "gemini-4-hydrogen-low"},
+	} {
+		var found []modelpool.Candidate
+		for _, c := range modelpool.Pick(tc.tier, swarmTemplatePoolInputs(now)).Considered {
+			if c.Candidate.Agent == "antigravity" {
+				found = append(found, c.Candidate)
+			}
+		}
+		if len(found) != 1 || found[0].Account != p.Name || found[0].Model != tc.want {
+			t.Fatalf("%s: got Antigravity candidates %+v, want only %q for %q", tc.tier, found, tc.want, p.Name)
+		}
+	}
+}
