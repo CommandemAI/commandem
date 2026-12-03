@@ -146,7 +146,7 @@ func TestAntigravityModelCatalogMetadataAndSeparatedWarning(t *testing.T) {
 	const catalog = "synthetic-high\tSynthetic Model (High)\nsynthetic-low\tSynthetic Model (Low)\n"
 	fakeAntigravityModelCatalog(t, catalog, "synthetic provider warning\n", "0")
 	code, out, stderr := runAntigravityModelCatalog(t, true)
-	if code != 0 || stderr != "synthetic provider warning\n" {
+	if code != 0 || !strings.Contains(stderr, "Antigravity reported a model catalog warning") || strings.Contains(stderr, "synthetic provider warning") {
 		t.Fatalf("warning handling %d/%q", code, stderr)
 	}
 	var wire antigravityModelCatalog
