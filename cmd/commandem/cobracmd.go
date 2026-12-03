@@ -537,6 +537,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("reason", "", "Required explanation for opening, holding, or releasing the window.")
 				fs.String("ttl", "", "With hold: duration until the hold expires (default 2h).")
+				fs.String("mission", "", "With hold: link a Mission in the base project.")
 				fs.Bool("tokenize", false, "With hold --json: return a private release token.")
 				fs.Bool("hold-token-stdin", false, "With release: read the private hold token from stdin.")
 				_ = fs.MarkHidden("tokenize")

@@ -36,6 +36,11 @@ func cmdWindow(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: --tokenize requires window hold --json, and --hold-token-stdin requires window release.")
 		return 2
 	}
+	rawMission, _ := flags.GetString("mission")
+	if flags.Changed("mission") && (action != "hold" || strings.TrimSpace(rawMission) == "") {
+		fmt.Fprintln(os.Stderr, "commandem: --mission requires window hold and a nonempty Mission reference.")
+		return 2
+	}
 	if action == "show" || action == "check" {
 		if flags.Changed("reason") || flags.Changed("ttl") {
 			fmt.Fprintln(os.Stderr, "commandem: --reason and --ttl are for write window changes.")
@@ -75,6 +80,17 @@ func cmdWindow(cmd *cobra.Command, args []string) int {
 	case "open":
 		lease, err = store.Open(project, reason)
 	case "hold":
+		if rawMission != "" {
+			base, ok := registeredProject(project)
+			if !ok {
+				fmt.Fprintf(os.Stderr, "commandem: cannot resolve Mission for base project %q.\n", project)
+				return 1
+			}
+			opts.MissionRef, err = resolveMissionRefFlag(rawMission, base.Name, base.WorkingDir)
+			if err != nil {
+				break
+			}
+		}
 		opts.HolderSession = writeWindowCallerSession()
 		if tokenize {
 			lease, token, err = store.HoldTokenized(project, reason, opts)
@@ -141,6 +157,9 @@ func inspectWriteWindow(project, action string, jsonOut bool) int {
 	fmt.Printf("Write window for %q is %s.\n", project, status)
 	if lease.HolderSession != "" {
 		fmt.Printf("Holder session %s\n", lease.HolderSession)
+	}
+	if lease.MissionRef != "" {
+		fmt.Printf("Mission %s\n", lease.MissionRef)
 	}
 	if lease.Reason != "" {
 		fmt.Printf("Reason %s\n", lease.Reason)

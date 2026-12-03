@@ -2289,13 +2289,14 @@ Scaffold .vscode/tasks.json with Commandem and claude tasks.
 | `--force` | Replace an existing .vscode/tasks.json (default: print, don't clobber). |
 | `--print` | Print the tasks.json to stdout; do not write any file. |
 
-### `commandem window [open|hold|release] [<project>]`
+### `commandem window [show|check|open|hold|release] [<project>]`
 
 Coordinate a project's Git write window for pushes and workbench landings.
 
 | flag | meaning |
 |---|---|
 | `--json` | Emit a named window object. |
+| `--mission` | With hold: link a Mission in the base project. |
 | `--reason` | Required explanation for opening, holding, or releasing the window. |
 | `--ttl` | With hold: duration until the hold expires (default 2h). |
 
