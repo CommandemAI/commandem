@@ -6063,6 +6063,21 @@ enum Snapshot {
         shot("36e-instruction-detail", into: dir, size: CGSize(width: 640, height: 520)) {
             ActivityDetailView(event: instructionFixtureEvents()[0], workingDir: nil, onClose: {})
         }
+        // A commit entry whose project folder is unknown: the sheet says why it
+        // is empty, in the error color (UI audit 2026-12-02).
+        let unreadableCommit = CommandemActivity.Event(
+            id: "commit:pathem:e5f6a7b", kind: "commit", project: "Pathem",
+            ts: "2026-11-17T12:00:00Z", title: "fix(plan): keep the card color after a theme change",
+            detail: "e5f6a7b", ok: nil, url: nil, comments: nil)
+        trace("36e-commit-detail-unreadable")
+        shot("36e-commit-detail-unreadable", into: dir, size: CGSize(width: 640, height: 520)) {
+            ActivityDetailView(event: unreadableCommit, workingDir: nil, onClose: {})
+        }
+        trace("36e-commit-detail-unreadable-light")
+        shot("36e-commit-detail-unreadable-light", into: dir, size: CGSize(width: 640, height: 520)) {
+            ActivityDetailView(event: unreadableCommit, workingDir: nil, onClose: {})
+                .preferredColorScheme(.light)
+        }
         trace("36e-instruction-detail-light")
         shot("36e-instruction-detail-light", into: dir, size: CGSize(width: 640, height: 520)) {
             ActivityDetailView(event: instructionFixtureEvents()[0], workingDir: nil, onClose: {})

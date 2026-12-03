@@ -41,7 +41,8 @@ struct ActivityDetailView: View {
                 VStack(alignment: .leading, spacing: Space.sm) {
                     if loading { ProgressView().controlSize(.small) }
                     if !loadError.isEmpty {
-                        Text(loadError).foregroundStyle(.secondary).font(.callout)
+                        Text(loadError).foregroundStyle(StatusPalette.bad).font(.callout)
+                            .textSelection(.enabled)
                     }
                     if !header.isEmpty {
                         // Phase:/Ticket: trailers + <project>#<n> refs are
@@ -157,13 +158,17 @@ struct ActivityDetailView: View {
     // load runs `git show` for a commit: the --stat (message + changed files)
     // then the patch. Non-commit kinds have nothing to fetch.
     private func load() async {
-        guard event.kind == "commit", let wd = workingDir, !wd.isEmpty,
-              let sha = event.detail, !sha.isEmpty else { return }
+        guard event.kind == "commit" else { return }
+        if let why = ActivityCommitDetail.blocker(workingDir: workingDir, sha: event.detail) {
+            loadError = why
+            return
+        }
+        guard let wd = workingDir, let sha = event.detail else { return }
         loading = true
         defer { loading = false }
         let h = await CommandemExec.captureRaw(binary: "/usr/bin/git",
             args: ["show", "--stat", "--format=%an  %ad%n%n%B", sha], cwd: wd)
-        guard h.ok else { loadError = "Could not read commit \(sha) in \(wd)."; return }
+        guard h.ok else { loadError = ActivityCommitDetail.unreadable(sha: sha, workingDir: wd); return }
         header = h.output.trimmingCharacters(in: .whitespacesAndNewlines)
         let d = await CommandemExec.captureRaw(binary: "/usr/bin/git",
             args: ["show", "--format=", sha], cwd: wd)
@@ -172,6 +177,8 @@ struct ActivityDetailView: View {
             while lines.last == "" { lines.removeLast() }
             if lines.count > diffCap { lines = Array(lines.prefix(diffCap)); truncated = true }
             diff = lines
+        } else {
+            loadError = ActivityCommitDetail.patchUnreadable
         }
     }
 

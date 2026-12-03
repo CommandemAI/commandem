@@ -33,3 +33,26 @@ final class InstructionChangeFeedTests: XCTestCase {
         XCTAssertNotEqual(runs[0], runs[1], "added and removed lines must differ in color")
     }
 }
+
+// The Log's commit detail must say why it is empty (UI audit 2026-12-02).
+final class ActivityCommitDetailTests: XCTestCase {
+    func testAMissingFolderOrShaIsExplainedInsteadOfLeavingABlankSheet() {
+        XCTAssertNotNil(ActivityCommitDetail.blocker(workingDir: nil, sha: "a1b2c3d"))
+        XCTAssertNotNil(ActivityCommitDetail.blocker(workingDir: "", sha: "a1b2c3d"))
+        XCTAssertNotNil(ActivityCommitDetail.blocker(workingDir: "/work/proj", sha: nil))
+        XCTAssertNotNil(ActivityCommitDetail.blocker(workingDir: "/work/proj", sha: ""))
+        XCTAssertNil(ActivityCommitDetail.blocker(workingDir: "/work/proj", sha: "a1b2c3d"),
+                     "a readable commit has no blocker")
+    }
+
+    func testBlockerWordsNameTheCauseAndUseNoEmDash() throws {
+        let noDir = try XCTUnwrap(ActivityCommitDetail.blocker(workingDir: nil, sha: "a1b2c3d"))
+        XCTAssertTrue(noDir.contains("folder"), noDir)
+        let noSha = try XCTUnwrap(ActivityCommitDetail.blocker(workingDir: "/w", sha: nil))
+        XCTAssertTrue(noSha.contains("commit"), noSha)
+        for s in [noDir, noSha, ActivityCommitDetail.patchUnreadable,
+                  ActivityCommitDetail.unreadable(sha: "a", workingDir: "/w")] {
+            XCTAssertFalse(s.contains("\u{2014}"), s)
+        }
+    }
+}
