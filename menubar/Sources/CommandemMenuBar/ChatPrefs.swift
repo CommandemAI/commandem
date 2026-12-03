@@ -301,10 +301,11 @@ struct ModeMenu: View {
 }
 
 // AgentIdentityPrefs holds the user-facing NAME of the fleet orchestration
-// agent (default "Commander" -- the unified super-agent, owner decision
-// 2026-09-10: the name that speaks in the UI IS the orchestrator subagent
-// (.claude/agents/commander.md), not a display label over a separate
-// "computer" agent; it ties to the command-robot mascot). This is PRODUCT
+// agent (default "Admiral" -- the fleet orchestrator, renamed from Commander by
+// owner decision 2026-12-03: the name that speaks in the UI IS the orchestrator
+// subagent (.claude/agents/admiral.md), not a display label over a separate
+// agent; it ties to the command-robot mascot). Only the value used when nothing
+// is saved changed: a saved name, including "Commander", is read as saved. This is PRODUCT
 // SURFACE, not
 // context tokens: the name is substituted into the copy commandem itself owns
 // (the chat empty state, fleet notifications), while ENGINE attribution ("via
@@ -318,7 +319,7 @@ struct ModeMenu: View {
 // `agent_name` at launch by PrefsSync so the CLI and the app agree.
 enum AgentIdentityPrefs {
     static let key = "commandem.agentName"
-    static let defaultName = "Commander"
+    static let defaultName = "Admiral"
 
     static var name: String {
         let n = (TestPrefsOverride.defaults.string(forKey: key) ?? "")

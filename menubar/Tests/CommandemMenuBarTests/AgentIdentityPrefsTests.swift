@@ -2,7 +2,7 @@ import XCTest
 @testable import CommandemMenuBar
 
 /// AgentIdentityPrefs is the display name of the fleet orchestration agent
-/// (default "Commander"), the value substituted into the copy commandem itself owns
+/// (default "Admiral"), the value substituted into the copy commandem itself owns
 /// (the chat empty state, fleet notifications). It is PRODUCT SURFACE only --
 /// never a model persona prompt, never renaming engine attribution -- so this
 /// test pins the two behaviors the copy depends on: the built-in default, and a
@@ -32,9 +32,19 @@ final class AgentIdentityPrefsTests: XCTestCase {
         super.tearDown()
     }
 
-    func testDefaultIsCommander() {
+    func testDefaultIsAdmiral() {
+        XCTAssertEqual(AgentIdentityPrefs.name, "Admiral")
+        XCTAssertEqual(AgentIdentityPrefs.defaultName, "Admiral")
+    }
+
+    // The default applies only when nothing is saved: an explicitly saved Commander stays Commander,
+    // and is never treated as unset or rewritten.
+    func testASavedCommanderStaysCommander() {
+        AgentIdentityPrefs.setName("Commander")
+        XCTAssertEqual(defaults.string(forKey: AgentIdentityPrefs.key), "Commander")
         XCTAssertEqual(AgentIdentityPrefs.name, "Commander")
-        XCTAssertEqual(AgentIdentityPrefs.defaultName, "Commander")
+        defaults.set("Commander", forKey: AgentIdentityPrefs.key)
+        XCTAssertEqual(AgentIdentityPrefs.name, "Commander", "a value saved before this change is read as saved")
     }
 
     func testOverrideRoundTrips() {
@@ -48,15 +58,15 @@ final class AgentIdentityPrefsTests: XCTestCase {
 
     func testEmptyAndDefaultClearTheKey() {
         // Setting the default (or empty/whitespace) removes the key so the file
-        // stays minimal; the effective name falls back to "Commander".
+        // stays minimal; the effective name falls back to "Admiral".
         AgentIdentityPrefs.setName("Rex")
         AgentIdentityPrefs.setName(AgentIdentityPrefs.defaultName)
         XCTAssertNil(defaults.string(forKey: AgentIdentityPrefs.key))
-        XCTAssertEqual(AgentIdentityPrefs.name, "Commander")
+        XCTAssertEqual(AgentIdentityPrefs.name, "Admiral")
 
         AgentIdentityPrefs.setName("   ")
         XCTAssertNil(defaults.string(forKey: AgentIdentityPrefs.key))
-        XCTAssertEqual(AgentIdentityPrefs.name, "Commander")
+        XCTAssertEqual(AgentIdentityPrefs.name, "Admiral")
     }
 
     func testWhitespaceIsTrimmed() {
