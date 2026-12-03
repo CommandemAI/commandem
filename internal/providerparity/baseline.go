@@ -86,6 +86,9 @@ func Baseline() Contract {
 			if surface == Images && provider == "codex" {
 				d, n := same(Supported, "Fresh and resumed CLI turns and watched app-server turns attach images. Image follow-ups stay queued as their own turns.", "internal/agents/codex_chat_images_test.go")
 				claims = append(claims, claim(surface, provider, d, n))
+			} else if surface == Images && provider == "gemini" {
+				d, n := same(Supported, "Plain headless turns pass pasted images as private @path references with --include-directories. The watched ACP route does not advertise images and refuses them before launch.", "internal/agents/gemini_chat_images_test.go")
+				claims = append(claims, claim(surface, provider, d, n))
 			} else if provider == "claude" {
 				d, n := same(Supported, "The Claude adapter advertises and tests this action.", "menubar/Tests/CommandemMenuBarTests")
 				claims = append(claims, claim(surface, provider, d, n))

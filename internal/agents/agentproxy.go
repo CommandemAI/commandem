@@ -311,7 +311,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		(agent.Name() == "muse" && MuseApprovalEnabled(opts)) ||
 		APIProviderToolEnabled(agent.Name(), opts)
 	capabilities := []string{"interrupt"}
-	if agent.Name() == "codex" {
+	if chatImagesSupported(agent, opts) {
 		capabilities = append(capabilities, "images")
 	}
 	if interactive {
@@ -661,7 +661,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: agent.Name() + ": invalid chat input; expected a JSON text message"})
 				continue
 			}
-			if len(msg.Images) > 0 && agent.Name() != "codex" {
+			if len(msg.Images) > 0 && !chatImagesSupported(agent, opts) {
 				emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: agent.Name() + ": image attachments are not supported by this chat adapter; no part of this message was sent"})
 				continue
 			}
@@ -1050,8 +1050,17 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 			fmt.Fprintln(os.Stderr, line)
 		}
 	}
-	var codexImages [][]byte
-	if len(opts.codexImageAttachments) > 0 {
+	var codexImages, geminiImages [][]byte
+	if len(opts.codexImageAttachments) > 0 && agent.Name() == "gemini" {
+		geminiImages, err = decodeChatImages("Gemini", opts.codexImageAttachments)
+		if err == nil && GeminiApprovalEnabled(opts) {
+			err = errors.New("Gemini image attachments are not supported on the watched (ACP) route; no part of this message was sent")
+		}
+		if err != nil {
+			emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: err.Error()})
+			return resumeID, nil
+		}
+	} else if len(opts.codexImageAttachments) > 0 {
 		codexImages, err = decodeCodexChatImages(opts.codexImageAttachments)
 		if err != nil {
 			emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: err.Error()})
@@ -1133,6 +1142,14 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 			imageArgs = append(imageArgs, "--image="+path)
 		}
 		cmd.Args = insertBeforeMarker(cmd.Args, "--", imageArgs)
+	}
+	if len(geminiImages) > 0 {
+		cleanup, err := attachGeminiChatImages(cmd, geminiImages)
+		if err != nil {
+			emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: err.Error()})
+			return resumeID, nil
+		}
+		defer cleanup()
 	}
 	if len(opts.personaArgs) > 0 {
 		cmd.Args = insertBeforePrompt(cmd.Args, opts.personaArgs)
