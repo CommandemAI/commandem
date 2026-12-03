@@ -1201,6 +1201,9 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		checkLargeFiles(c.WorkingDir),
 		checkBackupStatus(c.WorkingDir),
 	)
+	if isCommandemCheckout(c.WorkingDir) {
+		checks = append(checks, checkCheckoutBinaryShadow(c.WorkingDir))
+	}
 	checks = append(checks, checkResearchReproducibility(c.WorkingDir)...)
 
 	hp.Checks = checks
