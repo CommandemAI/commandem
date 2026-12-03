@@ -31,7 +31,13 @@ func TestStatusJSONInterruptedAggregateReportsPolarisSource(t *testing.T) {
 	// recovered call must not share it, or a loaded machine (a healthy git that takes
 	// longer than 50ms) turns the healthy source into a fanout_deadline failure. Each
 	// call gets the deadline its own assertion needs, well inside the 5s process bound.
-	deadline := "50ms"
+	// Condition-based, not clock-based: the deadline clock starts when the fan-out
+	// starts, but the CLI only reaches the slow git after process start and earlier
+	// sources. At a 50ms deadline on a loaded host the fan-out is cut off before git
+	// is ever exec'd, so the marker never appears. The deadline is therefore
+	// roomier than a loaded exec, the fake git outlasts it, and the call is retried
+	// until the fake git's own marker proves the slow source started.
+	deadline := "500ms"
 	run := func(args ...string) (int, []byte, []byte) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -69,7 +75,7 @@ func TestStatusJSONInterruptedAggregateReportsPolarisSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	git := filepath.Join(tools, "git")
-	if err := os.WriteFile(git, []byte("#!/bin/sh\nprintf invoked > \"$SOURCE_AVAILABILITY_GIT_MARK\"\nexec /bin/sleep 1\n"), 0700); err != nil {
+	if err := os.WriteFile(git, []byte("#!/bin/sh\nprintf invoked > \"$SOURCE_AVAILABILITY_GIT_MARK\"\nexec /bin/sleep 3\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(tools, "gh"), []byte("#!/bin/sh\nif [ \"$1\" = api ]; then printf fixture-user; else printf '[]'; fi\n"), 0700); err != nil {
@@ -80,11 +86,19 @@ func TestStatusJSONInterruptedAggregateReportsPolarisSource(t *testing.T) {
 	if err := os.Remove(filepath.Join(support, "snapshot-cache.json")); err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
-	code, out, errOut := run("status", "--json")
-	if code != 0 {
-		t.Fatalf("INSTRUMENT_INVALID: actual status failed before JSON: code=%d stderr=%s", code, errOut)
+	var code int
+	var out, errOut []byte
+	delivered := false
+	for attempt := 0; attempt < 6 && !delivered; attempt++ {
+		os.Remove(marker)
+		code, out, errOut = run("status", "--json")
+		if code != 0 {
+			t.Fatalf("INSTRUMENT_INVALID: actual status failed before JSON: code=%d stderr=%s", code, errOut)
+		}
+		_, err := os.Stat(marker)
+		delivered = err == nil
 	}
-	if _, err := os.Stat(marker); err != nil {
+	if !delivered {
 		t.Fatal("INSTRUMENT_INVALID: real slow-git source not delivered")
 	}
 	var value map[string]json.RawMessage
