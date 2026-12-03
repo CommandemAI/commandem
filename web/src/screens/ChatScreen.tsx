@@ -21,7 +21,7 @@ import {
 import { classifyChatFailure, describeChatFailure, dispatchGate, DISPATCH_GATE_MESSAGES } from "../state/dispatchGate";
 import { ErrorRetry } from "../components/ErrorRetry";
 import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
-import { loadTranscript } from "../state/chatLoad";
+import { loadTranscript, resyncMessages } from "../state/chatLoad";
 import { shouldLoadHistory } from "../state/chatSession";
 import { NEW_CHAT_SESSION, navigate, type Route } from "../state/router";
 
@@ -440,7 +440,10 @@ function ChatTranscript(props: {
         setError(describeChatFailure(kind, err instanceof ApiError ? err.message : ""));
         if (kind === "duplicate" && resumeId) {
           // The server already ran this attempt: show what it produced.
-          api.getSessionMessages(project, resumeId).then((resp) => setMessages(resp.messages ?? [])).catch(() => {});
+          void resyncMessages(api, project, resumeId).then((r) => {
+            if (r.messages) setMessages(r.messages);
+            if (r.warning) showToast(r.warning);
+          });
         }
       }
     } finally {
