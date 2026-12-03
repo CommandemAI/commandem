@@ -597,7 +597,34 @@ honest, narrower contract:
   symlink or not owned by the user is refused. Not overlaid: every other path
   under the real home.
 - `login <name>` only opens agy's own sign-in in Terminal with that `HOME`;
-  Commandem never completes or automates it. `status` and `logout` return a
-  named "not available" message.
+  Commandem never completes or automates it. `logout` returns a named
+  "interactive" message. `status` was "not available" when this was written;
+  see the 2026-12-03 update below.
 - Capabilities: the matrix grades NamedProfiles Unknown for antigravity, and no
   data-use posture is asserted.
+
+## Update (2026-12-03)
+
+Recorded from the Mission's roadmap comments and the landed commits; the
+sections above are left as written.
+
+- `commandem account --agent antigravity status [name]` shipped in `8b4de6130`.
+  It runs the read-only `agy models` probe under the profile's home (no model
+  turn) and reports `signed_in` true or false, or exits 1 when it cannot tell.
+  `logout` stays interactive.
+- `COMMANDEM_HOME` is exported to named-account `agy` children (`e137d7da2`),
+  so their `commandem` verbs see the owner's registry.
+- Live canary of 2026-11-30 (owner-run, six calls, isolated support dir):
+  C2 account isolation PASS (fresh profile `signed_in: false` while the default
+  stayed `signed_in: true`, distinct `login.keychain-db` files, no model calls);
+  C3 chat and resume PASS; C1 sandbox INCONCLUSIVE (the escape write was
+  stopped by agy's headless permission auto-deny, not by the OS sandbox); C4
+  not run. Two real accounts signed in side by side are still untried, so
+  KI-016 stays open with that narrower scope.
+- Because C1 could not show an OS wall, Antigravity workers (Squadrons, runner,
+  standalone autopilot) are confined by the Commandem seatbelt (`a9139195b`).
+- Not updated here: the capability matrix grades and the `agy 1.2.3` pin in
+  `internal/agentcapabilities/matrix.go` still describe the 2026-10-12
+  headless transport. The hooks-backed approvals above postdate that freeze and
+  the matrix has not been re-graded for them, so the matrix is left as it is
+  until its owner re-grades it.

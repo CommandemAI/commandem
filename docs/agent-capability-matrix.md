@@ -91,6 +91,12 @@ Legend: S = Supported, D = Degraded, U = Unavailable.
 | antigravity / stream-json-stdout (agy 1.2.3) | S | U | S | U | U / U | S | U | U | U | U |
 | goose / cli-resume-per-turn (1.51.0) | S | U | S | U | U / U | S | U | U | U | D |
 
+Note (2026-12-03): the `antigravity` rows reflect the 2026-10-12 freeze (`agy
+1.2.3`, headless transport only). Workspace-hook approvals, named-profile
+`account status`, and the 2026-11-30 canary results are recorded in
+`docs/antigravity-adapter-assessment.md` (see its 2026-12-03 update); the grid
+has not been re-graded for them.
+
 Full detail (why each cell is what it is, with code citations) lives in
 `internal/agentcapabilities/matrix.go`'s per-scope `Claim.Detail` strings and
 `Evidence.Reference` fields -- this table is a summary, not the source of

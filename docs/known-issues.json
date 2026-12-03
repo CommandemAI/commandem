@@ -291,7 +291,7 @@
     },
     {
       "id": "KI-016",
-      "title": "Antigravity named accounts: sign-in separation is unverified",
+      "title": "Antigravity named accounts: two real accounts side by side are untested",
       "area": "agents/antigravity",
       "kind": "limitation",
       "severity": "low",
@@ -301,8 +301,8 @@
       "platforms": [
         "macOS"
       ],
-      "symptom": "Named accounts keep conversations, settings and logs apart, but it is not known whether a sign-in made under a named account stays apart from the default one, because no second real account was used.",
-      "workaround": "Do not rely on credential separation between Antigravity accounts.",
+      "symptom": "Named accounts keep conversations, settings and logs apart. A live check on 2026-11-30 showed a fresh named account signed out while the default stayed signed in, with separate login keychains, but two real accounts signed in side by side have not been tried.",
+      "workaround": "Check with your own second account before relying on credential separation between Antigravity accounts.",
       "status": "open",
       "fix_ref": "unverified",
       "since": "2026-11-15",
