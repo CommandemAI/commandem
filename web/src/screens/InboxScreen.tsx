@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { ApiError, type ApiClient } from "../api/client";
 import type { InboxResponse, ProjectRow, QueueResponse, StatusResponse } from "../api/types";
+import { ErrorRetry } from "../components/ErrorRetry";
 import { InboxRow } from "../components/InboxRow";
 import { StalenessLabel } from "../components/StalenessLabel";
 import { DISPATCH_GATE_MESSAGES, type DispatchGate } from "../state/dispatchGate";
@@ -116,6 +117,16 @@ export function InboxScreen(props: {
     return <div className="empty-state">Could not reach the server: {state.error}</div>;
   }
 
+  // The list merges three reads. A failed one is named, and an empty list is
+  // never presented as "nothing needs you" while a source is unknown.
+  const failedReads: Array<{ what: string; reason: string; retry: () => void }> = [];
+  if (statusState.error && !statusState.data) {
+    failedReads.push({ what: "The project attention list", reason: statusState.error, retry: () => status.refreshNow() });
+  }
+  if (queueState.error && !queueState.data) {
+    failedReads.push({ what: "The in-flight runs", reason: queueState.error, retry: () => queue.refreshNow() });
+  }
+
   const blockedReason = gate !== "ok" ? DISPATCH_GATE_MESSAGES[gate] : dispatchBlockedReason;
   return (
     <div className="screen screen-inbox">
@@ -124,8 +135,11 @@ export function InboxScreen(props: {
         <StalenessLabel generatedAt={state.fetchedAt ?? undefined} stale={state.stale} />
       </div>
       {blockedReason && <div className="banner banner-info">{blockedReason}</div>}
+      {failedReads.map((f) => (
+        <ErrorRetry key={f.what} what={f.what} reason={f.reason} onRetry={f.retry} />
+      ))}
       {rows.length === 0 ? (
-        <div className="empty-state">Nothing needs you right now.</div>
+        failedReads.length === 0 && <div className="empty-state">Nothing needs you right now.</div>
       ) : (
         rows.map((row) => (
           <InboxRow key={row.id} row={row} onAction={handleAction} dispatchDisabledReason={blockedReason ?? undefined} />
