@@ -136,6 +136,16 @@ func (s *Squadron) plannedTitle(ref string) string {
 	return ""
 }
 
+// ReservedMemberName reports whether a member name is taken by the fleet
+// orchestrator: admiral, or its older name commander, with or without a leading @.
+func ReservedMemberName(name string) bool {
+	switch strings.ToLower(strings.TrimPrefix(strings.TrimSpace(name), "@")) {
+	case "admiral", "commander":
+		return true
+	}
+	return false
+}
+
 // Join adds the member or updates it (idempotent on ID). It returns claim
 // warnings; the claim is recorded regardless.
 func (s *Squadron) Join(in JoinInput, now time.Time) ([]ClaimWarning, error) {
@@ -145,6 +155,9 @@ func (s *Squadron) Join(in JoinInput, now time.Time) ([]ClaimWarning, error) {
 	in.ID = strings.TrimSpace(in.ID)
 	if in.ID == "" {
 		return nil, fmt.Errorf("a member name is required (--as NAME)")
+	}
+	if ReservedMemberName(in.ID) {
+		return nil, fmt.Errorf("%w: %q names the Admiral (the fleet orchestrator), so it cannot be a squadron member; choose another name with --as", ErrReservedMemberName, in.ID)
 	}
 	if in.Status == "" {
 		in.Status = StatusRunning
