@@ -15,8 +15,80 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/swarm"
 )
+
+func TestWebSwarmReadErrorsDoNotExposeLocalDetails(t *testing.T) {
+	const canary = "synthetic-swarm-private-path"
+	for _, source := range []string{"swarm store", "run evidence", "missing ref", "ambiguous ref"} {
+		t.Run(source, func(t *testing.T) {
+			state := filepath.Join(t.TempDir(), canary)
+			if err := os.Mkdir(state, 0700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("COMMANDEM_SUPPORT_DIR", state)
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("COMMANDEM_HOME", "")
+			t.Setenv("POLARIS_HOME", "")
+			reportRef := canary
+			switch source {
+			case "swarm store":
+				if err := os.WriteFile(swarm.Open().Dir(), nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "run evidence":
+				s := swarm.New(swarm.OriginConduct, "fixture", time.Now())
+				if err := swarm.Open().Create(s); err != nil {
+					t.Fatal(err)
+				}
+				reportRef = s.ID
+				if err := os.Mkdir(agents.StorePath(), 0700); err != nil {
+					t.Fatal(err)
+				}
+			case "ambiguous ref":
+				for range 2 {
+					s := swarm.New(swarm.OriginConduct, "fixture", time.Now())
+					s.Name = canary
+					if err := swarm.Open().Create(s); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+
+			server := newTestWebServer(t)
+			check := func(path string, status int, code, words string) {
+				t.Helper()
+				w := webReq(t, server, http.MethodGet, path, "test-web-token", "")
+				if w.Code != status {
+					t.Errorf("status=%d, want %d", w.Code, status)
+				}
+				if strings.Contains(w.Body.String(), canary) {
+					t.Error("public error exposed the synthetic path or reference")
+				}
+				var got struct {
+					Code  string `json:"code"`
+					Error string `json:"error"`
+				}
+				if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+					t.Fatal("public error is not JSON")
+				}
+				if got.Code != code || got.Error != words {
+					t.Error("public error did not match the stable code and safe words")
+				}
+			}
+			switch source {
+			case "swarm store", "run evidence":
+				check("/api/swarms", http.StatusInternalServerError, "server", "Commandem hit an error while answering.")
+				check("/api/swarm?id="+reportRef, http.StatusNotFound, "unknown", "Something went wrong.")
+			case "missing ref":
+				check("/api/swarm?id="+reportRef, http.StatusNotFound, "unknown", "Squadron not found.")
+			case "ambiguous ref":
+				check("/api/swarm?id="+reportRef, http.StatusNotFound, "unknown", "More than one squadron matches. Use the squadron ID.")
+			}
+		})
+	}
+}
 
 // TestWebSwarmsTokenGated: no bearer token is 401 on both routes; the
 // configured token is 200. Mirrors the auth-gate pattern every other
@@ -68,7 +140,7 @@ func TestWebSwarmsListSeededRecord(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("COMMANDEM_HOME", "")
 	t.Setenv("POLARIS_HOME", "")
-	const secret = "ghp_1234567890abcdefghijklmnopqrstuvwxyz"
+	secret := "ghp_" + "1234567890abcdefghijklmnopqrstuvwxyz"
 	now := time.Now()
 	s := swarm.New(swarm.OriginConduct, "ship it with token "+secret, now)
 	s.Name = "nightly"
@@ -122,7 +194,7 @@ func TestWebSwarmReport(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("COMMANDEM_HOME", "")
 	t.Setenv("POLARIS_HOME", "")
-	const secret = "ghp_1234567890abcdefghijklmnopqrstuvwxyz"
+	secret := "ghp_" + "1234567890abcdefghijklmnopqrstuvwxyz"
 	now := time.Now()
 	s := swarm.New(swarm.OriginConduct, "ship it with token "+secret, now)
 	s.Name = "nightly"

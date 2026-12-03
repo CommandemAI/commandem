@@ -108,8 +108,8 @@ func (s *webServer) handleAdmiralSay(w http.ResponseWriter, r *http.Request) {
 	rec := announce.Record{ID: newAnnounceID(), Message: admiralSayPrefix + text, To: "@" + admiralRegisteredName}
 	stored, err := announce.StageNamed(admiralRegisteredName, rec, time.Now().UTC())
 	if err != nil {
-		// The cause is about the store, never the text; safe to return.
-		fail(http.StatusConflict, "could not stage the note: "+err.Error())
+		logWebReadFailure("stage paired Admiral note", err)
+		fail(http.StatusConflict, "Could not send the note. Open the Admiral in Commandem and check for it before trying again.")
 		return
 	}
 	webJSON(w, http.StatusOK, contract.AdmiralSayResponse{SchemaVersion: 1, OK: true, ID: stored.ID})

@@ -715,9 +715,7 @@ func (s *webServer) deviceScopeBlocksMutation(r *http.Request) (blocked bool, re
 func (s *webServer) handlePlanningSync(w http.ResponseWriter, _ *http.Request) {
 	snapshot, err := planningsync.DefaultRuntime().Snapshot()
 	if err != nil {
-		webJSON(w, http.StatusInternalServerError, map[string]string{
-			"error": "load planning sync runtime: " + err.Error(),
-		})
+		webReadFailure(w, http.StatusInternalServerError, "read planning sync runtime", err)
 		return
 	}
 	webJSON(w, http.StatusOK, planningSyncResponse{
@@ -888,8 +886,7 @@ func (s *webServer) handleStatus(w http.ResponseWriter, _ *http.Request) {
 
 	snap, err := snapshot.Fetch(ctx)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()),
-			http.StatusInternalServerError)
+		webReadFailure(w, http.StatusInternalServerError, "read status snapshot", err)
 		return
 	}
 	s.writeStatusResponse(w, snap.Projects, false, time.Now())
@@ -961,7 +958,7 @@ func (s *webServer) handleProject(w http.ResponseWriter, r *http.Request) {
 	}
 	snap, err := snapshot.Fetch(context.Background())
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		webReadFailure(w, http.StatusInternalServerError, "read project snapshot", err)
 		return
 	}
 	state, _ := loadState()
@@ -1417,7 +1414,7 @@ func webDispatchArgv(req webDispatchRequest) ([]string, string) {
 		return nil, "action is required"
 	}
 	if !webAllowedActions[req.Action] {
-		return nil, fmt.Sprintf("unknown action %q", req.Action)
+		return nil, "unknown action"
 	}
 	// kill carve-out: a run-targeted ("run" flag present), swarm-targeted
 	// ("swarm" flag present) or fleet-wide ("all") kill needs no project.
@@ -1540,16 +1537,10 @@ func (s *webServer) handleDispatch(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, s.cfg.BinPath, argv...)
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
-	runErr := cmd.Run()
-	if runErr != nil {
-		errMsg := stderr.String()
-		if errMsg == "" {
-			errMsg = runErr.Error()
-		}
-		webJSON(w, http.StatusOK,
-			webDispatchResponse{Error: strings.TrimSpace(errMsg)})
+	if err := cmd.Run(); err != nil {
+		logWebReadFailure("dispatch action", err)
+		_, message := webReadFailureCopy(http.StatusInternalServerError)
+		webJSON(w, http.StatusOK, webDispatchResponse{Error: message})
 		return
 	}
 
@@ -1952,15 +1943,11 @@ func (s *webServer) handleConductPlan(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, s.cfg.BinPath, argv...)
-	var stdout, stderr strings.Builder
+	var stdout strings.Builder
 	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		webJSON(w, http.StatusOK, webConductPlanResponse{Error: msg})
+		logWebReadFailure("preview conduct plan", err)
+		webJSON(w, http.StatusOK, webConductPlanResponse{Error: "Could not preview the plan."})
 		return
 	}
 	var plan webConductPlanResponse
@@ -1991,7 +1978,8 @@ func (s *webServer) handleConductExecute(w http.ResponseWriter, r *http.Request)
 	}
 	cmd := exec.Command(s.cfg.BinPath, argv...)
 	if err := cmd.Start(); err != nil {
-		webJSON(w, http.StatusOK, webDispatchResponse{Error: err.Error()})
+		logWebReadFailure("start conduct execution", err)
+		webJSON(w, http.StatusOK, webDispatchResponse{Error: "Could not start the approved plan."})
 		return
 	}
 	go func() { _ = cmd.Wait() }() // reap; outcome lands in receipts + queue
