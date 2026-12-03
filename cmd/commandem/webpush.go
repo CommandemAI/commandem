@@ -222,7 +222,8 @@ func (pm *pushManager) saveSubs() {
 // Existing entries are never evicted, including stores already over the cap.
 const maxPushSubscriptions = 1024
 
-var errPushSubscriptionLimit = fmt.Errorf("push subscription limit reached (%d); remove an unused subscription and retry", maxPushSubscriptions)
+var pushSubscriptionLimitMessage = fmt.Sprintf("push subscription limit reached (%d); remove an unused subscription and retry", maxPushSubscriptions)
+var errPushSubscriptionLimit = errors.New(pushSubscriptionLimitMessage)
 
 // Subscribe preserves the legacy boolean API; handlers use the causal error.
 func (pm *pushManager) Subscribe(s webpush.Subscription) bool {
@@ -422,11 +423,11 @@ func (pm *pushManager) handleSubscribe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := pm.subscribe(s); err != nil {
-		status := http.StatusBadRequest
+		status, message := http.StatusBadRequest, "invalid subscription"
 		if errors.Is(err, errPushSubscriptionLimit) {
-			status = http.StatusConflict
+			status, message = http.StatusConflict, pushSubscriptionLimitMessage
 		}
-		webJSON(w, status, map[string]string{"error": err.Error()})
+		webJSON(w, status, map[string]string{"error": message})
 		return
 	}
 	webJSON(w, http.StatusOK, map[string]bool{"ok": true})
