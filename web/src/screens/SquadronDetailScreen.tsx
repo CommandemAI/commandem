@@ -1,3 +1,4 @@
+import { ResourceError } from "../components/ErrorRetry";
 import React, { useState } from "react";
 import { ApiClient, ApiError } from "../api/client";
 import type { SwarmDetailResponse, SwarmWorkerRow } from "../api/types";
@@ -96,7 +97,7 @@ export function SquadronDetailScreen(props: {
     );
   }
   if (state.error && !state.data) {
-    return <div className="empty-state">Could not load this squadron: {state.error}</div>;
+    return <ResourceError what="This squadron" reason={state.error} resource={resource} />;
   }
 
   const report = state.data?.swarm.report;

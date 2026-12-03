@@ -1,3 +1,4 @@
+import { ResourceError } from "../components/ErrorRetry";
 import React from "react";
 import type { ApiClient } from "../api/client";
 import type { SwarmsResponse } from "../api/types";
@@ -49,7 +50,7 @@ export function SquadronsScreen(props: {
     );
   }
   if (state.error && !state.data) {
-    return <div className="empty-state">Could not reach the server: {state.error}</div>;
+    return <ResourceError what="The squadron list" reason={state.error} resource={resource} />;
   }
 
   const data = state.data;

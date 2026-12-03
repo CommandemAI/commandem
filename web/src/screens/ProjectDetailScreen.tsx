@@ -1,3 +1,4 @@
+import { ResourceError } from "../components/ErrorRetry";
 import React from "react";
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
@@ -49,7 +50,7 @@ export function ProjectDetailScreen(props: {
     );
   }
   if (state.error && !state.data) {
-    return <div className="empty-state">Could not load {name}: {state.error}</div>;
+    return <ResourceError what={name} reason={state.error} resource={resource} />;
   }
 
   const detail = state.data;
