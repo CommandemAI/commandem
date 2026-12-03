@@ -9,24 +9,26 @@ import (
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/squadron"
 	"github.com/CommandemAI/commandem/internal/workbenchlane"
 )
 
 // admiralIdleLaneMinutes is the idle threshold of the idle-lane trigger.
 // The idle_lane_minutes preference sets it; COMMANDEM_IDLE_LANE_MINUTES
-// overrides the preference when set; the default is rules.AdmIdleLaneMinutes.
+// overrides the preference when in range; the default is rules.AdmIdleLaneMinutes.
 func admiralIdleLaneMinutes(pref int) int {
 	return rules.ResolveIdleLaneMinutes(os.Getenv("COMMANDEM_IDLE_LANE_MINUTES"), pref)
 }
 
 // admiralIdleLanes lists idle live lanes from the chat ledger, named by the
 // trusted name registry and normalized to their base project.
-func admiralIdleLanes(lanes func() ([]chatlanes.Entry, error)) func() ([]rules.AdmIdleLane, error) {
+func admiralIdleLanes(lanes func() ([]chatlanes.Entry, error), boards func() ([]*squadron.Squadron, error)) func() ([]rules.AdmIdleLane, error) {
 	return func() ([]rules.AdmIdleLane, error) {
 		entries, err := lanes()
 		if err != nil {
 			return nil, err
 		}
+		openBoards, _ := boards() // The squadron source reports read errors.
 		configs, err := registry.Load()
 		if err != nil {
 			return nil, err
@@ -41,7 +43,7 @@ func admiralIdleLanes(lanes func() ([]chatlanes.Entry, error)) func() ([]rules.A
 			}
 			return announce.NameForPreferenceKey(*l.PreferenceKey)
 		}
-		return admiral.IdleLanes(entries, admiralProcessMatches, nameFor,
+		return admiral.IdleLanes(entries, openBoards, admiralProcessMatches, nameFor,
 			func(p string) string { return workbenchlane.NormalizeProject(p, tagged) }), nil
 	}
 }

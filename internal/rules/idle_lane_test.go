@@ -175,3 +175,59 @@ func TestResolveIdleLaneMinutes(t *testing.T) {
 		}
 	}
 }
+
+func TestReadyWorkForSkipsExplicitTextGates(t *testing.T) {
+	for _, tc := range []struct {
+		title string
+		ready bool
+	}{
+		{title: "Run smoke tests after the relay ships"},
+		{title: "Audit release notes (second pass) when the relay ships — rerun fixture checks"},
+		{title: "Publish the release when approved"},
+		{title: "When approved, publish the release"},
+		{title: "Needs owner approval: confirm the release"},
+		{title: "Set up the sample (needs owner)"},
+		{title: "Test routing for approved hands-off environments", ready: true},
+		{title: "Test what happens when approved users sign in", ready: true},
+		{title: "Verify the needs owner label renders", ready: true},
+		{title: "Confirm the audit reports when relay ships artifacts", ready: true},
+	} {
+		t.Run(tc.title, func(t *testing.T) {
+			missions := []registry.Mission{{Status: "now", Tasks: []registry.MissionTask{
+				{Id: "t-abcd0001", Title: tc.title},
+			}}}
+			work := ReadyWorkFor("P", missions, admNow)
+			lanes := []AdmIdleLane{{Key: "fixture", Project: "P", IdleSince: admNow.Add(-time.Hour)}}
+			wakes := IdleLaneTriggers(admNow, 0, lanes, []AdmReadyWork{work})
+			if (work.Count == 1) != tc.ready || (len(wakes) == 1) != tc.ready {
+				t.Fatalf("projected %d ready tasks and %d wakes, want ready=%v", work.Count, len(wakes), tc.ready)
+			}
+		})
+	}
+}
+
+func TestResolveIdleLaneMinutesRejectsOutOfRangeOverride(t *testing.T) {
+	for _, tc := range []struct {
+		env  string
+		pref int
+		want int
+	}{
+		{"1440", 20, 1440},
+		{"1441", 20, 20},
+		{"999999", 0, AdmIdleLaneMinutes},
+	} {
+		if got := ResolveIdleLaneMinutes(tc.env, tc.pref); got != tc.want {
+			t.Errorf("ResolveIdleLaneMinutes(%q, %d) = %d, want %d", tc.env, tc.pref, got, tc.want)
+		}
+	}
+}
+
+func TestReadyWorkForZeroTimeLeavesDatesUngated(t *testing.T) {
+	work := ReadyWorkFor("P", []registry.Mission{{
+		Status: "now", PlannedStart: "2100-01-01",
+		Tasks: []registry.MissionTask{{Id: "t-abcd0001", Title: "Fixture scheduled work"}},
+	}}, time.Time{})
+	if work.Count != 1 || work.TopTaskID != "t-abcd0001" {
+		t.Fatalf("zero-time read projected %+v, want the dated task", work)
+	}
+}
