@@ -31,6 +31,16 @@
     "tier": {"singular": "Tier", "plural": "Tiers"},
     "loadout": {"singular": "Loadout", "plural": "Loadouts"}
   },
+  "read_failure_kinds": ["offline", "refused", "timeout", "unauthorized", "server", "unknown"],
+  "read_failure_words": {
+    "offline": "Cannot reach Commandem. Check your network connection.",
+    "refused": "Commandem refused the connection. Check that it is running.",
+    "timeout": "Commandem took too long to answer.",
+    "unauthorized": "This device is not signed in. Pair it again.",
+    "server": "Commandem hit an error while answering.",
+    "unknown": "Something went wrong."
+  },
+  "read_failure_labels": {"title": "Could not load this", "retry": "Try again"},
   "agent_phases": [
     "queued",
     "planning",
