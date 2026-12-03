@@ -1490,6 +1490,14 @@ struct ApprovalItem: Codable, Identifiable, Hashable {
     var kind: String? = nil
     /// The chat tab that raised it (navigation hint only; nil from an older core).
     var preference_key: String? = nil
+    var approvalSource: String? = nil
+    var approvalReason: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, project, tool, preview, diff, pattern, kind, preference_key
+        case approvalSource = "approval_source"
+        case approvalReason = "approval_reason"
+    }
 }
 
 /// The `action` object of a stream project (internal/contract.SuggestionAction).
