@@ -1276,6 +1276,13 @@
       "takes_project": false
     },
     {
+      "name": "vm",
+      "short": "Fleet-wide lease on a Tart VM or simulator so lanes stop colliding (`reap` is a dry run; `--apply` clears dead or expired leases and stops only VMs it reaped).",
+      "group": "registry",
+      "group_title": "Registry & hygiene",
+      "takes_project": false
+    },
+    {
       "name": "vscode",
       "short": "Scaffold .vscode/tasks.json with Commandem and claude tasks.",
       "group": "registry",
