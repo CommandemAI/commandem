@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import React from "react";
-import { ErrorRetry } from "./ErrorRetry";
+import { ErrorRetry, ResourceError } from "./ErrorRetry";
 
 test("ErrorRetry: Try again calls onRetry", () => {
   let calls = 0;
@@ -23,4 +23,15 @@ test("ErrorRetry: the button says the shared Try again label and the reason ends
   assert.equal(String(button.props.children), "Try again");
   const text = JSON.stringify(kids[0].props.children);
   assert.ok(!text.includes(".."), text);
+});
+
+test("ResourceError: Try again reloads the resource", () => {
+  let reloads = 0;
+  const tree = ResourceError({ what: "The inbox", reason: "boom", resource: { refreshNow: () => (reloads += 1) } });
+  assert.equal(tree.type, ErrorRetry);
+  const props = tree.props as { what: string; reason: string; onRetry: () => void };
+  assert.equal(props.what, "The inbox");
+  assert.equal(props.reason, "boom");
+  props.onRetry();
+  assert.equal(reloads, 1);
 });

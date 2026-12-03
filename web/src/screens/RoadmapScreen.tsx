@@ -1,3 +1,4 @@
+import { ResourceError } from "../components/ErrorRetry";
 import React, { useMemo, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { RoadmapMission, RoadmapProject } from "../api/types";
@@ -132,7 +133,7 @@ export function RoadmapScreen(props: { resource: PolledResource<RoadmapResponse>
     );
   }
   if (state.error && !state.data) {
-    return <div className="empty-state">Could not reach the server: {state.error}</div>;
+    return <ResourceError what="The roadmap" reason={state.error} resource={resource} />;
   }
 
   const data = state.data;
