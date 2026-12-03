@@ -6,6 +6,10 @@
 # Record: <support>/vm-owners/<vm>.<runner-pid>.json with the runner's pid, its
 # `ps -o lstart=` start time (so a reused pid is not mistaken for the owner), a
 # label, and COMMANDEM_SESSION_ID when set. The runner removes it on exit.
+# Cross-lane claims are a separate record: `commandem vm lease` (internal/vmlease,
+# <support>/vm-leases) says which lane intends to use a VM. The verb READS these
+# runner records (a live one blocks a take and a reap-stop); take the lease first,
+# then run vm-run.sh. Nothing here writes a lease.
 # Support dir: COMMANDEM_SUPPORT_DIR, else COMMANDEM_HOME, else the macOS default.
 vm_owner_dir() {
   local base="${COMMANDEM_SUPPORT_DIR:-${COMMANDEM_HOME:-$HOME/Library/Application Support/commandem}}"
