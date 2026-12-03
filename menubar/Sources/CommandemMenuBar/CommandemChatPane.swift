@@ -3227,6 +3227,7 @@ struct ConfirmCard: View {
                     .foregroundStyle(.red)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            ApprovalWhyDisclosure(source: pc.approvalSource, reason: pc.approvalReason)
             if !pc.preview.isEmpty {
                 Text(pc.preview)
                     .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))

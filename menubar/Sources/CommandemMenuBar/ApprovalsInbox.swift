@@ -159,6 +159,7 @@ private struct ApprovalCard: View {
                 }
                 Spacer()
             }
+            ApprovalWhyDisclosure(source: item.approvalSource, reason: item.approvalReason)
             if !item.preview.isEmpty {
                 Text(item.preview)
                     .font(.system(.caption, design: .monospaced))
@@ -239,6 +240,42 @@ private struct ApprovalCard: View {
                 let reason = result.combined.isEmpty ? "commandem exited \(result.exitCode)" : result.combined
                 model.flash("Approval request failed: \(reason)")
             }
+        }
+    }
+}
+
+/// Approval reasons and source labels come only from the proxy's dedicated fields.
+struct ApprovalWhyDisclosure: View {
+    let source: String?
+    let reason: String?
+
+    var body: some View {
+        let sourceLabel = Self.sourceLabel(source)
+        let reasonText = reason?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if sourceLabel != nil || reasonText?.isEmpty == false {
+            DisclosureGroup("Why am I seeing this?") {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let sourceLabel {
+                        Text(verbatim: sourceLabel)
+                    }
+                    if let reasonText, !reasonText.isEmpty {
+                        Text(verbatim: reasonText)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    static func sourceLabel(_ source: String?) -> String? {
+        switch source {
+        case "gate": return "Commandem gate"
+        case "engine": return "Agent permission request"
+        case "override": return "Approval override"
+        case "cross_worktree": return "Cross-worktree request"
+        default: return nil
         }
     }
 }

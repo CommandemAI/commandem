@@ -314,14 +314,19 @@ private struct MCPNumericLiteral: Equatable {
 struct MCPConfirmationCard: View {
     let request: MCPRequest
     let isSubmitting: Bool?
+    let approvalSource: String?
+    let approvalReason: String?
     let onResponse: (MCPConfirmationAction, [String: MCPConfirmationValue]?) -> Void
     @State private var draft: MCPConfirmationDraft
     @State private var draftRequest: MCPRequest
     @State private var submitted = false
 
     init(request: MCPRequest, isSubmitting: Bool? = nil,
+         approvalSource: String? = nil, approvalReason: String? = nil,
          onResponse: @escaping (MCPConfirmationAction, [String: MCPConfirmationValue]?) -> Void) {
         self.request = request; self.isSubmitting = isSubmitting; self.onResponse = onResponse
+        self.approvalSource = approvalSource
+        self.approvalReason = approvalReason
         _draft = State(initialValue: MCPConfirmationDraft(request: request))
         _draftRequest = State(initialValue: request)
     }
@@ -331,6 +336,7 @@ struct MCPConfirmationCard: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Request from \(request.serverName)", systemImage: "questionmark.bubble")
                 .font(.headline)
+            ApprovalWhyDisclosure(source: approvalSource, reason: approvalReason)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(verbatim: request.message).textSelection(.enabled)

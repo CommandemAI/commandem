@@ -78,6 +78,8 @@ final class CommandemChatTests: XCTestCase {
         let pc = try XCTUnwrap(c.pendingConfirm)
         XCTAssertTrue(pc.elevated)
         XCTAssertEqual(pc.elevatedNote, "git push")
+        XCTAssertNil(pc.approvalSource)
+        XCTAssertNil(pc.approvalReason)
         XCTAssertEqual(pc.tool, "Bash")
 
         // An ordinary (non-elevated) confirm keeps the plain styling.
@@ -89,6 +91,18 @@ final class CommandemChatTests: XCTestCase {
         let pc2 = try XCTUnwrap(c2.pendingConfirm)
         XCTAssertFalse(pc2.elevated)
         XCTAssertEqual(pc2.elevatedNote, "")
+    }
+
+    func testLiveConfirmCarriesApprovalProvenanceAndReason() throws {
+        let chat = CommandemChat()
+        handleJSONHelper(chat, """
+        {"event":"confirm","confirm_id":"approval-1","tool":"Bash",
+         "tool_input":"private fixture preview","approval_source":"cross_worktree",
+         "approval_reason":"This request targets another workbench."}
+        """)
+        let confirm = try XCTUnwrap(chat.pendingConfirm)
+        XCTAssertEqual(confirm.approvalSource, "cross_worktree")
+        XCTAssertEqual(confirm.approvalReason, "This request targets another workbench.")
     }
 
     func testRateLimitSeverity() throws {

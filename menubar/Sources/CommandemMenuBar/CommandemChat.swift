@@ -743,6 +743,8 @@ final class CommandemChat {
         var floor: Bool = false
         var floorNote: String = ""
         var elicitation: MCPRequest? = nil
+        var approvalSource: String? = nil
+        var approvalReason: String? = nil
     }
 
     // A plan-mode turn just finished (ExitPlanMode): the markdown plan
@@ -8010,7 +8012,9 @@ final class CommandemChat {
                     elevatedNote: ev.elevatedNote ?? "",
                     floor: ev.floor ?? false,
                     floorNote: ev.floorNote ?? "",
-                    elicitation: ev.elicitation)
+                    elicitation: ev.elicitation,
+                    approvalSource: ev.approvalSource,
+                    approvalReason: ev.approvalReason)
             }
         case "confirm_resolved":
             if ev.historical != true, pendingConfirm?.id == ev.confirmID { pendingConfirm = nil; mcpSubmittingID = nil }
@@ -9061,6 +9065,8 @@ struct ChatEvent: Decodable {
     let noticeCategory: String?
     let elicitation: MCPRequest?
     let confirmID: String?   // confirm: gated-tool request id
+    let approvalSource: String?
+    let approvalReason: String?
     let toolInput: String?   // tool/confirm: input preview
     let filePath: String?    // tool: absolute path a file tool touched (click-to-open)
     let diff: String?        // confirm: bounded -/+ edit preview
@@ -9157,6 +9163,8 @@ struct ChatEvent: Decodable {
         case personaLabel = "persona_label"
         case elicitation
         case confirmID = "confirm_id"
+        case approvalSource = "approval_source"
+        case approvalReason = "approval_reason"
         case toolInput = "tool_input"
         case filePath = "file_path"
         case toolID = "tool_id"
