@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,6 +19,20 @@ const TriggerIdleLaneReadyWork = "idle_lane_ready_work"
 
 // AdmIdleLaneMinutes is the default idle threshold.
 const AdmIdleLaneMinutes = 10
+
+// ResolveIdleLaneMinutes picks the idle threshold in minutes. A valid positive
+// whole-number env value (COMMANDEM_IDLE_LANE_MINUTES) wins, then a positive
+// preference (idle_lane_minutes), then AdmIdleLaneMinutes. An unusable env value
+// falls through to the preference rather than silently changing the threshold.
+func ResolveIdleLaneMinutes(env string, pref int) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(env)); err == nil && n > 0 {
+		return n
+	}
+	if pref > 0 {
+		return pref
+	}
+	return AdmIdleLaneMinutes
+}
 
 // idleLaneExcluded are lane names that never count: the Admiral's own chat
 // and the live-test-only Antigravity lane.

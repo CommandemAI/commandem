@@ -292,6 +292,11 @@ type Preferences struct {
 	// LaneLiveMinutes sets the shared T7 progress grace and chat activity window.
 	// Zero uses the default from lanelive.
 	LaneLiveMinutes int `json:"lane_live_minutes,omitempty" toml:"lane_live_minutes,omitzero"`
+	// IdleLaneMinutes is how long a chat lane may sit idle, with ready work in
+	// its project, before Lookout wakes the Admiral. 0 means the built-in
+	// default (10). The COMMANDEM_IDLE_LANE_MINUTES environment variable
+	// overrides it when set.
+	IdleLaneMinutes int `json:"idle_lane_minutes,omitempty" toml:"idle_lane_minutes,omitzero"`
 	// SquadronClaimOverlapProceed is the remembered answer to a duplicate
 	// squadron claim: proceed without the stderr warning.
 	SquadronClaimOverlapProceed bool `json:"squadron_claim_overlap_proceed,omitempty" toml:"squadron_claim_overlap_proceed,omitzero"`
@@ -617,6 +622,9 @@ const MaxFanoutLimit = 16
 // LaneLiveMinutesLimit is the largest supported lane activity window.
 const LaneLiveMinutesLimit = 1440
 
+// IdleLaneMinutesLimit is the largest supported idle-lane wake threshold.
+const IdleLaneMinutesLimit = 1440
+
 // ErrPrefsFromNewerBinary is returned when settings.toml declares a schema newer
 // than this binary understands. We refuse the write instead of clobbering it.
 var ErrPrefsFromNewerBinary = errors.New("settings.toml was written by a newer commandem; refusing to rewrite it (run `commandem update`)")
@@ -789,6 +797,9 @@ func validatePreferences(p Preferences) error {
 	}
 	if p.LaneLiveMinutes < 0 || p.LaneLiveMinutes > LaneLiveMinutesLimit {
 		return fmt.Errorf("lane_live_minutes must be between 1 and %d, or 0 to use the built-in default", LaneLiveMinutesLimit)
+	}
+	if p.IdleLaneMinutes < 0 || p.IdleLaneMinutes > IdleLaneMinutesLimit {
+		return fmt.Errorf("idle_lane_minutes must be a whole number of minutes between 1 and %d, or 0 to use the built-in default", IdleLaneMinutesLimit)
 	}
 	if err := ValidateHomeWidgets(p.HomeWidgets); err != nil {
 		return err
@@ -1003,6 +1014,13 @@ func savePreferencesLocked(path string, p Preferences) error {
 		}
 	} else {
 		setInt("lane_live_minutes", p.LaneLiveMinutes, cur.LaneLiveMinutes)
+	}
+	if p.IdleLaneMinutes == 0 {
+		if currentMetadata.IsDefined("idle_lane_minutes") {
+			lines = tomledit.RemoveKey(lines, "idle_lane_minutes")
+		}
+	} else {
+		setInt("idle_lane_minutes", p.IdleLaneMinutes, cur.IdleLaneMinutes)
 	}
 	// Clearing must also remove a hand-written zero; setInt skips equal values.
 	if p.MaxFanout == 0 {
@@ -1229,6 +1247,9 @@ func savePreferencesLocked(path string, p Preferences) error {
 	// success that leaves a quoted/escaped key present or the wrong decoded value.
 	if check.MaxFanout != p.MaxFanout || (p.MaxFanout == 0 && metadata.IsDefined("max_fanout")) {
 		return errors.New("refusing to update max_fanout: settings key spelling cannot be safely edited; use prefs --edit to remove the root max_fanout key, then retry.")
+	}
+	if check.IdleLaneMinutes != p.IdleLaneMinutes || (p.IdleLaneMinutes == 0 && metadata.IsDefined("idle_lane_minutes")) {
+		return errors.New("refusing to update idle_lane_minutes: settings key spelling cannot be safely edited; use prefs --edit to remove the root idle_lane_minutes key, then retry.")
 	}
 	if check.LaneLiveMinutes != p.LaneLiveMinutes || (p.LaneLiveMinutes == 0 && metadata.IsDefined("lane_live_minutes")) {
 		return errors.New("refusing to update lane_live_minutes: settings key spelling cannot be safely edited; use prefs --edit to remove the root lane_live_minutes key, then retry.")

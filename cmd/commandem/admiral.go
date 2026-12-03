@@ -347,7 +347,7 @@ func admiralSources() admiral.Sources {
 		},
 		IdleLanes:       admiralIdleLanes(lanes),
 		ReadyWork:       admiralReadyWork,
-		IdleLaneMinutes: admiralIdleLaneMinutes(),
+		IdleLaneMinutes: admiralIdleLaneMinutes(prefs.IdleLaneMinutes),
 		GateRegressions: func() ([]rules.AdmGateRegression, error) {
 			all, err := boards()
 			return admiral.GateRegressions(all), err

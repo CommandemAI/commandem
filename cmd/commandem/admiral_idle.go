@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"strconv"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/admiral"
@@ -14,12 +13,10 @@ import (
 )
 
 // admiralIdleLaneMinutes is the idle threshold of the idle-lane trigger.
-// COMMANDEM_IDLE_LANE_MINUTES overrides the default (rules.AdmIdleLaneMinutes).
-func admiralIdleLaneMinutes() int {
-	if n, err := strconv.Atoi(os.Getenv("COMMANDEM_IDLE_LANE_MINUTES")); err == nil && n > 0 {
-		return n
-	}
-	return 0
+// The idle_lane_minutes preference sets it; COMMANDEM_IDLE_LANE_MINUTES
+// overrides the preference when set; the default is rules.AdmIdleLaneMinutes.
+func admiralIdleLaneMinutes(pref int) int {
+	return rules.ResolveIdleLaneMinutes(os.Getenv("COMMANDEM_IDLE_LANE_MINUTES"), pref)
 }
 
 // admiralIdleLanes lists idle live lanes from the chat ledger, named by the
