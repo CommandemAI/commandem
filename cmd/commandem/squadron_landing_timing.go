@@ -28,7 +28,7 @@ func squadronReadyLandingTimes(board *squadron.Squadron) []pushaudit.ReadyLandin
 	}
 	for _, project := range projects {
 		if project.Name == board.Project && project.WorkingDir != "" {
-			timings, err := pushaudit.MeasureReadyLandings(project.WorkingDir, ready)
+			timings, err := pushaudit.MeasureReadyLandingTiming(project.WorkingDir, ready)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "commandem: cannot read READY landing timing: %v\n", err)
 			}
