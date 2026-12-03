@@ -205,6 +205,9 @@ type ApprovalEntry struct {
 	RunID         string    `json:"run_id,omitempty"`
 	ArgvHash      string    `json:"argv_hash,omitempty"`
 	ExpiresAt     time.Time `json:"expires_at,omitempty"`
+
+	ApprovalSource string `json:"approval_source,omitempty"`
+	ApprovalReason string `json:"approval_reason,omitempty"`
 }
 
 // MarshalJSON omits ExpiresAt when zero (most approvals never expire) --

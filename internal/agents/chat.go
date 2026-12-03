@@ -243,6 +243,13 @@ type ChatEvent struct {
 	// Additive fields; older shells ignore them by contract.
 	PolicyAsk     bool   `json:"policy_ask,omitempty"`
 	PolicyAskNote string `json:"policy_ask_note,omitempty"`
+	// Optional provenance for live approval cards.
+	ApprovalSource      string `json:"approval_source,omitempty"`
+	ApprovalReason      string `json:"approval_reason,omitempty"`
+	approvalPresented   bool   // process-local marker, never read from a provider event
+	approvalPolicyCause string // Commandem gate result, never inferred from a provider flag
+	approvalPolicyNote  string
+	approvalAuditInput  string // unsummarized arguments for redaction before audit truncation
 	// Pattern is the suggested always-allow pattern for a confirm event
 	// (friendly form: "git push", "gh", or the tool name) -- what the
 	// card's "Always allow" menu writes to policy / the session list.

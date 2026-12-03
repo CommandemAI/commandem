@@ -90,6 +90,10 @@ type journalRow struct {
 	Eval       time.Duration
 	Wait       time.Duration
 	Incognito  bool
+
+	Stage          string
+	ApprovalSource string
+	ApprovalReason string
 }
 
 // redactAuditPreview masks secrets in the whole text first (so a cut can
@@ -104,8 +108,8 @@ func redactAuditPreview(s string) (string, bool) {
 	return s, false
 }
 
-// writeApprovalJournal appends one journal row. Best effort: called after the
-// decision was sent, it never blocks or alters it. An incognito session keeps
+// writeApprovalJournal appends one presentation or decision row, best effort.
+// Failure never alters a decision. An incognito session keeps
 // only the args hash of the unredacted preview, as the rest of the audit does.
 func writeApprovalJournal(j journalRow) {
 	kind := j.Kind
@@ -118,6 +122,7 @@ func writeApprovalJournal(j journalRow) {
 		V: auditSchemaV, ID: j.ID, Agent: j.Agent, Mode: j.Mode,
 		Cause: j.Cause, Causes: j.Causes, Prompted: &prompted,
 		Resolution: j.Resolution, Decider: j.Decider,
+		Stage: j.Stage, ApprovalSource: j.ApprovalSource, ApprovalReason: j.ApprovalReason,
 		EvalMS: j.Eval.Milliseconds(), WaitMS: j.Wait.Milliseconds(),
 	}
 	if j.Incognito {

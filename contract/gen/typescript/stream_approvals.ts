@@ -7,6 +7,8 @@ export interface CommandemStreamApprovalsEventV1 {
   event: string;
   items:
     | {
+        approval_reason?: string;
+        approval_source?: string;
         args_hash?: string;
         argv_hash?: string;
         created_at: string;

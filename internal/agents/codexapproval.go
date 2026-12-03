@@ -822,7 +822,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			if len(pending) >= 16 {
 				return sid, fmt.Errorf("Codex pending approval limit exceeded")
 			}
-			card := ChatEvent{Event: "confirm", Ts: nowRFC(), Tool: "Bash", ToolInput: cappedToolText(p.Command + "\nWorking directory: " + p.Cwd + "\n" + p.Reason)}
+			card := ChatEvent{Event: "confirm", Ts: nowRFC(), Tool: "Bash", ToolInput: cappedToolText(p.Command + "\nWorking directory: " + p.Cwd + "\n" + p.Reason), approvalAuditInput: p.Command}
 			if msg.Method == "item/fileChange/requestApproval" {
 				item, ok := items[p.ItemID]
 				if !ok || len(item.Changes) == 0 {
@@ -920,6 +920,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 					continue
 				}
 				card.PolicyAsk, card.PolicyAskNote = true, grantMatch.inactiveReason
+				card.approvalPolicyCause = CauseSavedGrant
 			}
 			// A prior ordinary saved consent has the same precedence for a
 			// child as for its parent. Only a fresh child Ask needs an owner.
@@ -966,6 +967,9 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				continue
 			}
 			card.ConfirmID = evidenceID
+			if childAskNote != "" && card.approvalPolicyCause == "" {
+				card.approvalPolicyCause, card.approvalPolicyNote = CauseAskRule, childAskNote
+			}
 			paused, pauseErr := setElicitationPaused(true)
 			var backlogLimit *codexRPCBacklogLimitError
 			if errors.As(pauseErr, &backlogLimit) {

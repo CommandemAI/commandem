@@ -173,7 +173,8 @@ func readEvidenceDecisions() []evidenceDecision {
 	var out []evidenceDecision
 	for _, line := range store.SplitLines(b) {
 		var d evidenceDecision
-		if json.Unmarshal(line, &d) == nil && d.TS != "" {
+		// A presented approval has no outcome yet.
+		if json.Unmarshal(line, &d) == nil && d.TS != "" && d.Decision != "pending" {
 			out = append(out, d)
 		}
 	}

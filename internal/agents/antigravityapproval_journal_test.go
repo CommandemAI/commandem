@@ -24,7 +24,7 @@ func journalRows(t *testing.T, want int) []map[string]any {
 			sc.Buffer(make([]byte, 0, 1<<20), 1<<20)
 			for sc.Scan() {
 				var m map[string]any
-				if json.Unmarshal(sc.Bytes(), &m) == nil && m["agent"] == "antigravity" {
+				if json.Unmarshal(sc.Bytes(), &m) == nil && m["agent"] == "antigravity" && m["stage"] != approvalStagePresented {
 					rows = append(rows, m)
 				}
 			}
