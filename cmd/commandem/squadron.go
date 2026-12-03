@@ -1456,7 +1456,7 @@ func squadronEmitStop(sq *squadron.Squadron, plan []squadronStopResult, dry, clo
 // plainly which happened.
 func squadronSendStopNote(sq *squadron.Squadron, member string) string {
 	text := fmt.Sprintf("Owner stop request for squadron %s: stop only lane %q. The other lanes keep going.", sq.ID, member)
-	coord := sq.Member(sq.Coordinator)
+	coord := sq.Member(sq.CurrentCoordinator())
 	if coord == nil || coord.ChatAddress == "" {
 		return "recorded in the squadron only; the coordinator has no chat address recorded, so it was not delivered"
 	}
