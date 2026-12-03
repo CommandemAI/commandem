@@ -1,0 +1,6 @@
+platform,surface,usefulness_1_to_5,reason,errors,polish_check,timing
+Mac,Chat,5,Primary workspace or action needed to unblock work,Runtime validation pending,"Check normal, empty and error states where applicable",No surface timing verified
+Mac,Plan,5,Primary workspace or action needed to unblock work,Runtime validation pending,"Check normal, empty and error states where applicable",Historical fixture: max main-thread gap 0.587 s
+iOS,Needs You,4,Core paired workflow or recovery,Runtime validation pending,"Check normal, empty and error states where applicable",No surface timing verified
+Android,Inbox | Queue,3,Common supervision; project detail or access control,Markdown rendered as plain text,Recheck shared fixture when Compose renderer is available,No surface timing verified
+Web,Settings,3,Useful for setup; occasional inspection or customization,Install event may arrive before this screen mounts,Check by navigating to Settings after Bridge settles,No surface timing verified
