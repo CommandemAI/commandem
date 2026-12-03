@@ -5,7 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ApiClient } from "../api/client";
 import type { HealthResponse, PairDevicesResponse } from "../api/types";
 import { PolledResource, type ResourceState } from "../state/resource";
+import type { StatusResponse } from "../api/types";
 import { ChatScreen } from "./ChatScreen";
+import { FleetScreen } from "./FleetScreen";
 import { SettingsScreen } from "./SettingsScreen";
 
 // Mission m-10ee9e67: a server 503 must read as an error with its reason and
@@ -67,4 +69,32 @@ test("Chats picker with an error and no retry handler offers no dead Try again b
   assert.match(html, /role="alert"/);
   assert.ok(html.includes(REASON));
   assert.doesNotMatch(html, /Try again/, "a Try again with no handler is a dead button");
+});
+
+// Web audit item 3: Fleet shows a failed read, and keeps the last good projects when it has them.
+function fleet(state: Partial<ResourceState<StatusResponse>>): string {
+  return renderToStaticMarkup(React.createElement(FleetScreen, { api, status: resource<StatusResponse>(state), gate: "ok" } as any));
+}
+const FLEET_DATA = {
+  attention: [{ name: "alpha", bucket: "attention", summary: "s", tags: "" }],
+  active: [],
+  idle: [],
+} as unknown as StatusResponse;
+
+test("Fleet with no data on a 503: error with Try again, no empty fleet", () => {
+  const html = fleet({ error: REASON });
+  assert.match(html, /role="alert"/);
+  assert.match(html, /Try again/);
+});
+
+test("Fleet with data and a failed refresh keeps the projects and shows the failure with Try again", () => {
+  const html = fleet({ data: FLEET_DATA, error: REASON, stale: true });
+  assert.match(html, /alpha/, "the last good projects stay");
+  assert.match(html, /role="alert"/, "the failed refresh is shown");
+  assert.ok(html.includes(REASON));
+  assert.match(html, /Try again/);
+});
+
+test("Fleet control: a healthy read shows no alert", () => {
+  assert.doesNotMatch(fleet({ data: FLEET_DATA }), /role="alert"/);
 });
