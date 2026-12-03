@@ -189,23 +189,39 @@ func TestWatchTimeoutRecoversWithoutGivingUp(t *testing.T) {
 		t.Skip("spotlight source is darwin-only")
 	}
 	d := t.TempDir()
+	image := filepath.Join(d, "fixture.png")
+	if err := os.WriteFile(image, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	f := &fakeMachine{
 		defaults: map[string]string{"location-screenshot": d},
 		mdfind: func(n int) ([]byte, error) {
 			if n <= 2 {
 				return nil, context.DeadlineExceeded
 			}
-			return nil, nil
+			// Plant one delayed successful query beyond the fixture's old
+			// outer budget, after two real transient errors.
+			if n == 3 {
+				time.Sleep(350 * time.Millisecond)
+			}
+			return []byte(image + "\n"), nil
 		},
 	}
 	out := &bytes.Buffer{}
 	start := time.Now()
-	const deadline = 300 * time.Millisecond
+	const deadline = 3 * time.Second
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	defer cancel()
-	Watch(ctx, baseConfig(f, func() string { return SourceBoth }, out, func(Shot) {}))
+	var recovered Shot
+	// Let only the recovered Spotlight result end a successful run. The
+	// deadline is a failure bound, independent of the ticker period.
+	Watch(ctx, baseConfig(f, func() string { return SourceSpotlight }, out, func(shot Shot) {
+		recovered = shot
+		cancel()
+	}))
 	s := out.String()
-	if !strings.Contains(s, "will keep retrying") || !strings.Contains(s, "recovered") || strings.Contains(s, "unavailable") {
+	if recovered.Path != image || recovered.Source != SourceSpotlight ||
+		!strings.Contains(s, "will keep retrying") || !strings.Contains(s, "recovered") || strings.Contains(s, "unavailable") {
 		t.Fatalf("a transient timeout must read as retrying then recovered (elapsed %s of %s deadline, mdfind calls=%d, load %s):\n%s",
 			time.Since(start), deadline, f.count("mdfind"), loadAvg(), s)
 	}
