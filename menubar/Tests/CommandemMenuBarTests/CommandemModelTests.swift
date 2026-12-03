@@ -113,6 +113,18 @@ final class CommandemModelTests: XCTestCase {
         XCTAssertEqual(item.project, "commandem")
         XCTAssertEqual(item.tool, "Bash")
         XCTAssertEqual(item.preview, "go test ./...")
+        XCTAssertNil(item.approvalSource)
+        XCTAssertNil(item.approvalReason)
+    }
+
+    func testApprovalInboxItemDecodesProvenanceAndReasonFromEntry() throws {
+        let data = Data("""
+        {"id":"approval-1","project":"fixture","tool":"Edit","preview":"private preview",
+         "approval_source":"engine","approval_reason":"The agent asked to edit a file."}
+        """.utf8)
+        let item = try JSONDecoder().decode(ApprovalItem.self, from: data)
+        XCTAssertEqual(item.approvalSource, "engine")
+        XCTAssertEqual(item.approvalReason, "The agent asked to edit a file.")
     }
 
     func testGroupOverrideAppliesAndReconciles() {

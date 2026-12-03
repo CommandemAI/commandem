@@ -46,7 +46,8 @@ private struct ChatGateCard: View {
     var body: some View {
         if let pc = chat.pendingConfirm {
             if let request = pc.elicitation {
-                MCPConfirmationCard(request: request, isSubmitting: chat.mcpSubmittingID == pc.id) { action, content in
+                MCPConfirmationCard(request: request, isSubmitting: chat.mcpSubmittingID == pc.id,
+                                    approvalSource: pc.approvalSource, approvalReason: pc.approvalReason) { action, content in
                     chat.decideMCP(pc.id, action: action, content: content)
                 }
                 .id(pc.id)
