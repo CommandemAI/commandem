@@ -216,3 +216,24 @@ func TestAgentsSharedDelete(t *testing.T) {
 		t.Fatalf("delete --yes --json: code=%d %s", code, out)
 	}
 }
+
+// An unattended run may not author a shared persona (every project lists it),
+// the same floor --edit and --delete already hold. The refused create must
+// leave no file, and the same create outside a run must still work.
+func TestAgentsSharedCreateRefusedInAgentRunOrPlugin(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	for _, env := range []string{"COMMANDEM_AGENT_RUN=1", "COMMANDEM_PLUGIN=1"} {
+		_, stderr, code := c.runEnv([]string{env}, "agents", "--shared", "--create", "sneaky", "--description", "x")
+		if code == 0 || !strings.Contains(stderr, "unattended") {
+			t.Fatalf("%s: shared create must be refused: code=%d %q", env, code, stderr)
+		}
+	}
+	out, _, code := c.run("agents", "--shared", "--json")
+	if code != 0 || strings.Contains(out, "sneaky") {
+		t.Fatalf("a refused create left a persona behind: code=%d %s", code, out)
+	}
+	if _, stderr, code := c.run("agents", "--shared", "--create", "sneaky", "--description", "x"); code != 0 {
+		t.Fatalf("create outside a run must work: %d %s", code, stderr)
+	}
+}

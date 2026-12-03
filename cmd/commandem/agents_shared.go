@@ -57,7 +57,7 @@ func cmdAgentsShared(cmd *cobra.Command, args []string, asJSON bool) int {
 		}
 	}
 	if len(args) > 0 {
-		fmt.Fprintln(os.Stderr, "commandem: --shared takes no project pattern; the library is shared by every project.")
+		fmt.Fprintln(os.Stderr, "commandem: --shared takes no project pattern; the library is listed in every project.")
 		return 2
 	}
 	dir := sharedAgentsDir()
@@ -71,6 +71,11 @@ func cmdAgentsShared(cmd *cobra.Command, args []string, asJSON bool) int {
 		return deleteSharedAgent(cmd, raw, asJSON)
 	}
 	if raw, _ := cmd.Flags().GetString("create"); raw != "" {
+		// Same floor as --edit and --delete: an unattended run may not author
+		// a persona that every project then lists.
+		if agentDefSelfGateRefused("--shared --create") {
+			return 1
+		}
 		name := normalizeAgentName(raw)
 		if name == "" {
 			fmt.Fprintf(os.Stderr, "commandem: %q is not a usable agent name (need letters/digits).\n", raw)

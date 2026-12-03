@@ -377,7 +377,7 @@ struct AgentPersonaSettingsPane: View {
             }
         } message: {
             Text(pendingDelete?.isShared == true
-                 ? "This removes \(pendingDelete?.name ?? "") from the shared library, so every project that relies on it loses it. A project persona of the same name is not touched. This cannot be undone."
+                 ? "This removes \(pendingDelete?.name ?? "") from the shared library, so no project lists it any more. A project persona of the same name is not touched. This cannot be undone."
                  : "This removes \(pendingDelete?.name ?? "")'s .claude/agents file and, if it was built in the Agent Builder, its definition and every other file Commandem generated from it. Files written by hand are left in place. This cannot be undone.")
         }
     }
@@ -402,7 +402,7 @@ struct AgentPersonaSettingsPane: View {
                         Label("Shared", systemImage: "person.2")
                             .font(.caption2).foregroundStyle(.secondary)
                             .accessibilityIdentifier("persona.shared")
-                            .help("From the shared library, available to every project. A persona in this project with the same name takes precedence.")
+                            .help("From the shared library, listed in every project. A persona in this project with the same name takes precedence.")
                     }
                 }
                 Text(agent.description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -590,11 +590,11 @@ struct AgentPersonaEditSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if existing?.isShared == true {
-                Label("Shared library: every project that does not have its own persona of this name uses this one.",
+                Label("Shared library: listed in every project that does not have its own persona of this name.",
                       systemImage: "person.2")
                     .font(.caption).foregroundStyle(.secondary)
             } else if isCreate && template?.isShared != true {
-                Toggle("Add to the shared library (available to every project)", isOn: $saveToShared)
+                Toggle("Add to the shared library (listed in every project)", isOn: $saveToShared)
                     .font(.caption)
             }
             Text("Instructions").font(.caption).foregroundStyle(.secondary)
