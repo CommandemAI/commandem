@@ -12,11 +12,13 @@ struct ActivityDetailView: View {
     // every other call site is unchanged.
     var commandemPath: String? = nil
     var onChanged: (() -> Void)? = nil
+    /// Snapshot seam: a ready header and patch, so a render never runs git.
+    var fixtureCommit: (header: String, patch: [String])? = nil
 
     @State private var acting = false
     @State private var actionNote = ""
     @State private var header = ""       // commit: author/date + message + --stat (files)
-    @State private var diff: [String] = []
+    @State private var diff = AttributedString()
     @State private var truncated = false
     @State private var loading = false
     @State private var loadError = ""
@@ -53,15 +55,14 @@ struct ActivityDetailView: View {
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    if !diff.isEmpty {
+                    if !diff.characters.isEmpty {
                         Divider()
-                        ForEach(diff.indices, id: \.self) { i in
-                            Text(diff[i].isEmpty ? " " : diff[i])
-                                .font(.system(.caption2, design: .monospaced))
-                                .foregroundStyle(diffColor(diff[i]))
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
+                        // One document, not a Text per line (render-performance rule).
+                        Text(diff)
+                            .font(.system(.caption2, design: .monospaced))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         if truncated {
                             Text("… diff truncated (\(diffCap) lines shown)")
                                 .font(.caption2).foregroundStyle(.tertiary)
@@ -159,6 +160,13 @@ struct ActivityDetailView: View {
     // then the patch. Non-commit kinds have nothing to fetch.
     private func load() async {
         guard event.kind == "commit" else { return }
+        if let f = fixtureCommit {
+            header = f.header
+            let built = ActivityCommitDetail.patchDocument(lines: f.patch, cap: diffCap)
+            diff = built.document
+            truncated = built.truncated
+            return
+        }
         if let why = ActivityCommitDetail.blocker(workingDir: workingDir, sha: event.detail) {
             loadError = why
             return
@@ -175,8 +183,9 @@ struct ActivityDetailView: View {
         if d.ok {
             var lines = d.output.components(separatedBy: "\n")
             while lines.last == "" { lines.removeLast() }
-            if lines.count > diffCap { lines = Array(lines.prefix(diffCap)); truncated = true }
-            diff = lines
+            let built = ActivityCommitDetail.patchDocument(lines: lines, cap: diffCap)
+            diff = built.document
+            truncated = built.truncated
         } else {
             loadError = ActivityCommitDetail.patchUnreadable
         }
@@ -190,13 +199,5 @@ struct ActivityDetailView: View {
         case "instruction_change": return "doc.text.magnifyingglass"
         default: return "checkmark.seal"
         }
-    }
-
-    private func diffColor(_ l: String) -> Color {
-        if l.hasPrefix("+") && !l.hasPrefix("+++") { return StatusPalette.good }
-        if l.hasPrefix("-") && !l.hasPrefix("---") { return StatusPalette.bad }
-        if l.hasPrefix("@@") { return Color.accentColor }
-        if l.hasPrefix("diff ") || l.hasPrefix("index ") { return .secondary }
-        return .primary
     }
 }

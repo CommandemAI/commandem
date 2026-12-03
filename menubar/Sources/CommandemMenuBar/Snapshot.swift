@@ -6078,6 +6078,23 @@ enum Snapshot {
             ActivityDetailView(event: unreadableCommit, workingDir: nil, onClose: {})
                 .preferredColorScheme(.light)
         }
+        // A readable commit: the patch is one colored document (UI audit 2026-12-02).
+        let patchFixture: (header: String, patch: [String]) = (
+            "Author  Thu Nov 17 12:00:00 2026\n\nfix(plan): keep the card color after a theme change\n\n PlanCard.swift | 4 ++--\n 1 file changed, 2 insertions(+), 2 deletions(-)",
+            ["diff --git a/PlanCard.swift b/PlanCard.swift", "index 1a2b3c4..5d6e7f8 100644",
+             "--- a/PlanCard.swift", "+++ b/PlanCard.swift", "@@ -10,7 +10,7 @@ struct PlanCard: View {",
+             "     var body: some View {", "-        Color(nsColor: .windowBackgroundColor)",
+             "+        Color(nsColor: .windowBackgroundColor).opacity(1)", "         content",
+             "-            .foregroundStyle(.red)", "+            .foregroundStyle(StatusPalette.bad)", "     }"])
+        trace("36e-commit-detail-patch")
+        shot("36e-commit-detail-patch", into: dir, size: CGSize(width: 640, height: 520)) {
+            ActivityDetailView(event: unreadableCommit, workingDir: nil, onClose: {}, fixtureCommit: patchFixture)
+        }
+        trace("36e-commit-detail-patch-light")
+        shot("36e-commit-detail-patch-light", into: dir, size: CGSize(width: 640, height: 520)) {
+            ActivityDetailView(event: unreadableCommit, workingDir: nil, onClose: {}, fixtureCommit: patchFixture)
+                .preferredColorScheme(.light)
+        }
         trace("36e-instruction-detail-light")
         shot("36e-instruction-detail-light", into: dir, size: CGSize(width: 640, height: 520)) {
             ActivityDetailView(event: instructionFixtureEvents()[0], workingDir: nil, onClose: {})

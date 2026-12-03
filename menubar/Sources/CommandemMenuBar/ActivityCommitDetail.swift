@@ -22,4 +22,26 @@ enum ActivityCommitDetail {
 
     /// Shown when the header read but the patch did not.
     static let patchUnreadable = "The changed files are listed above, but the patch could not be read."
+
+    /// The patch as ONE document, capped at `cap` lines (a read cap is not a
+    /// render cap, so the cap lives here).
+    static func patchDocument(lines: [String], cap: Int) -> (document: AttributedString, truncated: Bool) {
+        let truncated = lines.count > cap
+        let shown = truncated ? Array(lines.prefix(cap)) : lines
+        var out = AttributedString()
+        for (i, l) in shown.enumerated() {
+            var a = AttributedString(l + (i < shown.count - 1 ? "\n" : ""))
+            a.foregroundColor = lineColor(l)
+            out += a
+        }
+        return (out, truncated)
+    }
+
+    static func lineColor(_ l: String) -> Color {
+        if l.hasPrefix("+") && !l.hasPrefix("+++") { return StatusPalette.good }
+        if l.hasPrefix("-") && !l.hasPrefix("---") { return StatusPalette.bad }
+        if l.hasPrefix("@@") { return Color.accentColor }
+        if l.hasPrefix("diff ") || l.hasPrefix("index ") { return .secondary }
+        return .primary
+    }
 }
