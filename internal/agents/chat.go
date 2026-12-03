@@ -428,7 +428,8 @@ type ChatImageReference struct {
 type ChatOpts struct {
 	codexImageAttachments []string // per-turn base64 input; never persisted in the local chat copy
 	acpImages             [][]byte // validated per-turn attachment bytes, never persisted
-	onACPImagePromptSent  func(sessionID string)
+	acpAllowTextFallback  bool     // first ACP turn with owner-authored text
+	onACPAttachedTurnSent func(sessionID string)
 	CheckScopeID          string // explicit isolated Mission-check epoch; no ordinary chat default
 	approvalConversation  string
 	toolGrantProvider     string

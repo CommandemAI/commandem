@@ -554,7 +554,7 @@ func initializeACPSession(ctx context.Context, peer *acpPeer, cfg acpConfig, opt
 		peer.loadSession = initialized.AgentCapabilities.LoadSession
 		peer.imagePrompt = initialized.AgentCapabilities.PromptCapabilities.Image
 	}
-	if len(opts.acpImages) != 0 && !peer.imagePrompt {
+	if len(opts.acpImages) != 0 && !peer.imagePrompt && !opts.acpAllowTextFallback {
 		return sid, errACPImagePromptUnsupported
 	}
 
@@ -764,6 +764,8 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 		defer stopWrite()
 	}
 	enc, incoming, readErr := peer.enc, peer.incoming, peer.readErr
+	// A peer kept by resumed-history preload already confirmed its support.
+	opts.acpAllowTextFallback = opts.acpAllowTextFallback && peer.sid == "" && strings.TrimSpace(prompt) != ""
 	if peer.sid == "" {
 		var err error
 		sid, err = initializeACPSession(ctx, peer, cfg, opts, sid, false, emit)
@@ -774,10 +776,13 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 		return sid, fmt.Errorf("%s ACP peer belongs to a different session", cfg.display)
 	}
 	peer.images.publish(peer.sid, peer.imagePrompt)
-	if len(opts.acpImages) != 0 && !peer.imagePrompt {
-		// This turn was never sent. Keep an owned initialized peer so the
-		// following text send can create or continue its original session.
-		return sid, errACPImagePromptUnsupported
+	images := opts.acpImages
+	textOnlyFallback := len(images) != 0 && !peer.imagePrompt
+	if textOnlyFallback {
+		if !opts.acpAllowTextFallback {
+			return sid, errACPImagePromptUnsupported
+		}
+		images = nil
 	}
 
 	peer.nextID++
@@ -788,11 +793,11 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			return sid, err
 		}
 	}
-	input := make([]any, 0, len(opts.acpImages)+1)
-	if prompt != "" || len(opts.acpImages) == 0 {
+	input := make([]any, 0, len(images)+1)
+	if prompt != "" || len(images) == 0 {
 		input = append(input, map[string]any{"type": "text", "text": prompt})
 	}
-	for _, image := range opts.acpImages {
+	for _, image := range images {
 		// JSON encodes []byte as base64. ACP consumes inline bytes, so
 		// this route never needs to stage a local file or grant file access.
 		input = append(input, map[string]any{"type": "image", "mimeType": http.DetectContentType(image), "data": image})
@@ -803,8 +808,14 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 	}); err != nil {
 		return sid, err
 	}
-	if len(opts.acpImages) != 0 && opts.onACPImagePromptSent != nil {
-		opts.onACPImagePromptSent(sid)
+	if len(opts.acpImages) != 0 && opts.onACPAttachedTurnSent != nil {
+		opts.onACPAttachedTurnSent(sid)
+	}
+	if textOnlyFallback {
+		emit(ChatEvent{
+			Event: "notice", Ts: nowRFC(), Session: sid,
+			Text: "This agent does not accept images. Sent the text only.",
+		})
 	}
 
 	toolState := map[string]acpToolCall{}
