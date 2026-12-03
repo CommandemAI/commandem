@@ -8,6 +8,8 @@ final class WireVocabTests: XCTestCase {
     struct Vocab: Decodable {
         let source_availability_sources: [String]
         let chat_error_classes: [String]
+        struct LaneNamesJSON: Decodable { let workbench_infix: String; let workbench_format: String; let main_checkout_format: String }
+        let lane_names: LaneNamesJSON
         let source_availability_states: [String]
         let source_availability_reasons: [String]
         let run_failure_kinds: [String]
