@@ -243,4 +243,37 @@ final class BotsTemplateBuilderTests: XCTestCase {
         XCTAssertNil(unset.prefillNote)
         XCTAssertNil(unset.selection.project)
     }
+
+    // MARK: a failed history read is not "no history" (UI audit 2026-12-03)
+
+    @MainActor private func openWithHistory(_ history: @escaping @Sendable () -> CommandemExec.Result) async -> BotsModel {
+        let (m, _) = make { args in
+            if args.starts(with: ["swarm", "template", "ls"]) { return Self.ok(Self.ls) }
+            if args.starts(with: ["swarm", "template", "show"]) { return Self.ok(Self.show) }
+            if args.starts(with: ["swarm", "template", "history"]) { return history() }
+            return Self.fail("unexpected")
+        }
+        await m.loadList()
+        await m.open(m.rows[0])
+        return m
+    }
+
+    @MainActor func testUndecodableHistoryShowsAReadFailureNotAnEmptyList() async {
+        let m = await openWithHistory { Self.ok("not json") }
+        XCTAssertNotNil(m.draft, "the template itself still opens")
+        XCTAssertNotNil(m.historyError)
+        XCTAssertTrue(m.history.isEmpty)
+    }
+
+    @MainActor func testFailedHistoryCommandShowsAReadFailure() async {
+        let m = await openWithHistory { Self.fail("history exploded") }
+        XCTAssertNotNil(m.historyError)
+        XCTAssertTrue(m.historyError?.contains("history exploded") == true, m.historyError ?? "nil")
+    }
+
+    @MainActor func testReadableHistoryClearsAnEarlierFailureAndTrulyEmptyHistoryIsNotAnError() async {
+        let m = await openWithHistory { Self.ok(#"{"template_history":{"name":"mine","versions":[],"problems":[]}}"#) }
+        XCTAssertNil(m.historyError, "an empty but readable history is not a failure")
+        XCTAssertTrue(m.history.isEmpty)
+    }
 }
