@@ -41,6 +41,8 @@ final class BotsModel: ObservableObject {
     /// The template and version the draft was opened from (nil for a new one).
     @Published private(set) var openedFrom: (name: String, version: Int, builtin: Bool)?
     @Published private(set) var history: [BotsHistoryRow] = []
+    /// Why the version history is not shown, when the read or decode failed.
+    @Published private(set) var historyError: String?
     @Published private(set) var saving = false
     @Published private(set) var saveMessage: String?
     @Published private(set) var saveError: String?
@@ -64,8 +66,10 @@ final class BotsModel: ObservableObject {
     /// Snapshot harness only: a fixed state without a CLI.
     func preloadForSnapshot(rows: [BotsTemplateRow], draft: SquadronTemplateDraft? = nil,
                             openedFrom: (name: String, version: Int, builtin: Bool)? = nil,
-                            history: [BotsHistoryRow] = [], defaultTemplate: String? = nil, defaultProject: String? = nil) {
+                            history: [BotsHistoryRow] = [], historyError: String? = nil,
+                            defaultTemplate: String? = nil, defaultProject: String? = nil) {
         self.rows = rows
+        self.historyError = historyError
         self.draft = draft
         self.openedFrom = openedFrom
         self.history = history
@@ -91,6 +95,7 @@ final class BotsModel: ObservableObject {
         draft = .blank()
         openedFrom = nil
         history = []
+        historyError = nil
         clearMessages()
     }
 
@@ -120,6 +125,7 @@ final class BotsModel: ObservableObject {
         draft = d
         openedFrom = nil
         history = []
+        historyError = nil
     }
 
     static func copyName(of name: String, existing: Set<String>) -> String {
@@ -132,10 +138,22 @@ final class BotsModel: ObservableObject {
     private func loadHistory(name: String, token: Int) async {
         let r = await run(["swarm", "template", "history", name, "--json"])
         guard token == openToken else { return }
-        history = r.ok ? Self.decodeHistory(r.output) : []
+        guard r.ok else {
+            history = []
+            historyError = "Version history could not be read: " + Self.message(r)
+            return
+        }
+        guard let rows = Self.decodeHistory(r.output) else {
+            history = []
+            historyError = "Version history could not be read: the output was not understood."
+            return
+        }
+        history = rows
+        historyError = nil
     }
 
-    static func decodeHistory(_ output: String) -> [BotsHistoryRow] {
+    /// nil = the output could not be decoded; [] = read, no versions.
+    static func decodeHistory(_ output: String) -> [BotsHistoryRow]? {
         struct Envelope: Decodable {
             struct H: Decodable {
                 struct V: Decodable { var version: Int; var revision: String?; var saved_at: String? }
@@ -145,7 +163,7 @@ final class BotsModel: ObservableObject {
             }
             var template_history: H
         }
-        guard let h = (try? JSONDecoder().decode(Envelope.self, from: Data(output.utf8)))?.template_history else { return [] }
+        guard let h = (try? JSONDecoder().decode(Envelope.self, from: Data(output.utf8)))?.template_history else { return nil }
         var rows = (h.versions ?? []).map {
             BotsHistoryRow(version: $0.version, revision: String(($0.revision ?? "").prefix(8)),
                            saved: displayDate($0.saved_at))
