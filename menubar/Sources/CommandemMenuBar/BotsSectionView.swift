@@ -257,7 +257,16 @@ struct BotsSectionContent<Personas: View>: View {
 
     private var historyList: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if !model.history.isEmpty {
+            if let why = model.historyError {
+                Divider()
+                Text("Version history").font(.subheadline.weight(.semibold))
+                Text(why).font(.caption).foregroundStyle(StatusPalette.bad).textSelection(.enabled)
+                    .accessibilityIdentifier("bots.history.error")
+                if let row = model.rows.first(where: { $0.name == model.openedFrom?.name }) {
+                    Button("Retry") { Task { await model.open(row, version: model.openedFrom?.version) } }
+                        .accessibilityLabel("Retry reading version history")
+                }
+            } else if !model.history.isEmpty {
                 Divider()
                 Text("Version history").font(.subheadline.weight(.semibold))
                 ForEach(model.history) { h in
