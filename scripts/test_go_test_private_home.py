@@ -3,6 +3,7 @@
 No compiler, provider or owner support path is reached. The unwrapped control
 must overwrite its decoy policy, proving the privacy receiver can detect it.
 """
+from functools import partial
 import importlib.util
 import json
 import os
@@ -68,7 +69,9 @@ def existing_owned_cleanup():
     spec = importlib.util.spec_from_file_location("private_home_fixture_lifetime", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.close_owned_group
+    # Give this owned decoy extra time to settle under cold nightly load.
+    # Native snapshot qualification keeps the watchdog's existing deadline.
+    return partial(module.close_owned_group, absence_timeout=10)
 
 
 @unittest.skipUnless(os.name == "posix" and Path("/bin/bash").is_file(),
@@ -142,7 +145,9 @@ class GoTestPrivateHomeTests(unittest.TestCase):
             finally:
                 cleanup = existing_owned_cleanup()(guardian, child, "child_exit" if natural else "caller_cancelled", 1)
             self.assertTrue(natural, "Fixture did not produce a natural result")
-            self.assertEqual(cleanup["cleanup_status"], "closed", cleanup)
+            if cleanup["cleanup_status"] != "closed":
+                load = os.getloadavg()
+                self.fail(f"Owned decoy cleanup unresolved after a 10s census budget, load={load}: {cleanup}")
             self.assertTrue(cleanup["renderer_reaped"] and cleanup["guardian_reaped"]
                             and cleanup["owned_group_absent"], cleanup)
             self.assertEqual(ENTRY.read_bytes(), source, "The real tracked wrapper was modified")
@@ -160,6 +165,50 @@ class GoTestPrivateHomeTests(unittest.TestCase):
                     "decoy": str(decoy), "support": str(support), "policy_before": before,
                     "policy_after": policy.read_bytes(), "expected_caches": expected_caches,
                     "rm_calls": rm_calls.read_text().splitlines() if rm_calls.exists() else []}
+
+    def test_decoy_cleanup_waits_for_delayed_group_absence(self):
+        now = [0.0]
+        scans = []
+
+        class ReapedChild:
+            stdin = None
+
+            def __init__(self, pid):
+                self.pid = pid
+
+            def wait(self, *, timeout):
+                return 0
+
+        def census(group):
+            self.assertEqual(group, 91001)
+            scans.append(now[0])
+            return now[0] >= 2.25
+
+        result = existing_owned_cleanup()(ReapedChild(91001), ReapedChild(91002), "child_exit", 1,
+            send_signal=lambda _group, _signal: None, census=census,
+            now=lambda: now[0], sleep=lambda seconds: now.__setitem__(0, now[0] + seconds))
+
+        self.assertEqual(result["cleanup_status"], "closed", f"last census at {scans[-1]:.2f}s: {result}")
+        self.assertTrue(result["owned_group_absent"])
+        self.assertGreaterEqual(scans[-1], 2.25, "The delayed census control must be reached")
+
+    def test_decoy_cleanup_stays_unknown_when_group_never_disappears(self):
+        now = [0.0]
+
+        class ReapedChild:
+            pid = 91001
+            stdin = None
+
+            def wait(self, *, timeout):
+                return 0
+
+        result = existing_owned_cleanup()(ReapedChild(), None, "child_exit", 1,
+            send_signal=lambda _group, _signal: None, census=lambda _group: False,
+            now=lambda: now[0], sleep=lambda seconds: now.__setitem__(0, now[0] + seconds))
+
+        self.assertEqual(result["cleanup_status"], "unknown_child_wait_or_group_presence")
+        self.assertFalse(result["owned_group_absent"])
+        self.assertLessEqual(now[0], 10.1, "A present group must not wait indefinitely")
 
     def test_unwrapped_control_detects_the_decoy_raw_policy_write(self):
         result = self.run_case(wrapped=False)
