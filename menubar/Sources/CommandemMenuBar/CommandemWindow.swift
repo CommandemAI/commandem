@@ -2780,8 +2780,7 @@ struct CommandemWindowView: View {
     /// The launch sheet's "Manage templates" link: close the sheet, then queue
     /// the Bots page. A method, not a closure in the sheet's builder (type-check ceiling).
     private func openBotsFromLaunchSheet() {
-        showSquadronLaunch = false
-        model.pendingWindowCommand = WorkPane.bots.command
+        BotsLaunchLink.open(sheetShown: &showSquadronLaunch) { model.queueWindowCommand($0, because: "launch sheet") }
     }
 
     // The ONE opener for every WorkPane: closes the sibling super-panes first

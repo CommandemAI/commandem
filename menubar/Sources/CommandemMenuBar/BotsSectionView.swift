@@ -236,10 +236,16 @@ struct BotsSectionContent<Personas: View>: View {
                 .frame(maxWidth: 260)
                 .accessibilityIdentifier("bots.builder.applyProject")
                 .onChange(of: applyTarget) { _, p in if !p.isEmpty { Task { await model.loadDefault(project: p) } } }
-                Button("Apply") { if let target { Task { await model.applyToProject(target, template: name) } } }
+                Button("Apply") {
+                    Task { await BotsApplyTarget.apply(model: model, picked: applyTarget, current: project,
+                                                       explicit: explicitApplyTarget, template: name) }
+                }
                     .disabled(!saved || target == nil)
                     .accessibilityIdentifier("bots.builder.apply")
-                Button("Clear default") { if let target { Task { await model.clearDefault(project: target) } } }
+                Button("Clear default") {
+                    Task { await BotsApplyTarget.clear(model: model, picked: applyTarget, current: project,
+                                                       explicit: explicitApplyTarget) }
+                }
                     .disabled(target == nil)
             }
             if target == nil { Text("Pick the project this default is for.").font(.caption).foregroundStyle(.secondary) }
@@ -327,6 +333,29 @@ enum BotsApplyTarget {
     static func resolve(picked: String, current: String, explicit: Bool) -> String? {
         if !picked.isEmpty { return picked }
         return explicit ? nil : current
+    }
+
+    /// What the Apply button runs: resolve the target, then write that project's
+    /// default. Never writes when no project was chosen.
+    @MainActor static func apply(model: BotsModel, picked: String, current: String, explicit: Bool,
+                                 template: String) async {
+        guard let target = resolve(picked: picked, current: current, explicit: explicit) else { return }
+        await model.applyToProject(target, template: template)
+    }
+
+    /// What "Clear default" runs; same target rule as Apply.
+    @MainActor static func clear(model: BotsModel, picked: String, current: String, explicit: Bool) async {
+        guard let target = resolve(picked: picked, current: current, explicit: explicit) else { return }
+        await model.clearDefault(project: target)
+    }
+}
+
+/// The launch sheet's "Manage templates" link: close the sheet, then queue the
+/// Bots page. Pure so a test can prove both effects and the route.
+enum BotsLaunchLink {
+    static func open(sheetShown: inout Bool, queue: (String) -> Void) {
+        sheetShown = false
+        queue(WorkPane.bots.command)
     }
 }
 
