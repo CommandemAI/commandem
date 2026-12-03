@@ -111,13 +111,13 @@ struct ComposerProviderPill: View {
     private var profileDescription: String {
         guard showsProfiles else { return "" }
         if let pendingProfile {
-            return "Profile \(account), switching to \(pendingProfile) after the current turn."
+            return "Account \(account), switching to \(pendingProfile) after the current turn."
         }
-        return "Profile \(account)."
+        return "Account \(account)."
     }
 
     private var accessibilityDescription: String {
-        let identity = showsProfiles ? "Agent, model, Profile, and effort" : "Agent, model, and effort"
+        let identity = showsProfiles ? "Agent, model, Account, and effort" : "Agent, model, and effort"
         let effortDescription = effort.map {
             "Effort \(ComposerEffortSliderView.label($0.wrappedValue, agent: agent))."
         } ?? ""

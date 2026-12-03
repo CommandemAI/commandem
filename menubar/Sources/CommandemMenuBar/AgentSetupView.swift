@@ -96,9 +96,9 @@ struct AgentSetupView: View {
         step(1, "Agent and account") {
             Text(providerLabel).fontWeight(.medium)
             if AgentAccountProfiles.supports(identity.provider) {
-                Text("Selected Profile: \(identity.profile)")
+                Text("Selected Account: \(identity.profile)")
                     .accessibilityIdentifier("agent.setup.profile")
-                Text("Account checks here apply to this Profile. Managing another Profile does not switch this chat.")
+                Text("Account checks here apply to this Account. Managing another Account does not switch this chat.")
                     .foregroundStyle(.secondary)
             }
             Button("Choose agent…", action: openAgentSettings)
@@ -121,7 +121,7 @@ struct AgentSetupView: View {
                 .disabled(controller.busy || identity.commandemPath == nil)
                 .accessibilityIdentifier("agent.setup.check-cli")
             }
-            Text("Checks installed tools and registered agent Profiles. No sign-in or model request.")
+            Text("Checks installed tools and registered agent Accounts. No sign-in or model request.")
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("agent.setup.cli-scope")
             Text("Follow the provider’s guide, then check again. Setup does not install software automatically.")
@@ -145,7 +145,7 @@ struct AgentSetupView: View {
             if supportsProfileCheck {
                 Text(Self.accountSummary(controller.snapshot.account))
                     .accessibilityIdentifier("agent.setup.account-state")
-                Button(returnedFromSignIn ? "Check Profile again" : "Check selected Profile") {
+                Button(returnedFromSignIn ? "Check Account again" : "Check selected Account") {
                     Task { await controller.checkProfile() }
                 }
                 .disabled(controller.busy || identity.commandemPath == nil)
@@ -280,7 +280,7 @@ struct AgentSetupView: View {
         switch value {
         case .notChecked: return "Account not checked."
         case .checkPassed: return "Account check passed."
-        case .signedOut: return "Sign-in is required for this Profile."
+        case .signedOut: return "Sign-in is required for this Account."
         case .authenticationFailed: return "The last recorded use of this Profile failed authentication."
         case .configurationOnly: return "Configuration found. The connection remains unverified."
         case .unavailable: return "Account check unavailable. Sign-in state is unconfirmed."
@@ -303,11 +303,11 @@ struct AgentSetupView: View {
         case "claude":
             return "\(label)’s built-in model choices do not establish your account’s model entitlements."
         case "antigravity":
-            return "Use the existing native sign-in flow and its explicit connection check. This provider does not use isolated CLI Profiles here."
+            return "Use the existing native sign-in flow and its explicit connection check. This provider does not use isolated CLI Accounts here."
         case "local", "apple":
             return "Configure the local model runtime in Agents & Models. Subscription sign-in is not used."
         case "codex":
-            return "Use the provider’s native sign-in flow, then explicitly check the selected Profile."
+            return "Use the provider’s native sign-in flow, then explicitly check the selected Account."
         default:
             if provider.hasPrefix("api:") {
                 return "Configure this API provider in Agents & Models. A test completion may spend provider quota and requires its own explicit action."

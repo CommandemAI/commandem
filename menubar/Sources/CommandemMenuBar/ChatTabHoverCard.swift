@@ -132,7 +132,7 @@ struct ChatTabHoverCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let account = snapshot.account, !account.isEmpty, account != "default" {
-                Text("Profile: \(account)").font(.caption)
+                Text("Account: \(account)").font(.caption)
             }
             Divider()
             Text(snapshot.stateLabel).font(.caption).fontWeight(.medium)

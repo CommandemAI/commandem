@@ -678,7 +678,7 @@ final class CommandemChat {
             case .agentSwitch: "cache reset · agent"
             case .modeFlip: "cache reset · mode"
             case .modelSwitch: "cache reset · model"
-            case .profileSwitch: "cache reset · Profile"
+            case .profileSwitch: "cache reset · Account"
             case .compaction: "cache reset · compacted"
             case nil, .some(.none): "cache continuity unknown"
             }
@@ -691,7 +691,7 @@ final class CommandemChat {
             case .agentSwitch: cause = "The underlying agent changed."
             case .modeFlip: cause = "The permission mode changed and the session process restarted."
             case .modelSwitch: cause = "The model changed."
-            case .profileSwitch: cause = "The provider Profile changed."
+            case .profileSwitch: cause = "The provider Account changed."
             case .compaction: cause = "The provider compacted the conversation."
             case nil, .some(.none): cause = "A newer cache-prefix reset reason was reported."
             }

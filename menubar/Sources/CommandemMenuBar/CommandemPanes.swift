@@ -561,7 +561,7 @@ struct StatsPaneView: View {
         .padding(10)
         .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(p.identity.provider) Profile \(p.identity.profile) statistics")
+        .accessibilityLabel("\(p.identity.provider) Account \(p.identity.profile) statistics")
     }
 
     private func measurement(_ value: String, _ quantity: CommandemStats.Stats.Quantity) -> String {
