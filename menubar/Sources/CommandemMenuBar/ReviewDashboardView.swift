@@ -46,6 +46,11 @@ struct ReviewDashboardContent: View {
                                   hint: "\(derived.hiddenCards) more in the list below", action: showAll)
             }
         }
+        if let line = derived.filteredEmptyLine {
+            Text(line).font(HomeType.secondary).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overviewCardSurface()
+        }
         if !derived.document.text.characters.isEmpty {
             Text(derived.document.text)
                 .textSelection(.enabled)
