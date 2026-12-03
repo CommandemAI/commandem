@@ -45,19 +45,20 @@ final class SurfaceContextMenuTests: XCTestCase {
         }
     }
 
-    func testSearchKeepsPathLineAndMatchActionsDistinctWithItsExistingLabelCase() throws {
-        let expected: [FileContextMenu.Action] = [.openInVSCode, .copyPath, .copyPathLine, .copyMatchText, .revealInFinder]
+    func testSearchKeepsPathLineAndMatchActionsDistinctAndMatchesTheFileMenuLabelsAndOrder() throws {
+        let expected: [FileContextMenu.Action] = [.openInVSCode, .revealInFinder, .copyPath, .copyPathLine, .copyMatchText]
         var calls: [FileContextMenu.Action] = []
         let entries = FileContextMenu.entries(for: .searchResult) { calls.append($0) }
         let actions = leaves(entries)
         XCTAssertEqual(actions.map(\.id), expected)
-        XCTAssertEqual(actions.map(\.title), ["Open in VS Code", "Copy path", "Copy path:line", "Copy match text", "Reveal in Finder"])
+        XCTAssertEqual(actions.map(\.title), ["Open in VS Code", "Reveal in Finder", "Copy Path", "Copy Path:Line", "Copy Match Text"],
+                       "same first three rows, labels and order as the Files and sidebar menus")
         let menu = ContextMenuPresentation.nativeMenu(entries)
         XCTAssertEqual(calls, [], "building real native adapters must not perform the operations")
         for item in menu.items { try invoke(item) }
         XCTAssertEqual(calls, expected)
-        XCTAssertNotEqual(actions[1].id.menuIdentifier, actions[2].id.menuIdentifier)
         XCTAssertNotEqual(actions[2].id.menuIdentifier, actions[3].id.menuIdentifier)
+        XCTAssertNotEqual(actions[3].id.menuIdentifier, actions[4].id.menuIdentifier)
         XCTAssertEqual(Set(FileContextMenu.Action.allCases),
                        Set(expected + [.newFile, .newFolder, .rename, .moveToTrash]),
                        "search rows gain none of the sidebar-only edit actions; export stays excluded")
@@ -78,7 +79,7 @@ final class SurfaceContextMenuTests: XCTestCase {
         let firstMenu = ContextMenuPresentation.nativeMenu(first)
         let secondMenu = ContextMenuPresentation.nativeMenu(second)
         XCTAssertEqual(calls, [])
-        try invoke(secondMenu.items[2])
+        try invoke(secondMenu.items[3])
         try invoke(firstMenu.items[0])
         XCTAssertEqual(calls, [secondTarget + "|copyPathLine", firstTarget + "|openInVSCode"])
         XCTAssertFalse(firstMenu.items.contains { $0.identifier?.rawValue.contains("first.swift") == true },
