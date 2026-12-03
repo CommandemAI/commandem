@@ -1,0 +1,90 @@
+package rules
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/registry"
+)
+
+func idleFixture(idleFor time.Duration, name string) ([]AdmIdleLane, []AdmReadyWork) {
+	return []AdmIdleLane{{Key: "addr-1", Name: name, Project: "P", Agent: "claude", IdleSince: admNow.Add(-idleFor)}},
+		[]AdmReadyWork{{Project: "P", Count: 2, Mission: "Ship it", Top: "write the fix"}}
+}
+
+func TestIdleLaneFiresWithReadyWork(t *testing.T) {
+	lanes, work := idleFixture(15*time.Minute, "claude-3")
+	got := IdleLaneTriggers(admNow, 0, lanes, work)
+	if len(got) != 1 || got[0].Trigger != TriggerIdleLaneReadyWork {
+		t.Fatalf("want one idle-lane escalation, got %+v", got)
+	}
+	for _, want := range []string{"claude-3", "write the fix", "Ship it", "15m"} {
+		if !strings.Contains(got[0].Evidence, want) {
+			t.Fatalf("evidence missing %q: %s", want, got[0].Evidence)
+		}
+	}
+	// Same set, same ID (debounce key); a different set, a different ID.
+	again := IdleLaneTriggers(admNow.Add(time.Minute), 0, lanes, work)
+	if again[0].ID != got[0].ID {
+		t.Fatalf("same idle set changed ID: %s vs %s", again[0].ID, got[0].ID)
+	}
+	lanes = append(lanes, AdmIdleLane{Key: "addr-2", Project: "P", IdleSince: admNow.Add(-20 * time.Minute)})
+	if IdleLaneTriggers(admNow, 0, lanes, work)[0].ID == got[0].ID {
+		t.Fatal("changed idle set kept the same ID")
+	}
+}
+
+func TestIdleLaneControls(t *testing.T) {
+	lanes, work := idleFixture(15*time.Minute, "claude-3")
+	cases := map[string]func() []AdmiralEscalation{
+		"drained queue": func() []AdmiralEscalation { return IdleLaneTriggers(admNow, 0, lanes, nil) },
+		"drained count": func() []AdmiralEscalation {
+			return IdleLaneTriggers(admNow, 0, lanes, []AdmReadyWork{{Project: "P"}})
+		},
+		"idle under N": func() []AdmiralEscalation {
+			l, w := idleFixture(9*time.Minute, "claude-3")
+			return IdleLaneTriggers(admNow, 0, l, w)
+		},
+		"configured N raises the line": func() []AdmiralEscalation { return IdleLaneTriggers(admNow, 20, lanes, work) },
+		"admiral lane": func() []AdmiralEscalation {
+			l, w := idleFixture(time.Hour, "admiral")
+			return IdleLaneTriggers(admNow, 0, l, w)
+		},
+		"antigravity-1": func() []AdmiralEscalation {
+			l, w := idleFixture(time.Hour, "antigravity-1")
+			return IdleLaneTriggers(admNow, 0, l, w)
+		},
+		"unknown idle time": func() []AdmiralEscalation {
+			l, w := idleFixture(0, "claude-3")
+			l[0].IdleSince = time.Time{}
+			return IdleLaneTriggers(admNow, 0, l, w)
+		},
+		"other project has the work": func() []AdmiralEscalation {
+			return IdleLaneTriggers(admNow, 0, lanes, []AdmReadyWork{{Project: "Q", Count: 1, Top: "x"}})
+		},
+	}
+	for name, run := range cases {
+		if got := run(); len(got) != 0 {
+			t.Errorf("%s fired: %+v", name, got)
+		}
+	}
+}
+
+func TestReadyWorkForCountsOnlyOpenNonOwnerTasks(t *testing.T) {
+	ms := []registry.Mission{
+		{Title: "later", Status: "later", Tasks: []registry.MissionTask{{Title: "ignored"}}},
+		{Title: "next one", Status: "next", Tasks: []registry.MissionTask{{Title: "n1"}}},
+		{Title: "now one", Status: "now", Tasks: []registry.MissionTask{
+			{Title: "d", Done: true}, {Title: "owner", State: "ask"}, {Title: "skipped", State: "skip"}, {Title: "n0"},
+		}},
+		{Title: "done", Status: "done", Tasks: []registry.MissionTask{{Title: "old"}}},
+	}
+	w := ReadyWorkFor("P", ms)
+	if w.Count != 2 || w.Top != "n0" || w.Mission != "now one" {
+		t.Fatalf("got %+v", w)
+	}
+	if w := ReadyWorkFor("P", ms[2:3:3][:0]); w.Count != 0 {
+		t.Fatalf("empty roadmap has ready work: %+v", w)
+	}
+}

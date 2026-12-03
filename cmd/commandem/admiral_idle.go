@@ -1,0 +1,71 @@
+package main
+
+import (
+	"os"
+	"strconv"
+
+	"github.com/CommandemAI/commandem/internal/admiral"
+	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/workbenchlane"
+)
+
+// admiralIdleLaneMinutes is the idle threshold of the idle-lane trigger.
+// COMMANDEM_IDLE_LANE_MINUTES overrides the default (rules.AdmIdleLaneMinutes).
+func admiralIdleLaneMinutes() int {
+	if n, err := strconv.Atoi(os.Getenv("COMMANDEM_IDLE_LANE_MINUTES")); err == nil && n > 0 {
+		return n
+	}
+	return 0
+}
+
+// admiralIdleLanes lists idle live lanes from the chat ledger, named by the
+// trusted name registry and normalized to their base project.
+func admiralIdleLanes(lanes func() ([]chatlanes.Entry, error)) func() ([]rules.AdmIdleLane, error) {
+	return func() ([]rules.AdmIdleLane, error) {
+		entries, err := lanes()
+		if err != nil {
+			return nil, err
+		}
+		configs, err := registry.Load()
+		if err != nil {
+			return nil, err
+		}
+		tagged := make([]workbenchlane.Tagged, 0, len(configs))
+		for _, c := range configs {
+			tagged = append(tagged, workbenchlane.Tagged{Name: c.Name, Tags: c.Tags})
+		}
+		nameFor := func(l chatlanes.Entry) string {
+			if l.PreferenceKey == nil {
+				return ""
+			}
+			return announce.NameForPreferenceKey(*l.PreferenceKey)
+		}
+		return admiral.IdleLanes(entries, admiralProcessMatches, nameFor,
+			func(p string) string { return workbenchlane.NormalizeProject(p, tagged) }), nil
+	}
+}
+
+// admiralReadyWork reads every base project's roadmap for open pending tasks.
+func admiralReadyWork() ([]rules.AdmReadyWork, error) {
+	configs, err := registry.Load()
+	if err != nil {
+		return nil, err
+	}
+	var out []rules.AdmReadyWork
+	for _, c := range configs {
+		if workbenchlane.IsLaneProject(c.Tags, c.WorkingDir) {
+			continue
+		}
+		cfg, err := registry.LoadManifest(c.WorkingDir)
+		if err != nil {
+			continue // a project without a readable roadmap has no ready work
+		}
+		if w := rules.ReadyWorkFor(c.Name, cfg.Missions); w.Count > 0 {
+			out = append(out, w)
+		}
+	}
+	return out, nil
+}
