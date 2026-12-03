@@ -139,7 +139,7 @@ func (w *codexStderr) Write(p []byte) (int, error) {
 
 // Each watched turn owns its app-server process. The thread persists in Codex;
 // stdin remains available for request responses while generation is in flight.
-func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (sid string, retErr error) {
+func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt string, emit func(ChatEvent), images ...[]byte) (sid string, retErr error) {
 	sid = resume
 	// Mirrors chat.go's COMMANDEM_CHAT_TIMING instrumentation for Claude's
 	// resume-per-turn path (Mission 663): the watched Codex app-server turn
@@ -360,7 +360,11 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			}
 		}
 	}
-	turnParams := map[string]any{"threadId": sid, "cwd": opts.WorkingDir, "approvalPolicy": approvalPolicy, "approvalsReviewer": "user", "sandboxPolicy": turnSandbox, "input": []any{map[string]any{"type": "text", "text": prompt, "text_elements": []any{}}}}
+	var input []any
+	if prompt != "" || len(images) == 0 {
+		input = append(input, map[string]any{"type": "text", "text": prompt, "text_elements": []any{}})
+	}
+	turnParams := map[string]any{"threadId": sid, "cwd": opts.WorkingDir, "approvalPolicy": approvalPolicy, "approvalsReviewer": "user", "sandboxPolicy": turnSandbox}
 	if opts.Model != "" && opts.Model != "default" {
 		turnParams["model"] = opts.Model
 	}
@@ -376,6 +380,18 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			return sid, err
 		}
 	}
+	if len(images) > 0 {
+		paths, cleanup, err := stageCodexChatImages(images)
+		if err != nil {
+			emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: err.Error()})
+			return sid, nil
+		}
+		defer cleanup()
+		for _, path := range paths {
+			input = append(input, map[string]any{"type": "localImage", "path": path})
+		}
+	}
+	turnParams["input"] = input
 	result, err = rpc("turn/start", turnParams)
 	if err != nil {
 		var rejected *codexRPCRejection

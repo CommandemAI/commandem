@@ -2,6 +2,7 @@ package agents
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net"
@@ -91,7 +92,7 @@ func TestCodexAppServerFixture(t *testing.T) {
 					ExcludeSlashTmp     bool
 					ExcludeTmpdirEnvVar bool
 				}
-				Input []struct{ Text string }
+				Input []struct{ Type, Text, Path string }
 			}
 			_ = json.Unmarshal(m.Params, &p)
 			wantPolicy := "workspaceWrite"
@@ -107,6 +108,24 @@ func TestCodexAppServerFixture(t *testing.T) {
 			}
 			if want := os.Getenv("COMMANDEM_TEST_EXPECT_EFFORT"); want != "" && p.Effort != want {
 				os.Exit(9)
+			}
+			if want := os.Getenv("COMMANDEM_TEST_WATCHED_IMAGE"); want != "" {
+				if len(p.Input) != 2 || p.Input[0].Type != "text" || p.Input[1].Type != "localImage" {
+					os.Exit(41)
+				}
+				path := p.Input[1].Path
+				data, err := os.ReadFile(path)
+				if err != nil || !filepath.IsAbs(path) || base64.StdEncoding.EncodeToString(data) != want {
+					os.Exit(42)
+				}
+				file, err := os.OpenFile(os.Getenv("COMMANDEM_TEST_WATCHED_IMAGE_PATH"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+				if err != nil {
+					os.Exit(43)
+				}
+				_, writeErr := file.WriteString(path + "\n")
+				if closeErr := file.Close(); writeErr != nil || closeErr != nil {
+					os.Exit(44)
+				}
 			}
 			requireElicitation = p.Input[0].Text == "require-elicitation"
 			response(map[string]any{"turn": map[string]string{"id": "turn"}})
