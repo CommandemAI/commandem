@@ -32,6 +32,7 @@ struct ProjectPlanView: View {
         .safeAreaInset(edge: .top) {
             if let stale { StaleDataBanner(reason: stale, onRetry: { Task { await load() } }).padding(.horizontal, 12) }
         }
+        .loadedMarker("projectPlan.loaded", when: roadmap != nil || error != nil)
         .navigationTitle("\(project) plan")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
@@ -93,6 +94,7 @@ struct ProjectQueueView: View {
         .safeAreaInset(edge: .top) {
             if let stale { StaleDataBanner(reason: stale, onRetry: { Task { await load() } }).padding(.horizontal, 12) }
         }
+        .loadedMarker("projectQueue.loaded", when: data != nil || error != nil)
         .navigationTitle("\(project) queue")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $reviewTarget) { target in NavigationStack { RunDiffView(target: target) } }
@@ -147,6 +149,7 @@ struct ProjectDiffsView: View {
                 ProgressView("Loading diffs…")
             }
         }
+        .loadedMarker("projectDiff.loaded", when: targets != nil || error != nil)
         .navigationTitle("\(project) diffs")
         .navigationBarTitleDisplayMode(.inline)
         .task {
