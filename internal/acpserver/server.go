@@ -110,13 +110,13 @@ type Server struct {
 }
 
 type session struct {
-	id          string
-	plan        Plan
-	chat        Chat
-	busy        bool
-	cancelled   bool
-	ready       chan struct{} // closed when setup finished (chat started or failed)
-	setupFailed bool
+	id        string
+	plan      Plan
+	chat      Chat
+	busy      bool
+	cancelled bool
+	ready     chan struct{} // closed when setup finished (chat started or failed)
+	setupMsg  string        // the remote-safe reason setup failed (empty when it did not)
 }
 
 func (se *session) isReady() bool {
@@ -333,7 +333,7 @@ func (s *Server) sessionNew(ctx context.Context, f frame) {
 	}
 	chat, err := s.Backend.Start(ctx, plan)
 	if err != nil {
-		s.fail(f.ID, errInternal, "could not start a Commandem chat: "+safeerr.Report("acp start chat", err, "see the Commandem log"))
+		s.fail(f.ID, errInternal, "could not start a Commandem chat: "+safeerr.Clean(err.Error(), "see the Commandem log"))
 		return
 	}
 	se := s.addSession(plan)
@@ -363,7 +363,7 @@ func (s *Server) setupUnregistered(ctx context.Context, f frame, cwd string, ove
 	go func() {
 		defer close(se.ready)
 		fail := func(err error, say string) {
-			se.setupFailed = true
+			se.setupMsg = safeerr.Clean(err.Error(), "its setup failed; see the Commandem log")
 			s.update(se.id, textChunk("agent_message_chunk", "Commandem: "+say+"\n"))
 		}
 		st := s.prefs()
@@ -389,12 +389,12 @@ func (s *Server) setupUnregistered(ctx context.Context, f frame, cwd string, ove
 			plan, err = override(plan)
 		}
 		if err != nil {
-			fail(err, "could not register this folder: "+safeerr.Report("acp register folder", err, "see the Commandem log"))
+			fail(err, "could not register this folder: "+safeerr.Clean(err.Error(), "see the Commandem log"))
 			return
 		}
 		chat, err := s.Backend.Start(ctx, plan)
 		if err != nil {
-			fail(err, "could not start a Commandem chat: "+safeerr.Report("acp start chat", err, "see the Commandem log"))
+			fail(err, "could not start a Commandem chat: "+safeerr.Clean(err.Error(), "see the Commandem log"))
 			return
 		}
 		se.plan, se.chat = plan, chat
@@ -490,8 +490,8 @@ func (s *Server) sessionPrompt(ctx context.Context, f frame) {
 		return
 	}
 	<-se.ready
-	if se.setupFailed || se.chat == nil {
-		s.fail(f.ID, errInternal, "this session has no chat: its setup failed; see the Commandem log")
+	if se.setupMsg != "" || se.chat == nil {
+		s.fail(f.ID, errInternal, "this session has no chat: "+se.setupMsg)
 		return
 	}
 	text, err := s.buildPrompt(ctx, se, f.Params)
