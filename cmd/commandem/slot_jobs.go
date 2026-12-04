@@ -151,7 +151,10 @@ func slotDetach(label, prioFlag string, argv []string) int {
 		ph := buildslot.Job{ID: id, Label: label, Command: slotReceiptCommand(argv), CWD: cwd, State: buildslot.JobQueued,
 			Detached: true, QueuedAt: time.Now(), Log: logPath}
 		_ = buildslot.WriteJob(ph)
-		if jl, err := slotLaunchdSubmit(id, exe, args, append(os.Environ(), slotJobEnv+"="+id, slotDetachedEnv+"=1"), cwd, logPath, slotEnvFilePath(buildslot.JobsDir(), id)); err == nil {
+		// COMMANDEM_SLOT_NO_LAUNCHD=1 is a test knob that exercises the setsid fallback.
+		if os.Getenv("COMMANDEM_SLOT_NO_LAUNCHD") == "1" {
+			// fall through to the setsid child
+		} else if jl, err := slotLaunchdSubmit(id, exe, args, append(os.Environ(), slotJobEnv+"="+id, slotDetachedEnv+"=1"), cwd, logPath, slotEnvFilePath(buildslot.JobsDir(), id)); err == nil {
 			fmt.Fprintf(os.Stderr, "commandem: slot: job %s (%s) is queued in the background (launchd job %s) and will outlive this session or turn.\n", id, label, jl)
 			fmt.Fprintf(os.Stderr, "commandem: slot: result: `commandem slot status %s`; its output: %s\n", id, logPath)
 			return 0
@@ -173,14 +176,11 @@ func slotDetach(label, prioFlag string, argv []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: slot: cannot detach: %v\n", err)
 		return 1
 	}
-	pid := child.Process.Pid
 	_ = child.Process.Release()
-	// The child writes its own record; this one covers the moments before it
-	// does, with the child's pid, so a child that dies at once still reads gone.
-	cwd, _ := os.Getwd()
-	j := buildslot.Job{ID: id, Label: label, Command: slotReceiptCommand(argv), CWD: cwd, State: buildslot.JobQueued,
-		Detached: true, PID: pid, PIDStart: buildslot.ProcStart(pid), QueuedAt: time.Now(), Log: logPath}
-	_ = buildslot.WriteJob(j)
+	// The placeholder written above already shows the job; the child writes its
+	// own record with its pid. Writing a queued record here, after the child has
+	// started, could overwrite a fast child's done record (a finished job then
+	// read gone).
 	fmt.Fprintf(os.Stderr, "commandem: slot: job %s (%s) is queued in the background and will outlive this session or turn.\n", id, label)
 	fmt.Fprintf(os.Stderr, "commandem: slot: result: `commandem slot status %s`; its output: %s\n", id, logPath)
 	return 0
