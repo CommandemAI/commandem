@@ -675,8 +675,8 @@ func foldRows(in Inputs) []Row {
 			observed[provider] = true
 		}
 	}
-	// Antigravity comes before legacy Gemini (Google moved personal accounts
-	// from Gemini CLI to Antigravity; Gemini remains API-key only).
+	// Antigravity comes before Gemini. They are separate agents (Google moved
+	// personal accounts from Gemini CLI to Antigravity; Gemini uses an API key).
 	if len(in.AntigravityAccounts) == 0 {
 		rows = append(rows, Row{Provider: "antigravity", Account: agentaccount.DefaultName, Kind: "subscription", Window: "plan", Evidence: EvidenceUnreported, Source: "Antigravity CLI does not expose a subscription-quota feed to Commandem"})
 	}
@@ -688,7 +688,7 @@ func foldRows(in Inputs) []Row {
 		geminiAccounts = []GeminiAccount{{Name: agentaccount.DefaultName, Source: "authentication not validated"}}
 	}
 	for _, account := range geminiAccounts {
-		g := Row{Provider: "gemini", Account: account.Name, Kind: "subscription", Window: "plan", Evidence: EvidenceUnreported, Source: account.Source + "; legacy API-key-only provider (Google moved personal accounts to Antigravity); quota percentage and reset are not reported by Gemini"}
+		g := Row{Provider: "gemini", Account: account.Name, Kind: "subscription", Window: "plan", Evidence: EvidenceUnreported, Source: account.Source + "; Gemini API key route, separate from Antigravity; quota percentage and reset are not reported by Gemini"}
 		if len(geminiAccounts) == 1 {
 			g.AsOf, g.Freshness = Stamp(in.GeminiObserved), Age(in.Now, in.GeminiObserved)
 			if in.ReceiptsError {
@@ -707,12 +707,12 @@ func foldRows(in Inputs) []Row {
 			g.LimitState, g.Evidence = LimitAt, EvidenceObserved
 			g.AsOf, g.Freshness = Stamp(account.LimitAt), Age(in.Now, account.LimitAt)
 			g.UsedPct = nil
-			g.Source = account.Source + "; legacy API-key-only provider (Google moved personal accounts to Antigravity); Gemini reported a usage limit; quota percentage and reset are unknown"
+			g.Source = account.Source + "; Gemini API key route, separate from Antigravity; Gemini reported a usage limit; quota percentage and reset are unknown"
 		}
 		rows = append(rows, g)
 	}
 	if len(geminiAccounts) > 1 {
-		g := Row{Provider: "gemini", Kind: "activity", Window: "daily", Evidence: EvidenceUnreported, AsOf: Stamp(in.GeminiObserved), Freshness: Age(in.Now, in.GeminiObserved), Source: fmt.Sprintf("legacy API-key-only provider (Google moved personal accounts to Antigravity); %d requests across configured profiles (ours, receipt turns today); account attribution unavailable", requests)}
+		g := Row{Provider: "gemini", Kind: "activity", Window: "daily", Evidence: EvidenceUnreported, AsOf: Stamp(in.GeminiObserved), Freshness: Age(in.Now, in.GeminiObserved), Source: fmt.Sprintf("Gemini API key route, separate from Antigravity; %d requests across configured profiles (ours, receipt turns today); account attribution unavailable", requests)}
 		if in.ReceiptsError {
 			g.Source = "receipts unavailable; aggregate request count unknown"
 		}

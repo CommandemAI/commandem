@@ -76,7 +76,7 @@ const AGENT_NAMES: Record<string, string> = {
   claude: "Claude",
   codex: "Codex",
   antigravity: "Antigravity",
-  gemini: "Gemini (API key, legacy)",
+  gemini: "Gemini",
   copilot: "Copilot",
 };
 
