@@ -169,8 +169,44 @@ enum ChatTabShortLabel {
         // Antigravity serves Gemini, Claude and open models; its caption keeps
         // the Antigravity name (the label passed in) plus the family word.
         case "antigravity": return family(claude + google)
-        default: return nil
+        // Every other registered agent shows the family of the model it routes
+        // to, under its own short brand (owner decision 2026-12-03). Whole-word
+        // matching, so "provider" is never "Pro".
+        case "local": return nil
+        default:
+            let brand = shortBrand(agent: agent, label: agentLabel)
+            return tokenFamily(brand: brand, model: lower) ?? brand
         }
+    }
+
+    /// "Grok Build (experimental)" -> "Grok", "OpenCode (ACP, preview)" ->
+    /// "OpenCode", "Copilot CLI" -> "Copilot": the brand without its setup tail.
+    static func shortBrand(agent: String, label: String) -> String {
+        var words = label.split(separator: "(").first.map(String.init)?
+            .split(whereSeparator: \.isWhitespace).map(String.init) ?? [label]
+        while words.count > 1, let last = words.last, last == "CLI" || last == "Build" { words.removeLast() }
+        return words.isEmpty ? label : words.joined(separator: " ")
+    }
+
+    /// Family words by agent vocabulary: Claude, Google, Codex (Sol, Luna, Terra,
+    /// Max, Mini) and Grok. The same 20-character rule as `family` applies.
+    private static let tokenFamilies: [(String, String)] = [
+        ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"), ("fable", "Fable"),
+        // Codex families first: "gpt-5.6-sol-ultra" is Sol with an effort suffix.
+        ("sol", "Sol"), ("luna", "Luna"), ("terra", "Terra"), ("max", "Max"), ("mini", "Mini"),
+        ("heavy", "Heavy"), ("fast", "Fast"),
+        ("pro", "Pro"), ("ultra", "Ultra"), ("nano", "Nano"),
+    ]
+
+    private static func tokenFamily(brand: String, model: String) -> String? {
+        let tokens = Set(model.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init))
+        var name: String?
+        if tokens.contains("flash") { name = tokens.contains("lite") ? "Flash Lite" : "Flash" }
+        else if brand == "Grok", tokens.contains("code") { name = "Code" }
+        else { name = tokenFamilies.first { tokens.contains($0.0) }?.1 }
+        guard let name else { return nil }
+        let full = brand + " " + name
+        return full.count <= 20 ? full : brand + " " + (name.split(separator: " ").last.map(String.init) ?? name)
     }
 
     /// "qwen3-coder:30b" -> "Qwen Coder". Splits on - _ : /, capitalizes each

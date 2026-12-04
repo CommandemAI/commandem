@@ -11,7 +11,7 @@ final class ChatTabShortLabelPolicyTests: XCTestCase {
         ]
         let result = ChatTabShortLabel.resolution(for: inputs)
         XCTAssertEqual(result.labels.map(\.id), inputs.map(\.id))
-        XCTAssertEqual(result.labels.map(\.caption), ["Codex", "Claude Opus", "Qwen"])
+        XCTAssertEqual(result.labels.map(\.caption), ["Codex Sol", "Claude Opus", "Qwen"])
         XCTAssertEqual(result.metrics.inputVisits, inputs.count * 2)
     }
 
@@ -20,7 +20,7 @@ final class ChatTabShortLabelPolicyTests: XCTestCase {
             .init(id: 4, agent: "codex", agentLabel: "Codex", modelLabel: "GPT-6.1 Sol"),
             .init(id: 8, agent: "codex", agentLabel: "Codex", modelLabel: "GPT-6.1 Terra")
         ])
-        XCTAssertEqual(result.map(\.caption), ["Codex", "Codex 2"])
+        XCTAssertEqual(result.map(\.caption), ["Codex Sol", "Codex Terra"])
         XCTAssertEqual(result.map(\.id), [4, 8])
     }
 
@@ -40,11 +40,11 @@ final class ChatTabShortLabelPolicyTests: XCTestCase {
         ]
         let first = ChatTabShortLabel.labels(for: inputs)
         XCTAssertEqual(first.map(\.id), [8, 0, 19])
-        XCTAssertEqual(first.map(\.caption), ["Codex", "Codex 2", "Codex 3"])
+        XCTAssertEqual(first.map(\.caption), ["Codex Sol", "Codex Sol 2", "Codex Sol 3"])
         let reordered = [inputs[2], inputs[0], inputs[1]]
         let second = ChatTabShortLabel.labels(for: reordered)
         XCTAssertEqual(second.map(\.id), [19, 8, 0])
-        XCTAssertEqual(second.map(\.caption), ["Codex", "Codex 2", "Codex 3"])
+        XCTAssertEqual(second.map(\.caption), ["Codex Sol", "Codex Sol 2", "Codex Sol 3"])
     }
 
     func testCustomAgentNameIsExplicitAndCustomOrdinalsAreReserved() {
@@ -55,7 +55,7 @@ final class ChatTabShortLabelPolicyTests: XCTestCase {
             .init(id: 9, agent: "codex", agentLabel: "Codex", modelLabel: "Terra")
         ]
         XCTAssertEqual(ChatTabShortLabel.labels(for: inputs).map(\.caption),
-                       ["Codex", "Codex 2", "Codex 3", "Codex 4"])
+                       ["Codex", "Codex 2", "Codex 3", "Codex Terra"])
         XCTAssertEqual(inputs[0].name, .custom("Codex"))
     }
 
@@ -88,8 +88,8 @@ final class ChatTabShortLabelPolicyTests: XCTestCase {
         let result = ChatTabShortLabel.resolution(for: inputs)
         XCTAssertEqual(result.labels.map(\.id), inputs.map(\.id))
         XCTAssertEqual(Set(result.labels.map(\.caption)).count, count)
-        XCTAssertEqual(result.labels.first?.caption, "Codex")
-        XCTAssertEqual(result.labels.last?.caption, "Codex 800")
+        XCTAssertEqual(result.labels.first?.caption, "Codex Sol")
+        XCTAssertEqual(result.labels.last?.caption, "Codex Sol 800")
         XCTAssertEqual(result.metrics.inputVisits, count * 2)
         XCTAssertLessThanOrEqual(result.metrics.tokenVisits, count * 2)
         XCTAssertLessThanOrEqual(result.metrics.ordinalCandidatesExamined, count * 2)
