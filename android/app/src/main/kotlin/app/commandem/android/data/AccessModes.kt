@@ -65,11 +65,24 @@ object AccessModes {
     val orderedAgents = listOf("claude", "codex", "antigravity", "gemini", "local")
 
     /** The agent's display name, as the Mac's ChatAgentPrefs.label falls back to it. */
-    fun agentLabel(agent: String): String = when (agent) {
-        "gemini" -> "Gemini"
-        "antigravity" -> "Antigravity"
-        else -> agent.removePrefix("acp:").replaceFirstChar { it.uppercase() }
-    }
+    fun agentLabel(agent: String): String =
+        AGENT_LABELS[agent] ?: agent.removePrefix("acp:").replaceFirstChar { it.uppercase() }
+
+    /**
+     * Mirrors contract/agent_display.json (the Go catalog's words). AccessModesTest
+     * fails when any id here drifts from the contract, so edit the contract
+     * first, then this table.
+     */
+    val AGENT_LABELS: Map<String, String> = mapOf(
+        "claude" to "Claude",
+        "codex" to "Codex",
+        "gemini" to "Gemini",
+        "antigravity" to "Antigravity",
+        "goose" to "Goose",
+        "local" to "Local",
+        "grok" to "Grok Build (experimental)",
+        "muse" to "Meta Muse (experimental)",
+    )
 
     /** The one-line description shown under a mode's name in the menu. */
     fun description(mode: String, agent: String): String {
