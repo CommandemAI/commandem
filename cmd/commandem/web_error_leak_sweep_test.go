@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/CommandemAI/commandem/internal/errleak"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // webLeakRoutes are the web/mobile API routes (the phone and the Outpost node
@@ -39,6 +40,25 @@ func TestWebAPIResponsesNeverLeakInternalErrors(t *testing.T) {
 	// Corrupt state where the handlers expect files: a directory in place of a
 	// registry file makes reads fail with an OS error that names the path.
 	_ = os.MkdirAll(filepath.Join(root, "support", "projects.json"), 0o700)
+	// Registered projects that cannot be read: a manifest that is a directory
+	// (the OS error names its path), a corrupt manifest, and a folder that is
+	// gone. Handlers that aggregate projects must not echo any of that.
+	for name, setup := range map[string]func(dir string){
+		"leakdir": func(dir string) { _ = os.MkdirAll(filepath.Join(dir, registry.ManifestName), 0o700) },
+		"leakcorrupt": func(dir string) {
+			_ = os.WriteFile(filepath.Join(dir, registry.ManifestName), []byte("[[mission\nid = "), 0o600)
+		},
+		"leakgone": func(dir string) { _ = os.RemoveAll(dir) },
+	} {
+		dir := filepath.Join(root, "projects", name)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		setup(dir)
+		if _, err := registry.Register(registry.ProjectConfig{Name: name, WorkingDir: dir}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	s := newTestWebServer(t)
 	bodies := []string{
 		``, `{`, `{"a":`, `null`, `[]`, `"x"`, `{"project":"../../etc/passwd"}`,
