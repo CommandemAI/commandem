@@ -85,6 +85,14 @@ if [[ "$status" == 0 ]]; then
     echo "nightly-suite: PASS at $sha"
     exit 0
 fi
+# A killed or verdict-less run (no Go test verdict line, or death by signal)
+# proves nothing either way: record it as inconclusive, queued for rerun, and
+# never as green or as a test failure (Mission m-e0a9666c).
+if [[ "$what" == "make test" ]] && { [[ "$status" -ge 128 ]] || ! grep -qE '^(ok[[:space:]]|FAIL[[:space:]]|--- FAIL|PASS$)' "$log"; }; then
+    record inconclusive
+    echo "nightly-suite: INCONCLUSIVE at $sha ($what exit $status, no test verdict); queued for rerun, log $log" >&2
+    exit "$status"
+fi
 record fail
 
 echo "nightly-suite: FAIL at $sha ($what exit $status), log $log" >&2
