@@ -169,6 +169,8 @@ struct BridgePaneView: View {
     /// tile is hidden, so existing fixtures render as before.
     var previewAdmiral: OverviewTile? = nil
     var previewAdmiralLines: [String] = []
+    /// Frozen morning brief card for snapshots (nil in a fixed Bridge with none).
+    var previewMorningBrief: MorningBriefCard? = nil
 
     @State private var loaded: BridgeLive.Result?
     @State private var held: BridgeLive.Result?
@@ -259,6 +261,7 @@ struct BridgePaneView: View {
                                     fixed: fixedInput != nil, previewTile: previewAdmiral,
                                     previewLines: previewAdmiralLines, now: now,
                                     open: { model.pendingWindowCommand = AdmiralTab.windowCommand }),
+                                morningBrief: fixedInput == nil ? MorningBriefCard(commandemPath: model.commandemPath) : previewMorningBrief,
                                 launchSquadron: { model.pendingWindowCommand = "launchSquadron" },
                                 openPlan: { paneHost?.handoff(.pane(.plan)) },
                                 toggleCommandSection: { section in
@@ -365,6 +368,7 @@ struct BridgePaneView: View {
         // Off the main thread (the store's runner is not main-actor); a
         // missing verb shows "unavailable" on the tile, never an error.
         Task { await BridgeAdmiralTile.refresh(commandemPath: commandemPath) }
+        Task { await MorningBriefStore.shared.refresh(commandemPath: commandemPath) }
         captureAvatars()
         // The fleet view reads concurrently with the rest, off the main actor,
         // on the same cadence. A failed read keeps the last good value, labeled
