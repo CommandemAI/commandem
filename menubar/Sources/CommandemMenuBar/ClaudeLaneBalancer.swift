@@ -12,6 +12,9 @@ struct AccountLaneLoad: Equatable {
     var liveLanes: Int?
     /// Shared by profiles signed in as one login; those count as ONE account.
     var sameLogin: String?
+    /// `billing_kind` from `usage --fleet --json` ("subscription" or
+    /// "api_credits"), read from the sign-in itself. nil when not reported.
+    var billingKind: String? = nil
 }
 
 enum ClaudeLaneBalancer {
@@ -41,14 +44,22 @@ enum ClaudeLaneBalancer {
         return best?.name
     }
 
-    /// Only subscription accounts are candidates. The kind comes from the
-    /// account's product family (provider metadata: "consumer" is a
-    /// subscription login, "commercial" is API credits), never from its name.
-    /// An account whose family is not yet known is not a candidate.
+    /// Only subscription accounts are candidates. The sign-in's own
+    /// `billing_kind` (from `usage --fleet`) decides first: "api_credits" is
+    /// never a candidate, "subscription" is. With no reported kind an account
+    /// is a candidate only when its product-family metadata says "consumer"
+    /// ("commercial" is API credits). Never decided by name; an unknown
+    /// account is not a candidate.
     static func subscriptionCandidates(loads: [AccountLaneLoad],
                                        accounts: [AgentAccountProfiles.Account]) -> [String] {
-        let subscription = Set(accounts.filter { $0.productFamily == "consumer" }.map(\.name))
-        return loads.map(\.name).filter(subscription.contains)
+        let consumer = Set(accounts.filter { $0.productFamily == "consumer" }.map(\.name))
+        return loads.filter { load in
+            switch load.billingKind {
+            case "api_credits": return false
+            case "subscription": return true
+            default: return consumer.contains(load.name)
+            }
+        }.map(\.name)
     }
 
     /// Decodes the `accounts` of `commandem capacity --json` for one provider.
@@ -74,10 +85,29 @@ enum ClaudeLaneBalancer {
         return (env.same_account ?? []).filter { $0.provider == provider }.map(\.accounts)
     }
 
-    /// Labels each account that sits in a same-login group with that group.
-    static func labeled(_ loads: [AccountLaneLoad], groups: [[String]]) -> [AccountLaneLoad] {
+    /// Reads each Claude account's `billing_kind` from the fleet usage rows
+    /// (`rows[]`: a subscription account's 5h/7d rows or a credit account's
+    /// spend row). Accounts with no reported kind are absent.
+    static func billingKinds(fromFleetJSON data: Data) -> [String: String] {
+        struct Row: Decodable { let provider: String; let account: String?; let billing_kind: String? }
+        struct Envelope: Decodable { let rows: [Row]? }
+        guard let env = try? JSONDecoder().decode(Envelope.self, from: data) else { return [:] }
+        var out: [String: String] = [:]
+        for row in env.rows ?? [] where row.provider == "claude" || row.provider == "anthropic" {
+            guard let account = row.account, let kind = row.billing_kind, !kind.isEmpty else { continue }
+            // Credits win if any row of an account says so.
+            if out[account] != "api_credits" { out[account] = kind }
+        }
+        return out
+    }
+
+    /// Labels each account that sits in a same-login group with that group,
+    /// and with its reported billing kind.
+    static func labeled(_ loads: [AccountLaneLoad], groups: [[String]],
+                        billing: [String: String] = [:]) -> [AccountLaneLoad] {
         loads.map { load in
             var out = load
+            out.billingKind = billing[load.name]
             if let i = groups.firstIndex(where: { $0.contains(load.name) }) { out.sameLogin = "group\(i)" }
             return out
         }
@@ -103,7 +133,8 @@ enum ClaudeLaneBalanceCache {
         // Which profiles are one login comes from the cached fleet usage read.
         let fleet = await runner(commandemPath, ["usage", "--fleet", "--cached", "--json"])
         let groups = fleet.ok ? ClaudeLaneBalancer.sameLoginGroups(fromFleetJSON: Data(fleet.output.utf8), provider: "claude") : []
-        loads = ClaudeLaneBalancer.labeled(decoded, groups: groups)
+        let billing = fleet.ok ? ClaudeLaneBalancer.billingKinds(fromFleetJSON: Data(fleet.output.utf8)) : [:]
+        loads = ClaudeLaneBalancer.labeled(decoded, groups: groups, billing: billing)
     }
 
     /// The balanced account for a new Claude chat from the cached counts, or nil.
