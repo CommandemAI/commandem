@@ -55,6 +55,15 @@ type Msg struct {
 	Details           []sessiongraph.ActivityDetail `json:"details,omitempty"`
 	EarlierSteps      int                           `json:"earlierSteps,omitempty"`
 	ActivityTruncated bool                          `json:"activityTruncated,omitempty"`
+	// Usage the model server reported for the turn (assistant lines only),
+	// so the all-agents Usage pane can read it. Additive: a line from before
+	// this, or from a server that reported nothing, carries none (unknown,
+	// not zero). Cwd lets a reader attribute the tokens to a project.
+	UsageReported bool   `json:"usageReported,omitempty"`
+	PromptTokens  int    `json:"promptTokens,omitempty"`
+	OutputTokens  int    `json:"outputTokens,omitempty"`
+	Cwd           string `json:"cwd,omitempty"`
+	Model         string `json:"model,omitempty"`
 }
 
 // ToolCall is a model-proposed operation. Arguments is the raw JSON object
@@ -1138,7 +1147,8 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 				return err
 			}
 		}
-		if err := appendMessage(opts.WorkingDir, id, Msg{Role: "assistant", Text: answer, TS: nowRFC(), Details: activity.Details, EarlierSteps: activity.EarlierSteps, ActivityTruncated: activity.Truncated}); err != nil {
+		if err := appendMessage(opts.WorkingDir, id, Msg{Role: "assistant", Text: answer, TS: nowRFC(), Details: activity.Details, EarlierSteps: activity.EarlierSteps, ActivityTruncated: activity.Truncated,
+			UsageReported: usageReported, PromptTokens: inputTokens, OutputTokens: outputTokens, Cwd: opts.WorkingDir, Model: model}); err != nil {
 			return err
 		}
 	}
