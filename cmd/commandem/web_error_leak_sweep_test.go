@@ -1,0 +1,101 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/CommandemAI/commandem/internal/errleak"
+)
+
+// webLeakRoutes are the web/mobile API routes (the phone and the Outpost node
+// share these handlers). The sweep drives each with malformed and hostile
+// input and asserts no response body carries a path, a trace, a token or a raw
+// Go error string.
+var webLeakRoutes = []string{
+	"/api/admiral", "/api/admiral/say", "/api/approvals", "/api/approvals/decision", "/api/bots", "/api/bridge",
+	"/api/chat", "/api/chat/decision", "/api/chat/options", "/api/chat/steer", "/api/collaboration",
+	"/api/collaboration/recovery-inbox", "/api/comments", "/api/conduct/execute", "/api/conduct/plan",
+	"/api/dispatch", "/api/groups", "/api/health", "/api/inbox", "/api/inbox/decision", "/api/interaction-events",
+	"/api/link/challenge", "/api/link/poll", "/api/link/request", "/api/pair", "/api/pair/current",
+	"/api/pair/devices", "/api/pair/preflight", "/api/planning-sync", "/api/project", "/api/project/diff",
+	"/api/project/news", "/api/projects", "/api/push/key", "/api/push/subscribe", "/api/push/test",
+	"/api/push/unsubscribe", "/api/queue", "/api/roadmap", "/api/run/diff", "/api/session", "/api/session/archive",
+	"/api/sessions", "/api/status", "/api/steps", "/api/steps/answer", "/api/steps/done", "/api/swarm",
+	"/api/swarms", "/api/themes",
+}
+
+func TestWebAPIResponsesNeverLeakInternalErrors(t *testing.T) {
+	root := t.TempDir()
+	for _, key := range []string{"HOME", "USERPROFILE", "CFFIXED_USER_HOME"} {
+		t.Setenv(key, root)
+	}
+	t.Setenv("COMMANDEM_HOME", filepath.Join(root, "support"))
+	t.Setenv("COMMANDEM_SUPPORT_DIR", filepath.Join(root, "support"))
+	t.Setenv("COMMANDEM_NO_DOTENV", "1")
+	// Corrupt state where the handlers expect files: a directory in place of a
+	// registry file makes reads fail with an OS error that names the path.
+	_ = os.MkdirAll(filepath.Join(root, "support", "projects.json"), 0o700)
+	s := newTestWebServer(t)
+	bodies := []string{
+		``, `{`, `{"a":`, `null`, `[]`, `"x"`, `{"project":"../../etc/passwd"}`,
+		`{"project":"nope","id":"nope","session":"../../x","run":"nope","action":"kill"}`,
+		strings.Repeat("x", 4096),
+	}
+	var findings []string
+	for _, route := range webLeakRoutes {
+		for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete} {
+			for _, body := range bodies {
+				for _, query := range []string{"", "?project=nope&id=nope&session=../../x&run=nope"} {
+					var r *http.Request
+					if body == "" {
+						r = httptest.NewRequest(method, route+query, nil)
+					} else {
+						r = httptest.NewRequest(method, route+query, strings.NewReader(body))
+						r.Header.Set("Content-Type", "application/json")
+					}
+					r.Header.Set("Authorization", "Bearer test-web-token")
+					r.RemoteAddr = "127.0.0.1:50000"
+					w := httptest.NewRecorder()
+					func() {
+						defer func() {
+							if p := recover(); p != nil {
+								findings = append(findings, method+" "+route+query+": handler panicked")
+							}
+						}()
+						s.ServeHTTP(w, r)
+					}()
+					for _, f := range errleak.Check(w.Body.String(), root, "test-web-token") {
+						if !strings.Contains(w.Header().Get("Content-Type"), "text/event-stream") {
+							findings = append(findings, method+" "+route+query+" body="+clipLeak(body)+" -> "+f+" | "+clipLeak(w.Body.String()))
+						}
+					}
+				}
+			}
+		}
+	}
+	seen := map[string]bool{}
+	for _, f := range findings {
+		key := f
+		if i := strings.Index(f, " body="); i > 0 {
+			key = f[:strings.Index(f, "?")+0]
+			if j := strings.Index(f, " -> "); j > 0 {
+				key = f[:i] + f[j:]
+			}
+		}
+		if !seen[key] {
+			seen[key] = true
+			t.Error(f)
+		}
+	}
+}
+
+func clipLeak(s string) string {
+	if len(s) > 90 {
+		return s[:90] + "..."
+	}
+	return s
+}
