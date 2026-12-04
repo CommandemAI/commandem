@@ -419,6 +419,31 @@ func pinnedGlobal() Policy {
 	return g
 }
 
+// GlobalDigest is the SHA-256 of the global policy file as it stands, the value
+// a chat session pins when it starts (see LoadGlobalPinned).
+func GlobalDigest() [32]byte {
+	b, _ := os.ReadFile(GlobalPath())
+	return sha256.Sum256(b)
+}
+
+// LoadGlobalPinned is pinnedGlobal for ONE session: the global policy as read
+// now, but a file that no longer matches the digest the session started with
+// loses its power to lift the floor (the rest of the file still applies, so a
+// deny-tightening edit is honored). The process-wide pin above covers agent
+// runs; an interactive chat lives in the long-running app process, so each
+// chat gate keeps its own digest. A mid-session edit of policy.toml, made by
+// the agent or anyone else, therefore lifts nothing for that session; it takes
+// effect for the next one. Mission m-9f0d252a.
+func LoadGlobalPinned(want [32]byte) Policy {
+	g := LoadGlobal()
+	if GlobalDigest() == want {
+		return g
+	}
+	g.FloorMode = "hard"
+	g.refusedUnsafeAllow, g.UnsafeAllow = g.UnsafeAllow, nil
+	return g
+}
+
 // GlobalReadError is the owner policy.toml read or parse error, if any, on its
 // own so health can report it once for the fleet.
 func GlobalReadError() error { return LoadGlobal().readErr }
