@@ -1,3 +1,4 @@
+import Darwin
 import XCTest
 @testable import CommandemMenuBar
 
@@ -147,7 +148,8 @@ final class BridgeDashboardTests: XCTestCase {
     }
 
     func testFiftyProjectFleetStaysCapped() {
-        let d = derive(BridgeFixtures.dashboardCrowded)
+        let crowded = BridgeFixtures.dashboardCrowded
+        let d = derive(crowded)
         guard case .fleet(let fleet)? = d.items.first(where: { if case .fleet = $0 { return true }; return false })
         else { return XCTFail("Fleet missing") }
         XCTAssertEqual(fleet.total, 50)
@@ -155,9 +157,13 @@ final class BridgeDashboardTests: XCTestCase {
         XCTAssertEqual(fleet.hiddenActive, 50 - BridgeFleet.cardCap)
         XCTAssertLessThanOrEqual(d.items.filter { if case .squadron = $0 { return true }; return false }.count, BridgeDashboard.squadronCap)
         XCTAssertLessThanOrEqual(rows(d.items).count, 4 * BridgeDashboard.cardCap, "every card section capped")
-        let start = Date()
-        for _ in 0..<20 { _ = derive(BridgeFixtures.dashboardCrowded) }
-        XCTAssertLessThan(Date().timeIntervalSince(start) / 20, 0.05, "deriving the crowded screen stays under 50 ms")
+        // Measure thread CPU time (not wall-clock Date) with the fixture
+        // constructed outside the loop so concurrent load preemption and
+        // repeated JSON fixture decoding do not flake the 50 ms derive budget.
+        let startNS = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        for _ in 0..<20 { _ = derive(crowded) }
+        let elapsedSeconds = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - startNS) / 1_000_000_000
+        XCTAssertLessThan(elapsedSeconds / 20, 0.05, "deriving the crowded screen stays under 50 ms CPU")
     }
 
     func testDerivedScreenIsCachedPerInput() {
