@@ -60,12 +60,26 @@ else
     echo "nightly-suite: caffeinate not found; the machine may sleep during the run" >> "$log"
 fi
 (cd -- "$checkout" && "${suite[@]}") >> "$log" 2>&1 || status=$?
+# The Swift half (Mission m-e0a9666c): the nightly used to be Go only, so a
+# Swift break could sit green for days. nightly-swift.sh runs the ordinary
+# cohort (no app launch) and writes its own result line and last_green; it runs
+# whatever the Go result was, so one red never hides the other.
+swift_status=0
+if [[ -f "$repo/scripts/nightly-swift.sh" ]]; then
+    bash "$repo/scripts/nightly-swift.sh" "$checkout" "$log" "$sha" "$label" || swift_status=$?
+else
+    printf 'nightly-swift: result=skipped sha=%s reason=script-missing\n' "$sha" >> "$log"
+fi
 # The cheap check (build, vet, gofmt) also runs nightly so the project's
 # Checks tab, fed by its stored report, never goes stale while the suite
 # passes. It runs after the suite whatever the suite's result.
 check_status=0
 commandem check Commandem >> "$log" 2>&1 || check_status=$?
 what="make test"
+if [[ "$swift_status" != 0 ]]; then
+    if [[ "$status" == 0 ]]; then status=$swift_status; what="swift cohort"
+    else what="make test and swift cohort"; fi
+fi
 if [[ "$status" == 0 && "$check_status" != 0 ]]; then
     status=$check_status
     what="commandem check Commandem"
@@ -98,7 +112,7 @@ if [[ -n "$last_green" ]] && git -C "$repo" cat-file -e "$last_green^{commit}" 2
     n=$(git -C "$repo" rev-list --count "$last_green..$sha" 2>/dev/null || echo "?")
     since="$n commits since last green: ${last_green:0:9}..${sha:0:9}"
 fi
-failing=$(grep -E '^(--- FAIL|FAIL[[:space:]])' "$log" 2>/dev/null | head -8 | tr '\n' ';' || true)
+failing=$(grep -E "^(--- FAIL|FAIL[[:space:]])|Test Case .* failed" "$log" 2>/dev/null | head -8 | tr '\n' ';' || true)
 [[ -n "$failing" ]] || failing="see log"
 title="Nightly suite failed at $sha"
 [[ "$label" == nightly ]] || title="Background full suite failed at ${sha:0:9}"
