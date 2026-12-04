@@ -191,7 +191,7 @@ const AGENT_LABELS: Record<string, string> = {
   claude: "Claude",
   codex: "Codex",
   antigravity: "Antigravity",
-  gemini: "Gemini (API key, legacy)",
+  gemini: "Gemini",
   local: "Local model",
   grok: "Grok",
 };
