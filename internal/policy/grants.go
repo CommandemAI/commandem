@@ -147,14 +147,23 @@ func AddGrant(project, conversation, provider, scope string, actions []GrantActi
 	if scope != "session" {
 		g.Conversation = ""
 	}
-	return mutateGrants(func(d *GrantDoc) error {
+	err := mutateGrants(func(d *GrantDoc) error {
 		if len(d.Grants) >= 10000 {
 			return fmt.Errorf("permission store is full; revoke unused grants")
 		}
 		d.Grants = append(d.Grants, g)
 		return nil
 	})
+	if err == nil && GrantWritten != nil {
+		GrantWritten(GrantsPath())
+	}
+	return err
 }
+
+// GrantWritten, when set, is called synchronously with the grants file path
+// after AddGrant wrote it (every scope writes it, session included). The posture guard uses it
+// to tell its baseline that this one file changed on the owner's approval.
+var GrantWritten func(path string)
 
 func RevokeGrant(id string) error {
 	return mutateGrants(func(d *GrantDoc) error {
