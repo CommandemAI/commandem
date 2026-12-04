@@ -45,10 +45,10 @@ func TestHookGoTestPrivateHomeControls(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Go-test wrapper controls did not close successfully: %v\n%s", err, output)
 	}
-	summary := regexp.MustCompile(`(?m)^Ran 18 tests in [0-9]+(?:\.[0-9]+)?s\r?$`)
+	summary := regexp.MustCompile(`(?m)^Ran 20 tests in [0-9]+(?:\.[0-9]+)?s\r?$`)
 	ok := regexp.MustCompile(`(?m)^OK\r?$`)
 	if len(summary.FindAll(output, -1)) != 1 || len(ok.FindAll(output, -1)) != 1 {
-		t.Fatalf("Go-test wrapper controls must execute all 18 methods with no skips:\n%s", output)
+		t.Fatalf("Go-test wrapper controls must execute all 20 methods with no skips:\n%s", output)
 	}
-	t.Logf("Go-test wrapper controls closed with all 18 methods:\n%s", output)
+	t.Logf("Go-test wrapper controls closed with all 20 methods:\n%s", output)
 }
