@@ -33,7 +33,10 @@ enum ChatTabSearchSnapshotCatalog {
         let rows: [(String, String)] = [("claude", "claude-opus-5-5"), ("claude", "claude-sonnet-5-5"),
                                         ("claude", "claude-fable-5-0"), ("codex", "gpt-5.1-codex"),
                                         ("gemini", "gemini-3-pro"), ("antigravity", "gemini-3.8-flash-medium"),
-                                        ("antigravity", "claude-sonnet-4-6"), ("local", "qwen3-coder:30b")]
+                                        ("antigravity", "claude-sonnet-4-6"), ("local", "qwen3-coder:30b"),
+                                        ("codex", "gpt-5.6-sol"), ("codex", "gpt-5.1-codex-max"),
+                                        ("grok", "grok-code-fast-1"), ("acp:opencode", "anthropic/claude-sonnet-4-5"),
+                                        ("acp:copilot", "claude-haiku-4-5")]
         return ChatTabStrip.items(ids: Array(rows.indices), agent: { rows[$0].0 }, busy: { $0 == 1 },
                                   modelLabel: { rows[$0].1 }, name: { _ in .automatic })
     }
