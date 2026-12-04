@@ -1400,6 +1400,11 @@ enum RenderWatch {
             sampleMainVerdict = .unknown
             episodeSaturated = false
             lock.unlock()
+            // Structured stall journal (>= 250 ms; modal loops excluded). Hops to
+            // a background queue; nothing is written on main.
+            if !wasModal {
+                StallJournal.record(duration: stalled, pane: ctx, window: activity.window, hang: wasReported)
+            }
             // Refresh the cached content shape while healthy (every ~5s):
             // the detection path persists THIS when a wedge starts, so the
             // record exists even when a 31s wedge auto-restarts before this
