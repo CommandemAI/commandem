@@ -94,7 +94,7 @@ func authenticatedCallerFrom(ancestors []processAncestor, lanes []chatlanes.Entr
 		if found != nil {
 			id := Identity{
 				SessionID: str(found.SessionID), LaneKey: NormalizeKey(str(found.PreferenceKey)),
-				Address: str(found.Address), Agent: str(found.Agent), Account: str(found.Account),
+				Address: str(found.Address), Project: str(found.Project), Agent: str(found.Agent), Account: str(found.Account),
 				PID: ancestor.pid, PIDStart: ancestor.birth, Source: "ancestry",
 			}
 			if id.Resolved() {

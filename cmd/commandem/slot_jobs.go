@@ -11,7 +11,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/buildslot"
+	"github.com/CommandemAI/commandem/internal/laneid"
 )
 
 // A queued `slot run` must never vanish silently (Mission m-a7a462a7).
@@ -48,6 +50,10 @@ func newSlotJob(label string, argv []string) *slotJob {
 	if os.Getenv(slotDetachedEnv) == "1" {
 		j.Detached = true
 		j.Log = filepath.Join(buildslot.JobsDir(), id+".log")
+		if queued, err := buildslot.ReadJob(id); err == nil && queued.ID == id &&
+			queued.Detached && queued.State == buildslot.JobQueued && queued.PID == 0 {
+			j.NotifyAddress, j.NotifyProject = queued.NotifyAddress, queued.NotifyProject
+		}
 	}
 	s := &slotJob{job: j}
 	s.ok = buildslot.WriteJob(j) == nil
@@ -84,6 +90,7 @@ func slotWaitFailed(s *slotJob, label string, err error, sig os.Signal, now time
 		id = s.job.ID
 		s.update(func(j *buildslot.Job) {
 			j.State, j.EndedAt, j.Reason, j.Signal = buildslot.JobGone, now, reason, name
+			j.ExitCode = &code
 			var wf *buildslot.WaitFailure
 			if errors.As(err, &wf) {
 				j.Position, j.Gate = wf.Position, wf.Gate
@@ -150,6 +157,9 @@ func slotDetach(label, prioFlag string, argv []string) int {
 		cwd, _ := os.Getwd()
 		ph := buildslot.Job{ID: id, Label: label, Command: slotReceiptCommand(argv), CWD: cwd, State: buildslot.JobQueued,
 			Detached: true, QueuedAt: time.Now(), Log: logPath}
+		if caller, ok := laneid.AuthenticatedCaller(); ok && announce.ValidLaneAddress(caller.Address) {
+			ph.NotifyAddress, ph.NotifyProject = caller.Address, caller.Project
+		}
 		_ = buildslot.WriteJob(ph)
 		// COMMANDEM_SLOT_NO_LAUNCHD=1 is a test knob that exercises the setsid fallback.
 		if os.Getenv("COMMANDEM_SLOT_NO_LAUNCHD") == "1" {
@@ -184,6 +194,40 @@ func slotDetach(label, prioFlag string, argv []string) int {
 	fmt.Fprintf(os.Stderr, "commandem: slot: job %s (%s) is queued in the background and will outlive this session or turn.\n", id, label)
 	fmt.Fprintf(os.Stderr, "commandem: slot: result: `commandem slot status %s`; its output: %s\n", id, logPath)
 	return 0
+}
+
+// announceExit stages only a persisted terminal result, never a status
+// inferred by a poller or a guessed destination in the detached process.
+func (s *slotJob) announceExit(code int) {
+	if !s.ok || !s.job.Detached || !announce.ValidLaneAddress(s.job.NotifyAddress) ||
+		s.job.NotifyProject == "" {
+		return
+	}
+	done, err := buildslot.ReadJob(s.job.ID)
+	if err != nil || !done.Detached || done.ID != s.job.ID || done.EndedAt.IsZero() || done.Log == "" ||
+		(done.State != buildslot.JobDone && done.State != buildslot.JobGone) ||
+		done.ExitCode == nil || *done.ExitCode != code ||
+		done.NotifyAddress != s.job.NotifyAddress || done.NotifyProject != s.job.NotifyProject {
+		return
+	}
+	id := "slot-exit-" + done.ID
+	if announce.ReceiptExists(id) {
+		return
+	}
+	kind := announce.KindStatus
+	if code != 0 {
+		kind = announce.KindFailure
+	}
+	label := []rune(labelOrDash(done.Label))
+	if len(label) > 160 {
+		label = label[:160]
+	}
+	msg := fmt.Sprintf("Detached slot job %q finished with exit code %d. Log: %q", string(label), code, done.Log)
+	if err := announce.Write(announce.Record{
+		ID: id, Project: done.NotifyProject, To: done.NotifyAddress, Kind: kind, Message: msg,
+	}); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: slot: could not stage the completion note. The job result is still recorded.")
+	}
 }
 
 func slotJobLine(j buildslot.Job, now time.Time) string {
