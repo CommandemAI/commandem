@@ -137,3 +137,92 @@ func TestNightlySwiftIsCoveredBySwiftFullMemoForTheSameTree(t *testing.T) {
 		t.Fatalf("expected pass-by-memo line:\n%s", all)
 	}
 }
+
+// (3) The flaky-test ledger classifies a flaky test, a real failure and a
+// pass-on-retry apart, and treats quarantine entries as expiring.
+func ledgerFixture(t *testing.T) (dir string) {
+	t.Helper()
+	dir = t.TempDir()
+	ev := func(action, test string) string {
+		return `{"Action":"` + action + `","Package":"ex.com/p","Test":"` + test + `"}` + "\n"
+	}
+	// Same commit, two runs: TestFlaky fails then passes; TestReal fails both.
+	writeF(t, filepath.Join(dir, "aaaaaaaaa1.R1.test.jsonl"), ev("fail", "TestFlaky")+ev("fail", "TestReal")+ev("pass", "TestSteady"))
+	writeF(t, filepath.Join(dir, "aaaaaaaaa1.R2.test.jsonl"), ev("pass", "TestFlaky")+ev("fail", "TestReal")+ev("pass", "TestSteady"))
+	// Another commit, one run: TestOnce fails once (retry decides).
+	writeF(t, filepath.Join(dir, "bbbbbbbbb2.R1.test.jsonl"), ev("fail", "TestOnce")+ev("pass", "TestSteady"))
+	return
+}
+
+func runLedger(t *testing.T, env []string, args ...string) (string, int) {
+	t.Helper()
+	root := scopeRepoRoot(t)
+	cmd := exec.Command("python3", append([]string{filepath.Join(root, "scripts", "flaky-ledger.py")}, args...)...)
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, env...)
+	out, err := cmd.CombinedOutput()
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		code = ee.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	return string(out), code
+}
+
+func TestFlakyLedgerClassifiesFlakyRealAndRetry(t *testing.T) {
+	t.Parallel()
+	dir := ledgerFixture(t)
+	fake := filepath.Join(t.TempDir(), "go")
+	// Fake go: TestOnce passes on retry, everything else fails.
+	writeF(t, fake, "#!/bin/sh\ncase \"$*\" in *TestOnce*) echo ok; exit 0 ;; esac\necho FAIL; exit 1\n")
+	if err := os.Chmod(fake, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, code := runLedger(t, []string{"COMMANDEM_FLAKY_GO=" + fake}, "--rerun", "--repo", dir, dir)
+	for _, want := range []string{
+		"flaky ex.com/p TestFlaky sha=aaaaaaaaa",
+		"failed ex.com/p TestReal sha=aaaaaaaaa",
+		"passed-on-retry ex.com/p TestOnce sha=bbbbbbbbb",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("ledger lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "TestSteady") {
+		t.Fatalf("a steady test must not be listed:\n%s", out)
+	}
+	if strings.Contains(out, "flaky ex.com/p TestReal") || strings.Contains(out, "failed ex.com/p TestFlaky") {
+		t.Fatalf("misclassified:\n%s", out)
+	}
+	if code != 1 {
+		t.Fatalf("a real failure must exit 1, got %d:\n%s", code, out)
+	}
+	// Only the retry-pass and flaky states: never green (exit 3), never red.
+	only := t.TempDir()
+	writeF(t, filepath.Join(only, "cccccccc3.R1.test.jsonl"), `{"Action":"fail","Package":"ex.com/p","Test":"TestOnce"}`+"\n")
+	out, code = runLedger(t, []string{"COMMANDEM_FLAKY_GO=" + fake}, "--rerun", "--repo", only, only)
+	if code != 3 || !strings.Contains(out, "passed-on-retry") {
+		t.Fatalf("passed-on-retry alone must exit 3 (not green), got %d:\n%s", code, out)
+	}
+}
+
+func TestFlakyLedgerQuarantineExpires(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeF(t, filepath.Join(dir, "dddddddd4.R1.test.jsonl"), `{"Action":"fail","Package":"ex.com/p","Test":"TestQ"}`+"\n")
+	q := filepath.Join(t.TempDir(), "quarantine.json")
+	writeF(t, q, `{"entries":[{"package":"ex.com/p","test":"TestQ","expires":"2026-12-31","reason":"x"}]}`)
+	out, code := runLedger(t, nil, "--quarantine", q, "--today", "2026-12-10", dir)
+	if code != 3 || !strings.Contains(out, "quarantined ex.com/p TestQ") {
+		t.Fatalf("live quarantine: want exit 3 and a quarantined line, got %d:\n%s", code, out)
+	}
+	out, code = runLedger(t, nil, "--quarantine", q, "--today", "2027-01-02", dir)
+	if code != 1 || !strings.Contains(out, "quarantine-expired ex.com/p TestQ") {
+		t.Fatalf("expired quarantine must fail, got %d:\n%s", code, out)
+	}
+	writeF(t, q, `{"entries":[{"package":"ex.com/p","test":"TestQ","reason":"no expiry"}]}`)
+	out, code = runLedger(t, nil, "--quarantine", q, "--today", "2026-12-10", dir)
+	if code != 2 || !strings.Contains(out, "expires") {
+		t.Fatalf("an entry without an expiry must be refused (exit 2), got %d:\n%s", code, out)
+	}
+}

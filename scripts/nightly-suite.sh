@@ -114,6 +114,16 @@ if [[ -n "$last_green" ]] && git -C "$repo" cat-file -e "$last_green^{commit}" 2
 fi
 failing=$(grep -E "^(--- FAIL|FAIL[[:space:]])|Test Case .* failed" "$log" 2>/dev/null | head -8 | tr '\n' ';' || true)
 [[ -n "$failing" ]] || failing="see log"
+# Flaky-test ledger (Mission m-e0a9666c): re-run each failed Go test once at
+# -p 1 and say which failures passed on retry. A pass on retry is its own
+# state, never green: the run stays red. Best effort; it never changes status.
+if [[ -f "$repo/scripts/flaky-ledger.py" && -f "$log.test.jsonl" ]]; then
+    ledger=$(python3 "$repo/scripts/flaky-ledger.py" --sha "$sha" --rerun --repo "$checkout" "$log_dir" 2>&1 | head -12 | tr '\n' ';' || true)
+    if [[ -n "$ledger" ]]; then
+        printf '%s\n' "$ledger" | tr ';' '\n' >> "$log"
+        failing="$failing Ledger: $ledger"
+    fi
+fi
 title="Nightly suite failed at $sha"
 [[ "$label" == nightly ]] || title="Background full suite failed at ${sha:0:9}"
 note="$label full suite: $what exited $status at $sha. $since. Failing: $failing Log: $log"
