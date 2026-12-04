@@ -587,3 +587,37 @@ func TestRemoveWithoutRotationLeavesItPendingAndSaysSo(t *testing.T) {
 		t.Fatalf("--no-rotate must leave rotation pending: %+v", res)
 	}
 }
+
+// Joining before the owner admits the device must name the missing step
+// instead of "workspace not found" (rehearsal step 4).
+func TestJoinBeforeAdmitNamesTheMissingStep(t *testing.T) {
+	o := newOrg(t)
+	m := newMac(t, o.srv, "b@example.com")
+	enr := m.enroll(o.srv)
+	_, err := m.env.Join(o.ctx, o.label, o.srv.URL, o.ws, o.rootFP)
+	if err == nil {
+		t.Fatal("join before admit must fail")
+	}
+	for _, want := range []string{"admit", enr.Fingerprint} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("join error must name %q: %v", want, err)
+		}
+	}
+}
+
+// The confirm notice tells a person without a role what to do, then to
+// confirm again (rehearsal step 3: 403 "your role does not allow this").
+func TestEnrollNoticeNamesRoleGrantAndConfirm(t *testing.T) {
+	srv := serverteamtest.New(t, ownerEmail)
+	srv.ConfirmDevices = false
+	m := newMac(t, srv, ownerEmail)
+	var notice string
+	m.env.Notice = func(s string) { notice += s }
+	m.env.Wait = 60 * time.Millisecond
+	_, _ = m.env.Enroll(context.Background(), srv.URL, m.email)
+	for _, want := range []string{"role", "admin", "confirm"} {
+		if !strings.Contains(strings.ToLower(notice), want) {
+			t.Fatalf("notice must mention %q: %q", want, notice)
+		}
+	}
+}
