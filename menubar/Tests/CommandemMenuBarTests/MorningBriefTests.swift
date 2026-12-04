@@ -1,4 +1,6 @@
 import XCTest
+import SwiftUI
+import AppKit
 @testable import CommandemMenuBar
 
 // Mission m-179a8ce1: the Bridge's morning brief card reads
@@ -59,5 +61,70 @@ final class MorningBriefTests: XCTestCase {
         let names = MorningBriefSnapshotCatalog.names
         XCTAssertEqual(names.count, 8)
         XCTAssertEqual(Set(names).count, names.count)
+    }
+}
+
+/// Renders the card in-process (never an ordered-front window; isVisible is
+/// asserted false) so the PNG can be looked at without `make snapshots`.
+/// COMMANDEM_MORNING_BRIEF_PNG_DIR chooses where the PNGs go (default: temp).
+@MainActor
+final class MorningBriefRenderTests: XCTestCase {
+    private func render(_ brief: MorningBrief, dark: Bool, width: CGFloat, height: CGFloat) throws -> (NSBitmapImageRep, Bool) {
+        let prior = ThemeStore.verificationOverride
+        defer { ThemeStore.verificationOverride = prior }
+        let theme = Snapshot.toolbarFixtureThemeForBar(dark: dark)
+        ThemeStore.verificationOverride = theme
+        let root = MorningBriefCard(commandemPath: nil, store: MorningBriefStore.fixture(brief))
+            .padding(Space.md)
+            .frame(width: width, height: height, alignment: .topLeading)
+            .themedSurface(.base, fallback: Color.clear).themedForeground()
+            .tint(Color(hex: theme.accent))
+            .preferredColorScheme(dark ? .dark : .light)
+        let host = NSHostingView(rootView: AnyView(root))
+        host.frame = CGRect(x: 0, y: 0, width: width, height: height)
+        let win = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        win.contentView = host            // never ordered front, never made key
+        XCTAssertFalse(win.isVisible, "the render window must never be shown")
+        host.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        host.layoutSubtreeIfNeeded()
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        XCTAssertFalse(win.isVisible, "rendering must not show the window")
+        return (rep, win.isVisible)
+    }
+
+    private func isBlank(_ rep: NSBitmapImageRep) -> Bool {
+        guard let first = rep.colorAt(x: 0, y: 0) else { return true }
+        for y in stride(from: 0, to: rep.pixelsHigh, by: 7) {
+            for x in stride(from: 0, to: rep.pixelsWide, by: 7) {
+                if let c = rep.colorAt(x: x, y: y), c != first { return false }
+            }
+        }
+        return true
+    }
+
+    func testBusyAndQuietCardsRenderNonBlankInProcess() throws {
+        let dir = ProcessInfo.processInfo.environment["COMMANDEM_MORNING_BRIEF_PNG_DIR"]
+            ?? NSTemporaryDirectory() + "morning-brief-render"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        for dark in [true, false] {
+            for (state, brief, h) in [("busy", MorningBriefSnapshotCatalog.busy, CGFloat(300)),
+                                      ("quiet", MorningBriefSnapshotCatalog.quiet, CGFloat(120))] {
+                let (rep, _) = try render(brief, dark: dark, width: 980, height: h)
+                XCTAssertFalse(isBlank(rep), "\(state) \(dark ? "dark" : "light") rendered blank")
+                let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+                try png.write(to: URL(fileURLWithPath: dir + "/morning-brief-\(state)-980-\(dark ? "dark" : "light").png"))
+            }
+        }
+    }
+
+    /// The control: an empty (dismissed) card renders nothing, so the blank
+    /// check above can tell a drawn card from no card.
+    func testDismissedCardRendersBlank() throws {
+        var b = MorningBriefSnapshotCatalog.busy
+        b.dismissed = true
+        let (rep, _) = try render(b, dark: true, width: 980, height: 120)
+        XCTAssertTrue(isBlank(rep), "a dismissed card must draw nothing")
     }
 }
