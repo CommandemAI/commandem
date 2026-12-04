@@ -293,3 +293,29 @@ func TestSameAccountGroupsFlagsClaudeDuplicatesToo(t *testing.T) {
 		t.Fatalf("owner step must name the provider: %q", groups[0].OwnerStep)
 	}
 }
+
+func TestClaudeSameUserDifferentOrgDoesNotGroupAndKindFromSignIn(t *testing.T) {
+	write := func(org, billing string) string {
+		dir := t.TempDir()
+		b := `{"oauthAccount":{"accountUuid":"acct-1","organizationUuid":"` + org + `","billingType":"` + billing + `"}}`
+		if err := os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(b), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	sub, pay := write("org-sub", "stripe_subscription"), write("org-pay", "prepaid")
+	a, _ := Fingerprint("claude", sub)
+	b, _ := Fingerprint("claude", pay)
+	if a == "" || a == b {
+		t.Fatalf("same account in two organizations must not share a fingerprint: %q %q", a, b)
+	}
+	if got := ClaudeHomeBillingKind(sub); got != BillingSubscription {
+		t.Errorf("subscription home kind = %q", got)
+	}
+	if got := ClaudeHomeBillingKind(pay); got != BillingAPICredits {
+		t.Errorf("prepaid home kind = %q", got)
+	}
+	if got := ClaudeHomeBillingKind(t.TempDir()); got != BillingUnknown {
+		t.Errorf("no sign-in kind = %q", got)
+	}
+}

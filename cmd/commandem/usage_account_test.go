@@ -319,3 +319,64 @@ func TestClaudeQuotaIsOneRecordPerLogin(t *testing.T) {
 		t.Fatalf("a different login keeps its own record, got %+v", got)
 	}
 }
+
+// TestClaudeCreditLoginNeverBorrowsSubscriptionQuota pins the 2026-12-03
+// owner report: the console profile (prepaid API credits) showed the default
+// profile's 22% subscription window because both share an accountUuid and
+// claudeLoginCachePath groups by that fingerprint. Credit kind comes from the
+// sign-in itself (.claude.json oauthAccount.billingType "prepaid"), never from
+// the profile name. A credit profile reads no subscription capture, and a
+// subscription profile never borrows a credit profile's record either.
+func TestClaudeCreditLoginNeverBorrowsSubscriptionQuota(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "support"))
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	sharing, err := agentaccount.Add("claude", "pay-shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	alone, err := agentaccount.Add("claude", "pay-alone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	signIn := func(path, uuid, org, billing string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(map[string]any{"oauthAccount": map[string]any{"accountUuid": uuid, "organizationUuid": org, "billingType": billing}})
+		if err := os.WriteFile(path, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	signIn(filepath.Join(home, ".claude.json"), "uuid-shared", "org-sub", "stripe_subscription")
+	signIn(filepath.Join(sharing.Home, ".claude.json"), "uuid-shared", "org-pay", "prepaid")
+	signIn(filepath.Join(alone.Home, ".claude.json"), "uuid-alone", "org-alone", "prepaid")
+	write := func(account, at string, pct int) {
+		t.Helper()
+		path := agents.ClaudeRealUsagePath(account)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		limits, _ := json.Marshal(map[string]any{"seven_day": map[string]any{"used_percentage": pct}})
+		b, _ := json.Marshal(claudeUsageCache{SchemaVersion: claudeUsageCacheVersion, CapturedAt: at,
+			Profile: account, RateLimits: limits})
+		if err := os.WriteFile(path, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(agentaccount.DefaultName, "2026-11-30T15:00:00Z", 22)
+	write("pay-shared", "2026-11-30T16:00:00Z", 90) // newer, but a credit login
+	write("pay-alone", "2026-11-30T16:00:00Z", 40)  // stale subscription-shaped leftover
+
+	for _, account := range []string{"pay-shared", "pay-alone"} {
+		if got := loadClaudeRealUsageForAccount(account); got != nil {
+			t.Fatalf("%s is a credit login and must show no subscription window, got %+v", account, got)
+		}
+	}
+	got := loadClaudeRealUsageForAccount(agentaccount.DefaultName)
+	if got == nil || got.SevenDay == nil || got.SevenDay.UsedPercentage != 22 {
+		t.Fatalf("default keeps its own 22%% and must not borrow a credit login's record, got %+v", got)
+	}
+}
