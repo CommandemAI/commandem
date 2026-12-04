@@ -18,6 +18,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/CommandemAI/commandem/internal/match"
 	"github.com/CommandemAI/commandem/internal/monitor"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/rules"
@@ -83,8 +84,7 @@ func cmdMonitor(cmd *cobra.Command, args []string) int {
 					return 1
 				}
 			}
-			fmt.Fprintf(os.Stderr,
-				"commandem: no project matching %q.\n", positional[0])
+			fmt.Fprintln(os.Stderr, match.NoProjectLine(positional[0]))
 			return 1
 		}
 		monitored = filtered

@@ -29,7 +29,19 @@ type NotFoundError struct {
 }
 
 func (e *NotFoundError) Error() string {
-	return fmt.Sprintf("no project matches '%s'", e.Pattern)
+	return NoProjectText(e.Pattern)
+}
+
+// NoProjectText is the one wording for "this pattern names no registered
+// project", shared by every verb (Fable surfaces audit 2026-12-04, item g:
+// "matches", "matched" and "matching" had all been in use).
+func NoProjectText(pattern string) string {
+	return fmt.Sprintf("no project matches '%s'", pattern)
+}
+
+// NoProjectLine is NoProjectText as the CLI's stderr line.
+func NoProjectLine(pattern string) string {
+	return "commandem: " + NoProjectText(pattern) + "."
 }
 
 // Match finds a unique match for pattern in names.

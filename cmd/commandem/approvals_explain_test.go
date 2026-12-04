@@ -536,8 +536,12 @@ func TestApprovalsExplainNetworkClassDoesNotProveBrowserOwnership(t *testing.T) 
 func TestApprovalsExplainMarkerInAnotherVerbIsNotHijacked(t *testing.T) {
 	explainFixtureHome(t)
 	code, output := execVerb(t, "version", "--", "--explain=UNRELATED_VERB_CANARY")
-	if code != 0 {
-		t.Errorf("control: ordinary version command exit=%d, want0", code)
+	// version takes no arguments, so it refuses the stray word with its own
+	// message (item g of the 2026-12-04 surfaces audit); the point of
+	// this test is that it is refused AS version, never routed to approvals.
+	// (execVerb reports a cobra-level refusal as 1; the real binary exits 2.)
+	if code == 0 {
+		t.Errorf("control: version with a stray argument exit=%d, want a refusal (takes no arguments)", code)
 	}
 	if strings.Contains(output, "approval explanation") || strings.Contains(output, "Recorded Commandem approval") {
 		t.Error("routing: marker text in another verb selected approval inspection")

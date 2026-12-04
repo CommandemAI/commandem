@@ -30,6 +30,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/CommandemAI/commandem/internal/codescan"
+	"github.com/CommandemAI/commandem/internal/match"
 	"github.com/CommandemAI/commandem/internal/registry"
 )
 
@@ -90,7 +91,7 @@ func cmdCodescan(cmd *cobra.Command, args []string) int {
 			}
 		}
 		if len(filtered) == 0 {
-			fmt.Fprintf(os.Stderr, "commandem: no project matching %q.\n", args[0])
+			fmt.Fprintln(os.Stderr, match.NoProjectLine(args[0]))
 			return 1
 		}
 		configs = filtered
