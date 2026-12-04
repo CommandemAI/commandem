@@ -1,0 +1,1 @@
+export, import and agent are not top-level subcommands in v2.4.4: invoking them prints the top-level help (verified identical to help_top.txt). Real forms: session export, session import, auth export (prints secrets, never run).
