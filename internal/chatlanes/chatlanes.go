@@ -64,6 +64,13 @@ type Entry struct {
 	// Names is projected by the CLI from its separate trusted name registry.
 	// Read never accepts an input ledger's names field as authority.
 	Names []string `json:"names,omitempty"`
+	// LaneName is the lane's current (non-alias) name; Names also lists the
+	// retired aliases that still route. Workbench and WorkbenchSlot say the
+	// lane runs in a registered workbench (`@<project>-wb-<slot>`). All three
+	// are projected by the CLI and added without changing any older field.
+	LaneName      string `json:"lane_name,omitempty"`
+	Workbench     bool   `json:"workbench,omitempty"`
+	WorkbenchSlot string `json:"workbench_slot,omitempty"`
 }
 
 // Warning contains only a zero-based source index and fixed field/code names.

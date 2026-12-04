@@ -2,6 +2,7 @@
   "_comment": "Canonical wire-string vocabulary shared across the Go core, the Swift menubar, and MCP/JSON consumers. This file is the single source of truth. A Go test (cmd/commandem/contract_test.go) asserts the Go consts match it; a Swift test (WireVocabTests) asserts the menubar's WireVocab matches it. A rename on either side fails its test -- which is the point: these strings cross a build/install boundary and cannot drift silently. To change one, update this file AND both sides; the tests will tell you what you missed. hard_floor is the NON-LIFTABLE denylist catalog (policy.HardFloor); it crosses the boundary because the app names these entries when a run is refused, and it is asserted in lockstep with agents.denylistHardFloor.",
   "default_registry_url": "https://registry.commandem.app",
   "event_topics": ["bridge", "needs_you", "lanes"],
+  "lane_names": {"workbench_infix": "wb", "workbench_format": "@{project}-wb-{slot}", "main_checkout_format": "@{project}-{agent}"},
   "chat_error_classes": ["limit", "connection", "sign_in", "turn_failed", "blocked_send", "unknown"],
   "team_board_share_levels": ["states", "titles", "refs"],
   "source_availability_sources": ["polaris"],
