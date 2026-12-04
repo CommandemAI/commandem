@@ -133,7 +133,7 @@ func IdleLaneTriggers(now time.Time, minutes int, lanes []AdmIdleLane, work []Ad
 const idleGateEnd = `[ \t]*(?:$|[,;:).!?—–])`
 
 var idleTaskDeferral = regexp.MustCompile(
-	`(?i)\b(?:(?:after|when)[ \t]+[^,;:().!?—–\r\n]{1,80}?[ \t]+ships|when[ \t]+approved|after[ \t]+authorization)` + idleGateEnd +
+	`(?i)\b(?:(?:after|when)[ \t]+[^,;:().!?—–\r\n]{1,80}?[ \t]+ships|when[ \t]+approved|after[ \t]+(?:authorization|(?:co-author[ \t]+)?sign-off))` + idleGateEnd +
 		`|(?:^|[.!?;:(—–])[ \t]*needs[ \t]+owner(?:[ \t]+(?:approval|decision|sign[ -]?off))?` + idleGateEnd,
 )
 
@@ -142,12 +142,17 @@ const idleGateMonth = `(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|J
 var idleTitleDateGate = regexp.MustCompile(`(?i)\buntil[ \t]+(\d{4}-\d{2}-\d{2}|` +
 	idleGateMonth + `\.?[ \t]+\d{1,2}(?:,?[ \t]+\d{4})?)` + idleGateEnd)
 
+var idleTitleDurationDateGate = regexp.MustCompile(
+	`(?i)\bafter[ \t]+[0-9]+[ \t]+days?[ \t]+\((\d{4}-\d{2}-\d{2})\)` + idleGateEnd)
+
 func idleTitleDatePending(title string, now time.Time) bool {
 	if now.IsZero() {
 		return false
 	}
 	today := now.Format(time.DateOnly)
-	for _, match := range idleTitleDateGate.FindAllStringSubmatch(title, -1) {
+	matches := idleTitleDateGate.FindAllStringSubmatch(title, -1)
+	matches = append(matches, idleTitleDurationDateGate.FindAllStringSubmatch(title, -1)...)
+	for _, match := range matches {
 		date := strings.Fields(strings.NewReplacer(".", "", ",", "").Replace(match[1]))
 		// A date without a year is in the watch's current local year.
 		if len(date) == 2 {
