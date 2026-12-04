@@ -61,9 +61,15 @@ object AccessModes {
         else -> if (agent == "antigravity") "Default" else "Ask"
     }
 
+    /** Canonical agent order: Antigravity before legacy Gemini (API key only). */
+    val orderedAgents = listOf("claude", "codex", "antigravity", "gemini", "local")
+
     /** The agent's display name, as the Mac's ChatAgentPrefs.label falls back to it. */
-    fun agentLabel(agent: String): String =
-        agent.removePrefix("acp:").replaceFirstChar { it.uppercase() }
+    fun agentLabel(agent: String): String = when (agent) {
+        "gemini" -> "Gemini (API key, legacy)"
+        "antigravity" -> "Antigravity"
+        else -> agent.removePrefix("acp:").replaceFirstChar { it.uppercase() }
+    }
 
     /** The one-line description shown under a mode's name in the menu. */
     fun description(mode: String, agent: String): String {

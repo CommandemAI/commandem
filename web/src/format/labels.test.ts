@@ -422,6 +422,8 @@ test("formatSwarmSubtitle: origin + worker counts in plain language", () => {
 
 test("formatRunAgent / formatRunMission / formatRunTime: plain words, empty when unknown", () => {
   assert.equal(formatRunAgent("codex"), "Codex");
+  assert.equal(formatRunAgent("antigravity"), "Antigravity");
+  assert.equal(formatRunAgent("gemini"), "Gemini (API key, legacy)");
   assert.equal(formatRunAgent("acp:custom"), "acp:custom");
   assert.equal(formatRunAgent(""), "");
   assert.equal(formatRunMission("alpha@m-12345678"), "Mission m-12345678");
