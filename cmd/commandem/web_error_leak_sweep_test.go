@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -118,4 +119,40 @@ func clipLeak(s string) string {
 		return s[:90] + "..."
 	}
 	return s
+}
+
+// The roadmap aggregate answers 503 when a project's roadmap cannot be read,
+// and it used to carry the OS error (with the manifest path) in "error" and in
+// every "source_errors" value. It must keep the project names, say which
+// projects failed in fixed words, and never echo the cause.
+func TestWebRoadmapSourceErrorsHidePaths(t *testing.T) {
+	root := t.TempDir()
+	for _, key := range []string{"HOME", "USERPROFILE", "CFFIXED_USER_HOME"} {
+		t.Setenv(key, root)
+	}
+	t.Setenv("COMMANDEM_HOME", filepath.Join(root, "support"))
+	t.Setenv("COMMANDEM_SUPPORT_DIR", filepath.Join(root, "support"))
+	t.Setenv("COMMANDEM_NO_DOTENV", "1")
+	dir := filepath.Join(root, "projects", "leakdir")
+	if err := os.MkdirAll(filepath.Join(dir, registry.ManifestName), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.Register(registry.ProjectConfig{Name: "leakdir", WorkingDir: dir}); err != nil {
+		t.Fatal(err)
+	}
+	w := webReq(t, newTestWebServer(t), http.MethodGet, "/api/roadmap", "test-web-token", "")
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("fixture did not reach the source-error path: status %d body %s", w.Code, w.Body.String())
+	}
+	if f := errleak.Check(w.Body.String(), root); len(f) != 0 {
+		t.Fatalf("roadmap 503 leaks %v: %s", f, w.Body.String())
+	}
+	var body struct {
+		Error        string            `json:"error"`
+		Code         string            `json:"code"`
+		SourceErrors map[string]string `json:"source_errors"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body.Code == "" || len(body.SourceErrors) != 1 || body.SourceErrors["leakdir"] == "" {
+		t.Fatalf("503 must keep error, add a stable code, and name the failing project: %s", w.Body.String())
+	}
 }
