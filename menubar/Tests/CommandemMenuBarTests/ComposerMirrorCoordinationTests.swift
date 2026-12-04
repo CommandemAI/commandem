@@ -51,6 +51,7 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
         func queueStalePersistence() {
             let stale = draft
             pendingSave = Task {
+                // STAYS: this models the stale delayed save the tests must see cancelled.
                 try? await Task.sleep(for: .milliseconds(400))
                 guard !Task.isCancelled else { return }
                 saved = stale
@@ -93,15 +94,10 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
         }
 
         func mount() async throws {
-            for _ in 0..<30 {
-                host.layoutSubtreeIfNeeded()
-                if let editor = ComposerMirrorCoordinationTests.findEditor(in: host) {
-                    self.editor = editor
-                    return
-                }
-                try await Task.sleep(for: .milliseconds(10))
-            }
-            XCTFail("Production ComposerField never mounted its native editor")
+            let mounted = try await ComposerMirrorCoordinationTests.waitFor(
+                "native editor mounts", pump: { host.layoutSubtreeIfNeeded() },
+                { ComposerMirrorCoordinationTests.findEditor(in: host) != nil })
+            if mounted { self.editor = ComposerMirrorCoordinationTests.findEditor(in: host) }
         }
 
         func type(_ draft: String) throws {
@@ -127,6 +123,33 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
                 onSend: {}, flushKey: newNamespace, allowsMirroredTransfer: true,
                 onFlushPersist: { newProbe.persistFlushedDraft() })
         }
+    }
+
+    /// Polls until `condition` holds, pumping layout between polls. It returns as
+    /// soon as the condition is true (a fixed sleep always pays its full length),
+    /// and on a miss it fails with a NAMED timeout instead of falling through to
+    /// a confusing later assertion. COMMANDEM_TEST_PLANT_WAIT=<what> makes that
+    /// named wait's condition never true (the planted-bug control: the test must
+    /// fail with this message, not hang).
+    @discardableResult
+    static func waitFor(_ what: String, ceiling: TimeInterval = 10,
+                        file: StaticString = #filePath, line: UInt = #line,
+                        pump: @MainActor () -> Void = {},
+                        _ condition: @MainActor () -> Bool) async throws -> Bool {
+        let planted = ProcessInfo.processInfo.environment["COMMANDEM_TEST_PLANT_WAIT"] == what
+        let bound = planted ? min(ceiling, 1) : ceiling
+        let start = ProcessInfo.processInfo.systemUptime
+        func holds() -> Bool { pump(); return !planted && condition() }
+        while !holds(), ProcessInfo.processInfo.systemUptime - start < bound {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let met = holds()
+        if !met {
+            let waited = ProcessInfo.processInfo.systemUptime - start
+            XCTFail("WAIT_TIMEOUT \(what) waited=\(String(format: "%.2f", waited))s ceiling=\(bound)s planted=\(planted)",
+                    file: file, line: line)
+        }
+        return met
     }
 
     private static func findEditor(in view: NSView) -> ComposerTextView? {
@@ -161,6 +184,7 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
         }
         // Counting callbacks discriminates cancellation from an old callback
         // that happens to write the same visible text after the flush.
+        // FIXED SLEEP STAYS: waits past the debounce to assert nothing happened.
         try await Task.sleep(for: .milliseconds(650))
         for field in [first, second] {
             XCTAssertEqual(field.probe.writes, 1, "native debounce must have been cancelled")
@@ -313,10 +337,8 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
         first.host.rootView = ComposerField(text: first.probe.binding, placeholder: "Fixture draft",
             isEnabled: true, onSend: {}, flushKey: "new", allowsMirroredTransfer: false,
             onFlushPersist: { probe.persistFlushedDraft() })
-        for _ in 0..<30 {
-            first.host.layoutSubtreeIfNeeded()
-            if (editor.delegate as? ComposerField.Coordinator)?.registeredKey == "new" { break }
-            try await Task.sleep(for: .milliseconds(10))
+        try await Self.waitFor("first host rekeys to new", pump: { first.host.layoutSubtreeIfNeeded() }) {
+            (editor.delegate as? ComposerField.Coordinator)?.registeredKey == "new"
         }
         XCTAssertTrue(Self.findEditor(in: first.host) === editor, "exercise updateNSView on the reused native editor")
         XCTAssertFalse(ComposerFlushRegistry.isRegistered("old"))
@@ -347,10 +369,8 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
         field.host.rootView = ComposerField(text: current.binding, placeholder: "Fixture draft",
             isEnabled: true, onSend: {}, flushKey: "current-scope", allowsMirroredTransfer: true,
             onFlushPersist: { current.persistFlushedDraft() })
-        for _ in 0..<30 {
-            field.host.layoutSubtreeIfNeeded()
-            if coordinator.registeredKey == "current-scope" { break }
-            try await Task.sleep(for: .milliseconds(10))
+        try await Self.waitFor("field rekeys to current-scope", pump: { field.host.layoutSubtreeIfNeeded() }) {
+            coordinator.registeredKey == "current-scope"
         }
         XCTAssertTrue(Self.findEditor(in: field.host) === editor,
                       "exercise actual updateNSView on the same native editor")
@@ -360,6 +380,7 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
         XCTAssertEqual(editor.string, "last committed")
         XCTAssertTrue(coordinator.mirrorScopeIsCoherent)
         // The preflush cancelled old work before this representable rekeys.
+        // FIXED SLEEP STAYS: waits past the debounce to assert nothing happened.
         try await Task.sleep(for: .milliseconds(650))
         XCTAssertEqual(field.probe.draft, retained)
         XCTAssertEqual(field.probe.writes, 1)
@@ -375,6 +396,7 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
         XCTAssertEqual(field.probe.draft, retained)
         XCTAssertEqual(field.probe.writes, 1)
         XCTAssertEqual(field.probe.persists, 1)
+        // FIXED SLEEP STAYS: waits past the debounce to assert nothing happened.
         try await Task.sleep(for: .milliseconds(650))
         XCTAssertEqual(current.writes, 1, "current debounce must be cancelled by the flush")
     }
@@ -403,6 +425,7 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
                       "teardown removes only its own token, not the surviving mirror")
         field.probe.draft = "retained draft from arriving editor"
         field.probe.saved = field.probe.draft
+        // FIXED SLEEP STAYS: waits past the debounce to assert nothing happened.
         try await Task.sleep(for: .milliseconds(650))
         XCTAssertEqual(field.probe.draft, "retained draft from arriving editor")
         XCTAssertEqual(field.probe.saved, "retained draft from arriving editor")
@@ -431,10 +454,8 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
             field.host.rootView = ComposerField(text: current.binding, placeholder: "Fixture draft",
                 isEnabled: true, onSend: {}, flushKey: newKey, allowsMirroredTransfer: true,
                 onFlushPersist: { current.persistFlushedDraft() })
-            for _ in 0..<30 {
-                field.host.layoutSubtreeIfNeeded()
-                if coordinator.registeredKey == newKey { break }
-                try await Task.sleep(for: .milliseconds(10))
+            try await Self.waitFor("field rekeys to \(newKey)", pump: { field.host.layoutSubtreeIfNeeded() }) {
+                coordinator.registeredKey == newKey
             }
             XCTAssertTrue(Self.findEditor(in: field.host) === editor)
             XCTAssertEqual(coordinator.registeredKey, newKey)
@@ -447,6 +468,7 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
             try mirror.type(priorLive)
             XCTAssertFalse(ComposerFlushRegistry.flushIfMounted(newKey), "matching bytes cannot repair scope identity")
             XCTAssertEqual(current.writes + current.persists, 0)
+            // FIXED SLEEP STAYS: waits past the debounce to assert nothing happened.
             try await Task.sleep(for: .milliseconds(650))
             XCTAssertEqual(field.probe.draft, priorLive, "keep original queued work bound to its original probe")
             XCTAssertEqual(current.draft, "different current scope committed")
@@ -463,17 +485,17 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
         let editor = try XCTUnwrap(field.editor)
         let coordinator = try XCTUnwrap(editor.delegate as? ComposerField.Coordinator)
         try field.type("delivered old draft")
-        try await Task.sleep(for: .milliseconds(650))
+        try await Self.waitFor("typed draft is delivered to the binding") {
+            field.probe.draft == "delivered old draft" && !coordinator.hasPendingNativeSync
+        }
         XCTAssertEqual(field.probe.draft, "delivered old draft")
         XCTAssertFalse(coordinator.hasPendingNativeSync, "a delivered item is not still pending")
         let current = DraftProbe()
         field.host.rootView = ComposerField(text: current.binding, placeholder: "Fixture draft",
             isEnabled: true, onSend: {}, flushKey: "idle-new", allowsMirroredTransfer: true,
             onFlushPersist: { current.persistFlushedDraft() })
-        for _ in 0..<30 {
-            field.host.layoutSubtreeIfNeeded()
-            if coordinator.registeredKey == "idle-new" { break }
-            try await Task.sleep(for: .milliseconds(10))
+        try await Self.waitFor("field rekeys to idle-new", pump: { field.host.layoutSubtreeIfNeeded() }) {
+            coordinator.registeredKey == "idle-new"
         }
         XCTAssertTrue(coordinator.mirrorScopeIsCoherent)
         try field.type("fresh idle-new draft")
@@ -493,10 +515,8 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
         field.host.rootView = ComposerField(text: probe.binding, placeholder: "Updated placeholder",
             isEnabled: true, onSend: {}, flushKey: "same-scope", allowsMirroredTransfer: true,
             onFlushPersist: { probe.persistFlushedDraft() })
-        for _ in 0..<30 {
-            field.host.layoutSubtreeIfNeeded()
-            if editor.placeholderString == "Updated placeholder" { break }
-            try await Task.sleep(for: .milliseconds(10))
+        try await Self.waitFor("placeholder updates", pump: { field.host.layoutSubtreeIfNeeded() }) {
+            editor.placeholderString == "Updated placeholder"
         }
         XCTAssertEqual(editor.placeholderString, "Updated placeholder", "deliver the real updateNSView")
         XCTAssertEqual(editor.string, "fresh text before parent render")
@@ -593,14 +613,19 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
             windows.append(window)
             hosts.append(host)
         }
-        for _ in 0..<30 {
-            hosts.forEach { $0.layoutSubtreeIfNeeded() }
-            if hosts.allSatisfy({ Self.findEditor(in: $0) != nil }) { break }
-            try await Task.sleep(for: .milliseconds(20))
+        try await Self.waitFor("all hosts mount their editors", pump: { hosts.forEach { $0.layoutSubtreeIfNeeded() } }) {
+            hosts.allSatisfy { Self.findEditor(in: $0) != nil }
         }
-        // onAppear sets the privacy mode; verify the actual coordinator saw
-        // that policy before delivering any native text treatment.
-        try await Task.sleep(for: .milliseconds(100))
+        // onAppear sets the privacy mode; wait until every actual coordinator
+        // saw that policy before delivering any native text treatment.
+        try await Self.waitFor("coordinators see the privacy policy", pump: { hosts.forEach { $0.layoutSubtreeIfNeeded() } }) {
+            hosts.allSatisfy {
+                guard let editor = Self.findEditor(in: $0),
+                      let coordinator = editor.delegate as? ComposerField.Coordinator else { return false }
+                return coordinator.allowsMirroredTransfer == !privacy.usesEphemeralRetention
+                    && coordinator.registeredKey == namespace
+            }
+        }
         let editors = try hosts.map { try XCTUnwrap(Self.findEditor(in: $0)) }
         for editor in editors {
             let coordinator = try XCTUnwrap(editor.delegate as? ComposerField.Coordinator)
@@ -624,6 +649,7 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
             for editor in editors {
                 XCTAssertEqual((editor.delegate as? ComposerField.Coordinator)?.lastPushed, fresh)
             }
+            // FIXED SLEEP STAYS: waits past the debounce to assert nothing changed.
             try await Task.sleep(for: .milliseconds(950))
             XCTAssertEqual(ChatDraftPrefs.draft(for: namespace), fresh)
             for editor in editors { XCTAssertEqual(editor.string, fresh) }
@@ -660,7 +686,9 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
         probeB.draft = "prevent-b's own saved draft"
         probeB.saved = probeB.draft
         field.switchNamespace(to: "prevent-b", probe: probeB)
-        try await Task.sleep(for: .milliseconds(80))
+        try await Self.waitFor("namespace switch applied: prevent-b", pump: { field.host.layoutSubtreeIfNeeded() }) {
+            (field.editor?.delegate as? ComposerField.Coordinator)?.registeredKey == "prevent-b"
+        }
 
         let coordinator = try XCTUnwrap(field.editor?.delegate as? ComposerField.Coordinator)
         XCTAssertTrue(coordinator.mirrorScopeIsCoherent, "a flushed handoff must never break coherence")
@@ -680,7 +708,9 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
         // change doesn't cover (e.g. a future one).
         let probeB = DraftProbe()
         field.switchNamespace(to: "recover-b", probe: probeB)
-        try await Task.sleep(for: .milliseconds(80))
+        try await Self.waitFor("namespace switch applied: recover-b", pump: { field.host.layoutSubtreeIfNeeded() }) {
+            (field.editor?.delegate as? ComposerField.Coordinator)?.registeredKey == "recover-b"
+        }
         let coordinator = try XCTUnwrap(field.editor?.delegate as? ComposerField.Coordinator)
         XCTAssertFalse(coordinator.mirrorScopeIsCoherent, "a genuinely dirty handoff must still break coherence")
 
@@ -695,7 +725,9 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
         // host's lifetime, so every later move was silently refused.
         let probeC = DraftProbe()
         field.switchNamespace(to: "recover-c", probe: probeC)
-        try await Task.sleep(for: .milliseconds(80))
+        try await Self.waitFor("namespace switch applied: recover-c", pump: { field.host.layoutSubtreeIfNeeded() }) {
+            (field.editor?.delegate as? ComposerField.Coordinator)?.registeredKey == "recover-c"
+        }
         XCTAssertTrue(coordinator.mirrorScopeIsCoherent, "a clean handoff must restore coherence")
         XCTAssertTrue(ComposerFlushRegistry.flushIfMounted("recover-c"), "flushing must work again after recovery")
     }
