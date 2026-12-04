@@ -38,6 +38,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/filelock"
 	"github.com/CommandemAI/commandem/internal/proxyaddr"
+	"github.com/CommandemAI/commandem/internal/safeerr"
 	"github.com/CommandemAI/commandem/internal/workflowingress"
 )
 
@@ -813,7 +814,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 func (s *Server) pending(w http.ResponseWriter, r *http.Request) {
 	limit, cursor, err := workflowingress.ParseReviewQuery(r.URL.RawQuery)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, safeerr.Clean(err.Error(), "invalid pending review query"), http.StatusBadRequest)
 		return
 	}
 	page, err := s.c.Reviews.Pending(limit, cursor)
@@ -863,7 +864,7 @@ func (s *Server) audited(w http.ResponseWriter, r *http.Request, action, object 
 		s.audit.append(entry)
 		var refused *statusError
 		if errors.Is(err, errConfigAdmin) {
-			http.Error(w, err.Error(), http.StatusConflict)
+			http.Error(w, safeerr.Clean(errConfigAdmin.Error(), "this admin can only be changed in the server configuration"), http.StatusConflict)
 		} else if errors.As(err, &refused) {
 			workspaceError(w, refused)
 		} else {

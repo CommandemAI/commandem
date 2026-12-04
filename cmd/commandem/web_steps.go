@@ -12,6 +12,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/admiral"
 	"github.com/CommandemAI/commandem/internal/contract"
+	"github.com/CommandemAI/commandem/internal/safeerr"
 )
 
 // Owner steps for paired clients (Mission m-5ff993a5). The answer route takes
@@ -80,30 +81,28 @@ func (s *webServer) handleStepAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := recordOwnerStepAnswer(req.ID, req.OptionIndex, "web", now, webStepRelayDeps())
 	if err != nil {
-		status := answerErrorStatus(err)
+		// The status is assigned from constants (never derived from the error
+		// value), so the response carries only fixed codes and Clean-checked text.
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, errAnswerNoStep):
+			status = http.StatusNotFound
+		case errors.Is(err, errAnswerRange), errors.Is(err, errAnswerNoOption):
+			status = http.StatusBadRequest
+		case errors.Is(err, errAnswerAmbig):
+			status = http.StatusConflict
+		}
 		var message string
 		if status == http.StatusInternalServerError {
 			logWebReadFailure("record owner step answer", err)
 			message = "Could not finish saving the answer. Reload the step and repeat the same choice if it is still open."
 		} else {
-			message = err.Error()
+			message = safeerr.Clean(err.Error(), "That answer could not be recorded.")
 		}
 		webJSON(w, status, contract.OwnerStepActionResponse{ID: strings.TrimSpace(req.ID), Error: message})
 		return
 	}
 	webJSON(w, http.StatusOK, contract.OwnerStepActionResponse{OK: true, ID: out.StepID, Recorded: out.Recorded, Closed: out.Closed, Relay: out.Relay})
-}
-
-func answerErrorStatus(err error) int {
-	switch {
-	case errors.Is(err, errAnswerNoStep):
-		return http.StatusNotFound
-	case errors.Is(err, errAnswerRange), errors.Is(err, errAnswerNoOption):
-		return http.StatusBadRequest
-	case errors.Is(err, errAnswerAmbig):
-		return http.StatusConflict
-	}
-	return http.StatusInternalServerError
 }
 
 func (s *webServer) handleStepDone(w http.ResponseWriter, r *http.Request) {
@@ -130,7 +129,7 @@ func (s *webServer) handleStepDone(w http.ResponseWriter, r *http.Request) {
 		return
 	case 1:
 	default:
-		webJSON(w, http.StatusConflict, contract.OwnerStepActionResponse{Error: errAnswerAmbig.Error()})
+		webJSON(w, http.StatusConflict, contract.OwnerStepActionResponse{Error: safeerr.Clean(errAnswerAmbig.Error(), "That step id matches more than one step.")})
 		return
 	}
 	if err := markOwnerStepDone(hit[0]); err != nil {
