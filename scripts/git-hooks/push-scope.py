@@ -70,7 +70,16 @@ INERT_TOP = {"menubar", "ios", "android", "web", "windows", "site", "brand", "as
 # graph shows no link. They run on every scoped push (Mission m-e0a9666c). List
 # verified by grep for WalkDir/Abs("../..")/repo-root reads in their tests.
 ALWAYS_RUN = ("spellguard", "contract", "privacygate", "rules", "agentcapabilities",
-              "experiment", "buildslot", "designtokens")
+              "experiment", "buildslot", "designtokens", "agents", "pushrelay", "providerparity")
+
+
+def always_run_names():
+    """The always-run list. COMMANDEM_PUSH_SCOPE_ALWAYS (comma list; empty = none)
+    overrides it so fixture repos that lack the real packages can be tested."""
+    override = os.environ.get("COMMANDEM_PUSH_SCOPE_ALWAYS")
+    if override is None:
+        return ALWAYS_RUN
+    return tuple(n for n in override.split(",") if n)
 
 
 def run(args, cwd):
@@ -185,7 +194,11 @@ def main():
     scope = set(changed_pkgs)
     if reserved:
         scope.add(e2e)
-    always = {mod + "/internal/" + n for n in ALWAYS_RUN if mod + "/internal/" + n in pkgs}
+    always = {mod + "/internal/" + n for n in always_run_names()}
+    missing = sorted(p for p in always if p not in pkgs)
+    if missing:
+        # A renamed or deleted package must not shrink the list silently.
+        full("always-run package missing (%s); update ALWAYS_RUN in push-scope.py" % ", ".join(m.split("/internal/")[-1] for m in missing))
     scope |= always
     queue = list(changed_pkgs)
     while queue:
