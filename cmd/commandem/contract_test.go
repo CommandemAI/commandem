@@ -14,6 +14,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/activity"
 	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/brief"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/contract"
@@ -723,4 +724,23 @@ func TestChatErrorClassesMatchContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertSetEqual(t, "chat_error_classes", agents.AllChatErrorClasses(), vocab.ChatErrorClasses)
+}
+
+func TestLaneNamesMatchContract(t *testing.T) {
+	var vocab struct {
+		LaneNames struct {
+			Infix  string `json:"workbench_infix"`
+			Format string `json:"workbench_format"`
+		} `json:"lane_names"`
+	}
+	data, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &vocab); err != nil {
+		t.Fatal(err)
+	}
+	if vocab.LaneNames.Infix != announce.WorkbenchInfix || vocab.LaneNames.Format != announce.WorkbenchNameFormat {
+		t.Fatalf("lane_names drift: vocab=%+v go=%q %q", vocab.LaneNames, announce.WorkbenchInfix, announce.WorkbenchNameFormat)
+	}
 }

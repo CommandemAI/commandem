@@ -224,6 +224,12 @@ func showAnnounceLanes(jsonOut bool) int {
 		if len(lane.Names) > 0 {
 			fmt.Printf("  names=@%s\n", strings.Join(lane.Names, ", @"))
 		}
+		if lane.LaneName != "" {
+			fmt.Printf("  lane=@%s\n", lane.LaneName)
+		}
+		if lane.Workbench {
+			fmt.Printf("  workbench=%s\n", announceLaneText(lane.WorkbenchSlot))
+		}
 		fmt.Printf("  preview=%s\n", announceLanePreview(lane.Preview))
 	}
 	fmt.Printf("Open-tab report source status: %s (reported mounts; publisher liveness not verified).\n", open.SourceStatus)

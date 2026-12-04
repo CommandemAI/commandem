@@ -10,7 +10,9 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/workbenchlane"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -360,9 +362,15 @@ func attachAnnounceLaneNames(snapshot *chatlanes.Snapshot) string {
 		for _, binding := range bindings {
 			if binding.Project == *lane.Project && binding.PreferenceKey == *lane.PreferenceKey {
 				lane.Names = append(lane.Names, binding.Name)
+				if binding.AliasFor == "" && (lane.LaneName == "" || binding.Name < lane.LaneName) {
+					lane.LaneName = binding.Name
+				}
 			}
 		}
 		sort.Strings(lane.Names)
+		if id, ok := announceWorkbenchIdentity(*lane.Project); ok {
+			lane.Workbench, lane.WorkbenchSlot = true, id.Slot
+		}
 	}
 	return "available"
 }
@@ -373,6 +381,7 @@ func cmdAnnounceNameEnsure(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	announce.NameReclaimProbe = announceReclaimInput
+	announce.WorkbenchProbe = announceWorkbenchIdentity
 	b, err := announce.EnsureName(args[0], args[1], args[2])
 	if errors.Is(err, announce.ErrNameLimit) {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -403,4 +412,37 @@ func printAnnounceNameMutation(cmd *cobra.Command, b announce.NameBinding, err e
 	}
 	fmt.Printf("@%s names this tab; old aliases remain reachable.\n", b.Name)
 	return 0
+}
+
+// announceWorkbenchIdentity decides from the project registry, by the
+// workbench tag or the worktrees/ folder layout and the registered base
+// project, never from how a name is spelled. ok is false for a main-checkout
+// project, an unregistered one, or an unreadable registry.
+func announceWorkbenchIdentity(project string) (announce.WorkbenchIdentity, bool) {
+	configs, err := registry.Load()
+	if err != nil {
+		return announce.WorkbenchIdentity{}, false
+	}
+	var tags []string
+	var dir string
+	found := false
+	bases := make([]string, 0, len(configs))
+	for _, c := range configs {
+		if c.Name == project {
+			tags, dir, found = c.Tags, c.WorkingDir, true
+			continue
+		}
+		if !workbenchlane.IsLaneProject(c.Tags, c.WorkingDir) {
+			bases = append(bases, c.Name)
+		}
+	}
+	if !found || !workbenchlane.IsLaneProject(tags, dir) {
+		return announce.WorkbenchIdentity{}, false
+	}
+	// The folder layout can identify a lane whose tag is missing.
+	base := workbenchlane.BaseOf(project, append(append([]string{}, tags...), workbenchlane.Tag), bases)
+	if base == "" {
+		return announce.WorkbenchIdentity{}, false
+	}
+	return announce.WorkbenchIdentity{Base: base, Slot: strings.TrimPrefix(project, base+"-")}, true
 }
