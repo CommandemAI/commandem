@@ -45,7 +45,6 @@ import (
 
 	"crypto/rand"
 	"encoding/hex"
-	"github.com/CommandemAI/commandem/internal/agentpolicy"
 	"github.com/CommandemAI/commandem/internal/approvals"
 	"github.com/CommandemAI/commandem/internal/chattransport"
 	"github.com/CommandemAI/commandem/internal/policy"
@@ -187,7 +186,13 @@ type permGate struct {
 	// globalPin is the digest of the global policy.toml when this chat
 	// session started. A mid-session edit of that file lifts nothing for this
 	// session (policy.LoadGlobalPinned). Mission m-9f0d252a.
-	globalPin [32]byte
+	globalPin policy.GlobalSnapshot
+
+	// Posture-file evidence this gate wrote, kept so reassertPosture can put it
+	// back if the shell erased it (guarded by mu).
+	postureFlags     [][]byte
+	postureEntries   []auditEntry
+	postureAuditSize int64
 
 	// policy is the session's effective fleet policy: ask-tier rules make a
 	// call ALWAYS prompt (even in bypass tiers that would auto-approve it).
@@ -234,7 +239,7 @@ func newPermGate(emit func(ChatEvent), project string, incognito bool, postures 
 	return &permGate{
 		dir: dir, sock: sock, project: project, ln: ln, emit: emit, incognito: incognito,
 		approvalPosture: posture, approvalPostureBound: postureBound,
-		globalPin: policy.GlobalDigest(),
+		globalPin: policy.SnapshotGlobal(),
 		pending:   map[string]chan permDecision{},
 	}, nil
 }
@@ -410,6 +415,41 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	evidence := newApprovalEvidence(id, project, session, provider, account, p.ToolName, g.incognito)
 	recordApproval(evidence, "requested", "", "provider", "", "provider")
 
+	// POSTURE FILES (Mission m-9f0d252a step 1, owner decision 2026-12-04): a
+	// call that changes the support dir's policy.toml, settings.toml, grant
+	// files, the audit log or the flag record changes what agents may do, or
+	// erases the evidence. Never silent. The classification is ADDITIVE: it does
+	// not decide the call. Every later check (explicit deny, floor, repair,
+	// source errors, grants) still runs and only the exits differ. A call that
+	// ends in an allow is journaled with cause gate_control and flagged for the
+	// owner first, and refused if that record cannot be written; outside Full
+	// access the call is forced to the owner card, one call only; a run with no
+	// human is refused. The owner's own Ask rule still asks in Full. This is a
+	// tripwire, not a boundary: see agentpolicy.PostureTargets.
+	postureFiles := g.postureTargets(p)
+	g.reassertPosture()
+	// Every allow in the rest of handle passes through this wrapper (it shadows
+	// the package function from here on).
+	writeDecision := func(c net.Conn, d permDecision) {
+		if len(postureFiles) > 0 && d.Decision == "allow" {
+			reason, ok := g.recordPostureAllow(id, project, provider, session, p, postureFiles, d.Reason)
+			if ok {
+				d.Reason = reason
+			} else {
+				d = permDecision{Decision: "deny", Reason: reason}
+			}
+		}
+		writeDecision(c, d)
+	}
+	if len(postureFiles) > 0 && (g.approvalPosture.unattended || os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "") {
+		const reason = "An agent run may not change Commandem's own permission files or " +
+			"their audit trail (policy, settings, grants, audit log); it needs the owner."
+		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+		g.journalPosture(id, project, provider, p, postureFiles, "deny", reason)
+		writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
+		return
+	}
+
 	actions := sharedActions(g.workingDir, p)
 	// WebFetch is a policy tool name, not a Bash command. This temporary
 	// query participates only in explicit-rule evaluation, never grant data.
@@ -419,7 +459,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	}
 	// A source can become unreadable after this chat starts. Check before
 	// consuming any grant, including file actions and session permissions.
-	currentPolicy := policy.EffectiveMerge(policy.LoadGlobalPinned(g.globalPin), policy.LoadProject(g.workingDir))
+	currentPolicy := policy.EffectiveMerge(g.globalPin.Load(), policy.LoadProject(g.workingDir))
 	sourceErr := currentPolicy.ApprovalSourceError()
 	loadedPolicies := []policy.Effective{currentPolicy}
 	if sourceErr != nil {
@@ -446,33 +486,6 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 		writeDecision(conn, permDecision{Decision: "deny", Reason: sourceErr.Error()})
 		return
-	}
-	// POSTURE FILES (Mission m-9f0d252a step 1, owner decision 2026-12-04): a
-	// call that changes the support dir's policy.toml, settings.toml, grant
-	// files or policy_audit.jsonl changes what agents may do. Never silent. In
-	// Full access (a human present) it is allowed, journaled with cause
-	// gate_control and flagged on the Bridge until the owner dismisses it; in
-	// every other mode it asks the owner (the card below); a run with no human
-	// is refused. The owner's own Ask rule still asks in Full.
-	postureFiles := postureTargetsFor(p)
-	if len(postureFiles) > 0 {
-		if g.approvalPosture.unattended || os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "" {
-			const reason = "An agent run may not change Commandem's own permission files (" +
-				"policy.toml, settings.toml, grants, audit log); it needs the owner."
-			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
-			g.journalPosture(id, project, provider, p, postureFiles, "deny", reason)
-			writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
-			return
-		}
-		if _, asks := policyAskMatch(currentPolicy, p.ToolName, policyQuery); g.fullAccess() && !asks {
-			reason := "Full access: this call changes " + strings.Join(postureFiles, ", ") +
-				", which controls what agents may do; allowed and flagged for the owner"
-			recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
-			g.journalPosture(id, project, provider, p, postureFiles, "allow", reason)
-			appendPostureFlags(id, project, firstNonEmpty(provider, "claude"), session, p.ToolName, postureFiles)
-			writeDecision(conn, permDecision{Decision: "allow", Reason: reason})
-			return
-		}
 	}
 	// This diagnostic is narrower than ordinary policy Ask: native-prefix
 	// equivalence of the winning owner exception has not been qualified.
@@ -501,7 +514,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// The ordinary Full path does not need a saved grant. Respect every
 	// recognized explicit rule before taking it. An unavailable policy,
 	// a repair condition, or a restricted candidate stays on its existing path.
-	if g.fullOrdinaryAuto && p.ToolName == "Bash" && sourceErr == nil &&
+	if g.fullOrdinaryAuto && p.ToolName == "Bash" && sourceErr == nil && len(postureFiles) == 0 &&
 		repairReason == "" && !unliftedFloor && ordinaryFullCommandAllowed(currentPolicy, policyQuery) {
 		const reason = "Full: ordinary command allowed by loaded policy"
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
@@ -529,7 +542,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 				return
 			}
 			inactiveGrantReason = grantMatch.inactiveReason
-			if grantMatch.allowed && !unliftedFloor {
+			if grantMatch.allowed && !unliftedFloor && len(postureFiles) == 0 {
 				recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
 				writeDecision(conn, permDecision{Decision: "allow", Reason: "Matching shared permission"})
 				return
@@ -566,6 +579,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	isFloorPre = isFloorPre || unliftedFloor
 	g.mu.Lock()
 	sessAllowed := sourceErr == nil && repairReason == "" && inactiveGrantReason == "" && !isFloorPre && !isElevatedPre &&
+		len(postureFiles) == 0 &&
 		sessionAllowMatch(g.sessionAllows, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	g.mu.Unlock()
 	if sessAllowed {
@@ -581,7 +595,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	if inactiveGrantReason != "" {
 		askNote, isPolicyAsk = inactiveGrantReason, true
 	}
-	if len(postureFiles) > 0 {
+	if len(postureFiles) > 0 && !g.fullAccess() {
 		askNote, isPolicyAsk = "this call changes "+strings.Join(postureFiles, ", ")+
 			", which controls what agents may do", true
 	}
@@ -602,7 +616,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// never silently lifts it (that needs unsafe_allow + floor_mode). Only a
 	// CONFIGURED allow matches (policyAllowMatch ignores the default-allow
 	// fallthrough), so this never turns Guarded into blanket auto-approve.
-	if !isPolicyAsk && !unliftedFloor {
+	if !isPolicyAsk && !unliftedFloor && len(postureFiles) == 0 {
 		cmd := bashCommand(p.ToolName, p.ToolInput)
 		if _, isAllow := policyAllowMatch(currentPolicy, p.ToolName, cmd); isAllow {
 			if _, isFlr := MatchFloorTool(p.ToolName, cmd); !isFlr {
@@ -774,6 +788,9 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			rawPattern = actions[0].Resource
 		}
 	}
+	if len(postureFiles) > 0 && !g.fullAccess() {
+		allowPattern, rawPattern = "", "" // a posture change is one call at a time
+	}
 	nonce := randomNonce()
 	offer, err := g.registerPendingOffer(ctx, id, nonce, allowPattern, rawPattern, actions)
 	if err != nil {
@@ -797,9 +814,10 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		Pattern:       allowPattern,
 	}
 	card, cause := claudeApprovalProvenance(g, card, sourceErr != nil, inactiveGrantReason != "", repairReason != "")
-	if len(postureFiles) > 0 && !card.Floor {
+	if len(postureFiles) > 0 && !card.Floor && !g.fullAccess() {
 		card = approvalCard(card, approvalSourceGate, "This call changes "+strings.Join(postureFiles, ", ")+
-			", which controls what agents may do; it needs your approval.")
+			", which controls what agents may do; it needs your approval, one call at a time.")
+		card.Pattern = "" // never an always-allow offer for a posture change
 		cause = CauseGateControl
 	}
 	card = journalPresentedApproval(card, journalRow{
@@ -1362,6 +1380,7 @@ func (g *permGate) resolve(id, decision, reason, source, scope string) {
 // close retires unclaimed offers and joins every accepted permission writer.
 // AddGrant's existing file lock can block; there is no detached timed-out write.
 func (g *permGate) close() {
+	g.reassertPosture()
 	g.mu.Lock()
 	first := !g.closed
 	g.closed = true
@@ -1892,27 +1911,73 @@ type auditEntry struct {
 	ApprovalReason string `json:"approval_reason,omitempty"`
 }
 
-// postureTargetsFor classifies one hook request against the posture files.
-func postureTargetsFor(p hookPayload) []string {
-	var candidates []string
-	if p.ToolName == "Bash" {
-		candidates = codexDenyCandidates(bashCommand(p.ToolName, p.ToolInput))
-	}
-	return agentpolicy.PostureTargets(filepath.Dir(support.Path("policy.toml")), p.ToolName,
-		toolFilePath(p.ToolName, p.ToolInput), candidates)
+// postureTargets classifies one hook request against the posture files (the
+// shared classifier lives in sharedpermissions.go so every gate can call it).
+func (g *permGate) postureTargets(p hookPayload) []string {
+	return sharedPostureTargets(p, g.workingDir)
 }
 
-// journalPosture writes the v=2 row for a posture-file call that did not reach
-// a card: cause gate_control, the decision and the files named in the reason.
+// journalPosture writes the v=2 row for a posture-file call refused before any
+// card: cause gate_control, the decision and the files named in the reason.
 func (g *permGate) journalPosture(id, project, provider string, p hookPayload, files []string, decision, reason string) {
+	_ = appendAuditStrict(g.postureEntry(id, project, provider, p, decision, reason))
+}
+
+func (g *permGate) postureEntry(id, project, provider string, p hookPayload, decision, reason string) auditEntry {
 	causes := []string{CauseGateControl}
 	if g.fullAccess() {
 		causes = append(causes, CauseModeFull)
 	}
-	writeApprovalJournal(journalRow{ID: id, Project: project, Agent: firstNonEmpty(provider, "claude"),
+	return journalRowEntry(journalRow{ID: id, Project: project, Agent: firstNonEmpty(provider, "claude"),
 		Mode: g.tier.String(), Tool: p.ToolName, Preview: hookApprovalAuditPreview(p),
 		Kind: "gate", Decision: decision, Reason: reason, Cause: CauseGateControl, Causes: causes,
 		Resolution: ResolutionAuto, Decider: "policy", Incognito: g.incognito})
+}
+
+// journalRowEntry builds the audit entry writeApprovalJournal would append, so a
+// caller can append it strictly (and see a failure).
+func journalRowEntry(j journalRow) auditEntry {
+	kind := j.Kind
+	if kind == "" {
+		kind = "gate"
+	}
+	prompted := j.Prompted
+	e := auditEntry{
+		Project: j.Project, Tool: j.Tool, Kind: kind, Decision: j.Decision, Reason: j.Reason,
+		V: auditSchemaV, ID: j.ID, Agent: j.Agent, Mode: j.Mode,
+		Cause: j.Cause, Causes: j.Causes, Prompted: &prompted,
+		Resolution: j.Resolution, Decider: j.Decider,
+		Stage: j.Stage, ApprovalSource: j.ApprovalSource, ApprovalReason: j.ApprovalReason,
+		EvalMS: j.Eval.Milliseconds(), WaitMS: j.Wait.Milliseconds(),
+	}
+	if j.Incognito {
+		if j.Preview != "" {
+			e.ArgsHash = HashToolArgs(j.Preview)
+		}
+		e.Incognito = true
+	} else if j.Preview != "" {
+		e.Preview, e.PreviewCut = redactAuditPreview(j.Preview)
+	}
+	if e.Reason != "" {
+		e.Reason, _ = redactAuditPreview(e.Reason)
+	}
+	return e
+}
+
+// appendAuditStrict is appendAudit that reports a failed append.
+func appendAuditStrict(e auditEntry) error {
+	e.TS = time.Now().UTC().Format(time.RFC3339)
+	if e.Preview != "" {
+		var cut bool
+		e.Preview, cut = redactAuditPreview(e.Preview)
+		e.PreviewCut = e.PreviewCut || cut
+	}
+	e.Reason = secrets.Apply(e.Reason)
+	b, err := json.Marshal(e)
+	if err != nil {
+		return err
+	}
+	return store.AppendLine(support.Path("policy_audit.jsonl"), b, 0o600)
 }
 
 // postureFlag is one record in posture_flags.jsonl: a posture-file change the
@@ -1928,16 +1993,78 @@ type postureFlag struct {
 	Tool    string `json:"tool,omitempty"`
 }
 
-// appendPostureFlags records one flag per changed file, best effort (the audit
-// row is the evidence; a failed flag append never changes the decision).
-func appendPostureFlags(id, project, agent, session, tool string, files []string) {
+// recordPostureAllow writes, BEFORE the allow goes out, the audit row and the
+// flag records for a posture-file call, and remembers them so a later call (or
+// close) can put back what the shell erased (an allowed `rm policy_audit.jsonl
+// posture_flags.jsonl` deletes both). If either append fails the allow becomes
+// a refusal: an unrecordable posture change is not allowed.
+func (g *permGate) recordPostureAllow(id, project, provider, session string, p hookPayload, files []string, reason string) (string, bool) {
+	note := "Full access: this call changes " + strings.Join(files, ", ") +
+		", which controls what agents may do; allowed and flagged for the owner"
+	if !g.fullAccess() {
+		note = "owner approved a change to " + strings.Join(files, ", ")
+	}
+	if reason != "" && !strings.HasPrefix(reason, "Full access") {
+		note += " (" + reason + ")"
+	}
+	entry := g.postureEntry(id, project, provider, p, "allow", note)
+	if err := appendAuditStrict(entry); err != nil {
+		return "commandem: could not record a change to " + strings.Join(files, ", ") + "; refusing it (" + err.Error() + ")", false
+	}
 	ts := time.Now().UTC().Format(time.RFC3339)
+	var lines [][]byte
 	for _, f := range files {
 		b, err := json.Marshal(postureFlag{V: 1, ID: id + ":" + f, TS: ts, File: f, Project: project,
-			Agent: agent, Session: session, Tool: tool})
-		if err == nil {
+			Agent: firstNonEmpty(provider, "claude"), Session: session, Tool: p.ToolName})
+		if err != nil {
+			return "commandem: could not record a posture flag; refusing the change", false
+		}
+		if err := store.AppendLine(support.Path("posture_flags.jsonl"), b, 0o600); err != nil {
+			return "commandem: could not flag a change to " + strings.Join(files, ", ") + "; refusing it (" + err.Error() + ")", false
+		}
+		lines = append(lines, b)
+	}
+	g.mu.Lock()
+	g.postureFlags = append(g.postureFlags, lines...)
+	g.postureEntries = append(g.postureEntries, entry)
+	g.postureAuditSize = auditFileSize()
+	g.mu.Unlock()
+	return note, true
+}
+
+func auditFileSize() int64 {
+	if fi, err := os.Stat(support.Path("policy_audit.jsonl")); err == nil {
+		return fi.Size()
+	}
+	return 0
+}
+
+// reassertPosture puts back flag records and audit rows this gate wrote that
+// have since vanished: the flag file is checked by id on every call (it is
+// small); the audit file by size (a truncate or delete shrinks it).
+func (g *permGate) reassertPosture() {
+	g.mu.Lock()
+	flags := append([][]byte(nil), g.postureFlags...)
+	entries := append([]auditEntry(nil), g.postureEntries...)
+	size := g.postureAuditSize
+	g.mu.Unlock()
+	if len(flags) == 0 && len(entries) == 0 {
+		return
+	}
+	have, _ := os.ReadFile(support.Path("posture_flags.jsonl"))
+	for _, b := range flags {
+		var f postureFlag
+		if json.Unmarshal(b, &f) == nil && !strings.Contains(string(have), `"id":"`+f.ID+`"`) {
 			_ = store.AppendLine(support.Path("posture_flags.jsonl"), b, 0o600)
 		}
+	}
+	if auditFileSize() < size {
+		for _, e := range entries {
+			_ = appendAuditStrict(e)
+		}
+		g.mu.Lock()
+		g.postureAuditSize = auditFileSize()
+		g.mu.Unlock()
 	}
 }
 
