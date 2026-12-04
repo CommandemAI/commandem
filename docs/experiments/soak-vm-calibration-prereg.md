@@ -27,11 +27,15 @@ not separate, is it the guest's CPU count or the metric?
   (`commandem-tahoe27-qa`, 4 CPU), `SOAKSECS=90`, defaults otherwise.
 - **Recorded per rep.** Verdict (PASS line, or FAIL), guest exit, count of STALL,
   HANG and STORM lines, the plant's own log lines, host 1-minute load at start.
-- **Load rule.** Start only with host load under 60 (`COMMANDEM_VM_MAX_LOAD=60`
-  for the gate; the gate's default of 14 would never admit a run on this host
-  today). Because load is a known confound for main-thread timing (docs/testing.md,
-  "quiet the machine"), the host load of every rep is reported beside its verdict,
-  and a result is read with that column, not without it.
+- **Load rule (amended 2026-12-03 before any run, on coordinator instruction).**
+  The soak's own gate stays at its default of 14: host load leaks into the guest's
+  timing, so a looser gate would confound clean versus planted (a clean rep failing
+  from host load would look like an uncalibrated soak). Each rep starts only with
+  host 1-minute load under 14 and the lease is taken only then; if load is not under
+  14 at the next rep, the lease is released and the run waits. If load never gets
+  under 14 by 07:00 EST on 2026-12-04, stop and report; the bar is not lowered. The
+  host load at the start of every rep is reported beside its verdict. (An earlier
+  draft of this file said 60; that was a build-slot limit, not the soak's.)
 
 ## Criteria (fixed now)
 
