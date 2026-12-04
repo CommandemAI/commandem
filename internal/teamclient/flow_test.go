@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -539,8 +540,12 @@ func TestRecoveredMacReadsTeamDataAfterARewrap(t *testing.T) {
 	if _, err := fresh.env.Recover(o.ctx, o.label, o.srv.URL, o.ws, o.code); err != nil {
 		t.Fatalf("recover: %v", err)
 	}
-	if _, err := o.b.env.Rewrap(o.ctx, o.label); err != nil {
+	rr, err := o.b.env.Rewrap(o.ctx, o.label)
+	if err != nil {
 		t.Fatalf("a member device could not re-wrap: %v", err)
+	}
+	if len(rr.Recipients) != 1 || rr.Recipients[0].Email != o.a.email || rr.Recipients[0].Fingerprint == "" {
+		t.Fatalf("rewrap must name each recipient's email and fingerprint: %+v", rr.Recipients)
 	}
 	pr, err := fresh.env.Pull(o.ctx, o.label)
 	if err != nil {
@@ -644,5 +649,95 @@ func TestOwnerRewrapRepublishesThePacketAndIsIdempotent(t *testing.T) {
 	pr, err := fresh.env.Pull(o.ctx, o.label)
 	if err != nil || len(pr.Boards) != 1 {
 		t.Fatalf("recovered Mac must read: %+v %v", pr, err)
+	}
+}
+
+// rtFunc lets a test sit between a Mac and the team server.
+type rtFunc func(*http.Request) (*http.Response, error)
+
+func (f rtFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A rotation that dies before the server hears of it must be retryable: the
+// retry reuses the key already saved for the next epoch instead of making a
+// different one the keyring refuses.
+func TestRotateRetriesAfterAFailedRosterPublish(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	inner := o.srv.Client.Transport
+	fail := true
+	o.a.env.HTTP = &http.Client{Timeout: o.srv.Client.Timeout, Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		if fail && r.Method == "PUT" && strings.HasSuffix(r.URL.Path, "/roster") {
+			return nil, errors.New("simulated network failure")
+		}
+		return inner.RoundTrip(r)
+	})}
+	if _, err := o.a.env.Rotate(o.ctx, o.label); err == nil {
+		t.Fatal("the first rotate must fail while the roster PUT fails")
+	}
+	fail = false
+	res, err := o.a.env.Rotate(o.ctx, o.label)
+	if err != nil {
+		t.Fatalf("retry after a failed publish must succeed: %v", err)
+	}
+	if res.Epoch != 1 {
+		t.Fatalf("retry epoch = %d, want 1", res.Epoch)
+	}
+	if _, err := o.b.env.Pull(o.ctx, o.label); err != nil {
+		t.Fatalf("member pull after the retried rotation: %v", err)
+	}
+}
+
+// The removed device cannot open the new epoch's packet: it has no wrap in it.
+func TestRemovedDeviceCannotOpenTheRotatedPacket(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	bdev, _, err := o.b.env.Store.Device(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.a.env.RemoveAndRotate(o.ctx, o.label, "b@example.com", true); err != nil {
+		t.Fatal(err)
+	}
+	w, err := o.a.env.OpenWorkspace(o.label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Sync(o.ctx); err != nil {
+		t.Fatal(err)
+	}
+	p := w.Packets[1]
+	if p == nil {
+		t.Fatal("no packet for the new epoch")
+	}
+	if _, err := bdev.OpenPacket(p); !errors.Is(err, teamkeys.ErrNoWrap) {
+		t.Fatalf("the removed device must fail to open the new packet: %v", err)
+	}
+}
+
+// A re-wrap the server offers that does not verify is ignored, and the
+// person is told instead of left with a silent empty pull.
+func TestUnverifiableRewrapIsReportedInNotes(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	fresh := newMac(t, o.srv, o.a.email)
+	fresh.enroll(o.srv)
+	if _, err := fresh.env.Recover(o.ctx, o.label, o.srv.URL, o.ws, o.code); err != nil {
+		t.Fatal(err)
+	}
+	inner := o.srv.Client.Transport
+	fresh.env.HTTP = &http.Client{Timeout: o.srv.Client.Timeout, Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/rewraps") {
+			body := `{"schema_version":1,"rewraps":[{"epoch":0,"rewrap":"{\"not\":\"signed\"}"}]}`
+			return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+		}
+		return inner.RoundTrip(r)
+	})}
+	pr, err := fresh.env.Pull(o.ctx, o.label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, n := range pr.Notes {
+		found = found || strings.Contains(n, "re-wrap")
+	}
+	if !found {
+		t.Fatalf("an unverifiable re-wrap must be reported: notes=%v", pr.Notes)
 	}
 }

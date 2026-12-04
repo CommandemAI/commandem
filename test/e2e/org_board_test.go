@@ -253,6 +253,9 @@ func TestOrgBoardEndToEnd(t *testing.T) {
 	if !strings.Contains(string(rw["rewrap"]), `"devices": [`) || strings.Contains(string(rw["rewrap"]), `"devices": []`) {
 		t.Fatalf("rewrap --json: %s", rw["rewrap"])
 	}
+	if !strings.Contains(string(rw["rewrap"]), `"fingerprint"`) || !strings.Contains(string(rw["rewrap"]), "owner@example.com") {
+		t.Fatalf("rewrap --json must name each recipient: %s", rw["rewrap"])
+	}
 	rpulled := orgJSONOut(t, mustOK(fresh, nil, "", "pull", "acme", "--json"))
 	if !strings.Contains(string(rpulled["boards"]), marker) {
 		t.Fatalf("the recovered Mac must read the team board after the re-wrap: %s", rpulled["boards"])
