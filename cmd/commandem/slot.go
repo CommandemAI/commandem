@@ -362,7 +362,13 @@ func slotRun(label, prioFlag string, argv []string) int {
 		return 127
 	}
 	sigs := make(chan os.Signal, 4)
-	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	if os.Getenv(slotDetachedEnv) == "1" {
+		// A detached job ignores hangups for its whole life; Notify on SIGHUP
+		// would turn the ignore off and forward a stray hangup to the command.
+		signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	} else {
+		signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	}
 	go func() {
 		for s := range sigs {
 			_ = child.Process.Signal(s)
