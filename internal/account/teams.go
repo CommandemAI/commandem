@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/safeerr"
 	"github.com/CommandemAI/commandem/internal/serverteam"
 )
 
@@ -91,9 +92,9 @@ func (t *teams) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, errNoOrg), errors.Is(err, errNoInvite):
 		http.Error(w, "not found", http.StatusNotFound)
 	case errors.Is(err, errForbidden):
-		http.Error(w, err.Error(), http.StatusForbidden)
+		http.Error(w, safeerr.Clean(errForbidden.Error(), "not allowed"), http.StatusForbidden)
 	case errors.Is(err, errLastOwner):
-		http.Error(w, err.Error(), http.StatusConflict)
+		http.Error(w, safeerr.Clean(errLastOwner.Error(), "an organization always has an Owner"), http.StatusConflict)
 	case errors.Is(err, errLimit):
 		http.Error(w, "limit reached", http.StatusConflict)
 	case errors.Is(err, errRate):
@@ -502,6 +503,13 @@ func (t *teams) readAudit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"schema_version": 1, "entries": entries, "next_before": next})
 }
 
+// leaveRefusal is the one leaveAll failure written for the person (it names
+// their own organization); every other leaveAll error is a store failure and
+// stays out of the response.
+type leaveRefusal struct{ msg string }
+
+func (e *leaveRefusal) Error() string { return e.msg }
+
 // leaveAll takes a person out of every organization before their account
 // is deleted. It refuses while they are the only Owner of an organization
 // that has other members; an organization they are alone in is deleted.
@@ -509,7 +517,7 @@ func (t *teams) leaveAll(a *Account) error {
 	mine := t.orgs.of(a.ID)
 	for _, o := range mine {
 		if o.role(a.ID) == RoleOwner && o.owners() == 1 && len(o.Members) > 1 {
-			return errors.New("you are the only Owner of " + o.Name + ": make someone else an Owner or delete the organization first")
+			return &leaveRefusal{"you are the only Owner of " + o.Name + ": make someone else an Owner or delete the organization first"}
 		}
 	}
 	for _, o := range mine {

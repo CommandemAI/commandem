@@ -22,6 +22,7 @@ type fakeChat struct {
 	decided   chan struct{}
 	interrupt chan struct{}
 	onSend    func(c *fakeChat, text string)
+	sendErr   error // when set, Send fails with it
 }
 
 func newFakeChat() *fakeChat {
@@ -30,6 +31,9 @@ func newFakeChat() *fakeChat {
 }
 func (c *fakeChat) Events() <-chan Event { return c.events }
 func (c *fakeChat) Send(text string) error {
+	if c.sendErr != nil {
+		return c.sendErr
+	}
 	c.mu.Lock()
 	c.sent = append(c.sent, text)
 	c.mu.Unlock()

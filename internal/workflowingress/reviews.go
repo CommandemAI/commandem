@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/CommandemAI/commandem/internal/safeerr"
 	"github.com/CommandemAI/commandem/internal/store"
 )
 
@@ -97,7 +98,7 @@ func (c Config) registerReviewList(mux *http.ServeMux, token []byte) error {
 		}
 		limit, cursor, err := reviewQuery(r.URL.RawQuery)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			http.Error(w, safeerr.Clean(err.Error(), "invalid pending review query"), http.StatusBadRequest)
 			return
 		}
 		page, err := c.pendingReviews(limit, cursor)
