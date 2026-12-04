@@ -32,8 +32,41 @@ final class ClaudeLaneBalancerTests: XCTestCase {
         XCTAssertEqual(ClaudeLaneBalancer.subscriptionCandidates(loads: loads, accounts: accounts), ["A"])
     }
 
-    private func load(_ name: String, _ lanes: Int?, login: String? = nil) -> AccountLaneLoad {
-        AccountLaneLoad(name: name, liveLanes: lanes, sameLogin: login)
+    private func load(_ name: String, _ lanes: Int?, login: String? = nil, billing: String? = nil) -> AccountLaneLoad {
+        AccountLaneLoad(name: name, liveLanes: lanes, sameLogin: login, billingKind: billing)
+    }
+
+    /// The sign-in's billing_kind outranks stale product_family metadata:
+    /// console still says "consumer" there, but its fleet row says api_credits.
+    func testAnApiCreditsBillingKindExcludesAnAccountWhoseMetadataSaysConsumer() {
+        let loads = [load("A", 3, billing: "subscription"), load("B", 2, billing: "subscription"),
+                     load("console", 0, billing: "api_credits")]
+        let accounts = [sub("A"), sub("B"), sub("console")]
+        let candidates = ClaudeLaneBalancer.subscriptionCandidates(loads: loads, accounts: accounts)
+        XCTAssertEqual(candidates, ["A", "B"])
+        XCTAssertEqual(ClaudeLaneBalancer.pick(candidates: candidates, loads: loads), "B")
+    }
+
+    /// No billing_kind: a candidate only when the metadata says consumer.
+    func testAMissingBillingKindFallsBackToProductFamily() {
+        let loads = [load("A", 3), load("B", 0), load("C", 0)]
+        let accounts: [AgentAccountProfiles.Account] = [sub("A"), credits("B"), .init(name: "C", managed: true)]
+        XCTAssertEqual(ClaudeLaneBalancer.subscriptionCandidates(loads: loads, accounts: accounts), ["A"])
+    }
+
+    /// A reported subscription is a candidate even before metadata says so.
+    func testASubscriptionBillingKindIsACandidateWithoutMetadata() {
+        let loads = [load("A", 3, billing: "subscription"), load("B", 0, billing: "subscription")]
+        let accounts: [AgentAccountProfiles.Account] = [.init(name: "A", managed: true), .init(name: "B", managed: true)]
+        XCTAssertEqual(ClaudeLaneBalancer.subscriptionCandidates(loads: loads, accounts: accounts), ["A", "B"])
+    }
+
+    func testReadsBillingKindsFromTheFleetRows() {
+        let fleet = #"{"rows":[{"provider":"claude","account":"A","kind":"subscription","billing_kind":"subscription"},{"provider":"anthropic","account":"console","kind":"api","billing_kind":"api_credits"},{"provider":"claude","account":"B","kind":"subscription"},{"provider":"codex","account":"X","billing_kind":"subscription"}]}"#
+        let kinds = ClaudeLaneBalancer.billingKinds(fromFleetJSON: Data(fleet.utf8))
+        XCTAssertEqual(kinds, ["A": "subscription", "console": "api_credits"])
+        let labeled = ClaudeLaneBalancer.labeled([load("A", 1), load("B", 1), load("console", 0)], groups: [], billing: kinds)
+        XCTAssertEqual(labeled.map(\.billingKind), ["subscription", nil, "api_credits"])
     }
 
     func testThreeLanesOnAAndOneOnBPicksB() {
