@@ -68,6 +68,13 @@ func cmdBrief(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: brief accepts at most one exact project name")
 		return 1
 	}
+	if morning, _ := cmd.Flags().GetBool("morning"); morning {
+		return cmdBriefMorning(cmd)
+	}
+	if dismiss, _ := cmd.Flags().GetBool("dismiss"); dismiss {
+		fmt.Fprintln(os.Stderr, "commandem: --dismiss only applies with --morning")
+		return 2
+	}
 	if briefSectionsRequested(cmd) {
 		return cmdBriefSections(cmd)
 	}
