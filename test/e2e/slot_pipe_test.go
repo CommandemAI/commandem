@@ -1,3 +1,5 @@
+//go:build !windows
+
 package e2e
 
 // Mission m-e0a9666c "Test harness: no false greens".

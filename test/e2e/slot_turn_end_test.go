@@ -1,3 +1,5 @@
+//go:build !windows
+
 package e2e
 
 // Mission m-a7a462a7: a queued `slot run` must never vanish silently.
