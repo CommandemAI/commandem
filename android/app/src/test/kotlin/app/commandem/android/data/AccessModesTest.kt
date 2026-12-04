@@ -108,6 +108,29 @@ class AccessModesTest {
         assertTrue(offered.containsAll(listOf("plan", "default", "acceptEdits", "bypassPermissions")))
     }
 
+    private fun displayRows(): List<Pair<String, String>> {
+        val file = listOf("../../contract/agent_display.json", "../contract/agent_display.json").map(::File).first { it.exists() }
+        return Json.parseToJsonElement(file.readText()).jsonObject["agents"]!!.jsonArray.map {
+            it.jsonObject["id"]!!.jsonPrimitive.content to it.jsonObject["label"]!!.jsonPrimitive.content
+        }
+    }
+
+    private fun drift(rows: List<Pair<String, String>>) =
+        rows.filter { (id, label) -> AccessModes.agentLabel(id) != label }.map { it.first }
+
+    @Test
+    fun agentLabelsEqualTheSharedAgentDisplayContract() {
+        val rows = displayRows()
+        assertTrue(rows.size >= 8)
+        assertEquals(emptyList<String>(), drift(rows))
+    }
+
+    @Test
+    fun agentLabelCheckCanFailWhenTheContractLabelChanges() {
+        val mutated = displayRows().map { (id, label) -> if (id == "gemini") id to "$label (changed)" else id to label }
+        assertEquals(listOf("gemini"), drift(mutated))
+    }
+
     @Test
     fun geminiIsLabeledPlainlyAndOrderedAfterAntigravity() {
         assertEquals("Gemini", AccessModes.agentLabel("gemini"))

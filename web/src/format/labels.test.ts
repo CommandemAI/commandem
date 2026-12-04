@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { InboxItem, ProjectRow, Receipt, RunRow, SwarmRow, SwarmWorkerRow } from "../api/types";
 import {
@@ -452,4 +453,24 @@ test("formatInboxKind: every inbox kind in contract/vocab.json has its own label
   }
   assert.equal(seen.size, vocab.inbox_kinds.length, "two kinds share one label");
   assert.equal(formatInboxKind("something-new"), "Needs you");
+});
+
+// contract/agent_display.json is the one source of the agent display names. Any
+// id in it must show the contract's label here; changing the contract label
+// without this table fails, so the phone, web and Mac labels cannot drift again.
+type DisplayRow = { id: string; label: string };
+function agentLabelDrift(rows: DisplayRow[]): string[] {
+  return rows.filter((r) => formatRunAgent(r.id) !== r.label).map((r) => `${r.id}: ${formatRunAgent(r.id)} != ${r.label}`);
+}
+
+test("agent labels equal contract/agent_display.json", () => {
+  const contract = JSON.parse(readFileSync("../contract/agent_display.json", "utf8")) as { agents: DisplayRow[] };
+  assert.ok(contract.agents.length >= 8);
+  assert.deepEqual(agentLabelDrift(contract.agents), []);
+});
+
+test("agent label check can fail: a changed contract label is reported", () => {
+  const contract = JSON.parse(readFileSync("../contract/agent_display.json", "utf8")) as { agents: DisplayRow[] };
+  const mutated = contract.agents.map((r) => (r.id === "gemini" ? { ...r, label: "Gemini (changed)" } : r));
+  assert.deepEqual(agentLabelDrift(mutated), ["gemini: Gemini != Gemini (changed)"]);
 });
