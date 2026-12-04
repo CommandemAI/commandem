@@ -3580,6 +3580,10 @@ enum LiveSnapshot {
                 await ChatTabCycleLiveProbe.run(model: model)
                 return
             }
+            if MacInteractionLiveProbe.enabled {
+                await MacInteractionLiveProbe.run(model: model)
+                return
+            }
             if savedViewsOnly {
 #if DEBUG
                 if ProcessInfo.processInfo.environment["COMMANDEM_CHAT_TAB_REDESIGN_CAPTURE"] != nil {

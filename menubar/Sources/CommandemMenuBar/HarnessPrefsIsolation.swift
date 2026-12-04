@@ -252,7 +252,11 @@ enum HarnessPrefsIsolation {
                 // Exception: `make your-day` relaunches the app inside one run and
                 // needs the interrupted/approval marks to survive; its driver
                 // wipes at run start and end instead.
-                if !(env["COMMANDEM_YOUR_DAY"] == "1" && env["COMMANDEM_HARNESS_KEEP_PREFS"] == "1") {
+                // Same exception for the Mac interaction probe's second launch, which
+                // proves a Settings choice survives a relaunch (phase 1 wipes, phase 2 keeps).
+                let keepPrefs = env["COMMANDEM_HARNESS_KEEP_PREFS"] == "1"
+                    && (env["COMMANDEM_YOUR_DAY"] == "1" || env["COMMANDEM_INTERACTION_ONLY"] == "1")
+                if !keepPrefs {
                     UserDefaults.standard.removePersistentDomain(forName: name)
                 }
                 // Resolve once only after standard preferences bind to the

@@ -966,7 +966,8 @@ enum LiveSoak {
 #endif
         guard enabled, !hasRun, !PreviewReturnVerification.enabled, !AutoScrollLiveProbe.enabled,
               !ChatTabClickLiveProbe.enabled, !OptionSendLiveProbe.enabled,
-              !ChatTabDragLiveProbe.enabled, !ChatTabCycleLiveProbe.enabled else { return }
+              !ChatTabDragLiveProbe.enabled, !ChatTabCycleLiveProbe.enabled,
+              !MacInteractionLiveProbe.enabled else { return }
         hasRun = true
         Task { @MainActor in
             func settle(_ s: Double) async {
