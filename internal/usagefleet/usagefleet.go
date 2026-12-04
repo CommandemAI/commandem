@@ -662,12 +662,20 @@ func foldRows(in Inputs) []Row {
 			observed[provider] = true
 		}
 	}
+	// Antigravity comes before legacy Gemini (Google moved personal accounts
+	// from Gemini CLI to Antigravity; Gemini remains API-key only).
+	if len(in.AntigravityAccounts) == 0 {
+		rows = append(rows, Row{Provider: "antigravity", Account: agentaccount.DefaultName, Kind: "subscription", Window: "plan", Evidence: EvidenceUnreported, Source: "Antigravity CLI does not expose a subscription-quota feed to Commandem"})
+	}
+	for _, a := range in.AntigravityAccounts {
+		rows = append(rows, AntigravityRow(a, in.Now))
+	}
 	geminiAccounts := in.GeminiAccounts
 	if len(geminiAccounts) == 0 {
 		geminiAccounts = []GeminiAccount{{Name: agentaccount.DefaultName, Source: "authentication not validated"}}
 	}
 	for _, account := range geminiAccounts {
-		g := Row{Provider: "gemini", Account: account.Name, Kind: "subscription", Window: "plan", Evidence: EvidenceUnreported, Source: account.Source + "; quota percentage and reset are not reported by Gemini"}
+		g := Row{Provider: "gemini", Account: account.Name, Kind: "subscription", Window: "plan", Evidence: EvidenceUnreported, Source: account.Source + "; legacy API-key-only provider (Google moved personal accounts to Antigravity); quota percentage and reset are not reported by Gemini"}
 		if len(geminiAccounts) == 1 {
 			g.AsOf, g.Freshness = Stamp(in.GeminiObserved), Age(in.Now, in.GeminiObserved)
 			if in.ReceiptsError {
@@ -686,12 +694,12 @@ func foldRows(in Inputs) []Row {
 			g.LimitState, g.Evidence = LimitAt, EvidenceObserved
 			g.AsOf, g.Freshness = Stamp(account.LimitAt), Age(in.Now, account.LimitAt)
 			g.UsedPct = nil
-			g.Source = account.Source + "; Gemini reported a usage limit; quota percentage and reset are unknown"
+			g.Source = account.Source + "; legacy API-key-only provider (Google moved personal accounts to Antigravity); Gemini reported a usage limit; quota percentage and reset are unknown"
 		}
 		rows = append(rows, g)
 	}
 	if len(geminiAccounts) > 1 {
-		g := Row{Provider: "gemini", Kind: "activity", Window: "daily", Evidence: EvidenceUnreported, AsOf: Stamp(in.GeminiObserved), Freshness: Age(in.Now, in.GeminiObserved), Source: fmt.Sprintf("%d requests across configured profiles (ours, receipt turns today); account attribution unavailable", requests)}
+		g := Row{Provider: "gemini", Kind: "activity", Window: "daily", Evidence: EvidenceUnreported, AsOf: Stamp(in.GeminiObserved), Freshness: Age(in.Now, in.GeminiObserved), Source: fmt.Sprintf("legacy API-key-only provider (Google moved personal accounts to Antigravity); %d requests across configured profiles (ours, receipt turns today); account attribution unavailable", requests)}
 		if in.ReceiptsError {
 			g.Source = "receipts unavailable; aggregate request count unknown"
 		}
@@ -703,19 +711,10 @@ func foldRows(in Inputs) []Row {
 		}
 		rows = append(rows, g)
 	}
-	// These providers have no trustworthy subscription-quota feed. Keep them
-	// visible so absence cannot be mistaken for an unsupported provider or a
-	// zero balance. Local capacity is operator-controlled rather than a
-	// subscription meter; Antigravity simply does not report quota today.
+	// Local capacity is operator-controlled rather than a subscription meter.
 	rows = append(rows,
 		Row{Provider: "local", Account: agentaccount.DefaultName, Kind: "capacity", Window: "self-hosted", Evidence: EvidenceNotApplicable, Source: "local models have no subscription quota; capacity is controlled by the configured model server"},
 	)
-	if len(in.AntigravityAccounts) == 0 {
-		rows = append(rows, Row{Provider: "antigravity", Account: agentaccount.DefaultName, Kind: "subscription", Window: "plan", Evidence: EvidenceUnreported, Source: "Antigravity CLI does not expose a subscription-quota feed to Commandem"})
-	}
-	for _, a := range in.AntigravityAccounts {
-		rows = append(rows, AntigravityRow(a, in.Now))
-	}
 	// The transcript-derived figure is what the SUBSCRIPTION activity would
 	// cost at list price. On a Max plan it is not a bill, so it is its own
 	// row, never presented as API spend (the 2026-09-18 audit found it
