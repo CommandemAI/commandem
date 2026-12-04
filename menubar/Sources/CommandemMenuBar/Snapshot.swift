@@ -8320,6 +8320,25 @@ enum Snapshot {
                     ]))!,
             ])
         }
+        // A gate_control denial: Dismiss only plus the explanation (a saved allow
+        // cannot cover it), above the persistent policy-write error line.
+        trace("43e-notification-blocked-gate-control")
+        m.notificationCenter.policyWriteError = "Policy write failed: commandem: policy add: rule already exists"
+        shot("43e-notification-blocked-gate-control", into: dir, size: CGSize(width: 620, height: 330)) {
+            NotificationCenterView(model: m, onOpenProject: { _ in },
+                                   onOpenReview: { _, _ in }, preview: [
+                .init(id: "blocked:gc", kind: .blocked, urgency: 30, project: "Commandem",
+                      title: "git -C /Users/demo/Code/Commandem show --stat 07d0cb21e",
+                      detail: "Blocked: Commandem's own control file. A saved allow cannot cover it.",
+                      age: "2026-12-03 10:41", ref: "git -C", url: nil, node: nil,
+                      pattern: "git -C", denialCause: "gate_control"),
+                .init(id: "blocked:x", kind: .blocked, urgency: 29, project: "pathem",
+                      title: "git push origin main",
+                      detail: "Blocked. Allow it here or everywhere (writes policy).",
+                      age: "2026-12-03 10:12", ref: "git push", url: nil, node: nil, pattern: "git push"),
+            ])
+        }
+        m.notificationCenter.policyWriteError = nil
         trace("43c-notification-count-badge")
         shot("43c-notification-count-badge", into: dir, size: CGSize(width: 120, height: 70)) {
             HStack(spacing: 20) {
