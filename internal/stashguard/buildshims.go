@@ -30,6 +30,12 @@ const BuildSlotHeldEnv = "COMMANDEM_SLOT_HELD"
 // BuildBypassEnv passes the build shims straight through, disclosed.
 const BuildBypassEnv = "COMMANDEM_SHIM_BYPASS"
 
+// BuildLoadEnv overrides the measured 1-minute load (tests simulate load with
+// it). The refusal threshold is COMMANDEM_SLOT_MAX_LOAD when numeric, else
+// 2.5 x logical CPUs: the same default the slot's load hold uses
+// (internal/buildslot/loadhold.go). Mission m-a7a462a7.
+const BuildLoadEnv = "COMMANDEM_SHIM_LOAD"
+
 type buildShim struct {
 	name string
 	subs string // space-separated subcommands that are routed
@@ -38,6 +44,7 @@ type buildShim struct {
 var buildShims = []buildShim{
 	{name: "go", subs: "test"},
 	{name: "swift", subs: "test build"},
+	{name: "xcodebuild", subs: "*"}, // every action; informational flags pass through below
 }
 
 const buildShimTemplate = `#!/bin/sh
@@ -65,8 +72,12 @@ sub="${1:-}"
 routed=0
 for s in __SUBS__; do
   [ "$sub" = "$s" ] && routed=1
+  [ "$s" = "*" ] && routed=1
 done
-[ "$routed" = "1" ] || exec "$real" "$@"
+[ "$routed" = "1" ] || [ "$name" = xcodebuild ] || exec "$real" "$@"
+if [ "$name" = xcodebuild ]; then
+  case "$sub" in -version|-list|-showsdks|-help|-usage|-showBuildSettings) exec "$real" "$@" ;; esac
+fi
 
 if [ -n "${__BYPASS__:-}" ]; then
   echo "commandem: $name $sub run directly (__BYPASS__ set; slot routing skipped)" >&2
@@ -85,6 +96,17 @@ fi
 
 [ -n "${__HELD__:-}" ] && exec "$real" "$@"
 
+# High-load refusal: unslotted heavy work above the slot threshold is refused,
+# not queued silently (Mission m-a7a462a7).
+load="${__LOAD__:-}"
+[ -n "$load" ] || load=$(sysctl -n vm.loadavg 2>/dev/null | awk '{gsub(/[{}]/,""); print $1}')
+limit="${COMMANDEM_SLOT_MAX_LOAD:-}"
+case "$limit" in ''|*[!0-9.]*) limit=$(( $(sysctl -n hw.logicalcpu 2>/dev/null || echo 8) * 5 / 2 )) ;; esac
+if [ -n "$load" ] && awk -v l="$load" -v m="$limit" 'BEGIN{exit !(l+0 > m+0)}'; then
+  echo "commandem: refused: $name $sub outside commandem slot run while load is $load (limit $limit). Run: commandem slot run --label <what-this-is> -- $name $*   (owner rule: heavy builds and test runs go through commandem slot run)" >&2
+  exit 1
+fi
+
 cmdem=$(command -v commandem 2>/dev/null)
 if [ -z "$cmdem" ]; then
   echo "commandem: $name $sub: commandem not found on PATH; running directly without slot routing" >&2
@@ -100,6 +122,7 @@ func renderBuildShim(s buildShim) string {
 		"__SUBS__", s.subs,
 		"__BYPASS__", BuildBypassEnv,
 		"__HELD__", BuildSlotHeldEnv,
+		"__LOAD__", BuildLoadEnv,
 	).Replace(buildShimTemplate)
 }
 
