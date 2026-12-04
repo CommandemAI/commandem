@@ -152,7 +152,7 @@ struct ChatProviderOption: Codable, Identifiable, Equatable {
         .init(id: "claude", label: "Claude", models: ["default", "sonnet", "opus", "haiku"], efforts: ["default", "low", "medium", "high", "xhigh", "max"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: true),
         .init(id: "codex", label: "Codex", models: ["default"], efforts: ["default", "low", "medium", "high", "xhigh"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
         .init(id: "antigravity", label: "Antigravity", models: ["default"], efforts: ["default", "low", "medium", "high"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
-        .init(id: "gemini", label: "Gemini (API key, legacy)", models: ["default"], efforts: ["default"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
+        .init(id: "gemini", label: "Gemini", models: ["default"], efforts: ["default"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
         .init(id: "local", label: "Local", models: ["default"], efforts: ["default"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
     ]
 }

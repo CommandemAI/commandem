@@ -8,10 +8,10 @@ final class AntigravityOrderingTests: XCTestCase {
             XCTFail("\(label) must contain both antigravity and gemini: \(list)", file: file, line: line)
             return
         }
-        XCTAssertLessThan(agy, gem, "\(label) must list antigravity before legacy gemini", file: file, line: line)
+        XCTAssertLessThan(agy, gem, "\(label) must list antigravity before gemini", file: file, line: line)
     }
 
-    func testSwiftPickersListAntigravityBeforeLegacyGemini() {
+    func testSwiftPickersListAntigravityBeforeGemini() {
         assertAntigravityBeforeGemini(AgentBuilderSheet.engineChoices, "AgentBuilderSheet.engineChoices")
         assertAntigravityBeforeGemini(CredentialRoutePresentation.agentChoices, "CredentialRoutePresentation.agentChoices")
         assertAntigravityBeforeGemini(MentionRoute.agents, "MentionRoute.agents")

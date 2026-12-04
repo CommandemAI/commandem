@@ -107,4 +107,11 @@ class AccessModesTest {
         assertEquals(emptySet<String>(), offered - wire)
         assertTrue(offered.containsAll(listOf("plan", "default", "acceptEdits", "bypassPermissions")))
     }
+
+    @Test
+    fun geminiIsLabeledPlainlyAndOrderedAfterAntigravity() {
+        assertEquals("Gemini", AccessModes.agentLabel("gemini"))
+        assertEquals("Antigravity", AccessModes.agentLabel("antigravity"))
+        assertTrue(AccessModes.orderedAgents.indexOf("antigravity") < AccessModes.orderedAgents.indexOf("gemini"))
+    }
 }
