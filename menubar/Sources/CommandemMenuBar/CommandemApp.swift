@@ -1109,6 +1109,18 @@ struct CommandemApp: App {
                     RenderWatch.installExceptionLogger()
                     InputDiagnostics.shared.install()
                     RenderWatch.startDefaultsTrace()
+                    // Lag instruments: 5-minute memory samples and >=250 ms stalls,
+                    // appended off main to <support>/diagnostics/ (LagInstruments.swift).
+                    let diagnosticsDir = RenderWatch.diagnosticsRoot(
+                        env: ProcessInfo.processInfo.environment, resolved: ThemeStore.supportDir,
+                        temp: FileManager.default.temporaryDirectory, pid: ProcessInfo.processInfo.processIdentifier)
+                        .appendingPathComponent("diagnostics", isDirectory: true)
+                    // Dev mode only (COMMANDEM_DEV=1 or `prefs dev_mode true`), read once.
+                    let devModePath = model.commandemPath
+                    Task.detached {
+                        await DevMode.configureAtLaunch(commandemPath: devModePath)
+                        LagCapture.startLoggersIfDevMode(diagnosticsDir: diagnosticsDir)
+                    }
                     RenderWatch.start { recorder, rate in
                         model.flash("\u{26A0} \(recorder.view) render storm (\(rate)x/s), pane=\(recorder.context.pane) window=\(recorder.context.window). See Console.")
                     }
@@ -1837,6 +1849,19 @@ struct MenuContent: View {
             model.pendingWindowCommand = "profileMenu"
             CommandemAppControl.restoreFromTray()
             CommandemApp.raiseOrOpen(openWindow, because: "tray.accounts")
+        }
+
+        // Lag instrument (dev mode only; absent otherwise): a 10 s `sample` of this
+        // app plus a CPU snapshot, written under diagnostics/lag by the CLI, off
+        // main. Never activates the app.
+        if let lagTitle = LagCapture.menuItemTitle {
+            Button(lagTitle) {
+                let path = model.commandemPath
+                Task.detached {
+                    let message = await LagCapture.run(commandemPath: path)
+                    await MainActor.run { model.flash(message) }
+                }
+            }
         }
 
         Divider()
