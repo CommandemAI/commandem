@@ -160,3 +160,15 @@ object OwnerStepChoice {
     /** The note's prose without the machine-readable block. */
     fun prose(step: app.commandem.android.model.OwnerStep): String = stripOptionsBlock(step.note).trim()
 }
+
+/** Plain words for what happened to a recorded answer; ids and relay codes never reach the screen. */
+object OwnerStepOutcome {
+    fun answered(result: app.commandem.android.model.OwnerStepActionResult): String = when (result.relay) {
+        "delivered" -> "Answer saved and sent to the agent."
+        "staged" -> "Answer saved. It will reach the agent shortly."
+        "failed", "gave_up" -> "Answer saved, but it could not reach the agent."
+        else -> "Answer saved."
+    }
+
+    const val DONE = "Marked done."
+}

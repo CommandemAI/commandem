@@ -45,8 +45,25 @@ internal fun NeedsYouScreen(
     onApprove: (String) -> Unit = {},
     onDeny: (String) -> Unit = {},
     onProjectAction: (ProjectAction, String) -> Unit = { _, _ -> },
+    onOpenSteps: (() -> Unit)? = null,
+    onOpenAdmiral: (() -> Unit)? = null,
 ) {
-    Scaffold(modifier = modifier, topBar = { TopAppBar(title = { Text(AppTabs.all.first().label) }) }) { padding ->
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            TopAppBar(
+                title = { Text(AppTabs.all.first().label) },
+                actions = {
+                    if (onOpenSteps != null) {
+                        TextButton(onClick = onOpenSteps, modifier = Modifier.testTag("needsyou.steps")) { Text(YOUR_STEPS_LABEL) }
+                    }
+                    if (onOpenAdmiral != null) {
+                        TextButton(onClick = onOpenAdmiral, modifier = Modifier.testTag("needsyou.admiral")) { Text(ADMIRAL_LABEL) }
+                    }
+                },
+            )
+        },
+    ) { padding ->
         when (state) {
             is LoadState.Loading -> LoadingBox(Modifier.padding(padding).fillMaxSize())
             is LoadState.Error -> ErrorBox(state.message, Modifier.padding(padding).fillMaxSize())

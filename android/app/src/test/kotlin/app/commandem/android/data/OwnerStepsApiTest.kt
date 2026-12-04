@@ -249,3 +249,36 @@ class OwnerStepsApiTest {
         assertTrue(requests.none { it.path == "/api/steps/answer" })
     }
 }
+
+class OwnerStepOutcomeTest {
+    private fun result(relay: String?) = app.commandem.android.model.OwnerStepActionResult("t-1", true, true, relay)
+
+    @Test
+    fun everyRelayStatusHasPlainWordsAndNoCodes() {
+        for (relay in listOf("staged", "delivered", "failed", "gave_up", "none", null)) {
+            val words = OwnerStepOutcome.answered(result(relay))
+            assertTrue(words.startsWith("Answer saved"))
+            assertFalse(words.contains("gave_up") || words.contains("staged"))
+        }
+        assertEquals("Answer saved and sent to the agent.", OwnerStepOutcome.answered(result("delivered")))
+        assertEquals("Answer saved, but it could not reach the agent.", OwnerStepOutcome.answered(result("gave_up")))
+    }
+}
+
+class AdmiralWordsTest {
+    private fun lane(registered: Boolean, live: Boolean, busy: Boolean) =
+        app.commandem.android.model.AdmiralLane(registered, live, busy, null)
+
+    @Test
+    fun theAdmiralStateReadsInPlainWords() {
+        val words = listOf(
+            app.commandem.android.ui.admiralStatusWords(lane(false, false, false)),
+            app.commandem.android.ui.admiralStatusWords(lane(true, false, false)),
+            app.commandem.android.ui.admiralStatusWords(lane(true, true, true)),
+            app.commandem.android.ui.admiralStatusWords(lane(true, true, false)),
+        )
+        assertEquals(4, words.toSet().size)
+        assertEquals("The Admiral is ready.", words[3])
+        assertTrue(words.none { it.contains("—") })
+    }
+}
