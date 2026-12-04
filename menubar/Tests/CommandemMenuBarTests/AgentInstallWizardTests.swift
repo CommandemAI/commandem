@@ -51,6 +51,19 @@ final class AgentInstallWizardTests: XCTestCase {
         XCTAssertEqual(AgentInstallRow.statusLine(m.rows[1]), "Not installed.")
     }
 
+    func testMissingNPMOffersNodeBesideTheFailedAgentInstall() async {
+        let wizard = AgentInstallModel(run: { _, _ in
+            CommandemExec.Result(ok: false, output: "", stderr: "commandem: npm not found on PATH.", exitCode: 1)
+        })
+        await wizard.requestInstall("copilot")
+        XCTAssertNil(wizard.plan)
+        XCTAssertEqual(wizard.notices["copilot"], "This agent needs npm. Install Node.js, which includes npm, then try again.")
+        XCTAssertEqual(wizard.nodeInstallers["copilot"]?.absoluteString, "https://nodejs.org/en/download/")
+        XCTAssertNil(wizard.nodeInstallers["muse"])
+        await wizard.recheck("copilot")
+        XCTAssertNil(wizard.nodeInstallers["copilot"])
+    }
+
     func testBadJSONSurfacesError() async {
         let m = AgentInstallModel(run: { _, _ in CommandemExec.Result(ok: false, output: "nope", stderr: "", exitCode: 1) })
         await m.refresh()
