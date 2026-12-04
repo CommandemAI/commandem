@@ -56,6 +56,13 @@ final class CommandemChat {
     // Nil is an older backend. Only its established Claude actions are assumed.
     private(set) var adapterCapabilities: [String]?
     private(set) var capabilityProvider: String?
+    /// Image input an ACP peer negotiated after `initialize` (Grok, configured
+    /// ACP, watched Gemini): the engine publishes it as a session-scoped
+    /// {"event":"capabilities","images_available":bool} (internal/agents
+    /// acp_peer_images.go) because the hello cannot know it. nil = nothing
+    /// negotiated, so only the static hello list applies. A hello clears it.
+    private(set) var negotiatedImages: Bool?
+    private var negotiatedImagesSession: String?
 
     /// Live model switch (proxy `set_model`, internal/agents/chat_setmodel.go).
     /// Requires an EXPLICIT capability: unlike the established Claude actions,
@@ -93,6 +100,9 @@ final class CommandemChat {
     }
 
     func supportsAction(_ action: String, agent: String) -> Bool {
+        if action == "images", capabilityProvider == agent, let negotiatedImages {
+            return negotiatedImages
+        }
         if capabilityProvider == agent, let adapterCapabilities {
             return adapterCapabilities.contains(action)
         }
@@ -3043,6 +3053,8 @@ final class CommandemChat {
         // "switching models lands me in a different chat" report, 2026-09-10).
         adapterCapabilities = nil
         capabilityProvider = nil
+        negotiatedImages = nil
+        negotiatedImagesSession = nil
         let sameProvider = lastStartArgs == nil || lastStartArgs?.agent == agent
         let changedConversation = sameProvider && resume?.isEmpty == false && sessionID != nil && resume != sessionID
         if fork || changedConversation || (sameProvider && lastStartArgs != nil && resume?.isEmpty != false) {
@@ -7504,6 +7516,18 @@ final class CommandemChat {
         }
         if consumeSavedHistoryEvent(ev) { return }
         switch ev.event {
+        case "capabilities":
+            // Session-scoped image negotiation. Another provider's event, or a
+            // revoke from a session that is not the negotiated one, is ignored;
+            // an event without the flag changes nothing.
+            guard let available = ev.imagesAvailable, ev.provider == capabilityProvider else { break }
+            let session = ev.sessionID ?? ""
+            if available {
+                negotiatedImages = true
+                negotiatedImagesSession = session
+            } else if negotiatedImagesSession == nil || negotiatedImagesSession == session {
+                negotiatedImages = false
+            }
         case "hello":
             providerTurnOpen = false; ownerInterruptedTurn = false
             historyHelloMatches = lastStartArgs.map { args in
@@ -7526,6 +7550,8 @@ final class CommandemChat {
             }
             adapterCapabilities = ev.capabilities
             capabilityProvider = ev.provider
+            negotiatedImages = nil
+            negotiatedImagesSession = nil
             limitResumeObservedAccount = ev.account.map(Self.limitResumeAccount)
             incognitoActive = ev.incognito ?? false
             // A hello describes THIS process spawn. Absence clears an older
@@ -9030,6 +9056,8 @@ func parseEventTS(_ s: String?) -> Date {
 // The window decodes only this stable commandem surface, never claude's.
 struct ChatEvent: Decodable {
     let capabilities: [String]?
+    /// Session-scoped ACP image negotiation (Go ChatEvent.ImagesAvailable).
+    let imagesAvailable: Bool?
     let provider: String?
     let account: String?
     let event: String
@@ -9156,6 +9184,7 @@ struct ChatEvent: Decodable {
         case userMessageID = "user_message_id"
         case turnID = "turn_id"
         case capabilities, provider, account
+        case imagesAvailable = "images_available"
         case schemaVersion = "schema_version"
         case continuityReason = "continuity_reason"
         case persona

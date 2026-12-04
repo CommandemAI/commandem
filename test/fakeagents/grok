@@ -15,6 +15,10 @@ Behavior the flows rely on:
   * tool-calls script: one session/request_permission per command in
     FAKE_AGENT_TOOL_COMMANDS (kind "execute"), outcome logged, nothing executed.
   * never-result script: the prompt is never answered (a stuck turn).
+  * images: FAKE_GROK_IMAGE=1 advertises promptCapabilities.image (the real
+    Grok did on 2026-12-03); image content blocks are then validated and
+    counted, otherwise refused with JSON-RPC -32602. Default off so the
+    your-day flows keep their text-only contract.
 Every call is recorded to $FAKE_AGENT_LOG.
 """
 import json
@@ -109,7 +113,7 @@ def serve(argv):
         method, mid, params = m.get("method"), m.get("id"), m.get("params") or {}
         if method == "initialize":
             rpc_result(mid, {"protocolVersion": 1, "authMethods": [{"id": "grok.com"}],
-                             "agentCapabilities": {"loadSession": True, "promptCapabilities": {"image": False}}})
+                             "agentCapabilities": {"loadSession": True, "promptCapabilities": {"image": flag_true("FAKE_GROK_IMAGE")}}})
         elif method == "session/new":
             sid = "fake-grok-" + new_id()[:8]
             sessions[sid] = []
@@ -131,6 +135,13 @@ def serve(argv):
             sid = params.get("sessionId", "")
             rows = sessions.setdefault(sid, load_session(sid) or [])
             text = "".join(p.get("text", "") for p in params.get("prompt", []) if p.get("type") == "text")
+            n_images, image_error = acp_check_images(params.get("prompt", []), flag_true("FAKE_GROK_IMAGE"))
+            if image_error:
+                log(AGENT, "image-refused", session=sid, error=image_error)
+                emit({"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": image_error}})
+                continue
+            if n_images:
+                log(AGENT, "image", session=sid, count=n_images)
             script, text = pick_script(text)
             earlier = [r["text"] for r in rows if r["role"] == "user"]
             rows.append({"role": "user", "text": text, "ts": now_iso()})
@@ -145,6 +156,8 @@ def serve(argv):
                     results.append(ask_permission(sid, n, command))
                 log(AGENT, "tool-outcomes", outcomes=results)
             reply = reply_text(AGENT, text)
+            if n_images:
+                reply += " (saw %d image%s)" % (n_images, "" if n_images == 1 else "s")
             if earlier:
                 reply += " (I remember: %s)" % " | ".join(e[:40] for e in earlier)
             update(sid, "agent_message_chunk", reply)
