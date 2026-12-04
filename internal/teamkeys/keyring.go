@@ -133,6 +133,20 @@ func (k *Keyring) Add(epoch uint64, key SecretKey) error {
 	return nil
 }
 
+// ReplaceUnpublished swaps the key held for epoch for a fresh one, or adds
+// it. The caller may use it only for an epoch it has not confirmed as
+// published (a rotation that failed part way): a key that may already sit in
+// a packet on a server must never be reused, so the retry draws a new one.
+func (k *Keyring) ReplaceUnpublished(epoch uint64, key SecretKey) {
+	for i := range k.entries {
+		if k.entries[i].kind == KindWorkspace && k.entries[i].epoch == epoch {
+			k.entries[i] = keyringEntry{kind: KindWorkspace, epoch: epoch, key: key}
+			return
+		}
+	}
+	k.entries = append(k.entries, keyringEntry{kind: KindWorkspace, epoch: epoch, key: key})
+}
+
 // Get returns the workspace key held for epoch.
 func (k *Keyring) Get(epoch uint64) (SecretKey, bool) {
 	for _, e := range k.entries {

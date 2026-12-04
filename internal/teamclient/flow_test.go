@@ -741,3 +741,60 @@ func TestUnverifiableRewrapIsReportedInNotes(t *testing.T) {
 		t.Fatalf("an unverifiable re-wrap must be reported: notes=%v", pr.Notes)
 	}
 }
+
+// A retried rotation must draw a FRESH key. A server that took the first
+// attempt's packet but answered with an error holds a packet wrapping the
+// first key to everyone active then; reusing that key would let a member
+// removed later read the new epoch.
+func TestRotateRetryUsesAFreshKeyNotTheUnpublishedOne(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	inner := o.srv.Client.Transport
+	fail := true
+	o.a.env.HTTP = &http.Client{Timeout: o.srv.Client.Timeout, Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		if fail && r.Method == "PUT" && strings.HasSuffix(r.URL.Path, "/roster") {
+			return nil, errors.New("simulated network failure")
+		}
+		return inner.RoundTrip(r)
+	})}
+	if _, err := o.a.env.Rotate(o.ctx, o.label); err == nil {
+		t.Fatal("the first rotate must fail")
+	}
+	w1, err := o.a.env.OpenWorkspace(o.label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, held := w1.Keyring.Get(1)
+	if !held {
+		t.Fatal("the failed attempt should have left its unpublished key in the keyring")
+	}
+	fail = false
+	if _, err := o.a.env.Rotate(o.ctx, o.label); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	w2, err := o.a.env.OpenWorkspace(o.label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _ := w2.Keyring.Get(1)
+	if first.Equal(second) {
+		t.Fatal("the retry reused the unpublished key; a server that kept the first packet could read this epoch")
+	}
+	// A member removed after the retry cannot open the epoch it ends up on.
+	bdev, _, err := o.b.env.Store.Device(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.a.env.RemoveAndRotate(o.ctx, o.label, "b@example.com", true); err != nil {
+		t.Fatal(err)
+	}
+	w3, err := o.a.env.OpenWorkspace(o.label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w3.Sync(o.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bdev.OpenPacket(w3.Packets[w3.Roster.Epoch]); !errors.Is(err, teamkeys.ErrNoWrap) {
+		t.Fatalf("the removed device must not open the newest packet: %v", err)
+	}
+}
