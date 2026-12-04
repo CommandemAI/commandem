@@ -133,7 +133,7 @@ func cmdOrg(cmd *cobra.Command, args []string) int {
 			return orgJSON(map[string]any{"device": map[string]any{"server": res.Server, "email": res.Email, "device": res.Device,
 				"fingerprint": res.Fingerprint, "confirmed": res.Confirmed}})
 		}
-		fmt.Printf("This Mac's device is confirmed on %s as %s.\nDevice fingerprint: %s\n", res.Server, res.Email, res.Fingerprint)
+		fmt.Printf("This Mac's device is confirmed on %s as %s.\nDevice fingerprint: %s\nNext: read the fingerprint to the organization's owner over a channel the server does not control. They run `commandem org admit <org> %s --fingerprint <it>`; after that you run `commandem org join`.\n", res.Server, res.Email, res.Fingerprint, res.Email)
 		return 0
 	case "create":
 		if len(rest) != 1 {
@@ -164,7 +164,7 @@ func cmdOrg(cmd *cobra.Command, args []string) int {
 		if jsonOut {
 			return orgJSON(map[string]any{"admit": map[string]any{"email": res.Email, "devices": res.Devices, "already": res.Already}})
 		}
-		fmt.Printf("Admitted %s (%d device). They join with:\n  commandem org join %s --server <server> --workspace <id> --root-fingerprint <root fingerprint>\nGive them the workspace id and root fingerprint from `commandem org status` over a channel the server does not control.\n", res.Email, len(res.Devices), rest[0])
+		fmt.Printf("Admitted %s (%d device). They can now join with:\n  commandem org join %s --server <server> --workspace <id> --root-fingerprint <root fingerprint>\nGive them the workspace id and root fingerprint from `commandem org status` over a channel the server does not control.\n", res.Email, len(res.Devices), rest[0])
 		return 0
 	case "remove":
 		if len(rest) != 2 {
