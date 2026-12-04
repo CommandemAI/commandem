@@ -64,3 +64,33 @@ func TestRecordActedRefusals(t *testing.T) {
 		t.Fatal("a refused ack wrote state")
 	}
 }
+
+// Mission m-004f079c Stage 5: a note that was DELIVERED to a live lane but never
+// acknowledged reads as delivered, never acted, at any later observation time;
+// the receiver's explicit ack is the only way to `acted` (known-good control).
+func TestDeliveredButUnackedNoteNeverShowsActed(t *testing.T) {
+	now := stageAckFixture(t, "ack-delivered-only")
+	const recipient = "codex@22222222-2222-4222-8222-222222222222"
+	if err := WriteReceipt(Receipt{
+		SchemaVersion: ReceiptSchemaVersion, ID: "ack-delivered-only", Project: "Fixture",
+		Outcome: OutcomeDelivered, Reason: ReasonLiveLaneAccepted, StagedAt: now,
+		ResolvedAt: now, To: recipient, MatchingLanes: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, later := range []time.Duration{time.Second, time.Hour} {
+		v, err := LookupReceipt("ack-delivered-only", now.Add(later))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v.Lifecycle == ReceiptActed || v.ActedAt != nil || v.ActedEvidence != "" || v.CoordinationState == "acked" {
+			t.Fatalf("a delivered, unacked note reads as acted after %s: %+v", later, v)
+		}
+	}
+	if _, created, err := RecordActed("ack-delivered-only", "pushed, exit 0", recipient, now.Add(2*time.Second)); err != nil || !created {
+		t.Fatalf("the receiver's ack must be accepted: created=%v err=%v", created, err)
+	}
+	if v, err := LookupReceipt("ack-delivered-only", now.Add(3*time.Second)); err != nil || v.Lifecycle != ReceiptActed {
+		t.Fatalf("after the receiver's ack the note must read as acted: %+v, %v", v, err)
+	}
+}
