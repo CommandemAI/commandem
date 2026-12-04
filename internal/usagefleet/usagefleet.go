@@ -186,7 +186,7 @@ func AntigravityRow(a AntigravityAccount, now time.Time) Row {
 	const noQuota = "quota percentage and reset are not reported by Antigravity"
 	src := ""
 	if a.Summary.Evidence == "observed" {
-		src = fmt.Sprintf("today: %d model steps in %d conversations, %s input, %s cached, %s output tokens (read from Antigravity's own step log)",
+		src = fmt.Sprintf("observed today (not a quota): %d model steps in %d conversations, %s input, %s cached, %s output tokens (read from Antigravity's own step log)",
 			a.Summary.Steps, a.Summary.Conversations, Group(a.Summary.InputTokens), Group(a.Summary.CacheReadTokens), Group(a.Summary.OutputTokens))
 	} else {
 		src = a.Summary.Gap
@@ -197,13 +197,26 @@ func AntigravityRow(a AntigravityAccount, now time.Time) Row {
 	if a.Summary.Evidence == "observed" && a.Summary.Gap != "" {
 		src += "; " + a.Summary.Gap
 	}
-	// A recorded quota error whose reset is still ahead is the one thing
-	// Antigravity does report. Past the reset the record is ignored.
+	// A recorded quota error whose reset is still ahead is actively at limit;
+	// past-reset hits remain visible as the last recorded limit hit.
 	if a.Limit != nil {
 		if reset, err := time.Parse(time.RFC3339, a.Limit.ResetsAt); err == nil && reset.After(now) {
+			detail := "Antigravity reported 'quota reached'; resets " + reset.Local().Format("Mon Jan 2 3:04 PM")
+			if a.Summary.Evidence == "observed" {
+				detail += "; " + src
+			}
 			return Row{Provider: "antigravity", Account: a.Name, Kind: "subscription", Window: "plan",
 				Evidence: EvidenceReported, ResetsAt: Stamp(reset), AsOf: a.Limit.LimitedAt,
-				Source: "Antigravity reported 'quota reached'; resets " + reset.Local().Format("Mon Jan 2 3:04 PM")}
+				Source: detail}
+		}
+		if a.Limit.LimitedAt != "" {
+			hit := "last recorded limit hit at " + a.Limit.LimitedAt
+			if a.Limit.ResetsAt != "" {
+				hit += " (reset " + a.Limit.ResetsAt + ")"
+			}
+			return Row{Provider: "antigravity", Account: a.Name, Kind: "subscription", Window: "plan",
+				Evidence: EvidenceUnreported, AsOf: a.Limit.LimitedAt,
+				Source: src + "; " + hit + "; " + noQuota}
 		}
 	}
 	return Row{Provider: "antigravity", Account: a.Name, Kind: "subscription", Window: "plan",
