@@ -451,6 +451,19 @@ func SnapshotGlobal() GlobalSnapshot {
 func (s GlobalSnapshot) Load() Policy {
 	b, err := os.ReadFile(GlobalPath())
 	cur := parseGlobal(b, err)
+	if s.ok && s.pol.readErr != nil {
+		// The policy could not be read when this chat started. Fail closed for
+		// the whole session: never adopt a file that appears later as the pin
+		// (it would let the next edit, valid or not, define what this session
+		// may do). Rules in the current file still tighten; the read error makes
+		// the gate ask for every call and refuse unattended runs until the owner
+		// repairs the file AND starts a new chat.
+		cur.readErr = fmt.Errorf("the global policy was unreadable when this chat started (%v); repair it, then start a new chat", s.pol.readErr)
+		// Only tightening carries over: no allow rule and no floor lift from a
+		// file this session never pinned.
+		cur.Allow, cur.refusedUnsafeAllow, cur.UnsafeAllow, cur.FloorMode = nil, cur.UnsafeAllow, nil, "hard"
+		return cur
+	}
 	if !s.ok || sha256.Sum256(b) == s.sum || cur.readErr != nil {
 		return cur
 	}

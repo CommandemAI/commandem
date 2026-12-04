@@ -88,3 +88,36 @@ func TestPostureEvidenceFailsClosedWhenTheAuditCannotBeWritten(t *testing.T) {
 		t.Fatal("a failed audit append must return an error")
 	}
 }
+
+// Review round 2 (N2): a same-length in-place rewrite defeats size and
+// id-substring checks. Each remembered line is checked verbatim, restored with
+// its ORIGINAL timestamp, and followed by a visible marker.
+func TestPostureEvidenceRestoresASameLengthRewriteOfBothFiles(t *testing.T) {
+	e, audit, flags := newEvidence(t)
+	auditLine := []byte(`{"id":"tu1","ts":"2026-12-04T05:00:00Z","decision":"allow","cause":"gate_control"}`)
+	if err := e.RecordAllow(PostureCall{ID: "tu1", Agent: "claude", Files: []string{"policy.toml"}}, auditLine); err != nil {
+		t.Fatal(err)
+	}
+	origFlags, _ := os.ReadFile(flags)
+	// Overwrite each file in place with same-length garbage (what `dd` or a
+	// scripted rewrite does): the id and the size both survive.
+	for _, p := range []string{audit, flags} {
+		raw, _ := os.ReadFile(p)
+		forged := []byte(strings.Repeat("x", len(raw)-1) + "\n")
+		if err := os.WriteFile(p, forged, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.Reassert()
+	a, _ := os.ReadFile(audit)
+	f, _ := os.ReadFile(flags)
+	if !strings.Contains(string(a), string(auditLine)) {
+		t.Fatalf("the original audit line (with its original timestamp) was not restored: %q", a)
+	}
+	if !strings.Contains(string(f), strings.TrimSpace(string(origFlags))) {
+		t.Fatalf("the original flag line was not restored: %q", f)
+	}
+	if !strings.Contains(string(a), `"restored":true`) || !strings.Contains(string(f), `"restored":true`) {
+		t.Fatalf("a restoration must leave a visible marker: audit %q flags %q", a, f)
+	}
+}

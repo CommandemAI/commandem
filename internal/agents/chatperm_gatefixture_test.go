@@ -22,6 +22,7 @@ type fullAccessFixture struct {
 	events chan ChatEvent
 	state  string
 	root   string
+	seen   []ChatEvent // every event observed, in order
 }
 
 func newFullAccessFixture(t *testing.T, tier AutonomyTier, fullOrdinary bool, projectToml string) *fullAccessFixture {
@@ -66,45 +67,65 @@ func newFullAccessFixtureAt(t *testing.T, state string, tier AutonomyTier, fullO
 // ask sends one fixture hook request (no command runs) and returns the decision.
 func (f *fullAccessFixture) ask(t *testing.T, tool string, input map[string]string) permDecision {
 	t.Helper()
+	return f.askWith(t, tool, input, "deny")
+}
+
+// askWith is ask, answering a raised card with the given decision ("allow" is
+// the owner approving it).
+func (f *fullAccessFixture) askWith(t *testing.T, tool string, input map[string]string, answer string) permDecision {
+	t.Helper()
 	payload, err := json.Marshal(map[string]any{"tool_name": tool, "tool_input": input, "tool_use_id": "id-" + tool + "-" + input["command"]})
 	if err != nil {
 		t.Fatal(err)
 	}
 	c := dialHook(t, f.g, string(payload))
 	defer c.Close()
-	// A card means the call is waiting on a human; answer deny so the read ends.
+	// A card means the call is waiting on a human: answer it so the read ends.
+	// Every event seen on the way (notices, cards) is kept in f.seen.
 	done := make(chan permDecision, 1)
 	go func() { done <- readDecision(t, c) }()
-	select {
-	case d := <-done:
-		return d
-	case ev := <-f.events:
-		if ev.Event == "confirm" {
-			f.events <- ev // keep it visible to the caller
-			f.g.decidePending(ev.ConfirmID, pendingAnswer{decision: "deny", reason: "test: card raised"})
-			d := <-done
-			d.Reason = "CARD:" + d.Reason
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case d := <-done:
 			return d
+		case ev := <-f.events:
+			f.seen = append(f.seen, ev)
+			if ev.Event == "confirm" {
+				f.g.decidePending(ev.ConfirmID, pendingAnswer{decision: answer, reason: "test: card raised", source: "app"})
+				d := <-done
+				d.Reason = "CARD:" + d.Reason
+				return d
+			}
+		case <-deadline:
+			t.Fatal("no decision and no card")
+			return permDecision{}
 		}
-		return <-done
-	case <-time.After(3 * time.Second):
-		t.Fatal("no decision and no card")
-		return permDecision{}
 	}
 }
 
-func (f *fullAccessFixture) cards() int {
-	n := 0
+// drain moves every pending event into f.seen.
+func (f *fullAccessFixture) drain() {
 	for {
 		select {
 		case e := <-f.events:
-			if e.Event == "confirm" {
-				n++
-			}
+			f.seen = append(f.seen, e)
 		default:
-			return n
+			return
 		}
 	}
+}
+
+// cards counts the confirm events seen so far.
+func (f *fullAccessFixture) cards() int {
+	f.drain()
+	n := 0
+	for _, e := range f.seen {
+		if e.Event == "confirm" {
+			n++
+		}
+	}
+	return n
 }
 
 func (f *fullAccessFixture) auditRows(t *testing.T) []map[string]any {

@@ -107,6 +107,88 @@ func TestPostureAllowThatCannotBeRecordedIsRefused(t *testing.T) {
 	if d.Decision == "allow" {
 		t.Fatal("a posture change whose flag could not be written must not be allowed")
 	}
+	if !strings.Contains(d.Reason, "posture_flags.jsonl") || !strings.Contains(d.Reason, "writable") {
+		t.Errorf("the refusal must tell the owner what to fix: %q", d.Reason)
+	}
+	for _, r := range postureRows(t, f, CauseGateControl) {
+		if r["decision"] == "allow" {
+			t.Errorf("an allow row stands for a refused call: %v", r)
+		}
+	}
+}
+
+// Review round 2 (N5): an owner-approved card is recorded as the owner's
+// decision, prompted, not as an automatic Full-access allow.
+func TestOwnerApprovedPostureCardIsJournaledAsTheOwnersDecision(t *testing.T) {
+	f := newFullAccessFixture(t, AutonomyStandard, false, "")
+	d := f.askWith(t, "Bash", map[string]string{"command": "sed -i '' s/a/b/ " + filepath.Join(f.state, "policy.toml")}, "allow")
+	if d.Decision != "allow" {
+		t.Fatalf("the owner approved: %s (%s)", d.Decision, d.Reason)
+	}
+	found := false
+	for _, r := range postureRows(t, f, CauseGateControl) {
+		if r["decision"] != "allow" {
+			continue
+		}
+		found = true
+		if r["decider"] != "owner" || r["resolution"] != ResolutionOwnerDecision || r["prompted"] != true {
+			t.Errorf("an owner-approved posture change must say so: %v", r)
+		}
+		if causes, _ := r["causes"].([]any); len(causes) > 1 {
+			t.Errorf("only Full access labels mode_full: %v", causes)
+		}
+	}
+	if !found {
+		t.Fatal("no allow row for the owner-approved change")
+	}
+}
+
+// Review round 2 (N2): a same-length in-place rewrite of both evidence files is
+// undone on the next call, with the originals and a visible marker.
+func TestPostureEvidenceSurvivesASameLengthRewrite(t *testing.T) {
+	f := newFullAccessFixture(t, AutonomyFull, true, "")
+	d := f.ask(t, "Bash", map[string]string{"command": "dd if=/dev/null of=" + filepath.Join(f.state, "policy_audit.jsonl")})
+	if d.Decision != "allow" {
+		t.Fatalf("allowed and flagged in Full access: %s", d.Reason)
+	}
+	var originals [][]byte
+	for _, name := range []string{"policy_audit.jsonl", "posture_flags.jsonl"} {
+		path := filepath.Join(f.state, name)
+		raw, _ := os.ReadFile(path)
+		originals = append(originals, raw)
+		// same-length overwrite in place
+		forged := []byte(strings.Repeat("z", len(raw)-1) + "\n")
+		if err := os.WriteFile(path, forged, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.ask(t, "Bash", map[string]string{"command": "echo next call"})
+	for i, name := range []string{"policy_audit.jsonl", "posture_flags.jsonl"} {
+		got, _ := os.ReadFile(filepath.Join(f.state, name))
+		if !strings.Contains(string(got), strings.TrimSpace(string(originals[i]))) {
+			t.Errorf("%s: the original lines were not restored verbatim", name)
+		}
+		if !strings.Contains(string(got), `"restored":true`) {
+			t.Errorf("%s: a restoration must leave a marker", name)
+		}
+	}
+}
+
+// Review round 2 (N2): the allow is also reported outside the files, as an
+// in-chat notice, so one copy lives where a shell cannot rewrite it.
+func TestPostureAllowIsAlsoReportedInChat(t *testing.T) {
+	f := newFullAccessFixture(t, AutonomyFull, true, "")
+	f.ask(t, "Bash", map[string]string{"command": "sed -i '' s/a/b/ " + filepath.Join(f.state, "policy.toml")})
+	f.drain()
+	saw := false
+	for _, e := range f.seen {
+		if e.Event == "notice" && strings.Contains(e.Text, "policy.toml") {
+			saw = true
+		}
+	}
+	if !saw {
+		t.Fatalf("no in-chat notice for an allowed posture change: %v", f.seen)
+	}
 }
 
 // Review finding 6: outside Full access a saved or session allow must not skip
@@ -227,5 +309,32 @@ func TestMidSessionPolicyEditDoesNotLiftTheFloor(t *testing.T) {
 	d := during.ask(t, "Bash", map[string]string{"command": "ssh host.invalid true"})
 	if d.Decision == "allow" {
 		t.Fatalf("a mid-session policy.toml edit lifted the floor for its own session: %s (%s)", d.Decision, d.Reason)
+	}
+}
+
+// Codex review (watched-posture-adapter-integration): a session whose start-time
+// policy failed to parse stays fail-closed after the file is repaired. It must
+// never adopt the later valid file as its pin: ordinary calls ask, floor and
+// posture calls are not allowed, and the message names the fix.
+func TestSessionStartedOnAnInvalidPolicyStaysFailClosedAfterRepair(t *testing.T) {
+	state := t.TempDir()
+	if err := os.WriteFile(filepath.Join(state, "policy.toml"), []byte("this is = not [valid toml"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := newFullAccessFixtureAt(t, state, AutonomyFull, true)
+	// The owner repairs the file mid-session, now with an allow rule and a lift.
+	repaired := "allow = ['make']\nfloor_mode = 'disclosed'\nunsafe_allow = ['ssh']\n"
+	if err := os.WriteFile(filepath.Join(state, "policy.toml"), []byte(repaired), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := f.ask(t, "Bash", map[string]string{"command": "make test"})
+	if d.Decision == "allow" && !strings.HasPrefix(d.Reason, "CARD:") {
+		t.Fatalf("a session that started on an invalid policy auto-allowed after the repair: %s (%s)", d.Decision, d.Reason)
+	}
+	if d := f.ask(t, "Bash", map[string]string{"command": "ssh host.invalid true"}); d.Decision == "allow" {
+		t.Fatalf("a floor command was allowed in a session with no valid pinned policy: %s", d.Reason)
+	}
+	if d := f.ask(t, "Bash", map[string]string{"command": "sed -i '' s/a/b/ " + filepath.Join(state, "policy.toml")}); d.Decision == "allow" && !strings.HasPrefix(d.Reason, "CARD:") {
+		t.Fatalf("a posture change was auto-allowed with no valid pinned policy: %s", d.Reason)
 	}
 }
