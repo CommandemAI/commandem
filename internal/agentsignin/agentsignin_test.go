@@ -180,3 +180,13 @@ func TestInstalledReadsPATHNotNotes(t *testing.T) {
 		t.Fatal("an agent with no known PATH binary must report ok=false, not a guess")
 	}
 }
+
+func TestOpenCodeClaimPinsQualifiedVersionAndCopilotPolicy(t *testing.T) {
+	c, ok := For("opencode")
+	if !ok || !strings.Contains(c.SignInDetail, "v2.4.4") || !strings.Contains(c.SignInDetail, "Copilot only") {
+		t.Fatalf("opencode claim must pin v2.4.4 and the Copilot-only policy: %+v", c)
+	}
+	if !strings.Contains(c.AccountCheckDetail, "sign-in not verified") {
+		t.Fatalf("account check must stay honest: %+v", c)
+	}
+}
