@@ -139,6 +139,21 @@ bidirectional state merge.
   offline-tolerant (a dead node is noted on stderr, never blocks the
   disk-hot local feed); a no-op with no nodes registered.
 
+## Local models over an Outpost and from the phone (Mission m-8edbf066)
+
+- **Phone and web: supported.** `/api/chat` routes `agent: "local"` through the
+  same turn-agent path as every other provider, and the session list, history
+  and picker include Local. It works wherever `commandem web` runs next to the
+  local model server (`COMMANDEM_LOCAL_LLM_URL` or a discovered ollama, LM
+  Studio or llama.cpp). Pinned by `TestWebChatLocalTurnStreamsLikeAnyProvider`.
+- **Outpost: not supported.** The Mac sees, stops and stages tasks on a node; it
+  does not start a chat there or choose the node's provider. `enqueue --agent
+  <provider> <node>:<project>` is refused ("not supported until the node
+  dispatch contract carries providers"), and `--agent local` is refused earlier
+  because unattended local turns have no tools. Pinned by
+  `TestEnqueueOnAnOutpostRefusesALocalAgent`. Running a local model for a node's
+  own runner would need the dispatch contract to carry a provider first.
+
 ## How the v0.2 mobile read+converse flow works
 
 The Mobile remote access milestone's core rung: READ a project's Claude
