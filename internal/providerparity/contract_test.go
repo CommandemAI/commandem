@@ -49,10 +49,19 @@ func TestContractWireIsDeterministicAndNamesHonestLevels(t *testing.T) {
 	if string(a) != string(b) {
 		t.Fatal("baseline serialization changed between calls")
 	}
-	for _, level := range []string{"supported", "degraded", "unavailable", "unknown"} {
+	// The baseline names every level it still uses. "unknown" had one user,
+	// local default Usage, which now has evidence (2026-12-04); the level stays
+	// valid and encodable for the next claim nobody can grade yet.
+	for _, level := range []string{"supported", "degraded", "unavailable"} {
 		if !strings.Contains(string(a), `"level":"`+level+`"`) {
 			t.Fatalf("wire fixture omits %s", level)
 		}
+	}
+	if !validLevel(Unknown) {
+		t.Fatal("unknown must remain a valid level")
+	}
+	if u, err := json.Marshal(Support{Level: Unknown, Detail: "x"}); err != nil || !strings.Contains(string(u), `"level":"unknown"`) {
+		t.Fatalf("unknown does not encode: %s %v", u, err)
 	}
 }
 
@@ -116,6 +125,41 @@ func TestIncognitoParityNamesEachProviderMechanism(t *testing.T) {
 			}
 		} else if got.Level != Unavailable || got.Evidence == "" {
 			t.Fatalf("%s Incognito = %+v, want evidenced unavailable", provider, got)
+		}
+	}
+}
+
+// Local token counts are saved on the turn and read by the all-agents archive
+// (internal/tokens, internal/localchat), so default-profile local Usage is no
+// longer "unknown": it is degraded (reported only when the model server sends
+// usage; no quota, no dollars) and names that evidence. Named local profiles
+// stay unavailable.
+func TestLocalUsageIsDegradedWithArchiveEvidence(t *testing.T) {
+	c := Baseline()
+	got, err := c.Resolve(Usage, Identity{Provider: "local", Profile: "default"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Level != Degraded || !strings.Contains(got.Evidence, "internal/tokens/archive_test.go") || !strings.Contains(got.Evidence, "internal/localchat/saved_usage_test.go") {
+		t.Fatalf("local default Usage = %+v, want degraded with the archive and saved-line tests as evidence", got)
+	}
+	named, _ := c.Resolve(Usage, Identity{Provider: "local", Profile: "named-fixture"})
+	if named.Level != Unavailable {
+		t.Fatalf("named local Usage = %+v, want unavailable", named)
+	}
+}
+
+// Antigravity and Grok are not parity providers yet. The reason is part of the
+// table (UnmodeledProviders), not only a commit message, and a provider is
+// never in both lists.
+func TestUnmodeledProvidersAreRecordedWithAReason(t *testing.T) {
+	for _, name := range []string{"antigravity", "grok"} {
+		reason, ok := UnmodeledProviders[name]
+		if !ok || strings.TrimSpace(reason) == "" {
+			t.Errorf("%s has no recorded reason for being outside Providers", name)
+		}
+		if contains(Providers, name) {
+			t.Errorf("%s is in both Providers and UnmodeledProviders", name)
 		}
 	}
 }

@@ -73,9 +73,13 @@ can act on it.
    under both default and named-Profile conditions.
 3. A result is exactly `supported`, `degraded`, `unavailable`, or `unknown`.
    Supported and degraded claims require a named evidence seam.
-4. The baseline describes shipped behavior, not desired behavior. A later
+4. Antigravity and Grok are not parity providers yet; their reasons live in
+   `providerparity.UnmodeledProviders` (adding one changes the trace and stats
+   verbs and needs a full audited claim set). Local default Usage is degraded
+   since 2026-12-04: saved turn tokens feed the all-agents archive.
+5. The baseline describes shipped behavior, not desired behavior. A later
    slice promotes a claim only with deterministic adapter evidence.
-5. Named local Profile rows remain in the fixture even though local chat
+6. Named local Profile rows remain in the fixture even though local chat
    storage has no named-Profile namespace; the honest result is unavailable,
    not omission.
 
