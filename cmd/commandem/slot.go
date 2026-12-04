@@ -188,6 +188,16 @@ func slotStats(jsonOut bool, sinceStr string) int {
 
 func slotRun(label, prioFlag string, argv []string) int {
 	defer slotLaunchdForget(slotAdoptLaunchdEnv())
+	// A closed stderr pipe (the caller's session ended) must not kill the waiter
+	// with SIGPIPE on its next progress line: the write just fails, and the
+	// waiter keeps its place, runs, and records its result. Notify (not Ignore):
+	// a handled signal is reset to default in the child, an ignored one is not.
+	epipe := make(chan os.Signal, 8)
+	signal.Notify(epipe, syscall.SIGPIPE)
+	go func() {
+		for range epipe {
+		}
+	}()
 	if slotUnguardedPipe(argv) {
 		fmt.Fprintln(os.Stderr, slotPipeRefusal())
 		return 2
