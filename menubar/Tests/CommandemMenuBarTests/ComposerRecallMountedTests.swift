@@ -261,7 +261,7 @@ final class ComposerRecallMountedTests: XCTestCase {
 
         func close() {
             _ = releasePage()
-            let pageDeadline = Date().addingTimeInterval(3)
+            let pageDeadline = Date().addingTimeInterval(ComposerRecallMountedTests.waitBound)
             while pageRequestCount > 0 && !pageIsClosed && Date() < pageDeadline {
                 RunLoop.current.run(until: min(pageDeadline, Date().addingTimeInterval(0.01)))
             }
@@ -279,7 +279,7 @@ final class ComposerRecallMountedTests: XCTestCase {
             ChatRegistry.shared.closeChatTab(namespace: namespace)
             if let ownedPID {
                 let closed = root.appendingPathComponent("chat.closed")
-                let deadline = Date().addingTimeInterval(3)
+                let deadline = Date().addingTimeInterval(ComposerRecallMountedTests.waitBound)
                 func gone() -> Bool { kill(ownedPID, 0) == -1 && errno == ESRCH }
                 while !(gone() && FileManager.default.fileExists(atPath: closed.path)), Date() < deadline {
                     RunLoop.current.run(until: min(deadline, Date().addingTimeInterval(0.01)))
@@ -306,12 +306,29 @@ final class ComposerRecallMountedTests: XCTestCase {
         return view.subviews.lazy.compactMap(editor).first
     }
 
-    private func until(_ condition: @MainActor () -> Bool) async throws -> Bool {
-        let deadline = ProcessInfo.processInfo.systemUptime + 5
+    /// Upper bound for every wait in this class. Waits return the moment their
+    /// state is reached, so a generous bound costs nothing when the machine is
+    /// quiet and keeps a loaded machine (peer spawn, run-loop starvation) from
+    /// turning a slow-but-correct run into a failure. It is a hang guard, not a
+    /// timing assumption. COMPOSER_RECALL_TEST_WAIT_SECONDS overrides it.
+    static let waitBound: TimeInterval = {
+        ProcessInfo.processInfo.environment["COMPOSER_RECALL_TEST_WAIT_SECONDS"].flatMap(TimeInterval.init) ?? 45
+    }()
+
+    /// On timeout the failure names the call site (line) and the measured wait,
+    /// so a loaded-machine miss is distinguishable from a logic failure.
+    private func until(_ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws -> Bool {
+        let start = ProcessInfo.processInfo.systemUptime
+        let deadline = start + Self.waitBound
         while !condition(), ProcessInfo.processInfo.systemUptime < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
-        return condition()
+        let met = condition()
+        if !met {
+            let waited = ProcessInfo.processInfo.systemUptime - start
+            XCTFail("WAIT_TIMEOUT line=\(line) waited=\(String(format: "%.2f", waited))s bound=\(Self.waitBound)s", file: file, line: line)
+        }
+        return met
     }
 
     private func admittedEditor(_ fixture: Fixture) async throws -> ComposerTextView {
