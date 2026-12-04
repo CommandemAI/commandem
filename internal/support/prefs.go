@@ -229,6 +229,13 @@ type Preferences struct {
 	// other pref-backed toggle follows).
 	StashGuardDisabled bool `json:"stash_guard_disabled,omitempty" toml:"stash_guard_disabled,omitzero"`
 
+	// DevMode turns on the developer-only instruments: the `commandem diag`
+	// verbs, the app's "Capture Lag Sample" menu item and its memory and stall
+	// loggers. Off by default and not for normal use. COMMANDEM_DEV=1 does the
+	// same for one process; ApplyEnv exports this pref as COMMANDEM_DEV so
+	// app-spawned children agree. See DevMode in devmode.go.
+	DevMode bool `json:"dev_mode,omitempty" toml:"dev_mode,omitzero"`
+
 	// Local-model selection. These live in settings.toml rather than only in the
 	// environment for a load-bearing reason: the menubar app is a GUI process, so
 	// it inherits launchd's environment, NOT your shell's. A COMMANDEM_LOCAL_LLM_MODEL
@@ -1114,6 +1121,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setBool("a2a_enabled", p.A2AEnabled, cur.A2AEnabled)
 	setBool("chat_allow_override", p.ChatAllowOverride, cur.ChatAllowOverride)
 	setBool("stash_guard_disabled", p.StashGuardDisabled, cur.StashGuardDisabled)
+	setBool("dev_mode", p.DevMode, cur.DevMode)
 	setBool("usage_auto_refresh", p.UsageAutoRefresh, cur.UsageAutoRefresh)
 	setBool("cli_auto_update", p.CLIAutoUpdate, cur.CLIAutoUpdate)
 	setBool("require_mission", p.RequireMission, cur.RequireMission)
@@ -1442,6 +1450,9 @@ func (p Preferences) ApplyEnv() {
 	}
 	if p.StashGuardDisabled {
 		setIfUnset("COMMANDEM_NO_STASH_GUARD", "1")
+	}
+	if p.DevMode {
+		setIfUnset("COMMANDEM_DEV", "1")
 	}
 }
 
