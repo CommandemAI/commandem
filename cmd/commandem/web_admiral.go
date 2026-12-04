@@ -47,6 +47,7 @@ func readAdmiralLaneState() contract.AdmiralLaneResponse {
 		return out
 	}
 	out.Registered = true
+	out.Project = b.Project
 	snap, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
 	if err != nil {
 		return out

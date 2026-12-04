@@ -9,6 +9,9 @@
     "live": {
       "type": "boolean"
     },
+    "project": {
+      "type": "string"
+    },
     "registered": {
       "type": "boolean"
     },
