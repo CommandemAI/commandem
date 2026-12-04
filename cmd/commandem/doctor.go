@@ -220,14 +220,14 @@ func geminiDepCheck() depCheck {
 	}
 	switch {
 	case hasKey:
-		return dep("gemini", depOK, false, "key set (CLI + HTTP paths usable)", "")
+		return dep("gemini", depOK, false, "legacy API-key provider (key set; CLI + HTTP paths usable)", "")
 	case cliAvailable:
 		return dep("gemini", depWarn, false,
-			"CLI installed but no API key in env (headless calls will fail; matches clis's canary)",
-			"set GEMINI_API_KEY or GOOGLE_AI_STUDIO_API_KEY, or sign in interactively")
+			"legacy API-key provider; CLI installed without an API key (Google moved personal accounts to Antigravity)",
+			"use Antigravity, or set GEMINI_API_KEY or GOOGLE_AI_STUDIO_API_KEY")
 	default:
-		return dep("gemini", depSkip, false, "not set up (optional LLM provider for eval/route)",
-			"install the gemini CLI or set GOOGLE_AI_STUDIO_API_KEY")
+		return dep("gemini", depSkip, false, "legacy API-key provider, not set up (Google moved personal accounts to Antigravity)",
+			"use Antigravity, or set GEMINI_API_KEY or GOOGLE_AI_STUDIO_API_KEY")
 	}
 }
 
