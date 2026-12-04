@@ -3,6 +3,8 @@ package account
 import (
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/CommandemAI/commandem/internal/errleak"
@@ -20,5 +22,31 @@ func TestAccountHealthHidesSigningCheckCause(t *testing.T) {
 	}
 	if f := errleak.Check(w.Body.String(), "session.key"); len(f) != 0 {
 		t.Fatalf("healthz leaks %v: %q", f, w.Body.String())
+	}
+}
+
+// Deleting an account first takes the person out of their organizations. When
+// the store cannot remove an organization file, the OS error (with the file's
+// path) used to be written back as the 409 body. The response must be a fixed
+// message; only the deliberate only-owner refusal is shown to the person.
+func TestAccountDeleteStoreFailureHidesPath(t *testing.T) {
+	e := newEnv(t, teamsOn)
+	u := e.signIn(ProviderGoogle, ada)
+	org := e.newOrg(u, "Solo")
+	file := filepath.Join(e.cfg.DataDir, "orgs", org+".json")
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	// A non-empty directory where the file was makes os.Remove fail with an
+	// error that names the path.
+	if err := os.MkdirAll(filepath.Join(file, "blocker"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w := e.do(call{method: http.MethodPost, path: "/v1/account/delete", body: `{"confirm":"delete"}`, as: u})
+	if w.Code < 400 {
+		t.Fatalf("fixture did not fail the delete: %d %q", w.Code, w.Body.String())
+	}
+	if f := errleak.Check(w.Body.String(), e.cfg.DataDir, org); len(f) != 0 {
+		t.Fatalf("account delete leaks %v: %q", f, w.Body.String())
 	}
 }
