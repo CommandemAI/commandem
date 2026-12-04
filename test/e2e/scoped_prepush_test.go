@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -89,7 +90,9 @@ func runScopeAt(t *testing.T, work, base, head string, env ...string) (string, s
 	out := filepath.Join(t.TempDir(), "scope")
 	cmd := exec.Command("python3", filepath.Join(scopeRepoRoot(t), "scripts", "git-hooks", "push-scope.py"),
 		"--repo", work, "--base", base, "--head", head, "--out", out)
-	cmd.Env = append(os.Environ(), env...)
+	// Fixture modules do not contain the real always-run packages; unless a test
+	// sets its own list, none is required (an empty list means no always-run set).
+	cmd.Env = append(append(os.Environ(), "COMMANDEM_PUSH_SCOPE_ALWAYS="), env...)
 	raw, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("push-scope: %v\n%s", err, raw)
@@ -309,7 +312,7 @@ func TestScopedPassNeverSatisfiesAFullRequirement(t *testing.T) {
 	// pre-commit stub that also reports the scope it was given.
 	act := filepath.Join(home, "fake-act")
 	writeF(t, act, "echo \"SCOPE=${COMMANDEM_GO_TEST_SCOPE_FILE:+set}\" >> "+seen+"\n")
-	env = append(env, "COMMANDEM_TESTED_TREE_TOOLCHAIN=tc-1")
+	env = append(env, "COMMANDEM_TESTED_TREE_TOOLCHAIN=tc-1", "COMMANDEM_PUSH_SCOPE_ALWAYS=")
 
 	// First push touches the hooks themselves: a full run, recorded as go.
 	if _, errb, code := hookGit(t, home, work, env, "push", "-q", "origin", "main"); code != 0 {
@@ -635,23 +638,76 @@ func TestBackgroundSuiteDefersNthLandingToNightly(t *testing.T) {
 
 // (g) Repo-scanning tests always run (Mission m-e0a9666c "no false greens").
 // Trigger: a menubar-only push selected no Go package, but spellguard, rules,
-// privacygate, designtokens and friends walk the repo root (menubar/ios/web
-// included), so a Swift change could break them and the push would not know.
-// The list was verified by grep for repo-root walks and "../.." reads.
-func TestScopedPushAlwaysRunsRepoScanningPackages(t *testing.T) {
-	home, work := scopeFixture(t)
-	always := []string{"spellguard", "contract", "privacygate", "rules", "agentcapabilities", "experiment", "buildslot", "designtokens"}
-	for _, name := range always {
+// privacygate, designtokens, agents and friends walk or read the repo root
+// (menubar/ios/web included), so a Swift change could break them and the push
+// would not know. The list was verified by grep for repo-root walks, "../.."
+// reads and runtime.Caller-based path lookups.
+
+// alwaysRunList parses ALWAYS_RUN out of push-scope.py, so the tests follow the
+// script instead of keeping a second copy of the list.
+func alwaysRunList(t *testing.T) []string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(scopeRepoRoot(t), "scripts", "git-hooks", "push-scope.py"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?s)ALWAYS_RUN = \((.*?)\)`).FindStringSubmatch(string(raw))
+	if m == nil {
+		t.Fatal("ALWAYS_RUN not found in push-scope.py")
+	}
+	var names []string
+	for _, q := range regexp.MustCompile(`"([a-z]+)"`).FindAllStringSubmatch(m[1], -1) {
+		names = append(names, q[1])
+	}
+	if len(names) == 0 {
+		t.Fatal("ALWAYS_RUN is empty")
+	}
+	return names
+}
+
+func TestAlwaysRunListNamesRealPackagesAndTheKnownScanners(t *testing.T) {
+	names := alwaysRunList(t)
+	for _, want := range []string{"spellguard", "contract", "privacygate", "rules", "agentcapabilities", "experiment", "buildslot", "designtokens", "agents", "pushrelay", "providerparity"} {
+		found := false
+		for _, n := range names {
+			found = found || n == want
+		}
+		if !found {
+			t.Errorf("ALWAYS_RUN must include %s (its tests read the repo root); have %v", want, names)
+		}
+	}
+	// Every listed package must exist in the real repo and have tests, or the
+	// list is silently shrinking (a rename or delete).
+	for _, n := range names {
+		dir := filepath.Join(scopeRepoRoot(t), "internal", n)
+		tests, _ := filepath.Glob(filepath.Join(dir, "*_test.go"))
+		if len(tests) == 0 {
+			t.Errorf("ALWAYS_RUN names internal/%s, which does not exist or has no tests", n)
+		}
+	}
+}
+
+func scanFixture(t *testing.T, names []string) (home, work, base string) {
+	t.Helper()
+	home, work = scopeFixture(t)
+	for _, name := range names {
 		writeFixtureFile(t, work, "internal/"+name+"/x.go", "package "+name+"\n")
 		writeFixtureFile(t, work, "internal/"+name+"/x_test.go", "package "+name+"\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n")
 	}
 	mustHookGit(t, home, work, "add", "-A")
 	mustHookGit(t, home, work, "commit", "-q", "-m", "chore: scanners")
-	base := scopeRev(t, home, work, "HEAD")
+	base = scopeRev(t, home, work, "HEAD")
 	writeFixtureFile(t, work, "menubar/App.swift", "// swift only\n")
 	mustHookGit(t, home, work, "add", "-A")
 	mustHookGit(t, home, work, "commit", "-q", "-m", "chore: swift only")
-	line, pk := runScope(t, work, base, scopeRev(t, home, work, "HEAD"))
+	return
+}
+
+func TestScopedPushAlwaysRunsRepoScanningPackages(t *testing.T) {
+	always := alwaysRunList(t)
+	home, work, base := scanFixture(t, always)
+	// The default list (no override) is what the hook uses.
+	line, pk, _, _ := runScopeAt(t, work, base, scopeRev(t, home, work, "HEAD"), "COMMANDEM_PUSH_SCOPE_ALWAYS="+strings.Join(always, ","))
 	if !strings.HasPrefix(line, "scoped:") {
 		t.Fatalf("a menubar-only diff is a scoped push, got %q", line)
 	}
@@ -660,10 +716,25 @@ func TestScopedPushAlwaysRunsRepoScanningPackages(t *testing.T) {
 			t.Errorf("a menubar-only diff must still select %s:\n%s", name, pk)
 		}
 	}
-	// Control: the unrelated fixture packages stay out.
 	for _, other := range []string{"scope/a\n", "scope/b\n", "scope/c\n", "scope/d\n", "cmd/commandem", "test/e2e"} {
 		if strings.Contains(pk, other) {
 			t.Errorf("only the repo-scanning packages are always on, got %s in:\n%s", other, pk)
 		}
+	}
+}
+
+// A renamed or deleted always-run package must not shrink the list silently:
+// the scope falls back to the full suite and names the missing package.
+func TestScopedPushFallsBackToFullWhenAnAlwaysRunPackageIsMissing(t *testing.T) {
+	always := alwaysRunList(t)
+	home, work, base := scanFixture(t, always[1:]) // the first listed package is absent
+	line, _, _, _ := runScopeAt(t, work, base, scopeRev(t, home, work, "HEAD"), "COMMANDEM_PUSH_SCOPE_ALWAYS="+strings.Join(always, ","))
+	if !strings.HasPrefix(line, "full:") || !strings.Contains(line, always[0]) {
+		t.Fatalf("a missing always-run package must force a full run naming it (%s), got %q", always[0], line)
+	}
+	// Control: with every listed package present the same diff is scoped.
+	home, work, base = scanFixture(t, always)
+	if line, _, _, _ := runScopeAt(t, work, base, scopeRev(t, home, work, "HEAD"), "COMMANDEM_PUSH_SCOPE_ALWAYS="+strings.Join(always, ",")); !strings.HasPrefix(line, "scoped:") {
+		t.Fatalf("control: all present must stay scoped, got %q", line)
 	}
 }
