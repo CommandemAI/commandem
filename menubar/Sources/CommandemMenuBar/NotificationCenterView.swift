@@ -80,6 +80,12 @@ struct NotificationDenialRow: Identifiable, Equatable {
     let tool: String
     let command: String
     let ts: String
+    /// Why the gate refused (`policy audit --json` "cause", e.g. gate_control).
+    /// Additive; "" when the audit row carries none.
+    var cause: String = ""
+    /// A gate_control refusal protects Commandem's own control files; a saved
+    /// allow rule can never cover it, so no allow is offered for it.
+    var isGateControl: Bool { cause == "gate_control" }
     /// The always-allow pattern (same derivation the gate card uses).
     var pattern: String {
         let f = command.split(separator: " ").map(String.init)
@@ -105,6 +111,8 @@ struct NotifItem: Identifiable, Equatable {
     let node: String?      // remote Outpost origin, if any
     let pattern: String?   // approval always-allow pattern, or denial command pattern
     var approvalKind: String = ""
+    /// For a blocked denial: the gate's cause (see NotificationDenialRow.cause).
+    var denialCause: String = ""
     /// The Go inbox item's own suggested `commandem <action>` command (e.g.
     /// "roadmap --conflicts"), carried verbatim for a kind -- today only
     /// .conflict -- whose primary action has no single owning project to
@@ -144,6 +152,9 @@ struct NotifItem: Identifiable, Equatable {
 final class NotificationCenterStore {
     static let seenDefaultsKey = "commandem.notificationSeenObservations"
     static let seenLimit = 500
+    /// Dismissed denials persist as hashes of their ids (the id embeds the
+    /// command text, which must not become a plaintext history in preferences).
+    static let dismissedDenialsDefaultsKey = "commandem.notificationDismissedDenials"
     // `policy audit` takes its count positionally. Keep this visible to the
     // contract test so a removed `-n` flag cannot silently make every refresh
     // partial and prevent seen-observation reconciliation again.
@@ -153,6 +164,11 @@ final class NotificationCenterStore {
     var denials: [NotificationDenialRow] = []
     var boardMessages: [CommandemBoard.Message] = []
     var dismissedDenials: Set<String> = []
+    /// Hashed ids of dismissed denials, loaded from and written to preferences.
+    @ObservationIgnored private var dismissedDenialHashes: [String]
+    /// The last failed `policy add`, kept until the next success or dismissal
+    /// so a failure is not only a transient flash.
+    var policyWriteError: String?
     /// How many registered projects' CLAUDE.md/AGENTS.md/GEMINI.md are out of
     /// date against the standing directives source, per DirectiveSyncCheck's
     /// own rate-limited poll (never the main 25s/120s cadence -- see
@@ -218,6 +234,21 @@ final class NotificationCenterStore {
         let decoded = Self.decodeSeen(defaults.string(forKey: Self.seenDefaultsKey) ?? "")
         self.seenOrder = decoded
         self.seenObservationKeys = Set(decoded)
+        self.dismissedDenialHashes = Self.decodeSeen(
+            defaults.string(forKey: Self.dismissedDenialsDefaultsKey) ?? "")
+    }
+
+    nonisolated static func denialKey(_ id: String) -> String {
+        SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Dismissed ids for this session plus any persisted dismissal that matches
+    /// a currently fetched denial.
+    var effectiveDismissedDenials: Set<String> {
+        let persisted = Set(dismissedDenialHashes)
+        guard !persisted.isEmpty else { return dismissedDenials }
+        return dismissedDenials.union(
+            denials.map(\.id).filter { persisted.contains(Self.denialKey($0)) })
     }
 
     private static func mergeTransientInbox(_ ordinary: [CommandemInbox.Item], _ overlay: [CommandemInbox.Item]) -> [CommandemInbox.Item] {
@@ -236,7 +267,7 @@ final class NotificationCenterStore {
             fleet: model.fleetAttention,
             board: boardMessages,
             denials: denials,
-            dismissedDenials: dismissedDenials,
+            dismissedDenials: effectiveDismissedDenials,
             updateAvailable: model.updateAvailable,
             updateRevision: model.updateObservationRevision)
         // directive_sync is appended here rather than threaded through merge()'s
@@ -562,6 +593,15 @@ final class NotificationCenterStore {
 
     func dismissDenial(_ id: String) {
         guard dismissedDenials.insert(id).inserted else { return }
+        let key = Self.denialKey(id)
+        if !dismissedDenialHashes.contains(key) {
+            dismissedDenialHashes.append(key)
+            if dismissedDenialHashes.count > Self.seenLimit {
+                dismissedDenialHashes.removeFirst(dismissedDenialHashes.count - Self.seenLimit)
+            }
+            defaults.set(Self.encodeSeen(dismissedDenialHashes),
+                         forKey: Self.dismissedDenialsDefaultsKey)
+        }
         onPresentationChange?()
     }
 
@@ -586,10 +626,13 @@ final class NotificationCenterStore {
             let text = [r.stderr, r.output].lazy
                 .compactMap { $0.split(separator: "\n").first.map(String.init) }
                 .first ?? "exit \(r.exitCode)"
+            policyWriteError = "Policy write failed: " + String(text.prefix(140))
             return .failed(text)
         }
+        policyWriteError = nil
         let ids = denials.filter {
-            $0.pattern == pattern && (project == nil || $0.project == project)
+            !$0.isGateControl
+                && $0.pattern == pattern && (project == nil || $0.project == project)
         }.map(\.id)
         for id in ids { dismissDenial(id) }
         return .allowed(resolved: ids)
@@ -608,7 +651,8 @@ final class NotificationCenterStore {
                 project: e["project"] as? String ?? "",
                 tool: e["tool"] as? String ?? "",
                 command: e["preview"] as? String ?? "",
-                ts: e["ts"] as? String ?? "")
+                ts: e["ts"] as? String ?? "",
+                cause: e["cause"] as? String ?? "")
         }
     }
 }
@@ -676,6 +720,16 @@ struct NotificationCenterView: View {
         VStack(alignment: .leading, spacing: 0) {
             toolbar
             Divider()
+            if let err = store.policyWriteError {
+                HStack(spacing: 8) {
+                    Text(err).font(.caption).foregroundStyle(StatusPalette.bad)
+                        .lineLimit(2)
+                    Spacer()
+                    Button("Dismiss") { store.policyWriteError = nil }
+                        .controlSize(.small)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+            }
             content
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -872,8 +926,10 @@ struct NotificationCenterView: View {
                     Button("Open project") { openNotificationProject(it) }
                     Button("Review changes") { openChangeSurface(it) }.buttonStyle(.borderedProminent)
                 case .blocked:
-                    Button("Allow here") { policyAllow(it, project: it.project) }
-                    Button("Allow everywhere") { policyAllow(it, project: nil) }
+                    if it.denialCause != "gate_control" {
+                        Button("Allow here") { policyAllow(it, project: it.project) }
+                        Button("Allow everywhere") { policyAllow(it, project: nil) }
+                    }
                     Button("Dismiss") { dismissDenial(it) }
                 case .system:
                     Button("Dismiss") { dismissSystem(it) }
@@ -1208,7 +1264,7 @@ struct NotificationCenterView: View {
 
     private func policyAllow(_ it: NotifItem, project: String?) {
         let pattern = it.pattern ?? ""
-        guard !pattern.isEmpty else { return }
+        guard !pattern.isEmpty, it.denialCause != "gate_control" else { return }
         NotificationEvidence.record(item: it, stage: "acted",
                                     action: project == nil ? "allow_global" : "allow_here")
         let path = model.commandemPath
@@ -1365,12 +1421,28 @@ struct NotificationCenterView: View {
                 id: "blocked:\(d.id)", kind: .blocked, urgency: urgencyBlocked,
                 project: d.project,
                 title: d.command.isEmpty ? d.tool : d.command,
-                detail: "Blocked. Allow it here or everywhere (writes policy).",
-                age: String(d.ts.prefix(16)), ref: d.pattern, url: nil, node: nil,
-                pattern: d.pattern))
+                detail: d.isGateControl
+                    ? "Blocked: this touches Commandem's own control files, so a saved allow cannot cover it. Dismiss it."
+                    : "Blocked. Allow it here or everywhere (writes policy).",
+                age: localAge(d.ts), ref: d.pattern, url: nil, node: nil,
+                pattern: d.pattern, denialCause: d.cause))
         }
 
         return sortByUrgency(out)
+    }
+
+    /// A UTC audit timestamp shown in the viewer's local time
+    /// ("yyyy-MM-dd HH:mm"). Falls back to the raw 16-character slice when the
+    /// stamp does not parse.
+    static func localAge(_ ts: String, timeZone: TimeZone = .current) -> String {
+        let date = (try? Date(ts, strategy: Date.ISO8601FormatStyle()))
+            ?? (try? Date(ts, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+        guard let date else { return String(ts.prefix(16)) }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = timeZone
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        return f.string(from: date)
     }
 
     /// Most-urgent first; stable by project then id within a tier. Factored
