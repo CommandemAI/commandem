@@ -6,6 +6,8 @@
 // ProviderPermissionDisclosure.swift). Values are the wire vocabulary
 // (contract/vocab.json chat_modes); labels are display only.
 
+import { formatRunAgent } from "./labels";
+
 export type ChatMode = "plan" | "default" | "acceptEdits" | "auto" | "bypassPermissions";
 
 export const FULL_MODE: ChatMode = "bypassPermissions";
@@ -72,13 +74,6 @@ export function modeLabel(mode: string, agent: string): string {
   }
 }
 
-const AGENT_NAMES: Record<string, string> = {
-  claude: "Claude",
-  codex: "Codex",
-  antigravity: "Antigravity",
-  gemini: "Gemini (API key, legacy)",
-  copilot: "Copilot",
-};
 
 /** The one-line description after the name (ChatModePrefs.description). */
 export function modeDescription(mode: string, agent: string): string {
@@ -90,7 +85,7 @@ export function modeDescription(mode: string, agent: string): string {
     case "acceptEdits":
       return "applies edits; asks before running";
     case "auto":
-      return `${AGENT_NAMES[agent] ?? agent} approves safe actions itself`;
+      return `${formatRunAgent(agent)} approves safe actions itself`;
     case "bypassPermissions":
       return "reversible auto-approves; outward actions prompt";
     default:

@@ -175,3 +175,12 @@ dependencies {
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
 }
+
+// The unit tests read these shared contract fixtures from disk. Declare them as
+// task inputs so a changed contract re-runs the tests instead of Gradle reusing
+// a cached pass (found when a mutated agent_display.json label did not fail the
+// Android drift test: BUILD SUCCESSFUL in 932ms, test up to date).
+tasks.withType<Test>().configureEach {
+    inputs.files(file("../../contract/agent_display.json"), file("../../contract/vocab.json"))
+        .withPropertyName("contractFixtures")
+}

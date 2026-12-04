@@ -68,7 +68,7 @@ produce.
 | claude | `claude` | 2.1.281 |
 | codex | `codex` | codex-cli 0.160.0 |
 | antigravity | `agy` (not `antigravity` -- see Limitations) | 1.2.3 |
-| gemini (legacy, API key) | `gemini` | 0.59.0 |
+| gemini (API key) | `gemini` | 0.59.0 |
 | goose | `goose` | 1.51.0 (identity-verified as Block's agent, see Limitations) |
 
 ## The matrix
@@ -87,8 +87,8 @@ Legend: S = Supported, D = Degraded, U = Unavailable.
 | codex / exec-json (0.160.0, unwatched) | D | U | S | U | S / S | S | S | U | S | D |
 | codex / app-server-stdio (0.160.0, `--approve`) | S | S | S | **S** | S / S | S | S | U | S | D |
 | antigravity / stream-json-stdout (agy 1.2.3) | S | U | S | U | U / U | S | U | U | U | U |
-| gemini / headless-stream-json (0.59.0, unwatched, legacy) | S | U | S | U | S / S | S | S | U | S | D |
-| gemini / acp-stdio (0.59.0, `--approve`, legacy) | S | S | S | **U** | S / S | S | S | U | S | S |
+| gemini / headless-stream-json (0.59.0, unwatched) | S | U | S | U | S / S | S | S | U | S | D |
+| gemini / acp-stdio (0.59.0, `--approve`) | S | S | S | **U** | S / S | S | S | U | S | S |
 | goose / cli-resume-per-turn (1.51.0) | S | U | S | U | U / U | S | U | U | U | D |
 
 Note (2026-12-03): the `antigravity` rows reflect the 2026-10-12 freeze (`agy

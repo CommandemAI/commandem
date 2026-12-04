@@ -109,7 +109,7 @@ the check, so review the diff.
 | --- | --- | --- |
 | Claude, Codex | Supported | Deterministic adapter tests, [capability matrix](gallery/capabilities.html) |
 | Antigravity | Supported, with limits (no native archive browser, named Profiles, turn-level usage meter or Incognito) | Matrix; [adapter assessment](docs/antigravity-adapter-assessment.md) |
-| Gemini (API key, legacy) | Legacy API-key-only provider (Google moved personal accounts to Antigravity); not live-rechecked since recent fixes | Matrix; ACP adapter (`internal/agents/geminiacp.go`) |
+| Gemini | API-key provider, a separate agent from Antigravity (Google moved personal accounts to Antigravity); not live-rechecked since recent fixes | Matrix; ACP adapter (`internal/agents/geminiacp.go`) |
 | Local models (OpenAI-compatible servers) | Supported for chat; tools only in watched turns, not unattended | [Capability matrix](gallery/capabilities.html) |
 | Goose | Supported with limits (resume-per-turn chat; no approvals, archive history, Profiles or Incognito); not live-rechecked since recent fixes | Matrix (`goose / cli-resume-per-turn`); `internal/agentspec/spec.go` |
 | Grok (Grok Build) | Preview (experimental); sign-in check is file-presence based; not in the review matrix | `internal/agents/grokacp.go`; [known limitations](docs/known-limitations.md) |
@@ -118,7 +118,7 @@ the check, so review the diff.
 | Custom ACP agents (`commandem acp add`) | Declared profiles; Commandem does not verify their claims | [ACP agents](docs/acp-agents.md) |
 
 Antigravity is Google's current agent CLI (`agy`); Gemini means Google's
-legacy `gemini` terminal agent (API key only). Each agent's isolation differs,
+`gemini` terminal agent (API key only), a separate agent. Each agent's isolation differs,
 so one agent's safety claims do not carry over to another. See the
 [capability matrix](gallery/capabilities.html) and [ACP agents](docs/acp-agents.md).
 

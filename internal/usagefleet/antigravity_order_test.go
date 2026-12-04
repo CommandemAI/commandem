@@ -9,7 +9,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/tokens"
 )
 
-func TestFleetOrdersAntigravityBeforeLegacyGemini(t *testing.T) {
+func TestFleetOrdersAntigravityBeforeGemini(t *testing.T) {
 	rows := Fold(Inputs{Now: time.Date(2026, 12, 3, 22, 0, 0, 0, time.UTC)})
 	agyIdx, gemIdx := -1, -1
 	var gemSource string
@@ -28,8 +28,8 @@ func TestFleetOrdersAntigravityBeforeLegacyGemini(t *testing.T) {
 	if agyIdx >= gemIdx {
 		t.Fatalf("expected antigravity (%d) before gemini (%d)", agyIdx, gemIdx)
 	}
-	if !strings.Contains(strings.ToLower(gemSource), "legacy") || !strings.Contains(gemSource, "Antigravity") {
-		t.Fatalf("expected gemini row source to explain legacy/Antigravity status, got %q", gemSource)
+	if strings.Contains(strings.ToLower(gemSource), "legacy") || !strings.Contains(gemSource, "separate from Antigravity") {
+		t.Fatalf("expected gemini row source to name Gemini as separate from Antigravity and never legacy, got %q", gemSource)
 	}
 }
 

@@ -187,13 +187,18 @@ export function formatRunTask(run: RunRow): string {
 
 export const ORDERED_AGENTS = ["claude", "codex", "antigravity", "gemini", "local", "grok"] as const;
 
-const AGENT_LABELS: Record<string, string> = {
+/** Display names. This table mirrors contract/agent_display.json (the Go
+ * catalog's words); labels.test.ts fails when any id here drifts from it, so
+ * edit the contract first and then this table. */
+export const AGENT_LABELS: Record<string, string> = {
   claude: "Claude",
   codex: "Codex",
+  gemini: "Gemini",
   antigravity: "Antigravity",
-  gemini: "Gemini (API key, legacy)",
-  local: "Local model",
-  grok: "Grok",
+  goose: "Goose",
+  local: "Local",
+  grok: "Grok Build (experimental)",
+  muse: "Meta Muse (experimental)",
 };
 
 /** The engine behind a run, in plain words. Empty = the default engine, so

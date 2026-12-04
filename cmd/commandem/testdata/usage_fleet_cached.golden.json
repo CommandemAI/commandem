@@ -95,7 +95,7 @@
       "used_pct": null,
       "amount_usd": null,
       "freshness": null,
-      "source": "credentials not checked on a cached read; legacy API-key-only provider (Google moved personal accounts to Antigravity); quota percentage and reset are not reported by Gemini; 0 requests (ours, receipt turns today; retries/unreceipted calls excluded)",
+      "source": "credentials not checked on a cached read; Gemini API key route, separate from Antigravity; quota percentage and reset are not reported by Gemini; 0 requests (ours, receipt turns today; retries/unreceipted calls excluded)",
       "limit_state": "unknown"
     },
     {
