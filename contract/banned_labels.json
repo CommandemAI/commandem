@@ -1,9 +1,11 @@
 {
-  "_doc": "Banned user-facing labels, Mission m-004f079c Stage 6. Read by scripts/banned_labels.cjs (TS, Kotlin, Go CLI help) and ProductLanguageRolloutTests (Swift). allowlist = today's violations as path#hash12 of the literal text plus a preview (key = text before the first space; repeated literals repeat the entry); it may only shrink.",
+  "_doc": "Banned user-facing labels, Mission m-004f079c Stage 6. Gemini is a separate agent from Antigravity and is never labeled legacy (owner decision 2026-12-04). Read by scripts/banned_labels.cjs (TS, Kotlin, Go CLI help) and ProductLanguageRolloutTests (Swift). allowlist = today's violations as path#hash12 of the literal text plus a preview (key = text before the first space; repeated literals repeat the entry); it may only shrink.",
   "phrases": [
     "guardrail profile",
     "security personas?",
-    "crew role"
+    "crew role",
+    "legacy Gemini",
+    "Gemini \\(API key, legacy\\)"
   ],
   "account_words": "\\b(accounts?|sign[- ]?in|sign[- ]?out|log ?in|provider)\\b",
   "allowlist": [
