@@ -52,6 +52,15 @@ found nothing.
   database, says so on stderr and records `slot_dir_fallback` in the receipt.
   `COMMANDEM_SLOT_SUPPORT_DIR` always wins (tests only); an explicit relative or
   in-worktree path is refused.
+- **Never pipe a `slot run` command into `tail`.** `slot run -- sh -c "go test
+  ... 2>&1 | tail -40"` exits with `tail`'s status, so a failing run reads as
+  green (86 of 89 such runs since 2026-12-02 recorded exit 0; Mission
+  m-e0a9666c). Use `commandem slot run --tail 40 -- go test ...`: it keeps the
+  last 40 lines of stdout and stderr together, prints them when the command
+  ends, and returns the command's own exit code. `slot run` also refuses a
+  `sh|bash|zsh|dash|ksh -c` script that has an unquoted pipe and no `pipefail`
+  (exit 2, message naming `--tail`); start such a script with
+  `set -o pipefail;` if you need the pipe.
 - **Load hold:** a new job at the head of the queue waits while the 1-minute
   load is above 2.5 x logical CPUs (40 on a 16-core Mac), with a stderr line
   "waiting: load N > T (owner rule ...)". The fast lane is not held. Running
