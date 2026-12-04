@@ -124,7 +124,7 @@ func (e *Env) Enroll(ctx context.Context, server, email string) (*EnrollResult, 
 	if err := e.recordServer(origin, email, true); err != nil {
 		return nil, err
 	}
-	e.notice("Confirm this Mac in your browser, once.\n  Code:        %s\n  Fingerprint: %s\n  Page:        %s\nMatch the code and fingerprint on the page with these before you confirm.", ans.Code, res.Fingerprint, ans.ConfirmURL)
+	e.notice("Confirm this Mac in your browser, once.\n  Code:        %s\n  Fingerprint: %s\n  Page:        %s\nMatch the code and fingerprint on the page with these before you confirm.\nIf the page says your role does not allow this, ask a server admin to grant you a role first, then confirm the page again.", ans.Code, res.Fingerprint, ans.ConfirmURL)
 	if e.Browser != nil {
 		if err := e.Browser(ans.ConfirmURL); err != nil {
 			e.notice("could not open the browser (%v); open the page above yourself", err)
@@ -743,6 +743,9 @@ func (e *Env) Join(ctx context.Context, label, server, workspace, rootFingerprin
 	c := e.newClient(origin, dev)
 	resp, err := c.Do(ctx, "GET", "/v1/workspaces/"+workspace+"/root", nil)
 	if err != nil {
+		if IsStatus(err, http.StatusNotFound) {
+			return nil, fmt.Errorf("the team server does not list this workspace for %s, so the owner has not admitted this Mac yet. Give the owner this Mac's device fingerprint (%s); they run `commandem org admit <org> %s --fingerprint <it>`, then run join again. If the workspace id is wrong, check it with the owner", srv.Email, dev.Public().Fingerprint(), srv.Email)
+		}
 		return nil, fmt.Errorf("fetch root key: %w", err)
 	}
 	var root struct {

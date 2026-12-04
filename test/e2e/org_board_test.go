@@ -130,9 +130,16 @@ func TestOrgBoardEndToEnd(t *testing.T) {
 	if e := mustFail(a, nil, "", "admit", "acme", "b@example.com", "--fingerprint", "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA"); !strings.Contains(e, "no device") {
 		t.Fatalf("admit with a wrong fingerprint: %s", e)
 	}
+	// joining before the admit names the missing step.
+	if e := mustFail(b, nil, "", "join", "acme", "--server", srv.URL, "--workspace", org.Workspace, "--root-fingerprint", org.Fingerprint); !strings.Contains(e, "org admit") {
+		t.Fatalf("join before admit must name the admit step: %s", e)
+	}
 	adm := orgJSONOut(t, mustOK(a, nil, "", "admit", "acme", "b@example.com", "--fingerprint", dev.Fingerprint, "--json"))
 	if _, ok := adm["admit"]; !ok {
 		t.Fatalf("admit --json: %v", adm)
+	}
+	if out := mustOK(a, nil, "", "admit", "acme", "b@example.com", "--fingerprint", dev.Fingerprint); !strings.Contains(out, "can now join") {
+		t.Fatalf("admit must say the member can now join: %s", out)
 	}
 
 	// join pins the root only on a matching fingerprint.
