@@ -80,20 +80,38 @@ func TestUsageFleetFold(t *testing.T) {
 	if rows[2].UsedPct != nil || rows[2].Account != "default" || rows[2].Evidence != fleetEvidenceUnavailable || !strings.Contains(rows[2].Source, "not logged in") {
 		t.Fatal(rows[2])
 	}
-	if *rows[3].UsedPct != 100 || rows[3].Evidence != fleetEvidenceObserved || !strings.Contains(rows[3].Source, "3 requests") {
-		t.Fatal(rows[3])
+	findRow := func(provider, kind string) (int, fleetUsageRow) {
+		for i, r := range rows {
+			if r.Provider == provider && (kind == "" || r.Kind == kind) {
+				return i, r
+			}
+		}
+		t.Fatalf("missing row for provider=%q kind=%q in %+v", provider, kind, rows)
+		return -1, fleetUsageRow{}
 	}
-	if rows[4].Provider != "local" || rows[4].Evidence != fleetEvidenceNotApplicable || rows[4].UsedPct != nil {
-		t.Fatalf("local row: %+v", rows[4])
+	agyIdx, agyRow := findRow("antigravity", "subscription")
+	if agyRow.Evidence != fleetEvidenceUnreported || agyRow.UsedPct != nil {
+		t.Fatalf("antigravity row: %+v", agyRow)
 	}
-	if rows[5].Provider != "antigravity" || rows[5].Evidence != fleetEvidenceUnreported || rows[5].UsedPct != nil {
-		t.Fatalf("antigravity row: %+v", rows[5])
+	gemIdx, gemRow := findRow("gemini", "subscription")
+	if gemRow.UsedPct == nil || *gemRow.UsedPct != 100 || gemRow.Evidence != fleetEvidenceObserved || !strings.Contains(gemRow.Source, "3 requests") {
+		t.Fatalf("gemini row: %+v", gemRow)
 	}
-	if rows[6].Provider != "claude" || rows[6].Kind != "estimate" || rows[6].Evidence != fleetEvidenceEstimated || *rows[6].AmountUSD != 12.5 || *rows[6].Freshness != 600 || !strings.Contains(rows[6].Source, "NOT a bill") {
-		t.Fatalf("estimate row: %+v", rows[6])
+	if agyIdx >= gemIdx {
+		t.Fatalf("expected antigravity (%d) before gemini (%d)", agyIdx, gemIdx)
 	}
-	if rows[7].Provider != "anthropic" || rows[7].Kind != "api" || rows[7].Evidence != fleetEvidenceUnreported || rows[7].AmountUSD != nil || rows[8].Evidence != fleetEvidenceReported || *rows[8].AmountUSD != 1.5 {
-		t.Fatal(rows[7:])
+	_, localRow := findRow("local", "capacity")
+	if localRow.Evidence != fleetEvidenceNotApplicable || localRow.UsedPct != nil {
+		t.Fatalf("local row: %+v", localRow)
+	}
+	_, estRow := findRow("claude", "estimate")
+	if estRow.Evidence != fleetEvidenceEstimated || *estRow.AmountUSD != 12.5 || *estRow.Freshness != 600 || !strings.Contains(estRow.Source, "NOT a bill") {
+		t.Fatalf("estimate row: %+v", estRow)
+	}
+	_, anthRow := findRow("anthropic", "api")
+	_, oaiRow := findRow("openai", "api")
+	if anthRow.Evidence != fleetEvidenceUnreported || anthRow.AmountUSD != nil || oaiRow.Evidence != fleetEvidenceReported || *oaiRow.AmountUSD != 1.5 {
+		t.Fatalf("api rows: anthropic=%+v openai=%+v", anthRow, oaiRow)
 	}
 	in.AWSConfigured = true
 	rows = foldFleetUsage(in)
@@ -131,10 +149,10 @@ func TestUsageFleetSeparatesConfiguredAccounts(t *testing.T) {
 		GeminiAccounts: []fleetGeminiAccount{{Name: "default", Source: "configured"}, {Name: "team", Source: "configured"}},
 		Receipts:       []agents.Receipt{{Model: "gemini-2.5-pro", Turns: 2, FinishedAt: now}},
 	})
-	if len(rows) != 13 { // Claude 4 + Codex 4 + Gemini 2 + aggregate activity 1 + local + Antigravity.
+	if len(rows) != 13 { // Claude 4 + Codex 4 + Antigravity 1 + Gemini 2 + aggregate activity 1 + local 1.
 		t.Fatalf("rows=%d %+v", len(rows), rows)
 	}
-	wantAccounts := []string{"default", "default", "team", "team", "default", "default", "team", "team", "default", "team", ""}
+	wantAccounts := []string{"default", "default", "team", "team", "default", "default", "team", "team", "default", "default", "team", ""}
 	for i, want := range wantAccounts {
 		if rows[i].Account != want {
 			t.Fatalf("row %d account=%q want %q: %+v", i, rows[i].Account, want, rows[i])
@@ -143,10 +161,13 @@ func TestUsageFleetSeparatesConfiguredAccounts(t *testing.T) {
 	if rows[4].Window != "5h" || *rows[4].UsedPct != 12 || rows[7].Window != "7d" || *rows[7].UsedPct != 78 {
 		t.Fatalf("Codex windows crossed accounts: %+v", rows[4:8])
 	}
-	if rows[8].UsedPct != nil || rows[9].UsedPct != nil || !strings.Contains(rows[10].Source, "across configured profiles") {
+	if rows[8].Provider != "antigravity" || rows[8].Evidence != fleetEvidenceUnreported {
+		t.Fatalf("Antigravity row: %+v", rows[8])
+	}
+	if rows[9].Provider != "gemini" || rows[9].UsedPct != nil || rows[10].UsedPct != nil || !strings.Contains(rows[11].Source, "across configured profiles") {
 		t.Fatalf("Gemini aggregate was copied into account rows: %+v", rows[8:])
 	}
-	if rows[8].Evidence != fleetEvidenceUnreported || rows[10].Evidence != fleetEvidenceUnreported || rows[11].Evidence != fleetEvidenceNotApplicable || rows[12].Evidence != fleetEvidenceUnreported {
+	if rows[9].Evidence != fleetEvidenceUnreported || rows[11].Evidence != fleetEvidenceUnreported || rows[12].Provider != "local" || rows[12].Evidence != fleetEvidenceNotApplicable {
 		t.Fatalf("provider evidence states collapsed: %+v", rows[8:])
 	}
 }
