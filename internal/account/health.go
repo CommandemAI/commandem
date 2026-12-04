@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+
+	"github.com/CommandemAI/commandem/internal/safeerr"
 )
 
 func (s *Server) health(w http.ResponseWriter) {
@@ -20,7 +22,7 @@ func (s *Server) health(w http.ResponseWriter) {
 	}
 	if s.c.CheckSigningFiles != nil {
 		if err := s.c.CheckSigningFiles(); err != nil {
-			http.Error(w, "signing material: "+err.Error(), http.StatusServiceUnavailable)
+			http.Error(w, "signing material: "+safeerr.Clean(err.Error(), "signing files unavailable or changed"), http.StatusServiceUnavailable)
 			return
 		}
 	}

@@ -911,7 +911,13 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.teams != nil {
 		if err := s.teams.leaveAll(c.account); err != nil {
-			http.Error(w, err.Error(), http.StatusConflict)
+			var refused *leaveRefusal
+			if errors.As(err, &refused) {
+				http.Error(w, refused.Error(), http.StatusConflict)
+			} else {
+				s.logf("delete account: %v", err)
+				http.Error(w, "could not delete the account", http.StatusServiceUnavailable)
+			}
 			return
 		}
 	}
