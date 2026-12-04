@@ -41,9 +41,10 @@ const (
 )
 
 const (
-	jobKeep      = 24 * time.Hour
-	jobsDirName  = "jobs"
-	jobSchemaVer = 1
+	jobKeep       = 24 * time.Hour
+	jobsDirName   = "jobs"
+	jobStartGrace = time.Minute
+	jobSchemaVer  = 1
 )
 
 // Job is one jobs/<id>.json (schema_version 1, additive).
@@ -268,7 +269,10 @@ func ObserveJobs(now time.Time, alive JobAlive) []Job {
 		if err != nil {
 			continue
 		}
-		if (j.State == JobQueued || j.State == JobRunning) && !alive(j.PID, j.PIDStart) {
+		// A detached job handed to launchd has no pid until it starts and
+		// writes its own record; give it a minute before calling it gone.
+		starting := j.State == JobQueued && j.PID <= 0 && j.Detached && now.Sub(j.QueuedAt) < jobStartGrace
+		if (j.State == JobQueued || j.State == JobRunning) && !starting && !alive(j.PID, j.PIDStart) {
 			j.State = JobGone
 			j.EndedAt = now
 			j.Reason = goneReason(j, now)

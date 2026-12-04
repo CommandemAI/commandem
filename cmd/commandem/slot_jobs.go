@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -142,6 +143,22 @@ func slotDetach(label, prioFlag string, argv []string) int {
 	}
 	args = append(args, "--")
 	args = append(args, argv...)
+	// First choice: a launchd job, which no reaper of the lane's process tree
+	// can reach. The placeholder record is written first so the job is visible
+	// at once; the job overwrites it with its own pid.
+	{
+		cwd, _ := os.Getwd()
+		ph := buildslot.Job{ID: id, Label: label, Command: slotReceiptCommand(argv), CWD: cwd, State: buildslot.JobQueued,
+			Detached: true, QueuedAt: time.Now(), Log: logPath}
+		_ = buildslot.WriteJob(ph)
+		if jl, err := slotLaunchdSubmit(id, exe, args, append(os.Environ(), slotJobEnv+"="+id, slotDetachedEnv+"=1"), cwd, logPath, slotEnvFilePath(buildslot.JobsDir(), id)); err == nil {
+			fmt.Fprintf(os.Stderr, "commandem: slot: job %s (%s) is queued in the background (launchd job %s) and will outlive this session or turn.\n", id, label, jl)
+			fmt.Fprintf(os.Stderr, "commandem: slot: result: `commandem slot status %s`; its output: %s\n", id, logPath)
+			return 0
+		} else if runtime.GOOS == "darwin" {
+			fmt.Fprintf(os.Stderr, "commandem: slot: launchd hand-off failed (%v); starting it in its own session instead, which a harness that kills the whole process tree can still reach.\n", err)
+		}
+	}
 	child := exec.Command(exe, args...)
 	env := make([]string, 0, len(os.Environ())+3)
 	for _, e := range os.Environ() {
