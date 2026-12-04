@@ -137,7 +137,7 @@ func Baseline() Contract {
 		case "gemini":
 			d, n = same(Degraded, "Activity and quota exhaustion are observable, not a complete plan-usage meter.", "cmd/commandem/usage_test.go")
 		default:
-			d = support(Unknown, "Local server usage depends on the configured API and has no common meter.", "")
+			d = support(Degraded, "Token counts the model server reports are saved on each local turn and read by the all-agents usage archive, attributed to the project, with no dollar figure; a server that reports no usage, and turns saved before this, stay unknown. There is no quota or common meter.", "internal/tokens/archive_test.go (TestArchiveReadsLocalChatTokens); internal/localchat/saved_usage_test.go")
 			n = support(Unavailable, "Local chat storage has no named-Profile archive namespace.", "")
 		}
 		claims = append(claims, claim(Usage, provider, d, n))

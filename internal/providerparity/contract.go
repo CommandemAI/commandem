@@ -64,6 +64,18 @@ const (
 
 var Providers = []string{"claude", "codex", "gemini", "local"}
 
+// UnmodeledProviders are agents Commandem dispatches to that are deliberately
+// NOT parity providers yet, each with the reason (Mission m-8edbf066,
+// 2026-12-04). Identity.Validate accepts only Providers, and the trace and
+// stats verbs gate on it, so adding a name there changes those verbs'
+// behavior and needs a full claim set (every Surface, default and named)
+// audited against the real adapter. Add one only with that evidence; until
+// then absence is stated here rather than implied.
+var UnmodeledProviders = map[string]string{
+	"antigravity": "no verified claim set: its transcript carries per-step tokens but no working directory (see archiveNotReadAgents), and no Profile-scoped history, trace or replay adapter has been audited against the claim grid",
+	"grok":        "no verified claim set: sign-in and account status exist (internal/agentaccount grok_*_test.go) but history, trace, replay and usage readers do not, so most of the 17 surfaces would be unavailable placeholders",
+}
+
 var Surfaces = []Surface{
 	HistoryList, HistoryView, HistoryResume, Trace, Replay, Stats, Memory,
 	Images, Compact, ForkRewind, QuickAnswer, Incognito, Continuity, Usage,
