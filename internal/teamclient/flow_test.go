@@ -553,3 +553,37 @@ func TestRecoveredMacReadsTeamDataAfterARewrap(t *testing.T) {
 		t.Fatalf("recovered owner Mac must be able to rotate once it holds the key: %v", err)
 	}
 }
+
+// `org remove` must not leave the removed member able to read what is
+// published next (rehearsal: remove left rotation pending).
+func TestRemoveAndRotateCutsTheRemovedMemberOffNewKeys(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	res, err := o.a.env.RemoveAndRotate(o.ctx, o.label, "b@example.com", true)
+	if err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if !res.Rotated || res.RotatedEpoch != 1 || res.RotationPending {
+		t.Fatalf("remove must rotate by default: %+v", res)
+	}
+	w, err := o.a.env.OpenWorkspace(o.label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Sync(o.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if w.Roster.Epoch != 1 {
+		t.Fatalf("roster epoch after remove = %d, want 1", w.Roster.Epoch)
+	}
+}
+
+func TestRemoveWithoutRotationLeavesItPendingAndSaysSo(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	res, err := o.a.env.RemoveAndRotate(o.ctx, o.label, "b@example.com", false)
+	if err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if res.Rotated || !res.RotationPending {
+		t.Fatalf("--no-rotate must leave rotation pending: %+v", res)
+	}
+}
