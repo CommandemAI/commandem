@@ -107,6 +107,23 @@ func TestPlanCompactionKeepsAnAssistantLedTailAndSummarizesTheRest(t *testing.T)
 	if strings.Join(sum, ",") != "q1,a1,q2" {
 		t.Fatalf("summarize = %v, want q1,a1,q2 (the leading user row trimmed from the tail is summarized, not lost)", sum)
 	}
+	// keep=2 would start the tail at a user row (q3): it is trimmed forward to
+	// the assistant row, and q3 moves into the summarized half rather than
+	// being dropped.
+	trimmed, err := PlanCompaction(wd, "s", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(trimmed.Keep) != 1 || trimmed.Keep[0].Text != "a3" {
+		t.Fatalf("trimmed keep = %+v, want only a3", trimmed.Keep)
+	}
+	var sum2 []string
+	for _, m := range trimmed.Summarize {
+		sum2 = append(sum2, m.Text)
+	}
+	if strings.Join(sum2, ",") != "q1,a1,q2,a2,q3" {
+		t.Fatalf("trimmed summarize = %v, want q1,a1,q2,a2,q3 (the trimmed user row q3 must be summarized, not lost)", sum2)
+	}
 	if _, err := PlanCompaction(wd, "s", 50); !errors.Is(err, ErrNothingToCompact) {
 		t.Fatalf("short session = %v, want ErrNothingToCompact", err)
 	}
