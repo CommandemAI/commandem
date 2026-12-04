@@ -20,6 +20,8 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+
+	"github.com/CommandemAI/commandem/internal/safeerr"
 )
 
 // Plan is the resolved session: which project, engine and posture a new
@@ -322,16 +324,16 @@ func (s *Server) sessionNew(ctx context.Context, f frame) {
 		return
 	}
 	if err != nil {
-		s.fail(f.ID, errInvalidParams, err.Error())
+		s.fail(f.ID, errInvalidParams, safeerr.Clean(err.Error(), "this folder could not be matched to a Commandem project"))
 		return
 	}
 	if plan, err = override(plan); err != nil {
-		s.fail(f.ID, errInvalidParams, err.Error())
+		s.fail(f.ID, errInvalidParams, safeerr.Clean(err.Error(), "that agent or account choice cannot be used"))
 		return
 	}
 	chat, err := s.Backend.Start(ctx, plan)
 	if err != nil {
-		s.fail(f.ID, errInternal, "could not start a Commandem chat: "+err.Error())
+		s.fail(f.ID, errInternal, "could not start a Commandem chat: "+safeerr.Report("acp start chat", err, "see the Commandem log"))
 		return
 	}
 	se := s.addSession(plan)
@@ -387,12 +389,12 @@ func (s *Server) setupUnregistered(ctx context.Context, f frame, cwd string, ove
 			plan, err = override(plan)
 		}
 		if err != nil {
-			fail(err, "could not register this folder: "+err.Error())
+			fail(err, "could not register this folder: "+safeerr.Report("acp register folder", err, "see the Commandem log"))
 			return
 		}
 		chat, err := s.Backend.Start(ctx, plan)
 		if err != nil {
-			fail(err, "could not start a Commandem chat: "+err.Error())
+			fail(err, "could not start a Commandem chat: "+safeerr.Report("acp start chat", err, "see the Commandem log"))
 			return
 		}
 		se.plan, se.chat = plan, chat
@@ -489,12 +491,12 @@ func (s *Server) sessionPrompt(ctx context.Context, f frame) {
 	}
 	<-se.ready
 	if se.setupErr != nil || se.chat == nil {
-		s.fail(f.ID, errInternal, "this session has no chat: "+fmt.Sprint(se.setupErr))
+		s.fail(f.ID, errInternal, "this session has no chat: "+safeerr.Report("acp session setup", se.setupErr, "its setup failed; see the Commandem log"))
 		return
 	}
 	text, err := s.buildPrompt(ctx, se, f.Params)
 	if err != nil {
-		s.fail(f.ID, errInvalidParams, err.Error())
+		s.fail(f.ID, errInvalidParams, safeerr.Clean(err.Error(), "the prompt could not be read"))
 		return
 	}
 	s.mu.Lock()
@@ -509,7 +511,7 @@ func (s *Server) sessionPrompt(ctx context.Context, f frame) {
 	defer func() { s.mu.Lock(); se.busy = false; s.mu.Unlock() }()
 
 	if err := se.chat.Send(text); err != nil {
-		s.fail(f.ID, errInternal, err.Error())
+		s.fail(f.ID, errInternal, safeerr.Report("acp send prompt", err, "could not send the prompt to the Commandem chat"))
 		return
 	}
 	events := se.chat.Events()
@@ -536,7 +538,7 @@ func (s *Server) sessionPrompt(ctx context.Context, f frame) {
 				s.reply(f.ID, map[string]any{"stopReason": reason})
 				return
 			case "error":
-				s.fail(f.ID, errInternal, ev.Message)
+				s.fail(f.ID, errInternal, safeerr.Clean(ev.Message, "the Commandem chat reported an error"))
 				return
 			default:
 				s.translate(ctx, se, ev)
