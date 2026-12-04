@@ -243,6 +243,13 @@ operational rules live in the lane rules file; this is the policy.
 - **Full suite nightly.** `make test` moves off the per-batch path to a
   nightly run on main (`scripts/nightly-suite.sh`); a failure files a Lookout
   owner step. Until the job is scheduled the coordinator runs it once a night.
+  The nightly also runs the ordinary Swift cohort (`scripts/nightly-swift.sh`,
+  `make swift-test-full`, no app launch) and reports its own line,
+  `nightly-swift: result=pass|fail|pass-by-memo|skipped`. A real pass records
+  `last_green` in `<support>/nightly-swift.json`; `pass-by-memo` means a
+  verified `swift-full` tested-tree memo (recorded by the VM batch) covers the
+  tree, which makes that memo read by something; it never moves `last_green`.
+  `COMMANDEM_PLANT_TEST_FAILURE=1` in the nightly must file a red owner step.
 
 ## Scoped pre-push tests, full suite in the background (owner decision 2026-12-02)
 
