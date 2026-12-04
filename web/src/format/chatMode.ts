@@ -75,8 +75,8 @@ export function modeLabel(mode: string, agent: string): string {
 const AGENT_NAMES: Record<string, string> = {
   claude: "Claude",
   codex: "Codex",
-  gemini: "Gemini",
   antigravity: "Antigravity",
+  gemini: "Gemini (API key, legacy)",
   copilot: "Copilot",
 };
 

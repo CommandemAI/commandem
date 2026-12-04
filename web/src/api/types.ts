@@ -117,7 +117,7 @@ export type DispatchResponse = CommandemApiDispatchV1;
 export type SessionsResponse = CommandemApiSessionsV1;
 type RawChatSession = NonNullable<SessionsResponse["sessions"]>[number];
 export type ChatSession = RawChatSession & {
-  provider: "claude" | "codex" | "gemini" | "local" | string;
+  provider: "claude" | "codex" | "antigravity" | "gemini" | "local" | string;
 };
 
 export type SessionMessagesResponse = CommandemApiSessionV1;

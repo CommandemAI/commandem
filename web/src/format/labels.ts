@@ -185,11 +185,13 @@ export function formatRunTask(run: RunRow): string {
   return t || "(no task description)";
 }
 
+export const ORDERED_AGENTS = ["claude", "codex", "antigravity", "gemini", "local", "grok"] as const;
+
 const AGENT_LABELS: Record<string, string> = {
   claude: "Claude",
   codex: "Codex",
-  gemini: "Gemini",
   antigravity: "Antigravity",
+  gemini: "Gemini (API key, legacy)",
   local: "Local model",
   grok: "Grok",
 };
