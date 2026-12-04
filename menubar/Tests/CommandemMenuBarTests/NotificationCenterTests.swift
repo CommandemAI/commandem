@@ -733,6 +733,76 @@ extension NotificationCenterTests {
     }
 
     @MainActor
+    func testDismissedDenialSurvivesFreshStore() {
+        let prefs = PrivateDemoMemoryPreferences()
+        let d = NotificationCenterView.DenialRow(
+            id: "t1-git show", project: "demo", tool: "Bash", command: "git show", ts: "t1")
+        let first = NotificationCenterStore(defaults: prefs)
+        first.denials = [d]
+        first.dismissDenial(d.id)
+        let second = NotificationCenterStore(defaults: prefs)
+        second.denials = [d]
+        let items = NotificationCenterView.merge(
+            inbox: [], approvals: [], attention: [], fleet: [],
+            denials: second.denials, dismissedDenials: second.effectiveDismissedDenials,
+            updateAvailable: false)
+        XCTAssertTrue(items.filter { $0.kind == .blocked }.isEmpty)
+        XCTAssertFalse((prefs.string(forKey: NotificationCenterStore.dismissedDenialsDefaultsKey) ?? "")
+            .contains("git show"), "ids persist hashed, not as command text")
+    }
+
+    func testGateControlDenialCarriesCauseAndExplanation() {
+        let d = NotificationCenterView.DenialRow(
+            id: "t1-git -C x show", project: "demo", tool: "Bash",
+            command: "git -C x show", ts: "t1", cause: "gate_control")
+        let plain = NotificationCenterView.DenialRow(
+            id: "t2-curl x", project: "demo", tool: "Bash", command: "curl x", ts: "t2")
+        let items = NotificationCenterView.merge(
+            inbox: [], approvals: [], attention: [], fleet: [],
+            denials: [d, plain], dismissedDenials: [], updateAvailable: false)
+        let gate = items.first { $0.title == "git -C x show" }
+        XCTAssertEqual(gate?.denialCause, "gate_control")
+        XCTAssertTrue(gate?.detail.contains("cannot cover") ?? false, "\(String(describing: gate))")
+        XCTAssertFalse(gate?.detail.contains("\u{2014}") ?? true)
+        XCTAssertEqual(items.first { $0.title == "curl x" }?.denialCause, "")
+    }
+
+    @MainActor
+    func testAllowDenialNeverResolvesGateControlRowsAndKeepsError() async {
+        let store = NotificationCenterStore(defaults: PrivateDemoMemoryPreferences())
+        let gate = NotificationCenterView.DenialRow(
+            id: "t1-git show", project: "demo", tool: "Bash", command: "git show",
+            ts: "t1", cause: "gate_control")
+        store.denials = [gate]
+        let ok = await store.allowDenial(pattern: "git show", project: nil) { _ in
+            CommandemExec.Result(ok: true, output: "", stderr: "", exitCode: 0)
+        }
+        XCTAssertEqual(ok, .allowed(resolved: []))
+        let bad = await store.allowDenial(pattern: "git show", project: nil) { _ in
+            CommandemExec.Result(ok: false, output: "", stderr: "commandem: nope", exitCode: 1)
+        }
+        XCTAssertEqual(bad, .failed("commandem: nope"))
+        XCTAssertEqual(store.policyWriteError, "Policy write failed: commandem: nope")
+    }
+
+    func testDenialAgeIsLocalTime() {
+        let la = TimeZone(identifier: "America/Los_Angeles")!
+        XCTAssertEqual(NotificationCenterView.localAge("2026-12-03T01:30:00Z", timeZone: la),
+                       "2026-12-02 17:30")
+        XCTAssertEqual(NotificationCenterView.localAge("2026-12-03T01:30:00.123Z", timeZone: la),
+                       "2026-12-02 17:30")
+        XCTAssertEqual(NotificationCenterView.localAge("garbage-stamp-here-x", timeZone: la),
+                       "garbage-stamp-he")
+        let d = NotificationCenterView.DenialRow(
+            id: "i", project: "p", tool: "Bash", command: "ls", ts: "2026-12-03T01:30:00Z")
+        let items = NotificationCenterView.merge(
+            inbox: [], approvals: [], attention: [], fleet: [],
+            denials: [d], dismissedDenials: [], updateAvailable: false)
+        XCTAssertEqual(items.first?.age,
+                       NotificationCenterView.localAge("2026-12-03T01:30:00Z"))
+    }
+
+    @MainActor
     func testSharedAttentionDismissalClearsHomeAndNotificationsTogether() {
         let model = CommandemModel()
         let attention = Self.attn("demo", urgency: 40, suggest: "checks failing")
