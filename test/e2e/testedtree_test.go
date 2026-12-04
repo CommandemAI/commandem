@@ -4,8 +4,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func testedTreeScript(t *testing.T) string {
@@ -341,3 +343,195 @@ func TestRecordExportRefusesAmbiguousExports(t *testing.T) {
 		t.Fatal("a non-full tree id is ambiguous and must not record")
 	}
 }
+
+// memoEnv pins the environment a memo is keyed on: toolchain string, the
+// commandem binary file, and the gate-script directory (a private copy, so a
+// test can change one byte of a gate without touching the repository).
+func memoEnv(t *testing.T) (env []string, binPath, gateDir string) {
+	t.Helper()
+	d := t.TempDir()
+	binPath = filepath.Join(d, "commandem")
+	writeF(t, binPath, "binary-v1")
+	gateDir = filepath.Join(d, "gates")
+	if err := os.MkdirAll(gateDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src, err := os.ReadFile(testedTreeScript(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, filepath.Join(gateDir, "tested-tree.sh"), string(src))
+	writeF(t, filepath.Join(gateDir, "pre-push"), "gate-v1")
+	env = []string{
+		"COMMANDEM_TESTED_TREE_TOOLCHAIN=go-memo-1",
+		"COMMANDEM_TESTED_TREE_BINARY=" + binPath,
+	}
+	return
+}
+
+// ttAt runs the copy of the script inside gateDir (its identity is hashed).
+func ttAt(t *testing.T, home, dir, gateDir string, env []string, args ...string) (string, int) {
+	t.Helper()
+	cmd := exec.Command("bash", append([]string{filepath.Join(gateDir, "tested-tree.sh")}, args...)...)
+	cmd.Dir = dir
+	cmd.Env = append([]string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1"}, env...)
+	out, err := cmd.CombinedOutput()
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		code = ee.ExitCode()
+	} else if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	return string(out), code
+}
+
+func receiptPath(t *testing.T, work string) string {
+	t.Helper()
+	m, _ := filepath.Glob(filepath.Join(work, ".git", "commandem-hook", "tested", "go.*"))
+	if len(m) != 1 {
+		t.Fatalf("want exactly one receipt, got %v", m)
+	}
+	return m[0]
+}
+
+// (1) identical retry after a pass skips, and the receipt names the
+// environment it passed in, 0600, with an integrity line.
+func TestMemoReceiptRecordsEnvironmentAndSkipsIdenticalRetry(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	work := newHookRepo(t, home, "memoenv", "")
+	env, _, gate := memoEnv(t)
+	if out, code := ttAt(t, home, work, gate, env, "record", "go"); code != 0 {
+		t.Fatalf("record: %s", out)
+	}
+	if out, code := ttAt(t, home, work, gate, env, "check", "go"); code != 0 {
+		t.Fatalf("identical retry must skip: %s", out)
+	}
+	p := receiptPath(t, work)
+	raw, _ := os.ReadFile(p)
+	for _, k := range []string{"toolchain=go-memo-1", "binary=", "gates=", "epoch=", "mac="} {
+		if !strings.Contains(string(raw), k) {
+			t.Fatalf("receipt lacks %q:\n%s", k, raw)
+		}
+	}
+	if st, err := os.Stat(p); err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("receipt must be 0600, got %v %v", st, err)
+	}
+}
+
+// (2) any byte change in the tree runs.
+func TestMemoByteChangeRuns(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	work := newHookRepo(t, home, "memobyte", "")
+	env, _, gate := memoEnv(t)
+	ttAt(t, home, work, gate, env, "record", "go")
+	commitFile(t, home, work, "main.go", "package main\nfunc main() {}\n//b\n", "chore: byte")
+	if out, code := ttAt(t, home, work, gate, env, "check", "go"); code == 0 {
+		t.Fatalf("changed tree skipped: %s", out)
+	}
+}
+
+// (3) a toolchain, binary or gate-script change runs.
+func TestMemoEnvironmentChangeRuns(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	work := newHookRepo(t, home, "memoenvchg", "")
+	env, bin, gate := memoEnv(t)
+	if out, code := ttAt(t, home, work, gate, env, "record", "go"); code != 0 {
+		t.Fatalf("record: %s", out)
+	}
+	if _, code := ttAt(t, home, work, gate, []string{"COMMANDEM_TESTED_TREE_TOOLCHAIN=go-memo-2", env[1]}, "check", "go"); code == 0 {
+		t.Fatal("toolchain change skipped")
+	}
+	writeF(t, bin, "binary-v2")
+	if out, code := ttAt(t, home, work, gate, env, "check", "go"); code == 0 {
+		t.Fatalf("binary change skipped: %s", out)
+	}
+	writeF(t, bin, "binary-v1")
+	if _, code := ttAt(t, home, work, gate, env, "check", "go"); code != 0 {
+		t.Fatal("restoring the binary must hit again")
+	}
+	writeF(t, filepath.Join(gate, "pre-push"), "gate-v2")
+	if out, code := ttAt(t, home, work, gate, env, "check", "go"); code == 0 {
+		t.Fatalf("gate script change skipped: %s", out)
+	}
+}
+
+// (4) a forged receipt runs: edited field, stripped integrity line, a
+// receipt copied from another tree, or a hand-written one.
+func TestMemoForgedReceiptRuns(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	work := newHookRepo(t, home, "memoforge", "")
+	env, _, gate := memoEnv(t)
+	ttAt(t, home, work, gate, env, "record", "go")
+	p := receiptPath(t, work)
+	good, _ := os.ReadFile(p)
+	try := func(name, content string) {
+		writeF(t, p, content)
+		if out, code := ttAt(t, home, work, gate, env, "check", "go"); code == 0 {
+			t.Fatalf("%s receipt skipped: %s", name, out)
+		}
+	}
+	try("edited-epoch", strings.Replace(string(good), "epoch=", "epoch=1", 1))
+	var noMac []string
+	for _, l := range strings.Split(string(good), "\n") {
+		if !strings.HasPrefix(l, "mac=") {
+			noMac = append(noMac, l)
+		}
+	}
+	try("no-mac", strings.Join(noMac, "\n"))
+	try("bad-mac", regexpMac(string(good)))
+	try("empty", "")
+	treeLine := strings.SplitN(string(good), "\n", 2)[0]
+	try("hand-written", treeLine+"\nsuite=go\ntoolchain=go-memo-1\ndate=now\n")
+	writeF(t, p, string(good))
+	if _, code := ttAt(t, home, work, gate, env, "check", "go"); code != 0 {
+		t.Fatal("the untouched receipt must still hit")
+	}
+}
+
+func regexpMac(s string) string {
+	i := strings.Index(s, "mac=")
+	return s[:i] + "mac=" + strings.Repeat("0", 64) + "\n"
+}
+
+// (5) a stale receipt runs; a receipt dated in the future runs too.
+func TestMemoStaleReceiptRuns(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	work := newHookRepo(t, home, "memostale", "")
+	env, _, gate := memoEnv(t)
+	ttAt(t, home, work, gate, env, "record", "go")
+	now := func(delta int64) []string {
+		return append([]string{"COMMANDEM_TESTED_TREE_NOW=" + strconv.FormatInt(nowUnix()+delta, 10)}, env...)
+	}
+	if out, code := ttAt(t, home, work, gate, now(3600), "check", "go"); code != 0 {
+		t.Fatalf("an hour old must still hit: %s", out)
+	}
+	if out, code := ttAt(t, home, work, gate, now(30*86400), "check", "go"); code == 0 {
+		t.Fatalf("a 30 day old receipt skipped: %s", out)
+	}
+	if out, code := ttAt(t, home, work, gate, now(-86400), "check", "go"); code == 0 {
+		t.Fatalf("a receipt from the future skipped: %s", out)
+	}
+}
+
+// (6) a failed run writes no memo.
+func TestMemoFailedRunWritesNothing(t *testing.T) {
+	t.Parallel()
+	home, work, env, _ := gatedRepo(t, "memofail")
+	writeF(t, filepath.Join(home, "fake-act"), "exit 1\n")
+	if _, _, code := hookGit(t, home, work, env, "push", "-q", "origin", "main"); code == 0 {
+		t.Fatal("push must fail when the suite fails")
+	}
+	if got := recordedTrees(t, work); len(got) != 0 {
+		t.Fatalf("failed run left a memo: %v", got)
+	}
+	if m, _ := filepath.Glob(filepath.Join(work, ".git", "commandem-hook", "tested", "*.tmp.*")); len(m) != 0 {
+		t.Fatalf("temp receipt left behind: %v", m)
+	}
+}
+
+func nowUnix() int64 { return time.Now().Unix() }
