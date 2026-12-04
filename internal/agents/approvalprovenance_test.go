@@ -128,7 +128,7 @@ func TestApprovalProvenancePublishedBeforeClaudeDecision(t *testing.T) {
 
 func TestApprovalProvenancePublishedForAntigravityGateControl(t *testing.T) {
 	g, decisions, events := newTestAntigravityGate(t, "bypassPermissions")
-	command := "git -C " + strconv.Quote(g.workingDir) + " show HEAD"
+	command := "git -C " + strconv.Quote(g.workingDir) + " commit -m fixture"
 	// Submit the actual classified tool request only. No command is executed.
 	forward, _ := targetDraftForward(t, g, "run_command", map[string]any{"CommandLine": command})
 	conn := dialAntigravityHook(t, g, string(forward))
@@ -141,6 +141,26 @@ func TestApprovalProvenancePublishedForAntigravityGateControl(t *testing.T) {
 	}
 	if _, err := io.Copy(io.Discard, conn); err != nil {
 		t.Fatalf("gate has not finished writing terminal evidence: %v", err)
+	}
+}
+
+func TestApprovalProvenanceDoesNotPresentForReadOnlyAntigravityGit(t *testing.T) {
+	g, _, events := newTestAntigravityGate(t, "bypassPermissions", time.Second)
+	command := "git -C " + strconv.Quote(g.workingDir) + " show HEAD"
+	forward, _ := targetDraftForward(t, g, "run_command", map[string]any{"CommandLine": command})
+	conn := dialAntigravityHook(t, g, string(forward))
+	defer conn.Close()
+
+	if d := readAntigravityDecision(t, conn); d.Decision != "allow" {
+		t.Fatalf("read-only git must pass without approval, got %q", d.Decision)
+	}
+	if _, err := io.Copy(io.Discard, conn); err != nil {
+		t.Fatalf("gate has not finished: %v", err)
+	}
+	for len(events) > 0 {
+		if event := <-events; event.Event == "confirm" {
+			t.Fatalf("read-only git produced a confirmation: %+v", event)
+		}
 	}
 }
 
