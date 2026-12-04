@@ -28,6 +28,9 @@ public sealed record AdmiralLaneResponse
     [JsonPropertyName("session_id")]
     public string? SessionId { get; init; }
 
+    [JsonPropertyName("project")]
+    public string? Project { get; init; }
+
     [JsonPropertyName("live")]
     public bool Live { get; init; }
 

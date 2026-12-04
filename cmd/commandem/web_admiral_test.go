@@ -91,10 +91,31 @@ func TestAdmiralLaneReportsIdsAndFlagsOnly(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &keys)
 	for k := range keys {
 		switch k {
-		case "schema_version", "registered", "session_id", "live", "busy":
+		case "schema_version", "registered", "session_id", "project", "live", "busy":
 		default:
 			t.Errorf("unexpected key %q: the route must carry no transcript content", k)
 		}
+	}
+}
+
+// The project whose chat thread holds the Admiral session rides on GET
+// /api/admiral so a remote client can read that session's transcript through
+// the ordinary per-project session routes.
+func TestAdmiralLaneReportsProject(t *testing.T) {
+	admiralWebFixture(t, true, "idle")
+	s := newTestWebServer(t)
+	w := webReq(t, s, http.MethodGet, "/api/admiral", "test-web-token", "")
+	var got contract.AdmiralLaneResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Project != admiralWebProject || got.SessionID != admiralWebSession {
+		t.Fatalf("lane = %+v, want project %q with session %q", got, admiralWebProject, admiralWebSession)
+	}
+	admiralWebFixture(t, false, "")
+	w = webReq(t, s, http.MethodGet, "/api/admiral", "test-web-token", "")
+	if strings.Contains(w.Body.String(), `"project"`) {
+		t.Fatalf("unregistered lane must omit project: %s", w.Body.String())
 	}
 }
 
