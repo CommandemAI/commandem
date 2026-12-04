@@ -24,6 +24,10 @@ import (
 // the finish below can record its result.
 var slotActiveJob *slotJob
 
+// slotTailLines is `slot run --tail N`: when positive, the child's combined
+// output is trimmed to its last N lines and printed when it ends.
+var slotTailLines int
+
 // slotHeldEnv marks a process tree that already holds a slot, so a nested
 // `slot run` (hook -> build.sh) runs directly instead of deadlocking on itself.
 const slotHeldEnv = "COMMANDEM_SLOT_HELD"
@@ -80,11 +84,17 @@ func cmdSlot(cmd *cobra.Command, args []string) int {
 	case "run":
 		label, _ := cmd.Flags().GetString("label")
 		prio, _ := cmd.Flags().GetString("priority")
+		tail, _ := cmd.Flags().GetInt("tail")
 		dash := cmd.ArgsLenAtDash()
 		if dash < 0 || len(args) <= dash {
-			fmt.Fprintln(os.Stderr, "commandem: usage: commandem slot run [--label X] [--priority fast|normal|background] -- <command> [args...]")
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem slot run [--label X] [--priority fast|normal|background] [--tail N] -- <command> [args...]")
 			return 2
 		}
+		if tail < 0 {
+			fmt.Fprintln(os.Stderr, "commandem: slot run: --tail must be zero or more lines.")
+			return 2
+		}
+		slotTailLines = tail
 		return slotRun(label, prio, args[dash:])
 	default:
 		fmt.Fprintf(os.Stderr, "commandem: unknown slot action %q (run|status|stats).\n", action)
@@ -177,6 +187,10 @@ func slotStats(jsonOut bool, sinceStr string) int {
 }
 
 func slotRun(label, prioFlag string, argv []string) int {
+	if slotUnguardedPipe(argv) {
+		fmt.Fprintln(os.Stderr, slotPipeRefusal())
+		return 2
+	}
 	if err := checkStaffBuildAdmission(); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: slot run: %v\n", err)
 		return 1
@@ -208,6 +222,11 @@ func slotRun(label, prioFlag string, argv []string) int {
 	}
 	child := exec.Command(wrapped[0], wrapped[1:]...)
 	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
+	var tail *tailWriter
+	if slotTailLines > 0 && os.Getenv(slotDetachedEnv) != "1" {
+		tail = newTailWriter(slotTailLines)
+		child.Stdout, child.Stderr = tail, tail
+	}
 	child.Env = append(os.Environ(), "COMMANDEM_SLOT_PRIORITY="+string(prio))
 	// Inside a workbench slot that has a port block, export it.
 	if cwd, err := os.Getwd(); err == nil {
@@ -339,6 +358,9 @@ func slotRun(label, prioFlag string, argv []string) int {
 		}
 	}()
 	err := child.Wait()
+	if tail != nil {
+		tail.flush(os.Stdout)
+	}
 	signal.Stop(sigs)
 	close(sigs)
 	code := slotExitCode(err)
