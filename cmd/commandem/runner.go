@@ -686,6 +686,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		_ = store.PutRun(run)
 		return false
 	}
+	accountLimitAction, accountLimitSource := limitRule.ActionFor(limitpolicy.Window("unknown"))
+	automaticAntigravity := accountLimitAction == limitpolicy.Failover || accountLimitSource == "built-in"
 	if limitRule.OnExhausted != limitpolicy.Failover && limitRule.Sources["on_exhausted"] != "built-in" {
 		binding.FallbackAccount, binding.fallbackHome = "", ""
 	}
@@ -869,7 +871,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 				return store.PutRun(run)
 			}, logFailover)
 	} else {
-		planTurn, planFailover = withDeclaredFailover(binding, makePlanTurn, persistFailover, logFailover)
+		planTurn, planFailover = withDeclaredOrCapacityFailover(binding, automaticAntigravity, makePlanTurn, persistFailover, logFailover)
 	}
 	planTurn = withQuotaWait(planTurn, limitRule, quotaWaitHooks{
 		ShouldStop: func() bool { return agents.StopRequested() || runHalted(run.RunID) },
@@ -908,7 +910,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		}
 		if len(orderedFallbacks) == 0 {
 			binding.Account = planFailover.Account
-			binding.accountHome = binding.fallbackHome
+			binding.accountHome = planFailover.accountHome
 			binding.FallbackAccount = ""
 			binding.fallbackHome = ""
 		}
@@ -1054,7 +1056,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 				return store.PutRun(run)
 			}, logFailover, reviewedRelay)
 	} else {
-		executeTurn, executeFailover = withDeclaredFailover(binding, makeExecuteTurn, persistFailover, logFailover, reviewedRelay)
+		executeTurn, executeFailover = withDeclaredOrCapacityFailover(binding, automaticAntigravity, makeExecuteTurn, persistFailover, logFailover, reviewedRelay)
 	}
 	executeTurn = withQuotaWait(executeTurn, limitRule, quotaWaitHooks{
 		ShouldStop: func() bool { return agents.StopRequested() || runHalted(run.RunID) },
@@ -1085,7 +1087,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	}
 	if executeFailover.FailoverFrom != "" {
 		binding.Account = executeFailover.Account
-		binding.accountHome = binding.fallbackHome
+		binding.accountHome = executeFailover.accountHome
 		binding.FallbackAccount = ""
 		binding.fallbackHome = ""
 	}

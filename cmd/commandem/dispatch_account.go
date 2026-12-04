@@ -327,6 +327,7 @@ type dispatchFailover struct {
 	FailoverFrom    string
 	QuotaResetAt    string
 	History         []agents.FailoverTransition
+	accountHome     string
 	attempted       bool
 }
 
@@ -713,6 +714,7 @@ func withOrderedFailover(primary roleRow, fallbacks []roleRow,
 				}
 			}
 			state.Agent, state.Account, state.Model = next.Agent, next.Account, next.Model
+			state.accountHome = next.accountHome
 			if state.FailoverFrom == "" {
 				state.FailoverFrom = failoverIdentity(activeRow)
 			}
@@ -787,25 +789,56 @@ func withDeclaredFailover(row roleRow, makeTurn func(roleRow) autopilot.TurnFunc
 	onSwitch func(from roleRow, to roleRow, resetAt string, transition agents.FailoverTransition) error, logf func(string),
 	delivery ...relayDeliveryHooks,
 ) (autopilot.TurnFunc, *dispatchFailover) {
+	return withDeclaredOrCapacityFailover(row, false, makeTurn, onSwitch, logf, delivery...)
+}
+
+// withDeclaredOrCapacityFailover keeps automatic Antigravity selection behind
+// the runner's resolved limit policy. Other callers retain declared failover.
+func withDeclaredOrCapacityFailover(row roleRow, capacity bool, makeTurn func(roleRow) autopilot.TurnFunc,
+	onSwitch func(from roleRow, to roleRow, resetAt string, transition agents.FailoverTransition) error, logf func(string),
+	delivery ...relayDeliveryHooks,
+) (autopilot.TurnFunc, *dispatchFailover) {
 	var relayHooks *relayDeliveryHooks
 	if len(delivery) > 0 {
 		relayHooks = &delivery[0]
 	}
 	state := &dispatchFailover{Agent: row.Agent, Account: row.Account, Model: row.Model, FallbackAccount: row.FallbackAccount}
+	activeRow := row
 	active := makeTurn(row)
 	return func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
-		result, session, cost, err := active(ctx, task, resumeID)
-		_, _, resetAt, exhausted := agents.QuotaDetails(err)
-		if err == nil || !exhausted || state.attempted || row.FallbackAccount == "" {
+		var result, session string
+		var cost float64
+		var err error
+		automatic := capacity && activeRow.Agent == "antigravity"
+		if automatic {
+			err = recordedAntigravityQuota(activeRow, agents.AntigravityLimits(), time.Now())
+		}
+		if err == nil {
+			result, session, cost, err = active(ctx, task, resumeID)
+		}
+		provider, account, resetAt, exhausted := agents.QuotaDetails(err)
+		if !exhausted || state.attempted {
 			return result, session, cost, err
 		}
+		fallback := row
+		if automatic {
+			if provider != "antigravity" || !strings.EqualFold(account, activeRow.Account) || onSwitch == nil {
+				return result, session, cost, err
+			}
+			var ok bool
+			fallback, ok = eligibleAntigravityFallback(activeRow, time.Now())
+			if !ok {
+				return result, session, cost, err
+			}
+		} else {
+			if row.FallbackAccount == "" {
+				return result, session, cost, err
+			}
+			fallback.Account, fallback.accountHome = row.FallbackAccount, row.fallbackHome
+		}
+		fallback.FallbackAccount, fallback.fallbackHome = "", ""
 		state.attempted = true
 		noteMidRunFailover(resumeID, logf)
-		fallback := row
-		fallback.Account = row.FallbackAccount
-		fallback.accountHome = row.fallbackHome
-		fallback.FallbackAccount = ""
-		fallback.fallbackHome = ""
 		sourceSession := session
 		if sourceSession == "" {
 			sourceSession = resumeID
@@ -823,13 +856,18 @@ func withDeclaredFailover(row roleRow, makeTurn func(roleRow) autopilot.TurnFunc
 			}
 		}
 		state.Account = fallback.Account
+		state.accountHome = fallback.accountHome
 		state.FailoverFrom = row.Account
 		state.QuotaResetAt = resetAt
 		state.History = append(state.History, transition)
 		if logf != nil {
-			logf(fmt.Sprintf("quota exhausted for Profile %s; retrying once with declared fallback %s", row.Account, fallback.Account))
+			if automatic {
+				logf(fmt.Sprintf("Switched to Antigravity Profile %s (usage not reported) because %s reached its limit.", fallback.Account, row.Account))
+			} else {
+				logf(fmt.Sprintf("quota exhausted for Profile %s; retrying once with declared fallback %s", row.Account, fallback.Account))
+			}
 		}
-		active = makeTurn(fallback)
+		activeRow, active = fallback, makeTurn(fallback)
 		var observation *relayWriteObservation
 		dispatchCtx := ctx
 		if prepared != nil {
