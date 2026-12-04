@@ -38,6 +38,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/filelock"
 	"github.com/CommandemAI/commandem/internal/proxyaddr"
+	"github.com/CommandemAI/commandem/internal/safeerr"
 	"github.com/CommandemAI/commandem/internal/workflowingress"
 )
 
@@ -813,7 +814,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 func (s *Server) pending(w http.ResponseWriter, r *http.Request) {
 	limit, cursor, err := workflowingress.ParseReviewQuery(r.URL.RawQuery)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, safeerr.Clean(err.Error(), "invalid pending review query"), http.StatusBadRequest)
 		return
 	}
 	page, err := s.c.Reviews.Pending(limit, cursor)
