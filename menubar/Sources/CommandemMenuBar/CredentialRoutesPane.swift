@@ -16,7 +16,7 @@ struct CredentialRoutePresentation: Decodable, Equatable, Identifiable {
         var runId: String? = nil
         enum CodingKeys: String, CodingKey { case project, root, agents, expiresAt = "expires_at", runId = "run_id" }
     }
-    static let agentChoices = ["claude", "codex", "gemini", "antigravity", "grok", "muse", "local"]
+    static let agentChoices = ["claude", "codex", "antigravity", "gemini", "grok", "muse", "local"]
     static let expiryChoices: [(label: String, span: String)] = [("No expiry", ""), ("1 hour", "1h"), ("8 hours", "8h"), ("24 hours", "24h"), ("7 days", "7d")]
     static func accessMessage(status: String?, reason: String?, ok: Bool) -> String {
         if ok && status == "resolved" { return "Access resolved in memory. No value was displayed or logged." }

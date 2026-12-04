@@ -3,7 +3,7 @@ import Foundation
 /// A leading adapter address selects one turn; ordinary mentions stay prose.
 /// Commander is reserved for CommanderSummon, even if supplied in knownAgents.
 enum MentionRoute {
-    static let agents = ["claude", "codex", "gemini", "antigravity", "goose", "local"]
+    static let agents = ["claude", "codex", "antigravity", "gemini", "goose", "local"]
 
     static func completions(query: String, commander: String, knownAgents: [String]) -> [String] {
         var seen = Set<String>()

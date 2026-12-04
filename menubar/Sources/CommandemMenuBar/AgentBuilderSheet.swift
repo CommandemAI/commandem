@@ -572,7 +572,7 @@ struct AgentBuilderSheet: View {
         }
     }
 
-    static let engineChoices = ["claude", "codex", "gemini", "antigravity", "local"]
+    static let engineChoices = ["claude", "codex", "antigravity", "gemini", "local"]
     /// Plain display names for the engine picker, derived from the SAME
     /// `ChatAgentPrefs.label` every selected-agent label in the app already
     /// goes through (AgentCopyGuardTests' testNoHardcodedAgentCopy), rather
