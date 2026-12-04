@@ -18,6 +18,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/CommandemAI/commandem/internal/match"
 	"github.com/CommandemAI/commandem/internal/registry"
 )
 
@@ -74,7 +75,7 @@ func cmdDeps(cmd *cobra.Command, args []string) int {
 			}
 		}
 		if found == nil {
-			fmt.Fprintf(os.Stderr, "commandem: no project matches '%s'\n", pattern)
+			fmt.Fprintln(os.Stderr, match.NoProjectLine(pattern))
 			return 1
 		}
 		if asJSON {

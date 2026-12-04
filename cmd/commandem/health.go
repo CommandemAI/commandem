@@ -32,6 +32,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/health"
 	"github.com/CommandemAI/commandem/internal/lowpri"
+	"github.com/CommandemAI/commandem/internal/match"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/sources"
 	"github.com/CommandemAI/commandem/internal/store"
@@ -80,8 +81,7 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 			}
 		}
 		if len(filtered) == 0 {
-			fmt.Fprintf(os.Stderr,
-				"commandem: no project matching %q.\n", positional[0])
+			fmt.Fprintln(os.Stderr, match.NoProjectLine(positional[0]))
 			return 1
 		}
 		configs = filtered

@@ -152,6 +152,7 @@ func newRootCmd() *cobra.Command {
 	// candidate set instead of falling back to filename completion.
 	registerFlagValueCompletions(root)
 
+	refuseStrayPositionals(root)
 	return root
 }
 
@@ -2580,6 +2581,40 @@ func leaf(use, short string, fn func([]string) int) *cobra.Command {
 		RunE:               wrap(fn),
 		SilenceUsage:       true,
 		SilenceErrors:      true,
+	}
+}
+
+// strayPositionalVerbs are verbs whose handlers discard every positional
+// argument (their handler takes `_ []string`), so a trailing word was silently
+// ignored: `commandem queue zzznope` printed the whole queue. A value is an
+// optional predicate that lets the positional through (queue takes a run id
+// after --timeline). TestDiscardedArgHandlersRefuseStrayPositionals keeps this
+// list complete.
+var strayPositionalVerbs = map[string]func(*cobra.Command) bool{
+	"version": nil, "projects": nil, "usage": nil, "history": nil,
+	"claude-check": nil, "screenshots": nil,
+	"automations": nil, "backup": nil, "control": nil, "daemon": nil, "node": nil,
+	"notify": nil, "onboard": nil, "pair": nil, "pressure": nil, "repos": nil,
+	"runner": nil, "slack": nil, "stream": nil, "sync-state": nil, "tags": nil,
+	"triggers": nil, "ui": nil, "update": nil, "web": nil, "webhook": nil,
+	"queue": func(c *cobra.Command) bool { return c.Flags().Changed("timeline") },
+}
+
+// refuseStrayPositionals installs the refusal on those verbs: exit 2 with
+// `commandem: <verb> takes no arguments (got "<word>")`.
+func refuseStrayPositionals(root *cobra.Command) {
+	for _, c := range root.Commands() {
+		allow, ok := strayPositionalVerbs[c.Name()]
+		if !ok {
+			continue
+		}
+		name := c.Name()
+		c.Args = func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 || (allow != nil && allow(cmd)) {
+				return nil
+			}
+			return fmt.Errorf("%s takes no arguments (got %q)", name, args[0])
+		}
 	}
 }
 
