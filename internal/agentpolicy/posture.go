@@ -11,8 +11,9 @@ import (
 // support-dir files that say what an agent may do, and the evidence of what it
 // did. An agent with an ordinary write tool or a shell can rewrite or erase
 // them, so a call that changes one is never silent: in Full access it is
-// allowed but journaled with cause gate_control and flagged on the Bridge until
-// the owner dismisses it; in every other mode it asks.
+// allowed but journaled with cause gate_control and recorded in
+// posture_flags.jsonl (a Bridge reader for those records is not built yet); in
+// every other mode it asks.
 //
 // This classifier is a TRIPWIRE, not a boundary. It reads shell words (quotes,
 // backslash escapes, ~, $VAR and simple assignments including export/local/
@@ -82,12 +83,29 @@ type matcher struct {
 	sdOrig     string   // the support dir as given
 	ancestors  []string // lowercased proper ancestors of both forms (not "/")
 	home       string
+	evalCache  map[string]evalResult // EvalSymlinks results for this call
+}
+
+type evalResult struct {
+	real string
+	err  error
+}
+
+// eval is filepath.EvalSymlinks, memoized for the life of one classification: a
+// large heredoc repeats the same few paths thousands of times.
+func (m matcher) eval(p string) (string, error) {
+	if r, ok := m.evalCache[p]; ok {
+		return r.real, r.err
+	}
+	real, err := filepath.EvalSymlinks(p)
+	m.evalCache[p] = evalResult{real, err}
+	return real, err
 }
 
 func lowerClean(p string) string { return strings.ToLower(filepath.Clean(p)) }
 
 func newMatcher(q PostureQuery) matcher {
-	m := matcher{sd: lowerClean(q.SupportDir), sdOrig: filepath.Clean(q.SupportDir), home: q.Home}
+	m := matcher{sd: lowerClean(q.SupportDir), sdOrig: filepath.Clean(q.SupportDir), home: q.Home, evalCache: map[string]evalResult{}}
 	m.sdReal = m.sd
 	if real, err := filepath.EvalSymlinks(q.SupportDir); err == nil {
 		m.sdReal = lowerClean(real)
@@ -158,9 +176,9 @@ func (m matcher) targetsOf(word, cwd string, glob, destructive bool) []string {
 		return m.globTargets(lowerClean(p), destructive)
 	}
 	cands := []string{lowerClean(p)}
-	if real, err := filepath.EvalSymlinks(p); err == nil {
+	if real, err := m.eval(p); err == nil {
 		cands = append(cands, lowerClean(real))
-	} else if real, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
+	} else if real, err := m.eval(filepath.Dir(p)); err == nil {
 		cands = append(cands, lowerClean(filepath.Join(real, filepath.Base(p))))
 	}
 	var out []string
@@ -311,6 +329,11 @@ func (m matcher) scan(cmd, cwd string, found map[string]bool, depth int) {
 	for _, body := range bodies {
 		m.scan(body, cwd, found, depth+1) // as shell lines
 		for _, tok := range bodyTokens(body) {
+			tok = strings.ReplaceAll(strings.ReplaceAll(tok, "${HOME}", m.home), "$HOME", m.home)
+			tok = m.expandTilde(tok)
+			if !m.worthChecking(tok) {
+				continue
+			}
 			for _, t := range m.targetsOf(tok, cwd, false, false) {
 				found[t] = true
 			}
@@ -321,9 +344,7 @@ func (m matcher) scan(cmd, cwd string, found map[string]bool, depth int) {
 // scanSegment classifies one command segment; cwd is updated through cwdOut
 // when the segment is a cd/pushd.
 func (m matcher) scanSegment(seg []word, cwd string, found map[string]bool, depth int, cwdOut *string) {
-	var lead []word
 	for len(seg) > 0 && isAssign(seg[0]) {
-		lead = append(lead, seg[0])
 		seg = seg[1:]
 	}
 	if len(seg) == 0 {
@@ -335,9 +356,6 @@ func (m matcher) scanSegment(seg []word, cwd string, found map[string]bool, dept
 	for (prog == "env" || prog == "sudo" || prog == "command" || prog == "exec" ||
 		prog == "nohup" || prog == "time" || prog == "nice") && len(args) > 0 {
 		for len(args) > 0 && (strings.HasPrefix(args[0].text, "-") || isAssign(args[0])) {
-			if isAssign(args[0]) {
-				lead = append(lead, args[0])
-			}
 			args = args[1:]
 		}
 		if len(args) == 0 {
@@ -384,9 +402,6 @@ func (m matcher) scanSegment(seg []word, cwd string, found map[string]bool, dept
 			}
 			return
 		}
-		if m.privateFixture(lead, cwd) {
-			return
-		}
 		if v := commandemPostureVerb(args); v != "" {
 			found[v] = true
 		}
@@ -422,61 +437,6 @@ func (m matcher) scanSegment(seg []word, cwd string, found map[string]bool, dept
 			}
 		}
 	}
-}
-
-// privateFixture reports whether this `commandem` invocation provably edits a
-// throwaway fixture, not the owner's posture: the support dir the child will
-// resolve (the SAME way internal/support.homeOverride does) is somewhere other
-// than the real one. Precedence: COMMANDEM_SUPPORT_DIR, then COMMANDEM_HOME;
-// an empty or blank value counts as unset; ~ is expanded for the narrow
-// override; the result is made absolute and symlink-resolved before the
-// comparison. Anything that cannot be shown to be elsewhere is NOT a fixture.
-func (m matcher) privateFixture(lead []word, cwd string) bool {
-	env := map[string]string{}
-	for _, k := range []string{"COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR", "COMMANDEM_HOME", "POLARIS_HOME"} {
-		env[k] = os.Getenv(k)
-	}
-	for _, w := range lead {
-		if k, v, ok := strings.Cut(w.text, "="); ok {
-			if _, tracked := env[k]; tracked {
-				env[k] = v
-			}
-		}
-	}
-	dir := ""
-	for _, k := range []string{"COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR"} {
-		if v := strings.TrimSpace(env[k]); v != "" {
-			dir = m.expandTilde(v)
-			break
-		}
-	}
-	if dir == "" {
-		for _, k := range []string{"COMMANDEM_HOME", "POLARIS_HOME"} {
-			if v := strings.TrimSpace(env[k]); v != "" {
-				dir = strings.TrimRight(v, "/")
-				break
-			}
-		}
-	}
-	if dir == "" {
-		return false // unset: the real default dir
-	}
-	if !filepath.IsAbs(dir) {
-		if cwd == "" {
-			return false // cannot tell where a relative path lands
-		}
-		dir = filepath.Join(cwd, dir)
-	}
-	candidates := []string{lowerClean(dir)}
-	if real, err := filepath.EvalSymlinks(dir); err == nil {
-		candidates = append(candidates, lowerClean(real))
-	}
-	for _, c := range candidates {
-		if c == m.sd || c == m.sdReal {
-			return false
-		}
-	}
-	return true
 }
 
 func (m matcher) expandTilde(v string) string {
@@ -911,6 +871,36 @@ func (m matcher) segments(cmd string, vars map[string]string) ([][]word, []strin
 		case c == '~' && (!has || lastIs("=:")) && (i+1 >= len(rs) || rs[i+1] == '/' || rs[i+1] == ' ' || rs[i+1] == ';'):
 			buf.WriteString(m.home)
 			has = true
+		case c == '<' && i+2 < len(rs) && rs[i+1] == '<' && rs[i+2] == '<':
+			// A here-string is an input, and for a shell or interpreter it is
+			// code: keep its word as a body to scan.
+			flush()
+			j := i + 3
+			for j < len(rs) && (rs[j] == ' ' || rs[j] == '\t') {
+				j++
+			}
+			var word strings.Builder
+			for j < len(rs) && rs[j] != ' ' && rs[j] != '\t' && rs[j] != '\n' && rs[j] != ';' && rs[j] != '&' && rs[j] != '|' && rs[j] != ')' {
+				if rs[j] == '\'' || rs[j] == '"' {
+					q := rs[j]
+					for j++; j < len(rs) && rs[j] != q; j++ {
+						word.WriteRune(rs[j])
+					}
+					if j < len(rs) {
+						j++
+					}
+					continue
+				}
+				if rs[j] == '\\' && j+1 < len(rs) {
+					j++
+				}
+				word.WriteRune(rs[j])
+				j++
+			}
+			if word.Len() > 0 {
+				bodies = append(bodies, word.String())
+			}
+			i = j - 1
 		case c == '<' && i+1 < len(rs) && rs[i+1] == '<' && !(i+2 < len(rs) && rs[i+2] == '<'):
 			// A heredoc: remember its delimiter; the body is skipped at the
 			// next newline. (<<< is a here-string, an input.)
@@ -931,13 +921,11 @@ func (m matcher) segments(cmd string, vars map[string]string) ([][]word, []strin
 			if len(cur) > 0 {
 				consumer = filepath.Base(cur[0].text)
 			}
-			restOfLine := ""
-			if e := strings.IndexRune(string(rs[k:]), '\n'); e >= 0 {
-				restOfLine = string(rs[k:])[:e]
-			} else {
-				restOfLine = string(rs[k:])
-			}
-			heredocKeep = !((consumer == "cat" || consumer == "tee") && !strings.Contains(restOfLine, "|"))
+			// The body is plain text only when cat or tee is the sole consumer
+			// AND the whole command has no pipe, subshell, command substitution
+			// or line continuation that could hand it to something that runs it.
+			simple := !strings.ContainsAny(cmd, "|(`") && !strings.Contains(cmd, "$(") && !strings.Contains(cmd, "\\\n")
+			heredocKeep = !((consumer == "cat" || consumer == "tee") && simple)
 			i = k - 1
 		case c == '>' || c == '<':
 			// A file-descriptor number right before the operator is not a word.
@@ -1026,4 +1014,28 @@ func bodyTokens(body string) []string {
 	}
 	out = append(out, strings.Fields(body)...)
 	return out
+}
+
+// worthChecking is a cheap prefilter for heredoc body tokens: only a token that
+// could name the support dir or a posture file is resolved (EvalSymlinks is the
+// expensive step), so a large body of ordinary code costs a string scan.
+func (m matcher) worthChecking(tok string) bool {
+	if len(tok) > 4096 {
+		return false
+	}
+	low := strings.ToLower(tok)
+	if strings.Contains(low, "commandem") || strings.Contains(low, strings.ToLower(filepath.Base(m.sdOrig))) {
+		return true
+	}
+	for _, n := range PostureFiles {
+		if strings.Contains(low, n) {
+			return true
+		}
+	}
+	for _, n := range PostureDirs {
+		if strings.Contains(low, n) {
+			return true
+		}
+	}
+	return false
 }

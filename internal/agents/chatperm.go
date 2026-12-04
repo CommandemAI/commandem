@@ -1995,8 +1995,9 @@ func (g *permGate) evidence() *agentpolicy.PostureEvidence {
 	defer g.mu.Unlock()
 	if g.postureEv == nil {
 		g.postureEv = agentpolicy.NewPostureEvidence(support.Path("policy_audit.jsonl"), support.Path("posture_flags.jsonl"))
-		// One copy of the evidence lives outside every file a shell can rewrite:
-		// the in-chat notice (the transcript is the owner's record of the turn).
+		// A further copy is the in-chat system message below (it lands in this
+		// chat's transcript). Whether an agent's shell can rewrite that transcript
+		// is not verified here, so the gate's memory (Reassert) remains the repair.
 		g.postureEv.SetNotifier(func(c agentpolicy.PostureCall) {
 			if g.emit != nil {
 				// A system MESSAGE (it lands in the transcript, unlike the transient
