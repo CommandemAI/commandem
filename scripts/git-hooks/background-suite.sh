@@ -87,6 +87,7 @@ out = None
 if op == "landed":
     every = int(args[0])
     n = int(d.get("landings_since_full", 0)) + 1
+    d["landings_since_green"] = int(d.get("landings_since_green", 0)) + 1
     d["landings_since_full"] = n
     if every > 0 and n >= every:
         d["pending"] = {"sha": args[1], "at": now}
@@ -104,11 +105,33 @@ elif op == "result":
         d.pop("pending", None)  # this run covers the pending commit
         d["landings_since_full"] = 0
     d["last_run"] = {"sha": sha, "result": result, "at": now, "log": log, "label": label}
+    if result == "inconclusive":
+        # A killed or verdict-less run: queued for rerun, never green, never closed.
+        d["inconclusive"] = {"sha": sha, "at": now, "log": log, "label": label}
     if result == "pass":
         d["last_green"] = {"sha": sha, "at": now, "label": label}
+        d["landings_since_green"] = 0
+        d.pop("inconclusive", None)
+elif op == "fresh":
+    import calendar
+    max_h, max_l = float(args[0]), int(args[1])
+    lg = d.get("last_green")
+    if not isinstance(lg, dict) or not lg.get("at"):
+        out = "note: no last_green recorded; freshness cannot be judged"
+    else:
+        age_h = (time.time() - calendar.timegm(time.strptime(lg["at"], "%Y-%m-%dT%H:%M:%SZ"))) / 3600.0
+        landings = int(d.get("landings_since_green", 0))
+        why = []
+        if age_h > max_h:
+            why.append("last_green is %.0f hours old (limit %g)" % (age_h, max_h))
+        if landings > max_l:
+            why.append("%d landings since last_green (limit %d)" % (landings, max_l))
+        if d.get("inconclusive"):
+            why.append("the latest full run was inconclusive (killed or no verdict) and is queued for rerun")
+        out = ("stale: " + "; ".join(why)) if why else "ok"
 elif op == "get":
     out = (d.get(args[0]) or {}).get(args[1], "") if isinstance(d.get(args[0]), dict) else ""
-if op != "get":
+if op not in ("get", "fresh"):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = "%s.tmp.%d" % (path, os.getpid())
     with open(tmp, "w") as f:
@@ -171,6 +194,16 @@ status)
 record)
     # record <sha> <pass|fail> <log> <label>: called by nightly-suite.sh.
     state_py result "${2:?}" "${3:?}" "${4:-}" "${5:-nightly}" >/dev/null
+    ;;
+freshness)
+    # freshness: exit 1 when last_green is stale. Bounds: 36 hours = the 03:00
+    # nightly plus one missed night and half a day; 24 landings = about two days
+    # at the measured ~13 landings/day, so a daytime-deferred suite does not
+    # block ordinary pushes. COMMANDEM_FRESH_GREEN_MAX_HOURS / _MAX_LANDINGS override.
+    [ -f "$state" ] || { echo "background-suite: no state file; freshness cannot be judged"; exit 0; }
+    verdict="$(state_py fresh "${COMMANDEM_FRESH_GREEN_MAX_HOURS:-36}" "${COMMANDEM_FRESH_GREEN_MAX_LANDINGS:-24}")" || exit 0
+    echo "background-suite: $verdict"
+    case "$verdict" in stale:*) exit 1 ;; *) exit 0 ;; esac
     ;;
 last-green)
     state_py get last_green sha
