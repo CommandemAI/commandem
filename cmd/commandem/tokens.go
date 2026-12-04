@@ -12,6 +12,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/tokens"
 	"github.com/CommandemAI/commandem/internal/wiretime"
 )
@@ -172,7 +173,7 @@ func cmdTokens(cmd *cobra.Command, args []string) int {
 // archiveNotReadAgents are agents commandem dispatches to that keep no local
 // token record it can read. They are reported "not_read" (unknown), never zero.
 var archiveNotReadAgents = []tokens.ArchiveNotRead{
-	{Name: "aider"}, {Name: "copilot"}, {Name: "goose"}, {Name: "grok"}, {Name: "muse"}, {Name: "local"},
+	{Name: "aider"}, {Name: "copilot"}, {Name: "goose"}, {Name: "grok"}, {Name: "muse"},
 	{Name: "antigravity", Reason: "its per-conversation transcript.jsonl carries per-step tokens but no working directory, so usage cannot be attributed to a project (and per-step vs cumulative semantics are unverified)"},
 }
 
@@ -198,6 +199,9 @@ func allAgentsOptions(configs []registry.ProjectConfig, scope string, since time
 			opt.Roots = append(opt.Roots, tokens.ArchiveRoot{Provider: agent, Profile: p.Name, Home: p.Home})
 		}
 	}
+	// Local chat keeps one store for the machine (no Profiles): its turns save
+	// the token counts the model server reported.
+	opt.Roots = append(opt.Roots, tokens.ArchiveRoot{Provider: "local", Profile: agentaccount.DefaultName, Home: support.Path("localchat")})
 	return opt
 }
 
