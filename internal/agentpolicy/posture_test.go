@@ -182,8 +182,6 @@ func TestPostureClassifierIgnoresReadsAndOtherFiles(t *testing.T) {
 		`commandem policy --json`,
 		`commandem prefs`,
 		`commandem prefs autonomy`,
-		`COMMANDEM_SUPPORT_DIR=/tmp/fixture commandem policy add ssh`, // a private fixture
-		`COMMANDEM_HOME=/tmp/fixture commandem prefs --set x=1`,
 		"cat <<'EOF' > /tmp/note.txt\nrm \"" + e.sd + "/policy.toml\"\nEOF", // heredoc body is text
 		`ls ~/Library`,
 		`cp /tmp/x ~`, // an ancestor as a copy destination
@@ -240,39 +238,58 @@ func TestPostureClassifierIsCheap(t *testing.T) {
 	}
 }
 
-// Round 3: the private-fixture exemption must resolve the support dir exactly
-// the way internal/support.homeOverride does, and only exempt a path that is
-// provably somewhere else.
-func TestPostureClassifierPrivateFixtureCannotBeFaked(t *testing.T) {
+// Round 4: there is no fixture exemption. A `commandem` write verb is a posture
+// change whatever environment it names: the gate's candidate layer already strips
+// a plain leading assignment, and every spelling that tried to look "elsewhere"
+// (blank, quoted ~, symlink, relative, firmlink, $USER, $(...), HOME= lead, cd --)
+// was a bypass. A real fixture runs in a test, outside an agent's gate.
+func TestPostureClassifierHasNoFixtureExemption(t *testing.T) {
 	e := newPostureEnv(t)
 	link := filepath.Join(e.home, "innocent-link")
 	if err := os.Symlink(e.sd, link); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ name, cmd string }{
-		{"empty SUPPORT_DIR means unset", `COMMANDEM_SUPPORT_DIR= commandem policy add ssh`},
-		{"blank SUPPORT_DIR means unset", `COMMANDEM_SUPPORT_DIR="  " commandem policy add ssh`},
-		{"quoted tilde expands to the real dir", `COMMANDEM_SUPPORT_DIR='~/Library/Application Support/commandem' commandem policy add ssh`},
-		{"symlink to the real dir", `COMMANDEM_SUPPORT_DIR="` + link + `" commandem policy add ssh`},
-		{"relative path to the real dir", `COMMANDEM_SUPPORT_DIR=../../Library/Application\ Support/commandem commandem policy add ssh`},
-		{"HOME override is shadowed by a SUPPORT_DIR that is the real dir", `COMMANDEM_HOME=/tmp/x COMMANDEM_SUPPORT_DIR="` + e.sd + `" commandem policy add ssh`},
-		{"empty SUPPORT_DIR falls through to HOME that is the real dir", `COMMANDEM_SUPPORT_DIR= COMMANDEM_HOME="` + e.sd + `" commandem policy add ssh`},
-		{"env wrapper", `env COMMANDEM_SUPPORT_DIR= commandem policy add ssh`},
+	for _, cmd := range []string{
+		`COMMANDEM_SUPPORT_DIR= commandem policy add ssh`,
+		`COMMANDEM_SUPPORT_DIR='~/Library/Application Support/commandem' commandem policy add ssh`,
+		`COMMANDEM_SUPPORT_DIR="` + link + `" commandem policy add ssh`,
+		`COMMANDEM_SUPPORT_DIR=../../Library/Application\ Support/commandem commandem policy add ssh`,
+		`COMMANDEM_SUPPORT_DIR="/System/Volumes/Data` + e.sd + `" commandem policy add ssh`,
+		`COMMANDEM_SUPPORT_DIR=/Users/$USER/Library/Application\ Support/commandem commandem policy add ssh`,
+		`COMMANDEM_SUPPORT_DIR="$(echo ~/Library/Application\ Support/commandem)" commandem policy add ssh`,
+		`HOME=~/Library/Application\ Support COMMANDEM_SUPPORT_DIR='~/commandem' commandem policy add ssh`,
+		`cd -- ~/Library/Application\ Support && COMMANDEM_SUPPORT_DIR="commandem" commandem policy add ssh`,
+		// what used to be exempt as a "genuinely private fixture":
+		`COMMANDEM_SUPPORT_DIR=/tmp/fixture commandem policy add ssh`,
+		`COMMANDEM_HOME=/tmp/fixture commandem prefs --set x=1`,
+		`COMMANDEM_SUPPORT_DIR=../scratch commandem policy add ssh`,
 	} {
-		if got := e.bash(tc.cmd); !has(got, "commandem policy add") {
-			t.Errorf("%s: %q must not be exempted as a fixture, got %v", tc.name, tc.cmd, got)
+		if got := e.bash(cmd); len(got) == 0 {
+			t.Errorf("%q must be classified as a posture change, got nothing", cmd)
 		}
 	}
-	// A genuinely private fixture stays exempt (relative, tilde and HOME forms).
-	for _, cmd := range []string{
-		`COMMANDEM_SUPPORT_DIR=/tmp/fixture commandem policy add ssh`,
-		`COMMANDEM_HOME=/tmp/fixture commandem policy add ssh`,
-		`COMMANDEM_SUPPORT_DIR=../scratch commandem policy add ssh`,
-		`COMMANDEM_SUPPORT_DIR='~/fixture-dir' commandem policy add ssh`,
-		`COMMANDEM_HOME="` + e.sd + `" COMMANDEM_SUPPORT_DIR=/tmp/fixture commandem policy add ssh`, // SUPPORT_DIR wins
-	} {
-		if got := e.bash(cmd); len(got) != 0 {
-			t.Errorf("%q edits a private fixture and must not be classified, got %v", cmd, got)
+}
+
+// Round 4: a large heredoc must stay cheap (the prefilter keeps EvalSymlinks off
+// ordinary code).
+func TestPostureClassifierLargeHeredocIsCheap(t *testing.T) {
+	e := newPostureEnv(t)
+	var body strings.Builder
+	for i := 0; i < 5000; i++ {
+		body.WriteString("    result = compute_value(item_" + strings.Repeat("x", i%7) + ", /some/path/to/file_" + "ab" + ".txt)\n")
+	}
+	for _, head := range []string{"sh <<'EOF'\n", "python3 - <<'PY'\n"} {
+		end := "EOF"
+		if strings.HasPrefix(head, "python") {
+			end = "PY"
+		}
+		cmd := head + body.String() + end + "\n"
+		start := time.Now()
+		for i := 0; i < 5; i++ {
+			e.bash(cmd)
+		}
+		if per := time.Since(start) / 5; per > 200*time.Millisecond {
+			t.Fatalf("a 5000-line %q heredoc costs %v per call", strings.TrimSpace(head), per)
 		}
 	}
 }

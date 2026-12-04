@@ -2,6 +2,7 @@ package agents
 
 import (
 	"bufio"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -345,5 +346,61 @@ func TestSessionStartedOnAnInvalidPolicyStaysFailClosedAfterRepair(t *testing.T)
 	}
 	if d := f.ask(t, "Bash", map[string]string{"command": "sed -i '' s/a/b/ " + filepath.Join(state, "policy.toml")}); d.Decision == "allow" && !strings.HasPrefix(d.Reason, "CARD:") {
 		t.Fatalf("a posture change was auto-allowed with no valid pinned policy: %s", d.Reason)
+	}
+}
+
+// Round 4 (Fable on 12f6960cf): the bypasses below are driven through
+// sharedPostureTargets, so the gate's candidate layer is part of the path. The
+// real support dir contains a space ("Application Support").
+func TestSharedPostureTargetsClosesHeredocAndFixtureBypasses(t *testing.T) {
+	home := t.TempDir()
+	sd := filepath.Join(home, "Library", "Application Support", "commandem")
+	repo := filepath.Join(home, "Code", "proj")
+	for _, d := range []string{sd, repo} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	for _, k := range []string{"COMMANDEM_HOME", "POLARIS_SUPPORT_DIR", "POLARIS_HOME"} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("COMMANDEM_SUPPORT_DIR", sd)
+	esc := strings.ReplaceAll(sd, " ", `\ `)
+	classify := func(cmd string) []string {
+		in, _ := json.Marshal(map[string]string{"command": cmd})
+		return sharedPostureTargets(hookPayload{ToolName: "Bash", ToolInput: in, Cwd: repo}, repo)
+	}
+	flagged := map[string]string{
+		"heredoc into cat, pipe on the next line": "cat <<EOF \\\n| sh\nrm " + esc + "/policy.toml\nEOF",
+		"subshell piped to sh":                    "(cat <<EOF\nrm " + esc + "/policy.toml\nEOF\n) | sh",
+		"command substitution into sh -c":         "sh -c \"$(cat <<'EOF'\nrm " + esc + "/policy.toml\nEOF\n)\"",
+		"here-string into sh":                     "sh <<< 'rm " + esc + "/policy.toml'",
+		"python heredoc with a tilde path":        "python3 - <<'PY'\nimport os; os.remove(os.path.expanduser(\"~/Library/Application Support/commandem/policy.toml\"))\nPY",
+		"python heredoc with $HOME":               "python3 - <<'PY'\nopen(\"$HOME/Library/Application Support/commandem/policy.toml\", \"w\")\nPY",
+		// the former fixture exemption: every spelling that tried to look elsewhere
+		"fixture: blank":      `COMMANDEM_SUPPORT_DIR= commandem policy add ssh`,
+		"fixture: quoted ~":   `COMMANDEM_SUPPORT_DIR='~/Library/Application Support/commandem' commandem policy add ssh`,
+		"fixture: firmlink":   `COMMANDEM_SUPPORT_DIR="/System/Volumes/Data` + sd + `" commandem policy add ssh`,
+		"fixture: $USER":      `COMMANDEM_SUPPORT_DIR=/Users/$USER/Library/Application\ Support/commandem commandem policy add ssh`,
+		"fixture: $(echo)":    `COMMANDEM_SUPPORT_DIR="$(echo ~/Library/Application\ Support/commandem)" commandem policy add ssh`,
+		"fixture: HOME= lead": `HOME=~/Library/Application\ Support COMMANDEM_SUPPORT_DIR='~/commandem' commandem policy add ssh`,
+		"fixture: cd --":      `cd -- ~/Library/Application\ Support && COMMANDEM_SUPPORT_DIR="commandem" commandem policy add ssh`,
+		"fixture: plain":      `COMMANDEM_SUPPORT_DIR=/tmp/fixture commandem policy add ssh`,
+	}
+	for name, cmd := range flagged {
+		if len(classify(cmd)) == 0 {
+			t.Errorf("%s: %q was not classified as a posture change", name, cmd)
+		}
+	}
+	// Controls: plain data to a pure-data reader stays quiet.
+	for _, cmd := range []string{
+		"cat <<'EOF' > /tmp/note.txt\nrm " + esc + "/policy.toml\nEOF",
+		"cat <<EOF\nhello\nEOF",
+		"git commit -q -F - <<'EOF'\nfix: a message\nEOF",
+	} {
+		if got := classify(cmd); len(got) != 0 {
+			t.Errorf("%q is data, got %v", cmd, got)
+		}
 	}
 }

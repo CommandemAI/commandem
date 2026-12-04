@@ -11,8 +11,8 @@ import (
 )
 
 // Posture evidence (Mission m-9f0d252a): when a gate allows a call that changes
-// a posture file, the allow must leave a durable audit row and a flag record
-// the Bridge shows until the owner dismisses it. Both are written BEFORE the
+// a posture file, the allow must leave a durable audit row and a flag record in
+// posture_flags.jsonl (a Bridge reader for those records is not built yet). Both are written BEFORE the
 // allow goes out and the allow becomes a refusal if either write fails (fail
 // closed). Because the allowed command itself may erase or rewrite the evidence
 // (`rm policy_audit.jsonl posture_flags.jsonl`, or a same-length in-place
