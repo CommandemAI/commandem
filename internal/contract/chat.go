@@ -66,6 +66,8 @@ type ChatEvent struct {
 	PrivacyLabel        *ChatPrivacyLabel       `json:"privacy_label,omitempty"`
 	PrivacyAck          *ChatPrivacyAck         `json:"privacy_ack,omitempty"`
 	ConfirmID           string                  `json:"confirm_id,omitempty"`
+	ApprovalSource      string                  `json:"approval_source,omitempty"`
+	ApprovalReason      string                  `json:"approval_reason,omitempty"`
 	ToolInput           string                  `json:"tool_input,omitempty"`
 	Elicitation         *mcpelicitation.Request `json:"elicitation,omitempty"`
 	FilePath            string                  `json:"file_path,omitempty"`
