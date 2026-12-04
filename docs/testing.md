@@ -596,6 +596,34 @@ runs). Fail-closed: an event it cannot identify, zero events seen, or an
 observer that died is INCONCLUSIVE (exit 2), never green; a violation kills the
 offender and exits 3. Verdict file: `<LIVEDIR>/activation-observer.log`.
 
+### Mac interaction coverage in the VM (`scripts/verify-mac-interaction.sh`)
+
+Native menus, window sheets, Settings keyboard traversal and Settings persistence
+across a relaunch. Snapshots prove drawing; none of these were exercised before.
+
+```bash
+./scripts/vm-run.sh -- ./scripts/verify-mac-interaction.sh --skip-build
+./scripts/vm-run.sh --env COMMANDEM_INTERACTION_PLANT=esc-skipped -- ./scripts/verify-mac-interaction.sh --skip-build
+```
+
+Two launches of one throwaway app (`MacInteractionLiveProbe`). Phase 1 checks that
+every top-level menu exists and no enabled item is dead (110 items), that Help >
+Keyboard Shortcuts fires a real menu action, that 11 window sheets present and close
+on Escape, that Tab moves focus on each of the 12 Settings routes (a stuck
+multi-line text view passes only if Control-Tab leaves it), and sets a Settings
+control through the real segmented control. Phase 2 relaunches with the harness
+preference domain kept (`COMMANDEM_HARNESS_KEEP_PREFS=1`, honored for this probe like
+Your Day) and checks the route and the control survived and render. Exit 0 only when
+every check passes.
+
+**Planted controls** (each sabotages the action, never the assertion; all seen red
+2026-12-03): `menu-no-fire` fails `menus.fire-help-shortcuts`; `esc-skipped` fails all
+11 `sheet.*` checks (its leftover state also fails the Tab checks); `tab-skipped`
+fails all 12 `tab.*` checks; `persist-skipped` fails the three `persist.*` checks.
+Real finding recorded: Settings > Chat has a multi-line text view that keeps Tab, with
+Control-Tab as the way out (standard AppKit, not a trap). The guest sets full keyboard
+access so Tab reaches buttons, not only text fields.
+
 ### The seven `scripts/verify-*.sh` probes
 
 They activate the app and send real clicks and keys, so on the host they
