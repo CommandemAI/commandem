@@ -585,7 +585,7 @@ func subcommands() []*cobra.Command {
 		leafCobra("slot [run|status|stats] [-- <command>...]", "Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), show who holds them (`slot status`), or summarize wait and run times (`slot stats`).",
 			func(fs *pflag.FlagSet) {
 				fs.String("label", "", "With run: a name shown to waiters and in status.")
-				fs.String("priority", "", "With run: fast (reserved fast slot, never demoted), normal, or background (nice 10); default by label.")
+				fs.String("priority", "", "With run: fast (reserved fast slot, never demoted), normal, background (nice 10), or release (an RC build the owner waits on: queues ahead of normal and background jobs, bypasses the load hold below the hard ceiling, never interrupts a running job; refused in unattended runs and plugins); default by label.")
 				fs.Int("tail", 0, "With run: keep only the last N lines of the command's output (stdout and stderr together) and print them when it ends; the command's exit code is kept. Use instead of piping to tail.")
 				fs.String("since", "", "With stats: only runs that finished within this window (e.g. 90m, 36h, 7d).")
 				fs.Bool("json", false, "With status or stats: emit machine-readable output.")
