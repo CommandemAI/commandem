@@ -5,6 +5,29 @@ import XCTest
 
 @MainActor
 final class LiveChatRelaunchPersistenceTests: XCTestCase {
+    /// Polls until `condition` holds and returns at once when it does. A miss fails
+    /// with a NAMED timeout (WAIT_TIMEOUT <what> ...) at a 10 s ceiling; the old
+    /// loops gave up silently after 500 ms. COMMANDEM_TEST_PLANT_WAIT=<what> makes
+    /// that named wait's condition never true (planted-bug control: it must fail
+    /// with the named line, not hang).
+    @discardableResult
+    private func waitFor(_ what: String, ceiling: TimeInterval = 10,
+                         file: StaticString = #filePath, line: UInt = #line,
+                         _ condition: @MainActor () async -> Bool) async throws -> Bool {
+        let planted = ProcessInfo.processInfo.environment["COMMANDEM_TEST_PLANT_WAIT"] == what
+        let bound = planted ? min(ceiling, 1) : ceiling
+        let start = ProcessInfo.processInfo.systemUptime
+        while ProcessInfo.processInfo.systemUptime - start < bound {
+            if !planted, await condition() { return true }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        if !planted, await condition() { return true }
+        let waited = ProcessInfo.processInfo.systemUptime - start
+        XCTFail("WAIT_TIMEOUT \(what) waited=\(String(format: "%.2f", waited))s ceiling=\(bound)s planted=\(planted)",
+                file: file, line: line)
+        return false
+    }
+
     private func root() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("relaunch-store-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -61,10 +84,7 @@ final class LiveChatRelaunchPersistenceTests: XCTestCase {
         let writer = Writer()
         let journal = LiveChatRelaunchJournal(directory: root, reader: { [] }, writer: { await writer.write($0) })
         journal.submit([tab])
-        for _ in 0..<100 {
-            if await writer.count == 1 { break }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try await waitFor("first write reaches the writer") { await writer.count == 1 }
         let firstCount = await writer.count
         XCTAssertEqual(firstCount, 1)
         journal.submit([])
@@ -75,10 +95,7 @@ final class LiveChatRelaunchPersistenceTests: XCTestCase {
         let stillOne = await writer.count
         XCTAssertEqual(stillOne, 1, "an unresolved worker retains its single slot")
         await writer.release()
-        for _ in 0..<100 {
-            if journal.isIdleForTesting { break }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try await waitFor("worker idles after release") { journal.isIdleForTesting }
         XCTAssertTrue(journal.isIdleForTesting)
         let frames = await writer.frames
         XCTAssertEqual(frames, [[tab], [tab, tab]], "only the newest pending frame is written")
@@ -112,10 +129,7 @@ final class LiveChatRelaunchPersistenceTests: XCTestCase {
         let original = await first.take()
         XCTAssertEqual(original, [tab])
         first.submit([])
-        for _ in 0..<100 {
-            if first.isIdleForTesting { break }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try await waitFor("journal idles after empty snapshot") { first.isIdleForTesting }
         let second = await LiveChatRelaunchJournal(directory: root).take()
         XCTAssertEqual(second, [tab], "reading startup state must not burn unstarted tabs")
         let other = LiveChatRelaunchPlan.Observed(project: "Other", namespace: "Other", agent: "codex", account: "default",
@@ -124,10 +138,7 @@ final class LiveChatRelaunchPersistenceTests: XCTestCase {
             agent: tab.agent, account: tab.account, sessionID: nil, live: true, midTurn: false, privacy: "standard")
         first.retain(beforeHello)
         first.submit([other])
-        for _ in 0..<100 {
-            if first.isIdleForTesting { break }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try await waitFor("journal idles after the other tab is submitted") { first.isIdleForTesting }
         let merged = LiveChatRelaunchFile.take(directory: root)
         XCTAssertEqual(merged?.count, 2)
         let saved = try JSONDecoder().decode(LiveChatRelaunchFile.Frame.self,
@@ -135,19 +146,13 @@ final class LiveChatRelaunchPersistenceTests: XCTestCase {
         XCTAssertEqual(saved.recordedAt, recordedAt, "unrelated live activity cannot renew old pending authority")
         XCTAssertTrue(merged?.contains(tab) == true, "unrelated live updates must not erase pending recovery")
         first.discard(project: tab.project, namespace: tab.namespace)
-        for _ in 0..<100 {
-            if first.isIdleForTesting { break }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try await waitFor("journal idles after discarding one tab") { first.isIdleForTesting }
         XCTAssertEqual(LiveChatRelaunchFile.take(directory: root), [other], "explicit disposition retires only its own tab")
         let fresh = try JSONDecoder().decode(LiveChatRelaunchFile.Frame.self,
             from: Data(contentsOf: root.appendingPathComponent("previous-live.json")))
         XCTAssertGreaterThan(fresh.recordedAt.timeIntervalSince(recordedAt), 3500)
         first.discardAll()
-        for _ in 0..<100 {
-            if first.isIdleForTesting { break }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try await waitFor("journal idles after discardAll") { first.isIdleForTesting }
         XCTAssertEqual(LiveChatRelaunchFile.take(directory: root), [])
     }
     private actor Counter {
@@ -161,15 +166,9 @@ final class LiveChatRelaunchPersistenceTests: XCTestCase {
         let counter = Counter()
         let journal = LiveChatRelaunchJournal(directory: root, reader: { [] }, writer: { await counter.write($0) })
         journal.submit([tab])
-        for _ in 0..<100 {
-            if journal.isIdleForTesting { break }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try await waitFor("journal idles after the first submit") { journal.isIdleForTesting }
         journal.submit([tab])
-        for _ in 0..<100 {
-            if journal.isIdleForTesting { break }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try await waitFor("journal idles after the repeat submit") { journal.isIdleForTesting }
         let writes = await counter.count
         XCTAssertEqual(writes, 1, "unchanged settled metadata must not generate filesystem work")
     }
@@ -184,10 +183,7 @@ final class LiveChatRelaunchPersistenceTests: XCTestCase {
         let frame = await journal.take()
         XCTAssertNil(frame)
         journal.submit([tab])
-        for _ in 0..<100 {
-            if journal.isIdleForTesting { break }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try await waitFor("journal idles after the unsafe read") { journal.isIdleForTesting }
         XCTAssertTrue(journal.isIdleForTesting, "the count must be observed after asynchronous work quiesces")
         let count = await counter.count
         XCTAssertEqual(count, 0)
@@ -202,10 +198,7 @@ final class LiveChatRelaunchPersistenceTests: XCTestCase {
         let first = await journal.take()
         XCTAssertEqual(first?.count, 2)
         journal.submit([])
-        for _ in 0..<100 {
-            if journal.isIdleForTesting { break }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try await waitFor("journal idles after retention") { journal.isIdleForTesting }
         XCTAssertEqual(LiveChatRelaunchFile.take(directory: root)?.count, 2,
             "retention cannot deduplicate conflicting observations into startup authority")
     }
@@ -221,10 +214,7 @@ final class LiveChatRelaunchPersistenceTests: XCTestCase {
             journal.retain(.init(project: "Harbor", namespace: "Harbor\u{1}\(i)", agent: "codex", account: "default",
                 sessionID: "owned-\(i)", live: true, midTurn: false, privacy: "standard"))
         }
-        for _ in 0..<100 {
-            if journal.isIdleForTesting { break }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try await waitFor("journal idles after the capacity refusal") { journal.isIdleForTesting }
         let size = await counter.lastSize
         XCTAssertEqual(size, 128, "a refused extra record must not prevent the admitted records being written")
         XCTAssertTrue(issues.contains("snapshot_capacity_refused"))
