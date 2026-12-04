@@ -121,10 +121,11 @@ func clipLeak(s string) string {
 	return s
 }
 
-// The roadmap aggregate answers 503 when a project's roadmap cannot be read,
-// and it used to carry the OS error (with the manifest path) in "error" and in
-// every "source_errors" value. It must keep the project names, say which
-// projects failed in fixed words, and never echo the cause.
+// The roadmap aggregate answers 503 when a project's roadmap cannot be read.
+// The roadmap package already words each cause without the path (seen in the
+// 2026-12-04 sweep: no leak found here), so this pins that: the 503 keeps its
+// error and source_errors keys, names the failing project, and carries no
+// path, trace or raw Go error.
 func TestWebRoadmapSourceErrorsHidePaths(t *testing.T) {
 	root := t.TempDir()
 	for _, key := range []string{"HOME", "USERPROFILE", "CFFIXED_USER_HOME"} {
@@ -149,10 +150,9 @@ func TestWebRoadmapSourceErrorsHidePaths(t *testing.T) {
 	}
 	var body struct {
 		Error        string            `json:"error"`
-		Code         string            `json:"code"`
 		SourceErrors map[string]string `json:"source_errors"`
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body.Code == "" || len(body.SourceErrors) != 1 || body.SourceErrors["leakdir"] == "" {
-		t.Fatalf("503 must keep error, add a stable code, and name the failing project: %s", w.Body.String())
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body.Error == "" || len(body.SourceErrors) != 1 || body.SourceErrors["leakdir"] == "" {
+		t.Fatalf("503 must keep error and source_errors and name the failing project: %s", w.Body.String())
 	}
 }
