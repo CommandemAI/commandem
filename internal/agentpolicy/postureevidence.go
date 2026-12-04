@@ -114,9 +114,9 @@ func (e *PostureEvidence) Reassert() {
 		return
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
-	haveFlags, _ := os.ReadFile(e.flagPath)
+	haveFlags := lineSet(e.flagPath)
 	for _, b := range flags {
-		if bytes.Contains(haveFlags, b) {
+		if haveFlags[string(b)] {
 			continue
 		}
 		var f PostureFlag
@@ -126,9 +126,9 @@ func (e *PostureEvidence) Reassert() {
 			Project: f.Project, Agent: f.Agent, Session: f.Session, Tool: f.Tool, Restored: true, RestoredAt: now})
 		_ = store.AppendLine(e.flagPath, m, 0o600)
 	}
-	haveAudit, _ := os.ReadFile(e.auditPath)
+	haveAudit := lineSet(e.auditPath)
 	for _, b := range audit {
-		if bytes.Contains(haveAudit, b) {
+		if haveAudit[string(b)] {
 			continue
 		}
 		var row struct {
@@ -142,4 +142,16 @@ func (e *PostureEvidence) Reassert() {
 			"resolution": "auto", "decider": "policy", "restored": true})
 		_ = store.AppendLine(e.auditPath, m, 0o600)
 	}
+}
+
+// lineSet reads a file into the set of its whole lines. Evidence is present
+// only as an EXACT whole line: a prefix, a suffix or a substring match would let
+// a one-byte edit of every line defeat the check.
+func lineSet(path string) map[string]bool {
+	raw, _ := os.ReadFile(path)
+	set := map[string]bool{}
+	for _, l := range bytes.Split(raw, []byte("\n")) {
+		set[string(l)] = true
+	}
+	return set
 }

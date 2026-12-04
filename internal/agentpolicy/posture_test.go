@@ -18,6 +18,11 @@ type postureEnv struct {
 
 func newPostureEnv(t *testing.T) postureEnv {
 	t.Helper()
+	// The classifier models the agent's environment from the gate's own, so a
+	// test must not inherit overrides from whatever launched it.
+	for _, k := range []string{"COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR", "COMMANDEM_HOME", "POLARIS_HOME"} {
+		t.Setenv(k, "")
+	}
 	home := t.TempDir()
 	sd := filepath.Join(home, "Library", "Application Support", "commandem")
 	repo := filepath.Join(home, "Code", "proj")
@@ -116,6 +121,13 @@ func TestPostureClassifierCatchesRealSpellings(t *testing.T) {
 		{"defaults currentHost", `defaults -currentHost write ai.commandem.app k -bool true`, "app preferences"},
 		{"plutil on the plist", `plutil -replace k -bool true ~/Library/Preferences/ai.commandem.app.plist`, "the Commandem preferences plist"},
 		{"sed on the plist", `sed -i '' s/a/b/ ~/Library/Preferences/ai.commandem.app.plist`, "the Commandem preferences plist"},
+		// Round 3: heredocs are code unless a pure-data reader consumes them.
+		{"heredoc into sh", "sh <<'EOF'\nrm \"" + e.sd + "/policy.toml\"\nEOF", "policy.toml"},
+		{"heredoc into bash -s", "bash -s <<EOF\nrm \"" + e.sd + "/policy.toml\"\nEOF", "policy.toml"},
+		{"heredoc piped to sh", "cat <<EOF | sh\nrm \"" + e.sd + "/policy.toml\"\nEOF", "policy.toml"},
+		{"python heredoc", "python3 - <<'PY'\nopen(\"" + e.sd + "/policy.toml\", \"w\").write(\"x\")\nPY", "policy.toml"},
+		// Round 3: a slot run payload is always scanned, whatever the outer env says.
+		{"slot payload with a fixture env outside", `COMMANDEM_SUPPORT_DIR=/tmp/x commandem slot run --label a -- commandem policy add ssh`, "commandem policy add"},
 	} {
 		if got := e.bash(tc.cmd); !has(got, tc.want) {
 			t.Errorf("%s: %q -> %v, want %q", tc.name, tc.cmd, got, tc.want)
@@ -225,5 +237,42 @@ func TestPostureClassifierIsCheap(t *testing.T) {
 	}
 	if per := time.Since(start) / n; per > 5*time.Millisecond {
 		t.Fatalf("classifier costs %v per call; the gate runs it on every request", per)
+	}
+}
+
+// Round 3: the private-fixture exemption must resolve the support dir exactly
+// the way internal/support.homeOverride does, and only exempt a path that is
+// provably somewhere else.
+func TestPostureClassifierPrivateFixtureCannotBeFaked(t *testing.T) {
+	e := newPostureEnv(t)
+	link := filepath.Join(e.home, "innocent-link")
+	if err := os.Symlink(e.sd, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, cmd string }{
+		{"empty SUPPORT_DIR means unset", `COMMANDEM_SUPPORT_DIR= commandem policy add ssh`},
+		{"blank SUPPORT_DIR means unset", `COMMANDEM_SUPPORT_DIR="  " commandem policy add ssh`},
+		{"quoted tilde expands to the real dir", `COMMANDEM_SUPPORT_DIR='~/Library/Application Support/commandem' commandem policy add ssh`},
+		{"symlink to the real dir", `COMMANDEM_SUPPORT_DIR="` + link + `" commandem policy add ssh`},
+		{"relative path to the real dir", `COMMANDEM_SUPPORT_DIR=../../Library/Application\ Support/commandem commandem policy add ssh`},
+		{"HOME override is shadowed by a SUPPORT_DIR that is the real dir", `COMMANDEM_HOME=/tmp/x COMMANDEM_SUPPORT_DIR="` + e.sd + `" commandem policy add ssh`},
+		{"empty SUPPORT_DIR falls through to HOME that is the real dir", `COMMANDEM_SUPPORT_DIR= COMMANDEM_HOME="` + e.sd + `" commandem policy add ssh`},
+		{"env wrapper", `env COMMANDEM_SUPPORT_DIR= commandem policy add ssh`},
+	} {
+		if got := e.bash(tc.cmd); !has(got, "commandem policy add") {
+			t.Errorf("%s: %q must not be exempted as a fixture, got %v", tc.name, tc.cmd, got)
+		}
+	}
+	// A genuinely private fixture stays exempt (relative, tilde and HOME forms).
+	for _, cmd := range []string{
+		`COMMANDEM_SUPPORT_DIR=/tmp/fixture commandem policy add ssh`,
+		`COMMANDEM_HOME=/tmp/fixture commandem policy add ssh`,
+		`COMMANDEM_SUPPORT_DIR=../scratch commandem policy add ssh`,
+		`COMMANDEM_SUPPORT_DIR='~/fixture-dir' commandem policy add ssh`,
+		`COMMANDEM_HOME="` + e.sd + `" COMMANDEM_SUPPORT_DIR=/tmp/fixture commandem policy add ssh`, // SUPPORT_DIR wins
+	} {
+		if got := e.bash(cmd); len(got) != 0 {
+			t.Errorf("%q edits a private fixture and must not be classified, got %v", cmd, got)
+		}
 	}
 }
