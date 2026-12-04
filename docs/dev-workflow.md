@@ -264,17 +264,27 @@ changes that touch one package. Mission m-8440db10.
   security boundary; it removes redundant work between honest runs.
 - **Background full suite.** `post-commit` (which post-merge delegates to) counts
   each landing on the primary's `main`. On the Nth (`COMMANDEM_BACKGROUND_SUITE_EVERY`,
-  default 3, 0 disables) `scripts/git-hooks/background-suite.sh` starts
-  `scripts/nightly-suite.sh` detached on the exact main commit (label
-  `background`, logs under `<support>/background-suite/`). It records state in
-  `<support>/prepush-full-suite.json` (counter, `last_green`, `last_run`,
-  written by temp file and rename). A failure files an owner step on Mission
-  m-8440db10 (`COMMANDEM_BACKGROUND_SUITE_MISSION`; falls back to the first `now`
-  Mission) whose note gives the commits since the last green, the failing tests
-  and the log path. Nightly runs record `last_green` too.
+  default 3, 0 disables) `scripts/git-hooks/background-suite.sh` does NOT start a
+  run: a daytime full suite loaded the machine (Mission m-a7a462a7). It records a
+  `pending` marker (commit and time) in `<support>/prepush-full-suite.json`
+  (counter, `pending`, `last_green`, `last_run`, written under a lock by temp file
+  and rename) and the nightly run (`scripts/nightly-suite.sh`, hour read from
+  `scripts/launchd/*nightly-suite.plist`) covers it. A recorded run clears the
+  marker only when its commit contains the pending commit. Every count and
+  deferral, and every hand-started `background-suite.sh run <sha>`, is appended to
+  `<support>/background-suite/decisions.log` with its reason. A failure files an
+  owner step on Mission m-8440db10 (`COMMANDEM_BACKGROUND_SUITE_MISSION`; falls
+  back to the first `now` Mission) whose note gives the commits since the last
+  green, the failing tests and the log path. Nightly runs record `last_green` too.
+- **Unslotted heavy commands are refused under load.** The agent PATH shims for
+  `go test`, `swift test|build` and `xcodebuild` route an unslotted run through
+  `commandem slot run`; when the 1-minute load exceeds the slot threshold
+  (`COMMANDEM_SLOT_MAX_LOAD`, default 2.5 x CPUs) they refuse instead with
+  `commandem: refused: ... Run: commandem slot run --label X -- <cmd>`. A run
+  inside a slot (`COMMANDEM_SLOT_HELD`) is never refused.
 - **What scoping can miss.** Behavior that only a distant package's test
   exercises through a path the import graph does not show (a spawned binary,
-  files read by name, `contract/` files) is caught by the background and nightly runs, not by the
+  files read by name, `contract/` files) is caught by the nightly run (and a hand-run background suite), not by the
   push. A red background run names the commit range to bisect.
 
 ## The recommended loop

@@ -109,3 +109,59 @@ func TestSwiftBuildRoutesAndBypassPassesThrough(t *testing.T) {
 		t.Fatalf("bypass not disclosed: %q", errOut)
 	}
 }
+
+// High-load refusal (Mission m-a7a462a7). Trigger: lanes ran go test / swift /
+// xcodebuild unslotted at load 40+. Under load above the slot threshold the
+// shim refuses an unslotted heavy command instead of queueing it silently.
+// COMMANDEM_SHIM_LOAD simulates the 1-minute load for tests.
+func TestUnslottedGoTestRefusedUnderHighLoad(t *testing.T) {
+	s, f, log := buildEnv(t)
+	errOut, code := runBuild(t, s, f, "go", []string{"COMMANDEM_SHIM_LOAD=80", "COMMANDEM_SLOT_MAX_LOAD=40"}, "test", "./x")
+	if code == 0 {
+		t.Fatalf("an unslotted go test under load 80 must be refused: %s", errOut)
+	}
+	for _, want := range []string{"commandem: ", "refused", "commandem slot run --label"} {
+		if !strings.Contains(errOut, want) {
+			t.Fatalf("refusal missing %q: %q", want, errOut)
+		}
+	}
+	if got := calls(t, log); got != "" {
+		t.Fatalf("nothing may run on a refusal: %q", got)
+	}
+}
+
+func TestSlottedGoTestRunsUnderHighLoad(t *testing.T) {
+	s, f, log := buildEnv(t)
+	_, code := runBuild(t, s, f, "go", []string{"COMMANDEM_SHIM_LOAD=80", "COMMANDEM_SLOT_MAX_LOAD=40", BuildSlotHeldEnv + "=1"}, "test", "./x")
+	if code != 0 || calls(t, log) != "go test ./x" {
+		t.Fatalf("a slotted run must go through at any load: code %d calls %q", code, calls(t, log))
+	}
+}
+
+func TestUnslottedGoTestRunsUnderLowLoad(t *testing.T) {
+	s, f, log := buildEnv(t)
+	_, code := runBuild(t, s, f, "go", []string{"COMMANDEM_SHIM_LOAD=5", "COMMANDEM_SLOT_MAX_LOAD=40"}, "test", "./x")
+	if code != 0 || !strings.Contains(calls(t, log), "commandem slot run --label shim-go-test") {
+		t.Fatalf("low load keeps the slot routing: code %d calls %q", code, calls(t, log))
+	}
+}
+
+func TestSwiftBuildAndXcodebuildRefusedUnderHighLoad(t *testing.T) {
+	s, f, log := buildEnv(t)
+	if err := os.WriteFile(filepath.Join(f, "xcodebuild"), []byte("#!/bin/sh\necho \"xcodebuild $*\" >> "+log+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"COMMANDEM_SHIM_LOAD=80", "COMMANDEM_SLOT_MAX_LOAD=40"}
+	for _, c := range [][]string{{"swift", "build"}, {"swift", "test", "--filter", "X"}, {"xcodebuild", "-scheme", "A", "build"}} {
+		errOut, code := runBuild(t, s, f, c[0], env, c[1:]...)
+		if code == 0 || !strings.Contains(errOut, "commandem slot run --label") {
+			t.Fatalf("%v must be refused under load: code %d %q", c, code, errOut)
+		}
+	}
+	if _, code := runBuild(t, s, f, "swift", env, "package", "describe"); code != 0 {
+		t.Fatalf("other swift subcommands pass through")
+	}
+	if got := calls(t, log); got != "swift package describe" {
+		t.Fatalf("only the pass-through may run: %q", got)
+	}
+}
