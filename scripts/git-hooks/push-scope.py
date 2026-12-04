@@ -31,7 +31,8 @@ that name the file" mapping: it pulled hub packages in for docs-only pushes).
 Instead PREFIX.checks lists fast checks to run: docs-freshness (any change
 under docs/ or gallery/) and cli-contract (verb index, reference pages, help
 goldens: the goldens, verb-doc, flag-placeholder and site-pin tests).
-Non-Go shells (menubar, ios, ...) select nothing.
+Non-Go shells (menubar, ios, ...) select no package through the import graph,
+but ALWAYS_RUN packages (tests that walk the repo root) run on every scoped push.
 
 Full suite is required for: the hooks and their embedded copy,
 internal/policy, go.mod/go.sum, build and hook config, COMMANDEM_FULL_SUITE=1,
@@ -62,6 +63,14 @@ FULL_PATTERNS = [
 
 # Top-level directories of non-Go shells: their files cannot change a Go test.
 INERT_TOP = {"menubar", "ios", "android", "web", "windows", "site", "brand", "assets"}
+
+
+# Packages whose tests walk or read the repo root (menubar/, ios/, web/, docs/,
+# generated clients), so a diff in a non-Go shell can break them while the import
+# graph shows no link. They run on every scoped push (Mission m-e0a9666c). List
+# verified by grep for WalkDir/Abs("../..")/repo-root reads in their tests.
+ALWAYS_RUN = ("spellguard", "contract", "privacygate", "rules", "agentcapabilities",
+              "experiment", "buildslot", "designtokens")
 
 
 def run(args, cwd):
@@ -176,6 +185,8 @@ def main():
     scope = set(changed_pkgs)
     if reserved:
         scope.add(e2e)
+    always = {mod + "/internal/" + n for n in ALWAYS_RUN if mod + "/internal/" + n in pkgs}
+    scope |= always
     queue = list(changed_pkgs)
     while queue:
         cur = queue.pop()

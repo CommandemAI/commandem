@@ -632,3 +632,38 @@ func TestBackgroundSuiteDefersNthLandingToNightly(t *testing.T) {
 		t.Fatalf("a run on a descendant commit must clear the marker:\n%s", stateOf())
 	}
 }
+
+// (g) Repo-scanning tests always run (Mission m-e0a9666c "no false greens").
+// Trigger: a menubar-only push selected no Go package, but spellguard, rules,
+// privacygate, designtokens and friends walk the repo root (menubar/ios/web
+// included), so a Swift change could break them and the push would not know.
+// The list was verified by grep for repo-root walks and "../.." reads.
+func TestScopedPushAlwaysRunsRepoScanningPackages(t *testing.T) {
+	home, work := scopeFixture(t)
+	always := []string{"spellguard", "contract", "privacygate", "rules", "agentcapabilities", "experiment", "buildslot", "designtokens"}
+	for _, name := range always {
+		writeFixtureFile(t, work, "internal/"+name+"/x.go", "package "+name+"\n")
+		writeFixtureFile(t, work, "internal/"+name+"/x_test.go", "package "+name+"\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n")
+	}
+	mustHookGit(t, home, work, "add", "-A")
+	mustHookGit(t, home, work, "commit", "-q", "-m", "chore: scanners")
+	base := scopeRev(t, home, work, "HEAD")
+	writeFixtureFile(t, work, "menubar/App.swift", "// swift only\n")
+	mustHookGit(t, home, work, "add", "-A")
+	mustHookGit(t, home, work, "commit", "-q", "-m", "chore: swift only")
+	line, pk := runScope(t, work, base, scopeRev(t, home, work, "HEAD"))
+	if !strings.HasPrefix(line, "scoped:") {
+		t.Fatalf("a menubar-only diff is a scoped push, got %q", line)
+	}
+	for _, name := range always {
+		if !strings.Contains(pk, "example.com/scope/internal/"+name+"\n") {
+			t.Errorf("a menubar-only diff must still select %s:\n%s", name, pk)
+		}
+	}
+	// Control: the unrelated fixture packages stay out.
+	for _, other := range []string{"scope/a\n", "scope/b\n", "scope/c\n", "scope/d\n", "cmd/commandem", "test/e2e"} {
+		if strings.Contains(pk, other) {
+			t.Errorf("only the repo-scanning packages are always on, got %s in:\n%s", other, pk)
+		}
+	}
+}
