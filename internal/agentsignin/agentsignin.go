@@ -75,8 +75,8 @@ var claims = map[string]Claim{
 		AccountCheck: Unavailable, AccountCheckDetail: "Copilot CLI has no status or whoami command (verified against 1.0.109 --help), so Commandem shows \"sign-in not verified\" rather than guess; the credential store is never read.",
 	},
 	"opencode": {
-		SignIn: Supported, SignInDetail: "`opencode auth login` (pick a provider, then its own flow); wired via model --agent opencode --sign-in. From OpenCode's documentation; no OpenCode binary was available to verify against.",
-		AccountCheck: Unavailable, AccountCheckDetail: "`opencode auth list` shows stored credentials but its output is not verified here, so Commandem shows \"sign-in not verified\"; the credential file is never read.",
+		SignIn: Supported, SignInDetail: "`opencode auth login` (pick a provider, then its own flow); wired via model --agent opencode --sign-in. Verified against the installed opencode v2.4.4 --help (test/fixtures/opencode-v2.4.4); the login itself has not been completed by Commandem. Owner policy: Copilot only (internal/opencodepreflight).",
+		AccountCheck: Unavailable, AccountCheckDetail: "`opencode auth list` shows stored credentials (v2.4.4 help verified) but its output shape is not verified here, so Commandem shows \"sign-in not verified\"; the credential file is never read.",
 	},
 	"cursor": {
 		SignIn: Supported, SignInDetail: "`cursor-agent login` (browser sign-in); wired via model --agent cursor --sign-in. From Cursor's documentation; no cursor-agent binary was available to verify against.",
