@@ -27,8 +27,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.commandem.android.data.MutationAccess
 import app.commandem.android.model.AdmiralLane
+import app.commandem.android.model.ChatMessage
 
 internal const val ADMIRAL_LABEL = "Admiral"
+
+/** The newest messages shown; older ones stay in the Mac app. */
+internal const val ADMIRAL_VISIBLE_MESSAGES = 8
 
 /** One plain sentence for where the Admiral stands; no ids or codes. */
 internal fun admiralStatusWords(lane: AdmiralLane): String = when {
@@ -48,6 +52,7 @@ internal fun admiralStatusWords(lane: AdmiralLane): String = when {
 internal fun AdmiralScreen(
     state: LoadState<AdmiralLane>,
     sent: List<String>,
+    messages: List<ChatMessage> = emptyList(),
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     mutationAccess: MutationAccess = MutationAccess.Unknown,
@@ -78,6 +83,10 @@ internal fun AdmiralScreen(
                 Text(admiralStatusWords(state.value), modifier = Modifier.testTag("admiral.status"))
                 if (!mutationAccess.canMutate && mutationAccess.reason != null) {
                     Text(mutationAccess.reason, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("admiral.accessReason"))
+                }
+                messages.takeLast(ADMIRAL_VISIBLE_MESSAGES).forEachIndexed { index, message ->
+                    val who = if (message.role == "user") "You" else ADMIRAL_LABEL
+                    Text("$who: ${message.text}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("admiral.message.$index"))
                 }
                 sent.forEach { note ->
                     Text("Sent: $note", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("admiral.sent"))

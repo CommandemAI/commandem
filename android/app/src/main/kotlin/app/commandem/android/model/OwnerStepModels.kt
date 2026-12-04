@@ -40,4 +40,6 @@ data class AdmiralLane(
     val live: Boolean,
     val busy: Boolean,
     val sessionId: String?,
+    /** The project whose chat thread holds the Admiral session; null from an older server. */
+    val project: String? = null,
 )

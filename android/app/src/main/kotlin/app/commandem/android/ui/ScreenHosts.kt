@@ -38,12 +38,12 @@ import app.commandem.android.data.MutationAccess
 import app.commandem.android.data.QueueDefaults
 import app.commandem.android.data.fold
 import app.commandem.android.model.AdmiralLane
+import app.commandem.android.model.ChatMessage
 import app.commandem.android.model.ApprovalsResponse
 import app.commandem.android.model.OwnerStep
 import app.commandem.android.model.OwnerStepsResponse
 import app.commandem.android.data.AdmiralComposer
 import app.commandem.android.data.OwnerStepOutcome
-import app.commandem.android.model.ChatMessage
 import app.commandem.android.model.ChatSession
 import app.commandem.android.model.ChatSessionsResponse
 import app.commandem.android.model.InboxResponse
@@ -830,11 +830,22 @@ fun AdmiralScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: 
     var draft by remember(api) { mutableStateOf("") }
     var error by remember(api) { mutableStateOf<String?>(null) }
     var sent by remember(api) { mutableStateOf(listOf<String>()) }
+    var messages by remember(api) { mutableStateOf(listOf<ChatMessage>()) }
     val scope = rememberCoroutineScope()
 
     suspend fun load() {
         state = try {
-            LoadState.Loaded(api.admiral())
+            val lane = api.admiral()
+            // The replies are a read of their own: if they fail, the state and
+            // the note box still work, so the failure is dropped here.
+            messages = try {
+                api.admiralTranscript(lane)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                messages
+            }
+            LoadState.Loaded(lane)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -848,6 +859,7 @@ fun AdmiralScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: 
         AdmiralScreen(
             state = state,
             sent = sent,
+            messages = messages,
             modifier = modifier,
             onBack = onBack,
             mutationAccess = access,

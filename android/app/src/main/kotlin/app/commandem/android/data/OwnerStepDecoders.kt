@@ -44,6 +44,7 @@ internal data class WireAdmiralLane(
     val live: Boolean? = null,
     val busy: Boolean? = null,
     val session_id: String? = null,
+    val project: String? = null,
 )
 
 @Serializable
@@ -120,6 +121,7 @@ object AdmiralDecoder {
             live = wire.live == true,
             busy = wire.busy == true,
             sessionId = wire.session_id?.takeIf { it.isNotBlank() },
+            project = wire.project?.takeIf { it.isNotBlank() },
         )
     }
 
