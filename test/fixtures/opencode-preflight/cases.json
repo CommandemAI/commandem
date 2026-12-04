@@ -1,0 +1,19 @@
+{
+  "cases": [
+    {"name": "healthy", "integrations": ["github-copilot"], "env": ["PATH=/usr/bin", "HOME=/h"], "model": "github-copilot/gpt-5", "ok": true},
+    {"name": "healthy_no_model", "integrations": ["github-copilot"], "env": [], "model": "", "ok": true},
+    {"name": "no_credentials", "integrations": [], "env": [], "model": "", "ok": false, "reason_contains": "exactly one"},
+    {"name": "two_copilot", "integrations": ["github-copilot", "github-copilot"], "env": [], "model": "", "ok": false, "reason_contains": "exactly one"},
+    {"name": "other_integration_only", "integrations": ["openai"], "env": [], "model": "", "ok": false, "reason_contains": "openai"},
+    {"name": "copilot_plus_anthropic", "integrations": ["github-copilot", "anthropic"], "env": [], "model": "", "ok": false, "reason_contains": "anthropic"},
+    {"name": "copilot_plus_openrouter", "integrations": ["github-copilot", "openrouter"], "env": [], "model": "", "ok": false, "reason_contains": "openrouter"},
+    {"name": "env_openai", "integrations": ["github-copilot"], "env": ["OPENAI_API_KEY=x"], "model": "", "ok": false, "reason_contains": "OPENAI_API_KEY"},
+    {"name": "env_anthropic", "integrations": ["github-copilot"], "env": ["ANTHROPIC_API_KEY=x"], "model": "", "ok": false, "reason_contains": "ANTHROPIC_API_KEY"},
+    {"name": "env_openrouter", "integrations": ["github-copilot"], "env": ["OPENROUTER_API_KEY=x"], "model": "", "ok": false, "reason_contains": "OPENROUTER_API_KEY"},
+    {"name": "env_groq", "integrations": ["github-copilot"], "env": ["GROQ_API_KEY=x"], "model": "", "ok": false, "reason_contains": "GROQ_API_KEY"},
+    {"name": "env_unlisted_api_key_suffix", "integrations": ["github-copilot"], "env": ["ACME_API_KEY=x"], "model": "", "ok": false, "reason_contains": "ACME_API_KEY"},
+    {"name": "env_empty_value_is_unset", "integrations": ["github-copilot"], "env": ["OPENAI_API_KEY="], "model": "", "ok": true},
+    {"name": "wrong_model_provider", "integrations": ["github-copilot"], "env": [], "model": "openai/gpt-5", "ok": false, "reason_contains": "github-copilot/"},
+    {"name": "bare_model_refused", "integrations": ["github-copilot"], "env": [], "model": "gpt-5", "ok": false, "reason_contains": "github-copilot/"}
+  ]
+}
