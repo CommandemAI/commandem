@@ -245,11 +245,22 @@ func TestOrgBoardEndToEnd(t *testing.T) {
 	}
 	// a member device that holds the key re-wraps it; the recovered Mac then
 	// holds the key too, so key_pending clears and it can pull.
+	// before the re-wrap the recovered Mac holds the root key but cannot read.
+	if out, _, _ := orgRun(t, fresh, nil, "", "pull", "acme", "--json"); strings.Contains(out, marker) {
+		t.Fatalf("a recovered Mac must not read before a re-wrap: %s", out)
+	}
 	rw := orgJSONOut(t, mustOK(a, nil, "", "rewrap", "acme", "--json"))
 	if !strings.Contains(string(rw["rewrap"]), `"devices": [`) || strings.Contains(string(rw["rewrap"]), `"devices": []`) {
 		t.Fatalf("rewrap --json: %s", rw["rewrap"])
 	}
-	mustOK(fresh, nil, "", "pull", "acme")
+	rpulled := orgJSONOut(t, mustOK(fresh, nil, "", "pull", "acme", "--json"))
+	if !strings.Contains(string(rpulled["boards"]), marker) {
+		t.Fatalf("the recovered Mac must read the team board after the re-wrap: %s", rpulled["boards"])
+	}
+	// nothing is waiting any more: both the holder and the recovered Mac no-op cleanly.
+	if out := mustOK(fresh, nil, "", "rewrap", "acme"); !strings.Contains(out, "No device") {
+		t.Fatalf("rewrap with nothing to wrap must no-op: %s", out)
+	}
 	if out := mustOK(a, nil, "", "rewrap", "acme"); !strings.Contains(out, "No device") {
 		t.Fatalf("a second rewrap has nothing to do: %s", out)
 	}

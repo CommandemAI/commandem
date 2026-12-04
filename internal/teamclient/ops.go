@@ -912,7 +912,9 @@ type RewrapResult struct {
 // active that has no wrap in the current key packet (a recovered Mac, or a
 // device admitted while the owner was away). Any member device holding the
 // key can do it; the recipient checks the key against the root-signed
-// commitment, so this grants no authority.
+// commitment, so this grants no authority. The owner's Mac republishes the
+// root-signed packet instead, which is why a second call finds nothing to do;
+// another member's re-wrap is stored beside the packet and may be repeated.
 func (e *Env) Rewrap(ctx context.Context, label string) (*RewrapResult, error) {
 	w, err := e.OpenWorkspace(label)
 	if err != nil {
@@ -937,6 +939,24 @@ func (e *Env) Rewrap(ctx context.Context, label string) (*RewrapResult, error) {
 		wrapped[wr.Device] = true
 	}
 	res := &RewrapResult{}
+	if w.IsOwner() {
+		// The root key signs packets, so the owner republishes the packet for
+		// the current roster instead: it wraps every active device, and the
+		// next call finds nothing missing.
+		for _, d := range w.Roster.ActiveDevices() {
+			if !wrapped[d.ID] {
+				res.Devices = append(res.Devices, d.ID)
+			}
+		}
+		if len(res.Devices) == 0 {
+			return res, nil
+		}
+		prev, err := w.previousKey(w.Roster.Epoch)
+		if err != nil {
+			return nil, err
+		}
+		return res, w.publishPacket(ctx, w.Roster, wk, prev, w.RosterRaw)
+	}
 	for _, d := range w.Roster.ActiveDevices() {
 		if wrapped[d.ID] || d.ID == w.Dev.ID() {
 			continue
