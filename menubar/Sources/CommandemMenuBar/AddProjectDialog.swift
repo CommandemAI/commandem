@@ -19,6 +19,7 @@ struct AddProjectView: View {
     @State private var loaded = false      // true once manifest text is in buffer
     @State private var working = false     // a subprocess (init/add) is in flight
     @State private var lastError: String?
+    @State private var needsGit = false
 
     private var manifestPath: String {
         guard !dir.isEmpty else { return "" }
@@ -74,6 +75,18 @@ struct AddProjectView: View {
             if let err = lastError {
                 Text(err).font(.caption).foregroundStyle(.red)
             }
+            if needsGit {
+                HStack {
+                    Button("Install Command Line Tools") {
+                        Task { await installCommandLineTools() }
+                    }
+                    .disabled(working)
+                    LinkOpenWebLink(url: FirstRunDependency.commandLineToolsGuide) {
+                        Text("Apple’s installation guide")
+                    }
+                    .buttonStyle(.link)
+                }
+            }
 
             HStack {
                 if let onCreateNew {
@@ -125,13 +138,17 @@ struct AddProjectView: View {
     // file into manifestText so the user can edit it inline.
     private func loadOrScaffold() async {
         lastError = nil
+        needsGit = false
         working = true
         defer { working = false }
         if !manifestExists {
             let r = await CommandemExec.capture(commandemPath: model.commandemPath,
                                               ["init", dir])
             if !r.ok {
-                lastError = "scaffold failed: \(r.combined)"
+                needsGit = FirstRunDependency.gitNeedsCommandLineTools(r.stderr)
+                lastError = needsGit
+                    ? "Git is unavailable. Install Apple’s Command Line Tools, then try again."
+                    : "Scaffold failed: \(r.combined)"
                 return
             }
         }
@@ -142,6 +159,16 @@ struct AddProjectView: View {
             return
         }
         loaded = true
+    }
+
+    private func installCommandLineTools() async {
+        working = true
+        defer { working = false }
+        let result = await CommandemExec.captureRaw(
+            binary: "/usr/bin/xcode-select", args: ["--install"], cwd: nil, timeout: 10)
+        lastError = result.ok
+            ? "Finish installing Command Line Tools in the macOS prompt, then try again."
+            : "Could not open the Command Line Tools installer. Follow Apple’s installation guide."
     }
 
     private func register() async {

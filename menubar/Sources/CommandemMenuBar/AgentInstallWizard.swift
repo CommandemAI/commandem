@@ -91,6 +91,7 @@ final class AgentInstallModel {
     private(set) var lastError: String?
     /// One line per agent describing the last action's outcome.
     private(set) var notices: [String: String] = [:]
+    private(set) var nodeInstallers: [String: URL] = [:]
     var plan: AgentInstallPlan?
     private(set) var confirming = false
 
@@ -125,6 +126,7 @@ final class AgentInstallModel {
     func requestInstall(_ id: String) async {
         guard !busy.contains(id) else { return }
         busy.insert(id)
+        nodeInstallers[id] = nil
         notices[id] = "Fetching the install plan..."
         defer { busy.remove(id) }
         let r = await run(["setup", "agents", "--agent", id, "--install", "--plan", "--json"], 90)
@@ -135,7 +137,7 @@ final class AgentInstallModel {
             return
         }
         guard r.exitCode == 0, let install = report?.install, install.result == "planned" else {
-            notices[id] = "No install plan: " + Self.firstLine(r.stderr.isEmpty ? r.output : r.stderr)
+            reportInstallFailure(id, result: r, fallback: "No install plan: ")
             return
         }
         notices[id] = nil
@@ -170,7 +172,7 @@ final class AgentInstallModel {
                   report?.agents.contains(where: { $0.id == p.agentID && $0.installed }) == true {
             notices[p.agentID] = "Already installed."
         } else {
-            notices[p.agentID] = "Install did not complete: " + Self.firstLine(r.stderr.isEmpty ? r.output : r.stderr)
+            reportInstallFailure(p.agentID, result: r, fallback: "Install did not complete: ")
         }
         await refresh()
     }
@@ -193,7 +195,17 @@ final class AgentInstallModel {
         busy.insert(id)
         defer { busy.remove(id) }
         notices[id] = nil
+        nodeInstallers[id] = nil
         await refresh()
+    }
+
+    private func reportInstallFailure(_ id: String, result: CommandemExec.Result, fallback: String) {
+        let diagnostic = result.stderr.isEmpty ? result.output : result.stderr
+        let installer = FirstRunDependency.nodeInstaller(diagnostic)
+        nodeInstallers[id] = installer
+        notices[id] = installer == nil
+            ? fallback + Self.firstLine(diagnostic)
+            : "This agent needs npm. Install Node.js, which includes npm, then try again."
     }
 
     static func firstLine(_ s: String) -> String {

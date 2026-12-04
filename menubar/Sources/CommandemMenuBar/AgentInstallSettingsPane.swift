@@ -31,6 +31,7 @@ struct AgentInstallSettingsSection: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(wizard.rows) { row in
                     AgentInstallRow(row: row, busy: wizard.busy.contains(row.id), notice: wizard.notices[row.id],
+                                    nodeInstaller: wizard.nodeInstallers[row.id],
                                     install: { Task { await wizard.requestInstall(row.id) } },
                                     signIn: { Task { await wizard.signIn(row.id) } },
                                     recheck: { Task { await wizard.recheck(row.id) } })
@@ -52,13 +53,14 @@ struct AgentInstallRow: View, Equatable {
     let row: AgentInstallWire.Row
     let busy: Bool
     let notice: String?
+    var nodeInstaller: URL? = nil
     let install: () -> Void
     let signIn: () -> Void
     let recheck: () -> Void
 
     // Closures are excluded on purpose (render doctrine).
     static func == (a: Self, b: Self) -> Bool {
-        a.row == b.row && a.busy == b.busy && a.notice == b.notice
+        a.row == b.row && a.busy == b.busy && a.notice == b.notice && a.nodeInstaller == b.nodeInstaller
     }
 
     var body: some View {
@@ -84,6 +86,10 @@ struct AgentInstallRow: View, Equatable {
             if let notice {
                 Text(notice).font(.caption2).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true).padding(.leading, 20)
+            }
+            if let nodeInstaller {
+                LinkOpenWebLink(url: nodeInstaller) { Text("Download Node.js").font(.caption) }
+                    .buttonStyle(.link).padding(.leading, 20)
             }
         }
         .padding(.vertical, Space.xs)
