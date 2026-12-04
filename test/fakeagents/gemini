@@ -55,7 +55,7 @@ def acp():
             emit({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
 
         if method == "initialize":
-            reply({"protocolVersion": 1, "agentCapabilities": {"loadSession": True}, "agentInfo": {"name": "fake-gemini", "version": "0"}})
+            reply({"protocolVersion": 1, "agentCapabilities": {"loadSession": True, "promptCapabilities": {"image": flag_true("FAKE_GEMINI_ACP_IMAGE")}}, "agentInfo": {"name": "fake-gemini", "version": "0"}})
         elif method == "session/new":
             sid = new_id()
             chat_file(sid)
@@ -76,6 +76,13 @@ def acp():
             reply({})
         elif method == "session/prompt":
             text = " ".join(x.get("text", "") for x in params.get("prompt", []) if isinstance(x, dict))
+            n_images, image_error = acp_check_images(params.get("prompt", []), flag_true("FAKE_GEMINI_ACP_IMAGE"))
+            if image_error:
+                log(AGENT, "image-refused", session=sid, error=image_error, transport="acp")
+                emit({"jsonrpc": "2.0", "id": rid, "error": {"code": -32602, "message": image_error}})
+                continue
+            if n_images:
+                log(AGENT, "image", session=sid, count=n_images, transport="acp")
             script, prompt = pick_script(text)
             log(AGENT, "turn", session=sid, resumed=False, script=script, prompt=prompt[:200], transport="acp")
             path = chat_file(sid)
@@ -102,6 +109,16 @@ def main():
     prompt = argv[argv.index("-p") + 1]
     resumed = "--resume" in argv
     sid = argv[argv.index("--resume") + 1] if resumed else new_id()
+    refs, ref_error = gemini_image_refs(argv, prompt, os.getcwd())
+    if ref_error:
+        # The real CLI reports a path outside its workspace as an error result and exits non-zero.
+        log(AGENT, "image-refused", error=ref_error)
+        emit({"type": "result", "status": "error", "error": {"message": ref_error}})
+        return 1
+    images = [r for r in refs if any(open(r, "rb").read(16).startswith(m) for ms in
+              (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"RIFF") for m in (ms,))]
+    if images:
+        log(AGENT, "image", count=len(images))
     script, prompt = pick_script(prompt)
     log(AGENT, "turn", session=sid, resumed=resumed, script=script, prompt=prompt[:200])
     doctor_fail_if_requested(AGENT)
@@ -117,6 +134,8 @@ def main():
                   "parameters": {"command": c}})
             emit({"type": "tool_result", "tool_id": "t%d" % n, "output": "fake ok", "status": "success"})
     body = reply_text(AGENT, prompt)
+    if images:
+        body += " (saw %d image%s)" % (len(images), "" if len(images) == 1 else "s")
     emit({"type": "message", "role": "assistant", "content": body})
     if records_end(script):
         append_jsonl(path, {"id": new_id(), "type": "gemini", "timestamp": now_iso(), "content": [{"text": body}]})
