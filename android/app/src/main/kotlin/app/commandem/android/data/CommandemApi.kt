@@ -6,6 +6,7 @@ import app.commandem.android.contract.chat_turn_request.ChatTurnRequest as WireC
 import app.commandem.android.contract.health.Health as WireHealth
 import app.commandem.android.model.AdmiralLane
 import app.commandem.android.model.ApprovalsResponse
+import app.commandem.android.model.ChatMessage
 import app.commandem.android.model.OwnerStepActionResult
 import app.commandem.android.model.OwnerStepsResponse
 import app.commandem.android.model.ChatOptionsResponse
@@ -193,6 +194,19 @@ interface CommandemApi {
      */
     suspend fun admiralSay(text: String): String =
         throw ApiException("The Admiral is not available here.")
+
+    /**
+     * The Admiral's thread, read through the ordinary session route using the
+     * lane's `project` and `session_id` (GET /api/admiral names both). Empty
+     * when either is unknown, such as an older server or a lane with no
+     * session yet; nothing is requested in that case.
+     */
+    suspend fun admiralTranscript(lane: AdmiralLane): List<ChatMessage> {
+        val project = lane.project
+        val session = lane.sessionId
+        if (project.isNullOrBlank() || session.isNullOrBlank()) return emptyList()
+        return sessionMessages(project, session).messages
+    }
 }
 
 /** `?limit=N` defaults/ceiling for GET /api/queue, mirroring the server's
