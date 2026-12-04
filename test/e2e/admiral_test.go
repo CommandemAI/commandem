@@ -138,6 +138,22 @@ func TestAdmiralControlRefusedInsideAgentRunOrPlugin(t *testing.T) {
 	}
 }
 
+func TestAdmiralMuteNamedTrigger(t *testing.T) {
+	t.Parallel()
+	for _, input := range []string{"idle_lane_ready_work", "IDLE_LANE_READY_WORK"} {
+		t.Run(input, func(t *testing.T) {
+			c := newCLI(t)
+			out, stderr, code := c.run("admiral", "mute", input, "--for", "2h", "--json")
+			if code != 0 || !strings.Contains(out, `"idle_lane_ready_work"`) {
+				t.Fatalf("mute %s: code=%d out=%q err=%q", input, code, out, stderr)
+			}
+			if _, muted := admiralStatusState(t, c); len(muted) != 1 || muted[0] != "idle_lane_ready_work" {
+				t.Fatalf("stored muted triggers: %v", muted)
+			}
+		})
+	}
+}
+
 func TestAdmiralMute(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
