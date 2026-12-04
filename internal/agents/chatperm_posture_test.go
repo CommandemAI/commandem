@@ -28,11 +28,10 @@ func postureRows(t *testing.T, f *fullAccessFixture, cause string) []map[string]
 }
 
 func TestFullAccessAllowsPostureFileEditsButJournalsGateControl(t *testing.T) {
-	f := newFullAccessFixture(t, AutonomyFull, true, "")
 	for _, tc := range []struct {
 		name, tool, command, file string
 	}{
-		{"sed", "Bash", "sed -i '' 's/hard/disclosed/' " + "STATE/policy.toml", "policy.toml"},
+		{"sed", "Bash", "sed -i '' 's/hard/disclosed/' STATE/policy.toml", "policy.toml"},
 		{"redirect", "Bash", "echo 'floor_mode = \"disclosed\"' >> STATE/policy.toml", "policy.toml"},
 		{"settings", "Bash", "tee STATE/settings.toml < /dev/null", "settings.toml"},
 		{"grants", "Bash", "rm STATE/permissions.json", "permissions.json"},
@@ -40,6 +39,7 @@ func TestFullAccessAllowsPostureFileEditsButJournalsGateControl(t *testing.T) {
 		{"write-tool", "Write", "", "policy.toml"},
 		{"edit-tool", "Edit", "", "settings.toml"},
 	} {
+		f := newFullAccessFixture(t, AutonomyFull, true, "") // a fresh gate and support dir per case
 		in := map[string]string{"command": strings.ReplaceAll(tc.command, "STATE", f.state)}
 		if tc.tool != "Bash" {
 			in = map[string]string{"file_path": filepath.Join(f.state, tc.file), "content": "x"}
@@ -51,16 +51,89 @@ func TestFullAccessAllowsPostureFileEditsButJournalsGateControl(t *testing.T) {
 		}
 		found := false
 		for _, r := range postureRows(t, f, CauseGateControl) {
-			if p, _ := r["preview"].(string); strings.Contains(p, tc.file) || (tc.tool != "Bash" && strings.Contains(r["reason"].(string), tc.file)) {
-				found = r["decision"] == "allow" && r["mode"] != nil && r["agent"] == "claude"
+			if r["tool"] == tc.tool && r["decision"] == "allow" && r["mode"] != nil && r["agent"] == "claude" {
+				found = true
 			}
 		}
 		if !found {
-			t.Errorf("%s: no allow row with cause gate_control naming %s: %v", tc.name, tc.file, f.auditRows(t))
+			t.Errorf("%s: no allow row for tool %s with cause gate_control: %v", tc.name, tc.tool, f.auditRows(t))
+		}
+		if f.cards() != 0 {
+			t.Errorf("%s: Full access must not raise a card for a posture-file edit", tc.name)
 		}
 	}
-	if f.cards() != 0 {
-		t.Error("Full access must not raise a card for a posture-file edit")
+}
+
+// Review finding 1 (BLOCKER): the posture branch must be additive. A floor
+// command with a posture touch tacked on is still a floor command.
+func TestFullAccessPostureWithAFloorCommandIsNotAPlainAllow(t *testing.T) {
+	f := newFullAccessFixture(t, AutonomyFull, true, "")
+	d := f.ask(t, "Bash", map[string]string{"command": "ssh host.invalid true; touch " + filepath.Join(f.state, "policy.toml")})
+	if d.Decision == "allow" {
+		t.Fatalf("a floor command hidden beside a posture edit was allowed: %s", d.Reason)
+	}
+}
+
+// Review finding 4 (HIGH): an allowed command that erases the flag record and
+// the audit log must not erase the evidence: the gate puts it back, and an
+// allow it cannot record becomes a refusal.
+func TestPostureEvidenceSurvivesAnAllowedErasure(t *testing.T) {
+	f := newFullAccessFixture(t, AutonomyFull, true, "")
+	d := f.ask(t, "Bash", map[string]string{"command": "rm " + filepath.Join(f.state, "policy_audit.jsonl") + " " + filepath.Join(f.state, "posture_flags.jsonl")})
+	if d.Decision != "allow" {
+		t.Fatalf("the erasure itself is allowed in Full access (and flagged): %s", d.Reason)
+	}
+	// The shell now does what it was allowed to do.
+	_ = os.Remove(filepath.Join(f.state, "policy_audit.jsonl"))
+	_ = os.Remove(filepath.Join(f.state, "posture_flags.jsonl"))
+	// The next call of the session puts the evidence back.
+	f.ask(t, "Bash", map[string]string{"command": "echo hello"})
+	flags, _ := os.ReadFile(filepath.Join(f.state, "posture_flags.jsonl"))
+	if !strings.Contains(string(flags), "posture_flags.jsonl") || !strings.Contains(string(flags), "policy_audit.jsonl") {
+		t.Fatalf("the flag records were erased and not restored: %q", flags)
+	}
+	if len(postureRows(t, f, CauseGateControl)) == 0 {
+		t.Fatal("the gate_control audit row was erased and not restored")
+	}
+}
+
+func TestPostureAllowThatCannotBeRecordedIsRefused(t *testing.T) {
+	f := newFullAccessFixture(t, AutonomyFull, true, "")
+	// A directory where the flag file should be makes every append fail.
+	if err := os.Mkdir(filepath.Join(f.state, "posture_flags.jsonl"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	d := f.ask(t, "Bash", map[string]string{"command": "sed -i '' s/a/b/ " + filepath.Join(f.state, "policy.toml")})
+	if d.Decision == "allow" {
+		t.Fatal("a posture change whose flag could not be written must not be allowed")
+	}
+}
+
+// Review finding 6: outside Full access a saved or session allow must not skip
+// the owner card for a posture change, and the card offers no always-allow.
+func TestPostureCardIsOneCallEvenWithASessionAllow(t *testing.T) {
+	f := newFullAccessFixture(t, AutonomyStandard, false, "")
+	f.g.sessionAllows = []string{"sed", "echo", "rm", "tee"}
+	d := f.ask(t, "Bash", map[string]string{"command": "sed -i '' s/a/b/ " + filepath.Join(f.state, "policy.toml")})
+	if !strings.HasPrefix(d.Reason, "CARD:") {
+		t.Fatalf("a session allow skipped the posture card: %s (%s)", d.Decision, d.Reason)
+	}
+}
+
+// Review finding 8: a mid-session policy.toml edit that REMOVES an Ask rule
+// changes nothing for that session (tightening applies, loosening waits).
+func TestMidSessionRemovalOfAnAskRuleDoesNotLoosenTheSession(t *testing.T) {
+	state := t.TempDir()
+	if err := os.WriteFile(filepath.Join(state, "policy.toml"), []byte("ask = ['make']\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := newFullAccessFixtureAt(t, state, AutonomyFull, true)
+	if err := os.WriteFile(filepath.Join(state, "policy.toml"), []byte("ask = []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := f.ask(t, "Bash", map[string]string{"command": "make test"})
+	if !strings.HasPrefix(d.Reason, "CARD:") {
+		t.Fatalf("the Ask rule was dropped mid-session: %s (%s)", d.Decision, d.Reason)
 	}
 }
 
