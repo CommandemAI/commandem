@@ -254,6 +254,14 @@ changes that touch one package. Mission m-8440db10.
 - **Memo.** A scoped pass is recorded as `go-scoped-<hash of the scope>` by tree;
   a full pass as `go`. A full pass satisfies a scoped push of the same tree; a
   scoped pass never satisfies a full requirement.
+  A receipt (`scripts/git-hooks/tested-tree.sh`) is written only after a pass,
+  atomically at 0600, and records the environment it passed in: tree, toolchain,
+  sha256 of the commandem binary, sha256 of the gate scripts, Go compiler and
+  linker hashes, epoch, and a MAC over a per-clone key. A lookup skips the suite
+  only when all of those match, the MAC verifies and the receipt is under
+  `COMMANDEM_TESTED_TREE_MAX_AGE_SECS` old (default 7 days) and not future-dated.
+  A forged, edited, stale or other-environment receipt runs the tests. Not a
+  security boundary; it removes redundant work between honest runs.
 - **Background full suite.** `post-commit` (which post-merge delegates to) counts
   each landing on the primary's `main`. On the Nth (`COMMANDEM_BACKGROUND_SUITE_EVERY`,
   default 3, 0 disables) `scripts/git-hooks/background-suite.sh` starts
