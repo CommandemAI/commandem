@@ -91,7 +91,7 @@ func orgConfirm(cmd *cobra.Command, what string) bool {
 
 func cmdOrg(cmd *cobra.Command, args []string) int {
 	if len(args) == 0 {
-		return orgUsage("usage: commandem org status|ls|enroll|create|join|admit|remove|rotate|recover|share|unshare|spend|push|pull|board (see `commandem org --help`)")
+		return orgUsage("usage: commandem org status|ls|enroll|create|join|admit|remove|rotate|rewrap|recover|share|unshare|spend|push|pull|board (see `commandem org --help`)")
 	}
 	verb, rest := args[0], args[1:]
 	if !orgReadOnlyVerbs[verb] && (os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1") {
@@ -201,6 +201,27 @@ func cmdOrg(cmd *cobra.Command, args []string) int {
 		}
 		fmt.Printf("Rotated %s to epoch %d for %d device(s).\n", rest[0], res.Epoch, res.Devices)
 		return 0
+	case "rewrap":
+		if len(rest) != 1 {
+			return orgUsage("usage: commandem org rewrap <org>")
+		}
+		res, err := env.Rewrap(ctx, rest[0])
+		if err != nil {
+			return orgFail(err)
+		}
+		if jsonOut {
+			devs := res.Devices
+			if devs == nil {
+				devs = []string{}
+			}
+			return orgJSON(map[string]any{"rewrap": map[string]any{"devices": devs}})
+		}
+		if len(res.Devices) == 0 {
+			fmt.Printf("No device of %s is waiting for the workspace key.\n", rest[0])
+			return 0
+		}
+		fmt.Printf("Wrapped the workspace key for %d device(s). Each one runs `commandem org pull %s` to read the shared board.\n", len(res.Devices), rest[0])
+		return 0
 	case "recover":
 		if len(rest) != 1 {
 			return orgUsage("usage: commandem org recover <name> --server <url> --workspace <id> --code-stdin")
@@ -254,7 +275,7 @@ func cmdOrg(cmd *cobra.Command, args []string) int {
 		}
 		return 0
 	}
-	return orgUsage("unknown org verb %q (status|ls|enroll|create|join|admit|remove|rotate|recover|share|unshare|spend|push|pull|board)", verb)
+	return orgUsage("unknown org verb %q (status|ls|enroll|create|join|admit|remove|rotate|rewrap|recover|share|unshare|spend|push|pull|board)", verb)
 }
 
 func printOrgLine(v teamclient.WorkspaceView) {
@@ -386,7 +407,7 @@ func orgRecover(ctx context.Context, env *teamclient.Env, cmd *cobra.Command, na
 	}
 	fmt.Printf("Recovered the root key for %s on this Mac.\n", name)
 	if res.KeyPending {
-		fmt.Println("This Mac does not hold the workspace key yet: a member device must re-wrap it, which this release cannot do. Admit, remove and rotate refuse until then.")
+		fmt.Printf("This Mac does not hold the workspace key yet: a member device that holds it must run `commandem org rewrap %s`, then run `commandem org pull %s` here. Admit, remove and rotate refuse until then.\n", name, name)
 	}
 	return 0
 }
