@@ -109,7 +109,7 @@ func antigravityProtectedControlCall(root string, p hookPayload, shell antigravi
 			case "tee", "sed", "cp", "mv", "rm", "rmdir", "ln", "install", "touch", "truncate", "mkdir", "chmod", "chown", "git", "dd", "curl", "wget":
 				writes = true
 			}
-			if antigravityGitStatus(words) {
+			if antigravityGitStatus(words) || antigravityGitReadOnly(words) {
 				writes = false
 			}
 			for i := 1; i < len(words); i++ {
@@ -154,4 +154,33 @@ func antigravityProtectedControlCall(root string, p hookPayload, shell antigravi
 		}
 	}
 	return false
+}
+
+// antigravityGitReadOnly reports a `git [-C dir]... <sub>` call whose
+// subcommand only reads (show, log, diff, status, rev-parse). The -C value is
+// the working directory, not a write target, so it must not be matched against
+// the hook config as an ancestor path. Anything that can name an output file
+// (--output) is not read-only here; redirects are still checked by the caller.
+func antigravityGitReadOnly(words []string) bool {
+	if len(words) == 0 || words[0] != "git" {
+		return false
+	}
+	i := 1
+	for i+1 < len(words) && words[i] == "-C" {
+		i += 2
+	}
+	if i >= len(words) {
+		return false
+	}
+	switch words[i] {
+	case "show", "log", "diff", "status", "rev-parse":
+	default:
+		return false
+	}
+	for _, word := range words[i+1:] {
+		if word == "--output" || strings.HasPrefix(word, "--output=") {
+			return false
+		}
+	}
+	return true
 }
