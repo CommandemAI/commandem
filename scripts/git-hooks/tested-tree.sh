@@ -34,6 +34,20 @@
 # COMMANDEM_TESTED_TREE_TOOLCHAIN=<string>    override the toolchain probe
 #                                             (tests; also pins a CI image).
 #
+# RECEIPT (2026-12-03, Mission m-a7a462a7; fingerprint approach drafted by
+# Codex in a scratch file, reviewed and extended here). A receipt is written
+# ONLY after a pass and records the environment it passed in:
+#   tree, suite, toolchain, binary (sha256 of the commandem binary, or
+#   COMMANDEM_TESTED_TREE_BINARY), gates (sha256 over every file in this
+#   script's directory, i.e. the gate scripts that ran), epoch, date, and
+#   mac (sha256 over the body plus a per-clone key file, 0600). A lookup hits
+#   only when tree + toolchain + binary + gates all match, the mac verifies,
+#   and the receipt is no older than COMMANDEM_TESTED_TREE_MAX_AGE_SECS
+#   (default 604800 = 7 days: the keys cannot see the module cache, the
+#   machine or flaky state, so a pass should not outlive a working week) and
+#   not dated in the future. Anything else runs the tests.
+#   COMMANDEM_TESTED_TREE_NOW=<epoch> overrides the clock (tests).
+#
 # Not a security boundary: anyone who can write the git dir can write a
 # record. It removes redundant work between honest runs on one machine.
 set -uo pipefail
@@ -100,6 +114,72 @@ if [ -z "$tc" ]; then
     exit 1
 fi
 
+
+hash() { shasum -a 256 | cut -d ' ' -f 1; }
+
+# Identity of the commandem binary that gates use (content, never the path).
+binary_id() {
+    local b="${COMMANDEM_TESTED_TREE_BINARY:-}"
+    [ -n "$b" ] || b="$(type -P commandem 2>/dev/null || true)"
+    if [ -n "$b" ] && [ -f "$b" ]; then hash < "$b"; else printf 'absent'; fi
+}
+
+# Identity of the gate scripts: every regular file next to this script.
+gates_id() {
+    local here f
+    here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)" || return 1
+    for f in "$here"/*; do
+        [ -f "$f" ] || continue
+        printf '%s %s\n' "$(basename -- "$f")" "$(hash < "$f")"
+    done | LC_ALL=C sort | hash
+}
+
+# The Go compiler and linker bytes plus the env that steers them (reviewed
+# from the Codex draft). Skipped when the toolchain string is pinned.
+go_id() {
+    local go_bin tools path
+    [ -z "${COMMANDEM_TESTED_TREE_TOOLCHAIN:-}" ] || { printf 'pinned'; return 0; }
+    case "$suite" in go|go-scoped-*) ;; *) printf 'n/a'; return 0 ;; esac
+    go_bin="$(type -P go)" || return 1
+    tools="$(cd -- "$probe_dir" && go env GOTOOLDIR)" || return 1
+    {
+        for path in "$go_bin" "$tools/compile" "$tools/link"; do
+            hash < "$path" || return 1
+        done
+        (cd -- "$probe_dir" && go env -json GOOS GOARCH GOFLAGS GOEXPERIMENT CGO_ENABLED CC CXX GOTOOLCHAIN GOWORK) || return 1
+    } | hash
+}
+
+bin_id="$(binary_id)" || bin_id=""
+gates="$(gates_id)" || gates=""
+goid="$(go_id)" || goid=""
+if [ -z "$bin_id" ] || [ -z "$gates" ] || [ -z "$goid" ]; then
+    case "$mode" in check|check-tree) miss identity-unknown "environment identity unknown" ;; esac
+    echo "tested-tree: environment identity unknown; not recording" >&2
+    exit 1
+fi
+
+keyfile="$common/commandem-hook/tested.key"
+now_epoch() { printf '%s' "${COMMANDEM_TESTED_TREE_NOW:-$(date +%s)}"; }
+receipt_body() { # <epoch> <date>
+    printf 'tree=%s\nsuite=%s\ntoolchain=%s\nbinary=%s\ngates=%s\ngo=%s\nepoch=%s\ndate=%s\n' \
+        "$tree" "$suite" "$tc" "$bin_id" "$gates" "$goid" "$1" "$2"
+}
+mac_of() { { cat "$keyfile" 2>/dev/null || return 1; printf '%s' "$1"; } | hash; }
+
+# Atomic, 0600, only ever called after a pass.
+write_record() {
+    local body mac
+    mkdir -p "$dir" || return 1
+    if [ ! -s "$keyfile" ]; then
+        (umask 077; head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$keyfile.tmp.$$" && mv "$keyfile.tmp.$$" "$keyfile") || return 1
+    fi
+    body="$(receipt_body "$(now_epoch)" "$(date -u +%FT%TZ)")"
+    mac="$(mac_of "$body")" || return 1
+    (umask 077; printf '%s\nmac=%s\n' "$body" "$mac" > "$file.tmp.$$") &&
+        mv "$file.tmp.$$" "$file" || { rm -f "$file.tmp.$$"; return 1; }
+}
+
 # Full object id only: an abbreviation or a ref name is ambiguous.
 is_full_id() { case "$1" in *[!0-9a-f]*|"") return 1 ;; esac; [ "${#1}" = 40 ] || [ "${#1}" = 64 ]; }
 
@@ -119,9 +199,7 @@ record)
         echo "tested-tree: working tree is dirty; not recording a pass for tree $tree" >&2
         exit 1
     fi
-    mkdir -p "$dir" || exit 1
-    printf 'tree=%s\nsuite=%s\ntoolchain=%s\ndate=%s\n' "$tree" "$suite" "$tc" "$(date -u +%FT%TZ)" > "$file.tmp.$$" \
-        && mv "$file.tmp.$$" "$file" || { rm -f "$file.tmp.$$"; exit 1; }
+    write_record || exit 1
     echo "tested-tree: recorded $suite pass for tree $tree"
     ;;
 record-export)
@@ -139,10 +217,8 @@ record-export)
         exit 1
     fi
     [ "$(git cat-file -t "$exp_tree" 2>/dev/null)" = tree ] || { echo "tested-tree: $exp_tree is not a tree in this repository; not recording" >&2; exit 1; }
-    mkdir -p "$dir" || exit 1
     file="$dir/$suite.$exp_tree"
-    printf 'tree=%s\nsuite=%s\ntoolchain=%s\ndate=%s\n' "$exp_tree" "$suite" "$tc" "$(date -u +%FT%TZ)" > "$file.tmp.$$" \
-        && mv "$file.tmp.$$" "$file" || { rm -f "$file.tmp.$$"; exit 1; }
+    write_record || exit 1
     echo "tested-tree: recorded $suite pass for tree $exp_tree"
     ;;
 check|check-tree)
@@ -155,14 +231,22 @@ check|check-tree)
         clean || miss dirty "working tree is dirty or could not be checked"
     fi
     [ -f "$file" ] || miss missing "no recorded $suite pass for tree $tree"
-    if [ "$(sed -n 's/^tree=//p' "$file")" != "$tree" ] ||
-        [ "$(sed -n 's/^suite=//p' "$file")" != "$suite" ]; then
-        miss mismatched-record "record does not identify $suite tree $tree"
-    fi
-    rec_tc="$(sed -n 's/^toolchain=//p' "$file")"
-    [ "$rec_tc" = "$tc" ] || miss toolchain-mismatch "recorded under a different toolchain"
+    # Verify the receipt byte for byte: rebuild the body from what the
+    # receipt claims and the mac from our key. Any edit, missing line, extra
+    # line or foreign key fails here.
+    r_epoch="$(sed -n 's/^epoch=//p' "$file")"
+    r_date="$(sed -n 's/^date=//p' "$file")"
+    case "$r_epoch" in ""|*[!0-9]*) miss invalid-receipt "receipt has no valid epoch" ;; esac
+    r_body="$(receipt_body "$r_epoch" "$r_date")"
+    r_mac="$(mac_of "$r_body")" || miss invalid-receipt "receipt key missing"
+    [ "$(cat "$file")" = "$r_body"$'\n'"mac=$r_mac" ] ||
+        miss invalid-receipt "receipt failed verification (forged, edited, or recorded in another environment)"
+    age=$(( $(now_epoch) - r_epoch ))
+    max="${COMMANDEM_TESTED_TREE_MAX_AGE_SECS:-604800}"
+    [ "$age" -ge -300 ] || miss future "receipt is dated in the future"
+    [ "$age" -le "$max" ] || miss stale "receipt is ${age}s old (limit ${max}s)"
     memo hit recorded-pass
-    echo "tested-tree: recorded pass for tree $tree ($suite, $(sed -n 's/^date=//p' "$file"), $tc)"
+    echo "tested-tree: recorded pass for tree $tree ($suite, $r_date, $tc)"
     exit 0
     ;;
 *) usage ;;
