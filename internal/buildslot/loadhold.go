@@ -98,6 +98,18 @@ func holdDecision(p LoadPolicy, load float64, running int, waited time.Duration)
 	return false, ""
 }
 
+// releaseDecision is the admission rule for a release-priority job: it bypasses
+// the adaptive hold but not the hard ceiling the starvation guard uses.
+func releaseDecision(p LoadPolicy, load float64) (admit bool, outcome string) {
+	if p.Threshold <= 0 || load <= p.Threshold {
+		return true, "load dropped"
+	}
+	if p.Hard > 0 && load >= p.Hard {
+		return false, ""
+	}
+	return true, "hold bypassed: release"
+}
+
 // Disclosure is the stderr line for an admission that overrode the threshold.
 func (h HoldInfo) Disclosure(waited time.Duration) string {
 	jobs := "jobs"
@@ -107,6 +119,8 @@ func (h HoldInfo) Disclosure(waited time.Duration) string {
 	switch h.Outcome {
 	case "starvation guard":
 		return fmt.Sprintf("admitted after %s: load %.0f > %.0f, only %d %s running", waited.Round(time.Second), h.Load, h.Threshold, h.Running, jobs)
+	case "hold bypassed: release":
+		return fmt.Sprintf("admitted at release priority: load %.0f > %.0f, the load hold was bypassed (still under the hard ceiling)", h.Load, h.Threshold)
 	case "sole job":
 		return fmt.Sprintf("admitted: load %.0f > %.0f but no other heavy job is running (under the hard ceiling)", h.Load, h.Threshold)
 	}

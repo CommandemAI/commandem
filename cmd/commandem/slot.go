@@ -88,7 +88,7 @@ func cmdSlot(cmd *cobra.Command, args []string) int {
 		tail, _ := cmd.Flags().GetInt("tail")
 		dash := cmd.ArgsLenAtDash()
 		if dash < 0 || len(args) <= dash {
-			fmt.Fprintln(os.Stderr, "commandem: usage: commandem slot run [--label X] [--priority fast|normal|background] [--tail N] -- <command> [args...]")
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem slot run [--label X] [--priority fast|normal|background|release] [--tail N] -- <command> [args...]")
 			return 2
 		}
 		if tail < 0 {
@@ -216,6 +216,12 @@ func slotRun(label, prioFlag string, argv []string) int {
 		}
 		prio = p
 	}
+	if prio == buildslot.PriorityRelease && (os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1") {
+		// Dispatch-shaped choice: jumping the queue is the owner's, never an unattended run's.
+		_ = refusals.Record(refusals.SourceBuildSlot, "release_priority", argv[0])
+		fmt.Fprintln(os.Stderr, "commandem: slot run --priority release is refused inside an unattended agent run or a plugin; it is the owner's choice (start it from your own terminal).")
+		return 1
+	}
 	if err := buildslot.CheckDir(); err != nil {
 		_ = refusals.Record(refusals.SourceBuildSlot, "slot_dir", argv[0]) // best-effort; never changes the outcome
 		fmt.Fprintf(os.Stderr, "commandem: slot run: %v\n", err)
@@ -262,6 +268,7 @@ func slotRun(label, prioFlag string, argv []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: slot: load hold disabled (%s).\n", policy.Source)
 		}
 		job := newSlotJob(label, argv)
+		job.update(func(j *buildslot.Job) { j.Priority = string(prio) })
 		ctx, cancel := context.WithCancel(context.Background())
 		sigc := make(chan os.Signal, 1)
 		if os.Getenv(slotDetachedEnv) == "1" {
@@ -287,6 +294,7 @@ func slotRun(label, prioFlag string, argv []string) int {
 			Label:   label,
 			Command: strings.Join(argv, " "),
 			Fast:    prio == buildslot.PriorityFast,
+			Release: prio == buildslot.PriorityRelease,
 			Session: writeWindowCallerSession(),
 			Policy:  policy,
 			OnHold: func(load float64, p buildslot.LoadPolicy, waited time.Duration) {

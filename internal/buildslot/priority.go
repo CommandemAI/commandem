@@ -18,15 +18,20 @@ const (
 	PriorityFast       Priority = "fast"
 	PriorityNormal     Priority = "normal"
 	PriorityBackground Priority = "background"
+	// PriorityRelease is for an RC or release build the owner is waiting on: it
+	// queues ahead of normal and background jobs and bypasses the load-adaptive
+	// hold (never the hard ceiling), and it never interrupts a running job.
+	// Owner-chosen only: refused in unattended runs and plugins.
+	PriorityRelease Priority = "release"
 )
 
 // ParsePriority validates an explicit --priority value.
 func ParsePriority(s string) (Priority, error) {
 	switch p := Priority(strings.ToLower(strings.TrimSpace(s))); p {
-	case PriorityFast, PriorityNormal, PriorityBackground:
+	case PriorityFast, PriorityNormal, PriorityBackground, PriorityRelease:
 		return p, nil
 	}
-	return "", fmt.Errorf("unknown priority %q (fast|normal|background)", s)
+	return "", fmt.Errorf("unknown priority %q (fast|normal|background|release)", s)
 }
 
 // fastLabels is the whole definition of a "short focused job": an explicit
