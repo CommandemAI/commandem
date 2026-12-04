@@ -319,3 +319,76 @@ def append_jsonl(path, obj):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "a") as f:
         f.write(json.dumps(obj) + "\n")
+
+
+# ---- image input (m-08794a0d) ------------------------------------------------
+# Built from RECORDED evidence only, never a live CLI call (the CLI help was
+# blocked by the approval hook): the 2026-12-03 native Grok ACP initialize
+# (promptCapabilities.image = true), Gemini's "@path" workspace rule as
+# implemented on main in 19bb74614 (attachGeminiChatImages), and the ACP image
+# content block {"type":"image","mimeType":...,"data":<base64>}.
+import base64 as _b64
+
+_IMAGE_MAGIC = {
+    "image/png": (b"\x89PNG\r\n\x1a\n",),
+    "image/jpeg": (b"\xff\xd8\xff",),
+    "image/gif": (b"GIF87a", b"GIF89a"),
+    "image/webp": (b"RIFF",),
+}
+
+
+def image_ok(mime, raw):
+    """True when `raw` really is the image type `mime` claims."""
+    return any(raw.startswith(m) for m in _IMAGE_MAGIC.get(mime, ()))
+
+
+def acp_image_blocks(prompt_blocks):
+    return [b for b in prompt_blocks if isinstance(b, dict) and b.get("type") == "image"]
+
+
+def acp_check_images(prompt_blocks, advertised):
+    """(count, error). A peer that did not advertise promptCapabilities.image
+    refuses any image block (JSON-RPC invalid params); one that did validates
+    each block's mimeType, base64 payload and magic bytes."""
+    blocks = acp_image_blocks(prompt_blocks)
+    if not blocks:
+        return 0, None
+    if not advertised:
+        return 0, "image content is not supported by this agent"
+    for i, b in enumerate(blocks):
+        try:
+            raw = _b64.b64decode(b.get("data", ""), validate=True)
+        except Exception:
+            return 0, "image %d is not valid base64" % (i + 1)
+        if not image_ok(b.get("mimeType", ""), raw):
+            return 0, "image %d is not a supported image" % (i + 1)
+    return len(blocks), None
+
+
+def flag_true(name):
+    return os.environ.get(name, "").lower() in ("1", "true", "yes")
+
+
+def gemini_image_refs(argv, prompt, cwd):
+    """Gemini headless reads images through "@<path>" tokens in the -p prompt,
+    and only inside its workspace: the CLI refuses an absolute @path outside the
+    cwd or an --include-directories entry. Returns (paths, error)."""
+    allowed = [os.path.realpath(cwd)]
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--include-directories" and i + 1 < len(argv):
+            allowed.append(os.path.realpath(argv[i + 1]))
+            i += 1
+        i += 1
+    paths = []
+    for tok in prompt.replace("\\ ", "\0").split():
+        if not tok.startswith("@") or len(tok) < 2:
+            continue
+        path = tok[1:].replace("\0", " ")
+        real = os.path.realpath(path)
+        if not any(real == a or real.startswith(a + os.sep) for a in allowed):
+            return [], "path %s is not in the workspace" % path
+        if not os.path.exists(real):
+            return [], "file not found: %s" % path
+        paths.append(real)
+    return paths, None
