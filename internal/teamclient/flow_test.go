@@ -621,3 +621,28 @@ func TestEnrollNoticeNamesRoleGrantAndConfirm(t *testing.T) {
 		}
 	}
 }
+
+// The owner's Mac republishes the root-signed packet, so a second rewrap
+// finds nothing to wrap and the recovered Mac reads.
+func TestOwnerRewrapRepublishesThePacketAndIsIdempotent(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	o.a.share(o, "alpha")
+	o.a.push(o, "alpha", boardWith(markerTitle))
+	fresh := newMac(t, o.srv, o.a.email)
+	fresh.enroll(o.srv)
+	if _, err := fresh.env.Recover(o.ctx, o.label, o.srv.URL, o.ws, o.code); err != nil {
+		t.Fatal(err)
+	}
+	r1, err := o.a.env.Rewrap(o.ctx, o.label)
+	if err != nil || len(r1.Devices) != 1 {
+		t.Fatalf("first owner rewrap: %+v %v", r1, err)
+	}
+	r2, err := o.a.env.Rewrap(o.ctx, o.label)
+	if err != nil || len(r2.Devices) != 0 {
+		t.Fatalf("second owner rewrap must be a no-op: %+v %v", r2, err)
+	}
+	pr, err := fresh.env.Pull(o.ctx, o.label)
+	if err != nil || len(pr.Boards) != 1 {
+		t.Fatalf("recovered Mac must read: %+v %v", pr, err)
+	}
+}
