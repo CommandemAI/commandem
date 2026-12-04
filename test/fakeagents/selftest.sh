@@ -69,6 +69,21 @@ mut muse muse 's/if p.get("excludeItems") is not True:/if False:/'
 mut goose goose 's/print("1.51.0")/print("goose version v3.28.0")/'
 mut acp fakeagent_common.py 's/for r in transcript_read(tpath(sid)):/for r in []:/'
 mut local localserver 's/users\[:-1\]/[]/'
+# Image input (m-08794a0d): each fake accepts an image only where the real peer would
+# (recorded evidence, see selftest_images.py), and each check fails when broken.
+python3 "${here}/selftest_images.py" "${here}" >/dev/null || fail "image selftest"
+imut() { # <file> <sed-expression>
+  local copy="${tmp}/imut"
+  rm -rf "${copy}"; cp -R "${here}" "${copy}"
+  sed -i.bak "$2" "${copy}/$1"
+  cmp -s "${copy}/$1" "${here}/$1" && fail "image mutation for $1 changed nothing"
+  if python3 "${copy}/selftest_images.py" "${copy}" >/dev/null 2>&1; then
+    fail "image selftest still passed with $1 broken"
+  fi
+}
+imut grok 's/"image": flag_true("FAKE_GROK_IMAGE")/"image": True/'
+imut fakeagent_common.py 's/if not advertised:/if False:/'
+imut fakeagent_common.py 's/if not any(real == a or real.startswith(a + os.sep) for a in allowed):/if False:/'
 # Transcripts the history flows (F5) and stuck-turn recovery read.
 grep -q '"task_complete"' "${tmp}"/.codex/sessions/*/*/*/rollout-*.jsonl || fail "codex rollout has no task_complete"
 grep -q '"gemini"' "${tmp}"/.gemini/tmp/*/chats/session-*.jsonl || fail "gemini chat file not written"
