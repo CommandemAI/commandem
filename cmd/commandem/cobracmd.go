@@ -405,6 +405,8 @@ func subcommands() []*cobra.Command {
 		leafCobra("brief", "Sync Commandem awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the changes (default: dry run, writes nothing).")
+				fs.Bool("morning", false, "Show the morning brief (what finished or failed overnight, owner steps waiting, the nightly result, usage headroom) from deterministic data; with --json emits {\"morning_brief\": {...}}. Writes nothing.")
+				fs.Bool("dismiss", false, "With --morning: dismiss today's brief (it shows again tomorrow).")
 				fs.Bool("edit", false, "Open the directives source (directives.md) in $EDITOR, then exit.")
 				fs.String("group", "", "Scope to one group's projects, and append that group's directives.")
 				fs.Bool("mirrors", false, "Create missing AGENTS.md + GEMINI.md mirrors; existing mirrors always sync.")

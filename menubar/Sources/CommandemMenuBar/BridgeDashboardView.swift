@@ -20,6 +20,8 @@ struct BridgeDashboardContent: View {
     /// The Admiral tile (S11): its own view observes the status store, so a
     /// status update never re-evaluates the Bridge. Tap opens the Admiral tab.
     var admiral: BridgeAdmiralTile? = nil
+    /// The morning brief card (Mission m-179a8ce1): the first thing on the Bridge.
+    var morningBrief: MorningBriefCard? = nil
     var launchSquadron: () -> Void = {}
     var openPlan: () -> Void = {}
     var toggleCommandSection: (BridgeCommandSection) -> Void = { _ in }
@@ -27,6 +29,7 @@ struct BridgeDashboardContent: View {
     @Binding var quietProjectsExpanded: Bool
 
     var body: some View {
+        if let morningBrief { morningBrief }
         DashTileGrid(tiles: BridgeDashboard.tiles(derived.counts), trailing: admiral.map { AnyView($0) }) { tile in
             DashTile(tile: tile, role: .filter(selected: false, action: { selectTile(tile.id) })) {
                 if tile.id == "usage", !derived.counts.usage.isEmpty { DashUsageMeters(meters: derived.counts.usage) }

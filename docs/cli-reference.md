@@ -1886,8 +1886,10 @@ Sync Commandem awareness + standing directives into every project's CLAUDE.md (w
 | flag | meaning |
 |---|---|
 | `--apply` | Write the changes (default: dry run, writes nothing). |
+| `--dismiss` | With --morning: dismiss today's brief (it shows again tomorrow). |
 | `--edit` | Open the directives source (directives.md) in $EDITOR, then exit. |
 | `--group` | Scope to one group's projects, and append that group's directives. |
+| `--morning` | Show the morning brief (what finished or failed overnight, owner steps waiting, the nightly result, usage headroom) from deterministic data; with --json emits {"morning_brief": {...}}. Writes nothing. |
 | `--body-file` | With --section-set/--section-add: file holding the section body, or - for stdin. |
 | `--expect-hash` | With a section write: the hash --sections returned; the write is refused (exit 3) if the file changed since. |
 | `--json` | With --sections or a section write: emit machine-readable output. |

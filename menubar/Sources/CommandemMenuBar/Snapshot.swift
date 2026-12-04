@@ -2860,6 +2860,11 @@ enum Snapshot {
             renderAdmiralSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "morning-brief" {
+            unsetenv("COMMANDEM_SNAPSHOT_ONLY")
+            renderMorningBriefSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "squadron-launch" {
             unsetenv("COMMANDEM_SNAPSHOT_ONLY")
             renderSquadronLaunchSamples(into: dir)
@@ -10347,6 +10352,7 @@ enum Snapshot {
         CoordinationTileFixture.render(into: dir)
         #endif
         renderAdmiralSamples(into: dir)
+        renderMorningBriefSamples(into: dir)
         renderSquadronLaunchSamples(into: dir)
         renderBotsSamples(into: dir)
         renderChatTabSearchSamples(into: dir)
