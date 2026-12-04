@@ -1476,7 +1476,7 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 	// cap a long-lived stream. A non-net/http ResponseWriter (e.g. a test
 	// double) returns http.ErrNotSupported here, which is expected and inert.
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
-	fw := &flushWriter{w: w}
+	fw := &webChatErrorSanitizer{w: &flushWriter{w: w}}
 
 	ctx := r.Context()
 	opts := agents.ChatOpts{
