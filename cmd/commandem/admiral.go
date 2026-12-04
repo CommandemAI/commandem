@@ -157,11 +157,9 @@ func cmdAdmiral(cmd *cobra.Command, args []string) int {
 		if forStr == "" || err != nil {
 			return bad("admiral mute needs --for DURATION (for example 2h), got %q", forStr)
 		}
-		trigger := strings.ToUpper(args[1])
-		for _, named := range []string{rules.TriggerRegressedAfterPass, rules.TriggerDoneWithoutReceipt} {
-			if strings.EqualFold(args[1], named) {
-				trigger = named
-			}
+		trigger := strings.ToLower(args[1])
+		if !admiral.ValidTrigger(trigger) {
+			trigger = strings.ToUpper(args[1])
 		}
 		until, err := w.Mute(trigger, d)
 		if err != nil {
