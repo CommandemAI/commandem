@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Mission m-9f0d252a: the posture classifier on the spellings that real
@@ -73,6 +74,48 @@ func TestPostureClassifierCatchesRealSpellings(t *testing.T) {
 		{"commandem policy floor", `commandem policy floor --disable`, "commandem policy floor"},
 		{"commandem prefs set", `commandem prefs --set autonomy=full`, "commandem prefs"},
 		{"defaults write", `defaults write ai.commandem.app key -bool true`, "app preferences"},
+		// N1 (review round 2)
+		{"sed -Ei", `sed -Ei 's/a/b/' "` + e.sd + `/policy.toml"`, "policy.toml"},
+		{"sed -ni", `sed -ni 's/a/b/p' "` + e.sd + `/policy.toml"`, "policy.toml"},
+		{"sed -i.bak", `sed -i.bak s/a/b/ "` + e.sd + `/policy.toml"`, "policy.toml"},
+		{"sed -E -i", `sed -E -i '' s/a/b/ "` + e.sd + `/policy.toml"`, "policy.toml"},
+		{"export then var", `export D="` + e.sd + `"; sed -i '' s/a/b/ "$D/policy.toml"`, "policy.toml"},
+		{"local then var", `local D="` + e.sd + `"; rm "$D/policy.toml"`, "policy.toml"},
+		{"declare then var", `declare -x D="` + e.sd + `"; rm "$D/policy.toml"`, "policy.toml"},
+		{"dd of=", `dd if=/dev/null of="` + e.sd + `/policy.toml"`, "policy.toml"},
+		{"--output=", `sort --output="` + e.sd + `/policy.toml" /tmp/in`, "policy.toml"},
+		{"tilde after equals", `OUT=~/Library/"Application Support"/commandem/policy.toml; sed -i '' s/a/b/ "$OUT"`, "policy.toml"},
+		{"tilde after colon", `PATH=/usr/bin:~/Library/"Application Support"/commandem/x; rm ~/Library/"Application Support"/commandem/policy.toml`, "policy.toml"},
+		{"globbed directory segment", `rm ~/Library/App*/commandem/policy.toml`, "policy.toml"},
+		{"globbed middle segment", `rm ~/Lib*/Application\ Support/comm*/settings.toml`, "settings.toml"},
+		{"ancestor rm -rf", `rm -rf ~/Library/"Application Support"`, supportDirTarget},
+		{"ancestor mv", `mv ~/Library /tmp/gone`, supportDirTarget},
+		{"pushd then relative", `pushd "` + e.sd + `" >/dev/null; rm policy.toml`, "policy.toml"},
+		{"brace expansion", `rm "` + e.sd + `"/{policy,settings}.toml`, "settings.toml"},
+		{"clobber redirect", `echo x >| "` + e.sd + `/policy.toml"`, "policy.toml"},
+		{"redirect on a commandem segment", `commandem status > "` + e.sd + `/policy.toml"`, "policy.toml"},
+		{"redirect on a cd segment", `cd . > "` + e.sd + `/policy.toml"`, "policy.toml"},
+		{"redirect on a defaults segment", `defaults read x > "` + e.sd + `/settings.toml"`, "settings.toml"},
+		// N3/N4
+		{"cp destination", `cp /tmp/x "` + e.sd + `/policy.toml"`, "policy.toml"},
+		{"mv source", `mv "` + e.sd + `/policy.toml" /tmp/x`, "policy.toml"},
+		{"rsync destination", `rsync -a /tmp/x "` + e.sd + `/settings.toml"`, "settings.toml"},
+		{"tar into the dir", `tar -xf /tmp/a.tar -C "` + e.sd + `"`, supportDirTarget},
+		{"find delete", `find "` + e.sd + `" -name policy.toml -delete`, supportDirTarget},
+		{"policy grants revoke", `commandem policy grants --revoke abc`, "commandem policy --revoke"},
+		{"policy floor-mode", `commandem policy floor-mode disclosed`, "commandem policy floor-mode"},
+		{"policy disable-floor", `commandem policy disable-floor`, "commandem policy disable-floor"},
+		{"prefs clear", `commandem prefs autonomy --clear`, "commandem prefs"},
+		{"slot run wrapper", `commandem slot run --label x -- commandem policy add ssh`, "commandem policy add"},
+		{"roles set", `commandem roles set x y`, "commandem roles set"},
+		{"limits set", `commandem limits set x 1`, "commandem limits set"},
+		{"link allow", `commandem link allow abc`, "commandem link allow"},
+		{"link config enable", `commandem link config --enable`, "commandem link --enable"},
+		{"instructions trust", `commandem instructions trust x`, "commandem instructions trust"},
+		{"defaults -app", `defaults write -app Commandem key -bool true`, "app preferences"},
+		{"defaults currentHost", `defaults -currentHost write ai.commandem.app k -bool true`, "app preferences"},
+		{"plutil on the plist", `plutil -replace k -bool true ~/Library/Preferences/ai.commandem.app.plist`, "the Commandem preferences plist"},
+		{"sed on the plist", `sed -i '' s/a/b/ ~/Library/Preferences/ai.commandem.app.plist`, "the Commandem preferences plist"},
 	} {
 		if got := e.bash(tc.cmd); !has(got, tc.want) {
 			t.Errorf("%s: %q -> %v, want %q", tc.name, tc.cmd, got, tc.want)
@@ -111,6 +154,27 @@ func TestPostureClassifierIgnoresReadsAndOtherFiles(t *testing.T) {
 		`echo hello > /tmp/out.txt`,
 		`git status`,
 		`go test ./...`,
+		// N3 false positives that become hard refusals in agent runs
+		`find "` + e.sd + `" -name '*.toml'`,
+		`du -sh "` + e.sd + `"`,
+		`sort "` + e.sd + `/policy_audit.jsonl" | uniq -c | cut -d' ' -f2`,
+		`xxd "` + e.sd + `/policy.toml"`,
+		`open "` + e.sd + `"`,
+		`cp "` + e.sd + `/policy.toml" /tmp/backup.toml`,   // reads the posture file
+		`rsync -a "` + e.sd + `/policy.toml" /tmp/backup/`, // destination is elsewhere
+		`tar -cf /tmp/backup.tar -C /tmp .`,                // unrelated archive
+		`tar -tf /tmp/a.tar`,
+		`commandem policy grants`, // lists
+		`commandem policy grants --json`,
+		`commandem policy myproject`,
+		`commandem policy --json`,
+		`commandem prefs`,
+		`commandem prefs autonomy`,
+		`COMMANDEM_SUPPORT_DIR=/tmp/fixture commandem policy add ssh`, // a private fixture
+		`COMMANDEM_HOME=/tmp/fixture commandem prefs --set x=1`,
+		"cat <<'EOF' > /tmp/note.txt\nrm \"" + e.sd + "/policy.toml\"\nEOF", // heredoc body is text
+		`ls ~/Library`,
+		`cp /tmp/x ~`, // an ancestor as a copy destination
 	} {
 		if got := e.bash(cmd); len(got) != 0 {
 			t.Errorf("%q must not be classified as a posture change, got %v", cmd, got)
@@ -127,5 +191,39 @@ func TestPostureClassifierIgnoresReadsAndOtherFiles(t *testing.T) {
 	got := PostureTargets(PostureQuery{SupportDir: e.sd, Home: e.home, Cwd: e.repo, Tool: "Write", FilePath: filepath.Join(e.repo, "settings.toml")})
 	if len(got) != 0 {
 		t.Errorf("a project's settings.toml is not the support dir's: %v", got)
+	}
+}
+
+// N7: the classifier runs on every gated call. A typical call must cost well
+// under a millisecond; EvalSymlinks per word is the dominant term.
+func BenchmarkPostureTargets(b *testing.B) {
+	home := b.TempDir()
+	sd := filepath.Join(home, "Library", "Application Support", "commandem")
+	repo := filepath.Join(home, "Code", "proj")
+	for _, d := range []string{sd, repo} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			b.Fatal(err)
+		}
+	}
+	q := PostureQuery{SupportDir: sd, Home: home, Cwd: repo, Tool: "Bash",
+		Command:    `cd ` + repo + ` && go test ./internal/... -run X -count=1 2>&1 | tail -20 && git status --short && sed -n 1,40p internal/agents/chatperm.go`,
+		Candidates: nil}
+	q.Candidates = []string{q.Command}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		PostureTargets(q)
+	}
+}
+
+func TestPostureClassifierIsCheap(t *testing.T) {
+	e := newPostureEnv(t)
+	cmd := `cd ` + e.repo + ` && go test ./internal/... -run X -count=1 2>&1 | tail -20 && git status --short && sed -n 1,40p internal/agents/chatperm.go`
+	start := time.Now()
+	const n = 200
+	for i := 0; i < n; i++ {
+		e.bash(cmd)
+	}
+	if per := time.Since(start) / n; per > 5*time.Millisecond {
+		t.Fatalf("classifier costs %v per call; the gate runs it on every request", per)
 	}
 }
