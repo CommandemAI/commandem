@@ -864,7 +864,7 @@ func (s *Server) audited(w http.ResponseWriter, r *http.Request, action, object 
 		s.audit.append(entry)
 		var refused *statusError
 		if errors.Is(err, errConfigAdmin) {
-			http.Error(w, err.Error(), http.StatusConflict)
+			http.Error(w, safeerr.Clean(errConfigAdmin.Error(), "this admin can only be changed in the server configuration"), http.StatusConflict)
 		} else if errors.As(err, &refused) {
 			workspaceError(w, refused)
 		} else {

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/safeerr"
 	"github.com/CommandemAI/commandem/internal/serverteam"
 )
 
@@ -91,9 +92,9 @@ func (t *teams) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, errNoOrg), errors.Is(err, errNoInvite):
 		http.Error(w, "not found", http.StatusNotFound)
 	case errors.Is(err, errForbidden):
-		http.Error(w, err.Error(), http.StatusForbidden)
+		http.Error(w, safeerr.Clean(errForbidden.Error(), "not allowed"), http.StatusForbidden)
 	case errors.Is(err, errLastOwner):
-		http.Error(w, err.Error(), http.StatusConflict)
+		http.Error(w, safeerr.Clean(errLastOwner.Error(), "an organization always has an Owner"), http.StatusConflict)
 	case errors.Is(err, errLimit):
 		http.Error(w, "limit reached", http.StatusConflict)
 	case errors.Is(err, errRate):
