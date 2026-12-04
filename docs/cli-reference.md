@@ -2248,7 +2248,7 @@ Hold one of this machine's build slots while a heavy command runs (`slot run -- 
 |---|---|
 | `--json` | With status or stats: emit machine-readable output. |
 | `--label` | With run: a name shown to waiters and in status. |
-| `--priority` | With run: fast (reserved fast slot, never demoted), normal, or background (nice 10); default by label. |
+| `--priority` | With run: fast (reserved fast slot, never demoted), normal, background (nice 10), or release (an RC build the owner waits on: queues ahead of normal and background jobs, bypasses the load hold below the hard ceiling, never interrupts a running job; refused in unattended runs and plugins); default by label. |
 | `--since` | With stats: only runs that finished within this window (e.g. 90m, 36h, 7d). |
 | `--tail` | With run: keep only the last N lines of the command's output (stdout and stderr together) and print them when it ends; the command's exit code is kept. Use instead of piping to tail. |
 
