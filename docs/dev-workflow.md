@@ -250,6 +250,12 @@ operational rules live in the lane rules file; this is the policy.
   verified `swift-full` tested-tree memo (recorded by the VM batch) covers the
   tree, which makes that memo read by something; it never moves `last_green`.
   `COMMANDEM_PLANT_TEST_FAILURE=1` in the nightly must file a red owner step.
+  `scripts/flaky-ledger.py` reads the per-test `*.test.jsonl` results: a test
+  that failed and passed on the same commit is `flaky`; a failure is re-run once
+  at `-p 1` and `passed-on-retry` is its own state, never green (exit 3);
+  quarantine entries need an expiry date and an expired one is red. The nightly
+  runs it on a failed Go run and adds its lines to the owner step. Server
+  results share the same files; no separate server line yet.
 
 ## Scoped pre-push tests, full suite in the background (owner decision 2026-12-02)
 
