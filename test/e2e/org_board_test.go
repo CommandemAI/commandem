@@ -216,12 +216,13 @@ func TestOrgBoardEndToEnd(t *testing.T) {
 		t.Fatalf("remove without confirmation: %s", e)
 	}
 	rm := orgJSONOut(t, mustOK(a, nil, "", "remove", "acme", "b@example.com", "--yes", "--json"))
-	if !strings.Contains(string(rm["remove"]), `"rotation_pending": true`) {
-		t.Fatalf("remove --json: %s", rm["remove"])
+	if !strings.Contains(string(rm["remove"]), `"rotated": true`) || !strings.Contains(string(rm["remove"]), `"rotation_pending": false`) {
+		t.Fatalf("remove --json must rotate by default: %s", rm["remove"])
 	}
 	mustFail(b, nil, "", "pull", "acme")
+	// a second rotate still works and moves to the next epoch.
 	rot := orgJSONOut(t, mustOK(a, nil, "", "rotate", "acme", "--yes", "--json"))
-	if !strings.Contains(string(rot["rotate"]), `"epoch": 1`) {
+	if !strings.Contains(string(rot["rotate"]), `"epoch": 2`) {
 		t.Fatalf("rotate --json: %s", rot["rotate"])
 	}
 

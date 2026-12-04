@@ -535,6 +535,9 @@ type RemoveResult struct {
 	FrozenBoards    int
 	FreezesPending  int
 	RotationPending bool
+	// Rotated is true when the same call also started a new key epoch.
+	Rotated      bool
+	RotatedEpoch uint64
 }
 
 // Remove ends a member's access: the server stops serving them and freezes
@@ -948,5 +951,21 @@ func (e *Env) Rewrap(ctx context.Context, label string) (*RewrapResult, error) {
 		}
 		res.Devices = append(res.Devices, d.ID)
 	}
+	return res, nil
+}
+
+// RemoveAndRotate removes a member and, unless rotate is false, starts a new
+// key epoch in the same call so nothing new is readable to the removed
+// device. When rotation fails the removal stands and the error says so.
+func (e *Env) RemoveAndRotate(ctx context.Context, label, email string, rotate bool) (*RemoveResult, error) {
+	res, err := e.Remove(ctx, label, email)
+	if err != nil || !rotate {
+		return res, err
+	}
+	rot, err := e.Rotate(ctx, label)
+	if err != nil {
+		return res, fmt.Errorf("%s was removed, but the key rotation failed (%w); run `commandem org rotate %s` so nothing new is readable to them", res.Email, err, label)
+	}
+	res.Rotated, res.RotatedEpoch, res.RotationPending = true, rot.Epoch, false
 	return res, nil
 }
