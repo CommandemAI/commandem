@@ -45,6 +45,7 @@ import (
 
 	"crypto/rand"
 	"encoding/hex"
+	"github.com/CommandemAI/commandem/internal/agentpolicy"
 	"github.com/CommandemAI/commandem/internal/approvals"
 	"github.com/CommandemAI/commandem/internal/chattransport"
 	"github.com/CommandemAI/commandem/internal/policy"
@@ -183,6 +184,11 @@ type permGate struct {
 	// every matched call prompts. See autonomy.go.
 	tier AutonomyTier
 
+	// globalPin is the digest of the global policy.toml when this chat
+	// session started. A mid-session edit of that file lifts nothing for this
+	// session (policy.LoadGlobalPinned). Mission m-9f0d252a.
+	globalPin [32]byte
+
 	// policy is the session's effective fleet policy: ask-tier rules make a
 	// call ALWAYS prompt (even in bypass tiers that would auto-approve it).
 	policy policy.Effective
@@ -228,7 +234,8 @@ func newPermGate(emit func(ChatEvent), project string, incognito bool, postures 
 	return &permGate{
 		dir: dir, sock: sock, project: project, ln: ln, emit: emit, incognito: incognito,
 		approvalPosture: posture, approvalPostureBound: postureBound,
-		pending: map[string]chan permDecision{},
+		globalPin: policy.GlobalDigest(),
+		pending:   map[string]chan permDecision{},
 	}, nil
 }
 
@@ -412,7 +419,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	}
 	// A source can become unreadable after this chat starts. Check before
 	// consuming any grant, including file actions and session permissions.
-	currentPolicy := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(g.workingDir))
+	currentPolicy := policy.EffectiveMerge(policy.LoadGlobalPinned(g.globalPin), policy.LoadProject(g.workingDir))
 	sourceErr := currentPolicy.ApprovalSourceError()
 	loadedPolicies := []policy.Effective{currentPolicy}
 	if sourceErr != nil {
@@ -439,6 +446,33 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 		writeDecision(conn, permDecision{Decision: "deny", Reason: sourceErr.Error()})
 		return
+	}
+	// POSTURE FILES (Mission m-9f0d252a step 1, owner decision 2026-12-04): a
+	// call that changes the support dir's policy.toml, settings.toml, grant
+	// files or policy_audit.jsonl changes what agents may do. Never silent. In
+	// Full access (a human present) it is allowed, journaled with cause
+	// gate_control and flagged on the Bridge until the owner dismisses it; in
+	// every other mode it asks the owner (the card below); a run with no human
+	// is refused. The owner's own Ask rule still asks in Full.
+	postureFiles := postureTargetsFor(p)
+	if len(postureFiles) > 0 {
+		if g.approvalPosture.unattended || os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "" {
+			const reason = "An agent run may not change Commandem's own permission files (" +
+				"policy.toml, settings.toml, grants, audit log); it needs the owner."
+			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+			g.journalPosture(id, project, provider, p, postureFiles, "deny", reason)
+			writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
+			return
+		}
+		if _, asks := policyAskMatch(currentPolicy, p.ToolName, policyQuery); g.fullAccess() && !asks {
+			reason := "Full access: this call changes " + strings.Join(postureFiles, ", ") +
+				", which controls what agents may do; allowed and flagged for the owner"
+			recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
+			g.journalPosture(id, project, provider, p, postureFiles, "allow", reason)
+			appendPostureFlags(id, project, firstNonEmpty(provider, "claude"), session, p.ToolName, postureFiles)
+			writeDecision(conn, permDecision{Decision: "allow", Reason: reason})
+			return
+		}
 	}
 	// This diagnostic is narrower than ordinary policy Ask: native-prefix
 	// equivalence of the winning owner exception has not been qualified.
@@ -546,6 +580,10 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	askNote, isPolicyAsk := policyAskMatch(currentPolicy, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	if inactiveGrantReason != "" {
 		askNote, isPolicyAsk = inactiveGrantReason, true
+	}
+	if len(postureFiles) > 0 {
+		askNote, isPolicyAsk = "this call changes "+strings.Join(postureFiles, ", ")+
+			", which controls what agents may do", true
 	}
 	if repairReason != "" {
 		askNote, isPolicyAsk = repairReason, true
@@ -759,6 +797,11 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		Pattern:       allowPattern,
 	}
 	card, cause := claudeApprovalProvenance(g, card, sourceErr != nil, inactiveGrantReason != "", repairReason != "")
+	if len(postureFiles) > 0 && !card.Floor {
+		card = approvalCard(card, approvalSourceGate, "This call changes "+strings.Join(postureFiles, ", ")+
+			", which controls what agents may do; it needs your approval.")
+		cause = CauseGateControl
+	}
 	card = journalPresentedApproval(card, journalRow{
 		Project: project, Agent: firstNonEmpty(provider, "claude"), Mode: g.tier.String(),
 		Kind: auditKind, Cause: cause, Preview: hookApprovalAuditPreview(p), Incognito: g.incognito,
@@ -1847,6 +1890,62 @@ type auditEntry struct {
 	Stage          string `json:"stage,omitempty"`
 	ApprovalSource string `json:"approval_source,omitempty"`
 	ApprovalReason string `json:"approval_reason,omitempty"`
+}
+
+// postureTargetsFor classifies one hook request against the posture files.
+func postureTargetsFor(p hookPayload) []string {
+	var candidates []string
+	if p.ToolName == "Bash" {
+		candidates = codexDenyCandidates(bashCommand(p.ToolName, p.ToolInput))
+	}
+	return agentpolicy.PostureTargets(filepath.Dir(support.Path("policy.toml")), p.ToolName,
+		toolFilePath(p.ToolName, p.ToolInput), candidates)
+}
+
+// journalPosture writes the v=2 row for a posture-file call that did not reach
+// a card: cause gate_control, the decision and the files named in the reason.
+func (g *permGate) journalPosture(id, project, provider string, p hookPayload, files []string, decision, reason string) {
+	causes := []string{CauseGateControl}
+	if g.fullAccess() {
+		causes = append(causes, CauseModeFull)
+	}
+	writeApprovalJournal(journalRow{ID: id, Project: project, Agent: firstNonEmpty(provider, "claude"),
+		Mode: g.tier.String(), Tool: p.ToolName, Preview: hookApprovalAuditPreview(p),
+		Kind: "gate", Decision: decision, Reason: reason, Cause: CauseGateControl, Causes: causes,
+		Resolution: ResolutionAuto, Decider: "policy", Incognito: g.incognito})
+}
+
+// postureFlag is one record in posture_flags.jsonl: a posture-file change the
+// Bridge shows until the owner dismisses it.
+type postureFlag struct {
+	V       int    `json:"v"`
+	ID      string `json:"id"`
+	TS      string `json:"ts"`
+	File    string `json:"file"`
+	Project string `json:"project,omitempty"`
+	Agent   string `json:"agent"`
+	Session string `json:"session,omitempty"`
+	Tool    string `json:"tool,omitempty"`
+}
+
+// appendPostureFlags records one flag per changed file, best effort (the audit
+// row is the evidence; a failed flag append never changes the decision).
+func appendPostureFlags(id, project, agent, session, tool string, files []string) {
+	ts := time.Now().UTC().Format(time.RFC3339)
+	for _, f := range files {
+		b, err := json.Marshal(postureFlag{V: 1, ID: id + ":" + f, TS: ts, File: f, Project: project,
+			Agent: agent, Session: session, Tool: tool})
+		if err == nil {
+			_ = store.AppendLine(support.Path("posture_flags.jsonl"), b, 0o600)
+		}
+	}
+}
+
+// fullAccess reports whether this gate serves a Full access chat (the
+// autonomy tier, or the ordinary-Full path chat.go arms for a watched Full
+// session).
+func (g *permGate) fullAccess() bool {
+	return g != nil && (g.tier == AutonomyFull || g.fullOrdinaryAuto)
 }
 
 // audit writes one gate outcome, redacting tool arguments when the session is
