@@ -29,7 +29,7 @@ import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from fakeagent_common import log, new_id, now_iso, slow_seconds  # noqa: E402
+from fakeagent_common import log, new_id, now_iso, slow_seconds, acp_check_images, flag_true  # noqa: E402
 
 
 class Peer:
@@ -140,7 +140,8 @@ class Peer:
             params = msg.get("params") or {}
             if method == "initialize":
                 self.respond(mid, {"protocolVersion": 1,
-                                   "agentCapabilities": {"loadSession": True},
+                                   "agentCapabilities": {"loadSession": True,
+                                                         "promptCapabilities": {"image": os.environ.get("FAKE_ACP_IMAGE", "").lower() in ("1", "true", "yes")}},
                                    "agentInfo": {"name": "fake-" + self.agent, "version": "0.0.0-fake"}})
             elif method == "session/new":
                 sid = new_id()
@@ -175,6 +176,13 @@ class Peer:
     def prompt(self, mid, params, sessions):
         sid = params.get("sessionId", "")
         prompt = "".join(p.get("text", "") for p in params.get("prompt", []) if p.get("type") == "text")
+        n_images, image_error = acp_check_images(params.get("prompt", []), flag_true("FAKE_ACP_IMAGE"))
+        if image_error:
+            log(self.agent, "image-refused", session=sid, error=image_error)
+            self.send({"id": mid, "error": {"code": -32602, "message": image_error}})
+            return
+        if n_images:
+            log(self.agent, "image", session=sid, count=n_images)
         rows = sessions.setdefault(sid, self.load(sid) or [])
         prior_users = [r["text"] for r in rows if r["role"] == "user"]
         rows.append({"role": "user", "text": prompt, "ts": now_iso() + ""})
