@@ -40,7 +40,7 @@ func matchProject(pattern string, projects []project.Project) *project.Project {
 			fmt.Fprintln(os.Stderr, "commandem: be more specific.")
 			fmt.Fprintln(os.Stderr, "commandem: patterns match by: exact name, unique prefix, or unique substring (case-insensitive).")
 		} else {
-			fmt.Fprintf(os.Stderr, "commandem: no project matches '%s'.\n", pattern)
+			fmt.Fprintln(os.Stderr, match.NoProjectLine(pattern))
 			// Point at the nearest names (typo/abbreviation), then give an
 			// actionable next command instead of dumping the whole registry.
 			if sugg := match.Suggest(pattern, names, 5); len(sugg) > 0 {
