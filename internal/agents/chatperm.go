@@ -1999,9 +1999,12 @@ func (g *permGate) evidence() *agentpolicy.PostureEvidence {
 		// the in-chat notice (the transcript is the owner's record of the turn).
 		g.postureEv.SetNotifier(func(c agentpolicy.PostureCall) {
 			if g.emit != nil {
-				g.emit(ChatEvent{Event: "notice", Ts: time.Now().UTC().Format(time.RFC3339),
+				// A system MESSAGE (it lands in the transcript, unlike the transient
+				// notice slot, which the next notice overwrites). It says journaled:
+				// a Bridge reader for posture_flags.jsonl does not exist yet.
+				g.emit(ChatEvent{Event: "message", Role: "system", Ts: time.Now().UTC().Format(time.RFC3339),
 					Text: "Commandem allowed a change to " + strings.Join(c.Files, ", ") +
-						" (permission or audit files). It is logged and flagged on the Bridge."})
+						" (permission or audit files). It is journaled in the audit log (cause gate_control) and posture_flags.jsonl."})
 			}
 		})
 	}

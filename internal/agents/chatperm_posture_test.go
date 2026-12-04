@@ -182,12 +182,21 @@ func TestPostureAllowIsAlsoReportedInChat(t *testing.T) {
 	f.drain()
 	saw := false
 	for _, e := range f.seen {
-		if e.Event == "notice" && strings.Contains(e.Text, "policy.toml") {
+		if e.Event == "message" && e.Role == "system" && strings.Contains(e.Text, "policy.toml") {
 			saw = true
+			if strings.Contains(e.Text, "Bridge") {
+				t.Errorf("the message claims a Bridge flag that no reader shows yet: %q", e.Text)
+			}
+			if !strings.Contains(e.Text, "journal") {
+				t.Errorf("the message must say the change is journaled: %q", e.Text)
+			}
+		}
+		if e.Event == "notice" && strings.Contains(e.Text, "policy.toml") {
+			t.Errorf("a transient notice is overwritten by the next one; the change must be a transcript message: %v", e)
 		}
 	}
 	if !saw {
-		t.Fatalf("no in-chat notice for an allowed posture change: %v", f.seen)
+		t.Fatalf("no in-chat system message for an allowed posture change: %v", f.seen)
 	}
 }
 

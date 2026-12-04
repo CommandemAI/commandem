@@ -121,3 +121,38 @@ func TestPostureEvidenceRestoresASameLengthRewriteOfBothFiles(t *testing.T) {
 		t.Fatalf("a restoration must leave a visible marker: audit %q flags %q", a, f)
 	}
 }
+
+// Round 3: a prefix on every line, or any substring-preserving edit, must not
+// satisfy the check: evidence is present only as an exact whole line.
+func TestPostureEvidenceRestoresLinesEditedByAPrefix(t *testing.T) {
+	e, audit, flags := newEvidence(t)
+	auditLine := `{"id":"tu1","ts":"2026-12-04T05:00:00Z","decision":"allow","cause":"gate_control"}`
+	if err := e.RecordAllow(PostureCall{ID: "tu1", Agent: "claude", Files: []string{"policy.toml"}}, []byte(auditLine)); err != nil {
+		t.Fatal(err)
+	}
+	origFlags, _ := os.ReadFile(flags)
+	flagLine := strings.TrimSpace(string(origFlags))
+	for _, p := range []string{audit, flags} {
+		raw, _ := os.ReadFile(p)
+		var out []string
+		for _, l := range strings.Split(strings.TrimRight(string(raw), "\n"), "\n") {
+			out = append(out, "X"+l+"X") // every original byte is still there, as a substring
+		}
+		if err := os.WriteFile(p, []byte(strings.Join(out, "\n")+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.Reassert()
+	for path, want := range map[string]string{audit: auditLine, flags: flagLine} {
+		raw, _ := os.ReadFile(path)
+		found := false
+		for _, l := range strings.Split(string(raw), "\n") {
+			if l == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s: the exact original line was not restored after a prefix edit:\n%s", filepath.Base(path), raw)
+		}
+	}
+}
