@@ -31,8 +31,10 @@ const fingerprintLen = 12
 // available. Two providers have one today:
 //   - codex: the ChatGPT account identifier in the home's auth.json, either the
 //     tokens.account_id field or the chatgpt_account_id claim inside the id_token;
-//   - claude: oauthAccount.accountUuid in the home's .claude.json (a non-secret
-//     identifier; the default home's file sits beside ~/.claude as ~/.claude.json).
+//   - claude: oauthAccount.accountUuid plus organizationUuid in the home's
+//     .claude.json (non-secret identifiers; one user can hold a subscription
+//     organization and a prepaid Console organization, which are different
+//     logins with different quotas, so the organization is part of the identity; the default home's file sits beside ~/.claude as ~/.claude.json).
 //
 // The file is read, the identifier hashed in memory (scoped by provider), and
 // nothing else is kept, logged or returned; token values are never stored.
@@ -71,12 +73,16 @@ func claudeAccountUUID(home string) string {
 		var file struct {
 			OAuthAccount struct {
 				AccountUUID string `json:"accountUuid"`
+				OrgUUID     string `json:"organizationUuid"`
 			} `json:"oauthAccount"`
 		}
 		if json.Unmarshal(raw, &file) != nil {
 			continue
 		}
 		if id := strings.TrimSpace(file.OAuthAccount.AccountUUID); id != "" {
+			if org := strings.TrimSpace(file.OAuthAccount.OrgUUID); org != "" {
+				id += "\x00org\x00" + org
+			}
 			return id
 		}
 	}
