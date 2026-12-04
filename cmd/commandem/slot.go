@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -320,6 +321,7 @@ func slotRun(label, prioFlag string, argv []string) int {
 		slotActiveJob = job
 		defer held.Release()
 		child.Env = append(child.Env, slotHeldEnv+"=1")
+		child.Env = append(child.Env, "COMMANDEM_SLOT_INDEX="+strconv.Itoa(held.Slot))
 		// The child inherits the lock's open file description, so the slot
 		// stays held until it exits even if this process is killed outright.
 		child.ExtraFiles = []*os.File{held.File()}
