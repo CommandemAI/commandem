@@ -45,6 +45,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/CommandemAI/commandem/internal/match"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/skill"
 	"github.com/CommandemAI/commandem/internal/store"
@@ -106,7 +107,7 @@ func cmdSkillsNew(cmd *cobra.Command, args []string) int {
 		}
 		hit := matchProject(args[1], registry.ToProjects(projects))
 		if hit == nil {
-			fmt.Fprintf(os.Stderr, "commandem: no project matched %q\n", args[1])
+			fmt.Fprintln(os.Stderr, match.NoProjectLine(args[1]))
 			return 1
 		}
 		dir = filepath.Join(hit.WorkingDir, ".claude", "skills", name)

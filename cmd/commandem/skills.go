@@ -29,6 +29,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/CommandemAI/commandem/internal/match"
 	"github.com/CommandemAI/commandem/internal/registry"
 )
 
@@ -88,7 +89,7 @@ func cmdSkills(cmd *cobra.Command, args []string) int {
 		ps := registry.ToProjects(projects)
 		hit := matchProject(args[0], ps)
 		if hit == nil {
-			fmt.Fprintf(os.Stderr, "commandem: no project matched %q\n", args[0])
+			fmt.Fprintln(os.Stderr, match.NoProjectLine(args[0]))
 			return 1
 		}
 		one := []registry.ProjectConfig{}
