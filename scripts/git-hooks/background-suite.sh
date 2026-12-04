@@ -5,11 +5,12 @@
 # (scripts/git-hooks/push-scope.py), so the full suite moves to the nightly run
 # and to a detached run after every N landings on main (default 3).
 #
-#   background-suite.sh landed [repo]   count one landing; on the Nth, start
-#                                       the full suite detached on the exact
-#                                       main commit (post-commit calls this)
-#   background-suite.sh run <sha> [repo] run the full suite on <sha> now (the
-#                                       detached child; also usable by hand)
+#   background-suite.sh landed [repo]   count one landing; on the Nth, mark a full
+#                                       run PENDING for the nightly quiet window
+#                                       (post-commit calls this). It never starts
+#                                       a run: a daytime full suite loaded the
+#                                       machine (Mission m-a7a462a7).
+#   background-suite.sh run <sha> [repo] run the full suite on <sha> now (by hand)
 #   background-suite.sh status          print the state file
 #
 # The run reuses scripts/nightly-suite.sh (fresh checkout of the exact commit,
@@ -17,12 +18,16 @@
 # directory and Mission. State is additive JSON written by temp file + mv:
 #   <support>/prepush-full-suite.json
 #   {"schema":1,"landings_since_full":n,"last_green":{"sha","at","label"},
-#    "last_run":{"sha","result","at","log"},"running":{"sha","pid","at"}}
+#    "last_run":{"sha","result","at","log"},"running":{"sha","pid","at"},
+#    "pending":{"sha","at"}}
+# "pending" is cleared when a recorded run's commit contains the pending commit
+# (the nightly run at the hour in scripts/launchd/*nightly-suite.plist).
+# Every count, deferral and start is appended to
+#   <support>/background-suite/decisions.log   (one line: time event reason)
 #
 # Knobs: COMMANDEM_BACKGROUND_SUITE_EVERY (N, default 3; 0 disables),
 # COMMANDEM_BACKGROUND_SUITE_MISSION (default m-8440db10),
-# COMMANDEM_BACKGROUND_SUITE_FOREGROUND=1 (run inline instead of detached, for
-# tests), COMMANDEM_SUPPORT_DIR (state root), COMMANDEM_SKIP_BACKGROUND_SUITE=1.
+# COMMANDEM_SUPPORT_DIR (state root), COMMANDEM_SKIP_BACKGROUND_SUITE=1.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
@@ -31,13 +36,40 @@ support="${COMMANDEM_SUPPORT_DIR:-$HOME/Library/Application Support/commandem}"
 state="$support/prepush-full-suite.json"
 every="${COMMANDEM_BACKGROUND_SUITE_EVERY:-3}"
 mode="${1:-}"
+decisions="$support/background-suite/decisions.log"
+
+# decide <event> <reason>: append-only log of each count, deferral and start.
+decide() {
+    mkdir -p "$support/background-suite" 2>/dev/null || return 0
+    printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" >> "$decisions" 2>/dev/null || true
+}
+
+# nightly_time: HH:MM of the checked-in nightly schedule, read from the launchd
+# plist (not a copy of the hour here). Empty when the plist is not found.
+nightly_time() {
+    python3 - "$script_dir/../launchd" <<'PY' 2>/dev/null
+import glob, plistlib, sys
+for f in sorted(glob.glob(sys.argv[1] + "/*nightly-suite*.plist")):
+    c = plistlib.load(open(f, "rb")).get("StartCalendarInterval") or {}
+    if isinstance(c, list):
+        c = c[0] if c else {}
+    if "Hour" in c:
+        print("%02d:%02d" % (c["Hour"], c.get("Minute", 0)))
+        break
+PY
+}
 
 # state_py <op> [args...]: read-modify-write of the state file, temp + mv.
 state_py() {
     STATE="$state" python3 - "$@" <<'PY'
-import json, os, sys, time
+import fcntl, json, os, subprocess, sys, time
 path = os.environ["STATE"]
 op, args = sys.argv[1], sys.argv[2:]
+if op != "get":
+    os.umask(0o077)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    lock = open(path + ".lock", "a")  # serialize concurrent landings
+    fcntl.flock(lock, fcntl.LOCK_EX)
 try:
     d = json.load(open(path))
     if not isinstance(d, dict):
@@ -55,17 +87,22 @@ out = None
 if op == "landed":
     every = int(args[0])
     n = int(d.get("landings_since_full", 0)) + 1
+    d["landings_since_full"] = n
     if every > 0 and n >= every:
-        d["landings_since_full"] = 0
-        out = "trigger"
+        d["pending"] = {"sha": args[1], "at": now}
+        out = "deferred"
     else:
-        d["landings_since_full"] = n
         out = "count %d" % n
 elif op == "running":
     d["running"] = {"sha": args[0], "pid": int(args[1]), "at": now}
 elif op == "result":
     sha, result, log, label = args
     d.pop("running", None)
+    pending = (d.get("pending") or {}).get("sha")
+    if pending and subprocess.run(["git", "merge-base", "--is-ancestor", pending, sha],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+        d.pop("pending", None)  # this run covers the pending commit
+        d["landings_since_full"] = 0
     d["last_run"] = {"sha": sha, "result": result, "at": now, "log": log, "label": label}
     if result == "pass":
         d["last_green"] = {"sha": sha, "at": now, "label": label}
@@ -88,17 +125,17 @@ landed)
     [ "${COMMANDEM_SKIP_BACKGROUND_SUITE:-}" = 1 ] && exit 0
     repo="${2:-$(git rev-parse --show-toplevel 2>/dev/null)}" || exit 0
     [ -n "$repo" ] || exit 0
-    verdict="$(state_py landed "$every")" || exit 0
-    [ "$verdict" = trigger ] || { echo "background-suite: landing counted ($verdict of $every)" >&2; exit 0; }
     sha="$(git -C "$repo" rev-parse --verify refs/heads/main 2>/dev/null)" || exit 0
-    echo "background-suite: $every landings since the last full run; starting the full suite on $sha" >&2
-    if [ "${COMMANDEM_BACKGROUND_SUITE_FOREGROUND:-}" = 1 ]; then
-        exec bash "$0" run "$sha" "$repo"
+    verdict="$(state_py landed "$every" "$sha")" || exit 0
+    if [ "$verdict" = deferred ]; then
+        when="$(nightly_time)"
+        reason="$every landings since the last full run; deferred to the nightly quiet window${when:+ ($when)} so a daytime suite does not load the machine; pending through $sha"
+        decide defer "$reason"
+        echo "background-suite: $reason" >&2
+    else
+        decide count "$verdict of $every"
+        echo "background-suite: landing counted ($verdict of $every)" >&2
     fi
-    # Detached: survives the hook and its terminal; output goes to the log.
-    mkdir -p "$support/background-suite"
-    nohup bash "$0" run "$sha" "$repo" >"$support/background-suite/launcher.log" 2>&1 </dev/null &
-    disown 2>/dev/null || true
     ;;
 run)
     sha="${2:?usage: background-suite.sh run <sha> [repo]}"
@@ -119,6 +156,7 @@ run)
     fi
     echo $$ > "$lock/pid"
     trap 'rm -rf -- "$lock"' EXIT
+    decide start "full suite on $full (run verb, started by hand)"
     state_py running "$full" $$ >/dev/null || true
     status=0
     COMMANDEM_SUITE_SHA="$full" COMMANDEM_SUITE_LABEL=background \

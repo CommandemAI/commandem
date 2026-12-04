@@ -355,7 +355,7 @@ func TestScopedPassNeverSatisfiesAFullRequirement(t *testing.T) {
 	}
 }
 
-// (e) The background full suite fires on the Nth landing, and files an owner
+// (e) The background full suite run files an owner
 // step with the commit range, failing tests and log on a planted failure.
 func TestBackgroundSuiteFiresOnNthLandingAndFilesOwnerStepOnFailure(t *testing.T) {
 	home := t.TempDir()
@@ -391,9 +391,22 @@ exit 0
 		t.Fatal(err)
 	}
 	env := []string{"PATH=" + filepath.Join(home, "bin") + ":" + os.Getenv("PATH"), "COMMANDEM_SUPPORT_DIR=" + support,
-		"COMMANDEM_BACKGROUND_SUITE_FOREGROUND=1", "COMMANDEM_BACKGROUND_SUITE_EVERY=3"}
+		"COMMANDEM_BACKGROUND_SUITE_EVERY=3"}
 	landed := func() (string, int) {
 		cmd := exec.Command("bash", filepath.Join(work, "scripts", "git-hooks", "background-suite.sh"), "landed", work)
+		cmd.Dir = work
+		cmd.Env = append([]string{"HOME=" + home}, env...)
+		out, err := cmd.CombinedOutput()
+		code := 0
+		if ee, ok := err.(*exec.ExitError); ok {
+			code = ee.ExitCode()
+		}
+		return string(out), code
+	}
+	// The Nth landing only defers (see test f); the run itself is the `run` verb
+	// the nightly shares, so these cases drive it directly on the main commit.
+	runNow := func() (string, int) {
+		cmd := exec.Command("bash", filepath.Join(work, "scripts", "git-hooks", "background-suite.sh"), "run", "refs/heads/main", work)
 		cmd.Dir = work
 		cmd.Env = append([]string{"HOME=" + home}, env...)
 		out, err := cmd.CombinedOutput()
@@ -413,9 +426,10 @@ exit 0
 			t.Fatalf("landing %d must only count:\n%s", i, out)
 		}
 	}
-	out, code := landed()
+	landed()
+	out, code := runNow()
 	if code == 0 {
-		t.Fatalf("the Nth landing must run the suite, and the planted failure must fail it:\n%s", out)
+		t.Fatalf("the run must fail on the planted failure, and the planted failure must fail it:\n%s", out)
 	}
 	got := steps()
 	for _, want := range []string{"--set 2", "--expect-id m-8440db10", "--task-state ask", "--step-kind task", "TestPlanted", "Log: ", "no earlier green run recorded"} {
@@ -430,11 +444,8 @@ exit 0
 	// Fix it; three more landings give a green run and a recorded last-green.
 	commitFile(t, home, work, "Makefile", pass, "fix: green")
 	green := scopeRev(t, home, work, "HEAD")
-	for i := 0; i < 2; i++ {
-		landed()
-	}
 	before := steps()
-	if out, code := landed(); code != 0 {
+	if out, code := runNow(); code != 0 {
 		t.Fatalf("a green tree must pass the background run (exit %d):\n%s", code, out)
 	}
 	if steps() != before {
@@ -446,10 +457,7 @@ exit 0
 
 	// Break it again: the next failure reports the commits since the last green.
 	commitFile(t, home, work, "Makefile", fail, "fix: broken again")
-	for i := 0; i < 2; i++ {
-		landed()
-	}
-	landed()
+	runNow()
 	if !strings.Contains(steps(), "1 commits since last green: "+green[:9]) {
 		t.Fatalf("the owner step must give the range since the last green:\n%s", steps())
 	}
@@ -557,5 +565,70 @@ func TestScopedDocsOnlyPushRunsNoGoTestsButStillRunsFastChecks(t *testing.T) {
 	out, code = runCapped(t, work, append(env, "COMMANDEM_DOCS_FRESHNESS_ADVISORY=1"), prefix+".packages")
 	if code != 0 || !strings.Contains(out, "WARNING docs-freshness is red") {
 		t.Fatalf("the advisory escape must pass and say so (exit %d):\n%s", code, out)
+	}
+}
+
+// (f) Deferral (Mission m-a7a462a7; draft by Codex reviewed and merged). Trigger:
+// the every-3-landings full run started in the daytime and loaded the machine.
+// The Nth landing, at any hour, must NOT start the suite: it records a pending
+// marker and an append-only log line naming the nightly time read from the
+// launchd plist. The nightly run (here: its `record` call on a descendant
+// commit) clears the marker; a run on an older commit does not.
+func TestBackgroundSuiteDefersNthLandingToNightly(t *testing.T) {
+	home := t.TempDir()
+	work := filepath.Join(home, "repo")
+	support := filepath.Join(home, "support")
+	for _, d := range []string{work, support} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustHookGit(t, home, work, "init", "-q", "-b", "main")
+	mustHookGit(t, home, work, "config", "user.email", "t@e.com")
+	mustHookGit(t, home, work, "config", "user.name", "t")
+	copyScopeScripts(t, work, "scripts/nightly-suite.sh", "scripts/git-hooks/background-suite.sh",
+		"scripts/launchd/com.scarcrux.commandem.nightly-suite.plist")
+	ran := filepath.Join(home, "suite-ran")
+	commitFile(t, home, work, "Makefile", "test:\n\t@echo ran >> "+ran+"\n", "chore: base")
+	first := scopeRev(t, home, work, "HEAD")
+	script := filepath.Join(work, "scripts", "git-hooks", "background-suite.sh")
+	sh := func(args ...string) string {
+		cmd := exec.Command("bash", append([]string{script}, args...)...)
+		cmd.Dir = work
+		cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "COMMANDEM_SUPPORT_DIR=" + support,
+			"COMMANDEM_BACKGROUND_SUITE_EVERY=3"}
+		out, _ := cmd.CombinedOutput()
+		return string(out)
+	}
+	stateOf := func() string {
+		b, _ := os.ReadFile(filepath.Join(support, "prepush-full-suite.json"))
+		return string(b)
+	}
+	for i := 1; i <= 3; i++ {
+		out := sh("landed", work)
+		if _, err := os.Stat(ran); err == nil {
+			t.Fatalf("landing %d started the suite:\n%s", i, out)
+		}
+	}
+	if !strings.Contains(stateOf(), `"pending"`) {
+		t.Fatalf("the Nth landing must leave a pending marker:\n%s", stateOf())
+	}
+	logb, _ := os.ReadFile(filepath.Join(support, "background-suite", "decisions.log"))
+	if !strings.Contains(string(logb), " defer ") || !strings.Contains(string(logb), "03:00") {
+		t.Fatalf("the deferral must be logged with its reason and the nightly time from the plist:\n%s", logb)
+	}
+	// A run on a commit that does not contain the pending commit leaves it pending.
+	commitFile(t, home, work, "Makefile", "test:\n\t@echo ran >> "+ran+"\n# more\n", "chore: later")
+	later := scopeRev(t, home, work, "HEAD")
+	for i := 0; i < 3; i++ {
+		sh("landed", work)
+	}
+	sh("record", first, "pass", "log", "nightly")
+	if !strings.Contains(stateOf(), `"pending"`) {
+		t.Fatalf("a run on an older commit must not clear the marker:\n%s", stateOf())
+	}
+	sh("record", later, "pass", "log", "nightly")
+	if strings.Contains(stateOf(), `"pending"`) {
+		t.Fatalf("a run on a descendant commit must clear the marker:\n%s", stateOf())
 	}
 }
