@@ -149,11 +149,11 @@ struct ChatProviderOption: Codable, Identifiable, Equatable {
     }
 
     static let fallbacks: [ChatProviderOption] = [
-        .init(id: "claude", label: "Claude", models: ["default", "sonnet", "opus", "haiku"], efforts: ["default", "low", "medium", "high", "xhigh", "max"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: true),
-        .init(id: "codex", label: "Codex", models: ["default"], efforts: ["default", "low", "medium", "high", "xhigh"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
-        .init(id: "antigravity", label: "Antigravity", models: ["default"], efforts: ["default", "low", "medium", "high"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
-        .init(id: "gemini", label: "Gemini (API key, legacy)", models: ["default"], efforts: ["default"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
-        .init(id: "local", label: "Local", models: ["default"], efforts: ["default"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
+        .init(id: "claude", label: AgentDisplayLabels.label("claude"), models: ["default", "sonnet", "opus", "haiku"], efforts: ["default", "low", "medium", "high", "xhigh", "max"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: true),
+        .init(id: "codex", label: AgentDisplayLabels.label("codex"), models: ["default"], efforts: ["default", "low", "medium", "high", "xhigh"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
+        .init(id: "antigravity", label: AgentDisplayLabels.label("antigravity"), models: ["default"], efforts: ["default", "low", "medium", "high"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
+        .init(id: "gemini", label: AgentDisplayLabels.label("gemini"), models: ["default"], efforts: ["default"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
+        .init(id: "local", label: AgentDisplayLabels.label("local"), models: ["default"], efforts: ["default"], effortsByModel: nil, defaultModel: nil, defaultEffort: nil, isDefault: nil),
     ]
 }
 
@@ -442,4 +442,23 @@ struct PairingPayload {
         url = uu
         self.code = code
     }
+}
+
+
+/// Agent display names. Mirrors contract/agent_display.json (the Go catalog's
+/// words); AgentDisplayContractTests fails when any id drifts from it, so edit
+/// the contract first, then this table.
+enum AgentDisplayLabels {
+    static let table: [String: String] = [
+        "claude": "Claude",
+        "codex": "Codex",
+        "gemini": "Gemini",
+        "antigravity": "Antigravity",
+        "goose": "Goose",
+        "local": "Local",
+        "grok": "Grok Build (experimental)",
+        "muse": "Meta Muse (experimental)",
+    ]
+
+    static func label(_ id: String) -> String { table[id] ?? id }
 }
