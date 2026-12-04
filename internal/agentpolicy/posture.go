@@ -274,10 +274,11 @@ func (m matcher) scan(cmd, cwd string, found map[string]bool, depth int) {
 	}
 	vars := map[string]string{}
 	var segs [][]word
+	var bodies []string
 	// Assignments made earlier in the command change later expansions; settle
 	// them over a few passes.
 	for pass := 0; pass < 3; pass++ {
-		segs = m.segments(cmd, vars)
+		segs, bodies = m.segments(cmd, vars)
 		changed := false
 		for _, seg := range segs {
 			for len(seg) > 0 && isAssign(seg[0]) {
@@ -304,6 +305,16 @@ func (m matcher) scan(cmd, cwd string, found map[string]bool, depth int) {
 	}
 	for _, seg := range segs {
 		m.scanSegment(seg, cwd, found, depth, &cwd)
+	}
+	// A heredoc fed to something that runs it (python, perl, a shell it was
+	// piped into...) is code: any posture path it names counts.
+	for _, body := range bodies {
+		m.scan(body, cwd, found, depth+1) // as shell lines
+		for _, tok := range bodyTokens(body) {
+			for _, t := range m.targetsOf(tok, cwd, false, false) {
+				found[t] = true
+			}
+		}
 	}
 }
 
@@ -362,9 +373,8 @@ func (m matcher) scanSegment(seg []word, cwd string, found map[string]bool, dept
 		}
 		return
 	case "commandem":
-		if m.privateFixture(lead) {
-			return
-		}
+		// A slot run payload is always scanned: the fixture exemption belongs to
+		// the verb that was named, never to a command it runs.
 		if len(args) > 1 && args[0].text == "slot" {
 			for i, a := range args {
 				if a.text == "--" && i+1 < len(args) {
@@ -372,6 +382,9 @@ func (m matcher) scanSegment(seg []word, cwd string, found map[string]bool, dept
 					break
 				}
 			}
+			return
+		}
+		if m.privateFixture(lead, cwd) {
 			return
 		}
 		if v := commandemPostureVerb(args); v != "" {
@@ -411,19 +424,69 @@ func (m matcher) scanSegment(seg []word, cwd string, found map[string]bool, dept
 	}
 }
 
-// privateFixture reports a leading COMMANDEM_SUPPORT_DIR/COMMANDEM_HOME
-// assignment that points somewhere other than the real support dir: that
-// invocation edits a throwaway fixture, not the owner's posture.
-func (m matcher) privateFixture(lead []word) bool {
+// privateFixture reports whether this `commandem` invocation provably edits a
+// throwaway fixture, not the owner's posture: the support dir the child will
+// resolve (the SAME way internal/support.homeOverride does) is somewhere other
+// than the real one. Precedence: COMMANDEM_SUPPORT_DIR, then COMMANDEM_HOME;
+// an empty or blank value counts as unset; ~ is expanded for the narrow
+// override; the result is made absolute and symlink-resolved before the
+// comparison. Anything that cannot be shown to be elsewhere is NOT a fixture.
+func (m matcher) privateFixture(lead []word, cwd string) bool {
+	env := map[string]string{}
+	for _, k := range []string{"COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR", "COMMANDEM_HOME", "POLARIS_HOME"} {
+		env[k] = os.Getenv(k)
+	}
 	for _, w := range lead {
-		k, v, _ := strings.Cut(w.text, "=")
-		if k == "COMMANDEM_SUPPORT_DIR" || k == "COMMANDEM_HOME" {
-			if c := lowerClean(v); c != m.sd && c != m.sdReal {
-				return true
+		if k, v, ok := strings.Cut(w.text, "="); ok {
+			if _, tracked := env[k]; tracked {
+				env[k] = v
 			}
 		}
 	}
-	return false
+	dir := ""
+	for _, k := range []string{"COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR"} {
+		if v := strings.TrimSpace(env[k]); v != "" {
+			dir = m.expandTilde(v)
+			break
+		}
+	}
+	if dir == "" {
+		for _, k := range []string{"COMMANDEM_HOME", "POLARIS_HOME"} {
+			if v := strings.TrimSpace(env[k]); v != "" {
+				dir = strings.TrimRight(v, "/")
+				break
+			}
+		}
+	}
+	if dir == "" {
+		return false // unset: the real default dir
+	}
+	if !filepath.IsAbs(dir) {
+		if cwd == "" {
+			return false // cannot tell where a relative path lands
+		}
+		dir = filepath.Join(cwd, dir)
+	}
+	candidates := []string{lowerClean(dir)}
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		candidates = append(candidates, lowerClean(real))
+	}
+	for _, c := range candidates {
+		if c == m.sd || c == m.sdReal {
+			return false
+		}
+	}
+	return true
+}
+
+func (m matcher) expandTilde(v string) string {
+	if v == "~" {
+		return m.home
+	}
+	if strings.HasPrefix(v, "~/") {
+		return filepath.Join(m.home, v[2:])
+	}
+	return v
 }
 
 // readOnlyProgram reports a program that does not change its file arguments.
@@ -736,12 +799,13 @@ func isAssign(w word) bool {
 // resolved, ~ and $VAR expanded (vars holds assignments seen so far and is
 // updated by the caller), separators and redirections split out, heredoc
 // bodies skipped.
-func (m matcher) segments(cmd string, vars map[string]string) [][]word {
+func (m matcher) segments(cmd string, vars map[string]string) ([][]word, []string) {
 	var segs [][]word
+	var bodies []string
 	var cur []word
 	var buf strings.Builder
 	has, glob := false, false
-	heredoc := ""
+	heredoc, heredocKeep := "", false
 	flush := func() {
 		if has {
 			cur = append(cur, word{text: buf.String(), glob: glob})
@@ -784,8 +848,9 @@ func (m matcher) segments(cmd string, vars map[string]string) [][]word {
 		switch {
 		case c == '\n' && heredoc != "":
 			endSeg()
-			// Skip the body up to a line equal to the delimiter.
+			// The body runs up to a line equal to the delimiter.
 			j := i + 1
+			start := j
 			for j <= len(rs) {
 				k := j
 				for k < len(rs) && rs[k] != '\n' {
@@ -793,16 +858,23 @@ func (m matcher) segments(cmd string, vars map[string]string) [][]word {
 				}
 				line := strings.TrimLeft(string(rs[j:k]), "\t")
 				if strings.TrimRight(line, " ") == heredoc {
+					bodyEnd := j
+					if heredocKeep && bodyEnd > start {
+						bodies = append(bodies, string(rs[start:bodyEnd]))
+					}
 					j = k
 					break
 				}
 				if k >= len(rs) {
+					if heredocKeep && len(rs) > start {
+						bodies = append(bodies, string(rs[start:]))
+					}
 					j = len(rs)
 					break
 				}
 				j = k + 1
 			}
-			heredoc = ""
+			heredoc, heredocKeep = "", false
 			i = j - 1
 		case c == '\\' && i+1 < len(rs):
 			i++
@@ -852,6 +924,20 @@ func (m matcher) segments(cmd string, vars map[string]string) [][]word {
 				k++
 			}
 			heredoc = strings.Trim(string(rs[j:k]), `"'\`)
+			// The body is plain text only for a pure-data reader (cat, tee) whose
+			// output is not piped on; for anything else (sh, bash, python, a pipe
+			// to a shell...) it is code and is scanned.
+			consumer := ""
+			if len(cur) > 0 {
+				consumer = filepath.Base(cur[0].text)
+			}
+			restOfLine := ""
+			if e := strings.IndexRune(string(rs[k:]), '\n'); e >= 0 {
+				restOfLine = string(rs[k:])[:e]
+			} else {
+				restOfLine = string(rs[k:])
+			}
+			heredocKeep = !((consumer == "cat" || consumer == "tee") && !strings.Contains(restOfLine, "|"))
 			i = k - 1
 		case c == '>' || c == '<':
 			// A file-descriptor number right before the operator is not a word.
@@ -888,7 +974,7 @@ func (m matcher) segments(cmd string, vars map[string]string) [][]word {
 		}
 	}
 	endSeg()
-	return segs
+	return segs, bodies
 }
 
 func onlyDigits(s string) bool {
@@ -917,4 +1003,27 @@ func (m matcher) lookup(name string, vars map[string]string) string {
 		return m.sdOrig
 	}
 	return ""
+}
+
+// bodyTokens lists the path-like strings in a heredoc body: every quoted
+// string whole (a path with a space stays one token) and every whitespace
+// separated field.
+func bodyTokens(body string) []string {
+	var out []string
+	rs := []rune(body)
+	for i := 0; i < len(rs); i++ {
+		if rs[i] == '"' || rs[i] == '\'' {
+			q := rs[i]
+			j := i + 1
+			for j < len(rs) && rs[j] != q {
+				j++
+			}
+			if j <= len(rs) {
+				out = append(out, string(rs[i+1:min(j, len(rs))]))
+			}
+			i = j
+		}
+	}
+	out = append(out, strings.Fields(body)...)
+	return out
 }
