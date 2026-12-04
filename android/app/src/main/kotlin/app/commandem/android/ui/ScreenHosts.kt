@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,6 +41,7 @@ import app.commandem.android.model.AdmiralLane
 import app.commandem.android.model.ApprovalsResponse
 import app.commandem.android.model.OwnerStep
 import app.commandem.android.model.OwnerStepsResponse
+import app.commandem.android.data.AdmiralComposer
 import app.commandem.android.data.OwnerStepOutcome
 import app.commandem.android.model.ChatMessage
 import app.commandem.android.model.ChatSession
@@ -826,8 +826,10 @@ fun AdmiralScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: 
     val access = rememberMutationAccess(api)
     var state by remember(api) { mutableStateOf<LoadState<AdmiralLane>>(LoadState.Loading) }
     var sending by remember(api) { mutableStateOf(false) }
+    val composer = remember(api) { AdmiralComposer(api) { e -> e.userMessage("Could not send that note.") } }
+    var draft by remember(api) { mutableStateOf("") }
     var error by remember(api) { mutableStateOf<String?>(null) }
-    val sent = remember(api) { mutableStateListOf<String>() }
+    var sent by remember(api) { mutableStateOf(listOf<String>()) }
     val scope = rememberCoroutineScope()
 
     suspend fun load() {
@@ -849,20 +851,21 @@ fun AdmiralScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: 
             modifier = modifier,
             onBack = onBack,
             mutationAccess = access,
+            draft = draft,
+            onDraftChange = { draft = it },
             sending = sending,
             error = error,
-            onSay = { text ->
+            onSay = {
                 if (!sending) {
                     sending = true
-                    error = null
+                    composer.draft = draft
                     scope.launch {
                         try {
-                            api.admiralSay(text)
-                            sent.add(text.trim())
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            error = e.userMessage("Could not send that note.")
+                            composer.send()
+                            // The draft is cleared only when the note was staged.
+                            draft = composer.draft
+                            error = composer.error
+                            sent = composer.sent.toList()
                         } finally {
                             sending = false
                         }

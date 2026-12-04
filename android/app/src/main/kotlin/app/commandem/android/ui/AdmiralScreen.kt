@@ -51,9 +51,11 @@ internal fun AdmiralScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     mutationAccess: MutationAccess = MutationAccess.Unknown,
+    draft: String = "",
+    onDraftChange: (String) -> Unit = {},
     sending: Boolean = false,
     error: String? = null,
-    onSay: (String) -> Unit = {},
+    onSay: () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier,
@@ -83,16 +85,15 @@ internal fun AdmiralScreen(
                 if (error != null) {
                     Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("admiral.error"))
                 }
-                var draft by remember { mutableStateOf("") }
                 OutlinedTextField(
                     value = draft,
-                    onValueChange = { draft = it },
+                    onValueChange = onDraftChange,
                     label = { Text("Note for the Admiral") },
                     modifier = Modifier.fillMaxWidth().testTag("admiral.input"),
                 )
                 Row {
                     Button(
-                        onClick = { onSay(draft); draft = "" },
+                        onClick = onSay,
                         enabled = mutationAccess.canMutate && !sending && draft.isNotBlank() && state.value.registered,
                         modifier = Modifier.testTag("admiral.send"),
                     ) { Text("Send") }
