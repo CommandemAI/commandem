@@ -201,3 +201,40 @@ func TestNormalAdmissionStillRuns(t *testing.T) {
 	}
 	h.Release()
 }
+
+// Item 4 (Mission m-a7a462a7 follow-up): pruning an expired job record must
+// take its output log with it, and an orphaned old log (record already gone)
+// must go too; a recent log stays.
+func TestPruningAnExpiredJobAlsoRemovesItsOutputLog(t *testing.T) {
+	isolate(t)
+	now := time.Now()
+	old := NewJob(NewJobID(), "old", "x", "/", now.Add(-30*time.Hour))
+	old.State, old.EndedAt = JobDone, now.Add(-26*time.Hour)
+	recent := NewJob(NewJobID(), "recent", "x", "/", now.Add(-time.Hour))
+	recent.State, recent.EndedAt = JobDone, now.Add(-50*time.Minute)
+	for _, j := range []Job{old, recent} {
+		if err := WriteJob(j); err != nil {
+			t.Fatal(err)
+		}
+	}
+	orphan := filepath.Join(JobsDir(), NewJobID()+".log")
+	for _, p := range []string{filepath.Join(JobsDir(), old.ID+".log"), filepath.Join(JobsDir(), recent.ID+".log"), orphan} {
+		if err := os.WriteFile(p, []byte("out\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	past := now.Add(-48 * time.Hour)
+	if err := os.Chtimes(orphan, past, past); err != nil {
+		t.Fatal(err)
+	}
+	ObserveJobs(now, func(int, string) bool { return true })
+	if _, err := os.Stat(filepath.Join(JobsDir(), old.ID+".log")); !os.IsNotExist(err) {
+		t.Fatal("the expired job's log was left behind")
+	}
+	if _, err := os.Stat(orphan); !os.IsNotExist(err) {
+		t.Fatal("an old orphaned log was left behind")
+	}
+	if _, err := os.Stat(filepath.Join(JobsDir(), recent.ID+".log")); err != nil {
+		t.Fatalf("a recent job's log must stay: %v", err)
+	}
+}
