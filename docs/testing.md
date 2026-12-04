@@ -655,8 +655,8 @@ across live chats**. The owner had been the stress harness; this replaces them.
 app beside any running one (singleton bypassed), pointed at a THROWAWAY support
 dir via COMMANDEM_SUPPORT_DIR -- so the live app's own render_storms.log lines
 can never fail or mask a soak, and soak writes touch no real state. It then
-selects three real projects, pins a second pane, and for COMMANDEM_SOAK_SECONDS
-(default 90) TYPES into the composer through real AppKit key events
+selects three real projects, pins a second pane, and for the soak length (`COMMANDEM_SOAK_SECONDS`, default 90; see
+[Test-only switches](#test-only-switches)) TYPES into the composer through real AppKit key events
 (`window.sendEvent` -> the composer NSTextView -- no Accessibility permission
 needed, unlike CGEvent posting) at ~8-12 chars/s with bursts, while the
 non-visible projects' chats receive synthesized message appends (the
@@ -688,7 +688,8 @@ diff frames at all. The field composition is the opposite: an agent EDITS
 FILES CONTINUOUSLY while it streams, so the pane reloads every few seconds for
 the whole run. The soak now owns a git repo under the throwaway support dir
 (`LiveSoak.prepareWorkRepo`), injects it as a project, pins the second pane to
-it, and rewrites a file every `COMMANDEM_SOAK_EDIT_SECONDS` (3) -- real
+it, and rewrites a file every few seconds (`COMMANDEM_SOAK_EDIT_SECONDS`, see
+[Test-only switches](#test-only-switches)) -- real
 FSEvents, the real `refreshFromWatcher` coalescer, real `git diff`. The
 harness therefore takes ownership of `model.projects` (the real stream's
 snapshot assignment is skipped under soak, `LiveSoak.ownsProjects`) since it
@@ -703,7 +704,7 @@ both were learned the wrong way first:
   a real dirty repo (measured: 142 KB / 3.3k diff lines) PASSES; ~3.7x that
   wedges main for 5.5s and trips the 30s auto-restart. A gate calibrated to
   exactly field conditions sits on its own threshold and is flaky by
-  construction. `COMMANDEM_SOAK_DIFF_FUNCS` tunes it back down for an A/B
+  construction. `COMMANDEM_SOAK_DIFF_FUNCS` (see [Test-only switches](#test-only-switches)) tunes it back down for an A/B
   against real scale.
 
 Also honest about what the gate is NOT: pre-fix it failed ~2 runs in 7 at the
@@ -733,6 +734,39 @@ profile, per-view eval counts, remount tallies) held up, while everything
 timing-derived did not.
 
 
+
+## Test-only switches
+
+The app reads a set of `COMMANDEM_*` environment variables that exist only for
+the test, soak and probe harnesses. They stay in the release app, ungated (a
+build flag would make the release binary differ from the one the harness
+exercised), and every one is **test-only: it does nothing unless set**. Nothing
+in normal use sets them, and none is a setting. This is separate from
+[dev mode](dev-workflow.md#dev-mode-off-by-default-not-for-normal-use), the
+owner-facing switch for the `diag` instruments. Set them through the named
+script or `make` target, not by hand in your shell profile, and never against
+the real support directory (the harnesses pair them with a private
+`COMMANDEM_SUPPORT_DIR`).
+
+| Switch | What it does | Set by |
+|---|---|---|
+| `COMMANDEM_SNAPSHOT=<dir>` | Runs the off-screen render harness: renders each view to PNGs in `<dir>` and exits (`LiveSnapshot`'s sibling, `Snapshot.swift`). | `make snapshots` |
+| `COMMANDEM_SNAPSHOT_ONLY`, `_SCALE`, `_RSS_LOG` | Render one case, render at 2x density, and append per-case `phys_footprint` before and after to a file. | `make snapshots` and snapshot scripts |
+| `COMMANDEM_LIVE_SNAPSHOT=<dir>` | Launches the real assembled window beside any running app (singleton bypassed) and captures its own window to `<dir>`. | `make live-snapshots`, `make live-snapshots-vm` (`scripts/live-snapshots-vm.sh`, `scripts/live-snapshots-guest.sh`) |
+| `COMMANDEM_LIVE_SNAPSHOT_ONLY`, `_ACTIVATE`, `_PLANT`, `_MIN_STATES`, `_SEED_TURNS`, `_PLAN_COLLAPSED`, `_ALLOW_INCOMPLETE` | Narrow to one state, activate the app (VM only), plant a blank-window control that must turn the gate red, set the declared state floor, seed chat turns, collapse Plan, and (never for a pass) tolerate an incomplete capture. | the same live-snapshot scripts; the `scripts/verify-*.sh` probes |
+| `COMMANDEM_SOAK=1` | Launches the soak harness: types into the composer under load for the soak length and reports latency (`LiveSoak.swift`). | `make soak`, `make soak-vm` (`scripts/soak-guest.sh`), `scripts/fieldarm.sh` |
+| `COMMANDEM_SOAK_*` (`SECONDS`, `SESSIONS`, `SCREEN`, `SCROLL`, `ADMIRAL`, `BRIDGE`, `PLAN`, `PLAN_MODE`, `DIFF_FUNCS`, `DIFF_SHAPE`, `DIFF_DISPLAY`, `EDIT_SECONDS`, `SEED_ROWS`, `FAT_TITLES`, `HOME_WIDGETS`, `ROADMAP_INTERACTIVE`, `REPO_BROKEN`, `FIELD_DIR`, `FIELD_NAME`, `ALLOW_BUSY`, `PLANT_STALL_MS` and the timing knobs) | Shape the soak: length, screen, fixtures and load. `PLANT_STALL_MS` plants a stall in debug builds as a control. | `make soak` and the `scripts/verify-*.sh` probes |
+| `COMMANDEM_SEEDED_DEMO=1`, `_ROOT`, `_CLI_SHA256`, `_BACKEND_SHA256` | Launches the seeded demo workspace from a fixed, hash-bound fixture root. | `scripts/demo_workspace_launch.py`, `scripts/demo_workspace_cli.py` |
+| `COMMANDEM_SEEDED_DEMO_CAPTURE`, `_CAPTURE_THEME`, `_CAPTURE_PROBE`, `_SIMULATION`, `_SIMULATION_SHA256`, `_SIMULATION_PROBE` | Paired opt-ins that capture the seeded demo (no activation path) and run its scripted simulation. | `scripts/capture_family_media.py`, `scripts/probe_harbor_simulation.py`, `scripts/test_demo_simulation.py` |
+| `COMMANDEM_RENDER_NO_NOTIFY=1` | Keeps the render-storm logging but suppresses the macOS alerts, so a probe does not spam notifications. | `make soak`, `scripts/soak-guest.sh`, `scripts/fieldarm.sh` |
+| `COMMANDEM_RENDER_STORM_THRESHOLD`, `_STORM_SECONDS`, `_WARN_THRESHOLD` | Override `RenderWatch`'s storm rate, sustain window and warn rate (see `docs/render-performance.md`). | probe sessions; no script sets them by default |
+| `COMMANDEM_REMOUNT_PROBE`, `_MS` | Records the enqueue-to-service gap around a remount (and a control heartbeat) in `RenderWatch`. | set by hand for a remount study |
+| `COMMANDEM_AUTOSCROLL_TRACE_FOLLOW=1` | Traces chat auto-scroll follow decisions (`ReadingAnchor.swift`). | `scripts/verify-chat-autoscroll.sh` (with `COMMANDEM_AUTOSCROLL_RENDERERS=fallback`) |
+| `COMMANDEM_DASH_STRIP_COLUMNS=N` | Draws exactly N columns in `DashCompactStrip`, no outer `ViewThatFits` (the Plan mount probe's arm D, read once). | `scripts/live-snapshots-vm.sh`, `scripts/live-snapshots-guest.sh` |
+| `COMMANDEM_DEBUG_DOCHEIGHT=1` | Logs document height measurements in `DecoratedDoc.swift` while chasing an AppKit layout bug. | set by hand |
+
+Rule for a new switch: name it in this table in the same change, say which
+script sets it, and keep its default (unset) behavior identical to the product.
 
 ## Debug-build signing and the Screen Recording grant
 
