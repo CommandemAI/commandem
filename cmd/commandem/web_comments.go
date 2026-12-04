@@ -9,6 +9,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/collabsync"
 	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/safeerr"
 )
 
 const webLocalCommentBodyLimit = 4096
@@ -41,7 +42,7 @@ func (s *webServer) handleLocalComments(w http.ResponseWriter, r *http.Request) 
 		strings.TrimSpace(r.URL.Query().Get("object_id")),
 	)
 	if err != nil {
-		webJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		webJSON(w, http.StatusBadRequest, map[string]string{"error": safeerr.Clean(err.Error(), "invalid comment target")})
 		return
 	}
 	view, err := collabsync.DefaultNativeStore().ReadThread(target)
@@ -78,7 +79,7 @@ func (s *webServer) handleAddLocalComment(w http.ResponseWriter, r *http.Request
 	}
 	target, err := resolveWebCommentTarget(req.Kind, strings.TrimSpace(req.ProjectID), strings.TrimSpace(req.ObjectID))
 	if err != nil {
-		webJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		webJSON(w, http.StatusBadRequest, map[string]string{"error": safeerr.Clean(err.Error(), "invalid comment target")})
 		return
 	}
 	authorID := hashToken(token)
@@ -96,7 +97,7 @@ func (s *webServer) handleAddLocalComment(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		message := "Could not save the comment. Reload the thread and try again."
 		if errors.Is(err, collabsync.ErrInvalidReplyParent) {
-			message = collabsync.ErrInvalidReplyParent.Error()
+			message = safeerr.Clean(collabsync.ErrInvalidReplyParent.Error(), "invalid reply parent")
 		} else {
 			logWebReadFailure("save local comment", err)
 		}
