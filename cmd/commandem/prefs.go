@@ -185,6 +185,12 @@ var knownPrefs = []struct {
 		Valid: []string{"true", "false"},
 	},
 	{
+		Key: "dev_mode",
+		Desc: "turn ON developer-only instruments: the diag verbs, the app's Capture Lag Sample item and its memory " +
+			"and stall loggers; default false, not for normal use (seeds COMMANDEM_DEV when true)",
+		Valid: []string{"true", "false"},
+	},
+	{
 		Key:  "local_llm_url",
 		Desc: "OpenAI-compatible local model server URL (usually set via commandem model)",
 	},
@@ -676,6 +682,11 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 			return "true"
 		}
 		return ""
+	case "dev_mode":
+		if prefs.DevMode {
+			return "true"
+		}
+		return ""
 	case "local_llm_url":
 		return prefs.LocalLLMURL
 	case "local_llm_model":
@@ -963,6 +974,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.ChatAllowOverride = value == "true"
 	case "stash_guard_disabled":
 		prefs.StashGuardDisabled = value == "true"
+	case "dev_mode":
+		prefs.DevMode = value == "true"
 	case "local_llm_url":
 		prefs.LocalLLMURL = value
 	case "local_llm_model":
@@ -1150,6 +1163,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.ChatAllowOverride = false
 	case "stash_guard_disabled":
 		prefs.StashGuardDisabled = false
+	case "dev_mode":
+		prefs.DevMode = false
 	case "local_llm_url":
 		prefs.LocalLLMURL = ""
 	case "local_llm_model":

@@ -213,7 +213,7 @@ var verbGroupID = map[string]string{
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "identity": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
-	"archive": "registry", "notes": "registry", "bisect": "registry", "window": "registry", "workbench": "registry", "slot": "registry", "vm": "registry", "refusals": "registry", "terminal": "dispatch", "instructions": "registry", "attention-feedback": "status",
+	"archive": "registry", "notes": "registry", "bisect": "registry", "window": "registry", "workbench": "registry", "slot": "registry", "vm": "registry", "refusals": "registry", "diag": "registry", "terminal": "dispatch", "instructions": "registry", "attention-feedback": "status",
 	"vscode": "registry", "roadmap": "registry", "merge-driver": "registry", "manifest": "registry",
 	"redact": "registry", "store": "registry",
 	// Channels & servers
@@ -602,6 +602,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("dry-run", false, "With take, renew or release: check and report without writing.")
 				fs.Bool("json", false, "Emit a named object (lease, leases, release or reap).")
 			}, cmdVM),
+		hiddenCobra(leafCobra("diag <memory|lag> [flags]", "App lag and memory instruments. `diag memory` reads the app's 5-minute memory log and flags a sustained rise (--check exits 1 when rising). `diag lag` takes a 10 s sample of the running app plus a CPU snapshot under diagnostics/lag, without activating it or needing root.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable output under the key memory or lag.")
+				fs.Bool("check", false, "With memory: exit 1 when a sustained rise is flagged.")
+				fs.Int("seconds", 0, "With lag: sample length in seconds (default 10, max 120).")
+				fs.Int("pid", 0, "With lag: sample this process instead of finding the running app.")
+				fs.Bool("dry-run", false, "With lag: report the process and files, sample nothing.")
+			}, cmdDiag)),
 		leafCobra("refusals [--since 7d] [--json]", "Count guardrail refusals (git shim, hook bypass, build slot) and coordinator bounces from the content-free refusal log.",
 			func(fs *pflag.FlagSet) {
 				fs.String("since", "", "Only rows newer than this window (e.g. 90m, 36h, 7d).")
@@ -2609,6 +2617,14 @@ func fleetWide(cmd *cobra.Command) *cobra.Command {
 				"Use --group to scope, or drop %q", name, args[0])
 	}
 	return cmd
+}
+
+// hiddenCobra keeps a leaf out of `commandem -h` and the public man/reference
+// contract. Used for diagnostics instruments that are documented in
+// docs/verb-index.md but are not part of the site reference yet.
+func hiddenCobra(c *cobra.Command) *cobra.Command {
+	c.Hidden = true
+	return c
 }
 
 func leafCobra(use, short string,
