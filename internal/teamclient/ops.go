@@ -689,9 +689,15 @@ func (e *Env) Rotate(ctx context.Context, label string) (*RotateResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	next, err := teamkeys.NewSecretKey()
-	if err != nil {
-		return nil, err
+	// An earlier rotate may have saved the next epoch's key and then failed
+	// before the server heard of it. The retry reuses that key: a fresh one
+	// would be refused by the keyring and leave the owner unable to rotate.
+	next, held := w.Keyring.Get(ro.Epoch + 1)
+	if !held {
+		next, err = teamkeys.NewSecretKey()
+		if err != nil {
+			return nil, err
+		}
 	}
 	ro.Epoch++
 	ro.Version++
@@ -906,6 +912,15 @@ func writeSecret(path string, raw []byte) error {
 // RewrapResult reports a re-wrap pass.
 type RewrapResult struct {
 	Devices []string
+	// Recipients names each device wrapped for, so the owner can check them.
+	Recipients []RewrapRecipient
+}
+
+// RewrapRecipient is one device a re-wrap was made for.
+type RewrapRecipient struct {
+	Email       string
+	Device      string
+	Fingerprint string
 }
 
 // Rewrap wraps this Mac's workspace key for every device the roster lists as
@@ -945,7 +960,7 @@ func (e *Env) Rewrap(ctx context.Context, label string) (*RewrapResult, error) {
 		// next call finds nothing missing.
 		for _, d := range w.Roster.ActiveDevices() {
 			if !wrapped[d.ID] {
-				res.Devices = append(res.Devices, d.ID)
+				res.add(w.Roster, d)
 			}
 		}
 		if len(res.Devices) == 0 {
@@ -972,9 +987,19 @@ func (e *Env) Rewrap(ctx context.Context, label string) (*RewrapResult, error) {
 		if _, err := w.Client.Do(ctx, "PUT", w.path("/rewraps/"+d.ID), body); err != nil {
 			return nil, fmt.Errorf("store re-wrap for %s: %w", d.ID, err)
 		}
-		res.Devices = append(res.Devices, d.ID)
+		res.add(w.Roster, d)
 	}
 	return res, nil
+}
+
+// add records d as a recipient, with the email the roster lists it under.
+func (r *RewrapResult) add(ro *teamkeys.Roster, d teamkeys.RosterDevice) {
+	email := ""
+	if _, m, ok := ro.Device(d.ID); ok {
+		email = m.Subject
+	}
+	r.Devices = append(r.Devices, d.ID)
+	r.Recipients = append(r.Recipients, RewrapRecipient{Email: email, Device: d.ID, Fingerprint: d.DevicePublic.Fingerprint()})
 }
 
 // RemoveAndRotate removes a member and, unless rotate is false, starts a new

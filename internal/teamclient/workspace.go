@@ -38,6 +38,9 @@ type Workspace struct {
 	// set aside: this Mac holds no workspace key until a member device
 	// re-wraps one for it.
 	RewrapRequested bool
+	// Notes are facts Sync found worth telling the person (for example a
+	// re-wrap that was offered but did not verify). Pull shows them.
+	Notes []string
 
 	root       *teamkeys.RootKey
 	keyringDir string
@@ -304,11 +307,14 @@ func (w *Workspace) openRewraps(ctx context.Context) (bool, error) {
 		}
 		signed, err := teamkeys.ParseSigned([]byte(r.Rewrap))
 		if err != nil {
+			w.Notes = append(w.Notes, "a re-wrap of the workspace key was offered for this Mac but is unreadable, so it was ignored; ask a member to run `commandem org rewrap` again")
 			continue
 		}
 		key, err := w.Dev.OpenRewrap(signed, w.Roster, p)
 		if err != nil {
-			continue // a re-wrap that does not verify is ignored, never trusted
+			// A re-wrap that does not verify is ignored, never trusted.
+			w.Notes = append(w.Notes, fmt.Sprintf("a re-wrap of the workspace key was offered for this Mac but did not verify (%v), so it was ignored; ask a member to run `commandem org rewrap` again", err))
+			continue
 		}
 		if err := w.Keyring.Add(epoch, key); err != nil {
 			return false, err
