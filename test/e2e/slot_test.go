@@ -277,3 +277,21 @@ func TestSlotBackgroundIsNiceOnly(t *testing.T) {
 		t.Fatalf("run log lacks mechanism nice10: %s", data)
 	}
 }
+
+// A slot-run child sees which slot it holds (0-based), so a harness can key
+// per-slot private state on it (Mission m-a7a462a7: fixed test HOME per slot).
+func TestSlotRunChildSeesSlotIndex(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	out, _, code := c.run("slot", "run", "--", "sh", "-c", "printf '%s|%s' \"$COMMANDEM_SLOT_HELD\" \"$COMMANDEM_SLOT_INDEX\"")
+	if code != 0 {
+		t.Fatalf("slot run exit %d", code)
+	}
+	parts := strings.Split(strings.TrimSpace(out), "|")
+	if len(parts) != 2 || parts[0] != "1" {
+		t.Fatalf("child must see the held marker: %q", out)
+	}
+	if n, err := strconv.Atoi(parts[1]); err != nil || n < 0 {
+		t.Fatalf("child must see COMMANDEM_SLOT_INDEX as a non-negative integer, got %q", parts[1])
+	}
+}
