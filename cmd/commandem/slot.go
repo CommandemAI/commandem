@@ -329,7 +329,13 @@ func slotRun(label, prioFlag string, argv []string) int {
 		slotActiveJob = job
 		defer held.Release()
 		child.Env = append(child.Env, slotHeldEnv+"=1")
-		child.Env = append(child.Env, "COMMANDEM_SLOT_INDEX="+strconv.Itoa(held.Slot))
+		if held.Fast {
+			// The fast lane and general slot 0 are both "slot 0"; exporting 0 for
+			// both made two runs share one fixed test HOME. No index = random home.
+			child.Env = append(child.Env, "COMMANDEM_SLOT_INDEX=")
+		} else {
+			child.Env = append(child.Env, "COMMANDEM_SLOT_INDEX="+strconv.Itoa(held.Slot))
+		}
 		// The child inherits the lock's open file description, so the slot
 		// stays held until it exits even if this process is killed outright.
 		child.ExtraFiles = []*os.File{held.File()}
