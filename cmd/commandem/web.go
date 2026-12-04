@@ -61,6 +61,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/roadmap"
 	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/safeerr"
 	"github.com/CommandemAI/commandem/internal/snapshot"
 	"github.com/CommandemAI/commandem/internal/theme"
 	commandemweb "github.com/CommandemAI/commandem/web"
@@ -1208,7 +1209,12 @@ func (s *webServer) handleRoadmap(w http.ResponseWriter, r *http.Request) {
 		sourceErrors[name] = cause
 	}
 	if cause := roadmap.SourceReadError(sourceErrors); cause != nil {
-		webJSON(w, http.StatusServiceUnavailable, map[string]any{"error": cause.Error(), "source_errors": sourceErrors})
+		safeSources := make(map[string]string, len(sourceErrors))
+		for name, detail := range sourceErrors {
+			safeSources[name] = safeerr.Clean(detail, "This project's roadmap could not be read.")
+		}
+		webJSON(w, http.StatusServiceUnavailable, map[string]any{
+			"error": safeerr.Clean(cause.Error(), "Roadmap sources are unavailable."), "source_errors": safeSources})
 		return
 	}
 	missions := make([]contract.RoadmapMission, 0, len(cards))

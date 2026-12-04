@@ -29,6 +29,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/localchat"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/reseed"
+	"github.com/CommandemAI/commandem/internal/safeerr"
 	"github.com/CommandemAI/commandem/internal/secrets"
 	"github.com/CommandemAI/commandem/internal/sessiongraph"
 	"github.com/CommandemAI/commandem/internal/sources/claude"
@@ -1714,12 +1715,12 @@ func (s *webServer) handlePair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := validateDeviceNameInput(req.Name); err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusBadRequest)
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, safeerr.Clean(err.Error(), "invalid device name")), http.StatusBadRequest)
 		return
 	}
 	name, scope, loopbackOnly, ok, nameErr := consumePairingNamed(strings.TrimSpace(req.Code), req.Name, webRequestFromLoopback(r))
 	if nameErr != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, nameErr.Error()), http.StatusBadRequest)
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, safeerr.Clean(nameErr.Error(), "invalid device name")), http.StatusBadRequest)
 		return
 	}
 	if !ok {
