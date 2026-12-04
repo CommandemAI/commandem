@@ -123,6 +123,33 @@ alive when the session or turn that started it ends, start it detached with
 at once with a job id, runs in its own session (it ignores SIGHUP), writes its
 output to `jobs/<id>.log` and records its exit code on the job.
 
+**Where a detached job runs.** On macOS the job is handed to launchd
+(`launchctl submit`, label `com.commandem.slotjob.<id>`, your own user domain,
+no root), so it is a child of launchd and not of the lane: a harness that kills
+the turn's whole process tree (not only its process group) cannot reach it. A
+setsid child, by contrast, is still the launcher's child until the launcher
+exits (a tree walk in that window killed it in 2 of 5 test runs). Elsewhere, and
+if `launchctl submit` fails (it says so on stderr), the job falls back to a
+setsid child with the weaker guarantee. `COMMANDEM_SLOT_NO_LAUNCHD=1` forces the
+fallback (a test knob).
+
+launchd gives a job its own minimal environment, so the caller's environment
+and working directory travel in a 0600 file `jobs/<id>.env` (NUL-separated, so a
+newline in a value is safe and no secret sits on a command line). Only its path
+is on the command line, through `env(1)`. The job reads and deletes the file
+first thing, restores the environment and directory, and removes its launchd
+entry when it ends. A queued detached record has no pid until the job starts
+and gets a minute of grace before it can read gone. `jobs/<id>.log` files are
+pruned with their record after 24 hours.
+
+The e2e slot lab (`test/e2e`) runs every case in a private HOME, support dir and
+slot dir, removes the launchd jobs it created when the case ends, and the
+survival test asserts the job adopted the private environment. Lesson: a test
+that deliberately breaks environment forwarding must also point HOME and the
+support dirs at a private directory for the whole process, so even the broken
+variant cannot reach the real support dir (the first broken run leaked job
+records into the real one).
+
 ## Do ongoing tasks survive rebuilds and restarts?
 
 **Durable state — always.** Everything Commandem tracks is on disk with atomic

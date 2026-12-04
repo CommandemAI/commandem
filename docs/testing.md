@@ -61,6 +61,9 @@ found nothing.
   `sh|bash|zsh|dash|ksh -c` script that has an unquoted pipe and no `pipefail`
   (exit 2, message naming `--tail`); start such a script with
   `set -o pipefail;` if you need the pipe.
+- **Detached jobs** (`COMMANDEM_SLOT_DETACH=1`) run under launchd on macOS, not
+  as a child of the lane; see `docs/dev-workflow.md`. A slot test that detaches
+  jobs must remove them when it ends (`newSlotLab` does).
 - **Load hold:** a new job at the head of the queue waits while the 1-minute
   load is above 2.5 x logical CPUs (40 on a 16-core Mac), with a stderr line
   "waiting: load N > T (owner rule ...)". The fast lane is not held. Running
