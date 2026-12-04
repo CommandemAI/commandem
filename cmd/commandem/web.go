@@ -1702,8 +1702,7 @@ func writePNG(w http.ResponseWriter, b []byte) {
 }
 
 // webManifestJSON is the PWA web app manifest, making the dashboard
-// installable as a home screen app on iOS and Android. Icons are generated at
-// runtime (web_icons.go) and served from the paths below.
+// installable as a home screen app on iOS and Android. Icons are the committed brand PNGs embedded from web/icons/ (web_icons.go) and served from the paths below.
 //
 // `shortcuts` and `share_target` (Mission m-0dc26132) are the two
 // Android-native PWA affordances a browser only grants once the app is

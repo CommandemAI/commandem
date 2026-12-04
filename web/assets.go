@@ -13,3 +13,12 @@ import "embed"
 
 //go:embed all:dist
 var FS embed.FS
+
+// Icons holds the PWA and favicon PNGs (192, 512 and the 180px apple-touch
+// icon), derived ONCE from the brand master ios/Sources/Assets.xcassets/
+// AppIcon.appiconset/icon-1024.png with `sips -z`, and committed so the web
+// app shows the Commandem robot. They live outside dist/ because `go generate`
+// rebuilds dist/ from scratch.
+//
+//go:embed icons
+var Icons embed.FS
