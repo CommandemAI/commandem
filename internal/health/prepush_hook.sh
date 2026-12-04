@@ -257,6 +257,36 @@ fi
     [ "$wip_fail" = 0 ]
 } || exit 1
 
+# FRESH GREEN ON MAIN (Mission m-e0a9666c, "no false greens"): the full suite
+# runs nightly (and by hand), not on each push, so a push to main is refused
+# when the recorded last_green is too old (36 hours or 24 landings; see
+# background-suite.sh freshness) or the latest full run was inconclusive. A repo
+# without the script or a state file passes. Disclosed escape hatch:
+# COMMANDEM_SKIP_FRESH_GREEN_CHECK=1 (logged to stderr).
+[ -n "$tro" ] || {
+    fg_script="$(git rev-parse --show-toplevel 2>/dev/null)/scripts/git-hooks/background-suite.sh"
+    fg_main=0
+    while read -r f_lref f_lsha f_rref f_rsha; do
+        [ "${f_rref:-}" = "refs/heads/main" ] && [ "${f_lsha:-}" != "0000000000000000000000000000000000000000" ] && fg_main=1
+    done <<<"$push_stdin"
+    if [ "$fg_main" = 1 ] && [ -f "$fg_script" ]; then
+        if [ "${COMMANDEM_SKIP_FRESH_GREEN_CHECK:-}" = "1" ]; then
+            echo "pre-push: fresh-green check SKIPPED (COMMANDEM_SKIP_FRESH_GREEN_CHECK=1)." >&2
+        elif ! fg_out="$(bash "$fg_script" freshness 2>&1)"; then
+            {
+                echo "pre-push REFUSED (refs/heads/main): no recent green full-suite run."
+                echo "  $fg_out"
+                echo "Why: the full suite is not run per push, so main needs a recorded last_green (prepush-full-suite.json)."
+                echo "Fix: get a green with  commandem slot run --label suite -- bash scripts/git-hooks/background-suite.sh run main"
+                echo "     (or wait for the 03:00 nightly), then push again."
+                echo "One-off exception, disclosed: COMMANDEM_SKIP_FRESH_GREEN_CHECK=1 git push ..."
+            } >&2
+            exit 1
+        fi
+    fi
+    true
+} || exit 1
+
 if [ "${COMMANDEM_SKIP_ROADMAP_CHECK:-}" = "1" ]; then
     echo "pre-push: roadmap-commit binding SKIPPED (COMMANDEM_SKIP_ROADMAP_CHECK=1)." >&2
     exit 0
