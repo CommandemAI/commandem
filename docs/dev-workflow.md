@@ -276,6 +276,36 @@ Sibling project: beacon (menubar app + alert system for long-running jobs). Beac
 
 See `docs/known-limitations.md` for a living catalog of structural gaps (best-effort guardrails, platform support, Anthropic account/billing surfaces this project cannot reach) -- read it before assuming a capability that sounds adjacent to a shipped one actually exists.
 
+## Dev mode (off by default, not for normal use)
+
+Dev mode switches on instruments that exist to find app lag and memory growth
+(Mission m-25de40da, "App lag and memory: instruments before fixes"). It is
+off by default and is not part of normal use or the public release. Turn it on
+either way:
+
+- **Setting:** `commandem prefs dev_mode true` (`prefs dev_mode false` turns it
+  off; the key is additive and absent when off). The app reads it once at
+  launch, so relaunch the app after changing it.
+- **Environment:** `COMMANDEM_DEV=1` for one process (the CLI, or the app when
+  launched with it). `ApplyEnv` exports the setting as `COMMANDEM_DEV`, so
+  app-spawned children agree.
+
+It turns on exactly these, and nothing else:
+
+- the `commandem diag memory` and `commandem diag lag` verbs. Outside dev mode
+  they are hidden from help and refused with `commandem: diag is dev mode
+  only...` and exit 1;
+- the app's "Capture Lag Sample" tray menu item (absent when off);
+- the app's memory sampler (every 5 minutes to `diagnostics/memory.jsonl`) and
+  its 250 ms main-thread stall log (`diagnostics/stalls.jsonl`). They do not
+  start when off.
+
+The helper is `support.DevMode()` in Go and `DevMode.enabled` in Swift
+(`LagInstruments.swift`). Other dev-only candidates are a separate decision. The harness environment
+variables (soak, snapshot, seeded demo and the probes) are a different thing:
+they are test-only, ungated and do nothing unless set; see
+[Test-only switches](testing.md#test-only-switches).
+
 ## Install
 
 Commandem is a Go binary. No interpreter, no venv.
