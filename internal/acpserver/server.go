@@ -110,13 +110,13 @@ type Server struct {
 }
 
 type session struct {
-	id        string
-	plan      Plan
-	chat      Chat
-	busy      bool
-	cancelled bool
-	ready     chan struct{} // closed when setup finished (chat started or failed)
-	setupErr  error
+	id          string
+	plan        Plan
+	chat        Chat
+	busy        bool
+	cancelled   bool
+	ready       chan struct{} // closed when setup finished (chat started or failed)
+	setupFailed bool
 }
 
 func (se *session) isReady() bool {
@@ -363,7 +363,7 @@ func (s *Server) setupUnregistered(ctx context.Context, f frame, cwd string, ove
 	go func() {
 		defer close(se.ready)
 		fail := func(err error, say string) {
-			se.setupErr = err
+			se.setupFailed = true
 			s.update(se.id, textChunk("agent_message_chunk", "Commandem: "+say+"\n"))
 		}
 		st := s.prefs()
@@ -490,8 +490,8 @@ func (s *Server) sessionPrompt(ctx context.Context, f frame) {
 		return
 	}
 	<-se.ready
-	if se.setupErr != nil || se.chat == nil {
-		s.fail(f.ID, errInternal, "this session has no chat: "+safeerr.Report("acp session setup", se.setupErr, "its setup failed; see the Commandem log"))
+	if se.setupFailed || se.chat == nil {
+		s.fail(f.ID, errInternal, "this session has no chat: its setup failed; see the Commandem log")
 		return
 	}
 	text, err := s.buildPrompt(ctx, se, f.Params)
