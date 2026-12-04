@@ -80,6 +80,31 @@ func JobsDir() string { return filepath.Join(Dir(), jobsDirName) }
 
 func jobPath(id string) string { return filepath.Join(JobsDir(), id+".json") }
 
+func jobLogPath(id string) string { return filepath.Join(JobsDir(), id+".log") }
+
+// pruneOrphanJobLogs removes an output log older than the retention window
+// whose record is already gone (a record pruned by an older binary, or lost).
+// A log with a record is left to the record's own pruning.
+func pruneOrphanJobLogs(now time.Time) {
+	rows, err := os.ReadDir(JobsDir())
+	if err != nil {
+		return
+	}
+	for _, row := range rows {
+		name := row.Name()
+		id, ok := strings.CutSuffix(name, ".log")
+		if !ok || !ValidJobID(id) {
+			continue
+		}
+		if _, err := os.Stat(jobPath(id)); err == nil {
+			continue
+		}
+		if fi, err := row.Info(); err == nil && now.Sub(fi.ModTime()) > jobKeep {
+			_ = os.Remove(filepath.Join(JobsDir(), name))
+		}
+	}
+}
+
 // NewJobID is 16 random hex digits.
 func NewJobID() string {
 	b := make([]byte, 8)
@@ -285,11 +310,13 @@ func ObserveJobs(now time.Time, alive JobAlive) []Job {
 			}
 			if now.Sub(end) > jobKeep {
 				_ = os.Remove(jobPath(j.ID))
+				_ = os.Remove(jobLogPath(j.ID))
 				continue
 			}
 		}
 		out = append(out, j)
 	}
+	pruneOrphanJobLogs(now)
 	sort.Slice(out, func(a, b int) bool { return out[a].QueuedAt.After(out[b].QueuedAt) })
 	return out
 }
