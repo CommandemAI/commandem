@@ -584,6 +584,31 @@ func TestSquadronNewFromMissionFillsOpenTasks(t *testing.T) {
 	}
 }
 
+// Mission m-004f079c Stage 1: a squadron created without a Mission is flagged
+// (stderr names it, stdout stays the bare id) and stores no mission_ref; one
+// created with a Mission is not flagged and is linked.
+func TestSquadronNewWithoutMissionIsFlagged(t *testing.T) {
+	c := newCLI(t)
+	dir := c.gitRepo("alpha")
+	writeF(t, filepath.Join(dir, "commandem.toml"), "name = \"alpha\"\n[[mission]]\nid = \"m-1234abcd\"\ntitle = \"Ship signing\"\nstatus = \"now\"\n"+
+		"[[mission.task]]\ntitle = \"Sign helpers\"\n")
+	out, stderr, code := c.run("squadron", "new", "alpha", "--title", "No mission", "--as", "coordinator")
+	if code != 0 || !strings.HasPrefix(strings.TrimSpace(out), "sq-") || strings.Contains(strings.TrimSpace(out), " ") {
+		t.Fatalf("an unlinked squadron must still print only its id: %d %q", code, out)
+	}
+	if !strings.Contains(stderr, "has no Mission") {
+		t.Fatalf("a squadron created without a Mission must be flagged on stderr, got %q", stderr)
+	}
+	if sq := squadronShowJSON(t, c, strings.TrimSpace(out)); sq["mission_ref"] != nil {
+		t.Fatalf("an unlinked squadron stores no mission_ref: %v", sq["mission_ref"])
+	}
+	// Known-good control: a Mission-linked squadron is not flagged.
+	_, stderr, code = c.run("squadron", "new", "alpha", "--title", "Linked", "--as", "coordinator", "--mission", "m-1234abcd")
+	if code != 0 || strings.Contains(stderr, "has no Mission") {
+		t.Fatalf("a Mission-linked squadron must not be flagged: %d %q", code, stderr)
+	}
+}
+
 func TestSquadronWorkbenchTakeEnrollsInOpenSquadron(t *testing.T) {
 	c := newCLI(t)
 	c.gitRepo("alpha")
