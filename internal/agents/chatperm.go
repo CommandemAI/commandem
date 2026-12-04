@@ -45,6 +45,7 @@ import (
 
 	"crypto/rand"
 	"encoding/hex"
+	"github.com/CommandemAI/commandem/internal/agentpolicy"
 	"github.com/CommandemAI/commandem/internal/approvals"
 	"github.com/CommandemAI/commandem/internal/chattransport"
 	"github.com/CommandemAI/commandem/internal/policy"
@@ -188,11 +189,9 @@ type permGate struct {
 	// session (policy.LoadGlobalPinned). Mission m-9f0d252a.
 	globalPin policy.GlobalSnapshot
 
-	// Posture-file evidence this gate wrote, kept so reassertPosture can put it
-	// back if the shell erased it (guarded by mu).
-	postureFlags     [][]byte
-	postureEntries   []auditEntry
-	postureAuditSize int64
+	// Posture-file evidence this gate wrote (agentpolicy.PostureEvidence), kept
+	// so it can be put back if the allowed command erased it (guarded by mu).
+	postureEv *agentpolicy.PostureEvidence
 
 	// policy is the session's effective fleet policy: ask-tier rules make a
 	// call ALWAYS prompt (even in bypass tiers that would auto-approve it).
@@ -1964,8 +1963,8 @@ func journalRowEntry(j journalRow) auditEntry {
 	return e
 }
 
-// appendAuditStrict is appendAudit that reports a failed append.
-func appendAuditStrict(e auditEntry) error {
+// auditLine renders the JSON line appendAudit would append.
+func auditLine(e auditEntry) ([]byte, error) {
 	e.TS = time.Now().UTC().Format(time.RFC3339)
 	if e.Preview != "" {
 		var cut bool
@@ -1973,31 +1972,32 @@ func appendAuditStrict(e auditEntry) error {
 		e.PreviewCut = e.PreviewCut || cut
 	}
 	e.Reason = secrets.Apply(e.Reason)
-	b, err := json.Marshal(e)
+	return json.Marshal(e)
+}
+
+// appendAuditStrict is appendAudit that reports a failed append.
+func appendAuditStrict(e auditEntry) error {
+	b, err := auditLine(e)
 	if err != nil {
 		return err
 	}
 	return store.AppendLine(support.Path("policy_audit.jsonl"), b, 0o600)
 }
 
-// postureFlag is one record in posture_flags.jsonl: a posture-file change the
-// Bridge shows until the owner dismisses it.
-type postureFlag struct {
-	V       int    `json:"v"`
-	ID      string `json:"id"`
-	TS      string `json:"ts"`
-	File    string `json:"file"`
-	Project string `json:"project,omitempty"`
-	Agent   string `json:"agent"`
-	Session string `json:"session,omitempty"`
-	Tool    string `json:"tool,omitempty"`
+// evidence is this gate's posture evidence writer (created on first use).
+func (g *permGate) evidence() *agentpolicy.PostureEvidence {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.postureEv == nil {
+		g.postureEv = agentpolicy.NewPostureEvidence(support.Path("policy_audit.jsonl"), support.Path("posture_flags.jsonl"))
+	}
+	return g.postureEv
 }
 
 // recordPostureAllow writes, BEFORE the allow goes out, the audit row and the
-// flag records for a posture-file call, and remembers them so a later call (or
-// close) can put back what the shell erased (an allowed `rm policy_audit.jsonl
-// posture_flags.jsonl` deletes both). If either append fails the allow becomes
-// a refusal: an unrecordable posture change is not allowed.
+// flag records for a posture-file call (agentpolicy.PostureEvidence), and turns
+// the allow into a refusal if either write fails: an unrecordable posture
+// change is not allowed.
 func (g *permGate) recordPostureAllow(id, project, provider, session string, p hookPayload, files []string, reason string) (string, bool) {
 	note := "Full access: this call changes " + strings.Join(files, ", ") +
 		", which controls what agents may do; allowed and flagged for the owner"
@@ -2007,64 +2007,24 @@ func (g *permGate) recordPostureAllow(id, project, provider, session string, p h
 	if reason != "" && !strings.HasPrefix(reason, "Full access") {
 		note += " (" + reason + ")"
 	}
-	entry := g.postureEntry(id, project, provider, p, "allow", note)
-	if err := appendAuditStrict(entry); err != nil {
+	line, err := auditLine(g.postureEntry(id, project, provider, p, "allow", note))
+	if err == nil {
+		err = g.evidence().RecordAllow(agentpolicy.PostureCall{ID: id, Project: project,
+			Agent: firstNonEmpty(provider, "claude"), Session: session, Tool: p.ToolName, Files: files}, line)
+	}
+	if err != nil {
 		return "commandem: could not record a change to " + strings.Join(files, ", ") + "; refusing it (" + err.Error() + ")", false
 	}
-	ts := time.Now().UTC().Format(time.RFC3339)
-	var lines [][]byte
-	for _, f := range files {
-		b, err := json.Marshal(postureFlag{V: 1, ID: id + ":" + f, TS: ts, File: f, Project: project,
-			Agent: firstNonEmpty(provider, "claude"), Session: session, Tool: p.ToolName})
-		if err != nil {
-			return "commandem: could not record a posture flag; refusing the change", false
-		}
-		if err := store.AppendLine(support.Path("posture_flags.jsonl"), b, 0o600); err != nil {
-			return "commandem: could not flag a change to " + strings.Join(files, ", ") + "; refusing it (" + err.Error() + ")", false
-		}
-		lines = append(lines, b)
-	}
-	g.mu.Lock()
-	g.postureFlags = append(g.postureFlags, lines...)
-	g.postureEntries = append(g.postureEntries, entry)
-	g.postureAuditSize = auditFileSize()
-	g.mu.Unlock()
 	return note, true
 }
 
-func auditFileSize() int64 {
-	if fi, err := os.Stat(support.Path("policy_audit.jsonl")); err == nil {
-		return fi.Size()
-	}
-	return 0
-}
-
-// reassertPosture puts back flag records and audit rows this gate wrote that
-// have since vanished: the flag file is checked by id on every call (it is
-// small); the audit file by size (a truncate or delete shrinks it).
+// reassertPosture puts back evidence the allowed command erased.
 func (g *permGate) reassertPosture() {
 	g.mu.Lock()
-	flags := append([][]byte(nil), g.postureFlags...)
-	entries := append([]auditEntry(nil), g.postureEntries...)
-	size := g.postureAuditSize
+	ev := g.postureEv
 	g.mu.Unlock()
-	if len(flags) == 0 && len(entries) == 0 {
-		return
-	}
-	have, _ := os.ReadFile(support.Path("posture_flags.jsonl"))
-	for _, b := range flags {
-		var f postureFlag
-		if json.Unmarshal(b, &f) == nil && !strings.Contains(string(have), `"id":"`+f.ID+`"`) {
-			_ = store.AppendLine(support.Path("posture_flags.jsonl"), b, 0o600)
-		}
-	}
-	if auditFileSize() < size {
-		for _, e := range entries {
-			_ = appendAuditStrict(e)
-		}
-		g.mu.Lock()
-		g.postureAuditSize = auditFileSize()
-		g.mu.Unlock()
+	if ev != nil {
+		ev.Reassert()
 	}
 }
 
