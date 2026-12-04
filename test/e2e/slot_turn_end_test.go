@@ -33,11 +33,19 @@ func newSlotLab(t *testing.T) *slotLab {
 	if v := os.Getenv("COMMANDEM_SLOT_EXP_BIN"); v != "" { // red run against an older binary
 		bin = v
 	}
-	return &slotLab{t: t, home: home, bin: bin}
+	l := &slotLab{t: t, home: home, bin: bin}
+	// Detached jobs run under launchd, outside the test's process tree: drop
+	// any the case left behind (registered first, so it runs after the others).
+	t.Cleanup(l.removeLaunchdJobs)
+	return l
 }
 
 func (l *slotLab) env() []string {
-	return append(baseEnv(l.home), "COMMANDEM_BUILD_SLOTS=2")
+	// Every state dir is private: a detached job that fails to adopt this
+	// environment would fall back to the real support dir (the survival test
+	// asserts it did not).
+	return append(baseEnv(l.home), "COMMANDEM_BUILD_SLOTS=2",
+		"COMMANDEM_HOME="+filepath.Join(l.home, "cm-home"), "COMMANDEM_SUPPORT_DIR="+supportPath(l.home))
 }
 
 func (l *slotLab) cmd(args ...string) *exec.Cmd {
