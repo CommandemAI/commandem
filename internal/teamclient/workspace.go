@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -255,10 +256,66 @@ func (w *Workspace) Sync(ctx context.Context) error {
 		}
 		changed = true
 	}
+	if w.Roster != nil {
+		if added, err := w.openRewraps(ctx); err != nil {
+			return err
+		} else if added {
+			changed = true
+		}
+	}
 	if changed {
 		return w.saveKeyring()
 	}
 	return nil
+}
+
+// openRewraps fetches the re-wraps a member device made for this device and
+// opens the one for the current epoch into the keyring. It does nothing when
+// the key is already held. The key is checked against the root-signed
+// commitment in the key packet, so a false re-wrap is refused.
+func (w *Workspace) openRewraps(ctx context.Context) (bool, error) {
+	epoch := w.Roster.Epoch
+	if _, ok := w.Keyring.Get(epoch); ok {
+		return false, nil
+	}
+	p := w.Packets[epoch]
+	if p == nil {
+		return false, nil
+	}
+	resp, err := w.Client.Do(ctx, "GET", w.path("/rewraps"), nil)
+	if err != nil {
+		if IsStatus(err, http.StatusNotFound) || IsStatus(err, http.StatusForbidden) {
+			return false, nil
+		}
+		return false, fmt.Errorf("fetch re-wraps: %w", err)
+	}
+	var list struct {
+		Rewraps []struct {
+			Epoch  uint64 `json:"epoch"`
+			Rewrap string `json:"rewrap"`
+		} `json:"rewraps"`
+	}
+	if json.Unmarshal(resp.Body, &list) != nil {
+		return false, errors.New("re-wrap list from the server is unreadable")
+	}
+	for _, r := range list.Rewraps {
+		if r.Epoch != epoch {
+			continue
+		}
+		signed, err := teamkeys.ParseSigned([]byte(r.Rewrap))
+		if err != nil {
+			continue
+		}
+		key, err := w.Dev.OpenRewrap(signed, w.Roster, p)
+		if err != nil {
+			continue // a re-wrap that does not verify is ignored, never trusted
+		}
+		if err := w.Keyring.Add(epoch, key); err != nil {
+			return false, err
+		}
+		return true, nil
+	}
+	return false, nil
 }
 
 // WorkspaceKey returns the key of epoch, walking back links when this Mac

@@ -1,7 +1,7 @@
 PREVIEW. Shared board for an organization on a team server: create or join one, admit and remove members, and publish this Mac's project boards encrypted. Confirm this Mac once in the browser; after that every request is signed by its device key, and no token or cookie is kept on disk. `share`, `unshare` and `spend` preview the exact plaintext and send nothing until --apply; `remove` and `rotate` prompt; `push` and `pull` act and take --dry-run where they send. Only status, ls, board, push and pull run inside an unattended agent run or plugin.
 
 Usage:
-  commandem org [status|ls|enroll|create|join|admit|remove|rotate|recover|share|unshare|spend|push|pull|board] [<name>|<project>] [<org>|<email>] [flags]
+  commandem org [status|ls|enroll|create|join|admit|remove|rotate|rewrap|recover|share|unshare|spend|push|pull|board] [<name>|<project>] [<org>|<email>] [flags]
 
 Flags:
       --apply                     With share, unshare, spend: write and send (preview only otherwise).
