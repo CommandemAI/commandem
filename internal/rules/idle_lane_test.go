@@ -264,6 +264,35 @@ func TestReadyWorkForTitleAuthorizationAndDateGates(t *testing.T) {
 	}
 }
 
+func TestReadyWorkForWake84Phrases(t *testing.T) {
+	local := time.FixedZone("fixture-local", -5*60*60)
+	before := time.Date(2026, time.December, 5, 23, 59, 0, 0, local)
+	onDate := before.Add(time.Minute)
+	const dated = "Read ~/memlog after 3 days (2026-12-06)"
+	for _, tc := range []struct {
+		title string
+		now   time.Time
+		ready bool
+	}{
+		{"Fresh whole-paper review after sign-off", before, false},
+		{"Fresh whole-paper review after co-author sign-off", before, false},
+		{"Review notes after sign-off procedures changed", before, true},
+		{dated, before, false},
+		{dated, onDate, true},
+		{dated, time.Time{}, true},
+		{"Review calendar after 3 days (2026-02-30)", before, true},
+	} {
+		t.Run(tc.title+"/"+tc.now.Format(time.DateOnly), func(t *testing.T) {
+			work := readyWorkForFixture([]registry.Mission{{Status: "now", Tasks: []registry.MissionTask{
+				{Title: tc.title, Id: "t-abcd0001"},
+			}}}, tc.now)
+			if (work.Count == 1) != tc.ready {
+				t.Fatalf("projected %d ready tasks, want ready=%v", work.Count, tc.ready)
+			}
+		})
+	}
+}
+
 func readyWorkForFixture(missions []registry.Mission, now time.Time) AdmReadyWork {
 	return ReadyWorkFor("P", map[string][]registry.Mission{"P": missions}, now)
 }
