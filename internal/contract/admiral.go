@@ -10,6 +10,10 @@ type AdmiralLaneResponse struct {
 	Registered bool `json:"registered"`
 	// SessionID is the lane's provider session id; empty when unknown.
 	SessionID string `json:"session_id,omitempty"`
+	// Project is the registered project whose chat thread holds the Admiral
+	// session; a client reads the transcript through that project's session
+	// routes. Empty when unregistered.
+	Project string `json:"project,omitempty"`
 	// Live is true when the app's lane ledger lists the Admiral chat.
 	Live bool `json:"live"`
 	// Busy is true when that lane is mid-turn.
