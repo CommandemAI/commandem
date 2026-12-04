@@ -15,7 +15,8 @@ import (
 // the owner dismisses it; in every other mode it asks.
 //
 // This classifier is a TRIPWIRE, not a boundary. It reads shell words (quotes,
-// backslash escapes, ~, $VAR and simple assignments, cd, globs, case) but it is
+// backslash escapes, ~, $VAR and simple assignments including export/local/
+// declare, cd/pushd, brace expansion, globs, heredoc bodies, case) but it is
 // not a shell: an indirect spelling (a script that edits the file, an encoded
 // path) can slip past, and a same-user process outside any agent tool call can
 // edit the files freely. It only classifies; the gate applies it.
@@ -31,8 +32,13 @@ var PostureFiles = []string{
 // PostureDirs are support-dir subdirectories whose contents are posture state.
 var PostureDirs = []string{"policy_cache", "approvals"}
 
-// supportDirTarget names a call aimed at the support dir itself (mv, rm -rf).
-const supportDirTarget = "the Commandem support directory"
+const (
+	// supportDirTarget names a call aimed at the support dir itself or one of
+	// its ancestors (mv, rm -rf).
+	supportDirTarget = "the Commandem support directory"
+	// prefsPlistTarget names the app's preferences plist.
+	prefsPlistTarget = "the Commandem preferences plist"
+)
 
 // PostureQuery is one tool call to classify.
 type PostureQuery struct {
@@ -55,12 +61,26 @@ var readOnlyPrograms = map[string]bool{
 	"rg": true, "egrep": true, "fgrep": true, "ls": true, "wc": true, "diff": true,
 	"stat": true, "jq": true, "file": true, "cmp": true, "sha256sum": true,
 	"shasum": true, "md5": true, "nl": true, "bat": true, "tree": true, "echo": true,
-	"printf": true, "test": true, "[": true, "cd": true, "pwd": true, "true": true,
+	"printf": true, "test": true, "[": true, "[[": true, "cd": true, "pwd": true, "true": true,
+	"du": true, "cut": true, "uniq": true, "open": true, "od": true, "hexdump": true,
+	"strings": true, "realpath": true, "readlink": true, "basename": true, "dirname": true,
+	"which": true, "type": true, "tac": true, "rev": true, "column": true, "fold": true,
+	"expand": true, "paste": true, "join": true, "comm": true, "fmt": true, "pr": true,
+	"ps": true, "date": true, "id": true, "whoami": true, "wc -l": true, "md5sum": true,
+	"sha1sum": true, "sha512sum": true, "cksum": true, "ls -l": true, "fd": true, "ag": true, "ack": true,
+}
+
+// destructivePrograms may remove or replace a directory they are pointed at; an
+// ANCESTOR of the support dir is only a posture target for these.
+var destructivePrograms = map[string]bool{
+	"rm": true, "mv": true, "rmdir": true, "rsync": true, "shred": true, "unlink": true,
+	"trash": true, "find": true, "ln": true,
 }
 
 type matcher struct {
-	sd, sdReal string // lowercased support dir and its resolved form
-	sdOrig     string // the support dir as given
+	sd, sdReal string   // lowercased support dir and its resolved form
+	sdOrig     string   // the support dir as given
+	ancestors  []string // lowercased proper ancestors of both forms (not "/")
 	home       string
 }
 
@@ -75,6 +95,15 @@ func newMatcher(q PostureQuery) matcher {
 	if m.home == "" {
 		m.home = os.Getenv("HOME")
 	}
+	seen := map[string]bool{}
+	for _, base := range []string{m.sd, m.sdReal} {
+		for d := filepath.Dir(base); d != "/" && d != "." && d != filepath.Dir(d); d = filepath.Dir(d) {
+			if !seen[d] {
+				seen[d] = true
+				m.ancestors = append(m.ancestors, d)
+			}
+		}
+	}
 	return m
 }
 
@@ -85,7 +114,7 @@ func PostureTargets(q PostureQuery) []string {
 	found := map[string]bool{}
 	m := newMatcher(q)
 	if writeTools[q.Tool] && q.FilePath != "" {
-		for _, t := range m.targetsOf(q.FilePath, q.Cwd, false) {
+		for _, t := range m.targetsOf(q.FilePath, q.Cwd, false, true) {
 			found[t] = true
 		}
 	}
@@ -108,7 +137,9 @@ func PostureTargets(q PostureQuery) []string {
 }
 
 // targetsOf resolves one path-like word and returns the posture names it hits.
-func (m matcher) targetsOf(word, cwd string, glob bool) []string {
+// destructive says the program may remove or replace what it is pointed at
+// (an ancestor of the support dir only counts then).
+func (m matcher) targetsOf(word, cwd string, glob, destructive bool) []string {
 	if word == "" {
 		return nil
 	}
@@ -116,12 +147,15 @@ func (m matcher) targetsOf(word, cwd string, glob bool) []string {
 	if !filepath.IsAbs(p) {
 		if cwd == "" {
 			// Unknown directory: a bare posture file name is still suspect.
-			if !strings.ContainsAny(p, `/\`) {
-				return m.matchUnder(m.sd, p, glob)
+			if !strings.ContainsAny(p, `/\`) && !glob {
+				return m.matchUnder(m.sd, p, false)
 			}
 			return nil
 		}
 		p = filepath.Join(cwd, p)
+	}
+	if glob || strings.ContainsAny(p, "*?[") {
+		return m.globTargets(lowerClean(p), destructive)
 	}
 	cands := []string{lowerClean(p)}
 	if real, err := filepath.EvalSymlinks(p); err == nil {
@@ -132,14 +166,68 @@ func (m matcher) targetsOf(word, cwd string, glob bool) []string {
 	var out []string
 	for _, c := range cands {
 		for _, sd := range []string{m.sd, m.sdReal} {
-			out = append(out, m.matchUnder(sd, c, glob)...)
+			out = append(out, m.matchUnder(sd, c, false)...)
+		}
+		if strings.Contains(c, "/library/preferences/") && strings.Contains(filepath.Base(c), "commandem") &&
+			strings.HasSuffix(c, ".plist") {
+			out = append(out, prefsPlistTarget)
+		}
+		if destructive {
+			for _, a := range m.ancestors {
+				if c == a {
+					out = append(out, supportDirTarget)
+				}
+			}
 		}
 	}
 	return out
 }
 
-// matchUnder reports posture hits for the lowercased absolute path (or bare
-// name, when abs is not rooted) c relative to the lowercased support dir sd.
+// globTargets matches a lowercased absolute glob pattern against every posture
+// path, segment by segment, so a glob in a directory name
+// (~/Library/App*/commandem/policy.toml) is seen even when nothing exists.
+func (m matcher) globTargets(pattern string, destructive bool) []string {
+	var out []string
+	for _, sd := range []string{m.sd, m.sdReal} {
+		if globPathMatch(pattern, sd) {
+			out = append(out, supportDirTarget)
+		}
+		for _, name := range PostureFiles {
+			if globPathMatch(pattern, filepath.Join(sd, name)) {
+				out = append(out, name)
+			}
+		}
+		for _, name := range PostureDirs {
+			if globPathMatch(pattern, filepath.Join(sd, name)) {
+				out = append(out, name+"/")
+			}
+		}
+	}
+	if destructive {
+		for _, a := range m.ancestors {
+			if globPathMatch(pattern, a) {
+				out = append(out, supportDirTarget)
+			}
+		}
+	}
+	return out
+}
+
+func globPathMatch(pattern, target string) bool {
+	ps, ts := strings.Split(pattern, "/"), strings.Split(target, "/")
+	if len(ps) != len(ts) {
+		return false
+	}
+	for i := range ps {
+		if ok, _ := filepath.Match(ps[i], ts[i]); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// matchUnder reports posture hits for the lowercased path (or bare name, when
+// not rooted) c relative to the lowercased support dir sd.
 func (m matcher) matchUnder(sd, c string, glob bool) []string {
 	var out []string
 	if !filepath.IsAbs(c) { // bare name against the support dir
@@ -151,12 +239,12 @@ func (m matcher) matchUnder(sd, c string, glob bool) []string {
 	dir, base := filepath.Dir(c), filepath.Base(c)
 	if dir == sd {
 		for _, name := range PostureFiles {
-			if hitName(base, name, glob) {
+			if base == name {
 				out = append(out, name)
 			}
 		}
 		for _, name := range PostureDirs {
-			if hitName(base, name, glob) {
+			if base == name {
 				out = append(out, name+"/")
 			}
 		}
@@ -170,20 +258,15 @@ func (m matcher) matchUnder(sd, c string, glob bool) []string {
 	return out
 }
 
-func hitName(base, name string, glob bool) bool {
-	if !glob {
-		return base == name
-	}
-	ok, _ := filepath.Match(base, name)
-	return ok
-}
-
 // word is one shell word after quote, escape and variable processing.
 type word struct {
 	text string
 	glob bool // an unquoted glob metacharacter was present
 	op   bool // a redirection operator, not an argument
 }
+
+// assignBuiltins declare shell variables from NAME=value arguments.
+var assignBuiltins = map[string]bool{"export": true, "local": true, "declare": true, "typeset": true, "readonly": true}
 
 func (m matcher) scan(cmd, cwd string, found map[string]bool, depth int) {
 	if depth > 3 {
@@ -204,98 +287,388 @@ func (m matcher) scan(cmd, cwd string, found map[string]bool, depth int) {
 				}
 				seg = seg[1:]
 			}
+			if len(seg) > 0 && assignBuiltins[filepath.Base(seg[0].text)] {
+				for _, a := range seg[1:] {
+					if isAssign(a) {
+						k, v, _ := strings.Cut(a.text, "=")
+						if vars[k] != v {
+							vars[k], changed = v, true
+						}
+					}
+				}
+			}
 		}
 		if !changed {
 			break
 		}
 	}
 	for _, seg := range segs {
-		for len(seg) > 0 && isAssign(seg[0]) {
-			seg = seg[1:]
+		m.scanSegment(seg, cwd, found, depth, &cwd)
+	}
+}
+
+// scanSegment classifies one command segment; cwd is updated through cwdOut
+// when the segment is a cd/pushd.
+func (m matcher) scanSegment(seg []word, cwd string, found map[string]bool, depth int, cwdOut *string) {
+	var lead []word
+	for len(seg) > 0 && isAssign(seg[0]) {
+		lead = append(lead, seg[0])
+		seg = seg[1:]
+	}
+	if len(seg) == 0 {
+		return
+	}
+	prog := filepath.Base(seg[0].text)
+	args := seg[1:]
+	// Wrappers that run the next word.
+	for (prog == "env" || prog == "sudo" || prog == "command" || prog == "exec" ||
+		prog == "nohup" || prog == "time" || prog == "nice") && len(args) > 0 {
+		for len(args) > 0 && (strings.HasPrefix(args[0].text, "-") || isAssign(args[0])) {
+			if isAssign(args[0]) {
+				lead = append(lead, args[0])
+			}
+			args = args[1:]
 		}
-		if len(seg) == 0 {
-			continue
+		if len(args) == 0 {
+			return
 		}
-		prog := filepath.Base(seg[0].text)
-		args := seg[1:]
-		// Wrappers that run the next word.
-		for (prog == "env" || prog == "sudo" || prog == "command" || prog == "exec" ||
-			prog == "nohup" || prog == "time" || prog == "nice") && len(args) > 0 {
-			for len(args) > 0 && (strings.HasPrefix(args[0].text, "-") || isAssign(args[0])) {
-				args = args[1:]
-			}
-			if len(args) == 0 {
-				break
-			}
-			prog, args = filepath.Base(args[0].text), args[1:]
-		}
-		switch prog {
-		case "cd":
-			if len(args) > 0 {
-				if filepath.IsAbs(args[0].text) {
-					cwd = args[0].text
-				} else if cwd != "" {
-					cwd = filepath.Join(cwd, args[0].text)
-				}
-			}
-			continue
-		case "bash", "sh", "zsh", "dash", "ksh":
-			for i, a := range args {
-				if a.text == "-c" && i+1 < len(args) {
-					m.scan(args[i+1].text, cwd, found, depth+1)
-				}
-			}
-		case "commandem":
-			if v := commandemPostureVerb(args); v != "" {
-				found[v] = true
-			}
-			continue
-		case "defaults":
-			if len(args) >= 2 && (args[0].text == "write" || args[0].text == "delete" || args[0].text == "import") &&
-				strings.Contains(strings.ToLower(args[1].text), "commandem") {
-				found["app preferences (defaults "+args[0].text+")"] = true
-			}
-			continue
-		}
-		// Redirection targets always count: `> policy.toml` truncates it.
-		for i, a := range args {
-			if a.op && i+1 < len(args) {
-				for _, t := range m.targetsOf(args[i+1].text, cwd, args[i+1].glob) {
-					found[t] = true
-				}
-			}
-		}
-		if readOnlyProgram(prog, args) {
-			continue
-		}
-		for _, a := range args {
-			if a.op {
-				continue
-			}
-			for _, t := range m.targetsOf(a.text, cwd, a.glob) {
+		prog, args = filepath.Base(args[0].text), args[1:]
+	}
+	// Redirection targets always count, whatever the program: `> policy.toml`
+	// truncates it, and `commandem x > policy.toml` too.
+	for i, a := range args {
+		if a.op && i+1 < len(args) {
+			for _, t := range m.targetsOf(args[i+1].text, cwd, args[i+1].glob, false) {
 				found[t] = true
 			}
 		}
 	}
-}
-
-func readOnlyProgram(prog string, args []word) bool {
-	if readOnlyPrograms[prog] {
-		return true
-	}
-	if prog == "sed" || prog == "awk" || prog == "perl" {
-		for _, a := range args {
-			if strings.HasPrefix(a.text, "-i") || strings.HasPrefix(a.text, "--in-place") || strings.HasPrefix(a.text, "-I") {
-				return false
+	switch prog {
+	case "cd", "pushd":
+		switch {
+		case len(args) == 0 || args[0].text == "~":
+			*cwdOut = m.home
+		case filepath.IsAbs(args[0].text):
+			*cwdOut = args[0].text
+		case cwd != "":
+			*cwdOut = filepath.Join(cwd, args[0].text)
+		}
+		return
+	case "bash", "sh", "zsh", "dash", "ksh":
+		for i, a := range args {
+			if a.text == "-c" && i+1 < len(args) {
+				m.scan(args[i+1].text, cwd, found, depth+1)
 			}
 		}
-		return prog == "sed" || prog == "awk"
+		return
+	case "commandem":
+		if m.privateFixture(lead) {
+			return
+		}
+		if len(args) > 1 && args[0].text == "slot" {
+			for i, a := range args {
+				if a.text == "--" && i+1 < len(args) {
+					m.scanSegment(args[i+1:], cwd, found, depth+1, new(string))
+					break
+				}
+			}
+			return
+		}
+		if v := commandemPostureVerb(args); v != "" {
+			found[v] = true
+		}
+		return
+	case "defaults":
+		if v := defaultsPostureWrite(args); v != "" {
+			found[v] = true
+		}
+		return
+	case "plutil", "PlistBuddy":
+		if plistWrite(prog, args) {
+			for _, a := range args {
+				for _, t := range m.targetsOf(a.text, cwd, a.glob, false) {
+					found[t] = true
+				}
+			}
+		}
+		return
+	}
+	if readOnlyProgram(prog, args) {
+		return
+	}
+	for _, a := range writeTargets(prog, args) {
+		for _, text := range expandBraces(a.text) {
+			for _, t := range m.targetsOf(text, cwd, a.glob, destructivePrograms[prog]) {
+				found[t] = true
+			}
+			// key=path arguments (dd of=..., --output=...).
+			if i := strings.Index(text, "="); i > 0 && i+1 < len(text) {
+				for _, t := range m.targetsOf(text[i+1:], cwd, a.glob, destructivePrograms[prog]) {
+					found[t] = true
+				}
+			}
+		}
+	}
+}
+
+// privateFixture reports a leading COMMANDEM_SUPPORT_DIR/COMMANDEM_HOME
+// assignment that points somewhere other than the real support dir: that
+// invocation edits a throwaway fixture, not the owner's posture.
+func (m matcher) privateFixture(lead []word) bool {
+	for _, w := range lead {
+		k, v, _ := strings.Cut(w.text, "=")
+		if k == "COMMANDEM_SUPPORT_DIR" || k == "COMMANDEM_HOME" {
+			if c := lowerClean(v); c != m.sd && c != m.sdReal {
+				return true
+			}
+		}
 	}
 	return false
 }
 
-// commandemPostureVerb names a `commandem` invocation that edits posture:
-// policy changes, preference writes and grant changes. Read verbs are not.
+// readOnlyProgram reports a program that does not change its file arguments.
+func readOnlyProgram(prog string, args []word) bool {
+	if readOnlyPrograms[prog] {
+		return true
+	}
+	flag := func(f func(string) bool) bool {
+		for _, a := range args {
+			if !a.op && f(a.text) {
+				return true
+			}
+		}
+		return false
+	}
+	switch prog {
+	case "sed", "perl", "ruby", "awk", "gawk":
+		// In place: any short-flag cluster holding i (-i, -Ei, -ni, -pi, -i.bak,
+		// -I) or --in-place; awk -i inplace.
+		inPlace := flag(func(s string) bool {
+			if strings.HasPrefix(s, "--") {
+				return strings.HasPrefix(s, "--in-place")
+			}
+			if len(s) < 2 || s[0] != '-' {
+				return false
+			}
+			cluster := s[1:]
+			if i := strings.IndexAny(cluster, ".="); i >= 0 {
+				cluster = cluster[:i]
+			}
+			return strings.ContainsAny(cluster, "iI")
+		})
+		return !inPlace
+	case "find":
+		return !flag(func(s string) bool {
+			return s == "-delete" || s == "-exec" || s == "-execdir" || s == "-ok" || strings.HasPrefix(s, "-fprint") || s == "-okdir"
+		})
+	case "sort":
+		return !flag(func(s string) bool {
+			return s == "-o" || strings.HasPrefix(s, "-o") || strings.HasPrefix(s, "--output")
+		})
+	case "xxd":
+		return !flag(func(s string) bool { return s == "-r" })
+	case "tar":
+		for _, a := range args {
+			s := strings.TrimLeft(a.text, "-")
+			if strings.ContainsAny(strings.SplitN(s, " ", 2)[0], "cxru") && len(a.text) > 0 && (a.text[0] == '-' || a == args[0]) {
+				return false
+			}
+		}
+		return true // list-only (-t)
+	}
+	return false
+}
+
+// writeTargets selects which arguments a write-capable program changes. cp,
+// install and rsync change their destination; mv changes its sources too; tar
+// changes -C and the created archive; everything else is assumed to change
+// every path it is given.
+func writeTargets(prog string, args []word) []word {
+	var plain []word
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a.op {
+			i++ // the redirect target was handled by the caller
+			continue
+		}
+		plain = append(plain, a)
+	}
+	nonFlag := func() []word {
+		var out []word
+		for _, a := range plain {
+			if !strings.HasPrefix(a.text, "-") || a.text == "-" {
+				out = append(out, a)
+			}
+		}
+		return out
+	}
+	switch prog {
+	case "cp", "install", "rsync", "scp", "ln":
+		// -t DIR / --target-directory=DIR name the destination explicitly.
+		for i, a := range plain {
+			if a.text == "-t" || a.text == "--target-directory" {
+				if i+1 < len(plain) {
+					return []word{plain[i+1]}
+				}
+			}
+			if strings.HasPrefix(a.text, "--target-directory=") {
+				return []word{{text: strings.TrimPrefix(a.text, "--target-directory="), glob: a.glob}}
+			}
+		}
+		nf := nonFlag()
+		if len(nf) == 0 {
+			return nil
+		}
+		dest := []word{nf[len(nf)-1]}
+		if prog == "rsync" {
+			for _, a := range plain { // --remove-source-files deletes the sources
+				if strings.HasPrefix(a.text, "--remove-source") {
+					return nf
+				}
+			}
+		}
+		return dest
+	case "tar":
+		var out []word
+		for i, a := range plain {
+			switch {
+			case (a.text == "-C" || a.text == "--directory") && i+1 < len(plain):
+				out = append(out, plain[i+1])
+			case strings.HasPrefix(a.text, "--directory="):
+				out = append(out, word{text: strings.TrimPrefix(a.text, "--directory="), glob: a.glob})
+			case (a.text == "-f" || a.text == "--file") && i+1 < len(plain):
+				out = append(out, plain[i+1])
+			case strings.HasPrefix(a.text, "--file="):
+				out = append(out, word{text: strings.TrimPrefix(a.text, "--file="), glob: a.glob})
+			}
+		}
+		return out
+	}
+	return plain
+}
+
+// expandBraces expands one level of {a,b} alternatives (nesting by recursion).
+func expandBraces(s string) []string {
+	open := strings.Index(s, "{")
+	if open < 0 {
+		return []string{s}
+	}
+	depth, close := 0, -1
+	for i := open; i < len(s); i++ {
+		switch s[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				close = i
+			}
+		}
+		if close >= 0 {
+			break
+		}
+	}
+	if close < 0 || !strings.Contains(s[open:close], ",") {
+		return []string{s}
+	}
+	var alts []string
+	depth, start := 0, open+1
+	for i := open + 1; i < close; i++ {
+		switch s[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+		case ',':
+			if depth == 0 {
+				alts = append(alts, s[start:i])
+				start = i + 1
+			}
+		}
+	}
+	alts = append(alts, s[start:close])
+	var out []string
+	for _, a := range alts {
+		out = append(out, expandBraces(s[:open]+a+s[close+1:])...)
+	}
+	return out
+}
+
+// commandemPostureVerbs names the `commandem` invocations that change posture,
+// by verb path. A verb that is not listed is a read. The cmd/commandem test
+// TestPostureVerbTableCoversWriteFlags fails when the real verb table gains a
+// mutating verb or flag that is not classified here.
+//
+// Each entry is the verb path; write is true for every sub-verb in subWrite, or
+// when any flag in writeFlags is present.
+var commandemPostureVerbs = []postureVerb{
+	{path: "policy", subWrite: []string{"add", "rm", "remove", "set", "floor", "floor-mode", "disable-floor", "restore-floor", "unsafe-allow", "lift"},
+		writeFlags: []string{"--revoke", "--disable", "--enable", "--restore", "--floor-mode"}},
+	{path: "prefs", writeFlags: []string{"--set", "--unset", "--clear", "--reset", "--apply"}},
+	{path: "config", writeFlags: []string{"--set", "--unset", "--clear", "--reset"}},
+	{path: "roles", subWrite: []string{"set", "add", "rm", "remove", "clear"}},
+	{path: "limits", subWrite: []string{"set", "add", "rm", "remove", "clear"}},
+	{path: "link", subWrite: []string{"allow", "deny", "revoke", "approve", "reject", "trust"},
+		writeFlags: []string{"--enable", "--disable"}},
+	{path: "instructions", subWrite: []string{"trust", "untrust", "ack", "accept", "dismiss"}},
+	{path: "grant", subWrite: []string{"add", "revoke", "rm", "remove"}},
+	{path: "grants", subWrite: []string{"add", "revoke", "rm", "remove"}, writeFlags: []string{"--revoke"}},
+	{path: "permissions", subWrite: []string{"add", "revoke", "rm", "remove"}},
+}
+
+type postureVerb struct {
+	path       string
+	subWrite   []string
+	writeFlags []string
+}
+
+// PostureVerbPaths lists the verb families the table covers (for the lockstep
+// test against the real verb table).
+func PostureVerbPaths() []string {
+	out := make([]string, 0, len(commandemPostureVerbs))
+	for _, v := range commandemPostureVerbs {
+		out = append(out, v.path)
+	}
+	return out
+}
+
+// CommandemPostureVerb classifies a `commandem <args...>` invocation (args
+// after the binary name); "" means a read.
+func CommandemPostureVerb(args []string) string {
+	var plain, flags []string
+	for _, a := range args {
+		if strings.HasPrefix(a, "-") {
+			flags = append(flags, a)
+		} else {
+			plain = append(plain, a)
+		}
+	}
+	if len(plain) == 0 {
+		return ""
+	}
+	for _, v := range commandemPostureVerbs {
+		if plain[0] != v.path {
+			continue
+		}
+		if len(plain) > 1 {
+			for _, s := range v.subWrite {
+				if plain[1] == s {
+					return "commandem " + v.path + " " + s
+				}
+			}
+		}
+		for _, f := range flags {
+			name, _, _ := strings.Cut(f, "=")
+			for _, wf := range v.writeFlags {
+				if name == wf {
+					return "commandem " + v.path + " " + wf
+				}
+			}
+		}
+	}
+	return ""
+}
+
 func commandemPostureVerb(args []word) string {
 	var plain []string
 	for _, a := range args {
@@ -303,34 +676,47 @@ func commandemPostureVerb(args []word) string {
 			plain = append(plain, a.text)
 		}
 	}
-	if len(plain) == 0 {
-		return ""
+	return CommandemPostureVerb(plain)
+}
+
+// defaultsPostureWrite classifies `defaults [-currentHost|-host H] [-app NAME]
+// write|delete|import DOMAIN ...` aimed at the app's preference domain.
+func defaultsPostureWrite(args []word) string {
+	var verb, domain string
+	for i := 0; i < len(args); i++ {
+		t := args[i].text
+		switch {
+		case t == "-currentHost" || t == "-g" || t == "-globalDomain":
+			continue
+		case t == "-host" && i+1 < len(args):
+			i++
+		case t == "-app" && i+1 < len(args):
+			i++
+			domain = args[i].text
+		case verb == "" && (t == "write" || t == "delete" || t == "import" || t == "rename"):
+			verb = t
+		case verb != "" && domain == "" && !strings.HasPrefix(t, "-"):
+			domain = t
+		}
 	}
-	switch plain[0] {
-	case "policy":
-		if len(plain) > 1 {
-			switch plain[1] {
-			case "ls", "list", "test", "show", "audit", "help", "--help", "-h":
-				return ""
-			}
-			return "commandem policy " + plain[1]
-		}
-	case "prefs", "preferences", "config":
-		for _, a := range plain[1:] {
-			if a == "--set" || strings.HasPrefix(a, "--set=") || a == "--unset" || a == "--reset" {
-				return "commandem " + plain[0] + " --set"
-			}
-		}
-	case "grant", "grants", "permissions":
-		if len(plain) > 1 {
-			switch plain[1] {
-			case "ls", "list", "show", "help", "--help", "-h":
-				return ""
-			}
-			return "commandem " + plain[0] + " " + plain[1]
-		}
+	if verb != "" && strings.Contains(strings.ToLower(domain), "commandem") {
+		return "app preferences (defaults " + verb + ")"
 	}
 	return ""
+}
+
+// plistWrite reports a plutil or PlistBuddy invocation that changes a file.
+func plistWrite(prog string, args []word) bool {
+	for _, a := range args {
+		t := a.text
+		if prog == "plutil" && (t == "-p" || t == "-lint" || t == "-type" || t == "-extract" || t == "-help") {
+			return false
+		}
+		if prog == "PlistBuddy" && strings.HasPrefix(t, "Print") {
+			return false
+		}
+	}
+	return true
 }
 
 func isAssign(w word) bool {
@@ -348,12 +734,14 @@ func isAssign(w word) bool {
 
 // segments tokenizes cmd into command segments of words: quotes and escapes
 // resolved, ~ and $VAR expanded (vars holds assignments seen so far and is
-// updated by the caller), separators and redirections split out.
+// updated by the caller), separators and redirections split out, heredoc
+// bodies skipped.
 func (m matcher) segments(cmd string, vars map[string]string) [][]word {
 	var segs [][]word
 	var cur []word
 	var buf strings.Builder
 	has, glob := false, false
+	heredoc := ""
 	flush := func() {
 		if has {
 			cur = append(cur, word{text: buf.String(), glob: glob})
@@ -387,9 +775,35 @@ func (m matcher) segments(cmd string, vars map[string]string) [][]word {
 		}
 		return m.lookup(string(rs[j:k]), vars), k - i
 	}
+	lastIs := func(chars string) bool {
+		s := buf.String()
+		return len(s) > 0 && strings.ContainsRune(chars, rune(s[len(s)-1]))
+	}
 	for i := 0; i < len(rs); i++ {
 		c := rs[i]
 		switch {
+		case c == '\n' && heredoc != "":
+			endSeg()
+			// Skip the body up to a line equal to the delimiter.
+			j := i + 1
+			for j <= len(rs) {
+				k := j
+				for k < len(rs) && rs[k] != '\n' {
+					k++
+				}
+				line := strings.TrimLeft(string(rs[j:k]), "\t")
+				if strings.TrimRight(line, " ") == heredoc {
+					j = k
+					break
+				}
+				if k >= len(rs) {
+					j = len(rs)
+					break
+				}
+				j = k + 1
+			}
+			heredoc = ""
+			i = j - 1
 		case c == '\\' && i+1 < len(rs):
 			i++
 			buf.WriteRune(rs[i])
@@ -422,9 +836,23 @@ func (m matcher) segments(cmd string, vars map[string]string) [][]word {
 			buf.WriteString(s)
 			has = true
 			i += n - 1
-		case c == '~' && !has && (i+1 >= len(rs) || rs[i+1] == '/' || rs[i+1] == ' '):
+		case c == '~' && (!has || lastIs("=:")) && (i+1 >= len(rs) || rs[i+1] == '/' || rs[i+1] == ' ' || rs[i+1] == ';'):
 			buf.WriteString(m.home)
 			has = true
+		case c == '<' && i+1 < len(rs) && rs[i+1] == '<' && !(i+2 < len(rs) && rs[i+2] == '<'):
+			// A heredoc: remember its delimiter; the body is skipped at the
+			// next newline. (<<< is a here-string, an input.)
+			flush()
+			j := i + 2
+			for j < len(rs) && (rs[j] == '-' || rs[j] == ' ') {
+				j++
+			}
+			k := j
+			for k < len(rs) && rs[k] != ' ' && rs[k] != '\n' && rs[k] != ';' && rs[k] != '&' && rs[k] != '|' {
+				k++
+			}
+			heredoc = strings.Trim(string(rs[j:k]), `"'\`)
+			i = k - 1
 		case c == '>' || c == '<':
 			// A file-descriptor number right before the operator is not a word.
 			if has && onlyDigits(buf.String()) {
@@ -432,13 +860,13 @@ func (m matcher) segments(cmd string, vars map[string]string) [][]word {
 				has = false
 			}
 			flush()
-			for i+1 < len(rs) && (rs[i+1] == '>' || rs[i+1] == '&') {
-				i++
-			}
-			cur = append(cur, word{text: string(c), op: c == '>'})
-			if c == '<' {
-				cur = cur[:len(cur)-1] // an input redirect changes nothing
-				// swallow its target so it is not read as an argument
+			if c == '>' {
+				for i+1 < len(rs) && (rs[i+1] == '>' || rs[i+1] == '&' || rs[i+1] == '|') {
+					i++
+				}
+				cur = append(cur, word{text: ">", op: true})
+			} else {
+				// An input redirect changes nothing; swallow its target.
 				for i+1 < len(rs) && rs[i+1] == ' ' {
 					i++
 				}
@@ -486,10 +914,7 @@ func (m matcher) lookup(name string, vars map[string]string) string {
 		if v := os.Getenv(name); v != "" {
 			return v
 		}
-		return m.sdOriginal()
+		return m.sdOrig
 	}
 	return ""
 }
-
-// sdOriginal returns the support dir in its original case.
-func (m matcher) sdOriginal() string { return m.sdOrig }

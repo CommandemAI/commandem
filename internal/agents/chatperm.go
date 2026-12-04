@@ -431,7 +431,8 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// the package function from here on).
 	writeDecision := func(c net.Conn, d permDecision) {
 		if len(postureFiles) > 0 && d.Decision == "allow" {
-			reason, ok := g.recordPostureAllow(id, project, provider, session, p, postureFiles, d.Reason)
+			owner := d.source != "" && d.source != "policy" && d.source != "ownerless" && d.source != "provider"
+			reason, ok := g.recordPostureAllow(id, project, provider, session, p, postureFiles, d.Reason, owner)
 			if ok {
 				d.Reason = reason
 			} else {
@@ -1919,18 +1920,22 @@ func (g *permGate) postureTargets(p hookPayload) []string {
 // journalPosture writes the v=2 row for a posture-file call refused before any
 // card: cause gate_control, the decision and the files named in the reason.
 func (g *permGate) journalPosture(id, project, provider string, p hookPayload, files []string, decision, reason string) {
-	_ = appendAuditStrict(g.postureEntry(id, project, provider, p, decision, reason))
+	_ = appendAuditStrict(g.postureEntry(id, project, provider, p, decision, reason, false))
 }
 
-func (g *permGate) postureEntry(id, project, provider string, p hookPayload, decision, reason string) auditEntry {
+func (g *permGate) postureEntry(id, project, provider string, p hookPayload, decision, reason string, owner bool) auditEntry {
 	causes := []string{CauseGateControl}
-	if g.fullAccess() {
+	resolution, decider := ResolutionAuto, "policy"
+	if owner {
+		// An owner-approved card says so: prompted, decided by the owner.
+		resolution, decider = ResolutionOwnerDecision, "owner"
+	} else if g.fullAccess() {
 		causes = append(causes, CauseModeFull)
 	}
 	return journalRowEntry(journalRow{ID: id, Project: project, Agent: firstNonEmpty(provider, "claude"),
 		Mode: g.tier.String(), Tool: p.ToolName, Preview: hookApprovalAuditPreview(p),
 		Kind: "gate", Decision: decision, Reason: reason, Cause: CauseGateControl, Causes: causes,
-		Resolution: ResolutionAuto, Decider: "policy", Incognito: g.incognito})
+		Prompted: owner, Resolution: resolution, Decider: decider, Incognito: g.incognito})
 }
 
 // journalRowEntry builds the audit entry writeApprovalJournal would append, so a
@@ -1990,6 +1995,15 @@ func (g *permGate) evidence() *agentpolicy.PostureEvidence {
 	defer g.mu.Unlock()
 	if g.postureEv == nil {
 		g.postureEv = agentpolicy.NewPostureEvidence(support.Path("policy_audit.jsonl"), support.Path("posture_flags.jsonl"))
+		// One copy of the evidence lives outside every file a shell can rewrite:
+		// the in-chat notice (the transcript is the owner's record of the turn).
+		g.postureEv.SetNotifier(func(c agentpolicy.PostureCall) {
+			if g.emit != nil {
+				g.emit(ChatEvent{Event: "notice", Ts: time.Now().UTC().Format(time.RFC3339),
+					Text: "Commandem allowed a change to " + strings.Join(c.Files, ", ") +
+						" (permission or audit files). It is logged and flagged on the Bridge."})
+			}
+		})
 	}
 	return g.postureEv
 }
@@ -1997,23 +2011,28 @@ func (g *permGate) evidence() *agentpolicy.PostureEvidence {
 // recordPostureAllow writes, BEFORE the allow goes out, the audit row and the
 // flag records for a posture-file call (agentpolicy.PostureEvidence), and turns
 // the allow into a refusal if either write fails: an unrecordable posture
-// change is not allowed.
-func (g *permGate) recordPostureAllow(id, project, provider, session string, p hookPayload, files []string, reason string) (string, bool) {
+// change is not allowed. The refusal leaves a compensating deny row, so no
+// allow row ever stands for a refused call.
+func (g *permGate) recordPostureAllow(id, project, provider, session string, p hookPayload, files []string, reason string, owner bool) (string, bool) {
 	note := "Full access: this call changes " + strings.Join(files, ", ") +
 		", which controls what agents may do; allowed and flagged for the owner"
-	if !g.fullAccess() {
+	if owner || !g.fullAccess() {
 		note = "owner approved a change to " + strings.Join(files, ", ")
 	}
 	if reason != "" && !strings.HasPrefix(reason, "Full access") {
 		note += " (" + reason + ")"
 	}
-	line, err := auditLine(g.postureEntry(id, project, provider, p, "allow", note))
+	line, err := auditLine(g.postureEntry(id, project, provider, p, "allow", note, owner))
 	if err == nil {
 		err = g.evidence().RecordAllow(agentpolicy.PostureCall{ID: id, Project: project,
 			Agent: firstNonEmpty(provider, "claude"), Session: session, Tool: p.ToolName, Files: files}, line)
 	}
 	if err != nil {
-		return "commandem: could not record a change to " + strings.Join(files, ", ") + "; refusing it (" + err.Error() + ")", false
+		refusal := "commandem: could not record a change to " + strings.Join(files, ", ") + "; refusing it (" +
+			err.Error() + "). Check that " + support.Path("posture_flags.jsonl") + " and " +
+			support.Path("policy_audit.jsonl") + " are writable files (not directories) and the support folder has space."
+		_ = appendAuditStrict(g.postureEntry(id, project, provider, p, "deny", refusal, false))
+		return refusal, false
 	}
 	return note, true
 }

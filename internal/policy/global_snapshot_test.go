@@ -3,6 +3,7 @@ package policy
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -96,5 +97,24 @@ func TestSnapshotOfAnInvalidFileFailsClosed(t *testing.T) {
 	writeGlobal(t, "this is = not [valid toml")
 	if err := s.Load().readErr; err == nil {
 		t.Fatal("an invalid file must surface its read error, not the stale rules")
+	}
+}
+
+// A snapshot taken on an unparseable file is a failed pin: after the owner
+// repairs the file the session must not adopt it. The error names the fix.
+func TestSnapshotTakenOnAnInvalidFileStaysFailedAfterRepair(t *testing.T) {
+	snapshotEnv(t)
+	writeGlobal(t, "this is = not [valid toml")
+	s := SnapshotGlobal()
+	writeGlobal(t, "allow = ['make']\nfloor_mode = 'disclosed'\nunsafe_allow = ['ssh']\n")
+	got := s.Load()
+	if got.readErr == nil {
+		t.Fatal("a session that started on an invalid policy must stay unavailable after the repair")
+	}
+	if msg := got.readErr.Error(); !strings.Contains(msg, "new chat") && !strings.Contains(msg, "start a new") {
+		t.Fatalf("the error must name the fix: %q", msg)
+	}
+	if hasEntry(got.UnsafeAllow, "ssh") {
+		t.Fatalf("the later file's lift must not apply: %v", got.UnsafeAllow)
 	}
 }
