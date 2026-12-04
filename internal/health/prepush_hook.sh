@@ -604,6 +604,13 @@ if [ -f .pre-commit-config.yaml ] \
                 echo "pre-push REFUSED: exported tree differs from pushed tree $tree." >&2
                 exit 1
             fi
+            # The gate requires web/node_modules (COMMANDEM_REQUIRE_WEB_NODE_MODULES=1
+            # in go-test-capped.sh) so TestWebClientDistInSync can never skip, but a
+            # fresh export has none. Reuse the pushing checkout's install (gitignored,
+            # one-time `npm ci` in web/) instead of downloading in a hook.
+            if [ -d "$src_repo/web/node_modules/react" ] && [ ! -e "$_pp_tree/web/node_modules" ]; then
+                ln -s "$src_repo/web/node_modules" "$_pp_tree/web/node_modules" || exit 1
+            fi
             # Windows cross-check range logic (2026-12-02): tell the delegated
             # windows-cross-check hook whether this push touches Go build inputs.
             # Unknown (unresolvable base, diff failure) stays unset, which runs it.
