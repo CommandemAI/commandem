@@ -63,6 +63,7 @@ struct MorningBrief: Equatable {
         var out: [String] = []
         func section(_ title: String, _ items: [MorningBriefLine], _ count: Int) {
             guard count > 0 else { return }
+            if !out.isEmpty { out.append("") }
             out.append("\(title) (\(count))")
             out.append(contentsOf: items.map { "  \($0.project): \($0.text)" })
             if count > items.count { out.append("  and \(count - items.count) more") }
@@ -70,6 +71,7 @@ struct MorningBrief: Equatable {
         section("Finished overnight", landed, landedCount)
         section("Failed overnight", failed, failedCount)
         section("Waiting on you", steps, stepsCount)
+        if !out.isEmpty { out.append("") }
         if nightlyState != "" { out.append("Nightly: \(nightlyState)") }
         if let tight = usageLines.first { out.append("Tightest usage: \(tight)") }
         return out.joined(separator: "\n")

@@ -42,7 +42,7 @@ extension Snapshot {
             withAppearancePref(dark: dark) {
                 for w in MorningBriefSnapshotCatalog.widths {
                     for (state, brief) in [("busy", MorningBriefSnapshotCatalog.busy), ("quiet", MorningBriefSnapshotCatalog.quiet)] {
-                        shot("morning-brief-\(state)-\(w)-\(scheme)", into: dir, size: CGSize(width: CGFloat(w), height: state == "busy" ? 260 : 120)) {
+                        shot("morning-brief-\(state)-\(w)-\(scheme)", into: dir, size: CGSize(width: CGFloat(w), height: state == "busy" ? 300 : 120)) {
                             MorningBriefCard(commandemPath: nil, store: MorningBriefStore.fixture(brief))
                                 .padding(Space.md)
                                 .frame(maxHeight: .infinity, alignment: .top)
