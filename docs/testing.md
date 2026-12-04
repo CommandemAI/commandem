@@ -287,6 +287,12 @@ useful:
   how a visual regression is caught locally rather than after install. It is
   also the grounding surface for an AI design pass -- an agent reads the
   PNGs and proposes concrete fixes against real pixels, not guesses.
+- **Hash report, never a gate.** After a render, `make snapshots` runs
+  `scripts/snapshot_hashes.py`: a perceptual hash per PNG goes to
+  `snapshot-hashes/main.txt` under the support dir (rewritten only on main or
+  with `--record`), and views whose hash moved since the last main run are
+  listed. The size floor cannot see a recolor; this can. It prints and exits 0.
+  Tests: `make snapshot-hashes-test`.
 - **Dev-only, macOS-only, deliberately NOT in `go test`.** Rendering needs a
   Mac + a GUI toolkit + a debug app build, so it's a `make` target a human
   (or an agent) runs, not part of the hermetic Go/Swift unit suites. Keep
