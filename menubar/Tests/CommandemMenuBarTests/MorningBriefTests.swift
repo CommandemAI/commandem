@@ -14,7 +14,7 @@ final class MorningBriefTests: XCTestCase {
      "failed":[{"project":"Commandem","text":"migrate the store (budget)"}],"failed_count":1,
      "owner_steps":{"count":4,"items":[{"project":"Commandem","text":"Pick the sample size"}]},
      "nightly":{"state":"failing","how_known":"x"},
-     "usage":[{"provider":"claude","account":"b","window":"weekly","used_pct":91,"limit_state":"near"},{"provider":"gemini","used_pct":null,"limit_state":"unknown"}],
+     "usage":[{"provider":"acme","account":"b","window":"weekly","used_pct":91,"limit_state":"near"},{"provider":"other","used_pct":null,"limit_state":"unknown"}],
      "dismissed":false,"future_field":true}}
     """#
 
@@ -25,7 +25,7 @@ final class MorningBriefTests: XCTestCase {
         XCTAssertEqual(b.failed.first?.text, "migrate the store (budget)")
         XCTAssertEqual(b.stepsCount, 4)
         XCTAssertEqual(b.nightlyState, "failing")
-        XCTAssertEqual(b.usageLines, ["claude b: 91% used", "gemini: unknown"])
+        XCTAssertEqual(b.usageLines, ["acme b: 91% used", "other: unknown"])
         XCTAssertFalse(b.dismissed)
     }
 
@@ -36,7 +36,7 @@ final class MorningBriefTests: XCTestCase {
         XCTAssertTrue(text.contains("Waiting on you (4)"))
         XCTAssertTrue(text.contains("and 3 more"), "four steps, one listed: the count stays exact")
         XCTAssertTrue(text.contains("Nightly: failing"))
-        XCTAssertTrue(text.contains("Tightest usage: claude b: 91% used"))
+        XCTAssertTrue(text.contains("Tightest usage: acme b: 91% used"))
     }
 
     func testAMissingVerbOrMalformedOutputIsNilSoTheCardStaysHidden() {
@@ -47,8 +47,8 @@ final class MorningBriefTests: XCTestCase {
 
     @MainActor func testDismissHidesTheCardAtOnceAndWritesNoPreference() throws {
         let suite = "morning-brief-test-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
+        defer { ScratchDefaultsRegistry.cleanupAll() }
         let brief = try XCTUnwrap(MorningBrief.decode(ok: true, output: wire))
         let store = MorningBriefStore.fixture(brief)
         store.dismiss(commandemPath: nil)
