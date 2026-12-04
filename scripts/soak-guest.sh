@@ -3,6 +3,7 @@
 # debug app with COMMANDEM_SOAK=1 into the GUI session (launchctl asuser, as
 # live-snapshots-guest.sh does) against the staged throwaway support dir. Output: ../soak-out.
 # SOAK_PLANT=nopass: the app is not started, so there can be no PASS line (control).
+# SOAK_PLANT=mainsleep: the app blocks its main thread 3 x 2.5 s; the soak must read FAIL.
 set -u
 [ "${COMMANDEM_IN_VM:-}" = 1 ] || { echo "commandem: soak-guest.sh runs only inside the VM (scripts/vm-run.sh)" >&2; exit 64; }
 cd "$(dirname "$0")/.."
@@ -15,6 +16,7 @@ uid="$(id -u)"; user="$(id -un)"
 {
   echo '#!/bin/sh'
   echo "export COMMANDEM_SOAK=1 COMMANDEM_SOAK_SECONDS='${SOAKSECS:-90}' COMMANDEM_SOAK_SESSIONS='${SOAKSESSIONS:-40}' COMMANDEM_SOAK_SECOND='${SOAKSECOND:-diff}'"
+  [ "${SOAK_PLANT:-}" = mainsleep ] && echo "export COMMANDEM_SOAK_PLANT=mainsleep"
   echo "export COMMANDEM_SUPPORT_DIR='$support' COMMANDEM_HOME='$support' COMMANDEM_RENDER_NO_NOTIFY=1"
   echo "'$repo/menubar/.build/debug/CommandemMenuBar' > '$log' 2>&1"
   echo "echo \$? > '$root/app.status'"
