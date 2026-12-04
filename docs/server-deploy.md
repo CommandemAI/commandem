@@ -384,8 +384,18 @@ Run it with a read-only root filesystem:
 
 ```bash
 docker run --read-only --cap-drop ALL --security-opt no-new-privileges \
-  -v commandem-data:/data -p 127.0.0.1:8080:8080 --env-file team.env commandem-server
+  -v commandem-data:/data -p 127.0.0.1:8080:8080 --env-file docker.env commandem-server
 ```
+
+Start `docker.env` from `cmd/commandem-server/deploy/team/docker.env.example`
+(mode 0600), and add the session key and source key to that file. Do not use
+`team.env.example` here: it sets a host data path and a loopback listen
+address for a process on the host, and an env-file overrides the image's own
+values, so the container exits at once or cannot be reached.
+
+Check it: `curl -H 'X-Forwarded-Proto: https' -H 'CF-Connecting-IP: 203.0.113.9' http://127.0.0.1:8080/v1/me`
+answers 401 once the proxy's address is in `COMMANDEM_SERVER_TRUSTED_PROXIES`.
+Until then it answers 403 and the container log names the peer address to add.
 
 Publish the port on `127.0.0.1` only, with the proxy on the same host. The
 image listens in plain HTTP and trusts the proxy's forwarded headers, so

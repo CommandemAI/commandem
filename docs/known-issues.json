@@ -482,7 +482,7 @@
     },
     {
       "id": "KI-026",
-      "title": "Server is local-only by default; Docker image and cloud guide are untested",
+      "title": "Server is local-only by default; the Docker image has run once on a Mac, not on a Linux host or cloud",
       "area": "server",
       "kind": "limitation",
       "severity": "medium",
@@ -492,8 +492,8 @@
       "platforms": [
         "server"
       ],
-      "symptom": "In local mode the server listens on this Mac only and refuses any other address. It lists pending reviews and cannot dispatch. The Docker image and cloud deployment guide have not been built or deployed by us. One organization per deployment.",
-      "workaround": "Reach it from another device through your own private network, never the public internet. Test your own deployment before relying on it.",
+      "symptom": "In local mode the server listens on this Mac only and refuses any other address. It lists pending reviews and cannot dispatch. One organization per deployment. Verified 2026-12-04 by building and running the Docker image once on a Mac (arm64, OrbStack) per docs/server-deploy.md: the image builds (about 21 MB, user 65532, read-only root, capabilities dropped); the container starts; /healthz answers 200; /v1/me answers 401 without a session once the Docker gateway is a trusted proxy (403 before); /auth/login redirects to the identity provider; a signed /v1/events post answers 202 with a receipt, a bad signature 401, and the same receipt returns after a restart on the same volume. A first run with the guide's old env template failed (it overrode the image's data path and listen address); the guide now has a container template. Not verified: a Linux Docker host, any cloud platform in the guide, TLS or a real proxy in front (proxy headers were sent by hand), a completed sign-in through the container (no real identity provider), role grants and reviews through the container, backup and restore in the container, a long run.",
+      "workaround": "Reach it from another device through your own private network, never the public internet. Test your own deployment, including sign-in, a restart and a restore, before relying on it.",
       "status": "open",
       "fix_ref": "preview",
       "since": "2026-11-25",
