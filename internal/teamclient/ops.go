@@ -689,23 +689,19 @@ func (e *Env) Rotate(ctx context.Context, label string) (*RotateResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	// An earlier rotate may have saved the next epoch's key and then failed
-	// before the server heard of it. The retry reuses that key: a fresh one
-	// would be refused by the keyring and leave the owner unable to rotate.
-	next, held := w.Keyring.Get(ro.Epoch + 1)
-	if !held {
-		next, err = teamkeys.NewSecretKey()
-		if err != nil {
-			return nil, err
-		}
+	// An earlier rotate may have saved the next epoch's key and then failed.
+	// That key may already sit in a packet on a server that answered with an
+	// error, so it is never reused: the retry draws a fresh key and replaces
+	// the unpublished one.
+	next, err := teamkeys.NewSecretKey()
+	if err != nil {
+		return nil, err
 	}
 	ro.Epoch++
 	ro.Version++
 	// The new key is kept locally first: a crash after the server hears of
 	// the new epoch must not leave the owner without it.
-	if err := w.Keyring.Add(ro.Epoch, next); err != nil {
-		return nil, err
-	}
+	w.Keyring.ReplaceUnpublished(ro.Epoch, next)
 	if err := w.saveKeyring(); err != nil {
 		return nil, err
 	}
