@@ -282,3 +282,50 @@ class AdmiralWordsTest {
         assertTrue(words.none { it.contains("—") })
     }
 }
+
+class AdmiralComposerTest {
+    private class FakeApi(private val fail: Boolean) : CommandemApi {
+        var said = 0
+        override suspend fun status() = throw NotImplementedError()
+        override suspend fun project(name: String) = throw NotImplementedError()
+        override suspend fun inbox() = throw NotImplementedError()
+        override suspend fun queue(limit: Int) = throw NotImplementedError()
+        override suspend fun dispatch(action: String, project: String, flags: Map<String, String>) = throw NotImplementedError()
+        override suspend fun sessions(project: String, provider: String) = throw NotImplementedError()
+        override suspend fun sessionMessages(project: String, id: String, provider: String, before: Int?, limit: Int?) = throw NotImplementedError()
+        override suspend fun chatOptions(project: String?) = throw NotImplementedError()
+        override suspend fun sendChatTurn(
+            project: String, resume: String, message: String, idempotencyKey: String, agent: String,
+            mode: String, model: String, effort: String, onEvent: suspend (ChatEvent) -> Unit,
+        ) = throw NotImplementedError()
+        override suspend fun approvals() = throw NotImplementedError()
+        override suspend fun approvalDecision(id: String, decision: String, reason: String, scope: String) = throw NotImplementedError()
+        override suspend fun roadmap() = throw NotImplementedError()
+        override suspend fun pairDevices() = throw NotImplementedError()
+        override suspend fun admiralSay(text: String): String {
+            said++
+            if (fail) throw ApiException("the Admiral chat is not registered; open it in the Commandem app first", 409)
+            return "a-1"
+        }
+    }
+
+    @Test
+    fun aFailedSendKeepsTheDraftAndShowsTheError() = runBlocking {
+        val composer = AdmiralComposer(FakeApi(fail = true)) { it.message.orEmpty() }
+        composer.draft = "what is next?"
+        assertFalse(composer.send())
+        assertEquals("what is next?", composer.draft)
+        assertEquals("the Admiral chat is not registered; open it in the Commandem app first", composer.error)
+        assertTrue(composer.sent.isEmpty())
+    }
+
+    @Test
+    fun aSuccessfulSendClearsTheDraftAndClearsOldErrors() = runBlocking {
+        val composer = AdmiralComposer(FakeApi(fail = false)) { it.message.orEmpty() }
+        composer.draft = "  hello  "
+        assertTrue(composer.send())
+        assertEquals("", composer.draft)
+        assertNull(composer.error)
+        assertEquals(listOf("hello"), composer.sent)
+    }
+}
