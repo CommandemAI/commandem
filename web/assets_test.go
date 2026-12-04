@@ -25,6 +25,12 @@ func repoRoot(t *testing.T) string {
 func requireNodeModules(t *testing.T, root string) {
 	t.Helper()
 	if _, err := os.Stat(filepath.Join(root, "web", "node_modules", "react")); os.IsNotExist(err) {
+		// In the gate (hook, make, nightly: COMMANDEM_REQUIRE_WEB_NODE_MODULES=1) a
+		// skip hid a stale web/dist for weeks, so a missing install FAILS there.
+		if os.Getenv("COMMANDEM_REQUIRE_WEB_NODE_MODULES") == "1" {
+			t.Fatal("web/node_modules/react is not installed, so web/dist cannot be checked against web/src; " +
+				"run `npm install` in web/ (a one-time step). This test fails instead of skipping in the gate.")
+		}
 		t.Skip("web/node_modules/react not installed; run `npm install` in web/ first " +
 			"(a one-time dev step -- go install never needs this, see web/gen/main.go's doc comment)")
 	}
