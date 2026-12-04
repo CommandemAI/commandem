@@ -73,6 +73,12 @@ public sealed record ChatEvent
     [JsonPropertyName("confirm_id")]
     public string? ConfirmId { get; init; }
 
+    [JsonPropertyName("approval_source")]
+    public string? ApprovalSource { get; init; }
+
+    [JsonPropertyName("approval_reason")]
+    public string? ApprovalReason { get; init; }
+
     [JsonPropertyName("tool_input")]
     public string? ToolInput { get; init; }
 

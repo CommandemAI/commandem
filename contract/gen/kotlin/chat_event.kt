@@ -23,6 +23,12 @@ data class ChatEvent (
     @SerialName("actual_model")
     val actualModel: String? = null,
 
+    @SerialName("approval_reason")
+    val approvalReason: String? = null,
+
+    @SerialName("approval_source")
+    val approvalSource: String? = null,
+
     val attempt: Long? = null,
 
     @SerialName("cached_tokens")

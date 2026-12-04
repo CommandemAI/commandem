@@ -9,6 +9,12 @@
     "actual_model": {
       "type": "string"
     },
+    "approval_reason": {
+      "type": "string"
+    },
+    "approval_source": {
+      "type": "string"
+    },
     "attempt": {
       "type": "integer"
     },
