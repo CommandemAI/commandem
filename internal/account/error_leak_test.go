@@ -2,7 +2,9 @@ package account
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -48,5 +50,26 @@ func TestAccountDeleteStoreFailureHidesPath(t *testing.T) {
 	}
 	if f := errleak.Check(w.Body.String(), e.cfg.DataDir, org); len(f) != 0 {
 		t.Fatalf("account delete leaks %v: %q", f, w.Body.String())
+	}
+}
+
+// teams.fail maps a handful of known errors to their person-facing sentences.
+// An error that wraps one of them (a store failure around errForbidden, say)
+// must still answer with the fixed sentence, never the wrapped text.
+func TestTeamsFailNeverEchoesAWrappedError(t *testing.T) {
+	for name, err := range map[string]error{
+		"forbidden":  fmt.Errorf("%w: open /Users/someone/orgs/x.json: permission denied", errForbidden),
+		"last owner": fmt.Errorf("%w: write /var/folders/ab/org.json: disk full", errLastOwner),
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			(&teams{}).fail(w, err)
+			if w.Code < 400 {
+				t.Fatalf("status %d", w.Code)
+			}
+			if f := errleak.Check(w.Body.String()); len(f) != 0 {
+				t.Fatalf("teams.fail leaks %v: %q", f, w.Body.String())
+			}
+		})
 	}
 }
