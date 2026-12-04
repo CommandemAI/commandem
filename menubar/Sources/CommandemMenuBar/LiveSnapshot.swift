@@ -2611,7 +2611,7 @@ enum LiveSnapshot {
     private static func wheelScrollContent(by dy: CGFloat, label: String) {
         guard let cv = mainWindow()?.contentView else { return }
         let point = NSPoint(x: cv.bounds.midX + 80, y: cv.bounds.midY)
-        guard let hit = cv.hitTest(point) else { log("clickwindow: \(label) wheel: nothing under the content centre"); return }
+        guard let hit = cv.hitTest(point) else { log("clickwindow: \(label) wheel: nothing under the content center"); return }
         var view: NSView? = hit
         while let v = view, !(v is NSScrollView) { view = v.superview }
         let sv = view as? NSScrollView
