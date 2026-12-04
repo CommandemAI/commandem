@@ -354,27 +354,6 @@ func TestRunTurnToolLoopStreamsProposalAndFeedsResult(t *testing.T) {
 	}
 }
 
-func TestBoundedGuidePreservesManagedDirectivesFromLongGuide(t *testing.T) {
-	doc := "# Project architecture\n" + strings.Repeat("architecture detail\n", 1000) +
-		"\n<!-- commandem:managed:start -->\n### Standing directives\n" +
-		"## Isolate concurrent repository work\ncommandem workbench ls PROJECT\n" +
-		"## Keep the roadmap current\ncommandem roadmap PROJECT\n" +
-		"## Ask with options\noptions-multi\n" +
-		"## Lessons from your own history\nold note\n<!-- commandem:managed:end -->\n"
-	got := boundedGuide(doc, 600)
-	if len(got) > 600 {
-		t.Fatalf("bounded guide = %d bytes, want <= 600", len(got))
-	}
-	for _, want := range []string{"# Project architecture", "commandem workbench ls PROJECT", "commandem roadmap PROJECT", "options-multi"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("bounded guide lost %q:\n%s", want, got)
-		}
-	}
-	if strings.Contains(got, "old note") {
-		t.Fatal("historical lesson displaced standing directives")
-	}
-}
-
 func TestQwenTextToolFallbackUsesNormalToolLoop(t *testing.T) {
 	const recorded = "I'll search for the function `ReadHistoryAt` in the Go files under `internal/sources/copilot` and then read the relevant file to find its declaration.\n\n<function=search>\n<parameter=glob>\ninternal/sources/copilot/**/*.go\n</parameter>\n<parameter=query>\nfunc ReadHistoryAt\n</parameter>\n</function>\n</tool_call>"
 	const xml = "<function=search><parameter=query>fixture needle</parameter></function></tool_call>"

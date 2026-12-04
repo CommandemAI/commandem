@@ -38,7 +38,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
+	"github.com/CommandemAI/commandem/internal/brief"
 	"github.com/CommandemAI/commandem/internal/llm"
 	"github.com/CommandemAI/commandem/internal/sessiongraph"
 	"github.com/CommandemAI/commandem/internal/store"
@@ -102,10 +104,10 @@ const (
 	// contextTurnsCap bounds how many prior turns ride in the request. The
 	// full record stays on disk; the request carries a tail.
 	contextTurnsCap = 40
-	// systemPromptCap bounds the injected CLAUDE.md. The boundedGuide helper
-	// reserves the managed standing-directive block before spending the rest on
-	// repository prose; first-N truncation silently removed the rules from long
-	// guides because commandem brief appends them near the end.
+	// systemPromptCap bounds the whole injected briefing (identity, chat
+	// directives, CLAUDE.md and AGENTS.md). buildSystemPrompt spends it rules
+	// first: first-N truncation silently removed the rules from long guides
+	// because commandem brief appends them near the end.
 	systemPromptCap = 12000
 	// maxTokens is generous because the qwen3 grading incident proved a
 	// starved budget makes a reasoning model return EMPTY answers.
@@ -459,42 +461,134 @@ func ResolveServer(ctx context.Context) (string, error) {
 // BuildSystemPrompt is the directives-parity seam: the standing context the
 // CLI agents load natively, capped to what a small window affords.
 func BuildSystemPrompt(workingDir, project string) string {
+	return buildSystemPrompt(workingDir, project, systemPromptCap)
+}
+
+// buildSystemPrompt spends capBytes in priority order (Mission m-8edbf066):
+//
+//  1. the identity line;
+//  2. the chat directives every other agent gets (brief.ChatDirectiveText: how
+//     to ask, spelling, reply format; other agents receive them through their
+//     instruction file or a first-turn preamble, which the local engine has
+//     no loader for);
+//  3. each guide's managed standing-directive block (CLAUDE.md, then AGENTS.md
+//     unless it repeats the same block, which brief mirrors into both);
+//  4. repository prose from CLAUDE.md, then AGENTS.md, with what is left.
+//
+// Rules outrank prose: a reserve is held back for prose, but a required rule
+// is never traded for it. First-N truncation used to drop the rules from long
+// guides because brief appends them near the end.
+func buildSystemPrompt(workingDir, project string, capBytes int) string {
+	head := fmt.Sprintf("You are a coding assistant working in the project %q (directory %s). Be concise and concrete.\n", project, workingDir)
+	read := func(name string) (dirs, prose string, ok bool) {
+		raw, err := os.ReadFile(filepath.Join(workingDir, name))
+		if err != nil {
+			return "", "", false
+		}
+		dirs, prose = splitGuide(string(raw))
+		return dirs, prose, true
+	}
+	claudeDirs, claudeProse, hasClaude := read("CLAUDE.md")
+	agentsDirs, agentsProse, hasAgents := read("AGENTS.md")
+	if agentsDirs == claudeDirs {
+		agentsDirs = ""
+	}
+	type section struct{ title, text string }
+	required := []section{
+		{"Standing chat directives from the owner (they apply to every reply):", strings.TrimSpace(brief.LoadModuleConfig().ChatDirectiveText())},
+		{"Standing directives (CLAUDE.md):", claudeDirs},
+		{"Standing directives (AGENTS.md):", agentsDirs},
+	}
+	prose := []section{}
+	if hasClaude {
+		prose = append(prose, section{"Project guide (CLAUDE.md):", claudeProse})
+	}
+	if hasAgents {
+		prose = append(prose, section{"Project guide (AGENTS.md):", agentsProse})
+	}
+	proseWant := 0
+	for _, p := range prose {
+		proseWant += len(p.text)
+	}
+	remaining := capBytes - len(head)
+	reserve := proseWant
+	if limit := capBytes / 6; reserve > limit {
+		reserve = limit
+	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "You are a coding assistant working in the project %q (directory %s). Be concise and concrete.\n", project, workingDir)
-	if raw, err := os.ReadFile(filepath.Join(workingDir, "CLAUDE.md")); err == nil {
-		doc := boundedGuide(string(raw), systemPromptCap)
-		b.WriteString("\nProject guide and standing directives:\n\n")
-		b.WriteString(doc)
+	b.WriteString(head)
+	requiredBudget := remaining - reserve
+	for _, s := range required {
+		if strings.TrimSpace(s.text) == "" {
+			continue
+		}
+		text, used := clipSection("\n"+s.title+"\n\n", s.text, requiredBudget)
+		if used == 0 {
+			continue
+		}
+		b.WriteString(text)
+		requiredBudget -= used
+		remaining -= used
+	}
+	for _, s := range prose {
+		if strings.TrimSpace(s.text) == "" {
+			continue
+		}
+		text, used := clipSection("\n"+s.title+"\n\n", s.text, remaining)
+		if used == 0 {
+			continue
+		}
+		b.WriteString(text)
+		remaining -= used
 	}
 	return b.String()
 }
 
-func boundedGuide(doc string, capBytes int) string {
-	if capBytes <= 0 || len(doc) <= capBytes {
-		return doc
+const guideTruncated = "\n... (truncated to fit the model's context window)"
+
+// clipSection renders title+text within budget bytes, cutting text on a rune
+// boundary and marking the cut. It returns the rendered bytes and their length;
+// 0 when not even a useful fragment fits.
+func clipSection(title, text string, budget int) (string, int) {
+	text = strings.TrimSpace(text)
+	if budget <= len(title)+len(guideTruncated) {
+		return "", 0
 	}
-	const truncated = "\n... (middle of project guide omitted to preserve standing directives)\n"
+	if len(title)+len(text)+1 <= budget {
+		out := title + text + "\n"
+		return out, len(out)
+	}
+	room := budget - len(title) - len(guideTruncated)
+	for room > 0 && !utf8.RuneStart(text[room]) {
+		room--
+	}
+	out := title + strings.TrimSpace(text[:room]) + guideTruncated
+	return out, len(out)
+}
+
+// splitGuide separates a guide's managed standing-directive block (from the
+// "### Standing directives" heading to the lessons section or the end marker,
+// historical lessons excluded) from the repository prose around it.
+func splitGuide(doc string) (directives, prose string) {
 	start := strings.Index(doc, "### Standing directives")
 	if start < 0 {
-		return doc[:capBytes] + "\n... (project guide truncated to fit the model's context window)"
+		return "", doc
 	}
 	end := strings.Index(doc[start:], "## Lessons from your own history")
 	if end >= 0 {
 		end += start
+	} else if end = strings.Index(doc[start:], "<!-- commandem:managed:end -->"); end >= 0 {
+		end += start
 	} else {
-		end = strings.Index(doc[start:], "<!-- commandem:managed:end -->")
-		if end >= 0 {
-			end += start
-		} else {
-			end = len(doc)
-		}
+		end = len(doc)
 	}
-	directives := strings.TrimSpace(doc[start:end])
-	if len(directives)+len(truncated) >= capBytes {
-		return directives[:capBytes]
+	rest := doc[end:]
+	if m := strings.Index(rest, "<!-- commandem:managed:end -->"); m >= 0 {
+		rest = rest[m+len("<!-- commandem:managed:end -->"):]
+	} else if strings.Contains(doc[start:end], "## Lessons") {
+		rest = ""
 	}
-	headBudget := capBytes - len(directives) - len(truncated)
-	return strings.TrimSpace(doc[:headBudget]) + truncated + directives
+	return strings.TrimSpace(doc[start:end]), strings.TrimSpace(doc[:start] + "\n" + rest)
 }
 
 // event mirrors the agents.ChatEvent fields this engine emits. Declared
