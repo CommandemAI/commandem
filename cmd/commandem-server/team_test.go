@@ -536,3 +536,44 @@ func TestDockerfileAndDeployGuide(t *testing.T) {
 		t.Error("deploy guide contains an em-dash")
 	}
 }
+
+// Trigger: a local `docker run --env-file` of the cloudflared template exited
+// at once ("mkdir /var/lib/commandem-server: read-only file system"), because
+// that template sets DATA_DIR and LISTEN for a host process and an env-file
+// overrides the image's own values. The image needs a template that leaves
+// both to the image, and the guide's docker run line must point at it.
+func TestDockerEnvTemplateLeavesPathsToTheImage(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("deploy", "team", "docker.env.example"))
+	if err != nil {
+		t.Fatalf("no env template for the container image: %v", err)
+	}
+	fs := flag.NewFlagSet("test", flag.ContinueOnError)
+	teamFlags(fs)
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, _, ok := strings.Cut(line, "=")
+		name := strings.ToLower(strings.ReplaceAll(strings.TrimPrefix(key, envPrefix), "_", "-"))
+		if !ok || !strings.HasPrefix(key, envPrefix) || (fs.Lookup(name) == nil && name != "source" && name != "project" && name != "workflow") {
+			t.Errorf("docker template line %q is not a team-mode setting", line)
+		}
+		switch key {
+		case envPrefix + "DATA_DIR", envPrefix + "LISTEN", envPrefix + "MODE", envPrefix + "BEHIND_PROXY":
+			t.Errorf("docker template sets %s, which the image already sets and an env-file would override", key)
+		case envSourceKey, envSessionKey, envClientSecret:
+			t.Errorf("docker template sets the secret %s", key)
+		}
+	}
+	if !strings.Contains(string(raw), envPrefix+"PROXY_IP_HEADER=") || !strings.Contains(string(raw), envPrefix+"TRUSTED_PROXIES") {
+		t.Error("docker template must name the proxy header and the trusted proxy")
+	}
+	guide, err := os.ReadFile(filepath.Join("..", "..", "docs", "server-deploy.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(guide), "deploy/team/docker.env.example") || strings.Contains(string(guide), "--env-file team.env") {
+		t.Error("the deploy guide's docker run must use deploy/team/docker.env.example, not team.env")
+	}
+}
