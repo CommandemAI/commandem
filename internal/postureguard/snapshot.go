@@ -48,6 +48,10 @@ const (
 	// PolicyTable fingerprints only the [policy] table of a project manifest
 	// (commandem.toml): agents edit the rest of the manifest all day.
 	PolicyTable
+	// GrantsDoc is permissions.json compared with every last_used_at removed:
+	// a saved-grant reuse in another process stamps it, and that is not a
+	// change to what is allowed.
+	GrantsDoc
 )
 
 // Target is one guarded path.
@@ -134,9 +138,42 @@ func policyTable(path string) Entry {
 	return Entry{Exists: true, Size: int64(len(j)), Hash: sum(j)}
 }
 
+// grantsDoc fingerprints a grants file without its last_used_at stamps. An
+// unparseable file is fingerprinted whole.
+func grantsDoc(path string) Entry {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return Entry{}
+	}
+	var doc any
+	if err := json.Unmarshal(b, &doc); err != nil {
+		return Entry{Exists: true, Size: int64(len(b)), Hash: "unparseable:" + sum(b)}
+	}
+	stripKey(doc, "last_used_at")
+	j, _ := json.Marshal(doc)
+	return Entry{Exists: true, Size: int64(len(j)), Hash: sum(j)}
+}
+
+func stripKey(v any, key string) {
+	switch x := v.(type) {
+	case map[string]any:
+		delete(x, key)
+		for _, c := range x {
+			stripKey(c, key)
+		}
+	case []any:
+		for _, c := range x {
+			stripKey(c, key)
+		}
+	}
+}
+
 func fingerprint(t Target) Entry {
-	if t.Kind == PolicyTable {
+	switch t.Kind {
+	case PolicyTable:
 		return policyTable(t.Path)
+	case GrantsDoc:
+		return grantsDoc(t.Path)
 	}
 	li, err := os.Lstat(t.Path)
 	if err != nil {
@@ -272,7 +309,7 @@ func compare(t Target, b, a Entry) (Change, bool) {
 		}
 		return c, false
 	}
-	if t.Kind == PolicyTable {
+	if t.Kind == PolicyTable || t.Kind == GrantsDoc {
 		if b.Hash != a.Hash {
 			c.Effect = "modified"
 			return c, true

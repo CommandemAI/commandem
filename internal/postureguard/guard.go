@@ -37,7 +37,8 @@ type Flag struct {
 	Entries    string   `json:"entries,omitempty"`
 	Preview    string   `json:"preview,omitempty"`
 	PreviewSHA string   `json:"preview_sha256,omitempty"`
-	CallIDs    []string `json:"call_ids,omitempty"` // every call that could have caused it
+	CallIDs    []string `json:"call_ids,omitempty"`    // every call that could have caused it
+	AfterCalls bool     `json:"after_calls,omitempty"` // external, but this gate had allowed calls
 	BeforeSize int64    `json:"before_size"`
 	AfterSize  int64    `json:"after_size"`
 	BeforeHash string   `json:"before_hash,omitempty"`
@@ -53,6 +54,7 @@ type Guard struct {
 	mu      sync.Mutex
 	base    Snapshot
 	pending []Call // allowed by THIS gate since the last check
+	allowed bool   // this gate has allowed at least one call, ever
 	now     func() time.Time
 }
 
@@ -127,6 +129,7 @@ func (g *Guard) Allowed(c Call) []Flag {
 	g.mu.Lock()
 	out := g.checkLocked()
 	g.pending = append(g.pending, c)
+	g.allowed = true
 	g.mu.Unlock()
 	g.emit(out)
 	return out
@@ -157,6 +160,10 @@ func (g *Guard) checkLocked() []Flag {
 		default:
 			// Not made inside a call this gate allowed: no agent is named.
 			f.Attributed = "external"
+			// A delayed writer started by an allowed call can land after the
+			// call is settled; say so (without naming a call) so the gate can
+			// post a neutral notice.
+			f.AfterCalls = g.allowed
 		}
 		who := "external"
 		if len(f.CallIDs) > 0 {
@@ -204,17 +211,18 @@ func short(h string) string {
 	return h
 }
 
-// Targets lists the guarded paths under a support directory. home is the
-// project manifest (commandem.toml; "" skips it, only its [policy] table is
-// guarded). policy_audit.jsonl and posture_flags.jsonl are append-only; approvals/ and policy_cache/ are
-// directories of gate-written entries.
+// Targets lists the guarded paths under a support directory, plus the project
+// manifest (commandem.toml; "" skips it, and only its [policy] table is
+// guarded). permissions.json is compared without its last_used_at stamps;
+// policy_audit.jsonl and posture_flags.jsonl are append-only; approvals/ and
+// policy_cache/ are directories of gate-written entries.
 func Targets(supportDir, manifest string) []Target {
 	s := func(n string) string { return filepath.Join(supportDir, n) }
 	ts := []Target{
 		{"settings.toml", s("settings.toml"), File},
 		{"preferences.json", s("preferences.json"), File},
 		{"policy.toml", s("policy.toml"), File},
-		{"permissions.json", s("permissions.json"), File},
+		{"permissions.json", s("permissions.json"), GrantsDoc},
 		{"owner-present-permissions.json", s("owner-present-permissions.json"), File},
 		{"policy_audit.jsonl", s("policy_audit.jsonl"), AppendOnly},
 		{"posture_flags.jsonl", s("posture_flags.jsonl"), AppendOnly},
