@@ -396,6 +396,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	if id == "" {
 		id = fmt.Sprintf("c_%d", time.Now().UnixNano())
 	}
+	conn = g.postureWatch(conn, id, p) // effect-based posture detection (m-f25c4c42)
 	g.mu.Lock()
 	project, session, provider, account := g.project, g.session, g.provider, g.account
 	g.mu.Unlock()
@@ -1341,6 +1342,7 @@ func (g *permGate) close() {
 	}
 	g.mu.Unlock()
 	if first {
+		g.postureClose()
 		for _, id := range remove {
 			approvals.Remove(id)
 		}
