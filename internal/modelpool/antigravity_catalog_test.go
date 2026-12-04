@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/usagefleet"
 )
 
 func TestAntigravityTierObservationIsScopedToManagedProfileGeneration(t *testing.T) {
@@ -118,4 +119,48 @@ func TestAntigravityTierMatchesEffortSuffixedCatalogSlugs(t *testing.T) {
 	assertPick("worker", got, "gemini-4-neon-medium")
 	assertPick("worker", []string{"gemini-4-hydrogen-medium", "gemini-4-hydrogen-low"}, "gemini-4-hydrogen-medium")
 	assertPick("trivial", got, "gemini-4-hydrogen-low")
+}
+
+func TestAntigravityLimitAtWithNilUsedPctIsIneligible(t *testing.T) {
+	now := time.Date(2026, 12, 3, 23, 0, 0, 0, time.UTC)
+	cfg, err := Parse([]byte("[[pool]]\ntier='worker'\n[[pool.entry]]\nagent='antigravity'\nmodel='gemini-4-neon-medium'\naccounts=['work','spare']\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := Inputs{
+		Now:   now,
+		Pools: cfg.Merged(),
+		Rows: []usagefleet.Row{
+			{
+				Provider:   "antigravity",
+				Account:    "work",
+				Kind:       "subscription",
+				Window:     "plan",
+				Evidence:   usagefleet.EvidenceReported,
+				LimitState: usagefleet.LimitAt,
+				ResetsAt:   now.Add(30 * time.Minute).Format(time.RFC3339),
+			},
+			{
+				Provider:   "antigravity",
+				Account:    "spare",
+				Kind:       "subscription",
+				Window:     "plan",
+				Evidence:   usagefleet.EvidenceUnreported,
+				LimitState: usagefleet.LimitUnknown,
+			},
+		},
+	}
+	choice := Pick("worker", in)
+	var workState string
+	for _, c := range choice.Considered {
+		if c.Candidate.Account == "work" {
+			workState = c.State
+		}
+	}
+	if workState != StateIneligible {
+		t.Fatalf("expected limited Antigravity account 'work' to be %q, got %q (choice=%+v)", StateIneligible, workState, choice)
+	}
+	if choice.Account == "work" {
+		t.Fatalf("limited Antigravity account 'work' must not be picked: %+v", choice)
+	}
 }

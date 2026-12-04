@@ -71,6 +71,7 @@ type window struct {
 	used    *float64
 	fresh   bool
 	staleBy string
+	atLimit bool
 }
 
 // Pick chooses for tier. Eligible candidates (known headroom, under cap) rank
@@ -246,7 +247,7 @@ func windowsFor(rows []usagefleet.Row, agent, account string, now time.Time) []w
 		if r.Account != account && !(r.Account == "" && account == agentaccount.DefaultName) {
 			continue
 		}
-		w := window{name: r.Window, used: r.UsedPct, fresh: isFresh(r, now)}
+		w := window{name: r.Window, used: r.UsedPct, fresh: isFresh(r, now), atLimit: r.LimitState == usagefleet.LimitAt}
 		out = append(out, w)
 	}
 	return out
@@ -275,12 +276,18 @@ func classify(c *Considered, ws []window, capPct float64) {
 	}
 	var parts []string
 	var tight *window
+	var limited *window
 	unknown := ""
 	for i := range ws {
 		w := &ws[i]
 		switch {
 		case w.used == nil:
-			if unknown == "" {
+			if w.atLimit {
+				parts = append(parts, w.name+" at limit")
+				if limited == nil {
+					limited = w
+				}
+			} else if unknown == "" {
 				unknown = w.name + " usage not reported"
 			}
 		case !w.fresh:
@@ -304,6 +311,12 @@ func classify(c *Considered, ws []window, capPct float64) {
 			c.WhyNot = fmt.Sprintf("%s %.0f%%, over cap %.0f", tight.name, u, capPct)
 			return
 		}
+	}
+	if limited != nil {
+		c.State = StateIneligible
+		c.Window = limited.name
+		c.WhyNot = limited.name + " at limit"
+		return
 	}
 	if unknown != "" {
 		c.State, c.WhyNot = StateUnknown, "usage unknown ("+unknown+")"
