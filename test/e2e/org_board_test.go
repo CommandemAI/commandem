@@ -235,6 +235,16 @@ func TestOrgBoardEndToEnd(t *testing.T) {
 	if !strings.Contains(string(rec["key_pending"]), "true") {
 		t.Fatalf("recover --json: %v", rec)
 	}
+	// a member device that holds the key re-wraps it; the recovered Mac then
+	// holds the key too, so key_pending clears and it can pull.
+	rw := orgJSONOut(t, mustOK(a, nil, "", "rewrap", "acme", "--json"))
+	if !strings.Contains(string(rw["rewrap"]), `"devices": [`) || strings.Contains(string(rw["rewrap"]), `"devices": []`) {
+		t.Fatalf("rewrap --json: %s", rw["rewrap"])
+	}
+	mustOK(fresh, nil, "", "pull", "acme")
+	if out := mustOK(a, nil, "", "rewrap", "acme"); !strings.Contains(out, "No device") {
+		t.Fatalf("a second rewrap has nothing to do: %s", out)
+	}
 
 	// unshare: preview, then apply.
 	out = mustOK(a, nil, "", "unshare", "alpha", "acme")

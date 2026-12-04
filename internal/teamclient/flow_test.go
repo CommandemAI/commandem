@@ -526,3 +526,30 @@ func TestCollaboratorSlotRefusalNamesTheAdminRule(t *testing.T) {
 		t.Fatalf("a collaborator's share must explain the Admin-only slot rule, got %v", err)
 	}
 }
+
+// A recovered owner Mac holds the root key but not the workspace key. A
+// member device that has the key re-wraps it, and the recovered Mac then
+// reads team data (rehearsal step 9 was PARTIAL for want of this).
+func TestRecoveredMacReadsTeamDataAfterARewrap(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	o.a.share(o, "alpha")
+	o.a.push(o, "alpha", boardWith(markerTitle))
+	fresh := newMac(t, o.srv, o.a.email)
+	fresh.enroll(o.srv)
+	if _, err := fresh.env.Recover(o.ctx, o.label, o.srv.URL, o.ws, o.code); err != nil {
+		t.Fatalf("recover: %v", err)
+	}
+	if _, err := o.b.env.Rewrap(o.ctx, o.label); err != nil {
+		t.Fatalf("a member device could not re-wrap: %v", err)
+	}
+	pr, err := fresh.env.Pull(o.ctx, o.label)
+	if err != nil {
+		t.Fatalf("recovered Mac pull: %v", err)
+	}
+	if len(pr.Boards) != 1 || pr.Boards[0].Board.Missions[0].Title != markerTitle {
+		t.Fatalf("recovered Mac cannot read team data after the re-wrap: %+v notes=%v", pr.Boards, pr.Notes)
+	}
+	if _, err := fresh.env.Rotate(o.ctx, o.label); err != nil {
+		t.Fatalf("recovered owner Mac must be able to rotate once it holds the key: %v", err)
+	}
+}

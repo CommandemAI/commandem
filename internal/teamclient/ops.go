@@ -775,8 +775,8 @@ type RecoverResult struct {
 	Workspace   string
 	Fingerprint string
 	// KeyPending is true when this Mac holds the root key again but not
-	// the workspace key: a member device must re-wrap it (not available in
-	// this release), so admit, remove and rotate refuse until then.
+	// the workspace key: a member device must re-wrap it (`org rewrap`), so
+	// admit, remove and rotate refuse until then.
 	KeyPending bool
 }
 
@@ -895,4 +895,58 @@ func (e *Env) Recover(ctx context.Context, label, server, workspace, code string
 // writeSecret writes a key file at 0600.
 func writeSecret(path string, raw []byte) error {
 	return store.WriteAtomic(path, append(raw, '\n'), 0o600)
+}
+
+// RewrapResult reports a re-wrap pass.
+type RewrapResult struct {
+	Devices []string
+}
+
+// Rewrap wraps this Mac's workspace key for every device the roster lists as
+// active that has no wrap in the current key packet (a recovered Mac, or a
+// device admitted while the owner was away). Any member device holding the
+// key can do it; the recipient checks the key against the root-signed
+// commitment, so this grants no authority.
+func (e *Env) Rewrap(ctx context.Context, label string) (*RewrapResult, error) {
+	w, err := e.OpenWorkspace(label)
+	if err != nil {
+		return nil, err
+	}
+	if err := w.Sync(ctx); err != nil {
+		return nil, err
+	}
+	if w.Roster == nil {
+		return nil, errors.New("this organization has no roster yet")
+	}
+	p := w.Packets[w.Roster.Epoch]
+	if p == nil {
+		return nil, errors.New("this organization has no key packet for the current epoch yet")
+	}
+	wk, err := w.WorkspaceKey(w.Roster.Epoch)
+	if err != nil {
+		return nil, err
+	}
+	wrapped := map[string]bool{}
+	for _, wr := range p.Wraps {
+		wrapped[wr.Device] = true
+	}
+	res := &RewrapResult{}
+	for _, d := range w.Roster.ActiveDevices() {
+		if wrapped[d.ID] || d.ID == w.Dev.ID() {
+			continue
+		}
+		raw, err := w.Dev.RewrapFor(w.Roster, p, wk, d.DevicePublic, e.Store.now())
+		if err != nil {
+			return nil, err
+		}
+		body, err := raw.Marshal()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := w.Client.Do(ctx, "PUT", w.path("/rewraps/"+d.ID), body); err != nil {
+			return nil, fmt.Errorf("store re-wrap for %s: %w", d.ID, err)
+		}
+		res.Devices = append(res.Devices, d.ID)
+	}
+	return res, nil
 }
