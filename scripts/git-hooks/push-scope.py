@@ -21,7 +21,8 @@ or transitively, counting test-only importers (Imports, TestImports and
 XTestImports), EXCEPT cmd/commandem and test/e2e (owner decision 2026-12-02):
 those two are the slowest packages and import nearly everything, so they are
 in scope only when a file inside them changed (a change inside cmd/commandem
-runs both, since test/e2e drives the built binary). They run in the background
+runs both, since test/e2e drives the built binary). Reserved changes include
+all reverse dependencies and always run test/e2e. They run in the background
 suite every few landings and nightly. Accepted risk: a change in an internal
 package can break a cmd/commandem or e2e test that the push does not run.
 
@@ -32,7 +33,7 @@ under docs/ or gallery/) and cli-contract (verb index, reference pages, help
 goldens: the goldens, verb-doc, flag-placeholder and site-pin tests).
 Non-Go shells (menubar, ios, ...) select nothing.
 
-Full suite is required for: reserved files, the hooks and their embedded copy,
+Full suite is required for: the hooks and their embedded copy,
 internal/policy, go.mod/go.sum, build and hook config, COMMANDEM_FULL_SUITE=1,
 and an unknown base.
 """
@@ -44,10 +45,12 @@ import sys
 
 ZERO = re.compile(r"^0+$")
 
+RESERVED = re.compile(
+    r"^(internal/agents/|cmd/commandem/(agentq|runner|autopilot|orchestrate)(?:_[^/]*)?\.go$)"
+)
+
 # Paths whose change means "run everything".
 FULL_PATTERNS = [
-    (r"^cmd/commandem/(agentq|runner|autopilot|orchestrate)\.go$", "reserved file"),
-    (r"^internal/agents/", "reserved: internal/agents"),
     (r"^scripts/git-hooks/", "the hooks themselves"),
     (r"^internal/health/prepush_hook\.sh$", "the embedded pre-push copy"),
     (r"^internal/policy/", "internal/policy"),
@@ -90,6 +93,7 @@ def main():
     if d.returncode != 0:
         full("could not diff the pushed range")
     changed = [p for p in d.stdout.split("\n") if p]
+    reserved = any(RESERVED.match(path) for path in changed)
 
     for p in changed:
         for pat, why in FULL_PATTERNS:
@@ -140,6 +144,8 @@ def main():
         o = owner(p)
         if o:
             changed_pkgs.add(o)
+        elif RESERVED.match(p):
+            full("reserved package not found (%s)" % p)
         elif p.split("/")[0] not in INERT_TOP:
             outside.append(p)
 
@@ -157,7 +163,9 @@ def main():
     # either changed (e2e drives the binary built from cmd/commandem).
     cmd_pkg = mod + "/cmd/commandem"
     e2e = mod + "/test/e2e"
-    heavy = {cmd_pkg, e2e}
+    heavy = set() if reserved else {cmd_pkg, e2e}
+    if reserved and e2e not in pkgs:
+        full("reserved scope could not find the e2e package")
     if cmd_pkg in changed_pkgs and e2e in pkgs:
         changed_pkgs.add(e2e)
 
@@ -166,6 +174,8 @@ def main():
         for dep in deps:
             rdeps.setdefault(dep, set()).add(ip)
     scope = set(changed_pkgs)
+    if reserved:
+        scope.add(e2e)
     queue = list(changed_pkgs)
     while queue:
         cur = queue.pop()
@@ -180,8 +190,8 @@ def main():
         f.write("".join(c + "\n" for c in checks))
     with open(a.out + ".changed", "w") as f:
         f.write("".join(p + "\n" for p in sorted(changed_pkgs)))
-    print("scoped: %d of %d packages (%d changed, %d files in range; checks: %s)" % (
-        len(scope), len(pkgs), len(changed_pkgs), len(changed), ",".join(checks) or "none"))
+    print("scoped: %d of %d packages (%d changed, %d files in range; checks: %s%s)" % (
+        len(scope), len(pkgs), len(changed_pkgs), len(changed), ",".join(checks) or "none", "; reserved + e2e" if reserved else ""))
 
 
 if __name__ == "__main__":

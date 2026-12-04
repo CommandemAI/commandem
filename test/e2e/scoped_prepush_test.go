@@ -202,7 +202,39 @@ func TestScopedPushRunsDependentsAndNothingElse(t *testing.T) {
 
 // (c) Paths that force the full suite, and the doubt cases. A plain change is
 // the control that the answer can be "scoped".
-func TestScopedPushForcesFullSuiteForReservedAndDoubtfulRanges(t *testing.T) {
+
+func TestScopedPushReservedIncludesImportersAndE2E(t *testing.T) {
+	home := t.TempDir()
+	work := newHookRepo(t, home, "reserved", "")
+	scopeModule(t, home, work)
+	copyScopeScripts(t, work, "scripts/go_package_jobs.py", "scripts/git-hooks/go-test-capped.sh", "scripts/git-hooks/go-test-events.py")
+	writeFixtureFile(t, work, "internal/agents/agent.go", "package agents\nconst Value = 1\n")
+	writeFixtureFile(t, work, "importer/use.go", `package importer
+import "example.com/scope/internal/agents"
+var Value = agents.Value
+`)
+	writeFixtureFile(t, work, "importer/use_test.go", `package importer
+import "testing"
+func TestImporterContract(t *testing.T) {
+	if Value != 1 { t.Fatalf("importer contract broken: got %d", Value) }
+}
+`)
+	mustHookGit(t, home, work, "add", "-A")
+	mustHookGit(t, home, work, "commit", "-qm", "chore: seed reserved scope")
+	base := scopeRev(t, home, work, "HEAD")
+	commitFile(t, home, work, "internal/agents/agent.go", "package agents\nconst Value = 2\n", "chore: change agent")
+	line, packages, _, prefix := runScopeAt(t, work, base, scopeRev(t, home, work, "HEAD"))
+	want := "example.com/scope/importer\nexample.com/scope/internal/agents\nexample.com/scope/test/e2e\n"
+	if !strings.HasPrefix(line, "scoped:") || packages != want {
+		t.Fatalf("reserved change needs its importers and e2e, got %q / %q", line, packages)
+	}
+	out, code := runCapped(t, work, scopeTestEnv(t), prefix+".packages")
+	if code == 0 || !strings.Contains(out, "importer contract broken") {
+		t.Fatalf("scoped suite must catch the importer break (exit %d): %s", code, out)
+	}
+}
+
+func TestScopedPushForcesFullSuiteForRiskyAndDoubtfulRanges(t *testing.T) {
 	home := t.TempDir()
 	work := filepath.Join(home, "scope")
 	if err := os.MkdirAll(work, 0o755); err != nil {
@@ -215,11 +247,6 @@ func TestScopedPushForcesFullSuiteForReservedAndDoubtfulRanges(t *testing.T) {
 	base := scopeRev(t, home, work, "HEAD")
 
 	forced := map[string]string{
-		"internal/agents/x.go":            "package agents\n",
-		"cmd/commandem/runner.go":         "package main\n",
-		"cmd/commandem/agentq.go":         "package main\n",
-		"cmd/commandem/autopilot.go":      "package main\n",
-		"cmd/commandem/orchestrate.go":    "package main\n",
 		"scripts/git-hooks/pre-push":      "#!/bin/sh\n",
 		"internal/health/prepush_hook.sh": "#!/bin/sh\n",
 		"internal/policy/p.go":            "package policy\n",
