@@ -329,6 +329,20 @@ func claudeLoginCachePath(account string) string {
 	if err != nil {
 		return own
 	}
+	// A credit-kind login has no subscription window and a subscription login
+	// must not borrow its record: such members never share a capture.
+	creditKind := func(a string) bool {
+		profiles, perr := agentaccount.List("claude")
+		if perr != nil {
+			return false
+		}
+		for _, p := range profiles {
+			if strings.EqualFold(p.Name, a) {
+				return agentaccount.ClaudeHomeBillingKind(p.Home) == agentaccount.BillingAPICredits
+			}
+		}
+		return false
+	}
 	capturedAt := func(path string) time.Time {
 		b, err := os.ReadFile(path)
 		if err != nil {
@@ -351,7 +365,7 @@ func claudeLoginCachePath(account string) string {
 		}
 		best, bestAt := own, capturedAt(own)
 		for _, a := range g.Accounts {
-			if path := claudeUsageCachePathForAccount(a); path != own {
+			if path := claudeUsageCachePathForAccount(a); path != own && !creditKind(a) {
 				if at := capturedAt(path); at.After(bestAt) {
 					best, bestAt = path, at
 				}
@@ -363,6 +377,13 @@ func claudeLoginCachePath(account string) string {
 }
 
 func loadClaudeRealUsageForAccount(account string) *claudeRealUsage {
+	if profiles, err := agentaccount.List("claude"); err == nil {
+		for _, p := range profiles {
+			if strings.EqualFold(p.Name, strings.TrimSpace(account)) && agentaccount.ClaudeHomeBillingKind(p.Home) == agentaccount.BillingAPICredits {
+				return nil // credits, not a subscription: no 5h/7d window exists
+			}
+		}
+	}
 	b, err := os.ReadFile(claudeLoginCachePath(account))
 	if err != nil {
 		return nil

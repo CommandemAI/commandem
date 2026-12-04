@@ -80,6 +80,10 @@ type Row struct {
 	// CacheState is set only by the no-probe read (`--cached`): whether this
 	// account's cached evidence is fresh, stale or absent.
 	CacheState string `json:"cache_state,omitempty"`
+	// BillingKind is the meter the row's account signs in to (additive):
+	// "subscription" or "api_credits", from the profile's sign-in. Set on
+	// Claude account rows only.
+	BillingKind string `json:"billing_kind,omitempty"`
 }
 
 // Wire vocabulary pinned in contract/vocab.json (usage_limit_states,
@@ -144,6 +148,9 @@ type ClaudeAccount struct {
 	Name    string
 	Usage   *ClaudeUsage
 	Written time.Time
+	// Billing is agentaccount.ClaudeHomeBillingKind for the profile home. An
+	// api_credits account gets a spend row, never 5h/7d percentages.
+	Billing string
 	// Shape is the account-bound window-shape evidence (agents.LoadWindowShape).
 	// The zero value says nothing, so a row keeps today's "unreported".
 	Shape agents.WindowShape
@@ -513,6 +520,43 @@ func FoldCodexAccount(account CodexAccount, now time.Time) []Row {
 	return rows
 }
 
+// ClaudeCreditRow is the one row a prepaid Console (API-credit) Claude account
+// shows: what Commandem's receipts spent through it in the last 7 days. There
+// is no balance endpoint, so the balance is not claimed, and no subscription
+// percentage is ever shown for it.
+func ClaudeCreditRow(account ClaudeAccount, in Inputs) Row {
+	r := Row{Provider: "anthropic", Account: account.Name, Kind: "api", Window: "7d", Evidence: EvidenceUnreported,
+		AsOf: Stamp(in.ReceiptsWritten), Freshness: Age(in.Now, in.ReceiptsWritten), BillingKind: agentaccount.BillingAPICredits,
+		Source:     "API credits (Console sign-in); spent (ours, receipt-metered); no balance endpoint",
+		ConsoleURL: "https://console.anthropic.com/settings/billing"}
+	spent, seen := 0.0, false
+	for _, rc := range in.Receipts {
+		name := rc.Account
+		if name == "" {
+			name = agentaccount.DefaultName
+		}
+		if !strings.EqualFold(name, account.Name) || rc.CostUSD <= 0 || rc.FinishedAt.After(in.Now) || rc.FinishedAt.Before(in.Now.AddDate(0, 0, -7)) {
+			continue
+		}
+		if a := strings.ToLower(rc.Agent); a != "" && a != "claude" {
+			continue
+		}
+		spent += rc.CostUSD
+		seen = true
+	}
+	if seen {
+		r.AmountUSD = &spent
+		r.Evidence = EvidenceReported
+	} else if !in.ReceiptsError {
+		r.Source += "; no metered cost in the last 7 days"
+	}
+	if in.ReceiptsError {
+		r.Evidence = EvidenceUnavailable
+		r.Source += "; receipt history incomplete; known spend is a lower bound"
+	}
+	return r
+}
+
 func Fold(in Inputs) []Row {
 	rows := foldRows(in)
 	for i := range rows {
@@ -535,8 +579,15 @@ func foldRows(in Inputs) []Row {
 		claudeAccounts = []ClaudeAccount{{Name: agentaccount.DefaultName}}
 	}
 	for _, account := range claudeAccounts {
+		if account.Billing == agentaccount.BillingAPICredits {
+			rows = append(rows, ClaudeCreditRow(account, in))
+			continue
+		}
 		for _, window := range []string{"5h", "7d"} {
 			r := Row{Provider: "claude", Account: account.Name, Kind: "subscription", Window: window, Evidence: EvidenceUnreported, Source: "account usage cache; no current window captured"}
+			if account.Billing == agentaccount.BillingSubscription {
+				r.BillingKind = account.Billing
+			}
 			shapeKey := agents.WindowFiveHour
 			if window == "7d" {
 				shapeKey = agents.WindowSevenDay
@@ -848,10 +899,13 @@ func Read(ctx context.Context, now time.Time, cacheOnly, noProbe bool, src Sourc
 	claudeAccounts := make([]ClaudeAccount, 0, len(claudeProfiles))
 	for _, profile := range claudeProfiles {
 		path := agents.ClaudeRealUsagePath(profile.Name)
-		claudeAccounts = append(claudeAccounts, ClaudeAccount{
-			Name: profile.Name, Usage: src.ClaudeUsage(profile.Name), Written: ModTime(path),
-			Shape: agents.LoadWindowShape(profile.Name, now),
-		})
+		billing := agentaccount.ClaudeHomeBillingKind(profile.RuntimeHome("claude"))
+		acct := ClaudeAccount{Name: profile.Name, Written: ModTime(path), Billing: billing,
+			Shape: agents.LoadWindowShape(profile.Name, now)}
+		if billing != agentaccount.BillingAPICredits {
+			acct.Usage = src.ClaudeUsage(profile.Name)
+		}
+		claudeAccounts = append(claudeAccounts, acct)
 	}
 	codexProfiles, profileErr := CodexProfiles(source)
 	var codexAccounts []CodexAccount
