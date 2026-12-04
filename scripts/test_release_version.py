@@ -65,6 +65,33 @@ class BuildNumberBaseHeadroomTests(unittest.TestCase):
     def test_base_is_at_least_10000(self):
         self.assertGreaterEqual(self.base(), 10000)
 
+    def test_base_keeps_the_margin_over_a_private_count_of_9500(self):
+        # Deterministic form of the guard below (Mission m-a7a462a7): the private
+        # count reached ~9,470 on 2026-12-04 growing 100-200 a day, so a base of
+        # 10,000 left no margin. At a simulated 9,500 the base must still clear
+        # the margin; a base lowered or left at 10,000 fails here.
+        self.assertGreater(self.base() - 9500, self.MARGIN)
+
+    def test_base_has_at_least_5000_commits_of_headroom(self):
+        if (ROOT / "release/public-export.marker").exists():
+            self.skipTest("public export tree")
+        if git(ROOT, "rev-parse", "--is-shallow-repository") != "false":
+            self.skipTest("shallow clone: the commit count is not trustworthy")
+        count = int(git(ROOT, "rev-list", "--count", "HEAD"))
+        self.assertGreaterEqual(self.base() - count, 5000,
+                                "BUILD_NUMBER_BASE %d is within 5000 of the private count %d (about a month of "
+                                "commits): raise it, never lower it" % (self.base(), count))
+
+    def test_base_orders_above_every_published_build(self):
+        # Sparkle orders by build number: the first public build is base + 1 and
+        # must exceed every build already in the appcast feed. The feed has no
+        # items yet (a skeleton), so this is a guard for when it does.
+        feed = (ROOT / "release/downloads-repo/appcast.xml").read_text()
+        published = [int(n) for n in re.findall(r"<sparkle:version>(\d+)</sparkle:version>", feed)]
+        published += [int(n) for n in re.findall(r'sparkle:version="(\d+)"', feed)]
+        for build in published:
+            self.assertGreater(self.base() + 1, build)
+
     def test_private_commit_count_is_not_within_500_of_the_base(self):
         # In the private repo only: the export has a one-commit history and the marker.
         if (ROOT / "release/public-export.marker").exists():

@@ -45,7 +45,8 @@ mkdir -m 0700 "$private_root/home" "$private_root/support" || exit "$?"
 # Scrub the chat's Claude profile too (17 false gate failures, 2026-11-21).
 private_go=(env -u COMMANDEM_SUPPORT_DIR -u POLARIS_HOME -u POLARIS_SUPPORT_DIR
     -u CFFIXED_USER_HOME -u CLAUDE_CONFIG_DIR
-    HOME="$private_root/home" COMMANDEM_HOME="$private_root/support" "$go_bin")
+    HOME="$private_root/home" COMMANDEM_HOME="$private_root/support"
+    COMMANDEM_REQUIRE_WEB_NODE_MODULES=1 "$go_bin")
 
 umask 022
 if [ "$#" -eq 1 ] && [ "$1" = --serial-split ]; then
