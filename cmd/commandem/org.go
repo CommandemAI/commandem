@@ -215,11 +215,22 @@ func cmdOrg(cmd *cobra.Command, args []string) int {
 			if devs == nil {
 				devs = []string{}
 			}
-			return orgJSON(map[string]any{"rewrap": map[string]any{"devices": devs}})
+			recips := res.Recipients
+			if recips == nil {
+				recips = []teamclient.RewrapRecipient{}
+			}
+			out := make([]map[string]string, 0, len(recips))
+			for _, r := range recips {
+				out = append(out, map[string]string{"email": r.Email, "device": r.Device, "fingerprint": r.Fingerprint})
+			}
+			return orgJSON(map[string]any{"rewrap": map[string]any{"devices": devs, "recipients": out}})
 		}
 		if len(res.Devices) == 0 {
 			fmt.Printf("No device of %s is waiting for the workspace key.\n", rest[0])
 			return 0
+		}
+		for _, r := range res.Recipients {
+			fmt.Printf("  %s  device %s  fingerprint %s\n", r.Email, r.Device, r.Fingerprint)
 		}
 		fmt.Printf("Wrapped the workspace key for %d device(s). Each one runs `commandem org pull %s` to read the shared board.\n", len(res.Devices), rest[0])
 		return 0
