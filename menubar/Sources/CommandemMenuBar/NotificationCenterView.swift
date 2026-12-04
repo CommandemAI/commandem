@@ -1422,7 +1422,7 @@ struct NotificationCenterView: View {
                 project: d.project,
                 title: d.command.isEmpty ? d.tool : d.command,
                 detail: d.isGateControl
-                    ? "Blocked: this touches Commandem's own control files, so a saved allow cannot cover it. Dismiss it."
+                    ? "Blocked: Commandem's own control file. A saved allow cannot cover it."
                     : "Blocked. Allow it here or everywhere (writes policy).",
                 age: localAge(d.ts), ref: d.pattern, url: nil, node: nil,
                 pattern: d.pattern, denialCause: d.cause))
