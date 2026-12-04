@@ -187,6 +187,7 @@ func slotStats(jsonOut bool, sinceStr string) int {
 }
 
 func slotRun(label, prioFlag string, argv []string) int {
+	defer slotLaunchdForget(slotAdoptLaunchdEnv())
 	if slotUnguardedPipe(argv) {
 		fmt.Fprintln(os.Stderr, slotPipeRefusal())
 		return 2
