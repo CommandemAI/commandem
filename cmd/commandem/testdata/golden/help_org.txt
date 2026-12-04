@@ -14,6 +14,7 @@ Flags:
       --level string              With share: states (no titles), titles (default) or refs (titles and landed commit ids).
       --member                    With spend: set your default spend sharing for the whole organization instead of one project.
       --no-browser                With enroll and create: print the confirmation page address instead of opening the browser.
+      --no-rotate                 With remove: do not start a new key epoch (remove rotates by default; skipping leaves the removed device able to read what is published under the current key until you run rotate).
       --root-fingerprint string   With join: the organization's root fingerprint the owner gave you over a channel the server does not control (required).
       --server string             With enroll, create, join, recover: the team server address (https, or http for localhost only).
       --wait duration             With enroll and create: how long to wait for the browser confirmation (default 10m).

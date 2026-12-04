@@ -168,21 +168,22 @@ func cmdOrg(cmd *cobra.Command, args []string) int {
 		return 0
 	case "remove":
 		if len(rest) != 2 {
-			return orgUsage("usage: commandem org remove <org> <email> [--yes]")
+			return orgUsage("usage: commandem org remove <org> <email> [--yes] [--no-rotate]")
 		}
 		if !orgConfirm(cmd, fmt.Sprintf("Remove %s from %s? Their boards are kept, frozen and read-only.", rest[1], rest[0])) {
 			fmt.Fprintln(os.Stderr, "commandem: not removed.")
 			return 1
 		}
-		res, err := env.Remove(ctx, rest[0], rest[1])
+		noRotate, _ := cmd.Flags().GetBool("no-rotate")
+		res, err := env.RemoveAndRotate(ctx, rest[0], rest[1], !noRotate)
 		if err != nil {
 			return orgFail(err)
 		}
 		if jsonOut {
 			return orgJSON(map[string]any{"remove": map[string]any{"email": res.Email, "devices": res.Devices, "frozen_boards": res.FrozenBoards,
-				"freezes_pending": res.FreezesPending, "rotation_pending": res.RotationPending}})
+				"freezes_pending": res.FreezesPending, "rotation_pending": res.RotationPending, "rotated": res.Rotated, "epoch": res.RotatedEpoch}})
 		}
-		fmt.Printf("Removed %s. Rotation is pending: run `commandem org rotate %s` so nothing new is readable to them.\n", res.Email, rest[0])
+		fmt.Print(orgRemoveSummary(res, rest[0]))
 		return 0
 	case "rotate":
 		if len(rest) != 1 {
@@ -410,4 +411,14 @@ func orgRecover(ctx context.Context, env *teamclient.Env, cmd *cobra.Command, na
 		fmt.Printf("This Mac does not hold the workspace key yet: a member device that holds it must run `commandem org rewrap %s`, then run `commandem org pull %s` here. Admit, remove and rotate refuse until then.\n", name, name)
 	}
 	return 0
+}
+
+// orgRemoveSummary is what `org remove` prints. A skipped rotation is a
+// warning: until a new key epoch starts, the removed member's device can
+// still read whatever is published under the current key.
+func orgRemoveSummary(res *teamclient.RemoveResult, org string) string {
+	if res.Rotated {
+		return fmt.Sprintf("Removed %s and rotated %s to key epoch %d. Nothing published from now on is readable to them.\n", res.Email, org, res.RotatedEpoch)
+	}
+	return fmt.Sprintf("Removed %s.\nWarning: the key was not rotated (--no-rotate). Until you run `commandem org rotate %s`, their device can still read what is published under the current key.\n", res.Email, org)
 }
