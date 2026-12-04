@@ -75,6 +75,18 @@
       "cache_state": "stale"
     },
     {
+      "provider": "antigravity",
+      "account": "default",
+      "kind": "subscription",
+      "window": "plan",
+      "evidence": "unreported",
+      "used_pct": null,
+      "amount_usd": null,
+      "freshness": null,
+      "source": "no Antigravity transcripts found for this account; quota percentage and reset are not reported by Antigravity",
+      "limit_state": "unknown"
+    },
+    {
       "provider": "gemini",
       "account": "default",
       "kind": "subscription",
@@ -83,7 +95,7 @@
       "used_pct": null,
       "amount_usd": null,
       "freshness": null,
-      "source": "credentials not checked on a cached read; quota percentage and reset are not reported by Gemini; 0 requests (ours, receipt turns today; retries/unreceipted calls excluded)",
+      "source": "credentials not checked on a cached read; legacy API-key-only provider (Google moved personal accounts to Antigravity); quota percentage and reset are not reported by Gemini; 0 requests (ours, receipt turns today; retries/unreceipted calls excluded)",
       "limit_state": "unknown"
     },
     {
@@ -96,18 +108,6 @@
       "amount_usd": null,
       "freshness": null,
       "source": "local models have no subscription quota; capacity is controlled by the configured model server",
-      "limit_state": "unknown"
-    },
-    {
-      "provider": "antigravity",
-      "account": "default",
-      "kind": "subscription",
-      "window": "plan",
-      "evidence": "unreported",
-      "used_pct": null,
-      "amount_usd": null,
-      "freshness": null,
-      "source": "no Antigravity transcripts found for this account; quota percentage and reset are not reported by Antigravity",
       "limit_state": "unknown"
     },
     {
