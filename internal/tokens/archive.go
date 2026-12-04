@@ -40,9 +40,10 @@ const ArchiveSchema = 1
 type ArchiveNotRead struct{ Name, Reason string }
 
 // ArchiveRoot is one provider home to read: a Claude config dir (projects/**),
-// a Codex home (sessions/**) or a Gemini replacement-home (.gemini/tmp/**).
+// a Codex home (sessions/**), a Gemini replacement-home (.gemini/tmp/**) or
+// the local-chat store (<support>/localchat/*/*.jsonl).
 type ArchiveRoot struct {
-	Provider string // claude | codex | gemini
+	Provider string // claude | codex | gemini | local
 	Profile  string
 	Home     string
 }
@@ -973,6 +974,9 @@ func enumerateArchive(root ArchiveRoot, cov int) ([]archRef, error) {
 			err = aerr
 		}
 		return refs, err
+	case "local":
+		// Home is <support>/localchat: <encoded dir>/<session>.jsonl.
+		return refs, walk(root.Home, jsonl, main)
 	case "gemini":
 		gem := filepath.Join(root.Home, ".gemini")
 		if _, err := os.Stat(filepath.Join(gem, "tmp")); err != nil {
@@ -1004,6 +1008,8 @@ func parseArchiveFile(ref archRef) (archFile, error) {
 		f, err = parseCodexArchive(ref.path)
 	case "gemini":
 		f, err = parseGeminiArchive(ref.path)
+	case "local":
+		f, err = parseLocalArchive(ref.path)
 	default:
 		err = errors.New("no parser for " + ref.provider)
 	}
@@ -1067,6 +1073,8 @@ func storeKey(root ArchiveRoot) string {
 		dir = filepath.Join(root.Home, "sessions")
 	case "gemini":
 		dir = filepath.Join(root.Home, ".gemini", "tmp")
+	case "local":
+		dir = root.Home
 	default:
 		return ""
 	}

@@ -572,3 +572,51 @@ func parseGeminiArchive(path string) (archFile, error) {
 	out.Models = models.vals
 	return out, nil
 }
+
+// parseLocalArchive reads one Commandem local-chat session
+// (<support>/localchat/<dir>/<id>.jsonl). Only an assistant line that carries
+// usageReported is an event: its prompt and output counts are what the model
+// server reported for that turn. Lines from before the counts were saved, or
+// from a server that reported none, add nothing (unknown, not zero). The cwd
+// the turn ran in is on the line, so attribution does not depend on the
+// (lossy) directory name.
+func parseLocalArchive(path string) (archFile, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return archFile{}, err
+	}
+	defer f.Close()
+	out := archFile{Parser: archParserVersion, Path: path}
+	var models, cwds internTable
+	oversize, rerr := forEachLine(f, maxArchiveLine, func(line []byte) {
+		if !bytes.Contains(line, []byte(`"usageReported"`)) {
+			return
+		}
+		var m struct {
+			Role     string `json:"role"`
+			TS       string `json:"ts"`
+			Reported bool   `json:"usageReported"`
+			In       int64  `json:"promptTokens"`
+			Out      int64  `json:"outputTokens"`
+			Cwd      string `json:"cwd"`
+			Model    string `json:"model"`
+		}
+		if json.Unmarshal(line, &m) != nil {
+			out.Skipped++
+			return
+		}
+		if m.Role != "assistant" || !m.Reported {
+			return
+		}
+		u := Usage{Input: m.In, Output: m.Out}
+		if u.Total() == 0 {
+			return
+		}
+		out.Events = append(out.Events, archEvent{
+			TS: parseTSms(m.TS), Cwd: cwds.id(m.Cwd), Model: models.id(m.Model), Usage: u, Lines: 1, RawTotal: u.Total(),
+		})
+	})
+	out.OversizeLines = oversize
+	out.Models, out.Cwds = models.vals, cwds.vals
+	return out, rerr
+}

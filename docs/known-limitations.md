@@ -831,9 +831,11 @@ Generated from `docs/known-issues.json` (39 entries, as of 2026-11-29). A **know
   pricing, not an invoice**, especially on a flat-rate subscription plan.
   Treat them as relative/comparative, not billing-accurate.
 - **The Usage pane's all-agents numbers cover only what Commandem can read.**
-  Claude, Codex and Gemini transcripts are read; aider, copilot, goose, grok,
-  local and antigravity keep no usable record, so the pane names them as "not
-  read" (unknown, not zero). Usage from a directory that is no registered
+  Claude, Codex and Gemini transcripts are read, and so are local chat turns
+  saved after 2026-12-04 (the token counts the model server reported, with no
+  dollar figure; earlier local turns and servers that report no usage stay
+  unknown, not zero). Aider, copilot, goose, grok and antigravity keep no
+  usable record, so the pane names them as "not read" (unknown, not zero). Usage from a directory that is no registered
   project is shown as a separate figure and is in no total. Only the Claude
   dollar figure exists (list price); Codex and Gemini dollars are unknown, and
   no blended total is given. The per-Mission and per-run tables come from

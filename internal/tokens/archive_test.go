@@ -547,3 +547,35 @@ func TestArchiveDailyModelAccountCuts(t *testing.T) {
 		t.Errorf("by_account = %+v, want claude@default first at 1665", r.ByAccount)
 	}
 }
+
+// Local chat turns persist the tokens the model server reported on the saved
+// assistant line (with the working directory). The all-agents archive reads
+// them as reported usage, attributed by that directory, with no dollar figure;
+// a turn whose server reported nothing adds nothing (unknown, not zero).
+func TestArchiveReadsLocalChatTokens(t *testing.T) {
+	f := newArchiveFixture(t)
+	home := filepath.Join(f.root, "localchat")
+	line := func(ts, cwd string, in, out int) string {
+		return fmt.Sprintf(`{"role":"assistant","text":"x","ts":%q,"usageReported":true,"promptTokens":%d,"outputTokens":%d,"cwd":%q,"model":"qwen-local"}`+"\n", ts, in, out, cwd)
+	}
+	body := `{"role":"user","text":"q","ts":"2026-11-02T06:00:00Z"}` + "\n" +
+		line("2026-11-02T06:00:01Z", f.alpha, 100, 20) +
+		`{"role":"assistant","text":"old turn, no counts","ts":"2026-11-02T06:01:00Z"}` + "\n" +
+		line("2026-11-02T06:02:00Z", f.beta, 7, 3) +
+		line("2026-10-01T06:02:00Z", f.alpha, 999, 1) // before the window
+	writeFile(t, filepath.Join(home, "-enc-alpha", "20261102-060000-aa.jsonl"), body)
+	opt := f.options("Alpha", fixtureSince)
+	opt.Roots = []ArchiveRoot{{Provider: "local", Profile: "default", Home: home}}
+	r := BuildArchive(opt)
+	if got := agentTokens(r, "local", ""); got != 120 {
+		t.Fatalf("local tokens for Alpha = %d, want 120 (100 in + 20 out; Beta's 10 and the pre-window turn excluded)", got)
+	}
+	if r.OtherProjects == nil || r.OtherProjects.Tokens != 10 {
+		t.Errorf("other_projects = %+v, want 10", r.OtherProjects)
+	}
+	for _, a := range r.ByAgent {
+		if a.Provider == "local" && (a.EstCostUSD != nil || a.CostEvidence != "unknown") {
+			t.Errorf("local must show no dollar figure: %+v", a)
+		}
+	}
+}
