@@ -155,6 +155,9 @@ type Request struct {
 	Label   string
 	Command string
 	Fast    bool
+	// Release queues in the release queue, ahead of every general waiter, and
+	// bypasses the load-adaptive hold below the hard ceiling.
+	Release bool
 	Session string // chat session stamped on the ticket and the holder record
 	OnWait  func([]SlotState, int)
 
@@ -258,6 +261,9 @@ func acquireWith(ctx context.Context, req Request, st *waitState) (*Held, error)
 	if req.Fast {
 		q = queueFast
 	}
+	if req.Release && !req.Fast {
+		q = queueRelease
+	}
 	ticket, name, e := registerWaiter(ctx, q, req.Session)
 	if e != nil {
 		return nil, e
@@ -306,6 +312,13 @@ func acquireWith(ctx context.Context, req Request, st *waitState) (*Held, error)
 		st.position = pos
 		var held *Held
 		holding := false
+		// A general waiter yields to any waiting release job (never to a running one).
+		releaseAhead := false
+		if q == queueGeneral {
+			if rn, rerr := queueNames(queueRelease, ""); rerr == nil && len(rn) > 0 {
+				releaseAhead = true
+			}
+		}
 		if pos == 1 && !req.Fast && req.Policy.Threshold > 0 {
 			load := loadFn()
 			st.load, st.threshold, st.held = load, req.Policy.Threshold, false
@@ -323,6 +336,9 @@ func acquireWith(ctx context.Context, req Request, st *waitState) (*Held, error)
 				}
 				waited := now().Sub(began)
 				admit, outcome := holdDecision(req.Policy, load, running, waited)
+				if req.Release {
+					admit, outcome = releaseDecision(req.Policy, load)
+				}
 				hold = HoldInfo{Reason: "load", Outcome: outcome, Load: load, Threshold: req.Policy.Threshold, Running: running}
 				if !admit {
 					holding = true
@@ -343,7 +359,7 @@ func acquireWith(ctx context.Context, req Request, st *waitState) (*Held, error)
 				hold.Outcome, hold.Load = "load dropped", load
 			}
 		}
-		if pos == 1 && !holding {
+		if pos == 1 && !holding && !releaseAhead {
 			if req.Fast {
 				held, e = tryAcquireFast(rec)
 			} else {
@@ -405,6 +421,7 @@ func clampSlots(n int) int {
 const (
 	queueGeneral = "queue"
 	queueFast    = "queue-fast"
+	queueRelease = "queue-release"
 )
 
 // ActiveSessions returns the chat sessions that hold a build slot or wait in
@@ -417,7 +434,7 @@ func ActiveSessions(n int) map[string]bool {
 			out[s.Holder.Session] = true
 		}
 	}
-	for _, q := range []string{queueGeneral, queueFast} {
+	for _, q := range []string{queueGeneral, queueFast, queueRelease} {
 		rows, err := os.ReadDir(filepath.Join(Dir(), q))
 		if err != nil {
 			continue
