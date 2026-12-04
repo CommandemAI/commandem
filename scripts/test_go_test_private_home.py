@@ -210,6 +210,61 @@ class GoTestPrivateHomeTests(unittest.TestCase):
         self.assertFalse(result["owned_group_absent"])
         self.assertLessEqual(now[0], 10.1, "A present group must not wait indefinitely")
 
+    def test_default_census_uses_killpg_zero_without_spawning_ps(self):
+        from unittest import mock
+
+        class ReapedChild:
+            pid = 91001
+            stdin = None
+
+            def wait(self, *, timeout):
+                return 0
+
+        def forbid_ps(*_args, **_kwargs):
+            raise AssertionError("default group census must use os.killpg(group, 0), not /bin/ps")
+
+        now = [0.0]
+        with mock.patch("subprocess.run", side_effect=forbid_ps):
+            with mock.patch("os.killpg", side_effect=ProcessLookupError()) as probe:
+                closed = existing_owned_cleanup()(ReapedChild(), None, "child_exit", 1,
+                    send_signal=lambda _group, _signal: None,
+                    now=lambda: now[0], sleep=lambda seconds: now.__setitem__(0, now[0] + seconds))
+                probe.assert_called_with(91001, 0)
+            self.assertEqual(closed["cleanup_status"], "closed", closed)
+            self.assertTrue(closed["owned_group_absent"])
+
+            now[0] = 0.0
+            with mock.patch("os.killpg", side_effect=PermissionError()) as probe:
+                present = existing_owned_cleanup()(ReapedChild(), None, "child_exit", 1,
+                    send_signal=lambda _group, _signal: None,
+                    now=lambda: now[0], sleep=lambda seconds: now.__setitem__(0, now[0] + seconds))
+                probe.assert_called_with(91001, 0)
+            self.assertEqual(present["cleanup_status"], "unknown_child_wait_or_group_presence", present)
+            self.assertFalse(present["owned_group_absent"])
+
+    def test_default_census_fails_red_when_real_group_member_survives(self):
+        survivor = subprocess.Popen(["/bin/cat"], stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=os.setpgrp)
+        try:
+            class FakeReaped:
+                stdin = None
+
+                def __init__(self, pid):
+                    self.pid = pid
+
+                def wait(self, *, timeout):
+                    return 0
+
+            result = existing_owned_cleanup()(FakeReaped(survivor.pid), None, "child_exit", 1,
+                send_signal=lambda _group, _signal: None, absence_timeout=0.15)
+            self.assertEqual(result["cleanup_status"], "unknown_child_wait_or_group_presence", result)
+            self.assertFalse(result["owned_group_absent"])
+        finally:
+            survivor.kill()
+            survivor.wait(timeout=5)
+            if survivor.stdin is not None:
+                survivor.stdin.close()
+
     def test_unwrapped_control_detects_the_decoy_raw_policy_write(self):
         result = self.run_case(wrapped=False)
         self.assertEqual(result["exit"], 0)

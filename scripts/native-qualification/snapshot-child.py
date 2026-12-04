@@ -74,9 +74,13 @@ def close_owned_group(guardian, renderer, outcome, grace, *, send_signal=os.kill
         facts["cleanup_errors"].append(error_fact("guardian_pipe_close", error))
 
     def actual_census(group):
-        listing = subprocess.run(["/bin/ps", "-axo", "pgid="], capture_output=True,
-                                 text=True, check=True, timeout=0.5)
-        return group not in {int(value) for value in listing.stdout.split()}
+        try:
+            os.killpg(group, 0)
+        except ProcessLookupError:
+            return True
+        except PermissionError:
+            return False
+        return False
 
     read_absence = actual_census if census is None else census
     deadline = now() + absence_timeout
