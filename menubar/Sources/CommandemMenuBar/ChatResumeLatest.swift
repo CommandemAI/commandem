@@ -40,14 +40,16 @@ extension ChatPaneView {
             let sessions = await CommandemSessions.list(
                 commandemPath: model.commandemPath, project: project,
                 agent: agent, account: account) ?? []
-            // Session ids live in OTHER open chats of the same provider. This
-            // tab's own chat is excluded: it is fresh, and its id (if any)
-            // is the one being replaced.
-            let held = Set(ChatRegistry.shared.allChats().compactMap { entry -> String? in
-                guard entry.chat !== current, entry.chat.registryAgent == agent else { return nil }
-                return entry.chat.sessionID
-            })
-            switch Self.resumeLatestDecision(sessions: sessions, heldSessionIDs: held) {
+            let latest = sessions.max(by: { $0.lastActivity < $1.lastActivity })
+            let blocked = latest.flatMap {
+                SessionPickerOwnership.refusal(for: $0.id, excluding: current.registryPreferenceKey)
+            }
+            if let blocked {
+                ChatRegistry.shared.existingViewState(key: current.registryPreferenceKey)?.resumeRefusal = blocked
+                model.flash(blocked.pickerReason)
+                return
+            }
+            switch Self.resumeLatestDecision(sessions: sessions, heldSessionIDs: []) {
             case .resume(let next):
                 pick = next
                 reloadNonce &+= 1
