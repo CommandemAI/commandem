@@ -2952,8 +2952,16 @@ struct CommandemWindowView: View {
                 selectProjectFromUser(proj)
                 closeWorkPane()
             }
+            matrixPaneActions.goToSessionOwner = { refusal in
+                closeWorkPane()
+                SessionPickerOwnership.go(to: refusal, model: model)
+            }
             matrixPaneActions.openSession = { node in
                 guard let target = node.resumeTarget else { return }
+                if let refusal = SessionPickerOwnership.refusal(for: target.session, excluding: target.project) {
+                    matrixPaneActions.goToSessionOwner?(refusal)
+                    return
+                }
                 selectProjectFromUser(target.project)
                 ChatRegistry.shared.viewState(for: target.project)
                     .selectSession(target.session, agent: target.provider, account: target.account)
@@ -7140,13 +7148,16 @@ struct ProjectDetailView: View {
                 HistoryPaneView(project: project.name,
                                 workbench: state.chatWorkbench, model: model,
                                 findPaneKey: ChatRegistry.storageKey(for: project.name,
-                                                                     secondary: secondaryChat)) { session in
+                                                                     secondary: secondaryChat),
+                                pickerNamespace: selectedChatState.prefKey) { session in
                     openSessionInChat(session.id, agent: session.effectiveProvider,
                                       account: session.effectiveAccount)
                 }
                 .id("\(project.name)|all-providers|\(state.chatWorkbench)")
             case .graph:
-                SessionGraphView(project: project.name, commandemPath: model.commandemPath) { sessionID, agent, account in
+                SessionGraphView(project: project.name, commandemPath: model.commandemPath,
+                                 pickerNamespace: selectedChatState.prefKey,
+                                 onGoToHolder: { SessionPickerOwnership.go(to: $0, model: model) }) { sessionID, agent, account in
                     openSessionInChat(sessionID, agent: agent, account: account)
                 }
                 .id(project.name)

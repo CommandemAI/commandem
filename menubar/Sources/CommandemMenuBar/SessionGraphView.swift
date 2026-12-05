@@ -85,18 +85,24 @@ struct SessionGraphView: View {
     var commandemPath: String?
     var onOpenSession: (String, String, String) -> Void
     private let preview: SessionGraphData?
+    private let pickerNamespace: String?
+    private let onGoToHolder: (ChatResumeGuard.Refusal) -> Void
 
     @State private var data: SessionGraphData?
     @State private var loading = true
     @State private var loadError: String?
 
     init(project: String, commandemPath: String?,
+         pickerNamespace: String? = nil,
+         onGoToHolder: @escaping (ChatResumeGuard.Refusal) -> Void = { _ in },
          onOpenSession: @escaping (String, String, String) -> Void,
          preview: SessionGraphData? = nil) {
         self.project = project
         self.commandemPath = commandemPath
         self.onOpenSession = onOpenSession
         self.preview = preview
+        self.pickerNamespace = pickerNamespace
+        self.onGoToHolder = onGoToHolder
         _data = State(initialValue: preview)
         _loading = State(initialValue: preview == nil)
     }
@@ -161,12 +167,17 @@ struct SessionGraphView: View {
         }
         for k in relatedOf.keys { relatedOf[k]?.sort { $0.1 > $1.1 } }
 
+        let ownership = pickerNamespace.map { _ in SessionPickerOwnership.snapshot() }
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: Space.sm) {
                 ForEach(data.nodes) { node in
-                    Button {
-                        onOpenSession(node.id, node.source ?? "claude", node.account ?? "default")
-                    } label: {
+                    let session = node.session_id ?? node.id
+                    let refusal = pickerNamespace.flatMap { ownership?.refusal(for: session, excluding: $0) }
+                    SessionPickerChoice(refusal: refusal, select: {
+                        onOpenSession(session, node.source ?? "claude", node.account ?? "default")
+                    }, go: {
+                        if let refusal { onGoToHolder(refusal) }
+                    }) {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Image(systemName: node.root ? "circle.fill" : "arrow.triangle.branch")

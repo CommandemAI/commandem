@@ -1649,8 +1649,8 @@ final class ProjectViewState: ObservableObject {
             // Never run one conversation in two tabs: a resume of a session a
             // running chat in ANOTHER tab holds is undone before anything is
             // persisted or any process is requested (see ChatResumeGuard).
-            if let refusal = ChatResumeGuard.refusal(for: chatPick, lanes: liveLanes(),
-                                                     excluding: prefKey) {
+            if let id = ChatResumeGuard.resumeID(of: chatPick),
+               let refusal = SessionPickerOwnership.refusal(for: id, excluding: prefKey, lanes: liveLanes()) {
                 ChatTrace.note("PICK-REFUSED ns=\(prefKey.debugDescription) session=\(refusal.sessionID) heldBy=\(refusal.namespace.debugDescription)")
                 resumeRefusal = refusal
                 revertingRefusedPick = true
@@ -1697,8 +1697,7 @@ final class ProjectViewState: ObservableObject {
         let targetAgent = agent ?? chatAgent
         // Refuse before any account, agent, tab or reload change: a refused
         // pick must leave this tab exactly as it was.
-        let wanted: SessionPick = targetAgent != "claude" ? .providerResume(targetAgent, id) : .resume(id)
-        if let refusal = ChatResumeGuard.refusal(for: wanted, lanes: liveLanes(), excluding: prefKey) {
+        if let refusal = SessionPickerOwnership.refusal(for: id, excluding: prefKey, lanes: liveLanes()) {
             ChatTrace.note("PICK-REFUSED ns=\(prefKey.debugDescription) session=\(id) heldBy=\(refusal.namespace.debugDescription)")
             resumeRefusal = refusal
             return

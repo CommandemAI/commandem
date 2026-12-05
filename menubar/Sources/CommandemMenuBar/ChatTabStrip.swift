@@ -493,10 +493,7 @@ struct ChatTabHost: View {
                 ChatResumeRefusalBanner(
                     refusal: refusal,
                     onGo: {
-                        ChatResumeGuard.goToHolder(refusal)
-                        if refusal.project != project {
-                            model.navigate(to: refusal.project, reason: "opened the tab holding the conversation")
-                        }
+                        SessionPickerOwnership.go(to: refusal, model: model)
                         chatState.resumeRefusal = nil
                     },
                     onDismiss: { chatState.resumeRefusal = nil })

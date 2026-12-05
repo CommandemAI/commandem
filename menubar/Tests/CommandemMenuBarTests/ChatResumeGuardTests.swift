@@ -75,6 +75,67 @@ final class ChatResumeGuardTests: XCTestCase {
         XCTAssertNil(b.resumeRefusal)
     }
 
+    func testPickerDisablesSavedAdmiralAndLiveElsewhereButAllowsDeadSession() {
+        let admiral = project + "\u{1}admiral"
+        defaults.set(admiral, forKey: AdmiralTab.namespaceKey)
+        ChatAgentPrefs.setAgent("claude", for: admiral)
+        ChatLiveSessionPrefs.set("admiral-session", for: project, preferenceKey: admiral)
+        ChatTabCaptionPrefs.set("Release lane", for: nsA)
+        let lanes: [ChatResumeGuard.Lane] = [.init(namespace: nsA, project: project, sessionID: "live-session")]
+        let ownership = SessionPickerOwnership.snapshot(lanes: lanes)
+
+        XCTAssertEqual(ownership.refusal(for: "admiral-session", excluding: nsB)?.pickerReason, "Open in Admiral")
+        XCTAssertEqual(ownership.refusal(for: "live-session", excluding: nsB)?.pickerReason, "Open in Release lane")
+        XCTAssertNil(ownership.refusal(for: "dead-session", excluding: nsB))
+        XCTAssertNil(ownership.refusal(for: "admiral-session", excluding: admiral))
+        XCTAssertNil(ownership.refusal(for: "live-session", excluding: nsA))
+
+        let picker = tabB(lanes: lanes)
+        picker.selectSession("admiral-session")
+        XCTAssertEqual(picker.chatPick, .fresh)
+        XCTAssertEqual(picker.resumeRefusal?.namespace, admiral)
+    }
+
+    func testGoToTabResolvesMovedConversationInItsCurrentPane() async throws {
+        ChatTabStore.reloadForTesting()
+        defer { ChatTabStore.reloadForTesting() }
+        let destination = ChatRegistry.storageKey(for: project, secondary: true)
+        let sourceID = ChatTabStore.addTab(to: project).selected
+        let namespace = ChatTabStore.resolvedNamespace(forLocalID: sourceID, inPane: project)
+        ChatTabStore.addTab(to: destination)
+        XCTAssertTrue(ChatTabStore.move(sourceID, from: project, to: destination, before: nil))
+        let target = try XCTUnwrap(SessionPickerOwnership.ownerTab(for: namespace))
+        XCTAssertEqual(target.pane, destination)
+        XCTAssertNotEqual(target.id, sourceID, "the destination already uses the source local ID")
+        XCTAssertEqual(ChatTabStore.resolvedNamespace(forLocalID: target.id, inPane: target.pane), namespace)
+        ChatTabStore.select(0, in: destination)
+        let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults),
+                                   synchronizeManifestPreferences: false)
+        try await ChatRegistry.withIsolatedRegistryForTesting { registry in
+            let owner = registry.viewState(project: project, key: destination)
+            owner.tab = .history
+            SessionPickerOwnership.go(to: .init(sessionID: "moved-session", namespace: namespace,
+                                                project: project, tabName: "Moved tab"), model: model)
+            XCTAssertEqual(ChatTabStore.state(for: destination).selected, target.id)
+            XCTAssertEqual(owner.tab, .chat)
+            XCTAssertEqual(model.pendingNavigation, project)
+        }
+    }
+
+    func testSessionPickerChoiceSnapshotsRenderLightAndMidnight() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("session-picker-shots-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        Snapshot.renderSessionPickerChoiceSamples(into: dir.path)
+        for suffix in ["light", "midnight"] {
+            let url = dir.appendingPathComponent("chat-session-picker-ownership-\(suffix).png")
+            let image = try XCTUnwrap(NSImage(contentsOf: url), "missing \(url.lastPathComponent)")
+            XCTAssertGreaterThan(image.size.width, 100)
+            XCTAssertGreaterThan(image.size.height, 60)
+        }
+    }
+
     func testRefusalBannerSnapshotsRenderLightAndDark() throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("resume-refusal-shots-" + UUID().uuidString)

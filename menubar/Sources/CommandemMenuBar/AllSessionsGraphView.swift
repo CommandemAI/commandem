@@ -196,7 +196,9 @@ struct AllSessionsGraphView: View {
         let bySource = d.bySource
         let projects = d.projectCount
         let conns = d.conns
-        let canvas = SessionGraphCanvas(data: data, onSelect: { actions.openSession($0) })
+        let ownership = actions.goToSessionOwner.map { _ in SessionPickerOwnership.snapshot() }
+        let canvas = SessionGraphCanvas(data: data, onSelect: { actions.openSession($0) },
+                                        ownership: ownership, goToOwner: actions.goToSessionOwner)
         return VStack(spacing: 0) {
             HStack {
                 Text("\(data.nodes.count) sessions across \(projects) projects "

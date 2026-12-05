@@ -296,8 +296,11 @@ struct ComposerCommandMenu: View, Equatable {
                       disabled: !state.connected) { chat.stop() },
             ]
 
-            items.append(.init(title: "Resume", submenu: sessions.filter { ($0.provider ?? "claude") == chatAgent }.map { session in
-                .init(title: session.title ?? session.id) { pick = session.resumePick }
+            items.append(.init(title: "Resume", submenu: sessions.filter { ($0.provider ?? "claude") == chatAgent }.flatMap { session in
+                SessionPickerOwnership.menuItems(title: session.title ?? session.id, sessionID: session.id,
+                    excluding: chat.registryPreferenceKey, go: { SessionPickerOwnership.go(to: $0, model: model) }) {
+                        pick = session.resumePick
+                    }
             }))
             items.append(.init(title: "Auto-continue", checked: chat.autoContinue) { chat.autoContinue.toggle() })
             items.append(.init(title: "Auto-continue settings", submenu: [
@@ -773,9 +776,10 @@ struct ComposerControlsCluster: View, Equatable {
                 items.append(.separator)
                 items.append(.init(title: "Resume a session", isHeader: true))
                 for s in sessions.prefix(Self.menuSessionCap) {
-                    items.append(.init(
+                    items += SessionPickerOwnership.menuItems(
                         title: "\(s.displayTitle)  ·  \(s.lastActivity.prefix(16))  ·  \(s.messageCountLabel)",
-                        checked: pick == s.resumePick) { pick = s.resumePick })
+                        sessionID: s.id, excluding: chat.registryPreferenceKey, checked: pick == s.resumePick,
+                        go: { SessionPickerOwnership.go(to: $0, model: model) }) { pick = s.resumePick }
                 }
                 if sessions.count > Self.menuSessionCap {
                     items.append(.separator)

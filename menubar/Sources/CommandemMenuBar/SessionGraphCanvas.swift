@@ -8,9 +8,12 @@ import SwiftUI
 struct SessionGraphCanvas: View {
     let data: SessionGraphData
     var onSelect: (SessionGraphNode) -> Void
+    var ownership: SessionPickerOwnership.Snapshot? = nil
+    var goToOwner: ((ChatResumeGuard.Refusal) -> Void)? = nil
 
     @State private var pos: [String: CGPoint] = [:]
     @State private var hover: String?
+    @State private var blockedNode: String?
     @State private var laidOut = false
 
     // Cap the simulated set so the O(N^2) layout stays snappy; prefer connected
@@ -70,6 +73,11 @@ struct SessionGraphCanvas: View {
 
     var body: some View {
         GeometryReader { geo in
+            let refusals = Dictionary(displayNodes.compactMap { node in
+                node.resumeTarget.flatMap { target in
+                    ownership?.refusal(for: target.session, excluding: target.project).map { (node.id, $0) }
+                }
+            }, uniquingKeysWith: { first, _ in first })
             ZStack(alignment: .topLeading) {
                 Canvas { ctx, _ in
                     for e in displayEdges {
@@ -85,7 +93,7 @@ struct SessionGraphCanvas: View {
                     }
                     for n in displayNodes {
                         guard let p = pos[n.id] else { continue }
-                        let c = colorOf[n.project ?? ""] ?? .gray
+                        let c = refusals[n.id] == nil ? (colorOf[n.project ?? ""] ?? .gray) : .gray
                         let isHub = n.hub ?? false
                         // Hub nodes (max degree centrality) draw a touch larger so
                         // the graph's connector sessions stand out at a glance.
@@ -135,6 +143,20 @@ struct SessionGraphCanvas: View {
                         .position(x: min(max(p.x, 110), geo.size.width - 110), y: max(p.y - 20, 14))
                         .allowsHitTesting(false)
                 }
+                if let blockedNode, let blocked = refusals[blockedNode], let p = pos[blockedNode],
+                   let goToOwner {
+                    HStack(spacing: Space.sm) {
+                        Text(blocked.pickerReason).foregroundStyle(.secondary)
+                        Button("Go to that tab") { goToOwner(blocked) }
+                            .accessibilityLabel("Go to \(blocked.tabName)")
+                    }
+                    .font(.caption)
+                    .padding(Space.sm)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.sm))
+                    .fixedSize()
+                    .position(x: min(max(p.x, 125), max(125, geo.size.width - 125)),
+                              y: min(p.y + 30, max(20, geo.size.height - 20)))
+                }
                 if !laidOut {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -147,8 +169,13 @@ struct SessionGraphCanvas: View {
                 }
             }
             .gesture(SpatialTapGesture(coordinateSpace: .local).onEnded { ev in
-                if let id = nearest(to: ev.location, maxDist: 18),
-                   let node = displayNodes.first(where: { $0.id == id }) { onSelect(node) }
+                guard let id = nearest(to: ev.location, maxDist: 18),
+                      let node = displayNodes.first(where: { $0.id == id }) else {
+                    blockedNode = nil
+                    return
+                }
+                if refusals[id] != nil { blockedNode = id }
+                else { blockedNode = nil; onSelect(node) }
             })
             .task(id: "\(Int(geo.size.width))x\(Int(geo.size.height))x\(displayNodes.count)") {
                 guard geo.size.width > 20, geo.size.height > 20 else { return }
