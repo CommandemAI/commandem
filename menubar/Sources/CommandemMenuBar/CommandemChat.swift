@@ -370,24 +370,24 @@ final class CommandemChat {
                 }
                 composerRecallActivityEpoch &+= 1
                 laneLifecycle?.observedBusy(busy)
-                LiveChatRelaunchRecovery.active?.observed(self)
             }
             if busy && !oldValue {
                 latestTurnReplyForInfo = nil
                 turnStartedAt = Date()
                 lastTurnStartedAt = turnStartedAt
+                lastRealTurnAt = turnStartedAt
                 lastStreamEventAt = Date()
                 startStuckTurnWatchdog()
-            } else if !busy {
+            }
+            else if !busy {
                 latestTurnReplyForInfo = nil
                 turnStartedAt = nil
                 stuckWatchTask?.cancel(); stuckWatchTask = nil
-                // A quit-time bounded/drain wait (pauseForQuit) is watching
-                // for exactly this edge. finishPauseForQuit is idempotent
-                // (guards on busyClearedForQuit != nil), so a fire here that
-                // races the bounded timer's own fire is harmless.
-                busyClearedForQuit?()
             }
+            if busy != oldValue { LiveChatRelaunchRecovery.active?.observed(self) }
+            // Capture a completed turn while its process still owns the tab.
+            // The quit callback can synchronously stop it and finish the journal.
+            if !busy { busyClearedForQuit?() }
         }
     }
     // When the current turn started (nil when idle). Drives the elapsed counter.
@@ -700,6 +700,7 @@ final class CommandemChat {
         // same provider ID, while its binding must begin with no session.
         didSet {
             laneLifecycle?.observedSession(sessionID)
+            observeSessionOwnership()
             LiveChatRelaunchRecovery.active?.observed(self)
         }
     }
@@ -882,7 +883,16 @@ final class CommandemChat {
     /// Set by any live provider output, cleared when the turn ends. A turn
     /// claude starts itself (background task notifications) is open here while
     /// `busy` is false, because busy only follows an app send.
-    @ObservationIgnored private var providerTurnOpen = false
+    @ObservationIgnored private var providerTurnOpen = false {
+        didSet {
+            guard providerTurnOpen != oldValue else { return }
+            if providerTurnOpen && !busy { lastRealTurnAt = Date() }
+            LiveChatRelaunchRecovery.active?.observed(self)
+        }
+    }
+    @ObservationIgnored private var lastRealTurnAt: Date?
+    @ObservationIgnored private var sessionReservation: LiveChatSessionIdentity?
+    @ObservationIgnored private var observedSessionOwnership: LiveChatSessionIdentity?
     /// The owner pressed Stop during this turn: a limit that ends it is not an
     /// interrupted reply to resume.
     @ObservationIgnored private var ownerInterruptedTurn = false
@@ -1117,6 +1127,8 @@ final class CommandemChat {
     @ObservationIgnored private var limitResumeControlsAutomaticReset = false
     @ObservationIgnored private var dispatchHeldOnLimitResume = false
     @ObservationIgnored private var heldResumeDeliveryGeneration: Int?
+    @ObservationIgnored private var restoredSwiftClaimInFlight = false
+    @ObservationIgnored private var restoredQuotaBinding: RelaunchQuotaBinding?
     @ObservationIgnored private var limitResumeObservedAccount: String?
     private var limitResumeDisclosureHoldStartedAt: Date?
 #if DEBUG
@@ -1839,7 +1851,12 @@ final class CommandemChat {
     }
 
     @ObservationIgnored private var relaunchIdleStateRevision: UInt64 = 0
-    @ObservationIgnored private var process: Process? { didSet { updateRelaunchGuardInventory() } }
+    @ObservationIgnored private var process: Process? {
+        didSet {
+            if process == nil { releaseSessionOwnership() }
+            updateRelaunchGuardInventory()
+        }
+    }
     @ObservationIgnored private var relaunchSnapshotStopping = false
     @ObservationIgnored var relaunchContinuationGeneration: Int?
     /// What the notice strip shows about a relaunch; drives ChatRelaunchResumeBanner.
@@ -2952,6 +2969,14 @@ final class CommandemChat {
             ChatTrace.note("START-SUPERSEDED \(project) expected=\(expectedGeneration) now=\(generation) via=\(lastStartCaller)")
             return
         }
+        if let parked = restoredQuotaBinding, !limitResumeInternalLifecycle {
+            if parked.matches(project: project, agent: agent, account: account, model: model, resume: resume),
+               !fork, !privacyMode.usesEphemeralRetention { return }
+            retireRestoredQuota()
+            cancelLimitResume(source: .bindingChange)
+            quotaHold = nil
+            limitResumeControlsAutomaticReset = false
+        }
         if let intent = limitResumeSpec, !limitResumeInternalLifecycle {
             // A passive pane reattachment must not start a parked provider.
             // Explicit Stop/Reconnect clears the intent before calling start.
@@ -2988,6 +3013,15 @@ final class CommandemChat {
             notice = "Project privacy overrides require a supported local stdio chat. Attached and background chats cannot enable them."
             return
         }
+        let identity = fork ? nil : LiveChatSessionIdentity(provider: agent, account: account, session: resume)
+        if let identity {
+            if let owner = LiveChatSessionOwnership.shared.reserve(identity, for: self) {
+                showSessionOwner(owner)
+                return
+            }
+            sessionReservation = identity
+        }
+        defer { if process == nil { releaseSessionOwnership() } }
         guard prepareCheckScope(project: project, agent: agent, account: account,
                                 resume: resume, fork: fork, privacyMode: privacyMode) else { return }
         retireSavedHistory()
@@ -3100,6 +3134,12 @@ final class CommandemChat {
             }
         }
         interruptedSendOnStop = nil
+        if lastStartArgs?.agent != agent
+            || lastStartArgs.map({ Self.limitResumeAccount($0.account) }) != Self.limitResumeAccount(account)
+            || fork || identity == nil
+            || identity != LiveChatSessionIdentity(provider: agent, account: account, session: sessionID) {
+            lastRealTurnAt = nil
+        }
         lastStartArgs = StartArgs(commandemPath: commandemPath, project: project,
                                   mode: mode, model: model, effort: effort,
                                   agent: agent, account: account,
@@ -4735,9 +4775,13 @@ final class CommandemChat {
     }
 
     var canAcceptNamedAnnounce: Bool {
+        quotaHold == nil && restoredQuotaBinding == nil && namedAnnounceTransportReady
+    }
+
+    private var namedAnnounceTransportReady: Bool {
         connected && !loading && namedAnnounceReadyGeneration == generation
             && process?.isRunning == true && stdin != nil
-            && quotaHold == nil && pendingConfirm == nil && pendingPlan == nil
+            && pendingConfirm == nil && pendingPlan == nil
             && !incognitoActive && lastStartArgs?.privacyMode.usesEphemeralRetention != true
             && !tierRoutingPending && pendingDemotionContext == nil
             && (matrixBridgeWrite?.phase != .armed || matrixBridgeDestinationMatches())
@@ -5500,6 +5544,10 @@ final class CommandemChat {
         LiveChatRelaunchRecovery.active?.stopped(self, preserveForQuit: preserveRelaunchSnapshot)
         retireRecoveryStream()
         if !limitResumeInternalLifecycle {
+            if !preserveRelaunchSnapshot, restoredQuotaBinding != nil {
+                retireRestoredQuota()
+                quotaHold = nil
+            }
             if preserveRelaunchSnapshot {
                 limitResumeLookup = nil
                 limitResumeController?.detachForRelaunch()
@@ -5633,7 +5681,7 @@ final class CommandemChat {
     /// safe to call from anywhere -- persistUnsentForQuit never mutates
     /// pendingResend/heldSends itself, only reads them.
     func persistUnsentForQuit() {
-        guard let key = unsentStorageKey else { return }
+        guard !relaunchPrivacyForbidsRetention, let key = unsentStorageKey else { return }
         let held = heldSends.map {
             ChatUnsentPrefs.Item(text: $0.text, images: $0.images, wire: $0.wire,
                                  roadmapRef: $0.roadmapRef, automaticReason: $0.automaticReason)
@@ -5644,14 +5692,26 @@ final class CommandemChat {
                                           roadmapRef: pendingResendRoadmapRef, automaticReason: pendingResendAutomaticReason)
         }
         var snap = ChatUnsentPrefs.Snapshot(pendingResend: resend, held: held)
-        if !held.isEmpty, let h = quotaHold, let at = h.resetsAt {
+        if let h = quotaHold, let at = h.resetsAt, relaunchTurnGuard != .stopped {
+            snap.holdMidTurn = h.midTurn
+            snap.holdStartedAt = h.startedAt
+            snap.holdSessionID = restoredQuotaBinding?.session ?? sessionID ?? confirmedResumeSession
+            snap.holdModel = lastStartArgs?.model
+            snap.holdResetSource = h.resumeSource.rawValue
+            snap.holdRequiresUsageGate = limitResumeControlsAutomaticReset || limitResumeSpec != nil
             snap.holdResetsAt = at
             snap.holdSendAtReset = h.sendAtReset
             snap.holdCredits = h.kind == .credits
-            snap.holdReason = h.reason
+            snap.holdReason = "Provider usage limit"
             snap.holdAgent = h.agent
             snap.holdAccount = h.account
             snap.holdFamily = h.family
+        }
+        // An idle controller created from the journal has not loaded any
+        // queued payloads. Keep those private items in their original slot.
+        if restoredQuotaBinding != nil, let prior = ChatUnsentPrefs.load(for: key) {
+            if snap.held.isEmpty { snap.held = prior.held }
+            if snap.pendingResend == nil { snap.pendingResend = prior.pendingResend }
         }
         ChatUnsentPrefs.save(snap, for: key)
     }
@@ -5669,6 +5729,14 @@ final class CommandemChat {
         guard let key = unsentStorageKey else { return }
         guard pendingResend == nil, heldSends.isEmpty else { return }
         guard let snap = ChatUnsentPrefs.load(for: key) else { return }
+        if snap.holdSessionID != nil, snap.holdResetsAt != nil {
+            // A scoped hold may only release through the timer or Go claim.
+            // On a manual reconnect its queued text remains explicitly sendable.
+            guard restoredQuotaBinding == nil else { return }
+            restoredUnsent = ([snap.pendingResend].compactMap { $0 } + snap.held)
+            ChatUnsentPrefs.clear(for: key)
+            return
+        }
         ChatUnsentPrefs.clear(for: key)
         pendingEvidenceSource = "restored"
         var items = snap.held
@@ -5939,8 +6007,7 @@ final class CommandemChat {
     // MARK: - Quota hold
 
     private static func limitResumeAccount(_ value: String) -> String {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty || trimmed.lowercased() == "default" ? "default" : trimmed
+        LiveChatSessionIdentity.canonicalAccount(value)
     }
 
     /// The first guard that keeps a limit hit from staging an automatic resume,
@@ -6027,6 +6094,11 @@ final class CommandemChat {
             ChatLimitResumePrefs.setEnabled(false, for: registryPreferenceKey)
         }
         let cancellationSource = disableForTab ? ChatLimitResumeCancelSource.optOut : source
+        if restoredQuotaBinding != nil {
+            retireRestoredQuota()
+            quotaHold = nil
+            limitResumeControlsAutomaticReset = false
+        }
         if let lookup = limitResumeLookup, lookup.cancelSource == nil {
             lookup.cancelSource = cancellationSource
         }
@@ -6046,11 +6118,13 @@ final class CommandemChat {
     }
 
     func matchesLimitResume(binding: ChatLimitResumeSpec.Binding, id: String) -> Bool {
+        let parked = restoredQuotaBinding
         guard let spec = limitResumeSpec, spec.binding == binding,
               ChatLimitResumeID.forEpisode(binding.episode) == id,
               registryProject == spec.project, registryPreferenceKey == spec.preferenceKey,
               (announceAddress == binding.ownerAddress || restoredLimitResumeSpec == spec),
-              (sessionID == binding.sessionID || (sessionID == nil && process?.isRunning == true
+              (parked?.session == binding.sessionID || sessionID == binding.sessionID
+                || (sessionID == nil && process?.isRunning == true
                 && requestedResume == binding.sessionID && namedAnnounceReadyGeneration != generation)),
               let args = lastStartArgs, args.agent == binding.agent,
               Self.limitResumeAccount(args.account) == binding.account,
@@ -6059,7 +6133,7 @@ final class CommandemChat {
               !KillSentinel.active,
               capabilityProvider == nil || capabilityProvider == binding.agent,
               ChatLimitResumePrefs.enabled(for: registryPreferenceKey) else { return false }
-        return true
+        return parked == nil || parked.flatMap { currentRelaunchQuota($0) } != nil
     }
 
     private func restartForLimitResume(_ spec: ChatLimitResumeSpec) -> Bool {
@@ -6094,9 +6168,17 @@ final class CommandemChat {
         guard matchesLimitResume(binding: spec.binding, id: id) else { cancelLimitResume(source: .bindingChange); return }
         await controller.tick(now: now)
         guard limitResumeSpec == spec else { return }
+        if let parked = restoredQuotaBinding, process == nil,
+           currentRelaunchQuota(parked) != nil, controller.pending?.phase == .waitingForProvider {
+            // The Go release rechecks usage and publishes the exact named
+            // envelope. The mounted-start helper owns spawn after its claim.
+            await controller.providerReady(spec: spec, id: id, lastAssistant: nil)
+            guard limitResumeSpec == spec else { return }
+        }
         if controller.deadlineExpired {
             // Give up visibly: the episode gave up, and so does its hold.
             limitResumeSpec = nil
+            retireRestoredQuota()
             limitResumeControlsAutomaticReset = false
             holdReleaseItem?.cancel(); holdReleaseItem = nil
             quotaHold = nil
@@ -6106,6 +6188,11 @@ final class CommandemChat {
         }
         if controller.pending == nil {
             limitResumeSpec = nil
+            if restoredQuotaBinding != nil {
+                retireRestoredQuota()
+                quotaHold = nil
+                limitResumeControlsAutomaticReset = false
+            }
             if quotaHold == nil, let issue = controller.cancellationIssue { notice = issue }
             return
         }
@@ -6225,6 +6312,10 @@ final class CommandemChat {
 
     func limitResumeAttemptClaimed(binding: ChatLimitResumeSpec.Binding, id: String) {
         guard matchesLimitResume(binding: binding, id: id), let spec = limitResumeSpec else { return }
+        if restoredQuotaBinding != nil {
+            retireRestoredQuota(keepSessionOwnership: true)
+            quotaHold = nil
+        }
         limitResumeController?.namedAttemptClaimed(spec: spec, id: id)
         if dispatchHeldOnLimitResume && !heldSends.isEmpty { heldResumeDeliveryGeneration = generation }
         dispatchHeldOnLimitResume = false
@@ -7040,6 +7131,11 @@ final class CommandemChat {
     // is only the reply that was already in flight, so it always resumes
     // rather than stranding it at the passive notice.
     private func fireHoldRelease() {
+        if let parked = restoredQuotaBinding {
+            guard limitResumeSpec == nil else { return }
+            fireRestoredSwiftHold(parked)
+            return
+        }
         guard limitResumeSpec == nil else {
             ChatTrace.note("QUOTA-HOLD fire path=controlled reason=episode-staged heldSends=\(heldSends.count) \(quotaHoldTraceIdentity) \(traceProject)")
             return
@@ -10071,17 +10167,310 @@ extension CommandemChat {
     var relaunchPrivacyForbidsRetention: Bool {
         incognitoActive || lastStartArgs?.privacyMode.usesEphemeralRetention == true
     }
+    private struct RelaunchQuotaBinding {
+        let config: ChatTabStartupConfiguration
+        let session: String
+        let generation: Int
+        let identity: LiveChatSessionIdentity
+
+        func matches(project: String, agent: String, account: String, model: String, resume: String?) -> Bool {
+            config.project == project && config.agent == agent && config.model == model
+                && LiveChatSessionIdentity.canonicalAccount(config.account) == LiveChatSessionIdentity.canonicalAccount(account)
+                && (resume == session || resume == config.resume)
+        }
+    }
+
+    private func currentRelaunchQuota(_ binding: RelaunchQuotaBinding) -> ChatTabStartupConfiguration? {
+        let config = binding.config
+        guard !KillSentinel.active, !ownerSentSinceLaunch, relaunchTurnGuard == nil,
+              pendingConfirm == nil, pendingPlan == nil, !relaunchPrivacyForbidsRetention,
+              generation == binding.generation || (isRunning && generation == binding.generation &+ 1),
+              ChatTabStore.isOpen(namespace: config.key),
+              ChatRegistry.shared.existingChat(project: config.project, key: config.key, agent: config.agent) === self,
+              LiveChatSessionOwnership.shared.owner(of: binding.identity) === self,
+              let current = ChatTabStartupConfiguration.read(.init(project: config.project, preferenceKey: config.key,
+                agent: config.agent, chatStarted: false, ephemeral: false, fileTab: false, commandemPath: config.path)),
+              current.selectionSettings == config.selectionSettings,
+              Self.permitsRelaunchQuotaSession(current, session: binding.session) else { return nil }
+        return current
+    }
+
+    private static func permitsRelaunchQuotaSession(_ config: ChatTabStartupConfiguration, session: String) -> Bool {
+        Data((config.resume ?? "").utf8) == Data(session.utf8)
+            || (config.pick == ["auto"] && (config.resume == nil || config.resume == "@latest"))
+    }
+
+    func restoreRelaunchQuota(_ tab: LiveChatRelaunchPlan.Observed,
+                              configuration config: ChatTabStartupConfiguration) async -> String? {
+        guard canStartMountedNamedAnnounce, !ownerSentSinceLaunch, relaunchTurnGuard == nil,
+              !KillSentinel.active, tab.privacy == "standard", tab.awaitingDecision != true,
+              tab.quotaBlocked == true, let session = tab.sessionID,
+              Self.permitsRelaunchQuotaSession(config, session: session),
+              let identity = LiveChatSessionIdentity(provider: config.agent, account: config.account, session: session)
+        else { return nil }
+        let epoch = generation
+        let account = Self.limitResumeAccount(config.account)
+        let snap = unsentStorageKey.flatMap(ChatUnsentPrefs.load(for:))
+        let boundHold = snap.flatMap { snapshot -> ChatUnsentPrefs.Snapshot? in
+            guard snapshot.holdSessionID == session, snapshot.holdAgent == config.agent,
+                  snapshot.holdAccount.map(Self.limitResumeAccount) == account,
+                  snapshot.holdModel == config.model, snapshot.holdStartedAt != nil,
+                  snapshot.holdResetsAt != nil else { return nil }
+            return snapshot
+        }
+        var client = ChatLimitResumeClient.live(commandemPath: config.path)
+        let intent: ChatLimitResumeIntent?
+        if boundHold?.holdRequiresUsageGate != false, ["claude", "codex"].contains(config.agent),
+           ChatLimitResumePrefs.enabled(for: config.key) {
+#if DEBUG
+            if let injected = limitResumeClientForTesting { client = injected }
+            if let lookup = limitResumeLookupForTesting { intent = await lookup() }
+            else {
+                intent = try? await ChatLimitResumeTransport.lookup(commandemPath: config.path,
+                    project: config.project, preferenceKey: config.key, agent: config.agent,
+                    account: account, sessionID: session)
+            }
+#else
+            intent = try? await ChatLimitResumeTransport.lookup(commandemPath: config.path,
+                project: config.project, preferenceKey: config.key, agent: config.agent,
+                account: account, sessionID: session)
+#endif
+        } else { intent = nil }
+        guard !Task.isCancelled, generation == epoch, canStartMountedNamedAnnounce,
+              relaunchTurnGuard == nil, !ownerSentSinceLaunch else { return nil }
+
+        let controller: ChatLimitResumeController?
+        if let intent {
+            guard intent.spec.project == config.project, intent.spec.preferenceKey == config.key,
+                  intent.spec.binding.agent == config.agent, intent.spec.binding.account == account,
+                  intent.spec.binding.sessionID == session,
+                  intent.spec.resetDate != nil,
+                  snap?.holdSessionID == nil || boundHold != nil else { return nil }
+            let restored = ChatLimitResumeController(client: client) { [weak self] _, _ in
+                guard let self, let binding = self.restoredQuotaBinding else { return false }
+                return self.currentRelaunchQuota(binding) != nil && self.process == nil
+            }
+            guard restored.restore(intent) else { return nil }
+            controller = restored
+        } else {
+            guard let boundHold, boundHold.holdRequiresUsageGate == false,
+                  boundHold.holdResetSource == ResumeSource.provider.rawValue else { return nil }
+            controller = nil
+        }
+        if let owner = LiveChatSessionOwnership.shared.reserve(identity, for: self) {
+            showSessionOwner(owner)
+            return nil
+        }
+        let binding = RelaunchQuotaBinding(config: config, session: session, generation: epoch, identity: identity)
+        guard currentRelaunchQuota(binding) != nil else {
+            LiveChatSessionOwnership.shared.release(identity, for: self)
+            return nil
+        }
+        sessionReservation = identity
+        restoredQuotaBinding = binding
+        lastStartArgs = StartArgs(commandemPath: config.path, project: config.project, mode: config.mode,
+            model: config.model, effort: config.effort, agent: config.agent, account: config.account,
+            workbench: config.workbench, noSeed: false, privacyMode: config.privacy)
+        lastRealTurnAt = tab.lastTurnAt
+        if let controller, let intent {
+            restoredLimitResumeSpec = intent.spec
+            limitResumeSpec = intent.spec
+            limitResumeController = controller
+        }
+        limitResumeControlsAutomaticReset = true
+        quotaHold = QuotaHold(kind: boundHold?.holdCredits == true ? .credits : .limit,
+            reason: "Provider usage limit", resetsAt: intent?.spec.resetDate ?? boundHold?.holdResetsAt,
+            hits: 1, startedAt: boundHold?.holdStartedAt ?? Date(),
+            sendAtReset: boundHold?.holdSendAtReset ?? false, midTurn: boundHold?.holdMidTurn ?? tab.midTurn,
+            agent: config.agent, account: account, model: config.model, family: boundHold?.holdFamily)
+        if controller == nil { scheduleHoldRelease() }
+        return session
+    }
+
+    func canColdStartLimitResume(_ record: NamedAnnounceRecord) -> Bool {
+        guard let binding = record.auto_resume, let parked = restoredQuotaBinding, process == nil,
+              generation == parked.generation, currentRelaunchQuota(parked) != nil,
+              matchesLimitResume(binding: binding, id: record.id), let reset = limitResumeSpec?.resetDate,
+              Date() >= reset else { return false }
+        return true
+    }
+
+    func mayColdStartLimitResume(_ record: NamedAnnounceRecord) async -> Bool {
+        guard canColdStartLimitResume(record), let spec = limitResumeSpec,
+              let controller = limitResumeController else { return false }
+        return await controller.mayDeliverNamed(spec: spec, id: record.id, now: Date())
+            && canColdStartLimitResume(record)
+    }
+
+    func startClaimedLimitResume(_ record: NamedAnnounceRecord) -> Bool {
+        guard canColdStartLimitResume(record), let parked = restoredQuotaBinding,
+              let config = currentRelaunchQuota(parked) else { return false }
+        limitResumeInternalLifecycle = true
+        defer { limitResumeInternalLifecycle = false }
+        config.start(self, exactResume: parked.session, expectedGeneration: parked.generation)
+        return generation == parked.generation &+ 1 && isRunning
+    }
+
+    func abandonClaimedLimitResume(_ record: NamedAnnounceRecord) {
+        guard let binding = record.auto_resume, limitResumeSpec?.binding == binding else { return }
+        cancelLimitResume(source: .releaseFailure)
+    }
+
+    func claimedLimitResumeReady(_ record: NamedAnnounceRecord) -> Bool {
+        guard let binding = record.auto_resume, let parked = restoredQuotaBinding,
+              generation == parked.generation &+ 1, currentRelaunchQuota(parked) != nil,
+              matchesLimitResume(binding: binding, id: record.id),
+              exactResumedSessionReady(binding.sessionID), sessionID == binding.sessionID,
+              capabilityProvider == binding.agent, limitResumeObservedAccount == binding.account,
+              namedAnnounceTransportReady else { return false }
+        return true
+    }
+
+    private func retireRestoredQuota(keepSessionOwnership: Bool = false) {
+        guard let parked = restoredQuotaBinding else { return }
+        restoredQuotaBinding = nil
+        holdReleaseItem?.cancel(); holdReleaseItem = nil
+        if !keepSessionOwnership {
+            LiveChatSessionOwnership.shared.release(parked.identity, for: self)
+            if sessionReservation == parked.identity { sessionReservation = nil }
+        }
+        if let key = unsentStorageKey, let snap = ChatUnsentPrefs.load(for: key) {
+            restoredUnsent = [snap.pendingResend].compactMap { $0 } + snap.held
+            ChatUnsentPrefs.clear(for: key)
+        }
+    }
+
+    private func fireRestoredSwiftHold(_ parked: RelaunchQuotaBinding, now: Date = Date()) {
+        guard !restoredSwiftClaimInFlight, let hold = quotaHold, let at = hold.resetsAt, at <= now,
+              hold.resumeSource == .provider else { return }
+        guard let config = currentRelaunchQuota(parked),
+              let tab = relaunchObservation, let key = unsentStorageKey else {
+            retireRestoredQuota()
+            quotaHold = nil
+            limitResumeControlsAutomaticReset = false
+            return
+        }
+        let snap = ChatUnsentPrefs.load(for: key)
+        let queued = [snap?.pendingResend].compactMap { $0 } + (snap?.held ?? [])
+        let continueTurn = queued.isEmpty && hold.midTurn
+        guard (continueTurn || (hold.sendAtReset && !queued.isEmpty)),
+              !continueTurn || probeAllowsLimitResetContinue(now: now) else {
+            retireRestoredQuota()
+            quotaHold = nil
+            limitResumeControlsAutomaticReset = false
+            notice = "The limit reset. The chat is ready to reopen."
+            return
+        }
+        let directory = CommandemSupportDir.resolved.appendingPathComponent("chat_relaunch")
+        restoredSwiftClaimInFlight = true
+        Task { @MainActor [weak self] in
+            let claimed = await Task.detached(priority: .utility) {
+                LiveChatRelaunchFile.claimContinuation(tab, directory: directory, quotaEpisode: hold.startedAt)
+            }.value
+            guard let self else { return }
+            self.restoredSwiftClaimInFlight = false
+            guard self.restoredQuotaBinding?.identity == parked.identity,
+                  self.currentRelaunchQuota(parked) != nil, self.quotaHold == hold else { return }
+            self.retireRestoredQuota(keepSessionOwnership: claimed)
+            self.quotaHold = nil
+            self.limitResumeControlsAutomaticReset = false
+            guard claimed else { return }
+            config.start(self, exactResume: parked.session, expectedGeneration: parked.generation)
+            let deadline = ContinuousClock.now + RelaunchReadinessWatch.deadline
+            while ContinuousClock.now < deadline, self.generation == parked.generation &+ 1,
+                  self.isRunning, self.currentRelaunchQuota(parked) != nil {
+                if self.canAcceptNamedAnnounce, self.exactResumedSessionReady(parked.session),
+                   config.agent != "claude" || self.sessionID == parked.session {
+                    if continueTurn {
+                        self.sendNamedAnnounce(Self.autoContinuePrompt, automaticReason: .quotaResume,
+                            authorship: .automatic) { _ in }
+                    } else {
+                        self.restoredUnsent = []
+                        for item in queued {
+                            self.send(item.text, images: item.images, wire: item.wire, roadmapRef: item.roadmapRef,
+                                      force: true, tierRouted: true, automaticReason: .quotaResume)
+                        }
+                    }
+                    return
+                }
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+            }
+        }
+    }
+
+    var relaunchTurnGuard: ChatTurnGuardPrefs.Mark? {
+        unsentStorageKey.flatMap { ChatTurnGuardPrefs.mark(for: $0) }
+    }
+
+    func rememberRelaunchActivity(_ date: Date?) {
+        guard let date, lastRealTurnAt.map({ date > $0 }) ?? true else { return }
+        lastRealTurnAt = date
+        LiveChatRelaunchRecovery.active?.observed(self)
+    }
+
     var relaunchObservation: LiveChatRelaunchPlan.Observed? {
-        guard !relaunchSnapshotStopping, process?.isRunning == true, !isMentionTurn,
+        let live = process?.isRunning == true
+        guard !relaunchSnapshotStopping, live || quotaHold?.resetsAt != nil || limitResumeSpec != nil,
+              !isMentionTurn, relaunchTurnGuard != .stopped,
               !relaunchPrivacyForbidsRetention, let args = lastStartArgs,
               !registryPreferenceKey.isEmpty,
               Data(args.project.utf8) == Data(registryProject.utf8),
               Data(args.agent.utf8) == Data(registryAgent.utf8) else { return nil }
         return .init(project: args.project, namespace: registryPreferenceKey, agent: args.agent,
-            account: args.account, sessionID: sessionID ?? confirmedResumeSession, live: true, midTurn: busy, privacy: "standard",
-            awaitingDecision: pendingConfirm != nil || pendingPlan != nil || flaggedTurn != nil,
-            quotaBlocked: quotaHold != nil || Self.autoContinueQuotaHalt(rateLimit?.severity))
+            account: args.account, sessionID: restoredQuotaBinding?.session ?? sessionID ?? confirmedResumeSession, live: live,
+            midTurn: busy || providerTurnOpen || quotaHold?.midTurn == true, privacy: "standard",
+            awaitingDecision: pendingConfirm != nil || pendingPlan != nil || flaggedTurn != nil || relaunchTurnGuard == .approval,
+            quotaBlocked: quotaHold != nil || limitResumeSpec != nil || Self.autoContinueQuotaHalt(rateLimit?.severity),
+            lastTurnAt: lastRealTurnAt)
     }
+
+    private func releaseSessionOwnership() {
+        for identity in [sessionReservation, observedSessionOwnership].compactMap({ $0 }) {
+            LiveChatSessionOwnership.shared.release(identity, for: self)
+        }
+        sessionReservation = nil
+        observedSessionOwnership = nil
+    }
+
+    private func observeSessionOwnership() {
+        guard isRunning, let args = lastStartArgs,
+              let identity = LiveChatSessionIdentity(provider: args.agent, account: args.account, session: sessionID)
+        else { return }
+        if let previous = observedSessionOwnership, previous != identity, previous != sessionReservation {
+            LiveChatSessionOwnership.shared.release(previous, for: self)
+        }
+        if let owner = LiveChatSessionOwnership.shared.reserve(identity, for: self) {
+            // A provider resolved an unspecified resume to an already-owned session.
+            // Retire this attachment before its next event can admit any input.
+            let epoch = generation
+            Task { @MainActor [weak self, weak owner] in
+                guard let self, let owner, self.generation == epoch else { return }
+                self.stop()
+                self.showSessionOwner(owner)
+            }
+        } else {
+            observedSessionOwnership = identity
+        }
+    }
+
+    private func showSessionOwner(_ owner: CommandemChat) {
+        let line = owner.registryProject == registryProject
+            ? "This conversation is already open in another tab."
+            : "This conversation is already open in a tab in \(owner.registryProject)."
+        showRelaunchReattachFailure(line, reopen: { [weak owner] in
+            guard let owner, ChatTabStore.isOpen(namespace: owner.registryPreferenceKey) else { return }
+            let registry = ChatRegistry.shared
+            let pane = ChatRegistry.basePaneKey(owner.registryPreferenceKey)
+            guard let id = ChatTabStore.state(for: pane).ids.first(where: {
+                Data(ChatTabStore.resolvedNamespace(forLocalID: $0, inPane: pane).utf8)
+                    == Data(owner.registryPreferenceKey.utf8)
+            }) else { return }
+            if ChatTabSelection.select(id, inPane: pane, project: owner.registryProject, registry: registry) != .refused {
+                registry.viewState(project: owner.registryProject, key: pane).tab = .chat
+            }
+        })
+    }
+
     func showRelaunchInterruption(_ detail: String) {
         if relaunchReconnectingSince != nil { relaunchResume = nil } // this notice replaces "Reconnecting"
         interruptedNotice = true; notice = detail

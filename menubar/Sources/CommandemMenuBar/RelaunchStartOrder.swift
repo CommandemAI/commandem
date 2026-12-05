@@ -3,10 +3,8 @@ import Foundation
 /// How a relaunch restarts many chats (chat-open-lag diagnosis, 2026-11-17). Pure and ordered: the tab the
 /// owner is looking at first, the rest by most recent use, and a tab selected while still pending jumps ahead.
 enum RelaunchStartPolicy {
-    /// Concurrent provider-readiness waits. Two serialized a relaunch of ~20 tabs into 60 to 370 second tails
-    /// behind a few slow `claude --resume` starts (drafts/chat-open-lag/DIAGNOSIS.md, cause 1); four keeps the
-    /// deliberate stagger against a thundering herd while letting slow starts overlap.
-    static let maxConcurrentReadiness = 4
+    /// Cap simultaneous provider-readiness waits during startup recovery.
+    static let maxConcurrentReadiness = 3
     static func slots(running: Int) -> Int { max(0, maxConcurrentReadiness - running) }
 
     /// Runs `work` for each item `next` yields, never more than `maxConcurrentReadiness` at once, until

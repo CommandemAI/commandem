@@ -44,6 +44,11 @@ enum NamedAnnounceWatch {
         await worker.drain(directory: NamedAnnounceStore.dir, select: { record in
             guard let candidate = await selectCurrent(record, mounts: mounts, commandemPath: path) else { return nil }
             if let binding = record.auto_resume {
+                if let start = candidate.lane.coldStart {
+                    guard await candidate.chat.mayColdStartLimitResume(record),
+                          await start.stillEligibleForClaim(record) else { return nil }
+                    return candidate.lane
+                }
                 // Usage reads/CLI transport occur off the main actor. After
                 // awaiting, recheck the exact live tab, episode and generation
                 // before the worker is allowed to claim the durable record.
@@ -126,6 +131,12 @@ enum NamedAnnounceWatch {
 // replaying an attempted note. No disk lock spans selection or dispatch, and
 // no drain waits for a pipe callback. Unacknowledged claims stay uncertain.
 actor NamedAnnounceDrain {
+    private let finishLock: NamedAnnounceStore.LockSystemCalls
+
+    init(finishLock: NamedAnnounceStore.LockSystemCalls = .system) {
+        self.finishLock = finishLock
+    }
+
     private var draining = false
     // Change detection: a tick re-reads the directory only when its signature
     // moved (every enqueue and transition bumps the directory mtime) or the
@@ -192,10 +203,25 @@ actor NamedAnnounceDrain {
     }
 
     private func finish(_ claimed: NamedAnnounceRecord, succeeded: Bool,
-                        now: Date, directory: URL) {
+                        now: Date, directory: URL) async {
         guard succeeded else { return }
-        try? NamedAnnounceStore.finish(claimed, outcome: .delivered,
-                                      recipient: claimed.recipient_address,
-                                      now: now, directory: directory)
+        // Retry only persistence of an already acknowledged claim. The losing
+        // drain may still hold the lock while it detects the claim changed.
+        for delay in [0, 5, 15, 30] {
+            if delay > 0 {
+                do { try await Task.sleep(for: .milliseconds(delay)) }
+                catch { return }
+            }
+            do {
+                try NamedAnnounceStore.finish(claimed, outcome: .delivered,
+                    recipient: claimed.recipient_address, now: now, directory: directory,
+                    lockSystemCalls: finishLock)
+                return
+            } catch NamedAnnounceStore.Refusal.busy {
+                continue
+            } catch {
+                return
+            }
+        }
     }
 }

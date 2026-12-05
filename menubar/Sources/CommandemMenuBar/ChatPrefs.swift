@@ -711,7 +711,13 @@ enum ChatUnsentPrefs {
         var holdAgent: String? = nil
         var holdAccount: String? = nil
         var holdFamily: String? = nil
-        var isEmpty: Bool { pendingResend == nil && held.isEmpty }
+        var holdMidTurn: Bool? = nil
+        var holdStartedAt: Date? = nil
+        var holdSessionID: String? = nil
+        var holdModel: String? = nil
+        var holdResetSource: String? = nil
+        var holdRequiresUsageGate: Bool? = nil
+        var isEmpty: Bool { pendingResend == nil && held.isEmpty && holdResetsAt == nil }
     }
 
     private static func key(_ storageKey: String) -> String {

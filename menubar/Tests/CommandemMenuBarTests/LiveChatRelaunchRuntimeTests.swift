@@ -16,8 +16,10 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         let project: String
         let keys: [String]
         func observed(_ index: Int, live: Bool = true, midTurn: Bool = false, sid: String? = nil) -> LiveChatRelaunchPlan.Observed {
-            .init(project: project, namespace: keys[index], agent: "codex", account: "default",
-                sessionID: sid ?? "owned-relaunch-\(index)", live: live, midTurn: midTurn, privacy: "standard")
+            let quit = Date(timeIntervalSince1970: 1_800_000_000)
+            return .init(project: project, namespace: keys[index], agent: "codex", account: "default",
+                sessionID: sid ?? "owned-relaunch-\(index)", live: live, midTurn: midTurn, privacy: "standard",
+                lastTurnAt: quit.addingTimeInterval(-3600), quitAt: quit)
         }
         func seed(_ tabs: [LiveChatRelaunchPlan.Observed]) {
             XCTAssertTrue(LiveChatRelaunchFile.write(tabs, directory: directory))
@@ -247,7 +249,12 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
                 await recovery.waitForCompletion()
                 await withCheckedContinuation { continuation in recovery.finishQuit { continuation.resume() } }
                 XCTAssertTrue(f.calls().isEmpty, reason)
-                XCTAssertTrue(events.contains { $0.contains(reason == "history" ? "saved_history_scope_refused" : "policy_or_ambiguous_identity_refused") })
+                let expectedReason = switch reason {
+                case "history": "saved_history_scope_refused"
+                case "duplicate": "reason=ambiguous_identity"
+                default: "policy_or_ambiguous_identity_refused"
+                }
+                XCTAssertTrue(events.contains { $0.contains(expectedReason) }, "\(reason): \(events)")
                 XCTAssertEqual(LiveChatRelaunchFile.take(directory: f.directory), [], reason + " must not pin the frame across launches")
             }
         }

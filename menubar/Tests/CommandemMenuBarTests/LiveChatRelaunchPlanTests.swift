@@ -4,9 +4,12 @@ import XCTest
 final class LiveChatRelaunchPlanTests: XCTestCase {
     private func observed(_ key: String = "Harbor", sid: String? = "exact-owned-session",
                           live: Bool = true, midTurn: Bool = false,
-                          privacy: String = "standard", account: String = "default") -> LiveChatRelaunchPlan.Observed {
-        .init(project: "Harbor", namespace: key, agent: "codex", account: account,
-              sessionID: sid, live: live, midTurn: midTurn, privacy: privacy)
+                          privacy: String = "standard", account: String = "default",
+                          recent: Bool = true) -> LiveChatRelaunchPlan.Observed {
+        let quit = Date(timeIntervalSince1970: 1_800_000_000)
+        return .init(project: "Harbor", namespace: key, agent: "codex", account: account,
+              sessionID: sid, live: live, midTurn: midTurn, privacy: privacy,
+              lastTurnAt: recent ? quit.addingTimeInterval(-3600) : nil, quitAt: quit)
     }
     private func current(_ key: String = "Harbor", open: Bool = true, privacy: String = "standard",
                          stopped: Bool = false, available: Bool = true, quota: Bool = false,
@@ -39,6 +42,14 @@ final class LiveChatRelaunchPlanTests: XCTestCase {
             XCTAssertEqual(LiveChatRelaunchPlan.select(observed: [tab], current: [current()],
                 restartMode: "all", killed: false), [.interrupted(tab)])
         }
+    }
+
+    func testCompatibleIdleRecordWithoutTurnTimeStaysLazy() {
+        let tab = observed(recent: false)
+        var hidden = current()
+        hidden.visible = false
+        XCTAssertTrue(LiveChatRelaunchPlan.select(observed: [tab], current: [hidden],
+            restartMode: "all", killed: false).isEmpty)
     }
 
     func testPrivacyStopKillQuotaAccountAndAmbiguityRefuse() {
