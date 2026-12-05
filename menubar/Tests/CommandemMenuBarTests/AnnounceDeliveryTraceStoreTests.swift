@@ -74,4 +74,40 @@ final class AnnounceDeliveryTraceStoreTests: XCTestCase {
             else { XCTAssertThrowsError(try store.flushForTesting(), "Swift must refuse an id the Go reader rejects") }
         }
     }
+    // Idle (non-steer) named note: no codex binding, so no ACK path exists.
+    private func idleStages(_ id: String, store: AnnounceDeliveryTraceStore) throws -> AnnounceDeliveryTraceStore.Receiver {
+        let observation = try XCTUnwrap(AnnounceDeliveryObservation(id: id,
+            lane: "claude@22222222-2222-4222-8222-222222222222", store: store))
+        observation.record(.writeStarted); observation.record(.bytesWritten)
+        let trace = try XCTUnwrap(store.snapshotForTesting(id: id))
+        return try XCTUnwrap(trace.receivers.first)
+    }
+    func testIdleNoteRecordsLaneSelectedThenBytesWrittenInOrder() throws {
+        let root = try directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let store = AnnounceDeliveryTraceStore(directory: root, now: { Date(timeIntervalSince1970: 2000) })
+        let receiver = try idleStages("idle-order", store: store)
+        let order = receiver.stages.map(\.stage)
+        let selected = try XCTUnwrap(order.firstIndex(of: .laneSelected))
+        let written = try XCTUnwrap(order.firstIndex(of: .bytesWritten))
+        XCTAssertLessThan(selected, written, "lane_selected must precede bytes_written")
+        XCTAssertEqual(order, [.laneSelected, .writeStarted, .bytesWritten])
+    }
+    func testNoProviderAckIsNeitherLostTurnNorReplayCandidate() throws {
+        let root = try directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let store = AnnounceDeliveryTraceStore(directory: root, now: { Date(timeIntervalSince1970: 2000) })
+        let receiver = try idleStages("idle-no-ack", store: store)
+        let stages = Set(receiver.stages.map(\.stage))
+        // The store has no lost-turn or replay field: the only observable
+        // classification is a retirement or refusal stage, and a provider ACK.
+        XCTAssertFalse(stages.contains(.providerAcknowledged))
+        XCTAssertEqual(receiver.acknowledgement, .unknown)
+        XCTAssertFalse(stages.contains(.retired), "no ACK alone must not retire or fail the note")
+        XCTAssertFalse(stages.contains(.privacyRefused))
+        XCTAssertTrue(receiver.stages.allSatisfy { $0.reason == nil },
+                      "no failure reason (write_failed, confirmation_deadline, ...) may be set without evidence")
+        // Still active (not completed), so it is neither archived nor rotated as done.
+        let record = try XCTUnwrap(store.snapshotForTesting(id: "idle-no-ack"))
+        XCTAssertEqual(record.overflow_count, 0)
+        XCTAssertEqual(record.confirmation_deadline.isEmpty, false)
+    }
 }
