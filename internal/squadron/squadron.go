@@ -29,7 +29,9 @@ import (
 // the handoff history without moving the corresponding authoritative binding.
 // Schema 7 fences enrollment writers that match sub-agents by unscoped tool ID.
 // Schema 9 fences older writers from rewriting authoritative staff seat bindings.
-const CurrentSchemaVersion = 9
+// Schema 10 fences older writers from dropping the sub-agent task id the
+// SubagentStop hook matches on.
+const CurrentSchemaVersion = 10
 
 // BaseSchemaVersion identifies pre-handoff records.
 const BaseSchemaVersion = 3
@@ -203,9 +205,12 @@ type Member struct {
 	RunID         string   `json:"run_id,omitempty"`
 	// SubagentKey binds a verified provider tool use to its parent lane and thread.
 	SubagentKey string `json:"subagent_key,omitempty"`
-	ChatAddress string `json:"chat_address,omitempty"`
-	SessionID   string `json:"session_id,omitempty"`
-	InProcess   bool   `json:"in_process,omitempty"` // runs inside the coordinator's process
+	// SubagentTaskID is the provider's agent id for the sub-agent, which the
+	// SubagentStart and SubagentStop hooks carry (additive).
+	SubagentTaskID string `json:"subagent_task_id,omitempty"`
+	ChatAddress    string `json:"chat_address,omitempty"`
+	SessionID      string `json:"session_id,omitempty"`
+	InProcess      bool   `json:"in_process,omitempty"` // runs inside the coordinator's process
 	// FailFirstClaimed is a CLAIM that this check failed on the unchanged base.
 	// Only a verifier record can make it "seen"; a claim alone never verifies.
 	FailFirstClaimed string     `json:"fail_first_claimed,omitempty"`

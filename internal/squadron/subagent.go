@@ -479,6 +479,24 @@ func (e *SubagentEnroller) apply(ev SubagentEvent, now time.Time, sessionID stri
 			}
 			e.task[subagentTaskAlias{sessionID: sessionID, taskID: ev.TaskID}] = ev.ToolUseID
 			e.mu.Unlock()
+			// Record the agent id on the member the start created, so the
+			// SubagentStop hook (a separate process) can find it.
+			if key, _ := e.identity(sessionID, ev.ToolUseID); key != "" {
+				all, _ := st.List()
+				for _, sq := range all {
+					if sq.Project != e.Project || sq.Closed() || sq.subagentByKey(key) == nil {
+						continue
+					}
+					return st.Update(sq.ID, func(s *Squadron) error {
+						m := s.subagentByKey(key)
+						if m == nil || m.SubagentTaskID == ev.TaskID {
+							return ErrSkipWrite
+						}
+						m.SubagentTaskID = ev.TaskID
+						return nil
+					})
+				}
+			}
 		}
 		return nil
 	case SubagentStart:
