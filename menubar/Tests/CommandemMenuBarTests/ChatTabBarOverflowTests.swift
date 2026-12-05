@@ -9,8 +9,8 @@ import XCTest
 /// `ChatTabBarContainerView` (ChatTabBarAppKit.swift) in an off-screen
 /// window -- the same technique `ChatTabRefinementPresentationTests` uses --
 /// to prove the AppKit wiring actually applies that plan: the "+" button
-/// never leaves the container's bounds, and the overflow chevron only
-/// appears when it's genuinely needed.
+/// never leaves the container's bounds and tab search keeps its fixed slot
+/// as the row transitions between fitting and overflowing.
 @MainActor
 final class ChatTabBarOverflowTests: XCTestCase {
     private final class OffscreenWindow: NSWindow {
@@ -166,7 +166,7 @@ final class ChatTabBarOverflowTests: XCTestCase {
         }
     }
 
-    func testWideWidthFitsWithNoOverflowChrome() throws {
+    func testWideWidthFitsWithPinnedTabSearch() throws {
         let container = ChatTabBarContainerView()
         let window = mount(container, width: 1200)
         defer { window.orderOut(nil); window.contentView = nil; window.close() }
@@ -174,10 +174,36 @@ final class ChatTabBarOverflowTests: XCTestCase {
         container.layoutSubtreeIfNeeded()
 
         XCTAssertFalse(container.overflowing, "Five short tabs easily fit a 1200pt bar")
-        XCTAssertTrue(container.overflowButtonHiddenForTesting)
+        XCTAssertFalse(container.overflowButtonHiddenForTesting)
+        let searchFrame = container.overflowButtonFrameForTesting
+        XCTAssertGreaterThan(searchFrame.width, 0)
+        XCTAssertEqual(container.scrollViewFrameForTesting.maxX, searchFrame.minX, accuracy: 0.5)
         let addFrame = container.addButtonFrameForTesting
+        XCTAssertEqual(searchFrame.maxX, addFrame.minX - 2, accuracy: 0.5)
         XCTAssertTrue(container.bounds.contains(addFrame))
         XCTAssertEqual(addFrame.maxX, container.bounds.maxX, accuracy: 0.5)
+    }
+
+    func testTabSearchSlotStaysFixedWhenTabCountCrossesOverflow() {
+        let container = ChatTabBarContainerView()
+        let window = mount(container, width: 520)
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        let sparse = ownerScreenshotItems()[0]
+        apply(container, items: [sparse], selected: sparse.id)
+        container.layoutSubtreeIfNeeded()
+        XCTAssertFalse(container.overflowing)
+        XCTAssertFalse(container.overflowButtonHiddenForTesting)
+        let searchFrame = container.overflowButtonFrameForTesting
+        let addFrame = container.addButtonFrameForTesting
+
+        let crowded = ChatTabSearchSnapshotCatalog.items()
+        apply(container, items: crowded, selected: crowded[0].id)
+        container.layoutSubtreeIfNeeded()
+        XCTAssertTrue(container.overflowing)
+        XCTAssertFalse(container.overflowButtonHiddenForTesting)
+        XCTAssertEqual(container.overflowButtonFrameForTesting, searchFrame)
+        XCTAssertEqual(container.addButtonFrameForTesting, addFrame)
+        XCTAssertEqual(container.scrollViewFrameForTesting.maxX, searchFrame.minX, accuracy: 0.5)
     }
 
     func testAddButtonStaysPinnedAcrossASelectionChangeUnderOverflow() throws {

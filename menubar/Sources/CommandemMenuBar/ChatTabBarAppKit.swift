@@ -201,8 +201,8 @@ final class ChatTabBarContainerView: NSView {
     }
     private var selectedRevealState: SelectedRevealState?
     private var selectedRevealQueued = false
-    /// True once even floor-width chips don't fit -- read by snapshot/probe
-    /// tests, and gates the overflow chevron + edge fades.
+    /// True once even floor-width chips do not fit the scroll viewport.
+    /// Controls edge fades and is also read by geometry probes.
     private(set) var overflowing = false
 
     override init(frame: NSRect) {
@@ -330,21 +330,27 @@ final class ChatTabBarContainerView: NSView {
     /// The whole point of this file's fix, run from AppKit `layout()` --
     /// never per-frame, only when something actually invalidated layout
     /// (same discipline `ChatTabBarView.layout()` already documents).
-    /// Reserves the "+" button's width (and the overflow chevron's, once
-    /// shown) BEFORE calling `ChatTabWidthPlan.plan`, so neither can ever be
-    /// compressed into or clipped by a chip -- that reservation happening
-    /// HERE, not inside the pure function, is what makes "+" always visible
-    /// regardless of chip count.
+    /// Reserve the pinned search and add controls before sizing the chips.
+    /// Search keeps the same frame whether all the chips fit or some scroll.
     private func reflow() {
-        let addWidth = min(Self.addButtonWidth, max(0, bounds.width))
-        addButton.frame = NSRect(x: max(0, bounds.width - addWidth), y: 0,
-                                  width: addWidth, height: max(0, bounds.height))
+        let width = max(0, bounds.width)
+        let height = max(0, bounds.height)
+        let addWidth = min(Self.addButtonWidth, width)
+        let beforeAdd = width - addWidth
+        addButton.frame = NSRect(x: beforeAdd, y: 0, width: addWidth, height: height)
+
         let chips = bar.chipViews
+        let countFont = overflowButton.font ?? .systemFont(ofSize: 11)
+        let countWidth = ("999+" as NSString).size(withAttributes: [.font: countFont]).width
+        let searchWidth = ceil(Self.overflowButtonWidth + countWidth)
+        let searchVisible = !chips.isEmpty && beforeAdd >= searchWidth + Self.trailingGap
+        let viewportWidth = searchVisible ? beforeAdd - searchWidth - Self.trailingGap : beforeAdd
+        overflowButton.isHidden = !searchVisible
+        overflowButton.frame = searchVisible
+            ? NSRect(x: viewportWidth, y: 0, width: searchWidth, height: height) : .zero
+        scrollView.frame = NSRect(x: 0, y: 0, width: viewportWidth, height: height)
+
         guard !chips.isEmpty else {
-            overflowButton.isHidden = true
-            overflowButton.frame = .zero
-            scrollView.frame = NSRect(x: 0, y: 0,
-                                       width: max(0, bounds.width - addWidth), height: bounds.height)
             overflowing = false
             updateOverflowChrome()
             return
@@ -357,7 +363,7 @@ final class ChatTabBarContainerView: NSView {
         // reserved here too; otherwise a "fits" plan under `.glass` could
         // still render a few points wider than `chipsAvailable` and clip.
         let edgeInsetsWidth = bar.edgeInsets.left + bar.edgeInsets.right
-        let chipsAvailable = max(0, bounds.width - addWidth - edgeInsetsWidth)
+        let chipsAvailable = max(0, viewportWidth - edgeInsetsWidth)
         // File names remain visible in icons-only chat mode. Keep the
         // established readable floors for any mixed/file strip; the compact
         // 50-point floor is safe only when every chip is a chat identity.
@@ -369,23 +375,6 @@ final class ChatTabBarContainerView: NSView {
                                           spacing: bar.spacing)
         for (chip, width) in zip(chips, plan.widths) { chip.applyPlannedWidth(width) }
         overflowing = plan.overflowing
-        // Reserve the largest possible count's digit width, so scrolling
-        // changes the visible count without changing the viewport again.
-        let countFont = overflowButton.font ?? .systemFont(ofSize: 11)
-        let countWidth = (String(chips.count) as NSString).size(withAttributes: [.font: countFont]).width
-        let overflowWidth = ceil(Self.overflowButtonWidth + countWidth)
-        let beforeAdd = max(0, bounds.width - addWidth)
-        let showOverflow = overflowing && beforeAdd >= overflowWidth + Self.trailingGap
-        overflowButton.isHidden = !showOverflow
-        if showOverflow {
-            let x = beforeAdd - overflowWidth - Self.trailingGap
-            overflowButton.frame = NSRect(x: x, y: 0, width: overflowWidth, height: bounds.height)
-            scrollView.frame = NSRect(x: 0, y: 0, width: max(0, x), height: bounds.height)
-        } else {
-            overflowButton.frame = .zero
-            scrollView.frame = NSRect(x: 0, y: 0,
-                                       width: beforeAdd, height: bounds.height)
-        }
         // Count the same final chip frames the menu uses, after the new
         // width constraints have been applied to the document.
         scrollView.layoutSubtreeIfNeeded()
@@ -424,8 +413,8 @@ final class ChatTabBarContainerView: NSView {
 
     private func updateOverflowChrome() {
         let count = hiddenChips.count
-        overflowButton.title = String(count)
-        overflowButton.setAccessibilityLabel("Search tabs, \(count) hidden")
+        overflowButton.title = count == 0 ? "" : (count > 999 ? "999+" : String(count))
+        overflowButton.setAccessibilityLabel(count == 0 ? "Search tabs" : "Search tabs, \(count) hidden")
         updateFades()
     }
 
