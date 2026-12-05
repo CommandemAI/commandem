@@ -5,6 +5,7 @@ package main
 // means no process was started. It never certifies escaped descendants.
 type cliUpdateProcessResult struct {
 	Reason          string
+	Diagnostic      string
 	PGID            int
 	ClosureVerified bool
 }

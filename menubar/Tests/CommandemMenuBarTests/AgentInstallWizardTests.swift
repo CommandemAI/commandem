@@ -122,10 +122,26 @@ final class AgentInstallWizardTests: XCTestCase {
         XCTAssertEqual(cli.all.last, ["setup", "agents", "--json"])
     }
 
+    func testInstallShowsStructuredNPMFailureInsteadOfPlanNarration() async {
+        let wizard = AgentInstallModel(run: { args, _ in
+            if args.contains("--plan") {
+                return CommandemExec.Result(ok: true, output: Self.planJSON, stderr: "", exitCode: 0)
+            }
+            if args.contains("--yes") {
+                let failed = #"{"schema_version":1,"agents":[],"install":{"agent":"muse","method":"npm","source":"fixture","result":"failed","failure_detail":"npm error EACCES"}} "#
+                return CommandemExec.Result(ok: false, output: failed, stderr: "Install Muse", exitCode: 1)
+            }
+            return CommandemExec.Result(ok: true, output: Self.statusJSON, stderr: "", exitCode: 0)
+        })
+        await wizard.requestInstall("muse")
+        await wizard.confirmInstall()
+        XCTAssertEqual(wizard.notices["muse"], "npm error EACCES")
+    }
+
     func testPublisherWarningFlagged() {
         let i = AgentInstallWire.Install(agent: "x", method: "npm", source: "s", version: "1", sha256: nil, sizeBytes: nil,
             command: ["npm"], rollback: nil, publisherNote: "WARNING: registry reports publisher a", result: "planned",
-            pathNote: nil, receipt: nil, signInCommand: nil)
+            failureDetail: nil, pathNote: nil, receipt: nil, signInCommand: nil)
         XCTAssertTrue(AgentInstallPlan(agentID: "x", label: "X", install: i).publisherWarning)
     }
 

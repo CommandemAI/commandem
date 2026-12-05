@@ -1,0 +1,234 @@
+import SwiftUI
+
+/// One owner-initiated batch. The CLI supplies install plans and current status.
+struct FirstRunAgentSetupCard: View {
+    let addProject: () -> Void
+    private let preview: Bool
+    private let onInstalled: (([String]) -> Void)?
+    @State private var wizard: AgentInstallModel
+    @AppStorage("firstRun.selectedAgents") private var savedSelection = "claude,codex,antigravity"
+    @AppStorage("firstRun.skippedAgents") private var savedSkips = ""
+    @AppStorage("firstRun.agentsStarted") private var started = false
+    @AppStorage("firstRun.pendingSignIn") private var pendingSignIn = ""
+    @State private var phase: Phase = .fresh
+    @State private var busy = false
+
+    enum Phase: Equatable {
+        case fresh
+        case checking
+        case git
+        case installing(String)
+        case failed(String, String)
+        case vendor(String)
+        case connect(String)
+        case awaitingSignIn(String)
+        case complete
+    }
+
+    init(commandemPath: String?, previewPhase: Phase? = nil,
+         onInstalled: (([String]) -> Void)? = nil, addProject: @escaping () -> Void) {
+        self.addProject = addProject
+        self.onInstalled = onInstalled
+        preview = previewPhase != nil
+        _phase = State(initialValue: previewPhase ?? .fresh)
+        _wizard = State(initialValue: AgentInstallModel(commandemPath: commandemPath))
+    }
+
+    private var selected: Set<String> { Set(savedSelection.split(separator: ",").map(String.init)) }
+    private var skipped: Set<String> { Set(savedSkips.split(separator: ",").map(String.init)) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            Text("Set up agents").font(.headline)
+            if phase == .fresh {
+                ForEach(wizard.rows) { row in
+                    Toggle(row.label, isOn: Binding(
+                        get: { selected.contains(row.id) },
+                        set: { value in
+                            var next = selected
+                            if value { next.insert(row.id) } else { next.remove(row.id) }
+                            savedSelection = next.sorted().joined(separator: ",")
+                        }
+                    ))
+                    .disabled(busy)
+                }
+                if preview {
+                    Toggle("Claude Code", isOn: .constant(true))
+                    Toggle("OpenAI Codex", isOn: .constant(true))
+                    Toggle("Antigravity", isOn: .constant(true))
+                    Toggle("Gemini", isOn: .constant(false))
+                }
+                if let error = wizard.lastError {
+                    Text(error).foregroundStyle(StatusPalette.bad)
+                }
+            }
+            if phase != .fresh {
+                ForEach(wizard.rows.filter { selected.contains($0.id) && verified($0) }) { row in
+                    Label(row.label, systemImage: "checkmark.circle.fill")
+                        .font(.callout).foregroundStyle(StatusPalette.good)
+                }
+            }
+            status
+            HStack(spacing: Space.sm) {
+                if phase == .fresh {
+                    Button(started ? "Resume setup" : "Continue") {
+                        started = true
+                        perform { await advance(offerGitInstall: true, awaiting: pendingSignIn) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(busy || wizard.rows.isEmpty || selected.isEmpty)
+                }
+                Button("Add a project", action: addProject)
+                    .buttonStyle(.bordered)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overviewCardSurface()
+        .task { if !preview { await wizard.refresh() } }
+    }
+
+    @ViewBuilder private var status: some View {
+        switch phase {
+        case .fresh:
+            if wizard.loading {
+                ProgressView("Checking agents…").controlSize(.small)
+            }
+        case .checking:
+            ProgressView("Checking setup…").controlSize(.small)
+        case .git:
+            Text("Finish installing Apple’s Command Line Tools, then recheck Git.")
+            Button("Recheck Git") { perform { await advance() } }.disabled(busy)
+        case .installing(let id):
+            ProgressView("Installing \(label(id))…").controlSize(.small)
+        case .failed(let id, let diagnostic):
+            Text(diagnostic).foregroundStyle(StatusPalette.bad)
+            if diagnostic.contains("npm not found on PATH") || diagnostic.contains("Install Node.js"),
+               let url = URL(string: "https://nodejs.org/en/download/") {
+                LinkOpenWebLink(url: url) { Text("Download Node.js") }
+            }
+            HStack {
+                Button("Retry") { perform { await advance() } }.disabled(busy)
+                if !id.isEmpty {
+                    Button("Skip") { skip(id) }.disabled(busy)
+                }
+            }
+        case .vendor(let id):
+            Text("Install \(label(id)) using its vendor guide, then recheck.")
+            if let link = agent(id)?.docsURL, let url = URL(string: link) {
+                LinkOpenWebLink(url: url) { Text("Open install guide") }
+            }
+            HStack {
+                Button("Recheck installation") { perform { await advance() } }.disabled(busy)
+                Button("Skip") { skip(id) }.disabled(busy)
+            }
+        case .connect(let id):
+            Text("Connect \(label(id)) to start using it in Commandem.")
+            Button("Connect \(label(id))") {
+                perform {
+                    await wizard.signIn(id)
+                    if let notice = wizard.notices[id], notice.hasPrefix("Sign-in did not start:") {
+                        phase = .failed(id, notice)
+                    } else if agent(id).map(verified) == true {
+                        await advance()
+                    } else {
+                        pendingSignIn = id
+                        phase = .awaitingSignIn(id)
+                    }
+                }
+            }.disabled(busy)
+        case .awaitingSignIn(let id):
+            Text("Finish signing in to \(label(id)) with the provider.")
+            Button("Recheck sign-in") { perform { await advance(awaiting: id) } }.disabled(busy)
+        case .complete:
+            if preview {
+                Label("Claude Code", systemImage: "checkmark.circle.fill").foregroundStyle(StatusPalette.good)
+                Label("OpenAI Codex", systemImage: "checkmark.circle.fill").foregroundStyle(StatusPalette.good)
+            }
+            Text("Agent setup complete. Add a project to start a chat.")
+        }
+    }
+
+    private func agent(_ id: String) -> AgentInstallWire.Row? { wizard.rows.first { $0.id == id } }
+    private func label(_ id: String) -> String { agent(id)?.label ?? id }
+
+    private func verified(_ row: AgentInstallWire.Row) -> Bool {
+        ["ok", "signed_in"].contains(row.accountState)
+    }
+
+    private func perform(_ action: @escaping @MainActor () async -> Void) {
+        guard !busy else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            await action()
+        }
+    }
+
+    private func skip(_ id: String) {
+        guard !busy else { return }
+        savedSkips = skipped.union([id]).sorted().joined(separator: ",")
+        perform { await advance() }
+    }
+
+    private func advance(offerGitInstall: Bool = false, awaiting: String? = nil) async {
+        phase = .checking
+        guard await gitAvailable() else {
+            if offerGitInstall {
+                let install = await CommandemExec.captureRaw(
+                    binary: "/usr/bin/xcode-select", args: ["--install"], cwd: nil, timeout: 10)
+                if !install.ok {
+                    phase = .failed("", "Could not open the Command Line Tools installer. Try again after installing Git.")
+                    return
+                }
+            }
+            phase = .git
+            return
+        }
+        await wizard.refresh()
+        guard wizard.lastError == nil else {
+            phase = .failed("", wizard.lastError ?? "Could not check agent setup.")
+            return
+        }
+        let ids = wizard.rows.map(\.id).filter { selected.contains($0) && !skipped.contains($0) }
+        for id in ids {
+            guard let row = agent(id), !row.installed else { continue }
+            guard row.installMethod == "npm" else {
+                phase = .vendor(id)
+                return
+            }
+            phase = .installing(id)
+            await wizard.requestInstall(id)
+            if wizard.plan?.agentID == id { await wizard.confirmInstall() }
+            guard agent(id)?.installed == true else {
+                phase = .failed(id, wizard.notices[id] ?? "Could not install \(row.label).")
+                return
+            }
+        }
+        if let onInstalled {
+            pendingSignIn = ""
+            phase = .complete
+            onInstalled(ids)
+            return
+        }
+        for id in ids {
+            guard let row = agent(id), !verified(row), row.accountState != "not_applicable" else { continue }
+            guard row.signInCommand != nil else {
+                phase = .failed(id, "Commandem could not verify the account for \(row.label).")
+                return
+            }
+            phase = awaiting == id ? .awaitingSignIn(id) : .connect(id)
+            return
+        }
+        pendingSignIn = ""
+        phase = .complete
+    }
+
+    private func gitAvailable() async -> Bool {
+        let gitPaths = ["/opt/homebrew/bin/git", "/usr/local/bin/git"]
+        if gitPaths.contains(where: FileManager.default.isExecutableFile(atPath:)) { return true }
+        let selectedTools = await CommandemExec.captureRaw(
+            binary: "/usr/bin/xcode-select", args: ["-p"], cwd: nil, timeout: 10)
+        return selectedTools.ok && selectedTools.output.hasPrefix("/") &&
+            FileManager.default.isExecutableFile(atPath: selectedTools.output + "/usr/bin/git")
+    }
+}

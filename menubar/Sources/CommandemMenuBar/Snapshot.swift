@@ -10391,6 +10391,18 @@ enum Snapshot {
         }
         hostedBridge("85-bridge-hosted-busy", BridgeFixtures.busy)
         hostedBridge("86-bridge-hosted-idle", BridgeFixtures.idle, height: 360)
+        let firstRunCases: [(String, FirstRunAgentSetupCard.Phase)] = [
+            ("fresh", .fresh), ("installing", .installing("Codex")),
+            ("failed", .failed("Codex", "npm reported EACCES. Check access to ~/.local.")),
+            ("awaiting-sign-in", .awaitingSignIn("Codex")), ("verified", .complete),
+        ]
+        for (name, phase) in firstRunCases {
+            shot("86a-first-run-\(name)", into: dir, size: CGSize(width: 540, height: 280)) {
+                OverviewAppearanceBoundary(appearanceOverride: nil) {
+                    FirstRunAgentSetupCard(commandemPath: nil, previewPhase: phase, addProject: {}).padding(Space.md)
+                }
+            }
+        }
         trace("87-review-hosted")
         shot("87-review-hosted", into: dir, size: CGSize(width: 760, height: 620)) {
             SuperPaneChrome(title: WorkPane.review.title, icon: WorkPane.review.icon, host: WorkPaneHost(), contentKey: "review") {
@@ -11826,7 +11838,7 @@ extension Snapshot {
             agent: "gamma", method: "script", source: "https://example.test/install.sh", version: nil,
             sha256: "9f2c4b1ad03e77c5a1b6e8d0f3a49c7255b0e1d8c6a34f9172ae5d0b8c31f4e6", sizeBytes: 18342,
             command: ["/bin/sh", "<downloaded https://example.test/install.sh>"], rollback: ["rm", "/Users/you/.local/bin/gamma"],
-            publisherNote: nil, result: "planned", pathNote: "Installs to ~/.local/bin/gamma; no shell profile is edited.",
+            publisherNote: nil, result: "planned", failureDetail: nil, pathNote: "Installs to ~/.local/bin/gamma; no shell profile is edited.",
             receipt: nil, signInCommand: nil))
         shot("00z-agent-install-rows", into: dir, size: CGSize(width: 640, height: 460)) {
             VStack(alignment: .leading, spacing: 0) {
