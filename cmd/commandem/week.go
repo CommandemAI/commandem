@@ -139,9 +139,16 @@ type weekState struct {
 	SchemaVersion int              `json:"schema_version"`
 	Week          string           `json:"week"`
 	Committed     []weekCommitment `json:"committed"`
+	Review        *weekSnapshot    `json:"review,omitempty"`
 }
 
 type weekSnapshot struct {
+	WindowStart                 string                            `json:"window_start,omitempty"`
+	WindowEnd                   string                            `json:"window_end,omitempty"`
+	ViewKind                    string                            `json:"view_kind,omitempty"`
+	Source                      string                            `json:"source,omitempty"`
+	SourceNote                  string                            `json:"source_note,omitempty"`
+	CalendarItems               []weekCalendarItem                `json:"calendar_items,omitempty"`
 	Experiments                 []experimentPlanningLink          `json:"experiments"`
 	ExperimentCampaigns         []experimentCampaignRollup        `json:"experiment_campaigns"`
 	ExperimentSourceErrors      []experiment.FleetManifestError   `json:"experiment_source_errors,omitempty"`
@@ -597,25 +604,27 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 		}()
 	}
 
-	run("inbox", func(ctx context.Context) func() {
-		// Per-leg timing so a slow inbox names its leg.
-		legs := map[string]int64{}
-		var legMu sync.Mutex
-		timed := context.WithValue(ctx, inboxTimingKey{}, func(name string, elapsed time.Duration) {
-			legMu.Lock()
-			legs[name] = elapsed.Milliseconds()
-			legMu.Unlock()
-		})
-		items := collectors.inbox(timed, now.Add(-48*time.Hour))
-		return func() {
-			snapshot.NeedsYou = items
-			legMu.Lock()
-			for name, ms := range legs {
-				snapshot.SourceMS["inbox."+name] = ms
+	if collectors.inbox != nil {
+		run("inbox", func(ctx context.Context) func() {
+			// Per-leg timing so a slow inbox names its leg.
+			legs := map[string]int64{}
+			var legMu sync.Mutex
+			timed := context.WithValue(ctx, inboxTimingKey{}, func(name string, elapsed time.Duration) {
+				legMu.Lock()
+				legs[name] = elapsed.Milliseconds()
+				legMu.Unlock()
+			})
+			items := collectors.inbox(timed, now.Add(-48*time.Hour))
+			return func() {
+				snapshot.NeedsYou = items
+				legMu.Lock()
+				for name, ms := range legs {
+					snapshot.SourceMS["inbox."+name] = ms
+				}
+				legMu.Unlock()
 			}
-			legMu.Unlock()
-		}
-	})
+		})
+	}
 	var prItems []inboxItem
 	if collectors.prReviews != nil {
 		run("pr_reviews", func(ctx context.Context) func() {
@@ -641,11 +650,15 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 			}
 		}
 	})
-	run("reminders", func(ctx context.Context) func() {
-		v := collectors.reminders(now)
-		return func() { snapshot.Reminders = v }
-	})
-	run("usage", func(ctx context.Context) func() { v := collectors.usage(now); return func() { snapshot.Usage = v } })
+	if collectors.reminders != nil {
+		run("reminders", func(ctx context.Context) func() {
+			v := collectors.reminders(now)
+			return func() { snapshot.Reminders = v }
+		})
+	}
+	if collectors.usage != nil {
+		run("usage", func(ctx context.Context) func() { v := collectors.usage(now); return func() { snapshot.Usage = v } })
+	}
 	run("digest", func(ctx context.Context) func() { v := collectors.digest(); return func() { snapshot.Digest = v } })
 	run("receipts", func(ctx context.Context) func() {
 		var v []weekReceipt
@@ -818,9 +831,6 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 }
 
 func cmdWeek(cmd *cobra.Command, args []string) int {
-	if os.Getenv(weekBackgroundEnv) == "1" {
-		return runWeekBackgroundRefresh()
-	}
 	if len(args) > 0 {
 		fmt.Fprintln(os.Stderr, "commandem: `commandem week` takes no positional arguments.")
 		return 2
@@ -829,6 +839,16 @@ func cmdWeek(cmd *cobra.Command, args []string) int {
 	commitRef, _ := cmd.Flags().GetString("commit")
 	uncommitRef, _ := cmd.Flags().GetString("uncommit")
 	rollover, _ := cmd.Flags().GetBool("rollover")
+	if (cmd.Flags().Changed("commit") || cmd.Flags().Changed("uncommit") || cmd.Flags().Changed("rollover")) &&
+		os.Getenv("COMMANDEM_AGENT_RUN") != "" {
+		fmt.Fprintln(os.Stderr, "commandem: Week calendar writes are refused in an agent run.")
+		return 2
+	}
+	if os.Getenv(weekBackgroundEnv) == "1" {
+		return runWeekBackgroundRefresh()
+	}
+	selection, _ := cmd.Flags().GetString("week")
+	monthSelection, _ := cmd.Flags().GetString("month")
 	mutations := 0
 	if commitRef != "" {
 		mutations++
@@ -844,7 +864,48 @@ func cmdWeek(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	now := time.Now()
+	ctx, cancel := context.WithTimeout(cmd.Context(), 30*time.Second)
+	defer cancel()
+	if cmd.Flags().Changed("month") {
+		if cmd.Flags().Changed("week") || mutations > 0 {
+			fmt.Fprintln(os.Stderr, "commandem: --month is a read-only view and cannot be combined with --week or edits.")
+			return 2
+		}
+		month, err := readWeekCalendarMonth(now, monthSelection)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 2
+		}
+		if jsonOut {
+			return emitJSON(month)
+		}
+		fmt.Printf("Month %s: %d calendar items.\n", month.Month, len(month.CalendarItems))
+		for _, item := range month.CalendarItems {
+			fmt.Printf("  %s  %s: %s\n", item.Due, item.Project, item.Title)
+		}
+		if len(month.SourceErrors) > 0 {
+			fmt.Fprintln(os.Stderr, "commandem: some calendar items are unavailable.")
+		}
+		return 0
+	}
+	window, err := selectWeekWindow(now, selection)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
+	if mutations > 0 && window.kind(now) == "past" {
+		fmt.Fprintln(os.Stderr, "commandem: past weeks are read-only.")
+		return 2
+	}
+	if rollover && window.kind(now) != "current" {
+		fmt.Fprintln(os.Stderr, "commandem: --rollover applies only to the current week.")
+		return 2
+	}
 	if rollover {
+		if err := archivePreviousWeek(ctx, now); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: archive previous Week: %v\n", err)
+			return 1
+		}
 		if _, err := rollWeekCommitments(now); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: roll Week commitments: %v\n", err)
 			return 1
@@ -873,15 +934,22 @@ func cmdWeek(cmd *cobra.Command, args []string) int {
 		}
 		index, _ := canonical.Resolve(manifest.Missions)
 		commitment := weekCommitment{Ref: canonical.String(), Project: project.Name, Mission: index + 1, Title: manifest.Missions[index].Title, CommittedAt: now.UTC()}
-		if err := mutateWeekCommitment(isoWeekID(now), commitment, uncommitRef != ""); err != nil {
+		if err := mutateWeekCommitment(isoWeekID(window.start), commitment, uncommitRef != ""); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	snapshot := gatherWeek(ctx, now, defaultWeekCollectors(now))
-	if mutations == 0 && snapshot.PRReviews != nil {
+	var snapshot weekSnapshot
+	if cmd.Flags().Changed("week") {
+		snapshot, err = readSelectedWeek(ctx, now, window)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: read Week: %v\n", err)
+			return 1
+		}
+	} else {
+		snapshot = gatherWeek(ctx, now, defaultWeekCollectors(now))
+	}
+	if mutations == 0 && snapshot.PRReviews != nil && snapshot.ViewKind != "past" {
 		// After the snapshot is built (and printed below), refresh the PR
 		// cache in the background; Week itself never waits for it.
 		defer func() {
@@ -898,6 +966,12 @@ func cmdWeek(cmd *cobra.Command, args []string) int {
 		snapshot.Week, len(snapshot.NeedsYou), len(snapshot.Committed), len(snapshot.Candidates), weekFinishedSummary(snapshot.Finished), len(snapshot.Reminders))
 	for _, c := range snapshot.Checkpoints {
 		fmt.Println("  " + weekCheckpointLine(c))
+	}
+	if snapshot.SourceNote != "" {
+		fmt.Println(snapshot.SourceNote)
+	}
+	for _, item := range snapshot.CalendarItems {
+		fmt.Printf("  %s  %s: %s\n", item.Due, item.Project, item.Title)
 	}
 	fmt.Println("Use `commandem week --json` for the complete Week snapshot.")
 	return 0
