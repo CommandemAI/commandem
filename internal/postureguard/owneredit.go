@@ -3,20 +3,48 @@ package postureguard
 import (
 	"bufio"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/termshare"
 )
 
-// ownerEditsName is the append-only record of posture files the OWNER's own
-// verbs wrote (commandem policy add|rm|floor, run in their own process). Each
-// line names the file and the content hash the verb left. A guard that sees a
-// file change to exactly that content treats it as the owner's edit and rebases
-// the baseline instead of blaming the previous gated call. A later change to
-// different content is still attributed normally. Mission m-9f0d252a.
+// ownerEditsName is the append-only record of policy.toml writes made by the
+// owner's own `commandem policy` verbs (a separate process). Each line names
+// the file and the content hash the verb left. A guard that sees policy.toml
+// change to exactly that content, in a line appended after its baseline,
+// treats the change as the owner verb's: it is journaled with attribution
+// "owner_verb" (never silently dropped) and not blamed on a gated call.
+//
+// Limits: the record is written by the verb process, so it is only as honest as
+// that process. RecordOwnerEdit refuses to write it for a process that descends
+// from a chat proxy or runs in an agent run, but an agent that detaches from the
+// process tree, or a delayed write that lands after a check, can still be
+// misattributed (a later change is "external" or blamed on the wrong call). The
+// record is a tripwire input, not a boundary. Mission m-9f0d252a.
 const ownerEditsName = "posture_owner_edits.jsonl"
+
+// OwnerEditRefusal returns why this process must not record an owner edit, or
+// "". It is a variable so a test can stand in for a process that descends from
+// a chat proxy (a test process cannot be one).
+var OwnerEditRefusal = defaultOwnerEditRefusal
+
+func defaultOwnerEditRefusal() string {
+	if os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "" {
+		return "an agent run or plugin is not the owner"
+	}
+	procs, err := termshare.ProcTable()
+	if err != nil {
+		return "the process table could not be read to prove the owner is editing"
+	}
+	if termshare.ChatProxyAncestor(procs, os.Getppid()) {
+		return "this process descends from an agent chat session"
+	}
+	return ""
+}
 
 type ownerEdit struct {
 	TS   string `json:"ts,omitempty"`
@@ -25,18 +53,18 @@ type ownerEdit struct {
 }
 
 // RecordOwnerEdit records that the owner's verb just wrote path (call it with
-// the file lock still held, after the write) and rebases every open guard in
-// this process. It never records a file an agent run is writing: the owner
-// verbs that call it refuse to run inside an agent run.
+// the file lock still held, after the write). It records only policy.toml, and
+// nothing when the process descends from a chat proxy or an agent run; the
+// change is then attributed to the gated call like any other.
 func RecordOwnerEdit(path string) {
 	path = filepath.Clean(path)
-	if appendOwnerEdit(path) {
-		RebaseFile(path) // guards in this process; other processes match the hash
+	if filepath.Base(path) != "policy.toml" || OwnerEditRefusal() != "" {
+		return
 	}
+	appendOwnerEdit(path)
 }
 
-// appendOwnerEdit writes the record line (the part a guard in ANOTHER process
-// uses, by content hash).
+// appendOwnerEdit writes the record line.
 func appendOwnerEdit(path string) bool {
 	st, err := os.Stat(path)
 	if err != nil {
@@ -46,49 +74,66 @@ func appendOwnerEdit(path string) bool {
 	return store.AppendLine(support.Path(ownerEditsName), b, 0o600) == nil
 }
 
-// ownerEditHashes reads the owner-edit record next to flagPath (the same
-// support directory) as file name -> set of hashes.
-func ownerEditHashes(flagPath string) map[string]map[string]bool {
+func ownerEditsPath(flagPath string) string {
 	if flagPath == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(flagPath), ownerEditsName)
+}
+
+// ownerEditsSize is the record's current size (0 when absent): the guard keeps
+// it as the baseline offset, so only lines appended later count.
+func ownerEditsSize(flagPath string) int64 {
+	if p := ownerEditsPath(flagPath); p != "" {
+		if fi, err := os.Stat(p); err == nil {
+			return fi.Size()
+		}
+	}
+	return 0
+}
+
+// ownerEditHashes reads the policy.toml hashes recorded at or after off.
+func ownerEditHashes(flagPath string, off int64) map[string]bool {
+	p := ownerEditsPath(flagPath)
+	if p == "" {
 		return nil
 	}
-	f, err := os.Open(filepath.Join(filepath.Dir(flagPath), ownerEditsName))
+	f, err := os.Open(p)
 	if err != nil {
 		return nil
 	}
 	defer f.Close()
-	out := map[string]map[string]bool{}
+	if fi, err := f.Stat(); err != nil || fi.Size() < off {
+		return nil // shrunk: honor nothing
+	}
+	if _, err := f.Seek(off, io.SeekStart); err != nil {
+		return nil
+	}
+	out := map[string]bool{}
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
 	for sc.Scan() {
 		var e ownerEdit
-		if json.Unmarshal(sc.Bytes(), &e) != nil || e.File == "" || e.Hash == "" {
-			continue
+		if json.Unmarshal(sc.Bytes(), &e) == nil && e.File == "policy.toml" && e.Hash != "" {
+			out[e.Hash] = true
 		}
-		if out[e.File] == nil {
-			out[e.File] = map[string]bool{}
-		}
-		out[e.File][e.Hash] = true
 	}
 	return out
 }
 
-// dropOwnerEdits removes the changes whose new content is exactly what an owner
-// verb recorded for that file.
-func dropOwnerEdits(flagPath string, changes []Change) []Change {
+// splitOwnerEdits separates the changes that exactly match an owner edit
+// recorded after the baseline (policy.toml only) from the rest.
+func splitOwnerEdits(flagPath string, off int64, changes []Change) (rest, owner []Change) {
 	if len(changes) == 0 {
-		return changes
+		return changes, nil
 	}
-	hs := ownerEditHashes(flagPath)
-	if len(hs) == 0 {
-		return changes
-	}
-	out := changes[:0:0]
+	hs := ownerEditHashes(flagPath, off)
 	for _, ch := range changes {
-		if ch.Name != ownerEditsName && hs[ch.Name][ch.After.Hash] && ch.After.Hash != "" {
+		if ch.Name == "policy.toml" && ch.After.Hash != "" && hs[ch.After.Hash] {
+			owner = append(owner, ch)
 			continue
 		}
-		out = append(out, ch)
+		rest = append(rest, ch)
 	}
-	return out
+	return rest, owner
 }
