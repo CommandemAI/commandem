@@ -576,6 +576,7 @@ func subcommands() []*cobra.Command {
 				fs.String("fingerprint", "", "With admit: the device fingerprint the invitee read to you over a channel the server does not control (required).")
 				fs.String("root-fingerprint", "", "With join: the organization's root fingerprint the owner gave you over a channel the server does not control (required).")
 				fs.String("workspace", "", "With join and recover: the workspace id from the owner (org status shows it).")
+				fs.String("recovery-file", "", "With create: write the recovery code to this NEW file (mode 0600, refused if it exists or its directory is group/world-writable) instead of the screen. With --json the code is then omitted and recovery_file is returned.")
 				fs.Bool("code-stdin", false, "With recover: read the recovery code from one line of stdin (never as an argument).")
 				fs.String("level", "", "With share: states (no titles), titles (default) or refs (titles and landed commit ids).")
 				fs.Bool("apply", false, "With share, unshare, spend: write and send (preview only otherwise).")

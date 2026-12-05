@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -131,5 +132,23 @@ func TestOrgRemoveSummaryWarnsWhenRotationIsSkipped(t *testing.T) {
 	done := orgRemoveSummary(&teamclient.RemoveResult{Email: "b@example.com", Rotated: true, RotatedEpoch: 3}, "acme")
 	if strings.Contains(done, "Warning") || !strings.Contains(done, "epoch 3") {
 		t.Fatalf("a rotated removal must not warn: %q", done)
+	}
+}
+
+func TestShowRecoveryOnceNeedsTheConfirmationAndErases(t *testing.T) {
+	const code = "SYNTH-AAAA-BBBB"
+	var out strings.Builder
+	if !showRecoveryOnce(&out, bufio.NewReader(strings.NewReader("nope\nstored\n")), code) {
+		t.Fatal("typing stored must confirm")
+	}
+	if !strings.Contains(out.String(), code) || !strings.Contains(out.String(), "password manager") || !strings.Contains(out.String(), "\x1b[") {
+		t.Fatalf("the code, the guidance and the erase sequence are required: %q", out.String())
+	}
+	out.Reset()
+	if showRecoveryOnce(&out, bufio.NewReader(strings.NewReader("")), code) {
+		t.Fatal("a closed input must not count as confirmed")
+	}
+	if strings.Contains(out.String(), "\x1b[") {
+		t.Fatal("an unconfirmed view must not erase")
 	}
 }
