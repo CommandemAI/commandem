@@ -55,16 +55,17 @@ const (
 
 // Example is one line of the corpus.
 type Example struct {
-	V          int       `json:"v"`
-	At         time.Time `json:"at"`
-	TurnID     string    `json:"turn_id"`
-	Agent      string    `json:"agent,omitempty"`
-	Project    string    `json:"project,omitempty"`
-	Rule       string    `json:"rule,omitempty"`
-	Label      string    `json:"label"`
-	Text       string    `json:"text,omitempty"`
-	TextStored bool      `json:"text_stored"`
-	EndedEarly bool      `json:"ended_early,omitempty"`
+	V              int       `json:"v"`
+	At             time.Time `json:"at"`
+	TurnID         string    `json:"turn_id"`
+	Agent          string    `json:"agent,omitempty"`
+	Project        string    `json:"project,omitempty"`
+	Rule           string    `json:"rule,omitempty"`
+	SourceItemKind string    `json:"source_item_kind,omitempty"`
+	Label          string    `json:"label"`
+	Text           string    `json:"text,omitempty"`
+	TextStored     bool      `json:"text_stored"`
+	EndedEarly     bool      `json:"ended_early,omitempty"`
 }
 
 // Path is the corpus file under the support directory ("" if unresolved).
@@ -89,6 +90,13 @@ func Record(path string, ex Example, privacy string, now time.Time) (Example, er
 	}
 	if strings.TrimSpace(ex.TurnID) == "" {
 		return ex, errors.New("a turn id is required")
+	}
+	if ex.SourceItemKind != "" {
+		switch ex.SourceItemKind + "/" + ex.Rule {
+		case "stalled/last_ask", "owner_feedback/manual_raise", "unanchored/no_pill", "unknown/unobserved":
+		default:
+			return ex, errors.New("invalid Needs-you pill provenance")
+		}
 	}
 	raw := ex.Text
 	if strings.TrimSpace(ex.Rule) == "" && strings.TrimSpace(raw) != "" {
