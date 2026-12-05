@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -524,5 +525,276 @@ func TestCollaboratorSlotRefusalNamesTheAdminRule(t *testing.T) {
 	_, err := o.b.env.Share(o.ctx, o.label, "beta", "titles", nil, false)
 	if err == nil || !strings.Contains(err.Error(), "Admin role") {
 		t.Fatalf("a collaborator's share must explain the Admin-only slot rule, got %v", err)
+	}
+}
+
+// A recovered owner Mac holds the root key but not the workspace key. A
+// member device that has the key re-wraps it, and the recovered Mac then
+// reads team data (rehearsal step 9 was PARTIAL for want of this).
+func TestRecoveredMacReadsTeamDataAfterARewrap(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	o.a.share(o, "alpha")
+	o.a.push(o, "alpha", boardWith(markerTitle))
+	fresh := newMac(t, o.srv, o.a.email)
+	fresh.enroll(o.srv)
+	if _, err := fresh.env.Recover(o.ctx, o.label, o.srv.URL, o.ws, o.code); err != nil {
+		t.Fatalf("recover: %v", err)
+	}
+	rr, err := o.b.env.Rewrap(o.ctx, o.label)
+	if err != nil {
+		t.Fatalf("a member device could not re-wrap: %v", err)
+	}
+	if len(rr.Recipients) != 1 || rr.Recipients[0].Email != o.a.email || rr.Recipients[0].Fingerprint == "" {
+		t.Fatalf("rewrap must name each recipient's email and fingerprint: %+v", rr.Recipients)
+	}
+	pr, err := fresh.env.Pull(o.ctx, o.label)
+	if err != nil {
+		t.Fatalf("recovered Mac pull: %v", err)
+	}
+	if len(pr.Boards) != 1 || pr.Boards[0].Board.Missions[0].Title != markerTitle {
+		t.Fatalf("recovered Mac cannot read team data after the re-wrap: %+v notes=%v", pr.Boards, pr.Notes)
+	}
+	if _, err := fresh.env.Rotate(o.ctx, o.label); err != nil {
+		t.Fatalf("recovered owner Mac must be able to rotate once it holds the key: %v", err)
+	}
+}
+
+// `org remove` must not leave the removed member able to read what is
+// published next (rehearsal: remove left rotation pending).
+func TestRemoveAndRotateCutsTheRemovedMemberOffNewKeys(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	res, err := o.a.env.RemoveAndRotate(o.ctx, o.label, "b@example.com", true)
+	if err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if !res.Rotated || res.RotatedEpoch != 1 || res.RotationPending {
+		t.Fatalf("remove must rotate by default: %+v", res)
+	}
+	w, err := o.a.env.OpenWorkspace(o.label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Sync(o.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if w.Roster.Epoch != 1 {
+		t.Fatalf("roster epoch after remove = %d, want 1", w.Roster.Epoch)
+	}
+}
+
+func TestRemoveWithoutRotationLeavesItPendingAndSaysSo(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	res, err := o.a.env.RemoveAndRotate(o.ctx, o.label, "b@example.com", false)
+	if err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if res.Rotated || !res.RotationPending {
+		t.Fatalf("--no-rotate must leave rotation pending: %+v", res)
+	}
+}
+
+// Joining before the owner admits the device must name the missing step
+// instead of "workspace not found" (rehearsal step 4).
+func TestJoinBeforeAdmitNamesTheMissingStep(t *testing.T) {
+	o := newOrg(t)
+	m := newMac(t, o.srv, "b@example.com")
+	enr := m.enroll(o.srv)
+	_, err := m.env.Join(o.ctx, o.label, o.srv.URL, o.ws, o.rootFP)
+	if err == nil {
+		t.Fatal("join before admit must fail")
+	}
+	for _, want := range []string{"admit", enr.Fingerprint} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("join error must name %q: %v", want, err)
+		}
+	}
+}
+
+// The confirm notice tells a person without a role what to do, then to
+// confirm again (rehearsal step 3: 403 "your role does not allow this").
+func TestEnrollNoticeNamesRoleGrantAndConfirm(t *testing.T) {
+	srv := serverteamtest.New(t, ownerEmail)
+	srv.ConfirmDevices = false
+	m := newMac(t, srv, ownerEmail)
+	var notice string
+	m.env.Notice = func(s string) { notice += s }
+	m.env.Wait = 60 * time.Millisecond
+	_, _ = m.env.Enroll(context.Background(), srv.URL, m.email)
+	for _, want := range []string{"role", "admin", "confirm"} {
+		if !strings.Contains(strings.ToLower(notice), want) {
+			t.Fatalf("notice must mention %q: %q", want, notice)
+		}
+	}
+}
+
+// The owner's Mac republishes the root-signed packet, so a second rewrap
+// finds nothing to wrap and the recovered Mac reads.
+func TestOwnerRewrapRepublishesThePacketAndIsIdempotent(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	o.a.share(o, "alpha")
+	o.a.push(o, "alpha", boardWith(markerTitle))
+	fresh := newMac(t, o.srv, o.a.email)
+	fresh.enroll(o.srv)
+	if _, err := fresh.env.Recover(o.ctx, o.label, o.srv.URL, o.ws, o.code); err != nil {
+		t.Fatal(err)
+	}
+	r1, err := o.a.env.Rewrap(o.ctx, o.label)
+	if err != nil || len(r1.Devices) != 1 {
+		t.Fatalf("first owner rewrap: %+v %v", r1, err)
+	}
+	r2, err := o.a.env.Rewrap(o.ctx, o.label)
+	if err != nil || len(r2.Devices) != 0 {
+		t.Fatalf("second owner rewrap must be a no-op: %+v %v", r2, err)
+	}
+	pr, err := fresh.env.Pull(o.ctx, o.label)
+	if err != nil || len(pr.Boards) != 1 {
+		t.Fatalf("recovered Mac must read: %+v %v", pr, err)
+	}
+}
+
+// rtFunc lets a test sit between a Mac and the team server.
+type rtFunc func(*http.Request) (*http.Response, error)
+
+func (f rtFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A rotation that dies before the server hears of it must be retryable: the
+// retry reuses the key already saved for the next epoch instead of making a
+// different one the keyring refuses.
+func TestRotateRetriesAfterAFailedRosterPublish(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	inner := o.srv.Client.Transport
+	fail := true
+	o.a.env.HTTP = &http.Client{Timeout: o.srv.Client.Timeout, Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		if fail && r.Method == "PUT" && strings.HasSuffix(r.URL.Path, "/roster") {
+			return nil, errors.New("simulated network failure")
+		}
+		return inner.RoundTrip(r)
+	})}
+	if _, err := o.a.env.Rotate(o.ctx, o.label); err == nil {
+		t.Fatal("the first rotate must fail while the roster PUT fails")
+	}
+	fail = false
+	res, err := o.a.env.Rotate(o.ctx, o.label)
+	if err != nil {
+		t.Fatalf("retry after a failed publish must succeed: %v", err)
+	}
+	if res.Epoch != 1 {
+		t.Fatalf("retry epoch = %d, want 1", res.Epoch)
+	}
+	if _, err := o.b.env.Pull(o.ctx, o.label); err != nil {
+		t.Fatalf("member pull after the retried rotation: %v", err)
+	}
+}
+
+// The removed device cannot open the new epoch's packet: it has no wrap in it.
+func TestRemovedDeviceCannotOpenTheRotatedPacket(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	bdev, _, err := o.b.env.Store.Device(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.a.env.RemoveAndRotate(o.ctx, o.label, "b@example.com", true); err != nil {
+		t.Fatal(err)
+	}
+	w, err := o.a.env.OpenWorkspace(o.label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Sync(o.ctx); err != nil {
+		t.Fatal(err)
+	}
+	p := w.Packets[1]
+	if p == nil {
+		t.Fatal("no packet for the new epoch")
+	}
+	if _, err := bdev.OpenPacket(p); !errors.Is(err, teamkeys.ErrNoWrap) {
+		t.Fatalf("the removed device must fail to open the new packet: %v", err)
+	}
+}
+
+// A re-wrap the server offers that does not verify is ignored, and the
+// person is told instead of left with a silent empty pull.
+func TestUnverifiableRewrapIsReportedInNotes(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	fresh := newMac(t, o.srv, o.a.email)
+	fresh.enroll(o.srv)
+	if _, err := fresh.env.Recover(o.ctx, o.label, o.srv.URL, o.ws, o.code); err != nil {
+		t.Fatal(err)
+	}
+	inner := o.srv.Client.Transport
+	fresh.env.HTTP = &http.Client{Timeout: o.srv.Client.Timeout, Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/rewraps") {
+			body := `{"schema_version":1,"rewraps":[{"epoch":0,"rewrap":"{\"not\":\"signed\"}"}]}`
+			return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+		}
+		return inner.RoundTrip(r)
+	})}
+	pr, err := fresh.env.Pull(o.ctx, o.label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, n := range pr.Notes {
+		found = found || strings.Contains(n, "re-wrap")
+	}
+	if !found {
+		t.Fatalf("an unverifiable re-wrap must be reported: notes=%v", pr.Notes)
+	}
+}
+
+// A retried rotation must draw a FRESH key. A server that took the first
+// attempt's packet but answered with an error holds a packet wrapping the
+// first key to everyone active then; reusing that key would let a member
+// removed later read the new epoch.
+func TestRotateRetryUsesAFreshKeyNotTheUnpublishedOne(t *testing.T) {
+	o := newOrg(t, "b@example.com")
+	inner := o.srv.Client.Transport
+	fail := true
+	o.a.env.HTTP = &http.Client{Timeout: o.srv.Client.Timeout, Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		if fail && r.Method == "PUT" && strings.HasSuffix(r.URL.Path, "/roster") {
+			return nil, errors.New("simulated network failure")
+		}
+		return inner.RoundTrip(r)
+	})}
+	if _, err := o.a.env.Rotate(o.ctx, o.label); err == nil {
+		t.Fatal("the first rotate must fail")
+	}
+	w1, err := o.a.env.OpenWorkspace(o.label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, held := w1.Keyring.Get(1)
+	if !held {
+		t.Fatal("the failed attempt should have left its unpublished key in the keyring")
+	}
+	fail = false
+	if _, err := o.a.env.Rotate(o.ctx, o.label); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	w2, err := o.a.env.OpenWorkspace(o.label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _ := w2.Keyring.Get(1)
+	if first.Equal(second) {
+		t.Fatal("the retry reused the unpublished key; a server that kept the first packet could read this epoch")
+	}
+	// A member removed after the retry cannot open the epoch it ends up on.
+	bdev, _, err := o.b.env.Store.Device(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.a.env.RemoveAndRotate(o.ctx, o.label, "b@example.com", true); err != nil {
+		t.Fatal(err)
+	}
+	w3, err := o.a.env.OpenWorkspace(o.label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w3.Sync(o.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bdev.OpenPacket(w3.Packets[w3.Roster.Epoch]); !errors.Is(err, teamkeys.ErrNoWrap) {
+		t.Fatalf("the removed device must not open the newest packet: %v", err)
 	}
 }

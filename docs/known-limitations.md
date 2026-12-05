@@ -1277,3 +1277,30 @@ Evidence still missing: a real `INPUT-STATE` capture, the `MOUSE-HIT` lines
 backed `List` with SwiftUI drag and drop has had stuck-highlight and
 lost-mouse-up reports, and a lost `mouseUp` after a drag leaves AppKit in
 event-tracking mode; neither is confirmed for this build.
+
+## Teams preview limits (shared boards, `commandem org`)
+
+These are known gaps in the Teams preview, from the pre-landing audit of the
+rehearsal fixes. None is fixed in the preview.
+
+- **A failed rotation that a hostile server partly kept.** `org rotate` saves
+  the next epoch's key locally before it publishes. A retry now always draws a
+  fresh key and replaces the unpublished one, so a server that accepted a
+  packet but answered with an error cannot hand a later-removed member the key
+  of the new epoch. What remains: such a server still holds that first packet
+  (wrapping the abandoned key to everyone then active), and a partial rotation
+  (roster stored, packet missing) is recovered only by rotating again, which
+  leaves a gap in the back-link chain for that epoch. Treat a rotation that
+  reported an error as unfinished until `org rotate` succeeds.
+- **Recovery has no rollback anchor.** A recovering Mac syncs with no roster
+  it already trusts, so a malicious server can serve an older root-signed
+  roster in which a since-removed member is still active. Recovery then signs
+  that roster forward, and the removed member, holding the old key, can
+  re-wrap it to the recovered Mac. This needs a malicious server, a colluding
+  removed member and an owner who lost every device. Planned fix: show the
+  roster version and members at recovery and require confirmation, or keep the
+  roster version next to the recovery code.
+- **A non-owner re-wrap is not a no-op to repeat.** The owner's Mac republishes
+  the root-signed packet, so a second `org rewrap` finds nothing to do; a
+  member's re-wrap is stored beside the packet and can be sent again
+  harmlessly.

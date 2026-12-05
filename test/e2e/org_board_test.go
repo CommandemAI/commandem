@@ -130,9 +130,16 @@ func TestOrgBoardEndToEnd(t *testing.T) {
 	if e := mustFail(a, nil, "", "admit", "acme", "b@example.com", "--fingerprint", "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA"); !strings.Contains(e, "no device") {
 		t.Fatalf("admit with a wrong fingerprint: %s", e)
 	}
+	// joining before the admit names the missing step.
+	if e := mustFail(b, nil, "", "join", "acme", "--server", srv.URL, "--workspace", org.Workspace, "--root-fingerprint", org.Fingerprint); !strings.Contains(e, "org admit") {
+		t.Fatalf("join before admit must name the admit step: %s", e)
+	}
 	adm := orgJSONOut(t, mustOK(a, nil, "", "admit", "acme", "b@example.com", "--fingerprint", dev.Fingerprint, "--json"))
 	if _, ok := adm["admit"]; !ok {
 		t.Fatalf("admit --json: %v", adm)
+	}
+	if out := mustOK(a, nil, "", "admit", "acme", "b@example.com", "--fingerprint", dev.Fingerprint); !strings.Contains(out, "can now join") {
+		t.Fatalf("admit must say the member can now join: %s", out)
 	}
 
 	// join pins the root only on a matching fingerprint.
@@ -216,12 +223,13 @@ func TestOrgBoardEndToEnd(t *testing.T) {
 		t.Fatalf("remove without confirmation: %s", e)
 	}
 	rm := orgJSONOut(t, mustOK(a, nil, "", "remove", "acme", "b@example.com", "--yes", "--json"))
-	if !strings.Contains(string(rm["remove"]), `"rotation_pending": true`) {
-		t.Fatalf("remove --json: %s", rm["remove"])
+	if !strings.Contains(string(rm["remove"]), `"rotated": true`) || !strings.Contains(string(rm["remove"]), `"rotation_pending": false`) {
+		t.Fatalf("remove --json must rotate by default: %s", rm["remove"])
 	}
 	mustFail(b, nil, "", "pull", "acme")
+	// a second rotate still works and moves to the next epoch.
 	rot := orgJSONOut(t, mustOK(a, nil, "", "rotate", "acme", "--yes", "--json"))
-	if !strings.Contains(string(rot["rotate"]), `"epoch": 1`) {
+	if !strings.Contains(string(rot["rotate"]), `"epoch": 2`) {
 		t.Fatalf("rotate --json: %s", rot["rotate"])
 	}
 
@@ -234,6 +242,30 @@ func TestOrgBoardEndToEnd(t *testing.T) {
 	rec := orgJSONOut(t, mustOK(fresh, nil, code+"\n", "recover", "acme", "--server", srv.URL, "--workspace", org.Workspace, "--code-stdin", "--json"))
 	if !strings.Contains(string(rec["key_pending"]), "true") {
 		t.Fatalf("recover --json: %v", rec)
+	}
+	// a member device that holds the key re-wraps it; the recovered Mac then
+	// holds the key too, so key_pending clears and it can pull.
+	// before the re-wrap the recovered Mac holds the root key but cannot read.
+	if out, _, _ := orgRun(t, fresh, nil, "", "pull", "acme", "--json"); strings.Contains(out, marker) {
+		t.Fatalf("a recovered Mac must not read before a re-wrap: %s", out)
+	}
+	rw := orgJSONOut(t, mustOK(a, nil, "", "rewrap", "acme", "--json"))
+	if !strings.Contains(string(rw["rewrap"]), `"devices": [`) || strings.Contains(string(rw["rewrap"]), `"devices": []`) {
+		t.Fatalf("rewrap --json: %s", rw["rewrap"])
+	}
+	if !strings.Contains(string(rw["rewrap"]), `"fingerprint"`) || !strings.Contains(string(rw["rewrap"]), "owner@example.com") {
+		t.Fatalf("rewrap --json must name each recipient: %s", rw["rewrap"])
+	}
+	rpulled := orgJSONOut(t, mustOK(fresh, nil, "", "pull", "acme", "--json"))
+	if !strings.Contains(string(rpulled["boards"]), marker) {
+		t.Fatalf("the recovered Mac must read the team board after the re-wrap: %s", rpulled["boards"])
+	}
+	// nothing is waiting any more: both the holder and the recovered Mac no-op cleanly.
+	if out := mustOK(fresh, nil, "", "rewrap", "acme"); !strings.Contains(out, "No device") {
+		t.Fatalf("rewrap with nothing to wrap must no-op: %s", out)
+	}
+	if out := mustOK(a, nil, "", "rewrap", "acme"); !strings.Contains(out, "No device") {
+		t.Fatalf("a second rewrap has nothing to do: %s", out)
 	}
 
 	// unshare: preview, then apply.

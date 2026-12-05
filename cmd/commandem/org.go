@@ -91,7 +91,7 @@ func orgConfirm(cmd *cobra.Command, what string) bool {
 
 func cmdOrg(cmd *cobra.Command, args []string) int {
 	if len(args) == 0 {
-		return orgUsage("usage: commandem org status|ls|enroll|create|join|admit|remove|rotate|recover|share|unshare|spend|push|pull|board (see `commandem org --help`)")
+		return orgUsage("usage: commandem org status|ls|enroll|create|join|admit|remove|rotate|rewrap|recover|share|unshare|spend|push|pull|board (see `commandem org --help`)")
 	}
 	verb, rest := args[0], args[1:]
 	if !orgReadOnlyVerbs[verb] && (os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1") {
@@ -133,7 +133,7 @@ func cmdOrg(cmd *cobra.Command, args []string) int {
 			return orgJSON(map[string]any{"device": map[string]any{"server": res.Server, "email": res.Email, "device": res.Device,
 				"fingerprint": res.Fingerprint, "confirmed": res.Confirmed}})
 		}
-		fmt.Printf("This Mac's device is confirmed on %s as %s.\nDevice fingerprint: %s\n", res.Server, res.Email, res.Fingerprint)
+		fmt.Printf("This Mac's device is confirmed on %s as %s.\nDevice fingerprint: %s\nNext: read the fingerprint to the organization's owner over a channel the server does not control. They run `commandem org admit <org> %s --fingerprint <it>`; after that you run `commandem org join`.\n", res.Server, res.Email, res.Fingerprint, res.Email)
 		return 0
 	case "create":
 		if len(rest) != 1 {
@@ -164,25 +164,26 @@ func cmdOrg(cmd *cobra.Command, args []string) int {
 		if jsonOut {
 			return orgJSON(map[string]any{"admit": map[string]any{"email": res.Email, "devices": res.Devices, "already": res.Already}})
 		}
-		fmt.Printf("Admitted %s (%d device). They join with:\n  commandem org join %s --server <server> --workspace <id> --root-fingerprint <root fingerprint>\nGive them the workspace id and root fingerprint from `commandem org status` over a channel the server does not control.\n", res.Email, len(res.Devices), rest[0])
+		fmt.Printf("Admitted %s (%d device). They can now join with:\n  commandem org join %s --server <server> --workspace <id> --root-fingerprint <root fingerprint>\nGive them the workspace id and root fingerprint from `commandem org status` over a channel the server does not control.\n", res.Email, len(res.Devices), rest[0])
 		return 0
 	case "remove":
 		if len(rest) != 2 {
-			return orgUsage("usage: commandem org remove <org> <email> [--yes]")
+			return orgUsage("usage: commandem org remove <org> <email> [--yes] [--no-rotate]")
 		}
 		if !orgConfirm(cmd, fmt.Sprintf("Remove %s from %s? Their boards are kept, frozen and read-only.", rest[1], rest[0])) {
 			fmt.Fprintln(os.Stderr, "commandem: not removed.")
 			return 1
 		}
-		res, err := env.Remove(ctx, rest[0], rest[1])
+		noRotate, _ := cmd.Flags().GetBool("no-rotate")
+		res, err := env.RemoveAndRotate(ctx, rest[0], rest[1], !noRotate)
 		if err != nil {
 			return orgFail(err)
 		}
 		if jsonOut {
 			return orgJSON(map[string]any{"remove": map[string]any{"email": res.Email, "devices": res.Devices, "frozen_boards": res.FrozenBoards,
-				"freezes_pending": res.FreezesPending, "rotation_pending": res.RotationPending}})
+				"freezes_pending": res.FreezesPending, "rotation_pending": res.RotationPending, "rotated": res.Rotated, "epoch": res.RotatedEpoch}})
 		}
-		fmt.Printf("Removed %s. Rotation is pending: run `commandem org rotate %s` so nothing new is readable to them.\n", res.Email, rest[0])
+		fmt.Print(orgRemoveSummary(res, rest[0]))
 		return 0
 	case "rotate":
 		if len(rest) != 1 {
@@ -200,6 +201,38 @@ func cmdOrg(cmd *cobra.Command, args []string) int {
 			return orgJSON(map[string]any{"rotate": map[string]any{"epoch": res.Epoch, "devices": res.Devices}})
 		}
 		fmt.Printf("Rotated %s to epoch %d for %d device(s).\n", rest[0], res.Epoch, res.Devices)
+		return 0
+	case "rewrap":
+		if len(rest) != 1 {
+			return orgUsage("usage: commandem org rewrap <org>")
+		}
+		res, err := env.Rewrap(ctx, rest[0])
+		if err != nil {
+			return orgFail(err)
+		}
+		if jsonOut {
+			devs := res.Devices
+			if devs == nil {
+				devs = []string{}
+			}
+			recips := res.Recipients
+			if recips == nil {
+				recips = []teamclient.RewrapRecipient{}
+			}
+			out := make([]map[string]string, 0, len(recips))
+			for _, r := range recips {
+				out = append(out, map[string]string{"email": r.Email, "device": r.Device, "fingerprint": r.Fingerprint})
+			}
+			return orgJSON(map[string]any{"rewrap": map[string]any{"devices": devs, "recipients": out}})
+		}
+		if len(res.Devices) == 0 {
+			fmt.Printf("No device of %s is waiting for the workspace key.\n", rest[0])
+			return 0
+		}
+		for _, r := range res.Recipients {
+			fmt.Printf("  %s  device %s  fingerprint %s\n", r.Email, r.Device, r.Fingerprint)
+		}
+		fmt.Printf("Wrapped the workspace key for %d device(s). Each one runs `commandem org pull %s` to read the shared board.\n", len(res.Devices), rest[0])
 		return 0
 	case "recover":
 		if len(rest) != 1 {
@@ -254,7 +287,7 @@ func cmdOrg(cmd *cobra.Command, args []string) int {
 		}
 		return 0
 	}
-	return orgUsage("unknown org verb %q (status|ls|enroll|create|join|admit|remove|rotate|recover|share|unshare|spend|push|pull|board)", verb)
+	return orgUsage("unknown org verb %q (status|ls|enroll|create|join|admit|remove|rotate|rewrap|recover|share|unshare|spend|push|pull|board)", verb)
 }
 
 func printOrgLine(v teamclient.WorkspaceView) {
@@ -386,7 +419,17 @@ func orgRecover(ctx context.Context, env *teamclient.Env, cmd *cobra.Command, na
 	}
 	fmt.Printf("Recovered the root key for %s on this Mac.\n", name)
 	if res.KeyPending {
-		fmt.Println("This Mac does not hold the workspace key yet: a member device must re-wrap it, which this release cannot do. Admit, remove and rotate refuse until then.")
+		fmt.Printf("This Mac does not hold the workspace key yet: a member device that holds it must run `commandem org rewrap %s`, then run `commandem org pull %s` here. Admit, remove and rotate refuse until then.\n", name, name)
 	}
 	return 0
+}
+
+// orgRemoveSummary is what `org remove` prints. A skipped rotation is a
+// warning: until a new key epoch starts, the removed member's device can
+// still read whatever is published under the current key.
+func orgRemoveSummary(res *teamclient.RemoveResult, org string) string {
+	if res.Rotated {
+		return fmt.Sprintf("Removed %s and rotated %s to key epoch %d. Nothing published from now on is readable to them.\n", res.Email, org, res.RotatedEpoch)
+	}
+	return fmt.Sprintf("Removed %s.\nWarning: the key was not rotated (--no-rotate). Until you run `commandem org rotate %s`, their device can still read what is published under the current key.\n", res.Email, org)
 }
