@@ -1625,6 +1625,13 @@ final class ProjectViewState: ObservableObject {
                 chatWorkbench, for: project, prefKey: prefKey, agent: chatAgent)
         }
     }
+    private var revertingRefusedPick = false
+    /// Set when a resume was refused because another tab holds the session.
+    @Published var resumeRefusal: ChatResumeGuard.Refusal?
+    /// Running lanes, read from the in-app registry. Injectable for tests.
+    var liveLanes: () -> [ChatResumeGuard.Lane] = {
+        ChatRegistry.shared.liveLanes()
+    }
     @Published var chatPick: SessionPick {
         didSet {
             // A redundant re-assignment (a SwiftUI binding round-trip, a picker
@@ -1636,6 +1643,22 @@ final class ProjectViewState: ObservableObject {
             // closes that whole class at the one place every write passes
             // through, regardless of which caller forgot to update live state.
             guard chatPick != oldValue else { return }
+            // The revert below re-enters this observer (the @Published
+            // wrapper's setter fires it again); that call changes nothing.
+            if revertingRefusedPick { return }
+            // Never run one conversation in two tabs: a resume of a session a
+            // running chat in ANOTHER tab holds is undone before anything is
+            // persisted or any process is requested (see ChatResumeGuard).
+            if let refusal = ChatResumeGuard.refusal(for: chatPick, lanes: liveLanes(),
+                                                     excluding: prefKey) {
+                ChatTrace.note("PICK-REFUSED ns=\(prefKey.debugDescription) session=\(refusal.sessionID) heldBy=\(refusal.namespace.debugDescription)")
+                resumeRefusal = refusal
+                revertingRefusedPick = true
+                chatPick = oldValue
+                revertingRefusedPick = false
+                return
+            }
+            resumeRefusal = nil
             let account = AgentAccountPrefs.supports(chatAgent)
                 ? AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: prefKey) : "default"
             let sessionPref = AgentAccountPrefs.sessionPreferenceKey(
@@ -1672,6 +1695,15 @@ final class ProjectViewState: ObservableObject {
     /// Open a session because the user asked for it. Always (re)loads.
     func selectSession(_ id: String, agent: String? = nil, account: String? = nil) {
         let targetAgent = agent ?? chatAgent
+        // Refuse before any account, agent, tab or reload change: a refused
+        // pick must leave this tab exactly as it was.
+        let wanted: SessionPick = targetAgent != "claude" ? .providerResume(targetAgent, id) : .resume(id)
+        if let refusal = ChatResumeGuard.refusal(for: wanted, lanes: liveLanes(), excluding: prefKey) {
+            ChatTrace.note("PICK-REFUSED ns=\(prefKey.debugDescription) session=\(id) heldBy=\(refusal.namespace.debugDescription)")
+            resumeRefusal = refusal
+            return
+        }
+        resumeRefusal = nil
         if let account, AgentAccountPrefs.supports(targetAgent) {
             AgentAccountPrefs.set(account, agent: targetAgent, for: project,
                                   preferenceKey: prefKey)

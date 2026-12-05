@@ -489,6 +489,19 @@ struct ChatTabHost: View {
         // each child, so the spinner and the chat pane would each get their
         // own onAppear/onChange. One container keeps one of each.
         VStack(spacing: 0) {
+            if let refusal = chatState.resumeRefusal {
+                ChatResumeRefusalBanner(
+                    refusal: refusal,
+                    onGo: {
+                        ChatResumeGuard.goToHolder(refusal)
+                        if refusal.project != project {
+                            model.navigate(to: refusal.project, reason: "opened the tab holding the conversation")
+                        }
+                        chatState.resumeRefusal = nil
+                    },
+                    onDismiss: { chatState.resumeRefusal = nil })
+                    .equatable()
+            }
             if let chat = visibleChat {
                 ChatPaneView(project: project, model: model,
                              chat: chat, mode: $chatState.chatMode,

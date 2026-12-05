@@ -1724,6 +1724,20 @@ enum Snapshot {
     /// A per-model limit ("You've reached your Fable limit"): the manual
     /// recovery banner and the transcript notice an automatic fallback leaves,
     /// each in light and dark.
+    /// The refusal line for resuming a conversation another tab holds.
+    static func renderResumeRefusalSamples(into dir: String) {
+        let refusal = ChatResumeGuard.Refusal(
+            sessionID: "76ca6384", namespace: "Commandem\u{1}tab:12", project: "Commandem",
+            tabName: "Commandem tab 12")
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("chat-resume-refusal-\(suffix)", into: dir, size: CGSize(width: 760, height: 48)) {
+                ChatResumeRefusalBanner(refusal: refusal, onGo: {}, onDismiss: {})
+                    .padding(8)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     static func renderModelLimitSamples(into dir: String) {
         let limit = CommandemChat.ModelLimitState(
             model: "Fable",
@@ -3039,6 +3053,7 @@ enum Snapshot {
         renderComposerRefinementSamples(into: dir)
         renderPrivacyRefusalSamples(into: dir)
         renderModelLimitSamples(into: dir)
+        renderResumeRefusalSamples(into: dir)
         renderOptionsMultiComposerSample(into: dir)
         renderMentionSuggestionSamples(into: dir)
         renderShortChatOptionsSample(into: dir)

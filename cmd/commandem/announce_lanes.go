@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -174,12 +175,43 @@ func cmdAnnounceLanes(cmd *cobra.Command, args []string) int {
 	return showAnnounceLanes(jsonOut)
 }
 
+// announceLaneAlive says whether a ledger row's process still exists as the
+// same process (pid plus start time, so a recycled pid is not a live lane).
+// A variable so tests that use made-up pids can opt out.
+var announceLaneAlive = realAnnounceLaneAlive
+
+func realAnnounceLaneAlive(pid int64, lstart string) bool {
+	return buildslot.ProcessAlive(int(pid), strings.Join(strings.Fields(lstart), " "))
+}
+
+// pruneDeadLanes drops ledger rows whose process is gone. A row with no
+// recorded pid is kept: unknown is never read as dead. The count is returned
+// so the output can say how many rows were dropped.
+func pruneDeadLanes(lanes []chatlanes.Entry) ([]chatlanes.Entry, int) {
+	kept := make([]chatlanes.Entry, 0, len(lanes))
+	for _, lane := range lanes {
+		if lane.PID != nil && *lane.PID > 0 {
+			start := ""
+			if lane.Lstart != nil {
+				start = *lane.Lstart
+			}
+			if !announceLaneAlive(*lane.PID, start) {
+				continue
+			}
+		}
+		kept = append(kept, lane)
+	}
+	return kept, len(lanes) - len(kept)
+}
+
 func showAnnounceLanes(jsonOut bool) int {
 	snapshot, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem: read chat lane ledger: invalid or unreadable source; no note was staged.")
 		return 1
 	}
+	var prunedDead int
+	snapshot.Lanes, prunedDead = pruneDeadLanes(snapshot.Lanes)
 	namesStatus := attachAnnounceLaneNames(&snapshot)
 	open := chatlanes.ReadOpenTabs(support.InspectionPath("chat_open_tabs"), time.Now())
 	if bindings, nameErr := announce.ListNames(); nameErr == nil {
@@ -202,12 +234,17 @@ func showAnnounceLanes(jsonOut bool) int {
 			OpenTabsSourceStatus string              `json:"open_tabs_source_status"`
 			OpenTabsWarnings     []string            `json:"open_tabs_warnings"`
 			LaneSquadrons        []laneSquadron      `json:"lane_squadrons"`
+			PrunedDeadLanes      int                 `json:"pruned_dead_lanes"`
 		}{Snapshot: snapshot, NamesSourceStatus: namesStatus, OpenTabs: open.Tabs,
 			OpenTabsSourceStatus: open.SourceStatus, OpenTabsWarnings: open.Warnings,
-			LaneSquadrons: laneSquadrons(snapshot.Lanes, squadron.OpenAt(support.InspectionPath("squadrons")))})
+			LaneSquadrons:   laneSquadrons(snapshot.Lanes, squadron.OpenAt(support.InspectionPath("squadrons"))),
+			PrunedDeadLanes: prunedDead})
 	}
 	fmt.Println("Chat lane ledger snapshot (not verified live).")
 	fmt.Printf("Source status: %s\n", snapshot.SourceStatus)
+	if prunedDead > 0 {
+		fmt.Printf("Dropped %d ledger row(s) whose process is gone.\n", prunedDead)
+	}
 	fmt.Printf("Names source status: %s\n", namesStatus)
 	if len(snapshot.Lanes) == 0 {
 		if snapshot.SourceStatus == chatlanes.SourceMissing {
