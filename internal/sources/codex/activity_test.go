@@ -1,6 +1,8 @@
 package codex
 
 import (
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -95,6 +97,126 @@ func TestCwdActivity_CachedSecondScanNoReread(t *testing.T) {
 		t.Fatalf("second scan lost the cached cwd entry: %+v", second)
 	}
 }
+
+// A fixed archive order must not evict each entry just before the next scan
+// reaches it. At capacity plus one, at most one transcript needs a reread.
+func TestCwdActivity_OverCapacityDoesNotThrash(t *testing.T) {
+	root := t.TempDir()
+	info, err := os.Stat(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readCount := 0
+	checkingWarmScan := false
+	read := func(string) string {
+		readCount++
+		return "/project"
+	}
+	scanner := NewCwdActivity()
+	walk := func(root string, visit fs.WalkDirFunc) error {
+		for i := range cwdCacheLimit + 1 {
+			name := fmt.Sprintf("rollout-%05d.jsonl", i)
+			entry := activityTestEntry{name: name, info: info}
+			if err := visit(filepath.Join(root, name), entry, nil); err != nil {
+				return err
+			}
+			// The second open already falsifies the warm-scan bound. Stop
+			// there so an eviction regression cannot make this test sort
+			// the full cache once per archived rollout.
+			if checkingWarmScan && readCount > 1 {
+				return fs.SkipAll
+			}
+		}
+		return nil
+	}
+	if got := scanner.scan(root, walk, read); !got["/project"].Equal(info.ModTime()) {
+		t.Fatalf("cold scan activity = %v, want %v", got, info.ModTime())
+	}
+	if readCount != cwdCacheLimit+1 {
+		t.Fatalf("cold scan reads = %d, want %d", readCount, cwdCacheLimit+1)
+	}
+	checkingWarmScan = true
+	for tick := 1; tick <= 2; tick++ {
+		readCount = 0
+		if got := scanner.scan(root, walk, read); !got["/project"].Equal(info.ModTime()) {
+			t.Fatalf("warm scan %d activity = %v, want %v", tick, got, info.ModTime())
+		}
+		if readCount != 1 {
+			t.Fatalf("warm scan %d reads = %d, want 1", tick, readCount)
+		}
+		if retained := len(scanner.entries); retained != cwdCacheLimit {
+			t.Fatalf("retained %d entries, want %d", retained, cwdCacheLimit)
+		}
+	}
+}
+
+// Saturation across separate account roots needs the same transaction as
+// one root. A repeated scan should keep a live secondary account cached, and
+// a newly seen path can take the slot of a removed entry.
+func TestCwdActivity_SaturatedProfileRoots(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	info, err := os.Stat(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	removed := ""
+	walk := func(root string, visit fs.WalkDirFunc) error {
+		if root == second {
+			return visit(filepath.Join(second, "secondary.jsonl"), activityTestEntry{name: "secondary.jsonl", info: info}, nil)
+		}
+		for i := range cwdCacheLimit {
+			name := fmt.Sprintf("rollout-%05d.jsonl", i)
+			path := filepath.Join(first, name)
+			if path == removed {
+				continue
+			}
+			if err := visit(path, activityTestEntry{name: name, info: info}, nil); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	reads := 0
+	read := func(path string) string {
+		reads++
+		return filepath.Dir(path)
+	}
+	cache := NewCwdActivity()
+	roots := []string{first, second}
+	cache.scanRoots([]string{second}, walk, read)
+	if result := cache.scanRoots(roots, walk, read); len(result) != 2 {
+		t.Fatalf("cold scan activity = %v, want both roots", result)
+	}
+	cache.dirty = false
+	reads = 0
+	if result := cache.scanRoots(roots, walk, read); len(result) != 2 || reads != 1 || cache.dirty {
+		t.Fatalf("warm scan activity = %v, reads = %d, dirty = %t", result, reads, cache.dirty)
+	}
+	for path := range cache.entries {
+		if filepath.Dir(path) == first {
+			removed = path
+			break
+		}
+	}
+	if removed == "" {
+		t.Fatal("no retained rollout under first root")
+	}
+	cache.scanRoots(roots, walk, read)
+	reads = 0
+	if result := cache.scanRoots(roots, walk, read); len(result) != 2 || reads != 0 {
+		t.Fatalf("scan after stale eviction: activity = %v, reads = %d", result, reads)
+	}
+}
+
+type activityTestEntry struct {
+	name string
+	info fs.FileInfo
+}
+
+func (d activityTestEntry) Name() string               { return d.name }
+func (d activityTestEntry) IsDir() bool                { return false }
+func (d activityTestEntry) Type() fs.FileMode          { return 0 }
+func (d activityTestEntry) Info() (fs.FileInfo, error) { return d.info, nil }
 
 // TestCwdActivity_UnparseableFileCachedToo: a file that never resolves to a
 // cwd (malformed / not a session_meta line) must still be cached as a
