@@ -8,13 +8,9 @@ import (
 	"time"
 )
 
-// cwdCacheLimit bounds CwdActivity's cache (in memory AND on disk, see
-// activitycache.go) so a long-lived process (the `commandem stream`/daemon
-// loop) -- or the persisted file across many process lifetimes -- can't
-// grow it without end across months of rollout files. Least-recently-
-// touched eviction (evictOldest): a dropped entry just costs one more
-// cheap read if that exact file is ever rescanned, never a correctness
-// issue.
+// cwdCacheLimit bounds the retained cache in memory and on disk. A scan
+// can stage up to this many additional entries without displacing paths
+// it has yet to visit.
 const cwdCacheLimit = 8000
 
 // walkDirFunc matches filepath.WalkDir's signature; a test substitutes a
@@ -49,9 +45,10 @@ type walkDirFunc func(root string, fn fs.WalkDirFunc) error
 // ACROSS separate one-shot CLI invocations (`commandem status`), which
 // would otherwise each pay the full cold-scan cost.
 type CwdActivity struct {
-	mu      sync.Mutex
-	entries map[string]cacheEntry // path -> {cwd, size, touched}
-	dirty   bool                  // true when an entry was added/changed since the last successful SaveIfDirty
+	mu       sync.Mutex
+	entries  map[string]cacheEntry // path -> {cwd, size, touched}
+	dirty    bool                  // retained mappings changed since the last successful save
+	revision uint64                // guards changes made during a concurrent save
 }
 
 // NewCwdActivity returns an empty, ready-to-use scanner with no disk
@@ -66,62 +63,87 @@ func NewCwdActivity() *CwdActivity {
 // it. A missing/unreadable root yields an empty map, never an error (the
 // same best-effort contract as Sessions/DiscoverProjects).
 func (c *CwdActivity) Scan(root string) map[string]time.Time {
-	return c.scan(root, filepath.WalkDir, readCwd)
+	return c.ScanRoots([]string{root})
 }
 
-// scan is the injectable core: walk enumerates files, readFirst extracts one
-// file's cwd (a bounded first-line read). Exposed so a test can assert
-// readFirst is NOT called again for a path already in the cache.
+// ScanRoots treats all configured profile roots as one activity scan so
+// scanning an earlier profile cannot displace a later profile's live entries.
+func (c *CwdActivity) ScanRoots(roots []string) map[string]time.Time {
+	return c.scanRoots(roots, filepath.WalkDir, readCwd)
+}
+
 func (c *CwdActivity) scan(root string, walk walkDirFunc, readFirst func(string) string) map[string]time.Time {
-	out := map[string]time.Time{}
-	_ = walk(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil {
-			return nil
-		}
-		cwd := c.cwdFor(path, info.Size(), readFirst)
-		if cwd == "" {
-			return nil
-		}
-		cwd = filepath.Clean(cwd)
-		if cur, seen := out[cwd]; !seen || info.ModTime().After(cur) {
-			out[cwd] = info.ModTime()
-		}
-		return nil
-	})
-	return out
+	return c.scanRoots([]string{root}, walk, readFirst)
 }
 
-// cwdFor returns path's cwd. It reads (via readFirst) only on the first
-// sighting of this exact path, OR when size is SMALLER than the size
-// recorded at the last read -- the identity-mismatch case (a deleted file
-// replaced by a different one at the same path). Every observation
-// (hit or miss) refreshes the entry's Touched stamp, so eviction drops
-// paths that have actually stopped appearing in a scan, never ones still
-// being walked every tick.
-func (c *CwdActivity) cwdFor(path string, size int64, readFirst func(string) string) string {
-	now := time.Now()
-
+func (c *CwdActivity) scanRoots(roots []string, walk walkDirFunc, readFirst func(string) string) map[string]time.Time {
 	c.mu.Lock()
-	if e, ok := c.entries[path]; ok && size >= e.Size {
-		e.Touched = now
-		c.entries[path] = e
-		c.mu.Unlock()
-		return e.Cwd
-	}
-	c.mu.Unlock()
+	defer c.mu.Unlock()
 
-	cwd := readFirst(path)
-
-	c.mu.Lock()
-	c.entries[path] = cacheEntry{Cwd: cwd, Size: size, Touched: now}
-	c.dirty = true
-	if len(c.entries) > cwdCacheLimit {
-		c.entries = evictOldest(c.entries, cwdCacheLimit)
+	started := time.Now()
+	out := map[string]time.Time{}
+	pending := map[string]cacheEntry{}
+	changed := false
+	for _, root := range roots {
+		_ = walk(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
+				return nil
+			}
+			info, err := d.Info()
+			if err != nil {
+				return nil
+			}
+			size := info.Size()
+			entry, retained := c.entries[path]
+			if !retained {
+				entry = pending[path]
+			}
+			if entry.Touched.IsZero() || size < entry.Size {
+				entry = cacheEntry{Cwd: readFirst(path), Size: size}
+				changed = changed || retained
+			}
+			entry.Touched = started
+			if retained {
+				c.entries[path] = entry
+			} else if _, staged := pending[path]; staged || len(pending) < cwdCacheLimit {
+				pending[path] = entry
+			}
+			if entry.Cwd == "" {
+				return nil
+			}
+			cwd := filepath.Clean(entry.Cwd)
+			if cur, seen := out[cwd]; !seen || info.ModTime().After(cur) {
+				out[cwd] = info.ModTime()
+			}
+			return nil
+		})
 	}
-	c.mu.Unlock()
-	return cwd
+
+	// Preserve entries seen on this pass. Evicting them for each miss
+	// makes a fixed walk order evict the next hit before reading it.
+	// Unobserved paths make room when the archive changes.
+	shortage := len(c.entries) + len(pending) - cwdCacheLimit
+	if shortage > 0 {
+		for path, entry := range c.entries {
+			if !entry.Touched.Equal(started) {
+				delete(c.entries, path)
+				shortage--
+				if shortage == 0 {
+					break
+				}
+			}
+		}
+	}
+	for path, entry := range pending {
+		if len(c.entries) == cwdCacheLimit {
+			break
+		}
+		c.entries[path] = entry
+		changed = true
+	}
+	if changed {
+		c.dirty = true
+		c.revision++
+	}
+	return out
 }
