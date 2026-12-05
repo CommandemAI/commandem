@@ -94,6 +94,8 @@ commandem owner-steps --answer ID --option N [--json] # answer a step by picking
 commandem owner-steps --snooze ID --for 4h # hide one step; --unsnooze ID clears; --all shows snoozed
 commandem owner-steps --sync [--apply] # record chat answers into the roadmap (decision closes, task marked answered); dry run by default; refused inside an unattended run
 commandem roadmap <p> --set N --expect-id m-x --add-task "TITLE" --task-state ask --task-note "steps or link" [--from-chat S --anchor MSG]  # add an owner step
+commandem roadmap <p> --add-campaign "TITLE" --theater <name>  # group a new Campaign under a Theater
+commandem roadmap <p> --set-campaign N --theater <name>        # move a Campaign to a Theater; --theater= clears it
 commandem roadmap <p> --set N --task-note "M=text"  # replace the note on existing task M (repair an owner step); an ask step needs a note, a decision needs an options block
 commandem log <pattern>         # tail most recent log for a project
 commandem log --lines 200 <pat> # show more trailing lines (default 50)

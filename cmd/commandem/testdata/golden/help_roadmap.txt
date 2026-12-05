@@ -52,7 +52,7 @@ Flags:
       --rm-comment int            Remove comment M (1-indexed) from Mission N (--set) or Campaign N (--set-campaign).
       --rm-task int               With --set N: remove task M from Mission N.
       --set int                   Edit Mission N (1-indexed): --status/--title/--note/--supports.
-      --set-campaign int          Edit Campaign N (1-indexed): --campaign-title/--why/--status/--due.
+      --set-campaign int          Edit Campaign N (1-indexed): --campaign-title/--why/--status/--due/--theater.
       --side string               With --resolve-conflict: which side wins -- app or github.
       --sort string               With --json: sort the emitted Missions -- name (by title), status (now->next->later->done), or order (authored order, the default). (default "order")
       --status string             Status: done|now|next|later (with --add/--set/--add-campaign/--set-campaign).
@@ -62,6 +62,7 @@ Flags:
       --sync                      Field-level two-way sync with the linked issues: auto-merge each field by rule (done-wins tasks, closed-wins, app-wins title/status, earlier-wins due), pushing + pulling in one pass; true conflicts surface as ONE inbox card. Offline-tolerant; also runs opportunistically after edits.
       --task-note string          With --add-task: steps, a link or a command for the task (shown copyable on an owner step). With --set and no --add-task: "M=text" replaces the note on task M. An owner step (ask) needs a note; a decision needs an options block.
       --task-state string         With --set N: set task M's state as "M=state" (state: pending|done|ask|skip); with --add-task a bare state applies to the new task. ask = an owner step: an agent stops + prompts here and it appears under Your steps in Needs you; skip = agents pass over it.
+      --theater string            Group the Campaign under this Theater (with --add-campaign/--set-campaign; empty clears).
       --title string              New Mission title (with --set).
       --to int                    ...to position M (1-indexed). Used with --move.
       --toggle-task int           With --set N: toggle task M of Mission N done/undone.
