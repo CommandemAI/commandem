@@ -10,6 +10,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/teamboard"
+	"github.com/CommandemAI/commandem/internal/teamclient"
 )
 
 const orgManifest = `name = "demo"
@@ -119,5 +120,16 @@ func TestOrgRunsUseTheRunPrivacyField(t *testing.T) {
 		if r.CostUSD != nil {
 			t.Fatalf("spend is off but a cost was shared: %+v", r)
 		}
+	}
+}
+
+func TestOrgRemoveSummaryWarnsWhenRotationIsSkipped(t *testing.T) {
+	skipped := orgRemoveSummary(&teamclient.RemoveResult{Email: "b@example.com", RotationPending: true}, "acme")
+	if !strings.Contains(skipped, "Warning") || !strings.Contains(skipped, "commandem org rotate acme") {
+		t.Fatalf("a skipped rotation must warn and name the next step: %q", skipped)
+	}
+	done := orgRemoveSummary(&teamclient.RemoveResult{Email: "b@example.com", Rotated: true, RotatedEpoch: 3}, "acme")
+	if strings.Contains(done, "Warning") || !strings.Contains(done, "epoch 3") {
+		t.Fatalf("a rotated removal must not warn: %q", done)
 	}
 }

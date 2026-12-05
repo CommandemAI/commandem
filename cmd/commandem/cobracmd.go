@@ -568,7 +568,7 @@ func subcommands() []*cobra.Command {
 				fs.String("older-than", "48h", "With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible.")
 			}, cmdWorkbench)),
 		terminalCobra(),
-		leafCobra("org [status|ls|enroll|create|join|admit|remove|rotate|recover|share|unshare|spend|push|pull|board] [<name>|<project>] [<org>|<email>]", "PREVIEW. Shared board for an organization on a team server: create or join one, admit and remove members, and publish this Mac's project boards encrypted. Confirm this Mac once in the browser; after that every request is signed by its device key, and no token or cookie is kept on disk. `share`, `unshare` and `spend` preview the exact plaintext and send nothing until --apply; `remove` and `rotate` prompt; `push` and `pull` act and take --dry-run where they send. Only status, ls, board, push and pull run inside an unattended agent run or plugin.",
+		leafCobra("org [status|ls|enroll|create|join|admit|remove|rotate|rewrap|recover|share|unshare|spend|push|pull|board] [<name>|<project>] [<org>|<email>]", "PREVIEW. Shared board for an organization on a team server: create or join one, admit and remove members, and publish this Mac's project boards encrypted. Confirm this Mac once in the browser; after that every request is signed by its device key, and no token or cookie is kept on disk. `share`, `unshare` and `spend` preview the exact plaintext and send nothing until --apply; `remove` and `rotate` prompt; `push` and `pull` act and take --dry-run where they send. Only status, ls, board, push and pull run inside an unattended agent run or plugin.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit JSON with a named top-level key (org, orgs, board or boards for views; device, servers, admit, remove, rotate, share or push for results).")
 				fs.String("server", "", "With enroll, create, join, recover: the team server address (https, or http for localhost only).")
@@ -581,6 +581,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("apply", false, "With share, unshare, spend: write and send (preview only otherwise).")
 				fs.Bool("dry-run", false, "With push: show what would be published and send nothing.")
 				fs.Bool("yes", false, "With remove and rotate: skip the confirmation (required with --json).")
+				fs.Bool("no-rotate", false, "With remove: do not start a new key epoch (remove rotates by default; skipping leaves the removed device able to read what is published under the current key until you run rotate).")
 				fs.Bool("member", false, "With spend: set your default spend sharing for the whole organization instead of one project.")
 				fs.Bool("no-browser", false, "With enroll and create: print the confirmation page address instead of opening the browser.")
 				fs.Duration("wait", 0, "With enroll and create: how long to wait for the browser confirmation (default 10m).")
