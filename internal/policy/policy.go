@@ -207,9 +207,14 @@ func GlobalPath() string { return support.Path("policy.toml") }
 // LoadGlobal reads policy.toml. Missing means the shipped default; unreadable
 // or invalid rules carry an error through Effective.ReadError.
 func LoadGlobal() Policy {
+	b, err := os.ReadFile(GlobalPath())
+	return parseGlobal(b, err)
+}
+
+// parseGlobal turns the bytes (or the read error) of policy.toml into a Policy.
+func parseGlobal(b []byte, err error) Policy {
 	var p Policy
 	path := GlobalPath()
-	b, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return p
@@ -417,6 +422,105 @@ func pinnedGlobal() Policy {
 	g.FloorMode = "hard"
 	g.refusedUnsafeAllow, g.UnsafeAllow = g.UnsafeAllow, nil
 	return g
+}
+
+// GlobalSnapshot is the global policy as one chat session found it at start
+// (parsed from the very bytes that were hashed, so the digest and the rules
+// cannot disagree). Mission m-9f0d252a.
+type GlobalSnapshot struct {
+	pol Policy
+	sum [32]byte
+	ok  bool
+}
+
+// SnapshotGlobal captures the global policy now.
+func SnapshotGlobal() GlobalSnapshot {
+	b, err := os.ReadFile(GlobalPath())
+	return GlobalSnapshot{pol: parseGlobal(b, err), sum: sha256.Sum256(b), ok: true}
+}
+
+// Load is the global policy for one decision in the session that took the
+// snapshot. The process-wide pin above covers agent runs; an interactive chat
+// lives in the long-running app process, so each chat gate keeps its own
+// snapshot. A mid-session edit of policy.toml, by the agent or anyone, may
+// TIGHTEN this session at once (deny and ask rules are the union of the start
+// and the current file, so deleting an Ask rule changes nothing until the next
+// session) but never LOOSEN it: allow rules and floor lifts are the
+// intersection of the start and the current file, and a lift needs
+// floor_mode "disclosed" in both. The next session starts from the new file.
+func (s GlobalSnapshot) Load() Policy {
+	b, err := os.ReadFile(GlobalPath())
+	cur := parseGlobal(b, err)
+	if s.ok && s.pol.readErr != nil {
+		// The policy could not be read when this chat started. Fail closed for
+		// the whole session: never adopt a file that appears later as the pin
+		// (it would let the next edit, valid or not, define what this session
+		// may do). Rules in the current file still tighten; the read error makes
+		// the gate ask for every call and refuse unattended runs until the owner
+		// repairs the file AND starts a new chat.
+		cur.readErr = fmt.Errorf("the global policy was unreadable when this chat started (%v); repair it, then start a new chat", s.pol.readErr)
+		// Only tightening carries over: no allow rule and no floor lift from a
+		// file this session never pinned.
+		cur.Allow, cur.refusedUnsafeAllow, cur.UnsafeAllow, cur.FloorMode = nil, cur.UnsafeAllow, nil, "hard"
+		return cur
+	}
+	if !s.ok || sha256.Sum256(b) == s.sum || cur.readErr != nil {
+		return cur
+	}
+	out := cur
+	out.Deny = unionEntries(s.pol.Deny, cur.Deny)
+	out.Ask = unionEntries(s.pol.Ask, cur.Ask)
+	out.Allow = intersectEntries(s.pol.Allow, cur.Allow)
+	if s.pol.FloorMode == "disclosed" && cur.FloorMode == "disclosed" {
+		out.UnsafeAllow = intersectEntries(s.pol.UnsafeAllow, cur.UnsafeAllow)
+		out.refusedUnsafeAllow = subtractEntries(cur.UnsafeAllow, out.UnsafeAllow)
+	} else {
+		out.FloorMode = "hard"
+		out.UnsafeAllow, out.refusedUnsafeAllow = nil, cur.UnsafeAllow
+	}
+	return out
+}
+
+func entrySet(list []string) map[string]bool {
+	m := make(map[string]bool, len(list))
+	for _, e := range list {
+		m[NormalizeEntry(e)] = true
+	}
+	return m
+}
+
+func unionEntries(a, b []string) []string {
+	seen := entrySet(a)
+	out := append([]string(nil), a...)
+	for _, e := range b {
+		if !seen[NormalizeEntry(e)] {
+			seen[NormalizeEntry(e)] = true
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func intersectEntries(a, b []string) []string {
+	in := entrySet(a)
+	var out []string
+	for _, e := range b {
+		if in[NormalizeEntry(e)] {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func subtractEntries(a, b []string) []string {
+	drop := entrySet(b)
+	var out []string
+	for _, e := range a {
+		if !drop[NormalizeEntry(e)] {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // GlobalReadError is the owner policy.toml read or parse error, if any, on its

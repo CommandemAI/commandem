@@ -11,9 +11,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
+	"github.com/CommandemAI/commandem/internal/agentpolicy"
 	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func approvalConversation() string {
@@ -359,4 +362,26 @@ func legacySharedCommandAllowed(root string, actions []policy.GrantAction) bool 
 		}
 	}
 	return !sharedDenied(root, actions)
+}
+
+// sharedPostureTargets classifies one hook request against the support dir's
+// posture files and the evidence of changes to them. It lives here, with the
+// other shared admission helpers, so every gate (claude, codex, antigravity,
+// ACP) can call the same classifier; only the claude gate does so today (the
+// others need a spec for their owners, see orchestration/). Tripwire, not a
+// boundary: see agentpolicy.PostureTargets.
+func sharedPostureTargets(p hookPayload, workingDir string) []string {
+	cmd := bashCommand(p.ToolName, p.ToolInput)
+	var candidates []string
+	if p.ToolName == "Bash" {
+		candidates = codexDenyCandidates(cmd)
+	}
+	return agentpolicy.PostureTargets(agentpolicy.PostureQuery{
+		SupportDir: filepath.Dir(support.Path("policy.toml")),
+		Cwd:        firstNonEmpty(p.Cwd, workingDir),
+		Tool:       p.ToolName,
+		FilePath:   toolFilePath(p.ToolName, p.ToolInput),
+		Command:    cmd,
+		Candidates: candidates,
+	})
 }
