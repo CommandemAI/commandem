@@ -473,6 +473,12 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			if action.Kind != "command" || !explicitCommandDenied(loadedPolicy, action.Resource) {
 				continue
 			}
+			if sourceErr == nil && pinOnlyRepair(g.workingDir, action.Resource) {
+				// The session pin dropped the owner's mid-session narrow allow,
+				// so the pinned view denies. The live file only asks for repair:
+				// raise that owner card (never an auto-allow) as before the pin.
+				continue
+			}
 			reason := "Explicit project/global deny rule"
 			if sourceErr != nil {
 				reason += "; " + sourceErr.Error()
@@ -499,6 +505,12 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			if reason := currentPolicy.NarrowExceptionReason(candidate); reason != "" {
 				repairReason = reason
 				break
+			}
+			if sourceErr == nil && pinOnlyRepair(g.workingDir, action.Resource) {
+				if reason := livePolicyNarrowReason(g.workingDir, candidate); reason != "" {
+					repairReason = reason
+					break
+				}
 			}
 		}
 		if repairReason != "" {
@@ -2150,4 +2162,31 @@ func makePermGateDir() (string, error) {
 		return "", fmt.Errorf("perm gate: tempdir: %w", err)
 	}
 	return dir, nil
+}
+
+// livePolicy is the current global and project policy with no session pin.
+func livePolicy(workingDir string) policy.Effective {
+	return policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(workingDir))
+}
+
+// livePolicyNarrowReason is the repair reason the live policy gives a command.
+func livePolicyNarrowReason(workingDir, candidate string) string {
+	return livePolicy(workingDir).NarrowExceptionReason(candidate)
+}
+
+// pinOnlyRepair reports a command the session-pinned policy denies but the live
+// policy does not deny: it only needs the owner's repair of a narrow exception
+// (the pin keeps a mid-session allow from loosening the session). The caller
+// must raise the owner card, never allow. Mission m-9f0d252a.
+func pinOnlyRepair(workingDir, command string) bool {
+	live := livePolicy(workingDir)
+	if explicitCommandDenied(live, command) {
+		return false
+	}
+	for _, c := range codexDenyCandidates(command) {
+		if live.NarrowExceptionReason(c) != "" {
+			return true
+		}
+	}
+	return false
 }
