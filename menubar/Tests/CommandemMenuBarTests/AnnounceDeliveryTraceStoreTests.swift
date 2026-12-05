@@ -110,4 +110,36 @@ final class AnnounceDeliveryTraceStoreTests: XCTestCase {
         XCTAssertEqual(record.overflow_count, 0)
         XCTAssertEqual(record.confirmation_deadline.isEmpty, false)
     }
+    /// An ACK from a later generation of the same lane and bubble must not
+    /// certify the note bound at generation 7, nor attach to another note.
+    func testLaterGenerationAckCannotCertifyEarlierBindingOrOtherNote() throws {
+        let root = try directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let store = AnnounceDeliveryTraceStore(directory: root)
+        let lane = "codex@11111111-1111-4111-8111-111111111111"
+        let bubble = UUID()
+        let note = try XCTUnwrap(AnnounceDeliveryObservation(id: "gen-seven", lane: lane, store: store))
+        let seven = note.bound(bubbleID: bubble, generation: 7, acknowledgement: .codexSteer)
+        seven.record(.writeStarted); seven.record(.bytesWritten)
+        XCTAssertNoThrow(try store.flushForTesting())
+        let eight = note.bound(bubbleID: bubble, generation: 8, acknowledgement: .codexSteer)
+        eight.record(.providerAcknowledged, acknowledgement: .codexSteer)
+        XCTAssertThrowsError(try store.flushForTesting()) { error in
+            XCTAssertEqual(error as? AnnounceDeliveryTraceStore.Refusal, .rebind)
+        }
+        let trace = try JSONDecoder().decode(AnnounceDeliveryTraceStore.Record.self,
+            from: Data(contentsOf: root.appendingPathComponent("gen-seven.json")))
+        let receiver = try XCTUnwrap(trace.receivers.first)
+        XCTAssertEqual(receiver.generation, 7)
+        XCTAssertEqual(receiver.bubble_id, bubble)
+        XCTAssertFalse(receiver.stages.contains { $0.stage == .providerAcknowledged },
+                       "A generation 8 ACK must not certify the generation 7 note")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("other-note.json").path))
+        let other = try XCTUnwrap(AnnounceDeliveryObservation(id: "other-note", lane: lane, store: store))
+        other.record(.bytesWritten)
+        _ = try? store.flushForTesting()
+        let otherTrace = try? JSONDecoder().decode(AnnounceDeliveryTraceStore.Record.self,
+            from: Data(contentsOf: root.appendingPathComponent("other-note.json")))
+        XCTAssertFalse(otherTrace?.receivers.contains { r in r.stages.contains { $0.stage == .providerAcknowledged } } ?? false,
+                       "A stray ACK must not attach to a different note")
+    }
 }
