@@ -96,6 +96,21 @@ func roadmapDocOverride(workingDir string) string {
 // 1-indexed and write back via registry.WriteMissions (managed block; the rest of
 // the manifest is preserved).
 func cmdRoadmap(cmd *cobra.Command, args []string) int {
+	campaignTitle, _ := cmd.Flags().GetString("add-campaign")
+	if strings.TrimSpace(campaignTitle) == "" {
+		campaignTitle, _ = cmd.Flags().GetString("add-milestone")
+	}
+	campaignTitle = strings.TrimSpace(campaignTitle)
+	mi, _ := cmd.Flags().GetInt("set-campaign")
+	if mi == 0 {
+		mi, _ = cmd.Flags().GetInt("set-milestone")
+	}
+	theater, _ := cmd.Flags().GetString("theater")
+	theater = strings.TrimSpace(theater)
+	if cmd.Flags().Changed("theater") && (len(args) != 1 || (campaignTitle == "" && mi <= 0)) {
+		fmt.Fprintln(os.Stderr, "commandem: --theater requires a project and --add-campaign or --set-campaign.")
+		return 2
+	}
 	if len(args) >= 1 && args[0] == "repair" {
 		return cmdRoadmapRepair(cmd, args[1:])
 	}
@@ -316,10 +331,6 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	design, _ := cmd.Flags().GetString("design")
 	approveDesign, _ := cmd.Flags().GetBool("approve-design")
 	force, _ := cmd.Flags().GetBool("force")
-	mi, _ := cmd.Flags().GetInt("set-campaign")
-	if mi == 0 {
-		mi, _ = cmd.Flags().GetInt("set-milestone")
-	}
 	// --due is a calendar date on a Mission (--add/--set) or a Campaign
 	// (--add-campaign/--set-campaign). The Timeline's deadline states read
 	// it as a day, so a value that is not one is refused before any write
@@ -383,17 +394,14 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	}
 
 	// Campaign authoring (independent of the mission edits below).
-	mt, _ := cmd.Flags().GetString("add-campaign")
-	if strings.TrimSpace(mt) == "" {
-		mt, _ = cmd.Flags().GetString("add-milestone")
-	}
-	if strings.TrimSpace(mt) != "" {
+	if campaignTitle != "" {
 		due, _ := cmd.Flags().GetString("due")
 		campaigns = append(campaigns, registry.Campaign{
-			Title:  strings.TrimSpace(mt),
-			Why:    strings.TrimSpace(why),
-			Status: normStatus(status, "next"),
-			Due:    due,
+			Title:   campaignTitle,
+			Why:     strings.TrimSpace(why),
+			Status:  normStatus(status, "next"),
+			Due:     due,
+			Theater: theater,
 		})
 		i := len(campaigns) - 1
 		if preference != "off" {
@@ -437,6 +445,9 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		}
 		if cmd.Flags().Changed("why") {
 			campaigns[i].Why = strings.TrimSpace(why)
+		}
+		if cmd.Flags().Changed("theater") {
+			campaigns[i].Theater = theater
 		}
 		if cmd.Flags().Changed("status") {
 			campaigns[i].Status = normStatus(status, campaigns[i].Status)
@@ -972,7 +983,7 @@ func roadmapOrdinaryMutationRequested(cmd *cobra.Command) bool {
 		"task-note", "from-chat", "anchor", "step-kind",
 		"add-comment", "rm-comment", "supports", "due", "design", "approve-design",
 		"priority", "estimate", "planned-start", "planned-end", "depends-on",
-		"add-campaign", "set-campaign", "rm-campaign", "campaign-title", "why",
+		"add-campaign", "set-campaign", "rm-campaign", "campaign-title", "why", "theater",
 		// Compatibility aliases still mutate the same canonical roadmap.
 		"add-milestone", "set-milestone", "rm-milestone", "milestone-title",
 		"promote", "pull", "sync",
