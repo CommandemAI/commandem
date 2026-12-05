@@ -89,12 +89,14 @@ func mergeAgentActivity(projects []project.Project) {
 		}
 	}
 
-	ca := getCodexActivity()
+	var codexRoots []string
 	for _, home := range codexRootsHomes() {
 		if root, ok := codex.MatrixSessionsRoot(home); ok {
-			fold(ca.Scan(root))
+			codexRoots = append(codexRoots, root)
 		}
 	}
+	ca := getCodexActivity()
+	fold(ca.ScanRoots(codexRoots))
 	_ = ca.SaveIfDirty() // best-effort: a failed save just costs a future re-read, never correctness
 
 	var geminiRoots []string
