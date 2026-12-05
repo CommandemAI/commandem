@@ -117,6 +117,8 @@ func (h HoldInfo) Disclosure(waited time.Duration) string {
 		jobs = "job"
 	}
 	switch h.Outcome {
+	case "resource headroom recovered":
+		return fmt.Sprintf("admitted after %s: resource headroom recovered", waited.Round(time.Second))
 	case "starvation guard":
 		return fmt.Sprintf("admitted after %s: load %.0f > %.0f, only %d %s running", waited.Round(time.Second), h.Load, h.Threshold, h.Running, jobs)
 	case "hold bypassed: release":
