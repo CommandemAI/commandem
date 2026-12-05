@@ -40,6 +40,7 @@ func (e *Env) Pull(ctx context.Context, label string) (*PullResult, error) {
 		return nil, err
 	}
 	res := &PullResult{}
+	res.Notes = append(res.Notes, w.Notes...)
 	if w.IsOwner() {
 		res.FreezesCompleted, _ = w.finishFreezes(ctx, "")
 	}
