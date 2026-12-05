@@ -1,6 +1,6 @@
+import { readFailureReason } from "../api/readFailure";
 import React, { useMemo, useState } from "react";
 import type { ApiClient } from "../api/client";
-import { ApiError } from "../api/client";
 import type { ProjectRow, StatusResponse } from "../api/types";
 import type { DispatchGate } from "../state/dispatchGate";
 import { ProjectCard } from "./ProjectCard";
@@ -54,7 +54,7 @@ export function ProjectSections(props: {
         showToast(resp.error || "That action failed");
       }
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : "Network error");
+      showToast(readFailureReason(err));
     }
   }
 

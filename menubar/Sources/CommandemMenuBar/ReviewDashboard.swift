@@ -61,6 +61,8 @@ struct ReviewDerived: Equatable {
     var sections: [ReviewSectionPlan]
     var document: ReviewDoc.Document
     var emptyLine: String?
+    /// Says why a tile filter shows nothing; nil when the filter has content or is off.
+    var filteredEmptyLine: String? = nil
 }
 
 enum ReviewDashboard {
@@ -131,9 +133,26 @@ enum ReviewDashboard {
         for s in sections where s.section != .toDecide { docSections.append(s) }
         if let keep = documentSections(for: filter) { docSections.removeAll { !keep.contains($0.section) } }
         let doc = ReviewDoc.build(sections: docSections, now: now, expanded: expanded, quietWhenEmpty: true)
-        let empty: String? = open.isEmpty ? emptyLine(scoped) : nil
+        var empty: String? = open.isEmpty ? emptyLine(scoped) : nil
+        if let e = empty, c.unreadable > 0 {
+            let n = c.unreadable
+            empty = e + (n == 1 ? " 1 branch could not be read; it is listed below without Merge."
+                                : " \(n) branches could not be read; they are listed below without Merge.")
+        }
         return ReviewDerived(counts: c, cards: cards, hiddenCards: rest.count, sections: docSections,
-                             document: doc, emptyLine: empty)
+                             document: doc, emptyLine: empty,
+                             filteredEmptyLine: filteredEmpty(filter, document: doc))
+    }
+
+    /// A tile filter whose section has nothing to list says so, never a blank pane.
+    /// The to-decide filter has its own line (`emptyLine`).
+    static func filteredEmpty(_ filter: ReviewFilter?, document: ReviewDoc.Document) -> String? {
+        guard document.text.characters.isEmpty else { return nil }
+        switch filter {
+        case .failed?: return "Nothing failed or stopped in the last 48 hours."
+        case .pullRequests?: return "No open pull requests."
+        default: return nil
+        }
     }
 
     /// "Nothing to decide." plus the newest decided branch, claiming no time:

@@ -93,6 +93,31 @@ final class ReviewDashboardTests: XCTestCase {
         XCTAssertEqual(d.sections.map(\.section), [.failedOrStopped])
     }
 
+    /// Audit 2026-12-02 (Mac Review): a tile filter whose section is empty left a
+    /// blank pane under the tiles. Each such filter now says why it is empty.
+    func testAFilterWithNothingToShowSaysSoInsteadOfGoingBlank() {
+        let input = ReviewInput(receipts: [receipt("o1")], pullRequests: [], decided: nil)
+        let failed = ReviewDashboard.derive(input: input, scope: .all, now: now, filter: .failed)
+        XCTAssertTrue(failed.document.text.characters.isEmpty)
+        XCTAssertEqual(failed.filteredEmptyLine, "Nothing failed or stopped in the last 48 hours.")
+        let prs = ReviewDashboard.derive(input: input, scope: .all, now: now, filter: .pullRequests)
+        XCTAssertEqual(prs.filteredEmptyLine, "No open pull requests.")
+        // Unfiltered, or a filter that has content, adds no extra line.
+        XCTAssertNil(ReviewDashboard.derive(input: input, scope: .all, now: now).filteredEmptyLine)
+        let withFailure = ReviewInput(receipts: [receipt("g1", reason: "gate-rejected", branch: nil, state: nil)],
+                                      pullRequests: [], decided: nil)
+        XCTAssertNil(ReviewDashboard.derive(input: withFailure, scope: .all, now: now, filter: .failed).filteredEmptyLine)
+    }
+
+    /// The same blank-pane trap on the to-decide list: open none but unreadable
+    /// branches exist, and "Nothing to decide." alone reads as zero (unknown is never zero).
+    func testNothingToDecideNamesUnreadableBranches() {
+        let d = derive([receipt("u1", state: nil), receipt("u2", state: nil)])
+        XCTAssertEqual(d.emptyLine, "Nothing to decide. 2 branches could not be read; they are listed below without Merge.")
+        XCTAssertEqual(derive([receipt("u1", state: nil)]).emptyLine,
+                       "Nothing to decide. 1 branch could not be read; it is listed below without Merge.")
+    }
+
     func testCardCarriesEndedWordKnownByAndAgentNote() {
         let d = ReviewDashboard.derive(input: BridgeFixtures.reviewDashboard, scope: .all, now: now)
         let blocked = d.cards.first { $0.id == "rv-3" }

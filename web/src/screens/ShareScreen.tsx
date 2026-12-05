@@ -1,5 +1,6 @@
+import { readFailureReason } from "../api/readFailure";
 import React, { useState } from "react";
-import { ApiClient, ApiError } from "../api/client";
+import { ApiClient } from "../api/client";
 import type { ProjectRow } from "../api/types";
 import { composeShareDraft, hasSharedContent } from "../format/share";
 import { navigate, type Route } from "../state/router";
@@ -55,7 +56,7 @@ export function ShareScreen(props: { api: ApiClient; route: ShareRoute; projects
       showToast(`Added to queue for ${selectedProject}. Check it in Review before it runs.`);
       navigate({ screen: "queue" });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not reach the server.");
+      setError(readFailureReason(err));
     } finally {
       setStaging(false);
     }
