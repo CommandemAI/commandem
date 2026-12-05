@@ -4,6 +4,39 @@ This page is generated from `internal/agents/modecontract_test.go`. Do not edit 
 
 Every chat provider is held to the same owner-visible contract in every mode it offers. One test drives each provider's real decision code through the same scripted turn and compares the result with the table below. The expected values come from owner decisions, each cited in the rules table, not from what a provider does today.
 
+## Installed capability evidence
+
+CLI help, protocol evidence, and Commandem behavior are tracked separately. Versioned help fixtures check the advertised option spellings and enumerated values. An installed check can verify the same claims without starting a chat.
+
+### Grok Build
+
+Version: `grok 1.0.100 (a43f92cc35ed) [stable]`. Route: `grok [root options] agent --no-leader [agent options] stdio (ACP)`.
+
+| Choice or feature | Commandem status | Vendor evidence | Commandem behavior |
+|---|---|---|---|
+| Ask | supported | Root help: `--permission-mode default`. | Commandem leaves the vendor mode flag unset and gates delivered ACP permission requests. |
+| Edits | not supported | Root help: `--permission-mode acceptEdits`. | Commandem refuses Edits on this route. |
+| Auto | not supported | Root help: `--permission-mode auto`. | Commandem refuses Auto on this route. |
+| Plan | not supported | Root help: `--permission-mode plan`. | Commandem refuses Plan on this route. |
+| Don't ask | not supported | Root help: `--permission-mode dontAsk`. | Commandem has no matching Grok choice. |
+| Full auto (Full access) | supported | Root help also lists native `--permission-mode bypassPermissions`. | Commandem auto-allows ordinary operations that reach its approval gate. Owner rules and the deny floor still apply to delivered requests. The native mode flag stays unset. |
+| YOLO | not supported | Native bypass is advertised as `--permission-mode bypassPermissions` at the root, and `agent --always-approve` is also advertised. | Commandem does not offer a separate Grok choice that lifts its approval gate. |
+| Reasoning effort | not supported | Agent help: `--reasoning-effort <EFFORT>`, alias `--effort`. Bundled docs list `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` and per-model menu IDs. Help does not enumerate values. The installed account catalog reports `low`, `medium`, `high`, and `xhigh` as both IDs and wire values for all three listed models, with `high` as their advertised default. | Commandem refuses explicit effort on this route. The default omits the flag. Picker presets are pending. |
+| Models | conditional | Agent help: `--model <MODEL>`. Root help advertises the `models` subcommand for discovery. The installed account catalog lists `grok-4.7` (default), `grok-4.7-build-fast`, and `grok-4.6`. | Commandem uses the account's discovery results where available, passes an explicit ID as `agent --model <MODEL> stdio` and omits the flag for the default. |
+| Sandbox profile | supported | Root help: `--sandbox <PROFILE>` with `enabled` and `disabled` aliases. Bundled docs list `off`, `workspace`, `devbox`, `read-only`, `strict`, `minimal` and named profiles in `sandbox.toml`. | Commandem passes `--sandbox workspace`. Real-provider enforcement is unverified. |
+| Writable roots | not supported | Bundled sandbox guide: `profiles.<name>.read_write` in `sandbox.toml`. Root `--add-dir <DIR>` adds workspace context. | Commandem passes `--add-dir` for scoped Commandem directories. That flag alone does not grant write access. |
+| Resume | conditional | Root help: `--resume [<SESSION_ID_OR_TITLE>]`. ACP uses `session/load`. | Commandem loads an explicit session when the peer advertises that capability. It does not pass `--resume`. |
+| Images | conditional | Help does not show a native image flag for this route. ACP advertises `promptCapabilities.image`. | A watched turn sends ACP image content only when the peer advertises image support. |
+
+Planned effort picker mappings use account-catalog IDs. They do not describe the implementation of the provider's website. An empty override keeps the existing choice.
+
+| Choice | Model override | Reasoning effort override |
+|---|---|---|
+| Auto | None | None |
+| Fast | `grok-4.7-build-fast` | None |
+| Expert | None | `high` |
+| Heavy | None | `xhigh` |
+
 ## The scripted turn
 
 Each provider and mode runs the same seven steps:
