@@ -89,6 +89,9 @@ func TestMain(m *testing.M) {
 		os.RemoveAll(dir)
 		os.Exit(1)
 	}
+	// Make the test cache key on the sources of the binary just built (see
+	// binaryinputs_test.go): a cached pass must not outlive a cmd/commandem change.
+	collectInputsForMain()
 	// Hermetic agent CLIs: stubs for every agent binary, so no test run
 	// executes an installed one (see hermetic_path_test.go).
 	if runtime.GOOS != "windows" {
@@ -120,6 +123,7 @@ type cli struct {
 
 func newCLI(t *testing.T) *cli {
 	t.Helper()
+	readBinaryInputs()
 	if runtime.GOOS == "linux" {
 		return newCLIInVarTmp(t)
 	}
@@ -200,6 +204,7 @@ func (c *cli) run(args ...string) (string, string, int) {
 // `manifest --write`).
 func (c *cli) runStdin(stdin string, args ...string) (string, string, int) {
 	c.t.Helper()
+	readBinaryInputs()
 	cmd := exec.Command(binPath, args...)
 	cmd.Env = baseEnv(c.home)
 	if stdin != "" {
