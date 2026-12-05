@@ -28,6 +28,7 @@ var PostureFiles = []string{
 	"owner-present-permissions.json",
 	"policy_audit.jsonl",
 	"posture_flags.jsonl",
+	"posture_owner_edits.jsonl",
 }
 
 // PostureDirs are support-dir subdirectories whose contents are posture state.

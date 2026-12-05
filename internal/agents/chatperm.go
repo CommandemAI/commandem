@@ -431,7 +431,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// tripwire, not a boundary: see agentpolicy.PostureTargets.
 	postureFiles := g.postureTargets(p)
 	for _, f := range postureFiles {
-		if strings.Contains(f, "policy.toml") {
+		if strings.Contains(f, "policy.toml") || strings.HasPrefix(f, "commandem policy") {
 			g.mu.Lock()
 			g.policyWritten = true
 			g.mu.Unlock()
@@ -2214,7 +2214,7 @@ func (g *permGate) pinRepair(live policy.Effective, command string) string {
 	if reason == "" {
 		return ""
 	}
-	return "an allow for this command was added to the global policy during this session, " +
+	return "the global policy changed during this session (author unknown) and now allows this command, " +
 		"while the policy this session started with denies it; " + reason
 }
 

@@ -50,9 +50,17 @@ func (g *permGate) postureJournal(f postureguard.Flag) {
 	g.audit(auditEntry{Project: f.Project, Tool: firstNonEmpty(f.Tool, "gate"), Kind: "posture_effect", Decision: "ok",
 		Reason: reason, V: 2, ID: f.ID, Agent: f.Agent, Cause: "gate_control", Causes: []string{"gate_control"},
 		Resolution: "auto", Decider: "policy"})
+	if f.File == "policy.toml" && (f.Attributed == "call" || f.Attributed == "ambiguous") {
+		// The effect tripwire saw policy.toml change after a call this session
+		// allowed (whatever spelling it used): the pin-only repair card is
+		// refused for the rest of the session (pinRepair).
+		g.mu.Lock()
+		g.policyWritten = true
+		g.mu.Unlock()
+	}
 	switch {
 	case g.emit == nil:
-	case f.Attributed != "external":
+	case f.Attributed == "call" || f.Attributed == "ambiguous":
 		g.emit(ChatEvent{Event: "notice", Ts: f.TS, Text: "Commandem detected a change to " + f.File +
 			" (permission or audit state) while a tool call was running. It may be related to that call. It is recorded in the approval journal."})
 	case f.AfterCalls:
