@@ -2,7 +2,11 @@ package agents
 
 import (
 	"fmt"
+	"github.com/CommandemAI/commandem/internal/postureguard"
+	"github.com/CommandemAI/commandem/internal/support"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -75,7 +79,7 @@ func TestPinRepairOwnerEditRaisesCardNamingTheSession(t *testing.T) {
 		note = card.PolicyAskNote
 		bR4ClaudeAnswer(t, f, card, "deny", "")
 	})
-	if d.Decision != "deny" || !strings.Contains(note, "added to the global policy during this session") {
+	if d.Decision != "deny" || !strings.Contains(note, "changed during this session") {
 		t.Fatalf("PIN_REPAIR_CARD: decision=%s note=%q", d.Decision, note)
 	}
 }
@@ -89,4 +93,86 @@ func TestPinRepairSessionWroteThePolicyDenies(t *testing.T) {
 	})
 	pinRepairWrite(t, f, fmt.Sprintf("deny = [\"ssh\"]\nallow = [%q]\n", command))
 	mustDenyNoCard(t, f, command)
+}
+
+// A session that wrote policy.toml through a spelling the command classifier
+// misses (a variable-built file name inside sh -c) is still caught by the
+// effect tripwire (postureguard): deny with no card.
+func TestPinRepairEffectTripwireCatchesMissedSpelling(t *testing.T) {
+	f, command := pinRepairFixture(t, true)
+	sd := filepath.Dir(f.ownerPath)
+	write := "cd '" + sd + "' && sh -c 'f=pol; f=${f}icy.toml; echo x >> $f'"
+	if got := sharedPostureTargets(hookPayload{ToolName: "Bash", ToolInput: []byte(`{"command":` + strconv.Quote(write) + `}`), Cwd: f.root}, f.root); len(got) != 0 {
+		t.Fatalf("INSTRUMENT_INVALID: the classifier sees this spelling: %v", got)
+	}
+	if d := bR4Observe(t, f.gate.sock, f.cards, bR4Hook(f.root, write, false), 0, func(ChatEvent) {}); d.Decision != "allow" {
+		t.Fatalf("INSTRUMENT_INVALID: the write call was not allowed: %+v", d)
+	}
+	pinRepairWrite(t, f, fmt.Sprintf("deny = [\"ssh\"]\nallow = [%q]\n", command)) // the command's effect
+	mustDenyNoCard(t, f, command)
+}
+
+// The owner's own edit lands between two calls, through the owner path
+// (postureguard.RecordOwnerEdit, what the policy verbs call): the guard rebases,
+// the previous call is not blamed, and the repair card is raised.
+func TestPinRepairOwnerEditBetweenCallsIsNotBlamed(t *testing.T) {
+	ownerProcess(t)
+	f, command := pinRepairFixture(t, true)
+	if d := bR4Observe(t, f.gate.sock, f.cards, bR4Hook(f.root, "echo between", false), 0, func(ChatEvent) {}); d.Decision != "allow" {
+		t.Fatalf("INSTRUMENT_INVALID: the first call was not allowed: %+v", d)
+	}
+	pinRepairWrite(t, f, fmt.Sprintf("deny = [\"ssh\"]\nallow = [%q]\n", command))
+	postureguard.RecordOwnerEdit(f.ownerPath)
+	d := bR4Observe(t, f.gate.sock, f.cards, bR4Hook(f.root, command, false), 1, func(card ChatEvent) {
+		bR4ClaudeAnswer(t, f, card, "deny", "")
+	})
+	if d.Decision != "deny" {
+		t.Fatalf("unexpected decision %+v", d)
+	}
+	flags, _ := os.ReadFile(support.Path("posture_flags.jsonl"))
+	if strings.Contains(string(flags), `"attributed":"call"`) {
+		t.Fatalf("PIN_REPAIR_OWNER_EDIT_BLAMED: %s", flags)
+	}
+}
+
+// `commandem policy add` run from a chat (the verb process descends from the
+// chat proxy: OwnerEditRefusal stands in) must not buy the owner card: its
+// owner record is refused, the gate sees the change attributed to the call, and
+// the later command is denied with no card.
+func TestPinRepairPolicyVerbFromAChatDenies(t *testing.T) {
+	f, command := pinRepairFixture(t, true)
+	old := postureguard.OwnerEditRefusal
+	postureguard.OwnerEditRefusal = func() string { return "descends from a chat proxy" }
+	t.Cleanup(func() { postureguard.OwnerEditRefusal = old })
+	verb := "commandem policy add allow " + strconv.Quote(command)
+	bR4Observe(t, f.gate.sock, f.cards, bR4Hook(f.root, verb, false), 1, func(card ChatEvent) {
+		bR4ClaudeAnswer(t, f, card, "allow", "")
+	})
+	pinRepairWrite(t, f, fmt.Sprintf("deny = [\"ssh\"]\nallow = [%q]\n", command)) // the verb's effect
+	postureguard.RecordOwnerEdit(f.ownerPath)                                      // the verb's own record (refused)
+	mustDenyNoCard(t, f, command)
+}
+
+// A policy verb the gate classified but the owner never ran through the chat
+// (the call was denied) still ends the pin-only card: the classifier names
+// "commandem policy add".
+func TestPinRepairPolicyVerbClassifiedEndsTheCard(t *testing.T) {
+	ownerProcess(t)
+	f, command := pinRepairFixture(t, true)
+	verb := "commandem policy add allow " + strconv.Quote(command)
+	bR4Observe(t, f.gate.sock, f.cards, bR4Hook(f.root, verb, false), 1, func(card ChatEvent) {
+		bR4ClaudeAnswer(t, f, card, "deny", "")
+	})
+	pinRepairWrite(t, f, fmt.Sprintf("deny = [\"ssh\"]\nallow = [%q]\n", command))
+	postureguard.RecordOwnerEdit(f.ownerPath) // accepted: this test process is not a chat descendant
+	mustDenyNoCard(t, f, command)
+}
+
+// ownerProcess makes RecordOwnerEdit behave as in the owner's own shell: this
+// test process may itself run under an agent (COMMANDEM_AGENT_RUN) or a chat.
+func ownerProcess(t *testing.T) {
+	t.Helper()
+	old := postureguard.OwnerEditRefusal
+	postureguard.OwnerEditRefusal = func() string { return "" }
+	t.Cleanup(func() { postureguard.OwnerEditRefusal = old })
 }
