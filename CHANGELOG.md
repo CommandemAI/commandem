@@ -155,6 +155,7 @@ beta, so expect rough edges; the limits are listed at the end.
 
 - The CLI verbs `testgap`, `changelog`, `eval` and `verify-visual` were removed.
 - Labels follow the new names: Fleet, Bridge, Outpost, Crew, Squadron and Log.
+- The Outpost node (`commandem node`) now listens on this machine only (`127.0.0.1:7375`) by default, and the Docker compose file publishes it on the host's loopback. It serves plain HTTP. To reach it from another device, pass `--listen <tailnet address>:7375` (compose: `COMMANDEM_NODE_BIND`) or put `tailscale serve` in front of it; a node already reached from another machine needs this change when you upgrade.
 
 ### Known limits
 

@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"github.com/CommandemAI/commandem/internal/childenv"
 	"github.com/CommandemAI/commandem/internal/policy"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -47,6 +48,91 @@ import (
 	"github.com/CommandemAI/commandem/internal/support"
 )
 
+// nodeDefaultListen keeps the node on this machine unless the owner widens it:
+// the node serves plain HTTP with dispatch enabled, and its bearer token would
+// cross the network in the clear.
+const nodeDefaultListen = "127.0.0.1:7375"
+
+// validateNodeListen refuses an address with no host or no port, so an empty
+// --listen (or a bare ":7375") cannot silently mean every interface.
+func validateNodeListen(listen string) error {
+	host, port, err := net.SplitHostPort(strings.TrimSpace(listen))
+	if err != nil {
+		return fmt.Errorf("--listen %q is not host:port: %v", listen, err)
+	}
+	if host == "" || port == "" {
+		return fmt.Errorf("--listen %q needs a host and a port (for example 127.0.0.1:7375)", listen)
+	}
+	return nil
+}
+
+// nodeListenNotice is the one stderr line the node prints once its listener is
+// open. It judges ONLY the address really bound: the node cannot see how a
+// container host publishes the port, so a wide bind keeps its warning whatever
+// the environment claims. published is what compose says it publishes
+// (COMMANDEM_NODE_BIND and COMMANDEM_NODE_PORT passed into the container), or
+// "" when unknown; it is repeated as a claim, never as fact.
+func nodeListenNotice(bound, published string) string {
+	host, _, _ := net.SplitHostPort(bound)
+	ip := net.ParseIP(host)
+	switch {
+	case remoteMCPLoopback(bound):
+		return "commandem: node listening on " + bound + " (this machine only; plain HTTP). " +
+			"To reach it from another device, pass --listen <tailnet address>:7375 (compose: set COMMANDEM_NODE_BIND), or run `tailscale serve` in front of it."
+	case ip != nil && isTailscaleIP(ip):
+		return "commandem: node listening on " + bound + " over plain HTTP. If this is your tailnet address, Tailscale encrypts that leg, " +
+			"but the node itself has no TLS; the 100.64.0.0/10 range is also used by some carrier networks."
+	}
+	claim := ""
+	if published != "" {
+		claim = " (compose says the port is published on " + published + "; the node cannot check that)"
+	}
+	return "commandem: warning: node is listening on " + bound + " over plain HTTP (no TLS) with dispatch enabled" + claim +
+		"; anyone who can reach this address can see the bearer token. Use Tailscale or a trusted network, or put a TLS proxy in front."
+}
+
+// nodePublished is the compose-side publish address told to the container, or "".
+func nodePublished() string {
+	bind := strings.TrimSpace(os.Getenv("COMMANDEM_NODE_BIND"))
+	if bind == "" {
+		return ""
+	}
+	if port := strings.TrimSpace(os.Getenv("COMMANDEM_NODE_PORT")); port != "" {
+		return net.JoinHostPort(bind, port)
+	}
+	return bind
+}
+
+// runNodeServe serves the web listener and the runner until the parent ctx
+// ends or one of them fails. A failure exits 1 so a supervisor restarts the
+// node. The check is on the PARENT ctx: the errgroup's own context is always
+// cancelled by the time Wait returns, so testing it hid every real failure.
+func runNodeServe(ctx context.Context, srv *http.Server, ln net.Listener, runner func(context.Context) error, swapped *atomic.Bool) int {
+	g, gctx := errgroup.WithContext(ctx)
+	// Web (in-process): the phone connects here directly.
+	g.Go(func() error {
+		<-gctx.Done()
+		sc, c2 := context.WithTimeout(context.Background(), webShutdownTimeout(swapped))
+		defer c2()
+		return srv.Shutdown(sc)
+	})
+	g.Go(func() error {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("web server: %w", err)
+		}
+		return nil
+	})
+	// Runner (supervised child): executes enqueued + conducted work on the node.
+	g.Go(func() error { return runner(gctx) })
+
+	fmt.Fprintln(os.Stderr, "commandem: Outpost node running. Connect a phone with `commandem pair` output that points here.")
+	if err := g.Wait(); err != nil && ctx.Err() == nil {
+		fmt.Fprintf(os.Stderr, "commandem: node error: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
 func cmdNode(cmd *cobra.Command, _ []string) int {
 	// AUTHORIZATION PIN (release gate H2): freeze the owner's global policy as
 	// it stands NOW, so a run cannot rewrite policy.toml mid-flight and lift
@@ -58,6 +144,10 @@ func cmdNode(cmd *cobra.Command, _ []string) int {
 	tokenFile, _ := cmd.Flags().GetString("token-file")
 	listen, _ := cmd.Flags().GetString("listen")
 	noServe, _ := cmd.Flags().GetBool("bootstrap-only")
+	if err := validateNodeListen(listen); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
 
 	// Token: --token-file wins, else COMMANDEM_WEB_TOKEN env (Docker-friendly).
 	token := strings.TrimSpace(os.Getenv("COMMANDEM_WEB_TOKEN"))
@@ -146,31 +236,15 @@ func cmdNode(cmd *cobra.Command, _ []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-
-	g, gctx := errgroup.WithContext(ctx)
-	// Web (in-process): the phone connects here directly.
-	g.Go(func() error {
-		<-gctx.Done()
-		sc, c2 := context.WithTimeout(context.Background(), webShutdownTimeout(&swapped))
-		defer c2()
-		return httpSrv.Shutdown(sc)
-	})
-	g.Go(func() error {
-		fmt.Fprintf(os.Stderr, "commandem: node web on %s (dispatch enabled)\n", listen)
-		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			return fmt.Errorf("web server: %w", err)
-		}
-		return nil
-	})
-	// Runner (supervised child): executes enqueued + conducted work on the node.
-	g.Go(func() error { return superviseRunner(gctx, binPath) })
-
-	fmt.Fprintln(os.Stderr, "commandem: Outpost node running. Connect a phone with `commandem pair` output that points here.")
-	if err := g.Wait(); err != nil && gctx.Err() == nil {
-		fmt.Fprintf(os.Stderr, "commandem: node error: %v\n", err)
+	// Open the listener here so the notice reports the address really bound.
+	ln, err := net.Listen("tcp", listen)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: node listen on %s: %v\n", listen, err)
 		return 1
 	}
-	return 0
+	fmt.Fprintln(os.Stderr, nodeListenNotice(ln.Addr().String(), nodePublished()))
+
+	return runNodeServe(ctx, httpSrv, ln, func(c context.Context) error { return superviseRunner(c, binPath) }, &swapped)
 }
 
 // nodeRepo is one repo to host: a clone URL + the local dir name.

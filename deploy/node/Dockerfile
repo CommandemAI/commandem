@@ -43,4 +43,8 @@ EXPOSE 7375
 # tini reaps zombies + forwards SIGTERM; the entrypoint wires git auth then
 # exec's `commandem node`. Config comes from env (see docker-compose.yml):
 #   COMMANDEM_WEB_TOKEN, COMMANDEM_NODE_REPOS, CLAUDE_CODE_OAUTH_TOKEN, GITHUB_TOKEN.
+# Network: COMMANDEM_NODE_LISTEN (inside the container, default 0.0.0.0:7375) and
+# COMMANDEM_NODE_BIND and COMMANDEM_NODE_PORT (the host address and port compose
+# publishes on, default 127.0.0.1:7375; the node only repeats them in its startup
+# message as a claim). Plain HTTP either way.
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/node-entrypoint.sh"]
