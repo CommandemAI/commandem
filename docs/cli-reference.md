@@ -2405,7 +2405,7 @@ Run the Outpost: this binary headless on your own always-on box (VPS/home server
 | flag | meaning |
 |---|---|
 | `--bootstrap-only` | Clone + register repos, then exit (don't serve). |
-| `--listen` | Web listen address. |
+| `--listen` | Web listen address. Default is this machine only; the node serves plain HTTP, so go wider (for example <tailnet address>:7375) only over Tailscale or a trusted network. |
 | `--repos` | Repos to host: owner/repo, name=url, or git URLs (comma/space/newline). Else COMMANDEM_NODE_REPOS. |
 | `--token-file` | File whose contents are the web bearer token (else COMMANDEM_WEB_TOKEN). |
 | `--workspace` | Where repos are cloned (default <support dir>/workspace; or COMMANDEM_NODE_WORKSPACE). |

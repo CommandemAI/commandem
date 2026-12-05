@@ -1265,7 +1265,7 @@ func subcommands() []*cobra.Command {
 				fs.String("repos", "", "Repos to host: owner/repo, name=url, or git URLs (comma/space/newline). Else COMMANDEM_NODE_REPOS.")
 				fs.String("workspace", "", "Where repos are cloned (default <support dir>/workspace; or COMMANDEM_NODE_WORKSPACE).")
 				fs.String("token-file", "", "File whose contents are the web bearer token (else COMMANDEM_WEB_TOKEN).")
-				fs.String("listen", "0.0.0.0:7375", "Web listen address.")
+				fs.String("listen", nodeDefaultListen, "Web listen address. Default is this machine only; the node serves plain HTTP, so go wider (for example <tailnet address>:7375) only over Tailscale or a trusted network.")
 				fs.Bool("bootstrap-only", false, "Clone + register repos, then exit (don't serve).")
 			}, cmdNode),
 		leafCobra("cap <exec|suggest|test|audit|passphrase> ...",
