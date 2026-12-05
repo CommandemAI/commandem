@@ -610,6 +610,44 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
             XCTAssertTrue(sent, "an interrupted turn resumes without arming")
         }
     }
+    func testInterruptedCodexRelaunchUsesSelectedAccountSession() async throws {
+        try await assertInterruptedCodexRelaunch(hasQualifiedRecord: true)
+    }
+
+    func testInterruptedCodexRelaunchDoesNotBorrowUnqualifiedSession() async throws {
+        try await assertInterruptedCodexRelaunch(hasQualifiedRecord: false)
+    }
+
+    private func assertInterruptedCodexRelaunch(hasQualifiedRecord: Bool) async throws {
+        try await fixture(tabs: 2) { f in
+            let key = f.keys[0]
+            let agent = "codex"
+            let account = "fixture-named-account"
+            AgentAccountPrefs.set(account, agent: agent, for: f.project, preferenceKey: key)
+            ChatRegistry.shared.viewState(project: f.project, key: key).chatPick = .auto
+            let accountKey = AgentAccountPrefs.sessionPreferenceKey(key, agent: agent, account: account)
+            ChatLiveSessionPrefs.set("owned-relaunch-1", for: f.project, agent: agent, preferenceKey: key)
+            if hasQualifiedRecord {
+                ChatLiveSessionPrefs.set("owned-relaunch-0", for: f.project, agent: agent, preferenceKey: accountKey)
+            }
+            ChatInterruptedPrefs.mark(for: ChatRegistry.chatStorageKey(for: key, agent: agent))
+
+            // This is orphan recovery after a crash, with no planned journal.
+            let recovery = f.recovery()
+            recovery.resume(model: f.model)
+            await recovery.waitForCompletion()
+
+            let calls = f.calls()
+            XCTAssertEqual(calls.compactMap { $0["sid"] as? String },
+                           hasQualifiedRecord ? ["owned-relaunch-0"] : [],
+                           "The restored tab must use only its selected account's saved conversation")
+            if hasQualifiedRecord, let args = calls.first?["argv"] as? [String] {
+                let index = try XCTUnwrap(args.firstIndex(of: "--account"))
+                XCTAssertEqual(args.dropFirst(index + 1).first, account)
+            }
+        }
+    }
+
     func testTwoFreshLaunchesCannotRepeatAContinuationForTheSameSession() async throws {
         try await fixture { f in
             f.defaults.set(true, forKey: RelaunchResumePrefs.key)
