@@ -2290,3 +2290,20 @@ section above or in `commandem <verb> -h`.
 - `commandem store screenshots --check [--root DIR] [--json]` reports whether the newest manifest under `<support>/store-assets/play/` predates the latest commit that touched the Android UI, resources, assets or demo data (exit 1 when stale or absent). Run from the checkout.
 - `commandem store play-upload <manifest.json|capture-dir> [--package ID] [--source DIR] [--key-file F] [--execute] [--yes] [--json]` diffs the checked-in listing (`store/play/app.toml`, `listing.<lang>.toml`, icon, feature graphic) and the manifest's screenshot sets against Google Play through androidpublisher v3 edits (`details`, `listings`, `images`, comparing sha256) and prints a per-item diff plus a manual checklist of what the API cannot set (content rating, target audience, ads, app access, data safety, foldable screenshots). Read-only by default: a dry run opens an edit only to read it and always discards it. `--execute` pushes only the changed items inside one edit and commits it, after a confirmation prompt (`--yes` skips it); it is refused under `COMMANDEM_AGENT_RUN` and `COMMANDEM_PLUGIN` and writes a receipt to `<support>/store-assets/play/receipts/`. The Google service-account key is read from a 0600 `--key-file` or the macOS Keychain (service `commandem-play-service-account`, account `default`, the minified JSON as the password) and is never printed or logged. `--json` key `play_upload`.
 - `commandem store play-release <bundle.aab> [--package ID] [--track internal|alpha] [--notes FILE|--notes-text TEXT] [--source DIR] [--key-file F] [--execute] [--yes] [--json]` ships a signed Android App Bundle to Google Play's internal or alpha (closed testing) track. A dry run (the default) reads the bundle's versionCode, versionName and signing certificate (stdlib zip, protobuf and PKCS#7 reading; no Android SDK), prints the certificate's SHA-1 and SHA-256, reads every track from Play inside a throwaway edit it then deletes, and refuses when the signing SHA-256 differs from `upload_key_sha256` in `store/play/app.toml` (also refused when that key is unset) or when the versionCode is not higher than every versionCode on any track. `--execute` prompts (`--yes` skips it), then in one edit uploads the bundle, sets the track to one completed release (en-US notes of at most 500 characters), and commits; it writes a 0600 receipt under `<support>/store-assets/play/receipts/` and says that managed publishing may hold the release until you click Publish changes in Play Console. `production` and `beta` are refused outright. `--execute` is refused under `COMMANDEM_AGENT_RUN` and `COMMANDEM_PLUGIN`. The key is read as for `play-upload` and never printed. `--json` key `play_release`.
+
+### Weekly calendar
+
+- `commandem week --week YYYY-Www --json` reads an ISO week. Pass a relative
+  offset such as `-1` for last week or `+1` for next week.
+  `commandem week --month YYYY-MM --json` reads a month. A past week reads
+  its frozen review when available and labels a reconstructed review.
+- `commandem week --commit PROJECT@m-id --week +1` commits a Mission to next
+  week. Use `--uncommit` with the same reference and week to remove it.
+  `commandem week --rollover` archives the preceding review and carries
+  unfinished commitments forward. Past weeks are read-only.
+- `commandem roadmap PROJECT --due-subject m-id --expected-due="" --due YYYY-MM-DD --json`
+  sets an undated Mission's due date. The subject may also be a Campaign ID
+  or an open owner-step ID. Pass the current date in `--expected-due`.
+  To undo, pass the newly written date as the expected value and the prior
+  date as the new value. A deadline advisory does not block a valid move.
+  Calendar writes are refused in agent runs.

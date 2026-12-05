@@ -432,6 +432,8 @@ type MissionTask struct {
 	// an agent. Roadmap writes rebuild every task from this struct, so a key it
 	// does not declare is silently deleted (the 2026-11-11 task-note loss).
 	Note string `toml:"note,omitempty" json:"note,omitempty"`
+	// Due is the optional calendar date (YYYY-MM-DD) for an owner step.
+	Due string `toml:"due,omitempty" json:"due,omitempty"`
 	// Asked, ChatSession and Anchor are additive fields for an OWNER STEP (a
 	// task in state "ask" that only the owner can do). Asked is the RFC3339 time
 	// the step was created (its age); ChatSession and Anchor record the chat
