@@ -37,7 +37,8 @@ var announceLiveLanes = readAnnounceLiveLanes
 func readAnnounceLiveLanes() []liveLane {
 	var out []liveLane
 	if snapshot, err := chatlanes.Read(support.InspectionPath("chat_processes.json")); err == nil {
-		for _, lane := range snapshot.Lanes {
+		alive, _ := pruneDeadLanes(snapshot.Lanes)
+		for _, lane := range alive {
 			if lane.Project != nil && lane.PreferenceKey != nil {
 				out = append(out, liveLane{*lane.Project, *lane.PreferenceKey})
 			}

@@ -31,6 +31,10 @@ type chatLanesFixture struct{ home, support, ledger string }
 
 func chatLanesCLIIsolate(t *testing.T) chatLanesFixture {
 	t.Helper()
+	// Fixtures use made-up pids; liveness pruning is tested on its own.
+	prevAlive := announceLaneAlive
+	announceLaneAlive = func(int64, string) bool { return true }
+	t.Cleanup(func() { announceLaneAlive = prevAlive })
 	home := t.TempDir()
 	f := chatLanesFixture{home: home, support: filepath.Join(home, "support")}
 	f.ledger = filepath.Join(f.support, "chat_processes.json")
