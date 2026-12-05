@@ -189,6 +189,10 @@ type permGate struct {
 	// session (policy.LoadGlobalPinned). Mission m-9f0d252a.
 	globalPin policy.GlobalSnapshot
 
+	// policyWritten is set once this session made a gate_control posture call
+	// touching policy.toml (guarded by mu); it ends the pin-only repair card.
+	policyWritten bool
+
 	// Posture-file evidence this gate wrote (agentpolicy.PostureEvidence), kept
 	// so it can be put back if the allowed command erased it (guarded by mu).
 	postureEv *agentpolicy.PostureEvidence
@@ -426,6 +430,13 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// human is refused. The owner's own Ask rule still asks in Full. This is a
 	// tripwire, not a boundary: see agentpolicy.PostureTargets.
 	postureFiles := g.postureTargets(p)
+	for _, f := range postureFiles {
+		if strings.Contains(f, "policy.toml") {
+			g.mu.Lock()
+			g.policyWritten = true
+			g.mu.Unlock()
+		}
+	}
 	g.reassertPosture()
 	// Every allow in the rest of handle passes through this wrapper (it shadows
 	// the package function from here on).
@@ -468,16 +479,22 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// reject a legitimate, currently readable owner-policy change.
 		loadedPolicies = []policy.Effective{g.policy, currentPolicy}
 	}
+	live := livePolicy(g.workingDir) // read ONCE per request; every pin decision below reuses it
+	pinSkipReason := ""
 	for _, loadedPolicy := range loadedPolicies {
 		for _, action := range append(actions, policy.GrantAction{Kind: "command", Resource: policyQuery}) {
 			if action.Kind != "command" || !explicitCommandDenied(loadedPolicy, action.Resource) {
 				continue
 			}
-			if sourceErr == nil && pinOnlyRepair(g.workingDir, action.Resource) {
+			if sourceErr == nil {
 				// The session pin dropped the owner's mid-session narrow allow,
-				// so the pinned view denies. The live file only asks for repair:
-				// raise that owner card (never an auto-allow) as before the pin.
-				continue
+				// so the pinned view denies while the live file only asks for
+				// repair: raise that owner card (never an auto-allow). The live
+				// policy is read once per request; an empty reason is a deny.
+				if reason := g.pinRepair(live, action.Resource); reason != "" {
+					pinSkipReason = reason
+					continue
+				}
 			}
 			reason := "Explicit project/global deny rule"
 			if sourceErr != nil {
@@ -506,16 +523,19 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 				repairReason = reason
 				break
 			}
-			if sourceErr == nil && pinOnlyRepair(g.workingDir, action.Resource) {
-				if reason := livePolicyNarrowReason(g.workingDir, candidate); reason != "" {
-					repairReason = reason
-					break
-				}
-			}
 		}
 		if repairReason != "" {
 			break
 		}
+	}
+	if repairReason == "" && pinSkipReason != "" {
+		repairReason = pinSkipReason
+	}
+	if pinSkipReason != "" && repairReason == "" {
+		// Fail closed: a skipped deny must always carry a repair reason.
+		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+		writeDecision(conn, permDecision{Decision: "deny", Reason: "Explicit project/global deny rule"})
+		return
 	}
 	if repairReason != "" && (os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "") {
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
@@ -2169,24 +2189,34 @@ func livePolicy(workingDir string) policy.Effective {
 	return policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(workingDir))
 }
 
-// livePolicyNarrowReason is the repair reason the live policy gives a command.
-func livePolicyNarrowReason(workingDir, candidate string) string {
-	return livePolicy(workingDir).NarrowExceptionReason(candidate)
-}
-
-// pinOnlyRepair reports a command the session-pinned policy denies but the live
-// policy does not deny: it only needs the owner's repair of a narrow exception
-// (the pin keeps a mid-session allow from loosening the session). The caller
-// must raise the owner card, never allow. Mission m-9f0d252a.
-func pinOnlyRepair(workingDir, command string) bool {
-	live := livePolicy(workingDir)
-	if explicitCommandDenied(live, command) {
-		return false
+// pinRepair returns the owner-card note for a command the session-pinned policy
+// denies but the live policy (read once by the caller) does not deny and only
+// flags as a narrow exception needing repair. Empty means: do not skip the deny.
+// It is empty when this session itself changed policy.toml through the gate
+// (an agent must not write its own way to a card). Mission m-9f0d252a.
+func (g *permGate) pinRepair(live policy.Effective, command string) string {
+	g.mu.Lock()
+	wrote := g.policyWritten
+	g.mu.Unlock()
+	if wrote || explicitCommandDenied(live, command) {
+		return ""
 	}
+	reason := ""
 	for _, c := range codexDenyCandidates(command) {
-		if live.NarrowExceptionReason(c) != "" {
-			return true
+		if r := live.NarrowExceptionReason(c); r != "" {
+			reason = r
+			break
 		}
 	}
-	return false
+	if testPinRepairReason != nil {
+		reason = testPinRepairReason(reason)
+	}
+	if reason == "" {
+		return ""
+	}
+	return "an allow for this command was added to the global policy during this session, " +
+		"while the policy this session started with denies it; " + reason
 }
+
+// testPinRepairReason is a test seam (nil in production).
+var testPinRepairReason func(string) string
