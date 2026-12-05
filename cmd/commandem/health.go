@@ -30,6 +30,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/CommandemAI/commandem/internal/attnfeedback"
 	"github.com/CommandemAI/commandem/internal/health"
 	"github.com/CommandemAI/commandem/internal/lowpri"
 	"github.com/CommandemAI/commandem/internal/match"
@@ -269,18 +270,30 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 	// into a new hard failure for every project's health run.
 	ownerEye := ownerEyeHealthSignal()
 
+	// Weekly owner verdicts are informational and read once for a fleet view.
+	// They must not change project pass/fail totals or resolve findings.
+	var feedback *attnfeedback.WeeklyHealth
+	if len(onlySet) == 0 || onlySet["needs_you_feedback"] {
+		weekly := attnfeedback.SummarizeWeeklyHealth(attnfeedback.Path(), now)
+		feedback = &weekly
+	}
+
 	// Output.
 	if asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
-		if err := enc.Encode(map[string]any{
+		report := map[string]any{
 			"projects":  displayResults,
 			"fleet":     fleet,
 			"owner_eye": ownerEye,
 			// Additive: per-state counts and the projects behind on the
 			// standing directives, over the full audited set.
 			"directive_drift": health.SummarizeDrift(projectResults),
-		}); err != nil {
+		}
+		if feedback != nil {
+			report["needs_you_feedback"] = feedback
+		}
+		if err := enc.Encode(report); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: encode json: %v\n", err)
 			return 1
 		}
@@ -320,6 +333,9 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 	}
 
 	printOwnerEyeHealth(os.Stdout, ownerEye)
+	if feedback != nil {
+		printNeedsYouFeedbackHealth(os.Stdout, *feedback)
+	}
 
 	if anyFail {
 		return 1
