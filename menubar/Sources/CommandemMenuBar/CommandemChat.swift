@@ -9551,6 +9551,20 @@ final class ChatRegistry: ObservableObject {
     /// Every project with a chat instance this session, for the command
     /// center's chats overview (view + override in one place -- the owner's
     /// "one queue of everything agents are doing" decision, 2026-07-27).
+    /// Every running chat as a lane (namespace + held session). A pure
+    /// in-memory scan. A lane that has not reported its session yet still
+    /// holds the one its tab is pinned to.
+    func liveLanes() -> [ChatResumeGuard.Lane] {
+        chats.values.filter { $0.isRunning }.map { chat in
+            let namespace = chat.registryPreferenceKey
+            var id = chat.sessionID
+            if id == nil, let pick = viewStates[namespace]?.chatPick {
+                id = ChatResumeGuard.resumeID(of: pick)
+            }
+            return ChatResumeGuard.Lane(namespace: namespace, project: chat.registryProject, sessionID: id)
+        }
+    }
+
     func allChats() -> [(id: String, project: String, chat: CommandemChat)] {
         chats.map { (id: $0.key, project: $0.value.registryProject, chat: $0.value) }
             .sorted { ($0.project, $0.id) < ($1.project, $1.id) }

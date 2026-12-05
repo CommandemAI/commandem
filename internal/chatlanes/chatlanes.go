@@ -71,6 +71,10 @@ type Entry struct {
 	LaneName      string `json:"lane_name,omitempty"`
 	Workbench     bool   `json:"workbench,omitempty"`
 	WorkbenchSlot string `json:"workbench_slot,omitempty"`
+	// Live is projected by the CLI at display time from a pid plus start
+	// time check; Read never sets it, and the stored ledger is never edited.
+	// Absent means not checked (no recorded pid).
+	Live *bool `json:"live,omitempty"`
 }
 
 // Warning contains only a zero-based source index and fixed field/code names.

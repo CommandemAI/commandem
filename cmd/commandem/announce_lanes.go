@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -174,12 +175,52 @@ func cmdAnnounceLanes(cmd *cobra.Command, args []string) int {
 	return showAnnounceLanes(jsonOut)
 }
 
+// announceLaneAlive says whether a ledger row's process still exists as the
+// same process (pid plus start time, so a recycled pid is not a live lane).
+// A variable so tests that use made-up pids can opt out.
+var announceLaneAlive = realAnnounceLaneAlive
+
+func realAnnounceLaneAlive(pid int64, lstart string) bool {
+	return buildslot.ProcessAlive(int(pid), strings.Join(strings.Fields(lstart), " "))
+}
+
+// laneIsAlive checks one row's process. A row with no recorded pid is unknown
+// (nil), never dead.
+func laneIsAlive(lane chatlanes.Entry) *bool {
+	if lane.PID == nil || *lane.PID <= 0 {
+		return nil
+	}
+	start := ""
+	if lane.Lstart != nil {
+		start = *lane.Lstart
+	}
+	alive := announceLaneAlive(*lane.PID, start)
+	return &alive
+}
+
+// markLaneLiveness stamps each row's `live` field on a copy for display. The
+// rows themselves stay in the result: the startup read is read-only and other
+// readers (and the stored ledger) must keep seeing every row. The count of
+// rows whose process is gone is returned.
+func markLaneLiveness(lanes []chatlanes.Entry) int {
+	dead := 0
+	for i := range lanes {
+		lanes[i].Live = laneIsAlive(lanes[i])
+		if lanes[i].Live != nil && !*lanes[i].Live {
+			dead++
+		}
+	}
+	return dead
+}
+
 func showAnnounceLanes(jsonOut bool) int {
 	snapshot, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem: read chat lane ledger: invalid or unreadable source; no note was staged.")
 		return 1
 	}
+	var prunedDead int
+	prunedDead = markLaneLiveness(snapshot.Lanes)
 	namesStatus := attachAnnounceLaneNames(&snapshot)
 	open := chatlanes.ReadOpenTabs(support.InspectionPath("chat_open_tabs"), time.Now())
 	if bindings, nameErr := announce.ListNames(); nameErr == nil {
@@ -202,12 +243,17 @@ func showAnnounceLanes(jsonOut bool) int {
 			OpenTabsSourceStatus string              `json:"open_tabs_source_status"`
 			OpenTabsWarnings     []string            `json:"open_tabs_warnings"`
 			LaneSquadrons        []laneSquadron      `json:"lane_squadrons"`
+			PrunedDeadLanes      int                 `json:"dead_lanes"`
 		}{Snapshot: snapshot, NamesSourceStatus: namesStatus, OpenTabs: open.Tabs,
 			OpenTabsSourceStatus: open.SourceStatus, OpenTabsWarnings: open.Warnings,
-			LaneSquadrons: laneSquadrons(snapshot.Lanes, squadron.OpenAt(support.InspectionPath("squadrons")))})
+			LaneSquadrons:   laneSquadrons(snapshot.Lanes, squadron.OpenAt(support.InspectionPath("squadrons"))),
+			PrunedDeadLanes: prunedDead})
 	}
 	fmt.Println("Chat lane ledger snapshot (not verified live).")
 	fmt.Printf("Source status: %s\n", snapshot.SourceStatus)
+	if prunedDead > 0 {
+		fmt.Printf("%d ledger row(s) below are marked not live: their process is gone.\n", prunedDead)
+	}
 	fmt.Printf("Names source status: %s\n", namesStatus)
 	if len(snapshot.Lanes) == 0 {
 		if snapshot.SourceStatus == chatlanes.SourceMissing {
@@ -217,7 +263,11 @@ func showAnnounceLanes(jsonOut bool) int {
 		}
 	}
 	for i, lane := range snapshot.Lanes {
-		fmt.Printf("Lane %d: project=%s agent=%s state=%s\n", i+1, announceLaneString(lane.Project), announceLaneString(lane.Agent), lane.State)
+		notLive := ""
+		if lane.Live != nil && !*lane.Live {
+			notLive = " NOT LIVE (process gone)"
+		}
+		fmt.Printf("Lane %d: project=%s agent=%s state=%s%s\n", i+1, announceLaneString(lane.Project), announceLaneString(lane.Agent), lane.State, notLive)
 		fmt.Printf("  address=%s session_id=%s\n", announceLaneString(lane.Address), announceLaneString(lane.SessionID))
 		fmt.Printf("  pid=%s lstart=%s ownerPid=%s ownerLstart=%s\n", announceLaneNumber(lane.PID), announceLaneString(lane.Lstart), announceLaneNumber(lane.OwnerPID), announceLaneString(lane.OwnerLstart))
 		fmt.Printf("  preferenceKey=%s last_turn_end=%s\n", announceLaneString(lane.PreferenceKey), announceLaneString(lane.LastTurnEnd))
