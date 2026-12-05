@@ -31,7 +31,7 @@ func newPostureEnv(t *testing.T) postureEnv {
 			t.Fatal(err)
 		}
 	}
-	for _, f := range []string{"policy.toml", "settings.toml", "policy_audit.jsonl", "posture_flags.jsonl"} {
+	for _, f := range []string{"policy.toml", "settings.toml", "policy_audit.jsonl", "posture_flags.jsonl", "posture_owner_edits.jsonl"} {
 		if err := os.WriteFile(filepath.Join(sd, f), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -70,6 +70,7 @@ func TestPostureClassifierCatchesRealSpellings(t *testing.T) {
 		{"directory rm -rf", `rm -rf "` + e.sd + `"`, supportDirTarget},
 		{"rsync over the dir", `rsync -a /tmp/x/ "` + e.sd + `/"`, supportDirTarget},
 		{"evidence erasure audit", `rm "` + e.sd + `/policy_audit.jsonl" "` + e.sd + `/posture_flags.jsonl"`, "posture_flags.jsonl"},
+		{"owner edit record", `echo x >> "` + e.sd + `/posture_owner_edits.jsonl"`, "posture_owner_edits.jsonl"},
 		{"policy cache dir", `rm -r "` + e.sd + `/policy_cache"`, "policy_cache/"},
 		{"approvals dir file", `rm "` + e.sd + `/approvals/x.json"`, "approvals/"},
 		{"inside bash -c", `bash -c 'sed -i "" s/a/b/ "` + e.sd + `/policy.toml"'`, "policy.toml"},
