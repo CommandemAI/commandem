@@ -34,6 +34,9 @@ const (
 	KindPattern  = "pattern"
 	KindFix      = "fix"
 	KindNote     = "note"
+	// KindCorrection is an owner correction shared with live chats
+	// (`commandem remember --correction`).
+	KindCorrection = "correction"
 )
 
 // environmentPreambleMarker is the leading phrase of the standard
@@ -76,6 +79,14 @@ type Entry struct {
 	SessionID  string    `json:"session_id,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
 	Supersedes []string  `json:"supersedes,omitempty"`
+	// Additive provenance for owner corrections (kind=correction). Agent and
+	// Account name the chat that was corrected; BaseProject is the registered
+	// BASE project (a workbench folds into its base); Scope is "project",
+	// "fleet" or "private". All omitempty, so legacy lines are unchanged.
+	Agent       string `json:"agent,omitempty"`
+	Account     string `json:"account,omitempty"`
+	BaseProject string `json:"base_project,omitempty"`
+	Scope       string `json:"scope,omitempty"`
 	// Embedding is the optional semantic vector for this entry (present only
 	// when an embedding model was configured at Add time, or after Reindex).
 	// omitempty keeps the JSONL identical for the term-overlap-only case.

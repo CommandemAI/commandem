@@ -1482,6 +1482,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("execute", false, "With --import, actually call the model + store (default lists sessions only).")
 				fs.Int("max-sessions", 5, "With --import, max recent sessions to mine.")
 				fs.String("model", "", "With --import, the model to extract with (claude default; gemini/openai/local).")
+				fs.Bool("correction", false, "Record an owner correction and announce it to the project's live chats (workbenches included).")
+				fs.Bool("fleet", false, "With --correction: also announce to every sharing project's live chats. Refused for a project that does not share memory.")
+				fs.String("agent", "", "With --correction: the agent that was corrected (default: COMMANDEM_CHAT_AGENT).")
+				fs.String("account", "", "With --correction: the account of the corrected chat (default: COMMANDEM_CHAT_ACCOUNT).")
 			}, cmdRemember)),
 		leafCobra("recall \"<query>\"", "Search memory across every project (the cross-project moat).",
 			func(fs *pflag.FlagSet) {

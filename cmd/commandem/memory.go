@@ -52,6 +52,17 @@ func cmdRemember(cmd *cobra.Command, args []string) int {
 	tagsStr, _ := cmd.Flags().GetString("tags")
 	doImport, _ := cmd.Flags().GetBool("import")
 	supersedes, _ := cmd.Flags().GetStringSlice("supersedes")
+	if corr, _ := cmd.Flags().GetBool("correction"); corr {
+		if doImport || len(supersedes) > 0 {
+			fmt.Fprintln(os.Stderr, "commandem: --correction does not combine with --import or --supersedes")
+			return 2
+		}
+		return cmdRememberCorrection(cmd, args)
+	}
+	if cmd.Flags().Changed("fleet") {
+		fmt.Fprintln(os.Stderr, "commandem: --fleet needs --correction")
+		return 2
+	}
 	if doImport && len(supersedes) > 0 {
 		fmt.Fprintln(os.Stderr, "commandem: --supersedes requires an explicit replacement lesson, not --import")
 		return 2
