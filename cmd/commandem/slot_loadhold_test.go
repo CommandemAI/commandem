@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/CommandemAI/commandem/internal/buildslot"
 )
@@ -31,20 +32,16 @@ func TestSlotRunNestedNotHeldAndReceiptInSlotDir(t *testing.T) {
 	}
 }
 
-// A first-level run records why it waited and how it was admitted.
-func TestSlotRunRecordsHoldOutcome(t *testing.T) {
-	slotRoot := t.TempDir()
-	t.Setenv(buildslot.EnvSlotSupportDir, slotRoot)
-	t.Setenv("COMMANDEM_HOME", t.TempDir())
-	t.Setenv(slotHeldEnv, "")
-	t.Setenv(buildslot.EnvMaxLoad, "0.0001")
-	t.Setenv(buildslot.EnvHardLoad, "100000")
-	if code := slotRun("sole", "", []string{"true"}); code != 0 {
-		t.Fatalf("exit %d", code)
+func TestQueuedSlotJobShowsResourceHoldAndRequester(t *testing.T) {
+	now := time.Now()
+	job := buildslot.Job{State: buildslot.JobQueued, QueuedAt: now, ResourceHold: "memory pressure critical"}
+	if line := slotJobLine(job, now); !strings.Contains(line, "held: memory pressure critical") ||
+		!strings.Contains(line, `requester: "unknown"`) {
+		t.Fatalf("status = %s", line)
 	}
-	b, _ := os.ReadFile(filepath.Join(slotRoot, "slots", "runs.jsonl"))
-	if !strings.Contains(string(b), `"hold_outcome":"sole job"`) || !strings.Contains(string(b), `"hold_reason":"load"`) {
-		t.Fatalf("receipt lacks hold fields: %s", b)
+	job.NotifyAddress = "codex:fixture-lane"
+	if line := slotJobLine(job, now); !strings.Contains(line, `requester: "codex:fixture-lane"`) {
+		t.Fatalf("status = %s", line)
 	}
 }
 

@@ -67,6 +67,7 @@ type Job struct {
 	Load          float64   `json:"load,omitempty"`     // last 1-minute load seen while held
 	Threshold     float64   `json:"threshold,omitempty"`
 	Gate          string    `json:"gate,omitempty"` // "queue" or "load hold"
+	ResourceHold  string    `json:"resource_hold,omitempty"`
 	Priority      string    `json:"priority,omitempty"`
 	QueuedAt      time.Time `json:"queued_at"`
 	StartedAt     time.Time `json:"started_at,omitzero"`

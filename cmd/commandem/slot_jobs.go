@@ -238,7 +238,15 @@ func slotJobLine(j buildslot.Job, now time.Time) string {
 		if j.Position > 0 {
 			pos = fmt.Sprintf(" at position %d", j.Position)
 		}
-		return fmt.Sprintf("  job %s  queued%s  %s  waiting %s", j.ID, pos, labelOrDash(j.Label), age)
+		hold := ""
+		if j.ResourceHold != "" {
+			hold = ", held: " + j.ResourceHold
+		}
+		requester := j.NotifyAddress
+		if requester == "" {
+			requester = "unknown"
+		}
+		return fmt.Sprintf("  job %s  queued%s  %s  waiting %s%s  requester: %q", j.ID, pos, labelOrDash(j.Label), age, hold, requester)
 	case buildslot.JobRunning:
 		return fmt.Sprintf("  job %s  running  %s  for %s", j.ID, labelOrDash(j.Label), now.Sub(j.StartedAt).Round(time.Second))
 	case buildslot.JobDone:

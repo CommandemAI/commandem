@@ -34,8 +34,8 @@ var slotTailLines int
 const slotHeldEnv = "COMMANDEM_SLOT_HELD"
 
 // resolveBuildSlots is the effective slot count for a NEW acquisition: the
-// env or pref value as set, or the derived default moved between 2 and 4 by
-// measured load (internal/buildslot Scaler). A held slot is never revoked.
+// env or pref value as set, or the hardware-derived default. The admission
+// gate checks machine headroom independently of the number of slots.
 func resolveBuildSlots() (int, string) {
 	n, source, _ := resolveBuildSlotsScale()
 	return n, source
@@ -46,8 +46,22 @@ func resolveBuildSlotsScale() (int, string, *buildslot.ScaleState) {
 	if p, err := support.LoadPreferences(); err == nil {
 		pref = p.BuildSlots
 	}
-	return buildslot.ResolveEffective(pref, buildslot.Detect(), buildslot.Scaler{})
+	if runtime.GOOS != "darwin" {
+		return buildslot.ResolveEffective(pref, buildslot.Detect(), buildslot.Scaler{})
+	}
+	n, source := buildslot.Resolve(pref, buildslot.Detect())
+	return n, source, nil
 }
+
+func slotResourcePolicy() buildslot.ResourcePolicy {
+	minIdle := 0
+	if p, err := support.LoadPreferences(); err == nil {
+		minIdle = p.BuildSlotMinCPUIdlePercent
+	}
+	return buildslot.ResourcePolicyFor(runtime.NumCPU(), minIdle)
+}
+
+var sampleSlotMachine = buildslot.SampleMachine
 
 // parseSince reads a window such as 90m, 36h or 7d.
 func parseSlotSince(s string) (time.Duration, error) {
@@ -125,8 +139,19 @@ func slotStatus(jsonOut bool) int {
 	if scale != nil {
 		fmt.Printf("  load %.2f per core, base %d\n", scale.LoadPerCore, scale.Base)
 	}
+	reason := ""
+	for _, state := range states {
+		if runtime.GOOS == "darwin" && !state.Busy && state.Slot < n {
+			reason = slotResourcePolicy().HoldReason(sampleSlotMachine(context.Background()))
+			break
+		}
+	}
 	for _, s := range states {
 		if !s.Busy {
+			if reason != "" && s.Slot < n {
+				fmt.Printf("  slot %d  free, held: %s\n", s.Slot, reason)
+				continue
+			}
 			fmt.Printf("  slot %d  free\n", s.Slot)
 			continue
 		}
@@ -263,9 +288,13 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 		if prio == buildslot.PriorityFast {
 			rec.Lane = "fast"
 		}
-		policy := buildslot.PolicyFromEnv(runtime.NumCPU())
-		if policy.Threshold <= 0 {
-			fmt.Fprintf(os.Stderr, "commandem: slot: load hold disabled (%s).\n", policy.Source)
+		var resourcePolicy *buildslot.ResourcePolicy
+		var loadPolicy buildslot.LoadPolicy
+		if runtime.GOOS == "darwin" {
+			policy := slotResourcePolicy()
+			resourcePolicy = &policy
+		} else {
+			loadPolicy = buildslot.PolicyFromEnv(runtime.NumCPU())
 		}
 		job := newSlotJob(label, argv)
 		defer func() { job.announceExit(exitCode) }()
@@ -291,17 +320,32 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 			}
 		}()
 		held, err := buildslot.AcquireWith(ctx, buildslot.Request{
-			N:       func() int { n, _ := resolveBuildSlots(); return n },
-			Label:   label,
-			Command: strings.Join(argv, " "),
-			Fast:    prio == buildslot.PriorityFast,
-			Release: prio == buildslot.PriorityRelease,
-			Session: writeWindowCallerSession(),
-			Policy:  policy,
+			N:              func() int { n, _ := resolveBuildSlots(); return n },
+			Label:          label,
+			Command:        strings.Join(argv, " "),
+			Fast:           prio == buildslot.PriorityFast,
+			Release:        prio == buildslot.PriorityRelease,
+			Session:        writeWindowCallerSession(),
+			Policy:         loadPolicy,
+			ResourcePolicy: resourcePolicy,
+			SampleMachine:  sampleSlotMachine,
 			OnHold: func(load float64, p buildslot.LoadPolicy, waited time.Duration) {
 				job.update(func(j *buildslot.Job) { j.Load, j.Threshold, j.Gate = load, p.Threshold, "load hold" })
-				fmt.Fprintf(os.Stderr, "commandem: slot: waiting: load %.0f > %.0f (owner rule, %s); waited %s, starvation guard at %s.\n",
-					load, p.Threshold, p.Source, waited.Round(time.Second), p.MaxWait)
+				fmt.Fprintf(os.Stderr, "commandem: slot: waiting: load %.0f > %.0f (%s); waited %s.\n",
+					load, p.Threshold, p.Source, waited.Round(time.Second))
+			},
+			OnResourceHold: func(sample buildslot.MachineSample, reason string) {
+				job.update(func(j *buildslot.Job) {
+					j.Load, j.ResourceHold = sample.Load, reason
+					if reason != "" {
+						j.Gate = "resource hold"
+					} else {
+						j.Gate = ""
+					}
+				})
+				if reason != "" {
+					fmt.Fprintf(os.Stderr, "commandem: slot: held: %s\n", reason)
+				}
 			},
 			OnWait: func(st []buildslot.SlotState, position int) {
 				job.update(func(j *buildslot.Job) { j.Position = position })
@@ -326,7 +370,10 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 			}
 			return slotWaitFailed(job, label, err, gotSig, time.Now())
 		}
-		job.update(func(j *buildslot.Job) { j.State, j.StartedAt, j.Position = buildslot.JobRunning, time.Now(), 0 })
+		job.update(func(j *buildslot.Job) {
+			j.State, j.StartedAt, j.Position = buildslot.JobRunning, time.Now(), 0
+			j.Gate, j.ResourceHold = "", ""
+		})
 		slotActiveJob = job
 		defer held.Release()
 		child.Env = append(child.Env, slotHeldEnv+"=1")
