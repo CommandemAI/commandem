@@ -385,23 +385,45 @@ func orgCreate(ctx context.Context, env *teamclient.Env, cmd *cobra.Command, nam
 		}
 	}
 	recFile, _ := cmd.Flags().GetString("recovery-file")
+	consent, _ := cmd.Flags().GetBool("show-recovery-code")
+	interactive := stdinIsInteractive() && isTerminal(os.Stdout)
+	if recFile != "" && consent {
+		return orgUsage("pass --recovery-file or --show-recovery-code, not both")
+	}
+	if recFile == "" && !consent {
+		if !interactive || jsonOut {
+			fmt.Fprintf(os.Stderr, "commandem: %s\n", recoveryRefusal)
+			return 2
+		}
+		fmt.Fprint(os.Stderr, "The recovery code will be shown once on this screen. Type show to allow that (anything else cancels and creates nothing): ")
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		if !strings.EqualFold(strings.TrimSpace(line), "show") {
+			fmt.Fprintf(os.Stderr, "commandem: %s\n", recoveryRefusal)
+			return 2
+		}
+		consent = true
+	}
+	var reserved *os.File
 	if recFile != "" {
-		if err := recoveryFilePreflight(recFile); err != nil {
+		f, err := reserveRecoveryFile(recFile)
+		if err != nil {
 			return orgFail(err)
 		}
+		reserved = f
 	}
 	res, err := env.Create(ctx, name, server, email)
 	if err != nil {
+		if reserved != nil {
+			reserved.Close()
+			os.Remove(recFile)
+		}
 		return orgFail(err)
 	}
 	view := teamclient.WorkspaceView{SchemaVersion: 1, Workspace: res.Workspace, Server: res.Server,
 		Label: res.Label, Role: "owner", Fingerprint: res.Fingerprint}
-	if recFile != "" {
-		if err := writeRecoveryFile(recFile, res.RecoveryCode); err != nil {
-			// The organization exists and the code cannot be shown again, so
-			// fall back to the one place it is still safe: stdout, once.
-			fmt.Fprintf(os.Stderr, "commandem: could not write the recovery file (%v); the code is printed once below instead.\n", err)
-			recFile = ""
+	if reserved != nil {
+		if err := fillRecoveryFile(reserved, res.RecoveryCode); err != nil {
+			return orgFail(errors.New(recoveryStorageFailed(res.Workspace, err)))
 		}
 	}
 	if jsonOut {
@@ -409,7 +431,7 @@ func orgCreate(ctx context.Context, env *teamclient.Env, cmd *cobra.Command, nam
 		if recFile != "" {
 			out["recovery_file"] = recFile
 		} else {
-			out["recovery_code"] = res.RecoveryCode // explicit --json: stdout, once
+			out["recovery_code"] = res.RecoveryCode // explicit consent: stdout, once
 		}
 		return orgJSON(out)
 	}
@@ -417,7 +439,7 @@ func orgCreate(ctx context.Context, env *teamclient.Env, cmd *cobra.Command, nam
 	switch {
 	case recFile != "":
 		fmt.Printf("Recovery code written to %s (mode 0600).\n%s\nMove it into a password manager, then delete the file.\n", recFile, recoveryAdvice)
-	case stdinIsInteractive() && isTerminal(os.Stdout):
+	case interactive:
 		if !showRecoveryOnce(os.Stdout, bufio.NewReader(os.Stdin), res.RecoveryCode) {
 			fmt.Fprintln(os.Stderr, "commandem: the recovery code was shown but not confirmed as stored; it cannot be shown again.")
 			return 1

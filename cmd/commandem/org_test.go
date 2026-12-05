@@ -152,3 +152,20 @@ func TestShowRecoveryOnceNeedsTheConfirmationAndErases(t *testing.T) {
 		t.Fatal("an unconfirmed view must not erase")
 	}
 }
+
+func TestRecoveryStorageFailureNeverCarriesTheCode(t *testing.T) {
+	const code = "SYNTH-AAAA-BBBB"
+	f, err := os.CreateTemp(t.TempDir(), "r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Close() // writing to a closed handle fails
+	werr := fillRecoveryFile(f, code)
+	if werr == nil {
+		t.Fatal("a failed write must be reported")
+	}
+	msg := recoveryStorageFailed("ws-1", werr)
+	if strings.Contains(msg, code) || !strings.Contains(msg, "WAS created") || !strings.Contains(msg, "no verb") {
+		t.Fatalf("honest message without the code expected: %s", msg)
+	}
+}
