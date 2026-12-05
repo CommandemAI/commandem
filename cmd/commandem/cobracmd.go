@@ -2328,6 +2328,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("passphrase", false, "Encrypt with a key derived from a passphrase (PBKDF2-SHA256, 600000 iterations) read from the terminal or one line of stdin, never argv. Also needed to restore such an archive.")
 				fs.String("key-file", "", "With --restore: read the exported backup key from this file (- for stdin) when the Keychain does not have it.")
 				fs.Bool("claude-sessions", false, "Also archive Claude chat transcripts from ~/.claude/projects (credentials, tokens and key files are never included).")
+				fs.Bool("restore-claude-sessions", false, "With --restore: also write archived Claude chat transcripts back to ~/.claude/projects (skipped and counted otherwise).")
 				fs.Bool("include-large", false, "Also archive the large non-state trees the default skips (research-archive, orchestration, codex-accounts, caches, diagnostics, ...); can be hundreds of GB.")
 			}, cmdBackup),
 		leafCobra("sync-state [flags]",

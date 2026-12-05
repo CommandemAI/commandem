@@ -2198,7 +2198,7 @@ section above or in `commandem <verb> -h`.
 - **Self-management:** `version`; `update` self-update; `man` generate a
   groff man page (commandem.1) for the whole verb surface from the live cobra
   tree (dep-free roff, one comprehensive page); `backup`
-  export/restore state; `prefs` global preferences -- stored as a
+  export/restore state (`--encrypt` AES-256-GCM with the key in the login Keychain, `--passphrase`, `--claude-sessions`; `backup key export` prints the key once, to store in a password manager, so a backup survives losing this Mac); `prefs` global preferences -- stored as a
   hand-editable `settings.toml` (TOML, so it takes comments; migrated once
   from the legacy `preferences.json`). `prefs --edit` opens it in $EDITOR
   (seeding a documented template); `prefs --json` emits the effective

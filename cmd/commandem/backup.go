@@ -123,6 +123,7 @@ func cmdBackup(cmd *cobra.Command, args []string) int {
 	usePass, _ := cmd.Flags().GetBool("passphrase")
 	keyFile, _ := cmd.Flags().GetString("key-file")
 	claude, _ := cmd.Flags().GetBool("claude-sessions")
+	restoreClaude, _ := cmd.Flags().GetBool("restore-claude-sessions")
 
 	if len(args) > 0 {
 		if len(args) == 2 && args[0] == "key" && args[1] == "export" {
@@ -139,7 +140,7 @@ func cmdBackup(cmd *cobra.Command, args []string) int {
 	}
 
 	if restore != "" {
-		ro := restoreOptions{SkipConfirm: yes, RequireEncrypted: encrypt, KeyStore: defaultBackupKeyStore()}
+		ro := restoreOptions{SkipConfirm: yes, RequireEncrypted: encrypt, KeyStore: defaultBackupKeyStore(), RestoreClaudeSessions: restoreClaude}
 		if keyFile != "" {
 			if keyFile == "-" && !yes {
 				fmt.Fprintln(os.Stderr, "commandem: --key-file - reads stdin; pass --yes to skip the confirmation prompt.")
@@ -210,7 +211,7 @@ func createBackupWithOptions(output, supportDir string, opts backupOptions) int 
 			var salt [16]byte
 			if _, err = rand.Read(salt[:]); err == nil {
 				if key, err = derivePassphraseKey(opts.Passphrase, salt[:], backupPBKDF2Iter); err == nil {
-					hdr = newBackupHeader(backupModePassphrase, [8]byte{}, salt, backupPBKDF2Iter)
+					hdr, err = newBackupHeader(backupModePassphrase, [8]byte{}, salt, backupPBKDF2Iter)
 				}
 			}
 		} else {
@@ -220,7 +221,7 @@ func createBackupWithOptions(output, supportDir string, opts backupOptions) int 
 			}
 			var id [8]byte
 			if id, key, err = loadOrCreateBackupKey(ks); err == nil {
-				hdr = newBackupHeader(backupModeKey, id, [16]byte{}, 0)
+				hdr, err = newBackupHeader(backupModeKey, id, [16]byte{}, 0)
 			}
 		}
 		if err != nil {
@@ -229,7 +230,10 @@ func createBackupWithOptions(output, supportDir string, opts backupOptions) int 
 		}
 	}
 
-	f, err := os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	// Write to a temp file beside the target and rename it into place after an
+	// fsync, so a failed run never leaves a partial archive or clobbers an
+	// existing backup at the same path.
+	f, err := os.CreateTemp(filepath.Dir(output), "."+filepath.Base(output)+".tmp-*")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: create backup: %v\n", err)
 		return 1
@@ -291,9 +295,15 @@ func createBackupWithOptions(output, supportDir string, opts backupOptions) int 
 	if cw != nil {
 		closeErr = errors.Join(closeErr, cw.Close())
 	}
+	if walkErr == nil && closeErr == nil {
+		closeErr = f.Sync()
+	}
 	closeErr = errors.Join(closeErr, f.Close())
+	if walkErr == nil && closeErr == nil {
+		closeErr = os.Rename(f.Name(), output)
+	}
 	if walkErr != nil || closeErr != nil {
-		os.Remove(output)
+		os.Remove(f.Name())
 		fmt.Fprintf(os.Stderr, "commandem: backup failed: %v\n", errors.Join(walkErr, closeErr))
 		return 1
 	}
@@ -387,6 +397,9 @@ type restoreOptions struct {
 	KeyText          string         // contents of --key-file, tried when the store has no key
 	Passphrase       string
 	Home             string // "" means os.UserHomeDir()
+	// RestoreClaudeSessions writes archived Claude chat transcripts back under
+	// ~/.claude/projects. Without it they are skipped and counted.
+	RestoreClaudeSessions bool
 }
 
 func restoreBackup(archive, supportDir string, skipConfirm bool) int {
@@ -462,6 +475,23 @@ func restoreBackupWithOptions(archive, supportDir string, ro restoreOptions) int
 		}
 	}
 
+	home := ro.Home
+	if home == "" {
+		home, _ = os.UserHomeDir()
+	}
+	claudeRoot := ""
+	if home != "" {
+		claudeRoot = filepath.Join(home, ".claude", "projects")
+	}
+
+	// Pass 2: validate every entry before writing anything. Only directories
+	// and regular files are ever restored; links of any kind are refused.
+	if err := scanBackupTar(open); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: refusing to restore: %v\n", err)
+		return 1
+	}
+
+	// Pass 3: extract. Nothing is written through a symlink.
 	r, err := open()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -474,12 +504,8 @@ func restoreBackupWithOptions(archive, supportDir string, ro restoreOptions) int
 	}
 	defer gr.Close()
 
-	home := ro.Home
-	if home == "" {
-		home, _ = os.UserHomeDir()
-	}
 	tr := tar.NewReader(gr)
-	fileCount := 0
+	fileCount, skippedClaude := 0, 0
 	for {
 		header, err := tr.Next()
 		if err == io.EOF {
@@ -492,16 +518,20 @@ func restoreBackupWithOptions(archive, supportDir string, ro restoreOptions) int
 
 		root, name := supportDir, header.Name
 		if rest, ok := strings.CutPrefix(header.Name, claudeSessionsPrefix); ok {
-			if home == "" {
-				fmt.Fprintf(os.Stderr, "commandem: skipping %s: no home directory\n", header.Name)
+			if !ro.RestoreClaudeSessions || claudeRoot == "" {
+				skippedClaude++
 				continue
 			}
-			root, name = filepath.Join(home, ".claude", "projects"), rest
+			root, name = claudeRoot, rest
 		}
 		target, ok := withinDir(root, name)
 		if !ok {
 			fmt.Fprintf(os.Stderr, "commandem: skipping unsafe path: %s\n", header.Name)
 			continue
+		}
+		if err := refuseSymlinkPath(root, target); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: refusing to restore through a symlink: %v\n", err)
+			return 1
 		}
 
 		switch header.Typeflag {
@@ -515,7 +545,11 @@ func restoreBackupWithOptions(archive, supportDir string, ro restoreOptions) int
 				fmt.Fprintf(os.Stderr, "commandem: mkdir parent: %v\n", err)
 				return 1
 			}
-			out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, os.FileMode(header.Mode)&0o777)
+			if err := refuseSymlinkPath(root, target); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: refusing to restore through a symlink: %v\n", err)
+				return 1
+			}
+			out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|openNoFollow, os.FileMode(header.Mode)&0o777)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "commandem: write: %v\n", err)
 				return 1
@@ -530,7 +564,64 @@ func restoreBackupWithOptions(archive, supportDir string, ro restoreOptions) int
 	}
 
 	fmt.Printf("Restored %d file(s) to %s.\n", fileCount, supportDir)
+	if skippedClaude > 0 {
+		fmt.Printf("Skipped %d Claude session entr(ies); pass --restore-claude-sessions to restore them to ~/.claude/projects.\n", skippedClaude)
+	}
 	return 0
+}
+
+// scanBackupTar reads every tar header once and refuses the archive if any
+// entry is a link or other special file. Unsafe paths are left to the
+// extractor, which skips them.
+func scanBackupTar(open func() (io.Reader, error)) error {
+	r, err := open()
+	if err != nil {
+		return err
+	}
+	gr, err := gzip.NewReader(r)
+	if err != nil {
+		return fmt.Errorf("gzip reader: %w", err)
+	}
+	defer gr.Close()
+	tr := tar.NewReader(gr)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("tar: %w", err)
+		}
+		switch h.Typeflag {
+		case tar.TypeDir, tar.TypeReg:
+		default:
+			return fmt.Errorf("entry %q is a link or special file (type %q); backups never contain them", h.Name, string(h.Typeflag))
+		}
+	}
+}
+
+// refuseSymlinkPath returns an error when any existing component of target
+// beneath root (the root itself excluded) is a symlink.
+func refuseSymlinkPath(root, target string) error {
+	rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(target))
+	if err != nil || rel == "." {
+		return err
+	}
+	cur := filepath.Clean(root)
+	for _, part := range strings.Split(rel, string(os.PathSeparator)) {
+		cur = filepath.Join(cur, part)
+		fi, err := os.Lstat(cur)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%s", cur)
+		}
+	}
+	return nil
 }
 
 // resolveRestoreKey finds the key for an encrypted archive: passphrase mode
