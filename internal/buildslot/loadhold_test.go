@@ -1,6 +1,7 @@
 package buildslot
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,29 +16,76 @@ func holdPolicy(maxWait time.Duration) LoadPolicy {
 
 func fakeLoad(v *atomic.Value) func() float64 { return func() float64 { return v.Load().(float64) } }
 
+// loadSteps is a load source driven by how often the queue reads it, not by
+// the wall clock: it reports hi until it has been read drops times, then lo.
+// A read can be made slow (lag) to simulate a loaded machine. onRead, when set,
+// runs after each read with the read count.
+type loadSteps struct {
+	hi, lo float64
+	drops  int32
+	lag    time.Duration
+	reads  atomic.Int32
+	onRead func(n int32)
+}
+
+func (l *loadSteps) read() float64 {
+	if l.lag > 0 {
+		time.Sleep(l.lag)
+	}
+	n := l.reads.Add(1)
+	if l.onRead != nil {
+		l.onRead(n)
+	}
+	if n > l.drops {
+		return l.lo
+	}
+	return l.hi
+}
+
 // (a) above the threshold a new job waits (another job is running, so the
 // sole-job exit does not apply) and is admitted once the load drops.
 // (b) the running job keeps its slot throughout.
-func TestLoadHoldWaitsThenAdmitsWhenLoadDrops(t *testing.T) {
+//
+// Hermetic (2026-12-04): this failed in a loaded batch at 10.7 s because the
+// load drop and both waits were wall-clock timers (a 300 ms sleep, a 400 ms
+// and a 5 s budget) racing slow lock and status I/O. The drop is now keyed to
+// the number of load reads; the contexts are hang caps, never the assertion.
+func TestLoadHoldWaitsThenAdmitsWhenLoadDrops(t *testing.T) { runLoadHoldDrop(t, 0) }
+
+// Control: the same scenario with every load read slowed to 1.5 s, as on a
+// loaded machine. A wall-clock budget cannot pass this; the read-count one can.
+func TestLoadHoldDropSurvivesSlowLoadReads(t *testing.T) { runLoadHoldDrop(t, 1500*time.Millisecond) }
+
+func runLoadHoldDrop(t *testing.T, lag time.Duration) {
 	isolate(t)
 	two := func() int { return 2 }
-	running, err := tryFor(t, Request{N: two, Label: "running"}, time.Second)
+	running, err := tryFor(t, Request{N: two, Label: "running"}, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer running.Release()
-	var load atomic.Value
-	load.Store(47.0)
-	req := Request{N: two, Label: "new", Policy: holdPolicy(time.Hour), Load: fakeLoad(&load)}
-	if h, err := tryFor(t, req, 400*time.Millisecond); err == nil {
+	ls := &loadSteps{hi: 47, lo: 20, drops: 1 << 30, lag: lag}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	// Held: cancel the first wait once the queue has re-read the load three
+	// times and still declined to admit.
+	ls.onRead = func(n int32) {
+		if n >= 3 {
+			cancel()
+		}
+	}
+	req := Request{N: two, Label: "new", Policy: holdPolicy(time.Hour), Load: ls.read}
+	if h, err := AcquireWith(ctx, req); err == nil {
 		h.Release()
 		t.Fatal("job admitted at load 47 > 40 while another job ran")
 	}
 	if st, _ := Status(2); !st[0].Busy {
 		t.Fatal("the running job lost its slot")
 	}
-	go func() { time.Sleep(300 * time.Millisecond); load.Store(20.0) }()
-	h, err := tryFor(t, req, 5*time.Second)
+	// Now the load drops after two more reads.
+	ls.onRead = nil
+	ls.drops = ls.reads.Load() + 2
+	h, err := tryFor(t, req, time.Minute)
 	if err != nil {
 		t.Fatalf("not admitted after load dropped: %v", err)
 	}
