@@ -18,8 +18,10 @@ Flags:
       --depends-on strings        With --set/--add: dependency refs (Project@m-id or legacy Project#N); empty clears.
       --design string             Design path/URL with --set/--set-campaign; otherwise Mission N to print.
       --due string                With --set/--add/--*-campaign: a target date (YYYY-MM-DD).
+      --due-subject string        Edit a calendar due date by stable Mission, Campaign, or open owner-step ID.
       --estimate string           With --set/--add: shared coarse estimate (XS|S|M|L|XL); empty clears it.
       --expect-id string          With --set N: refuse unless Mission N has this durable id (m-xxxxxxxx), so a list that moved since the index was read is never edited by position.
+      --expected-due string       With --due-subject: require this previous date. An empty value means undated.
       --force                     Allow moving to now with an unapproved design; records a comment.
       --from-chat string          With --add-task --task-state ask: the chat session that raised this owner step (defaults to $COMMANDEM_CHAT_ADDRESS).
   -h, --help                      help for roadmap
