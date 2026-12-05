@@ -32,6 +32,7 @@ func cmdAttnFeedback(cmd *cobra.Command, args []string) int {
 		agent, _ := cmd.Flags().GetString("agent")
 		chatProject, _ := cmd.Flags().GetString("chat-project")
 		rule, _ := cmd.Flags().GetString("rule")
+		sourceItemKind, _ := cmd.Flags().GetString("source-item-kind")
 		privacy, _ := cmd.Flags().GetString("privacy")
 		early, _ := cmd.Flags().GetBool("ended-early")
 		fromStdin, _ := cmd.Flags().GetBool("text-stdin")
@@ -45,7 +46,7 @@ func cmdAttnFeedback(cmd *cobra.Command, args []string) int {
 			text = string(b)
 		}
 		ex, err := attnfeedback.Record(path, attnfeedback.Example{
-			TurnID: turn, Agent: agent, Project: chatProject, Rule: rule,
+			TurnID: turn, Agent: agent, Project: chatProject, Rule: rule, SourceItemKind: sourceItemKind,
 			Label: label, Text: text, EndedEarly: early,
 		}, privacy, time.Now())
 		if err != nil {
@@ -117,7 +118,7 @@ func cmdAttnFeedback(cmd *cobra.Command, args []string) int {
 		if res.Advisory {
 			note = fmt.Sprintf(" (advisory: fewer than %d replayable examples)", attnfeedback.AdvisoryBelow)
 		}
-		fmt.Printf("replayed %d, correct %d, accuracy %.1f%%, floor %.0f%%%s\n",
+		fmt.Printf("text classifier replayed %d, correct %d, accuracy %.1f%%, floor %.0f%%%s\n",
 			res.Replayed, res.Correct, res.Accuracy*100, res.Floor*100, note)
 		for _, m := range res.Misses {
 			fmt.Printf("  miss: turn %s labeled %s\n", m.TurnID, m.Label)

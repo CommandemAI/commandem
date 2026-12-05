@@ -378,6 +378,9 @@ final class NeedsYouChatMarkers {
     static let shared = NeedsYouChatMarkers()
 
     private(set) var byProject: [String: NeedsYouChatMarker] = [:]
+    /// Automatic pills require an explicit chat-ask row. The navigation
+    /// marker can point at a roadmap or stalled item without showing a pill.
+    private var askByProject: [String: NeedsYouChatMarker] = [:]
     /// Bumped by Go to chat; the pane scrolls to the anchor when it changes.
     private(set) var jumpToken: [String: Int] = [:]
     /// Bumped by "Branch from here"; the pane forks at the anchored message.
@@ -431,12 +434,19 @@ final class NeedsYouChatMarkers {
     func visibleMessage(for project: String, session: String? = nil,
                         in messages: [CommandemChat.ChatMessage]) -> UUID? {
         if let r = raisedTurn[project], messages.contains(where: { $0.id == r }) { return r }
-        let m = byProject[project]
+        let m = askByProject[project]
         guard let id = NeedsYouAnchor.resolve(m?.anchor, in: messages, excerpt: m?.excerpt),
               !acknowledgedTurns.contains(id) else { return nil }
         if !persistedKeys.isEmpty, let msg = messages.first(where: { $0.id == id }),
            persistedKeys.contains(Self.turnKey(session: session, message: msg)) { return nil }
         return id
+    }
+
+    func pillProvenance(for project: String, session: String? = nil, turn: UUID,
+                        in messages: [CommandemChat.ChatMessage]) -> (sourceItemKind: String, rule: String)? {
+        guard visibleMessage(for: project, session: session, in: messages) == turn else { return nil }
+        if raisedTurn[project] == turn { return ("owner_feedback", "manual_raise") }
+        return (NeedsYouItem.Kind.stalled.rawValue, "last_ask")
     }
 
     func token(for project: String) -> Int { jumpToken[project] ?? 0 }
@@ -451,27 +461,42 @@ final class NeedsYouChatMarkers {
         branchToken[project, default: 0] += 1
     }
 
-    /// Rebuild from the current list: one marker per project, the first item
-    /// that carries an anchor.
+    /// Keep the first navigation anchor and the first verified ask per
+    /// project. A roadmap step can have an exact chat anchor for navigation.
     func reconcile(items: [NeedsYouItem]) {
         var next: [String: NeedsYouChatMarker] = [:]
-        for it in items {
-            guard (it.kind == .ownerStep || it.kind == .stalled), let a = it.anchor, !a.isEmpty,
-                  next[it.project] == nil else { continue }
-            next[it.project] = NeedsYouChatMarker(itemID: it.id, anchor: a, excerpt: it.askExcerpt ?? "")
+        var nextAsks: [String: NeedsYouChatMarker] = [:]
+        for item in items {
+            guard item.kind == .ownerStep || item.kind == .stalled,
+                  let anchor = item.anchor, !anchor.isEmpty else { continue }
+            let marker = NeedsYouChatMarker(itemID: item.id, anchor: anchor, excerpt: item.askExcerpt ?? "")
+            if next[item.project] == nil { next[item.project] = marker }
+
+            // The Go inbox emits this combination only when AsksOwner
+            // identifies an actual asking turn. Generic stalled rows share
+            // the item kind, so require the exact ask row and excerpt.
+            if item.kind == .stalled, item.id == "asked:\(item.project)",
+               item.reasonKind == "waiting_on_you", anchor == NeedsYouAnchor.lastAsk,
+               NeedsYouAnchor.matchTail(item.askExcerpt) != nil, nextAsks[item.project] == nil {
+                nextAsks[item.project] = marker
+            }
         }
         if next != byProject { byProject = next }
+        if nextAsks != askByProject { askByProject = nextAsks }
     }
 
     #if DEBUG
     /// Live-snapshot scenario only: put the Needs you marker on a project's chat.
     func setMarkerForLiveScenario(project: String, anchor: String, excerpt: String) {
-        byProject[project] = NeedsYouChatMarker(itemID: "live:\(project)", anchor: anchor, excerpt: excerpt)
+        let marker = NeedsYouChatMarker(itemID: "live:\(project)", anchor: anchor, excerpt: excerpt)
+        byProject[project] = marker
+        askByProject[project] = marker
     }
     #endif
 
     func clear(itemID: String) {
         byProject = byProject.filter { $0.value.itemID != itemID }
+        askByProject = askByProject.filter { $0.value.itemID != itemID }
     }
 
     /// Go to chat: make sure the marker exists for `anchor` and ask the pane to

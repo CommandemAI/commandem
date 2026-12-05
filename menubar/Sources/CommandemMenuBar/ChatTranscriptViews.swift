@@ -2604,10 +2604,15 @@ extension ChatPaneView {
                 ShareContent.present(text)
             },
             attentionFeedback: { label, m in
+                let provenance = NeedsYouChatMarkers.shared.pillProvenance(for: project,
+                    session: chat.sessionID, turn: m.id, in: chat.messages)
+                let sourceItemKind = label == .missedAsk ? "unanchored" : (provenance?.sourceItemKind ?? "unknown")
+                let rule = label == .missedAsk ? "no_pill" : (provenance?.rule ?? "unobserved")
                 AttentionFeedback.shared.submit(
                     AttentionFeedbackRequest(label: label, turnID: NeedsYouChatMarkers.turnKey(session: chat.sessionID, message: m),
                                              agent: chatAgent, project: project,
-                                             privacy: privacyMode.rawValue, text: m.text),
+                                             privacy: privacyMode.rawValue, text: m.text,
+                                             sourceItemKind: sourceItemKind, rule: rule),
                     messageID: m.id, commandemPath: model.commandemPath)
             },
             readAloud: { text in

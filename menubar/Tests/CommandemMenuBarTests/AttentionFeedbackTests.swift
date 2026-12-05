@@ -13,7 +13,11 @@ final class AttentionFeedbackTests: XCTestCase {
         let asking = CommandemChat.ChatMessage(role: "assistant", text: "Two ways to fix it. \(ask)")
         let all = [CommandemChat.ChatMessage(role: "user", text: "fix it"), asking]
         let m = NeedsYouChatMarkers()
-        m.requestBranch(project: "p", anchor: NeedsYouAnchor.lastAsk, excerpt: ask)
+        var item = NeedsYouItem(id: "asked:p", kind: .stalled, project: "p", reason: "Waiting on you")
+        item.anchor = NeedsYouAnchor.lastAsk
+        item.askExcerpt = ask
+        item.reasonKind = "waiting_on_you"
+        m.reconcile(items: [item])
         return (m, all, asking)
     }
 

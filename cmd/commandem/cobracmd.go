@@ -1848,6 +1848,7 @@ func subcommands() []*cobra.Command {
 				fs.String("agent", "", "With record: the chat's agent.")
 				fs.String("chat-project", "", "With record: the project the chat belongs to.")
 				fs.String("rule", "", "With record: the rule that fired (derived from the text when empty).")
+				fs.String("source-item-kind", "", "With record: the source kind of the Needs-you pill, when known.")
 				fs.String("privacy", "standard", "With record: the chat's privacy mode; incognito and strict store no text.")
 				fs.Bool("ended-early", false, "With record: the turn ended early (limit, error or stop).")
 				fs.Bool("text-stdin", false, "With record: read the message text from stdin (redacted before it is stored).")
