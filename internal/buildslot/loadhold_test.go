@@ -1,9 +1,12 @@
 package buildslot
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -15,29 +18,198 @@ func holdPolicy(maxWait time.Duration) LoadPolicy {
 
 func fakeLoad(v *atomic.Value) func() float64 { return func() float64 { return v.Load().(float64) } }
 
+// stepTimer records the wall time of each named step of a load-hold test so a
+// failure under machine load names the slow one (2026-12-04 instrument: the
+// 10.7 s flake was never reproduced, so the next recurrence must say where the
+// time went). Steps: load read, status-file I/O, a queue-lock probe, total.
+type stepTimer struct {
+	mu    sync.Mutex
+	start time.Time
+	steps []stepTime
+}
+
+type stepTime struct {
+	name string
+	d    time.Duration
+}
+
+func newStepTimer() *stepTimer { return &stepTimer{start: time.Now()} }
+
+func (st *stepTimer) add(name string, d time.Duration) {
+	st.mu.Lock()
+	st.steps = append(st.steps, stepTime{name, d})
+	st.mu.Unlock()
+}
+
+// time runs f and records its duration under name.
+func (st *stepTimer) time(name string, f func()) {
+	t0 := time.Now()
+	f()
+	st.add(name, time.Since(t0))
+}
+
+// lockProbe measures one acquire and release of the general queue lock, the
+// same file lock the queue takes every poll.
+func (st *stepTimer) lockProbe() {
+	st.time("lock wait (probe)", func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if f, err := queueLock(ctx, queueGeneral); err == nil {
+			closeQueue(f)
+		}
+	})
+}
+
+func (st *stepTimer) report() string {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	var b strings.Builder
+	b.WriteString("load-hold step timings:")
+	for _, s := range st.steps {
+		b.WriteString("\n  " + s.name + ": " + s.d.Round(time.Millisecond).String())
+	}
+	b.WriteString("\n  total: " + time.Since(st.start).Round(time.Millisecond).String())
+	return b.String()
+}
+
+// logger is the part of *testing.T the failure dump needs, so a fake can
+// prove the dump is printed on a failure and only then.
+type logger interface {
+	Failed() bool
+	Logf(format string, args ...any)
+}
+
+func dumpTimingsOnFail(l logger, st *stepTimer) {
+	if l.Failed() {
+		l.Logf("%s", st.report())
+	}
+}
+
+type fakeLogger struct {
+	failed bool
+	out    []string
+}
+
+func (f *fakeLogger) Failed() bool { return f.failed }
+func (f *fakeLogger) Logf(format string, args ...any) {
+	f.out = append(f.out, fmt.Sprintf(format, args...))
+}
+
+func TestLoadHoldTimingsPrintedOnFailureOnly(t *testing.T) {
+	isolate(t)
+	st := newStepTimer()
+	st.time("load read", func() { time.Sleep(2 * time.Millisecond) })
+	st.add("status-file I/O", 7*time.Millisecond)
+	st.lockProbe()
+	pass := &fakeLogger{}
+	dumpTimingsOnFail(pass, st)
+	if len(pass.out) != 0 {
+		t.Fatalf("timings printed on a passing test: %v", pass.out)
+	}
+	fail := &fakeLogger{failed: true}
+	dumpTimingsOnFail(fail, st)
+	if len(fail.out) != 1 {
+		t.Fatalf("want one dump on failure, got %v", fail.out)
+	}
+	for _, want := range []string{"load read", "status-file I/O: 7ms", "lock wait (probe)", "total:"} {
+		if !strings.Contains(fail.out[0], want) {
+			t.Fatalf("dump missing %q:\n%s", want, fail.out[0])
+		}
+	}
+}
+
+// loadSteps is a load source driven by how often the queue reads it, not by
+// the wall clock: it reports hi until it has been read drops times, then lo.
+// A read can be made slow (lag) to simulate a loaded machine. onRead, when set,
+// runs after each read with the read count.
+type loadSteps struct {
+	hi, lo float64
+	drops  int32
+	lag    time.Duration
+	reads  atomic.Int32
+	onRead func(n int32)
+	timer  *stepTimer
+}
+
+func (l *loadSteps) read() float64 {
+	if l.timer != nil {
+		defer func(t0 time.Time) { l.timer.add("load read", time.Since(t0)) }(time.Now())
+	}
+	if l.lag > 0 {
+		time.Sleep(l.lag)
+	}
+	n := l.reads.Add(1)
+	if l.onRead != nil {
+		l.onRead(n)
+	}
+	if n > l.drops {
+		return l.lo
+	}
+	return l.hi
+}
+
 // (a) above the threshold a new job waits (another job is running, so the
 // sole-job exit does not apply) and is admitted once the load drops.
 // (b) the running job keeps its slot throughout.
-func TestLoadHoldWaitsThenAdmitsWhenLoadDrops(t *testing.T) {
+//
+// Hermetic (2026-12-04): this failed in a loaded batch at 10.7 s because the
+// load drop and both waits were wall-clock timers (a 300 ms sleep, a 400 ms
+// and a 5 s budget) racing slow lock and status I/O. The drop is now keyed to
+// the number of load reads; the contexts are hang caps, never the assertion.
+func TestLoadHoldWaitsThenAdmitsWhenLoadDrops(t *testing.T) { runLoadHoldDrop(t, 0) }
+
+// Control: the same scenario with every load read slowed to 1.5 s, as on a
+// loaded machine. A wall-clock budget cannot pass this; the read-count one can.
+func TestLoadHoldDropSurvivesSlowLoadReads(t *testing.T) { runLoadHoldDrop(t, 1500*time.Millisecond) }
+
+func runLoadHoldDrop(t *testing.T, lag time.Duration) {
 	isolate(t)
+	timer := newStepTimer()
+	defer func() {
+		if t.Failed() {
+			timer.lockProbe() // sampled after the failure: is the lock itself slow now?
+		}
+		dumpTimingsOnFail(t, timer)
+	}()
+	status := func() []SlotState {
+		var st []SlotState
+		timer.time("status-file I/O", func() { st, _ = Status(2) })
+		return st
+	}
 	two := func() int { return 2 }
-	running, err := tryFor(t, Request{N: two, Label: "running"}, time.Second)
+	var running *Held
+	var err error
+	timer.time("acquire running job", func() { running, err = tryFor(t, Request{N: two, Label: "running"}, time.Minute) })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer running.Release()
-	var load atomic.Value
-	load.Store(47.0)
-	req := Request{N: two, Label: "new", Policy: holdPolicy(time.Hour), Load: fakeLoad(&load)}
-	if h, err := tryFor(t, req, 400*time.Millisecond); err == nil {
-		h.Release()
+	ls := &loadSteps{hi: 47, lo: 20, drops: 1 << 30, lag: lag, timer: timer}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	// Held: cancel the first wait once the queue has re-read the load three
+	// times and still declined to admit.
+	ls.onRead = func(n int32) {
+		if n >= 3 {
+			cancel()
+		}
+	}
+	req := Request{N: two, Label: "new", Policy: holdPolicy(time.Hour), Load: ls.read}
+	var h1 *Held
+	var err1 error
+	timer.time("held acquire (cancelled after 3 reads)", func() { h1, err1 = AcquireWith(ctx, req) })
+	if err1 == nil {
+		h1.Release()
 		t.Fatal("job admitted at load 47 > 40 while another job ran")
 	}
-	if st, _ := Status(2); !st[0].Busy {
+	if st := status(); !st[0].Busy {
 		t.Fatal("the running job lost its slot")
 	}
-	go func() { time.Sleep(300 * time.Millisecond); load.Store(20.0) }()
-	h, err := tryFor(t, req, 5*time.Second)
+	// Now the load drops after two more reads.
+	ls.onRead = nil
+	ls.drops = ls.reads.Load() + 2
+	var h *Held
+	timer.time("acquire after drop", func() { h, err = tryFor(t, req, time.Minute) })
 	if err != nil {
 		t.Fatalf("not admitted after load dropped: %v", err)
 	}
@@ -45,7 +217,7 @@ func TestLoadHoldWaitsThenAdmitsWhenLoadDrops(t *testing.T) {
 	if h.Hold == nil || h.Hold.Outcome != "load dropped" || h.Hold.Reason != "load" {
 		t.Fatalf("hold = %+v", h.Hold)
 	}
-	if st, _ := Status(2); !st[0].Busy {
+	if st := status(); !st[0].Busy {
 		t.Fatal("the running job lost its slot after the admit")
 	}
 }
