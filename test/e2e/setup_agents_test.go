@@ -110,17 +110,18 @@ type setupAgentsJSON struct {
 		VersionState string `json:"version_state"`
 	} `json:"agents"`
 	Install *struct {
-		Agent    string   `json:"agent"`
-		Method   string   `json:"method"`
-		Version  string   `json:"version"`
-		SHA256   string   `json:"sha256"`
-		Size     int64    `json:"size_bytes"`
-		Command  []string `json:"command"`
-		Rollback []string `json:"rollback"`
-		Result   string   `json:"result"`
-		Receipt  string   `json:"receipt"`
-		SignIn   string   `json:"sign_in_command"`
-		Smoke    *struct {
+		Agent         string   `json:"agent"`
+		Method        string   `json:"method"`
+		Version       string   `json:"version"`
+		SHA256        string   `json:"sha256"`
+		Size          int64    `json:"size_bytes"`
+		Command       []string `json:"command"`
+		Rollback      []string `json:"rollback"`
+		Result        string   `json:"result"`
+		FailureDetail string   `json:"failure_detail"`
+		Receipt       string   `json:"receipt"`
+		SignIn        string   `json:"sign_in_command"`
+		Smoke         *struct {
 			Installed bool   `json:"installed"`
 			Version   string `json:"version"`
 		} `json:"smoke_check"`
@@ -225,6 +226,40 @@ func TestSetupAgentsInstallRefusedWithoutConfirm(t *testing.T) {
 // Proves: an npm install runs the exact pinned argv under the prefix of the
 // npm on PATH (fake), writes a receipt with the registry version, resolves the
 // new binary, and reports sign-in/smoke information.
+func TestSetupAgentsUsesPrivatePrefixAndReportsNPMFailure(t *testing.T) {
+	f := newSetupAgentsFixture(t)
+	out, stderr, code := f.run("", nil, "setup", "agents", "--agent", "copilot", "--install", "--plan", "--json")
+	if code != 0 {
+		t.Fatalf("plan: exit %d: %s", code, stderr)
+	}
+	plan := parseSetupAgents(t, out).Install
+	if plan == nil {
+		t.Fatal("missing install plan")
+	}
+	want := filepath.Join(f.c.home, ".local")
+	for name, argv := range map[string][]string{"install": plan.Command, "rollback": plan.Rollback} {
+		if len(argv) < 5 || argv[0] != filepath.Join(f.tools, "npm") || argv[3] != "--prefix" || argv[4] != want {
+			t.Errorf("%s must use the existing npm and a user-owned prefix: %v", name, argv)
+		}
+	}
+
+	token := "ghp_" + strings.Repeat("z", 36)
+	npm := filepath.Join(f.tools, "npm")
+	if err := os.WriteFile(npm, []byte("#!/bin/sh\nprintf 'npm error EACCES: failed in %s, Authorization: Bearer %s\\n' \"$HOME\" "+token+" >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, stderr, code = f.run("", nil, "setup", "agents", "--agent", "copilot", "--install", "--yes", "--json")
+	if code != 1 || !strings.Contains(stderr, "EACCES") {
+		t.Errorf("expected the npm diagnostic on stderr, exit=%d: %q", code, stderr)
+	}
+	if strings.Contains(stderr, token) || strings.Contains(out, token) {
+		t.Fatal("installer credential escaped redaction")
+	}
+	if got := parseSetupAgents(t, out).Install; got == nil || got.Result != "failed" || !strings.Contains(got.FailureDetail, "EACCES") {
+		t.Fatalf("missing machine-readable failure: %s", out)
+	}
+}
+
 func TestSetupAgentsInstallWithFakeNPM(t *testing.T) {
 	f := newSetupAgentsFixture(t)
 	out, errOut, code := f.run("", nil, "setup", "agents", "--agent", "copilot", "--install", "--yes", "--json")
@@ -232,7 +267,7 @@ func TestSetupAgentsInstallWithFakeNPM(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
 	r := parseSetupAgents(t, out)
-	prefix := filepath.Dir(f.tools)
+	prefix := filepath.Join(f.c.home, ".local")
 	if r.Install == nil || r.Install.Result != "installed" || r.Install.Version != "9.9.9" || r.Install.Method != "npm" {
 		t.Fatalf("install result: %s", out)
 	}
@@ -353,7 +388,7 @@ func TestSetupAgentsPlanNPMRunsNothing(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
 	r := parseSetupAgents(t, out)
-	prefix := filepath.Dir(f.tools)
+	prefix := filepath.Join(f.c.home, ".local")
 	if r.Install == nil || r.Install.Result != "planned" || r.Install.Version != "9.9.9" || r.Install.Method != "npm" {
 		t.Fatalf("plan: %s", out)
 	}

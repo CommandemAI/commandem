@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/CommandemAI/commandem/internal/acpagent"
 	"github.com/CommandemAI/commandem/internal/agentaccount"
@@ -17,6 +18,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/agentsignin"
 	"github.com/CommandemAI/commandem/internal/agentspec"
 	"github.com/CommandemAI/commandem/internal/clitracking"
+	"github.com/CommandemAI/commandem/internal/secrets"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/spf13/cobra"
@@ -45,21 +47,22 @@ type setupAgentRow struct {
 }
 
 type setupAgentInstallResult struct {
-	Agent      string         `json:"agent"`
-	Method     string         `json:"method"`
-	Source     string         `json:"source"`
-	Version    string         `json:"version,omitempty"`
-	SHA256     string         `json:"sha256,omitempty"`
-	SizeBytes  int64          `json:"size_bytes,omitempty"`
-	Command    []string       `json:"command,omitempty"`
-	Rollback   []string       `json:"rollback,omitempty"`
-	Publisher  string         `json:"publisher_note,omitempty"`
-	Result     string         `json:"result"`
-	Binary     string         `json:"binary,omitempty"`
-	PathNote   string         `json:"path_note,omitempty"`
-	ReceiptRef string         `json:"receipt,omitempty"`
-	SignIn     string         `json:"sign_in_command,omitempty"`
-	Smoke      *setupAgentRow `json:"smoke_check,omitempty"`
+	Agent         string         `json:"agent"`
+	Method        string         `json:"method"`
+	Source        string         `json:"source"`
+	Version       string         `json:"version,omitempty"`
+	SHA256        string         `json:"sha256,omitempty"`
+	SizeBytes     int64          `json:"size_bytes,omitempty"`
+	Command       []string       `json:"command,omitempty"`
+	Rollback      []string       `json:"rollback,omitempty"`
+	Publisher     string         `json:"publisher_note,omitempty"`
+	Result        string         `json:"result"`
+	FailureDetail string         `json:"failure_detail,omitempty"`
+	Binary        string         `json:"binary,omitempty"`
+	PathNote      string         `json:"path_note,omitempty"`
+	ReceiptRef    string         `json:"receipt,omitempty"`
+	SignIn        string         `json:"sign_in_command,omitempty"`
+	Smoke         *setupAgentRow `json:"smoke_check,omitempty"`
 }
 
 type setupAgentsReport struct {
@@ -409,9 +412,14 @@ func pathContainsDir(dir string) bool {
 }
 
 func installAgentViaNPM(ctx context.Context, e agentinstall.Entry, yes, plan bool, say func(string, ...any)) (*setupAgentInstallResult, int) {
-	npm, prefix, err := agentinstall.OwningNPM(exec.LookPath)
+	npm, _, err := agentinstall.OwningNPM(exec.LookPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v. Install Node.js/npm first, or follow the vendor docs: %s\n", err, e.DocsURL)
+		return nil, 1
+	}
+	prefix, err := userAgentNPMInstallPrefix()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: cannot use ~/.local as the install destination. Check that it is an accessible directory in your home folder.")
 		return nil, 1
 	}
 	registry := agentinstall.RegistryURL(e.NPMPackage)
@@ -432,7 +440,7 @@ func installAgentViaNPM(ctx context.Context, e agentinstall.Entry, yes, plan boo
 	say("  Source:    npm package %s, version %s (registry: %s)", e.NPMPackage, rel.Version, rel.SourceURL)
 	say("  Publisher: %s", note)
 	say("  Command:   %s", formatCLICommand(argv))
-	say("  Prefix:    %s (the npm on PATH owns it); no shell profile is edited", prefix)
+	say("  Prefix:    %s (in your home folder). No shell profile is edited.", prefix)
 	say("  Docs:      %s", e.DocsURL)
 	res := &setupAgentInstallResult{Agent: e.ID, Method: "npm", Source: rel.SourceURL, Version: rel.Version, Command: argv, Rollback: rollback, Publisher: note, Result: "cancelled"}
 	if plan {
@@ -443,8 +451,13 @@ func installAgentViaNPM(ctx context.Context, e agentinstall.Entry, yes, plan boo
 		fmt.Fprintln(os.Stderr, "Cancelled. Nothing was installed.")
 		return res, 1
 	}
-	if reason := runCLIUpdateProcess(ctx, e.ID, argv); reason != "" {
+	if run := runSetupNPMProcess(ctx, e.ID, argv); run.Reason != "" {
+		reason := run.Reason
 		res.Result = "failed"
+		res.FailureDetail = run.Diagnostic
+		if res.FailureDetail != "" {
+			fmt.Fprintf(os.Stderr, "commandem: npm reported: %s\n", res.FailureDetail)
+		}
 		fmt.Fprintf(os.Stderr, "commandem: install did not complete (%s). Check %s for a partial install.\n", reason, filepath.Join(prefix, "bin"))
 		_, _ = setupAgentsReceipt(agentinstall.Receipt{Agent: e.ID, Method: "npm", Source: rel.SourceURL, Version: rel.Version, Command: argv, Rollback: rollback, Result: "failed:" + reason})
 		return res, 1
@@ -542,4 +555,39 @@ func installAgentViaScript(ctx context.Context, e agentinstall.Entry, yes, plan 
 	res.Rollback = []string{"rm", expected}
 	res.Command = []string{"/bin/sh", "<downloaded " + address + ">"}
 	return finishInstall(e, res, expected, "script", address, s.SHA256)
+}
+
+// userAgentNPMInstallPrefix is independent of the npm executable's location.
+func userAgentNPMInstallPrefix() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return "", errors.New("no absolute home directory")
+	}
+	prefix := filepath.Join(home, ".local")
+	info, err := os.Lstat(prefix)
+	if errors.Is(err, os.ErrNotExist) {
+		return prefix, nil
+	}
+	if err != nil || !info.IsDir() {
+		return "", errors.New("invalid per-user npm prefix")
+	}
+	return prefix, nil
+}
+
+func scrubSetupNPMError(raw string) string {
+	clean, _ := secrets.Redact(raw)
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		clean = strings.ReplaceAll(clean, home, "~")
+	}
+	clean = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, clean)
+	runes := []rune(strings.Join(strings.Fields(clean), " "))
+	if len(runes) > 400 {
+		runes = runes[:400]
+	}
+	return string(runes)
 }

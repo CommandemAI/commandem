@@ -11,3 +11,7 @@ func runCLIUpdateProcess(context.Context, string, []string) string {
 func runCLIUpdateProcessResult(context.Context, string, []string) cliUpdateProcessResult {
 	return cliUpdateProcessResult{Reason: "update_unsupported_platform", ClosureVerified: true}
 }
+
+func runSetupNPMProcess(ctx context.Context, agent string, argv []string) cliUpdateProcessResult {
+	return runCLIUpdateProcessResult(ctx, agent, argv)
+}
