@@ -37,6 +37,25 @@ final class SourceCopyLintTests: XCTestCase {
         }
         XCTAssertEqual(hits, [], "Home was merged into Bridge; the phone must not send people to it")
     }
+
+    // Raw error text never reaches a user-facing string. localizedDescription,
+    // String(describing: error) and "\(error)" interpolation read like
+    // "The operation couldn't be completed. (NSURLErrorDomain error -1004.)";
+    // route through MobileReadFailure. Log-only lines are exempt.
+    func testNoRawErrorTextInAnySource() throws {
+        let logMarkers = ["NSLog", "os_log", "print(", "mobileChatLog", "logger.", "Logger"]
+        let patterns = [".localizedDescription", "String(describing: error", "String(describing: err",
+                        "\\(error)", "\\(err)", "\\(e)", "\\(error.", "\\(error as"]
+        var offenders: [String] = []
+        for source in try IOSSourceTree.swiftSources() where source.name != "MobileReadFailure.swift" {
+            for (n, raw) in source.text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                let line = raw.trimmingCharacters(in: .whitespaces)
+                if line.hasPrefix("//") || logMarkers.contains(where: { line.contains($0) }) { continue }
+                if patterns.contains(where: { line.contains($0) }) { offenders.append("\(source.name):\(n + 1)") }
+            }
+        }
+        XCTAssertEqual(offenders, [], "raw error text must go through MobileReadFailure")
+    }
 }
 
 /// A small Swift lexer: yields each string literal's content with its line,

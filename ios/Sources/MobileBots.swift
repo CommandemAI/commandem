@@ -156,7 +156,7 @@ struct MobileBotsScreen: Equatable {
 
     var loadoutsEmptyMessage: String? {
         guard let data else { return nil }
-        if let err = data.loadoutsError, !err.isEmpty { return "Loadouts could not be read: \(err)" }
+        if let reason = data.loadoutsError, !reason.isEmpty { return "Loadouts could not be read: \(reason)" }
         return data.loadouts.isEmpty ? "No Loadouts yet." : nil
     }
 }

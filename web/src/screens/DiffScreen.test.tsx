@@ -44,6 +44,17 @@ test("DiffScreen: a non-git project surfaces its disclosed error, never a false 
   assert.doesNotMatch(html, /No uncommitted changes\./);
 });
 
+// Web audit item 4: a server-reported diff error is a failure with Try again, not an empty state.
+test("DiffScreen: a server-reported error is an alert with Try again, not an empty-state div", () => {
+  const data: ProjectDiffResponse = { project: "Docs", working_dir: "/repo", dirty: false, files: [], error: "git diff failed" };
+  const html = renderToStaticMarkup(React.createElement(DiffScreen, { project: "Docs", resource: fixtureResource(data) }));
+  assert.match(html, /role="alert"/);
+  assert.match(html, /Try again/);
+  assert.match(html, /git diff failed/);
+  assert.doesNotMatch(html, /empty-state/);
+  assert.doesNotMatch(html, /No uncommitted changes\./);
+});
+
 test("DiffScreen: the file list shows plain-language status, a non-color glyph, the stat, and a staged badge", () => {
   const data: ProjectDiffResponse = {
     project: "Commandem",

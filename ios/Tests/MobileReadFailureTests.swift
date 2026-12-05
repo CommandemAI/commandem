@@ -54,14 +54,15 @@ final class MobileReadFailureTests: XCTestCase {
 
     // A user-facing error never shows localizedDescription (for example
     // "The operation couldn't be completed. (NSURLErrorDomain error -1004.)").
-    // The chat stream file is the one allowed use (logging and the item owned
-    // by the chat lane); every other view routes through MobileReadFailure.
+    // Only MobileReadFailure itself may name it; SourceCopyLintTests covers the
+    // wider raw-error patterns with a log-line exemption.
     func testNoViewShowsRawLocalizedDescription() throws {
-        let allowed: Set<String> = ["CommandemAPI+Chat.swift", "MobileReadFailure.swift"]
+        let allowed: Set<String> = ["MobileReadFailure.swift"]
         var offenders: [String] = []
         for source in try IOSSourceTree.swiftSources() where !allowed.contains(source.name) {
             for (n, line) in source.text.split(separator: "\n", omittingEmptySubsequences: false).enumerated()
-            where line.contains(".localizedDescription") && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+            where line.contains(".localizedDescription") && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//")
+                && !line.contains("mobileChatLog") {
                 offenders.append("\(source.name):\(n + 1)")
             }
         }

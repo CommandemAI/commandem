@@ -1,3 +1,4 @@
+import { readFailureReason } from "../api/readFailure";
 import { ResourceError } from "../components/ErrorRetry";
 import React, { useState } from "react";
 import { ApiClient, ApiError } from "../api/client";
@@ -49,7 +50,7 @@ export function QueueScreen(props: {
       if (err instanceof ApiError && err.status === 403) {
         setDispatchBlockedReason(err.message);
       } else {
-        showToast(err instanceof ApiError ? err.message : "Network error");
+        showToast(readFailureReason(err));
       }
     } finally {
       setKilling(null);

@@ -1,3 +1,4 @@
+import { readFailureReason } from "../api/readFailure";
 import { ResourceError } from "../components/ErrorRetry";
 import React, { useState } from "react";
 import { ApiClient, ApiError } from "../api/client";
@@ -82,7 +83,7 @@ export function SquadronDetailScreen(props: {
         // scope", or "start commandem web with --allow-dispatch").
         setDispatchBlockedReason(err.message);
       } else {
-        showToast(err instanceof ApiError ? err.message : "Network error");
+        showToast(readFailureReason(err));
       }
     } finally {
       setStopping(false);
