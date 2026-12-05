@@ -36,12 +36,13 @@ final class LiveChatRelaunchRecovery {
     }
     func observed(_ chat: CommandemChat) {
         let key = ObjectIdentifier(chat)
-        if let tab = chat.relaunchObservation {
+        if var tab = chat.relaunchObservation {
             guard !frozen || observedTabs[key] != nil else { return }
             guard observedTabs[key] != nil || observedTabs.count < 128 else { return }
             if recoveryTask == nil {
                 journal.discard(project: tab.project, namespace: tab.namespace)
             }
+            if frozen { tab.quitAt = observedTabs[key]?.quitAt }
             observedTabs[key] = tab
         } else if !frozen || chat.relaunchPrivacyForbidsRetention {
             if chat.relaunchPrivacyForbidsRetention {
@@ -70,8 +71,11 @@ final class LiveChatRelaunchRecovery {
     }
     func freezeForQuit(_ chats: [CommandemChat]) {
         cancelAutomaticRecovery()
+        let quit = Date()
         observedTabs = Dictionary(uniqueKeysWithValues: chats.prefix(128).compactMap { chat in
-            chat.relaunchObservation.map { (ObjectIdentifier(chat), $0) }
+            guard var observation = chat.relaunchObservation else { return nil }
+            observation.quitAt = quit
+            return (ObjectIdentifier(chat), observation)
         })
         frozen = true; publish()
     }
@@ -129,9 +133,11 @@ final class LiveChatRelaunchRecovery {
             guard !Task.isCancelled, model.commandemPath == path, !KillSentinel.active else {
                 note("CHAT-RELAUNCH-SKIP reason=history_wait_cancelled_or_gated"); return
             }
+            let visibleNamespaces = ChatStartupHistory.visibleNamespaces(projects: Set(model.projects.map(\.name)))
             var configurations: [[Data]: (CommandemChat, ChatTabStartupConfiguration)] = [:]
             var current: [LiveChatRelaunchPlan.Current] = []
             let projects = Set(model.projects.map { Data($0.name.utf8) })
+            let priorCounts = Dictionary(grouping: previous, by: { Array($0.identity.prefix(2)) }).mapValues(\.count)
             for tab in previous {
                 guard projects.contains(Data(tab.project.utf8)), ChatTabStore.isOpen(namespace: tab.namespace),
                       Data(ChatRegistry.projectName(forPaneKey: ChatRegistry.basePaneKey(tab.namespace)).utf8) == Data(tab.project.utf8) else {
@@ -154,6 +160,11 @@ final class LiveChatRelaunchRecovery {
                                         reason: "settings_privacy_or_account_changed")
                     journal.discard(project: tab.project, namespace: tab.namespace); continue
                 }
+                guard priorCounts[Array(tab.identity.prefix(2))] == 1 else {
+                    skip(tab, reason: "ambiguous_identity")
+                    journal.discard(project: tab.project, namespace: tab.namespace)
+                    continue
+                }
                 if chat.isRunning {
                     // Instrument (your-day F3, planned relaunch): this branch drops the journaled tab, including its
                     // mid-turn mark, without ever reaching the resume policy. Say what was dropped.
@@ -166,7 +177,8 @@ final class LiveChatRelaunchRecovery {
                     // turn was never continued. The provider transcript, not the journal, then decides, through the
                     // same checked path an unplanned restart uses (turn state, approval and Stop marks, policy,
                     // 10-second Undo).
-                    if tab.midTurn, tab.awaitingDecision != true {
+                    if tab.midTurn, tab.awaitingDecision != true, tab.quotaBlocked != true,
+                       chat.relaunchTurnGuard == nil {
                         Task { @MainActor [weak chat] in
                             for _ in 0..<150 {
                                 guard let chat else { return }
@@ -178,26 +190,30 @@ final class LiveChatRelaunchRecovery {
                     continue
                 }
                 configurations[tab.identity] = (chat, config)
-                current.append(.init(project: config.project, namespace: config.key, agent: config.agent,
+                var tabState = LiveChatRelaunchPlan.Current(project: config.project, namespace: config.key, agent: config.agent,
                     account: config.account, open: true, privacy: config.privacy.rawValue,
-                    stopped: !chat.canStartMountedNamedAnnounce, accountAvailable: true,
+                    stopped: !chat.canStartMountedNamedAnnounce || chat.relaunchTurnGuard == .stopped, accountAvailable: true,
                     quotaBlocked: chat.quotaHold != nil || CommandemChat.autoContinueQuotaHalt(chat.rateLimit?.severity),
-                    visible: ChatStartupHistory.visibleNamespaces(projects: Set(model.projects.map(\.name)))
-                        .contains { Data($0.utf8) == Data(tab.namespace.utf8) }))
+                    visible: visibleNamespaces
+                        .contains { Data($0.utf8) == Data(tab.namespace.utf8) })
+                if !tabState.stopped, tab.quotaBlocked == true, !cancelled, !frozen {
+                    tabState.pendingQuotaSession = await chat.restoreRelaunchQuota(tab, configuration: config)
+                    tabState.quotaBlocked = tabState.quotaBlocked || tabState.pendingQuotaSession != nil
+                }
+                current.append(tabState)
             }
+            guard !Task.isCancelled, !cancelled, !frozen else { return }
             let decisions = LiveChatRelaunchPlan.select(observed: previous, current: current,
                 restartMode: RelaunchResumePrefs.enabled(TestPrefsOverride.defaults) ? "all" : "off",
-                killed: KillSentinel.active)
-            let selected = Set(decisions.map { decision in
-                switch decision {
-                case .resume(let value): return value.observation.identity
-                case .interrupted(let value): return value.identity
-                }
-            })
+                killed: KillSentinel.active, quit: journal.previousRecordedAt ?? Date(),
+                recentHours: LiveChatRelaunchPlan.recentWindow(
+                    TestPrefsOverride.defaults.object(forKey: "commandem.chatRelaunchRecentHours")) / 3600)
+            if !previous.isEmpty && decisions.isEmpty {
+                note("CHAT-RELAUNCH-SKIP reason=no_eligible_tab")
+            }
+            let selected = Set(decisions.map { $0.observation.identity })
             for tab in previous where configurations[tab.identity] != nil && !selected.contains(tab.identity) {
                 skip(tab, reason: "policy_or_ambiguous_identity_refused_record_retired")
-                showReattachFailure(chat: configurations[tab.identity]?.0, config: configurations[tab.identity]?.1,
-                                    reason: "policy_or_ambiguous_identity_refused_record_retired")
                 journal.discard(project: tab.project, namespace: tab.namespace)
             }
             var targets: [Target] = []
@@ -207,6 +223,8 @@ final class LiveChatRelaunchRecovery {
                     skip(tab, reason: "exact_saved_session_missing")
                     configurations[tab.identity]?.0.showRelaunchInterruption("There is no exact saved session for the previous live chat. Select a conversation to reconnect; no latest session was guessed.")
                     journal.discard(project: tab.project, namespace: tab.namespace)
+                case .timerOnly:
+                    note("CHAT-RELAUNCH reason=quota_timer_rearmed")
                 case .resume(let resume):
                     guard let (chat, config) = configurations[resume.observation.identity],
                           Self.permits(config, exact: resume.exactSessionID) else {
@@ -224,13 +242,13 @@ final class LiveChatRelaunchRecovery {
                     targets.append(Target(chat: chat, configuration: config, resume: resume, generation: chat.generation))
                 }
             }
-            // Visible tab first, then most recent use; a tab the owner opens while waiting jumps ahead.
+            // The planner orders eligible tabs. A tab opened while queued can move to the front.
             // RelaunchStartPolicy.maxConcurrentReadiness starts await provider readiness at once.
             for target in targets { target.chat.markRelaunchReconnecting() }
             let byNamespace = Dictionary(targets.map { ($0.configuration.key, $0) }, uniquingKeysWith: { first, _ in first })
             startQueue = RelaunchStartQueue(
                 items: targets.map { RelaunchStartItem(namespace: $0.configuration.key,
-                    lastUsed: ChatLastRead.get($0.configuration.key) ?? ChatLastRead.get($0.configuration.project)) },
+                    lastUsed: nil) },
                 selected: ChatStartupHistory.visibleNamespaces(projects: Set(model.projects.map(\.name))))
             await RelaunchStartPolicy.runStaggered(
                 next: { self.startQueue.next().flatMap { byNamespace[$0.namespace] } },
@@ -287,6 +305,7 @@ final class LiveChatRelaunchRecovery {
     }
     private func run(_ target: Target, model: CommandemModel) async {
         let chat = target.chat, config = target.configuration
+        defer { chat.clearRelaunchReconnecting() }
         guard isCurrent(target, model: model), chat.generation == target.generation,
               chat.canStartMountedNamedAnnounce else {
             skip(target.resume.observation, reason: "prestart_state_changed")
@@ -295,7 +314,6 @@ final class LiveChatRelaunchRecovery {
         // Spawn to provider-ready, logged so the next diagnosis can name slow sessions by size.
         let spawnedAt = ContinuousClock.now
         config.start(chat, exactResume: target.resume.exactSessionID, expectedGeneration: target.generation)
-        defer { chat.clearRelaunchReconnecting() } // any outcome that set no banner of its own
         defer {
             // Window/quit preservation and explicit Stop own their disposition
             // after cancellation. A late attempt completion must not undo it.
@@ -307,6 +325,11 @@ final class LiveChatRelaunchRecovery {
             }
         }
         let startedGeneration = target.generation &+ 1
+        guard chat.generation == startedGeneration else {
+            skip(target.resume.observation, reason: "start_refused")
+            return
+        }
+        chat.rememberRelaunchActivity(target.resume.observation.lastTurnAt)
         var watch = RelaunchReadinessWatch()
         let startedAtISO = ISO8601DateFormatter().string(from: Date())
         var ticks = 0
@@ -344,8 +367,9 @@ final class LiveChatRelaunchRecovery {
                     chat.showRelaunchInterruption("The previous live session was not confirmed. No continuation was sent."); return
                 }
                 // Recorded at relaunch admission (midTurn), not guessed now. The policy owns every "never".
-                let interrupted = target.resume.observation.midTurn && target.resume.observation.awaitingDecision != true
                 let enabled = RelaunchResumePrefs.enabled(TestPrefsOverride.defaults)
+                let interrupted = target.resume.continueInterruptedTurn || (!enabled
+                    && target.resume.observation.midTurn && target.resume.observation.awaitingDecision != true)
                 let decision = interrupted
                     ? RelaunchResumePolicy.decide(chat.relaunchResumeFacts(interrupted: true, enabled: enabled)) : .none(.notInterrupted)
                 // Claude hello follows only a bounded refusal peek. It permits

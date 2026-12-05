@@ -44,6 +44,40 @@ final class LiveChatRelaunchPersistenceTests: XCTestCase {
         XCTAssertNil(LiveChatRelaunchFile.take(directory: alias))
     }
 
+    func testReplacementPreservesPrivatePrimaryBytesWithoutReplayingBackup() throws {
+        let directory = try root()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let quit = Date(timeIntervalSinceReferenceDate: 100_000)
+        let primary = directory.appendingPathComponent("previous-live.json")
+        let backup = directory.appendingPathComponent("previous-live.json.prev")
+        XCTAssertTrue(LiveChatRelaunchFile.write([tab], directory: directory, now: quit))
+        let first = try Data(contentsOf: primary)
+        XCTAssertTrue(LiveChatRelaunchFile.write([], directory: directory, now: quit))
+        XCTAssertEqual(try Data(contentsOf: backup), first)
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: backup.path)[.posixPermissions] as? Int, 0o600)
+        XCTAssertEqual(LiveChatRelaunchFile.take(directory: directory, now: quit), [])
+        try FileManager.default.removeItem(at: primary)
+        XCTAssertEqual(LiveChatRelaunchFile.take(directory: directory, now: quit), [])
+        try FileManager.default.removeItem(at: backup)
+        try FileManager.default.createSymbolicLink(at: backup, withDestinationURL: primary)
+        XCTAssertTrue(LiveChatRelaunchFile.write([tab], directory: directory, now: quit))
+        XCTAssertFalse(LiveChatRelaunchFile.write([], directory: directory, now: quit))
+        XCTAssertEqual(LiveChatRelaunchFile.take(directory: directory, now: quit), [tab])
+    }
+
+    func testTakeReportsCountAndConsumedWithoutReplayingFrame() async throws {
+        let directory = try root()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        XCTAssertTrue(LiveChatRelaunchFile.write([tab], directory: directory))
+        var events: [String] = []
+        let journal = LiveChatRelaunchJournal(directory: directory, issue: { events.append($0) })
+        let first = await journal.take()
+        let second = await journal.take()
+        XCTAssertEqual(first, [tab])
+        XCTAssertEqual(second, [])
+        XCTAssertEqual(events, ["taken=1", "taken=0 reason=consumed"])
+    }
+
     private actor Writer {
         var frames: [[LiveChatRelaunchPlan.Observed]] = []
         var gate: CheckedContinuation<Void, Never>?

@@ -10,6 +10,7 @@ final class MountedNamedAnnounceStart: Equatable {
     private let configuration: Configuration
     private let noteID: String
     private let generation: Int
+    private let autoResume: ChatLimitResumeSpec.Binding?
     private var attempted = false
     private let intentID = UUID()
     private var deliveryTask: Task<Void, Never>?
@@ -22,18 +23,19 @@ final class MountedNamedAnnounceStart: Equatable {
         lhs === rhs
     }
     private init(chat: CommandemChat, mounts: OpenChatTabMounts, witness: OpenChatTabMounts.Witness,
-                 configuration: Configuration, noteID: String) {
+                 configuration: Configuration, noteID: String, autoResume: ChatLimitResumeSpec.Binding?) {
         self.chat = chat; self.mounts = mounts; self.witness = witness
         self.configuration = configuration; self.noteID = noteID
         generation = chat.generation
+        self.autoResume = autoResume
     }
     var lane: NamedAnnounceWatch.LiveLane {
         .init(project: configuration.project, preferenceKey: configuration.key,
-              address: chat.announceAddress, coldStart: self)
+              address: chat.announceAddress, coldStart: self, restoredResumeOwner: autoResume?.ownerAddress)
     }
     static func capture(_ record: NamedAnnounceRecord, mounts: OpenChatTabMounts,
                         now: Date, unmountedPath: String? = nil) -> MountedNamedAnnounceStart? {
-        guard starting.count < 2, record.valid(), record.outcome == .stored, record.auto_resume == nil,
+        guard starting.count < 2, record.valid(), record.outcome == .stored,
               let created = record.createdDate, let expiry = record.expiryDate,
               created <= now, now < expiry, !KillSentinel.active,
               !LiveSoak.enabled, !SeededDemoWorkspace.active,
@@ -53,13 +55,13 @@ final class MountedNamedAnnounceStart: Equatable {
                   ? registry.witnessedIdleChat(project: record.project, key: record.preference_key, agent: witness.tab.agent)
                   : registry.mountedIdleChat(project: record.project, key: record.preference_key,
                                              agent: witness.tab.agent, mounts: mounts),
-              chat.canStartMountedNamedAnnounce,
+              (record.auto_resume == nil ? chat.canStartMountedNamedAnnounce : chat.canColdStartLimitResume(record)),
               Data(chat.registryProject.utf8) == Data(record.project.utf8),
               Data(chat.registryPreferenceKey.utf8) == Data(record.preference_key.utf8),
               Data(chat.registryAgent.utf8) == Data(witness.tab.agent.utf8),
               NamedAnnounceRecord.validAddress(chat.announceAddress),
               AnnounceWatch.accepts(agent: chat.announceAddress, to: nil, from: record.from) else { return nil }
-        guard exactSession(configuration.resume) else {
+        guard record.auto_resume != nil || exactSession(configuration.resume) else {
             let waiting = "This named note is waiting for an exact saved session. Select an existing conversation in this tab's session menu; the note remains stored."
             if chat.notice != waiting {
                 chat.notice = waiting
@@ -68,7 +70,7 @@ final class MountedNamedAnnounceStart: Equatable {
             return nil
         }
         return Self(chat: chat, mounts: mounts, witness: witness,
-                    configuration: configuration, noteID: record.id)
+                    configuration: configuration, noteID: record.id, autoResume: record.auto_resume)
     }
 
     private static func exactSession(_ value: String?) -> Bool {
@@ -87,14 +89,21 @@ final class MountedNamedAnnounceStart: Equatable {
     private func current() -> Configuration? {
         guard !KillSentinel.active, !LiveSoak.enabled, !SeededDemoWorkspace.active, mounts.isCurrent(witness),
               ChatTabStore.isOpen(namespace: configuration.key),
-              let current = Configuration.read(witness.tab), Self.exactSession(current.resume),
-              current.settings == configuration.settings,
+              let current = Configuration.read(witness.tab),
+              (autoResume != nil ? current.selectionSettings == configuration.selectionSettings
+                : Self.exactSession(current.resume) && current.settings == configuration.settings),
               ChatRegistry.shared.existingChat(project: current.project, key: current.key,
                   agent: current.agent) === chat,
               ChatRegistry.shared.runningChats(for: current.project).allSatisfy({
                   Data($0.registryPreferenceKey.utf8) != Data(current.key.utf8) || $0 === chat
               }) else { return nil }
         return current
+    }
+
+    func stillEligibleForClaim(_ record: NamedAnnounceRecord) -> Bool {
+        Self.starting.count < 2 && record.id == noteID && record.auto_resume == autoResume
+            && current() != nil && chat.generation == generation
+            && (autoResume == nil ? chat.canStartMountedNamedAnnounce : chat.canColdStartLimitResume(record))
     }
 
     /// Reserve synchronously after the disk claim. Awaiting readiness runs in
@@ -122,15 +131,25 @@ final class MountedNamedAnnounceStart: Equatable {
     private func begin(_ record: NamedAnnounceRecord) -> Bool {
         guard !attempted else { return false }
         attempted = true
-        guard Self.starting.count < 2, Data(record.id.utf8) == Data(noteID.utf8), record.auto_resume == nil,
-              current() != nil, chat.generation == generation, chat.canStartMountedNamedAnnounce
-        else { refusedAfterClaim("startup conditions changed"); return false }
+        guard stillEligibleForClaim(record) else {
+            chat.abandonClaimedLimitResume(record)
+            refusedAfterClaim("startup conditions changed")
+            return false
+        }
         Self.starting.insert(intentID)
         if witness.unmounted {
             ChatTrace.note("NAMED-NOTE-COLD-START project=\(record.project.debugDescription) key=\(record.preference_key.debugDescription) from=\((record.from ?? "unknown").debugDescription) mounted=false")
         }
-        let config = configuration
-        config.start(chat, expectedGeneration: generation)
+        if autoResume != nil {
+            guard chat.startClaimedLimitResume(record) else {
+                Self.starting.remove(intentID)
+                chat.abandonClaimedLimitResume(record)
+                refusedAfterClaim("the claimed conversation could not start")
+                return false
+            }
+        } else {
+            configuration.start(chat, expectedGeneration: generation)
+        }
         return true
     }
 
@@ -138,23 +157,29 @@ final class MountedNamedAnnounceStart: Equatable {
                         acknowledge: @escaping @Sendable (Bool) async -> Void) async {
         let config = configuration
         let startedGeneration = generation &+ 1
-        for _ in 0..<150 {
+        let deadline = ContinuousClock.now + RelaunchReadinessWatch.deadline
+        var sending = false
+        defer { if !sending { chat.abandonClaimedLimitResume(record) } }
+        while ContinuousClock.now < deadline {
             guard !Task.isCancelled, chat.generation == startedGeneration,
                   chat.isRunning, let current = current(), let expiry = record.expiryDate, Date() < expiry
             else { refusedAfterClaim("the claimed startup is no longer eligible"); await acknowledge(false); return }
-            if chat.canAcceptNamedAnnounce {
-                if !Self.exactSession(config.resume)
-                    || !chat.exactResumedSessionReady(config.resume ?? "") {
+            if autoResume == nil ? chat.canAcceptNamedAnnounce : chat.claimedLimitResumeReady(record) {
+                if autoResume == nil && (!Self.exactSession(config.resume)
+                    || !chat.exactResumedSessionReady(config.resume ?? "")) {
                     refusedAfterClaim("the exact saved session was not confirmed")
                     await acknowledge(false); return
                 }
                 chat.controlKey = current.controlKey(checkScopeID: chat.checkScopeID)
-                if witness.unmounted {
+                if witness.unmounted, autoResume == nil {
                     chat.messages.append(.init(role: "system",
                         text: "Started by a note from \(record.from_name ?? record.from ?? "another lane")"))
                 }
                 // The app sends a mounted note unprompted: automatic, never the owner's.
-                chat.sendNamedAnnounce(NamedAnnounceWatch.composed(record), authorship: .automatic,
+                if let autoResume { chat.limitResumeAttemptClaimed(binding: autoResume, id: record.id) }
+                sending = true
+                chat.sendNamedAnnounce(NamedAnnounceWatch.composed(record),
+                    automaticReason: autoResume == nil ? .operatorNote : .quotaResume, authorship: .automatic,
                     observation: AnnounceDeliveryObservation(id: record.id, lane: chat.announceAddress)) { [weak self] delivered in
                     Task { @MainActor in
                         if !delivered { self?.refusedAfterClaim("the send was not confirmed") }
