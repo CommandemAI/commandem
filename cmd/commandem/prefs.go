@@ -116,8 +116,12 @@ var knownPrefs = []struct {
 		Desc: "auto-snooze projects in attention for longer than this (default 24, 0 = disabled)",
 	},
 	{
+		Key:  "build_slot_min_cpu_idle_percent",
+		Desc: "minimum CPU idle percentage for a new heavy build (1-100; default 20)",
+	},
+	{
 		Key:  "build_slots",
-		Desc: "heavy builds allowed at once on this machine for `commandem slot run` (1-64; unset derives 1 under 24 GB RAM or under 10 performance cores, 2 above that, 3 from 64 GB and 12 performance cores, and the derived 3 floats between 2 and 4 by load; a set value is fixed; COMMANDEM_BUILD_SLOTS wins)",
+		Desc: "heavy builds allowed at once on this machine for `commandem slot run` (1-64; unset derives 1 under 24 GB RAM or under 10 performance cores, 2 above that, 3 from 64 GB and 12 performance cores; a set value is fixed; COMMANDEM_BUILD_SLOTS wins)",
 	},
 	{
 		Key:  "squadron_stale_minutes",
@@ -628,6 +632,11 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 			return fmt.Sprintf("%d", prefs.AttentionDecayHours)
 		}
 		return ""
+	case "build_slot_min_cpu_idle_percent":
+		if prefs.BuildSlotMinCPUIdlePercent > 0 {
+			return strconv.Itoa(prefs.BuildSlotMinCPUIdlePercent)
+		}
+		return strconv.Itoa(buildslot.DefaultMinCPUIdlePercent)
 	case "build_slots":
 		if prefs.BuildSlots > 0 {
 			return fmt.Sprintf("%d", prefs.BuildSlots)
@@ -923,6 +932,12 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 			return fmt.Errorf("invalid value %q for %s (must be a non-negative integer)", value, key)
 		}
 		prefs.AttentionDecayHours = n
+	case "build_slot_min_cpu_idle_percent":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > 100 {
+			return fmt.Errorf("invalid value %q for %s (must be an integer from 1 to 100)", value, key)
+		}
+		prefs.BuildSlotMinCPUIdlePercent = n
 	case "build_slots":
 		n, err := strconv.Atoi(value)
 		if err != nil || n < 1 || n > buildslot.MaxSlots {
@@ -1133,6 +1148,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.WorkerMemLimitMB = 0
 	case "attention_decay_hours":
 		prefs.AttentionDecayHours = 0
+	case "build_slot_min_cpu_idle_percent":
+		prefs.BuildSlotMinCPUIdlePercent = 0
 	case "build_slots":
 		prefs.BuildSlots = 0
 	case "workbench_pool_size":
@@ -1314,6 +1331,8 @@ func prefsTemplateExample(key string) string {
 		return "true"
 	case "worker_mem_limit_mb", "attention_decay_hours":
 		return "0"
+	case "build_slot_min_cpu_idle_percent":
+		return "20"
 	case "build_slots":
 		return "2"
 	case "workbench_pool_size":

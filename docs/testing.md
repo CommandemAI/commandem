@@ -64,19 +64,19 @@ found nothing.
 - **Detached jobs** (`COMMANDEM_SLOT_DETACH=1`) run under launchd on macOS, not
   as a child of the lane; see `docs/dev-workflow.md`. A slot test that detaches
   jobs must remove them when it ends (`newSlotLab` does).
-- **Load hold:** a new job at the head of the queue waits while the 1-minute
-  load is above 2.5 x logical CPUs (40 on a 16-core Mac), with a stderr line
-  "waiting: load N > T (owner rule ...)". The fast lane is not held. Running
-  jobs are never touched, and a nested run inside a held slot
-  (`COMMANDEM_SLOT_HELD`) is not re-held. Two exits keep a busy machine from
-  starving builds: a job is admitted at once when no other heavy job runs and
-  load is under the hard ceiling (6 x CPUs), and after the max wait (10 min) a
-  job is admitted if fewer than 2 heavy jobs run. Every such admission is
-  disclosed on stderr and recorded in `runs.jsonl` (`hold_reason`,
-  `hold_outcome`, `hold_load`, `hold_threshold`, `hold_running`) next to
-  `wait_seconds`.
-- **Overrides (disclosed):** `COMMANDEM_SLOT_MAX_LOAD` (absolute load, or `off`),
-  `COMMANDEM_SLOT_HARD_LOAD`, `COMMANDEM_SLOT_MAX_WAIT` (e.g. `5m`).
+- **macOS admission:** a normal or release job at the head of its queue
+  starts when CPU idle meets `build_slot_min_cpu_idle_percent` (20% by
+  default), memory pressure is known and below critical, and one-minute
+  load is at or below the runaway ceiling (24 × logical CPUs by default).
+  Set the idle threshold with `commandem prefs --set build_slot_min_cpu_idle_percent 25`.
+  Use `COMMANDEM_SLOT_HARD_LOAD` for an explicit ceiling. Ordinary load no
+  longer changes capacity on macOS. `commandem slot ls` identifies the
+  signal holding a queued job and shows its requester or `unknown`.
+- **Other platforms:** the legacy load hold still uses
+  `COMMANDEM_SLOT_MAX_LOAD`, `COMMANDEM_SLOT_HARD_LOAD`, and
+  `COMMANDEM_SLOT_MAX_WAIT`. The reserved fast lane remains exempt.
+  Running jobs keep their slots, and a nested invocation reuses its
+  parent's slot.
 
 ## Current native qualification entry
 

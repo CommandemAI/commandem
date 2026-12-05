@@ -81,7 +81,8 @@ type Preferences struct {
 	// BuildSlots is how many heavy builds may run at once on this machine
 	// (`commandem slot run`). Zero derives a default from RAM and performance
 	// cores; see internal/buildslot.
-	BuildSlots int `json:"build_slots,omitempty" toml:"build_slots,omitzero"`
+	BuildSlots                 int `json:"build_slots,omitempty" toml:"build_slots,omitzero"`
+	BuildSlotMinCPUIdlePercent int `json:"build_slot_min_cpu_idle_percent,omitempty" toml:"build_slot_min_cpu_idle_percent,omitzero"`
 	// WorkbenchPoolSize is the per-provider workbench pool cap used by
 	// `commandem workbench take`. Zero means the built-in default of 4.
 	WorkbenchPoolSize int `json:"workbench_pool_size,omitempty" toml:"workbench_pool_size,omitzero"`
@@ -1013,6 +1014,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setInt("worker_mem_limit_mb", p.WorkerMemLimitMB, cur.WorkerMemLimitMB)
 	setInt("attention_decay_hours", p.AttentionDecayHours, cur.AttentionDecayHours)
 	setInt("build_slots", p.BuildSlots, cur.BuildSlots)
+	setInt("build_slot_min_cpu_idle_percent", p.BuildSlotMinCPUIdlePercent, cur.BuildSlotMinCPUIdlePercent)
 	setInt("workbench_pool_size", p.WorkbenchPoolSize, cur.WorkbenchPoolSize)
 	setInt("squadron_stale_minutes", p.SquadronStaleMinutes, cur.SquadronStaleMinutes)
 	if p.LaneLiveMinutes == 0 {

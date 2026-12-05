@@ -156,7 +156,7 @@ type Request struct {
 	Command string
 	Fast    bool
 	// Release queues in the release queue, ahead of every general waiter, and
-	// bypasses the load-adaptive hold below the hard ceiling.
+	// uses the same resource gate when ResourcePolicy is configured.
 	Release bool
 	Session string // chat session stamped on the ticket and the holder record
 	OnWait  func([]SlotState, int)
@@ -169,6 +169,11 @@ type Request struct {
 	Now        func() time.Time
 	HoldNotify time.Duration
 	OnHold     func(load float64, p LoadPolicy, waited time.Duration)
+
+	// ResourcePolicy replaces the legacy load-only hold for CLI jobs.
+	ResourcePolicy *ResourcePolicy
+	SampleMachine  func(context.Context) MachineSample
+	OnResourceHold func(sample MachineSample, reason string)
 }
 
 // errTicketGone is the queue record of a waiting job vanishing under it.
@@ -177,24 +182,26 @@ var errTicketGone = fmt.Errorf("build queue ticket disappeared")
 // waitState is what a waiter last knew, so a failure can say where the job
 // stood when it ended.
 type waitState struct {
-	began     time.Time
-	now       func() time.Time
-	position  int
-	load      float64
-	threshold float64
-	held      bool // the load gate was holding it at the last check
+	began        time.Time
+	now          func() time.Time
+	position     int
+	load         float64
+	threshold    float64
+	held         bool
+	resourceHold string
 }
 
 // WaitFailure is why a queued job did not get a slot. It is self-describing:
 // which gate, the load, how long it waited, and what to do.
 type WaitFailure struct {
-	Reason    string // ticket_removed, queue_error, interrupted, wait_expired
-	Gate      string // "queue" or "load hold"
-	Waited    time.Duration
-	Position  int
-	Load      float64
-	Threshold float64
-	Cause     error
+	Reason       string // ticket_removed, queue_error, interrupted, wait_expired
+	Gate         string // queue, load hold, or resource hold
+	ResourceHold string
+	Waited       time.Duration
+	Position     int
+	Load         float64
+	Threshold    float64
+	Cause        error
 }
 
 func (w *WaitFailure) Unwrap() error { return w.Cause }
@@ -213,7 +220,9 @@ func (w *WaitFailure) Error() string {
 	}
 	parts := []string{fmt.Sprintf("the job did NOT run: %s", why)}
 	parts = append(parts, fmt.Sprintf("it waited %s at queue position %d (gate: %s", w.Waited.Round(time.Second), w.Position, w.Gate))
-	if w.Threshold > 0 {
+	if w.ResourceHold != "" {
+		parts[len(parts)-1] += ": " + w.ResourceHold
+	} else if w.Threshold > 0 {
 		parts[len(parts)-1] += fmt.Sprintf("; load %.0f, limit %.0f", w.Load, w.Threshold)
 	}
 	parts[len(parts)-1] += ")"
@@ -226,7 +235,9 @@ func (st *waitState) failure(err error) error {
 		return nil
 	}
 	w := &WaitFailure{Gate: "queue", Position: st.position, Load: st.load, Threshold: st.threshold, Cause: err}
-	if st.held {
+	if st.resourceHold != "" {
+		w.Gate, w.ResourceHold = "resource hold", st.resourceHold
+	} else if st.held {
 		w.Gate = "load hold"
 	}
 	if st.now != nil && !st.began.IsZero() {
@@ -292,6 +303,13 @@ func acquireWith(ctx context.Context, req Request, st *waitState) (*Held, error)
 	st.began, st.now = began, now
 	var lastNote time.Time
 	var hold HoldInfo
+	sampleMachine := req.SampleMachine
+	if sampleMachine == nil {
+		sampleMachine = SampleMachine
+	}
+	var sample MachineSample
+	var sampledAt time.Time
+	var previousResourceHold string
 	pollEvery := 100 * time.Millisecond
 	for {
 		n := clampSlots(req.N())
@@ -319,7 +337,30 @@ func acquireWith(ctx context.Context, req Request, st *waitState) (*Held, error)
 				releaseAhead = true
 			}
 		}
-		if pos == 1 && !req.Fast && req.Policy.Threshold > 0 {
+		if pos == 1 && !req.Fast && !releaseAhead && req.ResourcePolicy != nil {
+			// Never hold the queue lock while sampling the machine.
+			if sampledAt.IsZero() || time.Since(sampledAt) >= 2*time.Second {
+				closeQueue(lock)
+				sample = sampleMachine(ctx)
+				sampledAt = time.Now()
+				continue
+			}
+			reason := req.ResourcePolicy.HoldReason(sample)
+			st.load, st.resourceHold = sample.Load, reason
+			holding = reason != ""
+			if holding {
+				hold = HoldInfo{Reason: reason, Load: sample.Load}
+				pollEvery = 2 * time.Second
+			} else if previousResourceHold != "" {
+				hold.Outcome = "resource headroom recovered"
+				pollEvery = 100 * time.Millisecond
+			}
+			if req.OnResourceHold != nil && (reason != previousResourceHold || holding && (lastNote.IsZero() || now().Sub(lastNote) >= notify)) {
+				req.OnResourceHold(sample, reason)
+				lastNote = now()
+			}
+			previousResourceHold = reason
+		} else if pos == 1 && !req.Fast && req.ResourcePolicy == nil && req.Policy.Threshold > 0 {
 			load := loadFn()
 			st.load, st.threshold, st.held = load, req.Policy.Threshold, false
 			if load > req.Policy.Threshold {
