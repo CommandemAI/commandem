@@ -208,3 +208,25 @@ func TestPostureOwnFlagWriteIsNotReported(t *testing.T) {
 		t.Fatalf("the guard's own flag append was reported: %v", out)
 	}
 }
+
+// A saved-grant reuse by ANOTHER process stamps last_used_at into
+// permissions.json. This guard has no in-process registry hint for it, so the
+// fingerprint itself must ignore the stamp; a real change to a grant still shows.
+func TestPostureGrantReuseStampIsNotAChange(t *testing.T) {
+	sup, g, _ := setup(t)
+	p := filepath.Join(sup, "permissions.json")
+	doc := func(stamp, resource string) []byte {
+		return []byte(`{"version":1,"grants":[{"id":"g1","scope":"project","actions":[{"kind":"command","resource":"` +
+			resource + `"}],"last_used_at":"` + stamp + `","created_at":"2026-12-01T00:00:00Z"}]}`)
+	}
+	os.WriteFile(p, doc("2026-12-04T10:00:00Z", "go test"), 0o600)
+	g.Check() // created
+	os.WriteFile(p, doc("2026-12-04T11:00:00Z", "go test"), 0o600)
+	if out := g.Check(); len(out) != 0 {
+		t.Fatalf("a last_used_at stamp was reported as a change: %+v", out)
+	}
+	os.WriteFile(p, doc("2026-12-04T12:00:00Z", "rm -rf"), 0o600)
+	if out := g.Check(); len(out) != 1 || out[0].File != "permissions.json" {
+		t.Fatalf("a real grant change was missed: %+v", out)
+	}
+}
