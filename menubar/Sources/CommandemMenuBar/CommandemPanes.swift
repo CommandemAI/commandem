@@ -811,6 +811,7 @@ struct HistoryPaneView: View {
     var workbench = false
     let model: CommandemModel
     var findPaneKey: String? = nil
+    var pickerNamespace: String? = nil
     let onResume: (CommandemSessions.SessionInfo) -> Void
 
     @State private var sessions: [CommandemSessions.SessionInfo] = []
@@ -825,6 +826,23 @@ struct HistoryPaneView: View {
     @State private var providerFilter = "all"
 
     private static let cache = CommandemCache<CommandemSessions.HistoryInventory>()
+
+    private func refusal(_ session: CommandemSessions.SessionInfo) -> ChatResumeGuard.Refusal? {
+        guard let pickerNamespace else { return nil }
+        return SessionPickerOwnership.refusal(for: session.id, excluding: pickerNamespace)
+    }
+
+    private func go(_ refusal: ChatResumeGuard.Refusal) {
+        SessionPickerOwnership.go(to: refusal, model: model)
+    }
+
+    private var selectableSession: Binding<CommandemSessions.SessionInfo?> {
+        Binding(get: { selected }, set: { value in
+            if let value, refusal(value) != nil { return }
+            selected = value
+        })
+    }
+
 
     // filteredSessions: case-insensitive substring match against the
     // displayTitle, session id, AND turn content (when turns are loaded).
@@ -891,12 +909,25 @@ struct HistoryPaneView: View {
                         .font(.caption2).foregroundStyle(StatusPalette.warn)
                         .padding(.horizontal, 6).padding(.top, 2)
                 }
-                List(filteredSessions, selection: $selected) { s in
-                    HistorySessionRow(session: s)
-                        .equatable()
+                List(filteredSessions, selection: selectableSession) { s in
+                    let blocked = refusal(s)
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        HistorySessionRow(session: s)
+                            .equatable()
+                            .opacity(blocked == nil ? 1 : 0.55)
+                        if let blocked {
+                            Text(blocked.pickerReason).font(.caption).foregroundStyle(.secondary)
+                            Button("Go to that tab") { go(blocked) }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Go to \(blocked.tabName)")
+                        }
+                    }
                     .tag(s)
                     .contextMenu {
-                        ContextMenuItems(entries: SessionContextMenu.entries { action in
+                        if let blocked { Button("Go to that tab") { go(blocked) } }
+                        ContextMenuItems(entries: SessionContextMenu.entries(
+                            capabilities: .init(disabledReasons: blocked.map { [.resumeInChat: $0.pickerReason] } ?? [:])
+                        ) { action in
                             switch action {
                             case .resumeInChat:
                                 onResume(s)
@@ -934,9 +965,10 @@ struct HistoryPaneView: View {
                         Text(s.id).font(.caption.monospaced())
                             .foregroundStyle(.secondary).textSelection(.enabled)
                         Spacer()
-                        Button {
-                            onResume(s)
-                        } label: {
+                        let blocked = refusal(s)
+                        SessionPickerChoice(refusal: blocked, select: { onResume(s) }, go: {
+                            if let blocked { go(blocked) }
+                        }) {
                             Label("Resume in Chat", systemImage: "arrow.uturn.backward")
                         }
                     }

@@ -52,6 +52,7 @@ enum MatrixLoadMessage {
 final class MatrixPaneActions {
     var selectProject: (String) -> Void
     var openSession: (SessionGraphNode) -> Void
+    var goToSessionOwner: ((ChatResumeGuard.Refusal) -> Void)?
     init(selectProject: @escaping (String) -> Void = { _ in },
          openSession: @escaping (SessionGraphNode) -> Void = { _ in }) {
         self.selectProject = selectProject
@@ -62,6 +63,7 @@ final class MatrixPaneActions {
     func detach() {
         selectProject = { _ in }
         openSession = { _ in }
+        goToSessionOwner = nil
     }
 }
 
