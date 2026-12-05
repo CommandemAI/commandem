@@ -213,7 +213,12 @@ func slotStats(jsonOut bool, sinceStr string) int {
 }
 
 func slotRun(label, prioFlag string, argv []string) (exitCode int) {
-	defer slotLaunchdForget(slotAdoptLaunchdEnv())
+	launchdLabel, adoptErr := slotAdoptLaunchdEnv()
+	defer slotLaunchdForget(launchdLabel)
+	if adoptErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: slot: refused detached startup: %v\n", adoptErr)
+		return 1
+	}
 	// A closed stderr pipe (the caller's session ended) must not kill the waiter
 	// with SIGPIPE on its next progress line: the write just fails, and the
 	// waiter keeps its place, runs, and records its result. Notify (not Ignore):
