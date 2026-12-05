@@ -1,7 +1,7 @@
 PREVIEW. Shared board for an organization on a team server: create or join one, admit and remove members, and publish this Mac's project boards encrypted. Confirm this Mac once in the browser; after that every request is signed by its device key, and no token or cookie is kept on disk. `share`, `unshare` and `spend` preview the exact plaintext and send nothing until --apply; `remove` and `rotate` prompt; `push` and `pull` act and take --dry-run where they send. Only status, ls, board, push and pull run inside an unattended agent run or plugin.
 
 Usage:
-  commandem org [status|ls|enroll|create|join|admit|remove|rotate|recover|share|unshare|spend|push|pull|board] [<name>|<project>] [<org>|<email>] [flags]
+  commandem org [status|ls|enroll|create|join|admit|remove|rotate|rewrap|recover|share|unshare|spend|push|pull|board] [<name>|<project>] [<org>|<email>] [flags]
 
 Flags:
       --apply                     With share, unshare, spend: write and send (preview only otherwise).
@@ -14,6 +14,7 @@ Flags:
       --level string              With share: states (no titles), titles (default) or refs (titles and landed commit ids).
       --member                    With spend: set your default spend sharing for the whole organization instead of one project.
       --no-browser                With enroll and create: print the confirmation page address instead of opening the browser.
+      --no-rotate                 With remove: do not start a new key epoch (remove rotates by default; skipping leaves the removed device able to read what is published under the current key until you run rotate).
       --root-fingerprint string   With join: the organization's root fingerprint the owner gave you over a channel the server does not control (required).
       --server string             With enroll, create, join, recover: the team server address (https, or http for localhost only).
       --wait duration             With enroll and create: how long to wait for the browser confirmation (default 10m).
