@@ -111,22 +111,32 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: --theater requires a project and --add-campaign or --set-campaign.")
 		return 2
 	}
-	if len(args) >= 1 && args[0] == "repair" {
-		return cmdRoadmapRepair(cmd, args[1:])
-	}
-	if len(args) >= 1 && (args[0] == "migrate" || args[0] == "unsplit") {
-		return cmdRoadmapLayout(cmd, args)
-	}
-	if len(args) >= 1 && args[0] == "resolve" {
-		return cmdRoadmapResolve(cmd, args[1:])
-	}
-	if len(args) >= 1 && args[0] == "port" {
-		return cmdRoadmapPort(cmd, args[1:])
-	}
-	// Scheduled polling + the field-level-merge conflict surface run BEFORE the
-	// single-project path (several are fleet-wide).
-	if code, handled := roadmapPollDispatch(cmd, args); handled {
-		return code
+	var dueEdit *calendarDueEdit
+	if calendarDueRequested(cmd) {
+		edit, err := parseCalendarDueEdit(cmd, args)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 2
+		}
+		dueEdit = &edit
+	} else {
+		if len(args) >= 1 && args[0] == "repair" {
+			return cmdRoadmapRepair(cmd, args[1:])
+		}
+		if len(args) >= 1 && (args[0] == "migrate" || args[0] == "unsplit") {
+			return cmdRoadmapLayout(cmd, args)
+		}
+		if len(args) >= 1 && args[0] == "resolve" {
+			return cmdRoadmapResolve(cmd, args[1:])
+		}
+		if len(args) >= 1 && args[0] == "port" {
+			return cmdRoadmapPort(cmd, args[1:])
+		}
+		// Scheduled polling + the field-level-merge conflict surface run BEFORE the
+		// single-project path (several are fleet-wide).
+		if code, handled := roadmapPollDispatch(cmd, args); handled {
+			return code
+		}
 	}
 	if len(args) == 0 {
 		jsonOut, _ := cmd.Flags().GetBool("json")
@@ -204,6 +214,11 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		if jsonOut, _ := cmd.Flags().GetBool("json"); !jsonOut {
 			fmt.Fprintf(os.Stderr, "commandem: roadmap is partial: %v\n", cfg.RoadmapErr)
 		}
+	}
+	// Calendar edits target local data under the same transaction as ordinary
+	// roadmap edits, before layering any read-only group roadmap.
+	if dueEdit != nil {
+		return writeCalendarDue(cmd, wd, p.Name, cfg.RoadmapValue(), *dueEdit)
 	}
 	missions := cfg.Missions
 	campaigns := cfg.Campaigns
@@ -973,7 +988,7 @@ func cmdRoadmapPin(project string, missions []registry.Mission, campaigns []regi
 func roadmapMutationRequested(cmd *cobra.Command) bool {
 	migrateTaskIDs, _ := cmd.Flags().GetBool("migrate-task-ids")
 	applyMigration, _ := cmd.Flags().GetBool("apply")
-	return migrateTaskIDs && applyMigration || roadmapOrdinaryMutationRequested(cmd)
+	return calendarDueRequested(cmd) || migrateTaskIDs && applyMigration || roadmapOrdinaryMutationRequested(cmd)
 }
 
 func roadmapOrdinaryMutationRequested(cmd *cobra.Command) bool {
