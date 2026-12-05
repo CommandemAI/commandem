@@ -1974,6 +1974,8 @@ func subcommands() []*cobra.Command {
 			"One concurrent weekly snapshot: needs-you inbox, roadmap candidates, verified completions, reminders, usage, and digest.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the complete machine-readable Week snapshot.")
+				fs.String("week", "", "Select an ISO week (YYYY-Www) or an offset such as -1 or +1.")
+				fs.String("month", "", "Read a calendar month (YYYY-MM).")
 				fs.String("commit", "", "Commit a roadmap Mission using <project>@m-id or legacy <project>#<n>.")
 				fs.String("uncommit", "", "Remove a roadmap Mission using <project>@m-id or legacy <project>#<n>.")
 				fs.Bool("rollover", false, "Carry unfinished prior-week commitments into the current Week (explicit; never automatic).")
@@ -2287,6 +2289,8 @@ func subcommands() []*cobra.Command {
 				fs.String("add-comment", "", "Append a comment to Mission N (--set) or Campaign N (--set-campaign). Works on done items.")
 				fs.Int("rm-comment", 0, "Remove comment M (1-indexed) from Mission N (--set) or Campaign N (--set-campaign).")
 				fs.String("due", "", "With --set/--add/--*-campaign: a target date (YYYY-MM-DD).")
+				fs.String("due-subject", "", "Edit a calendar due date by stable Mission, Campaign, or open owner-step ID.")
+				fs.String("expected-due", "", "With --due-subject: require this previous date. An empty value means undated.")
 				fs.String("priority", "", "With --set/--add: shared integer priority; empty clears it.")
 				fs.String("estimate", "", "With --set/--add: shared coarse estimate (XS|S|M|L|XL); empty clears it.")
 				fs.String("planned-start", "", "With --set/--add: planned start (YYYY-MM-DD); empty clears it.")
