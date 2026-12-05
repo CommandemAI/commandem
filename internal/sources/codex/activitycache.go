@@ -158,6 +158,7 @@ func (c *CwdActivity) SaveIfDirty() error {
 		c.mu.Unlock()
 		return nil
 	}
+	revision := c.revision
 	mine := make(map[string]cacheEntry, len(c.entries))
 	for k, v := range c.entries {
 		mine[k] = v
@@ -177,7 +178,9 @@ func (c *CwdActivity) SaveIfDirty() error {
 	}
 
 	c.mu.Lock()
-	c.dirty = false
+	if c.revision == revision {
+		c.dirty = false
+	}
 	c.mu.Unlock()
 	return nil
 }
