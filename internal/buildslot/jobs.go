@@ -72,8 +72,10 @@ type Job struct {
 	StartedAt     time.Time `json:"started_at,omitzero"`
 	EndedAt       time.Time `json:"ended_at,omitzero"`
 	ExitCode      *int      `json:"exit_code,omitempty"`
-	Signal        string    `json:"signal,omitempty"` // catchable signal that ended the wait
-	Log           string    `json:"log,omitempty"`    // detached jobs: where the command's output went
+	Signal        string    `json:"signal,omitempty"`         // catchable signal that ended the wait
+	Log           string    `json:"log,omitempty"`            // detached jobs: where the command's output went
+	NotifyAddress string    `json:"notify_address,omitempty"` // exact lane authenticated by the launcher
+	NotifyProject string    `json:"notify_project,omitempty"` // project from the same ledger row
 }
 
 // JobsDir is where job records live.

@@ -187,7 +187,7 @@ func slotStats(jsonOut bool, sinceStr string) int {
 	return 0
 }
 
-func slotRun(label, prioFlag string, argv []string) int {
+func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 	defer slotLaunchdForget(slotAdoptLaunchdEnv())
 	// A closed stderr pipe (the caller's session ended) must not kill the waiter
 	// with SIGPIPE on its next progress line: the write just fails, and the
@@ -268,6 +268,7 @@ func slotRun(label, prioFlag string, argv []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: slot: load hold disabled (%s).\n", policy.Source)
 		}
 		job := newSlotJob(label, argv)
+		defer func() { job.announceExit(exitCode) }()
 		job.update(func(j *buildslot.Job) { j.Priority = string(prio) })
 		ctx, cancel := context.WithCancel(context.Background())
 		sigc := make(chan os.Signal, 1)
@@ -367,6 +368,8 @@ func slotRun(label, prioFlag string, argv []string) int {
 			slotActiveJob = nil
 			job.update(func(j *buildslot.Job) {
 				j.State, j.EndedAt, j.Reason = buildslot.JobGone, time.Now(), "the command could not be started: "+err.Error()
+				code := 127
+				j.ExitCode = &code
 			})
 		}
 		return 127
