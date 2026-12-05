@@ -171,6 +171,9 @@ func TestPostureEffectDetectsEveryKnownBypass(t *testing.T) {
 				if strings.Contains(n, "Bridge") {
 					t.Errorf("notice claims a Bridge reader that does not exist: %q", n)
 				}
+				if !strings.Contains(n, "may be related") || strings.Contains(n, "after a tool call") {
+					t.Errorf("notice must say the change MAY be related, not that the call made it: %q", n)
+				}
 			}
 			audit, _ := os.ReadFile(filepath.Join(e.sup, "policy_audit.jsonl"))
 			if !strings.Contains(string(audit), c.file) {
@@ -193,9 +196,9 @@ func TestPostureEffectControlFlagsNothing(t *testing.T) {
 	}
 }
 
-// TestPostureEffectUnexplainedChange: a change no call explains (made before
+// TestPostureEffectChangeAfterSettledCallIsExternal: a change no call explains (made before
 // any call is allowed) is flagged on the next check, as unexplained.
-func TestPostureEffectUnexplainedChange(t *testing.T) {
+func TestPostureEffectChangeAfterSettledCallIsExternal(t *testing.T) {
 	e := newPostureEffectEnv(t)
 	e.call(t, "tu-1", "true")
 	e.g.postureGuard().Check() // settles tu-1; nothing is pending after it
@@ -217,15 +220,18 @@ func TestPostureEffectUnexplainedChange(t *testing.T) {
 	}
 }
 
-// TestPostureEffectNoCallAtAllIsUnexplained: a change with no allowed call ever
+// TestPostureEffectNoCallAtAllIsExternal: a change with no allowed call ever
 // is "unexplained", not blamed on anyone.
-func TestPostureEffectNoCallAtAllIsUnexplained(t *testing.T) {
+func TestPostureEffectNoCallAtAllIsExternal(t *testing.T) {
 	e := newPostureEffectEnv(t)
 	e.g.postureGuard() // baseline now
 	if err := os.WriteFile(filepath.Join(e.sup, "policy.toml"), []byte("changed\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	e.g.postureClose()
+	if n := e.notices(); len(n) != 0 {
+		t.Errorf("a gate that never allowed a call must stay quiet: %v", n)
+	}
 	fl := e.flags(t)
 	if len(fl) != 1 || fl[0]["attributed"] != "external" || fl[0]["file"] != "policy.toml" {
 		t.Fatalf("want one external record on policy.toml: %v", fl)
@@ -281,8 +287,11 @@ func TestPostureEffectExternalChangeHasNoAgentOrNotice(t *testing.T) {
 	if hit == nil || hit["attributed"] != "external" || hit["agent"] != nil || hit["call_ids"] != nil || hit["session"] != nil {
 		t.Fatalf("want an external record with no blame: %v", hit)
 	}
-	if n := e.notices(); len(n) != 0 {
-		t.Errorf("an external change produced a transcript notice: %v", n)
+	// This gate has allowed calls, so a delayed writer one of them started
+	// could look like this. It gets ONE neutral notice that names no call.
+	n := e.notices()
+	if len(n) != 1 || strings.Contains(n[0], "related") || !strings.Contains(n[0], "could not be tied") {
+		t.Errorf("want one neutral notice naming no call: %v", n)
 	}
 }
 
