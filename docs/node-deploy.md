@@ -22,8 +22,9 @@ box you control.
   or two repos; give it more if you host several or run big agent tasks.
 - A **Claude subscription** (Max recommended). The node draws *your* quota via a
   long-lived token — not a metered API key.
-- **[Tailscale](https://tailscale.com)** (strongly recommended) so the phone
-  reaches the node privately, with no ports open to the public internet.
+- **[Tailscale](https://tailscale.com)** (phones require it: Android refuses
+  plain HTTP to LAN addresses) so the phone reaches the node privately, with
+  no ports open to the public internet.
 - A **GitHub token** only if any repo you host is private.
 
 ---
@@ -54,7 +55,7 @@ cp .env.example .env
 $EDITOR .env
 ```
 
-Fill in four values:
+Fill in four values (two more are optional, see the table):
 
 | Variable | What |
 |---|---|
@@ -62,6 +63,9 @@ Fill in four values:
 | `COMMANDEM_NODE_REPOS` | Repos to host. `owner/repo`, `name=url`, or full git URLs; comma/space/newline separated. |
 | `CLAUDE_CODE_OAUTH_TOKEN` | The token from step 1. |
 | `GITHUB_TOKEN` | Only for private repos (a PAT / fine-grained token with `contents:read`). |
+| `COMMANDEM_NODE_PORT` | Optional. The host port (default `7375`); also passed to the node so its startup message names the right port. |
+| `COMMANDEM_NODE_BIND` | Optional. The host address the port is published on. Default `127.0.0.1` (this host only). Set a Tailscale address to reach it from your phone. Plain HTTP. |
+| `COMMANDEM_NODE_LISTEN` | Optional, advanced. The listen address inside the container, default `0.0.0.0:7375`. Leave it; widen the host side with `COMMANDEM_NODE_BIND`. |
 
 ## 3. Bring it up
 
@@ -85,12 +89,30 @@ agent runs are possible + the token's age).
 
 ## 4. Reach it from your phone
 
-**With Tailscale (recommended):** install Tailscale on the host and your phone,
-join the same tailnet, and use the host's MagicDNS name:
+The node serves plain HTTP and, by default, listens on this machine only
+(`127.0.0.1:7375`; the compose file publishes it on the host's loopback too).
+To reach it from another device, widen it on purpose: pass
+`commandem node --listen <address>`, or for compose set
+`COMMANDEM_NODE_BIND=<this host's tailnet address>` in `.env`. A wider bind
+prints a warning, because the bearer token then crosses the network in the
+clear. Bind beyond loopback only over Tailscale or a trusted network until
+HTTPS lands (known issue KI-040).
 
+**With Tailscale (phones require it).** Install Tailscale on the host and your
+phone and join the same tailnet. The node itself speaks plain HTTP, so the
+best setup keeps it on loopback and puts Tailscale's own TLS in front of it:
+
+```bash
+tailscale serve --bg --https=443 http://127.0.0.1:7375
 ```
-https://<node-name>.<tailnet>.ts.net:7375
-```
+
+The phone then uses `https://<node-name>.<tailnet>.ts.net` (no port). This
+command is from Tailscale's documentation and was not run for this guide;
+check `tailscale serve --help` on your version. The other option is to bind the
+node to the host's tailnet address and use plain HTTP over the tailnet
+(WireGuard encrypts that leg): `commandem node --listen <tailnet ip>:7375`, or
+for compose `COMMANDEM_NODE_BIND=<tailnet ip>` in `.env`, then
+`http://<tailnet ip>:7375`.
 
 Nothing is exposed publicly; only your devices can reach it.
 
@@ -160,8 +182,12 @@ binary on `PATH`:
 export CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-…
 export COMMANDEM_WEB_TOKEN=$(openssl rand -hex 32)
 export COMMANDEM_HOME=/var/lib/commandem      # where state + clones live
-commandem node --repos "me/api me/web" --token-file <(printf %s "$COMMANDEM_WEB_TOKEN")
+commandem node --listen 127.0.0.1:7375 --repos "me/api me/web" --token-file <(printf %s "$COMMANDEM_WEB_TOKEN")
 ```
+
+`--listen 127.0.0.1:7375` is the default and keeps the node on this box. An
+older unit that relied on the old all-interfaces default must now pass
+`--listen <tailnet ip>:7375`, or use `tailscale serve` as above.
 
 Wrap it in a systemd unit for restart-on-boot (the Docker image uses `tini` +
 `restart: unless-stopped` to the same end).
@@ -216,10 +242,12 @@ CLAUDE.md's "How Outpost fleet aggregation works" and its scope-evolution
 entry for the full record of that decision). This is a narrow, guardrailed
 exception, not a general remote-execution feature:
 
-1. Register the node, same as any other fleet node:
+1. Register the node, same as any other fleet node. This URL assumes the
+   `tailscale serve` setup from section 4, which this guide has not run; with a
+   plain tailnet bind use `http://<tailnet ip>:7375` instead:
 
    ```bash
-   commandem fleet add box https://box.<tailnet>.ts.net:7375 --token-file <file>
+   commandem fleet add box https://box.<tailnet>.ts.net --token-file <file>
    ```
 
 2. Stage the operation **on the node itself** (step A above — the Mac never
