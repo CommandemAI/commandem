@@ -137,12 +137,8 @@ func TestEncryptedRestoreRefusesTamperTruncateAndPlain(t *testing.T) {
 
 	// Drop the final frame: cut at the start of the last frame.
 	h, _ := readBackupHeader(bytes.NewReader(raw))
-	off, last := len(h.raw), -1
-	for off < len(raw) {
-		last = off
-		off += 5 + 12 + int(uint32(raw[off+1])<<24|uint32(raw[off+2])<<16|uint32(raw[off+3])<<8|uint32(raw[off+4]))
-	}
-	try("trunc.tar.gz.enc", raw[:last])
+	offs := frameOffsets(raw, len(h.raw))
+	try("trunc.tar.gz.enc", raw[:offs[len(offs)-1]])
 	try("trunc-mid.tar.gz.enc", raw[:len(raw)-3])
 	try("trailing.tar.gz.enc", append(append([]byte(nil), raw...), 0))
 
@@ -290,7 +286,7 @@ func TestClaudeSessionsIncludedCredentialsExcluded(t *testing.T) {
 	}
 	// Restore puts the sessions back under $HOME/.claude/projects.
 	home2 := t.TempDir()
-	if code := restoreBackupWithOptions(out, t.TempDir(), restoreOptions{SkipConfirm: true, Home: home2}); code != 0 {
+	if code := restoreBackupWithOptions(out, t.TempDir(), restoreOptions{SkipConfirm: true, Home: home2, RestoreClaudeSessions: true}); code != 0 {
 		t.Fatal("restore")
 	}
 	sameTree(t, home, home2, ".claude/projects/x/y.jsonl")
@@ -317,5 +313,167 @@ func TestOldPolarisBackupStillRestores(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(dst, "state.json")); string(b) != string(body) {
 		t.Fatalf("got %q", b)
+	}
+}
+
+// frameOffsets returns the start offset of each frame after a header of hdrLen.
+func frameOffsets(raw []byte, hdrLen int) []int {
+	var offs []int
+	for off := hdrLen; off < len(raw); {
+		offs = append(offs, off)
+		off += 5 + 12 + int(uint32(raw[off+1])<<24|uint32(raw[off+2])<<16|uint32(raw[off+3])<<8|uint32(raw[off+4]))
+	}
+	return offs
+}
+
+// A frame from another archive made with the SAME key must not authenticate.
+func TestEncryptedFrameSplicedFromOtherArchiveRefused(t *testing.T) {
+	src := seedSupport(t)
+	ks := fileBackupKeyStore{dir: t.TempDir()}
+	a, _ := os.ReadFile(encryptedBackup(t, src, ks))
+	b, _ := os.ReadFile(encryptedBackup(t, src, ks))
+	ha, _ := readBackupHeader(bytes.NewReader(a))
+	hb, _ := readBackupHeader(bytes.NewReader(b))
+	if ha.ArchiveID == hb.ArchiveID {
+		t.Fatal("two archives share an archive id")
+	}
+	oa, ob := frameOffsets(a, len(ha.raw)), frameOffsets(b, len(hb.raw))
+	if len(oa) < 3 || len(ob) < 3 {
+		t.Fatalf("need several frames, got %d and %d", len(oa), len(ob))
+	}
+	// Frame 1 is a full, non-final frame in both: same length, swap it in.
+	spliced := append([]byte(nil), a...)
+	copy(spliced[oa[1]:oa[2]], b[ob[1]:ob[2]])
+	id, key, _ := loadOrCreateBackupKey(ks)
+	_ = id
+	h, _ := readBackupHeader(bytes.NewReader(spliced))
+	r, err := newChunkReader(bytes.NewReader(spliced[len(h.raw):]), h, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(io.Discard, r); err != errBackupAuth {
+		t.Fatalf("spliced frame must fail authentication, got %v", err)
+	}
+	// Control: the untouched archive reads cleanly.
+	h2, _ := readBackupHeader(bytes.NewReader(a))
+	r2, _ := newChunkReader(bytes.NewReader(a[len(h2.raw):]), h2, key)
+	if _, err := io.Copy(io.Discard, r2); err != nil {
+		t.Fatalf("control archive failed: %v", err)
+	}
+}
+
+func plainTar(t *testing.T, entries ...tar.Header) string {
+	t.Helper()
+	var buf bytes.Buffer
+	gw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gw)
+	for _, h := range entries {
+		body := []byte("PWNED")
+		if h.Typeflag == tar.TypeReg {
+			h.Size = int64(len(body))
+			if h.Mode == 0 {
+				h.Mode = 0o644
+			}
+		}
+		if err := tw.WriteHeader(&h); err != nil {
+			t.Fatal(err)
+		}
+		if h.Typeflag == tar.TypeReg {
+			_, _ = tw.Write(body)
+		}
+	}
+	tw.Close()
+	gw.Close()
+	p := filepath.Join(t.TempDir(), "x.tar.gz")
+	if err := os.WriteFile(p, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestRestoreRefusesSymlinkEntryAndWriteThroughIt(t *testing.T) {
+	outside := t.TempDir()
+	arc := plainTar(t,
+		tar.Header{Name: "link", Typeflag: tar.TypeSymlink, Linkname: outside},
+		tar.Header{Name: "link/pwn.txt", Typeflag: tar.TypeReg},
+	)
+	dst := t.TempDir()
+	if code := restoreBackupWithOptions(arc, dst, restoreOptions{SkipConfirm: true, Home: t.TempDir()}); code == 0 {
+		t.Fatal("an archive with a symlink entry must be refused")
+	}
+	if ents, _ := os.ReadDir(outside); len(ents) != 0 {
+		t.Fatal("wrote outside the restore target")
+	}
+	if ents, _ := os.ReadDir(dst); len(ents) != 0 {
+		t.Fatal("a refused archive still wrote into the target")
+	}
+}
+
+func TestRestoreRefusesWritingThroughExistingSymlink(t *testing.T) {
+	outside := t.TempDir()
+	dst := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dst, "projects")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "target.txt"), filepath.Join(dst, "leaf.txt")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"projects/alpha.toml", "leaf.txt"} {
+		arc := plainTar(t, tar.Header{Name: name, Typeflag: tar.TypeReg})
+		if code := restoreBackupWithOptions(arc, dst, restoreOptions{SkipConfirm: true, Home: t.TempDir()}); code == 0 {
+			t.Fatalf("restore through existing symlink %s must be refused", name)
+		}
+	}
+	if ents, _ := os.ReadDir(outside); len(ents) != 0 {
+		t.Fatalf("wrote outside the restore target: %v", ents)
+	}
+}
+
+func TestRestoreClaudeSessionsNeedsOwnFlag(t *testing.T) {
+	home := t.TempDir()
+	proj := filepath.Join(home, ".claude", "projects", "x")
+	_ = os.MkdirAll(proj, 0o755)
+	_ = os.WriteFile(filepath.Join(proj, "y.jsonl"), []byte("{}"), 0o600)
+	out := filepath.Join(t.TempDir(), "b.tar.gz")
+	if code := createBackupWithOptions(out, seedSupport(t), backupOptions{ClaudeSessions: true, Home: home}); code != 0 {
+		t.Fatal("backup")
+	}
+	home2 := t.TempDir()
+	if code := restoreBackupWithOptions(out, t.TempDir(), restoreOptions{SkipConfirm: true, Home: home2}); code != 0 {
+		t.Fatal("restore without flag")
+	}
+	if _, err := os.Stat(filepath.Join(home2, ".claude")); err == nil {
+		t.Fatal("sessions restored without --restore-claude-sessions")
+	}
+	if code := restoreBackupWithOptions(out, t.TempDir(), restoreOptions{SkipConfirm: true, Home: home2, RestoreClaudeSessions: true}); code != 0 {
+		t.Fatal("restore with flag")
+	}
+	sameTree(t, home, home2, ".claude/projects/x/y.jsonl")
+}
+
+func TestFailedBackupLeavesExistingArchiveAndNoPartialFile(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permission-based failure needs a non-root user")
+	}
+	src := seedSupport(t)
+	bad := filepath.Join(src, "zz-unreadable.bin")
+	_ = os.WriteFile(bad, []byte("x"), 0o644)
+	if err := os.Chmod(bad, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(bad, 0o644) })
+	dir := t.TempDir()
+	out := filepath.Join(dir, "commandem-backup-x.tar.gz")
+	if err := os.WriteFile(out, []byte("OLD BACKUP"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := createBackupWithOptions(out, src, backupOptions{Home: t.TempDir()}); code == 0 {
+		t.Fatal("backup should have failed on the unreadable file")
+	}
+	if b, _ := os.ReadFile(out); string(b) != "OLD BACKUP" {
+		t.Fatalf("existing backup was modified: %q", b)
+	}
+	if ents, _ := os.ReadDir(dir); len(ents) != 1 {
+		t.Fatalf("partial or temp file left behind: %v", ents)
 	}
 }
