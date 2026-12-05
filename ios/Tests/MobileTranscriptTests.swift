@@ -243,4 +243,85 @@ final class MobileTranscriptTests: XCTestCase {
     private func decode(_ line: String) throws -> ChatEvent {
         try JSONDecoder().decode(ChatEvent.self, from: Data(line.utf8))
     }
+
+    // MARK: one-line previews (squadron chat-format fixture, contract/chat-format-fixture.md)
+
+    private static let leakyMarkup = ["**", "`", "```", "| Client |", "|---|", "](", "# "]
+
+    private func assertNoMarkup(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        for marker in Self.leakyMarkup {
+            XCTAssertFalse(text.contains(marker), "markup \(marker) leaked into \(text)", file: file, line: line)
+        }
+        XCTAssertFalse(text.contains("\n"), "preview must be one line: \(text)", file: file, line: line)
+    }
+
+    func testPreviewStripsInlineMarkup() {
+        let out = MobilePreviewText.plain(
+            "The build is **green**, the test is *quarantined*, rerun `commandem slot run`; see the [testing guide](https://commandem.ai/guide-testing.html).")
+        XCTAssertEqual(out, "The build is green, the test is quarantined, rerun commandem slot run; see the testing guide.")
+    }
+
+    func testPreviewStripsBlockMarkupToOneLine() {
+        let out = MobilePreviewText.plain("""
+        # Release check
+
+        1. Run the focused tests.
+        - Web renders tables.
+
+        ```bash
+        commandem slot run --label check -- go test ./internal/rules
+        ```
+
+        | Client | Tables |
+        |---|---|
+        | Web | yes |
+        """)
+        assertNoMarkup(out)
+        for word in ["Release check", "Run the focused tests.", "Web renders tables.",
+                     "commandem slot run --label check", "Client", "Web"] {
+            XCTAssertTrue(out.contains(word), "\(word) missing from \(out)")
+        }
+    }
+
+    func testPreviewKeepsPlainTextAndLiteralAsterisks() {
+        XCTAssertEqual(MobilePreviewText.plain("Fix 2 * 3 and a_b_c"), "Fix 2 * 3 and a_b_c")
+        XCTAssertEqual(MobilePreviewText.plain(""), "")
+    }
+
+    func testSessionListTitleIsPlainText() {
+        let s = ChatSession(id: "abcdef123", provider: "claude", title: "**Fix** the `slot run` flake", lastActivity: nil, messages: 3)
+        XCTAssertEqual(s.listTitle, "Fix the slot run flake")
+        XCTAssertEqual(ChatSession(id: "abcdef123", provider: nil, title: nil, lastActivity: nil, messages: 0).listTitle, "Session abcdef")
+    }
+
+    func testNeedsYouWhyIsPlainTextForEverySource() {
+        let p = Project(name: "a", workingDir: nil, bucket: "attention", summary: "s", tags: nil,
+                        suggest: "**Review** the `diff` in [PR 42](https://x.test/42)", gitBranch: nil, gitDirty: nil, gitAhead: nil, gitBehind: nil)
+        XCTAssertEqual(NeedsYouRow(source: .project(p), urgency: 1).why, "Review the diff in PR 42")
+        let q = Project(name: "a", workingDir: nil, bucket: "attention", summary: "## Stalled\n- **2** runs", tags: nil,
+                        suggest: nil, gitBranch: nil, gitDirty: nil, gitAhead: nil, gitBehind: nil)
+        assertNoMarkup(NeedsYouRow(source: .project(q), urgency: 1).why)
+        let item = RemoteInboxItem(kind: "plan", urgency: 70, project: "a", title: "Add **export** `receipts`", detail: nil,
+                                   ref: "r", action: "x", url: nil, age: nil, created: nil, node: nil, risk: nil, riskWhy: nil)
+        XCTAssertEqual(NeedsYouRow(source: .inbox(item), urgency: 70).why, "Add export receipts")
+    }
+
+    func testBridgeCardRowTitleAndMetaArePlainText() {
+        let card = BridgeCard(project: "a", waiting: 1, running: 0, queued: 0, failed: 0,
+                              rows: [BridgeRow(kind: "waiting", itemKind: nil, title: "Run `go test` and **report**",
+                                               detail: "see [log](https://x.test/l)", age: "5m", runID: "r1", node: nil)],
+                              rowsTotal: 1)
+        let row = MobileBridgeScreen.cardView(card).rows[0]
+        XCTAssertEqual(row.title, "Run go test and report")
+        XCTAssertEqual(row.meta, "see log \u{00B7} 5m")
+    }
+
+    func testOptionsFenceIsRecognizedAndSplitIntoOptions() {
+        let blocks = MobileTranscriptParser.blocks("```options\nLand the batch now\nRerun the tests first\n```")
+        guard case .code(let language) = blocks[0].kind else { return XCTFail("expected a fence block") }
+        XCTAssertTrue(MobileTranscriptParser.isOptionsFence(language))
+        XCTAssertTrue(MobileTranscriptParser.isOptionsFence("options-multi"))
+        XCTAssertFalse(MobileTranscriptParser.isOptionsFence("bash"))
+        XCTAssertEqual(MobileTranscriptParser.optionLines(blocks[0].text), ["Land the batch now", "Rerun the tests first"])
+    }
 }

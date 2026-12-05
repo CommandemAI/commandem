@@ -316,11 +316,11 @@ struct SessionListView: View {
                         // project -- the lane's working dir, not the base's --
                         // or /api/session|/api/chat can't find it.
                         NavigationLink(value: ChatRoute(project: s.effectiveProject(fallback: project), sessionID: s.id,
-                                                        title: s.title ?? "Session",
+                                                        title: s.title.map(MobilePreviewText.plain) ?? "Session",
                                                         provider: s.provider ?? provider,
                                                         model: "default", effort: "default")) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(s.title?.isEmpty == false ? s.title! : "Session \(s.id.prefix(6))")
+                                Text(s.listTitle)
                                     .font(.body).lineLimit(1)
                                 HStack(spacing: 8) {
                                     Text(providerLabel(s.provider ?? provider))
@@ -1320,6 +1320,24 @@ struct MobileRichText: View {
                     }
                 }
             }
+        case .code(let language) where MobileTranscriptParser.isOptionsFence(language):
+            // An `options` / `options-multi` fence is a choice, one option per
+            // line, not code: draw each as its own row (contract fixture).
+            VStack(alignment: .leading, spacing: 6) {
+                Text(language == "options-multi" ? "Choose any" : "Choose one")
+                    .font(.caption2).foregroundStyle(.secondary)
+                ForEach(Array(MobileTranscriptParser.optionLines(block.text).enumerated()), id: \.offset) { _, option in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: language == "options-multi" ? "square" : "circle")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text(option).textSelection(.enabled)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+                }
+            }
+            .accessibilityIdentifier("chat.message.options")
         case .code(let language):
             VStack(alignment: .leading, spacing: 4) {
                 if let language { Text(language).font(.caption2).foregroundStyle(.secondary) }
@@ -1327,7 +1345,7 @@ struct MobileRichText: View {
                     Text(block.text)
                         .font(.system(.caption, design: .monospaced))
                         .textSelection(.enabled)
-                        .fixedSize(horizontal: true, vertical: false)
+                        .fixedSize(horizontal: true, vertical: true)
                 }
             }
             .padding(8)

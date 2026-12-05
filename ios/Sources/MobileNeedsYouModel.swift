@@ -38,6 +38,10 @@ struct NeedsYouRow: Identifiable {
     /// The one-line "why" -- the project's own suggested action, the tool
     /// about to run, or the inbox item's title.
     var why: String {
+        MobilePreviewText.plain(rawWhy)
+    }
+
+    private var rawWhy: String {
         switch source {
         case .project(let p):
             if let suggest = p.suggest, !suggest.isEmpty { return suggest }

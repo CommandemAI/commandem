@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Vision
 import XCTest
 @testable import Commandem
 
@@ -19,7 +20,10 @@ import XCTest
 //
 // Environment (pass to xcodebuild as TEST_RUNNER_<NAME>):
 //   COMMANDEM_IOS_SNAPSHOT_DIR    output directory (required)
-//   COMMANDEM_IOS_SNAPSHOT_BREAK  screen name to render empty (control)
+//   COMMANDEM_IOS_SNAPSHOT_BREAK  screen name to render empty (control); the
+//                                 name "chat_format" instead renders the chat
+//                                 fixture as one plain Text, the fallback the
+//                                 chat-format case must reject
 //   COMMANDEM_IOS_SNAPSHOT_TAG      file/manifest prefix instead of iphone|ipad
 //   COMMANDEM_IOS_SNAPSHOT_SCHEMES  comma list, default "dark,light" (store mode: "dark")
 //   COMMANDEM_IOS_SNAPSHOT_SCREENS  comma list, default every screen (store mode: five scenes)
@@ -97,6 +101,97 @@ final class IOSSnapshotTests: XCTestCase {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(entries).write(to: dir.appendingPathComponent("manifest-\(device).json"))
+    }
+
+    // MARK: chat bubble formatting (contract/chat-format-fixture.md)
+
+    /// Renders the shared formatting fixture in a real chat bubble and reads
+    /// the PIXELS back with Vision text recognition, so the check sees what the
+    /// owner sees and cannot be satisfied by a model that is right while the
+    /// view is wrong. A bubble that fell back to plain Text shows the raw
+    /// markup (`**`, `|---|`, fences) and fails `forbidden_in_rendered_text`.
+    /// COMMANDEM_IOS_SNAPSHOT_BREAK=chat_format renders the fallback on purpose;
+    /// the run must then fail (the planted control).
+    @MainActor
+    func testChatBubbleRendersFixtureAsMarkdown() throws {
+        let env = ProcessInfo.processInfo.environment
+        let dirPath = try XCTUnwrap(env["COMMANDEM_IOS_SNAPSHOT_DIR"], "COMMANDEM_IOS_SNAPSHOT_DIR not set")
+        let fallback = (env["COMMANDEM_IOS_SNAPSHOT_BREAK"] ?? "") == "chat_format"
+        let dir = URL(fileURLWithPath: dirPath, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+
+        // The simulator shares the host file system; locate the repo from this file.
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let markdown = try String(contentsOf: root.appendingPathComponent("contract/chat-format-fixture.md"), encoding: .utf8)
+        let spec = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent("contract/chat-format-fixture.json"))) as? [String: Any]
+        let elements = try XCTUnwrap(spec?["elements"] as? [[String: Any]])
+        let forbidden = try XCTUnwrap(spec?["forbidden_in_rendered_text"] as? [String])
+
+        for scheme in ["dark", "light"] {
+            let dark = scheme == "dark"
+            let theme = MobileThemeSelection.resolve(dark ? "commandem-midnight" : "commandem-paper", in: DemoData.themes)
+            let message = ChatMessage(role: "assistant", text: markdown, ts: nil, provider: "claude")
+            let bubble: AnyView = fallback
+                ? AnyView(Text(markdown).padding(12))
+                : AnyView(MessageBubble(message: message, fallbackProvider: "claude"))
+            let root = ScrollView { bubble.padding(8) }
+                .mobileThemeRoot(theme)
+                .preferredColorScheme(dark ? .dark : .light)
+            let image = renderWindow(AnyView(root), dark: dark)
+            if let data = image.pngData() { try data.write(to: dir.appendingPathComponent("\(device)-\(scheme)-chat_format.png")) }
+
+            let seen = try Self.recognizeText(image)
+            let flat = Self.squash(seen)
+            var missing: [String] = []
+            for e in elements {
+                var wanted: [String] = []
+                if let t = e["text"] as? String { wanted.append(t) }
+                wanted += (e["items"] as? [String]) ?? []
+                wanted += (e["header"] as? [String]) ?? []
+                // A code line scrolls sideways in the bubble by design, so only
+                // its visible head can be read from one still image.
+                let isCode = (e["kind"] as? String) == "code_block"
+                for w in wanted {
+                    let need = isCode ? String(Self.squash(w).prefix(24)) : Self.squash(w)
+                    if !flat.contains(need) { missing.append(w) }
+                }
+            }
+            XCTAssertTrue(missing.isEmpty, "\(scheme) bubble is missing fixture text \(missing); read: \(seen)")
+            let leaked = forbidden.filter { seen.contains($0) }
+            XCTAssertTrue(leaked.isEmpty, "\(scheme) bubble shows raw markup \(leaked); read: \(seen)")
+        }
+    }
+
+    /// Lowercased letters and digits only, so OCR spacing and punctuation drift
+    /// cannot fail a text match.
+    private static func squash(_ s: String) -> String {
+        String(s.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+    }
+
+    private static func recognizeText(_ image: UIImage) throws -> String {
+        guard let cg = image.cgImage else { return "" }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        try VNImageRequestHandler(cgImage: cg, options: [:]).perform([request])
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+    }
+
+    @MainActor
+    private func renderWindow(_ root: AnyView, dark: Bool) -> UIImage {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        window.frame = scene?.screen.bounds ?? UIScreen.main.bounds
+        window.overrideUserInterfaceStyle = dark ? .dark : .light
+        window.rootViewController = UIHostingController(rootView: root)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        pump(seconds: 1.0)
+        window.layoutIfNeeded()
+        return UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
     }
 
     // MARK: rendering
