@@ -233,6 +233,26 @@ final class NamedAnnounceWatchTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: sentinel, encoding: .utf8), "untouched")
     }
 
+    func testAcknowledgedDeliverySurvivesOneBusyFinishWithoutRedispatch() async throws {
+        let dir = try directory()
+        try stage(note(), in: dir)
+        let delivery = NamedAnnounceTestDelivery(now: instant)
+        await delivery.setLive([lane(addressB)])
+        let fault = OneBusyNamedFinish()
+        let worker = NamedAnnounceDrain(finishLock: .init(
+            flockCall: { fd, operation in fault.flock(fd, operation) },
+            close: { Darwin.close($0) }))
+        let clock = instant
+
+        await drain(worker, directory: dir, clock: clock, delivery: delivery)
+        await drain(worker, directory: dir, clock: clock, delivery: delivery)
+
+        let sent = await delivery.sent
+        XCTAssertEqual(sent, [addressB], "receipt retries must never send again")
+        XCTAssertEqual(fault.attemptCount, 2, "one contention refusal then one persistence attempt")
+        XCTAssertEqual(try read(in: dir).outcome, .delivered)
+    }
+
     func testCompetingDrainsClaimOnlyOneAttempt() async throws {
         let dir = try directory()
         try stage(note(), in: dir)
@@ -689,5 +709,30 @@ private actor NamedAnnounceSelectionBarrier {
                 for waiter in pair { waiter.resume() }
             }
         }
+    }
+}
+
+private final class OneBusyNamedFinish: @unchecked Sendable {
+    private let lock = NSLock()
+    private var attempts = 0
+
+    var attemptCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return attempts
+    }
+
+    func flock(_ fd: Int32, _ operation: Int32) -> Int32 {
+        if operation == LOCK_EX | LOCK_NB {
+            lock.lock()
+            attempts += 1
+            let refuse = attempts == 1
+            lock.unlock()
+            if refuse {
+                errno = EWOULDBLOCK
+                return -1
+            }
+        }
+        return NamedAnnounceStore.LockSystemCalls.system.flockCall(fd, operation)
     }
 }
