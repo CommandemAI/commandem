@@ -327,6 +327,9 @@ func grantsAllowFiltered(project, conversation string, actions []GrantAction, co
 	if err != nil {
 		result.Allowed = false
 	}
+	if err == nil && result.Allowed && GrantWritten != nil {
+		GrantWritten(GrantsPath()) // the last-used stamp rewrote the file
+	}
 	return result, err
 }
 
