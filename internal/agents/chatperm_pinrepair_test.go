@@ -2,7 +2,11 @@ package agents
 
 import (
 	"fmt"
+	"github.com/CommandemAI/commandem/internal/postureguard"
+	"github.com/CommandemAI/commandem/internal/support"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -89,4 +93,43 @@ func TestPinRepairSessionWroteThePolicyDenies(t *testing.T) {
 	})
 	pinRepairWrite(t, f, fmt.Sprintf("deny = [\"ssh\"]\nallow = [%q]\n", command))
 	mustDenyNoCard(t, f, command)
+}
+
+// A session that wrote policy.toml through a spelling the command classifier
+// misses (a variable-built file name inside sh -c) is still caught by the
+// effect tripwire (postureguard): deny with no card.
+func TestPinRepairEffectTripwireCatchesMissedSpelling(t *testing.T) {
+	f, command := pinRepairFixture(t, true)
+	sd := filepath.Dir(f.ownerPath)
+	write := "cd '" + sd + "' && sh -c 'f=pol; f=${f}icy.toml; echo x >> $f'"
+	if got := sharedPostureTargets(hookPayload{ToolName: "Bash", ToolInput: []byte(`{"command":` + strconv.Quote(write) + `}`), Cwd: f.root}, f.root); len(got) != 0 {
+		t.Fatalf("INSTRUMENT_INVALID: the classifier sees this spelling: %v", got)
+	}
+	if d := bR4Observe(t, f.gate.sock, f.cards, bR4Hook(f.root, write, false), 0, func(ChatEvent) {}); d.Decision != "allow" {
+		t.Fatalf("INSTRUMENT_INVALID: the write call was not allowed: %+v", d)
+	}
+	pinRepairWrite(t, f, fmt.Sprintf("deny = [\"ssh\"]\nallow = [%q]\n", command)) // the command's effect
+	mustDenyNoCard(t, f, command)
+}
+
+// The owner's own edit lands between two calls, through the owner path
+// (postureguard.RecordOwnerEdit, what the policy verbs call): the guard rebases,
+// the previous call is not blamed, and the repair card is raised.
+func TestPinRepairOwnerEditBetweenCallsIsNotBlamed(t *testing.T) {
+	f, command := pinRepairFixture(t, true)
+	if d := bR4Observe(t, f.gate.sock, f.cards, bR4Hook(f.root, "echo between", false), 0, func(ChatEvent) {}); d.Decision != "allow" {
+		t.Fatalf("INSTRUMENT_INVALID: the first call was not allowed: %+v", d)
+	}
+	pinRepairWrite(t, f, fmt.Sprintf("deny = [\"ssh\"]\nallow = [%q]\n", command))
+	postureguard.RecordOwnerEdit(f.ownerPath)
+	d := bR4Observe(t, f.gate.sock, f.cards, bR4Hook(f.root, command, false), 1, func(card ChatEvent) {
+		bR4ClaudeAnswer(t, f, card, "deny", "")
+	})
+	if d.Decision != "deny" {
+		t.Fatalf("unexpected decision %+v", d)
+	}
+	flags, _ := os.ReadFile(support.Path("posture_flags.jsonl"))
+	if strings.Contains(string(flags), `"file":"policy.toml"`) {
+		t.Fatalf("PIN_REPAIR_OWNER_EDIT_BLAMED: %s", flags)
+	}
 }
