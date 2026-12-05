@@ -295,3 +295,42 @@ func TestSlotRunChildSeesSlotIndex(t *testing.T) {
 		t.Fatalf("child must see COMMANDEM_SLOT_INDEX as a non-negative integer, got %q", parts[1])
 	}
 }
+
+// The fast lane and general slot 0 are both "slot 0", so exporting the index
+// for both made two concurrent runs share (and wipe) one fixed test HOME
+// (Fable review of e5652068c). A fast-lane child must export NO index, and a
+// general slot must still export its own, so the two never key the same home.
+func TestFastLaneChildExportsNoSlotIndexWhileSlotZeroRuns(t *testing.T) {
+	c := newCLI(t)
+	started := filepath.Join(c.home, "general-started")
+	hold := filepath.Join(c.home, "release")
+	gen := exec.Command(binPath, "slot", "run", "--", "sh", "-c",
+		"printf '%s' \"$COMMANDEM_SLOT_INDEX\" > "+started+"; while [ ! -e "+hold+" ]; do sleep 0.1; done")
+	gen.Env = baseEnv(c.home)
+	if err := gen.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = os.WriteFile(hold, nil, 0o600)
+		_ = gen.Wait()
+	})
+	deadline := time.Now().Add(60 * time.Second)
+	var genIdx []byte
+	for time.Now().Before(deadline) {
+		if b, err := os.ReadFile(started); err == nil && len(b) > 0 {
+			genIdx = b
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if string(genIdx) != "0" {
+		t.Fatalf("the general slot-0 child must export index 0, got %q", genIdx)
+	}
+	out, _, code := c.run("slot", "run", "--priority", "fast", "--", "sh", "-c", "printf '%s|%s' \"$COMMANDEM_SLOT_HELD\" \"$COMMANDEM_SLOT_INDEX\"")
+	if code != 0 {
+		t.Fatalf("fast slot run exit %d", code)
+	}
+	if out != "1|" {
+		t.Fatalf("the fast-lane child must be held but export no slot index (it would share slot-0's home), got %q", out)
+	}
+}
