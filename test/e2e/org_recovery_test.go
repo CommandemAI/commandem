@@ -5,11 +5,31 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/CommandemAI/commandem/internal/serverteam/serverteamtest"
 )
+
+var recoveryCodeShape = regexp.MustCompile(`[A-Z2-7]{4}(-[A-Z2-7]{4}){7,}`)
+
+// requireNoCode fails when text holds anything shaped like a recovery code.
+func requireNoCode(t *testing.T, what, text string) {
+	t.Helper()
+	if m := recoveryCodeShape.FindString(text); m != "" {
+		t.Fatalf("%s revealed a recovery code: %q", what, text)
+	}
+}
+
+// requireNoOrg fails when the Mac holds any organization.
+func requireNoOrg(t *testing.T, c *cli) {
+	t.Helper()
+	out, _, _ := orgRun(t, c, nil, "", "ls", "--json")
+	if strings.Contains(out, "acme") {
+		t.Fatalf("an organization was created: %s", out)
+	}
+}
 
 // codeLeaks lists every file under root whose bytes contain code.
 func codeLeaks(t *testing.T, root, code string) []string {
@@ -112,17 +132,68 @@ func TestOrgCreateRecoveryFileHandoff(t *testing.T) {
 		t.Fatal("the code leaked into --json output")
 	}
 
-	// --json alone: the documented one-time stdout print, and only there.
+	// --json with explicit consent: the documented one-time stdout print.
 	c3 := newCLI(t)
-	jout3, _, code := orgRun(t, c3, nil, "", "create", "gamma", "--server", srv.URL, "--email", "owner@example.com", "--json")
+	jout3, _, code := orgRun(t, c3, nil, "", "create", "gamma", "--server", srv.URL, "--email", "owner@example.com", "--show-recovery-code", "--json")
 	if code != 0 {
-		t.Fatalf("create --json exited %d", code)
+		t.Fatalf("create --show-recovery-code --json exited %d", code)
 	}
 	var code3 string
 	if err := json.Unmarshal(orgJSONOut(t, jout3)["recovery_code"], &code3); err != nil || code3 == "" {
-		t.Fatalf("--json alone must print recovery_code once: %v", err)
+		t.Fatalf("--json with consent must print recovery_code once: %v", err)
 	}
 	if hits := codeLeaks(t, c3.home, code3); len(hits) != 0 {
 		t.Fatalf("the code reached files under HOME: %v", hits)
+	}
+}
+
+// TestOrgCreateRefusesWithoutAHandoff: with no --recovery-file and no consent
+// (including --json and a pipe), create refuses before making anything and
+// reveals no code. A failed file handoff never falls back to the terminal.
+func TestOrgCreateRefusesWithoutAHandoff(t *testing.T) {
+	srv := serverteamtest.New(t, "owner@example.com")
+	orgTestBinary = buildOrgTestBinary(t, srv.CAPEM)
+	defer func() { orgTestBinary = "" }()
+	base := []string{"create", "acme", "--server", srv.URL, "--email", "owner@example.com"}
+	run := func(c *cli, extra ...string) {
+		t.Helper()
+		out, errs, code := orgRun(t, c, nil, "", append(append([]string{}, base...), extra...)...)
+		if code == 0 {
+			t.Fatalf("create %v must fail; stdout %s", extra, out)
+		}
+		requireNoCode(t, "stdout of create "+strings.Join(extra, " "), out)
+		requireNoCode(t, "stderr of create "+strings.Join(extra, " "), errs)
+		requireNoOrg(t, c)
+	}
+	c := newCLI(t)
+	run(c)
+	run(c, "--json")
+
+	safe := t.TempDir()
+	if err := os.Chmod(safe, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	taken := filepath.Join(safe, "taken.txt")
+	if err := os.WriteFile(taken, []byte("keep me"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run(c, "--recovery-file", taken)
+	run(c, "--recovery-file", taken, "--json")
+	if b, _ := os.ReadFile(taken); string(b) != "keep me" {
+		t.Fatalf("the existing file was modified: %q", b)
+	}
+	ro := filepath.Join(t.TempDir(), "ro")
+	if err := os.Mkdir(ro, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	run(c, "--recovery-file", filepath.Join(ro, "code.txt"))
+	loose := t.TempDir()
+	if err := os.Chmod(loose, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	run(c, "--recovery-file", filepath.Join(loose, "code.txt"))
+	run(c, "--recovery-file", filepath.Join(safe, "both.txt"), "--show-recovery-code")
+	if _, err := os.Stat(filepath.Join(safe, "both.txt")); err == nil {
+		t.Fatal("a refused create left a recovery file behind")
 	}
 }
