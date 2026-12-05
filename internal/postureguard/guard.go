@@ -143,6 +143,7 @@ func (g *Guard) Allowed(c Call) []Flag {
 func (g *Guard) checkLocked() []Flag {
 	cur := Take(g.targets)
 	changes := Diff(g.targets, g.base, cur)
+	changes = dropOwnerEdits(g.flagPath, changes)
 	now := g.now().UTC()
 	var out []Flag
 	for _, ch := range changes {
@@ -226,6 +227,7 @@ func Targets(supportDir, manifest string) []Target {
 		{"owner-present-permissions.json", s("owner-present-permissions.json"), File},
 		{"policy_audit.jsonl", s("policy_audit.jsonl"), AppendOnly},
 		{"posture_flags.jsonl", s("posture_flags.jsonl"), AppendOnly},
+		{ownerEditsName, s(ownerEditsName), AppendOnly},
 		{"approvals", s("approvals"), Dir},
 		{"policy_cache", s("policy_cache"), Dir},
 	}
