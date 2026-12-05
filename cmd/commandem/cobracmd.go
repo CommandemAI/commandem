@@ -2329,6 +2329,11 @@ func subcommands() []*cobra.Command {
 				fs.String("output", "", "Custom output path for the backup archive.")
 				fs.String("restore", "", "Restore from this archive (with confirmation).")
 				fs.Bool("yes", false, "Skip the restore confirmation prompt (for scripts).")
+				fs.Bool("encrypt", false, "Encrypt with AES-256-GCM; the key is created on first use and kept in the macOS login Keychain (service commandem-backup-key). LOSING THE KEYCHAIN KEY LOSES THE BACKUP: run 'commandem backup key export' once and store the key in a password manager. With --restore, refuses an archive that is not an encrypted backup.")
+				fs.Bool("passphrase", false, "Encrypt with a key derived from a passphrase (PBKDF2-SHA256, 600000 iterations) read from the terminal or one line of stdin, never argv. Also needed to restore such an archive.")
+				fs.String("key-file", "", "With --restore: read the exported backup key from this file (- for stdin) when the Keychain does not have it.")
+				fs.Bool("claude-sessions", false, "Also archive Claude chat transcripts from ~/.claude/projects (credentials, tokens and key files are never included).")
+				fs.Bool("restore-claude-sessions", false, "With --restore: also write archived Claude chat transcripts back to ~/.claude/projects (skipped and counted otherwise).")
 				fs.Bool("include-large", false, "Also archive the large non-state trees the default skips (research-archive, orchestration, codex-accounts, caches, diagnostics, ...); can be hundreds of GB.")
 			}, cmdBackup),
 		leafCobra("sync-state [flags]",
@@ -2600,7 +2605,12 @@ func leaf(use, short string, fn func([]string) int) *cobra.Command {
 var strayPositionalVerbs = map[string]func(*cobra.Command) bool{
 	"version": nil, "projects": nil, "usage": nil, "history": nil,
 	"claude-check": nil, "screenshots": nil,
-	"automations": nil, "backup": nil, "control": nil, "daemon": nil, "node": nil,
+	"automations": nil,
+	"backup": func(c *cobra.Command) bool {
+		a := c.Flags().Args()
+		return len(a) == 2 && a[0] == "key" && a[1] == "export"
+	},
+	"control": nil, "daemon": nil, "node": nil,
 	"notify": nil, "onboard": nil, "pair": nil, "pressure": nil, "repos": nil,
 	"runner": nil, "slack": nil, "stream": nil, "sync-state": nil, "tags": nil,
 	"triggers": nil, "ui": nil, "update": nil, "web": nil, "webhook": nil,
