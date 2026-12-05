@@ -375,6 +375,29 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         }
     }
 
+    func testInterruptedAdmiralContinuesOnceWithoutManualOfferWhenProbesAreOff() async throws {
+        try await fixture(tabs: 2) { f in
+            f.defaults.set(f.keys[1], forKey: AdmiralTab.namespaceKey)
+            f.defaults.set(false, forKey: RelaunchResumePrefs.key)
+            f.defaults.set(false, forKey: ProbePrefs.enabledKey)
+            f.seed([f.observed(0, midTurn: true), f.observed(1, midTurn: true)])
+            let recovery = f.recovery()
+            recovery.resume(model: f.model)
+            await recovery.waitForCompletion()
+
+            let admiral = try XCTUnwrap(ChatRegistry.shared.existingChat(project: f.project, key: f.keys[1], agent: "codex"))
+            let ordinary = try XCTUnwrap(ChatRegistry.shared.existingChat(project: f.project, key: f.keys[0], agent: "codex"))
+            XCTAssertNotEqual(admiral.relaunchResume, .manualOffer)
+            XCTAssertEqual(ordinary.relaunchResume, .manualOffer)
+            let sent = await wait { f.calls("turns").count == 1 }
+            XCTAssertTrue(sent, "the Admiral must continue without a click")
+            recovery.resume(model: f.model)
+            await recovery.waitForCompletion()
+            XCTAssertEqual(f.calls("turns").compactMap { $0["sid"] as? String }, ["owned-relaunch-1"])
+            XCTAssertFalse(admiral.scheduleRelaunchContinuation(session: "owned-relaunch-1", expectedGeneration: admiral.generation))
+        }
+    }
+
     func testInterruptedContinuationIsOnceAndOffReattachesWithAnOfferInstead() async throws {
         for enabled in [true, false] {
             try await fixture { f in
