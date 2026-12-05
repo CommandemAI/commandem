@@ -1285,10 +1285,14 @@ func cmdAdd(cmd *cobra.Command, args []string) int {
 	}
 	cfg, err := registry.LoadManifest(abs)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		if _, statErr := os.Stat(registry.ManifestPath(abs)); statErr != nil {
-			fmt.Fprintf(os.Stderr, "commandem: run `commandem init %s` first to create one.\n", abs)
+		// Init guidance only when the manifest is really absent; a permission
+		// or read error is reported as itself.
+		if _, statErr := os.Stat(registry.ManifestPath(abs)); errors.Is(statErr, os.ErrNotExist) {
+			q := shellQuote(abs)
+			fmt.Fprintf(os.Stderr, "commandem: %s has no commandem.toml yet, so it cannot be registered. Run these in order:\n  1. commandem init %s   (writes commandem.toml)\n  2. commandem add %s    (registers the project)\n", abs, q, q)
+			return 1
 		}
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
 	// AUDIT H3 (release gate): a manifest's command fields are SCHEDULED HOST
