@@ -233,7 +233,6 @@ enum AdmiralWakeWiring {
         d.runner = { args in
             await CommandemExec.capture(commandemPath: await MainActor.run { model.commandemPath }, args, timeout: 15)
         }
-        d.openTab = { model.pendingWindowCommand = AdmiralTab.windowCommand }
         hostProjects = { model.projects.map(\.name) }
         openPanel = { model.pendingWindowCommand = AdmiralTab.windowCommand }
         AdmiralStatusStore.shared.startPolling(commandemPath: { model.commandemPath })
