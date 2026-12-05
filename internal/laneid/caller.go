@@ -23,7 +23,9 @@ type Identity struct {
 	// An address is never a lane key: closed tabs get their numbers reused.
 	LaneKey string
 	// Address is the live ledger address, set only while its process matches.
-	Address       string
+	Address string
+	// Project is the channel's project as recorded by the authenticated ledger.
+	Project       string
 	Agent         string
 	Account       string
 	MemberID      string
