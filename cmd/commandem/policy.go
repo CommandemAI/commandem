@@ -33,6 +33,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/postureguard"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
@@ -385,6 +386,7 @@ func policyEditGlobal(tier, pattern string, add bool) int {
 		return 1
 	}
 	defer release()
+	defer postureguard.RecordOwnerEdit(path) // owner's own edit: rebase, not blamed on a call
 
 	raw, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
@@ -627,6 +629,7 @@ func policyFloorGlobal(disable bool) int {
 		return 1
 	}
 	defer release()
+	defer postureguard.RecordOwnerEdit(path) // owner's own edit: rebase, not blamed on a call
 
 	raw, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
@@ -916,6 +919,7 @@ func policyFloorMode(mode string) int {
 		return 1
 	}
 	defer release()
+	defer postureguard.RecordOwnerEdit(path) // owner's own edit: rebase, not blamed on a call
 
 	raw, readErr := os.ReadFile(path)
 	if readErr != nil && !os.IsNotExist(readErr) {

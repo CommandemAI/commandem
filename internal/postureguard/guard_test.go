@@ -230,3 +230,26 @@ func TestPostureGrantReuseStampIsNotAChange(t *testing.T) {
 		t.Fatalf("a real grant change was missed: %+v", out)
 	}
 }
+
+func TestOwnerEditRebasesAndIsNotBlamed(t *testing.T) {
+	sup, g, got := setup(t)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", sup)
+	g.Allowed(Call{ID: "c1", Agent: "claude", Session: "s", Tool: "Bash"})
+	// Control: the same write without the owner path is blamed on the call.
+	os.WriteFile(filepath.Join(sup, "policy.toml"), []byte("agent write"), 0o600)
+	if out := g.Check(); len(out) != 1 || out[0].Attributed != "call" {
+		t.Fatalf("control: want one change attributed to the call, got %v", out)
+	}
+	g.Allowed(Call{ID: "c2", Agent: "claude", Session: "s", Tool: "Bash"})
+	os.WriteFile(filepath.Join(sup, "policy.toml"), []byte("owner write"), 0o600)
+	appendOwnerEdit(filepath.Join(sup, "policy.toml")) // another process: record only, no in-process rebase
+	if out := g.Check(); len(out) != 0 {
+		t.Fatalf("an owner edit was blamed: %v", out)
+	}
+	// A later write with different content is attributed again.
+	g.Allowed(Call{ID: "c3", Agent: "claude", Session: "s", Tool: "Bash"})
+	os.WriteFile(filepath.Join(sup, "policy.toml"), []byte("agent write 2"), 0o600)
+	if out := g.Check(); len(out) != 1 || out[0].Attributed != "call" {
+		t.Fatalf("a later agent write must be attributed, got %v (%d sink)", out, len(*got))
+	}
+}

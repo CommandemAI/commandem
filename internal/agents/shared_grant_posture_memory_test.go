@@ -20,6 +20,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/approvals"
 	"github.com/CommandemAI/commandem/internal/interactionevents"
 	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/postureguard"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -474,6 +475,7 @@ func TestSharedGrantMemoryConsentAfterIgnoredRecord(t *testing.T) {
 				if err := os.WriteFile(f.ownerPath, []byte(fmt.Sprintf("deny = [\"ssh\"]\nallow = [%q]\n", command)), 0600); err != nil {
 					t.Fatal(err)
 				}
+				postureguard.RecordOwnerEdit(f.ownerPath) // the owner's edit goes through the owner path (rebase)
 			}
 			policy.UnpinGlobal()
 			if restriction == "unsupported_narrow_repair" {
