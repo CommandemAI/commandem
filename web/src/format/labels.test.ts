@@ -435,8 +435,6 @@ test("formatRunAgent / formatRunMission / formatRunTime: plain words, empty when
   assert.equal(formatRunTime(makeRunRow({ started_at: new Date().toISOString() })), "Started just now");
 });
 
-import { readFileSync } from "node:fs";
-
 // Trigger: design review. INBOX_KIND_LABELS lacked blocked, reminder and
 // conflict, so those rows fell back to the generic "Needs you" badge. The
 // wire vocabulary has one source of truth, contract/vocab.json; every kind in
