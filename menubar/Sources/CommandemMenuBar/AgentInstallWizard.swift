@@ -47,6 +47,7 @@ enum AgentInstallWire {
         let rollback: [String]?
         let publisherNote: String?
         let result: String
+        let failureDetail: String?
         let pathNote: String?
         let receipt: String?
         let signInCommand: String?
@@ -55,6 +56,7 @@ enum AgentInstallWire {
             case agent, method, source, version, sha256, command, rollback, result, receipt
             case sizeBytes = "size_bytes", publisherNote = "publisher_note"
             case pathNote = "path_note", signInCommand = "sign_in_command"
+            case failureDetail = "failure_detail"
         }
     }
 
@@ -164,7 +166,9 @@ final class AgentInstallModel {
         let r = await run(args, 660)
         let report = Self.decode(r.output)
         let result = report?.install
-        if r.exitCode == 0, result?.result == "installed" {
+        if r.exitCode != 0, let detail = result?.failureDetail, !detail.isEmpty {
+            notices[p.agentID] = detail
+        } else if r.exitCode == 0, result?.result == "installed" {
             var line = "Installed."
             if let note = result?.pathNote { line += " " + note }
             notices[p.agentID] = line
