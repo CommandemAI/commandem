@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"strings"
 	"testing"
 
 	"github.com/CommandemAI/commandem/internal/agents"
@@ -41,20 +40,26 @@ func TestAnnounceLanesDropsDeadPidAndKeepsLiveOne(t *testing.T) {
 	var out struct {
 		Lanes []struct {
 			Project string `json:"project"`
+			Live    *bool  `json:"live"`
 		} `json:"lanes"`
-		Pruned int `json:"pruned_dead_lanes"`
+		Dead int `json:"dead_lanes"`
 	}
 	if err := json.Unmarshal([]byte(r.stdout), &out); err != nil {
 		t.Fatal(err)
 	}
-	var got []string
+	got := map[string]string{}
 	for _, l := range out.Lanes {
-		got = append(got, l.Project)
+		v := "unknown"
+		if l.Live != nil {
+			v = fmt.Sprint(*l.Live)
+		}
+		got[l.Project] = v
 	}
-	if strings.Join(got, ",") != "live-one" {
-		t.Errorf("lanes = %v, want only live-one (dead pid and recycled pid dropped)", got)
+	want := map[string]string{"dead-one": "false", "live-one": "true", "recycled-pid": "false"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("lanes = %v, want %v (rows kept, dead and recycled marked not live)", got, want)
 	}
-	if out.Pruned != 2 {
-		t.Errorf("pruned_dead_lanes = %d, want 2", out.Pruned)
+	if out.Dead != 2 {
+		t.Errorf("dead_lanes = %d, want 2", out.Dead)
 	}
 }
