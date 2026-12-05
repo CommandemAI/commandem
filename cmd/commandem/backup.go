@@ -504,6 +504,14 @@ func restoreBackupWithOptions(archive, supportDir string, ro restoreOptions) int
 	}
 	defer gr.Close()
 
+	supportRoot, err := openPinnedRoot(supportDir, true)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: restore root: %v\n", err)
+		return 1
+	}
+	defer supportRoot.Close()
+	var claudeRootH *os.Root
+
 	tr := tar.NewReader(gr)
 	fileCount, skippedClaude := 0, 0
 	for {
@@ -516,40 +524,64 @@ func restoreBackupWithOptions(archive, supportDir string, ro restoreOptions) int
 			return 1
 		}
 
-		root, name := supportDir, header.Name
+		rootDir, name := supportDir, header.Name
+		rt := supportRoot
 		if rest, ok := strings.CutPrefix(header.Name, claudeSessionsPrefix); ok {
 			if !ro.RestoreClaudeSessions || claudeRoot == "" {
 				skippedClaude++
 				continue
 			}
-			root, name = claudeRoot, rest
+			if claudeRootH == nil {
+				if claudeRootH, err = openPinnedRoot(claudeRoot, true); err != nil {
+					fmt.Fprintf(os.Stderr, "commandem: restore root: %v\n", err)
+					return 1
+				}
+				defer claudeRootH.Close()
+			}
+			rootDir, name, rt = claudeRoot, rest, claudeRootH
 		}
-		target, ok := withinDir(root, name)
+		target, ok := withinDir(rootDir, name)
 		if !ok {
 			fmt.Fprintf(os.Stderr, "commandem: skipping unsafe path: %s\n", header.Name)
 			continue
 		}
-		if err := refuseSymlinkPath(root, target); err != nil {
+		rel, err := filepath.Rel(filepath.Clean(rootDir), target)
+		if err != nil || rel == "." {
+			continue
+		}
+		// Every filesystem write below goes through the pinned root handle, so
+		// a path component swapped for a symlink between a check and a write
+		// cannot lead outside the restore target. The Lstat check is policy
+		// (never follow a symlink at all); the root is the confinement.
+		if err := refuseRootSymlink(rt, rel); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: refusing to restore through a symlink: %v\n", err)
 			return 1
 		}
 
 		switch header.Typeflag {
 		case tar.TypeDir:
-			if err := os.MkdirAll(target, 0o755); err != nil {
+			if restoreRaceHook != nil {
+				restoreRaceHook(target)
+			}
+			if err := rt.MkdirAll(rel, 0o755); err != nil {
 				fmt.Fprintf(os.Stderr, "commandem: mkdir: %v\n", err)
 				return 1
 			}
 		case tar.TypeReg:
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				fmt.Fprintf(os.Stderr, "commandem: mkdir parent: %v\n", err)
-				return 1
+			if parent := filepath.Dir(rel); parent != "." {
+				if err := rt.MkdirAll(parent, 0o755); err != nil {
+					fmt.Fprintf(os.Stderr, "commandem: mkdir parent: %v\n", err)
+					return 1
+				}
 			}
-			if err := refuseSymlinkPath(root, target); err != nil {
+			if err := refuseRootSymlink(rt, rel); err != nil {
 				fmt.Fprintf(os.Stderr, "commandem: refusing to restore through a symlink: %v\n", err)
 				return 1
 			}
-			out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|openNoFollow, os.FileMode(header.Mode)&0o777)
+			if restoreRaceHook != nil {
+				restoreRaceHook(target)
+			}
+			out, err := rt.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|openNoFollow, os.FileMode(header.Mode)&0o777)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "commandem: write: %v\n", err)
 				return 1
@@ -600,25 +632,54 @@ func scanBackupTar(open func() (io.Reader, error)) error {
 	}
 }
 
-// refuseSymlinkPath returns an error when any existing component of target
-// beneath root (the root itself excluded) is a symlink.
-func refuseSymlinkPath(root, target string) error {
-	rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(target))
-	if err != nil || rel == "." {
-		return err
+// restoreRaceHook, when set (tests only), runs after the symlink checks and
+// before each write, so a test can swap a path component for a symlink at the
+// worst moment. It is nil in the shipped binary.
+var restoreRaceHook func(target string)
+
+// openPinnedRoot opens dir once as an os.Root after verifying it is a real
+// directory (not a symlink at the final component) and that the opened handle
+// is the same directory (device and inode) as the one that was checked.
+func openPinnedRoot(dir string, create bool) (*os.Root, error) {
+	if create {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, err
+		}
 	}
-	cur := filepath.Clean(root)
+	before, err := os.Lstat(dir)
+	if err != nil {
+		return nil, err
+	}
+	if before.Mode()&os.ModeSymlink != 0 || !before.IsDir() {
+		return nil, fmt.Errorf("%s is a symlink or not a directory", dir)
+	}
+	r, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	after, err := r.Stat(".")
+	if err != nil || !os.SameFile(before, after) {
+		r.Close()
+		return nil, fmt.Errorf("%s changed while it was being opened", dir)
+	}
+	return r, nil
+}
+
+// refuseRootSymlink returns an error when any existing component of rel under
+// the pinned root is a symlink.
+func refuseRootSymlink(r *os.Root, rel string) error {
+	cur := ""
 	for _, part := range strings.Split(rel, string(os.PathSeparator)) {
 		cur = filepath.Join(cur, part)
-		fi, err := os.Lstat(cur)
-		if os.IsNotExist(err) {
-			return nil
-		}
+		fi, err := r.Lstat(cur)
 		if err != nil {
+			if os.IsNotExist(err) {
+				return nil
+			}
 			return err
 		}
 		if fi.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("%s", cur)
+			return fmt.Errorf("%s", filepath.Join(r.Name(), cur))
 		}
 	}
 	return nil

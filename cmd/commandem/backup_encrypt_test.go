@@ -477,3 +477,54 @@ func TestFailedBackupLeavesExistingArchiveAndNoPartialFile(t *testing.T) {
 		t.Fatalf("partial or temp file left behind: %v", ents)
 	}
 }
+
+// A parent directory swapped for a symlink to the outside AFTER the checks
+// and BEFORE the write must not let anything land outside the target.
+func TestRestoreSymlinkSwapBetweenCheckAndWriteStaysConfined(t *testing.T) {
+	outside := t.TempDir()
+	dst := t.TempDir()
+	arc := plainTar(t,
+		tar.Header{Name: "projects/", Typeflag: tar.TypeDir, Mode: 0o755},
+		tar.Header{Name: "projects/alpha.toml", Typeflag: tar.TypeReg},
+	)
+	swapped := false
+	restoreRaceHook = func(target string) {
+		if swapped || !strings.HasSuffix(target, "alpha.toml") {
+			return
+		}
+		swapped = true
+		dir := filepath.Dir(target)
+		if err := os.RemoveAll(dir); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { restoreRaceHook = nil })
+	code := restoreBackupWithOptions(arc, dst, restoreOptions{SkipConfirm: true, Home: t.TempDir()})
+	if !swapped {
+		t.Fatal("the race hook never fired")
+	}
+	if ents, _ := os.ReadDir(outside); len(ents) != 0 {
+		t.Fatalf("a file landed outside the restore target: %v", ents)
+	}
+	if code == 0 {
+		t.Fatal("restore should refuse once a parent became a symlink")
+	}
+}
+
+func TestRestoreRootMustNotBeASymlink(t *testing.T) {
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "support")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	arc := plainTar(t, tar.Header{Name: "state.json", Typeflag: tar.TypeReg})
+	if code := restoreBackupWithOptions(arc, link, restoreOptions{SkipConfirm: true, Home: t.TempDir()}); code == 0 {
+		t.Fatal("a symlinked restore root must be refused")
+	}
+	if ents, _ := os.ReadDir(real); len(ents) != 0 {
+		t.Fatal("wrote through a symlinked restore root")
+	}
+}
