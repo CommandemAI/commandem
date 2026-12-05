@@ -1285,10 +1285,13 @@ func cmdAdd(cmd *cobra.Command, args []string) int {
 	}
 	cfg, err := registry.LoadManifest(abs)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		if _, statErr := os.Stat(registry.ManifestPath(abs)); statErr != nil {
-			fmt.Fprintf(os.Stderr, "commandem: run `commandem init %s` first to create one.\n", abs)
+			// The folder is not set up yet. Say what to run, in order,
+			// instead of a bare error the person must decode.
+			fmt.Fprintf(os.Stderr, "commandem: %s has no commandem.toml yet, so it cannot be registered. Run these in order:\n  1. commandem init %s   (writes commandem.toml)\n  2. commandem add %s    (registers the project)\n", abs, abs, abs)
+			return 1
 		}
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
 	// AUDIT H3 (release gate): a manifest's command fields are SCHEDULED HOST
