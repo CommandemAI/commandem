@@ -548,6 +548,8 @@ struct ReviewPaneView: View {
     /// Snapshot seams: card identities and the fixture clock.
     var previewAvatars: [String: ProjectAvatar]? = nil
     var previewNow: Date? = nil
+    /// Snapshot seam: render with a tile filter already on (a preview has no taps).
+    var previewFilter: ReviewFilter? = nil
 
     @State private var input: ReviewInput?
     @State private var failed = false
@@ -559,6 +561,8 @@ struct ReviewPaneView: View {
 
     private static let pollSeconds: UInt64 = 20
 
+    private var activeFilter: ReviewFilter? { filter ?? previewFilter }
+
     var body: some View {
         let _ = RenderWatch.tick("ReviewView", context: renderContext.inPane("review"))
         let shown = previewInput ?? input
@@ -569,7 +573,7 @@ struct ReviewPaneView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: Space.sm) {
                             ReviewDashboardContent(derived: view, now: now, avatars: previewAvatars ?? avatars,
-                                                   filter: filter, selectTile: selectTile)
+                                                   filter: activeFilter, selectTile: selectTile)
                         }
                         .padding(Space.md)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -597,18 +601,18 @@ struct ReviewPaneView: View {
     /// The stored derivation when it matches; a preview (snapshot) derives
     /// once inline because no load runs there.
     private func derivedView(_ shown: ReviewInput) -> ReviewDerived {
-        let key = ReviewDashboardKey(input: shown, scope: scope.project ?? "", filter: filter,
+        let key = ReviewDashboardKey(input: shown, scope: scope.project ?? "", filter: activeFilter,
                                      minute: Int(now.timeIntervalSince1970 / 60))
         if let derived, derivedFor == key { return derived }
-        return ReviewDashboard.derive(input: shown, scope: scope, now: now, filter: filter)
+        return ReviewDashboard.derive(input: shown, scope: scope, now: now, filter: activeFilter)
     }
 
     private func rederive() {
         guard let shown = previewInput ?? input else { return }
-        let key = ReviewDashboardKey(input: shown, scope: scope.project ?? "", filter: filter,
+        let key = ReviewDashboardKey(input: shown, scope: scope.project ?? "", filter: activeFilter,
                                      minute: Int(now.timeIntervalSince1970 / 60))
         guard key != derivedFor else { return }
-        derived = ReviewDashboard.derive(input: shown, scope: scope, now: now, filter: filter)
+        derived = ReviewDashboard.derive(input: shown, scope: scope, now: now, filter: activeFilter)
         derivedFor = key
     }
 

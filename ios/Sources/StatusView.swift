@@ -18,6 +18,8 @@ struct StatusView: View {
     @Environment(\.mobileTheme) private var mobileTheme
     @State private var data: StatusResponse?
     @State private var queueState = StatusQueueState()
+    /// Why the last status read failed while the previous projects stay on screen (audit item 4).
+    @State private var dataStale: String?
     /// The one entry to load(): timer, pull to refresh, change ticks and
     /// post-action reloads all share it, so fetches never double up or race.
     @StateObject private var guardedLoad = GuardedLoad()
@@ -82,6 +84,10 @@ struct StatusView: View {
                 VStack(spacing: 8) {
                     ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
                                        onRetry: { Task { await retry() } })
+                    if let stale = dataStale {
+                        StaleDataBanner(reason: stale, onRetry: { Task { await load() } })
+                            .padding(.horizontal, 12)
+                    }
                     if let actionMessage {
                         Label(actionMessage, systemImage: actionMessageIsError ? "exclamationmark.triangle.fill" : "checkmark.circle")
                             .font(.caption)
@@ -398,10 +404,13 @@ struct StatusView: View {
                 data = fresh
             }
             error = nil
+            dataStale = nil
             lastChecked = Date()
         } catch {
-            // Keep stale data on a failed background poll.
-            if data == nil { self.error = MobileReadFailure.reason(for: error) }
+            // Keep the last good data on a failed poll, and say so (audit item 4).
+            let outcome = MobileRefresh.apply(current: data, result: Result<StatusResponse, Error>.failure(error))
+            if let reason = outcome.blockingReason { self.error = reason }
+            dataStale = outcome.staleReason
         }
         queueState.apply(await queueResult)
         loading = false
@@ -540,8 +549,8 @@ struct SettingsView: View {
                     }
                     .disabled(!fullPalette.isEmpty)
 
-                    if let error = api.themeLoadError {
-                        Label("Using the last downloaded themes. \(error)", systemImage: "wifi.slash")
+                    if let reason = api.themeLoadError {
+                        Label("Using the last downloaded themes. \(reason)", systemImage: "wifi.slash")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else if api.themeCatalog.themes.isEmpty {

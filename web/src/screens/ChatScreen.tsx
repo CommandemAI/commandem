@@ -21,6 +21,7 @@ import {
 import { classifyChatFailure, describeChatFailure, dispatchGate, DISPATCH_GATE_MESSAGES } from "../state/dispatchGate";
 import { ErrorRetry } from "../components/ErrorRetry";
 import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
+import { loadTranscript, resyncMessages } from "../state/chatLoad";
 import { shouldLoadHistory } from "../state/chatSession";
 import { NEW_CHAT_SESSION, navigate, type Route } from "../state/router";
 
@@ -38,7 +39,8 @@ export function ChatScreen(props: {
   /** Why the project list could not be read, and how to read it again. A
    * failed read is shown as an error, never as "No projects match". */
   projectsError?: string | null;
-  onRetryProjects?: () => void;
+  /** Required: a Try again that does nothing is worse than none (web audit item 2). */
+  onRetryProjects: () => void;
 }): React.ReactElement {
   const { api, route, projects, deviceScope, allowDispatch = true } = props;
   if (!("project" in route)) {
@@ -130,7 +132,13 @@ function ChatProjectPicker(props: {
         onChange={(e) => setFilter(e.target.value)}
       />
       {props.projects.length === 0 && props.error ? (
-        <ErrorRetry what="The project list" reason={props.error} onRetry={props.onRetry ?? (() => {})} />
+        props.onRetry ? (
+          <ErrorRetry what="The project list" reason={props.error} onRetry={props.onRetry} />
+        ) : (
+          <div className="dash-error" role="alert">
+            The project list could not be read: {props.error.replace(/\.+$/, "")}.
+          </div>
+        )
       ) : filtered.length === 0 ? (
         <div className="empty-state">No projects match.</div>
       ) : (
@@ -250,6 +258,9 @@ function ChatTranscript(props: {
   const [sending, setSending] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(!isNew);
   const [error, setError] = useState<string | null>(null);
+  // A failed transcript read, kept apart from send errors so it can offer Try again (web audit item 5).
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadTick, setLoadTick] = useState(0);
   const [lastSendKey, setLastSendKey] = useState<string | null>(null);
   const streamingTextRef = useRef("");
   // Session id this view created itself (from a `session` event); its URL
@@ -287,22 +298,18 @@ function ChatTranscript(props: {
     }
     let cancelled = false;
     setLoadingHistory(true);
-    api
-      .getSessionMessages(project, initialSession)
-      .then((resp) => {
-        if (!cancelled) setMessages(resp.messages ?? []);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err instanceof ApiError ? err.message : "Could not load this session.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingHistory(false);
-      });
+    setLoadError(null);
+    void loadTranscript(api, project, initialSession).then((result) => {
+      if (cancelled) return;
+      if ("error" in result) setLoadError(result.error);
+      else setMessages(result.messages);
+      setLoadingHistory(false);
+    });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, project, initialSession, isNew]);
+  }, [api, project, initialSession, isNew, loadTick]);
 
   useEffect(() => () => {
     activeRequestRef.current = null;
@@ -433,7 +440,10 @@ function ChatTranscript(props: {
         setError(describeChatFailure(kind, err instanceof ApiError ? err.message : ""));
         if (kind === "duplicate" && resumeId) {
           // The server already ran this attempt: show what it produced.
-          api.getSessionMessages(project, resumeId).then((resp) => setMessages(resp.messages ?? [])).catch(() => {});
+          void resyncMessages(api, project, resumeId).then((r) => {
+            if (r.messages) setMessages(r.messages);
+            if (r.warning) showToast(r.warning);
+          });
         }
       }
     } finally {
@@ -483,6 +493,8 @@ function ChatTranscript(props: {
           <div className="loading" role="status" aria-label="Loading the conversation">
             Loading...
           </div>
+        ) : messages.length === 0 && loadError ? (
+          <ErrorRetry what="This chat" reason={loadError} onRetry={() => setLoadTick((n) => n + 1)} />
         ) : messages.length === 0 ? (
           <div className="empty-state">{isNew ? "Say something to start." : "No messages yet."}</div>
         ) : (

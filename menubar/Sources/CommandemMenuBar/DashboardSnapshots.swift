@@ -8,7 +8,8 @@ import SwiftUI
 
 enum DashboardSnapshotCatalog {
     static let bridgeStates = ["empty", "busy", "crowded", "failed-sources", "debrief-failed", "fleet-cards"]
-    static let reviewStates = ["empty", "busy", "crowded", "unknown-branches", "pr-failed"]
+    static let reviewStates = ["empty", "busy", "crowded", "unknown-branches", "pr-failed",
+                               "filter-failed-empty", "filter-prs-empty"]
 
     /// Command view (Mission m-e1371166): busy and empty fleets, wide and narrow.
     static let commandCases = [("busy", 980), ("empty", 980), ("busy", 520), ("empty", 520)]
@@ -43,11 +44,13 @@ extension Snapshot {
             ("unknown-branches", BridgeFixtures.reviewUnknownBranches, 980, 1700),
             ("pr-failed", BridgeFixtures.reviewPRFailed, 980, 1500),
         ]
-        func reviewShot(_ name: String, _ input: ReviewInput, width: CGFloat, height: CGFloat, theme: LoadedTheme, dark: Bool) {
+        func reviewShot(_ name: String, _ input: ReviewInput, width: CGFloat, height: CGFloat, theme: LoadedTheme, dark: Bool,
+                        filter: ReviewFilter? = nil) {
             shot(name, into: dir, size: CGSize(width: width, height: height)) {
                 SuperPaneChrome(title: WorkPane.review.title, icon: WorkPane.review.icon, host: WorkPaneHost(), contentKey: name) {
                     ReviewPaneView(model: model, paneHost: WorkPaneHost(), previewInput: input,
-                                   previewAvatars: BridgeFixtures.avatars, previewNow: BridgeFixtures.now)
+                                   previewAvatars: BridgeFixtures.avatars, previewNow: BridgeFixtures.now,
+                                   previewFilter: filter)
                 }
                 .themedSurface(.base, fallback: Color.clear)
                 .themedForeground()
@@ -65,6 +68,10 @@ extension Snapshot {
                 for (state, input, width, height) in reviewCases {
                     reviewShot("review-dash-\(state)-\(scheme)", input, width: width, height: height, theme: theme, dark: dark)
                 }
+                reviewShot("review-dash-filter-failed-empty-\(scheme)", BridgeFixtures.reviewDashboardEmpty,
+                           width: 980, height: 420, theme: theme, dark: dark, filter: .failed)
+                reviewShot("review-dash-filter-prs-empty-\(scheme)", BridgeFixtures.reviewDashboardEmpty,
+                           width: 980, height: 420, theme: theme, dark: dark, filter: .pullRequests)
                 if dark {
                     reviewShot("review-dash-busy-520-dark", BridgeFixtures.reviewDashboard, width: 520, height: 1900, theme: theme, dark: true)
                 }
