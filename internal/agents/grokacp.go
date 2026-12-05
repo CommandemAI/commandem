@@ -27,6 +27,8 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/grokbin"
+	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/workbenchlane"
 	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
@@ -92,7 +94,11 @@ func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), erro
 	if err != nil {
 		return nil, func() {}, err
 	}
-	args := []string{"--sandbox", grokSandboxProfile, "agent", "--no-leader"}
+	args := []string{"--sandbox", grokSandboxProfile}
+	for _, dir := range grokWorkspaceDirectories() {
+		args = append(args, "--add-dir", dir)
+	}
+	args = append(args, "agent", "--no-leader")
 	if opts.Model != "" {
 		args = append(args, "--model", opts.Model)
 	}
@@ -102,6 +108,58 @@ func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), erro
 	worktree.MarkConfined(opts.WorkingDir)
 	applyRunID(cmd, ctx)
 	return cmd, func() {}, nil
+}
+
+// Additional roots are limited to existing application support and the fixed
+// workbench location. Keep the native project's CWD and ACP write gate intact.
+func grokWorkspaceDirectories() []string {
+	home, _ := os.UserHomeDir()
+	resolvedHome := grokWorkspaceDirectory(home)
+	stateDir := grokWorkspaceDirectory(support.Dir())
+	var dirs []string
+	switch stateDir {
+	case "", resolvedHome, "/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp":
+	default:
+		dirs = append(dirs, stateDir)
+	}
+	if resolvedHome != "" {
+		worktrees := filepath.Join(resolvedHome, "Code", workbenchlane.DirName)
+		// A redirected workbench directory must not add the target root.
+		if worktrees != stateDir && grokWorkspaceDirectory(worktrees) == worktrees {
+			dirs = append(dirs, worktrees)
+		}
+	}
+	return dirs
+}
+
+func grokWorkspaceDirectory(path string) string {
+	if !filepath.IsAbs(path) {
+		return ""
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil || filepath.Dir(real) == real {
+		return ""
+	}
+	info, err := os.Stat(real)
+	if err != nil || !info.IsDir() {
+		return ""
+	}
+	return real
+}
+
+func grokWorkspaceNotice(args []string) string {
+	var dirs []string
+	for i := 1; i+1 < len(args) && args[i] != "agent"; i += 2 {
+		if args[i] == "--add-dir" {
+			dirs = append(dirs, fmt.Sprintf("%q", args[i+1]))
+		}
+	}
+	extras := "none"
+	if len(dirs) != 0 {
+		extras = strings.Join(dirs, ", ")
+	}
+	return "Grok Build requested the workspace sandbox. Additional directories: " + extras +
+		". Commandem tool approvals and project write checks still apply. Native sandbox enforcement is unverified."
 }
 
 type grokACPFailure struct{ stage, cause string }
@@ -175,12 +233,15 @@ func grokRequestError(method, message string) error {
 	return failure
 }
 
-func grokACPConfig() acpConfig {
+func grokACPConfig(emit func(ChatEvent)) acpConfig {
 	return acpConfig{
 		provider: "grok", display: "Grok Build", confineWrites: true,
 		buildCommand: grokACPCommand, validateInitialize: grokInitializeAdmission, requireLoadCapability: true,
 		mapRequestError: grokRequestError,
-		promptError:     func(message string) error { return grokRequestError("session/prompt", message) },
+		onSpawn: func(cmd *exec.Cmd) {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: grokWorkspaceNotice(cmd.Args)})
+		},
+		promptError: func(message string) error { return grokRequestError("session/prompt", message) },
 	}
 }
 
@@ -194,7 +255,7 @@ func runGrokApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 	if resume == "" {
 		resume = opts.ResumeID
 	}
-	sid, err := runACPApprovalTurn(ctx, grokACPConfig(), opts, resume, prompt, emit)
+	sid, err := runACPApprovalTurn(ctx, grokACPConfig(emit), opts, resume, prompt, emit)
 	if err == nil {
 		return sid, nil
 	}
