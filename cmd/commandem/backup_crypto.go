@@ -4,12 +4,14 @@ package main
 //
 // Container layout (all integers big endian):
 //
-//	header : magic "CMDBKUP1" | version(1) | mode(1) | keyID(8)
+//	header : magic "CMDBKUP1" | version(1) | mode(1) | keyID(8) | archiveID(16)
 //	         mode 2 (passphrase) adds: salt(16) | iterations(4)
 //	frames : flag(1) | ctLen(4) | nonce(12) | ciphertext(ctLen)   (repeated)
 //
 // Each frame is AES-256-GCM sealed with its own random nonce. The additional
-// data binds the whole header, the frame index and the final flag, so
+// data binds the whole header (which carries a fresh random archive ID, so a
+// frame cannot be spliced in from another archive made with the same key),
+// the frame index and the final flag, so
 // reordering, dropping, duplicating or truncating frames fails authentication,
 // and a stream that ends without a frame carrying flag=1 is refused. The
 // plaintext inside is the ordinary gzip'd tar stream.
@@ -44,7 +46,6 @@ const (
 	backupMinIter        = 100_000
 	backupMaxIter        = 50_000_000
 	backupKeychainSvc    = "commandem-backup-key"
-	backupKeyStoreEnv    = "COMMANDEM_BACKUP_KEYSTORE_DIR"
 )
 
 var errBackupKeyNotFound = errors.New("no backup key found")
@@ -56,26 +57,32 @@ var errBackupAuth = errors.New("backup failed authentication (wrong key or passp
 
 // backupHeader is the parsed container header.
 type backupHeader struct {
-	Mode  byte
-	KeyID [8]byte
-	Salt  [16]byte
-	Iter  uint32
-	raw   []byte // exact bytes, used as AAD
+	Mode      byte
+	KeyID     [8]byte
+	ArchiveID [16]byte
+	Salt      [16]byte
+	Iter      uint32
+	raw       []byte // exact bytes, used as AAD
 }
 
 func (h *backupHeader) keyIDHex() string { return hex.EncodeToString(h.KeyID[:]) }
 
-func newBackupHeader(mode byte, keyID [8]byte, salt [16]byte, iter uint32) *backupHeader {
+func newBackupHeader(mode byte, keyID [8]byte, salt [16]byte, iter uint32) (*backupHeader, error) {
+	var archiveID [16]byte
+	if _, err := rand.Read(archiveID[:]); err != nil {
+		return nil, err
+	}
 	var b bytes.Buffer
 	b.WriteString(backupMagic)
 	b.WriteByte(backupVersion)
 	b.WriteByte(mode)
 	b.Write(keyID[:])
+	b.Write(archiveID[:])
 	if mode == backupModePassphrase {
 		b.Write(salt[:])
 		_ = binary.Write(&b, binary.BigEndian, iter)
 	}
-	return &backupHeader{Mode: mode, KeyID: keyID, Salt: salt, Iter: iter, raw: b.Bytes()}
+	return &backupHeader{Mode: mode, KeyID: keyID, ArchiveID: archiveID, Salt: salt, Iter: iter, raw: b.Bytes()}, nil
 }
 
 // readBackupHeader parses the header, returning errNotEncryptedBackup when the
@@ -83,7 +90,7 @@ func newBackupHeader(mode byte, keyID [8]byte, salt [16]byte, iter uint32) *back
 var errNotEncryptedBackup = errors.New("not an encrypted commandem backup")
 
 func readBackupHeader(r io.Reader) (*backupHeader, error) {
-	fixed := make([]byte, len(backupMagic)+2+8)
+	fixed := make([]byte, len(backupMagic)+2+8+16)
 	if _, err := io.ReadFull(r, fixed); err != nil {
 		return nil, errNotEncryptedBackup
 	}
@@ -95,6 +102,7 @@ func readBackupHeader(r io.Reader) (*backupHeader, error) {
 	}
 	h := &backupHeader{Mode: fixed[9]}
 	copy(h.KeyID[:], fixed[10:18])
+	copy(h.ArchiveID[:], fixed[18:34])
 	raw := append([]byte(nil), fixed...)
 	switch h.Mode {
 	case backupModeKey:
@@ -276,12 +284,12 @@ type backupKeyStore interface {
 	SetCurrent(id string) error
 }
 
-// defaultBackupKeyStore returns the file-backed store when the test seam
-// COMMANDEM_BACKUP_KEYSTORE_DIR is set (never set in production), otherwise
-// the login Keychain.
+// defaultBackupKeyStore returns the login Keychain store. The file-backed
+// store exists for tests only and is reachable solely through
+// testBackupKeyStore, which is nil in the shipped binary.
 func defaultBackupKeyStore() backupKeyStore {
-	if d := os.Getenv(backupKeyStoreEnv); d != "" {
-		return fileBackupKeyStore{dir: d}
+	if ks := testBackupKeyStore(); ks != nil {
+		return ks
 	}
 	return keychainBackupKeyStore{}
 }
