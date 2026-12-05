@@ -15,9 +15,10 @@ Flags:
       --member                    With spend: set your default spend sharing for the whole organization instead of one project.
       --no-browser                With enroll and create: print the confirmation page address instead of opening the browser.
       --no-rotate                 With remove: do not start a new key epoch (remove rotates by default; skipping leaves the removed device able to read what is published under the current key until you run rotate).
-      --recovery-file string      With create: write the recovery code to this NEW file (mode 0600, refused if it exists or its directory is group/world-writable) instead of the screen. With --json the code is then omitted and recovery_file is returned.
+      --recovery-file string      With create: write the recovery code to this NEW file (mode 0600, refused if it exists or its directory is group/world-writable) instead of the screen; the destination is reserved before anything is created and a failed write never falls back to stdout. With --json the code is omitted and recovery_file is returned.
       --root-fingerprint string   With join: the organization's root fingerprint the owner gave you over a channel the server does not control (required).
       --server string             With enroll, create, join, recover: the team server address (https, or http for localhost only).
+      --show-recovery-code        With create: consent to the recovery code being printed once (to the terminal, or to stdout; in the JSON with --json). Without this or --recovery-file, create refuses and makes nothing.
       --wait duration             With enroll and create: how long to wait for the browser confirmation (default 10m).
       --workspace string          With join and recover: the workspace id from the owner (org status shows it).
       --yes                       With remove and rotate: skip the confirmation (required with --json).
