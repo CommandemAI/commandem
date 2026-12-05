@@ -54,8 +54,16 @@ final class CollaborationCatalogLoadingTests: XCTestCase {
     func testMalformedAndFutureContractsClearPreviouslyLoadedEvidence() async throws {
         let fixture = try catalogFixture()
         let loaded = try XCTUnwrap(CollaborationSyncEnvelope.decode(fixture).collaborationSync)
-        for output in ["not JSON", #"{"schema_version":2,"action":"contract"}"#,
-                       #"{"schema_version":1,"action":"contract","collaboration_sync":null}"#] {
+        // The panel shows plain words, never the decoder's text (e05d2bb04, plain
+        // words for failures). What matters here is that the earlier catalog is
+        // cleared; the sentence only has to be the plain one for that failure.
+        let cases: [(output: String, plain: String)] = [
+            ("not JSON", "Could not read the collaboration contract."),
+            (#"{"schema_version":2,"action":"contract"}"#, "Could not read the collaboration contract."),
+            // A null catalog fails the decoder itself, so it gets the same plain sentence.
+            (#"{"schema_version":1,"action":"contract","collaboration_sync":null}"#, "Could not read the collaboration contract."),
+        ]
+        for (output, plain) in cases {
             let probe = CatalogReadProbe(results: [
                 .init(ok: true, output: output, stderr: "", exitCode: 0),
             ])
@@ -63,7 +71,8 @@ final class CollaborationCatalogLoadingTests: XCTestCase {
                 snapshot: loaded, runner: { await probe.read($0) })
             await model.load()
             XCTAssertNil(model.snapshot, "Invalid evidence must not remain an authoritative catalog.")
-            XCTAssertTrue(model.error?.hasPrefix("Collaboration contract mismatch:") ?? false)
+            XCTAssertTrue(model.error?.hasPrefix(plain) ?? false, "plain words for \(output): \(model.error ?? "nil")")
+            XCTAssertFalse(model.error?.contains("schema_version") ?? false, "no raw contract text in the message")
             XCTAssertFalse(model.loading)
         }
     }

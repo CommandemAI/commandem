@@ -37,12 +37,24 @@ final class FleetWordGuardTests: XCTestCase {
     static let sentenceLedger: [(file: String, fragment: String, meaning: String)] = [
     ]
 
+    /// Whether a string literal is a "Fleet" string the ledger must list. Skipped:
+    /// plain identifiers (RenderWatch tick names) and dotted lowerCamel
+    /// accessibility ids such as "botsFleet.pane", which are not copy. A bare
+    /// "Fleet", a sentence, or anything starting with a capital is still caught.
+    static func isFleetCandidate(_ text: String) -> Bool {
+        guard text.contains("Fleet") else { return false }
+        if text == "Fleet" { return true }
+        if text.range(of: "^[A-Za-z]+$", options: .regularExpression) != nil { return false }
+        if text.range(of: #"^[a-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)+$"#, options: .regularExpression) != nil { return false }
+        return true
+    }
+
     func testEveryFleetLiteralIsListedWithAMeaning() throws {
         let files = try ScreenNameGuardTests.sourceFiles()
         var found: [(String, String)] = []
         for f in files {
             for (_, text) in ScreenNameGuardTests.literals(in: try String(contentsOf: f, encoding: .utf8))
-            where text.contains("Fleet") && (text == "Fleet" || text.range(of: "^[A-Za-z]+$", options: .regularExpression) == nil) {
+            where Self.isFleetCandidate(text) {
                 found.append((f.lastPathComponent, text))
             }
         }
@@ -57,6 +69,18 @@ final class FleetWordGuardTests: XCTestCase {
         for e in Self.sentenceLedger {
             XCTAssertTrue(found.contains { $0.0 == e.file && $0.1.contains(e.fragment) }, "stale ledger entry \(e.file) \"\(e.fragment)\"")
         }
+    }
+
+    /// The identifier skip is narrow: dotted lowerCamel ids pass, everything a
+    /// person could read does not.
+    func testIdentifierSkipIsNarrow() {
+        XCTAssertFalse(Self.isFleetCandidate("botsFleet.project"), "an accessibility id is not copy")
+        XCTAssertFalse(Self.isFleetCandidate("botsFleet.pane"))
+        XCTAssertTrue(Self.isFleetCandidate("Fleet"), "a bare Fleet is still caught")
+        XCTAssertTrue(Self.isFleetCandidate("Fleet nodes"), "a user-visible Fleet sentence is still caught")
+        XCTAssertTrue(Self.isFleetCandidate("Open the botsFleet.pane page"), "a sentence is not an identifier")
+        XCTAssertTrue(Self.isFleetCandidate("Fleet.terminal"), "a capitalized dotted word is copy, not an id")
+        XCTAssertFalse(Self.isFleetCandidate("Bridge"))
     }
 
     func testPlantedFleetStringIsCaughtByTheSameScan() {
