@@ -254,6 +254,10 @@ enum UnplannedResumePolicy {
         // The mark was this launch's to read; consumed, so it cannot veto an unrelated later restart.
         ChatTurnGuardPrefs.clear(for: key, only: .approval)
         ChatTrace.note("UNPLANNED-RESUME \(traceProject) agent=\(agent) state=\(state) outcome=\(outcome)")
+        if AdmiralTab.isTab(namespace: registryPreferenceKey), outcome == .none(.turnFinished),
+           relaunchResume == nil {
+            interruptedNotice = false
+        }
         guard case .policy(.autoSend) = outcome, let session, !busy, canAcceptNamedAnnounce,
               sessionID == nil || sessionID == session,
               !KillSentinel.active, relaunchContinuationGeneration != generation else { return outcome }
