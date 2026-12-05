@@ -700,7 +700,6 @@ final class CommandemChat {
         // same provider ID, while its binding must begin with no session.
         didSet {
             laneLifecycle?.observedSession(sessionID)
-            observeSessionOwnership()
             LiveChatRelaunchRecovery.active?.observed(self)
         }
     }
@@ -3411,6 +3410,7 @@ final class CommandemChat {
         bindLaneLedger(process: p, project: project, agent: agent,
                        address: laneAddress, ephemeral: privacyMode.usesEphemeralRetention)
         process = p
+        watchAdmiralExit(p)
         LiveChatRelaunchRecovery.active?.observed(self)
         scheduleInitialRelaunchBaseline()
         stdin = inPipe.fileHandleForWriting
@@ -3450,7 +3450,10 @@ final class CommandemChat {
             lines: { [weak self] batch in
                 { @MainActor in
                     guard let self, self.generation == gen else { return }
-                    for line in batch { self.handle(line, recoveryRegistration: recoveryRegistration) }
+                    for line in batch {
+                        guard self.generation == gen else { return }
+                        self.handle(line, recoveryRegistration: recoveryRegistration)
+                    }
                 }
             },
             ended: { [weak self] in
@@ -3520,6 +3523,7 @@ final class CommandemChat {
         // ordinary lifecycle event would otherwise wipe transportDir.
         laneLifecycle?.observedTransport(dir: transportDir, generation: transportGeneration)
         process = p
+        watchAdmiralExit(p)
         LiveChatRelaunchRecovery.active?.observed(self)
         stdin = inPipe.fileHandleForWriting
         let readHandle = outPipe.fileHandleForReading
@@ -3541,6 +3545,7 @@ final class CommandemChat {
                 let line = Data(leftover[cursor..<nl])
                 cursor = leftover.index(after: nl)
                 if !line.isEmpty { handle(line, recoveryRegistration: recoveryRegistration) }
+                guard generation == gen else { return }
             }
             if cursor < leftover.endIndex { seedBuffer = Data(leftover[cursor...]) }
         }
@@ -3549,12 +3554,19 @@ final class CommandemChat {
             lines: { [weak self] batch in
                 { @MainActor in
                     guard let self, self.generation == gen else { return }
-                    for line in batch { self.handle(line, recoveryRegistration: recoveryRegistration) }
+                    for line in batch {
+                        guard self.generation == gen else { return }
+                        self.handle(line, recoveryRegistration: recoveryRegistration)
+                    }
                 }
             },
             ended: { [weak self] in
                 { @MainActor in
                     guard let self, self.generation == gen else { return }
+                    if AdmiralTab.isTab(namespace: self.registryPreferenceKey) {
+                        self.handleReaderEnded()
+                        return
+                    }
                     self.retireRecoveryStream()
                     self.connected = false
                     self.busy = false
@@ -3580,10 +3592,51 @@ final class CommandemChat {
         messages.append(ChatMessage(role: "system", text: "Recovered: the chat is connected again."))
     }
 
+    @ObservationIgnored private var admiralEOF: (generation: Int, midTurn: Bool)?
+
+    private func watchAdmiralExit(_ proxy: Process) {
+        guard AdmiralTab.isTab(namespace: registryPreferenceKey), proxy.terminationHandler == nil else { return }
+        let expectedGeneration = generation
+        let exited: @Sendable (Process) -> Void = { [weak self] terminated in
+            Task { @MainActor in
+                guard let self, self.generation == expectedGeneration,
+                      self.process === terminated else { return }
+                // A final quota or sign-in error may still be in the pipe.
+                // Normally EOF finishes the exit. Bound the wait in case a
+                // subprocess inherited the pipe and never closes it.
+                if self.admiralEOF?.generation != expectedGeneration {
+                    try? await Task.sleep(for: .milliseconds(500))
+                }
+                self.finishAdmiralExit(terminated, expectedGeneration: expectedGeneration)
+            }
+        }
+        proxy.terminationHandler = exited
+        // A fast-failing child can exit before registration. The exit guard
+        // deduplicates this observation and any subsequent notification.
+        if !proxy.isRunning { exited(proxy) }
+    }
+
+    private func finishAdmiralExit(_ proxy: Process, expectedGeneration: Int) {
+        guard generation == expectedGeneration, process === proxy, !proxy.isRunning,
+              AdmiralTab.isTab(namespace: registryPreferenceKey) else { return }
+        let drained = admiralEOF?.generation == expectedGeneration
+        let interrupted = busy || providerTurnOpen || (drained && admiralEOF?.midTurn == true)
+        admiralEOF = nil
+        // An old pipe batch or EOF may still be queued past the drain deadline.
+        generation &+= 1
+        retireExitedProxyForDisconnectedSend()
+        if !drained { handleReaderEnded() }
+        LiveChatRelaunchRecovery.active?.admiralProcessExited(self,
+            generation: expectedGeneration, midTurn: interrupted)
+    }
+
     /// The proxy's stdout closed while this generation was current. The owner
     /// asked for none of that, so say so: with no error already explaining it,
     /// name the disconnect so the dock can show a reason and Reconnect.
     func handleReaderEnded() {
+        if process != nil, AdmiralTab.isTab(namespace: registryPreferenceKey) {
+            admiralEOF = (generation, busy || providerTurnOpen)
+        }
         if busy { noteTurnFailed(failureClass: "transport_eof") }
         retireRecoveryStream()
         connected = false
@@ -3595,6 +3648,9 @@ final class CommandemChat {
         }
         mentionEvent?("eof")
         LiveChatRelaunchRecovery.active?.observed(self)
+        if let proxy = process, admiralEOF?.generation == generation {
+            finishAdmiralExit(proxy, expectedGeneration: generation)
+        }
     }
 
     /// The bridge's sideband discriminator (chat_transport_attach.go's
@@ -7601,6 +7657,11 @@ final class CommandemChat {
         if consumeSavedHistoryEvent(ev) { return }
         switch ev.event {
         case "hello":
+            // Forks can echo the requested source in hello. Only a different
+            // resume target is a new ownership claim at this boundary.
+            if let resumed = ev.resumed,
+               Data(resumed.utf8) != Data((requestedResume ?? "").utf8),
+               !admitReportedSession(resumed) { return }
             providerTurnOpen = false; ownerInterruptedTurn = false
             historyHelloMatches = lastStartArgs.map { args in
                 ["codex", "claude"].contains(args.agent) && ev.provider == args.agent
@@ -7774,6 +7835,7 @@ final class CommandemChat {
             timingLogger?("received hello")
         case "session":
             if let s = ev.sessionID, !s.isEmpty {
+                guard admitReportedSession(s) else { return }
                 let prefKey = sessionPreferenceKey
                 let provider = lastStartArgs?.agent ?? "claude"
                 let wasAutoPick = ChatPickPrefs.pick(for: prefKey, agent: provider) == .auto
@@ -8148,8 +8210,10 @@ final class CommandemChat {
             // actually held for a known reset and must only clear via its
             // own explicit release, never a coincidental unrelated result.
             lastError = nil
-            if isMentionTurn, let sid = ev.sessionID, !sid.isEmpty { sessionID = sid }
-            if isMentionTurn, let sid = ev.sessionID, !sid.isEmpty { sessionID = sid }
+            if isMentionTurn, let sid = ev.sessionID, !sid.isEmpty {
+                guard admitReportedSession(sid) else { return }
+                sessionID = sid
+            }
             // SALVAGE STREAMED TEXT THAT NO `message` EVENT EVER COMMITTED.
             //
             // claude ends a turn with a final non-delta `message` carrying the
@@ -10185,7 +10249,7 @@ extension CommandemChat {
         guard !KillSentinel.active, !ownerSentSinceLaunch, relaunchTurnGuard == nil,
               pendingConfirm == nil, pendingPlan == nil, !relaunchPrivacyForbidsRetention,
               generation == binding.generation || (isRunning && generation == binding.generation &+ 1),
-              ChatTabStore.isOpen(namespace: config.key),
+              AdmiralTab.isTab(namespace: config.key) || ChatTabStore.isOpen(namespace: config.key),
               ChatRegistry.shared.existingChat(project: config.project, key: config.key, agent: config.agent) === self,
               LiveChatSessionOwnership.shared.owner(of: binding.identity) === self,
               let current = ChatTabStartupConfiguration.read(.init(project: config.project, preferenceKey: config.key,
@@ -10432,25 +10496,22 @@ extension CommandemChat {
         observedSessionOwnership = nil
     }
 
-    private func observeSessionOwnership() {
-        guard isRunning, let args = lastStartArgs,
-              let identity = LiveChatSessionIdentity(provider: args.agent, account: args.account, session: sessionID)
-        else { return }
+    /// Provider-selected destinations must be claimed before a wire event
+    /// publishes a session ID or updates the persisted resume pick.
+    private func admitReportedSession(_ session: String) -> Bool {
+        guard let args = lastStartArgs,
+              let identity = LiveChatSessionIdentity(provider: args.agent, account: args.account, session: session)
+        else { return true }
+        if let owner = LiveChatSessionOwnership.shared.reserve(identity, for: self) {
+            stop()
+            showSessionOwner(owner)
+            return false
+        }
         if let previous = observedSessionOwnership, previous != identity, previous != sessionReservation {
             LiveChatSessionOwnership.shared.release(previous, for: self)
         }
-        if let owner = LiveChatSessionOwnership.shared.reserve(identity, for: self) {
-            // A provider resolved an unspecified resume to an already-owned session.
-            // Retire this attachment before its next event can admit any input.
-            let epoch = generation
-            Task { @MainActor [weak self, weak owner] in
-                guard let self, let owner, self.generation == epoch else { return }
-                self.stop()
-                self.showSessionOwner(owner)
-            }
-        } else {
-            observedSessionOwnership = identity
-        }
+        observedSessionOwnership = identity
+        return true
     }
 
     private func showSessionOwner(_ owner: CommandemChat) {
@@ -10458,7 +10519,12 @@ extension CommandemChat {
             ? "This conversation is already open in another tab."
             : "This conversation is already open in a tab in \(owner.registryProject)."
         showRelaunchReattachFailure(line, reopen: { [weak owner] in
-            guard let owner, ChatTabStore.isOpen(namespace: owner.registryPreferenceKey) else { return }
+            guard let owner else { return }
+            if AdmiralTab.isTab(namespace: owner.registryPreferenceKey) {
+                AdmiralWakeWiring.openPanel()
+                return
+            }
+            guard ChatTabStore.isOpen(namespace: owner.registryPreferenceKey) else { return }
             let registry = ChatRegistry.shared
             let pane = ChatRegistry.basePaneKey(owner.registryPreferenceKey)
             guard let id = ChatTabStore.state(for: pane).ids.first(where: {

@@ -35,6 +35,8 @@ enum LiveChatRelaunchPlan {
         let accountAvailable: Bool
         var quotaBlocked: Bool
         var visible: Bool = true
+        // Set by the app from its dedicated Admiral namespace, never from the journal.
+        var isAdmiral: Bool = false
         var pendingQuotaSession: String? = nil
         var identity: [Data] { [project, namespace, agent, account].map { Data($0.utf8) } }
     }
@@ -73,7 +75,7 @@ enum LiveChatRelaunchPlan {
         let prior = Dictionary(grouping: observed, by: { Array($0.identity.prefix(2)) })
         let present = Dictionary(grouping: current, by: { Array($0.identity.prefix(2)) })
         let window = recentWindow(recentHours)
-        let decisions: [(visible: Bool, index: Int, decision: Decision)] = observed.enumerated().compactMap { index, tab in
+        let decisions: [(admiral: Bool, visible: Bool, index: Int, decision: Decision)] = observed.enumerated().compactMap { index, tab in
             let key = Array(tab.identity.prefix(2))
             guard prior[key]?.count == 1, present[key]?.count == 1,
                   let now = present[key]?.first, tab.identity == now.identity,
@@ -88,17 +90,19 @@ enum LiveChatRelaunchPlan {
             }
             if let exact, let pending = now.pendingQuotaSession,
                Data(exact.utf8) == Data(pending.utf8), tab.awaitingDecision != true {
-                return (now.visible, index, .timerOnly(.init(observation: tab, exactSessionID: exact,
+                return (now.isAdmiral, now.visible, index, .timerOnly(.init(observation: tab, exactSessionID: exact,
                                                            continueInterruptedTurn: false)))
             }
             let recent = tab.lastTurnAt.map { (0...window).contains((tab.quitAt ?? quit).timeIntervalSince($0)) } ?? false
-            guard tab.live, tab.quotaBlocked != true, !now.quotaBlocked, tab.midTurn || recent else { return nil }
-            guard let exact else { return (now.visible, index, .interrupted(tab)) }
-            return (now.visible, index, .resume(.init(observation: tab, exactSessionID: exact,
-                continueInterruptedTurn: tab.midTurn && tab.awaitingDecision != true
-                    && (restartMode == "all" || (restartMode == "current" && now.visible)))))
+            guard tab.quotaBlocked != true, !now.quotaBlocked,
+                  now.isAdmiral || (tab.live && (tab.midTurn || recent)) else { return nil }
+            guard let exact else { return (now.isAdmiral, now.visible, index, .interrupted(tab)) }
+            let canContinue = now.isAdmiral || restartMode == "all" || (restartMode == "current" && now.visible)
+            return (now.isAdmiral, now.visible, index, .resume(.init(observation: tab, exactSessionID: exact,
+                continueInterruptedTurn: tab.midTurn && tab.awaitingDecision != true && canContinue)))
         }
         return decisions.sorted {
+            if $0.admiral != $1.admiral { return $0.admiral }
             if $0.visible != $1.visible { return $0.visible }
             return $0.index < $1.index
         }.map { $0.decision }

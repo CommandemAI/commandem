@@ -27,6 +27,47 @@ final class LiveChatRelaunchPlanTests: XCTestCase {
             [.resume(.init(observation: live, exactSessionID: "exact-owned-session", continueInterruptedTurn: false))])
     }
 
+    func testAdmiralStartsFirstEvenAfterTwoDaysAndWithRecoveryOff() {
+        var admiral = observed("Harbor\u{1}admiral", sid: "admiral-session", live: false)
+        admiral.lastTurnAt = admiral.quitAt?.addingTimeInterval(-2 * 24 * 3600)
+        var hidden = current(admiral.namespace)
+        hidden.isAdmiral = true
+        hidden.visible = false
+        let visible = observed()
+        let decisions = LiveChatRelaunchPlan.select(observed: [visible, admiral],
+            current: [current(), hidden], restartMode: "off", killed: false)
+        XCTAssertEqual(decisions, [
+            .resume(.init(observation: admiral, exactSessionID: "admiral-session", continueInterruptedTurn: false)),
+            .resume(.init(observation: visible, exactSessionID: "exact-owned-session", continueInterruptedTurn: false))
+        ])
+    }
+
+    func testAdmiralAlwaysContinuesInterruptedTurnUnlessAwaitingDecision() {
+        var tab = observed("Harbor\u{1}admiral", midTurn: true, recent: false)
+        var admiral = current(tab.namespace)
+        admiral.isAdmiral = true
+        admiral.visible = false
+        for awaiting in [false, true] {
+            tab.awaitingDecision = awaiting
+            XCTAssertEqual(LiveChatRelaunchPlan.select(observed: [tab], current: [admiral],
+                restartMode: "off", killed: false),
+                [.resume(.init(observation: tab, exactSessionID: "exact-owned-session",
+                               continueInterruptedTurn: !awaiting))])
+        }
+    }
+
+    func testAdmiralQuotaWaitIsTimerOnlyEvenWhenInterrupted() {
+        var tab = observed("Harbor\u{1}admiral", midTurn: true, recent: false)
+        tab.quotaBlocked = true
+        var admiral = current(tab.namespace, quota: true)
+        admiral.isAdmiral = true
+        admiral.pendingQuotaSession = tab.sessionID
+        XCTAssertEqual(LiveChatRelaunchPlan.select(observed: [tab], current: [admiral],
+            restartMode: "off", killed: false),
+            [.timerOnly(.init(observation: tab, exactSessionID: "exact-owned-session",
+                              continueInterruptedTurn: false))])
+    }
+
     func testMidTurnContinuationHonorsOffWhileStillReattaching() {
         let tab = observed(midTurn: true)
         for mode in ["off", "current", "all"] {

@@ -49,7 +49,6 @@ final class AdmiralWakeDelivererTests: XCTestCase {
     final class Sink: @unchecked Sendable {
         var texts: [String] = []
         var outcomes: [AdmiralSendOutcome] = []   // consumed in order; empty means accepted
-        var opened = 0
     }
 
     private func make(_ verbs: FakeVerbs, _ sink: Sink) -> AdmiralWakeDeliverer {
@@ -59,7 +58,6 @@ final class AdmiralWakeDelivererTests: XCTestCase {
                 sink.texts.append(text)
                 return sink.outcomes.isEmpty ? .accepted : sink.outcomes.removeFirst()
             },
-            openTab: { sink.opened += 1 },
             retryDelay: .milliseconds(1), pollInterval: .seconds(60))
     }
 
@@ -110,14 +108,13 @@ final class AdmiralWakeDelivererTests: XCTestCase {
         XCTAssertEqual(r4, 1, "wakes kept waiting while off are delivered when it is on again")
     }
 
-    func testFailureOpensTabRetriesOnceThenMarksUndelivered() async {
+    func testFailureRetriesOnceThenMarksUndelivered() async {
         let v = FakeVerbs(), s = Sink(), d = make(v, s)
         v.addWake(1)
         s.outcomes = [.failed("not running"), .failed("still not running")]
         let r5 = await d.pollOnce()
         XCTAssertEqual(r5, 0)
         XCTAssertEqual(s.texts.count, 2, "one send plus exactly one retry")
-        XCTAssertEqual(s.opened, 1)
         XCTAssertEqual(d.undelivered, .init(seq: 1, reason: "still not running"))
         XCTAssertEqual(v.delivered, 0, "never acked without acceptance")
         XCTAssertFalse(v.calls.contains { $0.contains("ack") })
@@ -128,13 +125,12 @@ final class AdmiralWakeDelivererTests: XCTestCase {
         XCTAssertEqual(v.delivered, 1)
     }
 
-    func testRetrySucceedsAfterOpeningTheTab() async {
+    func testRetrySucceedsWhenBackgroundChatBecomesReady() async {
         let v = FakeVerbs(), s = Sink(), d = make(v, s)
         v.addWake(1)
         s.outcomes = [.failed("not running")]
         let r7 = await d.pollOnce()
         XCTAssertEqual(r7, 1)
-        XCTAssertEqual(s.opened, 1)
         XCTAssertNil(d.undelivered)
     }
 
