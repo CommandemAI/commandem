@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/CommandemAI/commandem/internal/brief"
+	"github.com/CommandemAI/commandem/internal/squadron"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -17,7 +19,7 @@ import (
 const directiveHookMarker = "__chat-permission-hook --directives"
 
 // directiveHookEvents are the Claude hook events that carry the digest.
-var directiveHookEvents = []string{"SubagentStart", "UserPromptSubmit"}
+var directiveHookEvents = []string{"SubagentStart", "SubagentStop", "UserPromptSubmit"}
 
 // emitDirectiveDigest is `__chat-permission-hook --directives`: it hands the
 // owner's chat directives to a Task subagent (SubagentStart) and to a session
@@ -33,12 +35,19 @@ func emitDirectiveDigest(payload []byte) {
 	var in struct {
 		Event     string `json:"hook_event_name"`
 		SessionID string `json:"session_id"`
+		AgentID   string `json:"agent_id"`
 	}
 	if json.Unmarshal(payload, &in) != nil {
 		return
 	}
 	switch in.Event {
+	case "SubagentStop":
+		// Lifecycle only: mark the enrolled sub-agent done. No digest output.
+		_ = squadron.HookSubagent(nil, squadron.SubagentHookStop, in.SessionID, in.AgentID, time.Now())
+		return
 	case "SubagentStart":
+		// The stream enroller owns enrollment; a known member is left as is.
+		_ = squadron.HookSubagent(nil, squadron.SubagentHookStart, in.SessionID, in.AgentID, time.Now())
 	case "UserPromptSubmit":
 		if in.SessionID == "" || !claimDirectiveSession(in.SessionID) {
 			return
