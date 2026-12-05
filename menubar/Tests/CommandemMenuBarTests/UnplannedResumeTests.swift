@@ -33,6 +33,22 @@ final class UnplannedResumeTests: XCTestCase {
         let codexDone = [#"{"type":"event_msg","payload":{"type":"task_started"}}"#, #"{"type":"event_msg","payload":{"type":"task_complete"}}"#]
         XCTAssertEqual(UnplannedTurnProbe.state(agent: "codex", lines: codexDone), .finished)
     }
+    func testFinishedAdmiralClearsLegacyInterruptionNoticeWithoutSending() {
+        let chat = CommandemChat()
+        chat.registryProject = "fixture"
+        chat.registryPreferenceKey = AdmiralTab.ensureNamespace(host: "fixture")
+        chat.setLastStartArgsForTesting(project: "fixture", agent: "claude")
+        chat.interruptedNotice = true
+
+        let outcome = chat.applyUnplannedResume(state: .finished, session: "fixture-session",
+            key: chat.registryPreferenceKey, generation: chat.generation)
+
+        XCTAssertEqual(outcome, UnplannedResumePolicy.Outcome.none(.turnFinished))
+        XCTAssertFalse(chat.interruptedNotice)
+        XCTAssertNil(chat.relaunchResume)
+        XCTAssertFalse(chat.busy)
+    }
+
     func testOwnerStoppedTurnIsNotContinued() {
         XCTAssertEqual(UnplannedTurnProbe.state(agent: "claude", lines: [human, toolUse, stopLine]), .ownerStopped)
         XCTAssertEqual(decide(.ownerStopped), .none(.ownerStopped))

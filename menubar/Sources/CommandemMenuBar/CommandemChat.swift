@@ -10559,7 +10559,8 @@ extension CommandemChat {
 
     func relaunchResumeFacts(interrupted: Bool, enabled: Bool, alreadyResumed: Bool = false) -> RelaunchResumeFacts {
         .init(interrupted: interrupted,
-              enabled: ProbePrefs.enabled(.restartContinue, chatKey: unsentStorageKey, TestPrefsOverride.defaults, kindBase: enabled),
+              enabled: AdmiralTab.isTab(namespace: registryPreferenceKey)
+                  || ProbePrefs.enabled(.restartContinue, chatKey: unsentStorageKey, TestPrefsOverride.defaults, kindBase: enabled),
               quotaHold: quotaHold != nil || Self.autoContinueQuotaHalt(rateLimit?.severity),
               privacyReview: privacyIssue != nil || relaunchPrivacyForbidsRetention,
               pendingApproval: pendingConfirm != nil || pendingPlan != nil || flaggedTurn != nil,
@@ -10580,6 +10581,11 @@ extension CommandemChat {
               RelaunchResumePolicy.decide(relaunchResumeFacts(interrupted: true, enabled: true)) == .autoSend
         else { return false }
         relaunchContinuationGeneration = generation
+        if AdmiralTab.isTab(namespace: registryPreferenceKey) {
+            relaunchResumeCountdown = RelaunchResumeCountdown(startedAt: now, window: 0)
+            fireRelaunchResume(session: session, generation: expectedGeneration, now: now)
+            return true
+        }
         let countdown = RelaunchResumeCountdown(startedAt: now)
         relaunchResumeCountdown = countdown
         relaunchResume = .pending(deadline: countdown.deadline)
@@ -10612,6 +10618,11 @@ extension CommandemChat {
             probeLog("sent", .restartContinue)
             probeLedger.recordSent(now: now)
             send(Self.relaunchResumePrompt, auto: true, automaticReason: .reconnect)
+            if AdmiralTab.isTab(namespace: registryPreferenceKey) {
+                relaunchResume = nil
+                interruptedNotice = false
+                return
+            }
             interruptedNotice = true // send() clears the notice; the Stop affordance stays for a moment
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(RelaunchResumePrefs.undoSeconds))
