@@ -191,6 +191,36 @@ final class BridgeEntryPointTests: XCTestCase {
         XCTAssertNil(noState.count, "no branch_state anywhere is unknown, not zero")
     }
 
+    func testFirstBridgeFrameOffersAgentSetupAndAddProject() throws {
+        let pane = try source("BridgePane.swift")
+        let body = try XCTUnwrap(pane.range(of: "var body: some View"))
+        let loadingGate = try XCTUnwrap(pane.range(of: "if let result, firstFrameDone || previewInput != nil",
+                                                    range: body.upperBound..<pane.endIndex))
+        let firstFrame = pane[body.upperBound..<loadingGate.lowerBound]
+        XCTAssertTrue(firstFrame.contains("FirstRunAgentSetupCard("), "show both choices before dashboard loading completes")
+        XCTAssertTrue(firstFrame.contains("fixedInput == nil"), "leave synthetic dashboard fixtures unchanged")
+        XCTAssertTrue(firstFrame.contains("scope == .all"), "keep project-scoped Bridge unchanged")
+        XCTAssertTrue(firstFrame.contains("model.projects.isEmpty"), "keep the populated Bridge unchanged")
+        XCTAssertTrue(firstFrame.contains("model.projectFeedIssue == nil"), "do not treat a failed registry read as first run")
+        XCTAssertTrue(firstFrame.contains(#"model.queueWindowCommand("add""#), "use the existing Add Project sheet")
+
+        let card = try source("FirstRunAgentSetupCard.swift")
+        XCTAssertTrue(card.contains(#"Text("Set up agents")"#))
+        XCTAssertTrue(card.contains(#"Button("Add a project""#))
+    }
+
+    func testFirstRunInstallerHandsCompletedSelectionToAccountsBeforeSignIn() throws {
+        let card = try source("FirstRunAgentSetupCard.swift")
+        let advance = try XCTUnwrap(card.range(of: "private func advance("))
+        let details = card[advance.lowerBound...]
+        let install = try XCTUnwrap(details.range(of: "await wizard.confirmInstall()"))
+        let handoff = try XCTUnwrap(details.range(of: "onInstalled(ids)"))
+        let signIn = try XCTUnwrap(details.range(of: "phase = awaiting == id"))
+        XCTAssertLessThan(install.upperBound, handoff.lowerBound)
+        XCTAssertLessThan(handoff.upperBound, signIn.lowerBound)
+        XCTAssertTrue(details[handoff.upperBound..<signIn.lowerBound].contains("return"))
+    }
+
     func testHostedPanesTakeLiveInputsAndNoFixtures() throws {
         let pane = try source("BridgePane.swift")
         XCTAssertFalse(pane.contains("BridgeFixtures"), "the hosts must not read fixtures")

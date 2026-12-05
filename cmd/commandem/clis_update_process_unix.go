@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -59,6 +60,27 @@ func runCLIUpdateProcessWithProbe(ctx context.Context, agent string, argv []stri
 }
 
 func runCLIUpdateProcessResultWithProbe(ctx context.Context, agent string, argv []string, probe func(int) error) cliUpdateProcessResult {
+	return runCLIProcess(ctx, agent, argv, probe, false)
+}
+
+func runSetupNPMProcess(ctx context.Context, agent string, argv []string) cliUpdateProcessResult {
+	return runCLIProcess(ctx, agent, argv, func(pgid int) error { return syscall.Kill(-pgid, 0) }, true)
+}
+
+type npmStderr struct {
+	bytes.Buffer
+	clipped bool
+}
+
+func (w *npmStderr) Write(p []byte) (int, error) {
+	const limit = 8192
+	n := min(len(p), limit-w.Len())
+	_, _ = w.Buffer.Write(p[:n])
+	w.clipped = w.clipped || n < len(p)
+	return len(p), nil
+}
+
+func runCLIProcess(ctx context.Context, agent string, argv []string, probe func(int) error, captureNPMError bool) cliUpdateProcessResult {
 	target, known := clitracking.Lookup(agent)
 	if ctx == nil || !known || target.ID != agent || target.Binary == "" || len(argv) == 0 || !filepath.IsAbs(argv[0]) || strings.ContainsRune(argv[0], '\x00') || probe == nil {
 		return cliUpdateProcessResult{Reason: "update_invalid_command", ClosureVerified: true}
@@ -73,6 +95,10 @@ func runCLIUpdateProcessResultWithProbe(ctx context.Context, agent string, argv 
 	cmd.Env = cliProbeEnv(agent)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Stdout, cmd.Stderr = output, output
+	var diagnostic npmStderr
+	if captureNPMError {
+		cmd.Stderr = io.MultiWriter(output, &diagnostic)
+	}
 	cmd.WaitDelay = 100 * time.Millisecond
 	cmd.Cancel = func() error {
 		if cmd.Process == nil {
@@ -115,6 +141,15 @@ func runCLIUpdateProcessResultWithProbe(ctx context.Context, agent string, argv 
 		result.Reason = "update_cancelled"
 	case waitErr != nil:
 		result.Reason = "update_process_failed"
+		detail := diagnostic.String()
+		if diagnostic.clipped {
+			if last := strings.LastIndexByte(detail, '\n'); last >= 0 {
+				detail = detail[:last]
+			} else {
+				detail = ""
+			}
+		}
+		result.Diagnostic = scrubSetupNPMError(detail)
 	case group == "present":
 		result.Reason = "update_process_group_present"
 	case group != "absent":
