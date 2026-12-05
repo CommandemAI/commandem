@@ -4,9 +4,12 @@ import XCTest
 final class LiveChatRelaunchPlanTests: XCTestCase {
     private func observed(_ key: String = "Harbor", sid: String? = "exact-owned-session",
                           live: Bool = true, midTurn: Bool = false,
-                          privacy: String = "standard", account: String = "default") -> LiveChatRelaunchPlan.Observed {
-        .init(project: "Harbor", namespace: key, agent: "codex", account: account,
-              sessionID: sid, live: live, midTurn: midTurn, privacy: privacy)
+                          privacy: String = "standard", account: String = "default",
+                          recent: Bool = true) -> LiveChatRelaunchPlan.Observed {
+        let quit = Date(timeIntervalSince1970: 1_800_000_000)
+        return .init(project: "Harbor", namespace: key, agent: "codex", account: account,
+              sessionID: sid, live: live, midTurn: midTurn, privacy: privacy,
+              lastTurnAt: recent ? quit.addingTimeInterval(-3600) : nil, quitAt: quit)
     }
     private func current(_ key: String = "Harbor", open: Bool = true, privacy: String = "standard",
                          stopped: Bool = false, available: Bool = true, quota: Bool = false,
@@ -24,6 +27,47 @@ final class LiveChatRelaunchPlanTests: XCTestCase {
             [.resume(.init(observation: live, exactSessionID: "exact-owned-session", continueInterruptedTurn: false))])
     }
 
+    func testAdmiralStartsFirstEvenAfterTwoDaysAndWithRecoveryOff() {
+        var admiral = observed("Harbor\u{1}admiral", sid: "admiral-session", live: false)
+        admiral.lastTurnAt = admiral.quitAt?.addingTimeInterval(-2 * 24 * 3600)
+        var hidden = current(admiral.namespace)
+        hidden.isAdmiral = true
+        hidden.visible = false
+        let visible = observed()
+        let decisions = LiveChatRelaunchPlan.select(observed: [visible, admiral],
+            current: [current(), hidden], restartMode: "off", killed: false)
+        XCTAssertEqual(decisions, [
+            .resume(.init(observation: admiral, exactSessionID: "admiral-session", continueInterruptedTurn: false)),
+            .resume(.init(observation: visible, exactSessionID: "exact-owned-session", continueInterruptedTurn: false))
+        ])
+    }
+
+    func testAdmiralAlwaysContinuesInterruptedTurnUnlessAwaitingDecision() {
+        var tab = observed("Harbor\u{1}admiral", midTurn: true, recent: false)
+        var admiral = current(tab.namespace)
+        admiral.isAdmiral = true
+        admiral.visible = false
+        for awaiting in [false, true] {
+            tab.awaitingDecision = awaiting
+            XCTAssertEqual(LiveChatRelaunchPlan.select(observed: [tab], current: [admiral],
+                restartMode: "off", killed: false),
+                [.resume(.init(observation: tab, exactSessionID: "exact-owned-session",
+                               continueInterruptedTurn: !awaiting))])
+        }
+    }
+
+    func testAdmiralQuotaWaitIsTimerOnlyEvenWhenInterrupted() {
+        var tab = observed("Harbor\u{1}admiral", midTurn: true, recent: false)
+        tab.quotaBlocked = true
+        var admiral = current(tab.namespace, quota: true)
+        admiral.isAdmiral = true
+        admiral.pendingQuotaSession = tab.sessionID
+        XCTAssertEqual(LiveChatRelaunchPlan.select(observed: [tab], current: [admiral],
+            restartMode: "off", killed: false),
+            [.timerOnly(.init(observation: tab, exactSessionID: "exact-owned-session",
+                              continueInterruptedTurn: false))])
+    }
+
     func testMidTurnContinuationHonorsOffWhileStillReattaching() {
         let tab = observed(midTurn: true)
         for mode in ["off", "current", "all"] {
@@ -39,6 +83,14 @@ final class LiveChatRelaunchPlanTests: XCTestCase {
             XCTAssertEqual(LiveChatRelaunchPlan.select(observed: [tab], current: [current()],
                 restartMode: "all", killed: false), [.interrupted(tab)])
         }
+    }
+
+    func testCompatibleIdleRecordWithoutTurnTimeStaysLazy() {
+        let tab = observed(recent: false)
+        var hidden = current()
+        hidden.visible = false
+        XCTAssertTrue(LiveChatRelaunchPlan.select(observed: [tab], current: [hidden],
+            restartMode: "all", killed: false).isEmpty)
     }
 
     func testPrivacyStopKillQuotaAccountAndAmbiguityRefuse() {

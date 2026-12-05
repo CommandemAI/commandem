@@ -102,7 +102,6 @@ final class AdmiralWakeDeliverer: ObservableObject {
 
     var runner: Runner
     var send: Sender
-    var openTab: @MainActor () -> Void
     var retryDelay: Duration
     var pollInterval: Duration
 
@@ -116,11 +115,9 @@ final class AdmiralWakeDeliverer: ObservableObject {
              CommandemExec.Result(ok: false, output: "", stderr: "delivery not configured", exitCode: -1)
          },
          send: @escaping Sender = { _, _ in .failed("delivery not configured") },
-         openTab: @escaping @MainActor () -> Void = {},
          retryDelay: Duration = .seconds(8), pollInterval: Duration = .seconds(20)) {
         self.runner = runner
         self.send = send
-        self.openTab = openTab
         self.retryDelay = retryDelay
         self.pollInterval = pollInterval
     }
@@ -173,7 +170,7 @@ final class AdmiralWakeDeliverer: ObservableObject {
         if wake.seq > highestSent {
             var outcome = await send(AdmiralWakeMessage.text(for: wake), wake.seq)
             if case .failed = outcome {
-                openTab()
+                // App-owned background startup can become ready during the retry.
                 try? await Task.sleep(for: retryDelay)
                 outcome = await send(AdmiralWakeMessage.text(for: wake), wake.seq)
             }

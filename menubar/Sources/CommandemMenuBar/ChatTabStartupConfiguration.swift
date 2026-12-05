@@ -28,12 +28,15 @@ struct ChatTabStartupConfiguration {
             .map { Data($0.utf8) }
     }
     var settings: [Data] { selectionSettings + [Data((resume ?? "").utf8)] }
-    func start(_ chat: CommandemChat, exactResume: String? = nil, expectedGeneration: Int) {
+    func start(_ chat: CommandemChat, exactResume: String? = nil, expectedGeneration: Int,
+               permitImplicitLatest: Bool = true, resumeInterrupted: Bool = false) {
+        let requested = exactResume ?? resume
+        let session = !permitImplicitLatest && requested == "@latest" ? nil : requested
         chat.controlKey = controlKey(checkScopeID: chat.checkScopeID)
-        chat.start(commandemPath: path, project: project, mode: mode, resume: exactResume ?? resume,
+        chat.start(commandemPath: path, project: project, mode: mode, resume: session,
             model: model, effort: effort, agent: agent, account: account, workbench: workbench,
             privacyMode: privacy, expectedGeneration: expectedGeneration,
-            allowResumeContinuation: false, requireExactResume: true)
+            allowResumeContinuation: resumeInterrupted, requireExactResume: true)
         if chat.generation == expectedGeneration &+ 1 {
             chat.controlKey = controlKey(checkScopeID: chat.checkScopeID)
         }
