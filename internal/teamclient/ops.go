@@ -124,7 +124,7 @@ func (e *Env) Enroll(ctx context.Context, server, email string) (*EnrollResult, 
 	if err := e.recordServer(origin, email, true); err != nil {
 		return nil, err
 	}
-	e.notice("Confirm this Mac in your browser, once.\n  Code:        %s\n  Fingerprint: %s\n  Page:        %s\nMatch the code and fingerprint on the page with these before you confirm.", ans.Code, res.Fingerprint, ans.ConfirmURL)
+	e.notice("Confirm this Mac in your browser, once.\n  Code:        %s\n  Fingerprint: %s\n  Page:        %s\nMatch the code and fingerprint on the page with these before you confirm.\nIf the page says your role does not allow this, ask a server admin to grant you a role first, then confirm the page again.", ans.Code, res.Fingerprint, ans.ConfirmURL)
 	if e.Browser != nil {
 		if err := e.Browser(ans.ConfirmURL); err != nil {
 			e.notice("could not open the browser (%v); open the page above yourself", err)
@@ -535,6 +535,9 @@ type RemoveResult struct {
 	FrozenBoards    int
 	FreezesPending  int
 	RotationPending bool
+	// Rotated is true when the same call also started a new key epoch.
+	Rotated      bool
+	RotatedEpoch uint64
 }
 
 // Remove ends a member's access: the server stops serving them and freezes
@@ -686,6 +689,10 @@ func (e *Env) Rotate(ctx context.Context, label string) (*RotateResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	// An earlier rotate may have saved the next epoch's key and then failed.
+	// That key may already sit in a packet on a server that answered with an
+	// error, so it is never reused: the retry draws a fresh key and replaces
+	// the unpublished one.
 	next, err := teamkeys.NewSecretKey()
 	if err != nil {
 		return nil, err
@@ -694,9 +701,7 @@ func (e *Env) Rotate(ctx context.Context, label string) (*RotateResult, error) {
 	ro.Version++
 	// The new key is kept locally first: a crash after the server hears of
 	// the new epoch must not leave the owner without it.
-	if err := w.Keyring.Add(ro.Epoch, next); err != nil {
-		return nil, err
-	}
+	w.Keyring.ReplaceUnpublished(ro.Epoch, next)
 	if err := w.saveKeyring(); err != nil {
 		return nil, err
 	}
@@ -740,6 +745,9 @@ func (e *Env) Join(ctx context.Context, label, server, workspace, rootFingerprin
 	c := e.newClient(origin, dev)
 	resp, err := c.Do(ctx, "GET", "/v1/workspaces/"+workspace+"/root", nil)
 	if err != nil {
+		if IsStatus(err, http.StatusNotFound) {
+			return nil, fmt.Errorf("the team server does not list this workspace for %s, so the owner has not admitted this Mac yet. Give the owner this Mac's device fingerprint (%s); they run `commandem org admit <org> %s --fingerprint <it>`, then run join again. If the workspace id is wrong, check it with the owner", srv.Email, dev.Public().Fingerprint(), srv.Email)
+		}
 		return nil, fmt.Errorf("fetch root key: %w", err)
 	}
 	var root struct {
@@ -775,8 +783,8 @@ type RecoverResult struct {
 	Workspace   string
 	Fingerprint string
 	// KeyPending is true when this Mac holds the root key again but not
-	// the workspace key: a member device must re-wrap it (not available in
-	// this release), so admit, remove and rotate refuse until then.
+	// the workspace key: a member device must re-wrap it (`org rewrap`), so
+	// admit, remove and rotate refuse until then.
 	KeyPending bool
 }
 
@@ -895,4 +903,113 @@ func (e *Env) Recover(ctx context.Context, label, server, workspace, code string
 // writeSecret writes a key file at 0600.
 func writeSecret(path string, raw []byte) error {
 	return store.WriteAtomic(path, append(raw, '\n'), 0o600)
+}
+
+// RewrapResult reports a re-wrap pass.
+type RewrapResult struct {
+	Devices []string
+	// Recipients names each device wrapped for, so the owner can check them.
+	Recipients []RewrapRecipient
+}
+
+// RewrapRecipient is one device a re-wrap was made for.
+type RewrapRecipient struct {
+	Email       string
+	Device      string
+	Fingerprint string
+}
+
+// Rewrap wraps this Mac's workspace key for every device the roster lists as
+// active that has no wrap in the current key packet (a recovered Mac, or a
+// device admitted while the owner was away). Any member device holding the
+// key can do it; the recipient checks the key against the root-signed
+// commitment, so this grants no authority. The owner's Mac republishes the
+// root-signed packet instead, which is why a second call finds nothing to do;
+// another member's re-wrap is stored beside the packet and may be repeated.
+func (e *Env) Rewrap(ctx context.Context, label string) (*RewrapResult, error) {
+	w, err := e.OpenWorkspace(label)
+	if err != nil {
+		return nil, err
+	}
+	if err := w.Sync(ctx); err != nil {
+		return nil, err
+	}
+	if w.Roster == nil {
+		return nil, errors.New("this organization has no roster yet")
+	}
+	p := w.Packets[w.Roster.Epoch]
+	if p == nil {
+		return nil, errors.New("this organization has no key packet for the current epoch yet")
+	}
+	wk, err := w.WorkspaceKey(w.Roster.Epoch)
+	if err != nil {
+		return nil, err
+	}
+	wrapped := map[string]bool{}
+	for _, wr := range p.Wraps {
+		wrapped[wr.Device] = true
+	}
+	res := &RewrapResult{}
+	if w.IsOwner() {
+		// The root key signs packets, so the owner republishes the packet for
+		// the current roster instead: it wraps every active device, and the
+		// next call finds nothing missing.
+		for _, d := range w.Roster.ActiveDevices() {
+			if !wrapped[d.ID] {
+				res.add(w.Roster, d)
+			}
+		}
+		if len(res.Devices) == 0 {
+			return res, nil
+		}
+		prev, err := w.previousKey(w.Roster.Epoch)
+		if err != nil {
+			return nil, err
+		}
+		return res, w.publishPacket(ctx, w.Roster, wk, prev, w.RosterRaw)
+	}
+	for _, d := range w.Roster.ActiveDevices() {
+		if wrapped[d.ID] || d.ID == w.Dev.ID() {
+			continue
+		}
+		raw, err := w.Dev.RewrapFor(w.Roster, p, wk, d.DevicePublic, e.Store.now())
+		if err != nil {
+			return nil, err
+		}
+		body, err := raw.Marshal()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := w.Client.Do(ctx, "PUT", w.path("/rewraps/"+d.ID), body); err != nil {
+			return nil, fmt.Errorf("store re-wrap for %s: %w", d.ID, err)
+		}
+		res.add(w.Roster, d)
+	}
+	return res, nil
+}
+
+// add records d as a recipient, with the email the roster lists it under.
+func (r *RewrapResult) add(ro *teamkeys.Roster, d teamkeys.RosterDevice) {
+	email := ""
+	if _, m, ok := ro.Device(d.ID); ok {
+		email = m.Subject
+	}
+	r.Devices = append(r.Devices, d.ID)
+	r.Recipients = append(r.Recipients, RewrapRecipient{Email: email, Device: d.ID, Fingerprint: d.DevicePublic.Fingerprint()})
+}
+
+// RemoveAndRotate removes a member and, unless rotate is false, starts a new
+// key epoch in the same call so nothing new is readable to the removed
+// device. When rotation fails the removal stands and the error says so.
+func (e *Env) RemoveAndRotate(ctx context.Context, label, email string, rotate bool) (*RemoveResult, error) {
+	res, err := e.Remove(ctx, label, email)
+	if err != nil || !rotate {
+		return res, err
+	}
+	rot, err := e.Rotate(ctx, label)
+	if err != nil {
+		return res, fmt.Errorf("%s was removed, but the key rotation failed (%w); run `commandem org rotate %s` so nothing new is readable to them", res.Email, err, label)
+	}
+	res.Rotated, res.RotatedEpoch, res.RotationPending = true, rot.Epoch, false
+	return res, nil
 }
