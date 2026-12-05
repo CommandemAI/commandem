@@ -1,7 +1,7 @@
 import Foundation
 
 /// One snapshot worker and one coalesced frame; continuation claims are bounded
-/// by recovery's two startup slots. Stalled I/O has no filesystem deadline, while
+/// by recovery's startup slots. Stalled I/O has no filesystem deadline, while
 /// UI observation and quit's finite callback remain responsive.
 @MainActor
 final class LiveChatRelaunchJournal {
@@ -13,6 +13,8 @@ final class LiveChatRelaunchJournal {
     private var initialized = false
     private var previous: [Tab]?
     private var taken = false
+    private var readReason: String?
+    private(set) var previousRecordedAt: Date?
     private var working = false
     private var live: [Tab] = []
     private var retained: [Tab] = []
@@ -38,10 +40,19 @@ final class LiveChatRelaunchJournal {
             let value: [Tab]?
             if let reader { value = await reader() }
             else {
-                let frame = await Task.detached(priority: .utility) { LiveChatRelaunchFile.load(directory: directory) }.value
-                value = frame?.tabs
-                if let frame, !frame.tabs.isEmpty {
-                    retainedRecordedAt = min(retainedRecordedAt ?? frame.recordedAt, frame.recordedAt)
+                let result = await Task.detached(priority: .utility) {
+                    LiveChatRelaunchFile.read(directory: directory)
+                }.value
+                switch result {
+                case .valid(let frame):
+                    value = frame.tabs
+                    previousRecordedAt = frame.recordedAt
+                    if !frame.tabs.isEmpty {
+                        retainedRecordedAt = min(retainedRecordedAt ?? frame.recordedAt, frame.recordedAt)
+                    } else { readReason = "empty" }
+                case .missing: value = []; readReason = "missing"
+                case .expired: value = []; readReason = "expired"
+                case .refused: value = nil; readReason = "refused"
                 }
             }
             previous = value; persisted = value
@@ -67,8 +78,10 @@ final class LiveChatRelaunchJournal {
     func take() async -> [Tab]? {
         prepare()
         await loading?.value
-        guard !taken else { return [] }
+        guard !taken else { emit("taken=0 reason=consumed"); return [] }
         taken = true
+        let reason = readReason ?? (previous == nil ? "refused" : (previous?.isEmpty == true ? "empty" : nil))
+        emit("taken=\(previous?.count ?? 0)" + (reason.map { " reason=" + $0 } ?? ""))
         return previous
     }
 
@@ -117,7 +130,11 @@ final class LiveChatRelaunchJournal {
     }
     private func report(_ reason: String) {
         if let issue { issue(reason) }
-        else { Task.detached(priority: .utility) { ChatTrace.note("CHAT-RELAUNCH-JOURNAL reason=" + reason) } }
+        else { emit("reason=" + reason) }
+    }
+    private func emit(_ fields: String) {
+        if let issue { issue(fields) }
+        else { Task.detached(priority: .utility) { ChatTrace.note("CHAT-RELAUNCH-JOURNAL " + fields) } }
     }
     private func flush() {
         guard initialized, previous != nil, !working, pending else { return }

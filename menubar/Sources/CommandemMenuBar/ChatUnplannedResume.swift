@@ -246,7 +246,8 @@ enum UnplannedResumePolicy {
     func applyUnplannedResume(state: UnplannedTurnState, session: String?, key: String, generation owner: Int,
                               now: Date = Date()) -> UnplannedResumePolicy.Outcome? {
         guard generation == owner, let agent = startedAccount?.agent else { return nil }
-        let enabled = RelaunchResumePrefs.enabled(TestPrefsOverride.defaults)
+        let enabled = AdmiralTab.isTab(namespace: registryPreferenceKey)
+            || RelaunchResumePrefs.enabled(TestPrefsOverride.defaults)
         let outcome = UnplannedResumePolicy.decide(
             agent: agent, session: session, state: state, mark: ChatTurnGuardPrefs.mark(for: key),
             facts: relaunchResumeFacts(interrupted: true, enabled: enabled))

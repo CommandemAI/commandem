@@ -44,6 +44,11 @@ enum NamedAnnounceWatch {
         await worker.drain(directory: NamedAnnounceStore.dir, select: { record in
             guard let candidate = await selectCurrent(record, mounts: mounts, commandemPath: path) else { return nil }
             if let binding = record.auto_resume {
+                if let start = candidate.lane.coldStart {
+                    guard await candidate.chat.mayColdStartLimitResume(record),
+                          await start.stillEligibleForClaim(record) else { return nil }
+                    return candidate.lane
+                }
                 // Usage reads/CLI transport occur off the main actor. After
                 // awaiting, recheck the exact live tab, episode and generation
                 // before the worker is allowed to claim the durable record.

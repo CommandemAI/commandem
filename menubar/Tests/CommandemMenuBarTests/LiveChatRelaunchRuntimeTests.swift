@@ -16,8 +16,10 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         let project: String
         let keys: [String]
         func observed(_ index: Int, live: Bool = true, midTurn: Bool = false, sid: String? = nil) -> LiveChatRelaunchPlan.Observed {
-            .init(project: project, namespace: keys[index], agent: "codex", account: "default",
-                sessionID: sid ?? "owned-relaunch-\(index)", live: live, midTurn: midTurn, privacy: "standard")
+            let quit = Date(timeIntervalSince1970: 1_800_000_000)
+            return .init(project: project, namespace: keys[index], agent: "codex", account: "default",
+                sessionID: sid ?? "owned-relaunch-\(index)", live: live, midTurn: midTurn, privacy: "standard",
+                lastTurnAt: quit.addingTimeInterval(-3600), quitAt: quit)
         }
         func seed(_ tabs: [LiveChatRelaunchPlan.Observed]) {
             XCTAssertTrue(LiveChatRelaunchFile.write(tabs, directory: directory))
@@ -98,6 +100,8 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
             sys.exit(0)
         if verb != 'chat': sys.exit(93)
         with open(root+'/calls','a') as f: f.write(json.dumps({'pid':os.getpid(),'argv':args,'sid':sid})+'\n')
+        if sid == 'owned-relaunch-1' and os.path.exists(root+'/fail-admiral'):
+            sys.exit(95)
         print(json.dumps({'event':'hello','provider':'codex','resumed':sid,'account':'default','incognito':False}),flush=True)
         print(json.dumps({'event':'session','session_id':sid}),flush=True)
         if os.path.exists(root+'/hold-ready'):
@@ -247,7 +251,12 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
                 await recovery.waitForCompletion()
                 await withCheckedContinuation { continuation in recovery.finishQuit { continuation.resume() } }
                 XCTAssertTrue(f.calls().isEmpty, reason)
-                XCTAssertTrue(events.contains { $0.contains(reason == "history" ? "saved_history_scope_refused" : "policy_or_ambiguous_identity_refused") })
+                let expectedReason = switch reason {
+                case "history": "saved_history_scope_refused"
+                case "duplicate": "reason=ambiguous_identity"
+                default: "policy_or_ambiguous_identity_refused"
+                }
+                XCTAssertTrue(events.contains { $0.contains(expectedReason) }, "\(reason): \(events)")
                 XCTAssertEqual(LiveChatRelaunchFile.take(directory: f.directory), [], reason + " must not pin the frame across launches")
             }
         }
@@ -310,6 +319,62 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
             XCTAssertTrue(f.calls("turns").isEmpty, "restart mode Off reattaches without spending a turn")
         }
     }
+    func testAdmiralStartsBeforeVisibleTabAfterTwoDaysIdle() async throws {
+        try await fixture(tabs: 2) { f in
+            f.defaults.set(f.keys[1], forKey: AdmiralTab.namespaceKey)
+            var admiral = f.observed(1, live: false)
+            admiral.lastTurnAt = admiral.quitAt?.addingTimeInterval(-2 * 24 * 3600)
+            f.seed([f.observed(0), admiral])
+
+            let recovery = f.recovery()
+            recovery.resume(model: f.model)
+            await recovery.waitForCompletion()
+
+            XCTAssertEqual(f.calls().compactMap { $0["sid"] as? String },
+                           ["owned-relaunch-1", "owned-relaunch-0"])
+        }
+    }
+
+    func testExitedAdmiralRestartsExactSessionWithoutRestartingOtherTabs() async throws {
+        try await fixture(tabs: 2) { f in
+            f.defaults.set(f.keys[1], forKey: AdmiralTab.namespaceKey)
+            f.seed([f.observed(0), f.observed(1)])
+            let recovery = f.recovery()
+            LiveChatRelaunchRecovery.active = recovery
+            recovery.resume(model: f.model)
+            await recovery.waitForCompletion()
+
+            let first = try XCTUnwrap(f.calls().first)
+            XCTAssertEqual(first["sid"] as? String, "owned-relaunch-1")
+            let child = try XCTUnwrap(first["pid"] as? Int32)
+            guard child > 1, first["sid"] as? String == "owned-relaunch-1" else {
+                return XCTFail("Expected an owned fake Admiral process")
+            }
+            XCTAssertEqual(kill(child, SIGTERM), 0)
+            let restarted = await wait { f.calls().count >= 3 }
+            XCTAssertTrue(restarted)
+            XCTAssertEqual(f.calls().compactMap { $0["sid"] as? String },
+                           ["owned-relaunch-1", "owned-relaunch-0", "owned-relaunch-1"])
+        }
+    }
+
+    func testAdmiralStartupFailureStillRestoresVisibleChatAndShowsReason() async throws {
+        try await fixture(tabs: 2) { f in
+            f.defaults.set(f.keys[1], forKey: AdmiralTab.namespaceKey)
+            try Data().write(to: f.root.appendingPathComponent("fail-admiral"))
+            f.seed([f.observed(0), f.observed(1)])
+            let recovery = f.recovery()
+            LiveChatRelaunchRecovery.active = recovery
+            recovery.resume(model: f.model)
+            await recovery.waitForCompletion()
+
+            XCTAssertTrue(f.calls().contains { $0["sid"] as? String == "owned-relaunch-0" })
+            let admiral = try XCTUnwrap(ChatRegistry.shared.existingChat(project: f.project, key: f.keys[1], agent: "codex"))
+            XCTAssertTrue(admiral.notice?.hasPrefix("Admiral unavailable:") == true)
+            recovery.cancelAutomaticRecovery()
+        }
+    }
+
     func testInterruptedContinuationIsOnceAndOffReattachesWithAnOfferInstead() async throws {
         for enabled in [true, false] {
             try await fixture { f in
