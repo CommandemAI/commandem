@@ -59,11 +59,11 @@ final class RelaunchStartOrderTests: XCTestCase {
 
     // MARK: Concurrency
 
-    func testFourReadinessWaitsMayRunAtOnce() {
-        XCTAssertEqual(RelaunchStartPolicy.maxConcurrentReadiness, 4)
-        XCTAssertEqual(RelaunchStartPolicy.slots(running: 0), 4)
-        XCTAssertEqual(RelaunchStartPolicy.slots(running: 3), 1)
-        XCTAssertEqual(RelaunchStartPolicy.slots(running: 4), 0)
+    func testThreeReadinessWaitsMayRunAtOnce() {
+        XCTAssertEqual(RelaunchStartPolicy.maxConcurrentReadiness, 3)
+        XCTAssertEqual(RelaunchStartPolicy.slots(running: 0), 3)
+        XCTAssertEqual(RelaunchStartPolicy.slots(running: 2), 1)
+        XCTAssertEqual(RelaunchStartPolicy.slots(running: 3), 0)
         XCTAssertEqual(RelaunchStartPolicy.slots(running: 9), 0)
     }
 

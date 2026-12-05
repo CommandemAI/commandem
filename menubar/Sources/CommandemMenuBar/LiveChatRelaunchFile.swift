@@ -6,7 +6,7 @@ import CryptoKit
 /// the main actor. A read retains the old frame until each tab receives an explicit
 /// disposition. A stalled kernel call has no promised filesystem deadline.
 enum LiveChatRelaunchFile {
-    struct Frame: Codable {
+    struct Frame: Codable, Sendable {
         let version: Int
         let recordedAt: Date
         let tabs: [LiveChatRelaunchPlan.Observed]
@@ -17,12 +17,30 @@ enum LiveChatRelaunchFile {
     static func take(directory: URL, now: Date = Date()) -> [LiveChatRelaunchPlan.Observed]? {
         load(directory: directory, now: now)?.tabs
     }
+    enum ReadResult: Sendable {
+        case missing, expired, refused
+        case valid(Frame)
+    }
+
     static func load(directory: URL, now: Date = Date()) -> Frame? {
-        guard let dir = openDirectory(directory) else { return nil }
+        switch read(directory: directory, now: now) {
+        case .valid(let frame): return frame
+        case .missing, .expired: return Frame(version: 1, recordedAt: now, tabs: [])
+        case .refused: return nil
+        }
+    }
+
+    static func read(directory: URL, now: Date = Date()) -> ReadResult {
+        guard let dir = openDirectory(directory) else { return .refused }
         defer { close(dir) }
         let file = openat(dir, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        if file < 0 { return errno == ENOENT ? Frame(version: 1, recordedAt: now, tabs: []) : nil }
+        guard file >= 0 else { return errno == ENOENT ? .missing : .refused }
         defer { close(file) }
+        guard let (frame, _) = readFrame(file, now: now) else { return .refused }
+        return now.timeIntervalSince(frame.recordedAt) > 7 * 24 * 3600 ? .expired : .valid(frame)
+    }
+
+    private static func readFrame(_ file: Int32, now: Date) -> (Frame, Data)? {
         var attrs = stat()
         guard fstat(file, &attrs) == 0, safe(attrs), attrs.st_size <= byteLimit else { return nil }
         var bytes = Data(), buffer = [UInt8](repeating: 0, count: 8192)
@@ -34,14 +52,9 @@ enum LiveChatRelaunchFile {
             bytes.append(contentsOf: buffer.prefix(count))
         }
         guard bytes.count <= byteLimit, let frame = try? JSONDecoder().decode(Frame.self, from: bytes),
-              frame.version == 1, frame.tabs.count <= 128,
+              frame.version == 1, frame.tabs.count <= 128, frame.tabs.allSatisfy({ $0.privacy == "standard" }),
               frame.recordedAt <= now.addingTimeInterval(60) else { return nil }
-        // Expiry is a normal lifecycle outcome, not an unsafe read. A known
-        // private valid file can be replaced by fresh live observations.
-        if now.timeIntervalSince(frame.recordedAt) > 7 * 24 * 3600 {
-            return Frame(version: 1, recordedAt: now, tabs: [])
-        }
-        return frame
+        return (frame, bytes)
     }
 
     static func write(_ tabs: [LiveChatRelaunchPlan.Observed], directory: URL, now: Date = Date()) -> Bool {
@@ -52,12 +65,13 @@ enum LiveChatRelaunchFile {
 
     /// Exclusive durable marker survives frame replacement and future launches.
     /// Never remove it on an automatic result, crash, or reattach.
-    static func claimContinuation(_ tab: LiveChatRelaunchPlan.Observed, directory: URL) -> Bool {
+    static func claimContinuation(_ tab: LiveChatRelaunchPlan.Observed, directory: URL, quotaEpisode: Date? = nil) -> Bool {
         guard tab.privacy == "standard", let session = tab.sessionID, !session.isEmpty,
               session != "@latest", session != "latest", let dir = openDirectory(directory) else { return false }
         defer { close(dir) }
         var identity = Data()
-        for value in [tab.agent, tab.account, session] {
+        let episode = quotaEpisode.map { [String($0.timeIntervalSinceReferenceDate.bitPattern)] } ?? []
+        for value in [tab.agent, quotaEpisode == nil ? tab.account : LiveChatSessionIdentity.canonicalAccount(tab.account), session] + episode {
             let bytes = Data(value.utf8)
             guard bytes.count <= 4096 else { return false }
             identity.append(Data(String(bytes.count).utf8)); identity.append(0); identity.append(bytes)
@@ -91,9 +105,19 @@ enum LiveChatRelaunchFile {
     private static func replace(_ tabs: [LiveChatRelaunchPlan.Observed], dir: Int32, now: Date) -> Bool {
         guard let bytes = try? JSONEncoder().encode(Frame(version: 1, recordedAt: now, tabs: tabs)),
               bytes.count <= byteLimit else { return false }
+        let prior = openat(dir, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        if prior >= 0 {
+            defer { close(prior) }
+            guard let (_, previousBytes) = readFrame(prior, now: now),
+                  atomicWrite(previousBytes, dir: dir, name: name + ".prev") else { return false }
+        } else if errno != ENOENT { return false }
+        return atomicWrite(bytes, dir: dir, name: name)
+    }
+
+    private static func atomicWrite(_ bytes: Data, dir: Int32, name: String) -> Bool {
         var existing = stat()
         let found = fstatat(dir, name, &existing, AT_SYMLINK_NOFOLLOW) == 0
-        guard found ? safe(existing) : errno == ENOENT else { return false }
+        guard found ? safe(existing) && existing.st_size <= byteLimit : errno == ENOENT else { return false }
         let temporary = "." + UUID().uuidString + ".tmp"
         let file = openat(dir, temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard file >= 0 else { return false }
