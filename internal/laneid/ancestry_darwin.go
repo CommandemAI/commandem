@@ -55,6 +55,7 @@ func observeDarwinRows() map[int]processRow {
 		rows[int(proc.Proc.P_pid)] = processRow{
 			ppid:  int(proc.Eproc.Ppid),
 			birth: formatProcessBirth(proc.Proc, zone),
+			name:  unix.ByteSliceToString(proc.Proc.P_comm[:]),
 		}
 	}
 	return rows
