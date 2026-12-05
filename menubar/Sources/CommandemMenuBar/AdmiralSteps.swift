@@ -36,6 +36,7 @@ struct AdmiralStepQueue: Equatable {
     var awaiting: Int
     var nextID: String
     var rows: [AdmiralStepRow]
+    var alerts: [AdmiralAlertRow] = []
 
     static let empty = AdmiralStepQueue(count: 0, awaiting: 0, nextID: "", rows: [])
 }
@@ -56,7 +57,8 @@ enum AdmiralStepsDecode {
                                   unpostable: str(s["unpostable"]))
         }
         return AdmiralStepQueue(count: (o["count"] as? Int) ?? rows.count, awaiting: (o["awaiting"] as? Int) ?? 0,
-                                nextID: str(o["next_id"]), rows: rows)
+                                nextID: str(o["next_id"]), rows: rows,
+                                alerts: AdmiralAlertRow.decodeList(o["alerts"]))
     }
 }
 

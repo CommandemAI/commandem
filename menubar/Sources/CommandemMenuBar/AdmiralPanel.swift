@@ -234,6 +234,7 @@ struct AdmiralPanelSurface<Chat: View>: View {
     var containerWidth: Double = 1000
     var setSize: (AdmiralPanelSize) -> Void = { _ in }
     var setSide: (AdmiralPanelSide) -> Void = { _ in }
+    var alertAction: (AdmiralAlertAction) -> Void = { _ in }
     let commandemPath: String?
     let deliver: @MainActor (String) -> Void
     let isPinned: Bool
@@ -255,6 +256,7 @@ struct AdmiralPanelSurface<Chat: View>: View {
                     chat().frame(maxWidth: .infinity, maxHeight: .infinity)
                     Divider()
                     VStack(spacing: 0) {
+                        alerts
                         AdmiralStepsSection(store: steps, expanded: Binding(get: { sections.stepsExpanded }, set: { sections.setSteps($0) }), maxListHeight: 320)
                         AdmiralEscalationsSection(store: store, expanded: Binding(get: { sections.escalationsExpanded }, set: { sections.setEscalations($0) }), maxListHeight: 280)
                         Spacer(minLength: 0)
@@ -262,6 +264,7 @@ struct AdmiralPanelSurface<Chat: View>: View {
                     .frame(width: AdmiralPanelLayout.wideSideWidth)
                 }
             } else {
+                alerts
                 AdmiralStepsSection(store: steps, expanded: Binding(get: { sections.stepsExpanded }, set: { sections.setSteps($0) }))
                 AdmiralEscalationsSection(store: store, expanded: Binding(get: { sections.escalationsExpanded }, set: { sections.setEscalations($0) }))
                 Divider()
@@ -274,6 +277,10 @@ struct AdmiralPanelSurface<Chat: View>: View {
             if startExpanded { sections.setSteps(true) }
             if startEscalationsExpanded { sections.setEscalations(true) }
         }
+    }
+
+    private var alerts: some View {
+        AdmiralAlertsSection(alerts: steps.queue.alerts, onAction: alertAction)
     }
 
     private var controls: some View {
@@ -357,6 +364,7 @@ struct AdmiralPanelHost<Content: View>: View {
         let surface = AdmiralPanelSurface(
                 store: .shared, deliverer: .shared, size: panel.size, side: side, containerWidth: containerWidth,
                 setSize: { panel.setSize($0) }, setSide: { panel.setSide($0) },
+                alertAction: openAlertAction,
                 commandemPath: model.commandemPath,
                 deliver: { text in
                     if let h = host, let ns = AdmiralTab.storedNamespace {
@@ -391,6 +399,19 @@ struct AdmiralPanelHost<Content: View>: View {
             }
         }
         .background(escapeKey)
+    }
+
+    private func openAlertAction(_ action: AdmiralAlertAction) {
+        switch action.destination {
+        case .accounts:
+            model.openSettings(.agents)
+        case .policy:
+            model.openSettings(.security)
+        case .project, .checks:
+            guard let project = action.target, model.projects.contains(where: { $0.name == project }) else { return }
+            if action.destination == .checks { registry.viewState(for: project).tab = .activity }
+            model.navigate(to: project, reason: "opened from Admiral Alerts")
+        }
     }
 
     @ViewBuilder private var escapeKey: some View {
