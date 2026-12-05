@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "release": "1.0.0-beta.1",
-  "as_of": "2026-11-29",
+  "as_of": "2026-12-04",
   "entries": [
     {
       "id": "KI-001",
@@ -749,6 +749,26 @@
       "status": "open",
       "fix_ref": "investigating; some failures come from macOS-only capture and native-home code. A split between Mac and Linux tests is designed, not built.",
       "since": "2026-12-02",
+      "verification": "reproduced"
+    },
+    {
+      "id": "KI-040",
+      "title": "Outpost node serves plain HTTP",
+      "area": "server",
+      "kind": "limitation",
+      "severity": "medium",
+      "affected_versions": [
+        "1.0.0-beta.1"
+      ],
+      "platforms": [
+        "server",
+        "Linux"
+      ],
+      "symptom": "The Outpost node (commandem node) serves plain HTTP with dispatch enabled, so its bearer token and traffic are not encrypted. Behavior change: it now listens on this machine only (127.0.0.1:7375) by default, and the Docker compose file publishes it on the host's loopback by default. Existing setups that reached the node from another machine must now pass --listen <address> (for example --listen <tailnet address>:7375) or, with compose, set COMMANDEM_NODE_BIND in .env; a node bound beyond loopback prints a plain-HTTP warning, with a softer line when the address is in the Tailscale range (which carrier networks also use).",
+      "workaround": "Reach the node over Tailscale or a trusted network: bind it to that network's address with --listen or COMMANDEM_NODE_BIND. Until HTTPS lands, do not bind beyond loopback on any other network, and never expose the node's port on the public internet. A TLS reverse proxy in front also works.",
+      "status": "open",
+      "fix_ref": "planned: HTTPS for the node",
+      "since": "2026-12-04",
       "verification": "reproduced"
     }
   ]

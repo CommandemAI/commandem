@@ -21,7 +21,11 @@ git config --global user.email "${GIT_AUTHOR_EMAIL:-node@commandem.local}" || tr
 git config --global --add safe.directory '*' || true
 
 # No args -> the default `node` run. Extra args (e.g. --bootstrap-only) pass through.
+# `commandem node` listens on loopback by default; inside the container the
+# published port reaches it on the container's own address, so listen wide here.
+# The host side stays on loopback unless COMMANDEM_NODE_BIND says otherwise
+# (docker-compose.yml). Plain HTTP either way.
 if [ "$#" -eq 0 ]; then
-    set -- node
+    set -- node --listen "${COMMANDEM_NODE_LISTEN:-0.0.0.0:7375}"
 fi
 exec commandem "$@"

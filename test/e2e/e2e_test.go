@@ -1269,6 +1269,15 @@ func TestNodeBootstrap(t *testing.T) {
 		!strings.Contains(stderr, "strong web token") {
 		t.Errorf("node serve without token exit = %d, want 2; stderr:\n%s", code, stderr)
 	}
+	// An empty or host-less --listen is refused before anything else (exit 2),
+	// so it can never mean every interface. The stderr check keeps this from
+	// passing on the missing token alone.
+	for _, listen := range []string{"", ":7375", "127.0.0.1"} {
+		if _, stderr, code := c.run("node", "--repos", "a/b", "--listen", listen); code != 2 ||
+			!strings.Contains(stderr, "--listen") {
+			t.Errorf("node --listen %q exit = %d, want 2 naming --listen; stderr:\n%s", listen, code, stderr)
+		}
+	}
 }
 
 // TestFleetLifecycle exercises Outpost phase 3 end to end against a REAL fake

@@ -3,9 +3,11 @@
 #
 #   1. cp .env.example .env   and fill in the four values.
 #   2. docker compose up -d --build
-#   3. From your phone: pair to https://<this-host>:7375 (or its Tailscale name).
-#
-# Pair a Tailscale/TLS front for real remote access -- see docs/node-deploy.md.
+#   3. The node serves PLAIN HTTP and is published on this host's loopback only.
+#      To reach it from your phone, use Tailscale (phones require it; Android
+#      refuses plain HTTP to LAN addresses) (set COMMANDEM_NODE_BIND to this
+#      host's tailnet address) or a TLS reverse proxy -- see docs/node-deploy.md.
+#      Never publish it on all interfaces of a public host.
 services:
   node:
     build:
@@ -20,11 +22,21 @@ services:
       # remaps the HOST side: rehearsing on a Mac that already runs the menubar's
       # own `commandem web` on 7375 otherwise makes localhost:7375 answer with the
       # Mac's server (a 401 for the node's token) -- found 2026-09-24.
-      - "${COMMANDEM_NODE_PORT:-7375}:7375"
+      # The host side binds loopback by default (COMMANDEM_NODE_BIND widens it).
+      - "${COMMANDEM_NODE_BIND:-127.0.0.1}:${COMMANDEM_NODE_PORT:-7375}:7375"
     environment:
       # The web bearer token (>= 32 chars). The phone authenticates with this,
       # or with a per-device token minted by `commandem pair`.
       COMMANDEM_WEB_TOKEN: "${COMMANDEM_WEB_TOKEN}"
+      # Where the node listens INSIDE the container. Leave it: the published port
+      # below reaches it on the container's own address. Widen the HOST side with
+      # COMMANDEM_NODE_BIND, not this.
+      COMMANDEM_NODE_LISTEN: "${COMMANDEM_NODE_LISTEN:-0.0.0.0:7375}"
+      # Told to the node only so its startup message can repeat what compose says
+      # about the host side (the address and port published); the node cannot
+      # verify it and judges only the address it really bound.
+      COMMANDEM_NODE_BIND: "${COMMANDEM_NODE_BIND:-127.0.0.1}"
+      COMMANDEM_NODE_PORT: "${COMMANDEM_NODE_PORT:-7375}"
       # Repos to host: owner/repo, name=url, or full git URLs; comma/space/newline.
       COMMANDEM_NODE_REPOS: "${COMMANDEM_NODE_REPOS}"
       # BYO Claude subscription -- a long-lived token from `claude setup-token`
