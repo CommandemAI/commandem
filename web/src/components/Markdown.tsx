@@ -7,7 +7,7 @@ import React from "react";
 // every element below is built via React.createElement (JSX), the same
 // structural guarantee `AttributedString(markdown:)` gives the iOS client
 // without touching a WKWebView. Covers the subset agents actually produce
-// (bold/italic/inline-code/fenced-code/links/lists/headers/blockquote);
+// (bold/italic/inline-code/fenced-code/links/lists/headers/blockquote/tables);
 // no raw HTML passthrough exists anywhere in this module, so there is no
 // code path that could ever render a `<script>` tag an agent emits as an
 // attack.
@@ -60,11 +60,35 @@ function renderInline(text: string): React.ReactNode[] {
 }
 
 interface Block {
-  kind: "code" | "header" | "blockquote" | "ul" | "ol" | "paragraph";
+  kind: "code" | "table" | "header" | "blockquote" | "ul" | "ol" | "paragraph";
   text: string; // raw text (code) or joined lines (paragraph/blockquote)
   lines?: string[]; // list items
   level?: number; // header level
   lang?: string; // fenced code language (display only, no highlighting)
+  header?: string[]; // table header cells
+  rows?: string[][]; // table body rows
+  align?: Array<"left" | "center" | "right" | undefined>; // table column alignment
+}
+
+const TABLE_SEPARATOR = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/** GitHub-style table cells: trim, drop one leading and trailing pipe. */
+function splitRow(line: string): string[] {
+  let t = line.trim();
+  if (t.startsWith("|")) t = t.slice(1);
+  if (t.endsWith("|") && !t.endsWith("\\|")) t = t.slice(0, -1);
+  return t.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+}
+
+/** A table starts at a pipe row followed by a separator row (| --- | --- |). */
+function startsTable(lines: string[], i: number): boolean {
+  return (
+    i + 1 < lines.length &&
+    lines[i].includes("|") &&
+    lines[i + 1].includes("-") &&
+    TABLE_SEPARATOR.test(lines[i + 1]) &&
+    splitRow(lines[i]).length === splitRow(lines[i + 1]).length
+  );
 }
 
 function splitBlocks(source: string): Block[] {
@@ -88,6 +112,22 @@ function splitBlocks(source: string): Block[] {
       }
       i++; // consume closing fence (or EOF)
       blocks.push({ kind: "code", text: body.join("\n"), lang });
+      continue;
+    }
+    if (startsTable(lines, i)) {
+      const head = splitRow(lines[i]);
+      const align = splitRow(lines[i + 1]).map((c) =>
+        c.startsWith(":") && c.endsWith(":") ? "center" : c.endsWith(":") ? "right" : c.startsWith(":") ? "left" : undefined,
+      );
+      i += 2;
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].trim() !== "" && lines[i].includes("|")) {
+        const cells = splitRow(lines[i]);
+        // Pad or trim to the header width so every row has the same columns.
+        rows.push(head.map((_, c) => cells[c] ?? ""));
+        i++;
+      }
+      blocks.push({ kind: "table", text: "", header: head, rows, align });
       continue;
     }
     const header = /^(#{1,6})\s+(.*)$/.exec(line);
@@ -124,7 +164,7 @@ function splitBlocks(source: string): Block[] {
       continue;
     }
     const paraLines: string[] = [];
-    while (i < lines.length && lines[i].trim() !== "" && !/^```|^#{1,6}\s|^>\s?|^[-*]\s+|^\d+[.)]\s+/.test(lines[i])) {
+    while (i < lines.length && lines[i].trim() !== "" && !/^```|^#{1,6}\s|^>\s?|^[-*]\s+|^\d+[.)]\s+/.test(lines[i]) && !startsTable(lines, i)) {
       paraLines.push(lines[i]);
       i++;
     }
@@ -150,6 +190,33 @@ export function Markdown(props: { text: string }): React.ReactElement {
               <pre key={key} className="md-code">
                 <code>{b.text}</code>
               </pre>
+            );
+          case "table":
+            return (
+              <div key={key} className="md-table-wrap">
+                <table className="md-table">
+                  <thead>
+                    <tr>
+                      {(b.header ?? []).map((h, c) => (
+                        <th key={nextKey()} style={b.align?.[c] ? { textAlign: b.align[c] } : undefined}>
+                          {renderInline(h)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(b.rows ?? []).map((row) => (
+                      <tr key={nextKey()}>
+                        {row.map((cell, c) => (
+                          <td key={nextKey()} style={b.align?.[c] ? { textAlign: b.align[c] } : undefined}>
+                            {renderInline(cell)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             );
           case "header": {
             const Tag = `h${Math.min(b.level ?? 1, 6)}` as keyof React.JSX.IntrinsicElements;
