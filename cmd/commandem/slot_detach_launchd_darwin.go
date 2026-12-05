@@ -4,11 +4,16 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
+
+	"github.com/CommandemAI/commandem/internal/buildslot"
 )
 
 // A detached `slot run` must outlive a runtime that reaps the whole process
@@ -23,9 +28,11 @@ import (
 // No root: the job runs in the user's own launchd domain.
 
 const (
-	slotEnvFileEnv  = "COMMANDEM_SLOT_ENV_FILE"
-	slotLaunchdEnv  = "COMMANDEM_SLOT_LAUNCHD_LABEL"
-	slotCwdEnvEntry = "COMMANDEM_SLOT_CWD"
+	slotEnvFileEnv     = "COMMANDEM_SLOT_ENV_FILE"
+	slotLaunchdEnv     = "COMMANDEM_SLOT_LAUNCHD_LABEL"
+	slotCwdEnvEntry    = "COMMANDEM_SLOT_CWD"
+	slotLaunchdPrefix  = "com.commandem.slotjob."
+	maxSlotEnvironment = 1 << 20
 )
 
 // slotLaunchdSubmit starts `exe args...` as a launchd job and returns its label.
@@ -37,10 +44,12 @@ func slotLaunchdSubmit(id, exe string, args, env []string, cwd, logPath, envFile
 	if err != nil {
 		return "", err
 	}
-	label := "com.commandem.slotjob." + id
+	label := slotLaunchdPrefix + id
 	var b bytes.Buffer
 	for _, e := range env {
-		if strings.HasPrefix(e, slotEnvFileEnv+"=") || strings.HasPrefix(e, slotDetachEnv+"=") {
+		key, _, _ := strings.Cut(e, "=")
+		switch key {
+		case slotEnvFileEnv, slotLaunchdEnv, slotCwdEnvEntry, slotDetachEnv, slotHeldEnv:
 			continue
 		}
 		b.WriteString(e)
@@ -59,43 +68,106 @@ func slotLaunchdSubmit(id, exe string, args, env []string, cwd, logPath, envFile
 	argv = append(argv, args...)
 	cmd := exec.Command(lc, argv...)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		_ = os.Remove(envFile)
-		return "", fmt.Errorf("launchctl submit: %v: %s", err, strings.TrimSpace(string(out)))
+		// Without a retracted handoff, launchd may already have claimed it.
+		// Do not also start the same command through the setsid fallback.
+		if os.Remove(envFile) == nil {
+			return "", fmt.Errorf("launchctl submit: %v: %s", err, strings.TrimSpace(string(out)))
+		}
 	}
 	return label, nil
 }
 
-// slotAdoptLaunchdEnv runs first in a job started by slotLaunchdSubmit: it
-// restores the caller's environment and directory, then deletes the file.
-// It returns the launchd label to remove when the job ends ("" otherwise).
-func slotAdoptLaunchdEnv() string {
-	path := os.Getenv(slotEnvFileEnv)
-	if path == "" {
-		return ""
+func slotLaunchdIdentity(label, path string) (string, error) {
+	id, ok := strings.CutPrefix(label, slotLaunchdPrefix)
+	if !ok || !buildslot.ValidJobID(id) || !filepath.IsAbs(path) || filepath.Base(path) != id+".env" {
+		return "", errors.New("invalid detached launch job identity")
+	}
+	return id, nil
+}
+
+// Return a cleanup label only for a handoff whose private payload was consumed
+// and proved the same job ID. A malformed or replayed request cannot remove a
+// different job or proceed as a new foreground build.
+func slotAdoptLaunchdEnv() (string, error) {
+	path, hasPath := os.LookupEnv(slotEnvFileEnv)
+	label, hasLabel := os.LookupEnv(slotLaunchdEnv)
+	if !hasPath && !hasLabel {
+		return "", nil
+	}
+	// A pre-upgrade launchctl submit request only supplied the file path;
+	// its recorded label is inside the private handoff.
+	legacy := hasPath && !hasLabel
+	if legacy {
+		label = slotLaunchdPrefix + strings.TrimSuffix(filepath.Base(path), ".env")
+	}
+	id, err := slotLaunchdIdentity(label, path)
+	if err != nil {
+		return "", err
+	}
+	env, err := slotConsumeLaunchdEnvironment(path, id, legacy)
+	if err != nil {
+		return "", err
+	}
+	cwd := env[slotCwdEnvEntry]
+	if err := os.Chdir(cwd); err != nil {
+		return label, errors.New("cannot enter detached slot job directory")
 	}
 	_ = os.Unsetenv(slotEnvFileEnv)
-	b, err := os.ReadFile(path)
-	_ = os.Remove(path)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: slot: cannot read the detached job's environment: %v\n", err)
-		return ""
-	}
-	label := ""
-	for _, kv := range strings.Split(string(b), "\x00") {
-		k, v, ok := strings.Cut(kv, "=")
-		if !ok || k == "" {
-			continue
-		}
-		switch k {
-		case slotCwdEnvEntry:
-			_ = os.Chdir(v)
-		case slotLaunchdEnv:
-			label = v
-		default:
+	_ = os.Unsetenv(slotLaunchdEnv)
+	for k, v := range env {
+		if k != slotCwdEnvEntry {
 			_ = os.Setenv(k, v)
 		}
 	}
-	return label
+	return label, nil
+}
+
+func slotConsumeLaunchdEnvironment(path, id string, legacy bool) (map[string]string, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, errors.New("detached slot job environment is missing or unreadable")
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
+		return nil, errors.New("detached slot job environment is not a private file")
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || st.Uid != uint32(os.Geteuid()) || st.Nlink != 1 {
+		return nil, errors.New("detached slot job environment has unexpected ownership or links")
+	}
+	payload, err := io.ReadAll(io.LimitReader(f, maxSlotEnvironment+1))
+	if err != nil || len(payload) > maxSlotEnvironment || len(payload) == 0 || payload[len(payload)-1] != 0 {
+		return nil, errors.New("invalid detached slot job environment")
+	}
+	env := make(map[string]string)
+	for _, entry := range strings.Split(string(payload[:len(payload)-1]), "\x00") {
+		key, value, ok := strings.Cut(entry, "=")
+		_, duplicate := env[key]
+		if !ok || key == "" || duplicate {
+			return nil, errors.New("invalid detached slot job environment entry")
+		}
+		switch key {
+		case slotEnvFileEnv, slotDetachEnv, slotHeldEnv:
+			return nil, errors.New("detached slot job environment contains an invalid marker")
+		case slotLaunchdEnv:
+			if !legacy || value != slotLaunchdPrefix+id {
+				return nil, errors.New("detached slot job environment contains an invalid label")
+			}
+		}
+		env[key] = value
+	}
+	if env[slotJobEnv] != id || env[slotDetachedEnv] != "1" || !filepath.IsAbs(env[slotCwdEnvEntry]) ||
+		(legacy && env[slotLaunchdEnv] == "") {
+		return nil, errors.New("detached slot job environment does not match the job")
+	}
+	// Two readers can open the same inode. Only one can remove its name and
+	// proceed, so neither launchd replay nor setsid fallback can run it twice.
+	if err := os.Remove(path); err != nil {
+		return nil, errors.New("detached slot job environment could not be claimed")
+	}
+	delete(env, slotLaunchdEnv)
+	return env, nil
 }
 
 // slotLaunchdForget drops the finished job from launchd. It is asynchronous:
