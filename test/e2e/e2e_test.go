@@ -1,6 +1,7 @@
 // Package e2e is polaris's end-to-end harness: it builds the REAL binary once
 // and drives actual `polaris <verb>` commands in a fully isolated HOME, then
-// asserts on stdout/stderr/exit code. This is the layer the unit tests can't
+// asserts on stdout/stderr/exit code. The macOS binary uses a deterministic
+// slot-resource sampler fixture. This is the layer the unit tests can't
 // reach -- it proves the shipped binary actually parses flags, resolves
 // projects, formats output, and exits correctly, rather than assuming the verb
 // wiring is sound because the internal logic compiles.
@@ -82,7 +83,17 @@ func TestMain(m *testing.M) {
 		binName += ".exe"
 	}
 	binPath = filepath.Join(dir, binName)
-	build := exec.Command("go", "build", "-o", binPath, "github.com/CommandemAI/commandem/cmd/commandem")
+	buildArgs := []string{"build", "-o", binPath}
+	if runtime.GOOS == "darwin" {
+		overlay, err := slotSamplerBuildOverlay(dir)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "e2e: slot sampler overlay:", err)
+			os.RemoveAll(dir)
+			os.Exit(1)
+		}
+		buildArgs = append(buildArgs, "-overlay", overlay)
+	}
+	build := exec.Command("go", append(buildArgs, "github.com/CommandemAI/commandem/cmd/commandem")...)
 	build.Stderr = os.Stderr
 	if err := build.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "e2e: build failed:", err)
