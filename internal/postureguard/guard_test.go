@@ -242,14 +242,51 @@ func TestOwnerEditRebasesAndIsNotBlamed(t *testing.T) {
 	}
 	g.Allowed(Call{ID: "c2", Agent: "claude", Session: "s", Tool: "Bash"})
 	os.WriteFile(filepath.Join(sup, "policy.toml"), []byte("owner write"), 0o600)
-	appendOwnerEdit(filepath.Join(sup, "policy.toml")) // another process: record only, no in-process rebase
-	if out := g.Check(); len(out) != 0 {
-		t.Fatalf("an owner edit was blamed: %v", out)
+	appendOwnerEdit(filepath.Join(sup, "policy.toml")) // the verb process records the hash
+	if out := g.Check(); len(out) != 1 || out[0].Attributed != "owner_verb" {
+		t.Fatalf("an owner edit must be journaled as owner_verb, not blamed or dropped: %v", out)
 	}
 	// A later write with different content is attributed again.
 	g.Allowed(Call{ID: "c3", Agent: "claude", Session: "s", Tool: "Bash"})
 	os.WriteFile(filepath.Join(sup, "policy.toml"), []byte("agent write 2"), 0o600)
 	if out := g.Check(); len(out) != 1 || out[0].Attributed != "call" {
 		t.Fatalf("a later agent write must be attributed, got %v (%d sink)", out, len(*got))
+	}
+}
+
+func TestOwnerEditRecordIsNarrow(t *testing.T) {
+	sup, g, _ := setup(t)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", sup)
+	// Only policy.toml is excused: a settings.toml change with a recorded hash is still blamed.
+	g.Allowed(Call{ID: "c1", Agent: "claude", Session: "s", Tool: "Bash"})
+	os.WriteFile(filepath.Join(sup, "settings.toml"), []byte("owner?"), 0o600)
+	appendOwnerEdit(filepath.Join(sup, "settings.toml"))
+	if out := g.Check(); len(out) != 1 || out[0].Attributed != "call" {
+		t.Fatalf("settings.toml must not be excused by an owner record: %v", out)
+	}
+	// An old record (before the baseline) is not replayed for a later write of the same content.
+	os.WriteFile(filepath.Join(sup, "policy.toml"), []byte("old owner state"), 0o600)
+	appendOwnerEdit(filepath.Join(sup, "policy.toml"))
+	g.Check() // consumes it
+	os.WriteFile(filepath.Join(sup, "policy.toml"), []byte("other"), 0o600)
+	g.Check()
+	g.Allowed(Call{ID: "c2", Agent: "claude", Session: "s", Tool: "Bash"})
+	os.WriteFile(filepath.Join(sup, "policy.toml"), []byte("old owner state"), 0o600) // replay
+	if out := g.Check(); len(out) != 1 || out[0].Attributed != "call" {
+		t.Fatalf("a replayed owner state must be attributed to the call: %v", out)
+	}
+}
+
+func TestOwnerEditRefusedFromAChatDescendant(t *testing.T) {
+	sup, g, _ := setup(t)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", sup)
+	old := OwnerEditRefusal
+	OwnerEditRefusal = func() string { return "descends from a chat" }
+	t.Cleanup(func() { OwnerEditRefusal = old })
+	g.Allowed(Call{ID: "c1", Agent: "claude", Session: "s", Tool: "Bash"})
+	os.WriteFile(filepath.Join(sup, "policy.toml"), []byte("agent via verb"), 0o600)
+	RecordOwnerEdit(filepath.Join(sup, "policy.toml"))
+	if out := g.Check(); len(out) != 1 || out[0].Attributed != "call" {
+		t.Fatalf("a chat descendant's verb must be blamed on the call: %v", out)
 	}
 }

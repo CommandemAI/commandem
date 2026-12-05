@@ -56,6 +56,9 @@ type Guard struct {
 	pending []Call // allowed by THIS gate since the last check
 	allowed bool   // this gate has allowed at least one call, ever
 	now     func() time.Time
+	// ownerOff is the size of the owner-edit record at the baseline: only lines
+	// appended after it are honored.
+	ownerOff int64
 }
 
 // live is every open guard in this process, so a write the owner makes through
@@ -71,6 +74,7 @@ var (
 func New(targets []Target, flagPath string, sink func(Flag)) *Guard {
 	g := &Guard{targets: targets, flagPath: flagPath, sink: sink, now: time.Now}
 	g.base = Take(targets)
+	g.ownerOff = ownerEditsSize(flagPath)
 	liveMu.Lock()
 	live[g] = struct{}{}
 	liveMu.Unlock()
@@ -143,7 +147,8 @@ func (g *Guard) Allowed(c Call) []Flag {
 func (g *Guard) checkLocked() []Flag {
 	cur := Take(g.targets)
 	changes := Diff(g.targets, g.base, cur)
-	changes = dropOwnerEdits(g.flagPath, changes)
+	changes, ownerChanges := splitOwnerEdits(g.flagPath, g.ownerOff, changes)
+	g.ownerOff = ownerEditsSize(g.flagPath)
 	now := g.now().UTC()
 	var out []Flag
 	for _, ch := range changes {
@@ -171,6 +176,14 @@ func (g *Guard) checkLocked() []Flag {
 			who = f.CallIDs[0]
 		}
 		f.ID = who + ":" + ch.Name + ":" + f.TS
+		out = append(out, f)
+	}
+	for _, ch := range ownerChanges {
+		f := Flag{V: 1, TS: now.Format(time.RFC3339), File: ch.Name, Detection: "effect",
+			Attributed: "owner_verb", Effect: ch.Effect, Entries: ch.Detail,
+			BeforeSize: ch.Before.Size, AfterSize: ch.After.Size,
+			BeforeHash: short(ch.Before.Hash), AfterHash: short(ch.After.Hash)}
+		f.ID = "owner_verb:" + ch.Name + ":" + f.TS
 		out = append(out, f)
 	}
 	g.base = cur

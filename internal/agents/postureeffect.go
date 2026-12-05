@@ -60,7 +60,7 @@ func (g *permGate) postureJournal(f postureguard.Flag) {
 	}
 	switch {
 	case g.emit == nil:
-	case f.Attributed != "external":
+	case f.Attributed == "call" || f.Attributed == "ambiguous":
 		g.emit(ChatEvent{Event: "notice", Ts: f.TS, Text: "Commandem detected a change to " + f.File +
 			" (permission or audit state) while a tool call was running. It may be related to that call. It is recorded in the approval journal."})
 	case f.AfterCalls:

@@ -475,6 +475,7 @@ func TestSharedGrantMemoryConsentAfterIgnoredRecord(t *testing.T) {
 				if err := os.WriteFile(f.ownerPath, []byte(fmt.Sprintf("deny = [\"ssh\"]\nallow = [%q]\n", command)), 0600); err != nil {
 					t.Fatal(err)
 				}
+				ownerProcess(t)
 				postureguard.RecordOwnerEdit(f.ownerPath) // the owner's edit goes through the owner path (rebase)
 			}
 			policy.UnpinGlobal()
