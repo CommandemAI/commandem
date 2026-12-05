@@ -1,6 +1,7 @@
 package buildslot
 
 import (
+	"context"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -74,35 +75,68 @@ func TestReleaseWaiterOvertakesEarlierNormalWaiter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var mu sync.Mutex
-	var order []string
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	var wg sync.WaitGroup
+	defer func() {
+		cancel()
+		running.Release()
+		wg.Wait()
+	}()
+	policy := ResourcePolicy{MinCPUIdlePercent: 20, HardLoad: 384}
+	sample := func(context.Context) MachineSample {
+		return MachineSample{CPUIdle: 80, CPUKnown: true, MemoryKnown: true}
+	}
+	order := make(chan string, 2)
 	start := func(label string, release bool) {
+		t.Helper()
+		waiting := make(chan int, 1)
+		var firstWait sync.Once
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			h, err := tryFor(t, Request{N: one, Label: label, Release: release}, 10*time.Second)
+			h, err := AcquireWith(ctx, Request{
+				N:              one,
+				Label:          label,
+				Release:        release,
+				ResourcePolicy: &policy,
+				SampleMachine:  sample,
+				OnWait: func(_ []SlotState, pos int) {
+					firstWait.Do(func() { waiting <- pos })
+				},
+			})
 			if err != nil {
 				t.Errorf("%s: %v", label, err)
 				return
 			}
-			mu.Lock()
-			order = append(order, label)
-			mu.Unlock()
-			time.Sleep(100 * time.Millisecond)
+			order <- label
 			h.Release()
 		}()
+		select {
+		case pos := <-waiting:
+			if pos != 1 {
+				t.Fatalf("%s: queue position = %d, want 1", label, pos)
+			}
+		case <-ctx.Done():
+			t.Fatalf("%s did not enter its queue: %v", label, ctx.Err())
+		}
 	}
 	start("normal-early", false)
-	time.Sleep(500 * time.Millisecond) // the normal waiter is registered first
 	start("rc", true)
-	time.Sleep(500 * time.Millisecond)
-	if st, _ := Status(1); !st[0].Busy {
-		t.Fatal("the running job lost its slot to a waiter")
+	st, err := Status(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st) != 1 || st[0].Holder == nil || !st[0].Busy || st[0].Holder.Label != "running" {
+		t.Fatalf("the running job lost its slot to a waiter: %+v", st)
 	}
 	running.Release()
 	wg.Wait()
-	if len(order) != 2 || order[0] != "rc" {
-		t.Fatalf("the release job must start before the earlier normal job, got %v", order)
+	close(order)
+	var got []string
+	for label := range order {
+		got = append(got, label)
+	}
+	if len(got) != 2 || got[0] != "rc" || got[1] != "normal-early" {
+		t.Fatalf("want acquisition order [rc normal-early], got %v", got)
 	}
 }
