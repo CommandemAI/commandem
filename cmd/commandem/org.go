@@ -384,17 +384,48 @@ func orgCreate(ctx context.Context, env *teamclient.Env, cmd *cobra.Command, nam
 			}
 		}
 	}
+	recFile, _ := cmd.Flags().GetString("recovery-file")
+	if recFile != "" {
+		if err := recoveryFilePreflight(recFile); err != nil {
+			return orgFail(err)
+		}
+	}
 	res, err := env.Create(ctx, name, server, email)
 	if err != nil {
 		return orgFail(err)
 	}
+	view := teamclient.WorkspaceView{SchemaVersion: 1, Workspace: res.Workspace, Server: res.Server,
+		Label: res.Label, Role: "owner", Fingerprint: res.Fingerprint}
+	if recFile != "" {
+		if err := writeRecoveryFile(recFile, res.RecoveryCode); err != nil {
+			// The organization exists and the code cannot be shown again, so
+			// fall back to the one place it is still safe: stdout, once.
+			fmt.Fprintf(os.Stderr, "commandem: could not write the recovery file (%v); the code is printed once below instead.\n", err)
+			recFile = ""
+		}
+	}
 	if jsonOut {
-		return orgJSON(map[string]any{"org": teamclient.WorkspaceView{SchemaVersion: 1, Workspace: res.Workspace, Server: res.Server,
-			Label: res.Label, Role: "owner", Fingerprint: res.Fingerprint}, "recovery_code": res.RecoveryCode})
+		out := map[string]any{"org": view}
+		if recFile != "" {
+			out["recovery_file"] = recFile
+		} else {
+			out["recovery_code"] = res.RecoveryCode // explicit --json: stdout, once
+		}
+		return orgJSON(out)
 	}
 	fmt.Printf("Created %s on %s.\nWorkspace id:     %s\nRoot fingerprint: %s\n\n", res.Label, res.Server, res.Workspace, res.Fingerprint)
-	fmt.Printf("Recovery code (shown once; store it in a password manager):\n\n  %s\n\n", res.RecoveryCode)
-	fmt.Println("Without it, a lost Mac means a new organization: nobody could be admitted or removed. It is not stored on this Mac.")
+	switch {
+	case recFile != "":
+		fmt.Printf("Recovery code written to %s (mode 0600).\n%s\nMove it into a password manager, then delete the file.\n", recFile, recoveryAdvice)
+	case stdinIsInteractive() && isTerminal(os.Stdout):
+		if !showRecoveryOnce(os.Stdout, bufio.NewReader(os.Stdin), res.RecoveryCode) {
+			fmt.Fprintln(os.Stderr, "commandem: the recovery code was shown but not confirmed as stored; it cannot be shown again.")
+			return 1
+		}
+		fmt.Println("Recovery code cleared from the screen.")
+	default:
+		fmt.Printf("Recovery code (shown once):\n\n  %s\n\n%s\n", res.RecoveryCode, recoveryAdvice)
+	}
 	return 0
 }
 
