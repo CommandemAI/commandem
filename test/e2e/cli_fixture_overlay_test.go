@@ -14,6 +14,19 @@ func buildCLIFixtureOverlay(name, path string, transform func(string) (string, e
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return "", err
 	}
+	overlayPath, err := writeCLIFixtureOverlay(dir, path, transform)
+	if err != nil {
+		return "", err
+	}
+	binary := filepath.Join(dir, filepath.Base(binPath))
+	cmd := exec.Command("go", "build", "-p", "2", "-overlay", overlayPath, "-o", binary, "github.com/CommandemAI/commandem/cmd/commandem")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("build %s: %w\n%s", name, err, output)
+	}
+	return binary, nil
+}
+
+func writeCLIFixtureOverlay(dir, path string, transform func(string) (string, error)) (string, error) {
 	source, err := filepath.Abs(filepath.Join("..", "..", path))
 	if err != nil {
 		return "", err
@@ -38,10 +51,5 @@ func buildCLIFixtureOverlay(name, path string, transform func(string) (string, e
 	if err := os.WriteFile(overlayPath, overlay, 0o600); err != nil {
 		return "", err
 	}
-	binary := filepath.Join(dir, filepath.Base(binPath))
-	cmd := exec.Command("go", "build", "-p", "2", "-overlay", overlayPath, "-o", binary, "github.com/CommandemAI/commandem/cmd/commandem")
-	if output, err := cmd.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("build %s: %w\n%s", name, err, output)
-	}
-	return binary, nil
+	return overlayPath, nil
 }

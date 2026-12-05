@@ -10,14 +10,16 @@ func TestResourceAdmissionUsesSampledHeadroom(t *testing.T) {
 	t.Setenv(EnvHardLoad, "")
 	quiet := MachineSample{CPUIdle: 20, CPUKnown: true, MemoryKnown: true, Load: 150}
 	for _, tc := range []struct {
-		name   string
-		sample MachineSample
-		want   string
+		name    string
+		sample  MachineSample
+		want    string
+		release bool
 	}{
-		{"high load with sufficient idle", quiet, ""},
-		{"low idle", MachineSample{CPUIdle: 12, CPUKnown: true, MemoryKnown: true, Load: 12}, "cpu idle 12"},
-		{"critical memory", MachineSample{CPUIdle: 40, CPUKnown: true, MemoryKnown: true, MemoryCritical: true}, "memory pressure critical"},
-		{"runaway load", MachineSample{CPUIdle: 80, CPUKnown: true, MemoryKnown: true, Load: 400}, "load 400 over ceiling 384"},
+		{"high load with sufficient idle", quiet, "", false},
+		{"low idle", MachineSample{CPUIdle: 12, CPUKnown: true, MemoryKnown: true, Load: 12}, "cpu idle 12", false},
+		{"release with low idle", MachineSample{CPUIdle: 12, CPUKnown: true, MemoryKnown: true, Load: 12}, "cpu idle 12", true},
+		{"critical memory", MachineSample{CPUIdle: 40, CPUKnown: true, MemoryKnown: true, MemoryCritical: true}, "memory pressure critical", false},
+		{"runaway load", MachineSample{CPUIdle: 80, CPUKnown: true, MemoryKnown: true, Load: 400}, "load 400 over ceiling 384", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(EnvSlotSupportDir, t.TempDir())
@@ -27,6 +29,7 @@ func TestResourceAdmissionUsesSampledHeadroom(t *testing.T) {
 			var reason string
 			h, err := AcquireWith(ctx, Request{
 				N:              func() int { return 1 },
+				Release:        tc.release,
 				ResourcePolicy: &policy,
 				SampleMachine:  func(context.Context) MachineSample { return tc.sample },
 				OnResourceHold: func(_ MachineSample, hold string) {
