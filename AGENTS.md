@@ -420,12 +420,23 @@ Never run a GUI or native UI test that activates an app or takes keyboard focus 
 
 Why: on 2026-11-28 four parallel lanes launched app windows that took the owner's keyboard focus mid-work, and the owner paused everything. Pathem's UI suite then ran 47 of 49 checks without activation, frontmost in 0 of 283 samples.
 
+## Fan out file-disjoint work, visibly
+
+When a task splits into pieces that touch different files, do them in parallel instead of one after another: start sub-agents (in Claude Code, the Agent tool) or Codex workers, one per piece, and keep the coordination and review yourself. Make the parallel work visible: join each worker to a squadron with `commandem squadron join <project> --squadron <id> --as <name> --agent <agent> --task "<what it does>"` (create one with `commandem squadron new <project> --title "<job>"` if none is open), beat it on progress, and close it when the work lands. The owner watches squadrons on the Bridge; work they cannot see reads as an idle app.
+
+- Fan out only file-disjoint work. Two workers never edit the same file.
+- Build caps still hold: parallel editing and review are free, but heavy builds and test runs go through the machine's build slots and the load gate, at most three heavy runs at once.
+- After queuing a slow job, keep working on the next independent piece in the same turn; end a turn only when no ready work is left, and name the job you are waiting on.
+- A task that is one small, sequential change needs no squadron.
+
+Why: on 2026-12-04 lanes worked serially and sat idle behind queued jobs while Codex and Claude headroom went unused, and the owner could not see what was running in parallel.
+
 ## Lessons from your own history
 
 Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
 
-- [2026-12-02; mem-b770eb7b9f08] fix(roadmap): default untyped owner steps to task The owner-step guard treated an omitted kind as decision, while the CLI help and owner-step readers treat it as task. ...
-- [2026-12-02; mem-ef64d12c98bc] test(roadmap): give the sync owner step a note Steps-guard requires actionable owner steps. Supply a note before moving the existing sync checklist task into ask so the ...
-- [2026-12-02; mem-ea06ba8b0598] fix(roadmap): refuse owner steps the owner cannot act on Trigger: three owner steps filed 2026-12-01 had no note or options and the app hid them ("no options and no ...
+- [2026-12-05; mem-d531832bec1e] docs(roadmap): add the fan out by default, visibly Mission Owner directive 2026-12-04 via the Admiral. Mission: m-c0ba2580 Files changed: commit ...
+- [2026-12-05; mem-32095e9fe801] docs(roadmap): disclose the two push check skips for batch C2 Mission: m-8440db10 Files changed: commit 6b2845708bc75713c6b2f52c4ffee73a6b37c2d0 Author: Scarcrux ...
+- [2026-12-05; mem-75074b82f8af] fix(hooks): land the nightly suite node_modules link See 3ff8b61e3. Mission: m-8440db10 Files changed: commit 4e013f56327be7f3382ff250a2070a619e78410a Merge: 2166e76d5 ...
 
 <!-- commandem:managed:end -->
