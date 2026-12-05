@@ -130,6 +130,10 @@ func observePSAncestors() []processAncestor {
 }
 
 func observePSRows() map[int]processRow {
+	return observePSRowsWithName(false)
+}
+
+func observePSRowsWithName(includesName bool) map[int]processRow {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		return nil
 	}
@@ -137,18 +141,23 @@ func observePSRows() map[int]processRow {
 	defer cancel()
 	// The system executable plus a fixed locale keep PATH and process-table
 	// formatting overrides out of this authority decision.
-	cmd := exec.CommandContext(ctx, "/bin/ps", "-axo", "pid=,ppid=,lstart=")
+	fields := "pid=,ppid=,lstart="
+	if includesName {
+		fields += ",comm="
+	}
+	cmd := exec.CommandContext(ctx, "/bin/ps", "-axo", fields)
 	cmd.Env = []string{"LC_ALL=C"}
 	raw, err := cmd.Output()
 	if err != nil {
 		return nil
 	}
-	return processRowsFromPS(string(raw))
+	return parseProcessRows(string(raw), includesName)
 }
 
 type processRow struct {
 	ppid  int
 	birth string
+	name  string
 }
 
 func processAncestorsFrom(table string, caller int) []processAncestor {
@@ -156,6 +165,10 @@ func processAncestorsFrom(table string, caller int) []processAncestor {
 }
 
 func processRowsFromPS(table string) map[int]processRow {
+	return parseProcessRows(table, false)
+}
+
+func parseProcessRows(table string, includesName bool) map[int]processRow {
 	rows := make(map[int]processRow)
 	for line := range strings.Lines(table) {
 		fields := strings.Fields(line)
@@ -164,9 +177,20 @@ func processRowsFromPS(table string) map[int]processRow {
 		}
 		pid, pidErr := strconv.Atoi(fields[0])
 		ppid, parentErr := strconv.Atoi(fields[1])
-		if pidErr == nil && parentErr == nil {
-			rows[pid] = processRow{ppid: ppid, birth: strings.Join(fields[2:], " ")}
+		if pidErr != nil || parentErr != nil {
+			continue
 		}
+		row := processRow{ppid: ppid}
+		if includesName {
+			// The fixed C-locale lstart field has five words.
+			if len(fields) < 8 {
+				continue
+			}
+			row.name = strings.Join(fields[7:], " ")
+			fields = fields[:7]
+		}
+		row.birth = strings.Join(fields[2:], " ")
+		rows[pid] = row
 	}
 
 	return rows
