@@ -19,6 +19,8 @@ struct AttentionFeedbackRequest: Equatable {
     /// PrivacyMode.rawValue; anything but "standard" stores no text.
     var privacy: String
     var text: String
+    var sourceItemKind: String? = nil
+    var rule: String? = nil
 
     /// CLI arguments. The message text goes on stdin, never argv.
     var arguments: [String] {
@@ -26,6 +28,7 @@ struct AttentionFeedbackRequest: Equatable {
                  "--privacy", privacy, "--text-stdin"]
         if !agent.isEmpty { a += ["--agent", agent] }
         if !project.isEmpty { a += ["--chat-project", project] }
+        if let sourceItemKind, let rule { a += ["--source-item-kind", sourceItemKind, "--rule", rule] }
         return a
     }
 
