@@ -45,6 +45,12 @@ echo "nightly-suite: testing $sha, log $log"
 git worktree add --quiet --detach --no-checkout "$checkout" "$sha" >> "$log" 2>&1
 added=1
 git -C "$checkout" reset --quiet --hard "$sha" >> "$log" 2>&1
+# The gate requires web/node_modules (COMMANDEM_REQUIRE_WEB_NODE_MODULES=1 in
+# go-test-capped.sh) so TestWebClientDistInSync can never skip; a fresh
+# checkout has none, so reuse the primary checkout's gitignored install.
+if [[ -d "$repo/web/node_modules/react" && ! -e "$checkout/web/node_modules" ]]; then
+    ln -s "$repo/web/node_modules" "$checkout/web/node_modules"
+fi
 status=0
 # Per-test durations for every package, next to the log (Mission m-b804d195).
 export COMMANDEM_GO_TEST_JSON_OUT="$log.test.jsonl"
