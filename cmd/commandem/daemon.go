@@ -18,6 +18,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/checks"
 	"github.com/CommandemAI/commandem/internal/collabsync"
 	"github.com/CommandemAI/commandem/internal/launchd"
+	"github.com/CommandemAI/commandem/internal/localgraph"
 	"github.com/CommandemAI/commandem/internal/log"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/snapshot"
@@ -26,6 +27,20 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 )
+
+// daemonLocalGraph is the immutable startup projection. Nil means the journal
+// could not be admitted, so future consumers must not act on graph evidence.
+var daemonLocalGraph atomic.Pointer[localgraph.Snapshot]
+
+func loadDaemonLocalGraph(path string) error {
+	snapshot, err := localgraph.Load(path)
+	if err != nil {
+		daemonLocalGraph.Store(nil)
+		return err
+	}
+	daemonLocalGraph.Store(&snapshot)
+	return nil
+}
 
 // cmdDaemon runs a long-lived process that executes each periodic
 // project's check_command on its check_interval_minutes cadence.
@@ -146,6 +161,13 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 	} else {
 		defer release()
 	}
+
+	if err := loadDaemonLocalGraph(support.Path("local_graph", "graph.jsonl")); err != nil {
+		// Continue unrelated daemon services and keep the graph unavailable.
+		// Journal data and local paths are never emitted in the diagnostic.
+		log.Warnf("daemon: local graph unavailable at startup")
+	}
+	defer daemonLocalGraph.Store(nil)
 
 	store, err := checks.LoadStore()
 	if err != nil {
