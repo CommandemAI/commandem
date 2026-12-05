@@ -23,6 +23,7 @@ enum AdmiralSnapshotCatalog {
             for state in ["collapsed", "expanded"] { out.append("admiral-collapse-\(state)-\(scheme).png") }
             for state in ["collapsed", "steps-open", "escalations-open"] { out.append("admiral-collapse-pane400-\(state)-\(scheme).png") }
             for state in ["strip", "half", "composer", "relay"] { out.append("admiral-skin-\(state)-\(scheme).png") }
+            out.append("admiral-alerts-\(scheme).png")
             out.append("admiral-no-project-\(scheme).png")
             out.append("admiral-toolbar-badge-\(scheme).png")
             out.append("admiral-badge-sizes-\(scheme).png")
@@ -60,6 +61,25 @@ extension Snapshot {
                 renderAdmiralSizeScenes(dark: dark, theme: theme, into: dir)
                 renderAdmiralCollapseScenes(dark: dark, theme: theme, into: dir)
                 renderAdmiralSkinScenes(dark: dark, theme: theme, into: dir)
+                let steps = AdmiralStepsStore()
+                var queue = AdmiralStepsSnapshotFixture.queue
+                queue.alerts = [
+                    AdmiralAlertRow(id: "account", title: "Account at its limit",
+                                    detail: "The current account has no remaining capacity.", lane: "build-worker",
+                                    project: "Commandem", since: BridgeFixtures.now,
+                                    actions: [.init(destination: .accounts, label: "Open accounts", target: nil)]),
+                    AdmiralAlertRow(id: "gate", title: "Push gate blocked",
+                                    detail: "Release checks need attention.", lane: nil,
+                                    project: "Pathem", since: BridgeFixtures.now,
+                                    actions: [.init(destination: .checks, label: "Open checks", target: "Pathem")])
+                ]
+                steps.setQueueForPreview(queue)
+                shot("admiral-alerts-\(scheme)", into: dir, size: CGSize(width: 420, height: 510)) {
+                    panelSurface(pinned: false, width: 400, steps: steps)
+                        .themedSurface(.base, fallback: Color.clear).themedForeground()
+                        .tint(Color(hex: theme.accent))
+                        .preferredColorScheme(dark ? .dark : .light)
+                }
                 for w in AdmiralSnapshotCatalog.widths {
                     let phases: [(String, AdmiralStatusStore.Phase)] = [
                         ("watching", .loaded(AdmiralSnapshotCatalog.fixture)),
