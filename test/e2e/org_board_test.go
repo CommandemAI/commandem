@@ -107,7 +107,7 @@ func TestOrgBoardEndToEnd(t *testing.T) {
 	}
 
 	// create enrolls this Mac (the fake confirms at once) and does the rest.
-	created := orgJSONOut(t, mustOK(a, nil, "", "create", "acme", "--server", srv.URL, "--email", "owner@example.com", "--json"))
+	created := orgJSONOut(t, mustOK(a, nil, "", "create", "acme", "--server", srv.URL, "--email", "owner@example.com", "--show-recovery-code", "--json"))
 	var org struct{ Workspace, Fingerprint string }
 	if err := json.Unmarshal(created["org"], &org); err != nil || org.Workspace == "" || org.Fingerprint == "" {
 		t.Fatalf("create --json org: %v %s", err, created["org"])
