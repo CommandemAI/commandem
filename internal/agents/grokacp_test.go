@@ -28,7 +28,7 @@ func TestGrokACPFixture(t *testing.T) {
 		os.Exit(20)
 	}
 	args := os.Getenv("COMMANDEM_GROK_QUAL_ARGS")
-	if args != "--sandbox workspace agent --no-leader stdio" {
+	if scenario != "workspace-scope" && args != grokQualificationWorkspaceArgv(root, false) {
 		os.Exit(21)
 	}
 	receipt, err := os.OpenFile(filepath.Join(root, "received.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
@@ -260,6 +260,11 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 	if grokQualBeforeRun != nil {
 		grokQualBeforeRun(root)
 	}
+	if scenario == "workspace-scope" {
+		if err := os.MkdirAll(filepath.Join(root, "home", "Code", "worktrees"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	t.Setenv("HOME", filepath.Join(root, "home"))
 	t.Setenv("COMMANDEM_SUPPORT_DIR", filepath.Join(root, "support"))
 	exe, err := os.Executable()
@@ -318,7 +323,8 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 		opts.acpPeerOwner = &acpPeerOwner{ctx: ctx}
 		defer opts.acpPeerOwner.close()
 		if err = grokACPAdmission(opts); err == nil {
-			_, err = loadACPChatHistory(ctx, grokACPConfig(), opts, opts.ResumeID, func(e ChatEvent) { events = append(events, e) })
+			emit := func(e ChatEvent) { events = append(events, e) }
+			_, err = loadACPChatHistory(ctx, grokACPConfig(emit), opts, opts.ResumeID, emit)
 		}
 	} else if scenario == "multi-turn" || strings.HasPrefix(scenario, "resume") || strings.HasPrefix(scenario, "image-") {
 		input := "{\"text\":\"first\"}\n{\"text\":\"second\"}\n"
@@ -406,6 +412,50 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 	}
 	t.Logf("DELIVERED scenario=%s receipt=%s", scenario, strings.TrimSpace(string(data)))
 	return err, records, events, root
+}
+
+func grokQualificationWorkspaceArgv(root string, worktrees bool) string {
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		panic(err)
+	}
+	args := "--sandbox workspace --add-dir " + filepath.Join(realRoot, "support")
+	if worktrees {
+		args += " --add-dir " + filepath.Join(realRoot, "home", "Code", "worktrees")
+	}
+	return args + " agent --no-leader stdio"
+}
+
+func TestGrokACPWorkspaceRootsAndSpawnDisclosure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires the POSIX fake ACP fixture")
+	}
+	err, records, events, root := grokQualificationRun(t, "workspace-scope")
+	if err != nil {
+		t.Fatal(err)
+	}
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := grokQualificationWorkspaceArgv(root, true)
+	if len(records) == 0 {
+		t.Fatal("no peer spawn receipt")
+	}
+	if records[0]["args"] != want {
+		t.Errorf("Grok spawn argv = %v, want %q", records[0]["args"], want)
+	}
+	var disclosures int
+	for _, event := range events {
+		if event.Event == "notice" && strings.Contains(event.Text, "workspace sandbox") &&
+			strings.Contains(event.Text, filepath.Join(realRoot, "support")) &&
+			strings.Contains(event.Text, filepath.Join(realRoot, "home", "Code", "worktrees")) {
+			disclosures++
+		}
+	}
+	if disclosures != 1 {
+		t.Errorf("scope disclosures = %d, want one from the spawned peer", disclosures)
+	}
 }
 
 func TestGrokACPImagesRespectCapabilityAndWatch(t *testing.T) {
@@ -819,13 +869,13 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 		{"floor", "deny", 1, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err, records, events, _ := grokQualificationRun(t, "permission-full-"+tc.name)
+			err, records, events, root := grokQualificationRun(t, "permission-full-"+tc.name)
 			if err != nil {
 				t.Fatal(err)
 			}
 			choices := 0
 			for _, r := range records {
-				if r["event"] == "started" && r["args"] != "--sandbox workspace agent --no-leader stdio" {
+				if r["event"] == "started" && r["args"] != grokQualificationWorkspaceArgv(root, false) {
 					t.Fatalf("unexpected peer args: %v", r)
 				}
 				if r["event"] == "permission-consumed" {

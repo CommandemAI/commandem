@@ -71,6 +71,7 @@ type acpConfig struct {
 	// cleanup func (closed proxies/temp dirs), called exactly once when the
 	// turn ends regardless of outcome.
 	buildCommand func(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), error)
+	onSpawn      func(*exec.Cmd) // optional disclosure after a successful process start
 	// mapRequestError translates one ACP JSON-RPC error into an actionable
 	// Go error (vendor-specific auth/quota message sniffing). nil falls
 	// back to a generic wrap naming the display label and method.
@@ -413,6 +414,9 @@ func openACPPeer(ctx context.Context, cfg acpConfig, opts ChatOpts, liveTurn boo
 		return nil, err
 	}
 	started = true
+	if cfg.onSpawn != nil {
+		cfg.onSpawn(cmd)
+	}
 
 	incoming := make(chan acpRPC, 16)
 	readErr := make(chan error, 1)

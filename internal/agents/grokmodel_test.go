@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -17,6 +18,16 @@ func TestGrokACPModelSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("COMMANDEM_GROK_BIN", bin)
+	t.Setenv("HOME", dir)
+	state := filepath.Join(dir, "Commandem Support")
+	if err := os.Mkdir(state, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_SUPPORT_DIR", state)
+	state, err := filepath.EvalSymlinks(state)
+	if err != nil {
+		t.Fatal(err)
+	}
 	work := t.TempDir()
 	home := filepath.Join(dir, "state")
 	base := ChatOpts{WorkingDir: work, AgentHome: home, InteractiveApproval: true, approvalDecisions: make(chan decisionLine, 1)}
@@ -31,7 +42,7 @@ func TestGrokACPModelSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	cleanup()
-	if want := []string{"--sandbox", "workspace", "agent", "--no-leader", "--model", "grok-4.7", "stdio"}; !slices.Equal(cmd.Args[1:], want) {
+	if want := []string{"--sandbox", "workspace", "--add-dir", state, "agent", "--no-leader", "--model", "grok-4.7", "stdio"}; !slices.Equal(cmd.Args[1:], want) {
 		t.Fatalf("args = %q, want %q", cmd.Args[1:], want)
 	}
 
@@ -39,7 +50,7 @@ func TestGrokACPModelSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"--sandbox", "workspace", "agent", "--no-leader", "stdio"}; !slices.Equal(plain.Args[1:], want) {
+	if want := []string{"--sandbox", "workspace", "--add-dir", state, "agent", "--no-leader", "stdio"}; !slices.Equal(plain.Args[1:], want) {
 		t.Fatalf("args without model = %q, want %q", plain.Args[1:], want)
 	}
 
@@ -54,5 +65,29 @@ func TestGrokACPModelSelection(t *testing.T) {
 	eff.Effort = "high"
 	if err := grokACPAdmission(eff); err == nil {
 		t.Fatal("effort must stay refused")
+	}
+}
+
+func TestGrokWorkspaceRejectsRedirectedWorktreeRoot(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires POSIX symbolic links")
+	}
+	home := t.TempDir()
+	state := t.TempDir()
+	other := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", state)
+	if err := os.Mkdir(filepath.Join(home, "Code"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, filepath.Join(home, "Code", "worktrees")); err != nil {
+		t.Fatal(err)
+	}
+	state, err := filepath.EvalSymlinks(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dirs := grokWorkspaceDirectories(); !slices.Equal(dirs, []string{state}) {
+		t.Fatalf("roots = %q, want only the Commandem support directory %q", dirs, state)
 	}
 }
