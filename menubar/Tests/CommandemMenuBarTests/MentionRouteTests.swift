@@ -32,7 +32,8 @@ final class MentionRouteTests: XCTestCase {
     }
     func testTypeaheadOffersCommanderFirstAndEveryAdapter() {
         XCTAssertEqual(MentionRoute.completions(query: "", commander: "Commander", knownAgents: MentionRoute.agents),
-                       ["@Commander ", "@claude ", "@codex ", "@gemini ", "@antigravity ", "@goose ", "@local "])
+                       ["@Commander ", "@claude ", "@codex ", "@antigravity ", "@gemini ", "@goose ", "@local "],
+                       "Antigravity is listed before Gemini (owner decision: Antigravity over Gemini)")
         XCTAssertEqual(MentionRoute.completions(query: "CO", commander: "Commander", knownAgents: MentionRoute.agents),
                        ["@Commander ", "@codex "])
     }
