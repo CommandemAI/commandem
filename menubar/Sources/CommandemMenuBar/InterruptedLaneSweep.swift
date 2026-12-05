@@ -61,8 +61,7 @@ enum InterruptedLaneSweep {
               config.pick.first != "fresh",
               let chat = registry.relaunchIdleChat(project: lane.project, key: lane.namespace, agent: lane.agent),
               !chat.isRunning,
-              let session = ChatLiveSessionPrefs.id(for: lane.project, agent: lane.agent, preferenceKey: lane.namespace),
-              !session.isEmpty, session != "@latest" else {
+              let session = recordedSession(for: config) else {
             ChatTrace.note("INTERRUPTED-SWEEP skip project=\(lane.project) namespace=\(lane.namespace) agent=\(lane.agent)")
             return
         }
@@ -73,6 +72,15 @@ enum InterruptedLaneSweep {
             if chat.canAcceptNamedAnnounce || !chat.isRunning { return }
             try? await Task.sleep(for: .milliseconds(200))
         }
+    }
+
+    /// The crash mark is lane-scoped, but the saved conversation is also
+    /// account-scoped. A default-account record cannot reattach a named account.
+    private static func recordedSession(for config: ChatTabStartupConfiguration) -> String? {
+        let key = AgentAccountPrefs.sessionPreferenceKey(config.key, agent: config.agent, account: config.account)
+        guard let session = ChatLiveSessionPrefs.id(for: config.project, agent: config.agent, preferenceKey: key),
+              session != "@latest", session != "latest" else { return nil }
+        return session
     }
 
     /// Starts every pending lane, never more than `RelaunchStartPolicy.maxConcurrentReadiness` in flight
