@@ -324,7 +324,7 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 		defer opts.acpPeerOwner.close()
 		if err = grokACPAdmission(opts); err == nil {
 			emit := func(e ChatEvent) { events = append(events, e) }
-			_, err = loadACPChatHistory(ctx, grokACPConfig(emit), opts, opts.ResumeID, emit)
+			_, err = loadACPChatHistory(ctx, grokACPConfig(opts, emit), opts, opts.ResumeID, emit)
 		}
 	} else if scenario == "multi-turn" || strings.HasPrefix(scenario, "resume") || strings.HasPrefix(scenario, "image-") {
 		input := "{\"text\":\"first\"}\n{\"text\":\"second\"}\n"
@@ -448,6 +448,8 @@ func TestGrokACPWorkspaceRootsAndSpawnDisclosure(t *testing.T) {
 	var disclosures int
 	for _, event := range events {
 		if event.Event == "notice" && strings.Contains(event.Text, "workspace sandbox profile") &&
+			strings.Contains(event.Text, "Mode: Ask") &&
+			strings.Contains(event.Text, "ACP approval gate") &&
 			strings.Contains(event.Text, filepath.Join(realRoot, "support")) &&
 			strings.Contains(event.Text, filepath.Join(realRoot, "home", "Code", "worktrees")) {
 			disclosures++
@@ -886,7 +888,10 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 				}
 			}
 			cards := 0
+			disclosed := false
 			for _, ev := range events {
+				disclosed = disclosed || ev.Event == "notice" && strings.Contains(ev.Text, "Mode: Full auto") &&
+					strings.Contains(ev.Text, "ACP approval gate")
 				if ev.Event == "confirm" {
 					cards++
 					if ev.Floor != tc.floor {
@@ -896,6 +901,9 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 						t.Fatal("the explicit owner Ask must be the reason for the card")
 					}
 				}
+			}
+			if !disclosed {
+				t.Error("missing Full auto disclosure with the ACP gate")
 			}
 			if choices != 1 || cards != tc.cards {
 				t.Fatalf("peer choices = %d, cards = %d, want 1 and %d", choices, cards, tc.cards)
