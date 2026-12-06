@@ -23,9 +23,6 @@ type rig struct {
 	load     float64
 	verifier int // calls
 	mu       sync.Mutex
-	steps    []string
-	notes    []string
-	stepErr  error
 }
 
 func newRig(t *testing.T) *rig {
@@ -52,9 +49,6 @@ func newRig(t *testing.T) *rig {
 				Verifier: func() ([]rules.AdmVerifierRecord, error) { r.verifier++; return nil, nil },
 			}
 		},
-		Quota:         func() string { return "claude 61% weekly" },
-		FileOwnerStep: func(title, note string) error { r.steps = append(r.steps, note); return r.stepErr },
-		Notify:        func(title, body string) error { r.notes = append(r.notes, body); return nil },
 	}
 	return r
 }
@@ -331,28 +325,12 @@ func TestMuteAcceptsEveryDocumentedTrigger(t *testing.T) {
 	}
 }
 
-// churn makes one squadron's T1 close and re-fire so each cycle is a new wake,
-// spaced gap apart. It returns the last tick's result.
-func churn(r *rig, id string, gap time.Duration, cycles int) TickResult {
-	var res TickResult
-	for i := 0; i < cycles; i++ {
-		r.paused[id] = true
-		res = r.tick()
-		r.advance(time.Minute)
-		r.paused[id] = false
-		r.tick() // closes the escalation
-		r.advance(gap - time.Minute)
-	}
-	return res
-}
-
 func TestFrequencyAlertFiresAtThresholdNotOneBelow(t *testing.T) {
 	r := newRig(t)
-	// Different squadrons each cycle keep any one trigger quiet only if we use
-	// a trigger mix; use the hour limit alone by raising the per-trigger limit.
+	// Isolate the total hourly limit from the per-trigger and daily limits.
 	st, _, _ := LoadState(r.w.Dir, false)
 	st.MinGapSecs = 60
-	st.Alert = AlertConfig{WakesPerDay: 1000, TriggerPerHour: 1000} // hour limit left at its default
+	st.Alert = AlertConfig{WakesPerHour: 4, WakesPerDay: 1000, TriggerPerHour: 1000}
 	_ = os.MkdirAll(r.w.Dir, 0o755)
 	if err := saveState(r.w.Dir, st); err != nil {
 		t.Fatal(err)
@@ -375,16 +353,8 @@ func TestFrequencyAlertFiresAtThresholdNotOneBelow(t *testing.T) {
 		r.tick()
 		r.advance(time.Minute)
 	}
-	if fired == nil || !fired.OwnerStep || !fired.Notified {
-		t.Fatalf("the 5th wake in an hour must file the alert: %+v", fired)
-	}
-	if len(r.steps) != 1 || len(r.notes) != 1 {
-		t.Fatalf("one owner step and one notification: %d %d", len(r.steps), len(r.notes))
-	}
-	for _, want := range []string{"5 wakes in the last hour (limit 4)", "T1", "claude 61% weekly", "```options", "Pause the brain", "Keep going"} {
-		if !strings.Contains(r.steps[0]+r.notes[0], want) {
-			t.Fatalf("alert text missing %q:\n%s\n%s", want, r.steps[0], r.notes[0])
-		}
+	if fired == nil || fired.OwnerStep || fired.Notified {
+		t.Fatalf("the 5th wake must expose the alert without filing or notifying: %+v", fired)
 	}
 	// It never stops wakes: the next cycle still wakes (and does not re-alert inside the hour).
 	r.paused["sq-x"] = true
@@ -394,42 +364,49 @@ func TestFrequencyAlertFiresAtThresholdNotOneBelow(t *testing.T) {
 	}
 }
 
-func TestSingleTriggerRefiringFourTimesInAnHourFiresAlert(t *testing.T) {
+func TestFrequencyAlertClearsWithoutAnotherWake(t *testing.T) {
 	r := newRig(t)
 	st, _, _ := LoadState(r.w.Dir, false)
-	st.MinGapSecs = 60
-	_ = os.MkdirAll(r.w.Dir, 0o755)
-	_ = saveState(r.w.Dir, st)
-	var last TickResult
-	for i := 1; i <= 4; i++ {
-		r.paused["sq-x"] = true
-		last = r.tick()
-		if i <= 3 && last.Alert != nil {
-			t.Fatalf("3 firings of one trigger is the limit, not over it (i=%d)", i)
-		}
-		r.advance(time.Minute)
-		r.paused["sq-x"] = false
-		r.tick()
-		r.advance(time.Minute)
+	st.Alert = AlertConfig{TriggerPerHour: 1}
+	st.Wakes = []WakeStamp{
+		{At: r.clock.Add(-2 * time.Minute), Triggers: []string{rules.TriggerIdleLaneReadyWork, rules.TriggerIdleLaneReadyWork}},
+		{At: r.clock.Add(-time.Minute), Triggers: []string{rules.TriggerIdleLaneReadyWork, "T1"}},
 	}
-	if last.Alert == nil || !strings.Contains(r.steps[0], "T1 woke 4 times in the last hour (limit 3)") || !strings.Contains(r.steps[0], "Mute T1 for 2 hours") {
-		t.Fatalf("4th firing must alert naming the trigger: %+v\n%v", last.Alert, r.steps)
+	if err := os.MkdirAll(r.w.Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveState(r.w.Dir, st); err != nil {
+		t.Fatal(err)
+	}
+	first := r.tick()
+	if first.Wake != nil || first.Alert == nil || first.Alert.OwnerStep || first.Alert.Notified {
+		t.Fatalf("a breach should activate only the Alerts row: %+v", first)
+	}
+	st, _, _ = LoadState(r.w.Dir, false)
+	row := WakeFrequencyObservation(st, r.clock)
+	if row == nil || !strings.Contains(row.Detail, "2 times in the last hour, mostly idle-lane wakes") ||
+		!strings.Contains(row.Detail, "T1: 1") || !strings.Contains(row.Detail, "idle-lane wakes: 2") {
+		t.Fatalf("unexpected row or breakdown: %+v", row)
+	}
+	r.advance(59 * time.Minute)
+	if row := WakeFrequencyObservation(st, r.clock); row != nil {
+		t.Fatalf("alert persisted after the rate recovered: %+v", row)
+	}
+	r.tick()
+	st, _, _ = LoadState(r.w.Dir, false)
+	if _, active := st.AlertedAt["wake-frequency"]; active {
+		t.Fatal("tick left the frequency transition latched after recovery")
 	}
 }
 
-func TestAlertFailureIsRecordedAndRetried(t *testing.T) {
-	r := newRig(t)
-	st, _, _ := LoadState(r.w.Dir, false)
-	st.MinGapSecs = 60
-	st.Alert.TriggerPerHour = 1
-	_ = os.MkdirAll(r.w.Dir, 0o755)
-	_ = saveState(r.w.Dir, st)
-	r.stepErr = errors.New("no roadmap")
-	r.w.Notify = func(string, string) error { return errors.New("no outbox") }
-	churn(r, "sq-x", 2*time.Minute, 2)
-	st, _, _ = LoadState(r.w.Dir, false)
-	if !strings.Contains(st.LastAlertErr, "owner step: no roadmap") || len(st.AlertedAt) != 0 {
-		t.Fatalf("a wholly failed alert is recorded and not marked as sent: %+v", st)
+func TestWakeFrequencyLimitsMigrateDefaultsAndPreserveOverrides(t *testing.T) {
+	oldDefaults := AlertConfig{WakesPerHour: 4, WakesPerDay: 48, TriggerPerHour: 3}
+	if got := oldDefaults.effective(); got != (AlertConfig{WakesPerHour: 6, WakesPerDay: 60, TriggerPerHour: 6}) {
+		t.Fatalf("legacy defaults did not migrate: %+v", got)
+	}
+	override := AlertConfig{WakesPerHour: 4, WakesPerDay: 50, TriggerPerHour: 3}
+	if got := override.effective(); got != override {
+		t.Fatalf("owner override changed: %+v", got)
 	}
 }
 
