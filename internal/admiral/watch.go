@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 
@@ -30,25 +29,11 @@ func ValidTrigger(s string) bool {
 	return triggerRE.MatchString(s) || s == rules.TriggerRegressedAfterPass || s == rules.TriggerDoneWithoutReceipt || s == rules.TriggerIdleLaneReadyWork
 }
 
-// Alert is one frequency alert, ready to file.
-type Alert struct {
-	Title string
-	Body  string // plain text for the notification
-	Note  string // the owner step's note (body plus an options block)
-}
-
-// Watch is the Lookout. Sources, Now and the filing functions are injected so
-// it is testable without a machine.
+// Watch is the Lookout. Sources and Now are injected for tests.
 type Watch struct {
 	Dir     string
 	Sources func() Sources
 	Now     func() time.Time
-	// Quota says, in one line, how much of the brain's account is used. It is
-	// named in the frequency alert. Nil reads as "unknown".
-	Quota func() string
-	// FileOwnerStep and Notify deliver the frequency alert. Either may be nil.
-	FileOwnerStep func(title, note string) error
-	Notify        func(title, body string) error
 	// Relay sends answered owner steps back to the lanes that raised them. It
 	// runs at the start of each tick, best effort, so an answer the app did not
 	// relay is retried and T11 reads fresh delivery records. Nil is skipped.
@@ -79,7 +64,8 @@ type TickResult struct {
 	Alert       *AlertResult `json:"alert,omitempty"`
 }
 
-// AlertResult says what the frequency alert filed.
+// AlertResult records that the frequency alert became active. The legacy
+// delivery fields remain in tick JSON for existing readers.
 type AlertResult struct {
 	Title     string `json:"title"`
 	OwnerStep bool   `json:"owner_step"`
@@ -279,115 +265,17 @@ func (w *Watch) tickLocked() (TickResult, error) {
 	}
 	st.Wakes = kept
 
-	if res.Wake != nil {
-		res.Alert = w.frequencyAlert(&st, now)
+	const frequencyKey = "wake-frequency"
+	if alert := WakeFrequencyObservation(st, now); alert == nil {
+		delete(st.AlertedAt, frequencyKey)
+	} else if _, active := st.AlertedAt[frequencyKey]; !active {
+		res.Alert = &AlertResult{Title: alert.Title}
+		st.AlertedAt[frequencyKey] = now
 	}
+	st.LastAlertErr = ""
 	res.State = st.State
 	st.TickMillis = time.Since(started).Milliseconds()
 	return res, saveState(w.Dir, st)
-}
-
-// frequencyAlert counts wakes in the rolling windows and files one combined
-// owner step plus one notification when a limit is exceeded. It never stops
-// wakes. A breach alerts again only after its own window has passed.
-func (w *Watch) frequencyAlert(st *StateFile, now time.Time) *AlertResult {
-	hour, day := 0, 0
-	perTrig := map[string]int{}
-	for _, s := range st.Wakes {
-		age := now.Sub(s.At)
-		if age < 24*time.Hour {
-			day++
-		}
-		if age < time.Hour {
-			hour++
-			seen := map[string]bool{}
-			for _, t := range s.Triggers {
-				if !seen[t] {
-					seen[t] = true
-					perTrig[t]++
-				}
-			}
-		}
-	}
-	type breach struct{ key, text, trigger string }
-	var bs []breach
-	if hour > st.Alert.WakesPerHour {
-		bs = append(bs, breach{"rate_hour", fmt.Sprintf("%d wakes in the last hour (limit %d)", hour, st.Alert.WakesPerHour), ""})
-	}
-	if day > st.Alert.WakesPerDay {
-		bs = append(bs, breach{"rate_day", fmt.Sprintf("%d wakes in the last 24 hours (limit %d)", day, st.Alert.WakesPerDay), ""})
-	}
-	var trigs []string
-	for t := range perTrig {
-		trigs = append(trigs, t)
-	}
-	sort.Strings(trigs)
-	for _, t := range trigs {
-		if perTrig[t] > st.Alert.TriggerPerHour {
-			bs = append(bs, breach{"trigger:" + t, fmt.Sprintf("%s woke %d times in the last hour (limit %d)", t, perTrig[t], st.Alert.TriggerPerHour), t})
-		}
-	}
-	var due []breach
-	for _, b := range bs {
-		window := time.Hour
-		if b.key == "rate_day" {
-			window = 24 * time.Hour
-		}
-		if at, ok := st.AlertedAt[b.key]; ok && now.Sub(at) < window {
-			continue
-		}
-		due = append(due, b)
-	}
-	if len(due) == 0 {
-		return nil
-	}
-	quota := "unknown"
-	if w.Quota != nil {
-		if q := strings.TrimSpace(w.Quota()); q != "" {
-			quota = q
-		}
-	}
-	var texts, muteOpts []string
-	for _, b := range due {
-		texts = append(texts, b.text)
-		if b.trigger != "" {
-			muteOpts = append(muteOpts, "Mute "+b.trigger+" for 2 hours")
-		}
-	}
-	var mix []string
-	for _, t := range trigs {
-		mix = append(mix, fmt.Sprintf("%s x%d", t, perTrig[t]))
-	}
-	body := fmt.Sprintf("%s wakes are frequent: %s. Triggers in the last hour: %s. Brain quota: %s. Wakes keep going until you pause or mute.", Label, strings.Join(texts, "; "), strings.Join(mix, ", "), quota)
-	opts := append([]string{"Pause the brain"}, muteOpts...)
-	opts = append(opts, "Keep going")
-	note := body + "\n\n```options\n" + strings.Join(opts, "\n") + "\n```\n\n" +
-		"Pause: `commandem admiral pause`. Mute: `commandem admiral mute T3 --for 2h`. Keep going: mark this step done."
-	a := Alert{Title: Label + " is waking often", Body: body, Note: note}
-	ar := &AlertResult{Title: a.Title}
-	var errs []string
-	if w.FileOwnerStep != nil {
-		if err := w.FileOwnerStep(a.Title, a.Note); err != nil {
-			errs = append(errs, "owner step: "+err.Error())
-		} else {
-			ar.OwnerStep = true
-		}
-	}
-	if w.Notify != nil {
-		if err := w.Notify(a.Title, a.Body); err != nil {
-			errs = append(errs, "notification: "+err.Error())
-		} else {
-			ar.Notified = true
-		}
-	}
-	ar.Error = strings.Join(errs, "; ")
-	st.LastAlertErr = ar.Error
-	if ar.OwnerStep || ar.Notified || (w.FileOwnerStep == nil && w.Notify == nil) {
-		for _, b := range due {
-			st.AlertedAt[b.key] = now
-		}
-	}
-	return ar
 }
 
 // Run ticks every `every` until ctx ends. The first tick runs at once. A tick
@@ -585,7 +473,7 @@ func TickText(r TickResult) string {
 		fmt.Fprintf(&b, "  wake %d with %d escalation(s)\n", r.Wake.Seq, r.Wake.Coalesced)
 	}
 	if r.Alert != nil {
-		fmt.Fprintf(&b, "  frequency alert: owner step %v, notified %v %s\n", r.Alert.OwnerStep, r.Alert.Notified, r.Alert.Error)
+		fmt.Fprintf(&b, "  frequency alert: %s\n", r.Alert.Title)
 	}
 	return b.String()
 }
