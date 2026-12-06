@@ -1009,6 +1009,7 @@ struct SettingsWindowView: View {
                 CustomCommandsEditor()
             } }
             if showsTab("keyboard") { Section("Keyboard") {
+                AdmiralShortcutSettingsRow(settings: .shared)
                 Button("Configure shortcuts…") { showKeys = true }
                 Text("Rebind open / ack / snooze and see the full shortcut list.")
                     .font(.caption).foregroundStyle(.secondary)

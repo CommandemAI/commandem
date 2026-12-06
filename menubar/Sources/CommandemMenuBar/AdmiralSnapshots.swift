@@ -24,6 +24,8 @@ enum AdmiralSnapshotCatalog {
             for state in ["collapsed", "steps-open", "escalations-open"] { out.append("admiral-collapse-pane400-\(state)-\(scheme).png") }
             for state in ["strip", "half", "composer", "relay"] { out.append("admiral-skin-\(state)-\(scheme).png") }
             out.append("admiral-alerts-\(scheme).png")
+            out.append("admiral-shortcut-settings-\(scheme).png")
+            out.append("admiral-shortcut-menu-\(scheme).png")
             out.append("admiral-no-project-\(scheme).png")
             out.append("admiral-toolbar-badge-\(scheme).png")
             out.append("admiral-badge-sizes-\(scheme).png")
@@ -61,6 +63,12 @@ extension Snapshot {
                 renderAdmiralSizeScenes(dark: dark, theme: theme, into: dir)
                 renderAdmiralCollapseScenes(dark: dark, theme: theme, into: dir)
                 renderAdmiralSkinScenes(dark: dark, theme: theme, into: dir)
+                shot("admiral-shortcut-settings-\(scheme)", into: dir, size: CGSize(width: 410, height: 110)) {
+                    AdmiralShortcutSettingsRow(settings: AdmiralShortcutSettings()).padding()
+                }
+                shot("admiral-shortcut-menu-\(scheme)", into: dir, size: CGSize(width: 260, height: 70)) {
+                    AdmiralMenuItemLabel(unread: 3, shortcut: .optionSpace).padding()
+                }
                 let steps = AdmiralStepsStore()
                 var queue = AdmiralStepsSnapshotFixture.queue
                 queue.alerts = [
