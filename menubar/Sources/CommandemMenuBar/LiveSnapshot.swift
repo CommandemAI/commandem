@@ -1083,6 +1083,44 @@ enum LiveSnapshot {
         return ok
     }
 
+    /// COMMANDEM_LIVE_SNAPSHOT_ONLY=greeting-bubble: the Admiral launch greeting in the
+    /// assembled window, pinned past its normal 7 s. Fails unless, at 8 s, the bubble is
+    /// wider than 120 pt, its text is non-empty, the text frame sits inside the bubble, and
+    /// the popover sits inside the main window. Red control:
+    /// COMMANDEM_LIVE_SNAPSHOT_PLANT=greeting-zero-width (the old squeezed-to-zero failure).
+    @MainActor private static func captureGreetingBubble() async -> Bool {
+        func settle(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+        let store = AdmiralLaunchGreetingStore.shared
+        store.visibleFor = nil
+        let report = AdmiralLaunchReport(outcome: .online(restored: 5, expected: 6), pendingWakes: 1, ownerSteps: 1)
+        store.show(report)
+        await settle(8.0)
+        var ok = true
+        func fail(_ why: String) { log("greeting-bubble: FAIL \(why)"); ok = false }
+        if store.bubble == nil { fail("bubble gone after 8 s (pin not honored)") }
+        let bubble = AdmiralLaunchBubble.measuredBubble
+        let text = AdmiralLaunchBubble.measuredText
+        log("greeting-bubble: bubble=\(NSStringFromRect(bubble)) text=\(NSStringFromRect(text)) greeting=\"\(report.greeting)\" plant=\(AdmiralLaunchBubble.plantZeroWidth)")
+        if bubble.width <= 120 { fail("bubble width \(bubble.width) <= 120") }
+        if report.greeting.isEmpty { fail("empty text") }
+        if text.width <= 0 || !bubble.insetBy(dx: -0.5, dy: -0.5).contains(text) { fail("text frame outside the bubble") }
+        let pw = NSApp.windows.first(where: { $0.isVisible && String(describing: type(of: $0)).contains("Popover") })
+        if let pw, let main = mainWindow() {
+            log("greeting-bubble: popover=\(NSStringFromRect(pw.frame)) window=\(NSStringFromRect(main.frame))")
+            if !main.frame.contains(pw.frame) { fail("popover outside the window") }
+            capture("live-greeting-bubble-window")
+            capture("live-greeting-bubble", window: pw)
+        } else {
+            fail("popover window not found")
+            capture("live-greeting-bubble-window")
+        }
+        store.dismiss()
+        store.visibleFor = .seconds(7)
+        await settle(0.5)
+        log("greeting-bubble: " + (ok ? "PASS" : "FAIL"))
+        return ok
+    }
+
     @MainActor private static func captureProbes(model: CommandemModel) async {
         func settle(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
         guard let name = model.projects.map(\.name).max(by: { a, b in
@@ -3809,6 +3847,12 @@ enum LiveSnapshot {
                 }
                 log("PRECONDITION SKIPPED: \(preconditionSkipped.count) state(s): \(preconditionSkipped.joined(separator: "; "))")
                 if !preconditionSkipped.isEmpty { exit(1) }
+                NSApp.terminate(nil)
+                return
+            }
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "greeting-bubble" {
+                let ok = await captureGreetingBubble()
+                if !ok { exit(1) }
                 NSApp.terminate(nil)
                 return
             }

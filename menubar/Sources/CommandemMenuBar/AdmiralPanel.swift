@@ -205,14 +205,14 @@ struct AdmiralToolbarButton: View {
     @ObservedObject private var greeting = AdmiralLaunchGreetingStore.shared
 
     var body: some View {
-        HStack(spacing: 5) {
-            if let report = greeting.bubble {
-                AdmiralLaunchBubble(report: report) { panel.open() }
-                    .transition(.opacity)
+        icon
+            .popover(isPresented: Binding(get: { greeting.bubble != nil },
+                                          set: { if !$0 { greeting.dismiss() } }),
+                     arrowEdge: .bottom) {
+                if let report = greeting.bubble {
+                    AdmiralLaunchBubble(report: report) { greeting.dismiss(); panel.open() }
+                }
             }
-            icon
-        }
-        .animation(.easeOut(duration: 0.25), value: greeting.bubble)
     }
 
     private var icon: some View {
