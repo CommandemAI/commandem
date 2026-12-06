@@ -206,6 +206,8 @@ final class ChatCheckStartPolicyTests: XCTestCase {
             let preference = AgentAccountPrefs.sessionPreferenceKey(context.namespace, agent: context.agent, account: context.account)
             let actual = ChatLiveSessionPrefs.id(for: context.project, agent: context.agent, preferenceKey: preference)
             XCTAssertEqual(actual, ordinarySID, "healthy actual session event must save ordinary SID")
+            // Release fresh's live-session ownership before simulating a subsequent resume controller.
+            fresh.stop()
             let resumed = make(context)
             start(resumed, context, resume: actual)
             admitted(resumed)
