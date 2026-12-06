@@ -240,6 +240,13 @@ for simple matching commands. Compound shell syntax does not inherit a legacy
 prefix grant; it needs an exact-operation grant. Those older policy rules remain
 visible and editable through the existing policy settings, separate from the
 new grant manager.
+## Access labels
+
+The desktop picker and badge use **Guarded auto** and **Full auto** for the
+respective autonomy tiers. Gemini calls its native full-access mode **YOLO**.
+Claude's native automatic decision mode appears as **Auto (Claude decides)**.
+These display labels use the existing stored mode and tier values.
+
 # Codex Guarded auto update
 
 Codex now receives the desktop autonomy preference and consults the existing
