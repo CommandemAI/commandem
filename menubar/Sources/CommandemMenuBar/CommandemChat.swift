@@ -3522,10 +3522,15 @@ final class CommandemChat {
         everStarted = true
         startedProject = project
         self.transportDir = transportDir
-        lastStartArgs = StartArgs(commandemPath: commandemPath, project: project, mode: "default",
-                                  model: "", effort: "", agent: agent, account: "default",
-                                  workbench: false, noSeed: false, privacyMode: .standard)
         let preferenceKey = registryPreferenceKey.isEmpty ? nil : registryPreferenceKey
+        // The adopted process runs on the tab's saved account. Recording
+        // "default" made a later restart omit --account, so the provider used
+        // another home and could not find the conversation (2026-12-06).
+        let adoptedAccount = AgentAccountPrefs.supports(agent)
+            ? AgentAccountPrefs.account(agent: agent, for: project, preferenceKey: preferenceKey) : "default"
+        lastStartArgs = StartArgs(commandemPath: commandemPath, project: project, mode: "default",
+                                  model: "", effort: "", agent: agent, account: adoptedAccount,
+                                  workbench: false, noSeed: false, privacyMode: .standard)
         var initial = ChatLaneLifecycle.initialMetadata
         initial.transportDir = transportDir
         initial.transportGeneration = transportGeneration
