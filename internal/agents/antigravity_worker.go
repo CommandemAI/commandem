@@ -9,7 +9,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/squadron"
 )
 
 type antigravitySeatbeltKey struct{}
@@ -68,8 +71,60 @@ func prepareAntigravitySeatbelt(ctx context.Context, home, dir, mode string) (co
 	writable := []string{state, resolvedTemp}
 	if mode != "plan" {
 		writable = append(writable, workspace)
+		for _, storeDir := range []string{
+			announce.Dir(),
+			announce.AckDir(),
+			announce.NamedDir(),
+			squadron.DefaultDir(),
+			buildslot.Dir(),
+		} {
+			if storeDir == "" {
+				continue
+			}
+			if err := os.MkdirAll(storeDir, 0700); err != nil {
+				cleanup()
+				return ctx, nil, fmt.Errorf("create Antigravity store subpath %s: %w", storeDir, err)
+			}
+			resolvedStore, err := filepath.EvalSymlinks(storeDir)
+			if err != nil {
+				cleanup()
+				return ctx, nil, fmt.Errorf("resolve Antigravity store subpath %s: %w", storeDir, err)
+			}
+			writable = append(writable, resolvedStore)
+		}
 	}
 	return context.WithValue(ctx, antigravitySeatbeltKey{}, antigravitySeatbelt{writable, resolvedTemp}), cleanup, nil
+}
+
+// selectAntigravitySpawnPosture evaluates the shared sandbox.SpawnOptions
+// contract for Antigravity. Discloses ApprovalGate "none" (unproven hook),
+// keeps interactive Full access confined under seatbelt (fail closed), and
+// refuses unconfined YOLO under COMMANDEM_AGENT_RUN or COMMANDEM_PLUGIN.
+func selectAntigravitySpawnPosture(opts ChatOpts, writableRoots []string, confinementAvailable bool) (sandbox.SpawnDisclosure, bool, error) {
+	mode := opts.Mode
+	if mode == "" {
+		mode = "default"
+	}
+	agentRun := opts.Unattended ||
+		strings.TrimSpace(os.Getenv("COMMANDEM_AGENT_RUN")) == "1" ||
+		strings.TrimSpace(os.Getenv("COMMANDEM_PLUGIN")) == "1"
+	so := sandbox.SpawnOptions{
+		Mode:                 mode,
+		Profile:              "seatbelt",
+		ApprovalGate:         "none",
+		WritableRoots:        writableRoots,
+		ConfinementAvailable: confinementAvailable,
+		YOLO:                 opts.YOLO,
+		AllowUnconfinedYOLO:  opts.AllowUnconfinedYOLO,
+		Watched:              opts.InteractiveApproval && !opts.Unattended,
+		Plan:                 mode == "plan",
+		AgentRun:             agentRun,
+	}
+	disc, err := so.Select()
+	if err != nil {
+		return sandbox.SpawnDisclosure{}, false, err
+	}
+	return disc, disc.Profile == sandbox.NoSandbox, nil
 }
 
 func antigravityRootsOverlap(a, b string) bool {
