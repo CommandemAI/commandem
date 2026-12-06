@@ -81,3 +81,14 @@ func WakeFrequencyObservation(st StateFile, now time.Time) *AlertObservation {
 	}
 	return &AlertObservation{Kind: "wake-frequency", Subject: "lookout", Title: "Admiral wake frequency elevated", Detail: detail}
 }
+
+// WakeStateUnreadableObservation is the alert for an Admiral state file that
+// exists but cannot be read: the wake-frequency check cannot run, so say so
+// instead of silently showing no alert (2026-12-06 audit finding 5).
+func WakeStateUnreadableObservation(err error) *AlertObservation {
+	if err == nil {
+		return nil
+	}
+	return &AlertObservation{Kind: "wake-frequency", Subject: "lookout-state", Title: "Admiral wake state unreadable",
+		Detail: "The Admiral state could not be read (" + err.Error() + "), so wake frequency is not being checked."}
+}
