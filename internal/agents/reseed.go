@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/contract"
 	"github.com/CommandemAI/commandem/internal/reseed"
 	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
@@ -29,6 +30,58 @@ type reseedHolder struct {
 	mu       sync.Mutex
 	seed     string
 	disabled bool
+	// suppressRecovered: the Admiral and coordinator lanes never receive a
+	// RECOVERED CONTEXT block (audit 2026-12-06: zero of 56 decisions added).
+	suppressRecovered bool
+	// pendingSession/pendingBoundary name the compaction boundary the held
+	// recovered block belongs to; consuming the seed marks it delivered.
+	pendingSession  string
+	pendingBoundary int
+}
+
+// LaneSuppressesRecoveredContext reports the lane roles that never receive the
+// RECOVERED CONTEXT block.
+func LaneSuppressesRecoveredContext(role contract.OperationalLaneRole) bool {
+	return role == contract.LaneRoleAdmiral || role == contract.LaneRoleCoordinator
+}
+
+// setBoundary holds a recovered block for one boundary; it is delivered once.
+func (h *reseedHolder) setBoundary(seed, session string, boundary int) {
+	if h == nil || h.disabled || h.suppressRecovered {
+		return
+	}
+	h.mu.Lock()
+	h.seed = seed
+	h.pendingSession, h.pendingBoundary = session, boundary
+	h.mu.Unlock()
+}
+
+// prependSeed and appendSeed add carried context around any held recovered
+// block without consuming it, so the block keeps its boundary.
+func (h *reseedHolder) prependSeed(s string) {
+	if h == nil || h.disabled {
+		return
+	}
+	h.mu.Lock()
+	h.seed = s + h.seed
+	h.mu.Unlock()
+}
+
+func (h *reseedHolder) appendSeed(s string) {
+	if h == nil || h.disabled {
+		return
+	}
+	h.mu.Lock()
+	h.seed += s
+	h.mu.Unlock()
+}
+
+// consumedLocked records, under h.mu, that the held seed rode a turn.
+func (h *reseedHolder) consumedLocked() {
+	if h.pendingBoundary > 0 {
+		reseed.MarkDelivered(h.pendingSession, h.pendingBoundary)
+	}
+	h.pendingSession, h.pendingBoundary = "", 0
 }
 
 func (h *reseedHolder) set(s string) {
@@ -50,6 +103,9 @@ func (h *reseedHolder) take() string {
 	defer h.mu.Unlock()
 	s := h.seed
 	h.seed = ""
+	if s != "" {
+		h.consumedLocked()
+	}
 	return s
 }
 
@@ -68,6 +124,9 @@ func (h *reseedHolder) takeAfterCheck(check func(string) error) (string, error) 
 	}
 	seed := h.seed
 	h.seed = ""
+	if seed != "" {
+		h.consumedLocked()
+	}
 	return seed, nil
 }
 
@@ -78,17 +137,23 @@ func (h *reseedHolder) takeAfterCheck(check func(string) error) (string, error) 
 // has no ledger (never compacted). Facts-only (no coderag/memory latency at
 // session start); the live path adds code + lessons on the next compaction.
 func (h *reseedHolder) primeFromResume(sessionID string, emit func(ChatEvent)) {
-	if h == nil || h.disabled {
+	if h == nil || h.disabled || h.suppressRecovered {
 		return
 	}
 	if sessionID == "" {
+		return
+	}
+	// At most once per compaction boundary: a start whose boundary already
+	// rode a turn injects nothing (audit: 109 of 131 injections were repeats).
+	boundary, pending := reseed.PendingBoundary(sessionID)
+	if !pending {
 		return
 	}
 	led, _ := reseed.Load(sessionID)
 	if strings.TrimSpace(led) == "" {
 		return
 	}
-	h.set(reseed.Compose(led, "", ""))
+	h.setBoundary(reseed.Compose(led, "", ""), sessionID, boundary)
 	if emit != nil {
 		emit(ChatEvent{Event: "message", Role: "system",
 			Ts:   time.Now().UTC().Format(time.RFC3339),
@@ -108,7 +173,7 @@ const codeContextTimeout = 25 * time.Second
 // and emit a marker. Any failure (no free model, no session id yet, nothing
 // durable) silently skips -- the compaction's own summary stands alone.
 func (h *reseedHolder) distillAsync(workingDir, project, sessionID string, emit func(ChatEvent)) {
-	if h == nil || h.disabled {
+	if h == nil || h.disabled || h.suppressRecovered {
 		return
 	}
 	if workingDir == "" || sessionID == "" {
@@ -137,7 +202,7 @@ func (h *reseedHolder) distillAsync(workingDir, project, sessionID string, emit 
 					cancel()
 					lessons := reseed.Lessons(accumulated, 3)
 
-					h.set(reseed.Compose(accumulated, code, lessons))
+					h.setBoundary(reseed.Compose(accumulated, code, lessons), sessionID, reseed.NoteBoundary(sessionID))
 					emit(ChatEvent{Event: "message", Role: "system",
 						Ts:   time.Now().UTC().Format(time.RFC3339),
 						Text: reseedMarker(countBullets(ledger), code != "", lessons != "")})
@@ -188,4 +253,25 @@ func isCompactBoundary(raw []byte) bool {
 		return false
 	}
 	return head.Type == "system" && head.Subtype == "compact_boundary"
+}
+
+// LaneRoleFromEnv names the lane's operational role from the variables the app
+// exports to its chat process: an explicit COMMANDEM_CHAT_LANE_ROLE wins; else
+// the Admiral tab's carry-over marker means admiral, and a tab whose Role is
+// orchestrator means coordinator. Anything else is "" (an ordinary lane).
+func LaneRoleFromEnv(getenv func(string) string) contract.OperationalLaneRole {
+	if v := contract.OperationalLaneRole(strings.ToLower(strings.TrimSpace(getenv("COMMANDEM_CHAT_LANE_ROLE")))); v != "" {
+		for _, r := range contract.OperationalLaneRoles() {
+			if r == v {
+				return v
+			}
+		}
+	}
+	if getenv("COMMANDEM_CHAT_CARRY_OVER_SESSION") == "1" {
+		return contract.LaneRoleAdmiral
+	}
+	if strings.EqualFold(strings.TrimSpace(getenv("COMMANDEM_CHAT_ROLE")), "orchestrator") {
+		return contract.LaneRoleCoordinator
+	}
+	return ""
 }
