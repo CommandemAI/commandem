@@ -65,6 +65,11 @@ func RecordActed(id, evidence, from string, now time.Time) (ack Ack, created boo
 	if len(evidence) > MaxAckEvidenceBytes || !utf8.ValidString(evidence) {
 		return Ack{}, false, ErrAckEvidenceSize
 	}
+	full, err := resolveReceiptID(id)
+	if err != nil {
+		return Ack{}, false, err
+	}
+	id = full
 	view, err := lookupBaseReceipt(id, now)
 	if err != nil {
 		return Ack{}, false, err
