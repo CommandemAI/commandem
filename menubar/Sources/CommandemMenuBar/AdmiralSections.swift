@@ -80,6 +80,17 @@ struct AdmiralStepsSection: View {
     @Binding var expanded: Bool
     var maxListHeight: CGFloat = 160
 
+    @AppStorage private var pageSize: AdmiralStepPageSize
+    @State private var showAll = false
+    @State private var detailID: String?
+
+    init(store: AdmiralStepsStore, expanded: Binding<Bool>, maxListHeight: CGFloat = 160) {
+        self.store = store
+        _expanded = expanded
+        self.maxListHeight = maxListHeight
+        _pageSize = AdmiralStepPageSize.storage(in: TestPrefsOverride.active)
+    }
+
     static let confirmScheme = "commandem-admiral-confirm"
 
     /// The step id carried by a confirm link, nil for any other URL.
@@ -93,30 +104,67 @@ struct AdmiralStepsSection: View {
         if store.queue.count > 0 {
             Divider()
             VStack(alignment: .leading, spacing: Space.xs) {
-                if store.queue.count > 0 {
+                HStack(spacing: Space.xs) {
                     AdmiralSectionHeader(title: AdmiralSectionSummary.steps(store.queue), expanded: expanded,
                                          toggle: { expanded.toggle() }, identifier: "admiral.steps.header")
                     if expanded {
-                        ScrollView {
-                            Text(AdmiralStepsText.document(store.queue, linkConfirm: true))
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                        Menu {
+                            Picker("Steps shown", selection: $pageSize) {
+                                ForEach(AdmiralStepPageSize.allCases) { size in
+                                    Text(size.label).tag(size)
+                                }
+                            }
+                        } label: {
+                            Text("Rows \(pageSize.label)").font(.caption2)
                         }
-                        .frame(maxHeight: maxListHeight) // bounded scroller: one Text document, capped rows
-                        .environment(\.openURL, OpenURLAction { url in
-                            guard let id = Self.confirmID(from: url),
-                                  let row = store.queue.rows.first(where: { $0.id == id }) else { return .discarded } // only confirm links exist here; never hand any other URL to the system
-                            Task { await store.confirmDone(row) }
-                            return .handled
-                        })
-                        .accessibilityIdentifier("admiral.steps.list")
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .accessibilityLabel("Steps shown before Show all")
+                        .accessibilityValue(pageSize.label)
                     }
                 }
+                if expanded { stepList }
                 // The failure shows once, in the status strip's problem badge.
             }
             .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("admiral.steps")
+            .onChange(of: pageSize) { _, _ in showAll = false; detailID = nil }
+        }
+    }
+
+    private var stepList: some View {
+        let rows = AdmiralCompactSteps.ordered(store.queue.rows)
+        let count = pageSize.visibleCount(for: rows.count, showAll: showAll)
+        return VStack(alignment: .leading, spacing: Space.xs) {
+            ScrollView {
+                Text(AdmiralCompactSteps.document(rows.prefix(count), detailID: detailID))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: maxListHeight)
+            .environment(\.openURL, OpenURLAction { url in
+                if let id = AdmiralCompactSteps.detailID(from: url),
+                   rows.prefix(count).contains(where: { $0.id == id }) {
+                    detailID = detailID == id ? nil : id
+                    return .handled
+                }
+                guard let id = Self.confirmID(from: url),
+                      let row = rows.prefix(count).first(where: { $0.id == id }),
+                      row.status == "answered", row.kind != "decision" else { return .discarded }
+                Task { await store.confirmDone(row) }
+                return .handled
+            })
+            .accessibilityIdentifier("admiral.steps.list")
+            if pageSize.visibleCount(for: rows.count, showAll: false) < rows.count {
+                Button(showAll ? "Show fewer" : "Show all \(rows.count)") {
+                    showAll.toggle()
+                    detailID = nil
+                }
+                .buttonStyle(.plain)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+            }
         }
     }
 }
