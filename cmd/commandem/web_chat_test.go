@@ -1015,7 +1015,7 @@ func TestWebChatDisconnectCancelsAgent(t *testing.T) {
 }
 
 func testWebChatDisconnectCancelsAgent(t *testing.T, steering bool) {
-	home := t.TempDir()
+	home := quietTempDir(t)
 	t.Setenv("HOME", home)
 	repo := filepath.Join(home, "acme-cancel")
 	if err := os.MkdirAll(repo, 0o755); err != nil {
