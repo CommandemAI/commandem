@@ -6,7 +6,7 @@
   "icon": "command-icon.png",
   "author": "scarcrux",
   "categories": ["Developer Tools"],
-  "license": "MIT",
+  "license": "Apache-2.0",
   "commands": [
     {
       "name": "status",

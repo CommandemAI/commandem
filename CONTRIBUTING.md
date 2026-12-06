@@ -107,6 +107,24 @@ or security properties exist on another OS. Windows/WSL support is not certified
    guards the latter. UI consumers should reuse the shared contract and explain
    failed, unavailable and pending states rather than duplicating a data path.
 
+## License and sign-off (DCO)
+
+Commandem is licensed under the [Apache License 2.0](LICENSE). By contributing
+you agree that your contribution is licensed under Apache-2.0 (section 5 of the
+License). There is no CLA. Instead, every commit carries a Developer
+Certificate of Origin sign-off, the text at
+[developercertificate.org](https://developercertificate.org):
+
+```sh
+git commit -s -m "fix(scope): subject"
+```
+
+`-s` appends `Signed-off-by: Your Name <you@users.noreply.github.com>` using
+your configured git identity. Use a GitHub noreply address. Forgot it? Run
+`git commit --amend -s` for the last commit, or `git rebase --signoff` on your
+own branch. The name "Commandem" and its logo are covered by
+[TRADEMARK.md](TRADEMARK.md), not by the license.
+
 ## Review and privacy
 
 - Use Conventional Commits: `<type>(<scope>): <subject>`, imperative and concise.

@@ -101,11 +101,12 @@ cli_version="$(printf '%s\n' "$version_json" | python3 -I -c 'import json, sys; 
 [ "$cli_version" = "$version" ] || die "CLI version $cli_version does not match staged app version $version"
 
 git -C "$root" show "$revision:LICENSE" > "$tmp/LICENSE"   || die "cannot read the license from $revision"
+git -C "$root" show "$revision:NOTICE" > "$tmp/NOTICE"     || die "cannot read the notice from $revision"
 
 archive="commandem-cli-$version-b$build-macos-universal.zip"
 (
   cd "$tmp"
-  /usr/bin/zip -q -X "$archive" commandem commandem-server LICENSE
+  /usr/bin/zip -q -X "$archive" commandem commandem-server LICENSE NOTICE
   /usr/bin/shasum -a 256 "$archive" > "$archive.sha256"
 )
 mkdir -p "$out"

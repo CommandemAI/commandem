@@ -1,5 +1,7 @@
 # Third-party notices
 
+Commandem, Copyright 2026 Scarcrux LLC, is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`). This file lists third-party components, which keep their own licenses. Every license found is permissive and compatible with Apache-2.0 distribution.
+
 Draft inventory for the beta checklist, read on 2026-12-06 from commit `79c20e8d3`.
 It lists each third-party dependency with the version, the license text that was found, and a source URL.
 It does not grant redistribution rights.
