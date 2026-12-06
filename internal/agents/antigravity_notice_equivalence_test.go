@@ -35,6 +35,7 @@ func TestAntigravityNoticeExistingAPIEquivalence(t *testing.T) {
 	const hook = "Antigravity approvals are handled by Commandem via .agents/hooks.json (best effort by name, not an OS boundary)."
 	const plan = "Antigravity Plan is read-only via Commandem's PreToolUse gate with the terminal sandbox enabled."
 	const full = "Antigravity Full access auto-approves all tools and disables the terminal sandbox; approval cards are unavailable."
+	const preview = "Antigravity Full auto (Preview): OS sandbox on, Commandem approval gate on, guardrail floor enforced."
 	cases := []struct {
 		name     string
 		mode     string
@@ -48,7 +49,7 @@ func TestAntigravityNoticeExistingAPIEquivalence(t *testing.T) {
 		{"bypass-unwatched-full", "bypassPermissions", false, "", "antigravity", full},
 		{"default-watched-hook", "default", true, "", "antigravity", hook},
 		{"accept-edits-watched-hook", "acceptEdits", true, "", "antigravity", hook},
-		{"hook-priority-over-bypass", "bypassPermissions", true, "", "antigravity", hook},
+		{"watched-bypass-full-auto-preview", "bypassPermissions", true, "", "antigravity", preview},
 		{"plan-watched-gate", "plan", true, "", "antigravity", plan},
 		{"agent-run-default-native", "default", true, "1", "antigravity", native},
 		{"agent-run-bypass-full", "bypassPermissions", true, "1", "antigravity", full},
