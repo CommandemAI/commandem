@@ -31,7 +31,6 @@ const (
 	slotEnvFileEnv     = "COMMANDEM_SLOT_ENV_FILE"
 	slotLaunchdEnv     = "COMMANDEM_SLOT_LAUNCHD_LABEL"
 	slotCwdEnvEntry    = "COMMANDEM_SLOT_CWD"
-	slotLaunchdPrefix  = "com.commandem.slotjob."
 	maxSlotEnvironment = 1 << 20
 )
 
