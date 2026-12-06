@@ -407,13 +407,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         var answerApproval: (ApprovalNotificationAnswer.Decision,
                              @escaping (ApprovalNotificationAnswer.Outcome) -> Void) -> Void = { decision, done in
             Task { @MainActor in
-                let path = SnapshotDelegate.dockModel?.commandemPath
-                let result = await CommandemExec.capture(
-                    commandemPath: path,
-                    CommandemDispatch.approveToolArgs(id: decision.id, allow: decision.allow,
-                                                      source: "notification"))
-                done(ApprovalNotificationAnswer.classify(
-                    ok: result.ok, text: result.combined, allow: decision.allow))
+                done(await ApprovalNotificationAnswer.answer(decision))
             }
         }
         /// Drops the answered card from the live list so the badge clears now;
@@ -434,10 +428,12 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             }
         }
         /// A short follow-up notification (already handled, or failed).
-        var postFollowUp: (_ id: String, _ title: String, _ body: String) -> Void = { id, title, body in
+        var postFollowUp: (_ id: String, _ title: String, _ body: String, _ forceDelivery: Bool) -> Void = {
+            id, title, body, forceDelivery in
             NotificationManager.shared.post(
                 kind: .system, title: title, body: body,
-                identifier: "commandem-approval-followup:\(id)")
+                identifier: "commandem-approval-followup:\(id)",
+                presentationOverride: forceDelivery ? NativeNotificationPresentation(playsSound: false) : nil)
         }
     }
 
@@ -474,7 +470,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             effects.allowBlocked(pattern, project) { ok in
                 if !ok {
                     effects.postFollowUp(identifier, "Rule not added",
-                                         "Open Commandem to allow it from Notifications.")
+                                         "Open Commandem to allow it from Notifications.", false)
                 }
                 completion()
             }
@@ -522,23 +518,32 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         info: [AnyHashable: Any], effects: ResponseEffects, completion: @escaping () -> Void) {
         let attempt = Int(info["commandem_attempt"] as? String ?? "") ?? 1
         let project = info["project"] as? String
-        effects.record(NotificationEvidence.row(
-            identifier: identifier, kind: .approval, stage: "acted", surface: "native",
-            action: decision.allow ? "allow" : "deny", project: project, attempt: attempt,
-            privacyMode: effects.privacyMode(project),
-            interruption: info["commandem_interruption"] as? String))
+        let privacyMode = effects.privacyMode(project)
+        let interruption = info["commandem_interruption"] as? String
         effects.answerApproval(decision) { outcome in
+            let disposition: String
+            let failure: ApprovalNotificationAnswer.FailureCategory?
             switch outcome {
             case .answered:
+                disposition = "answered"
+                failure = nil
                 effects.settleApproval(decision.id)
             case .alreadyHandled:
+                disposition = "already_handled"
+                failure = nil
                 effects.postFollowUp(decision.id, ApprovalNotificationAnswer.handledTitle,
-                                     ApprovalNotificationAnswer.handledBody)
-            case .failed(let reason):
+                                     ApprovalNotificationAnswer.handledBody, false)
+            case .failed(let reason, let category):
+                disposition = "failed"
+                failure = category
                 effects.postFollowUp(decision.id, "Approval not answered",
                                      "The decision was not delivered. Open Commandem to answer it. \(reason)"
-                                        .prefix(160).description)
+                                        .prefix(160).description, true)
             }
+            effects.record(NotificationEvidence.row(
+                identifier: identifier, kind: .approval, stage: "acted", surface: "native",
+                action: decision.allow ? "allow" : "deny", outcome: disposition, failureClass: failure?.rawValue,
+                project: project, attempt: attempt, privacyMode: privacyMode, interruption: interruption))
             completion()
         }
     }
