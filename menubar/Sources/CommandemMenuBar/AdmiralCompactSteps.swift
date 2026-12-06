@@ -10,8 +10,89 @@ enum AdmiralStepPageSize: Int, CaseIterable, Identifiable {
         AppStorage(wrappedValue: .five, key, store: defaults)
     }
 
+    static func read(from defaults: UserDefaults = TestPrefsOverride.defaults) -> Self {
+        guard let raw = defaults.object(forKey: key) as? Int,
+              let size = Self(rawValue: raw) else { return .five }
+        return size
+    }
+
+    static func set(_ size: Self, in defaults: UserDefaults = TestPrefsOverride.defaults) {
+        guard read(from: defaults) != size else { return }
+        defaults.set(size.rawValue, forKey: key)
+    }
+
     func visibleCount(for count: Int, showAll: Bool) -> Int {
         self == .all || showAll ? count : min(rawValue, count)
+    }
+}
+
+/// Settings control for the Admiral "Your steps" row cap (3 / 5 / 10 / All),
+/// bound to the same preference key as the Steps header "Rows" menu and
+/// writing only when the selection changes.
+struct AdmiralStepsPageSizeSettingsRow: View {
+    @AppStorage private var pageSize: AdmiralStepPageSize
+    private let explicitDefaults: UserDefaults?
+
+    init(defaults: UserDefaults? = TestPrefsOverride.active) {
+        self.explicitDefaults = defaults
+        _pageSize = AdmiralStepPageSize.storage(in: defaults)
+    }
+
+    private var activeSize: AdmiralStepPageSize {
+        let _ = pageSize
+        if let explicitDefaults {
+            return AdmiralStepPageSize.read(from: explicitDefaults)
+        }
+        return pageSize
+    }
+
+    private func choose(_ next: AdmiralStepPageSize) {
+        if let explicitDefaults {
+            AdmiralStepPageSize.set(next, in: explicitDefaults)
+        }
+        guard next != pageSize else { return }
+        pageSize = next
+    }
+
+    var body: some View {
+        let selected = activeSize
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(spacing: Space.sm) {
+                Text("Admiral steps shown")
+                Spacer(minLength: Space.sm)
+                HStack(spacing: 2) {
+                    ForEach(AdmiralStepPageSize.allCases) { size in
+                        let isSelected = size == selected
+                        Button {
+                            choose(size)
+                        } label: {
+                            Text(size.label)
+                                .font(.caption.weight(isSelected ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 3)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                        .fill(isSelected ? Color.accentColor : Color.clear)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Show \(size.label) steps")
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    }
+                }
+                .padding(2)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Color.secondary.opacity(0.14))
+                )
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("settings.admiral.stepsPageSize")
+            Text("How many waiting steps show in the Admiral panel before Show all. Changing Rows in the steps header updates this setting too.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
