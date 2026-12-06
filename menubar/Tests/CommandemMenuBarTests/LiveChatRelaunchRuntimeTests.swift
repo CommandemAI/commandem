@@ -421,6 +421,31 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         }
     }
 
+    func testReadyAdmiralWakesOnceWithoutPriorInterruptedTurnOrOwnerInput() async throws {
+        try await fixture(tabs: 2) { f in
+            f.defaults.set(f.keys[1], forKey: AdmiralTab.namespaceKey)
+            f.seed([f.observed(0), f.observed(1)])
+            var trace: [String] = []
+            let recovery = LiveChatRelaunchRecovery(
+                journal: LiveChatRelaunchJournal(directory: f.directory), trace: { trace.append($0) })
+            LiveChatRelaunchRecovery.active = recovery
+            recovery.resume(model: f.model)
+            await recovery.waitForCompletion()
+            XCTAssertTrue(trace.contains { $0.hasPrefix("ADMIRAL-BOOTSTRAP") && $0.contains("outcome=ready") },
+                          trace.joined(separator: "\n"))
+            let sent = await wait { f.calls("turns").count == 1 }
+            XCTAssertTrue(sent, "A ready Admiral needs a launch wake even without an interrupted turn")
+            let turns = f.calls("turns")
+            XCTAssertEqual(turns.compactMap { $0["sid"] as? String }, ["owned-relaunch-1"])
+            XCTAssertTrue((turns.first?["line"] as? String)?.contains("Relaunch complete.") == true)
+            let admiral = try XCTUnwrap(ChatRegistry.shared.existingChat(project: f.project, key: f.keys[1], agent: "codex"))
+            XCTAssertEqual(admiral.messages.filter { $0.role == "system" && $0.text.hasPrefix("Admiral online.") }.count, 1)
+            recovery.resume(model: f.model)
+            await recovery.waitForCompletion()
+            XCTAssertEqual(f.calls("turns").count, 1)
+        }
+    }
+
     func testInterruptedAdmiralContinuesOnceWithoutManualOfferWhenProbesAreOff() async throws {
         try await fixture(tabs: 2) { f in
             f.defaults.set(f.keys[1], forKey: AdmiralTab.namespaceKey)
@@ -428,6 +453,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
             f.defaults.set(false, forKey: ProbePrefs.enabledKey)
             f.seed([f.observed(0, midTurn: true), f.observed(1, midTurn: true)])
             let recovery = f.recovery()
+            LiveChatRelaunchRecovery.active = recovery
             recovery.resume(model: f.model)
             await recovery.waitForCompletion()
 
@@ -437,6 +463,9 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
             XCTAssertEqual(ordinary.relaunchResume, .manualOffer)
             let sent = await wait { f.calls("turns").count == 1 }
             XCTAssertTrue(sent, "the Admiral must continue without a click")
+            let turn = f.calls("turns").first?["line"] as? String ?? ""
+            XCTAssertTrue(turn.contains("Relaunch complete."))
+            XCTAssertTrue(turn.contains("Continue where you left off."))
             recovery.resume(model: f.model)
             await recovery.waitForCompletion()
             XCTAssertEqual(f.calls("turns").compactMap { $0["sid"] as? String }, ["owned-relaunch-1"])

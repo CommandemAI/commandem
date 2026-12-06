@@ -221,6 +221,7 @@ enum UnplannedResumePolicy {
     /// Called once per marked lane when its session is live again after a restart. Reads the transcript off the
     /// main thread, then applies the same rules, countdown, Undo and disclosure as the planned relaunch.
     func beginUnplannedResume() {
+        guard LiveChatRelaunchRecovery.active?.ownsAdmiralLaunchWake(for: self) != true else { return }
         guard let agent = startedAccount?.agent, let key = unsentStorageKey else { return }
         let prefKey = registryPreferenceKey.isEmpty ? nil : registryPreferenceKey
         let session = sessionID ?? ChatLiveSessionPrefs.id(for: registryProject, agent: agent, preferenceKey: prefKey)
