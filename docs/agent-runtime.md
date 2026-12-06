@@ -191,7 +191,7 @@ and **no silent execution**:
   is refused in fan-outs, the runner and `approve --run` (autopilot unchanged);
   Antigravity workers, including Squadron workers and standalone autopilot,
   require macOS seatbelt. Their write profile on `main` allows the workspace in execute
-  mode, the selected account's provider state and private scratch (interactive Full access
+  mode, the selected account's provider state and private scratch (interactive Full auto
   seatbelt with the five minimal store subpaths is pending; see "Antigravity" below). Plan
   workers cannot write the workspace. This profile does not confine network
   egress. `approve --run`
@@ -335,7 +335,7 @@ from Grok's own help is in `docs/provider-mode-contract.md` (commit
   `default`, `acceptEdits`, `auto`, `plan`, `dontAsk` and
   `bypassPermissions`. Commandem never passes the flag. Ask maps to
   `default` behavior through Commandem's ACP approval gate. Edits, Auto and
-  Plan are refused. Full auto auto-allows ordinary requests that reach
+  Plan are refused. Full auto mode auto-allows ordinary requests that reach
   Commandem's gate; owner rules and the deny floor still apply, and Grok's
   native bypass stays off. YOLO is not offered for Grok: neither
   `bypassPermissions` nor `agent --always-approve` is used.
@@ -385,7 +385,7 @@ tracked separately). Items not yet merged onto `main` are marked **pending**.
   never `0%`; missing windows remain `unknown`.
 - **Seatbelt confinement and gate disclosure:** unattended workers on `main`
   run under macOS seatbelt (`sandbox-exec`). Extending seatbelt confinement to
-  interactive Full access (`bypassPermissions`) is **pending** (`8eccec8c9`,
+  interactive Full auto (`bypassPermissions`) is **pending** (`8eccec8c9`,
   held on the live four-row sandbox probe): writable roots are strictly the
   lane's own workbench, the project workspace, five minimal store subpaths
   (`announce`, `announce_acks`, `announce_named`, `squadrons`, `slots`),
