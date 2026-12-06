@@ -663,6 +663,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("history", false, "Show durable stored/delivered/uncertain/drafted/skipped/expired outcomes without message bodies; stage nothing.")
 				fs.String("receipt", "", "Inspect one retained note by exact correlation ID; accepts only --json and stages nothing.")
 				fs.String("mission", "", "Link one exact live note to a Mission in its destination project (Project@m-id).")
+				fs.String("command", "", "Send a provider command bare to one exact live lane instead of a note (only: compact). Needs --to provider@UUID and the project; only the owner at a terminal or the current Admiral; refused inside an agent run or plugin.")
 				fs.String("ack", "", "Receiver ack: mark one retained note ID acted on. Requires --evidence; the first ack wins; stages nothing.")
 				fs.String("evidence", "", "With --ack: the verifying output you ran and saw (quote it; a claim without output is refused).")
 				fs.Bool("archived", false, "With --history: also list archived (routed, expired or pruned) note records, marked as archived; content-free.")
