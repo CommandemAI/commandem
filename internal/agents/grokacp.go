@@ -94,10 +94,10 @@ func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), erro
 	//
 	// A lane in a linked worktree (a workbench) also gets its own git
 	// metadata directory and the minimum shared git paths so it can commit
-	// (see grokGitRoots), under a per-bench profile name.
+	// (see linkedWorktreeGitRoots), under a per-bench profile name.
 	roots := grokCoordinationRoots()
 	if len(roots) > 0 {
-		git := grokGitRoots(opts.WorkingDir)
+		git := linkedWorktreeGitRoots(opts.WorkingDir)
 		if len(git) > 0 {
 			roots = append(roots, git...)
 			return grokACPCommandNamed(ctx, opts, roots, grokBenchProfile(git))

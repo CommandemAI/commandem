@@ -145,7 +145,7 @@ func fakeXAIForShell(command string) http.Handler {
 // commits in a linked worktree and then tries to write the shared hooks
 // directory, a top-level common-dir file and a sibling bench's metadata.
 // Control: under "workspace" the commit fails. Treatment: under the profile
-// from grokGitRoots the commit lands and all three forbidden writes are
+// from linkedWorktreeGitRoots the commit lands and all three forbidden writes are
 // denied. Opt-in (COMMANDEM_GROK_EFFECT=1). The fixture lives inside the
 // repository because the workspace profile allows temp paths.
 func TestGrokRealBinaryLinkedWorktreeCommitEffect(t *testing.T) {
@@ -236,7 +236,7 @@ func TestGrokRealBinaryLinkedWorktreeCommitEffect(t *testing.T) {
 	if c, w := run("workspace", controlHome); c || len(w) != 0 {
 		t.Fatalf("control: the workspace profile must deny the commit and every probe write (committed=%v wrote=%v)", c, w)
 	}
-	roots := grokGitRoots(bench)
+	roots := linkedWorktreeGitRoots(bench)
 	if len(roots) == 0 {
 		t.Fatal("no git roots for a linked worktree")
 	}
