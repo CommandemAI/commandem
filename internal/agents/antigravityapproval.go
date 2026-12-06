@@ -88,6 +88,8 @@ type antigravityApprovalGate struct {
 	// so only one request is ever truly concurrent) -- defense in depth
 	// against a future agy release relaxing that.
 	mu sync.Mutex
+	// approveAll is the admitted per-session approve-all (m-84150be4).
+	approveAll bool
 }
 
 func newAntigravityApprovalGate(opts ChatOpts, emit func(ChatEvent)) (*antigravityApprovalGate, error) {
@@ -125,6 +127,7 @@ func newAntigravityApprovalGate(opts ChatOpts, emit func(ChatEvent)) (*antigravi
 		mode: opts.Mode, conversation: opts.approvalConversation, incognito: opts.Incognito, planFixtureRoot: fixtureRoot,
 		approvalPosture:      sharedApprovalPosture{interactive: opts.InteractiveApproval, unattended: opts.Unattended},
 		approvalPostureBound: true,
+		approveAll:           approveAllAdmitted(opts),
 		timeout:              opts.approvalTimeout, decisions: opts.approvalDecisions, emit: emit,
 	}, nil
 }
@@ -508,6 +511,15 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 		g.respond(conn, journalRow{ID: id, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "allow",
 			Cause: modeCause, Causes: append([]string{modeCause}, causes...), Resolution: ResolutionAuto, Eval: time.Since(t0)})
+		return
+	case g.approveAll && !shell.Uncertain && !protectedControl && !other && !unscopedEdit && !uncertainEdit &&
+		approveAllEngineBlock(bashCommand(p.ToolName, p.ToolInput), antigravityApproveAllPaths(p), g.workingDir) == "":
+		// Session approve-all (m-84150be4): the owner opted in for this
+		// session. Unclassifiable shell, protected controls, unknown tools,
+		// unscoped edits and the shared protected set still ask.
+		recordApproval(evidence, "resolved", "allow", "policy", "session", "approve_all")
+		g.respond(conn, journalRow{ID: id, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "allow",
+			Cause: "approve_all", Causes: append([]string{"approve_all"}, causes...), Resolution: ResolutionAuto, Eval: time.Since(t0)})
 		return
 	case !isPolicyAsk && g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName) && !uncertainEdit && !protectedControl:
 		// Concrete mapped edits apply without a prompt; unresolved targets
@@ -916,4 +928,13 @@ func runAntigravityPlanTurn(ctx context.Context, opts ChatOpts, resumeID, text s
 		return sid, cause
 	}
 	return sid, err
+}
+
+// antigravityApproveAllPaths lists the file target of an edit-shaped call for
+// the approve-all protected-set check; shell calls have none.
+func antigravityApproveAllPaths(p hookPayload) []string {
+	if path := toolFilePath(p.ToolName, p.ToolInput); path != "" {
+		return []string{path}
+	}
+	return nil
 }

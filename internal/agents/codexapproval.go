@@ -937,6 +937,29 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text + "."})
 				continue
 			}
+			// Session approve-all (m-84150be4): accept without a card unless the
+			// request is protected (floor, posture files, going public, hooks,
+			// destructive, a lasting root grant, or a saved-grant integrity
+			// problem). Same rules as the Claude gate.
+			if approveAllAdmitted(opts) && grantMatch.inactiveReason == "" && p.GrantRoot == "" {
+				var paths []string
+				command := ""
+				if msg.Method == "item/fileChange/requestApproval" {
+					for _, change := range items[p.ItemID].Changes {
+						paths = append(paths, change.Path)
+					}
+				} else {
+					command = p.Command
+				}
+				if approveAllEngineBlock(command, paths, opts.WorkingDir) == "" {
+					if err := reply(msg.ID, "accept"); err != nil {
+						return sid, err
+					}
+					recordApproval(evidence, "resolved", "allow", "policy", "session", "approve_all")
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Approved by this session's approve-all: " + firstNonEmpty(command, strings.Join(paths, ", "))})
+					continue
+				}
+			}
 			card.Pattern = sharedPattern(actions)
 			nativeExpansion := p.GrantRoot != "" || p.EnvironmentID != "" ||
 				(len(p.NetworkApprovalContext) > 0 && string(p.NetworkApprovalContext) != "null") ||
