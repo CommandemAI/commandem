@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -25,6 +26,7 @@ func TestAntigravityFailedTurnUsesOnlyItsOwnCLILogQuota(t *testing.T) {
 			if outcome == "other profile" {
 				cmd.Env = append(cmd.Env, "COMMANDEM_AGY_CLI_LOG_OTHER_HOME="+t.TempDir())
 			}
+			before := time.Now()
 			sid, err := runAntigravityTurnCmd(ctx, ChatOpts{Account: "fixture-profile"},
 				&antigravityAgent{}, cmd, "", func(ChatEvent) {})
 			if cmd.Process == nil || cmd.ProcessState == nil {
@@ -41,8 +43,17 @@ func TestAntigravityFailedTurnUsesOnlyItsOwnCLILogQuota(t *testing.T) {
 			got := errors.As(err, &quota)
 			wantQuota := outcome == "quota" || outcome == "child profile"
 			if got != wantQuota {
-				t.Fatalf("observed quota = %v, want %v; provider exit %d, error type %T: %v",
-					got, wantQuota, cmd.ProcessState.ExitCode(), err, err)
+				home := ""
+				for _, entry := range cmd.Environ() {
+					if value, ok := strings.CutPrefix(entry, "HOME="); ok {
+						home = value
+					}
+				}
+				filename := filepath.Join(home, ".gemini", "antigravity-cli", "log", "cli-20000101_000000.log")
+				raw, readErr := antigravityReadCLILogTail(filename)
+				parsed, _ := parseAntigravityCLILogQuota(raw, "fixture-profile", cmd.Process.Pid, before, time.Now())
+				t.Fatalf("observed quota = %v, want %v; exit %d, error type %T; fixture log readable = %v, bytes = %d, parser matched outer interval = %v",
+					got, wantQuota, cmd.ProcessState.ExitCode(), err, readErr == nil, len(raw), parsed != nil)
 			}
 			limits := AntigravityLimits()
 			if !got {
