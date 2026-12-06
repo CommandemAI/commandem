@@ -52,7 +52,7 @@ Commits
 Workbenches (concurrent lanes)
 - Do not change files in the primary checkout while other lanes are active.
   Take a pool slot: `commandem workbench take <provider> Commandem` (at most
-  four per provider; reuse them, never one per task).
+  eight for Codex, four for every other provider; reuse them, never one per task).
 - Commit in the slot; the coordinator merges batches. Remove a workbench only
   with `commandem workbench rm` or `prune`, never by deleting the folder.
 - Never `git stash` in a workbench (stashes are shared across worktrees). Use
@@ -245,10 +245,11 @@ Before changing files in a tracked repository, check `commandem workbench ls
 make implementation changes in a workbench rather than the primary checkout,
 and REUSE a small fixed pool of workbenches instead of creating one per task:
 
-- Use at most four workbenches per provider per repository, with stable names
-  such as `claude-1` .. `claude-4` or `codex-1` .. `codex-4`. Create one with
-  `commandem workbench new <agent> <project>` only when every existing slot is
-  busy and fewer than four exist. Never create a workbench for a single task.
+- Use at most eight Codex workbenches and four for every other provider per
+  repository (owner 2026-12-06: a Codex session runs up to eight child agents),
+  with stable names such as `codex-1` .. `codex-8` or `claude-1` .. `claude-4`.
+  Create one with `commandem workbench new <agent> <project>` only when every
+  existing slot is busy and the provider is under its cap. Never create a workbench for a single task.
 - Work from the directory `commandem workbench ls <project>` reports. Keep the
   primary checkout as the integration lane; do not leave new source or test
   files there while concurrent work is possible.
@@ -613,8 +614,8 @@ No Co-Authored-By trailer; commit as the configured identity.
 
 Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
 
-- [2026-12-05; mem-e52de74b29bf] chore(workbench): checkpoint WIP before system reboot Checkpoint only. Build gates deferred by the reboot hold. Files changed: commit ...
-- [2026-11-26; mem-d5805fabc71d] docs(handbook): reconcile navigation and CLI reference Review the changed source contracts behind the stale handbook pin. Document owner decisions, device linking, tab ...
-- [2026-11-26; mem-1261ba3a602d] docs(handbook): reconcile navigation and CLI reference Review the changed source contracts behind the stale handbook pin. Document owner decisions, device linking, tab ...
+- [2026-12-06; mem-c8a23e8ab3ce] docs(roadmap): add the squadrons-report-to-lead Mission Trigger: side reported three workers started while its chat said it had no child workers; the squadron members ...
+- [2026-12-06; mem-8de6403f99a2] chore(batch): land f0382a284 fix(hooks): let batch landings skip the post-commit install Gate: go test -run 'TestPostCommit|TestPostMerge' ./test/e2e ok (new case red ...
+- [2026-12-06; mem-32f8004b8c1b] fix(hooks): let batch landings skip the post-commit install Trigger: owner, 2026-12-06, "what can we do about the other slowdowns". Evidence: every landing on main that ...
 
 <!-- commandem:managed:end -->
