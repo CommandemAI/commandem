@@ -141,8 +141,22 @@ func SameAccountGroups(agent string) ([]SameAccountGroup, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Inside a chat lane on a managed account the provider variable points
+	// the DEFAULT profile at that account's own home. That is one directory
+	// seen under two names, not two logins: grouping it made default borrow
+	// the managed account's usage capture (2026-12-06, usage --fleet showed
+	// default at share's 98% and reset) and filed a false duplicate step.
+	homes := map[string]bool{}
+	for _, p := range profiles {
+		if !strings.EqualFold(p.Name, DefaultName) {
+			homes[filepath.Clean(p.Home)] = true
+		}
+	}
 	byFingerprint := map[string][]Profile{}
 	for _, p := range profiles {
+		if strings.EqualFold(p.Name, DefaultName) && homes[filepath.Clean(p.Home)] {
+			continue
+		}
 		if fp, ok := Fingerprint(agent, p.Home); ok {
 			byFingerprint[fp] = append(byFingerprint[fp], p)
 		}
