@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -724,29 +725,16 @@ esac
 	}
 }
 
-// TestChatReconnectDrainsAStaleRetryNowClickBeforeWaiting is the audit's
-// plausible finding #7: retryNow is a 1-slot channel classifyInput can write
-// to at ANY time, even when nothing is reconnecting yet. The ORIGINAL fix
-// never drained it, so a click that arrives before (or unrelated to) a given
-// reconnect would sit buffered and silently skip THAT reconnect's backoff
-// wait entirely -- not what "Retry now" was clicked for. This sends the
-// control line immediately (long before the first transient failure even
-// happens, since spawning a real subprocess takes real time), then measures
-// whether the one bounded wait that follows actually elapsed real time.
-// MaxAttempts=1 makes the two possible outcomes crisply distinguishable: a
-// leaked signal skips the wait almost entirely; a properly-drained one still
-// waits a real, jittered fraction of the configured window.
+// Delay delivery of a click from an earlier reconnect until the new wait
+// has begun. A channel drain before publishing the new event cannot catch it.
 func TestChatReconnectDrainsAStaleRetryNowClickBeforeWaiting(t *testing.T) {
 	fastReconnectEnv(t, 1)
-	t.Setenv("COMMANDEM_CHAT_RECONNECT_BASE_MS", "150")
-	t.Setenv("COMMANDEM_CHAT_RECONNECT_MAX_MS", "150")
+	t.Setenv("COMMANDEM_CHAT_RECONNECT_BASE_MS", "10000")
+	t.Setenv("COMMANDEM_CHAT_RECONNECT_MAX_MS", "10000")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "support"))
-	repo := t.TempDir()
-
-	workDir := t.TempDir()
-	bin := filepath.Join(workDir, "claude")
+	bin := filepath.Join(t.TempDir(), "claude")
 	script := `#!/bin/sh
 printf '%s\n' '{"type":"system","subtype":"init","session_id":"sess-x"}'
 echo "network error while making the request" 1>&2
@@ -757,21 +745,59 @@ exit 1
 	}
 	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
 
-	// A stray "Retry now" click, delivered as the very first thing on the
-	// input stream -- classifyInput forwards it to retryNow within
-	// microseconds, long before the first claude spawn even fails.
-	in := strings.NewReader(`{"retry_now":true}` + "\n")
-	var out bytes.Buffer
-	start := time.Now()
-	err := Chat(context.Background(), ChatOpts{Project: "netresume-staleretry", WorkingDir: repo}, in, &out)
-	elapsed := time.Since(start)
-	if err == nil {
-		t.Fatalf("Chat should give up after its one bounded attempt:\n%s", out.String())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h := startChatHarness(t, ctx, ChatOpts{Project: "netresume-staleretry", WorkingDir: t.TempDir()})
+	defer h.outR.Close()
+	var reconnecting struct {
+		Event      string `json:"event"`
+		Generation string `json:"reconnect_generation"`
 	}
-	// A fully-skipped wait completes in low single-digit milliseconds; a
-	// real (jittered) 150ms wait is at least ~75ms. 50ms cleanly separates
-	// the two with headroom for scheduling noise.
-	if elapsed < 50*time.Millisecond {
-		t.Fatalf("Chat finished in %v -- the stale retry_now click likely skipped the reconnect wait it wasn't meant for:\n%s", elapsed, out.String())
+	announced := make(chan struct{})
+	streamEnded := make(chan struct{})
+	go func() {
+		defer close(streamEnded)
+		scanner := bufio.NewScanner(h.outR)
+		for scanner.Scan() {
+			var event struct {
+				Event      string `json:"event"`
+				Generation string `json:"reconnect_generation"`
+			}
+			if json.Unmarshal(scanner.Bytes(), &event) == nil && event.Event == "reconnecting" {
+				reconnecting = event
+				close(announced)
+				_, _ = io.Copy(io.Discard, h.outR)
+				return
+			}
+		}
+	}()
+	// Observe the reconnect event before releasing the stale input line.
+	// A separate acknowledgement lets the output reader keep draining.
+	deadline := time.After(3 * time.Second)
+	select {
+	case <-announced:
+	case <-streamEnded:
+		t.Fatal("chat ended before the reconnect announcement")
+	case <-deadline:
+		t.Fatal("reconnect announcement did not become visible")
+	}
+
+	h.send(`{"retry_now":true,"reconnect_generation":"stale-generation"}`)
+	select {
+	case err := <-h.done:
+		t.Fatalf("stale retry skipped the current reconnect delay: %v", err)
+	case <-time.After(250 * time.Millisecond):
+	}
+	if reconnecting.Generation == "" {
+		t.Fatal("reconnect event had no generation to bind the current retry")
+	}
+	h.send(fmt.Sprintf(`{"retry_now":true,"reconnect_generation":%q}`, reconnecting.Generation))
+	select {
+	case err := <-h.done:
+		if err == nil {
+			t.Fatal("fixture should give up after its one bounded retry")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("matching retry generation did not skip the reconnect delay")
 	}
 }
