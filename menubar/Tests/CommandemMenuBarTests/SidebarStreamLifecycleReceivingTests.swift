@@ -65,7 +65,7 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
         let launcher = root.appendingPathComponent("owned-lifecycle-xctest")
         let script = "#!/bin/sh\numask 077\nexec > " + quote(root.appendingPathComponent("child.stdout.log").path)
             + " 2> " + quote(root.appendingPathComponent("child.stderr.log").path)
-            + " || exit 94\nulimit -f 128 || exit 95\nexec /usr/bin/python3 -I " + quote(python.path) + " --launch-child\n"
+            + " || exit 94\nulimit -f 4096 || exit 95\nexec /usr/bin/python3 -I " + quote(python.path) + " --launch-child\n"
         try Data(script.utf8).write(to: launcher)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: launcher.path)
         var repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -83,10 +83,13 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
         let result = try SnapshotChildLifetime.run(executable: launcher, environment: env, repository: repository,
             receiptURL: lifetimeURL, timeout: 42, receivingTimeout: 58, cleanupReceivingTimeout: 2)
         if result.receipt.renderer_returncode != 0 || result.watchdogStatus != 0 {
-            // Instrument, not a fix: a full run at load ~35 saw this child die in 0.4 s
-            // with 153 (128+SIGXFSZ, the launcher's `ulimit -f 128`) and no "entry" file,
-            // while the case passes alone. Name the mechanism next time: what did the
-            // child write, and how large did its capped logs get?
+            // Exit 153 is 128+SIGXFSZ. `ulimit -f` is in 512- or 1024-byte
+            // blocks, so 128 blocks is 64KiB or 128KiB on every regular file
+            // of this process, including the redirected XCTest logs. A full
+            // run at load ~35 killed the child in 0.4 s, before it wrote
+            // "entry". The busy holder writes to a pipe, which this limit
+            // does not cover. 4096 blocks stays a runaway bound (2MiB or 4MiB)
+            // and leaves room for loader output.
             for name in ["child.stdout.log", "child.stderr.log"] {
                 let url = root.appendingPathComponent(name)
                 let data = (try? Data(contentsOf: url)) ?? Data()
