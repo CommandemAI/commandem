@@ -61,6 +61,9 @@ type takeResult struct {
 	// true when none applied. Both additive.
 	Squadron        string `json:"squadron,omitempty"`
 	OutsideSquadron bool   `json:"outside_squadron,omitempty"`
+	// KeptBranch names the keep/ branch that received a landed slot's leftover
+	// files before it was reset to trunk. Additive.
+	KeptBranch string `json:"kept_branch,omitempty"`
 }
 
 // reservationStore is the per-project reservation file under the support dir.
@@ -225,15 +228,24 @@ func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbe
 	for _, r := range held {
 		resByAgent[r.Slot] = r
 	}
-	dirty := false // reservations changed by this decision
+	liveOwner := map[string]bool{} // slots whose reserving process still runs
+	dirty := false                 // reservations changed by this decision
 	// settle applies the reservation rules for one slot and reports a reason
 	// when the slot is still reserved for another taker.
 	settle := func(agent string, st workbench.State, exists bool) string {
 		r, has := resByAgent[agent]
+		if has && r.PID > 0 && workbench.OwnerAlive(r) {
+			liveOwner[agent] = true
+		}
 		if !has {
 			return ""
 		}
 		if !exists || st.Missing {
+			delete(resByAgent, agent)
+			dirty = true
+			return ""
+		}
+		if workbench.ReleasesOnLand(workbench.LandedSince(st, r.Tip), r.OwnerKnown, workbench.OwnerAlive(r)) {
 			delete(resByAgent, agent)
 			dirty = true
 			return ""
@@ -259,7 +271,7 @@ func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbe
 	// The reservation and lease must both be durable before handing out a
 	// slot. Reserve first so a reservation failure leaves the old lease intact.
 	reserve := func(agent string, r *takeResult) bool {
-		rec := workbench.Reservation{Slot: agent, PID: ownerPID, PIDStart: ownerStart, Caller: os.Getpid(), OwnerKnown: ownerKnown, At: now}
+		rec := workbench.Reservation{Slot: agent, PID: ownerPID, PIDStart: ownerStart, Caller: os.Getpid(), OwnerKnown: ownerKnown, At: now, Tip: workbench.TrunkHead(repo)}
 		resByAgent[agent] = rec
 		dirty = true
 		if err := flush(); err != nil {
@@ -309,6 +321,21 @@ func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbe
 			}
 			continue
 		}
+		keptBranch := ""
+		leaseLive := false
+		if l, lerr := leases.Read(baseSlug, base.Name, agent); lerr == nil && l != nil && l.Owner.PID > 0 {
+			ps := workbench.ProcessStart(l.Owner.PID)
+			leaseLive = ps != "" && (l.Owner.PIDStart == "" || ps == l.Owner.PIDStart)
+		}
+		if workbench.FreesWithKeep(st, workbench.LandedSince(st, resByAgent[agent].Tip), workbench.IsBusy(st.Dir, cwds), liveOwner[agent] || leaseLive) {
+			kept, kerr := workbench.KeepAndReset(repo, st, now)
+			if kerr != nil {
+				why = append(why, fmt.Sprintf("%s: could not keep leftover files: %v", agent, kerr))
+				continue
+			}
+			keptBranch = kept.Branch
+			st.Dirty, st.Behind = false, 0
+		}
 		switch {
 		case st.Dirty:
 			why = append(why, agent+": uncommitted changes"+holder(agent))
@@ -321,7 +348,7 @@ func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbe
 				return 1
 			}
 			advanced := 0
-			if st.Behind > 0 {
+			if st.Behind > 0 && keptBranch == "" {
 				if err := workbench.FastForward(st.Dir, st.Trunk); err != nil {
 					why = append(why, fmt.Sprintf("%s: could not bring to %s: %v", agent, st.Trunk, err))
 					continue
@@ -330,7 +357,7 @@ func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbe
 			}
 			res := takeResult{
 				Project: workbench.ProjectFor(base.Name, agent), Provider: prov, Agent: agent,
-				Dir: st.Dir, Branch: st.Branch, PoolSize: size, Advanced: advanced,
+				Dir: st.Dir, Branch: st.Branch, PoolSize: size, Advanced: advanced, KeptBranch: keptBranch,
 			}
 			if !reserve(agent, &res) {
 				return 1
