@@ -126,3 +126,15 @@ func TestSupportSizeIsBounded(t *testing.T) {
 		t.Fatal("a missing dir must report an error, not zero")
 	}
 }
+
+// Superseded heads are reported beside ready_heads, never inside it.
+func TestCollectReportsSupersededHeads(t *testing.T) {
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	r := Collect(Inputs{Now: now, ReadyKnown: true, ReadyHeads: 1, SupersededHeads: 4})
+	if v := r.Fields["ready_heads"]; v.Value != 1 {
+		t.Fatalf("ready_heads = %v, want 1", v.Value)
+	}
+	if v := r.Fields["superseded_heads"]; v.Value != 4 || v.Source == "" {
+		t.Fatalf("superseded_heads = %+v, want 4 with a source", v)
+	}
+}

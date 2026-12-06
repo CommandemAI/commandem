@@ -76,13 +76,16 @@ type Inputs struct {
 	LastLanding time.Time // commit time of main; zero when none
 	ReadyHeads  int       // open handoffs not yet on main
 	OldestReady string
-	ReadyKnown  bool // false leaves ready_heads null
-	LandingErr  error
-	Samples     []Sample // recent ops_samples.jsonl lines, oldest first
-	Support     DiskUsage
-	PrevDaily   *Daily // yesterday's daily line, for growth; nil when none
-	Reserved    map[string]bool
-	StaleAfter  time.Duration // a usage reading older than this is stale
+	// SupersededHeads counts open handoffs whose commits are all
+	// patch-equivalent to main (cherry-picked or rebased): not waiting.
+	SupersededHeads int
+	ReadyKnown      bool // false leaves ready_heads null
+	LandingErr      error
+	Samples         []Sample // recent ops_samples.jsonl lines, oldest first
+	Support         DiskUsage
+	PrevDaily       *Daily // yesterday's daily line, for growth; nil when none
+	Reserved        map[string]bool
+	StaleAfter      time.Duration // a usage reading older than this is stale
 }
 
 // Sample is one account's used_pct at one time (ops_samples.jsonl).
@@ -130,6 +133,7 @@ func Collect(in Inputs) Rollup {
 	if in.ReadyKnown {
 		snap.ReadyHeads, snap.OldestReady = in.ReadyHeads, in.OldestReady
 		r.Fields["ready_heads"] = Field{Value: in.ReadyHeads, Source: "done-receipts.jsonl open handoffs not on main (24 h)", AsOf: asOf}
+		r.Fields["superseded_heads"] = Field{Value: in.SupersededHeads, Source: "done-receipts.jsonl open handoffs patch-equivalent to main (git cherry), not counted as ready", AsOf: asOf}
 	} else {
 		r.Fields["ready_heads"] = Field{Value: nil, Source: "not collected", AsOf: asOf}
 	}
