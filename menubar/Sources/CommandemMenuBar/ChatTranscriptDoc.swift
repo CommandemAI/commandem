@@ -143,6 +143,7 @@ enum TranscriptDoc {
     }
 
     static let blockAttr = NSAttributedString.Key("commandemBlock")
+    static let carriedSummaryBackgroundAttr = NSAttributedString.Key("commandemCarriedSummaryBackground")
     /// Coloured line bands and pills (BandDecoration); a separate key from the
     /// block/bubble ones because an attribute holds one value per range.
     static let bandAttr = NSAttributedString.Key("commandemBand")
@@ -711,44 +712,28 @@ enum TranscriptDoc {
             // Reply-route plumbing is folded below the bubble (ReplyRoute).
             let routeSplit = ReplyRoute.split(presentation.body)
             let displayText = routeSplit.body
-            // A carried CONTEXT SUMMARY is injected plumbing, not a real turn:
-            // on resume, claude prepends a multi-thousand-char summary as a
-            // role=user message. Rendered as an ordinary user bubble it filled
-            // the whole pane with white-on-solid-blue -- "a giant unreadable
-            // block of blue text" (owner, 2026-08-26). Render it instead as a
-            // compact, gray META note: a labeled line + a short preview,
-            // expandable in place (the fold affordance the other long content
-            // uses). No bubble, no accent fill -- it reads as chrome, which is
-            // what it is.
+            // A resume-injected context summary stays collapsed until opened.
             if isUser, Self.isCarriedSummary(m.text) {
-                let head = para(before: grouped ? 8 : 14, spacing: 4)
                 out.append(NSAttributedString(
                     string: "\u{27F2} Context carried from a previous session\n",
                     attributes: [
                         .font: NSFont.systemFont(ofSize: max(style.bodySize - 2, 10),
                                                  weight: .semibold),
                         .foregroundColor: NSColor.secondaryLabelColor,
-                        .paragraphStyle: head,
+                        .paragraphStyle: para(before: grouped ? 8 : 14, spacing: 4),
                     ]))
-                let full = expandedBody
-                let slice = full ? m.text
-                    : String(DisplaySlice.head(m.text, cap: 600).shown)
-                let bodyPara = para(spacing: 7, indent: 10)
-                out.append(NSAttributedString(string: slice + (full ? "\n" : "\u{2026}\n"),
-                    attributes: [
-                        .font: italicized(style.body),
-                        .foregroundColor: NSColor.tertiaryLabelColor,
-                        .paragraphStyle: bodyPara,
-                    ]))
-                // Expand/collapse in place via a link run (the settled-doc idiom).
+                let disclosure = expandedBody ? "Show less" : "Show summary"
                 out.append(NSAttributedString(
-                    string: full ? "  \u{25B4} Show less\n" : "  \u{25BE} Show full summary\n",
+                    string: disclosure + "\n",
                     attributes: [
                         .font: NSFont.systemFont(ofSize: max(style.bodySize - 3, 9)),
                         .foregroundColor: NSColor.controlAccentColor,
                         .link: linkURL(action: "body", message: m.id),
-                        .paragraphStyle: para(spacing: 8, indent: 10),
+                        .paragraphStyle: para(spacing: 8),
                     ]))
+                if expandedBody {
+                    appendCarriedSummary(m, into: out, style: style)
+                }
                 break
             }
             // A relayed fleet item (an owner step the app posted in the Admiral's
@@ -1192,9 +1177,36 @@ enum TranscriptDoc {
         "swiftc", "xcodebuild", "pre-commit", "gofmt", "kill", "ps", "tail",
     ]
 
+    private static func appendCarriedSummary(_ message: CommandemChat.ChatMessage,
+                                             into out: NSMutableAttributedString, style: Style) {
+        let summary = NSMutableAttributedString()
+        let excerpt = message.text.prefix(DisplaySlice.rowCap)
+        appendMarkdown(String(excerpt), into: summary, style: style, message: message.id,
+                       restrictNoteLinks: true, allowsOptionChips: false)
+        if excerpt.endIndex != message.text.endIndex {
+            summary.append(chrome("More summary text is available in the session history.\n", style: style))
+        }
+
+        let range = NSRange(location: 0, length: summary.length)
+        summary.enumerateAttribute(.link, in: range) { link, run, _ in
+            if link == nil { summary.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: run) }
+        }
+        summary.enumerateAttribute(.paragraphStyle, in: range) { value, run, _ in
+            let p = (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle
+                ?? NSMutableParagraphStyle()
+            p.firstLineHeadIndent += 16
+            p.headIndent += 16
+            p.tailIndent = min(0, p.tailIndent) - 16
+            summary.addAttribute(.paragraphStyle, value: p, range: run)
+        }
+        summary.addAttribute(carriedSummaryBackgroundAttr, value: NSColor.secondaryLabelColor.withAlphaComponent(0.10),
+                             range: trimmedTrailingNewlines(summary.string, range))
+        out.append(summary)
+    }
+
     static func appendMarkdown(_ text: String, into out: NSMutableAttributedString,
                                style: Style, message: UUID? = nil, restrictNoteLinks: Bool = false,
-                               allowsInferredCallouts: Bool = false) {
+                               allowsInferredCallouts: Bool = false, allowsOptionChips: Bool = true) {
         let linkPolicy: InlineLinkPolicy = restrictNoteLinks ? .note(root: style.fileRoot) : .message
         let bodyStart = out.length
         var tableOrdinal = -1
@@ -1338,7 +1350,7 @@ enum TranscriptDoc {
                 // the whole point is that a decision costs ONE TAP, not a
                 // select-and-retype. Render each line as a tappable chip that
                 // loads that option into the composer to send or edit.
-                if let l = lang?.lowercased(), l == "options" || l == "options-multi" {
+                if allowsOptionChips, let l = lang?.lowercased(), l == "options" || l == "options-multi" {
                     out.append(optionChips(s, style: style, multi: l == "options-multi"))
                     continue
                 }
@@ -3910,6 +3922,14 @@ final class BubbleLayoutManager: NSLayoutManager {
         lastDrawOrigin = origin
         if let ts = textStorage, let tc = textContainers.first {
             let chars = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+
+            ts.enumerateAttribute(TranscriptDoc.carriedSummaryBackgroundAttr, in: chars) { value, clipped, _ in
+                guard let fill = value as? NSColor else { return }
+                let range = fullAttributeRange(ts, TranscriptDoc.carriedSummaryBackgroundAttr, clipped)
+                guard let bounds = self.rect(for: range, in: tc, origin: origin, dx: -8, dy: -3) else { return }
+                fill.setFill()
+                NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+            }
 
             // Pass 1: message bubbles.
             // Expand to the FULL bubble range: drawBackground is called per
