@@ -3527,6 +3527,25 @@
         "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-what-s-new"
+    },
+    "control:SettingsWindow:Toggle:Show Admiral greeting after launch": {
+      "evidence": {
+        "kind": "control",
+        "key": "Show Admiral greeting after launch",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-249"
+    },
+    "preference:SettingsWindow:showAdmiralLaunchGreeting": {
+      "evidence": {
+        "kind": "preference",
+        "key": "showAdmiralLaunchGreeting",
+        "storage": "AdmiralLaunchReport.bubblePreference",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-250"
     }
   }
 }
