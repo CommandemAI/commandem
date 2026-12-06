@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/support"
@@ -44,6 +45,7 @@ type ReceiptView struct {
 var (
 	ErrInvalidReceiptID = errors.New("announce receipt id must be a bounded token")
 	ErrReceiptNotFound  = errors.New("announce receipt not found in retained state")
+	ErrReceiptAmbiguous = errors.New("announce receipt id prefix matches more than one note; use the full id")
 )
 
 const maxStagedReceiptBytes = 4 << 20
@@ -51,6 +53,9 @@ const maxStagedReceiptBytes = 4 << 20
 // LookupReceipt inspects one exact ID without migrating or modifying any
 // store. A durable resolution takes precedence over a leftover staging file.
 func LookupReceipt(id string, now time.Time) (ReceiptView, error) {
+	if full, err := resolveReceiptID(id); err == nil {
+		id = full
+	}
 	view, err := lookupBaseReceipt(id, now)
 	if err != nil {
 		return view, err
@@ -73,6 +78,11 @@ func lookupBaseReceipt(id string, now time.Time) (ReceiptView, error) {
 	if !validBoundedToken(id, maxReceiptIDBytes) {
 		return ReceiptView{}, ErrInvalidReceiptID
 	}
+	full, err := resolveReceiptID(id)
+	if err != nil {
+		return ReceiptView{}, err
+	}
+	id = full
 	if now.IsZero() {
 		return ReceiptView{}, errors.New("announce receipt needs an observation time")
 	}
@@ -227,4 +237,39 @@ func readReceiptDocument(path string, maxBytes int64) ([]byte, error) {
 		return nil, errors.New("announce state changed during inspection")
 	}
 	return data, nil
+}
+
+// resolveReceiptID expands a bare numeric id ("1796537247", the part a relay
+// quotes) to the one stored id it prefixes ("1796537247-ab12cd34ef56").
+// An exact or non-numeric id is returned as is; a prefix matching more than
+// one note is refused, never guessed.
+func resolveReceiptID(id string) (string, error) {
+	if id == "" || strings.Trim(id, "0123456789") != "" {
+		return id, nil
+	}
+	seen := map[string]bool{}
+	for _, dir := range []string{support.InspectionPath("announce_receipts"), support.InspectionPath("announce_named")} {
+		if dir == "" {
+			continue
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			name := strings.TrimSuffix(e.Name(), ".json")
+			if name != e.Name() && strings.HasPrefix(name, id+"-") {
+				seen[name] = true
+			}
+		}
+	}
+	switch len(seen) {
+	case 0:
+		return id, nil
+	case 1:
+		for full := range seen {
+			return full, nil
+		}
+	}
+	return "", ErrReceiptAmbiguous
 }
