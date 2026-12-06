@@ -10,7 +10,10 @@ enum CaptureChild {
         let stderr: Data
         let status: Int32
     }
-    enum Failure: Error { case timeout }
+    enum Failure: Error {
+        case notStarted(Error)
+        case timeout
+    }
 
     private final class Channel {
         var reader: Int32 = -1
@@ -58,11 +61,19 @@ enum CaptureChild {
 
     static func run(binary: String, args: [String], cwd: String?,
                     stdin: Data?, environment: [String: String], timeout: TimeInterval?) throws -> Output {
-        let out = try Channel()
-        let err = try Channel()
-        let input = try stdin.map { _ in try Channel(parentWrites: true) }
-        let pid = try spawn(binary: binary, args: args, cwd: cwd, environment: environment,
+        let out: Channel
+        let err: Channel
+        let input: Channel?
+        let pid: pid_t
+        do {
+            out = try Channel()
+            err = try Channel()
+            input = try stdin.map { _ in try Channel(parentWrites: true) }
+            pid = try spawn(binary: binary, args: args, cwd: cwd, environment: environment,
                             out: out, err: err, input: input)
+        } catch {
+            throw Failure.notStarted(error)
+        }
         out.closeWriter()
         err.closeWriter()
         input?.closeReader()

@@ -89,6 +89,7 @@ enum CommandemExec {
         let output: String  // stdout ONLY, trimmed
         let stderr: String  // stderr ONLY, trimmed
         let exitCode: Int32
+        var didNotStart = false
 
         // combined concatenates stdout then stderr (NOT interleaved — the
         // two are read from separate pipes, so original ordering is gone).
@@ -237,8 +238,11 @@ enum CommandemExec {
                 } catch CaptureChild.Failure.timeout {
                     result = Result(ok: false, output: "",
                                     stderr: "Subprocess exceeded its capture timeout.", exitCode: -1)
-                } catch {
+                } catch CaptureChild.Failure.notStarted(let error) {
                     result = Result(ok: false, output: "spawn failed: \(error.localizedDescription)",
+                                    stderr: "", exitCode: -1, didNotStart: true)
+                } catch {
+                    result = Result(ok: false, output: "capture failed: \(error.localizedDescription)",
                                     stderr: "", exitCode: -1)
                 }
                 if let runT0 {
@@ -260,7 +264,8 @@ enum CommandemExec {
             return Result(ok: false,
                           output: "commandem path not resolved yet.",
                           stderr: "",
-                          exitCode: -1)
+                          exitCode: -1,
+                          didNotStart: true)
         }
         return await captureRaw(binary: commandemPath, args: args, cwd: nil, stdin: stdin,
                                 timeout: timeout, environment: environment)
