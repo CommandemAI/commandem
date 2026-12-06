@@ -1,4 +1,4 @@
-# Gemini Full access and owner command rules
+# Gemini YOLO and owner command rules
 
 Gemini's native Full launch uses `--yolo`. A watched ACP launch is unsuitable as the sole policy boundary. ACP sends a permission request only after the peer's native policy asks for one, so an existing native allow can skip the request. Switching to Commandem's current Gemini ACP launcher would also introduce macOS write confinement and an egress allowlist.
 

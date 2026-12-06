@@ -11,7 +11,7 @@ first bridge changes the private Go declaration and existing Go reader only;
 it does not complete the later public catalog or desktop disclosure migration.
 
 The live-hook predicate is dynamic. `AntigravityApprovalEnabled(opts)` must
-still win before Full access mode, while Plan and agent-run contexts retain
+still win before Full auto mode, while Plan and agent-run contexts retain
 their existing text. Passive metadata cannot prove that hooks are armed or
 that a vendor accepts a protocol. All three current strings, one-notice
 cardinality and notice-before-hello ordering are preserved.

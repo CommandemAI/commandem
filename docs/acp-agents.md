@@ -371,7 +371,7 @@ still **pending** on `main`:
   `--` / `n/a` (`not_applicable`) rather than 1969 or `0%`, and leaving missing
   fields `unknown`.
 - **Seatbelt scope and gate disclosure (**pending**, `8eccec8c9`):** interactive
-  Full access (`bypassPermissions`) confinement under macOS seatbelt is
+  Full auto (`bypassPermissions`) confinement under macOS seatbelt is
   reviewed and held for the live four-row sandbox probe. Its writable roots are
   strictly the lane's own workbench, the project workspace, five store subpaths
   (`announce`, `announce_acks`, `announce_named`, `squadrons`, `slots`),
