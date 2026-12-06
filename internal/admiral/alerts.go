@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/CommandemAI/commandem/internal/rules"
 )
 
 // LiveAlert is a grouped, currently actionable issue. It is separate from
@@ -19,6 +21,10 @@ type LiveAlert struct {
 	Project string        `json:"project,omitempty"`
 	Since   *time.Time    `json:"since,omitempty"`
 	Actions []AlertAction `json:"actions"`
+	// MuteTrigger is the Lookout trigger id `admiral mute` accepts.
+	// Empty when this alert is not from a Lookout trigger, and then
+	// the JSON omits the field.
+	MuteTrigger string `json:"mute_trigger,omitempty"`
 }
 
 type AlertAction struct {
@@ -58,6 +64,7 @@ func ProjectAlerts(active []AlertObservation) []LiveAlert {
 		alert := LiveAlert{
 			ID: id, Kind: o.Kind, Title: o.Title, Detail: o.Detail, Lane: o.Lane,
 			Project: o.Project, Actions: append([]AlertAction{}, o.Actions...),
+			MuteTrigger: muteTriggerFor(o.Kind),
 		}
 		if !since.IsZero() {
 			alert.Since = &since
@@ -86,4 +93,27 @@ func compareAlerts(a, b LiveAlert) int {
 		}
 	}
 	return cmp.Or(cmp.Compare(a.ID, b.ID), cmp.Compare(a.Title, b.Title), cmp.Compare(a.Detail, b.Detail))
+}
+
+// muteTriggerFor returns the Lookout trigger id `admiral mute` accepts for
+// this alert kind. Alerts that are not from a Lookout trigger return empty,
+// and the JSON omits mute_trigger.
+//
+// account-limit is T6: the account is at its limit. gate-blocked is
+// regressed_after_pass. T16 is the pace trigger and is not one of these
+// alerts; ValidTrigger also refuses T16, so it is never emitted here.
+func muteTriggerFor(kind string) string {
+	var id string
+	switch kind {
+	case "account-limit":
+		id = "T6"
+	case "gate-blocked":
+		id = rules.TriggerRegressedAfterPass
+	default:
+		return ""
+	}
+	if !ValidTrigger(id) {
+		return ""
+	}
+	return id
 }
