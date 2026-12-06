@@ -74,6 +74,7 @@ func prepareAntigravitySeatbelt(ctx context.Context, home, dir, mode string) (co
 		for _, storeDir := range []string{
 			announce.Dir(),
 			announce.AckDir(),
+			announce.NamedDir(),
 			squadron.DefaultDir(),
 			buildslot.Dir(),
 		} {
