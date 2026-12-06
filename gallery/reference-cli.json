@@ -1060,7 +1060,7 @@
     },
     {
       "name": "slot",
-      "short": "Hold one of this machine's build slots while a heavy command runs (`slot run -- \u003ccmd\u003e`), show who holds them (`slot status`), or summarize wait and run times (`slot stats`).",
+      "short": "Hold one of this machine's build slots while a heavy command runs (`slot run -- \u003ccmd\u003e`), show who holds them (`slot status`), summarize wait and run times (`slot stats`), or drop a stale queued or running job (`slot cancel \u003cjob-id\u003e` or `slot cancel --label L`).",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false
