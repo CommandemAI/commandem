@@ -97,6 +97,21 @@ func antigravityProtectedControlCall(root string, p hookPayload, shell antigravi
 				return true
 			}
 		}
+		// A leading `cd <path> &&` makes relative operands resolve there.
+		cwd := root
+		if shell.Cwd != "" {
+			resolved, err := antigravityResolveControlPath(root, shell.Cwd)
+			if err != nil {
+				return true // Cannot establish where the command runs.
+			}
+			cwd = resolved
+		}
+		inCwd := func(target string) string {
+			if cwd == root || target == "" || filepath.IsAbs(target) {
+				return target
+			}
+			return filepath.Join(cwd, target)
+		}
 		for _, words := range shell.Commands {
 			if len(words) == 0 {
 				continue
@@ -109,7 +124,7 @@ func antigravityProtectedControlCall(root string, p hookPayload, shell antigravi
 			switch filepath.Base(name) {
 			case "git":
 				command, _, _ := antigravitySeparateRedirects(words)
-				if antigravityGitProtectedControl(root, command[1:]) {
+				if antigravityGitProtectedControlFrom(root, cwd, command[1:]) {
 					return true
 				}
 			case "tee", "sed", "cp", "mv", "rm", "rmdir", "ln", "install", "touch", "truncate", "mkdir", "chmod", "chown", "dd", "curl", "wget":
@@ -119,7 +134,7 @@ func antigravityProtectedControlCall(root string, p hookPayload, shell antigravi
 				word := words[i]
 				if antigravityRedirect(word) {
 					if i+1 < len(words) {
-						if antigravityOutputRedirect(word) && antigravityProtectedControlPath(root, words[i+1]) {
+						if antigravityOutputRedirect(word) && antigravityProtectedControlPath(root, inCwd(words[i+1])) {
 							return true
 						}
 						i++
@@ -134,7 +149,7 @@ func antigravityProtectedControlCall(root string, p hookPayload, shell antigravi
 				} else if strings.HasPrefix(word, "-") {
 					continue
 				}
-				if antigravityProtectedControlPath(root, word) {
+				if antigravityProtectedControlPath(root, inCwd(word)) {
 					return true
 				}
 			}
@@ -163,10 +178,16 @@ func antigravityProtectedControlCall(root string, p hookPayload, shell antigravi
 // redirects. Repeated -C flags resolve relative to the directory selected by
 // the preceding flag. They never themselves name a write target.
 func antigravityGitProtectedControl(root string, args []string) bool {
+	return antigravityGitProtectedControlFrom(root, root, args)
+}
+
+// antigravityGitProtectedControlFrom starts Git's -C chain at cwd, the
+// directory a leading `cd` selected, while root stays the protected tree.
+func antigravityGitProtectedControlFrom(root, start string, args []string) bool {
 	if _, bypass := policy.GitArgvHookBypass(args); bypass {
 		return true
 	}
-	cwd := root
+	cwd := start
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
 		option := args[0]
 		args = args[1:]
