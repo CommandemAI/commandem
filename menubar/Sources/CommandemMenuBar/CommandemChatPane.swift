@@ -761,6 +761,22 @@ struct ChatPaneView: View {
         case applyNow
     }
 
+    /// The account a Loadout leaves a pane on, and whether to save it as the
+    /// tab's own choice.
+    @MainActor static func loadoutPaneAccount(requested: String, agent: String, project: String,
+                                              preferenceKey: String, catalogLoaded: Bool,
+                                              known: [String]) -> (account: String, commit: Bool) {
+        // "default" in a Loadout means "no specific account": the tab keeps the
+        // account it inherits (its own save, the project's, or the provider
+        // default). Writing an explicit "default" here made a tab on a named
+        // account restart without --account (2026-12-06, Antigravity).
+        let inherited = ProfileDefaultAccountSwitch.account(agent: agent, for: project, preferenceKey: preferenceKey)
+        if requested.isEmpty || requested == "default" { return (inherited, false) }
+        // An unloaded catalog is only the [default] placeholder: unknown, not missing.
+        if catalogLoaded, !known.contains(requested) { return (inherited, false) }
+        return (requested, true)
+    }
+
     static func profileSwitchDecision(current: String, requested: String,
                                       busy: Bool, clearOverride: Bool) -> ProfileSwitchDecision {
         if current == requested && !clearOverride { return .unchanged }
@@ -2897,11 +2913,15 @@ struct ChatPaneView: View {
         chatEffort = workMode.effort
         mode = ChatModePrefs.effective(workMode.permissionMode, agent: workMode.agent)
         if AgentAccountPrefs.supports(workMode.agent) {
-            let known = AgentAccountProfiles.accounts(for: workMode.agent)
-            let account = known.contains(where: { $0.name == workMode.account }) ? workMode.account : "default"
-            ProfileDefaultAccountSwitch.commitExplicitAccount(account, agent: workMode.agent, project: project,
-                                                              preferenceKey: key)
-            agentAccount = account
+            let resolved = Self.loadoutPaneAccount(
+                requested: workMode.account, agent: workMode.agent, project: project, preferenceKey: key,
+                catalogLoaded: AgentAccountProfiles.isLoaded(workMode.agent),
+                known: AgentAccountProfiles.accounts(for: workMode.agent).map(\.name))
+            if resolved.commit {
+                ProfileDefaultAccountSwitch.commitExplicitAccount(resolved.account, agent: workMode.agent,
+                                                                  project: project, preferenceKey: key)
+            }
+            agentAccount = resolved.account
         } else {
             agentAccount = "default"
         }
