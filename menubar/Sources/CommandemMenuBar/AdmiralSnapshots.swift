@@ -26,6 +26,7 @@ enum AdmiralSnapshotCatalog {
             out.append("admiral-alerts-\(scheme).png")
             out.append("admiral-alerts-five-\(scheme).png")
             out.append("admiral-alerts-expanded-\(scheme).png")
+            out.append("admiral-alerts-hide-menu-\(scheme).png")
             out.append("admiral-shortcut-settings-\(scheme).png")
             out.append("admiral-shortcut-menu-\(scheme).png")
             out.append("admiral-steps-settings-\(scheme).png")
@@ -114,6 +115,22 @@ extension Snapshot {
                     ("admiral-alerts-five", alerts, false),
                     ("admiral-alerts-expanded", alerts, true),
                 ]
+                let hiddenRows = [
+                    AdmiralHiddenAlert(id: "slot", title: "Build slot unavailable", snoozed: true, until: BridgeFixtures.now),
+                    AdmiralHiddenAlert(id: "status", title: "Status refresh delayed", snoozed: false, until: nil),
+                ]
+                let menuRow = AdmiralAlertRow(id: "wake", title: "Admiral wake frequency elevated",
+                                              detail: "Lookout woke the Admiral 6 times in the last hour.", lane: nil,
+                                              project: nil, since: BridgeFixtures.now, actions: [], muteTrigger: "T12")
+                shot("admiral-alerts-hide-menu-\(scheme)", into: dir, size: CGSize(width: 420, height: 160)) {
+                    VStack(spacing: 0) {
+                        AdmiralAlertsSection(alerts: [menuRow], hidden: hiddenRows, startShowingHidden: true, onAction: { _ in })
+                        Spacer(minLength: 0)
+                    }
+                    .themedSurface(.base, fallback: Color.clear).themedForeground()
+                    .tint(Color(hex: theme.accent))
+                    .preferredColorScheme(dark ? .dark : .light)
+                }
                 for (name, rows, expanded) in alertScenes {
                     shot("\(name)-\(scheme)", into: dir, size: CGSize(width: 420, height: expanded ? 225 : 100)) {
                         VStack(spacing: 0) {
