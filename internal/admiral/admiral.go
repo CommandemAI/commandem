@@ -98,6 +98,8 @@ type Sources struct {
 	GateRegressions func() ([]rules.AdmGateRegression, error)
 	// DoneGaps lists done/READY handoffs with no covering test receipt.
 	DoneGaps func() ([]rules.AdmDoneGap, error)
+	// Ops feeds the fleet-metrics triggers (T14, T16 to T18); optional.
+	Ops func() (*rules.OpsSnapshot, error)
 	// IdleLanes and ReadyWork feed the idle-lane trigger; both are needed.
 	// IdleLaneMinutes is its threshold (0 = rules.AdmIdleLaneMinutes).
 	IdleLanes       func() ([]rules.AdmIdleLane, error)
@@ -183,6 +185,14 @@ func Gather(src Sources) Status {
 		note("owner_step_returns", err)
 	} else {
 		missing("owner_step_returns")
+	}
+
+	if src.Ops != nil {
+		v, err := src.Ops()
+		snap.Ops = v
+		note("ops_metrics", err)
+	} else {
+		missing("ops_metrics")
 	}
 
 	st := Status{GeneratedAt: now.UTC(), Escalations: rules.EvaluateAdmiral(snap), Sources: rows}
