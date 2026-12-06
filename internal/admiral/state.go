@@ -40,10 +40,13 @@ const (
 // Defaults, all editable in state.json (the "alert" and "min_gap_seconds"
 // fields); a zero value in the file means "use the default".
 const (
-	DefaultMinGap         = 10 * time.Minute
-	DefaultWakesPerHour   = 6
+	DefaultMinGap = 10 * time.Minute
+	// The 10-minute minimum gap caps a rolling hour at 6 wakes, so the hourly
+	// limits must sit below 6 for "more than the limit" to be reachable at
+	// all (2026-12-06 audit finding 5: at 6 the alert could never fire).
+	DefaultWakesPerHour   = 5
 	DefaultWakesPerDay    = 60
-	DefaultTriggerPerHour = 6
+	DefaultTriggerPerHour = 5
 	// LoadHeavyLine and LoadSkipLine are load per core. Over the first the tick
 	// skips its heavy reads; over the second it skips the whole tick.
 	LoadHeavyLine = 2.5
