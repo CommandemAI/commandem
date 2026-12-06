@@ -2,9 +2,7 @@ package main
 
 import (
 	"fmt"
-	"github.com/CommandemAI/commandem/internal/usagefleet"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -18,12 +16,11 @@ import (
 	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/donereceipt"
-	"github.com/CommandemAI/commandem/internal/outbox"
-	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/squadron"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/sysmon"
+	"github.com/CommandemAI/commandem/internal/usagefleet"
 	"github.com/CommandemAI/commandem/internal/writewindow"
 )
 
@@ -207,45 +204,14 @@ func onOff(b bool) string {
 	return "off"
 }
 
-// admiralWatch is the Lookout wired to this machine. The owner step and the
-// notification of the frequency alert use the existing paths: a Mission task
-// in state ask, and the notification outbox.
+// admiralWatch wires Lookout to this machine.
 func admiralWatch() *admiral.Watch {
 	return &admiral.Watch{
-		Dir:           filepath.Join(support.Dir(), admiral.StateDirName),
-		Sources:       admiralSources,
-		Quota:         admiralQuotaLine,
-		FileOwnerStep: admiralFileOwnerStep,
-		Relay:         admiralRelayQuiet,
-		Notify: func(title, body string) error {
-			return routeNote(outbox.KindAdmiral, title, body, "")
-		},
-
+		Dir:                filepath.Join(support.Dir(), admiral.StateDirName),
+		Sources:            admiralSources,
+		Relay:              admiralRelayQuiet,
 		ReconcileSquadrons: squadronAutoCloseSweep,
 	}
-}
-
-// admiralQuotaLine names the subscription accounts' used percentage from the
-// cached (no probe) fleet usage, for the frequency alert.
-func admiralQuotaLine() string {
-	var parts []string
-	for _, r := range readFleetUsageNoProbe(time.Now()).Rows {
-		if r.Kind != "subscription" || r.UsedPct == nil {
-			continue
-		}
-		name := r.Provider
-		if r.Account != "" {
-			name += " " + r.Account
-		}
-		parts = append(parts, fmt.Sprintf("%s %.0f%% %s", name, *r.UsedPct, r.Window))
-	}
-	if len(parts) == 0 {
-		return "unknown (no cached usage)"
-	}
-	if len(parts) > 4 {
-		parts = parts[:4]
-	}
-	return strings.Join(parts, ", ")
 }
 
 // admiralStepProject is the project whose roadmap holds Admiral's own owner
@@ -255,46 +221,6 @@ func admiralStepProject() string {
 		return p
 	}
 	return "Commandem"
-}
-
-// admiralFileOwnerStep adds one Mission task in state ask to the step
-// project's current Mission (status now, else the first open one), through the
-// roadmap verb so every existing rule on owner steps applies.
-func admiralFileOwnerStep(title, note string) error {
-	p, code := resolveProject(admiralStepProject())
-	if p == nil {
-		return fmt.Errorf("owner step project %q not found (exit %d)", admiralStepProject(), code)
-	}
-	cfg, err := registry.LoadManifest(p.WorkingDir)
-	if err != nil {
-		return fmt.Errorf("read roadmap of %s: %w", p.Name, err)
-	}
-	idx := -1
-	for i, m := range cfg.Missions {
-		if m.Status == "now" {
-			idx = i
-			break
-		}
-		if idx < 0 && m.Status != "done" {
-			idx = i
-		}
-	}
-	if idx < 0 {
-		return fmt.Errorf("%s has no open Mission to hold the owner step", p.Name)
-	}
-	bin, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	return admiralRunOwnerStepRoadmap(exec.Command(bin, "roadmap", p.Name, "--set", strconv.Itoa(idx+1), "--expect-id", cfg.Missions[idx].Id,
-		"--add-task", title, "--task-note", note, "--task-state", "ask"))
-}
-
-func admiralRunOwnerStepRoadmap(cmd *exec.Cmd) error {
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("roadmap write failed (%s). Review the owner step in Plan and try again", subprocessFailureCategory(err))
-	}
-	return nil
 }
 
 func admiralProcessMatches(pid int, birth string) bool {
