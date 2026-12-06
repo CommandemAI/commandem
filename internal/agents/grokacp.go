@@ -238,6 +238,9 @@ func grokWorkspaceNotice(args []string) string {
 	if strings.HasPrefix(args[2], grokSandboxProfile) {
 		scope = "Additional writable roots: "
 	}
+	if strings.HasPrefix(args[2], grokSandboxProfile+"-") && !strings.Contains(extras, string(filepath.Separator)+"refs"+string(filepath.Separator)+"heads"+string(filepath.Separator)) {
+		extras += ". This worktree's branch has no namespace (or HEAD is detached), so git commits are not allowed; check out a namespaced branch such as agent/<name> and restart"
+	}
 	return "Grok Build requested the " + args[2] + " sandbox profile. " + scope + extras +
 		". Commandem tool approvals and project write checks still apply. Native sandbox enforcement is unverified."
 }
