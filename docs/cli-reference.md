@@ -1265,7 +1265,7 @@ Hand a task from this project (cwd, or --from) to another: stages an unattended 
 
 ### `commandem hooks [flags]`
 
-Install, inspect, or remove Commandem token tiering for raw Claude sessions.
+Manage raw Claude token-tiering hooks or install the fleet Git commit-message hook.
 
 | flag | meaning |
 |---|---|
