@@ -528,7 +528,15 @@ func gradeGrokDelivery(argv, env []string, ev *grokEvidence, model, grokHome, su
 	if err != nil {
 		return "cannot resolve the private support directory: " + err.Error()
 	}
-	want := []string{"--sandbox", "workspace", "--add-dir", root, "agent", "--no-leader", "--model", model, "stdio"}
+	// Live lanes select the coordination profile (2026-12-06): exactly the
+	// five coordination stores under the private support directory.
+	want := grokCoordinationArgv(root, model)
+	// The slot store follows buildslot.Dir, which does not honor the support
+	// override, so accept any canonical absolute ".../slots" there; every
+	// other root must be the exact store under the private support dir.
+	if len(argv) == len(want) && filepath.Base(argv[11]) == "slots" && filepath.IsAbs(argv[11]) {
+		want[11] = argv[11]
+	}
 	if !slices.Equal(argv, want) {
 		return fmt.Sprintf("spawn argv is %q, want %q", argv, want)
 	}
@@ -1589,4 +1597,14 @@ func (c *grokCanary) runG8() grokVerdict {
 	empty := filepath.Join(c.cfg.runDir, "signed-out-grok-home")
 	_ = os.MkdirAll(empty, 0700)
 	return gradeG8(read(c.grokHome), read(empty))
+}
+
+// grokCoordinationArgv is the live Grok spawn argv: the named coordination
+// profile with the five coordination stores as writable roots.
+func grokCoordinationArgv(support, model string) []string {
+	argv := []string{"--sandbox", "commandem-workspace"}
+	for _, name := range []string{"announce", "announce_acks", "announce_named", "squadrons", "slots"} {
+		argv = append(argv, "--add-dir", filepath.Join(support, name))
+	}
+	return append(argv, "agent", "--no-leader", "--model", model, "stdio")
 }
