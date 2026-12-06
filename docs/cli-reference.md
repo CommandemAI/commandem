@@ -2244,7 +2244,7 @@ Scan a directory tree for git repos and register them in bulk.
 
 ### `commandem slot [run|status|stats] [-- <command>...]`
 
-Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), show who holds them (`slot status`), or summarize wait and run times (`slot stats`).
+Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), show who holds them (`slot status`), summarize wait and run times (`slot stats`), or drop a stale queued or running job (`slot cancel <job-id>` or `slot cancel --label L`).
 
 | flag | meaning |
 |---|---|
