@@ -994,6 +994,7 @@ enum LiveSnapshot {
         }
     }
 
+#if DEBUG
     /// COMMANDEM_LIVE_SNAPSHOT_ONLY=agy-picker: an Antigravity tab in the assembled window
     /// with a family catalog (base names; the effort picks the exact variant per turn).
     /// Captures the composer pill on Opus 5.5 at Medium, then the picker's REAL model
@@ -1121,6 +1122,7 @@ enum LiveSnapshot {
         return ok
     }
 
+#endif
     @MainActor private static func captureProbes(model: CommandemModel) async {
         func settle(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
         guard let name = model.projects.map(\.name).max(by: { a, b in
@@ -3850,6 +3852,7 @@ enum LiveSnapshot {
                 NSApp.terminate(nil)
                 return
             }
+#if DEBUG
             if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "greeting-bubble" {
                 let ok = await captureGreetingBubble()
                 if !ok { exit(1) }
@@ -3862,6 +3865,7 @@ enum LiveSnapshot {
                 NSApp.terminate(nil)
                 return
             }
+#endif
             if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "probes" {
                 await captureProbes(model: model)
                 NSApp.terminate(nil)
