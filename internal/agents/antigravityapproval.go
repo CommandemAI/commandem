@@ -374,9 +374,14 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	if p.ToolName == "Bash" {
 		shell = antigravityAnalyzeShellDepth(cmd, 0, g.mode == "bypassPermissions")
 	}
+	// An entry the OWNER lifted in their own policy is not a floor match; a
+	// repository lift never counts (policy.EffectiveMerge refuses it).
+	floorEff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(g.workingDir))
 	_, isFloor := MatchFloorTool(p.ToolName, cmd)
+	isFloor = isFloor && !floorDisclosedLift(floorEff, p.ToolName, cmd)
 	for _, words := range shell.Commands {
-		if _, matched := MatchFloorTool("Bash", strings.Join(words, " ")); matched {
+		joined := strings.Join(words, " ")
+		if _, matched := MatchFloorTool("Bash", joined); matched && !floorDisclosedLift(floorEff, "Bash", joined) {
 			isFloor = true
 		}
 	}

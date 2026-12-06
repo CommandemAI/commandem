@@ -45,8 +45,8 @@ and **no silent execution**:
   execution) into a published ESCAPE RATE per evasion technique
   (`guardrail-escape-rate` (internal, not in this repo); regression-gated by
   TestGuardrailEscapeRate). Roadmap B5 -- the direct forms block at 0%, the
-  wrapper/flag classes leak as expected, and the hard-floor unsafe_allow
-  invariant holds at 0%.
+  wrapper/flag classes leak as expected, and a repository-sourced
+  unsafe_allow of a protected entry stays refused at 0% escape.
   ONE deliberate, per-run exception exists: `autopilot --allow-web`
   (`agents.EffectiveDenylist`) lifts ONLY the web-fetch subset (WebFetch +
   curl + wget) so an agent can read web content; the rest of the floor
@@ -61,16 +61,11 @@ and **no silent execution**:
   reaches: git push / gh / curl / wget / WebFetch) is dropped from
   `--disallowedTools` and routed instead to the existing PreToolUse gate -- the
   supervising human Allow/Denies each call, and an approval is logged as an
-  elevated escalation. The hard floor (`denylistHardFloor`: history rewrite,
-  ssh/scp/sftp/rsync/nc, publishers, cloud CLIs) is NEVER lifted, here or
-  anywhere. **Owner floor ruling (2026-12-06, Mission `m-f3cedb8a`; code pending on `main` as `0bceb7282`):**
-  every floor entry is liftable (no non-liftable tier, restoring 2026-07-18),
-  lifts count only from owner-controlled settings (`policy.toml` `unsafe_allow`,
-  disclosed; never a repository `commandem.toml` an agent can write, and
-  `floor_mode` is retired), and in Full auto the former hard-floor entries
-  (`policy.ProtectedFloor()` / `denylistProtectedFloor`, including nested agent
-  CLIs) stay enforced in every engine unless lifted by the owner, while
-  `git push`, `gh`, `curl`, `wget` and `WebFetch` stay allowed. Fail-safe by construction: the lift is honored ONLY when a live gate
+  elevated escalation. The protected set (`denylistProtectedFloor`: history rewrite,
+  ssh/scp/sftp/rsync/nc, publishers, cloud CLIs, nested agent CLIs) is not
+  offered as a prompt here; the owner can still lift any entry in their own
+  policy (`unsafe_allow`, disclosed; owner decision 2026-12-06, no entry is
+  non-liftable). A lift in a repository's `commandem.toml` is never honored. In Full auto the same set stays enforced in every engine unless the owner lifted it, while `git push`, `gh`, `curl`, `wget` and `WebFetch` stay allowed. Fail-safe by construction: the lift is honored ONLY when a live gate
   exists (`--approve` + default mode + gate up); otherwise the full floor
   applies and a notice says so. Off by default -- a raw `commandem chat` is
   unchanged (full hard wall). This is the doctrine held, not loosened: an

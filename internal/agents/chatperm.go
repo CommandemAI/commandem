@@ -291,7 +291,11 @@ func (g *permGate) settingsJSON(exe string, allowElevated bool) string {
 		}
 	}
 	matcher := interactiveApprovalMatcher
-	if g.tier.isBypassTier() {
+	if g.fullOrdinaryAuto && !g.allowOverride {
+		// Full: only shell commands can touch the floor; edits and reads
+		// keep running without a hook trip.
+		matcher = "Bash"
+	} else if g.tier.isBypassTier() {
 		// A bypass autonomy tier routes ONLY the outward-capable tools through
 		// the hook (where handle() classifies them); edits/writes are always
 		// reversible and auto-run under bypassPermissions without a hook trip.
@@ -557,6 +561,20 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		g.audit(auditEntry{Project: project, Tool: p.ToolName, Preview: policyQuery,
 			Kind: "gate", Decision: "allow", Reason: reason})
 		writeDecision(conn, permDecision{Decision: "allow", Reason: reason})
+		return
+	}
+	// Full keeps the protected floor entries enforced (they continue to the
+	// refusal below) but lets git push / gh / curl / wget and any entry the
+	// OWNER lifted run, audited so it is never silent (Mission m-f3cedb8a).
+	if g.fullOrdinaryAuto && p.ToolName == "Bash" && sourceErr == nil && len(postureFiles) == 0 &&
+		repairReason == "" && fullOutwardAllowed(currentPolicy, policyQuery) {
+		if _, isElev := MatchElevatedTool(p.ToolName, policyQuery); isElev || sharedCommandRestriction(policyQuery) != "" {
+			g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
+				Project: g.project, Tool: p.ToolName, Preview: policyQuery,
+				Kind: "elevated", Decision: "allow", Reason: "Full: floor command allowed (outward or owner-lifted)"})
+		}
+		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
+		writeDecision(conn, permDecision{Decision: "allow", Reason: "Full: floor command allowed (outward or owner-lifted)"})
 		return
 	}
 	inactiveGrantReason := ""
@@ -1195,20 +1213,18 @@ func (g *permGate) alwaysAllow(pattern, scope, project string, emit func(ChatEve
 		note = fmt.Sprintf("always allowing %q for this session (lifts a HARD guardrail; disclosed, session-only)", pattern)
 	}
 	if isHardFloor && (scope == "project" || scope == "global") {
-		// Persist the hard-floor lift: it only takes effect with disclosed floor
-		// mode (the owner posture), so enable that too. BOTH are disclosed at
-		// every run start and visible in `policy ls` -- the no-silent-escalation
-		// invariant holds. This does widen the posture to unattended runs (the
-		// documented meaning of floor_mode=disclosed); the note says so.
+		// Persist the lift in the owner's policy. It is disclosed at every run
+		// start and visible in `policy ls` -- the no-silent-escalation
+		// invariant holds. This widens the posture to unattended runs; the
+		// note says so.
 		exe, err := os.Executable()
 		if err == nil {
 			add := []string{"policy", "add", "unsafe_allow", pattern}
-			where := "all projects"
-			if scope == "project" {
-				add = append(add, project)
-				where = project
-			}
-			for _, args := range [][]string{{"policy", "floor-mode", "disclosed"}, add} {
+			// A repository's commandem.toml cannot lift the floor (an agent in
+			// that repo can write it), so even a project-scope request is
+			// saved in the owner's own policy.
+			where := "all projects (your own policy; a repository file cannot lift the floor)"
+			for _, args := range [][]string{add} {
 				cmd := exec.Command(exe, args...)
 				cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
 				go func(c *exec.Cmd) { _ = c.Run() }(cmd)
@@ -1687,7 +1703,7 @@ func policyOwnerDenyRoutesToGate(eff policy.Effective, rule policy.Rule, gatePre
 
 // policyChatWall builds the standard interactive wall from the effective
 // policy. allowElevated (which callers pass ONLY with a live gate) drops the
-// LIFTABLE floor remainder -- floor entries outside denylistHardFloor -- so
+// LIFTABLE floor remainder -- floor entries outside denylistProtectedFloor -- so
 // those route to the gate; user-authored deny entries are never dropped
 // (deny means never). Without a gate, ask folds into the wall.
 func policyChatWall(eff policy.Effective, allowElevated, allowOverride, gatePresent bool) []string {
@@ -1710,7 +1726,7 @@ func policyChatWall(eff policy.Effective, allowElevated, allowOverride, gatePres
 		if policyOwnerDenyRoutesToGate(eff, r, gatePresent) {
 			continue // the live gate enforces the denied complement
 		}
-		if r.Source == "floor" && allowElevated && floorSet[r.Entry] && !denylistHardFloor[r.Entry] {
+		if r.Source == "floor" && allowElevated && floorSet[r.Entry] && !denylistProtectedFloor[r.Entry] {
 			continue // liftable floor remainder: gate prompts it instead
 		}
 		// A configured `allow` of a LIFTABLE floor command (git push / gh /
@@ -1723,7 +1739,7 @@ func policyChatWall(eff policy.Effective, allowElevated, allowOverride, gatePres
 		// `policy ls/test`), not a shipped-default loosening -- an empty allow
 		// list walls the liftable floor exactly as before. The HARD floor is
 		// never lifted here (that still needs unsafe_allow + floor_mode).
-		if r.Source == "floor" && gatePresent && allowSet[r.Entry] && floorSet[r.Entry] && !denylistHardFloor[r.Entry] {
+		if r.Source == "floor" && gatePresent && allowSet[r.Entry] && floorSet[r.Entry] && !denylistProtectedFloor[r.Entry] {
 			continue
 		}
 		// ONE-TIME OVERRIDES (owner decision 2026-07-26): with overrides armed
@@ -1785,8 +1801,8 @@ func policyTierWall(eff policy.Effective, tier AutonomyTier, gatePresent bool) [
 		if !denySet[r.Entry] {
 			continue
 		}
-		if r.Source == "floor" && tier != AutonomyFull && floorSet[r.Entry] && !denylistHardFloor[r.Entry] {
-			continue // Guarded: liftable floor prompts at the gate
+		if r.Source == "floor" && floorSet[r.Entry] && !denylistProtectedFloor[r.Entry] {
+			continue // Guarded: liftable floor prompts at the gate; Full allows it
 		}
 		out = append(out, r.Entry)
 		delete(denySet, r.Entry) // one wall entry even if owner/project rules overlap
@@ -1910,18 +1926,16 @@ func policyAllowMatch(eff policy.Effective, toolName, command string) (string, b
 // was the policy entry. Separating the two is the difference between a
 // one-query diagnosis and a session-long one.
 func floorDenyReason(eff policy.Effective) string {
-	if eff.FloorMode == "disclosed" {
-		return "commandem: hard-floor tool (floor_mode=disclosed, but no unsafe_allow entry matches this command)"
-	}
-	return "commandem: hard-floor tool (overrides not armed)"
+	return "commandem: guarded floor tool (not lifted by your policy unsafe_allow, overrides not armed)"
 }
 
 func floorDisclosedLift(eff policy.Effective, toolName, command string) bool {
-	if eff.FloorMode != "disclosed" || toolName != "Bash" ||
-		strings.TrimSpace(command) == "" {
+	if toolName != "Bash" || strings.TrimSpace(command) == "" {
 		return false
 	}
-	cmd := strings.ToLower(strings.Join(strings.Fields(command), " "))
+	// Same normalization the floor matcher uses: a path (/usr/bin/ssh) or git
+	// global options (git -C dir reset) do not hide an entry the owner lifted.
+	cmd := strings.ToLower(policy.ExecForm(strings.Join(strings.Fields(command), " ")))
 	for _, r := range eff.Lifts {
 		pat := strings.ToLower(policy.FriendlyName(r.Entry))
 		if pat != "" && (cmd == pat || strings.HasPrefix(cmd, pat+" ")) {

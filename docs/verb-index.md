@@ -1588,13 +1588,15 @@ section above or in `commandem <verb> -h`.
   is editable via the explicit `unsafe_allow` -- the doctrine invariant for
   THAT set is DISCLOSURE, not immutability (user decision 2026-07-18): every
   lift is greppable in policy.toml, shown by `policy ls/test`, and named on
-  stderr at every run spawn. The HARD FLOOR (`policy.HardFloor()` == agents.
-  denylistHardFloor: git history rewrite, ssh/scp/sftp/rsync/nc/ncat/telnet,
-  package publishers, cloud CLIs) is liftable ONLY by the owner's explicit,
-  disclosed posture -- `floor_mode = "disclosed"` in the GLOBAL policy.toml
-  (a PROJECT manifest naming a hard-floor entry is still refused + recorded,
-  the 2026-07-24 hole, test-pinned), or a live human gate under
-  `chat --allow-override`. **Owner floor ruling (2026-12-06, Mission `m-f3cedb8a`; code pending on `main` as `0bceb7282`):** every floor entry is liftable (no non-liftable tier, restoring 2026-07-18), lifts count only from owner-controlled settings (`policy.toml` `unsafe_allow`, disclosed; never a repository `commandem.toml` an agent can write, and `floor_mode` is retired), and in Full auto the former hard-floor entries (`policy.ProtectedFloor()` / `denylistProtectedFloor`, including nested agent CLIs) stay enforced in every engine unless lifted by the owner, while `git push`, `gh`, `curl`, `wget` and `WebFetch` stay allowed. Inside an unattended run the policy-writing verbs
+  stderr at every run spawn. The protected set (`policy.ProtectedFloor()` == agents.
+  denylistProtectedFloor: git history rewrite, ssh/scp/sftp/rsync/nc/ncat/telnet,
+  package publishers, cloud CLIs, nested agent CLIs) is no longer a
+  non-liftable tier (owner decision 2026-12-06, restoring 2026-07-18): the
+  owner's own global policy lifts ANY floor entry with `unsafe_allow`
+  (`floor_mode` is retired and has no effect). A PROJECT manifest naming any
+  floor entry is refused and disclosed (the 2026-07-24 hole, test-pinned).
+  Full access keeps the protected set enforced in every engine unless lifted.
+  Inside an unattended run the policy-writing verbs
   (policy/prefs/persona/env) and `exec` are refused outright (agentSelfGate),
   so a run can never widen its own permissions mid-flight. The VERB gate is
   not the whole story, though, and the gap is closed by an AUTHORIZATION PIN
@@ -1615,10 +1617,8 @@ section above or in `commandem <verb> -h`.
   prefs). They do not lift the floor, and a process that can write your
   support dir already runs as you. What was once
   stated as "NEVER liftable, by any source" is now precise: never on the
-  AGENT's say-so. An
-  `unsafe_allow` naming one is IGNORED and recorded as a refused lift.
-  Enforced in BOTH layers now (the per-run `--allow` hatch AND policy's
-  `unsafe_allow`), kept in lockstep by a test. This closed a committee-audit
+  AGENT's say-so. A repository `unsafe_allow` is IGNORED and recorded as a
+  refused lift. This closed a committee-audit
   self-escalation (2026-07-24): a repo's own `commandem.toml` is read every
   turn AND is writable by an unattended agent, so honoring its `unsafe_allow`
   of ssh/aws/git-reset let a multi-turn agent lift the hard floor on itself

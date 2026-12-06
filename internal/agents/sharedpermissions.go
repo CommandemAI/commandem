@@ -139,6 +139,27 @@ func sharedUnliftedFloorMatch(eff policy.Effective, tool, command string) (strin
 	return "", false
 }
 
+// fullOutwardAllowed reports whether Full access may run a command that is
+// restricted only by the shipped floor: every recognized candidate is either
+// not on the floor or lifted by the OWNER's policy (git push, gh, curl, wget
+// stay allowed in Full; the protected entries need a lift), and no explicit
+// owner or repository rule denies or asks about it (Mission m-f3cedb8a).
+func fullOutwardAllowed(eff policy.Effective, command string) bool {
+	if strings.TrimSpace(command) == "" {
+		return false
+	}
+	if _, unlifted := sharedUnliftedFloorMatch(eff, "Bash", command); unlifted {
+		return false
+	}
+	explicit := explicitPolicyView(eff)
+	for _, candidate := range codexDenyCandidates(command) {
+		if verdict, _ := explicit.Test(candidate); verdict != "allow" {
+			return false
+		}
+	}
+	return true
+}
+
 // sharedCommandRestriction classifies only the existing recognized candidates.
 // A hard-floor match wins across the complete command, even if an earlier
 // candidate is merely elevated. It never rewrites the exact stored action and

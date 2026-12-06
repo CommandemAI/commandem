@@ -627,23 +627,31 @@ func TestCodexGuardedAllowsFullAutoApprovesWithoutPrompting(t *testing.T) {
 	}
 }
 
-// TestCodexGuardedAllowsFullAutoApprovesARealHardFloorCommand closes the
-// 2026-10-13 audit's finding 3: the companion test above only ever proved
-// "rm -rf" auto-approves, and rm is NOT a HardFloor entry (see
-// agentpolicy.HardFloor) -- so it never actually exercised Full's promise to
-// bypass the hard floor itself. This drives a real entry ("Bash(ssh:*)").
-func TestCodexGuardedAllowsFullAutoApprovesARealHardFloorCommand(t *testing.T) {
+// TestCodexGuardedAllowsFullAutoKeepsTheProtectedFloor: Full keeps the former
+// hard-floor entries enforced (Mission m-f3cedb8a) -- a real entry (ssh) does
+// not auto-approve -- until the OWNER lifts it in their own policy.
+func TestCodexGuardedAllowsFullAutoKeepsTheProtectedFloor(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	policy.UnpinGlobal()
 	opts := ChatOpts{Mode: "bypassPermissions", Autonomy: AutonomyFull, WorkingDir: t.TempDir()}
 	actions := []policy.GrantAction{{Kind: "command", Resource: "ssh user@example.com"}}
+	if codexGuardedAllows(opts, "Bash", "ssh user@example.com", actions, false) {
+		t.Fatal("full auto approved a protected floor command (ssh) without an owner lift")
+	}
+	if err := os.MkdirAll(filepath.Dir(policy.GlobalPath()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(policy.GlobalPath(), []byte("unsafe_allow = [\"ssh\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if !codexGuardedAllows(opts, "Bash", "ssh user@example.com", actions, false) {
-		t.Fatal("full auto did not auto-approve a real HardFloor command (ssh)")
+		t.Fatal("full auto did not honor the owner's ssh lift")
 	}
 	guarded := opts
 	guarded.Autonomy = AutonomyGuarded
 	if codexGuardedAllows(guarded, "Bash", "ssh user@example.com", actions, false) {
-		t.Fatal("guarded auto-approved a HardFloor command; fullAuto leaked into the guarded path")
+		t.Fatal("guarded auto-approved a lifted floor command through the guarded path")
 	}
 }
 

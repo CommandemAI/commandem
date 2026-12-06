@@ -135,7 +135,7 @@ func contains[T comparable](values []T, want T) bool {
 
 func hardFloorLift(tool string) (string, bool) {
 	command := strings.ToLower(strings.Join(strings.Fields(policy.FriendlyName(policy.NormalizeEntry(tool))), " "))
-	for _, floor := range policy.HardFloor() {
+	for _, floor := range policy.ProtectedFloor() {
 		prefix := strings.ToLower(policy.FriendlyName(floor))
 		if command == prefix || strings.HasPrefix(command, prefix+" ") {
 			return floor, true
