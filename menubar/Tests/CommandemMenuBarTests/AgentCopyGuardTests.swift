@@ -8,6 +8,7 @@ final class AgentCopyGuardTests: XCTestCase {
     // Routing identifiers/model IDs are not copy; the lexer excludes those
     // separately, but still checks a bare name passed to a UI text constructor.
     private static let allowed: [(file: String, substring: String)] = [
+        ("StuckTurnRecovery.swift", "CLAUDE_CONFIG_DIR"), // Exact Claude CLI environment variable that locates the default Claude profile's transcripts for identity checks; a wire name, not display copy.
         ("ProjectOverviewModel.swift", "Claude only: about "), // Dollars exist only for the Claude sessions (Codex has no price table); the tile must say so.
         ("ProjectOverviewModel.swift", "The legacy tokens total covers Claude main sessions only"), // Names why the old total is not used.
         ("AgentSetupObservation.swift", "claude auth status --json"), // Exact Go-owned setup probe provenance, not display copy; changing the wire token would reject valid observations.
