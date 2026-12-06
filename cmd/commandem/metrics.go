@@ -38,6 +38,13 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 	asJSON, _ := cmd.Flags().GetBool("json")
 	verifyInstalled, _ := cmd.Flags().GetBool("verify-installed")
 	reliability, _ := cmd.Flags().GetBool("reliability")
+	if ops, _ := cmd.Flags().GetBool("ops"); ops {
+		if reliability || planningProject != "" || exportPath != "" || verifyInstalled || family != "" {
+			fmt.Fprintln(os.Stderr, "commandem: --ops is mutually exclusive with --reliability, --planning, --family, --export and --verify-installed")
+			return 2
+		}
+		return cmdMetricsOps(asJSON)
+	}
 	if cmd.Flags().Changed("report-privacy") && !reliability {
 		fmt.Fprintln(os.Stderr, "commandem: --report-privacy requires --reliability")
 		return 2
