@@ -91,11 +91,12 @@ func antigravityAnalyzeShellDepth(command string, depth int, full bool) (out ant
 			out.Commands = append(out.Commands, append(words, redirects...))
 		}
 	}
-	// A changed cwd can change the meaning of writer operands. Only the
-	// narrow cd + status/lookup shapes are classified without cwd simulation.
+	// A changed cwd can change the meaning of writer operands. Classify
+	// bounded reader shapes without guessing write targets. Inspect the
+	// original segments so wrappers cannot masquerade as direct reads.
 	for _, words := range out.Commands {
 		if len(words) > 0 && words[0] == "cd" {
-			for _, other := range out.Commands {
+			for _, other := range segments {
 				if !antigravityReadShape(other) {
 					out.Uncertain = true
 				}
@@ -436,14 +437,46 @@ func antigravityGitStatus(words []string) bool {
 	return true
 }
 func antigravityReadShape(words []string) bool {
+	for len(words) > 0 && antigravityAssignment(words[0]) {
+		key, _, _ := strings.Cut(words[0], "=")
+		// Execution and Git overrides need their own classification rather
+		// than inheriting the read-only shape of the command name.
+		if key == "PATH" || strings.HasPrefix(key, "GIT_") ||
+			strings.HasPrefix(key, "LD_") || strings.HasPrefix(key, "DYLD_") {
+			return false
+		}
+		words = words[1:]
+	}
 	if len(words) == 0 {
 		return false
 	}
-	if antigravityGitStatus(words) {
+	for _, word := range words[1:] {
+		if antigravityRedirect(word) {
+			return false
+		}
+	}
+	switch words[0] {
+	case "cd":
+		return len(words) == 2 && words[1] != "" && !strings.HasPrefix(words[1], "-")
+	case "grep", "ls":
 		return true
+	case "git":
+		if antigravityGitStatus(words) {
+			return true
+		}
+		if len(words) < 2 || words[1] != "log" {
+			return false
+		}
+		for _, word := range words[2:] {
+			if word == "--output" || strings.HasPrefix(word, "--output=") ||
+				word == "--ext-diff" || word == "--textconv" {
+				return false
+			}
+		}
+		return true
+	case "command":
+		return len(words) == 3 && (words[1] == "-v" || words[1] == "-V") && antigravityPlainCommand(words[2])
+	default:
+		return false
 	}
-	if words[0] == "cd" {
-		return len(words) == 2 && !strings.HasPrefix(words[1], "-")
-	}
-	return words[0] == "command" && len(words) == 3 && (words[1] == "-v" || words[1] == "-V") && antigravityPlainCommand(words[2])
 }

@@ -56,3 +56,34 @@ func TestAntigravityGitProtectedControlClassification(t *testing.T) {
 		}
 	}
 }
+
+func TestAntigravityDirectoryPrefixShellClassification(t *testing.T) {
+	root := t.TempDir()
+	for _, tt := range []struct {
+		command   string
+		uncertain bool
+		protected bool
+	}{
+		{"cd " + root + " && git log", false, false},
+		{"cd " + root + " && grep xyz README.md", false, false},
+		{"cd " + root + " && ls", false, false},
+		{"cd " + root + " && HOME=x git log", false, false},
+		{"cd " + root + " && rm -rf Y", true, false},
+		{"HOME=x git -c core.hooksPath=y commit", false, true},
+		{"cd " + root + " && ls > output", true, false},
+		{"cd " + root + " && git log --output=output", true, false},
+		{"cd " + root + " && cd - && ls", true, false},
+		{"cd " + root + " && cd sub && git restore .agents", true, true},
+		{"cd " + root + " && PATH=x ls", true, false},
+		{"cd " + root + " && GIT_CONFIG_COUNT=1 git log", true, false},
+		{"cd " + root + " && sudo ls", true, false},
+		{"cd " + root + " && git log --ext-diff", true, false},
+	} {
+		input, _ := json.Marshal(map[string]any{"command": tt.command})
+		shell := antigravityAnalyzeShellDepth(tt.command, 0, true)
+		protected := antigravityProtectedControlCall(root, hookPayload{ToolName: "Bash", ToolInput: input}, shell)
+		if shell.Uncertain != tt.uncertain || protected != tt.protected {
+			t.Errorf("%q: uncertain=%t protected=%t, want uncertain=%t protected=%t", tt.command, shell.Uncertain, protected, tt.uncertain, tt.protected)
+		}
+	}
+}
