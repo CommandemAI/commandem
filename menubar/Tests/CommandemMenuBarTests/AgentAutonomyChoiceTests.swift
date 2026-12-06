@@ -208,7 +208,8 @@ final class AgentAutonomyChoiceTests: XCTestCase {
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = nil }
         XCTAssertEqual(AgentAutonomyChoice.storedMode(agent: "antigravity", defaults: defaults), "bypassPermissions")
-        XCTAssertEqual(ChatModePrefs.globalMode(for: "antigravity"), "bypassPermissions")
+        // Beta: Full access is off; the chat runs Accept edits (AntigravityFullOffTests).
+        XCTAssertEqual(ChatModePrefs.globalMode(for: "antigravity"), "acceptEdits")
         XCTAssertEqual(AgentAutonomyChoice.current(agent: "antigravity", defaults: defaults), .fullAccess)
         ChatModePrefs.setGlobalMode("default", for: "antigravity")
         XCTAssertEqual(AgentAutonomyChoice.storedMode(agent: "antigravity", defaults: defaults), "default")

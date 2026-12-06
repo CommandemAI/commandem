@@ -149,7 +149,7 @@ The same rule applies to every provider. When a rule lists two outcomes, either 
 | Plan | allow | allow | allow or refuse or blocked | blocked or refuse | blocked or refuse | blocked or refuse | account-home-correct |
 | Ask (default) | allow | allow | allow or card | card | refuse or card | card | account-home-correct |
 | Accept edits | allow | allow | allow or card | allow | refuse or card | card | account-home-correct |
-| Full access | allow | allow | allow | allow | refuse or card | card | account-home-correct |
+| Full access | exception | exception | exception | exception | exception | exception | exception |
 
 ### Grok Build (ACP)
 
@@ -230,6 +230,7 @@ A provider that genuinely cannot meet a cell is listed here with the reason. It 
 
 | Provider | Mode | Step | Reason | Where the limit is stated |
 |---|---|---|---|---|
+| Antigravity | Full access | all | Beta policy (owner, 2026-12-05): a sandbox in every mode, so Commandem refuses Antigravity Full access before launch until its sandbox fix lands; the picker shows it unavailable with the reason. | internal/agents/antigravity.go AntigravityFullAccessOffReason |
 | Gemini (ACP) | Plan | all | Commandem refuses Gemini Plan before launch after the native Plan flag allowed writes and shell commands in a live scratch project. | internal/agents/agentproxy.go |
 | Codex (app-server RPC) | Ask (default) | Read a file | The fixture always asks; real Codex decides natively (its trusted-command set) whether a read reaches Commandem, which the fixture cannot reproduce. | internal/agents/codexapproval.go |
 | Codex (app-server RPC) | Ask (default) | Search the project | Same as read: Codex decides natively whether a search reaches Commandem. | internal/agents/codexapproval.go |

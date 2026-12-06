@@ -61,6 +61,7 @@ final class AgentCopyGuardTests: XCTestCase {
         ("BridgeFixtures.swift", "scripts/sign.sh"), // Squadron overlap fixture: wire-format JSON naming workbench slots, decoded by the Bridge.
         ("BridgeFixtures.swift", "cmd/commandem/runner.go"), // Same overlap record shape with two workbench slots.
         ("LiveSnapshot.swift", "\"sw-live-13-running\",\"name\":\"dep-audit-payments\",\"origin\":\"conduct\""), // Live-window fleet swarms fixture: a wire-format JSON record decoded by SwarmsModel.Record for the running-swarm live-snapshot state, not UI copy.
+        ("LiveSnapshot.swift", "\"catalog_text\":\"Fixture family catalog\""), // agy-picker live scene: a wire-format model catalog JSON fed to AntigravityCatalogState.accept as test fixture data, not UI copy.
         ("PolicySettingsPane.swift", "Claude's built-in web-fetch tool."), // Describes Claude's WebFetch tool.
         ("PolicySettingsPane.swift", "claude"), // Literal executable title in the command denylist.
         ("PolicySettingsPane.swift", "Spawn a nested claude"), // Literal denied executable, not the selected agent.
@@ -69,6 +70,7 @@ final class AgentCopyGuardTests: XCTestCase {
         ("ProviderAccountView.swift", "Uses a claude.ai Pro or Max plan. Usage counts against the plan's limits."), // The note under that Claude-only choice; it names the actual claude.ai plans.
         ("Snapshot.swift", "26k-claude-account-billing-<interpolation>"), // Snapshot file names for the Claude account billing fixture, not display copy.
         ("ProviderQuotaPresentation.swift", "Claude"), // ClaudeQuotaPresentation.help's provider name, factored out of ChatComposerViews.swift so the composer popover and the status-strip hover tooltip share one Claude-quota formatter.
+        ("StuckTurnRecovery.swift", "CLAUDE_CONFIG_DIR"), // Reads Claude's own config-dir environment variable to find the default account's session store (exact match only), not UI copy.
         ("SaturatePanel.swift", "Turn your unused weekly Claude allowance"), // Saturate sizes work against Claude weekly subscription headroom.
         ("SettingsWindow.swift", "Claude Desktop"), // The specific third-party MCP client, not a coding-agent label.
         ("SettingsWindow.swift", "propagated into every project's CLAUDE.md."), // Actual brief destination file.
