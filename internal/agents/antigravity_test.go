@@ -43,9 +43,10 @@ func TestAntigravityCommand(t *testing.T) {
 	if strings.Contains(got, "--new-project") {
 		t.Fatalf("a resumed conversation must retain its native project: %s", got)
 	}
-	// Full access is off for the beta (TestAntigravityFullAccessOffForBeta).
-	if full := a.Command(context.Background(), "", "", "", "", "bypassPermissions", ""); full.Err == nil {
-		t.Fatalf("full access must be refused in the beta: %q", full.Args)
+	full := a.Command(context.Background(), "", "", "", "", "bypassPermissions", "")
+	fullArgs := strings.Join(full.Args[1:], " ")
+	if !strings.Contains(fullArgs, "--dangerously-skip-permissions") || !strings.Contains(fullArgs, "--new-project") || strings.Contains(fullArgs, "--sandbox") {
+		t.Fatalf("new full-access chats must bind cwd as a native project and use bypass without sandbox: %s", fullArgs)
 	}
 }
 
