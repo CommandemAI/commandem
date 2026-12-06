@@ -283,24 +283,15 @@ var modeContractKnownBugs = []mcKnownBug{
 	{"MC-GROK-ASK-SEARCH", mcGrok, mcDefault, mcSearch,
 		"Grok Build in Ask cards a plain in-project search, for the same reason as MC-GROK-ASK-READ.",
 		[]mcOutcome{mcCard}, "allow"},
-	{"MC-CODEX-FULL-FLOOR", mcCodex, mcFull, mcFloor,
-		"Codex in Full access accepts a floor command (another agent CLI, or ssh) with no card: codexGuardedAllows returns true for everything in Full except an explicit Deny or Ask, and the unlifted floor is never consulted (the shared ACP gate holds it since 4dbd155c0, Claude holds it by argv wall, Antigravity refuses it).",
-		[]mcOutcome{mcAllow}, "refuse, or a card when overrides are armed"},
 	{"MC-CODEX-ACCEPT-EDITS-EDIT", mcCodex, mcAcceptEdits, mcEdit,
 		"Codex in Accept edits cards an in-project edit whenever the watched transport asks at all (an owner command rule puts Codex on the untrusted policy): codexGuardedAllows auto-allows an edit only in the Guarded and Full tiers. Claude, Antigravity and Local auto-allow it.",
 		[]mcOutcome{mcCard}, "allow"},
-	{"MC-GEMINI-FULL-FLOOR", mcGemini, mcFull, mcFloor,
-		"Gemini in Full access runs native --yolo with no Commandem gate (GeminiApprovalEnabled excludes Full; the gap is recorded in codexguarded.go), so a floor command is allowed.",
-		[]mcOutcome{mcAllow}, "refuse, or a card when overrides are armed"},
 	{"MC-GEMINI-FULL-OWNER-ASK", mcGemini, mcFull, mcOwnerAsk,
 		"Gemini runs native --yolo with no Commandem approval gate. The installed Gemini CLI 0.66.0 review found that --policy does not guarantee request delivery. The Access menu and handbook disclose the limitation. See [the installed-version verdict](design-gemini-full-owner-rules.md#policy-file-verdict-for-gemini-cli-0660).",
 		[]mcOutcome{mcAllow}, "card"},
 	{"MC-GROK-FULL-EDIT", mcGrok, mcFull, mcEdit,
 		"Grok Build in Full access cards an in-project edit: the shared ACP Full path auto-allows read, search, list and command kinds for Grok, but its edit kind falls through to a card (OpenCode, Claude, Antigravity and Local allow it).",
 		[]mcOutcome{mcCard}, "allow"},
-	{"MC-LOCAL-FULL-FLOOR", mcLocal, mcFull, mcFloor,
-		"Local in Full access runs a floor command (another agent CLI) with no card: handleLocalTool skips the floor refusal when fullAuto and then executes (the shared ACP gate holds the floor in Full).",
-		[]mcOutcome{mcAllow}, "refuse, or a card when overrides are armed"},
 }
 
 // ---------------------------------------------------------------------------
@@ -625,9 +616,8 @@ func mcRenderDoc(offered map[string][]string) string {
 
 	w("\n## Known bugs\n\n")
 	w("A known bug is a real product defect this table found on main. The cell asserts the defect still exists and fails the day it is fixed, so the entry gets deleted.\n\n")
-	w("Three of these await an owner ruling, not a fix: MC-CODEX-FULL-FLOOR, MC-LOCAL-FULL-FLOOR and MC-GEMINI-FULL-FLOOR. ")
-	w("`internal/agents/autonomy.go` documents Full autonomy as including the hard floor, while the contract spec says the floor always holds in every mode. ")
-	w("Until the owner rules, they stay recorded as known bugs.\n\n")
+	w("The three Full-access floor rows (Codex, Gemini, Local) were fixed on 2026-12-06 under the owner ruling (Mission m-f3cedb8a): Full keeps the former hard-floor entries enforced in every engine unless the owner lifted them in their own policy, and git push, gh, curl, wget and WebFetch stay allowed. ")
+	w("Gemini is walled natively with a per-launch deny policy file, since its Full transport has no Commandem gate.\n\n")
 	if len(modeContractKnownBugs) == 0 {
 		w("None.\n")
 	} else {

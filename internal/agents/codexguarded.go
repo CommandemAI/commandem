@@ -52,6 +52,13 @@ func codexGuardedAllows(opts ChatOpts, tool, command string, actions []policy.Gr
 		return false
 	}
 	if fullAuto {
+		// The entries that were the hard floor stay enforced in Full unless
+		// the owner lifted them (Mission m-f3cedb8a). Unlike the old blanket
+		// allow, such a request falls through to an owner card (or a refusal
+		// when no owner is watching).
+		if _, unlifted := sharedUnliftedFloorMatch(eff, tool, command); unlifted {
+			return false
+		}
 		// expanded (native sandbox root/env/network amendments) is included on
 		// purpose: Full's own promise is "everything", and the unwatched exec
 		// transport's danger-full-access sandbox already grants this class of

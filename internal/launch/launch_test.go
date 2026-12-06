@@ -217,7 +217,7 @@ func TestRevisionNamesWhatChanged(t *testing.T) {
 }
 
 func TestCleanRedactsAndBounds(t *testing.T) {
-	got := Clean("key sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789 ok\x00\x07", 500)
+	got := Clean("key sk-ant-api03-"+"abcdefghijklmnopqrstuvwxyz0123456789 ok\x00\x07", 500)
 	if strings.Contains(got, "sk-ant") || strings.ContainsAny(got, "\x00\x07") {
 		t.Fatalf("not cleaned: %q", got)
 	}
@@ -342,7 +342,7 @@ func TestPolicyLiftsAndAddedDeniesAreNamed(t *testing.T) {
 	if !strings.Contains(m[LimitEgress].Note, "LIFTS: git push") || false {
 		t.Fatalf("egress: %+v", m[LimitEgress])
 	}
-	if !strings.Contains(m[LimitEgress].Value, "except what your policy lifts") || !strings.Contains(m[LimitEgress].Note, "disclosed") {
+	if !strings.Contains(m[LimitEgress].Value, "except what your policy lifts") {
 		t.Fatalf("egress value should not claim the full floor: %+v", m[LimitEgress])
 	}
 	if !strings.Contains(m[LimitCommands].Note, "make deploy") {

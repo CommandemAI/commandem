@@ -42,17 +42,18 @@ var WebFetchTools = map[string]bool{
 	"Bash(wget:*)": true,
 }
 
-// HardFloor is the subset of RiskyToolDenylist that the per-run `--allow` escape
-// hatch can NEVER lift, even when a user names it explicitly. These are
-// irreversible or maximum-exfiltration: git HISTORY REWRITE
-// (reset/rebase/filter-repo/filter-branch/remote/tag), REMOTE SHELLS + bulk
-// copy (ssh/scp/sftp/rsync/nc/ncat/telnet), PACKAGE PUBLISHERS (npm/pnpm/yarn
-// publish, twine, cargo publish, gem push), and the CLOUD CLIs (aws/gcloud/az).
-// The escape hatch reaches only the LIFTABLE remainder -- git push / gh / the
-// web-fetch clients (a power user pushing to their OWN remote is the legit
-// case); it does not reach this floor. Everything here is (and stays) an entry
-// of RiskyToolDenylist; the two are kept in lockstep by TestDenylistPartition.
-var HardFloor = map[string]bool{
+// ProtectedFloor is the subset of RiskyToolDenylist that Full access keeps
+// enforced and that the Guarded tiers wall instead of prompting: git HISTORY
+// REWRITE (reset/rebase/filter-repo/filter-branch/remote/tag), nested agent
+// CLIs, REMOTE SHELLS + bulk copy (ssh/scp/sftp/rsync/nc/ncat/telnet), PACKAGE
+// PUBLISHERS and the CLOUD CLIs (aws/gcloud/az). It is not a never-liftable
+// tier (owner decision 2026-12-06, Mission m-f3cedb8a): the owner lifts any
+// entry through unsafe_allow in their own policy or `--allow` for one run, and
+// the lift is disclosed. A repository file can never lift (policy package).
+// Everything here is an entry of RiskyToolDenylist; TestDenylistPartition
+// keeps the two in lockstep. Full still allows git push / gh / curl / wget /
+// WebFetch.
+var ProtectedFloor = map[string]bool{
 	// Git history rewrite / remote repoint / tag move.
 	"Bash(git reset:*)":         true,
 	"Bash(git rebase:*)":        true,
@@ -125,8 +126,7 @@ func MatchEntry(allowValue string) (string, bool) {
 // escape hatches applied. It starts from the full RiskyToolDenylist, then:
 //   - if allowWeb, lifts the WebFetchTools subset (`--allow-web`);
 //   - for each `--allow` value, resolves it via MatchEntry and either LIFTS it
-//     (liftable remainder), REFUSES it (HardFloor -- named but never lifted), or
-//     flags it UNKNOWN (not in RiskyToolDenylist at all).
+//     or flags it UNKNOWN (not in RiskyToolDenylist at all).
 //
 // It returns the remaining denylist plus the three classification lists so the
 // caller can log the escape hatch HONESTLY (what was lifted, what was refused at
@@ -141,7 +141,6 @@ func EffectiveDenylistWith(allowWeb bool, allow []string) (denylist, lifted, ref
 // semantics identical regardless of what the base is.
 func EffectiveDenylistOver(base []string, allowWeb bool, allow []string) (denylist, lifted, refused, unknown []string) {
 	liftedSet := map[string]bool{}
-	refusedSet := map[string]bool{}
 	for _, a := range allow {
 		a = strings.TrimSpace(a)
 		if a == "" {
@@ -150,13 +149,6 @@ func EffectiveDenylistOver(base []string, allowWeb bool, allow []string) (denyli
 		entry, ok := MatchEntry(a)
 		if !ok {
 			unknown = append(unknown, a)
-			continue
-		}
-		if HardFloor[entry] {
-			if !refusedSet[entry] {
-				refusedSet[entry] = true
-				refused = append(refused, entry)
-			}
 			continue
 		}
 		if !liftedSet[entry] {
@@ -208,7 +200,7 @@ func ChatDenylist(allowElevated bool) []string {
 	}
 	out := make([]string, 0, len(RiskyToolDenylist))
 	for _, t := range RiskyToolDenylist {
-		if HardFloor[t] {
+		if ProtectedFloor[t] {
 			out = append(out, t)
 		}
 	}
@@ -227,7 +219,7 @@ func ChatDenylist(allowElevated bool) []string {
 func MatchElevatedTool(tool, command string) (friendly string, ok bool) {
 	cmd := guardCommand(command)
 	for _, entry := range RiskyToolDenylist {
-		if HardFloor[entry] {
+		if ProtectedFloor[entry] {
 			continue // hard floor is never elevated
 		}
 		if entry == tool { // a non-Bash tool entry, e.g. "WebFetch"
@@ -257,7 +249,7 @@ func MatchFloorTool(tool, command string) (friendly string, ok bool) {
 		return "", false
 	}
 	for _, entry := range RiskyToolDenylist {
-		if !HardFloor[entry] {
+		if !ProtectedFloor[entry] {
 			continue
 		}
 		if entry == tool {
