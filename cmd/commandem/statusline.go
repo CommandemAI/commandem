@@ -330,9 +330,10 @@ func claudeLoginCachePath(account string) string {
 		return own
 	}
 	// A credit-kind login has no subscription window and a subscription login
-	// must not borrow its record: such members never share a capture.
+	// must not borrow its record: such members never share a capture. Read the
+	// stored homes so a managed lane's CLAUDE_CONFIG_DIR cannot relabel default.
 	creditKind := func(a string) bool {
-		profiles, perr := agentaccount.List("claude")
+		profiles, perr := agentaccount.StorageProfiles("claude")
 		if perr != nil {
 			return false
 		}
@@ -377,9 +378,13 @@ func claudeLoginCachePath(account string) string {
 }
 
 func loadClaudeRealUsageForAccount(account string) *claudeRealUsage {
-	if profiles, err := agentaccount.List("claude"); err == nil {
+	account = strings.TrimSpace(account)
+	if account == "" {
+		account = agentaccount.DefaultName
+	}
+	if profiles, err := agentaccount.StorageProfiles("claude"); err == nil {
 		for _, p := range profiles {
-			if strings.EqualFold(p.Name, strings.TrimSpace(account)) && agentaccount.ClaudeHomeBillingKind(p.Home) == agentaccount.BillingAPICredits {
+			if strings.EqualFold(p.Name, account) && agentaccount.ClaudeHomeBillingKind(p.Home) == agentaccount.BillingAPICredits {
 				return nil // credits, not a subscription: no 5h/7d window exists
 			}
 		}
