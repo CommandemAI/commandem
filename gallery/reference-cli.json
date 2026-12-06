@@ -543,8 +543,8 @@
     {
       "name": "lane-park",
       "short": "Park an idle lane until a time or a condition, with a reason, so Lookout skips its idle wake.",
-      "group": "",
-      "group_title": "",
+      "group": "agent",
+      "group_title": "Agent runtime",
       "takes_project": false
     },
     {
