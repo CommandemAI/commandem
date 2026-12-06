@@ -190,8 +190,9 @@ and **no silent execution**:
   an engine that reports no cost is refused and names `--max-turns`; goose
   is refused in fan-outs, the runner and `approve --run` (autopilot unchanged);
   Antigravity workers, including Squadron workers and standalone autopilot,
-  require macOS seatbelt. Their write profile allows the workspace in execute
-  mode, the selected account's provider state and private scratch. Plan
+  require macOS seatbelt. Their write profile on `main` allows the workspace in execute
+  mode, the selected account's provider state and private scratch (interactive Full access
+  seatbelt with the five minimal store subpaths is pending; see "Antigravity" below). Plan
   workers cannot write the workspace. This profile does not confine network
   egress. `approve --run`
   does NOT waive the verify gate for a non-claude engine; `op start`
@@ -349,6 +350,38 @@ from Grok's own help is in `docs/provider-mode-contract.md` (commit
   retention.
 - **Unverified:** a live permission round trip against a signed-in Grok
   session has not been run; behavior claims rest on a fake ACP peer.
+
+## Antigravity
+
+Antigravity (`agy`, Google; `internal/agents/antigravity.go`,
+`antigravity_worker.go`, `antigravityapproval.go`) runs over `agy
+--output-format stream-json --disable-slash-commands` (an ACP route is
+tracked separately). Items not yet merged onto `main` are marked **pending**.
+
+- **Proxy tool steps and approval journal:** watched turns record PreToolUse
+  decisions to the durable approval journal (`policy_audit.jsonl`), and the
+  chat proxy forwards Antigravity tool steps live (**pending** on `main`).
+- **Opt-in `agy usage` quota parser (**pending**, `c95cd54e4`):** off by
+  default and enabled via `antigravity_usage_refresh = true` in `settings.toml`
+  (shells out only to `agy usage`, never `cloudcode-pa` or credential
+  extraction), guarded by a 2-minute per-account cooldown and exponential
+  backoff (`1m` up to `30m`) on failure. Parses both Antigravity buckets,
+  `Gemini Models` and `Claude and GPT models`, each with `weekly` and `5h`
+  windows plus reset, `source` (`"agy usage"`), and `as_of` into `usagefleet`.
+  A unix epoch-0 reset (for example `1969-12-31 19:00 EST`) indicates no active
+  window and renders as `--` / `n/a` (`not_applicable`), never a 1969 date and
+  never `0%`; missing windows remain `unknown`.
+- **Seatbelt confinement and gate disclosure:** unattended workers on `main`
+  run under macOS seatbelt (`sandbox-exec`). Extending seatbelt confinement to
+  interactive Full access (`bypassPermissions`) is **pending** (`8eccec8c9`,
+  held on the live four-row sandbox probe): writable roots are strictly the
+  lane's own workbench, the project workspace, five minimal store subpaths
+  (`announce`, `announce_acks`, `announce_named`, `squadrons`, `slots`),
+  provider state, and temp scratch (never the whole support directory or
+  sibling workbenches; fail closed). Native `auto` is refused, unconfined YOLO
+  requires the explicit two-key owner switch (refused in unattended or plugin
+  runs), and the shared `SpawnDisclosure` reports the approval gate as `none`
+  until native hook enforcement under skip is proven live.
 
 ## Local tool loop limits (watched local chat and API-profile tool loop)
 
