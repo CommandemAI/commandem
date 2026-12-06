@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/wblease"
 	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
@@ -232,5 +233,143 @@ func TestTakeSessionIDFallsBackToEngineEnv(t *testing.T) {
 	t.Setenv("COMMANDEM_SESSION_ID", " explicit ")
 	if got := takeSessionID(); got != "explicit" {
 		t.Fatalf("explicit variable must win: %q", got)
+	}
+}
+
+// landPlain merges the slot's branch into trunk with a plain no-ff merge (as a
+// coordinator land script does), never through `workbench land`.
+func landPlain(t *testing.T, repo, slotDir, file string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(slotDir, file), []byte("w"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wbpruneGit(t, slotDir, nil, "add", "-A")
+	wbpruneGit(t, slotDir, nil, "commit", "-q", "-m", "slot work "+file)
+	branch := wbpruneGit(t, slotDir, nil, "rev-parse", "--abbrev-ref", "HEAD")
+	wbpruneGit(t, repo, nil, "merge", "--no-ff", "-q", "-m", "land "+file, branch)
+}
+
+func TestWorkbenchTakePlainMergedSlotIsFreeAndAtTrunk(t *testing.T) {
+	wbpruneHome(t)
+	repo := wbpruneRepo(t, "plainm")
+	_, a := takeJSON(t, "claude", "plainm")
+	dir := a["dir"].(string)
+	execVerb(t, "workbench", "take", "--release", "claude-1", "plainm")
+	landPlain(t, repo, dir, "w.txt")
+	code, b := takeJSON(t, "claude", "plainm")
+	if code != 0 || b["agent"] != "claude-1" || b["created"] == true {
+		t.Fatalf("plain-merged slot must be free: %d %+v", code, b)
+	}
+	if head, trunk := wbpruneGit(t, dir, nil, "rev-parse", "HEAD"), wbpruneGit(t, repo, nil, "rev-parse", "main"); head != trunk {
+		t.Fatalf("slot at %s, trunk at %s", head, trunk)
+	}
+}
+
+func TestWorkbenchTakeKeepsLeftoverFilesOnKeepBranch(t *testing.T) {
+	wbpruneHome(t)
+	repo := wbpruneRepo(t, "leftk")
+	_, a := takeJSON(t, "claude", "leftk")
+	dir := a["dir"].(string)
+	execVerb(t, "workbench", "take", "--release", "claude-1", "leftk")
+	landPlain(t, repo, dir, "w.txt")
+	if err := os.WriteFile(filepath.Join(dir, "leftover.txt"), []byte("keep me"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, b := takeJSON(t, "claude", "leftk")
+	if code != 0 || b["agent"] != "claude-1" || b["created"] == true {
+		t.Fatalf("landed slot with leftovers must be free: %d %+v", code, b)
+	}
+	if st := wbpruneGit(t, dir, nil, "status", "--porcelain", "--untracked-files=all"); st != "" {
+		t.Fatalf("slot not clean: %q", st)
+	}
+	keeps := wbpruneGit(t, repo, nil, "branch", "--list", "keep/claude-1-*")
+	if keeps == "" {
+		t.Fatalf("no keep/claude-1-* branch")
+	}
+	name := strings.TrimSpace(strings.TrimPrefix(strings.Fields(keeps)[len(strings.Fields(keeps))-1], "*"))
+	if got := wbpruneGit(t, repo, nil, "show", name+":leftover.txt"); got != "keep me" {
+		t.Fatalf("keep branch lacks the leftover: %q", got)
+	}
+	if head, trunk := wbpruneGit(t, dir, nil, "rev-parse", "HEAD"), wbpruneGit(t, repo, nil, "rev-parse", "main"); head != trunk {
+		t.Fatalf("slot at %s, trunk at %s", head, trunk)
+	}
+}
+
+func TestWorkbenchTakeDeadOwnerLandedSlotFreesInsideGrace(t *testing.T) {
+	wbpruneHome(t)
+	repo := wbpruneRepo(t, "deadl")
+	_, a := takeJSON(t, "claude", "deadl")
+	dir := a["dir"].(string)
+	landPlain(t, repo, dir, "w.txt")
+	// Owner gone, reservation fresh (inside the grace the old rule honors).
+	seedReservation(t, "deadl", workbench.Reservation{Slot: "claude-1", PID: 2147483000, OwnerKnown: true, At: time.Now().UTC()})
+	code, b := takeJSON(t, "claude", "deadl")
+	if code != 0 || b["agent"] != "claude-1" || b["created"] == true {
+		t.Fatalf("dead-owner landed slot must free at once: %d %+v", code, b)
+	}
+}
+
+func TestWorkbenchTakeLeavesUncommittedSlotBehindTrunkAlone(t *testing.T) {
+	wbpruneHome(t)
+	repo := wbpruneRepo(t, "liveedit")
+	_, a := takeJSON(t, "claude", "liveedit")
+	dir := a["dir"].(string)
+	// Zero commits, live edits, trunk moves on, owner process is alive.
+	if err := os.WriteFile(filepath.Join(dir, "live.txt"), []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "next.txt"), []byte("n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wbpruneGit(t, repo, nil, "add", "-A")
+	wbpruneGit(t, repo, nil, "commit", "-q", "-m", "next")
+	seedReservation(t, "liveedit", workbench.Reservation{Slot: "claude-1", PID: os.Getpid(), PIDStart: workbench.ProcessStart(os.Getpid()), OwnerKnown: true, At: time.Now().UTC()})
+	code, b := takeJSON(t, "claude", "liveedit")
+	if code != 0 || b["agent"] != "claude-2" {
+		t.Fatalf("slot with live edits must stay busy: %d %+v", code, b)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "live.txt")); err != nil || string(got) != "mine" {
+		t.Fatalf("live edits moved: %q %v", got, err)
+	}
+	if k := wbpruneGit(t, repo, nil, "branch", "--list", "keep/*"); k != "" {
+		t.Fatalf("keep branch created: %s", k)
+	}
+}
+
+// Audit 2026-12-06 finding 1: a REUSED slot (take fast-forwarded it to trunk)
+// with uncommitted, never-committed work and an unknown owner must stay busy
+// when trunk moves on. The old reflog rule read take's own fast-forward as
+// "landed" and moved the live edits to keep/ under the worker.
+func TestWorkbenchTakeLeavesReusedSlotWithUncommittedWorkAlone(t *testing.T) {
+	wbpruneHome(t)
+	repo := wbpruneRepo(t, "reuse")
+	_, a := takeJSON(t, "claude", "reuse")
+	dir := a["dir"].(string)
+	execVerb(t, "workbench", "take", "--release", "claude-1", "reuse")
+	landPlain(t, repo, dir, "first.txt")
+	if code, b := takeJSON(t, "claude", "reuse"); code != 0 || b["agent"] != "claude-1" {
+		t.Fatalf("setup: the landed slot must be reused: %d %+v", code, b)
+	}
+	// The new worker edits without committing; its reservation names no live
+	// owner (unknown owner), and trunk moves on through another lane.
+	if err := os.WriteFile(filepath.Join(dir, "live-edit.txt"), []byte("in progress"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	seedReservation(t, "reuse", workbench.Reservation{Slot: "claude-1", PID: 2147483000, OwnerKnown: false, At: time.Now().UTC().Add(-2 * workbench.ReservationTTL)})
+	// In production the in-process take exits, so no live lease owner remains;
+	// drop the lease this in-process take left behind to match.
+	if err := wblease.Default().Delete(workbench.Slugify("reuse"), "reuse", "claude-1"); err != nil {
+		t.Fatal(err)
+	}
+	wbpruneGit(t, repo, nil, "commit", "--allow-empty", "-q", "-m", "other lane lands")
+	_, b := takeJSON(t, "claude", "reuse")
+	if b["agent"] == "claude-1" {
+		t.Fatalf("a reused slot with uncommitted work must not be handed out: %+v", b)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "live-edit.txt")); err != nil || string(got) != "in progress" {
+		t.Fatalf("the live edit was moved or lost: %q %v", got, err)
+	}
+	if keeps := wbpruneGit(t, repo, nil, "branch", "--list", "keep/claude-1-*"); keeps != "" {
+		t.Fatalf("live work was swept to a keep branch: %s", keeps)
 	}
 }
