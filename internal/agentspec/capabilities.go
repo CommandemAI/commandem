@@ -70,7 +70,30 @@ type ProviderCapabilities struct {
 // CapabilityRegistry returns independent versioned evidence records. Live
 // model eligibility and protocol capabilities still require negotiation.
 func CapabilityRegistry() []ProviderCapabilities {
-	return []ProviderCapabilities{grokCapabilities()}
+	return []ProviderCapabilities{grokCapabilities(), antigravityCapabilities()}
+}
+
+func antigravityCapabilities() ProviderCapabilities {
+	return ProviderCapabilities{
+		ID: "antigravity", Label: "Antigravity", Binary: "agy",
+		Version: "agy 1.5.1+",
+		Route:   "agy --output-format stream-json --disable-slash-commands",
+		Modes: []Capability{
+			{ID: "default", Label: "Ask", Status: CapabilitySupported, Vendor: "Native `--sandbox`.", Adapter: "Commandem runs under macOS seatbelt confinement; approval gate disclosed as none until proven."},
+			{ID: "acceptEdits", Label: "Edits", Status: CapabilitySupported, Vendor: "Native `--sandbox --mode accept-edits`.", Adapter: "Commandem runs under macOS seatbelt confinement."},
+			{ID: "auto", Label: "Auto", Status: CapabilityUnsupported, Vendor: "Native auto is not an OS boundary.", Adapter: "Commandem refuses native `auto` on Antigravity."},
+			{ID: "plan", Label: "Plan", Status: CapabilitySupported, Vendor: "Native `--mode plan` is inert with slash commands disabled.", Adapter: "Commandem enforces read-only Plan via its PreToolUse gate plus macOS seatbelt confinement."},
+			{ID: "bypassPermissions", Label: "Full access", Status: CapabilitySupported, Vendor: "Native `--dangerously-skip-permissions`.", Adapter: "Commandem keeps interactive Full access confined under macOS seatbelt (own workbench/project, announce/announce_acks/squadrons/slots, provider state, temp; fail closed)."},
+			{ID: "yolo", Label: "YOLO (unconfined)", Status: CapabilityConditional, Vendor: "Native `--dangerously-skip-permissions` without OS sandbox.", Adapter: "Allowed only via the explicit two-key owner switch on a watched interactive turn with an independent gate; refused under COMMANDEM_AGENT_RUN or COMMANDEM_PLUGIN."},
+		},
+		Options: []Capability{
+			{ID: "sandbox", Label: "Sandbox profile", Status: CapabilitySupported, Vendor: "Native `--sandbox` plus Commandem macOS seatbelt (`sandbox-exec`).", Adapter: "Commandem enforces seatbelt confinement on unattended and interactive Full access turns and emits the shared SpawnDisclosure notice."},
+			{ID: "writable-roots", Label: "Writable roots", Status: CapabilitySupported, Vendor: "Seatbelt profile roots.", Adapter: "Own workbench/project, minimal Commandem store subpaths (announce, announce_acks, squadrons, slots), provider state, and per-turn temp scratch; support root, policy, and sibling workbenches stay read-only."},
+			{ID: "model", Label: "Models", Status: CapabilityConditional, Vendor: "CLI `--model <MODEL>`.", Adapter: "Passed when explicitly selected; omitted for default."},
+			{ID: "effort", Label: "Reasoning effort", Status: CapabilityConditional, Vendor: "CLI `--effort <EFFORT>`.", Adapter: "Passed when explicitly selected; omitted for default."},
+			{ID: "resume", Label: "Resume", Status: CapabilitySupported, Vendor: "CLI `--conversation <ID>`.", Adapter: "Passed on resume; `--new-project` used on new conversations."},
+		},
+	}
 }
 
 func grokCapabilities() ProviderCapabilities {
