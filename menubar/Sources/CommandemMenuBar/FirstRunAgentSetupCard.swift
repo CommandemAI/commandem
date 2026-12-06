@@ -4,7 +4,7 @@ import SwiftUI
 struct FirstRunAgentSetupCard: View {
     let addProject: () -> Void
     private let preview: Bool
-    private let onInstalled: (([String]) -> Void)?
+    private let onInstalled: (([AgentInstallWire.Row]) -> Void)?
     @State private var wizard: AgentInstallModel
     private static let defaultSelection = ["claude", "codex", "antigravity"].joined(separator: ",")
     @AppStorage("firstRun.selectedAgents") private var savedSelection = FirstRunAgentSetupCard.defaultSelection
@@ -27,7 +27,7 @@ struct FirstRunAgentSetupCard: View {
     }
 
     init(commandemPath: String?, previewPhase: Phase? = nil,
-         onInstalled: (([String]) -> Void)? = nil, addProject: @escaping () -> Void) {
+         onInstalled: (([AgentInstallWire.Row]) -> Void)? = nil, addProject: @escaping () -> Void) {
         self.addProject = addProject
         self.onInstalled = onInstalled
         preview = previewPhase != nil
@@ -208,7 +208,7 @@ struct FirstRunAgentSetupCard: View {
         if let onInstalled {
             pendingSignIn = ""
             phase = .complete
-            onInstalled(ids)
+            onInstalled(ids.compactMap(agent))
             return
         }
         for id in ids {
