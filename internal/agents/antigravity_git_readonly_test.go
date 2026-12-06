@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-// A read-only git call with -C <repo root> must not be a protected control just
+// A git call with -C <repo root> must not be a protected control just
 // because the root is an ancestor of the hook config.
-func TestAntigravityGitCReadOnlyIsNotProtectedControl(t *testing.T) {
+func TestAntigravityGitProtectedControlClassification(t *testing.T) {
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, ".agents"), 0700); err != nil {
 		t.Fatal(err)
@@ -29,7 +29,20 @@ func TestAntigravityGitCReadOnlyIsNotProtectedControl(t *testing.T) {
 		{"git -C " + root + " rev-parse HEAD", false},
 		{"git -C " + root + " show x > " + hooks, true},
 		{"git -C " + root + " diff --output=" + hooks, true},
-		{"git -C " + root + " commit -m x", true},
+		{"git -C " + root + " commit -m x", false},
+		{"git -C " + root + " clean -fdx", true},
+		{"git -C " + root + " clean -fdxe README.md", true},
+		{"git -C " + root + " clean -fdxeexample .agents/hooks.json README.md", true},
+		{"git -C " + root + " clean -fdx -- README.md", false},
+		{"git -c core.hooksPath=x commit", true},
+		{"git -c core.hookspath=x commit", true},
+		{"git --git-dir .git commit", true},
+		{"git --work-tree=. commit", true},
+		{"git -C " + root + " restore README.md", false},
+		{"git -C " + root + " -C .agents restore hooks.json", true},
+		{"git -C " + root + " checkout other-branch", true},
+		{"git -C " + root + " apply patch.diff", true},
+		{"git -C " + root + " commit -m x > " + hooks, true},
 		{"git -C " + root + " checkout -- .agents/hooks.json", true},
 		{"git -C " + root + " reset --hard", true},
 		{"git -C " + root + " restore .agents/hooks.json", true},
