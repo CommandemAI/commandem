@@ -1257,7 +1257,7 @@ struct ChatPaneView: View {
                     // button and the scrollbar collided with it in the live capture).
                     chatHeaderOverflowMenu
                     Spacer(minLength: 6)
-                    if !compact {
+                    if ComposerStripMetrics.weeklyMeterShown(compact: compact) {
                         if SeededDemoWorkspace.active {
                             Text("Demo · no provider usage")
                                 .font(.caption2).foregroundStyle(.secondary)
@@ -1273,7 +1273,7 @@ struct ChatPaneView: View {
                     // glyph's popover (ChatHeaderTelemetry's `extra`) -- the
                     // strip itself shows only the live connection dot + the
                     // compact ctx%/cost readout.
-                    ChatHeaderTelemetry(chat: chat, compact: true, extra: { AnyView(overflowDetail) },
+                    ChatHeaderTelemetry(chat: chat, compact: true, compactStrip: compact, extra: { AnyView(overflowDetail) },
                                         agent: chatAgent, claudeUsage: usage, codexQuota: codexQuota)
                 }
                 .fixedSize(horizontal: false, vertical: true)

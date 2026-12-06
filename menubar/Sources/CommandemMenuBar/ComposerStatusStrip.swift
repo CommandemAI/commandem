@@ -39,9 +39,9 @@ enum ComposerStripMetrics {
     /// always offered, and when it is on screen at a compact width the
     /// context readout yields to the glyph's dot (context stays in its hover
     /// and popover).
-    static func weeklyMeterShown(compact: Bool) -> Bool { !compact }
+    static func weeklyMeterShown(compact: Bool) -> Bool { true }
 
-    static func contextLabelYields(compact: Bool, weeklyAvailable: Bool) -> Bool { false }
+    static func contextLabelYields(compact: Bool, weeklyAvailable: Bool) -> Bool { compact && weeklyAvailable }
 
     /// A fixed height for the strip's GeometryReader (which otherwise
     /// greedily fills BOTH dimensions). Sized for the icon-only chip's

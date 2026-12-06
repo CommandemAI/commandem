@@ -982,7 +982,10 @@ enum Snapshot {
         chat.promptTokens = 160_000
         chat.tokenUsageReported = true
         for (name, width) in [("composer-usage-clarity-wide", CGFloat(820)),
-                              ("composer-usage-clarity-360", CGFloat(360))] {
+                              ("composer-usage-clarity-360", CGFloat(360)),
+                              ("composer-usage-over-context-385", CGFloat(385)),
+                              ("composer-usage-over-context-385-light", CGFloat(385))] {
+            let scheme: ColorScheme = name.hasSuffix("-light") ? .light : .dark
             shot(name, into: dir, size: CGSize(width: width, height: 240)) {
                 ChatPaneView(project: "Synthetic metrics", model: model, chat: chat,
                     mode: .constant("default"), chatModel: .constant("opus"),
@@ -991,7 +994,7 @@ enum Snapshot {
                     reloadNonce: .constant(0), findRequest: .constant(0), usage: report)
                     .composerBox
                     .defaultAppStorage(defaults)
-                    .preferredColorScheme(.dark)
+                    .preferredColorScheme(scheme)
             }
         }
         // Trigger 2026-11-30: two panes on different logins showed Weekly 11% and
