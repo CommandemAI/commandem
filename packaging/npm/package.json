@@ -11,7 +11,7 @@
   ],
   "homepage": "https://github.com/CommandemAI/commandem",
   "bugs": "https://github.com/CommandemAI/commandem/issues",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "author": "Scarcrux",
   "repository": {
     "type": "git",
