@@ -44,6 +44,7 @@ func TestAntigravitySandboxConfinement_ExactRoots(t *testing.T) {
 		ownWorkbench,
 		announce.Dir(),
 		announce.AckDir(),
+		announce.NamedDir(),
 		squadron.DefaultDir(),
 		buildslot.Dir(),
 	}
