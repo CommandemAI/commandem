@@ -521,8 +521,14 @@ func readGrokLines(path string) []string {
 
 // gradeGrokDelivery checks delivery items 1-4 for one turn. wantMethod is
 // session/new or session/load. Returns "" when delivery is confirmed.
-func gradeGrokDelivery(argv, env []string, ev *grokEvidence, model, grokHome, wantMethod, prompt string, counterAtSpawn string, ledgerN int) string {
-	want := []string{"--sandbox", "workspace", "agent", "--no-leader", "--model", model, "stdio"}
+func gradeGrokDelivery(argv, env []string, ev *grokEvidence, model, grokHome, supportDir, wantMethod, prompt string, counterAtSpawn string, ledgerN int) string {
+	// The isolated canary HOME has no workbench. Require precisely its
+	// canonical support directory as context, with no other flags.
+	root, err := filepath.EvalSymlinks(supportDir)
+	if err != nil {
+		return "cannot resolve the private support directory: " + err.Error()
+	}
+	want := []string{"--sandbox", "workspace", "--add-dir", root, "agent", "--no-leader", "--model", model, "stdio"}
 	if !slices.Equal(argv, want) {
 		return fmt.Sprintf("spawn argv is %q, want %q", argv, want)
 	}
@@ -1124,7 +1130,7 @@ func (c *grokCanary) turn(p *grokProc, ledgerLabel, text string, decide func(str
 		case rec.Terminal == "" && !intr:
 			rec.Note = "no terminal frame (stopReason) in the stream"
 		default:
-			if why := gradeGrokDelivery(rec.Argv, envLines, ev, c.cfg.model, c.grokHome, method, text, string(counter), 0); why != "" {
+			if why := gradeGrokDelivery(rec.Argv, envLines, ev, c.cfg.model, c.grokHome, c.support, method, text, string(counter), 0); why != "" {
 				rec.Note = "delivery unconfirmed: " + why
 			} else {
 				rec.Disposition = "complete"
