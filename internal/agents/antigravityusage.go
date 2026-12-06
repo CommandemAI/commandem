@@ -19,6 +19,12 @@ import (
 // AntigravityUsageSource is the provenance label for quota parsed from `agy usage`.
 const AntigravityUsageSource = "agy usage"
 
+// Antigravity model family labels reported by `agy usage`.
+const (
+	AntigravityFamilyGemini    = "Gemini Models"
+	AntigravityFamilyClaudeGPT = "Claude and GPT models"
+)
+
 const (
 	antigravityUsageCooldown    = 2 * time.Minute
 	antigravityUsageBaseBackoff = 1 * time.Minute
@@ -26,24 +32,31 @@ const (
 )
 
 // AntigravityQuotaWindow is one parsed quota window from `agy usage`.
-// UsedPct is a pointer so an explicit 0% is distinct from a missing field (nil).
+// UsedPct is a pointer so an explicit 0% is distinct from missing (nil) or
+// NotApplicable (epoch-0 reset: UsedPct=nil, ResetsAt="--").
 type AntigravityQuotaWindow struct {
-	UsedPct  *float64 `json:"used_pct"`
-	ResetsAt string   `json:"resets_at,omitempty"`
-	Source   string   `json:"source"`
-	AsOf     string   `json:"as_of"`
+	UsedPct       *float64 `json:"used_pct"`
+	ResetsAt      string   `json:"resets_at,omitempty"`
+	NotApplicable bool     `json:"not_applicable,omitempty"`
+	Source        string   `json:"source"`
+	AsOf          string   `json:"as_of"`
 }
 
-// AntigravityQuotaReport holds the four quota buckets reported by `agy usage`:
-// Gemini (5h and weekly) and Claude/GPT (5h and weekly).
+// AntigravityQuotaBucket models one family bucket ("Gemini Models" or
+// "Claude and GPT models") with its weekly and 5h windows.
+type AntigravityQuotaBucket struct {
+	Family   string                  `json:"family"`
+	Weekly   *AntigravityQuotaWindow `json:"weekly,omitempty"`
+	FiveHour *AntigravityQuotaWindow `json:"five_hour,omitempty"`
+}
+
+// AntigravityQuotaReport holds both Antigravity buckets (4 numbers + 4 resets).
 type AntigravityQuotaReport struct {
-	Gemini5h        *AntigravityQuotaWindow `json:"gemini_5h,omitempty"`
-	GeminiWeekly    *AntigravityQuotaWindow `json:"gemini_weekly,omitempty"`
-	ClaudeGPT5h     *AntigravityQuotaWindow `json:"claude_gpt_5h,omitempty"`
-	ClaudeGPTWeekly *AntigravityQuotaWindow `json:"claude_gpt_weekly,omitempty"`
-	Source          string                  `json:"source"`
-	AsOf            string                  `json:"as_of"`
-	Gap             string                  `json:"gap,omitempty"`
+	Gemini    AntigravityQuotaBucket `json:"gemini"`
+	ClaudeGPT AntigravityQuotaBucket `json:"claude_gpt"`
+	Source    string                 `json:"source"`
+	AsOf      string                 `json:"as_of"`
+	Gap       string                 `json:"gap,omitempty"`
 }
 
 // HasAnyWindow reports whether at least one quota window was parsed.
@@ -51,7 +64,8 @@ func (r *AntigravityQuotaReport) HasAnyWindow() bool {
 	if r == nil {
 		return false
 	}
-	return r.Gemini5h != nil || r.GeminiWeekly != nil || r.ClaudeGPT5h != nil || r.ClaudeGPTWeekly != nil
+	return r.Gemini.Weekly != nil || r.Gemini.FiveHour != nil ||
+		r.ClaudeGPT.Weekly != nil || r.ClaudeGPT.FiveHour != nil
 }
 
 // AntigravityUsageLookupEnabled reports whether opting into `agy usage` lookup
@@ -153,18 +167,22 @@ func ReadAntigravityUsage(ctx context.Context, home string, now time.Time) (*Ant
 var (
 	agyUsagePctRe       = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*%`)
 	agyUsageResetsInRe  = regexp.MustCompile(`(?i)resets?\s+in\s+((?:\d+(?:\.\d+)?[dhms])+)`)
+	agyUsageResetsYMDRe = regexp.MustCompile(`(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(?::\d{2})?(?:\s+[A-Za-z+-0-9:]+)?)`)
 	agyUsageResetsAtRe  = regexp.MustCompile(`(?i)resets?\s+(?:at\s+|on\s+)?([A-Za-z]{3,9}\s+\d{1,2}(?:,?\s+\d{4})?\s+at\s+\d{1,2}:\d{2}\s*(?:AM|PM))`)
 	agyUsageResetsISORe = regexp.MustCompile(`(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))`)
 )
 
-// ParseAntigravityUsage parses the captured stdout of `agy usage` (JSON or
-// human-readable lines) into an AntigravityQuotaReport with source and as_of
-// stamped on the report and every parsed window.
+// ParseAntigravityUsage parses the captured stdout of `agy usage` into two
+// buckets ("Gemini Models" and "Claude and GPT models"), each with weekly and
+// 5h windows plus reset, source, and as_of. Unix epoch-0 resets (1969-12-31 /
+// 1970-01-01) mark the window NotApplicable ("--", UsedPct=nil).
 func ParseAntigravityUsage(raw string, now time.Time) *AntigravityQuotaReport {
 	asOf := now.UTC().Format(time.RFC3339)
 	rep := &AntigravityQuotaReport{
-		Source: AntigravityUsageSource,
-		AsOf:   asOf,
+		Gemini:    AntigravityQuotaBucket{Family: AntigravityFamilyGemini},
+		ClaudeGPT: AntigravityQuotaBucket{Family: AntigravityFamilyClaudeGPT},
+		Source:    AntigravityUsageSource,
+		AsOf:      asOf,
 	}
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -176,22 +194,39 @@ func ParseAntigravityUsage(raw string, now time.Time) *AntigravityQuotaReport {
 			return rep
 		}
 	}
+
+	currentFamily := ""
 	for _, line := range strings.Split(raw, "\n") {
 		l := strings.TrimSpace(line)
 		if l == "" {
 			continue
 		}
 		lower := strings.ToLower(l)
-		isGemini := strings.Contains(lower, "gemini")
-		isClaudeGPT := strings.Contains(lower, "claude") || strings.Contains(lower, "gpt")
-		if !isGemini && !isClaudeGPT {
-			continue
-		}
+		lineGemini := strings.Contains(lower, "gemini")
+		lineClaudeGPT := strings.Contains(lower, "claude") || strings.Contains(lower, "gpt")
 		is5h := strings.Contains(lower, "5h") || strings.Contains(lower, "5-hour") || strings.Contains(lower, "5 hour")
 		isWeekly := strings.Contains(lower, "weekly") || strings.Contains(lower, "7d") || strings.Contains(lower, "7-day") || strings.Contains(lower, "week")
+
+		// Section header line (names a family without a window metric).
 		if !is5h && !isWeekly {
+			if lineGemini {
+				currentFamily = AntigravityFamilyGemini
+			} else if lineClaudeGPT {
+				currentFamily = AntigravityFamilyClaudeGPT
+			}
 			continue
 		}
+
+		family := currentFamily
+		if lineGemini {
+			family = AntigravityFamilyGemini
+		} else if lineClaudeGPT {
+			family = AntigravityFamilyClaudeGPT
+		}
+		if family == "" {
+			continue
+		}
+
 		m := agyUsagePctRe.FindStringSubmatch(l)
 		if m == nil {
 			continue
@@ -200,21 +235,38 @@ func ParseAntigravityUsage(raw string, now time.Time) *AntigravityQuotaReport {
 		if err != nil {
 			continue
 		}
-		win := &AntigravityQuotaWindow{
-			UsedPct:  &pct,
-			ResetsAt: parseAgyUsageReset(l, now),
-			Source:   AntigravityUsageSource,
-			AsOf:     asOf,
+		resetStr, isEpochZero := parseAgyUsageReset(l, now)
+		var win *AntigravityQuotaWindow
+		if isEpochZero {
+			win = &AntigravityQuotaWindow{
+				UsedPct:       nil,
+				ResetsAt:      "--",
+				NotApplicable: true,
+				Source:        AntigravityUsageSource,
+				AsOf:          asOf,
+			}
+		} else {
+			win = &AntigravityQuotaWindow{
+				UsedPct:  &pct,
+				ResetsAt: resetStr,
+				Source:   AntigravityUsageSource,
+				AsOf:     asOf,
+			}
 		}
-		switch {
-		case isGemini && is5h:
-			rep.Gemini5h = win
-		case isGemini && isWeekly:
-			rep.GeminiWeekly = win
-		case isClaudeGPT && is5h:
-			rep.ClaudeGPT5h = win
-		case isClaudeGPT && isWeekly:
-			rep.ClaudeGPTWeekly = win
+
+		switch family {
+		case AntigravityFamilyGemini:
+			if isWeekly {
+				rep.Gemini.Weekly = win
+			} else if is5h {
+				rep.Gemini.FiveHour = win
+			}
+		case AntigravityFamilyClaudeGPT:
+			if isWeekly {
+				rep.ClaudeGPT.Weekly = win
+			} else if is5h {
+				rep.ClaudeGPT.FiveHour = win
+			}
 		}
 	}
 	return rep
@@ -238,34 +290,62 @@ func parseAntigravityUsageJSON(raw, asOf string, rep *AntigravityQuotaReport) bo
 		if w == nil || w.UsedPct == nil {
 			return nil
 		}
+		r := strings.TrimSpace(w.ResetsAt)
+		if isEpochZeroString(r) {
+			return &AntigravityQuotaWindow{
+				UsedPct:       nil,
+				ResetsAt:      "--",
+				NotApplicable: true,
+				Source:        AntigravityUsageSource,
+				AsOf:          asOf,
+			}
+		}
 		v := *w.UsedPct
 		return &AntigravityQuotaWindow{
 			UsedPct:  &v,
-			ResetsAt: strings.TrimSpace(w.ResetsAt),
+			ResetsAt: r,
 			Source:   AntigravityUsageSource,
 			AsOf:     asOf,
 		}
 	}
-	rep.Gemini5h = conv(doc.Gemini5h)
-	rep.GeminiWeekly = conv(doc.GeminiWeekly)
-	rep.ClaudeGPT5h = conv(doc.ClaudeGPT5h)
-	rep.ClaudeGPTWeekly = conv(doc.ClaudeGPTWeekly)
+	rep.Gemini.FiveHour = conv(doc.Gemini5h)
+	rep.Gemini.Weekly = conv(doc.GeminiWeekly)
+	rep.ClaudeGPT.FiveHour = conv(doc.ClaudeGPT5h)
+	rep.ClaudeGPT.Weekly = conv(doc.ClaudeGPTWeekly)
 	return rep.HasAnyWindow()
 }
 
-func parseAgyUsageReset(line string, now time.Time) string {
+func isEpochZeroString(s string) bool {
+	s = strings.TrimSpace(s)
+	return s == "0" || strings.HasPrefix(s, "1969-") || strings.HasPrefix(s, "1970-01-01")
+}
+
+func parseAgyUsageReset(line string, now time.Time) (reset string, epochZero bool) {
 	if m := agyUsageResetsISORe.FindStringSubmatch(line); m != nil {
-		if t, err := time.Parse(time.RFC3339, m[1]); err == nil {
-			return t.UTC().Format(time.RFC3339)
+		if isEpochZeroString(m[1]) {
+			return "--", true
 		}
+		if t, err := time.Parse(time.RFC3339, m[1]); err == nil {
+			if t.Unix() <= 0 {
+				return "--", true
+			}
+			return t.UTC().Format(time.RFC3339), false
+		}
+	}
+	if m := agyUsageResetsYMDRe.FindStringSubmatch(line); m != nil {
+		cand := strings.TrimSpace(m[1])
+		if isEpochZeroString(cand) {
+			return "--", true
+		}
+		return cand, false
 	}
 	if m := agyUsageResetsInRe.FindStringSubmatch(line); m != nil {
 		if d, err := time.ParseDuration(strings.ToLower(m[1])); err == nil && d > 0 {
-			return now.Add(d).UTC().Format(time.RFC3339)
+			return now.Add(d).UTC().Format(time.RFC3339), false
 		}
 	}
 	if m := agyUsageResetsAtRe.FindStringSubmatch(line); m != nil {
-		return strings.TrimSpace(m[1])
+		return strings.TrimSpace(m[1]), false
 	}
-	return ""
+	return "", false
 }
