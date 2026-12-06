@@ -3531,8 +3531,14 @@ final class CommandemChat {
         // another home and could not find the conversation (2026-12-06).
         let adoptedAccount = AgentAccountPrefs.supports(agent)
             ? AgentAccountPrefs.account(agent: agent, for: project, preferenceKey: preferenceKey) : "default"
-        lastStartArgs = StartArgs(commandemPath: commandemPath, project: project, mode: "default",
-                                  model: "", effort: "", agent: agent, account: adoptedAccount,
+        // Mode, model and effort come from the same saved tab settings, so a
+        // restart of an adopted chat does not fall back to defaults.
+        let pk = preferenceKey ?? project
+        lastStartArgs = StartArgs(commandemPath: commandemPath, project: project,
+                                  mode: ChatModePrefs.mode(for: project, agent: agent, preferenceKey: pk),
+                                  model: ChatModelPrefs.model(for: project, agent: agent, preferenceKey: pk),
+                                  effort: ChatEffortPrefs.effort(for: project, agent: agent, preferenceKey: pk),
+                                  agent: agent, account: adoptedAccount,
                                   workbench: false, noSeed: false, privacyMode: .standard)
         var initial = ChatLaneLifecycle.initialMetadata
         initial.transportDir = transportDir
