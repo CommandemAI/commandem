@@ -39,7 +39,7 @@ enum AgentAutonomyChoice: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .askRiskyOnly: return "Ask only for risky actions"
-        case .fullAccess: return "Full access"
+        case .fullAccess: return ChatModeDisplayLabel.fullAuto.rawValue
         case .askForEverything: return "Ask for everything"
         }
     }
