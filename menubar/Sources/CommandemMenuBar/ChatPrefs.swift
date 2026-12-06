@@ -111,7 +111,16 @@ enum ChatModePrefs {
     }
 
     static func providerLabel(_ mode: String, agent: String) -> String {
-        switch effective(mode, agent: agent) {
+        let effectiveMode = effective(mode, agent: agent)
+        if agent == "gemini" {
+            switch effectiveMode {
+            case "default": return "Default"
+            case "acceptEdits": return "Auto Edit"
+            case "bypassPermissions": return "YOLO"
+            default: break
+            }
+        }
+        switch effectiveMode {
         case "acceptEdits": return "Accept edits"
         case "plan": return "Plan"
         case "auto": return "Auto"
