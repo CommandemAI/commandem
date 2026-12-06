@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 )
@@ -50,5 +51,42 @@ func approveAllProtected(tool, command, filePath string) string {
 		return "destructive command"
 	}
 	_ = tool
+	return ""
+}
+
+// approveAllEngineBlock is the protected-set check for an engine's native
+// approval request (Codex, Antigravity): the same floor, posture-file,
+// going-public, hook and destructive rules the Claude gate applies. It
+// returns why the request stays protected, or "" when approve-all may
+// accept it. A request it cannot classify (no command and no file path)
+// stays protected.
+func approveAllEngineBlock(command string, paths []string, workingDir string) string {
+	if strings.TrimSpace(command) == "" && len(paths) == 0 {
+		return "unclassified request"
+	}
+	if command != "" {
+		if _, floor := MatchFloorTool("Bash", command); floor {
+			return "hard floor"
+		}
+		if why := approveAllProtected("Bash", command, ""); why != "" {
+			return why
+		}
+		in, _ := json.Marshal(map[string]string{"command": command})
+		if len(sharedPostureTargets(hookPayload{ToolName: "Bash", ToolInput: in}, workingDir)) > 0 {
+			return "posture or permission file"
+		}
+	}
+	for _, path := range paths {
+		if strings.TrimSpace(path) == "" {
+			return "unclassified file target"
+		}
+		if why := approveAllProtected("Edit", "", path); why != "" {
+			return why
+		}
+		in, _ := json.Marshal(map[string]string{"file_path": path})
+		if len(sharedPostureTargets(hookPayload{ToolName: "Edit", ToolInput: in}, workingDir)) > 0 {
+			return "posture or permission file"
+		}
+	}
 	return ""
 }
