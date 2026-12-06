@@ -317,18 +317,46 @@ final class ComposerRecallMountedTests: XCTestCase {
 
     /// On timeout the failure names the call site (line) and the measured wait,
     /// so a loaded-machine miss is distinguishable from a logic failure.
+    ///
+    /// Sleep does not publish a recall. Up, Down, and Escape defer the hook
+    /// onto a MainActor task, and the native field copies the draft only in
+    /// updateNSView. These hosts sit offscreen and cannot become key, so a
+    /// loaded machine skips their layout: historyIndex moves while field.string
+    /// stays on the stash for the whole bound. Yield runs the deferred hook,
+    /// then layout applies the binding. The run-loop slice still waits on
+    /// owned child processes. A met condition returns before any of that.
     private func until(_ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws -> Bool {
         let start = ProcessInfo.processInfo.systemUptime
         let deadline = start + Self.waitBound
         while !condition(), ProcessInfo.processInfo.systemUptime < deadline {
-            try await Task.sleep(for: .milliseconds(10))
+            await Task.yield()
+            pumpOffscreenHosts()
+            if condition() { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
         }
         let met = condition()
         if !met {
             let waited = ProcessInfo.processInfo.systemUptime - start
-            XCTFail("WAIT_TIMEOUT line=\(line) waited=\(String(format: "%.2f", waited))s bound=\(Self.waitBound)s", file: file, line: line)
+            XCTFail("WAIT_TIMEOUT line=\(line) waited=\(String(format: "%.2f", waited))s bound=\(Self.waitBound)s offscreen=\(offscreenHostCount)", file: file, line: line)
         }
         return met
+    }
+
+    /// Fixture windows only. A production window can become key; forcing
+    /// layout on every window would disturb other suites that share this process.
+    private func pumpOffscreenHosts() {
+        for case let window as OffscreenWindow in NSApp.windows {
+            window.contentView?.layoutSubtreeIfNeeded()
+        }
+    }
+
+    private var offscreenHostCount: Int {
+        NSApp.windows.reduce(0) { $0 + ($1 is OffscreenWindow ? 1 : 0) }
+    }
+
+    private func recallWitness(_ fixture: Fixture, _ field: ComposerTextView) -> String {
+        let index = fixture.driver.pane.map { $0.historyIndex.map(String.init) ?? "nil" } ?? "no-pane"
+        return "field=\(field.string) index=\(index) recalling=\(field.isRecalling)"
     }
 
     private func admittedEditor(_ fixture: Fixture) async throws -> ComposerTextView {
@@ -589,7 +617,7 @@ final class ComposerRecallMountedTests: XCTestCase {
                 try up(field)
                 let targetIndex = expected.count - 1 - offset
                 let recalled = try await until { field.string == text && fixture.driver.pane?.historyIndex == targetIndex }
-                XCTAssertTrue(recalled, "Newest-first actual mounted recall: \(caseID)")
+                XCTAssertTrue(recalled, "Newest-first actual mounted recall: \(caseID) \(recallWitness(fixture, field))")
             }
             let entries = try XCTUnwrap(fixture.driver.pane?.historyEntries)
             XCTAssertEqual(entries.count, expected.count, caseID)
@@ -605,18 +633,18 @@ final class ComposerRecallMountedTests: XCTestCase {
             for (offset, text) in expected.dropLast().reversed().enumerated() {
                 XCTAssertTrue(try selector(field, #selector(NSResponder.moveDown(_:))))
                 let recalled = try await until { field.string == text && fixture.driver.pane?.historyIndex == offset + 1 }
-                XCTAssertTrue(recalled, caseID)
+                XCTAssertTrue(recalled, "\(caseID) \(recallWitness(fixture, field))")
             }
             XCTAssertTrue(try selector(field, #selector(NSResponder.moveDown(_:))))
             let restored = try await until { field.string == stash && fixture.driver.pane?.historyIndex == nil }
-            XCTAssertTrue(restored, "Down restores exact stash: \(caseID)")
+            XCTAssertTrue(restored, "Down restores exact stash: \(caseID) \(recallWitness(fixture, field))")
             try up(field)
             guard try await until({ fixture.driver.pane?.historyIndex != nil }) else {
                 XCTFail("INSTRUMENT_INVALID: second cycle not admitted: \(caseID)"); return
             }
             XCTAssertTrue(try selector(field, #selector(NSResponder.cancelOperation(_:))))
             let escapeRestored = try await until { field.string == stash && fixture.driver.pane?.historyIndex == nil }
-            XCTAssertTrue(escapeRestored)
+            XCTAssertTrue(escapeRestored, "Escape restores exact stash: \(caseID) \(recallWitness(fixture, field))")
             XCTAssertEqual(fixture.chat.processIdentifierForTesting, originalOwnedPID, "One matrix case must never restart its owned peer")
             XCTAssertEqual(fixture.pageRequestCount, 0)
             print("COMPOSER_RECALL_MATRIX case=\(caseID) handlerAgent=\(agent) mounted=true sameOwnedPID=\(fixture.chat.processIdentifierForTesting == originalOwnedPID) inputs=\(expected.count) requests=\(fixture.pageRequestCount)")
