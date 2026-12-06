@@ -91,6 +91,19 @@ enum CommanderSummon {
     /// claude's documented delegation trigger. The displayed user bubble keeps
     /// the raw text; only the bytes sent to claude carry this.
     static func delegationPrompt(task: String, agentName: String) -> String {
-        "Use the \(slug(agentName)) subagent to handle this request:\n\n\(task)"
+        // A slash command ("/compact") is the provider's own command: bare, never wrapped.
+        if task.hasPrefix("/") { return task }
+        return "Use the \(slug(agentName)) subagent to handle this request:\n\n\(task)"
+    }
+
+    /// The bytes sent to claude for a message the composer is sending: the
+    /// summon delegation when `typed` names the agent, else `typed` itself.
+    /// One path for the composer and the Admiral relay, so a rule here holds
+    /// for both.
+    static func outgoing(typed: String, agentName: String) -> String {
+        if let task = parse(typed, agentName: agentName) {
+            return delegationPrompt(task: task, agentName: agentName)
+        }
+        return typed
     }
 }
