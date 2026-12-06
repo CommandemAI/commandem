@@ -124,6 +124,7 @@ func TestPrivacyContextClassifiedBeforeSDKWrite(t *testing.T) {
 					if _, err := reseed.Append("context-fixture-session", "- "+body); err != nil {
 						t.Fatal(err)
 					}
+					reseed.NoteBoundary("context-fixture-session")
 					holder.primeFromResume("context-fixture-session", nil)
 				case "continuation":
 					path := filepath.Join(t.TempDir(), "synthetic.jsonl")
