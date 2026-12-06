@@ -92,7 +92,9 @@ func runScopeAt(t *testing.T, work, base, head string, env ...string) (string, s
 		"--repo", work, "--base", base, "--head", head, "--out", out)
 	// Fixture modules do not contain the real always-run packages; unless a test
 	// sets its own list, none is required (an empty list means no always-run set).
-	cmd.Env = append(append(os.Environ(), "COMMANDEM_PUSH_SCOPE_ALWAYS="), env...)
+	// The importer-closure tests pin the WIDE scope; narrow-default tests pass
+	// "COMMANDEM_PUSH_WIDE=" (later env entries win).
+	cmd.Env = append(append(os.Environ(), "COMMANDEM_PUSH_SCOPE_ALWAYS=", "COMMANDEM_PUSH_WIDE=1"), env...)
 	raw, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("push-scope: %v\n%s", err, raw)
@@ -736,5 +738,33 @@ func TestScopedPushFallsBackToFullWhenAnAlwaysRunPackageIsMissing(t *testing.T) 
 	home, work, base = scanFixture(t, always)
 	if line, _, _, _ := runScopeAt(t, work, base, scopeRev(t, home, work, "HEAD"), "COMMANDEM_PUSH_SCOPE_ALWAYS="+strings.Join(always, ",")); !strings.HasPrefix(line, "scoped:") {
 		t.Fatalf("control: all present must stay scoped, got %q", line)
+	}
+}
+
+// Owner decision 2026-12-06: by default a push tests only the changed
+// packages (no importer closure, no e2e for a reserved or cmd change); the
+// nightly full suite is the backstop. Seen red before the change: the default
+// scope was a plus importers b and d.
+func TestScopedPushDefaultIsChangedPackagesOnly(t *testing.T) {
+	home := t.TempDir()
+	work := filepath.Join(home, "scope")
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mustHookGit(t, home, work, "init", "-q", "-b", "main")
+	mustHookGit(t, home, work, "config", "user.email", "t@e.com")
+	mustHookGit(t, home, work, "config", "user.name", "t")
+	scopeModule(t, home, work)
+	c0 := scopeRev(t, home, work, "HEAD")
+	commitFile(t, home, work, "a/a.go", "package a\n\nfunc A() int { return 2 }\n", "fix: change a")
+	c1 := scopeRev(t, home, work, "HEAD")
+	line, pk, _, _ := runScopeAt(t, work, c0, c1, "COMMANDEM_PUSH_WIDE=")
+	if !strings.HasPrefix(line, "scoped:") || pk != "example.com/scope/a\n" {
+		t.Fatalf("default scope must be the changed package alone (%s):\n%s", line, pk)
+	}
+	// Control: the wide mode on the same range still adds the importers.
+	_, wide, _, _ := runScopeAt(t, work, c0, c1)
+	if wide == pk {
+		t.Fatalf("control: wide scope must differ from the narrow default:\n%s", wide)
 	}
 }

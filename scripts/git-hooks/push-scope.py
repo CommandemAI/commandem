@@ -184,7 +184,7 @@ def main():
     heavy = set() if reserved else {cmd_pkg, e2e}
     if reserved and e2e not in pkgs:
         full("reserved scope could not find the e2e package")
-    if cmd_pkg in changed_pkgs and e2e in pkgs:
+    if cmd_pkg in changed_pkgs and e2e in pkgs and os.environ.get("COMMANDEM_PUSH_WIDE") == "1":
         changed_pkgs.add(e2e)
 
     rdeps = {}
@@ -192,7 +192,7 @@ def main():
         for dep in deps:
             rdeps.setdefault(dep, set()).add(ip)
     scope = set(changed_pkgs)
-    if reserved:
+    if reserved and os.environ.get("COMMANDEM_PUSH_WIDE") == "1":
         scope.add(e2e)
     always = {mod + "/internal/" + n for n in always_run_names()}
     missing = sorted(p for p in always if p not in pkgs)
@@ -200,7 +200,17 @@ def main():
         # A renamed or deleted package must not shrink the list silently.
         full("always-run package missing (%s); update ALWAYS_RUN in push-scope.py" % ", ".join(m.split("/internal/")[-1] for m in missing))
     scope |= always
-    queue = list(changed_pkgs)
+    if os.environ.get("COMMANDEM_PUSH_WIDE") != "1":
+        # NARROW SCOPE (owner decision 2026-12-06): a push tests only the
+        # changed packages plus the always-run set. No importer closure, no
+        # reserved-package e2e: that made every push nearly the whole suite
+        # (225 to 231 of 340 packages, about 30 min). The nightly full suite
+        # is the backstop, and the fresh-green check still requires a recent
+        # full pass. COMMANDEM_PUSH_WIDE=1 restores the importer closure.
+        scope = set(changed_pkgs) | always
+        queue = []
+    else:
+        queue = list(changed_pkgs)
     while queue:
         cur = queue.pop()
         for r in rdeps.get(cur, ()):
