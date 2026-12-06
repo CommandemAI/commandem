@@ -1,7 +1,6 @@
 package workbench
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -42,7 +41,7 @@ func KeepWork(repo string, st State, now time.Time) (KeptWork, error) {
 	if err := checkKeepGitOperation(st.Dir); err != nil {
 		return KeptWork{}, err
 	}
-	branch := "keep/" + slot + "-" + now.UTC().Format("20060102T150405.000000000Z")
+	branch := "keep/" + slot + "-" + now.UTC().Format(keepBranchTime)
 	ref := "refs/heads/" + branch
 	// Reserve the recovery name before running commit hooks. If this fails
 	// (including a namespace collision), no Git staging or commit occurred.
@@ -181,13 +180,20 @@ func verifyKeepRef(repo string, kept KeptWork) error {
 	return nil
 }
 
-// RemoveKeptWork removes a clean worktree using Git's nonforced operation,
-// then deletes only the exact agent ref backed by the still-verified keep ref.
+// RemoveKeptWork removes a clean worktree using Git's nonforced operation.
+// It retires a leftover agent/<slot> ref first, then deletes only the exact
+// checked-out ref backed by the still-verified keep ref.
 func RemoveKeptWork(repo string, st State, kept KeptWork) error {
 	if err := verifyKeepWorktree(st, kept.Head); err != nil {
 		return err
 	}
 	if err := verifyKeepRef(repo, kept); err != nil {
+		return err
+	}
+	// Retire a leftover agent/<slot> before the worktree is removed, so a
+	// failure leaves the slot in place. The checked-out branch is skipped
+	// here and deleted below once the worktree is gone.
+	if _, err := RetireSlotBranch(repo, st, time.Now()); err != nil {
 		return err
 	}
 	if err := removeWorktree(repo, st.Dir, false); err != nil {
@@ -200,15 +206,12 @@ func RemoveKeptWork(repo string, st State, kept KeptWork) error {
 		// Detached slot: the keep branch is the only ref; none to delete.
 		return nil
 	}
-	cmd := safegit.Command(nil, repo, "update-ref", "--stdin")
-	cmd.Stdin = strings.NewReader(fmt.Sprintf(
+	script := fmt.Sprintf(
 		"start\nverify refs/heads/%s %s\ndelete refs/heads/%s %s\nprepare\ncommit\n",
 		kept.Branch, kept.Head, st.Branch, kept.Head,
-	))
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("worktree removed but agent ref retained: %w: %s", err, strings.TrimSpace(stderr.String()))
+	)
+	if err := updateRefs(repo, script); err != nil {
+		return fmt.Errorf("worktree removed but agent ref retained: %w", err)
 	}
 	return nil
 }
