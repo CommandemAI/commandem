@@ -35,7 +35,7 @@ func limited(account string) AdmiralSnapshot {
 	s := admSq(func(q *AdmSquadron) {
 		q.Members[0].Claims, q.Members[0].Agent, q.Members[0].Account = []string{"1"}, "claude", "work"
 	})
-	s.LimitedAccounts = []AdmAccount{{"claude", account}}
+	s.LimitedAccounts = []AdmAccount{{Agent: "claude", Account: account, UsedPct: 100}}
 	return s
 }
 
@@ -227,7 +227,7 @@ func TestAdmiralT7WaitsWhileMembersWork(t *testing.T) {
 				tc.mut(q)
 			})
 			if tc.limited {
-				s.LimitedAccounts = []AdmAccount{{"claude", "lim"}}
+				s.LimitedAccounts = []AdmAccount{{Agent: "claude", Account: "lim", UsedPct: 100}}
 			}
 			got := admFires(s, "T7")
 			if tc.want == "" {
@@ -280,9 +280,61 @@ func TestAdmiralT6SurfacesUnclaimedMemberOnLimitedAccount(t *testing.T) {
 		s := admSq(func(q *AdmSquadron) {
 			q.Members[0] = AdmMember{ID: "a", Agent: "claude", Account: tc.account, Live: tc.live, Status: tc.status, Staleness: "fresh"}
 		})
-		s.LimitedAccounts = []AdmAccount{{"claude", "spent"}}
+		s.LimitedAccounts = []AdmAccount{{Agent: "claude", Account: "spent", UsedPct: 100}}
 		if got := admFires(s, "T6"); (len(got) != 0) != tc.fire {
 			t.Errorf("%s: T6 = %+v, want fire=%t", tc.name, got, tc.fire)
 		}
+	}
+}
+
+// A 98% window is not "at its limit". Fresh beats do not turn it into T6.
+func TestAdmiralT6HoldsAt98WhenMembersAreFresh(t *testing.T) {
+	s := admSq(func(q *AdmSquadron) {
+		q.Members[0] = AdmMember{
+			ID: "a", Agent: "codex", Account: "default", Live: true,
+			Status: "running", Staleness: "fresh", SessionVerified: true,
+		}
+	})
+	s.LimitedAccounts = []AdmAccount{{
+		Agent: "codex", Account: "default", UsedPct: 98, Fingerprint: "ce0f179ce25f",
+	}}
+	if got := admFires(s, "T6"); len(got) != 0 {
+		t.Fatalf("98%% with fresh beats must not raise T6, got %+v", got)
+	}
+}
+
+// An observed refusal, or a window at 100%, raises one T6 for the sign-in.
+// Two profiles that share a fingerprint are one row.
+func TestAdmiralT6FiresOncePerSignInOnRefusalOrFullWindow(t *testing.T) {
+	member := func(id, account string) AdmMember {
+		return AdmMember{
+			ID: id, Agent: "codex", Account: account, Live: true,
+			Status: "running", Staleness: "fresh", SessionVerified: true,
+		}
+	}
+	snap := func(refusal bool, pct float64) AdmiralSnapshot {
+		s := admSq(func(q *AdmSquadron) {
+			q.Members[0] = member("a", "default")
+			q.Members = append(q.Members, member("b", "reg"))
+		})
+		s.LimitedAccounts = []AdmAccount{
+			{Agent: "codex", Account: "default", UsedPct: pct, Refusal: refusal, Fingerprint: "ce0f179ce25f"},
+			{Agent: "codex", Account: "reg", UsedPct: pct, Refusal: refusal, Fingerprint: "ce0f179ce25f"},
+		}
+		return s
+	}
+	for _, tc := range []struct {
+		name string
+		s    AdmiralSnapshot
+	}{
+		{name: "observed refusal", s: snap(true, 40)},
+		{name: "window at 100", s: snap(false, 100)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := admFires(tc.s, "T6")
+			if len(got) != 1 || !strings.Contains(got[0].Subject, "codex (2 profiles, one account)") {
+				t.Fatalf("got %+v, want one alert for codex (2 profiles, one account)", got)
+			}
+		})
 	}
 }
