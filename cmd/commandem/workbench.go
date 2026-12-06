@@ -351,7 +351,7 @@ func workbenchRemove(base *registry.ProjectConfig, agent string, force, keepWork
 	st := missingWorkbench(repo, agent)
 	code := 0
 	if st == nil {
-		st, code = workbenchState(repo, agent)
+		st, code = workbenchSlotState(base, agent)
 	}
 	if st == nil && keepWork {
 		return code
@@ -457,7 +457,7 @@ func removeWorkbenchStateWithKeep(base *registry.ProjectConfig, agent string, st
 	if err := reservationStore(base.Name).Clear(workbench.Slugify(agent)); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: could not clear the reservation for %s: %v\n", agent, err)
 	}
-	name := workbench.ProjectFor(base.Name, agent)
+	name := workbenchRegistryName(base, agent, st.Dir)
 	if _, err := registry.Remove(name); err != nil {
 		if errors.Is(err, registry.ErrNotRegistered) {
 			// Already absent -- e.g. a concurrent `commandem remove`/doctor
@@ -472,6 +472,40 @@ func removeWorkbenchStateWithKeep(base *registry.ProjectConfig, agent string, st
 		return kept, fmt.Errorf("worktree removed but registry entry %q remains: %w", name, err)
 	}
 	return kept, nil
+}
+
+// workbenchSlotState is workbenchState that also resolves a reused pool slot
+// by its folder (see workbench.LookupSlot).
+func workbenchSlotState(base *registry.ProjectConfig, agent string) (*workbench.State, int) {
+	b, err := workbench.LookupSlot(base.WorkingDir, base.Name, agent)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return nil, 1
+	}
+	if b == nil {
+		fmt.Fprintf(os.Stderr, "commandem: no workbench for %q; create it with `commandem workbench new %s`.\n", agent, agent)
+		return nil, 1
+	}
+	return b, 0
+}
+
+// workbenchRegistryName is the registry entry for the workbench at dir: the
+// tagged entry whose folder is dir (a reused slot registers under its task
+// branch name), else the agent-derived name.
+func workbenchRegistryName(base *registry.ProjectConfig, agent, dir string) string {
+	if cfgs, err := registry.Load(); err == nil && dir != "" {
+		want, _ := filepath.EvalSymlinks(dir)
+		for _, c := range cfgs {
+			if !workbench.IsTagged(c.Tags) || c.WorkingDir == "" {
+				continue
+			}
+			got, _ := filepath.EvalSymlinks(c.WorkingDir)
+			if filepath.Clean(c.WorkingDir) == filepath.Clean(dir) || (got != "" && got == want) {
+				return c.Name
+			}
+		}
+	}
+	return workbench.ProjectFor(base.Name, agent)
 }
 
 // workbenchState finds one agent's workbench, or explains that it doesn't exist.

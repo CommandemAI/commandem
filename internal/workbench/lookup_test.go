@@ -214,3 +214,31 @@ func TestTargetedWorkbenchTrunkAndSelectedGitFailuresPropagate(t *testing.T) {
 		})
 	}
 }
+
+// A reused pool slot works on a task branch, not agent/<slot>, so Lookup's
+// branch match misses it while `workbench ls` lists it (the claude-5 case,
+// 2026-12-06). LookupSlot resolves it by its pool folder and carries the
+// folder's real branch; a non-slot name and a wrong project still miss.
+func TestLookupSlotResolvesReusedPoolSlotByFolder(t *testing.T) {
+	repo := newRepo(t)
+	dir := DirFor(repo, "Proj", "claude-5")
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run(t, repo, "worktree", "add", dir, "-b", "agent/claude-5-error-leak-sweep-2")
+	if st, err := Lookup(repo, "claude-5"); err != nil || st != nil {
+		t.Fatalf("control: branch lookup must miss a reused slot: %+v, %v", st, err)
+	}
+	st, err := LookupSlot(repo, "Proj", "claude-5")
+	if err != nil || st == nil {
+		t.Fatalf("LookupSlot must resolve the reused slot: %+v, %v", st, err)
+	}
+	if !samePath(st.Dir, dir) || st.Branch != "agent/claude-5-error-leak-sweep-2" || st.Agent != "claude-5" {
+		t.Fatalf("wrong slot state: %+v", st)
+	}
+	for _, c := range []struct{ base, agent string }{{"Other", "claude-5"}, {"Proj", "claude-6"}, {"Proj", "claude"}} {
+		if st, err := LookupSlot(repo, c.base, c.agent); err != nil || st != nil {
+			t.Fatalf("LookupSlot(%q, %q) must miss: %+v, %v", c.base, c.agent, st, err)
+		}
+	}
+}
