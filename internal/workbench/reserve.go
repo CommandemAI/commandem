@@ -56,6 +56,9 @@ type Reservation struct {
 	// process itself, so liveness says nothing and only the TTL applies.
 	OwnerKnown bool      `json:"owner_known,omitempty"`
 	At         time.Time `json:"at"`
+	// Tip is the trunk head when the slot was handed out (the slot is brought
+	// to trunk on take). Only commits after it count as landed work.
+	Tip string `json:"tip,omitempty"`
 }
 
 type reservationFile struct {

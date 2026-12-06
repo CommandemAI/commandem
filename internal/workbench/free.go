@@ -6,33 +6,69 @@ import (
 	"time"
 )
 
-// LandedCommits reports whether the slot's branch made commits that reached
-// trunk: trunk content-matched them (LandedBy), or the tip moved off the
-// commit the branch was created at AND the tip is an ancestor of trunk. A tip
-// still at its fork point is never landed, however far behind trunk it is. An
-// unreadable reflog means no evidence.
-func LandedCommits(st State) bool {
+// LandedSince reports whether the slot made commits that reached trunk
+// after base, the trunk head recorded when the slot was reserved: trunk
+// content-matched them (LandedBy), or the branch tip moved off base AND the
+// tip is an ancestor of trunk. With no recorded base there is no evidence.
+// (Audit 2026-12-06: the reflog fork point was moved by take's own
+// fast-forward, so every reused slot read as landed and uncommitted work
+// could be reset under a live worker.)
+func LandedSince(st State, base string) bool {
 	if st.Missing || st.Ahead != 0 {
 		return false
 	}
 	if st.LandedBy != "" {
 		return true
 	}
-	if st.Behind == 0 {
-		return false
-	}
-	out, err := gitRO(st.Dir, "reflog", "show", "--format=%H", "refs/heads/"+st.Branch)
-	if err != nil || out == "" {
-		return false
-	}
-	lines := strings.Split(out, "\n")
-	fork := strings.TrimSpace(lines[len(lines)-1])
 	tip, err := gitRO(st.Dir, "rev-parse", "--verify", "refs/heads/"+st.Branch)
-	if err != nil || fork == "" || tip == fork {
+	if err != nil {
+		return false
+	}
+	tip = strings.TrimSpace(tip)
+	// A merge on trunk that took the tip as a side parent is direct evidence
+	// that the branch's own commits landed (land.sh, batch-land and --no-ff
+	// merges). Take's fast-forward puts a slot on trunk's first-parent line,
+	// which never matches this.
+	if mergedAsSideParent(st, tip) {
+		return true
+	}
+	base = strings.TrimSpace(base)
+	if base == "" || tip == base {
 		return false
 	}
 	_, err = gitRO(st.Dir, "merge-base", "--is-ancestor", tip, st.Trunk)
 	return err == nil
+}
+
+// mergedAsSideParent reports whether one of trunk's recent merges (bounded)
+// has tip as a non-first parent.
+func mergedAsSideParent(st State, tip string) bool {
+	out, err := gitRO(st.Dir, "rev-list", "--merges", "--parents", "--max-count=2000", st.Trunk)
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		for _, p := range f[min(2, len(f)):] {
+			if p == tip {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// TrunkHead is the commit trunk points at in repo; "" when unreadable.
+func TrunkHead(repo string) string {
+	trunk, err := TrunkBranch(repo)
+	if err != nil {
+		return ""
+	}
+	out, err := gitRO(repo, "rev-parse", "--verify", "refs/heads/"+trunk)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
 }
 
 // ReleasesOnLand reports whether a reservation is dropped without waiting for
