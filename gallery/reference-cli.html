@@ -3,7 +3,7 @@
 <title>CLI command reference · Commandem Reference</title><meta name="description" content="All 192 visible commands from man --json, grouped by purpose, with scope and execution cautions.">
 <link rel="canonical" href="https://commandem.ai/reference-cli"><link rel="icon" href="./favicon.svg">
 <meta property="og:type" content="website"><meta property="og:title" content="CLI command reference"><meta property="og:description" content="All 192 visible commands from man --json, grouped by purpose, with scope and execution cautions."><meta property="og:url" content="https://commandem.ai/reference-cli"><meta property="og:image" content="https://commandem.ai/og-card.png"><meta name="twitter:card" content="summary_large_image">
-<meta name="commandem-content-reviewed" content="2026-12-05"><meta name="commandem-content-source" content="dff7c94c9724dfe178801fc6f629359aae3924ee"><meta name="commandem-content-release" content="pre-release">
+<meta name="commandem-content-reviewed" content="2026-12-06"><meta name="commandem-content-source" content="fbabec312fe40191a62275a3fc7341d4569c94ee"><meta name="commandem-content-release" content="pre-release">
 <link rel="alternate" type="application/rss+xml" title="Commandem Journal" href="./feed.xml"><link rel="stylesheet" href="./content.css">
 <link rel="stylesheet" href="./site.css">
 <script defer src="./site.js"></script>
@@ -149,7 +149,7 @@ commandem approve --run RUN_ID</code></pre><p><strong>Expected result:</strong> 
 <p><span class="label">No positional project contract</span> Inspect <code>commandem fleet --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-handoff"><code>commandem handoff</code></h3><p>Hand a task from this project (cwd, or --from) to another: stages an unattended run on the target with the origin's context attached AND posts a board handoff note. Pull-based (nothing runs until the runner). See also: <a href="./reference-cli.html#command-enqueue">enqueue</a>, <a href="./reference-cli.html#command-tell">tell</a>, <a href="./reference-cli.html#command-board">board</a>.</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem handoff --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
-<h3 id="command-hooks"><code>commandem hooks</code></h3><p>Install, inspect, or remove Commandem token tiering for raw Claude sessions.</p>
+<h3 id="command-hooks"><code>commandem hooks</code></h3><p>Manage raw Claude token-tiering hooks or install the fleet Git commit-message hook.</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem hooks --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-issue"><code>commandem issue</code></h3><p>Enqueue a task from a GitHub issue (or failing CI run). Fetches title+body via gh, queues an AgentRun.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem issue --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
