@@ -151,6 +151,7 @@ commandem model --agent gemini --json # the models the Gemini CLI itself reports
 commandem model --agent copilot --json [--refresh] # also opencode, cursor: the agent's own model list, cached 12 h per agent, account and CLI version (reading it opens an agent session; catalog_source live|cache, fetched_at). --refresh asks the agent again; refused (exit 2) for any other agent
 commandem model --agent antigravity --sign-in # native Terminal sign-in; also supports claude/codex/grok (grok EXPERIMENTAL)
 commandem model --agent claude --sign-in --embedded --account api --console # Anthropic Console sign-in (API-credit billing); claude only, refused elsewhere and without --sign-in. The app's "Sign in with" choice uses it
+commandem chat <pat> --agent grok --approve # EXPERIMENTAL Grok Build over ACP: watched only, --sandbox workspace, no effort/plan/YOLO; see agent-runtime.md "Grok Build"
 commandem model --agent grok --sign-in --embedded # EXPERIMENTAL: runs `grok login` in the current terminal;
                               #   no isolated profile unless an account/GROK_HOME is selected
 commandem model --agent codex --check-account # native login status, selected non-secret metadata; also claude
