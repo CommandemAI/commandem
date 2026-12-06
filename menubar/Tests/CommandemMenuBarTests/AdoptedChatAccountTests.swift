@@ -6,7 +6,7 @@ import XCTest
 /// restart carries `--account <name>` (it recorded "default" before).
 @MainActor
 final class AdoptedChatAccountTests: XCTestCase {
-    private func adopt(agent: String, saved: String?, _ body: (CommandemChat) -> Void) throws {
+    private func adopt(agent: String, saved: String?, prepare: (String, String) -> Void = { _, _ in }, _ body: (CommandemChat) -> Void) throws {
         let suite = "adopt-acct-defaults-" + UUID().uuidString
         let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let old = TestPrefsOverride.active
@@ -29,6 +29,7 @@ final class AdoptedChatAccountTests: XCTestCase {
         if let saved {
             AgentAccountPrefs.set(saved, agent: agent, for: project, preferenceKey: chat.registryPreferenceKey)
         }
+        prepare(project, chat.registryPreferenceKey)
         XCTAssertNoThrow(try process.run())
         chat.adoptTransportProcess(process, inPipe: input, outPipe: output, project: project, agent: agent,
             transportDir: FileManager.default.temporaryDirectory.appendingPathComponent("adopt-no-dial-" + UUID().uuidString).path,
@@ -49,6 +50,21 @@ final class AdoptedChatAccountTests: XCTestCase {
     func testAdoptedChatWithNoSavedAccountStaysDefault() throws {
         try adopt(agent: "antigravity", saved: nil) { chat in
             XCTAssertEqual(chat.startedAccount?.account, "default")
+        }
+    }
+
+    /// A restart of an adopted chat keeps all four: account, mode, model, effort.
+    func testAdoptedChatKeepsSavedModeModelAndEffortForRestart() throws {
+        try adopt(agent: "antigravity", saved: "scarcrux-gmail", prepare: { project, key in
+            ChatModePrefs.setMode("bypassPermissions", for: project, agent: "antigravity", preferenceKey: key)
+            ChatModelPrefs.setModel("gemini-4-carbon-low", for: project, agent: "antigravity", preferenceKey: key)
+            ChatEffortPrefs.setEffort("high", for: project, agent: "antigravity", preferenceKey: key)
+        }) { chat in
+            let a = chat.startArgsForRestart
+            XCTAssertEqual(a?.account, "scarcrux-gmail")
+            XCTAssertEqual(a?.mode, "bypassPermissions")
+            XCTAssertEqual(a?.model, "gemini-4-carbon-low")
+            XCTAssertEqual(a?.effort, "high")
         }
     }
 }
