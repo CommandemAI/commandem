@@ -12,13 +12,16 @@ import (
 )
 
 func TestAntigravityFailedTurnUsesOnlyItsOwnCLILogQuota(t *testing.T) {
-	for _, outcome := range []string{"quota", "warnings", "another process", "old quota"} {
+	for _, outcome := range []string{"quota", "warnings", "another process", "old quota", "other profile", "successful turn"} {
 		t.Run(outcome, func(t *testing.T) {
 			agyLimitsEnv(t)
 			ctx := context.Background()
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestAntigravityCLILogChild$")
 			cmd.Dir = t.TempDir()
 			cmd.Env = append(os.Environ(), "COMMANDEM_AGY_CLI_LOG_FIXTURE="+outcome)
+			if outcome == "other profile" {
+				cmd.Env = append(cmd.Env, "COMMANDEM_AGY_CLI_LOG_OTHER_HOME="+t.TempDir())
+			}
 			_, err := runAntigravityTurnCmd(ctx, ChatOpts{Account: "fixture-profile"},
 				&antigravityAgent{}, cmd, "", func(ChatEvent) {})
 			var quota *QuotaExhaustedError
@@ -49,7 +52,11 @@ func TestAntigravityCLILogChild(t *testing.T) {
 	if outcome == "" {
 		return
 	}
-	dir := filepath.Join(os.Getenv("HOME"), ".gemini", "antigravity-cli", "log")
+	home := os.Getenv("HOME")
+	if other := os.Getenv("COMMANDEM_AGY_CLI_LOG_OTHER_HOME"); other != "" {
+		home = other
+	}
+	dir := filepath.Join(home, ".gemini", "antigravity-cli", "log")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -71,6 +78,10 @@ func TestAntigravityCLILogChild(t *testing.T) {
 	}
 	if err := os.WriteFile(filepath.Join(dir, "cli-20000101_000000.log"), []byte(log), 0600); err != nil {
 		t.Fatal(err)
+	}
+	if outcome == "successful turn" {
+		fmt.Println(`{"event":"result","result":{"conversation_id":"fixture-id","status":"SUCCESS","response":"complete"}}`)
+		os.Exit(0)
 	}
 	os.Exit(3)
 }
