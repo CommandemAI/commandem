@@ -224,7 +224,7 @@ func applyPruneCandidate(base *registry.ProjectConfig, st *workbench.State, keep
 			return workbench.KeptWork{}, fmt.Errorf("workbench idle age could not be reconfirmed")
 		}
 	}
-	return removeWorkbenchStateWithKeep(base, st.Agent, st, false, keepWork)
+	return removeWorkbenchStateWithKeep(base, st.Agent, st, false, keepWork, false)
 }
 
 func printPruneReport(items []prunedItem, eligibleCount int, totalBytes int64, apply bool, removed, removeFailed int) {

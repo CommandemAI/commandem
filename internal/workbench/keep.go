@@ -106,7 +106,12 @@ func checkKeepGitOperation(dir string) error {
 
 func keepHead(st State) (string, error) {
 	ref, err := gitRO(st.Dir, "symbolic-ref", "--quiet", "HEAD")
-	if err != nil || ref != "refs/heads/"+st.Branch {
+	if st.Branch == "" {
+		// A detached slot: HEAD must still be detached.
+		if err == nil {
+			return "", fmt.Errorf("worktree %s no longer has a detached HEAD", st.Dir)
+		}
+	} else if err != nil || ref != "refs/heads/"+st.Branch {
 		return "", fmt.Errorf("worktree %s no longer holds branch %s", st.Dir, st.Branch)
 	}
 	return gitRO(st.Dir, "rev-parse", "--verify", "HEAD^{commit}")
@@ -185,11 +190,15 @@ func RemoveKeptWork(repo string, st State, kept KeptWork) error {
 	if err := verifyKeepRef(repo, kept); err != nil {
 		return err
 	}
-	if _, err := git(repo, "worktree", "remove", st.Dir); err != nil {
+	if err := removeWorktree(repo, st.Dir, false); err != nil {
 		return err
 	}
 	if err := ConfirmRemoved(st.Dir); err != nil {
 		return err
+	}
+	if st.Branch == "" {
+		// Detached slot: the keep branch is the only ref; none to delete.
+		return nil
 	}
 	cmd := safegit.Command(nil, repo, "update-ref", "--stdin")
 	cmd.Stdin = strings.NewReader(fmt.Sprintf(

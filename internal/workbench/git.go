@@ -265,15 +265,15 @@ func Push(primary, trunk string) error {
 // Remove deletes the worktree and its branch. Caller must have cleared
 // DecideRemove first.
 func Remove(repo, dir, branch string, force bool) error {
-	args := []string{"worktree", "remove", dir}
-	if force {
-		args = append(args, "--force")
-	}
-	if _, err := git(repo, args...); err != nil {
+	if err := removeWorktree(repo, dir, force); err != nil {
 		return err
 	}
 	if err := ConfirmRemoved(dir); err != nil {
 		return err
+	}
+	if branch == "" {
+		// A detached slot has no branch to delete.
+		return nil
 	}
 	del := "-d"
 	if force {

@@ -379,7 +379,7 @@ func workbenchRemove(base *registry.ProjectConfig, agent string, force, keepWork
 		}
 		return code
 	}
-	kept, err := removeWorkbenchStateWithKeep(base, agent, st, force, keepWork)
+	kept, err := removeWorkbenchStateWithKeep(base, agent, st, force, keepWork, true)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -396,7 +396,11 @@ func workbenchRemove(base *registry.ProjectConfig, agent string, force, keepWork
 	if kept.Branch != "" {
 		fmt.Printf("commandem: kept work on %s (%s).\n", kept.Branch, kept.Head)
 	}
-	fmt.Printf("commandem: removed workbench %q (%s).\n", project, st.Branch)
+	branchLabel := st.Branch
+	if branchLabel == "" {
+		branchLabel = "detached HEAD"
+	}
+	fmt.Printf("commandem: removed workbench %q (%s).\n", project, branchLabel)
 	return 0
 }
 
@@ -405,11 +409,11 @@ func workbenchRemove(base *registry.ProjectConfig, agent string, force, keepWork
 // Shared by `workbench rm`, `land --rm`, and `workbench prune --apply` so
 // there is exactly one place that can delete a workbench's files.
 func removeWorkbenchState(base *registry.ProjectConfig, agent string, st *workbench.State, force bool) error {
-	_, err := removeWorkbenchStateWithKeep(base, agent, st, force, false)
+	_, err := removeWorkbenchStateWithKeep(base, agent, st, force, false, false)
 	return err
 }
 
-func removeWorkbenchStateWithKeep(base *registry.ProjectConfig, agent string, st *workbench.State, force, keepWork bool) (workbench.KeptWork, error) {
+func removeWorkbenchStateWithKeep(base *registry.ProjectConfig, agent string, st *workbench.State, force, keepWork, asOwner bool) (workbench.KeptWork, error) {
 	leases := wblease.Default()
 	baseSlug, slot := workbench.Slugify(base.Name), workbench.Slugify(agent)
 	original, leaseErr := leases.Read(baseSlug, base.Name, slot)
@@ -419,7 +423,7 @@ func removeWorkbenchStateWithKeep(base *registry.ProjectConfig, agent string, st
 			return kept, fmt.Errorf("cannot verify workbench lease: %w", leaseErr)
 		}
 		var err error
-		kept, err = keepAndRemoveWorkbench(base, agent, st)
+		kept, err = keepAndRemoveWorkbench(base, agent, st, asOwner)
 		if err != nil {
 			return kept, err
 		}
