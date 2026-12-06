@@ -37,13 +37,16 @@ func cmdAdmiral(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: "+format+"\n", a...)
 		return 2
 	}
+	if msg := admiralAlertFlagMisuse(cmd, action); msg != "" {
+		return bad("%s", msg)
+	}
 	if action == "staff" {
 		return admiralStaffStart(cmd.Context(), args[1:], jsonOut)
 	}
-	max := map[string]int{"status": 1, "pause": 1, "resume": 1, "wakes": 1, "tick": 1, "mute": 2, "ack": 2, "deliver": 2, "steps": 1, "asked": 2, "relay": 1, "register": 1}
+	max := map[string]int{"status": 1, "pause": 1, "resume": 1, "wakes": 1, "tick": 1, "mute": 2, "ack": 2, "deliver": 2, "steps": 1, "asked": 2, "relay": 1, "register": 1, "alerts": 1}
 	n, known := max[action]
 	if !known {
-		return bad("unknown %s action %q (status, pause, resume, wakes, ack, deliver, mute, tick, steps, asked, relay, register, staff)", admiral.Label, action)
+		return bad("unknown %s action %q (status, pause, resume, wakes, ack, deliver, mute, tick, steps, asked, relay, register, staff, alerts)", admiral.Label, action)
 	}
 	if len(args) > n {
 		return bad("%s %s takes %d argument(s)", admiral.Label, action, n-1)
@@ -62,6 +65,8 @@ func cmdAdmiral(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 	switch action {
+	case "alerts":
+		return admiralAlerts(cmd, jsonOut)
 	case "steps":
 		return admiralSteps(jsonOut)
 	case "asked":
