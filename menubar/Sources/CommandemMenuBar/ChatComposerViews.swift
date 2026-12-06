@@ -427,7 +427,7 @@ extension ChatPaneView {
                           isRecalling: isRecallingHistory,
                           // project switch (VS Code-style) OR a composer load
                           // (option chip / copy-to-composer) both change the key.
-                          focusKey: "\(project)#\(composerFocusNonce)",
+                          focusKey: "\(project)#\(composerFocusNonce)#\(admiralShortcutFocus)",
                           flushKey: chatNamespace,
                           allowsMirroredTransfer: !privacyMode.usesEphemeralRetention,
                           onFlushPersist: {
