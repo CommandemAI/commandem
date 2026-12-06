@@ -24,8 +24,9 @@ func collectOps(now time.Time, record bool) opsmetrics.Rollup {
 	snap, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
 	in.Lanes, in.LanesErr = snap.Lanes, err
 	in.LastLanding, in.LandingErr = lastTrunkCommit()
-	open := donereceipt.OpenHandoffs(now)
+	open, superseded := donereceipt.SplitHandoffs(now)
 	in.ReadyHeads = len(open)
+	in.SupersededHeads = len(superseded)
 	for _, h := range open {
 		if in.OldestReady == "" {
 			in.OldestReady = h.Branch + "@" + shortSHA(h.Head)

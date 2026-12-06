@@ -87,6 +87,13 @@ func OpenGaps(now time.Time) []Row {
 // than OpenFor whose work is not yet on the trunk, whether or not its checks
 // were complete: the READY heads still waiting to land (ops metrics T14).
 func OpenHandoffs(now time.Time) []Row {
+	ready, _ := SplitHandoffs(now)
+	return ready
+}
+
+// OpenHandoffsUnfiltered returns the newest unexpired row per branch before
+// any git landed check.
+func OpenHandoffsUnfiltered(now time.Time) []Row {
 	f, err := os.Open(ledgerPath())
 	if err != nil {
 		return nil
@@ -113,7 +120,15 @@ func OpenHandoffs(now time.Time) []Row {
 			out = append(out, r)
 		}
 	}
-	return dropLanded(out)
+	return out
+}
+
+// SplitHandoffs is OpenHandoffs plus the heads set aside because every commit
+// they carry is patch-equivalent to a commit on trunk (cherry-pick or rebase
+// landing). Those are superseded: not ancestors of main, but nothing is
+// waiting to land. Ancestors and content-landed heads are dropped from both.
+func SplitHandoffs(now time.Time) (ready, superseded []Row) {
+	return splitLanded(OpenHandoffsUnfiltered(now))
 }
 
 // maxLandedChecks bounds the git calls one OpenGaps makes (it runs on Admiral
@@ -199,27 +214,67 @@ func reconcileContent(r Row) (Row, bool) {
 }
 
 func landedOnBase(r Row) bool {
-	if r.Head == "" || r.Worktree == "" {
-		return false
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	landed, _ := landState(ctx, r)
+	return landed
+}
+
+// landState reports whether the head's work is on trunk and, when it is, whether
+// only by patch-equivalence (superseded) rather than ancestry. Any git
+// failure reports neither: fail visible, never silently landed.
+func landState(ctx context.Context, r Row) (landed, superseded bool) {
+	if r.Head == "" || r.Worktree == "" {
+		return false, false
+	}
 	trunk := trunkCommit(ctx, r.Worktree)
 	if trunk == "" {
-		return false
+		return false, false
 	}
 	err := safegit.Command(ctx, r.Worktree, "merge-base", "--is-ancestor", r.Head, trunk).Run()
 	if err == nil {
-		return true
+		return true, false
 	}
 	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 {
-		return false // unreadable: keep the gap
+		return false, false // unreadable: keep the gap
 	}
 	out, err := safegit.Command(ctx, r.Worktree, "cherry", trunk, r.Head).Output()
 	if err != nil {
-		return false
+		return false, false
 	}
-	return !strings.Contains("\n"+string(out), "\n+")
+	if strings.Contains("\n"+string(out), "\n+") {
+		return false, false
+	}
+	return true, true
+}
+
+const (
+	// maxHandoffChecks and handoffBudget bound the git work one metrics read
+	// may do; rows past either stay ready (fail visible).
+	maxHandoffChecks = 60
+	handoffBudget    = 12 * time.Second
+)
+
+func splitLanded(rows []Row) (ready, superseded []Row) {
+	ctx, cancel := context.WithTimeout(context.Background(), handoffBudget)
+	defer cancel()
+	for i, r := range rows {
+		if i < maxHandoffChecks && ctx.Err() == nil {
+			landed, sup := landState(ctx, r)
+			if sup {
+				superseded = append(superseded, r)
+				continue
+			}
+			if landed {
+				continue
+			}
+			if _, gone := reconcileContent(r); gone {
+				continue
+			}
+		}
+		ready = append(ready, r)
+	}
+	return ready, superseded
 }
 
 // trunkCommit pins the newest comparable trunk using local refs only. When
