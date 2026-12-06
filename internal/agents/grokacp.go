@@ -84,9 +84,34 @@ func grokWatchedMode(opts ChatOpts) string {
 }
 
 func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), error) {
-	// The fleet policy opt-in will be injected by the shared sandbox rollout.
-	// Keep the existing profile for current live lanes until it is wired.
+	// Live lanes select the named coordination profile: write access to the
+	// five coordination stores only (announce, acks, named notes, squadrons,
+	// slots), never posture or the rest of the support directory. Proven on
+	// the real grok binary with an offline fake API (2026-12-06): under
+	// "workspace" both an ack write and a posture write fail; under the named
+	// profile the ack write succeeds and the posture write still fails. With
+	// no coordination store present, fall back to the workspace profile.
+	if roots := grokCoordinationRoots(); len(roots) > 0 {
+		return grokACPCommandWithProfile(ctx, opts, roots)
+	}
 	return grokACPCommandWithProfile(ctx, opts, nil)
+}
+
+// grokCoordinationRoots lists the existing, canonical coordination stores.
+func grokCoordinationRoots() []string {
+	var out []string
+	for _, root := range []string{announce.Dir(), announce.AckDir(), announce.NamedDir(), squadron.DefaultDir(), buildslot.Dir()} {
+		// Create the store first so the set is always all five: a store made
+		// after the first spawn would change the profile, and prepareGrokSandbox
+		// refuses a conflicting profile, which would block every later start.
+		if root != "" {
+			_ = os.MkdirAll(root, 0o700)
+		}
+		if dir := grokWorkspaceDirectory(root); dir != "" && grokCoordinationRoot(dir) {
+			out = append(out, dir)
+		}
+	}
+	return out
 }
 
 func grokACPCommandWithProfile(ctx context.Context, opts ChatOpts, approvedWriteRoots []string) (*exec.Cmd, func(), error) {

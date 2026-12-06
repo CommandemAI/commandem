@@ -419,9 +419,13 @@ func grokQualificationWorkspaceArgv(root string, worktrees bool) string {
 	if err != nil {
 		panic(err)
 	}
-	args := "--sandbox workspace --add-dir " + filepath.Join(realRoot, "support")
-	if worktrees {
-		args += " --add-dir " + filepath.Join(realRoot, "home", "Code", "worktrees")
+	// Live lanes select the coordination profile (2026-12-06): exactly the
+	// five coordination stores are writable, never the whole support dir or
+	// the workbench folder (worktrees is kept as a parameter for callers).
+	_ = worktrees
+	args := "--sandbox " + grokSandboxProfile
+	for _, name := range []string{"announce", "announce_acks", "announce_named", "squadrons", "slots"} {
+		args += " --add-dir " + filepath.Join(realRoot, "support", name)
 	}
 	return args + " agent --no-leader stdio"
 }
@@ -447,11 +451,12 @@ func TestGrokACPWorkspaceRootsAndSpawnDisclosure(t *testing.T) {
 	}
 	var disclosures int
 	for _, event := range events {
-		if event.Event == "notice" && strings.Contains(event.Text, "workspace sandbox profile") &&
+		if event.Event == "notice" && strings.Contains(event.Text, grokSandboxProfile+" sandbox profile") &&
 			strings.Contains(event.Text, "Mode: Ask") &&
 			strings.Contains(event.Text, "ACP approval gate") &&
-			strings.Contains(event.Text, filepath.Join(realRoot, "support")) &&
-			strings.Contains(event.Text, filepath.Join(realRoot, "home", "Code", "worktrees")) {
+			strings.Contains(event.Text, "Additional writable roots") &&
+			strings.Contains(event.Text, filepath.Join(realRoot, "support", "announce_acks")) &&
+			!strings.Contains(event.Text, fmt.Sprintf("%q", filepath.Join(realRoot, "support"))) {
 			disclosures++
 		}
 	}
