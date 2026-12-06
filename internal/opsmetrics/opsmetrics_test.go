@@ -1,0 +1,128 @@
+package opsmetrics
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/usagefleet"
+)
+
+func ptr[T any](v T) *T { return &v }
+
+// Every reported field carries a source; an unreadable source is listed and
+// reaches the rules as T18, never a silent zero.
+func TestCollectNamesSourcesAndUnavailable(t *testing.T) {
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	r := Collect(Inputs{
+		Now:         now,
+		Lanes:       []chatlanes.Entry{{Address: ptr("claude@a"), Project: ptr("Commandem"), State: "busy", LastTurnEnd: ptr("2026-12-06T11:00:00Z")}, {Address: ptr("x"), State: "dead"}},
+		LastLanding: now.Add(-2 * time.Hour),
+		UsageErr:    errors.New("cache unreadable"),
+		Support:     DiskUsage{Bytes: 1 << 30},
+	})
+	for k, f := range r.Fields {
+		if f.Source == "" {
+			t.Fatalf("field %s has no source", k)
+		}
+	}
+	if r.Snapshot.LiveLanes != 1 || len(r.Snapshot.Lanes) != 1 {
+		t.Fatalf("a dead lane must not count: %+v", r.Snapshot)
+	}
+	if strings.Join(r.Unavailable, ",") != "usage fleet" {
+		t.Fatalf("unreadable usage must be listed: %v", r.Unavailable)
+	}
+	esc := rules.EvaluateAdmiral(rules.AdmiralSnapshot{Now: now, Ops: &r.Snapshot})
+	found := false
+	for _, e := range esc {
+		found = found || e.ID == "T18:ops:unavailable:usage fleet"
+	}
+	if !found {
+		t.Fatalf("unreadable usage must surface as T18: %v", esc)
+	}
+	if v := r.Fields["ready_heads"]; v.Value != nil {
+		t.Fatalf("ready heads are not collected yet and must not read as zero: %+v", v)
+	}
+}
+
+// The pace rate comes from the account's own samples inside PaceWindow; a
+// reset inside the window or under an hour of history gives no rate.
+func TestPaceRateFromOwnSamples(t *testing.T) {
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	at := func(d time.Duration) string { return now.Add(-d).Format(time.RFC3339) }
+	samples := []Sample{
+		{At: at(8 * time.Hour), Provider: "codex", Account: "reg", Window: "7d", UsedPct: 10},
+		{At: at(4 * time.Hour), Provider: "codex", Account: "reg", Window: "7d", UsedPct: 70},
+		{At: at(4 * time.Hour), Provider: "codex", Account: "other", Window: "7d", UsedPct: 1},
+	}
+	if rate, ok := paceRate(samples, "codex", "reg", "7d", 80, now); !ok || rate != 2.5 {
+		t.Fatalf("rate = %v, %v; want 2.5 from the in-window sample", rate, ok)
+	}
+	if _, ok := paceRate(samples, "codex", "reg", "7d", 50, now); ok {
+		t.Fatal("a drop (reset inside the window) must give no rate")
+	}
+	if _, ok := paceRate([]Sample{{At: at(30 * time.Minute), Provider: "codex", Account: "reg", Window: "7d", UsedPct: 70}}, "codex", "reg", "7d", 80, now); ok {
+		t.Fatal("under an hour of history must give no rate")
+	}
+	r := Collect(Inputs{Now: now, Samples: samples, Usage: []usagefleet.Row{{Provider: "codex", Account: "reg", Window: "7d", UsedPct: ptr(80.0), ResetsAt: now.Add(10 * time.Hour).Format(time.RFC3339)}}})
+	if len(r.Snapshot.Accounts) != 1 || r.Snapshot.Accounts[0].RatePerHour != 2.5 {
+		t.Fatalf("snapshot must carry the pace: %+v", r.Snapshot.Accounts)
+	}
+}
+
+// Samples and daily lines round-trip; the daily line is written once per date
+// and yesterday's size drives growth.
+func TestSamplesAndDailyRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	sp := filepath.Join(dir, "ops_samples.jsonl")
+	if err := AppendSamples(sp, []Sample{{SchemaVersion: 1, At: now.Add(-2 * time.Hour).Format(time.RFC3339), Provider: "codex", Account: "reg", Window: "7d", UsedPct: 5}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadSamples(sp, now.Add(-PaceWindow))
+	if err != nil || len(got) != 1 {
+		t.Fatalf("samples round trip: %v %v", got, err)
+	}
+	dp := filepath.Join(dir, "metrics_daily.jsonl")
+	if err := os.WriteFile(dp, []byte(`{"schema_version":1,"date":"2026-12-05","support_bytes":1000}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := Collect(Inputs{Now: now, Support: DiskUsage{Bytes: 5000}})
+	if wrote, err := AppendDaily(dp, r, now); err != nil || !wrote {
+		t.Fatalf("first daily write: %v %v", wrote, err)
+	}
+	if wrote, _ := AppendDaily(dp, r, now); wrote {
+		t.Fatal("the daily line must be written once per date")
+	}
+	prev, err := ReadDaily(dp, "2026-12-06")
+	if err != nil || prev == nil || prev.SupportBytes != 1000 {
+		t.Fatalf("yesterday's line: %+v %v", prev, err)
+	}
+	if g := Collect(Inputs{Now: now, Support: DiskUsage{Bytes: 5000}, PrevDaily: prev}).Snapshot.GrowthPerDay; g != 4000 {
+		t.Fatalf("growth = %d, want 4000", g)
+	}
+}
+
+// The walk stops at its entry cap and says the size is a lower bound.
+func TestSupportSizeIsBounded(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"a", "b", "c", "d"} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("xxxx"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if u := SupportSize(dir, time.Minute, 100); u.Partial || u.Bytes != 16 || u.Err != nil {
+		t.Fatalf("full walk: %+v", u)
+	}
+	if u := SupportSize(dir, time.Minute, 2); !u.Partial {
+		t.Fatalf("capped walk must be partial: %+v", u)
+	}
+	if u := SupportSize(filepath.Join(dir, "missing"), time.Minute, 100); u.Err == nil {
+		t.Fatal("a missing dir must report an error, not zero")
+	}
+}

@@ -15,7 +15,7 @@ import (
 )
 
 func admiralLiveAlerts(now time.Time) []admiral.LiveAlert {
-	regressions, _ := admiralSources().GateRegressions()
+	regressions, _ := admiralSources(false).GateRegressions()
 	var policySince time.Time
 	var policyUnavailable bool
 	if policy.GlobalReadError() != nil {
