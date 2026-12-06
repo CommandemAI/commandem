@@ -85,6 +85,9 @@ func DroppedTurns(path string) ([]Turn, *Compaction, error) {
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
+		if tl.Type == "user" && isInjectedUserTurn(text) {
+			continue // harness or other-lane text, never typed by the owner
+		}
 		ts, _ := time.Parse(time.RFC3339Nano, tl.Timestamp)
 		turns = append(turns, Turn{Role: env.Role, Text: text, TS: ts})
 		uuids = append(uuids, tl.UUID)
@@ -109,4 +112,18 @@ func DroppedTurns(path string) ([]Turn, *Compaction, error) {
 		}
 	}
 	return dropped, last, nil
+}
+
+// isInjectedUserTurn reports a user-role record the owner did not type: a
+// background task notification, an automatic operator note (the
+// "commandem automatic v1:" envelope) or a cross-lane "[operator from" note.
+// The audit counted 2,253 notifications and 1,795 notes as owner turns in the
+// coordinator lane, so its ledger held task ids and other lanes' status.
+func isInjectedUserTurn(text string) bool {
+	t := strings.TrimSpace(text)
+	t = strings.TrimPrefix(t, "\u27f3 ")
+	low := strings.ToLower(t)
+	return strings.HasPrefix(low, "<task-notification") ||
+		strings.HasPrefix(low, "commandem automatic v1:") ||
+		strings.HasPrefix(low, "[operator from")
 }
