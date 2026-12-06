@@ -299,8 +299,10 @@ struct AdmiralPanelSurface<Chat: View>: View {
     }
 
     private var alerts: some View {
-        AdmiralAlertsSection(alerts: steps.queue.alerts, onAction: alertAction, onHandle: { text in
+        AdmiralAlertsSection(alerts: steps.queue.alerts, hidden: steps.queue.hiddenAlerts, onAction: alertAction, onHandle: { text in
             await AdmiralWakeWiring.sendHandoff(text)
+        }, onHide: { action in
+            Task { @MainActor in await steps.hide(action) }
         })
     }
 
