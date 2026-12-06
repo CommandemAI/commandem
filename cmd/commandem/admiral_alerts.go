@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -27,6 +28,8 @@ func admiralLiveAlerts(now time.Time) []admiral.LiveAlert {
 	var wakeFrequency *admiral.AlertObservation
 	if err == nil {
 		wakeFrequency = admiral.WakeFrequencyObservation(state, now)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		wakeFrequency = admiral.WakeStateUnreadableObservation(err)
 	}
 	return projectAdmiralAlerts(now, readFleetUsageNoProbe(now).Rows, regressions, policyUnavailable, policySince, wakeFrequency)
 }
