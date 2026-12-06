@@ -147,6 +147,8 @@ struct ComposerWeeklyQuotaMeter: View {
     let codexQuota: CodexQuotaReport?
     /// The pane's provider account; empty or "default" is the default profile.
     var account: String = "default"
+    /// Secondary line when this tab works on a different account than the one shown.
+    var otherTabAccount: String? = nil
     var claudeDetail: () -> AnyView = { AnyView(EmptyView()) }
     /// Enables the popover's "See usage details" link (nil: no link).
     var model: CommandemModel? = nil
@@ -171,7 +173,8 @@ struct ComposerWeeklyQuotaMeter: View {
                         Self.percentageLabel(meter.percentageText).foregroundStyle(meter.tone.color)
                     }
                     .font(.system(size: 9, weight: .semibold))
-                    Text(ComposerWeeklyQuotaPresentation.chipSubtitle(account: account, stale: meter.stale))
+                    Text([ComposerWeeklyQuotaPresentation.chipSubtitle(account: account, stale: meter.stale), otherTabAccount]
+                        .compactMap { $0 }.joined(separator: " \u{B7} "))
                         .font(.system(size: 8)).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.tail)
                 }
