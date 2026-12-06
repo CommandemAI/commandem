@@ -22,8 +22,15 @@ func TestGrokSandboxProfileWritesLockFiles(t *testing.T) {
 	t.Setenv("HOME", root)
 	state := filepath.Join(root, "Commandem Support")
 	mailbox := filepath.Join(state, "announce_named")
+	coordination := []string{
+		filepath.Join(state, "announce"),
+		filepath.Join(state, "announce_acks"),
+		mailbox,
+		filepath.Join(state, "squadrons"),
+		filepath.Join(state, "slots"),
+	}
 	benches := filepath.Join(root, "Code", "worktrees")
-	for _, dir := range []string{mailbox, benches} {
+	for _, dir := range append(coordination, benches) {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -47,7 +54,7 @@ func TestGrokSandboxProfileWritesLockFiles(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(home, "sandbox.toml")); !os.IsNotExist(err) {
 		t.Fatalf("default spawn touched the provider's sandbox configuration: %v", err)
 	}
-	cmd, cleanup, err := grokACPCommandWithProfile(context.Background(), opts, []string{mailbox, benches})
+	cmd, cleanup, err := grokACPCommandWithProfile(context.Background(), opts, append(coordination, benches))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +93,7 @@ func TestGrokSandboxProfileWritesLockFiles(t *testing.T) {
 		t.Fatal("workspace alone allowed a support lock write")
 	}
 	roots := config.Profiles[profile].ReadWrite
-	for _, dir := range []string{mailbox, benches} {
+	for _, dir := range append(coordination, benches) {
 		if err := touch(roots, filepath.Join(dir, ".mailbox.lck")); err != nil {
 			t.Errorf("profile %q denied a required lock write: %v", profile, err)
 		}
@@ -95,8 +102,10 @@ func TestGrokSandboxProfileWritesLockFiles(t *testing.T) {
 	if err := os.WriteFile(policy, []byte("# owner policy"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := touch(roots, policy); err == nil {
-		t.Fatal("profile allowed writing owner policy")
+	for _, file := range []string{policy, filepath.Join(state, "settings.toml"), filepath.Join(state, ".unrelated")} {
+		if err := touch(roots, file); err == nil {
+			t.Fatalf("profile allowed writing protected path %s", filepath.Base(file))
+		}
 	}
 	if err := execute(roots, "/bin/mv", state, state+".moved"); err == nil {
 		t.Fatal("profile allowed moving the support directory")
