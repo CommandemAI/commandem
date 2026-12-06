@@ -11,6 +11,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/agymodel"
 	"github.com/CommandemAI/commandem/internal/antigravitybin"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
@@ -25,7 +26,20 @@ func (a *antigravityAgent) Command(ctx context.Context, dir, resume, prompt, mod
 
 func (*antigravityAgent) commandAt(ctx context.Context, home, dir, resume, prompt, model, mode, effort string) *exec.Cmd {
 	if capped := capUnattendedMode(mode); mode != capped {
-		fmt.Fprintln(os.Stderr, "Antigravity: unattended launch keeps the sandbox enabled.")
+		var roots []string
+		profile := "seatbelt"
+		if sb, ok := ctx.Value(antigravitySeatbeltKey{}).(antigravitySeatbelt); ok {
+			roots = sb.writable
+		} else {
+			profile = "native-sandbox"
+		}
+		disc := sandbox.SpawnDisclosure{
+			Mode:          capped,
+			Profile:       profile,
+			WritableRoots: roots,
+			ApprovalGate:  "none",
+		}
+		fmt.Fprintln(os.Stderr, disc.Notice())
 		mode = capped
 	}
 	args := []string{"--output-format", "stream-json", "--disable-slash-commands"}

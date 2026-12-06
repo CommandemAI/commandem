@@ -39,6 +39,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/antigravitybin"
 	"github.com/CommandemAI/commandem/internal/approvals"
 	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 	"github.com/CommandemAI/commandem/internal/secrets"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
@@ -688,7 +689,7 @@ func antigravityApprovalCommand(ctx context.Context, opts ChatOpts, resumeID, pr
 		env = cmd.Environ()
 	}
 	cmd.Env = append(childenv.WithoutServerTokens(env), antigravityApprovalSockEnv+"="+sock)
-	return cmd
+	return confineAntigravityCommand(ctx, cmd)
 }
 
 // runAntigravityApprovalTurn is the antigravity analog of
@@ -699,6 +700,23 @@ func antigravityApprovalCommand(ctx context.Context, opts ChatOpts, resumeID, pr
 // path uses -- only the command + env differ from that plain path.
 func runAntigravityApprovalTurn(ctx context.Context, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
 	agent := &antigravityAgent{}
+	disc, unconfined, err := selectAntigravitySpawnPosture(opts, nil, sandbox.Available())
+	if err != nil {
+		return "", fmt.Errorf("antigravity sandbox posture: %w", err)
+	}
+	if !unconfined {
+		confined, cleanup, err := prepareAntigravitySeatbelt(ctx, opts.AgentHome, opts.WorkingDir, opts.Mode)
+		if err != nil {
+			return "", fmt.Errorf("antigravity interactive seatbelt: %w", err)
+		}
+		defer cleanup()
+		ctx = confined
+		if sb, ok := ctx.Value(antigravitySeatbeltKey{}).(antigravitySeatbelt); ok {
+			disc.WritableRoots = append([]string(nil), sb.writable...)
+		}
+	}
+	fmt.Fprintln(os.Stderr, disc.Notice())
+
 	exe, err := os.Executable()
 	if err != nil {
 		return "", fmt.Errorf("antigravity approval hook: resolve commandem binary: %w", err)
