@@ -237,6 +237,13 @@ func TestImporterContract(t *testing.T) {
 	if code == 0 || !strings.Contains(out, "importer contract broken") {
 		t.Fatalf("scoped suite must catch the importer break (exit %d): %s", code, out)
 	}
+
+	// Narrow default (no COMMANDEM_PUSH_WIDE): a reserved change still pulls
+	// in the e2e package (audit 2026-12-06 finding 6b), though not importers.
+	line, packages, _, _ = runScopeAt(t, work, base, scopeRev(t, home, work, "HEAD"), "COMMANDEM_PUSH_WIDE=")
+	if want := "example.com/scope/internal/agents\nexample.com/scope/test/e2e\n"; !strings.HasPrefix(line, "scoped:") || packages != want {
+		t.Fatalf("narrow reserved change needs e2e, got %q / %q", line, packages)
+	}
 }
 
 func TestScopedPushForcesFullSuiteForRiskyAndDoubtfulRanges(t *testing.T) {
