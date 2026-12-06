@@ -303,6 +303,13 @@ func FromView(v squadron.View, lanes []chatlanes.Entry, processMatches func(int,
 			claims[t.ClaimedBy] = append(claims[t.ClaimedBy], t.Ref)
 		}
 	}
+	for _, b := range v.ReportBatches {
+		summary := fmt.Sprintf("%d update(s)", len(b.Lines))
+		if len(b.Lines) > 0 {
+			summary += ": " + b.Lines[0]
+		}
+		q.RecentReports = append(q.RecentReports, rules.AdmReport{ID: b.ID, At: b.At, Summary: summary})
+	}
 	activityBySession := map[string]lanelive.Activity{}
 	// In-process joins record the parent tab's session, so a member whose
 	// session equals the coordinator's is the coordinator's own chat, not a
@@ -318,6 +325,7 @@ func FromView(v squadron.View, lanes []chatlanes.Entry, processMatches func(int,
 			ID: m.ID, Agent: m.Agent, Account: m.Account, Live: m.Live() && !m.Dismissed,
 			Status: string(m.Status), Staleness: string(m.Staleness), SilentSeconds: m.SilentSeconds,
 			WaitingBuildSlot: m.Status == squadron.StatusWaitingBuildSlot, Claims: claims[m.ID],
+			NeverBeat: m.NeverBeat(),
 		}
 		if m.Status == squadron.StatusBlocked {
 			am.BlockedSince = statusSince(v.Events, m.ID, squadron.StatusBlocked)

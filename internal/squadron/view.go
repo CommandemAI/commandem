@@ -283,6 +283,10 @@ type View struct {
 	// the coordinator's process, so the coordinator is busy, not gone).
 	CoordinatorStaleness     Staleness `json:"coordinator_staleness,omitempty"`
 	CoordinatorSilentSeconds int       `json:"coordinator_silent_seconds,omitempty"`
+
+	// ReportBatches are the receipts sent to the lead; the Lookout reads them
+	// (never serialized, so the view's JSON is unchanged).
+	ReportBatches []ReportBatch `json:"-"`
 }
 
 // OverlapFile is one touched file and every live lane touching it.
@@ -317,7 +321,7 @@ func Derive(s *Squadron, now time.Time, d Deps) View {
 		SchemaVersion: s.SchemaVersion, ID: s.ID, Title: s.Title, Project: s.Project, Standing: s.Standing,
 		MissionRef: s.MissionRef, SwarmID: s.SwarmID, Coordinator: s.Coordinator, CurrentCoordinator: s.CurrentCoordinator(), Handoffs: s.Handoffs, OriginChat: s.OriginChat, OriginChatTab: s.OriginChatTab,
 		CreatedAt: s.CreatedAt, ClosedAt: s.ClosedAt, FinishedAt: s.FinishedAt, Open: !s.Closed(), StaleMinutes: mins,
-		PlannedTasks: s.PlannedTasks, Queue: s.Queue, Events: s.Events,
+		PlannedTasks: s.PlannedTasks, Queue: s.Queue, Events: s.Events, ReportBatches: s.ReportBatches,
 		Members: []MemberView{}, Overlaps: []Overlap{}, OverlapFiles: []OverlapFile{}, LandingOrder: []LandingStep{},
 	}
 	if s.Queue != nil && len(s.PlannedTasks) > 0 {
