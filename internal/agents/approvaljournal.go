@@ -112,6 +112,10 @@ func redactAuditPreview(s string) (string, bool) {
 // Failure never alters a decision. An incognito session keeps
 // only the args hash of the unredacted preview, as the rest of the audit does.
 func writeApprovalJournal(j journalRow) {
+	appendAudit(approvalJournalEntry(j))
+}
+
+func approvalJournalEntry(j journalRow) auditEntry {
 	kind := j.Kind
 	if kind == "" {
 		kind = "gate"
@@ -136,5 +140,5 @@ func writeApprovalJournal(j journalRow) {
 	if e.Reason != "" {
 		e.Reason, _ = redactAuditPreview(e.Reason)
 	}
-	appendAudit(e)
+	return e
 }
