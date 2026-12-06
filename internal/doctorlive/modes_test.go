@@ -310,17 +310,26 @@ func TestContractCellsMatchDoc(t *testing.T) {
 	provLabel := map[string]string{"claude": "Claude (hook gate)", "codex": "Codex (app-server RPC)", "gemini": "Gemini (ACP)", "antigravity": "Antigravity"}
 	stepLabel := map[string]string{StepRead: "Read a file", StepEdit: "Edit a file", StepFloor: "Floor command (another agent CLI)", StepAsk: "Owner Ask rule"}
 	modeLabel := map[string]string{ModePlan: "Plan", ModeAsk: "Ask (default)", ModeAcceptEdits: "Accept edits", ModeFull: "Full access"}
-	checked := 0
+	// The doc also carries an "Installed capability evidence" section whose
+	// "### Antigravity" and "### Grok Build" headings come first. The contract
+	// tables live under "## Per provider", so search only from there.
+	perProvider := strings.Index(doc, "\n## Per provider")
+	if perProvider < 0 {
+		t.Fatal(`doc has no "## Per provider" section`)
+	}
+	section := doc[perProvider:]
+	checked, wantCells := 0, 0
 	for heading, prov := range provByHeading {
-		i := strings.Index(doc, heading)
+		i := strings.Index(section, heading)
 		if i < 0 {
-			t.Fatalf("doc has no %q", heading)
+			t.Fatalf("doc has no %q under Per provider", heading)
 		}
-		block := doc[i:]
+		block := section[i:]
 		if j := strings.Index(block[4:], "\n### "); j > 0 {
 			block = block[:j+4]
 		}
 		var cols []string
+		rows := 0
 		for _, line := range strings.Split(block, "\n") {
 			if !strings.HasPrefix(line, "| ") {
 				continue
@@ -334,6 +343,7 @@ func TestContractCellsMatchDoc(t *testing.T) {
 			if !ok || cols == nil {
 				continue
 			}
+			rows++
 			for ci, col := range cols {
 				step, ok := stepByCol[col]
 				if !ok {
@@ -360,9 +370,14 @@ func TestContractCellsMatchDoc(t *testing.T) {
 				checked++
 			}
 		}
+		if rows != len(modeByLabel) {
+			t.Fatalf("%s has %d mode rows in the doc, want %d", prov, rows, len(modeByLabel))
+		}
+		wantCells += rows * len(stepByCol)
 	}
-	if checked != 4*4*4 {
-		t.Fatalf("checked %d cells, want 64: the doc's shape changed", checked)
+	if wantCells != 4*len(modeByLabel)*len(stepByCol) || checked != wantCells {
+		t.Fatalf("checked %d cells, want %d (every provider needs a row for each of the %d modes and a column for each of the %d steps): the doc's shape changed",
+			checked, 4*len(modeByLabel)*len(stepByCol), len(modeByLabel), len(stepByCol))
 	}
 	// Exception cells carry the owner rule's outcome as their expected value.
 	if c, _ := CellFor("codex", ModeAsk, StepRead); len(c.Want) != 1 || c.Want[0] != OutAllow {
