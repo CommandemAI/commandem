@@ -227,6 +227,7 @@ Self-management:
 
 Additional Commands:
   help                   Help about any command
+  lane-park              Park an idle lane until a time or a condition, with a reason, so Lookout skips its idle wake.
 
 Flags:
   -h, --help      help for commandem

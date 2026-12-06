@@ -19,6 +19,10 @@ func cmdLanePark(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: lane-park needs set, clear, or ls")
 		return 2
 	}
+	if (args[0] == "set" || args[0] == "clear") && (os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1") {
+		fmt.Fprintln(os.Stderr, "commandem: lane-park set and clear change who gets woken and are refused inside an unattended run or a plugin; nothing was changed.")
+		return 2
+	}
 	path := lanepark.Path()
 	if path == "" {
 		fmt.Fprintln(os.Stderr, "commandem: lane park store has no support directory")
