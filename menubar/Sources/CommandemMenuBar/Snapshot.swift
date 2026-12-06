@@ -1736,7 +1736,7 @@ enum Snapshot {
             ThemeStore.verificationOverride = toolbarFixtureThemeForBar(dark: dark)
             shot("chat-session-picker-ownership-\(suffix)", into: dir, size: CGSize(width: 420, height: 180)) {
                 VStack(alignment: .leading, spacing: Space.sm) {
-                    SessionPickerChoice(refusal: admiral, select: {}, go: {}) { Text("Fleet coordination") }
+                    SessionPickerChoice(refusal: admiral, select: {}, go: {}) { Text("Admiral coordination") }
                     SessionPickerChoice(refusal: other, select: {}, go: {}) { Text("Release checks") }
                     SessionPickerChoice(refusal: nil, select: {}, go: {}) { Text("Earlier conversation") }
                 }

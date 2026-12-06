@@ -577,7 +577,7 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
             for (index, key) in keys.enumerated() {
                 if index > 0 { ChatTabStore.addTab(to: f.project) }
                 let state = ChatRegistry.shared.viewState(project: f.project, key: key)
-                state.chatAgent = "codex"; state.chatPick = .providerResume("codex", "owned-mounted-session"); state.chatMode = "default"
+                state.chatAgent = "codex"; state.chatPick = .providerResume("codex", "owned-mounted-session-\(index + 1)"); state.chatMode = "default"
                 try f.stage(f.record("note-\(index + 1)", preferenceKey: key, name: "harbor-codex-\(index + 1)"))
             }
             f.mounts.update(f.lease, tabs: keys.map {
