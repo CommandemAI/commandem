@@ -180,6 +180,92 @@ type AntigravityAccount struct {
 	// Limit is the account's recorded quota error (agents.AntigravityLimits).
 	// It only matters while its reset is in the future.
 	Limit *agents.AntigravityLimit
+	// Quota is the opt-in `agy usage` report when enabled in settings.toml.
+	Quota *agents.AntigravityQuotaReport
+}
+
+// AntigravityRows returns four rows across both Antigravity families
+// ("Gemini Models" and "Claude and GPT models", weekly and 5h each) when Quota
+// is present. Epoch-0 inactive windows emit EvidenceNotApplicable ("--", never
+// 1969 or 0%), and missing fields stay EvidenceUnreported (LimitUnknown).
+func AntigravityRows(a AntigravityAccount, now time.Time) []Row {
+	if a.Quota != nil && a.Quota.HasAnyWindow() {
+		type slot struct {
+			window string
+			win    *agents.AntigravityQuotaWindow
+		}
+		slots := []slot{
+			{agents.AntigravityFamilyGemini + " · weekly", a.Quota.Gemini.Weekly},
+			{agents.AntigravityFamilyGemini + " · 5h", a.Quota.Gemini.FiveHour},
+			{agents.AntigravityFamilyClaudeGPT + " · weekly", a.Quota.ClaudeGPT.Weekly},
+			{agents.AntigravityFamilyClaudeGPT + " · 5h", a.Quota.ClaudeGPT.FiveHour},
+		}
+		out := make([]Row, 0, len(slots))
+		for _, s := range slots {
+			if s.win == nil {
+				out = append(out, Row{
+					Provider:   "antigravity",
+					Account:    a.Name,
+					Kind:       "subscription",
+					Window:     s.window,
+					Evidence:   EvidenceUnreported,
+					AsOf:       a.Quota.AsOf,
+					Source:     agents.AntigravityUsageSource + "; window not reported",
+					LimitState: LimitUnknown,
+				})
+				continue
+			}
+			src := s.win.Source
+			if src == "" {
+				src = a.Quota.Source
+			}
+			asOf := s.win.AsOf
+			if asOf == "" {
+				asOf = a.Quota.AsOf
+			}
+			if s.win.NotApplicable {
+				out = append(out, Row{
+					Provider: "antigravity",
+					Account:  a.Name,
+					Kind:     "subscription",
+					Window:   s.window,
+					Evidence: EvidenceNotApplicable,
+					UsedPct:  nil,
+					ResetsAt: "--",
+					AsOf:     asOf,
+					Source:   src + "; no active window (--)",
+				})
+				continue
+			}
+			if s.win.UsedPct == nil {
+				out = append(out, Row{
+					Provider:   "antigravity",
+					Account:    a.Name,
+					Kind:       "subscription",
+					Window:     s.window,
+					Evidence:   EvidenceUnreported,
+					AsOf:       asOf,
+					Source:     src + "; window not reported",
+					LimitState: LimitUnknown,
+				})
+				continue
+			}
+			v := *s.win.UsedPct
+			out = append(out, Row{
+				Provider: "antigravity",
+				Account:  a.Name,
+				Kind:     "subscription",
+				Window:   s.window,
+				Evidence: EvidenceReported,
+				UsedPct:  &v,
+				ResetsAt: s.win.ResetsAt,
+				AsOf:     asOf,
+				Source:   src,
+			})
+		}
+		return out
+	}
+	return []Row{AntigravityRow(a, now)}
 }
 
 func AntigravityRow(a AntigravityAccount, now time.Time) Row {
@@ -576,9 +662,9 @@ func Fold(in Inputs) []Row {
 		if rows[i].LimitState == "" {
 			rows[i].LimitState = LimitState(rows[i])
 		}
-		// A reported Antigravity row has no percentage, only a limit that has
-		// not lifted yet (AntigravityRow), so it is at the limit.
-		if rows[i].Provider == "antigravity" && rows[i].Evidence == EvidenceReported {
+		// A reported Antigravity row with no percentage is a recorded limit hit
+		// that has not lifted yet (AntigravityRow), so it is at the limit.
+		if rows[i].Provider == "antigravity" && rows[i].Evidence == EvidenceReported && rows[i].UsedPct == nil {
 			rows[i].LimitState = LimitAt
 		}
 	}
@@ -681,7 +767,7 @@ func foldRows(in Inputs) []Row {
 		rows = append(rows, Row{Provider: "antigravity", Account: agentaccount.DefaultName, Kind: "subscription", Window: "plan", Evidence: EvidenceUnreported, Source: "Antigravity CLI does not expose a subscription-quota feed to Commandem"})
 	}
 	for _, a := range in.AntigravityAccounts {
-		rows = append(rows, AntigravityRow(a, in.Now))
+		rows = append(rows, AntigravityRows(a, in.Now)...)
 	}
 	geminiAccounts := in.GeminiAccounts
 	if len(geminiAccounts) == 0 {
@@ -958,6 +1044,11 @@ func Read(ctx context.Context, now time.Time, cacheOnly, noProbe bool, src Sourc
 			acct := AntigravityAccount{Name: p.Name, Summary: tokens.AntigravityUsage(p.Home, dayStart)}
 			if l, ok := agyLimits[p.Name]; ok {
 				acct.Limit = &l
+			}
+			if !noProbe && !cacheOnly && agents.AntigravityUsageLookupEnabled() {
+				if q, err := agents.ReadAntigravityUsage(ctx, p.Home, now); err == nil {
+					acct.Quota = q
+				}
 			}
 			antigravityAccounts = append(antigravityAccounts, acct)
 		}
