@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/wblease"
 	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
@@ -332,5 +333,43 @@ func TestWorkbenchTakeLeavesUncommittedSlotBehindTrunkAlone(t *testing.T) {
 	}
 	if k := wbpruneGit(t, repo, nil, "branch", "--list", "keep/*"); k != "" {
 		t.Fatalf("keep branch created: %s", k)
+	}
+}
+
+// Audit 2026-12-06 finding 1: a REUSED slot (take fast-forwarded it to trunk)
+// with uncommitted, never-committed work and an unknown owner must stay busy
+// when trunk moves on. The old reflog rule read take's own fast-forward as
+// "landed" and moved the live edits to keep/ under the worker.
+func TestWorkbenchTakeLeavesReusedSlotWithUncommittedWorkAlone(t *testing.T) {
+	wbpruneHome(t)
+	repo := wbpruneRepo(t, "reuse")
+	_, a := takeJSON(t, "claude", "reuse")
+	dir := a["dir"].(string)
+	execVerb(t, "workbench", "take", "--release", "claude-1", "reuse")
+	landPlain(t, repo, dir, "first.txt")
+	if code, b := takeJSON(t, "claude", "reuse"); code != 0 || b["agent"] != "claude-1" {
+		t.Fatalf("setup: the landed slot must be reused: %d %+v", code, b)
+	}
+	// The new worker edits without committing; its reservation names no live
+	// owner (unknown owner), and trunk moves on through another lane.
+	if err := os.WriteFile(filepath.Join(dir, "live-edit.txt"), []byte("in progress"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	seedReservation(t, "reuse", workbench.Reservation{Slot: "claude-1", PID: 2147483000, OwnerKnown: false, At: time.Now().UTC().Add(-2 * workbench.ReservationTTL)})
+	// In production the in-process take exits, so no live lease owner remains;
+	// drop the lease this in-process take left behind to match.
+	if err := wblease.Default().Delete(workbench.Slugify("reuse"), "reuse", "claude-1"); err != nil {
+		t.Fatal(err)
+	}
+	wbpruneGit(t, repo, nil, "commit", "--allow-empty", "-q", "-m", "other lane lands")
+	_, b := takeJSON(t, "claude", "reuse")
+	if b["agent"] == "claude-1" {
+		t.Fatalf("a reused slot with uncommitted work must not be handed out: %+v", b)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "live-edit.txt")); err != nil || string(got) != "in progress" {
+		t.Fatalf("the live edit was moved or lost: %q %v", got, err)
+	}
+	if keeps := wbpruneGit(t, repo, nil, "branch", "--list", "keep/claude-1-*"); keeps != "" {
+		t.Fatalf("live work was swept to a keep branch: %s", keeps)
 	}
 }
