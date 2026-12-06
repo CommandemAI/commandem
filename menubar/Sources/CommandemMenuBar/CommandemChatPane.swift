@@ -2232,6 +2232,12 @@ struct ChatPaneView: View {
             // switching among open chats stays instant.
             try? await Task.sleep(nanoseconds: 350_000_000)
             guard !Task.isCancelled else { return }
+            // The primary launch recovery gets the first start attempt. Keep
+            // passive history above independent and do not hold later restarts.
+            if chat.generation == 0, LiveChatRelaunchRecovery.active != nil {
+                await AdmiralPaneStartupGate.shared.wait()
+                guard !Task.isCancelled, chat.generation == 0 else { return }
+            }
             // Re-check the reattach guard after the wait -- state may have moved.
             if chat.controlKey == chatKey && chat.everStarted
                 && chat.isRunning { return }

@@ -46,8 +46,11 @@ final class LiveChatRelaunchRecovery {
         if let attempt = admiralAttempt, AdmiralTab.isTab(namespace: chat.registryPreferenceKey),
            chat.generation == attempt.generation, chat.canAcceptNamedAnnounce {
             if let session = chat.sessionID, !session.isEmpty { admiralAttempt?.session = session }
-            if admiralBootstrap.processReady(attempt: attempt.id, at: Date()),
-               chat.notice?.hasPrefix("Admiral unavailable:") == true {
+            let becameReady = admiralBootstrap.processReady(attempt: attempt.id, at: Date())
+            if becameReady {
+                noteAdmiralBootstrap(tab: attempt.config.key, session: chat.sessionID ?? attempt.session, outcome: "ready")
+            }
+            if becameReady, chat.notice?.hasPrefix("Admiral unavailable:") == true {
                 chat.notice = nil
                 if case .reattachFailed(let line) = chat.relaunchResume, line.hasPrefix("Admiral unavailable:") {
                     chat.relaunchResume = nil
@@ -92,6 +95,12 @@ final class LiveChatRelaunchRecovery {
         observedTabs.removeValue(forKey: ObjectIdentifier(chat)); publish()
     }
     func freezeForQuit(_ chats: [CommandemChat]) {
+        // Relaunch drains before AppKit calls the regular quit delegate.
+        // The second callback must not replace the first frozen frame.
+        guard !frozen else {
+            note("CHAT-RELAUNCH-SNAPSHOT outcome=duplicate_quit_preserved tabs=\(observedTabs.count)")
+            return
+        }
         cancelAutomaticRecovery()
         let quit = Date()
         observedTabs = Dictionary(uniqueKeysWithValues: chats.prefix(128).compactMap { chat in
@@ -100,6 +109,7 @@ final class LiveChatRelaunchRecovery {
             return (ObjectIdentifier(chat), observation)
         })
         frozen = true; publish()
+        note("CHAT-RELAUNCH-SNAPSHOT outcome=frozen tabs=\(observedTabs.count)")
     }
     func finishQuit(_ completion: @escaping () -> Void) {
         journal.finishForQuit { [weak self] persisted in
@@ -142,7 +152,10 @@ final class LiveChatRelaunchRecovery {
               let path = model.commandemPath, !model.projects.isEmpty else { return }
         attempted = true
         recoveryTask = Task {
-            defer { recoveryTask = nil }
+            defer {
+                recoveryTask = nil
+                openPaneStartupGate()
+            }
             let saved = await journal.take()
             guard !Task.isCancelled, !cancelled, !frozen, model.commandemPath == path, !KillSentinel.active else {
                 note("CHAT-RELAUNCH-SKIP reason=startup_cancelled_or_gated"); return
@@ -152,6 +165,7 @@ final class LiveChatRelaunchRecovery {
                 startUnjournaledAdmiral(previous: [], model: model, path: path)
                 return
             }
+            startUnjournaledAdmiral(previous: previous, model: model, path: path)
             let registry = ChatRegistry.shared
             let visible = ChatStartupHistory.visible(projects: Set(model.projects.map(\.name)))
             await registry.waitForStartupHistoryBeforeAutomaticStart(model: model)
@@ -162,7 +176,6 @@ final class LiveChatRelaunchRecovery {
             var configurations: [[Data]: (CommandemChat, ChatTabStartupConfiguration)] = [:]
             var current: [LiveChatRelaunchPlan.Current] = []
             let projects = Set(model.projects.map { Data($0.name.utf8) })
-            startUnjournaledAdmiral(previous: previous, model: model, path: path)
             let priorCounts = Dictionary(grouping: previous, by: { Array($0.identity.prefix(2)) }).mapValues(\.count)
             for tab in previous {
                 guard projects.contains(Data(tab.project.utf8)), Self.isOpenForRecovery(namespace: tab.namespace),
@@ -278,6 +291,7 @@ final class LiveChatRelaunchRecovery {
                 admiral.chat.markRelaunchReconnecting()
                 await self.run(admiral, model: model)
             }
+            openPaneStartupGate()
             guard !Task.isCancelled, !cancelled, !frozen, !KillSentinel.active else { return }
             // The planner orders eligible tabs. A tab opened while queued can move to the front.
             // RelaunchStartPolicy.maxConcurrentReadiness starts await provider readiness at once.
@@ -333,26 +347,59 @@ final class LiveChatRelaunchRecovery {
     private func startUnjournaledAdmiral(previous: [LiveChatRelaunchPlan.Observed],
                                         model: CommandemModel, path: String) {
         let projects = model.projects.map(\.name)
-        guard bootstrapUnjournaledAdmiral, let host = AdmiralTab.hostProject(in: projects) else { return }
+        guard bootstrapUnjournaledAdmiral else { return }
+        guard let host = AdmiralTab.hostProject(in: projects) else {
+            noteAdmiralBootstrap(tab: nil, session: nil, outcome: "host_unavailable")
+            openPaneStartupGate()
+            return
+        }
         let namespace = AdmiralTab.ensureNamespace(host: host)
+        if let saved = previous.first(where: { Data($0.namespace.utf8) == Data(namespace.utf8) }) {
+            noteAdmiralBootstrap(tab: namespace, session: saved.sessionID, outcome: "journal_selected")
+            return
+        }
+        defer { openPaneStartupGate() }
         let project = Self.projectForRecovery(namespace: namespace)
-        guard projects.contains(project),
-              !previous.contains(where: { Data($0.namespace.utf8) == Data(namespace.utf8) }) else { return }
+        guard projects.contains(project) else {
+            noteAdmiralBootstrap(tab: namespace, session: nil, outcome: "project_unavailable")
+            return
+        }
         let registry = ChatRegistry.shared
         let state = registry.viewState(project: project, key: namespace)
         let mount = OpenChatTabMount(project: project, preferenceKey: namespace, agent: state.chatAgent,
             chatStarted: false, ephemeral: false, fileTab: false, commandemPath: path)
-        guard let config = ChatTabStartupConfiguration.read(mount) else { return }
+        guard let config = ChatTabStartupConfiguration.read(mount) else {
+            noteAdmiralBootstrap(tab: namespace, session: nil, outcome: "configuration_refused")
+            return
+        }
         let chat = registry.chat(project: project, key: namespace, agent: config.agent)
-        guard chat.canStartMountedNamedAnnounce else { return }
-        trackAdmiralStart(config, generation: chat.generation &+ 1, session: config.resume)
-        config.start(chat, expectedGeneration: chat.generation, permitImplicitLatest: false)
+        guard chat.canStartMountedNamedAnnounce else {
+            noteAdmiralBootstrap(tab: namespace, session: chat.sessionID,
+                                 outcome: chat.isRunning ? "existing_process" : "start_unavailable")
+            return
+        }
+        let generation = chat.generation
+        let session = config.resume == "@latest" ? nil : config.resume
+        trackAdmiralStart(config, generation: generation &+ 1, session: session)
+        config.start(chat, expectedGeneration: generation, permitImplicitLatest: false)
+        if chat.generation != generation &+ 1 {
+            noteAdmiralBootstrap(tab: namespace, session: session, outcome: "start_refused")
+        }
     }
 
     private func trackAdmiralStart(_ config: ChatTabStartupConfiguration, generation: Int, session: String?) {
         guard admiralAttempt == nil,
               case .start(let id)? = admiralBootstrap.start(at: Date()).first else { return }
         admiralAttempt = (id, generation, config, session)
+        noteAdmiralBootstrap(tab: config.key, session: session, outcome: "starting")
+    }
+
+    private func noteAdmiralBootstrap(tab: String?, session: String?, outcome: String) {
+        note("ADMIRAL-BOOTSTRAP order=1 tab=\((tab ?? "unknown").debugDescription) session=\((session ?? "none").debugDescription) outcome=\(outcome)")
+    }
+
+    private func openPaneStartupGate() {
+        if Self.active === self { AdmiralPaneStartupGate.shared.open() }
     }
 
     private func stopAdmiralSupervision() {
@@ -452,7 +499,9 @@ final class LiveChatRelaunchRecovery {
         if AdmiralTab.isTab(namespace: config.key) {
             trackAdmiralStart(config, generation: target.generation &+ 1, session: target.resume.exactSessionID)
         }
+        note("RELAUNCH-RESTORE step=start tab=\(config.key.debugDescription) session=\(target.resume.exactSessionID.debugDescription)")
         config.start(chat, exactResume: target.resume.exactSessionID, expectedGeneration: target.generation)
+        if AdmiralTab.isTab(namespace: config.key) { openPaneStartupGate() }
         defer {
             // Window/quit preservation and explicit Stop own their disposition
             // after cancellation. A late attempt completion must not undo it.
@@ -465,6 +514,9 @@ final class LiveChatRelaunchRecovery {
         }
         let startedGeneration = target.generation &+ 1
         guard chat.generation == startedGeneration else {
+            if AdmiralTab.isTab(namespace: config.key) {
+                noteAdmiralBootstrap(tab: config.key, session: target.resume.exactSessionID, outcome: "start_refused")
+            }
             skip(target.resume.observation, reason: "start_refused")
             return
         }
