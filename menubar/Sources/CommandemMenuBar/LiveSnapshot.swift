@@ -994,6 +994,95 @@ enum LiveSnapshot {
         }
     }
 
+    /// COMMANDEM_LIVE_SNAPSHOT_ONLY=agy-picker: an Antigravity tab in the assembled window
+    /// with a family catalog (base names; the effort picks the exact variant per turn).
+    /// Captures the composer pill on Opus 5.5 at Medium, then the picker's REAL model
+    /// entries (ChatProviderModels.models) with the variant each effort sends. A real NSMenu
+    /// does not start tracking from this scripted context (the persona-picker precedent), so
+    /// the list is shown as a popover over the window. Disclosed: not the NSMenu itself.
+    /// The selector the turn would send is logged and checked; a mismatch fails the run.
+    @MainActor private static func captureAntigravityPicker(model: CommandemModel) async -> Bool {
+        func settle(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+        let wire = #"{"agent":"antigravity","models":["claude-opus-5-5-medium","claude-opus-5-5-high","gemini-4-pro"],"model_labels":{"claude-opus-5-5-medium":"Claude Opus 5.5 (Medium)","claude-opus-5-5-high":"Claude Opus 5.5 (High)","gemini-4-pro":"Gemini 4 Pro"},"model_families":[{"id":"claude-opus-5-5","label":"Claude Opus 5.5","variants":{"medium":"claude-opus-5-5-medium","high":"claude-opus-5-5-high"},"choices":{"medium":{"selector":"claude-opus-5-5-medium","requested_effort":"medium","applied_effort":"medium"},"high":{"selector":"claude-opus-5-5-high","requested_effort":"high","applied_effort":"high"},"low":{"selector":"claude-opus-5-5-medium","requested_effort":"low","applied_effort":"medium"},"default":{"selector":"claude-opus-5-5-medium","applied_effort":"medium"}}},{"id":"gemini-4-pro","label":"Gemini 4 Pro","variants":{"":"gemini-4-pro"},"choices":{"default":{"selector":"gemini-4-pro"}}}],"catalog_status":"available","catalog_text":"Fixture family catalog"}"#
+        guard AntigravityCatalogState.shared.accept(Data(wire.utf8)) else {
+            log("agy-picker: FAIL fixture catalog rejected"); return false
+        }
+        guard let name = model.projects.first?.name else {
+            skipPrecondition("live-agy-picker", why: "no project registered"); return true
+        }
+        model.navigate(to: name)
+        let pane = ChatRegistry.storageKey(for: name)
+        let tabID = ChatTabStore.addTab(to: pane).selected
+        let key = ChatRegistry.chatTabKey(paneKey: pane, tab: tabID)
+        let vs = ChatRegistry.shared.viewState(project: name, key: key)
+        vs.chatAgent = "antigravity"
+        vs.chatModel = "claude-opus-5-5"
+        vs.chatEffort = "medium"
+        let c = ChatRegistry.shared.chat(project: name, key: key, agent: "antigravity")
+        c.connected = true
+        c.lastError = nil
+        ChatRegistry.shared.viewState(for: name).tab = .chat
+        await settle(2.5)
+        capture("live-agy-1-pill-base-name")
+        let families = AntigravityCatalogState.shared.families(for: "default")
+        var ok = true
+        var rows: [(label: String, detail: String, checked: Bool)] = []
+        for id in ChatProviderModels.models(for: "antigravity", selected: vs.chatModel) {
+            let fam = families.first(where: { $0.id == id })
+            let label = id == "default" ? "Antigravity's default" : (fam?.label ?? id)
+            var detail = ""
+            if let fam {
+                let efforts = ["low", "medium", "high"].filter { fam.choices?[$0] != nil }
+                detail = efforts.map { e in
+                    let sel = AntigravityTurnModel.payload(families: families, model: id, effort: e)?["selector"] ?? "?"
+                    return "\(e): \(sel)"
+                }.joined(separator: ", ")
+            }
+            rows.append((label, detail, id == vs.chatModel))
+        }
+        let ids = ChatProviderModels.models(for: "antigravity", selected: vs.chatModel)
+        if ids.contains(where: { $0.hasSuffix("-medium") || $0.hasSuffix("-high") }) {
+            log("agy-picker: FAIL picker lists effort variants as models: \(ids)"); ok = false
+        }
+        let sent = AntigravityTurnModel.payload(families: families, model: vs.chatModel, effort: vs.chatEffort)
+        log("agy-picker: models=\(ids) turn=\(sent ?? [:])")
+        if sent?["selector"] != "claude-opus-5-5-medium" { log("agy-picker: FAIL selector"); ok = false }
+        if let win = mainWindow(), let cv = win.contentView {
+            let list = VStack(alignment: .leading, spacing: 0) {
+                Text("Model (Effort: Medium)").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 6) {
+                            Text(r.checked ? "\u{2713}" : " ").frame(width: 12)
+                            Text(r.label)
+                            Spacer(minLength: 0)
+                        }.font(.system(size: 13))
+                        if !r.detail.isEmpty {
+                            Text(r.detail).font(.system(size: 10)).foregroundStyle(.secondary).padding(.leading, 18)
+                        }
+                    }.padding(.horizontal, 10).padding(.vertical, 3)
+                }
+            }.frame(width: 380).padding(.vertical, 6)
+            let popover = NSPopover()
+            popover.behavior = .applicationDefined
+            popover.contentViewController = NSHostingController(rootView: list)
+            popover.show(relativeTo: NSRect(x: 330, y: 80, width: 1, height: 1), of: cv, preferredEdge: .maxY)
+            await settle(1.0)
+            if let pw = NSApp.windows.first(where: { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }) {
+                capture("live-agy-2-picker", window: pw)
+            } else {
+                log("agy-picker: FAIL popover window not found"); ok = false
+            }
+            popover.close()
+        }
+        _ = ChatTabStore.closeTab(tabID, in: pane)
+        ChatRegistry.shared.closeChatTab(namespace: key)
+        await settle(0.5)
+        log("agy-picker: " + (ok ? "PASS" : "FAIL"))
+        return ok
+    }
+
     @MainActor private static func captureProbes(model: CommandemModel) async {
         func settle(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
         guard let name = model.projects.map(\.name).max(by: { a, b in
@@ -3720,6 +3809,12 @@ enum LiveSnapshot {
                 }
                 log("PRECONDITION SKIPPED: \(preconditionSkipped.count) state(s): \(preconditionSkipped.joined(separator: "; "))")
                 if !preconditionSkipped.isEmpty { exit(1) }
+                NSApp.terminate(nil)
+                return
+            }
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "agy-picker" {
+                let ok = await captureAntigravityPicker(model: model)
+                if !ok || !preconditionSkipped.isEmpty { exit(1) }
                 NSApp.terminate(nil)
                 return
             }
