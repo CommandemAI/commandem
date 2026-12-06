@@ -28,6 +28,7 @@ enum AdmiralSnapshotCatalog {
             out.append("admiral-alerts-expanded-\(scheme).png")
             out.append("admiral-shortcut-settings-\(scheme).png")
             out.append("admiral-shortcut-menu-\(scheme).png")
+            out.append("admiral-steps-settings-\(scheme).png")
             for (name, _) in launchGreetings { out.append("admiral-launch-\(name)-\(scheme).png") }
             out.append("admiral-no-project-\(scheme).png")
             out.append("admiral-toolbar-badge-\(scheme).png")
@@ -77,6 +78,9 @@ extension Snapshot {
                 }
                 shot("admiral-shortcut-menu-\(scheme)", into: dir, size: CGSize(width: 260, height: 70)) {
                     AdmiralMenuItemLabel(unread: 3, shortcut: .optionSpace).padding()
+                }
+                shot("admiral-steps-settings-\(scheme)", into: dir, size: CGSize(width: 420, height: 110)) {
+                    AdmiralStepsPageSizeSettingsRow().padding()
                 }
                 for (name, report) in AdmiralSnapshotCatalog.launchGreetings {
                     shot("admiral-launch-\(name)-\(scheme)", into: dir, size: CGSize(width: 400, height: 70)) {
