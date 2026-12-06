@@ -41,13 +41,19 @@ type AlertObservation struct {
 	Actions []AlertAction
 }
 
+// AlertID is the snapshot identity of one observation. It does not include
+// the episode; alert holds use AlertEpisodeID for that.
+func AlertID(o AlertObservation) string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%q/%q/%q/%q", o.Kind, o.Subject, o.Project, o.Lane))
+	return fmt.Sprintf("%s:%x", o.Kind, sum[:12])
+}
+
 // ProjectAlerts coalesces observations of the same active issue. The output
 // depends only on this snapshot, never old receipts or prior polls.
 func ProjectAlerts(active []AlertObservation) []LiveAlert {
 	byID := make(map[string]LiveAlert)
 	for _, o := range active {
-		sum := sha256.Sum256(fmt.Appendf(nil, "%q/%q/%q/%q", o.Kind, o.Subject, o.Project, o.Lane))
-		id := fmt.Sprintf("%s:%x", o.Kind, sum[:12])
+		id := AlertID(o)
 		since := o.Since.UTC()
 		alert := LiveAlert{
 			ID: id, Kind: o.Kind, Title: o.Title, Detail: o.Detail, Lane: o.Lane,

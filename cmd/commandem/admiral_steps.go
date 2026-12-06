@@ -58,11 +58,16 @@ func admiralSteps(jsonOut bool) int {
 	q := admiral.BuildStepQueueActive(open, now, admiral.Label, admiralStrandedLookup(), projectLastActivity())
 	annotateIncomplete(&q)
 	if jsonOut {
+		view := admiralAlertProjection(now)
 		type withAlerts struct {
 			admiral.StepQueue
-			Alerts []admiral.LiveAlert `json:"alerts"`
+			Alerts      []admiral.LiveAlert `json:"alerts"`
+			HiddenCount int                 `json:"hidden_count"`
+			Hidden      []admiral.AlertItem `json:"hidden"`
 		}
-		out := map[string]any{"admiral_steps": withAlerts{StepQueue: q, Alerts: admiralLiveAlerts(now)}}
+		out := map[string]any{"admiral_steps": withAlerts{
+			StepQueue: q, Alerts: view.Visible, HiddenCount: view.HiddenCount(), Hidden: view.Hidden,
+		}}
 		if len(errs) > 0 {
 			out["source_errors"] = errs
 		}
