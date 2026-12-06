@@ -268,14 +268,15 @@ final class ProbesTests: XCTestCase {
         XCTAssertFalse(chat().probeAllowsLimitResetContinue())
     }
 
-    func testStuckTurnRecoveryIsGatedByItsSetting() async {
+    func testStuckTurnRecoveryIsGatedByItsSetting() async throws {
         defaults.set(false, forKey: ProbePrefs.kindKey(.stuckTurn))
         let c = chat()
         XCTAssertFalse(c.probeEnabled(.stuckTurn))
         defaults.set(true, forKey: ProbePrefs.kindKey(.stuckTurn))
+        c.setSessionIDForTesting("s")
         c.busy = true
-        let stamp = c.lastStreamEventAt
-        XCTAssertTrue(c.applyStuckTurnVerdict(.ended(texts: ["Done."], endedAt: nil), session: "s", stamp: stamp, trigger: "silence"))
+        let observation = try XCTUnwrap(c.stuckTurnObservation())
+        XCTAssertTrue(c.applyStuckTurnVerdict(.ended(texts: ["Done."], endedAt: Date()), observation: observation, trigger: "silence"))
         XCTAssertEqual(c.probeNotice?.kind, .stuckTurn)
         XCTAssertFalse(c.probeNotice!.canUndo, "a recovery sends nothing, so there is nothing to undo")
     }

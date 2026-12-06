@@ -70,8 +70,10 @@ final class StuckTurnRecoveryTests: XCTestCase {
     }
 
     func testCodexTaskCompleteAfterTheLastTaskStartedIsEnded() {
-        let lines = [event("task_started"), codexMessage("Finished."), event("task_complete")]
-        XCTAssertEqual(StuckTurnProbe.codex(lines: lines), .ended(texts: ["Finished."], endedAt: nil))
+        let complete = #"{"timestamp":"2026-11-18T14:00:09.000Z","type":"event_msg","payload":{"type":"task_complete"}}"#
+        let lines = [event("task_started"), codexMessage("Finished."), complete, codexMessage("Outside completed turn.")]
+        let endedAt = ISO8601DateFormatter.withFractional.date(from: "2026-11-18T14:00:09.000Z")
+        XCTAssertEqual(StuckTurnProbe.codex(lines: lines), .ended(texts: ["Finished."], endedAt: endedAt))
     }
 
     func testCodexTaskStartedWithoutCompletionIsRunning() {
@@ -82,22 +84,77 @@ final class StuckTurnRecoveryTests: XCTestCase {
 
     // MARK: The recovery decision on a chat
 
-    @MainActor func testAnEndedTurnStopsTheSpinnerAndLoadsTheFinishedReplyOnlyIfNothingArrivedSince() {
+    @MainActor func testRecoveryCannotApplyAReplyFromAnotherSession() throws {
         let chat = CommandemChat()
+        chat.setSessionIDForTesting("other")
         chat.busy = true
-        let stamp = chat.lastStreamEventAt
-        let ended = StuckTurnVerdict.ended(texts: ["All done."], endedAt: nil)
-        // A stream event arrived after the probe began: the turn is not stuck, so nothing changes.
-        XCTAssertFalse(chat.applyStuckTurnVerdict(ended, session: "s", stamp: stamp.addingTimeInterval(-1), trigger: "silence"))
+        let observation = try XCTUnwrap(chat.stuckTurnObservation())
+        chat.setSessionIDForTesting("current")
+        XCTAssertFalse(chat.applyStuckTurnVerdict(.ended(texts: ["Wrong session."], endedAt: Date()),
+                                                  observation: observation, trigger: "silence"))
         XCTAssertTrue(chat.busy)
-        XCTAssertFalse(chat.applyStuckTurnVerdict(.running, session: "s", stamp: stamp, trigger: "silence"))
+        XCTAssertTrue(chat.messages.isEmpty)
+    }
+
+    @MainActor func testAPriorCompletionCannotRecoverALongCurrentToolCall() throws {
+        let chat = CommandemChat()
+        chat.setSessionIDForTesting("current")
+        chat.busy = true
+        let observation = try XCTUnwrap(chat.stuckTurnObservation())
+        let previous = StuckTurnVerdict.ended(texts: ["Previous turn."], endedAt: observation.startedAt.addingTimeInterval(-1))
+        XCTAssertFalse(chat.applyStuckTurnVerdict(previous, observation: observation,
+                                                  trigger: "silence", now: observation.startedAt.addingTimeInterval(600)))
         XCTAssertTrue(chat.busy)
-        XCTAssertTrue(chat.applyStuckTurnVerdict(ended, session: "s", stamp: stamp, trigger: "silence"))
+        XCTAssertTrue(chat.messages.isEmpty)
+    }
+
+    @MainActor func testNativeSessionEventClearsTheUnconfirmedReattachBanner() throws {
+        let suite = "stuck-turn-reattach-" + UUID().uuidString
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
+        let prior = TestPrefsOverride.active
+        TestPrefsOverride.active = defaults
+        defer {
+            TestPrefsOverride.active = prior
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let session = UUID().uuidString
+        let chat = CommandemChat()
+        chat.setLastStartArgsForTesting()
+        chat.setRequestedResumeForTesting(session)
+        chat.showRelaunchInterruption("Session reattached, but Claude has not confirmed its session. No automatic message was sent. Reconnect manually.",
+                                      awaitingNativeSession: session)
+        XCTAssertTrue(chat.interruptedNotice)
+        chat.handle(Data(#"{"event":"hello","provider":"claude","resumed":"\#(session)"}"#.utf8))
+        XCTAssertTrue(chat.interruptedNotice, "Proxy hello alone does not confirm the native session")
+        chat.handle(Data(#"{"event":"session","session_id":"\#(session)","historical":true}"#.utf8))
+        XCTAssertTrue(chat.interruptedNotice, "History replay is not native confirmation")
+        chat.handle(Data(#"{"event":"session","session_id":"\#(session)"}"#.utf8))
+        XCTAssertEqual(chat.sessionID, session)
+        XCTAssertFalse(chat.interruptedNotice)
+        XCTAssertNil(chat.notice)
+    }
+
+    @MainActor func testAnEndedTurnStopsTheSpinnerAndLoadsTheFinishedReplyOnlyIfNothingArrivedSince() throws {
+        let chat = CommandemChat()
+        chat.setSessionIDForTesting("current")
+        chat.busy = true
+        let observation = try XCTUnwrap(chat.stuckTurnObservation())
+        let ended = StuckTurnVerdict.ended(texts: ["All done."], endedAt: Date())
+        let stale = StuckTurnObservation(session: observation.session, generation: observation.generation,
+                                         startedAt: observation.startedAt, lastEventAt: observation.lastEventAt.addingTimeInterval(-1))
+        XCTAssertFalse(chat.applyStuckTurnVerdict(ended, observation: stale, trigger: "silence"))
+        let undated = StuckTurnVerdict.ended(texts: ["Unknown turn."], endedAt: nil)
+        XCTAssertFalse(chat.applyStuckTurnVerdict(undated, observation: observation, trigger: "silence"))
+        XCTAssertTrue(chat.busy)
+        XCTAssertFalse(chat.applyStuckTurnVerdict(.running, observation: observation, trigger: "silence"))
+        XCTAssertTrue(chat.busy)
+        XCTAssertTrue(chat.applyStuckTurnVerdict(ended, observation: observation, trigger: "silence"))
         XCTAssertFalse(chat.busy, "the spinner stops")
         XCTAssertEqual(chat.messages.filter { $0.role == "assistant" }.map(\.text), ["All done."])
-        // Idempotent: the same text already shown is not appended twice.
+        // A late duplicate verdict from the old turn must not complete a new one.
         chat.busy = true
-        XCTAssertTrue(chat.applyStuckTurnVerdict(ended, session: "s", stamp: chat.lastStreamEventAt, trigger: "select"))
+        XCTAssertFalse(chat.applyStuckTurnVerdict(ended, observation: observation, trigger: "select"))
+        XCTAssertTrue(chat.busy)
         XCTAssertEqual(chat.messages.filter { $0.role == "assistant" }.count, 1)
     }
 
@@ -118,6 +175,32 @@ final class StuckTurnRecoveryTests: XCTestCase {
                        codex.resolvingSymlinksInPath().path)
         XCTAssertNil(StuckTurnLocator.claudeTranscript(sessionID: "nope", home: home))
         XCTAssertNil(StuckTurnLocator.codexRollout(sessionID: "nope", home: home))
+    }
+
+    func testClaudeRecoveryUsesOnlyTheRequestedAccountWithOneExactMatch() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("stuck-accounts-" + UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let home = root.appendingPathComponent("home")
+        let named = root.appendingPathComponent("named")
+        let support = root.appendingPathComponent("support")
+        func write(_ data: Data, to url: URL) throws {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url)
+        }
+        let registry = try JSONSerialization.data(withJSONObject: ["profiles": [["name": "work", "home": named.path]]])
+        try write(registry, to: support.appendingPathComponent("agent-accounts/claude/accounts.json"))
+        let wrong = [user("default"), assistant("Default reply.", stop: "end_turn")].joined(separator: "\n")
+        try write(Data(wrong.utf8), to: home.appendingPathComponent(".claude/projects/default/same.jsonl"))
+        let right = [user("named"), toolUse()].joined(separator: "\n")
+        try write(Data(right.utf8), to: named.appendingPathComponent("projects/named/same.jsonl"))
+        func verdict(_ account: String) -> StuckTurnVerdict {
+            StuckTurnProbe.verdict(agent: "claude", sessionID: "same", home: home, account: account,
+                                   support: support, environment: [:])
+        }
+        XCTAssertEqual(verdict("work"), .running)
+        XCTAssertEqual(verdict("missing"), .unknown)
+        try write(Data(wrong.utf8), to: named.appendingPathComponent("projects/duplicate/same.jsonl"))
+        XCTAssertEqual(verdict("work"), .unknown)
     }
 
     func testTailReadsOnlyTheEndOfALargeFileAsCompleteLines() throws {

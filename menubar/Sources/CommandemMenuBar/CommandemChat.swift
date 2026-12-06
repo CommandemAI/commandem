@@ -2021,6 +2021,7 @@ final class CommandemChat {
     // instance; only stop()/start() mutate it.
     private(set) var generation = 0
     @ObservationIgnored private var confirmedResumeSession: String?
+    @ObservationIgnored private var unconfirmedRelaunch: (session: String, generation: Int, detail: String)?
     @ObservationIgnored private var exactResumeGeneration: Int?
     // Serial queue for writes to the proxy's stdin. FileHandle.write is a
     // BLOCKING write: a small text turn fits the OS pipe buffer and returns
@@ -3038,6 +3039,7 @@ final class CommandemChat {
         retireAnnounceObservations()
         generation &+= 1
         confirmedResumeSession = nil
+        unconfirmedRelaunch = nil
         exactResumeGeneration = requireExactResume ? generation : nil
         privacyOwnerClientGeneration = nil
         privacyOverrideUse = nil
@@ -7867,6 +7869,7 @@ final class CommandemChat {
                 let provider = lastStartArgs?.agent ?? "claude"
                 let wasAutoPick = ChatPickPrefs.pick(for: prefKey, agent: provider) == .auto
                 sessionID = s
+                if ev.historical != true { clearUnconfirmedRelaunch(session: s) }
                 if provider == "gemini" {
                     GeminiPendingSessionPrefs.set(s, for: startedProject, preferenceKey: sessionPreferenceKey)
                 }
@@ -10582,10 +10585,20 @@ extension CommandemChat {
         })
     }
 
-    func showRelaunchInterruption(_ detail: String) {
+    func showRelaunchInterruption(_ detail: String, awaitingNativeSession session: String? = nil) {
+        unconfirmedRelaunch = session.map { ($0, generation, detail) }
         if relaunchReconnectingSince != nil { relaunchResume = nil } // this notice replaces "Reconnecting"
         interruptedNotice = true; notice = detail
     }
+    private func clearUnconfirmedRelaunch(session: String) {
+        guard let warning = unconfirmedRelaunch, warning.generation == generation,
+              Data(warning.session.utf8) == Data(session.utf8) else { return }
+        unconfirmedRelaunch = nil
+        guard interruptedNotice, notice == warning.detail else { return }
+        interruptedNotice = false
+        notice = nil
+    }
+
     /// Claude can confirm exact resume in hello and ready without init/session
     /// until input. History-only fallback is deliberately not confirmation.
     func exactResumedSessionReady(_ session: String) -> Bool {
@@ -10929,24 +10942,30 @@ extension CommandemChat {
                                           alreadyRecovered: stuckRecoveredTurn != nil && stuckRecoveredTurn == turnStartedAt,
                                           silence: silence),
               pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil,
-              let session = sessionID, !session.isEmpty,
+              let observation = stuckTurnObservation(),
               let agent = lastStartArgs?.agent, agent == "claude" || agent == "codex" else { return }
         stuckProbeInFlight = true
         defer { stuckProbeInFlight = false }
-        let stamp = lastStreamEventAt
         let home = FileManager.default.homeDirectoryForCurrentUser
         let account = startedAccount?.account
         let verdict = await Task.detached(priority: .utility) {
-            StuckTurnProbe.verdict(agent: agent, sessionID: session, home: home, account: account)
+            StuckTurnProbe.verdict(agent: agent, sessionID: observation.session, home: home, account: account)
         }.value
-        applyStuckTurnVerdict(verdict, session: session, stamp: stamp, trigger: trigger)
+        applyStuckTurnVerdict(verdict, observation: observation, trigger: trigger)
     }
 
-    /// Treats the turn as done only if nothing arrived on the stream since the probe began.
+    func stuckTurnObservation() -> StuckTurnObservation? {
+        guard let sessionID, !sessionID.isEmpty, let turnStartedAt else { return nil }
+        return StuckTurnObservation(session: sessionID, generation: generation, startedAt: turnStartedAt,
+                                    lastEventAt: lastStreamEventAt)
+    }
+
+    /// A completion must belong to the same live session and turn observed before the disk read.
     @discardableResult
-    func applyStuckTurnVerdict(_ verdict: StuckTurnVerdict, session: String, stamp: Date,
+    func applyStuckTurnVerdict(_ verdict: StuckTurnVerdict, observation: StuckTurnObservation,
                                trigger: String, now: Date = Date()) -> Bool {
-        guard case .ended(let texts, _) = verdict, busy, lastStreamEventAt == stamp,
+        guard case .ended(let texts, let endedAt?) = verdict, busy,
+              stuckTurnObservation() == observation, endedAt >= observation.startedAt,
               pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil else { return false }
         commitLive() // buffered live rows land before this path reads or mutates messages
         var added = 0
@@ -10957,7 +10976,7 @@ extension CommandemChat {
         stuckRecoveredTurn = turnStartedAt
         busy = false
         probeNoteStuckRecovered()
-        ChatTrace.note("STUCK-TURN-RECOVERED session=\(session) gap=\(Int(now.timeIntervalSince(stamp)))s trigger=\(trigger) rows=\(added)")
+        ChatTrace.note("STUCK-TURN-RECOVERED session=\(observation.session) gap=\(Int(now.timeIntervalSince(observation.lastEventAt)))s trigger=\(trigger) rows=\(added)")
         return true
     }
 }

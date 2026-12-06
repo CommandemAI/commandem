@@ -9,6 +9,20 @@ enum StuckTurnVerdict: Equatable {
     case unknown
 }
 
+struct StuckTurnObservation: Equatable {
+    let session: String
+    let generation: Int
+    let startedAt: Date
+    let lastEventAt: Date
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        Data(lhs.session.utf8) == Data(rhs.session.utf8)
+            && lhs.generation == rhs.generation
+            && lhs.startedAt == rhs.startedAt
+            && lhs.lastEventAt == rhs.lastEventAt
+    }
+}
+
 enum StuckTurnPolicy {
     static let silenceSeconds: TimeInterval = 30
     /// A selection-time check uses a short silence floor so a turn that is genuinely finishing is not raced.
@@ -24,6 +38,13 @@ enum StuckTurnProbe {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
     }()
 
+    private static let wholeSecondStamp = ISO8601DateFormatter()
+
+    private static func timestamp(_ object: [String: Any]) -> Date? {
+        guard let value = object["timestamp"] as? String else { return nil }
+        return stamp.date(from: value) ?? wholeSecondStamp.date(from: value)
+    }
+
     private static func object(_ line: String) -> [String: Any]? {
         guard line.hasPrefix("{"), let data = line.data(using: .utf8) else { return nil }
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
@@ -36,7 +57,7 @@ enum StuckTurnProbe {
         for line in lines {
             guard let o = object(line), let type = o["type"] as? String, type == "user" || type == "assistant",
                   let message = o["message"] as? [String: Any] else { continue }
-            let at = (o["timestamp"] as? String).flatMap { stamp.date(from: $0) }
+            let at = timestamp(o)
             let blocks = message["content"] as? [[String: Any]] ?? []
             let texts = blocks.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
                 .filter { !$0.isEmpty }
@@ -55,22 +76,23 @@ enum StuckTurnProbe {
     }
 
     static func codex(lines: [String]) -> StuckTurnVerdict {
-        var lastStarted: Int?, lastComplete: Int?
+        var lastStarted: Int?
+        var lastComplete: (index: Int, at: Date?)?
         var texts: [(Int, String)] = []
         for (index, line) in lines.enumerated() {
             guard let o = object(line), let payload = o["payload"] as? [String: Any] else { continue }
             let kind = payload["type"] as? String
             if o["type"] as? String == "event_msg" {
                 if kind == "task_started" { lastStarted = index }
-                if kind == "task_complete" { lastComplete = index }
+                if kind == "task_complete" { lastComplete = (index, timestamp(o)) }
             } else if o["type"] as? String == "response_item", kind == "message", payload["role"] as? String == "assistant" {
                 let blocks = payload["content"] as? [[String: Any]] ?? []
                 for block in blocks { if let text = block["text"] as? String, !text.isEmpty { texts.append((index, text)) } }
             }
         }
         guard let started = lastStarted else { return .unknown }
-        guard let complete = lastComplete, complete > started else { return .running }
-        return .ended(texts: texts.filter { $0.0 > started }.map(\.1), endedAt: nil)
+        guard let complete = lastComplete, complete.index > started else { return .running }
+        return .ended(texts: texts.filter { $0.0 > started && $0.0 < complete.index }.map(\.1), endedAt: complete.at)
     }
 
     /// The last `maxBytes` of a file as complete lines. Off the main thread only.
@@ -91,7 +113,8 @@ enum StuckTurnProbe {
                         environment: [String: String] = ProcessInfo.processInfo.environment) -> StuckTurnVerdict {
         switch agent {
         case "claude":
-            guard let url = StuckTurnLocator.claudeTranscript(sessionID: sessionID, home: home) else { return .unknown }
+            guard let config = claudeConfig(account: account, home: home, support: support, environment: environment),
+                  let url = StuckTurnLocator.claudeTranscript(sessionID: sessionID, config: config) else { return .unknown }
             return claude(lines: tail(of: url))
         case "codex":
             // The lane's own account home (a named account keeps its rollouts there); an unavailable named root
@@ -103,17 +126,41 @@ enum StuckTurnProbe {
         default: return .unknown
         }
     }
+    private static func claudeConfig(account: String?, home: URL, support: URL,
+                                     environment: [String: String]) -> URL? {
+        let account = (account ?? "").trimmingCharacters(in: .whitespaces)
+        if account.isEmpty || account.caseInsensitiveCompare("default") == .orderedSame {
+            let custom = (environment["CLAUDE_CONFIG_DIR"] ?? "").trimmingCharacters(in: .whitespaces)
+            if custom.isEmpty { return home.appendingPathComponent(".claude", isDirectory: true) }
+            return custom.hasPrefix("/") ? URL(fileURLWithPath: custom, isDirectory: true) : nil
+        }
+        struct Registry: Decodable {
+            struct Profile: Decodable { let name: String; let home: String }
+            let profiles: [Profile]
+        }
+        let registryURL = support.appendingPathComponent("agent-accounts/claude/accounts.json")
+        guard let data = try? Data(contentsOf: registryURL),
+              let registry = try? JSONDecoder().decode(Registry.self, from: data),
+              let profile = registry.profiles.first(where: { $0.name == account }),
+              profile.home.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: profile.home, isDirectory: true)
+    }
 }
 
 enum StuckTurnLocator {
     /// Claude keeps `<home>/.claude/projects/<encoded cwd>/<session>.jsonl`; the encoded directory is found by
     /// session id so the chat does not need its working directory.
     static func claudeTranscript(sessionID: String, home: URL) -> URL? {
+        claudeTranscript(sessionID: sessionID, config: home.appendingPathComponent(".claude", isDirectory: true))
+    }
+
+    static func claudeTranscript(sessionID: String, config: URL) -> URL? {
         guard !sessionID.isEmpty, !sessionID.contains("/") else { return nil }
-        let root = home.appendingPathComponent(".claude/projects", isDirectory: true)
+        let root = config.appendingPathComponent("projects", isDirectory: true)
         let dirs = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-        return dirs.map { $0.appendingPathComponent(sessionID + ".jsonl") }
-            .first { FileManager.default.fileExists(atPath: $0.path) }
+        let matches = dirs.map { $0.appendingPathComponent(sessionID + ".jsonl") }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        return matches.count == 1 ? matches.first : nil
     }
 
     /// Antigravity (agy) keeps `<home>/.gemini/antigravity-cli/brain/<session>/.system_generated/logs/transcript.jsonl`.
