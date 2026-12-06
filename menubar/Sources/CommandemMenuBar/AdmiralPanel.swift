@@ -202,10 +202,22 @@ enum AdmiralChatPlaceholder {
 struct AdmiralToolbarButton: View {
     @ObservedObject var store: AdmiralStatusStore = .shared
     @ObservedObject var panel: AdmiralPanelState
+    @ObservedObject private var greeting = AdmiralLaunchGreetingStore.shared
 
     var body: some View {
+        HStack(spacing: 5) {
+            if let report = greeting.bubble {
+                AdmiralLaunchBubble(report: report) { panel.open() }
+                    .transition(.opacity)
+            }
+            icon
+        }
+        .animation(.easeOut(duration: 0.25), value: greeting.bubble)
+    }
+
+    private var icon: some View {
         let badge = AdmiralToolbarBadge.text(store.openEscalationCount)
-        Button { panel.toggle() } label: {
+        return Button { panel.toggle() } label: {
             ZStack(alignment: .topTrailing) {
                 AdmiralBadgeView(size: 18)
                 if !badge.isEmpty {

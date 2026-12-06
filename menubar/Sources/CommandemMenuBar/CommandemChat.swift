@@ -1876,6 +1876,7 @@ final class CommandemChat {
     @ObservationIgnored var ownerSentSinceLaunch = false
     /// Set when an unplanned restart's auto-continue was armed for this generation (ChatUnplannedResume.swift).
     @ObservationIgnored var unplannedResumeGeneration: Int?
+    @ObservationIgnored private var admiralLaunchWakeGeneration: Int?
     /// An approval card (confirm, plan or flag) has been open in this process; see syncApprovalTurnGuard.
     @ObservationIgnored var approvalGuardWasOpen = false
     // One receipt/projection per successfully spawned proxy generation.
@@ -8000,6 +8001,7 @@ final class CommandemChat {
                 armRestartContinuationIfEligible(generation: restartContinuationGeneration)
             }
             recordRecoveryLine()
+            LiveChatRelaunchRecovery.active?.observed(self)
         case "thinking":
             // Guard the @Published set: it fires objectWillChange on EVERY
             // assignment even when the value is unchanged, and this runs per
@@ -10609,6 +10611,63 @@ extension CommandemChat {
               pendingApproval: pendingConfirm != nil || pendingPlan != nil || flaggedTurn != nil,
               ownerSentSinceRestart: ownerSentSinceLaunch || !heldSends.isEmpty || pendingResend != nil,
               alreadyResumed: alreadyResumed)
+    }
+
+    func showAdmiralLaunchReport(_ line: String) {
+        guard AdmiralTab.isTab(namespace: registryPreferenceKey), !relaunchPrivacyForbidsRetention else { return }
+        // A preloaded transcript or an earlier recovery pass can already carry a
+        // launch report. The current report replaces it at the top of the chat.
+        let priorMessages = messages.filter {
+            $0.role != "system" || (!$0.text.hasPrefix("Admiral online.") && !$0.text.hasPrefix("Admiral unavailable:"))
+        }
+        messages = [ChatMessage(role: "system", text: line)] + priorMessages
+    }
+
+    var admiralLaunchWakePending: Bool {
+        guard admiralLaunchWakeGeneration == generation, case .pending = relaunchResume else { return false }
+        return true
+    }
+
+    private func canSendAdmiralLaunchWake(session: String?, generation expected: Int) -> Bool {
+        guard AdmiralTab.isTab(namespace: registryPreferenceKey), generation == expected,
+              exactResumeGeneration == expected, canAcceptNamedAnnounce, !busy,
+              !KillSentinel.active, relaunchTurnGuard == nil,
+              RelaunchResumePolicy.decide(relaunchResumeFacts(interrupted: true, enabled: true)) == .autoSend
+        else { return false }
+        if let session { return exactResumedSessionReady(session) }
+        return requestedResume == nil && confirmedResumeSession == nil
+    }
+
+    @discardableResult
+    func scheduleAdmiralLaunchWake(_ text: String, session: String?, expectedGeneration: Int) -> Bool {
+        guard relaunchContinuationGeneration != expectedGeneration,
+              canSendAdmiralLaunchWake(session: session, generation: expectedGeneration) else { return false }
+        relaunchContinuationGeneration = expectedGeneration
+        admiralLaunchWakeGeneration = expectedGeneration
+        let countdown = RelaunchResumeCountdown(startedAt: Date())
+        relaunchResumeCountdown = countdown
+        relaunchResume = .pending(deadline: countdown.deadline)
+        interruptedNotice = true
+        Task { @MainActor [weak self] in
+            let wait = countdown.deadline.timeIntervalSinceNow
+            if wait > 0 {
+                do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+            }
+            guard let self, self.generation == expectedGeneration,
+                  var current = self.relaunchResumeCountdown, current.state == .pending else { return }
+            let now = Date()
+            guard self.canSendAdmiralLaunchWake(session: session, generation: expectedGeneration) else {
+                _ = current.undo(now: now)
+                self.relaunchResumeCountdown = current
+                self.relaunchResume = nil; self.interruptedNotice = false
+                return
+            }
+            let outcome = current.fire(now: now, facts: self.relaunchResumeFacts(interrupted: true, enabled: true))
+            self.relaunchResumeCountdown = current
+            self.relaunchResume = nil; self.interruptedNotice = false
+            if outcome == .send { self.send(text, auto: true, automaticReason: .reconnect) }
+        }
+        return true
     }
 
     /// Opens the undo window for the automatic note. The note is sent only when the window ends and every

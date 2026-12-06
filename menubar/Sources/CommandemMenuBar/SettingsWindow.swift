@@ -320,6 +320,7 @@ struct SettingsWindowView: View {
     @AppStorage("commandem.switchModelOnFlag") private var switchOnFlag = false
     @AppStorage("commandem.flagFallbackModel") private var flagFallbackModel = "opus"
     @AppStorage(RelaunchResumePrefs.key) private var resumeInterruptedAfterRelaunch = true
+    @AppStorage(AdmiralLaunchReport.bubblePreference) private var showAdmiralLaunchGreeting = true
     // Layout (mirrors the sidebar/menu live controls -- same key, so no drift).
     @AppStorage("commandem.sidebarCollapsed") private var sidebarCollapsed = false
     @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
@@ -1010,6 +1011,7 @@ struct SettingsWindowView: View {
             } }
             if showsTab("keyboard") { Section("Keyboard") {
                 AdmiralShortcutSettingsRow(settings: .shared)
+                Toggle("Show Admiral greeting after launch", isOn: $showAdmiralLaunchGreeting)
                 Button("Configure shortcuts…") { showKeys = true }
                 Text("Rebind open / ack / snooze and see the full shortcut list.")
                     .font(.caption).foregroundStyle(.secondary)
