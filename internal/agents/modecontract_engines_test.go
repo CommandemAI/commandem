@@ -544,9 +544,11 @@ func mcAgyObserve(w *mcWorld) map[mcStep]mcObservation {
 func mcAgyAccount(w *mcWorld) mcObservation {
 	t := w.t
 	bin := filepath.Join(w.home, "agy")
-	record := filepath.Join(w.home, "agy-home")
+	// The fake agy runs inside the seatbelt, whose writable roots are the
+	// workspace, provider state and the per-turn temp; it records into the
+	// workspace (set per run below), never a wider root.
+	var record string
 	t.Setenv("COMMANDEM_ANTIGRAVITY_BIN", bin)
-	t.Setenv("COMMANDEM_MC_HOME_RECORD", record)
 	const script = `#!/bin/sh
 printf '%s' "$HOME" > "$COMMANDEM_MC_HOME_RECORD"
 printf '%s\n' '{"event":"result","result":{"conversation_id":"mc-id","status":"SUCCESS"}}'
@@ -555,8 +557,10 @@ printf '%s\n' '{"event":"result","result":{"conversation_id":"mc-id","status":"S
 		t.Fatal(err)
 	}
 	run := func(home string) string {
-		_ = os.Remove(record)
 		opts := w.opts()
+		record = filepath.Join(opts.WorkingDir, "agy-home-record")
+		t.Setenv("COMMANDEM_MC_HOME_RECORD", record)
+		_ = os.Remove(record)
 		opts.AgentHome = home
 		opts.approvalDecisions = make(chan decisionLine, 2)
 		if home == w.accountHome {
