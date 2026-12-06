@@ -41,13 +41,14 @@ var (
 // ID is condition, subject, and episode, so a new episode is a new id.
 // Title is for text output only and is not part of the wire object.
 type AlertItem struct {
-	ID        string `json:"id"`
-	Condition string `json:"condition"`
-	Subject   string `json:"subject"`
-	Episode   string `json:"episode"`
-	State     string `json:"state"`
-	Until     string `json:"until"`
-	Title     string `json:"-"`
+	ID          string `json:"id"`
+	Condition   string `json:"condition"`
+	Subject     string `json:"subject"`
+	Episode     string `json:"episode"`
+	State       string `json:"state"`
+	Until       string `json:"until"`
+	MuteTrigger string `json:"mute_trigger,omitempty"`
+	Title       string `json:"-"`
 }
 
 // AlertProjection is the current snapshot split into shown and held rows.
@@ -385,12 +386,13 @@ func projectHeld(file *AlertHoldFile, obs []AlertObservation, now time.Time) Ale
 func itemFor(file *AlertHoldFile, iss issuedAlert, now time.Time) AlertItem {
 	episode := strconv.Itoa(iss.Episode)
 	item := AlertItem{
-		ID:        AlertEpisodeID(iss.Condition, iss.Subject, episode),
-		Condition: iss.Condition,
-		Subject:   iss.Subject,
-		Episode:   episode,
-		State:     HoldActive,
-		Title:     iss.Alert.Title,
+		ID:          AlertEpisodeID(iss.Condition, iss.Subject, episode),
+		Condition:   iss.Condition,
+		Subject:     iss.Subject,
+		Episode:     episode,
+		State:       HoldActive,
+		Title:       iss.Alert.Title,
+		MuteTrigger: iss.Alert.MuteTrigger,
 	}
 	hold, ok := coveringHold(file, iss, now)
 	if !ok {
