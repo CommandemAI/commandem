@@ -1150,6 +1150,12 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 	if agent.Name() == "local" && LocalToolEnabled(opts) {
 		return runLocalToolTurn(ctx, opts, resumeID, text, emit)
 	}
+	if agent.Name() == "antigravity" {
+		if err := antigravityModeRefusal(opts); err != nil {
+			emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: err.Error()})
+			return resumeID, nil
+		}
+	}
 	if agent.Name() == "antigravity" && AntigravityApprovalEnabled(opts) {
 		return runAntigravityApprovalTurn(ctx, opts, resumeID, text, emit)
 	}

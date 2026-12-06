@@ -126,19 +126,20 @@ final class ChatProviderModelsTests: XCTestCase {
                 defaults.removeObject(forKey: stored)
             }
         }
-        // Unset: Antigravity's own default (Full access), whatever Claude has.
-        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "antigravity"), "bypassPermissions")
-        ChatModePrefs.setMode("acceptEdits", for: key, agent: "claude")
-        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "claude"), "acceptEdits")
-        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "antigravity"), "bypassPermissions",
+        // Unset: Antigravity's own default (Accept edits in the beta; Full
+        // access is off), whatever Claude has.
+        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "antigravity"), "acceptEdits")
+        ChatModePrefs.setMode("plan", for: key, agent: "claude")
+        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "claude"), "plan")
+        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "antigravity"), "acceptEdits",
                        "a Claude choice must not carry over to Antigravity")
         // An explicit Antigravity choice sticks, including Default, and leaves Claude alone.
         ChatModePrefs.setMode("default", for: key, agent: "antigravity")
         XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "antigravity"), "default")
-        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "claude"), "acceptEdits")
+        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "claude"), "plan")
         ChatModePrefs.setMode("bypassPermissions", for: key, agent: "antigravity")
-        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "antigravity"), "bypassPermissions")
-        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "claude"), "acceptEdits")
+        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "antigravity"), "acceptEdits")
+        XCTAssertEqual(ChatModePrefs.mode(for: key, agent: "claude"), "plan")
     }
 
     @MainActor func testSwitchingProviderRestoresItsOwnMode() {
@@ -151,9 +152,9 @@ final class ChatProviderModelsTests: XCTestCase {
         let state = ProjectViewState(project: project)
         state.chatMode = "plan"
         // Antigravity has not been chosen yet: it starts in its own default
-        // (Full access), not in Claude's Plan.
+        // (Accept edits in the beta), not in Claude's Plan.
         state.chatAgent = "antigravity"
-        XCTAssertEqual(state.chatMode, "bypassPermissions")
+        XCTAssertEqual(state.chatMode, "acceptEdits")
         state.chatMode = "default"
         // Claude gets its own mode back, then Antigravity gets its own.
         state.chatAgent = "claude"

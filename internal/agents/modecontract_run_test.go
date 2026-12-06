@@ -105,9 +105,11 @@ func TestModeContractOfferedModesMatchGo(t *testing.T) {
 		if err := museAdmission(opts, ""); has(mcMuse, mode) && err != nil {
 			t.Errorf("muse mode %s is offered by the app but refused by Go admission: %v", mode, err)
 		}
-		// Antigravity: every contract mode is a native posture.
-		if cmd := (&antigravityAgent{}).Command(t.Context(), w.root, "", "x", "", mode, ""); has(mcAntigravity, mode) != (cmd.Err == nil) {
-			t.Errorf("antigravity mode %s: offered=%v but command error=%v", mode, has(mcAntigravity, mode), cmd.Err)
+		// Antigravity: every offered mode is a native posture, except Full,
+		// which the app offers as unavailable and Go refuses for the beta.
+		agyOffered := has(mcAntigravity, mode) && mode != mcFull
+		if cmd := (&antigravityAgent{}).Command(t.Context(), w.root, "", "x", "", mode, ""); agyOffered != (cmd.Err == nil) {
+			t.Errorf("antigravity mode %s: offered=%v but command error=%v", mode, agyOffered, cmd.Err)
 		}
 	}
 }

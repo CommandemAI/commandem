@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -44,10 +45,10 @@ func (*antigravityAgent) commandAt(ctx context.Context, home, dir, resume, promp
 	case "acceptEdits":
 		args = append(args, "--sandbox", "--mode", "accept-edits")
 	case "bypassPermissions":
-		// Explicit Full access is Antigravity's only headless posture that can
-		// answer every native tool confirmation. It is never inferred from
-		// Commandem's autonomy tier: the user must select this mode directly.
-		args = append(args, "--dangerously-skip-permissions")
+		// Off for the beta (AntigravityFullAccessOffReason).
+		cmd := antigravitybin.CommandAt(ctx, home)
+		cmd.Err = antigravityModeRefusal(ChatOpts{Mode: mode})
+		return cmd
 	default:
 		cmd := antigravitybin.CommandAt(ctx, home)
 		cmd.Err = fmt.Errorf("Antigravity supports default, plan, acceptEdits, or bypassPermissions; %q cannot be enforced by its headless interface", mode)
@@ -165,4 +166,20 @@ func validAntigravityModelChoice(choice agymodel.AntigravityModelChoice) bool {
 	return antigravityTurnSelector.MatchString(choice.Selector) &&
 		(choice.RequestedEffort == "" || agymodel.IsAntigravityModelEffort(choice.RequestedEffort)) &&
 		(choice.AppliedEffort == "" || agymodel.IsAntigravityModelEffort(choice.AppliedEffort))
+}
+
+// AntigravityFullAccessOffReason is the plain reason shown when Antigravity
+// Full access is selected. Beta policy (owner, 2026-12-05): a sandbox in
+// every mode; unsandboxed only through the explicit YOLO setting, which
+// Antigravity does not have yet. Full access (--dangerously-skip-permissions
+// with no sandbox) stays off until the Antigravity sandbox fix lands. The
+// Swift picker shows the same text (ChatModePrefs.unavailableReason).
+const AntigravityFullAccessOffReason = "Full access is off for Antigravity in the beta: every mode keeps a sandbox until its sandbox fix lands. Choose Ask, Accept edits or Plan."
+
+// antigravityModeRefusal refuses Full access on every route, interactive or not.
+func antigravityModeRefusal(opts ChatOpts) error {
+	if opts.Mode == "bypassPermissions" {
+		return errors.New(AntigravityFullAccessOffReason)
+	}
+	return nil
 }
