@@ -417,9 +417,10 @@ type ChatEvent struct {
 	// RetryInSeconds is how long THIS wait is (the client may render a
 	// countdown); Message is the human-readable reason + attempt count.
 	// MaxAttempts additive/omitempty names the bound a give-up will cite.
-	Attempt        int `json:"attempt,omitempty"`
-	MaxAttempts    int `json:"max_attempts,omitempty"`
-	RetryInSeconds int `json:"retry_in_seconds,omitempty"`
+	Attempt             int    `json:"attempt,omitempty"`
+	MaxAttempts         int    `json:"max_attempts,omitempty"`
+	RetryInSeconds      int    `json:"retry_in_seconds,omitempty"`
+	ReconnectGeneration string `json:"reconnect_generation,omitempty"`
 }
 
 // ChatImageReference is the provider-neutral, bounded handoff for an image
@@ -2500,7 +2501,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 		opts.privacyClaudeDispatch = &privacyClaudeDispatch{reseed: rs, recorder: rec, tail: tail, roadmap: roadmap, owner: opts.approvalConversation}
 	}
 	claudeWriter := &swappableWriter{w: stdin}
-	retryNow := make(chan struct{}, 1)
+	var retryNow reconnectRetryGate
 	inputCtx := ctx
 	var inputDone chan struct{}
 	if closeInput != nil {
@@ -2517,7 +2518,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 		if inputDone != nil {
 			defer close(inputDone)
 		}
-		classifyInput(inputCtx, in, gate, emit, &pending, turns, agentStore, inputOpts, senderDone, claudeWriter, &stdinMu, tail, sidecar, rs, rec, roadmap, retryNow, switcher)
+		classifyInput(inputCtx, in, gate, emit, &pending, turns, agentStore, inputOpts, senderDone, claudeWriter, &stdinMu, tail, sidecar, rs, rec, roadmap, &retryNow, switcher)
 	}(opts)
 
 	// senderCtx/senderCancel own the CURRENTLY-LIVE sendTurns goroutine's
@@ -2795,16 +2796,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 		for {
 			reconnectAttempt++
 			delay := reconnectBackoff(reconnectAttempt, reconnPolicy, nil)
-			// Drop a stale buffered "Retry now" click from BEFORE this wait
-			// began: retryNow is a 1-slot channel classifyInput can write to
-			// at any time (even while nothing is reconnecting), so an old
-			// click sitting there would otherwise skip a LATER, unrelated
-			// wait's backoff entirely instead of only the one it was meant
-			// for.
-			select {
-			case <-retryNow:
-			default:
-			}
+			generation, skipAhead := retryNow.begin()
 			// Past the nominal ceiling the give-up check below is still the
 			// real, enforced bound (reconnectAttempt >= MaxAttempts) -- this
 			// only avoids showing a confusing "attempt 91 of 90" once the
@@ -2815,14 +2807,17 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 				maxAttemptsForEvent = 0
 			}
 			emit(ChatEvent{
-				Event:          "reconnecting",
-				Ts:             time.Now().UTC().Format(time.RFC3339),
-				Message:        failureDetail,
-				Attempt:        reconnectAttempt,
-				MaxAttempts:    maxAttemptsForEvent,
-				RetryInSeconds: int((delay + time.Second/2) / time.Second),
+				Event:               "reconnecting",
+				Ts:                  time.Now().UTC().Format(time.RFC3339),
+				Message:             failureDetail,
+				Attempt:             reconnectAttempt,
+				MaxAttempts:         maxAttemptsForEvent,
+				RetryInSeconds:      int((delay + time.Second/2) / time.Second),
+				ReconnectGeneration: generation,
 			})
-			if !reconnectWait(ctx, delay, retryNow) {
+			waitCompleted := reconnectWait(ctx, delay, skipAhead)
+			retryNow.end()
+			if !waitCompleted {
 				return nil // ctx ended the chat while waiting
 			}
 			_ = reconnectProbe(ctx) // best-effort; a probe failure doesn't block the attempt -- the respawn itself is the real test
@@ -2949,7 +2944,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 // stdin; sidecar requests to the sidecar manager; and user turns onto the
 // turns channel. Closing turns on EOF lets the sender drain then close
 // claude's stdin for a clean exit.
-func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, opts ChatOpts, senderDone <-chan struct{}, claudeIn io.Writer, stdinMu *sync.Mutex, tail *convTail, sidecar *sidecarManager, rs *reseedHolder, rec *refusalRecorder, roadmap *sessionRoadmapRecorder, retryNow chan<- struct{}, switchers ...*modelSwitcher) {
+func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, opts ChatOpts, senderDone <-chan struct{}, claudeIn io.Writer, stdinMu *sync.Mutex, tail *convTail, sidecar *sidecarManager, rs *reseedHolder, rec *refusalRecorder, roadmap *sessionRoadmapRecorder, retryNow *reconnectRetryGate, switchers ...*modelSwitcher) {
 	var switcher *modelSwitcher
 	if len(switchers) > 0 {
 		switcher = switchers[0]
@@ -3004,20 +2999,9 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		}
 		// Out-of-band "Retry now": the user clicked through a reconnect
 		// backoff (see the `reconnecting` event + the retry loop in Chat()).
-		// Non-blocking send on a 1-buffered channel -- a click that lands
-		// while not actually reconnecting (or a second click before the
-		// first is consumed) is a harmless no-op, never a block of this
-		// reader.
-		var rn struct {
-			RetryNow bool `json:"retry_now"`
-		}
+		var rn reconnectRetryControl
 		if json.Unmarshal([]byte(line), &rn) == nil && rn.RetryNow {
-			if retryNow != nil {
-				select {
-				case retryNow <- struct{}{}:
-				default:
-				}
-			}
+			retryNow.offer(rn.Generation)
 			continue
 		}
 		// Live model switch (chat_setmodel.go): forward as claude's
