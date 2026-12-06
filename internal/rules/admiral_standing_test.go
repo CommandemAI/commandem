@@ -33,7 +33,7 @@ func TestAdmiralStandingBoardIgnoresIdleOnlyEscalation(t *testing.T) {
 				q.Members = append(q.Members, AdmMember{ID: "b", Live: true, Status: "running", SessionVerified: true, Staleness: "stale", SilentSeconds: 40 * 60})
 			})
 			if tc.coordLimited {
-				snapshot.LimitedAccounts = []AdmAccount{{Agent: "codex", Account: "fixture"}}
+				snapshot.LimitedAccounts = []AdmAccount{{Agent: "codex", Account: "fixture", UsedPct: 100}}
 			}
 			if got := len(admFires(snapshot, "T7")) != 0; got != tc.wantEscalated {
 				t.Errorf("T7 fired = %t, want %t", got, tc.wantEscalated)
@@ -50,7 +50,7 @@ func TestAdmiralStandingStaffWithoutClaimDoesNotEscalateSpentAccount(t *testing.
 		q.Coordinator = "a"
 		q.Members = append(q.Members, AdmMember{ID: "staff", Agent: "codex", Account: "fixture", Live: true})
 	})
-	snapshot.LimitedAccounts = []AdmAccount{{Agent: "codex", Account: "fixture"}}
+	snapshot.LimitedAccounts = []AdmAccount{{Agent: "codex", Account: "fixture", UsedPct: 100}}
 	if got := len(admFires(snapshot, "T6")); got != 0 {
 		t.Fatalf("idle standing staff escalations = %d, want 0", got)
 	}
