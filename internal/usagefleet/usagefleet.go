@@ -887,7 +887,13 @@ func AWSConfigured() bool {
 }
 
 func Profiles(agent string) []agentaccount.Profile {
-	profiles, err := agentaccount.List(agent)
+	list := agentaccount.List
+	if strings.EqualFold(strings.TrimSpace(agent), "claude") {
+		// The fleet labels persisted Claude accounts, independent of the
+		// provider home inherited by the process reading the report.
+		list = agentaccount.StorageProfiles
+	}
+	profiles, err := list(agent)
 	if err == nil && len(profiles) > 0 {
 		return profiles
 	}
@@ -997,7 +1003,7 @@ func Read(ctx context.Context, now time.Time, cacheOnly, noProbe bool, src Sourc
 	claudeAccounts := make([]ClaudeAccount, 0, len(claudeProfiles))
 	for _, profile := range claudeProfiles {
 		path := agents.ClaudeRealUsagePath(profile.Name)
-		billing := agentaccount.ClaudeHomeBillingKind(profile.RuntimeHome("claude"))
+		billing := agentaccount.ClaudeHomeBillingKind(profile.Home)
 		acct := ClaudeAccount{Name: profile.Name, Written: ModTime(path), Billing: billing,
 			Shape: agents.LoadWindowShape(profile.Name, now)}
 		if billing != agentaccount.BillingAPICredits {
