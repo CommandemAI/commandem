@@ -295,6 +295,15 @@ enum AnnounceWatch {
 
     // deliver resolves liveness against the real ChatRegistry and performs the
     // effect for the planned outcome. Returns the outcome for tests.
+    /// What reaches the chat for a record: a known command goes bare, an
+    /// unknown command is never sent as text (nil), and a note is the composed
+    /// operator-note text.
+    enum Wire: Equatable { case note(String), bare(String), none }
+    static func wire(for rec: AnnounceRecord, composed: String) -> Wire {
+        guard let command = rec.command else { return .note(composed) }
+        return command == "compact" ? .bare("/compact") : .none
+    }
+
     @discardableResult
     @MainActor
     static func deliver(_ rec: AnnounceRecord, now: Date = Date()) -> Outcome {
@@ -324,8 +333,18 @@ enum AnnounceWatch {
         switch result.outcome {
         case .delivered:
             for chat in running {
-                chat.send(text, authorship: .relayed, automaticReason: .operatorNote,
-                          announceObservation: AnnounceDeliveryObservation(id: rec.id, lane: chat.announceAddress))
+                switch wire(for: rec, composed: text) {
+                case .bare(let bare):
+                    // The composer Compact button's own send: no operator-note
+                    // header and no automatic-reason envelope.
+                    chat.send(bare, authorship: .ownerRelayed,
+                              announceObservation: AnnounceDeliveryObservation(id: rec.id, lane: chat.announceAddress))
+                case .note(let note):
+                    chat.send(note, authorship: .relayed, automaticReason: .operatorNote,
+                              announceObservation: AnnounceDeliveryObservation(id: rec.id, lane: chat.announceAddress))
+                case .none:
+                    break
+                }
             }
             sink?("delivered:\(rec.project)")
         case .drafted:
@@ -372,6 +391,10 @@ struct AnnounceRecord: Codable {
     // The note was sent by the human owner (additive; Go-stamped only for a
     // confirmed person). Honored ONLY for a note with no agent sender.
     var from_owner: Bool? = nil
+    // A provider command for one exact lane (additive; nil for a note). Only
+    // "compact" is known: it is sent bare, exactly as the composer's Compact
+    // button sends it, never inside the operator-note header.
+    var command: String? = nil
 
     var createdDate: Date? {
         guard let s = created_at, !s.isEmpty else { return nil }
