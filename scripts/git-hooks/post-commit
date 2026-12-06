@@ -247,6 +247,16 @@ if [ -n "$skip_install_reason" ]; then
     exit 0
 fi
 
+# NO-INSTALL (owner decision 2026-12-06): a batch lander sets
+# COMMANDEM_HOOK_NO_INSTALL=1 so each landing does not start its own
+# release build (about 10 min each); the lander installs once per batch.
+# The landing is still counted for the background suite above, and memory
+# capture and change detection have already run.
+if [ "${COMMANDEM_HOOK_NO_INSTALL:-}" = "1" ]; then
+    echo "post-commit: install skipped (COMMANDEM_HOOK_NO_INSTALL=1); install once per batch from main." >&2
+    exit 0
+fi
+
 if [ "${COMMANDEM_HOOK_DRYRUN:-}" = "1" ]; then
     echo "post-commit DRYRUN: go_changed=$go_changed swift_changed=$swift_changed hooks_changed=$hooks_changed"
     [ "$hooks_changed" = 1 ] && echo "  would run: make hooks"
