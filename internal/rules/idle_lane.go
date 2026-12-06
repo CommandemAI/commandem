@@ -47,6 +47,23 @@ type AdmIdleLane struct {
 	Agent   string
 	// IdleSince is the last turn end; zero means unknown, which never fires.
 	IdleSince time.Time
+	// ParkedUntil, ParkCondition and ParkReason are additive. A future
+	// ParkedUntil or a non-empty ParkCondition means the lane is parked.
+	// An expired time with an empty condition is not parked. Zero values
+	// leave older callers unchanged.
+	ParkedUntil   time.Time
+	ParkCondition string
+	ParkReason    string
+}
+
+// Parked reports whether the lane is still parked at now. A condition stays
+// parked until a coordinator clears it, because the watch does not judge the
+// condition. A time parks only while now is still before it.
+func (l AdmIdleLane) Parked(now time.Time) bool {
+	if strings.TrimSpace(l.ParkCondition) != "" {
+		return true
+	}
+	return !l.ParkedUntil.IsZero() && now.Before(l.ParkedUntil)
 }
 
 // AdmReadyWork is a project's open work: pending tasks on now or next
@@ -77,7 +94,7 @@ func IdleLaneTriggers(now time.Time, minutes int, lanes []AdmIdleLane, work []Ad
 	}
 	var hit []AdmIdleLane
 	for _, l := range lanes {
-		if idleLaneExcluded[strings.ToLower(l.Name)] || l.IdleSince.IsZero() || l.Key == "" {
+		if idleLaneExcluded[strings.ToLower(l.Name)] || l.IdleSince.IsZero() || l.Key == "" || l.Parked(now) {
 			continue
 		}
 		if age := now.Sub(l.IdleSince); age <= threshold {
@@ -173,8 +190,10 @@ func idleTitleDatePending(title string, now time.Time) bool {
 
 // ReadyWorkFor reads one project's roadmap: pending tasks on now or next
 // Missions whose prerequisites are complete and planned start day has arrived.
-// A zero clock leaves dates ungated. Done, ask (owner step), skipped, and
-// explicitly deferred tasks never count. Top is the first pending task on a
+// A zero clock leaves dates ungated. Done, ask (owner step), skipped,
+// watching, blocked, and explicitly deferred tasks never count. Watching and
+// blocked stay outside TaskState: that helper collapses every other State to
+// pending, which made an idle wake name a watching task. Top is the first pending task on a
 // now Mission, else on a next one, in roadmap order.
 func ReadyWorkFor(project string, projects map[string][]registry.Mission, now time.Time) AdmReadyWork {
 	w := AdmReadyWork{Project: project}
@@ -201,7 +220,7 @@ func ReadyWorkFor(project string, projects map[string][]registry.Mission, now ti
 				}
 			}
 			for _, t := range m.Tasks {
-				if t.TaskState() != registry.TaskStatePending || strings.TrimSpace(t.Title) == "" ||
+				if t.TaskState() != registry.TaskStatePending || idleTaskHeld(t) || strings.TrimSpace(t.Title) == "" ||
 					idleTaskDeferral.MatchString(t.Title) || idleTitleDatePending(t.Title, now) {
 					continue
 				}
@@ -216,6 +235,17 @@ func ReadyWorkFor(project string, projects map[string][]registry.Mission, now ti
 		w.TopTaskID = ""
 	}
 	return w
+}
+
+// idleTaskHeld is a roadmap state TaskState still reports as pending.
+// Watching and blocked tasks are not ready work.
+func idleTaskHeld(t registry.MissionTask) bool {
+	switch strings.ToLower(strings.TrimSpace(t.State)) {
+	case "watching", "blocked":
+		return true
+	default:
+		return false
+	}
 }
 
 func missionDependenciesDone(dependencies []string, projects map[string][]registry.Mission) bool {
