@@ -61,6 +61,9 @@ type takeResult struct {
 	// true when none applied. Both additive.
 	Squadron        string `json:"squadron,omitempty"`
 	OutsideSquadron bool   `json:"outside_squadron,omitempty"`
+	// KeptBranch names the keep/ branch that received a landed slot's leftover
+	// files before it was reset to trunk. Additive.
+	KeptBranch string `json:"kept_branch,omitempty"`
 }
 
 // reservationStore is the per-project reservation file under the support dir.
@@ -238,6 +241,11 @@ func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbe
 			dirty = true
 			return ""
 		}
+		if workbench.ReleasesOnLand(st, r.OwnerKnown, workbench.OwnerAlive(r)) {
+			delete(resByAgent, agent)
+			dirty = true
+			return ""
+		}
 		v, why := workbench.DecideReservation(r, !st.Dirty, st.Ahead == 0, workbench.OwnerAlive(r), now, workbench.ReservationTTL, workbench.ReservationGrace)
 		if v == workbench.ReservationLive {
 			return why
@@ -309,6 +317,16 @@ func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbe
 			}
 			continue
 		}
+		keptBranch := ""
+		if workbench.FreesWithKeep(st, workbench.IsBusy(st.Dir, cwds)) {
+			kept, kerr := workbench.KeepAndReset(repo, st, now)
+			if kerr != nil {
+				why = append(why, fmt.Sprintf("%s: could not keep leftover files: %v", agent, kerr))
+				continue
+			}
+			keptBranch = kept.Branch
+			st.Dirty, st.Behind = false, 0
+		}
 		switch {
 		case st.Dirty:
 			why = append(why, agent+": uncommitted changes"+holder(agent))
@@ -321,7 +339,7 @@ func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbe
 				return 1
 			}
 			advanced := 0
-			if st.Behind > 0 {
+			if st.Behind > 0 && keptBranch == "" {
 				if err := workbench.FastForward(st.Dir, st.Trunk); err != nil {
 					why = append(why, fmt.Sprintf("%s: could not bring to %s: %v", agent, st.Trunk, err))
 					continue
@@ -330,7 +348,7 @@ func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbe
 			}
 			res := takeResult{
 				Project: workbench.ProjectFor(base.Name, agent), Provider: prov, Agent: agent,
-				Dir: st.Dir, Branch: st.Branch, PoolSize: size, Advanced: advanced,
+				Dir: st.Dir, Branch: st.Branch, PoolSize: size, Advanced: advanced, KeptBranch: keptBranch,
 			}
 			if !reserve(agent, &res) {
 				return 1
