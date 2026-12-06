@@ -132,15 +132,19 @@ func cmdHooks(cmd *cobra.Command, args []string) int {
 	uninstall, _ := cmd.Flags().GetBool("uninstall")
 	status, _ := cmd.Flags().GetBool("status")
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	installCommitMsg, _ := cmd.Flags().GetBool("install-commit-msg")
 	actions := 0
-	for _, selected := range []bool{install, uninstall, status} {
+	for _, selected := range []bool{install, uninstall, status, installCommitMsg} {
 		if selected {
 			actions++
 		}
 	}
 	if len(args) != 0 || actions > 1 {
-		fmt.Fprintln(os.Stderr, "commandem: use `hooks --install`, `hooks --uninstall`, or `hooks --status`.")
+		fmt.Fprintln(os.Stderr, "commandem: use `hooks --install`, `hooks --uninstall`, `hooks --status`, or `hooks --install-commit-msg`.")
 		return 2
+	}
+	if installCommitMsg {
+		return installCommitMessageHooks(jsonOut)
 	}
 	path, err := claudeSettingsPath()
 	if err != nil {

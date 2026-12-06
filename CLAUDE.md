@@ -605,12 +605,16 @@ When a task splits into pieces that touch different files, do them in parallel i
 
 Why: on 2026-12-04 lanes worked serially and sat idle behind queued jobs while Codex and Claude headroom went unused, and the owner could not see what was running in parallel.
 
+## Commit attribution
+
+No Co-Authored-By trailer; commit as the configured identity.
+
 ## Lessons from your own history
 
 Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
 
-- [2026-12-05; mem-d531832bec1e] docs(roadmap): add the fan out by default, visibly Mission Owner directive 2026-12-04 via the Admiral. Mission: m-c0ba2580 Files changed: commit ...
-- [2026-12-05; mem-32095e9fe801] docs(roadmap): disclose the two push check skips for batch C2 Mission: m-8440db10 Files changed: commit 6b2845708bc75713c6b2f52c4ffee73a6b37c2d0 Author: Scarcrux ...
-- [2026-12-05; mem-75074b82f8af] fix(hooks): land the nightly suite node_modules link See 3ff8b61e3. Mission: m-8440db10 Files changed: commit 4e013f56327be7f3382ff250a2070a619e78410a Merge: 2166e76d5 ...
+- [2026-12-05; mem-e52de74b29bf] chore(workbench): checkpoint WIP before system reboot Checkpoint only. Build gates deferred by the reboot hold. Files changed: commit ...
+- [2026-11-26; mem-d5805fabc71d] docs(handbook): reconcile navigation and CLI reference Review the changed source contracts behind the stale handbook pin. Document owner decisions, device linking, tab ...
+- [2026-11-26; mem-1261ba3a602d] docs(handbook): reconcile navigation and CLI reference Review the changed source contracts behind the stale handbook pin. Document owner decisions, device linking, tab ...
 
 <!-- commandem:managed:end -->
