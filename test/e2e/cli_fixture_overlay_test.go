@@ -43,7 +43,11 @@ func writeCLIFixtureOverlay(dir, path string, transform func(string) (string, er
 	if err := os.WriteFile(fixture, []byte(replacement), 0o600); err != nil {
 		return "", err
 	}
-	overlay, err := json.Marshal(map[string]map[string]string{"Replace": {source: fixture}})
+	replacements := map[string]string{source: fixture}
+	if err := addPhaseTraceOverlay(dir, replacements); err != nil {
+		return "", err
+	}
+	overlay, err := json.Marshal(map[string]map[string]string{"Replace": replacements})
 	if err != nil {
 		return "", err
 	}
