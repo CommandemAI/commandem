@@ -201,7 +201,7 @@ struct BridgePaneView: View {
         let result = fixedInput.map { BridgeLive.Result(input: $0, runProjects: [:]) } ?? loaded
         VStack(alignment: .leading, spacing: 0) {
             if fixedInput == nil, scope == .all, model.projects.isEmpty, model.projectFeedIssue == nil {
-                FirstRunAgentSetupCard(commandemPath: model.commandemPath) {
+                FirstRunSetupWizard(commandemPath: model.commandemPath) {
                     model.queueWindowCommand("add", because: "first-run setup")
                 }
                 .padding([.horizontal, .top], Space.md)
