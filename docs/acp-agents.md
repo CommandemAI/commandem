@@ -351,3 +351,30 @@ profile grants write access to the whole Commandem support directory.
 Explicit reasoning effort is still refused on the Grok route: the default
 omits the flag, and the effort picker presets are pending. See
 `docs/provider-mode-contract.md` for the verified Grok CLI capabilities.
+
+## Antigravity: current state (December 2026)
+
+Antigravity (`agy`) is listed among ACP-capable CLIs above, while Commandem's
+built-in `antigravity` engine (`internal/agents/antigravity.go`) currently
+drives `agy --output-format stream-json --disable-slash-commands` (the native
+Antigravity ACP route is **pending** review fixes). What is built and what is
+still **pending** on `main`:
+
+- **Live tool steps and approval journal:** watched PreToolUse decisions write
+  to the durable approval journal (`policy_audit.jsonl`), and the proxy
+  forwards Antigravity tool steps live (**pending** on `main`).
+- **Opt-in `agy usage` lookup (**pending**, `c95cd54e4`):** gated by
+  `antigravity_usage_refresh = true` in `settings.toml` (off by default),
+  rate-limited with a 2-minute cooldown and exponential backoff (`1m` to `30m`).
+  Models both `Gemini Models` and `Claude and GPT models` (`weekly` and `5h`
+  windows each, with `source` and `as_of`), rendering unix epoch-0 resets as
+  `--` / `n/a` (`not_applicable`) rather than 1969 or `0%`, and leaving missing
+  fields `unknown`.
+- **Seatbelt scope and gate disclosure (**pending**, `8eccec8c9`):** interactive
+  Full access (`bypassPermissions`) confinement under macOS seatbelt is
+  reviewed and held for the live four-row sandbox probe. Its writable roots are
+  strictly the lane's own workbench, the project workspace, five store subpaths
+  (`announce`, `announce_acks`, `announce_named`, `squadrons`, `slots`),
+  provider state, and temp scratch (support root, policy files, and sibling
+  workbenches remain read-only; fail closed), and `SpawnDisclosure` reports the
+  approval gate as `none`.
