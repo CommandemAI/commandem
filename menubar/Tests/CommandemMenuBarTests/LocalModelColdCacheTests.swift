@@ -15,7 +15,7 @@ import XCTest
         chat.registryAgent = "local"
         chat.setLastStartArgsForTesting(project: project, agent: "local")
         let data = try JSONSerialization.data(withJSONObject: [
-            "event": "session", "session_id": "cold-catalog-session", "model": model])
+            "event": "session", "session_id": "cold-catalog-session-\(namespace)", "model": model])
         chat.handle(data)
         XCTAssertEqual(chat.sessionModel, model, "The real session decoder received the treatment")
         return chat

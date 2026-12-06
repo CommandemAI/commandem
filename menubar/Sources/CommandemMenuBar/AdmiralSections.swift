@@ -109,9 +109,9 @@ struct AdmiralStepsSection: View {
                                          toggle: { expanded.toggle() }, identifier: "admiral.steps.header")
                     if expanded {
                         Menu {
-                            Picker("Steps shown", selection: $pageSize) {
-                                ForEach(AdmiralStepPageSize.allCases) { size in
-                                    Text(size.label).tag(size)
+                            ForEach(AdmiralStepPageSize.allCases) { size in
+                                Button { pageSize = size } label: {
+                                    menuCheck(size.label, selected: pageSize == size)
                                 }
                             }
                         } label: {

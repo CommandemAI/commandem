@@ -6,7 +6,8 @@ struct FirstRunAgentSetupCard: View {
     private let preview: Bool
     private let onInstalled: (([String]) -> Void)?
     @State private var wizard: AgentInstallModel
-    @AppStorage("firstRun.selectedAgents") private var savedSelection = "claude,codex,antigravity"
+    private static let defaultSelection = ["claude", "codex", "antigravity"].joined(separator: ",")
+    @AppStorage("firstRun.selectedAgents") private var savedSelection = FirstRunAgentSetupCard.defaultSelection
     @AppStorage("firstRun.skippedAgents") private var savedSkips = ""
     @AppStorage("firstRun.agentsStarted") private var started = false
     @AppStorage("firstRun.pendingSignIn") private var pendingSignIn = ""
@@ -53,10 +54,10 @@ struct FirstRunAgentSetupCard: View {
                     .disabled(busy)
                 }
                 if preview {
-                    Toggle("Claude Code", isOn: .constant(true))
-                    Toggle("OpenAI Codex", isOn: .constant(true))
-                    Toggle("Antigravity", isOn: .constant(true))
-                    Toggle("Gemini", isOn: .constant(false))
+                    Toggle(ChatAgentPrefs.label("claude"), isOn: .constant(true))
+                    Toggle(ChatAgentPrefs.label("codex"), isOn: .constant(true))
+                    Toggle(ChatAgentPrefs.label("antigravity"), isOn: .constant(true))
+                    Toggle(ChatAgentPrefs.label("gemini"), isOn: .constant(false))
                 }
                 if let error = wizard.lastError {
                     Text(error).foregroundStyle(StatusPalette.bad)
@@ -141,8 +142,8 @@ struct FirstRunAgentSetupCard: View {
             Button("Recheck sign-in") { perform { await advance(awaiting: id) } }.disabled(busy)
         case .complete:
             if preview {
-                Label("Claude Code", systemImage: "checkmark.circle.fill").foregroundStyle(StatusPalette.good)
-                Label("OpenAI Codex", systemImage: "checkmark.circle.fill").foregroundStyle(StatusPalette.good)
+                Label(ChatAgentPrefs.label("claude"), systemImage: "checkmark.circle.fill").foregroundStyle(StatusPalette.good)
+                Label(ChatAgentPrefs.label("codex"), systemImage: "checkmark.circle.fill").foregroundStyle(StatusPalette.good)
             }
             Text("Agent setup complete. Add a project to start a chat.")
         }
