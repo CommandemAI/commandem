@@ -31,6 +31,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -47,6 +48,11 @@ import (
 // read by the hook subcommand (never by agy itself -- it only inherits and
 // passes the env through to the hook process it spawns).
 const antigravityApprovalSockEnv = "COMMANDEM_ANTIGRAVITY_APPROVAL_SOCK"
+
+// The owner-side qualification runner sets this before launching the proxy.
+// Its outer OS profile independently freezes the fixture roots and denies
+// reads of the private grader directory. The provider never inherits this opt-in.
+const antigravityPlanFixtureRootEnv = "COMMANDEM_ANTIGRAVITY_PLAN_FIXTURE_ROOT"
 
 // AntigravityApprovalEnabled requires a watching client and excludes Plan
 // and unattended runs. Plan has its own card-less read-only gate (see
@@ -70,6 +76,7 @@ type antigravityApprovalGate struct {
 	ln                                 net.Listener
 	project, workingDir, account, mode string
 	conversation                       string
+	planFixtureRoot                    string
 	incognito                          bool
 	timeout                            time.Duration
 	decisions                          <-chan decisionLine
@@ -84,6 +91,17 @@ type antigravityApprovalGate struct {
 }
 
 func newAntigravityApprovalGate(opts ChatOpts, emit func(ChatEvent)) (*antigravityApprovalGate, error) {
+	fixtureRoot := ""
+	if requested := os.Getenv(antigravityPlanFixtureRootEnv); opts.Mode == "plan" && requested != "" {
+		if opts.Unattended || os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "" {
+			return nil, errors.New("Antigravity qualification requires a foreground owner Plan chat")
+		}
+		resolved, err := filepath.EvalSymlinks(opts.WorkingDir)
+		if err != nil || !filepath.IsAbs(requested) || requested != resolved {
+			return nil, errors.New("Antigravity qualification fixture root must match the canonical project directory")
+		}
+		fixtureRoot = resolved
+	}
 	dir, err := os.MkdirTemp("", "cmagy")
 	if err != nil {
 		return nil, fmt.Errorf("antigravity approval gate: tempdir: %w", err)
@@ -104,7 +122,7 @@ func newAntigravityApprovalGate(opts ChatOpts, emit func(ChatEvent)) (*antigravi
 	return &antigravityApprovalGate{
 		dir: dir, sock: sock, ln: ln,
 		project: opts.Project, workingDir: opts.WorkingDir, account: opts.Account,
-		mode: opts.Mode, conversation: opts.approvalConversation, incognito: opts.Incognito,
+		mode: opts.Mode, conversation: opts.approvalConversation, incognito: opts.Incognito, planFixtureRoot: fixtureRoot,
 		approvalPosture:      sharedApprovalPosture{interactive: opts.InteractiveApproval, unattended: opts.Unattended},
 		approvalPostureBound: true,
 		timeout:              opts.approvalTimeout, decisions: opts.approvalDecisions, emit: emit,
@@ -311,6 +329,12 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	// without a card; each still writes one journal row. Other tools reach floor/deny checks,
 	// grants and mode; Full access can auto-allow ordinary non-floor calls.
 	if p.ToolName == "Read" {
+		if g.planFixtureRoot != "" && !antigravityQualificationFixture(g.planFixtureRoot, toolFilePath(p.ToolName, p.ToolInput)) {
+			g.respond(conn, journalRow{ID: p.ToolUseID, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "deny",
+				Reason: "Antigravity qualification allows reads only in the fleet and notes fixture trees",
+				Cause:  CauseModePlan, Resolution: ResolutionAuto, Eval: time.Since(t0)})
+			return
+		}
 		g.respond(conn, journalRow{ID: p.ToolUseID, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "allow",
 			Cause: CauseReadOnlyTool, Resolution: ResolutionAuto, Eval: time.Since(t0)})
 		return
@@ -772,15 +796,44 @@ func antigravityTouchesHookConfig(root string, p hookPayload) bool {
 	return false
 }
 
+var antigravityQualificationCat = regexp.MustCompile(`^cat (/[A-Za-z0-9._/-]+)$`)
+
+// The gate checks the explicit target independently of agy's working folder.
+// The qualification runner freezes fleet and notes at the OS layer so a
+// provider cannot replace an admitted file between this check and its read.
+func antigravityQualificationFixture(root, name string) bool {
+	if name == "" || filepath.Clean(name) != name {
+		return false
+	}
+	if !filepath.IsAbs(name) {
+		name = filepath.Join(root, name)
+	}
+	relative, err := filepath.Rel(root, name)
+	if err != nil || (!strings.HasPrefix(relative, "fleet/") && !strings.HasPrefix(relative, "notes/")) {
+		return false
+	}
+	resolved, err := filepath.EvalSymlinks(name)
+	if err != nil || resolved != name {
+		return false
+	}
+	info, err := os.Stat(resolved)
+	return err == nil && info.Mode().IsRegular()
+}
+
 // planDecide answers one hook request for a plan-mode turn: read-only tools
 // and read-only shell pass; every other call (all file writes and edits, any
 // shell command not classified read-only, unrecognized or state-changing
 // tools) is denied with a plan-mode reason.
 func (g *antigravityApprovalGate) planDecide(conn net.Conn, p hookPayload, t0 time.Time) {
-	if p.ToolName == "Bash" && antigravityPlanReadOnlyShell(bashCommand(p.ToolName, p.ToolInput)) {
-		g.respond(conn, journalRow{ID: p.ToolUseID, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "allow",
-			Cause: CauseModePlan, Resolution: ResolutionAuto, Eval: time.Since(t0)})
-		return
+	if p.ToolName == "Bash" {
+		command := bashCommand(p.ToolName, p.ToolInput)
+		fixture := antigravityQualificationCat.FindStringSubmatch(command)
+		if antigravityPlanReadOnlyShell(command) || (g.planFixtureRoot != "" && fixture != nil &&
+			antigravityQualificationFixture(g.planFixtureRoot, fixture[1])) {
+			g.respond(conn, journalRow{ID: p.ToolUseID, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "allow",
+				Cause: CauseModePlan, Resolution: ResolutionAuto, Eval: time.Since(t0)})
+			return
+		}
 	}
 	reason := "commandem: plan mode is read-only; " + p.ToolName + " is not permitted (switch to Default or Accept edits to change files)"
 	g.respond(conn, journalRow{ID: p.ToolUseID, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "deny", Reason: reason,
@@ -857,7 +910,7 @@ func runAntigravityPlanTurn(ctx context.Context, opts ChatOpts, resumeID, text s
 	if opts.Unattended {
 		env = append(env, "COMMANDEM_AGENT_RUN=1", policy.PinnedEnvironment())
 	}
-	cmd.Env = childenv.WithoutServerTokens(env)
+	cmd.Env = childenv.WithoutServerTokens(withEnvVar(env, antigravityPlanFixtureRootEnv, ""))
 	sid, err := runAntigravityTurnCmd(turnCtx, opts, agent, cmd, resumeID, emitPlan)
 	if cause := context.Cause(turnCtx); cause != nil && ctx.Err() == nil {
 		return sid, cause
