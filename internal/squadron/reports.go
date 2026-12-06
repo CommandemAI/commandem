@@ -61,7 +61,7 @@ func PendingReports(s *Squadron, v View, now time.Time) []ReportItem {
 	if lead == "" {
 		lead = v.Coordinator
 	}
-	thr := StaleThreshold(v.StaleMinutes)
+	thr := max(StaleThreshold(v.StaleMinutes), 20*time.Minute)
 	sent := map[string]bool{}
 	for _, k := range s.Reported {
 		sent[k] = true
@@ -73,7 +73,7 @@ func PendingReports(s *Squadron, v View, now time.Time) []ReportItem {
 		}
 	}
 	for _, mv := range v.Members {
-		if mv.ID == lead || mv.Dismissed {
+		if mv.ID == lead || mv.Dismissed || mv.Status == StatusWaitingBuildSlot {
 			continue
 		}
 		switch {
@@ -85,19 +85,33 @@ func PendingReports(s *Squadron, v View, now time.Time) []ReportItem {
 			add(ReportItem{Key: fmt.Sprintf("done:%s:%d", mv.ID, at.Unix()), Kind: ReportDone, Member: mv.ID, At: at,
 				Text: mv.ID + " is done" + taskSuffix(mv.Member)})
 		case mv.Live() && mv.Status != StatusStopped && mv.NeverBeat():
-			if now.Sub(mv.JoinedAt) > neverBeatThrFactor*thr {
-				at := mv.JoinedAt.Add(neverBeatThrFactor * thr)
+			if neverBeat := max(neverBeatThrFactor*StaleThreshold(v.StaleMinutes), thr); now.Sub(mv.JoinedAt) > neverBeat {
+				at := mv.JoinedAt.Add(neverBeat)
 				add(ReportItem{Key: fmt.Sprintf("never_beat:%s:%d", mv.ID, mv.JoinedAt.Unix()), Kind: ReportNeverBeat, Member: mv.ID, At: at,
 					Text: fmt.Sprintf("%s joined %s ago and never beat%s", mv.ID, roundDur(now.Sub(mv.JoinedAt)), taskSuffix(mv.Member))})
 			}
-		case mv.Live() && mv.Status != StatusStopped && (mv.Staleness == StalenessStale || mv.Staleness == StalenessDead):
+		case mv.Live() && mv.Status != StatusStopped && now.Sub(mv.HeartbeatAt) >= thr && (mv.Staleness == StalenessStale || mv.Staleness == StalenessDead):
 			add(ReportItem{Key: fmt.Sprintf("stale:%s:%d", mv.ID, mv.HeartbeatAt.Unix()), Kind: ReportStale, Member: mv.ID, At: mv.HeartbeatAt.Add(thr),
 				Text: fmt.Sprintf("%s is %s, silent %s%s", mv.ID, mv.Staleness, roundDur(time.Duration(mv.SilentSeconds)*time.Second), taskSuffix(mv.Member))})
 		}
 	}
 	if s.ClosedAt != nil {
-		add(ReportItem{Key: "closed", Kind: ReportClosed, At: *s.ClosedAt,
-			Text: fmt.Sprintf("squadron closed: %d member(s), %d done, %d stale, %d stopped", v.Summary.Members, v.Summary.Done, v.Summary.Stale, v.Summary.Stopped+v.Summary.Dead)})
+		var neverBeat []string
+		for _, mv := range v.Members {
+			if mv.ID == lead || mv.Dismissed || mv.StoppedAt == nil || !mv.StoppedAt.Equal(*s.ClosedAt) {
+				continue
+			}
+			if mv.FirstBeatAt == nil && !mv.HeartbeatAt.After(mv.JoinedAt) {
+				neverBeat = append(neverBeat, mv.ID)
+			}
+		}
+		sort.Strings(neverBeat)
+		stopped := v.Summary.Stopped + v.Summary.Dead - len(neverBeat)
+		summary := fmt.Sprintf("squadron closed: %d member(s), %d done, %d stale, %d stopped", v.Summary.Members, v.Summary.Done, v.Summary.Stale, stopped)
+		if len(neverBeat) > 0 {
+			summary += fmt.Sprintf(", %d never beat (%s)", len(neverBeat), strings.Join(neverBeat, ", "))
+		}
+		add(ReportItem{Key: "closed", Kind: ReportClosed, At: *s.ClosedAt, Text: summary})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if !out[i].At.Equal(out[j].At) {
