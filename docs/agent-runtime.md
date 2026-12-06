@@ -353,6 +353,18 @@ from Grok's own help is in `docs/provider-mode-contract.md` (commit
 
 ## Antigravity
 
+**Model and effort per turn (2026-12-06).** Antigravity spawns a new `agy`
+process every turn, so the model is chosen per turn, not per session. `model
+--agent antigravity --json` adds `model_families`: the catalog grouped by base
+name (the effort suffix such as `-medium` stripped, `internal/agymodel`), each
+with its exact `variants` and a `choices` map from every effort level to the
+nearest offered selector (ties go to the lower level). The app sends the
+chosen selector on each turn as `antigravity_model` (`selector`,
+`requested_effort`, `applied_effort`); the proxy passes it as `--model` with no
+separate effort flag, and the first event of the turn discloses the exact id,
+plus "Effort: X not offered, using Y" when the level fell back. Example: Opus
+with medium spawns `claude-opus-5-5-medium`.
+
 Antigravity (`agy`, Google; `internal/agents/antigravity.go`,
 `antigravity_worker.go`, `antigravityapproval.go`) runs over `agy
 --output-format stream-json --disable-slash-commands` (an ACP route is

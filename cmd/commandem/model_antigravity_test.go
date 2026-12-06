@@ -250,3 +250,33 @@ func TestAntigravityModelCatalogVendorErrorOutputNotJSON(t *testing.T) {
 		t.Fatalf("vendor failure split %d/%q/%q", code, out, stderr)
 	}
 }
+
+func TestAntigravityModelCatalogProjectsOneBaseWithExactEffortVariants(t *testing.T) {
+	const catalog = "synthetic-model-high\tSynthetic Model (High)\nsynthetic-model-medium\tSynthetic Model (Medium)\nsynthetic-other\tSynthetic Other\n"
+	fakeAntigravityModelCatalog(t, catalog, "", "0")
+	code, out, stderr := runAntigravityModelCatalog(t, true)
+	if code != 0 || stderr != "" {
+		t.Fatalf("healthy vendor catalog refused: %d/%q", code, stderr)
+	}
+	var wire struct {
+		ModelFamilies []struct {
+			ID       string            `json:"id"`
+			Label    string            `json:"label"`
+			Variants map[string]string `json:"variants"`
+		} `json:"model_families"`
+	}
+	if err := json.Unmarshal([]byte(out), &wire); err != nil {
+		t.Fatal(err)
+	}
+	if len(wire.ModelFamilies) != 2 {
+		t.Fatalf("want two distinct picker models, got %+v", wire.ModelFamilies)
+	}
+	first, second := wire.ModelFamilies[0], wire.ModelFamilies[1]
+	if first.ID != "synthetic-model" || first.Label != "Synthetic Model" ||
+		first.Variants["medium"] != "synthetic-model-medium" || first.Variants["high"] != "synthetic-model-high" || len(first.Variants) != 2 {
+		t.Fatalf("want base model and exact effort variants, got %+v", first)
+	}
+	if second.ID != "synthetic-other" || second.Label != "Synthetic Other" || second.Variants[""] != "synthetic-other" || len(second.Variants) != 1 {
+		t.Fatalf("want plain selector preserved, got %+v", second)
+	}
+}
