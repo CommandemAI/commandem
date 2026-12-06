@@ -310,7 +310,8 @@ block_of() {
 # which created m-4a6e0068, was tagged m-92ecc379). Per outgoing commit, so
 # only new commits are judged and history already on the remote never is:
 #   (a) every `Mission: m-<id>` / `Mission-ID: m-<id>` names a Mission that
-#       exists at that commit (split file, or the legacy managed block).
+#       exists at that commit or in the pushed tip's tree (split file, or the
+#       legacy managed block at the commit).
 #       Numeric `Mission: N`, `Phase:` and `Ticket:` forms are legacy and
 #       are left to the binding check below.
 #   (b) a commit that adds or modifies .commandem/roadmap/missions/<id>.toml
@@ -353,6 +354,10 @@ while read -r mt_lref mt_lsha mt_rref mt_rsha; do
                 for mt_id in $mt_trailers; do
                     if git cat-file -e "$mt_sha:$mt_root/$mt_id.toml" 2>/dev/null; then continue; fi
                     if printf '%s\n' "$mt_legacy" | grep -qx "$mt_id"; then continue; fi
+                    # A Mission created on main after this branch's base is
+                    # absent from the commit's own tree but present in the
+                    # pushed tip once main is merged in (2026-12-04, twice).
+                    if git cat-file -e "$mt_lsha:$mt_root/$mt_id.toml" 2>/dev/null; then continue; fi
                     mt_problems="$mt_problems
     trailer 'Mission: $mt_id' names no Mission at this commit ($mt_root/$mt_id.toml does not exist)."
                 done
