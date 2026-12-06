@@ -975,6 +975,7 @@ func Read(ctx context.Context, now time.Time, cacheOnly, noProbe bool, src Sourc
 	demotions, escalations := agents.RoleRoutingCounts(now, "")
 	delegatedEdits := agents.DelegatedEdits(now)
 	report := Report{Demotions: demotions, Escalations: escalations, SchemaVersion: 1, Rows: Fold(in), ByRole: FoldRoleSpend(receipts, now), DelegatedEdits: &delegatedEdits}
+	report.Rows = append(report.Rows, readGrokFleetRows(ctx, noProbe)...)
 	if noProbe {
 		report.Cache = LabelCache(report.Rows, claudeAccounts, codexAccounts, now)
 	}
