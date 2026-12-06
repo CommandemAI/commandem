@@ -513,3 +513,34 @@ func TestPostCommitDryRunSelectsCLIForEmbeddedWebBytes(t *testing.T) {
 		}
 	}
 }
+
+// TestPostCommitNoInstallSkipsOnlyTheInstall: owner decision 2026-12-06.
+// COMMANDEM_HOOK_NO_INSTALL=1 lets a batch lander skip the per-commit
+// rebuild (one install per batch instead); a change that would install
+// names the skip and runs nothing. Control: without the switch the same
+// change still names its install.
+func TestPostCommitNoInstallSkipsOnlyTheInstall(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	work := newHooksReinstallRepo(t, home, "noinstallproj", false)
+
+	writeF(t, filepath.Join(work, "scripts", "git-hooks", "pre-push"), "#!/bin/sh\n# v2\nexit 0\n")
+	mustHookGit(t, home, work, "add", "-A")
+	_, errb, code := hookGit(t, home, work, []string{"COMMANDEM_HOOK_DRYRUN=1", "COMMANDEM_HOOK_NO_INSTALL=1"}, "commit", "-q", "-m", "chore: bump pre-push")
+	if code != 0 {
+		t.Fatalf("commit refused (exit %d): %s", code, errb)
+	}
+	if !strings.Contains(errb, "install skipped (COMMANDEM_HOOK_NO_INSTALL=1)") || strings.Contains(errb, "would run:") {
+		t.Fatalf("no-install commit must name the skip and plan nothing:\n%s", errb)
+	}
+
+	writeF(t, filepath.Join(work, "scripts", "git-hooks", "pre-push"), "#!/bin/sh\n# v3\nexit 0\n")
+	mustHookGit(t, home, work, "add", "-A")
+	_, errb, code = hookGit(t, home, work, []string{"COMMANDEM_HOOK_DRYRUN=1"}, "commit", "-q", "-m", "chore: bump pre-push again")
+	if code != 0 {
+		t.Fatalf("control commit refused (exit %d): %s", code, errb)
+	}
+	if !strings.Contains(errb, "would run: make hooks") {
+		t.Fatalf("control: without the switch the install must still be planned:\n%s", errb)
+	}
+}
