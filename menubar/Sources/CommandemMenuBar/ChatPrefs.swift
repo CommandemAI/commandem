@@ -105,10 +105,7 @@ enum ChatModePrefs {
         }
         return mode
     }
-    /// Same text as Go's AntigravityFullAccessOffReason (internal/agents/antigravity.go).
-    static let antigravityFullAccessOffReason = "Full access is off for Antigravity in the beta: every mode keeps a sandbox until its sandbox fix lands. Choose Ask, Accept edits or Plan."
     static func unavailableReason(for mode: String, agent: String) -> String? {
-        if agent == "antigravity", mode == "bypassPermissions" { return antigravityFullAccessOffReason }
         guard agent == "gemini", mode == "plan" else { return nil }
         return "Plan is unavailable for Gemini because its CLI did not reliably prevent writes and commands. Choose an agent that supports Plan."
     }
@@ -206,9 +203,8 @@ enum ChatModePrefs {
     static func globalMode(for agent: String) -> String {
         let storageKey = agent == "claude" ? defaultKey : defaultKey + "." + agent
         if let mode = TestPrefsOverride.defaults.string(forKey: storageKey),
-           modes(for: agent).contains(mode) { return antigravityBetaMode(mode, agent: agent) }
-        // Beta: Accept edits (was Full access, now off until the sandbox fix).
-        if agent == "antigravity" { return "acceptEdits" }
+           modes(for: agent).contains(mode) { return mode }
+        if agent == "antigravity" { return "bypassPermissions" }
         return effective(defaultMode, agent: agent)
     }
     static func setGlobalMode(_ mode: String, for agent: String) {
@@ -221,18 +217,12 @@ enum ChatModePrefs {
         key(project, agent).clear(in: TestPrefsOverride.defaults)
         if agent == "claude" { TestPrefsOverride.defaults.removeObject(forKey: legacyKey(project)) }
     }
-    /// Antigravity Full access is off for the beta (Go refuses it with
-    /// AntigravityFullAccessOffReason); a stored Full runs as Accept edits
-    /// instead of failing every turn.
-    static func antigravityBetaMode(_ mode: String, agent: String) -> String {
-        agent == "antigravity" && mode == "bypassPermissions" ? "acceptEdits" : mode
-    }
     static func mode(for project: String, agent: String, preferenceKey: String? = nil) -> String {
         if let preferenceKey, !preferenceKey.isEmpty, preferenceKey != project,
            let m = explicitMode(for: preferenceKey, agent: agent),
-           modes(for: agent).contains(m) { return antigravityBetaMode(m, agent: agent) }
+           modes(for: agent).contains(m) { return m }
         if let m = explicitMode(for: project, agent: agent),
-           modes(for: agent).contains(m) { return antigravityBetaMode(m, agent: agent) }
+           modes(for: agent).contains(m) { return m }
         // Preserve the original Claude preference. Never inherit a generic
         // Guarded-auto value into Antigravity: there it means vendor-wide
         // --dangerously-skip-permissions rather than Commandem's scoped gate.
