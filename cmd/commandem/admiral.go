@@ -411,19 +411,26 @@ const admiralUsageMaxAge = 6 * time.Hour
 func admiralLimitedAccounts(rows []usagefleet.Row, now time.Time) []rules.AdmAccount {
 	var out []rules.AdmAccount
 	for _, r := range rows {
-		if r.Kind != "subscription" || r.Account == "" || r.LimitState != fleetLimitAt {
-			continue
-		}
-		if r.Freshness != nil && time.Duration(*r.Freshness)*time.Second > admiralUsageMaxAge {
-			continue
-		}
-		if at, err := time.Parse(time.RFC3339, r.AsOf); err == nil && now.Sub(at) > admiralUsageMaxAge {
-			continue
-		}
-		if reset, err := time.Parse(time.RFC3339, r.ResetsAt); err == nil && !reset.After(now) {
+		if !admiralAccountAtLimit(r, now) {
 			continue
 		}
 		out = append(out, rules.AdmAccount{Agent: r.Provider, Account: r.Account})
 	}
 	return out
+}
+
+func admiralAccountAtLimit(r usagefleet.Row, now time.Time) bool {
+	if r.Kind != "subscription" || r.Account == "" || r.LimitState != fleetLimitAt {
+		return false
+	}
+	if r.Freshness != nil && time.Duration(*r.Freshness)*time.Second > admiralUsageMaxAge {
+		return false
+	}
+	if at, err := time.Parse(time.RFC3339, r.AsOf); err == nil && now.Sub(at) > admiralUsageMaxAge {
+		return false
+	}
+	if reset, err := time.Parse(time.RFC3339, r.ResetsAt); err == nil && !reset.After(now) {
+		return false
+	}
+	return true
 }

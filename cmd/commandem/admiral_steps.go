@@ -58,7 +58,11 @@ func admiralSteps(jsonOut bool) int {
 	q := admiral.BuildStepQueueActive(open, now, admiral.Label, admiralStrandedLookup(), projectLastActivity())
 	annotateIncomplete(&q)
 	if jsonOut {
-		out := map[string]any{"admiral_steps": q}
+		type withAlerts struct {
+			admiral.StepQueue
+			Alerts []admiral.LiveAlert `json:"alerts"`
+		}
+		out := map[string]any{"admiral_steps": withAlerts{StepQueue: q, Alerts: admiralLiveAlerts(now)}}
 		if len(errs) > 0 {
 			out["source_errors"] = errs
 		}
