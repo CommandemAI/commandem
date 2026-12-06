@@ -656,7 +656,8 @@ final class LiveChatRelaunchRecovery {
                 // reattachment, not an automatic input before native init.
                 if decision == .autoSend, config.agent == "claude", chat.sessionID == nil {
                     skip(target.resume.observation, reason: "native_session_unconfirmed_no_message")
-                    chat.showRelaunchInterruption("Session reattached, but \(ChatAgentPrefs.label(config.agent)) has not confirmed its session. No automatic message was sent. Reconnect manually.")
+                    chat.showRelaunchInterruption("Session reattached, but \(ChatAgentPrefs.label(config.agent)) has not confirmed its session. No automatic message was sent. Reconnect manually.",
+                                                 awaitingNativeSession: target.resume.exactSessionID)
                     return
                 }
                 note("RELAUNCH-RESTORE step=policy project=\(config.project.debugDescription) agent=\(config.agent) interrupted=\(interrupted) enabled=\(enabled) decision=\(decision)")
