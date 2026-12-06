@@ -166,14 +166,25 @@ final class ModelMenuColdCatalogueTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         try await body(host)
     }
+    /// The old expectation evaluated off the main thread and returned false
+    /// there, and `makePrimaryMenu` only enqueues the catalogue refresh.
+    /// Under load that waiter never sampled a published catalogue, so the
+    /// 60 s ceiling expired even after the CLI had written its receipt.
+    /// Yield runs the refresh task; layout publishes the offscreen pill.
     private func waitFor(_ predicate: @escaping @MainActor () -> Bool) async {
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            guard Thread.isMainThread else { return false }
-            return MainActor.assumeIsolated { predicate() }
-        }, object: nil)
-        // Generous ceiling only: the expectation returns the moment the predicate
-        // holds, so a loaded machine (3 s failed at load ~380) just waits longer.
-        await fulfillment(of: [ready], timeout: 60)
+        let start = ProcessInfo.processInfo.systemUptime
+        let deadline = start + 60
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            if predicate() { return }
+            await Task.yield()
+            for case let window as FixtureWindow in NSApp.windows {
+                window.contentView?.layoutSubtreeIfNeeded()
+            }
+            if predicate() { return }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        let waited = ProcessInfo.processInfo.systemUptime - start
+        XCTFail("WAIT_TIMEOUT waited=\(String(format: "%.2f", waited))s bound=60s")
     }
     func testColdMountedClaudeComposerLoadsActualFakeCatalogueWithoutSettings() async throws {
         let cli = try fakeCLI()
@@ -303,7 +314,12 @@ final class ModelMenuColdCatalogueTests: XCTestCase {
             let input = Inputs(agent: "claude")
             try await withMounted(input, cli: cli) { host in
                 _ = try coordinator(host).makePrimaryMenu()
-                await waitFor { cli.recordedCalls().contains("model --agent claude --json") }
+                // The argv line is written when the script starts. The row
+                // exists only after that output is parsed into the catalogue.
+                await waitFor {
+                    cli.recordedCalls().contains("model --agent claude --json")
+                        && ClaudeModelCatalog.choices.contains("fixture-claude-discovered")
+                }
                 let row = try XCTUnwrap(modelRows(coordinator(host).makePrimaryMenu()).first {
                     $0.title == "fixture-claude-discovered"
                 })
