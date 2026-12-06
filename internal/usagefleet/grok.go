@@ -44,7 +44,7 @@ type GrokUsage struct {
 
 const (
 	GrokReasonSignedOut = "not signed in: Grok usage is unknown"
-	GrokReasonNoCommand = "Grok CLI has no headless plan-limit lookup; subscription usage is unknown"
+	GrokReasonNoCommand = "no account usage command is verified for Grok; subscription usage is unknown"
 )
 
 var grokPercentText = regexp.MustCompile(`(?i)^(\d{1,3}(?:\.\d+)?)\s*%\s*used$`)
