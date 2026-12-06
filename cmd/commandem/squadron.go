@@ -1184,6 +1184,9 @@ func squadronClose(cmd *cobra.Command, rest []string) int {
 		// Owner decision 2026-11-30: a close never stops a live process.
 		fmt.Fprintf(os.Stderr, "commandem: warning: %d member(s) still have a live process and were left running: %s\n", len(leftLive), strings.Join(leftLive, ", "))
 	}
+	if _, err := squadronFlushReports(sq.ID, time.Now(), deps); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: warning: close receipt to the lead not delivered: %v\n", err)
+	}
 	closed, err := squadron.Open().Load(sq.ID)
 	if err != nil {
 		return squadronErr(err)
@@ -1469,19 +1472,9 @@ func squadronSendStopNote(sq *squadron.Squadron, member string) string {
 	if err != nil || current.SchemaVersion > squadron.CurrentSchemaVersion {
 		return "recorded in the squadron only; the current coordinator could not be verified, so it was not delivered"
 	}
-	address := ""
-	bound := current.CoordinatorBinding != nil
-	if bound {
-		lane, ok := laneid.ResolveLiveLaneKey(current.VerifiedCoordinatorLaneKey())
-		if !ok {
-			return "recorded in the squadron only; the bound coordinator has no unique verified live address, so it was not delivered"
-		}
-		address = *lane.Address
-	} else if coord := current.Member(current.CurrentCoordinator()); coord != nil {
-		address = coord.ChatAddress
-	}
-	if address == "" {
-		return "recorded in the squadron only; the coordinator has no chat address recorded, so it was not delivered"
+	address, bound, why := squadronLeadAddress(current)
+	if why != "" {
+		return why
 	}
 	text := fmt.Sprintf("Owner stop request for squadron %s: stop only lane %q. The other lanes keep going.", current.ID, member)
 	exe, err := os.Executable()
@@ -1496,6 +1489,26 @@ func squadronSendStopNote(sq *squadron.Squadron, member string) string {
 		return "staged for the coordinator at " + address
 	}
 	return "delivered to the coordinator at " + address
+}
+
+// squadronLeadAddress resolves the lead lane's chat address. A bound
+// coordinator must have one verified live lane; otherwise the member's recorded
+// address stands. why is non-empty (a "recorded only" line) when none resolves.
+func squadronLeadAddress(current *squadron.Squadron) (address string, bound bool, why string) {
+	bound = current.CoordinatorBinding != nil
+	if bound {
+		lane, ok := laneid.ResolveLiveLaneKey(current.VerifiedCoordinatorLaneKey())
+		if !ok {
+			return "", bound, "recorded in the squadron only; the bound coordinator has no unique verified live address, so it was not delivered"
+		}
+		address = *lane.Address
+	} else if coord := current.Member(current.CurrentCoordinator()); coord != nil {
+		address = coord.ChatAddress
+	}
+	if address == "" {
+		return "", bound, "recorded in the squadron only; the coordinator has no chat address recorded, so it was not delivered"
+	}
+	return address, bound, ""
 }
 
 // squadronKillTree ends pid and its descendants, leaf first, SIGTERM then
