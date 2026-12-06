@@ -16,6 +16,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/lanepark"
 	"github.com/CommandemAI/commandem/internal/support"
 )
 
@@ -221,6 +222,11 @@ func showAnnounceLanes(jsonOut bool) int {
 	}
 	var prunedDead int
 	prunedDead = markLaneLiveness(snapshot.Lanes)
+	parks, parkErr := lanepark.Read(lanepark.Path())
+	if parkErr != nil {
+		snapshot.Limits = append(snapshot.Limits, "lane parks were not applied: "+parkErr.Error())
+		parks = nil
+	}
 	namesStatus := attachAnnounceLaneNames(&snapshot)
 	open := chatlanes.ReadOpenTabs(support.InspectionPath("chat_open_tabs"), time.Now())
 	if bindings, nameErr := announce.ListNames(); nameErr == nil {
@@ -235,6 +241,7 @@ func showAnnounceLanes(jsonOut bool) int {
 	} else {
 		open.Warnings = append(open.Warnings, "presence_names_unavailable")
 	}
+	parkRows := laneParkRows(snapshot.Lanes, parks, time.Now(), parkErr == nil)
 	if jsonOut {
 		return emitJSON(struct {
 			chatlanes.Snapshot
@@ -243,10 +250,12 @@ func showAnnounceLanes(jsonOut bool) int {
 			OpenTabsSourceStatus string              `json:"open_tabs_source_status"`
 			OpenTabsWarnings     []string            `json:"open_tabs_warnings"`
 			LaneSquadrons        []laneSquadron      `json:"lane_squadrons"`
+			LaneParks            []laneParkRow       `json:"lane_parks"`
 			PrunedDeadLanes      int                 `json:"dead_lanes"`
 		}{Snapshot: snapshot, NamesSourceStatus: namesStatus, OpenTabs: open.Tabs,
 			OpenTabsSourceStatus: open.SourceStatus, OpenTabsWarnings: open.Warnings,
 			LaneSquadrons:   laneSquadrons(snapshot.Lanes, squadron.OpenAt(support.InspectionPath("squadrons"))),
+			LaneParks:       parkRows,
 			PrunedDeadLanes: prunedDead})
 	}
 	fmt.Println("Chat lane ledger snapshot (not verified live).")
@@ -279,6 +288,9 @@ func showAnnounceLanes(jsonOut bool) int {
 		}
 		if lane.Workbench {
 			fmt.Printf("  workbench=%s\n", announceLaneText(lane.WorkbenchSlot))
+		}
+		if park, ok := lanepark.Match(parks, time.Now(), laneParkIDs(lane)...); ok {
+			fmt.Printf("  parked until=%s condition=%s reason=%s\n", strconv.Quote(park.Until), strconv.Quote(park.Condition), strconv.Quote(park.Reason))
 		}
 		fmt.Printf("  preview=%s\n", announceLanePreview(lane.Preview))
 	}
@@ -342,6 +354,45 @@ func announceLaneText(value string) string {
 		}
 		return r
 	}, value)
+}
+
+// laneParkRow is one ledger lane's park, joined at read time. The ledger
+// file is not rewritten. active is false when the lane is not parked.
+type laneParkRow struct {
+	Address   string `json:"address,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
+	Until     string `json:"until,omitempty"`
+	Condition string `json:"condition,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+	Active    bool   `json:"active"`
+}
+
+func laneParkIDs(lane chatlanes.Entry) []string {
+	ids := []string{laneParkPtr(lane.Address), laneParkPtr(lane.SessionID), lane.LaneName}
+	ids = append(ids, lane.Names...)
+	return ids
+}
+
+func laneParkPtr(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func laneParkRows(lanes []chatlanes.Entry, parks []lanepark.Park, now time.Time, applied bool) []laneParkRow {
+	if !applied {
+		return nil
+	}
+	rows := make([]laneParkRow, 0, len(lanes))
+	for _, lane := range lanes {
+		row := laneParkRow{Address: laneParkPtr(lane.Address), SessionID: laneParkPtr(lane.SessionID)}
+		if park, ok := lanepark.Match(parks, now, laneParkIDs(lane)...); ok {
+			row.Until, row.Condition, row.Reason, row.Active = park.Until, park.Condition, park.Reason, true
+		}
+		rows = append(rows, row)
+	}
+	return rows
 }
 
 // laneSquadron says which squadron a ledger lane belongs to and how it got
