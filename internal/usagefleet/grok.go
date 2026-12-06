@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -109,8 +110,7 @@ func clampPct(v float64) (float64, bool) {
 	return v, true
 }
 
-// GrokRow folds a reading into the fleet row shape. It is not yet wired into
-// Fold: the usage wire shape is frozen, so adding a Grok row is its own change.
+// GrokRow folds a reading into the fleet row shape.
 func GrokRow(u GrokUsage, account string) Row {
 	r := Row{Provider: "grok", Account: account, Kind: "subscription", Window: "plan", UsedPct: u.UsedPct}
 	if u.UsedPct != nil {
@@ -120,4 +120,36 @@ func GrokRow(u GrokUsage, account string) Row {
 	}
 	r.LimitState = LimitState(r)
 	return r
+}
+
+// readGrokFleetRows inspects only local profile metadata. No account-level
+// quota source is verified, so even a signed-in profile has unknown usage.
+func readGrokFleetRows(ctx context.Context, noProbe bool) []Row {
+	profiles, err := agentaccount.List("grok")
+	if err != nil {
+		row := GrokRow(GrokUsage{Reason: "Grok account profiles could not be read; usage is unknown"}, "")
+		if noProbe {
+			row.CacheState = CacheEmpty
+		}
+		return []Row{row}
+	}
+	// The registry lists named roots and an explicit GROK_HOME. The provider
+	// also uses its documented default when a physical state directory exists.
+	if len(profiles) == 0 || profiles[0].Name != agentaccount.DefaultName {
+		if profile, err := agentaccount.Resolve("grok", agentaccount.DefaultName); err == nil {
+			if _, err := os.Stat(profile.Home); err == nil {
+				profiles = append([]agentaccount.Profile{profile}, profiles...)
+			}
+		}
+	}
+	rows := make([]Row, 0, len(profiles))
+	for _, profile := range profiles {
+		usage := ReadGrokUsage(ctx, GrokUsageInput{Home: profile.Home})
+		row := GrokRow(usage, profile.Name)
+		if noProbe {
+			row.CacheState = CacheEmpty
+		}
+		rows = append(rows, row)
+	}
+	return rows
 }

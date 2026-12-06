@@ -8,8 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/usagefleet"
 )
 
 func fleetCachedTestEnv(t *testing.T) {
@@ -20,6 +22,7 @@ func fleetCachedTestEnv(t *testing.T) {
 	providerHome := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(providerHome, "claude"))
 	t.Setenv("CODEX_HOME", filepath.Join(providerHome, "codex"))
+	t.Setenv("GROK_HOME", "")
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(providerHome, "config"))
 	t.Setenv("COMMANDEM_CLAUDE_BIN", filepath.Join(providerHome, "no-claude-probe"))
 	t.Setenv("COMMANDEM_CODEX_BIN", filepath.Join(providerHome, "no-codex-probe"))
@@ -214,5 +217,38 @@ func TestUsageFleetCachedFlagContract(t *testing.T) {
 	}
 	if takesValue, ok := controlReadFlags["usage"]["--cached"]; !ok || takesValue {
 		t.Fatal("--cached must be a reviewed boolean control flag")
+	}
+}
+
+func TestFleetUsageNoProbeIncludesConfiguredGrokAccounts(t *testing.T) {
+	fleetCachedTestEnv(t)
+	defaultHome := filepath.Join(os.Getenv("HOME"), ".grok")
+	if err := os.Mkdir(defaultHome, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(defaultHome, "auth.json"), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := agentaccount.Add("grok", "fixture"); err != nil {
+		t.Fatal(err)
+	}
+
+	seen := make(map[string]string)
+	for _, row := range readFleetUsageNoProbe(time.Now()).Rows {
+		if row.Provider != "grok" {
+			continue
+		}
+		if row.Kind != "subscription" || row.UsedPct != nil || row.Evidence != usagefleet.EvidenceUnavailable ||
+			row.LimitState != fleetLimitUnknown || row.CacheState != fleetCacheEmpty {
+			t.Errorf("Grok account has unsupported quota evidence: %+v", row)
+		}
+		if _, exists := seen[row.Account]; exists {
+			t.Errorf("duplicate Grok account %q", row.Account)
+		}
+		seen[row.Account] = row.Source
+	}
+	if len(seen) != 2 || seen[agentaccount.DefaultName] != usagefleet.GrokReasonNoCommand ||
+		seen["fixture"] != usagefleet.GrokReasonSignedOut {
+		t.Fatalf("Grok fleet evidence = %v, want one unknown row for each configured account", seen)
 	}
 }
