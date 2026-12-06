@@ -22,6 +22,10 @@ import (
 // mapping: remove the launchd job, stop the waiter if it is still the recorded
 // process, and mark the record canceled so `slot status` says why it ended.
 
+// slotLaunchdPrefix is shared with cancellation so non-Darwin builds can
+// read the same detached-job label format.
+const slotLaunchdPrefix = "com.commandem.slotjob."
+
 // slotCancelWait is how long a stopped waiter gets to exit before SIGKILL.
 const slotCancelWait = 3 * time.Second
 
