@@ -401,7 +401,7 @@ func TestFrequencyAlertClearsWithoutAnotherWake(t *testing.T) {
 
 func TestWakeFrequencyLimitsMigrateDefaultsAndPreserveOverrides(t *testing.T) {
 	oldDefaults := AlertConfig{WakesPerHour: 4, WakesPerDay: 48, TriggerPerHour: 3}
-	if got := oldDefaults.effective(); got != (AlertConfig{WakesPerHour: 6, WakesPerDay: 60, TriggerPerHour: 6}) {
+	if got := oldDefaults.effective(); got != (AlertConfig{WakesPerHour: DefaultWakesPerHour, WakesPerDay: DefaultWakesPerDay, TriggerPerHour: DefaultTriggerPerHour}) {
 		t.Fatalf("legacy defaults did not migrate: %+v", got)
 	}
 	override := AlertConfig{WakesPerHour: 4, WakesPerDay: 50, TriggerPerHour: 3}
