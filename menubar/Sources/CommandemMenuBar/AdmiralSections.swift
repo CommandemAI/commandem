@@ -110,7 +110,10 @@ struct AdmiralStepsSection: View {
                     if expanded {
                         Menu {
                             ForEach(AdmiralStepPageSize.allCases) { size in
-                                Button { pageSize = size } label: {
+                                Button {
+                                    guard pageSize != size else { return }
+                                    pageSize = size
+                                } label: {
                                     menuCheck(size.label, selected: pageSize == size)
                                 }
                             }

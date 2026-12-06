@@ -927,6 +927,7 @@ struct SettingsWindowView: View {
                 }
                 Text("Where the Admiral panel opens and which edge it docks to. The Strip is the narrow side column, Pane takes about half the work area, Whole area fills it and keeps the sidebar. Choosing in the panel header remembers it too.")
                     .font(.caption).foregroundStyle(.secondary)
+                AdmiralStepsPageSizeSettingsRow()
                 Toggle("Open in dual-pane by default", isOn: $dualPaneDefault)
                     .disabled(simpleLayout)
                 Picker("Default second pane", selection: $defaultSecondPane) {
@@ -1252,7 +1253,7 @@ struct SettingsWindowView: View {
         TranscriptLookPrefs.colourKey,
         ChatTabFallbackPrefs.key, AgentPickerPrefs.showAllKey,
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
-        AdmiralPanelPrefs.lastSizeKey, AdmiralPanelPrefs.lastSideKey,
+        AdmiralPanelPrefs.lastSizeKey, AdmiralPanelPrefs.lastSideKey, AdmiralStepPageSize.key,
         "commandem.tabBarIconsOnly", "commandem.chatTabIconsOnly", "commandem.tabIconSize", ThemePrefs.toolbarStyleKey,
         "commandem.quitOnWindowClose", TerminalPersistence.key, TerminalAutoStart.key,
         "commandem.roadmapCompanionHidden", "commandem.companionExpected",
