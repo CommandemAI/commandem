@@ -57,6 +57,10 @@ func TestAntigravityGitProtectedControlClassification(t *testing.T) {
 	}
 }
 
+// A leading `cd <literal> &&` is judged exactly as the rest alone (owner
+// decision 2026-12-06), so those rows carry the standalone verdict; the
+// working directory reaches the protected-control check instead. Shapes with
+// a second && stay unclassifiable.
 func TestAntigravityDirectoryPrefixShellClassification(t *testing.T) {
 	root := t.TempDir()
 	for _, tt := range []struct {
@@ -68,16 +72,16 @@ func TestAntigravityDirectoryPrefixShellClassification(t *testing.T) {
 		{"cd " + root + " && grep xyz README.md", false, false},
 		{"cd " + root + " && ls", false, false},
 		{"cd " + root + " && HOME=x git log", false, false},
-		{"cd " + root + " && rm -rf Y", true, false},
+		{"cd " + root + " && rm -rf Y", false, false},
 		{"HOME=x git -c core.hooksPath=y commit", false, true},
-		{"cd " + root + " && ls > output", true, false},
-		{"cd " + root + " && git log --output=output", true, false},
+		{"cd " + root + " && ls > output", false, false},
+		{"cd " + root + " && git log --output=output", false, false},
 		{"cd " + root + " && cd - && ls", true, false},
 		{"cd " + root + " && cd sub && git restore .agents", true, true},
-		{"cd " + root + " && PATH=x ls", true, false},
-		{"cd " + root + " && GIT_CONFIG_COUNT=1 git log", true, false},
-		{"cd " + root + " && sudo ls", true, false},
-		{"cd " + root + " && git log --ext-diff", true, false},
+		{"cd " + root + " && PATH=x ls", false, false},
+		{"cd " + root + " && GIT_CONFIG_COUNT=1 git log", false, false},
+		{"cd " + root + " && sudo ls", false, false},
+		{"cd " + root + " && git log --ext-diff", false, false},
 	} {
 		input, _ := json.Marshal(map[string]any{"command": tt.command})
 		shell := antigravityAnalyzeShellDepth(tt.command, 0, true)
