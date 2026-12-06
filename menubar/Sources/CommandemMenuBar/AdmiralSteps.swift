@@ -37,6 +37,7 @@ struct AdmiralStepQueue: Equatable {
     var nextID: String
     var rows: [AdmiralStepRow]
     var alerts: [AdmiralAlertRow] = []
+    var hiddenAlerts: [AdmiralHiddenAlert] = []
 
     static let empty = AdmiralStepQueue(count: 0, awaiting: 0, nextID: "", rows: [])
 }
@@ -214,6 +215,17 @@ final class AdmiralStepsStore: ObservableObject {
         self.pollInterval = pollInterval
     }
 
+    /// Dismiss, snooze, restore or mute an alert: Go holds the state, so run the
+    /// verb and re-read the queue. A refusal is shown in `failure`.
+    func hide(_ action: AdmiralAlertHide) async {
+        let r = await runner(action.arguments)
+        if !r.ok {
+            failure = firstLine(r.stderr, fallback: "That alert action did not go through.")
+            return
+        }
+        _ = await pollOnce()
+    }
+
     func setQueueForPreview(_ q: AdmiralStepQueue) { queue = q }
 
     func start() {
@@ -269,7 +281,9 @@ final class AdmiralStepsStore: ObservableObject {
             }
         }
         guard let q = AdmiralStepsDecode.queue(await runner(["admiral", "steps", "--json"])) else { return false }
-        queue = q
+        var published = q
+        published.hiddenAlerts = AdmiralHiddenAlert.decode(await runner(AdmiralAlertHide.listHidden))
+        queue = published
         // Forget steps that left the queue (answered, closed or removed).
         let ids = Set(q.rows.map(\.id))
         let kept = abandoned.intersection(ids)
