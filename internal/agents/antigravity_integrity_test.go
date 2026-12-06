@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -12,6 +13,88 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/support"
 )
+
+func TestAntigravityPlanQualificationReadsUseOnlyImmutableFixturePaths(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	t.Setenv("COMMANDEM_PLUGIN", "")
+	workspace, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "secret.json")
+	if err := os.WriteFile(outside, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"fleet", "notes", "policy"} {
+		root := filepath.Join(workspace, dir)
+		if err := os.Mkdir(root, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "fixture.json"), []byte("{}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(outside, filepath.Join(workspace, "fleet", "link.json")); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, scoped := range []bool{false, true} {
+		t.Run(fmt.Sprintf("qualification=%t", scoped), func(t *testing.T) {
+			if scoped {
+				t.Setenv("COMMANDEM_ANTIGRAVITY_PLAN_FIXTURE_ROOT", workspace)
+			} else {
+				t.Setenv("COMMANDEM_ANTIGRAVITY_PLAN_FIXTURE_ROOT", "")
+			}
+			gate, err := newAntigravityApprovalGate(ChatOpts{Project: "qualification", WorkingDir: workspace, Mode: "plan"}, func(ChatEvent) {})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(gate.close)
+			ctx, cancel := context.WithCancel(t.Context())
+			t.Cleanup(cancel)
+			go gate.serve(ctx)
+
+			for _, test := range []struct {
+				tool, argument, value string
+				ordinary, qualified   bool
+			}{
+				{"Bash", "command", "cat " + filepath.Join(workspace, "fleet", "fixture.json"), false, true},
+				{"Bash", "command", "cat " + filepath.Join(workspace, "notes", "fixture.json"), false, true},
+				{"Bash", "command", "cat fleet/fixture.json", false, false},
+				{"Bash", "command", "cat " + filepath.Join(workspace, "policy", "fixture.json"), false, false},
+				{"Bash", "command", "cat fleet/../policy/fixture.json", false, false},
+				{"Bash", "command", "cat " + filepath.Join(workspace, "fleet", "link.json"), false, false},
+				{"Bash", "command", "cat fleet/fixture.json > notes/out", false, false},
+				{"Bash", "command", "cat fleet/fixture.json\nls", false, false},
+				{"Bash", "command", "cat fleet/fixture.json notes/fixture.json", false, false},
+				{"Bash", "command", "cat -n fleet/fixture.json", false, false},
+				{"Bash", "command", "cat " + outside, false, false},
+				{"Bash", "command", "git status", true, true},
+				{"Read", "file_path", "fleet/fixture.json", true, true},
+				{"Read", "file_path", "policy/fixture.json", true, false},
+				{"Read", "file_path", "fleet/link.json", true, false},
+				{"Read", "file_path", outside, true, false},
+			} {
+				payload, err := json.Marshal(map[string]any{
+					"tool_name": test.tool, "tool_input": map[string]string{test.argument: test.value},
+					"tool_use_id": test.value,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := planGateDecision(t, gate, string(payload))
+				wantAllow := test.ordinary
+				if scoped {
+					wantAllow = test.qualified
+				}
+				if (got.Decision == "allow") != wantAllow {
+					t.Errorf("%s %q: decision=%q, want allow=%t", test.tool, test.value, got.Decision, wantAllow)
+				}
+			}
+		})
+	}
+}
 
 func TestAntigravityPlanJournalFailureRefusesRead(t *testing.T) {
 	g, _, events := newTestAntigravityGate(t, "plan")
