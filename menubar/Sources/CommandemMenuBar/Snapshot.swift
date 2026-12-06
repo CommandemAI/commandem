@@ -982,7 +982,10 @@ enum Snapshot {
         chat.promptTokens = 160_000
         chat.tokenUsageReported = true
         for (name, width) in [("composer-usage-clarity-wide", CGFloat(820)),
-                              ("composer-usage-clarity-360", CGFloat(360))] {
+                              ("composer-usage-clarity-360", CGFloat(360)),
+                              ("composer-usage-over-context-385", CGFloat(385)),
+                              ("composer-usage-over-context-385-light", CGFloat(385))] {
+            let scheme: ColorScheme = name.hasSuffix("-light") ? .light : .dark
             shot(name, into: dir, size: CGSize(width: width, height: 240)) {
                 ChatPaneView(project: "Synthetic metrics", model: model, chat: chat,
                     mode: .constant("default"), chatModel: .constant("opus"),
@@ -991,7 +994,7 @@ enum Snapshot {
                     reloadNonce: .constant(0), findRequest: .constant(0), usage: report)
                     .composerBox
                     .defaultAppStorage(defaults)
-                    .preferredColorScheme(.dark)
+                    .preferredColorScheme(scheme)
             }
         }
         // Trigger 2026-11-30: two panes on different logins showed Weekly 11% and
@@ -1007,6 +1010,23 @@ enum Snapshot {
                 compactWeeklyAccountRow("Stale reading", account: "default", weekly: 100,
                                         capturedAt: "2020-01-01T00:00:00Z")
             }.padding(16).preferredColorScheme(.dark)
+        }
+        // Owner 2026-12-06: the meter follows the default account chosen in Profile;
+        // a chat that still works on another account names it on the chip.
+        for (name, scheme) in [("composer-meter-follows-account", ColorScheme.dark),
+                               ("composer-meter-follows-account-light", ColorScheme.light)] {
+            shot(name, into: dir, size: CGSize(width: 300, height: 90)) {
+                let exact: [String: Any] = ["captured_at": "2099-01-01T00:00:00Z", "seven_day": ["used_percentage": 7]]
+                let wire: [String: Any] = ["total": [:], "projects": [], "claude": exact]
+                let report = try! JSONDecoder().decode(CommandemUsage.Report.self,
+                    from: JSONSerialization.data(withJSONObject: wire))
+                return VStack(alignment: .leading, spacing: 10) {
+                    Text("After switching the default to B").font(.headline)
+                    ComposerWeeklyQuotaMeter(chat: CommandemChat(), agent: "claude", claudeUsage: report,
+                                             codexQuota: nil, account: "B", otherTabAccount: "chat A")
+                        .overlay(Rectangle().stroke(Color.secondary.opacity(0.4), lineWidth: 1))
+                }.padding(16).preferredColorScheme(scheme)
+            }
         }
         shot("composer-usage-weekly-extremes", into: dir, size: CGSize(width: 360, height: 190)) {
             VStack(alignment: .leading, spacing: 16) {
