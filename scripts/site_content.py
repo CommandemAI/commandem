@@ -32,6 +32,7 @@ PUBLIC_SITE_TOKENS = {
     "__WATCH_URL__": PUBLIC_REPO_URL + "/releases",
     "__DISCUSSIONS_URL__": PUBLIC_REPO_URL + "/discussions",
     "__LICENSE_URL__": PUBLIC_REPO_URL + "/blob/main/LICENSE",
+    "__TRADEMARK_URL__": PUBLIC_REPO_URL + "/blob/main/TRADEMARK.md",
 }
 
 
