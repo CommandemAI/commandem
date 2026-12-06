@@ -175,6 +175,8 @@ struct ChatHeaderTelemetry: View {
     /// connection dot) that opens a popover with the full `detailRow` on tap.
     /// Never both the glyph AND the full row at once -- the strip stays
     /// "one quiet telemetry glyph", details are opt-in.
+    static func compactLabelText(base: String, yieldsToUsage: Bool) -> String { base }
+
     private var compactLabel: String {
         if chat.contextWindow > 0 {
             return meter.isCumulativeTurnSpend ? "Turn spend" : "Context \(meter.pct)%"

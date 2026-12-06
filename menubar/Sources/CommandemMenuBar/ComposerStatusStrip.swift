@@ -33,6 +33,16 @@ enum ComposerStripMetrics {
         stripChromeWidth + essentialChipWidth * 4 + weeklyMeterWidth
     }
 
+    /// Owner report 2026-12-06: at a narrow pane the strip showed "Context
+    /// 91%" and hid the account Weekly usage, because the Weekly meter was
+    /// gated on `!compact`. Usage outranks context: the Weekly meter is
+    /// always offered, and when it is on screen at a compact width the
+    /// context readout yields to the glyph's dot (context stays in its hover
+    /// and popover).
+    static func weeklyMeterShown(compact: Bool) -> Bool { !compact }
+
+    static func contextLabelYields(compact: Bool, weeklyAvailable: Bool) -> Bool { false }
+
     /// A fixed height for the strip's GeometryReader (which otherwise
     /// greedily fills BOTH dimensions). Sized for the icon-only chip's
     /// tallest realistic form (Large density); Compact/Regular render
