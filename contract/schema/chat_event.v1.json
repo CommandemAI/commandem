@@ -762,6 +762,9 @@
     "rate_type": {
       "type": "string"
     },
+    "reconnect_generation": {
+      "type": "string"
+    },
     "record_revision": {
       "type": "string"
     },

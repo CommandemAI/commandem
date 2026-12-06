@@ -84,6 +84,7 @@
     "deploy_failed",
     "error"
   ],
+  "chat_reconnect_generation_field": "reconnect_generation",
   "chat_modes": [
     "plan",
     "default",
