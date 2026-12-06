@@ -122,8 +122,8 @@ func GrokRow(u GrokUsage, account string) Row {
 	return r
 }
 
-// readGrokFleetRows inspects only local profile metadata. No account-level
-// quota source is verified, so even a signed-in profile has unknown usage.
+// readGrokFleetRows keeps plan quota unknown and reports observed session
+// counters separately. Cached readers never start the provider executable.
 func readGrokFleetRows(ctx context.Context, noProbe bool) []Row {
 	profiles, err := agentaccount.List("grok")
 	if err != nil {
@@ -142,10 +142,17 @@ func readGrokFleetRows(ctx context.Context, noProbe bool) []Row {
 			}
 		}
 	}
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	sessions := grokSessionsByAccount()
+	now := time.Now()
 	rows := make([]Row, 0, len(profiles))
 	for _, profile := range profiles {
 		usage := ReadGrokUsage(ctx, GrokUsageInput{Home: profile.Home})
 		row := GrokRow(usage, profile.Name)
+		if usage.SignedIn != nil && *usage.SignedIn {
+			row.SessionTotals = readGrokSessionTotals(ctx, profile, sessions[profile.Name], noProbe, now)
+		}
 		if noProbe {
 			row.CacheState = CacheEmpty
 		}

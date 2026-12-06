@@ -84,6 +84,8 @@ type Row struct {
 	// "subscription" or "api_credits", from the profile's sign-in. Set on
 	// Claude account rows only.
 	BillingKind string `json:"billing_kind,omitempty"`
+	// SessionTotals carries observed Grok session counters separately from the plan quota.
+	SessionTotals *GrokSessionTotals `json:"session_totals,omitempty"`
 }
 
 // Wire vocabulary pinned in contract/vocab.json (usage_limit_states,
