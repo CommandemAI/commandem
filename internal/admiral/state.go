@@ -41,9 +41,9 @@ const (
 // fields); a zero value in the file means "use the default".
 const (
 	DefaultMinGap         = 10 * time.Minute
-	DefaultWakesPerHour   = 4
-	DefaultWakesPerDay    = 48
-	DefaultTriggerPerHour = 3
+	DefaultWakesPerHour   = 6
+	DefaultWakesPerDay    = 60
+	DefaultTriggerPerHour = 6
 	// LoadHeavyLine and LoadSkipLine are load per core. Over the first the tick
 	// skips its heavy reads; over the second it skips the whole tick.
 	LoadHeavyLine = 2.5
@@ -135,15 +135,7 @@ func (s *StateFile) fill() {
 	if s.AlertedAt == nil {
 		s.AlertedAt = map[string]time.Time{}
 	}
-	if s.Alert.WakesPerHour <= 0 {
-		s.Alert.WakesPerHour = DefaultWakesPerHour
-	}
-	if s.Alert.WakesPerDay <= 0 {
-		s.Alert.WakesPerDay = DefaultWakesPerDay
-	}
-	if s.Alert.TriggerPerHour <= 0 {
-		s.Alert.TriggerPerHour = DefaultTriggerPerHour
-	}
+	s.Alert = s.Alert.effective()
 }
 
 // MinGap is the coalescing window between wakes.

@@ -3,11 +3,13 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/admiral"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/usagefleet"
 )
 
@@ -21,11 +23,19 @@ func admiralLiveAlerts(now time.Time) []admiral.LiveAlert {
 			policySince = info.ModTime()
 		}
 	}
-	return projectAdmiralAlerts(now, readFleetUsageNoProbe(now).Rows, regressions, policyUnavailable, policySince)
+	state, _, err := admiral.LoadState(filepath.Join(support.Dir(), admiral.StateDirName), false)
+	var wakeFrequency *admiral.AlertObservation
+	if err == nil {
+		wakeFrequency = admiral.WakeFrequencyObservation(state, now)
+	}
+	return projectAdmiralAlerts(now, readFleetUsageNoProbe(now).Rows, regressions, policyUnavailable, policySince, wakeFrequency)
 }
 
-func projectAdmiralAlerts(now time.Time, usage []usagefleet.Row, gates []rules.AdmGateRegression, policyUnavailable bool, policySince time.Time) []admiral.LiveAlert {
+func projectAdmiralAlerts(now time.Time, usage []usagefleet.Row, gates []rules.AdmGateRegression, policyUnavailable bool, policySince time.Time, wakeFrequency *admiral.AlertObservation) []admiral.LiveAlert {
 	var active []admiral.AlertObservation
+	if wakeFrequency != nil {
+		active = append(active, *wakeFrequency)
+	}
 	for _, row := range usage {
 		if !admiralAccountAtLimit(row, now) {
 			continue
