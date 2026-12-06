@@ -116,15 +116,19 @@ enum ChatModePrefs {
             switch effectiveMode {
             case "default": return "Default"
             case "acceptEdits": return "Auto Edit"
-            case "bypassPermissions": return "YOLO"
+            case "bypassPermissions": return ChatModeDisplayLabel.geminiYOLO.rawValue
             default: break
             }
         }
         switch effectiveMode {
         case "acceptEdits": return "Accept edits"
         case "plan": return "Plan"
-        case "auto": return "Auto"
-        case "bypassPermissions": return "Full access"
+        case "auto":
+            return agent == "claude" ? ChatModeDisplayLabel.claudeAuto.rawValue : "Auto"
+        case "bypassPermissions":
+            let tier = ChatAutonomyPrefs.isTierAgent(agent)
+                ? ChatAutonomyPrefs.effective(agent: agent, defaults: TestPrefsOverride.defaults) : nil
+            return tier == "guarded" ? ChatModeDisplayLabel.guardedAuto.rawValue : ChatModeDisplayLabel.fullAuto.rawValue
         default: return agent == "antigravity" ? "Default" : "Ask"
         }
     }
@@ -132,8 +136,7 @@ enum ChatModePrefs {
         switch effective(mode, agent: agent) {
         case "plan": return "Plan"
         case "acceptEdits": return "Edits"
-        case "auto": return "Auto"
-        case "bypassPermissions": return "Full"
+        case "auto", "bypassPermissions": return providerLabel(mode, agent: agent)
         default: return "Ask"
         }
     }
@@ -176,8 +179,7 @@ enum ChatModePrefs {
         case "plan": return "Plan"
         case "default": return "Ask each"
         case "acceptEdits": return "Auto-edit"
-        case "auto": return "Auto"
-        case "bypassPermissions": return "Guarded auto"
+        case "auto", "bypassPermissions": return providerLabel(m, agent: "claude")
         case "dontAsk": return "Don't-ask"
         default: return m
         }
