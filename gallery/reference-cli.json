@@ -472,7 +472,7 @@
     },
     {
       "name": "hooks",
-      "short": "Install, inspect, or remove Commandem token tiering for raw Claude sessions.",
+      "short": "Manage raw Claude token-tiering hooks or install the fleet Git commit-message hook.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": false
