@@ -185,6 +185,7 @@ func runAntigravityTurnCmd(ctx context.Context, opts ChatOpts, agent TurnAgent, 
 	if agent.Name() != "antigravity" {
 		return runResumePerTurnCmd(ctx, agent, cmd, resumeID, emit)
 	}
+	started := time.Now()
 	var terminal *ChatEvent
 	sid, err := runResumePerTurnCmd(ctx, agent, cmd, resumeID, func(event ChatEvent) {
 		if event.Event == "error" {
@@ -204,6 +205,13 @@ func runAntigravityTurnCmd(ctx context.Context, opts ChatOpts, agent TurnAgent, 
 			quota.Detail = err.Error()
 		}
 		return sid, nativeProviderFailure(quota, detail)
+	}
+	var nativeFailure *providerFinalFailure
+	if ctx.Err() == nil && (terminal != nil || errors.As(err, &nativeFailure)) {
+		if quota := antigravityCLILogQuota(cmd, opts.Account, started, now); quota != nil {
+			recordAntigravityLimit(quota, now)
+			return sid, nativeProviderFailure(quota, quota.Detail)
+		}
 	}
 	if terminal != nil {
 		emit(*terminal)
