@@ -447,11 +447,13 @@ type ChatOpts struct {
 	AgentHome             string // selected account's vendor state root; empty inherits the process default
 	// CarryOverSession (Admiral tab only) lets Chat copy a resume session that
 	// lives under a sibling account into this account, instead of only warning.
-	CarryOverSession bool
-	Account          string // non-secret profile name for attribution and slot isolation
-	AccountSource    string // admitted selection provenance; absent or unknown cannot bind a remedy
-	Mode             string // claude permission mode; "" -> "default"
-	ResumeID         string // optional: resume a prior claude session id
+	CarryOverSession    bool
+	Account             string // non-secret profile name for attribution and slot isolation
+	AccountSource       string // admitted selection provenance; absent or unknown cannot bind a remedy
+	Mode                string // claude permission mode; "" -> "default"
+	YOLO                bool   // explicit owner YOLO opt-in (task 1233.4)
+	AllowUnconfinedYOLO bool   // second explicit owner switch for unconfined YOLO
+	ResumeID            string // optional: resume a prior claude session id
 	// PagedHistoryDisplay declares that this caller can consume source-paged
 	// Claude/Codex replay. False keeps the shipped legacy message replay for old
 	// clients. Only the CLI entry translates the exact environment version;
