@@ -108,12 +108,19 @@ func (*antigravityAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, stri
 		if s.Type == "agent_response" && s.Delta != "" {
 			return []ChatEvent{{Event: "delta", Ts: ts, Text: s.Delta}}, s.Conversation
 		}
-		if s.Type == "tool" && s.State == "DONE" {
+		if s.Type == "tool" {
 			name := s.Tool
 			if name == "" {
 				name = s.Info.Name
 			}
 			id := fmt.Sprintf("agy-%s-%d", s.Conversation, s.Index)
+			if s.State != "DONE" {
+				if name == "" {
+					return nil, s.Conversation
+				}
+				return []ChatEvent{{Event: "tool_attempt", Ts: ts, Tool: name, ToolID: id,
+					ToolInput: cappedToolText(string(s.Info.Parameters))}}, s.Conversation
+			}
 			failed := len(s.Info.Error) > 0 && string(s.Info.Error) != "null"
 			output := s.Info.Output
 			if failed {
