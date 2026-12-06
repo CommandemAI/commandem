@@ -160,3 +160,40 @@ func TestHarvestedUsageSummaryOmitsAbsentWindows(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultClaudeUsageUsesPhysicalBillingHomeInManagedLane(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	profile, err := agentaccount.Add("claude", "console")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(profile.Home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(profile.Home, ".claude.json"), []byte(`{"oauthAccount":{"billingType":"prepaid"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	defaultConfig := filepath.Join(os.Getenv("HOME"), ".claude.json")
+	if err := os.WriteFile(defaultConfig, []byte(`{"oauthAccount":{"billingType":"stripe_subscription"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	in := statusLineInput{RateLimits: json.RawMessage(`{"five_hour":{"used_percentage":32}}`)}
+	if err := writeClaudeUsageCacheForAccount(in, "default"); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadClaudeRealUsageForAccount("default"); got == nil || got.FiveHour == nil || got.FiveHour.UsedPercentage != 32 {
+		t.Fatalf("fixture did not record the default subscription window: %+v", got)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", profile.Home)
+	if err := writeClaudeUsageCacheForAccount(in, "console"); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadClaudeRealUsageForAccount("default"); got == nil || got.FiveHour == nil || got.FiveHour.UsedPercentage != 32 {
+		t.Errorf("physical default subscription window missing from managed Console lane: %+v", got)
+	}
+	if got := loadClaudeRealUsageForAccount("console"); got != nil {
+		t.Errorf("named Console account displayed a subscription window: %+v", got)
+	}
+}
