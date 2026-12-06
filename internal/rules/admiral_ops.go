@@ -53,7 +53,8 @@ type OpsAccount struct {
 	RatePerHour float64 // percent per hour over the account's own recent samples
 	Source      string
 	Stale       bool
-	Reserved    bool // the owner said not to spend it
+	Reserved    bool   // the owner said not to spend it
+	Fingerprint string // sign-in fingerprint; profiles that share one are one account
 }
 
 func evaluateOps(s AdmiralSnapshot, add func(trig string, level int, project, subject, evidence string, since time.Time, ref string)) {
@@ -72,23 +73,57 @@ func evaluateOps(s AdmiralSnapshot, add func(trig string, level int, project, su
 	// already covers an idle lane with ready work; a second rule would
 	// double-fire.
 	// T16: an account is on pace to reach its limit before it resets.
+	// Profiles that share a sign-in fingerprint are one account. Identical
+	// numbers inside that group are the shared quota, not the capture bug.
 	suspect := suspectAccounts(o.Accounts)
+	type paceGroup struct {
+		provider, fingerprint string
+		members               []OpsAccount
+	}
+	groups := map[string]*paceGroup{}
+	var groupOrder []string
+	var singles []OpsAccount
 	for _, a := range o.Accounts {
+		if a.Fingerprint == "" {
+			singles = append(singles, a)
+			continue
+		}
+		key := a.Provider + "\x00" + a.Fingerprint
+		g, ok := groups[key]
+		if !ok {
+			g = &paceGroup{provider: a.Provider, fingerprint: a.Fingerprint}
+			groups[key] = g
+			groupOrder = append(groupOrder, key)
+		}
+		g.members = append(g.members, a)
+	}
+	for _, a := range singles {
 		key := a.Provider + "/" + a.Account
-		if a.Stale || a.Reserved || suspect[key] || a.ResetsAt.IsZero() || a.RatePerHour <= 0 {
+		if suspect[key] {
 			continue
 		}
-		left := a.ResetsAt.Sub(s.Now)
-		if left < AdmiralPaceFloor {
+		emitPace(add, a, s.Now, key, "ops:pace:"+key)
+	}
+	for _, key := range groupOrder {
+		g := groups[key]
+		if len(g.members) < 2 {
+			a := g.members[0]
+			id := a.Provider + "/" + a.Account
+			if suspect[id] {
+				continue
+			}
+			emitPace(add, a, s.Now, id, "ops:pace:"+id)
 			continue
 		}
-		projected := a.UsedPct + a.RatePerHour*left.Hours()
-		if projected < 100 {
+		if paceGroupReserved(g.members) {
 			continue
 		}
-		add("T16", 0, "", key,
-			fmt.Sprintf("on pace for %.0f%% before reset at %s (now %.0f%%, %.1f%%/h, source %s)", projected, a.ResetsAt.UTC().Format("2006-01-02 15:04Z"), a.UsedPct, a.RatePerHour, orNone(a.Source)),
-			time.Time{}, "ops:pace:"+key)
+		pace, ok := firstOnPace(g.members, s.Now)
+		if !ok {
+			continue
+		}
+		subject := fmt.Sprintf("%s (%d profiles, one account)", g.provider, len(g.members))
+		emitPace(add, pace, s.Now, subject, "ops:pace:"+g.provider+"/fp:"+g.fingerprint)
 	}
 	// T17: the support directory grows fast or is very large.
 	if o.GrowthPerDay > AdmiralDiskGrowthPerDay || o.SupportBytes > AdmiralDiskCeiling {
@@ -105,9 +140,51 @@ func evaluateOps(s AdmiralSnapshot, add func(trig string, level int, project, su
 	}
 }
 
+func paceProjected(a OpsAccount, now time.Time) (float64, bool) {
+	if a.Stale || a.Reserved || a.ResetsAt.IsZero() || a.RatePerHour <= 0 {
+		return 0, false
+	}
+	left := a.ResetsAt.Sub(now)
+	if left < AdmiralPaceFloor {
+		return 0, false
+	}
+	projected := a.UsedPct + a.RatePerHour*left.Hours()
+	return projected, projected >= 100
+}
+
+func emitPace(add func(trig string, level int, project, subject, evidence string, since time.Time, ref string), a OpsAccount, now time.Time, subject, ref string) {
+	projected, ok := paceProjected(a, now)
+	if !ok {
+		return
+	}
+	add("T16", 0, "", subject,
+		fmt.Sprintf("on pace for %.0f%% before reset at %s (now %.0f%%, %.1f%%/h, source %s)", projected, a.ResetsAt.UTC().Format("2006-01-02 15:04Z"), a.UsedPct, a.RatePerHour, orNone(a.Source)),
+		time.Time{}, ref)
+}
+
+func firstOnPace(members []OpsAccount, now time.Time) (OpsAccount, bool) {
+	for _, a := range members {
+		if _, ok := paceProjected(a, now); ok {
+			return a, true
+		}
+	}
+	return OpsAccount{}, false
+}
+
+func paceGroupReserved(members []OpsAccount) bool {
+	for _, a := range members {
+		if a.Reserved {
+			return true
+		}
+	}
+	return false
+}
+
 // suspectAccounts marks accounts of one provider that report identical usage
 // and reset from the same source: the known capture bug that writes one
 // account's window to another (2026-12-06). Their pace is not trusted.
+// A shared sign-in fingerprint is grouped before this check, so identical
+// numbers there are the shared quota and still alert once.
 func suspectAccounts(as []OpsAccount) map[string]bool {
 	out := map[string]bool{}
 	for i := range as {

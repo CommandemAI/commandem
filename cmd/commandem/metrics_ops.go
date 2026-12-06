@@ -14,6 +14,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/usagefleet"
 )
 
 // collectOps reads the existing sources (no provider probe) and rolls them
@@ -38,6 +39,7 @@ func collectOps(now time.Time, record bool) opsmetrics.Rollup {
 	in.Support = opsmetrics.SupportSize(support.Dir(), 2*time.Second, 200000)
 	dailyPath := support.Path("metrics_daily.jsonl")
 	in.PrevDaily, _ = opsmetrics.ReadDaily(dailyPath, now.UTC().Format("2006-01-02"))
+	in.SameAccount = usagefleet.SameAccount()
 	r := opsmetrics.Collect(in)
 	if record && !recentSample(in.Samples, now, 15*time.Minute) {
 		// At most one sample set per 15 min, so frequent Admiral reads do

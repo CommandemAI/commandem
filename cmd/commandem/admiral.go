@@ -16,6 +16,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/donereceipt"
+	"github.com/CommandemAI/commandem/internal/opsmetrics"
 	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/squadron"
 	"github.com/CommandemAI/commandem/internal/support"
@@ -288,7 +289,8 @@ func admiralSources(recordOps bool) admiral.Sources {
 		},
 		Usage: func() ([]rules.AdmAccount, error) {
 			now := time.Now()
-			return admiralLimitedAccounts(readFleetUsageNoProbe(now).Rows, now), nil
+			rows := readFleetUsageNoProbe(now).Rows
+			return admiralLimitedAccounts(rows, now, opsmetrics.SignInFingerprints(usagefleet.SameAccount())), nil
 		},
 		Ops: func() (*rules.OpsSnapshot, error) { return admiralOpsSource(recordOps) },
 		Load: func() (float64, int, error) {
@@ -335,13 +337,20 @@ const admiralUsageMaxAge = 6 * time.Hour
 // admiralLimitedAccounts lists the accounts whose subscription row says at
 // limit. A row older than admiralUsageMaxAge, or whose window already reset, is
 // not evidence about now.
-func admiralLimitedAccounts(rows []usagefleet.Row, now time.Time) []rules.AdmAccount {
+func admiralLimitedAccounts(rows []usagefleet.Row, now time.Time, fingerprints map[string]string) []rules.AdmAccount {
 	var out []rules.AdmAccount
 	for _, r := range rows {
 		if !admiralAccountAtLimit(r, now) {
 			continue
 		}
-		out = append(out, rules.AdmAccount{Agent: r.Provider, Account: r.Account})
+		pct := 0.0
+		if r.UsedPct != nil {
+			pct = *r.UsedPct
+		}
+		out = append(out, rules.AdmAccount{
+			Agent: r.Provider, Account: r.Account, UsedPct: pct,
+			Fingerprint: fingerprints[strings.ToLower(r.Provider)+"/"+r.Account],
+		})
 	}
 	return out
 }
