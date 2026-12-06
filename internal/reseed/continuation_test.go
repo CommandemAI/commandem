@@ -102,3 +102,12 @@ func TestCleanLedgerRejectsPromptEcho(t *testing.T) {
 		t.Error("cleanLedger must keep real facts")
 	}
 }
+
+// The echo guard must not depend on the model's capitalization or markdown:
+// the audit found five "**Decisions made and constraints stated**:" lines kept.
+func TestCleanLedgerRejectsCapitalizedPromptEcho(t *testing.T) {
+	echo := "- **Decisions made and constraints stated**: the user wants X"
+	if got := cleanLedger(echo); got != "" {
+		t.Errorf("cleanLedger must reject a capitalized prompt echo, got %q", got)
+	}
+}
