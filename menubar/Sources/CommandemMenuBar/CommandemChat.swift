@@ -1657,6 +1657,9 @@ final class CommandemChat {
     var contextOwnerID: String { approvalConversationID }
     private var lastStartArgs: StartArgs? { didSet { updateRelaunchGuardInventory() } }
     /// The provider and account this chat was last started on; nil before a start.
+    /// The settings the next restart of this chat launches with (test seam).
+    var startArgsForRestart: StartArgs? { lastStartArgs }
+
     var startedAccount: (agent: String, account: String)? {
         lastStartArgs.map { ($0.agent, $0.account.isEmpty ? "default" : $0.account) }
     }
