@@ -141,6 +141,7 @@ enum ChatModeDisplayLabel: String, CaseIterable {
     case fullAuto = "Full auto"
     case geminiYOLO = "YOLO"
     case claudeAuto = "Auto (Claude decides)"
+    case antigravityFullAutoPreview = "Full auto (Preview)"
 }
 
 // Observed lane states persisted by the desktop and read by internal/chatlanes.

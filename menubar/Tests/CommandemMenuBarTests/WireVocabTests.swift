@@ -229,6 +229,7 @@ extension WireVocabTests {
             "full_auto": ChatModeDisplayLabel.fullAuto.rawValue,
             "gemini_yolo": ChatModeDisplayLabel.geminiYOLO.rawValue,
             "claude_auto": ChatModeDisplayLabel.claudeAuto.rawValue,
+            "antigravity_full_auto_preview": ChatModeDisplayLabel.antigravityFullAutoPreview.rawValue,
         ])
         assertSetForExtension("autonomy_tiers", AutonomyTierVocab.allCases.map(\.rawValue), v.autonomy_tiers)
         assertSetForExtension("floor_modes", FloorModeVocab.allCases.map(\.rawValue), v.floor_modes)
