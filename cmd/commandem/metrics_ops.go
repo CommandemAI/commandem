@@ -107,8 +107,14 @@ func lastTrunkCommit() (time.Time, error) {
 			dir = c.WorkingDir
 		}
 	}
+	// Absent, not unreadable: on a fresh machine there is no registered
+	// Commandem checkout or no main yet, so there is nothing to report and
+	// T18 must not fire. Only a failed read of an existing main is an error.
 	if dir == "" {
-		return time.Time{}, fmt.Errorf("no registered Commandem project")
+		return time.Time{}, nil
+	}
+	if exec.Command("git", "-C", dir, "rev-parse", "--verify", "--quiet", "refs/heads/main").Run() != nil {
+		return time.Time{}, nil
 	}
 	out, err := exec.Command("git", "-C", dir, "log", "-1", "--format=%cI", "main").Output()
 	if err != nil {

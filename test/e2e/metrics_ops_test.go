@@ -49,13 +49,14 @@ func TestMetricsOpsReportsSourcedFieldsWithoutWrites(t *testing.T) {
 			t.Fatalf("field %s has no source: %s", k, o)
 		}
 	}
-	// The fixture registers no Commandem project, so main's history is
-	// unreadable and must be listed, never reported as a zero time.
-	if !strings.Contains(strings.Join(wire.Ops.Unavailable, ","), "main branch history") {
-		t.Fatalf("unreadable main history must be listed: %s", o)
+	// The fixture registers no Commandem checkout (a fresh machine): main's
+	// history is absent, not unreadable, so nothing is listed unavailable and
+	// the Admiral's T18 stays quiet; last_landing is simply absent.
+	if len(wire.Ops.Unavailable) != 0 {
+		t.Fatalf("a fresh machine must list no unavailable source: %s", o)
 	}
 	if _, ok := wire.Ops.Fields["last_landing"]; ok {
-		t.Fatalf("last_landing must be absent when main is unreadable: %s", o)
+		t.Fatalf("last_landing must be absent with no registered checkout: %s", o)
 	}
 	// The receipt's head is not on any trunk, so it counts as one ready head.
 	if n, _ := wire.Ops.Fields["ready_heads"].Value.(float64); n != 1 {
