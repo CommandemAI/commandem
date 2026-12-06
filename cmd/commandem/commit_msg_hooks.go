@@ -47,13 +47,9 @@ func installCommitMessageHooks(jsonOut, apply bool) int {
 		if isAgentWorkbenchConfig(project) {
 			continue
 		}
-		var result commitMsgHookResult
-		if apply {
-			result = installCommitMessageHook(project, seen)
-		} else {
-			// Dry run (CLI convention: a multi-repo write needs --apply).
-			result = commitMsgHookResult{Project: project.Name, Status: "would_install", Detail: project.WorkingDir}
-		}
+		// Dry run unless --apply (CLI convention for a multi-repo write); the
+		// dry run runs every check, so it predicts blocked repos too.
+		result := installCommitMessageHook(project, seen, apply)
 		if result.Status == "blocked" {
 			exit = 1
 		}
@@ -74,7 +70,7 @@ func installCommitMessageHooks(jsonOut, apply bool) int {
 	return exit
 }
 
-func installCommitMessageHook(project registry.ProjectConfig, seen map[string]commitMsgHookResult) commitMsgHookResult {
+func installCommitMessageHook(project registry.ProjectConfig, seen map[string]commitMsgHookResult, apply bool) commitMsgHookResult {
 	result := commitMsgHookResult{Project: project.Name}
 	dir := project.WorkingDir
 	root, err := runGit(dir, "rev-parse", "--show-toplevel")
@@ -107,12 +103,12 @@ func installCommitMessageHook(project registry.ProjectConfig, seen map[string]co
 		result.Status, result.Detail = previous.Status, "shares hooks with "+previous.Project
 		return result
 	}
-	result.Status, result.Detail = writeCommitMessageHook(hooksDir)
+	result.Status, result.Detail = writeCommitMessageHook(hooksDir, apply)
 	seen[hooksDir] = result
 	return result
 }
 
-func writeCommitMessageHook(hooksDir string) (string, string) {
+func writeCommitMessageHook(hooksDir string, apply bool) (string, string) {
 	const file = "commit-msg"
 	path := filepath.Join(hooksDir, file)
 	info, err := os.Lstat(path)
@@ -137,6 +133,11 @@ func writeCommitMessageHook(hooksDir string) (string, string) {
 			return "current", "existing Commandem commit conventions hook"
 		}
 		return "blocked", "existing commit-msg hook preserved; integrate the check there"
+	}
+	if !apply {
+		// Dry run: every check above ran, so blocked and current repos are
+		// reported as they would be; only the write is skipped.
+		return "would_install", ""
 	}
 	if err := managedhook.Install(hooksDir, file, noCoAuthorMarker, noCoAuthorHook); err != nil {
 		return "blocked", err.Error()

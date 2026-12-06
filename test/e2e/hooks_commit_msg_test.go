@@ -96,3 +96,34 @@ func TestHooksInstallCommitMsgFleet(t *testing.T) {
 		t.Errorf("hooks --install-commit-msg exited %d\n%s\n%s", code, out, stderr)
 	}
 }
+
+// The dry run runs every check, so a repo whose existing commit-msg hook
+// would be preserved is reported "blocked" (and exits 1) before anything is
+// written (post-landing audit 2026-12-06: it used to say would_install for
+// every repo and exit 0).
+func TestHooksInstallCommitMsgDryRunPredictsBlockedRepos(t *testing.T) {
+	c := newCLI(t)
+	dir := filepath.Join(c.home, "foreignhook")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := identityGit(t, c.home, dir, "init", "-q"); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	hook := filepath.Join(dir, ".git", "hooks", "commit-msg")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", dir}, {"add", dir}} {
+		if out, stderr, code := c.run(args...); code != 0 {
+			t.Fatalf("%v: %d %s %s", args, code, out, stderr)
+		}
+	}
+	out, _, code := c.run("hooks", "--install-commit-msg", "--json")
+	if code == 0 || !strings.Contains(out, `"status":"blocked"`) || strings.Contains(out, `"would_install"`) {
+		t.Fatalf("dry run must report the foreign hook as blocked and exit non-zero (exit %d): %s", code, out)
+	}
+	if data, _ := os.ReadFile(hook); string(data) != "#!/bin/sh\nexit 0\n" {
+		t.Fatalf("dry run changed the foreign hook: %q", data)
+	}
+}
