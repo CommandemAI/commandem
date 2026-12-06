@@ -1516,9 +1516,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("primary", false, "With roles set [<pattern>]: proceed even though cwd is a different git worktree of the same repository than the resolved project.")
 				fs.String("theater", "", "Preview or write the named theater's GLOBAL role-binding layer (settings.toml [roles.theater.<name>]; precedence sits between manifest and global). With roles [<pattern>] and no --theater, a project that belongs to exactly one known theater auto-applies it; 2+ theaters refuses and names them. With roles set, --theater writes the global table and must not be combined with a project pattern or roles set-task.")
 			}, cmdRoles),
-		leafCobra("hooks [flags]", "Install, inspect, or remove Commandem token tiering for raw Claude sessions.",
+		leafCobra("hooks [flags]", "Manage raw Claude token-tiering hooks or install the fleet Git commit-message hook.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("install", false, "Merge the token-tiering PreToolUse hook into Claude's user settings.")
+				fs.Bool("install-commit-msg", false, "Install the Git commit-message check in managed repositories.")
 				fs.Bool("uninstall", false, "Remove only Commandem's token-tiering hook; preserve every unrelated setting and hook.")
 				fs.Bool("status", false, "Show whether the raw-session hook is installed (the default action).")
 				fs.Bool("json", false, "Emit machine-readable status or mutation result.")
