@@ -391,6 +391,7 @@ enum ProfileDefaultAccountSwitch {
             }
         }
         AgentAccountPrefs.setGlobal(selected, agent: provider)
+        AccountUsageStore.shared.refreshAfterAccountSwitch()
         return Change(provider: provider, previous: previous, selected: selected, records: records)
     }
     @MainActor static func select(provider: String, account: String, model: CommandemModel) {

@@ -126,6 +126,16 @@ final class AccountUsageStore {
         }
     }
 
+    /// Count of switch-triggered refreshes (a test and diagnostics witness).
+    @ObservationIgnored private(set) var switchRefreshRequests = 0
+
+    /// The default account changed: re-read the cache now instead of waiting
+    /// for the timer. The read runs off the main thread (async fetch).
+    func refreshAfterAccountSwitch() {
+        switchRefreshRequests += 1
+        Task { [weak self] in await self?.refresh() }
+    }
+
     /// Reads the cache-only verb. Never probes a provider.
     func refresh(commandemPath: String? = nil) async {
         guard !refreshing else { return }

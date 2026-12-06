@@ -34,6 +34,8 @@ struct ChatHeaderTelemetry: View {
     /// SUBSCRIBED TO, so the render-perf isolation this file's header
     /// comment documents is unchanged.
     var compact: Bool = false
+    /// The strip is below the compact width (the glyph yields context to the Weekly meter).
+    var compactStrip: Bool = false
     /// Only materialized by the slash control's explicit Session info action.
     var expandedSession: Bool = false
     var copySessionID: (String) -> Void = { id in
@@ -175,9 +177,24 @@ struct ChatHeaderTelemetry: View {
     /// connection dot) that opens a popover with the full `detailRow` on tap.
     /// Never both the glyph AND the full row at once -- the strip stays
     /// "one quiet telemetry glyph", details are opt-in.
+    static func compactLabelText(base: String, yieldsToUsage: Bool) -> String { yieldsToUsage ? "" : base }
+
+    /// True when the strip is compact and the Weekly meter is on screen: usage
+    /// outranks context there, so the glyph keeps its dot and hover only.
+    var yieldsToUsage: Bool {
+        guard compactStrip else { return false }
+        let windows: [ProviderQuotaWindow] = agent == "claude"
+            ? ClaudeQuotaPresentation.windows(usage: claudeUsage, rateLimit: chat.rateLimit) : []
+        let codex = codexQuota?.presentationWindows(now: Date()) ?? []
+        let available = ComposerWeeklyQuotaPresentation.select(agent: agent, claudeWindows: windows,
+                                                               codexWindows: codex, hasCodexReport: codexQuota != nil) != nil
+        return ComposerStripMetrics.contextLabelYields(compact: compactStrip, weeklyAvailable: available)
+    }
+
     private var compactLabel: String {
         if chat.contextWindow > 0 {
-            return meter.isCumulativeTurnSpend ? "Turn spend" : "Context \(meter.pct)%"
+            return Self.compactLabelText(
+                base: meter.isCumulativeTurnSpend ? "Turn spend" : "Context \(meter.pct)%", yieldsToUsage: yieldsToUsage)
         }
         if chat.costUSD > 0 { return String(format: "Cost $%.2f", chat.costUSD) }
         return ""

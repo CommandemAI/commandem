@@ -484,6 +484,13 @@ struct ChatPaneView: View {
     // Refreshed on identity changes and whenever that live chat reports a
     // rate-limit event.
     @State var usage: CommandemUsage.Report?
+    /// Bumped when the default account changes so the meter re-resolves (see `meterAccount`).
+    @State var meterNonce = 0
+    /// The account the usage meter shows: the selected default, not this tab's pinned account.
+    var meterAccount: String {
+        _ = meterNonce
+        return ComposerMeterAccount.displayed(agent: chatAgent, tabAccount: agentAccount)
+    }
     // In-flight handle for the rate-limit-driven usage refresh, so a new
     // fetch cancels the previous one (no last-writer-wins on stale data).
     // Non-private: the on-demand exact-% refresh (ChatComposerViews extension)
@@ -1257,14 +1264,16 @@ struct ChatPaneView: View {
                     // button and the scrollbar collided with it in the live capture).
                     chatHeaderOverflowMenu
                     Spacer(minLength: 6)
-                    if !compact {
+                    if ComposerStripMetrics.weeklyMeterShown(compact: compact) {
                         if SeededDemoWorkspace.active {
                             Text("Demo · no provider usage")
                                 .font(.caption2).foregroundStyle(.secondary)
                         } else {
                             ComposerWeeklyQuotaMeter(chat: chat, agent: chatAgent,
                                                      claudeUsage: usage, codexQuota: codexQuota,
-                                                     account: agentAccount,
+                                                     account: meterAccount,
+                                                     otherTabAccount: ComposerMeterAccount.tabNote(
+                                                         agent: chatAgent, tabAccount: agentAccount),
                                                      claudeDetail: { AnyView(usageDetailPopover) },
                                                      model: model)
                         }
@@ -1273,7 +1282,7 @@ struct ChatPaneView: View {
                     // glyph's popover (ChatHeaderTelemetry's `extra`) -- the
                     // strip itself shows only the live connection dot + the
                     // compact ctx%/cost readout.
-                    ChatHeaderTelemetry(chat: chat, compact: true, extra: { AnyView(overflowDetail) },
+                    ChatHeaderTelemetry(chat: chat, compact: true, compactStrip: compact, extra: { AnyView(overflowDetail) },
                                         agent: chatAgent, claudeUsage: usage, codexQuota: codexQuota)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -2450,13 +2459,13 @@ struct ChatPaneView: View {
         .task(id: "workbench|\(project)|\(chatAgent)") {
             await refreshWorkbench()
         }
-        .task(id: "usage|\(project)|\(chatAgent)|\(agentAccount)") {
+        .task(id: "usage|\(project)|\(chatAgent)|\(meterAccount)") {
             guard chatAgent == "claude" else { usage = nil; return }
             usage = nil
             // Seed the composer usage ring (estimate). The live color
             // escalation comes from chat.rateLimit, refreshed below.
             let report = await CommandemUsage.fetch(commandemPath: model.commandemPath,
-                                                     account: agentAccount)
+                                                     account: meterAccount)
             guard !Task.isCancelled else { return }
             usage = report
         }
@@ -2467,10 +2476,10 @@ struct ChatPaneView: View {
         // opened once. CodexQuotaReader.shared's own 25s cache + per-key
         // task dedup means this never doubles the actual `commandem usage`
         // spawn count when the popover is also open.
-        .task(id: "codexQuota|\(project)|\(chatAgent)|\(agentAccount)") {
+        .task(id: "codexQuota|\(project)|\(chatAgent)|\(meterAccount)") {
             guard chatAgent == "codex" else { codexQuota = nil; return }
             codexQuota = nil
-            let report = await CodexQuotaReader.shared.fetch(path: model.commandemPath, account: agentAccount)
+            let report = await CodexQuotaReader.shared.fetch(path: model.commandemPath, account: meterAccount)
             guard !Task.isCancelled else { return }
             codexQuota = report
         }
@@ -2484,7 +2493,7 @@ struct ChatPaneView: View {
             usageFetchTask = Task {
                 // Usage actually moved -> bypass the TTL cache.
                 let report = await CommandemUsage.fetch(commandemPath: model.commandemPath,
-                                                         account: agentAccount, force: true)
+                                                         account: meterAccount, force: true)
                 guard !Task.isCancelled else { return }
                 usage = report
             }
@@ -2704,6 +2713,7 @@ struct ChatPaneView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .commandemAgentAccountChanged)) { _ in
             guard AgentAccountPrefs.supports(chatAgent) else { return }
+            meterNonce += 1
             pendingAgentAccount = nil
             pendingAgentAccountClearsOverride = false
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
