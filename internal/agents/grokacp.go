@@ -45,12 +45,14 @@ func grokACPAdmission(opts ChatOpts) error {
 	if opts.Incognito || (opts.PrivacyMode != "" && opts.PrivacyMode != "standard") {
 		return fmt.Errorf("Grok Build private retention is not qualified; this adapter supports standard privacy only")
 	}
-	standard := (opts.Mode == "" || opts.Mode == "default") && opts.Autonomy == AutonomyStandard
-	if (!standard && !codexFullAuto(opts)) || opts.AllowElevated || opts.AllowOverride {
+	if opts.AllowElevated || opts.AllowOverride {
 		return fmt.Errorf("Grok Build permission overrides are not qualified")
 	}
+	if grokWatchedMode(opts) == "" {
+		return fmt.Errorf("Grok Build supports Ask and watched Full auto; native modes that can bypass the ACP approval gate are unavailable")
+	}
 	if opts.Effort != "" {
-		return fmt.Errorf("Grok Build effort selection is not qualified")
+		return fmt.Errorf("Grok Build explicit effort is unavailable until this ACP route verifies the provider setting; use default effort")
 	}
 	if opts.Model != "" && !grokModelID.MatchString(opts.Model) {
 		return fmt.Errorf("Grok Build model id has an unsupported shape")
@@ -62,6 +64,20 @@ func grokACPAdmission(opts ChatOpts) error {
 		return fmt.Errorf("Grok Build requires a watching approval client; unattended operation is not qualified")
 	}
 	return nil
+}
+
+// Grok's native automatic modes may resolve tools before requesting ACP
+// permission. Keep the native mode unchanged and select only dispositions
+// enforced by Commandem's watched gate.
+func grokWatchedMode(opts ChatOpts) string {
+	switch {
+	case (opts.Mode == "" || opts.Mode == "default") && opts.Autonomy == AutonomyStandard:
+		return "Ask"
+	case codexFullAuto(opts):
+		return "Full auto"
+	default:
+		return ""
+	}
 }
 
 func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), error) {
@@ -237,13 +253,13 @@ func grokRequestError(method, message string) error {
 	return failure
 }
 
-func grokACPConfig(emit func(ChatEvent)) acpConfig {
+func grokACPConfig(opts ChatOpts, emit func(ChatEvent)) acpConfig {
 	return acpConfig{
 		provider: "grok", display: "Grok Build", confineWrites: true,
 		buildCommand: grokACPCommand, validateInitialize: grokInitializeAdmission, requireLoadCapability: true,
 		mapRequestError: grokRequestError,
 		onSpawn: func(cmd *exec.Cmd) {
-			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: grokWorkspaceNotice(cmd.Args)})
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Mode: " + grokWatchedMode(opts) + ". ACP approval gate enabled. " + grokWorkspaceNotice(cmd.Args)})
 		},
 		promptError: func(message string) error { return grokRequestError("session/prompt", message) },
 	}
@@ -259,7 +275,7 @@ func runGrokApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 	if resume == "" {
 		resume = opts.ResumeID
 	}
-	sid, err := runACPApprovalTurn(ctx, grokACPConfig(emit), opts, resume, prompt, emit)
+	sid, err := runACPApprovalTurn(ctx, grokACPConfig(opts, emit), opts, resume, prompt, emit)
 	if err == nil {
 		return sid, nil
 	}
