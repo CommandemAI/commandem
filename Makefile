@@ -12,7 +12,27 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: beta-tree beta-tree-test beta-package update-path-test verify-package release-script-test package notarize package-cli notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-snapshots ios-store-screenshots ios-store-screenshots-test snapshot-hashes-test ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify docs-freshness snapshots live-snapshots live-snapshots-vm swift-test-batch-vm soak-vm packaged-install-check-vm your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test android-release android-release-test play-screenshots play-screenshots-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck push-relay-test
+.PHONY: beta-tree beta-tree-test beta-package update-path-test update-path-test-vm verify-package release-script-test package notarize package-cli notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-snapshots ios-store-screenshots ios-store-screenshots-test snapshot-hashes-test ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify docs-freshness snapshots live-snapshots live-snapshots-vm swift-test-batch-vm soak-vm packaged-install-check-vm your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test android-release android-release-test play-screenshots play-screenshots-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck push-relay-test
+
+# Host guards (owner directive 2026-11-28, evidence 2026-12-02). A host `make swift-test-batch`
+# left an xctest process presented as "Commandem" frontmost on the owner's desktop, and
+# `make update-path-test` launched its throwaway app on the host. Targets that run the whole
+# ordinary Swift cohort, or launch an app, refuse here at parse time (so `make -n` shows it
+# too) unless this is the Tart guest (COMMANDEM_IN_VM=1) or the owner sets the documented
+# override: COMMANDEM_ALLOW_HOST_SWIFT_BATCH=1 (whole cohort) / COMMANDEM_ALLOW_HOST_APP_LAUNCH=1
+# (update-path-test). Focused `swift test --filter` and `make snapshots` are not guarded.
+ifneq ($(COMMANDEM_IN_VM),1)
+ifneq ($(COMMANDEM_ALLOW_HOST_SWIFT_BATCH),1)
+ifneq ($(filter swift-test-batch swift-test-full swift-test-full-awake menubar-test,$(MAKECMDGOALS)),)
+$(error commandem: REFUSED on the host: the whole ordinary Swift cohort can leave an xctest process frontmost on the owner's desktop. Use: make swift-test-batch-vm (Tart VM). Focused: ./menubar/swiftpm.sh test --filter X. The owner can override with COMMANDEM_ALLOW_HOST_SWIFT_BATCH=1)
+endif
+endif
+ifneq ($(COMMANDEM_ALLOW_HOST_APP_LAUNCH),1)
+ifneq ($(filter update-path-test,$(MAKECMDGOALS)),)
+$(error commandem: REFUSED on the host: update-path-test launches its throwaway app on the owner's desktop. Use: make update-path-test-vm (Tart VM). The owner can override with COMMANDEM_ALLOW_HOST_APP_LAUNCH=1)
+endif
+endif
+endif
 
 # Release packaging (docs/dev-workflow.md "Packaging a release"). `package`
 # embeds a universal commandem into a copy of the built app, signs it with the
@@ -85,6 +105,12 @@ appcast:
 # 127.0.0.1; a wrongly signed B is rejected). Needs a built app; publishes nothing.
 update-path-test:
 	scripts/update-path-test.sh $(UPDATE_PATH_ARGS)
+
+# `make update-path-test-vm [APP=path/to/Commandem.app]`: the same positive/negative check
+# inside the Tart VM, headless (the host form above refuses). The good feed is signed with a
+# throwaway key (the guest has no keychain), so it proves the update chain, not the real key.
+update-path-test-vm:
+	./scripts/update-path-test-vm.sh $(APP)
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.

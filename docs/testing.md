@@ -87,7 +87,15 @@ tests. `COMMANDEM_SWIFT_JOBS` sets a different default, and an explicit
 `--jobs` or `-j` wins. For direct Swift invocations, pass an explicit job
 limit, typically `--jobs 2`. Use this rule in worker specs and gates as well.
 
-Use `make swift-test-batch`: ordinary `swift-test-full` excludes only the exact
+On the host `make swift-test-batch`, `swift-test-full`, `swift-test-full-awake` and
+`menubar-test` REFUSE (parse-time error, exit 2, also under `make -n`) unless
+`COMMANDEM_IN_VM=1` or the owner sets `COMMANDEM_ALLOW_HOST_SWIFT_BATCH=1`: on 2026-12-02 a host
+batch left an xctest process presented as "Commandem" frontmost on the owner's desktop. The
+description below is what those targets run where they are allowed; on the host use
+`make swift-test-batch-vm`, focused `./menubar/swiftpm.sh test --filter X`, or `make snapshots`.
+Guard test: `python3.13 scripts/test_host_guards.py`.
+
+`swift-test-batch` ordinary `swift-test-full` excludes only the exact
 SnapshotTests class, then mandatory `snapshot-test` runs once separately. Both
 cohorts execute sequentially even if the ordinary cohort fails, and either
 failure fails the batch. Missing renderer is a failure, never a skipped cohort.
@@ -116,21 +124,29 @@ readings into the real policy and do not manipulate the owner's display.
 ## Native gates that launch the app run in the VM only
 
 Owner directive 2026-11-28: nothing that activates an app or takes focus runs on
-the owner's desktop. Three gates launch the app, so each has a VM target and the
+the owner's desktop. Gates that launch the app (or can leave a test process frontmost) each have a VM target and the
 host form refuses:
 
 | Host target | Host behavior | VM target |
 |---|---|---|
-| `make swift-test-batch` | ordinary and snapshot cohorts run (no launch); the relaunch cohort (`LiveChatRelaunchRuntimeTests`) is **not run** and says so; no complete-suite memo is recorded | `make swift-test-batch-vm` |
+| `make swift-test-batch` (also `swift-test-full`, `swift-test-full-awake`, `menubar-test`) | refuses (exit 2) unless `COMMANDEM_IN_VM=1` or the owner's `COMMANDEM_ALLOW_HOST_SWIFT_BATCH=1`; with the override the relaunch cohort is still not run and no complete-suite memo is recorded | `make swift-test-batch-vm` |
+| `make update-path-test` | refuses (exit 2; the script also refuses, exit 1) unless `COMMANDEM_IN_VM=1` or the owner's `COMMANDEM_ALLOW_HOST_APP_LAUNCH=1` | `make update-path-test-vm` |
 | `make menubar-relaunch-test` | refuses (exit 1) unless `COMMANDEM_IN_VM=1` | `make swift-test-batch-vm` |
 | `make soak` | refuses (exit 1) unless `COMMANDEM_IN_VM=1` | `make soak-vm` |
 
-All three VM targets share `scripts/vm-load-gate.sh` (refuse with exit 75 when
+All the VM targets (`swift-test-batch-vm`, `live-snapshots-vm`, `soak-vm`, `packaged-install-check-vm`, `update-path-test-vm`) share `scripts/vm-load-gate.sh` (refuse with exit 75 when
 the 1-minute load is 14 or more, or two VMs already run; `COMMANDEM_VM_GATE_WAIT=<s>`
 waits) and `vm-gate-guard.sh` (one gate run per VM). They boot `commandem-tahoe27-qa`
 headless through `scripts/vm-run.sh`, copy the build in, run a guest script and copy the
-results out. Build on the host first (the Makefile target does).
+results out. Build on the host first (the Makefile target does). `scripts/vm-load-gate-test.sh` (fake load, no VM) proves the wait and refusal and fails if any `*-vm.sh` script skips the gate.
 
+- `make update-path-test-vm [APP=path]`: the Sparkle update-path check in the guest. The host
+  packages A and B ad hoc and signs the good feed with a throwaway key whose public half is
+  baked into the apps (`update-path-test.sh --prepare DIR --throwaway-key`; the guest has no
+  keychain, so this proves the update chain, not the real key); nothing launches on the host.
+  The guest runs `update-path-test.sh --run` in the GUI session and the host prints the
+  `PASS  positive` and `PASS  negative` lines; exit 0 only when both pass. Needs
+  `./menubar/build.sh release` first.
 - `make swift-test-batch-vm`: builds the test bundle on the host
   (`swiftpm.sh build --build-tests -c debug`). The guest has no Xcode, so `vm-run.sh --share`
   mounts the host's Xcode read-only (`tart --dir`, seen at `/Volumes/My Shared Files/xcode`);
