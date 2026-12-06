@@ -1,9 +1,11 @@
 package usagefleet
 
 import (
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/agents"
 )
 
@@ -34,5 +36,21 @@ func TestClaudeCreditAccountShowsSpendNotSubscriptionRows(t *testing.T) {
 	}
 	if len(credit) != 1 || credit[0].Kind != "api" || credit[0].UsedPct != nil || credit[0].AmountUSD == nil || *credit[0].AmountUSD != 1.5 || credit[0].BillingKind != "api_credits" {
 		t.Fatalf("console must have exactly one api spend row, got %+v", credit)
+	}
+}
+
+func TestClaudeFleetProfilesUsePhysicalDefaultInManagedLane(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	profile, err := agentaccount.Add("claude", "console")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", profile.Home)
+
+	profiles := Profiles("claude")
+	if len(profiles) != 2 || profiles[0].Home != filepath.Join(home, ".claude") || profiles[1].Home != profile.Home {
+		t.Fatalf("expected physical default and named Claude homes, got %+v", profiles)
 	}
 }
