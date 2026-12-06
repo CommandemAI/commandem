@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agymodel"
 	"github.com/CommandemAI/commandem/internal/claudebin"
 	"github.com/CommandemAI/commandem/internal/cliupdate"
 	"github.com/CommandemAI/commandem/internal/contextmanifest"
@@ -705,9 +706,10 @@ func chatArgs(eff policy.Effective, mode, resumeID string, fork bool, model, eff
 // claude's stream-json user envelope so the renderer never has to
 // know claude's wire format.
 type userTurn struct {
-	ID               string `json:"id,omitempty"` // opaque client steering identity
-	PrivacyOrigin    string `json:"privacy_origin,omitempty"`
-	PrivacyMessageID string `json:"privacy_message_id,omitempty"`
+	AntigravityModel *agymodel.AntigravityModelChoice `json:"antigravity_model,omitempty"`
+	ID               string                           `json:"id,omitempty"` // opaque client steering identity
+	PrivacyOrigin    string                           `json:"privacy_origin,omitempty"`
+	PrivacyMessageID string                           `json:"privacy_message_id,omitempty"`
 	// Authorship is the client's declaration of who composed this turn, sent on
 	// EVERY owner send (not only in override sessions): one of
 	// privacygate.AuthorshipValues. Missing or unrecognised means unknown, never

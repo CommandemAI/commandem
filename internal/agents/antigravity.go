@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/agymodel"
 	"github.com/CommandemAI/commandem/internal/antigravitybin"
 	"github.com/CommandemAI/commandem/internal/worktree"
 )
@@ -155,4 +157,12 @@ func antigravityPrintArgs(args []string, prompt string) []string {
 		args = append(args, "--print-timeout", "180s")
 	}
 	return append(args, "-p", prompt)
+}
+
+var antigravityTurnSelector = regexp.MustCompile(`^[a-z0-9][a-z0-9._:-]{0,127}$`)
+
+func validAntigravityModelChoice(choice agymodel.AntigravityModelChoice) bool {
+	return antigravityTurnSelector.MatchString(choice.Selector) &&
+		(choice.RequestedEffort == "" || agymodel.IsAntigravityModelEffort(choice.RequestedEffort)) &&
+		(choice.AppliedEffort == "" || agymodel.IsAntigravityModelEffort(choice.AppliedEffort))
 }

@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agymodel"
 	"github.com/CommandemAI/commandem/internal/antigravitybin"
 	"github.com/CommandemAI/commandem/internal/modelpool"
 )
@@ -25,11 +26,12 @@ const (
 var antigravityModelSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9._:-]{0,127}$`)
 
 type antigravityModelCatalog struct {
-	Agent         string            `json:"agent"`
-	CatalogText   string            `json:"catalog_text"`
-	Models        []string          `json:"models"`
-	ModelLabels   map[string]string `json:"model_labels"`
-	CatalogStatus string            `json:"catalog_status"`
+	Agent         string                            `json:"agent"`
+	CatalogText   string                            `json:"catalog_text"`
+	Models        []string                          `json:"models"`
+	ModelLabels   map[string]string                 `json:"model_labels"`
+	CatalogStatus string                            `json:"catalog_status"`
+	ModelFamilies []agymodel.AntigravityModelFamily `json:"model_families,omitempty"`
 }
 
 // The observed agy1.4.7 catalog is exact slug TAB display-label, one per line;
@@ -69,6 +71,7 @@ func parseAntigravityModelCatalog(raw string) antigravityModelCatalog {
 	}
 	result.Models = models
 	result.ModelLabels = labels
+	result.ModelFamilies = agymodel.AntigravityModelFamilies(models, labels)
 	result.CatalogStatus = "available"
 	return result
 }
