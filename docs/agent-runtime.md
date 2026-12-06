@@ -63,7 +63,14 @@ and **no silent execution**:
   supervising human Allow/Denies each call, and an approval is logged as an
   elevated escalation. The hard floor (`denylistHardFloor`: history rewrite,
   ssh/scp/sftp/rsync/nc, publishers, cloud CLIs) is NEVER lifted, here or
-  anywhere. Fail-safe by construction: the lift is honored ONLY when a live gate
+  anywhere. **Owner floor ruling (2026-12-06, Mission `m-f3cedb8a`; code pending on `main` as `0bceb7282`):**
+  every floor entry is liftable (no non-liftable tier, restoring 2026-07-18),
+  lifts count only from owner-controlled settings (`policy.toml` `unsafe_allow`,
+  disclosed; never a repository `commandem.toml` an agent can write, and
+  `floor_mode` is retired), and in Full auto the former hard-floor entries
+  (`policy.ProtectedFloor()` / `denylistProtectedFloor`, including nested agent
+  CLIs) stay enforced in every engine unless lifted by the owner, while
+  `git push`, `gh`, `curl`, `wget` and `WebFetch` stay allowed. Fail-safe by construction: the lift is honored ONLY when a live gate
   exists (`--approve` + default mode + gate up); otherwise the full floor
   applies and a notice says so. Off by default -- a raw `commandem chat` is
   unchanged (full hard wall). This is the doctrine held, not loosened: an
@@ -190,10 +197,12 @@ and **no silent execution**:
   an engine that reports no cost is refused and names `--max-turns`; goose
   is refused in fan-outs, the runner and `approve --run` (autopilot unchanged);
   Antigravity workers, including Squadron workers and standalone autopilot,
-  require macOS seatbelt. Their write profile on `main` allows the workspace in execute
-  mode, the selected account's provider state and private scratch (interactive Full auto
-  seatbelt with the five minimal store subpaths is pending; see "Antigravity" below). Plan
-  workers cannot write the workspace. This profile does not confine network
+  require macOS seatbelt. On `main` (`prepareAntigravitySeatbelt`), both unattended
+  workers and interactive watched turns (including Full auto) run under seatbelt:
+  execute and watched non-Plan turns allow the workspace, five minimal store
+  subpaths (`announce`, `announce_acks`, `announce_named`, `squadrons`, `slots`),
+  the selected account's provider state, and private scratch (see "Antigravity"
+  below). Plan workers cannot write the workspace. This profile does not confine network
   egress. `approve --run`
   does NOT waive the verify gate for a non-claude engine; `op start`
   refuses a non-claude lane whose Mission has no gate (`reviewed_gate_required`,
@@ -371,9 +380,10 @@ Antigravity (`agy`, Google; `internal/agents/antigravity.go`,
 tracked separately). Items not yet merged onto `main` are marked **pending**.
 
 - **Proxy tool steps and approval journal:** watched turns record PreToolUse
-  decisions to the durable approval journal (`policy_audit.jsonl`), and the
-  chat proxy forwards Antigravity tool steps live (**pending** on `main`).
-- **Opt-in `agy usage` quota parser (**pending**, `c95cd54e4`):** off by
+  decisions to the durable approval journal (`policy_audit.jsonl`, denying the
+  tool call if the journal write fails), and the chat proxy forwards Antigravity
+  `step_update` tool attempts, calls, and results live (`d548ca625`).
+- **Opt-in `agy usage` quota parser (`6b0fa2f78`, `c95cd54e4`):** off by
   default and enabled via `antigravity_usage_refresh = true` in `settings.toml`
   (shells out only to `agy usage`, never `cloudcode-pa` or credential
   extraction), guarded by a 2-minute per-account cooldown and exponential
@@ -383,17 +393,28 @@ tracked separately). Items not yet merged onto `main` are marked **pending**.
   A unix epoch-0 reset (for example `1969-12-31 19:00 EST`) indicates no active
   window and renders as `--` / `n/a` (`not_applicable`), never a 1969 date and
   never `0%`; missing windows remain `unknown`.
-- **Seatbelt confinement and gate disclosure:** unattended workers on `main`
-  run under macOS seatbelt (`sandbox-exec`). Extending seatbelt confinement to
-  interactive Full auto (`bypassPermissions`) is **pending** (`8eccec8c9`,
-  held on the live four-row sandbox probe): writable roots are strictly the
-  lane's own workbench, the project workspace, five minimal store subpaths
-  (`announce`, `announce_acks`, `announce_named`, `squadrons`, `slots`),
-  provider state, and temp scratch (never the whole support directory or
-  sibling workbenches; fail closed). Native `auto` is refused, unconfined YOLO
-  requires the explicit two-key owner switch (refused in unattended or plugin
-  runs), and the shared `SpawnDisclosure` reports the approval gate as `none`
-  until native hook enforcement under skip is proven live.
+- **Seatbelt confinement and gate disclosure (`7ab958a34`, `9c6dd18c5`):** both
+  unattended workers and interactive watched turns (including Full auto,
+  `bypassPermissions`) run under macOS seatbelt (`sandbox-exec`, fail closed).
+  For non-Plan turns, writable roots are strictly the lane's own workbench or
+  project workspace, five minimal store subpaths (`announce`, `announce_acks`,
+  `announce_named`, `squadrons`, `slots`), the selected account's provider state
+  (`$HOME/.gemini`), and temp scratch (never the whole support directory or
+  sibling workbenches; Plan turns omit the workspace and store subpaths). Native
+  `auto` is refused, unconfined YOLO requires the explicit two-key owner switch
+  (refused in unattended or plugin runs), and the shared `SpawnDisclosure`
+  reports the approval gate as `none` until native hook enforcement under skip
+  is proven live. Labeling gated Full as `Full auto (Preview)` is **pending**
+  (`65b5ae647`).
+- **Account-holding resume (`98a47cea6`, `155819f4a`, `cfeefc7b3`):** when `chat
+  --agent antigravity --resume <id>` runs without an explicit `--account`,
+  `agentaccount.AntigravityConversationOwner` (`internal/agentaccount`) scans
+  configured Antigravity profiles for a unique runtime `HOME` containing
+  `.gemini/antigravity-cli/brain/<id>` (plain conversation ids only; zero or
+  multiple matches resolve nothing) and resumes in that profile with an explicit
+  stderr notice (`resuming Antigravity conversation in account <name>, which
+  holds it`). In the desktop app, restarted and adopted tabs also keep their
+  tab's named account, mode, model, and effort (`40cb810ac`).
 
 ## Local tool loop limits (watched local chat and API-profile tool loop)
 
