@@ -173,6 +173,17 @@ type PlannedTask struct {
 	Unassigned     bool   `json:"unassigned,omitempty"`
 }
 
+// RelaunchDelivery binds a queued note to the observed lane. The note's
+// transport must deduplicate delivery by squadron, task reference and attempt.
+type RelaunchDelivery struct {
+	LaunchID    string `json:"launch_id"`
+	TaskRef     string `json:"task_ref"`
+	Attempt     int    `json:"attempt"`
+	ChatAddress string `json:"chat_address"`
+	SessionID   string `json:"session_id"`
+	Staged      bool   `json:"staged,omitempty"`
+}
+
 // Member is one lane. Fields here are REPORTED; derived values live on
 // MemberView.
 type Member struct {
@@ -256,6 +267,8 @@ type Member struct {
 	StoppedReason string     `json:"stopped_reason,omitempty"`
 	// PriorStatus is the status the member had when a close finalized it.
 	PriorStatus Status `json:"prior_status,omitempty"`
+	// RelaunchDelivery records the last launch that assigned work to this member.
+	RelaunchDelivery *RelaunchDelivery `json:"relaunch_delivery,omitempty"`
 }
 
 // Span is one stretch of a member reporting one status.
