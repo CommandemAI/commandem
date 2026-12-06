@@ -1240,6 +1240,7 @@ final class CommandemChat {
         var attempt: Int
         var maxAttempts: Int
         var retryAt: Date        // startedAt + retryInSeconds, for a live countdown
+        var generation: String = ""  // the proxy's token for THIS wait; "" from an older proxy
     }
     var reconnectStatus: ReconnectStatus? = nil {
         didSet {
@@ -5470,9 +5471,9 @@ final class CommandemChat {
     // is nothing to respawn on this side. A no-op if the process already
     // exited (the bounded give-up already happened; an ordinary `error`
     // event will have cleared reconnectStatus).
-    func retryReconnectNow() {
-        guard let stdin, process?.isRunning == true else { return }
-        let line = Data("{\"retry_now\":true}\n".utf8)
+    func retryReconnectNow(shownGeneration: String? = nil) {
+        guard let stdin, process?.isRunning == true,
+              let line = ReconnectRetry.line(shown: shownGeneration, current: reconnectStatus) else { return }
         let fh = stdin
         stdinQueue.async { try? fh.write(contentsOf: line) }
     }
@@ -8369,7 +8370,8 @@ final class CommandemChat {
                 reason: ev.message ?? "Connection lost",
                 attempt: attempt,
                 maxAttempts: ev.maxAttempts ?? attempt,
-                retryAt: Date().addingTimeInterval(Double(ev.retryInSeconds ?? 0)))
+                retryAt: Date().addingTimeInterval(Double(ev.retryInSeconds ?? 0)),
+                generation: ev.reconnectGeneration ?? "")
         case "refusal":
             // Claude declined the turn. Their message is deliberately
             // generic, so the proxy recorded what commandem actually sent;
@@ -9343,6 +9345,7 @@ struct ChatEvent: Decodable {
     let attempt: Int?
     let maxAttempts: Int?
     let retryInSeconds: Int?
+    let reconnectGeneration: String?
 
     enum CodingKeys: String, CodingKey {
         case event, ts, text, role, tool, message, privacy, mode, project, resumed
@@ -9406,6 +9409,7 @@ struct ChatEvent: Decodable {
         case attempt
         case maxAttempts = "max_attempts"
         case retryInSeconds = "retry_in_seconds"
+        case reconnectGeneration = "reconnect_generation"
     }
 }
 
