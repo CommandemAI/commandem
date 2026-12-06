@@ -1903,9 +1903,12 @@ struct ChatPaneView: View {
             // A transient network failure is being recovered without tearing
             // down the process; Retry now skips the proxy's backoff wait.
             if let reconnect = chat.reconnectStatus {
+                // The click carries the wait this banner was rendered for, so a
+                // click on a stale banner never skips a later wait.
+                let shown = reconnect.generation
                 ChatReconnectingBanner(
                     status: reconnect,
-                    onRetryNow: { chat.retryReconnectNow() },
+                    onRetryNow: { chat.retryReconnectNow(shownGeneration: shown) },
                     onCancel: { chat.stop() })
                     .equatable()
             }
