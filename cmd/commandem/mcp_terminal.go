@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/llm"
 	"github.com/CommandemAI/commandem/internal/terminals"
 	"github.com/CommandemAI/commandem/internal/termshare"
 )
@@ -97,7 +98,7 @@ func mcpToolTerminalRead(ctx context.Context, rawArgs json.RawMessage) mcpToolRe
 		return mcpErrorResult("tab must be a terminal id from commandem_terminal_list")
 	}
 	agent, lane := terminalRequesterEnv()
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, mcpTerminalReadBudget(llm.LoadAvg1(), runtime.NumCPU()))
 	defer cancel()
 	res, err := termshare.Read(ctx, holderSource{terminals.Default(), name, root}, termshare.ReadRequest{
 		Project: name, Tab: args.Tab, Lines: args.Lines, Via: "mcp", Agent: agent, Lane: lane,
@@ -109,4 +110,23 @@ func mcpToolTerminalRead(ctx context.Context, rawArgs json.RawMessage) mcpToolRe
 		return mcpErrorResult("terminal read " + err.Error())
 	}
 	return mcpTextResult(terminalReadJSON(res))
+}
+
+// mcpTerminalReadBudget is how long one terminal read may take: 15 s on an
+// idle machine, growing with the 1-minute load per core up to 8x. A fixed 15 s
+// timed out under load (2026-12-04, two lanes) while the same read alone took
+// well under a second. An unknown CPU count counts as one.
+func mcpTerminalReadBudget(load1 float64, cpus int) time.Duration {
+	const base = 15 * time.Second
+	if cpus < 1 {
+		cpus = 1
+	}
+	f := load1 / float64(cpus)
+	if f < 1 {
+		f = 1
+	}
+	if f > 8 {
+		f = 8
+	}
+	return time.Duration(f * float64(base))
 }
