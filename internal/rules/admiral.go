@@ -19,6 +19,7 @@ const (
 	AdmiralQueueFailureLimit = 3                // T1: consecutive failed or reclaimed tasks
 	AdmiralTaskAttemptLimit  = 2                // T2: attempts before a task is failed for good
 	AdmiralStaleFactor       = 2                // T3: times squadron_stale_minutes
+	AdmiralReportWake        = 30 * time.Minute // T19: how long a sent receipt stays a wake source
 	AdmiralVerifierRepeats   = 2                // T4: bad verifier outcomes per Mission
 	AdmiralBlockedFor        = 30 * time.Minute // T5
 	AdmiralOwnerWaitLimit    = 12 * time.Hour   // T5 and T7
@@ -58,6 +59,14 @@ type AdmMember struct {
 	OwnerWaitingSince time.Time // zero when unknown
 	WaitingBuildSlot  bool
 	Claims            []string // planned task refs this member holds
+	NeverBeat         bool     // joined and never beat (T3 wakes without a claim)
+}
+
+// AdmReport is one batched receipt the lead was sent; it wakes the Lookout once.
+type AdmReport struct {
+	ID      string
+	At      time.Time
+	Summary string
 }
 
 // AdmSquadron is the slice of a squadron view the triggers read.
@@ -79,6 +88,8 @@ type AdmSquadron struct {
 	// CoordinatorBuildSlot is true while the coordinator's session holds or
 	// waits on a build slot: a long build or test is work, not silence.
 	CoordinatorBuildSlot bool
+	// RecentReports are receipts sent to the lead lately (T19).
+	RecentReports []AdmReport
 }
 
 // AdmVerifierRecord is one verifier outcome for a Mission's check.
@@ -170,6 +181,13 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 		}
 	}
 	for _, q := range s.Squadrons {
+		// T19: a batched receipt went to the lead lane; wake once for it. A
+		// closed board still wakes for its close receipt.
+		for _, r := range q.RecentReports {
+			if age := s.Now.Sub(r.At); age >= 0 && age <= AdmiralReportWake {
+				add("T19", 0, q.Project, q.Title, "receipt sent to the lead: "+orNone(r.Summary), r.At, "squadron:"+q.ID+"/report:"+r.ID)
+			}
+		}
 		if !q.Open {
 			continue
 		}
@@ -207,6 +225,10 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 			// T3: a claim holder gone quiet past twice the stale threshold.
 			if len(m.Claims) > 0 && (m.Staleness == "stale" || m.Staleness == "dead") && silent > stale && !m.WaitingBuildSlot && m.Status != "waiting_build_slot" {
 				add("T3", 0, q.Project, m.ID, fmt.Sprintf("%s for %s holding %s (threshold %s)", m.Staleness, dur(silent), strings.Join(m.Claims, ","), dur(stale)), s.Now.Add(-silent), mref)
+			} else if len(m.Claims) == 0 && m.NeverBeat && m.ID != q.Coordinator && silent > stale && m.Status != "done" && m.Status != "stopped" {
+				// A member that joined and never beat holds no claim to show it
+				// is working; it wakes on the same clock.
+				add("T3", 0, q.Project, m.ID, fmt.Sprintf("joined %s ago and never beat (threshold %s)", dur(silent), dur(stale)), s.Now.Add(-silent), mref)
 			}
 			// A reported owner wait has its own deadline. Keep T5 and T7
 			// quiet until it expires or the process is known dead.
