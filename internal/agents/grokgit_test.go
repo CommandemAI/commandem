@@ -117,8 +117,9 @@ func TestGrokLinkedWorktreeGetsOnlyItsOwnGitMetadata(t *testing.T) {
 	for _, want := range []string{
 		own,
 		filepath.Join(f.common, "objects"),
-		filepath.Join(f.common, "refs", "heads"),
-		filepath.Join(f.common, "logs", "refs", "heads"),
+		filepath.Join(f.common, "refs", "heads", "agent", "a"),
+		filepath.Join(f.common, "refs", "heads", "agent", "a.lock"),
+		filepath.Join(f.common, "logs", "refs", "heads", "agent", "a"),
 	} {
 		if !covered(roots, want) {
 			t.Errorf("must be writable but is not: %s\nroots: %v", want, roots)
@@ -131,6 +132,11 @@ func TestGrokLinkedWorktreeGetsOnlyItsOwnGitMetadata(t *testing.T) {
 		filepath.Join(f.common, "hooks"),
 		filepath.Join(f.common, "config"),
 		filepath.Join(f.common, "packed-refs"),
+		filepath.Join(f.common, "refs", "heads"),
+		filepath.Join(f.common, "refs", "heads", "main"),
+		filepath.Join(f.common, "refs", "heads", "other-top"),
+		filepath.Join(f.common, "logs", "refs", "heads", "main"),
+		filepath.Join(f.common, "logs", "refs", "heads"),
 		filepath.Join(f.common, "HEAD"),
 		filepath.Join(f.common, "info", "exclude"),
 		filepath.Join(f.primary, "a.txt"),
@@ -181,5 +187,27 @@ func TestGrokBenchesShareOneHomeWithSeparateProfiles(t *testing.T) {
 	argsA2, _ := grokProfileRoots(t, f.benchA, home)
 	if argsA2[2] != argsA[2] {
 		t.Fatalf("restart changed the profile: %q vs %q", argsA[2], argsA2[2])
+	}
+}
+
+// A branch directly under refs/heads (next to main) or a detached HEAD gets
+// no ref roots: never a fallback to all of refs/heads.
+func TestGrokSlashlessOrDetachedBranchGetsNoRefRoots(t *testing.T) {
+	f := newGitFixture(t)
+	gitRun(t, f.benchA, "checkout", "-q", "-b", "toplevel")
+	gitRun(t, f.benchB, "checkout", "-q", "--detach")
+	for name, dir := range map[string]string{"slash-less": f.benchA, "detached": f.benchB} {
+		_, roots := grokProfileRoots(t, dir, filepath.Join(f.root, "provider-"+name))
+		for _, r := range roots {
+			if strings.Contains(r, string(filepath.Separator)+"refs"+string(filepath.Separator)) && strings.Contains(r, "heads") {
+				t.Errorf("%s: ref root granted: %s", name, r)
+			}
+		}
+		if !covered(roots, filepath.Join(f.common, "objects")) {
+			t.Errorf("%s: own metadata and objects must still be granted: %v", name, roots)
+		}
+		if covered(roots, filepath.Join(f.common, "refs", "heads", "main")) || covered(roots, filepath.Join(f.common, "refs", "heads", "toplevel")) {
+			t.Errorf("%s: a top-level branch ref is writable", name)
+		}
 	}
 }

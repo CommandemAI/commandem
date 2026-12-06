@@ -19,27 +19,40 @@ import (
 //
 //	<common>/worktrees/<bench>   index, index.lock, HEAD, ORIG_HEAD, COMMIT_EDITMSG, logs/HEAD
 //	<common>/objects             new loose objects (and tmp_obj_*)
-//	<common>/refs/heads          the branch ref and its <ref>.lock
-//	<common>/logs/refs/heads     the branch reflog
+//	<common>/refs/heads/<ns>     the branch ref and its <ref>.lock (ns = the
+//	                             directory holding the lane's own branch, e.g. agent)
+//	<common>/logs/refs/heads/<ns> the branch reflog
 //
 // Never granted: the common directory itself (hooks/ and config are code
 // execution and policy), packed-refs, refs/tags, HEAD, info/, or any other
 // bench's worktrees/<name>. Anything that is not a linked worktree of a
 // repository whose back-pointer names this very working tree yields none.
-// Granting refs/heads lets the lane move any local branch: that is inherent
-// to committing and is bounded by the objects it can create.
+// Residual risk: other branches in the same namespace (agent/*) stay
+// writable. main and other top-level branches are not. A slash-less or
+// detached branch gets no ref roots.
 func grokGitRoots(workDir string) []string {
 	gitDir, common, ok := grokLinkedWorktree(workDir)
 	if !ok {
 		return nil
 	}
 	roots := []string{gitDir}
-	for _, rel := range []string{"objects", filepath.Join("refs", "heads"), filepath.Join("logs", "refs", "heads")} {
-		path := filepath.Join(common, rel)
-		// git creates these on demand; the sandbox needs them to exist to
-		// name them as a root. refs/heads and logs/refs/heads only.
-		if rel != "objects" {
-			_ = os.MkdirAll(path, 0o755)
+	objects := grokWorkspaceDirectory(filepath.Join(common, "objects"))
+	if objects == "" {
+		return nil
+	}
+	roots = append(roots, objects)
+	// Only the directory that holds the lane's own branch ref (the .lock
+	// sits beside it) and its reflog directory. A detached HEAD or a branch
+	// directly under refs/heads (next to main) gets no ref roots: commits
+	// then need a namespaced branch, which grokWorkspaceNotice discloses.
+	for _, base := range []string{"refs", filepath.Join("logs", "refs")} {
+		ns := grokBranchNamespace(gitDir)
+		if ns == "" {
+			break
+		}
+		path := filepath.Join(common, base, "heads", ns)
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			return nil
 		}
 		dir := grokWorkspaceDirectory(path)
 		if dir == "" || dir != path {
@@ -100,6 +113,31 @@ func grokLinkedWorktree(workDir string) (gitDir, common string, ok bool) {
 		return "", "", false
 	}
 	return gitDir, common, true
+}
+
+// grokBranchNamespace returns the directory, relative to refs/heads, that
+// holds the checked-out branch ref ("agent" for agent/x), or "" for a
+// detached HEAD, a slash-less branch, or any name that is not a plain path.
+func grokBranchNamespace(gitDir string) string {
+	raw, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
+	if err != nil {
+		return ""
+	}
+	ref := strings.TrimSpace(string(raw))
+	const prefix = "ref: refs/heads/"
+	if !strings.HasPrefix(ref, prefix) {
+		return ""
+	}
+	dir := filepath.Dir(strings.TrimPrefix(ref, prefix))
+	if dir == "." || filepath.IsAbs(dir) || !filepath.IsLocal(dir) {
+		return ""
+	}
+	for _, part := range strings.Split(dir, string(filepath.Separator)) {
+		if !grokBenchName.MatchString(part) {
+			return ""
+		}
+	}
+	return dir
 }
 
 // grokBenchName is the shape of a linked worktree's directory name; it also

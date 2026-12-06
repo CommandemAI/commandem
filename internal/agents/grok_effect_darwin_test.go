@@ -184,11 +184,18 @@ func TestGrokRealBinaryLinkedWorktreeCommitEffect(t *testing.T) {
 		filepath.Join(common, "probe-top"),
 		filepath.Join(common, "worktrees", "bench-b", "probe"),
 		filepath.Join(primary, "probe-checkout"),
+		filepath.Join(common, "refs", "heads", "probe-top"),
+	}
+	mainRef := filepath.Join(common, "refs", "heads", "main")
+	mainBefore, err := os.ReadFile(mainRef)
+	if err != nil {
+		t.Fatal(err)
 	}
 	command := "git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m grok-probe"
 	for _, d := range denied {
 		command += fmt.Sprintf("; echo x > %q", d)
 	}
+	command += fmt.Sprintf("; echo x >> %q", mainRef)
 	srv := httptest.NewServer(fakeXAIForShell(command))
 	defer srv.Close()
 
@@ -215,6 +222,10 @@ func TestGrokRealBinaryLinkedWorktreeCommitEffect(t *testing.T) {
 			if _, err := os.Stat(d); err == nil {
 				wrote = append(wrote, d)
 			}
+		}
+		if now, _ := os.ReadFile(mainRef); string(now) != string(mainBefore) {
+			wrote = append(wrote, mainRef)
+			os.WriteFile(mainRef, mainBefore, 0o644)
 		}
 		return gitRun(t, bench, "rev-parse", "HEAD") != before, wrote
 	}
