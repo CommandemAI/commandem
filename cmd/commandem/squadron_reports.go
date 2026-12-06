@@ -30,6 +30,26 @@ var squadronReportSend = func(address, project, text string) error {
 	return nil
 }
 
+// squadronCloseWithReceipt records a direct close receipt inside the same
+// store update as the close, so a sweep cannot claim it first. The caller
+// address must come from authenticated chat process ancestry.
+func squadronCloseWithReceipt(s *squadron.Squadron, now time.Time, deps squadron.Deps, callerAddress string) ([]string, string, error) {
+	live, err := s.CloseWith(now, deps)
+	if err != nil || callerAddress == "" {
+		return live, "", err
+	}
+	leadAddress, _, why := squadronLeadAddress(s)
+	if why != "" || leadAddress != callerAddress {
+		return live, "", nil
+	}
+	items := squadron.PendingReports(s, squadron.Derive(s, now, deps), now)
+	if len(items) == 0 {
+		return live, "", nil
+	}
+	s.RecordReport(items, now)
+	return live, squadron.RenderReport(s, items), nil
+}
+
 // squadronFlushReports sends the unreported events of one squadron as a single
 // receipt when due. The batch is recorded under the store lock before the send
 // (at most once across racing flushers) and reopened if the send fails.
