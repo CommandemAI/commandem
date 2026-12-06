@@ -69,3 +69,40 @@ func TestOpsPaceSkipsSuspectIdenticalAccounts(t *testing.T) {
 		t.Fatalf("control: a lone account on pace must fire: %v", got)
 	}
 }
+
+// Two Codex profiles that share a sign-in fingerprint are one account, so
+// T16 fires once and names the profiles. Two fingerprints stay two alerts.
+// Identical numbers inside one fingerprint are the shared quota, not the
+// capture bug that suspectAccounts skips.
+func TestOpsPaceDedupesProfilesThatShareASignIn(t *testing.T) {
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	reset := now.Add(20 * time.Hour)
+	shared := OpsAccount{
+		Provider: "codex", Account: "default", UsedPct: 80, ResetsAt: reset,
+		RatePerHour: 3, Source: "usage", Fingerprint: "ce0f179ce25f",
+	}
+	other := shared
+	other.Account = "reg"
+	got := opsTriggers(t, AdmiralSnapshot{Now: now, Ops: &OpsSnapshot{Accounts: []OpsAccount{shared, other}}})
+	var pace []AdmiralEscalation
+	for _, e := range got {
+		if e.Trigger == "T16" {
+			pace = append(pace, e)
+		}
+	}
+	if len(pace) != 1 || pace[0].Subject != "codex (2 profiles, one account)" {
+		t.Fatalf("shared fingerprint: got %+v", pace)
+	}
+	other.Fingerprint = "bbbbbbbbbbbb"
+	other.UsedPct = 70
+	got = opsTriggers(t, AdmiralSnapshot{Now: now, Ops: &OpsSnapshot{Accounts: []OpsAccount{shared, other}}})
+	n := 0
+	for _, e := range got {
+		if e.Trigger == "T16" {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Fatalf("two fingerprints: T16 count = %d, want 2 (%v)", n, got)
+	}
+}

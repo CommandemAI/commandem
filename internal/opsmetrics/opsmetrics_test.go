@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/usagefleet"
@@ -136,5 +137,36 @@ func TestCollectReportsSupersededHeads(t *testing.T) {
 	}
 	if v := r.Fields["superseded_heads"]; v.Value != 4 || v.Source == "" {
 		t.Fatalf("superseded_heads = %+v, want 4 with a source", v)
+	}
+}
+
+// Collect stamps the usage fleet's sign-in fingerprint onto each profile
+// that SameAccount grouped. The rules then dedupe those profiles.
+func TestCollectStampsSharedSignInFingerprint(t *testing.T) {
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	pct := 80.0
+	r := Collect(Inputs{
+		Now: now,
+		Usage: []usagefleet.Row{
+			{Provider: "codex", Account: "default", UsedPct: &pct},
+			{Provider: "codex", Account: "reg", UsedPct: &pct},
+		},
+		SameAccount: []agentaccount.SameAccountGroup{{
+			Provider: "codex", Fingerprint: "ce0f179ce25f",
+			Accounts: []string{"default", "reg"},
+		}},
+	})
+	if len(r.Snapshot.Accounts) != 2 || len(r.Accounts) != 2 {
+		t.Fatalf("accounts = snapshot %d rollup %d", len(r.Snapshot.Accounts), len(r.Accounts))
+	}
+	for _, a := range r.Snapshot.Accounts {
+		if a.Fingerprint != "ce0f179ce25f" {
+			t.Fatalf("snapshot fingerprint = %q on %s/%s", a.Fingerprint, a.Provider, a.Account)
+		}
+	}
+	for _, a := range r.Accounts {
+		if a.Fingerprint != "ce0f179ce25f" {
+			t.Fatalf("rollup fingerprint = %q on %s/%s", a.Fingerprint, a.Provider, a.Account)
+		}
 	}
 }
