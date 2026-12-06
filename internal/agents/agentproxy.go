@@ -553,7 +553,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			}
 		case grokTurnAgent:
 			err = grokACPAdmission(opts)
-			cfg = grokACPConfig(emit)
+			cfg = grokACPConfig(opts, emit)
 		}
 		if err == nil {
 			var loaded string
