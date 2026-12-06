@@ -123,8 +123,11 @@ final class AdmiralStepsStore: ObservableObject {
     typealias Runner = @Sendable (_ args: [String]) async -> CommandemExec.Result
     typealias Sender = @MainActor (_ text: String) async -> AdmiralSendOutcome
 
+    private(set) var observedStepCount: Int?
+
     @Published private(set) var queue: AdmiralStepQueue = .empty {
         didSet {
+            observedStepCount = queue.count
             let current = readAlertIDs.intersection(queue.alerts.map(\.id))
             if current != readAlertIDs { readAlertIDs = current }
         }

@@ -264,6 +264,8 @@ enum AdmiralWakeWiring {
     static func sendToAdmiralChat(_ text: String, seq: Int, projects: [String]) async -> AdmiralSendOutcome {
         guard let chat = chat(projects: projects) else { return .failed("the \(AdmiralBranding.name) chat is not available") }
         guard chat.canAcceptNamedAnnounce else { return .failed("the \(AdmiralBranding.name) chat is not running") }
+        guard LiveChatRelaunchRecovery.active?.ownsAdmiralLaunchWake(for: chat) != true,
+              !chat.admiralLaunchWakePending else { return .failed("the Admiral launch wake is pending") }
         let task = CommanderSummon.parse(text, agentName: AdmiralBranding.name) ?? text
         let wire = CommanderSummon.delegationPrompt(task: task, agentName: AgentIdentityPrefs.name)
         return await withCheckedContinuation { (cont: CheckedContinuation<AdmiralSendOutcome, Never>) in

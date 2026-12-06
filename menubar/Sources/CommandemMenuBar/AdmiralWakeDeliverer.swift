@@ -99,6 +99,7 @@ final class AdmiralWakeDeliverer: ObservableObject {
     @Published private(set) var deliverOn = true
     @Published private(set) var undelivered: Undelivered?
     @Published private(set) var controlError: String?
+    private(set) var pendingWakeCount: Int?
 
     var runner: Runner
     var send: Sender
@@ -149,6 +150,7 @@ final class AdmiralWakeDeliverer: ObservableObject {
         defer { polling = false }
         guard let sw = AdmiralWakeDecode.deliverState(await runner(["admiral", "deliver", "--json"])) else { return 0 }
         deliverOn = sw.on
+        pendingWakeCount = max(0, sw.seq - sw.deliveredSeq)
         if sw.seq <= sw.deliveredSeq {
             undelivered = nil
             return 0
@@ -160,6 +162,7 @@ final class AdmiralWakeDeliverer: ObservableObject {
         for wake in wakes {
             guard await deliver(wake) else { return delivered }
             delivered += 1
+            pendingWakeCount = max(0, wakes.count - delivered)
         }
         undelivered = nil
         return delivered

@@ -26,6 +26,7 @@ enum AdmiralSnapshotCatalog {
             out.append("admiral-alerts-\(scheme).png")
             out.append("admiral-shortcut-settings-\(scheme).png")
             out.append("admiral-shortcut-menu-\(scheme).png")
+            for (name, _) in launchGreetings { out.append("admiral-launch-\(name)-\(scheme).png") }
             out.append("admiral-no-project-\(scheme).png")
             out.append("admiral-toolbar-badge-\(scheme).png")
             out.append("admiral-badge-sizes-\(scheme).png")
@@ -37,6 +38,12 @@ enum AdmiralSnapshotCatalog {
         }
         return out
     }
+
+    static let launchGreetings: [(String, AdmiralLaunchReport)] = [
+        ("online", .init(outcome: .online(restored: 6, expected: 6))),
+        ("partial", .init(outcome: .online(restored: 5, expected: 6))),
+        ("unavailable", .init(outcome: .unavailable(.signInRequired))),
+    ]
 
     static let fixture = AdmiralStatus(
         state: .watching,
@@ -68,6 +75,16 @@ extension Snapshot {
                 }
                 shot("admiral-shortcut-menu-\(scheme)", into: dir, size: CGSize(width: 260, height: 70)) {
                     AdmiralMenuItemLabel(unread: 3, shortcut: .optionSpace).padding()
+                }
+                for (name, report) in AdmiralSnapshotCatalog.launchGreetings {
+                    shot("admiral-launch-\(name)-\(scheme)", into: dir, size: CGSize(width: 400, height: 70)) {
+                        HStack {
+                            AdmiralLaunchBubble(report: report) {}
+                            AdmiralBadgeView(size: 18)
+                        }
+                        .padding()
+                        .preferredColorScheme(dark ? .dark : .light)
+                    }
                 }
                 let steps = AdmiralStepsStore()
                 var queue = AdmiralStepsSnapshotFixture.queue
