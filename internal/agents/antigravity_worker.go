@@ -71,6 +71,11 @@ func prepareAntigravitySeatbelt(ctx context.Context, home, dir, mode string) (co
 	writable := []string{state, resolvedTemp}
 	if mode != "plan" {
 		writable = append(writable, workspace)
+		// A lane in a linked worktree (workbench) keeps its git metadata in
+		// the primary repository. Grant only its own worktree gitdir, objects
+		// and own branch namespace so it can commit; never hooks, config,
+		// main or another bench (see linkedWorktreeGitRoots).
+		writable = append(writable, linkedWorktreeGitRoots(workspace)...)
 		for _, storeDir := range []string{
 			announce.Dir(),
 			announce.AckDir(),

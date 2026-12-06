@@ -91,7 +91,17 @@ func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), erro
 	// "workspace" both an ack write and a posture write fail; under the named
 	// profile the ack write succeeds and the posture write still fails. With
 	// no coordination store present, fall back to the workspace profile.
-	if roots := grokCoordinationRoots(); len(roots) > 0 {
+	//
+	// A lane in a linked worktree (a workbench) also gets its own git
+	// metadata directory and the minimum shared git paths so it can commit
+	// (see linkedWorktreeGitRoots), under a per-bench profile name.
+	roots := grokCoordinationRoots()
+	if len(roots) > 0 {
+		git := linkedWorktreeGitRoots(opts.WorkingDir)
+		if len(git) > 0 {
+			roots = append(roots, git...)
+			return grokACPCommandNamed(ctx, opts, roots, grokBenchProfile(git))
+		}
 		return grokACPCommandWithProfile(ctx, opts, roots)
 	}
 	return grokACPCommandWithProfile(ctx, opts, nil)
@@ -115,6 +125,10 @@ func grokCoordinationRoots() []string {
 }
 
 func grokACPCommandWithProfile(ctx context.Context, opts ChatOpts, approvedWriteRoots []string) (*exec.Cmd, func(), error) {
+	return grokACPCommandNamed(ctx, opts, approvedWriteRoots, grokSandboxProfile)
+}
+
+func grokACPCommandNamed(ctx context.Context, opts ChatOpts, approvedWriteRoots []string, namedProfile string) (*exec.Cmd, func(), error) {
 	bin := grokbin.Path()
 	if bin == "" {
 		return nil, func() {}, fmt.Errorf("%s", grokbin.NotFoundMsg)
@@ -138,10 +152,10 @@ func grokACPCommandWithProfile(ctx context.Context, opts ChatOpts, approvedWrite
 			}
 		}
 		dirs = approvedWriteRoots
-		if err := prepareGrokSandbox(opts.AgentHome, dirs); err != nil {
+		if err := prepareGrokSandboxProfile(opts.AgentHome, namedProfile, dirs); err != nil {
 			return nil, func() {}, err
 		}
-		profile = grokSandboxProfile
+		profile = namedProfile
 	}
 	args := []string{"--sandbox", profile}
 	for _, dir := range dirs {
@@ -221,8 +235,11 @@ func grokWorkspaceNotice(args []string) string {
 		extras = strings.Join(dirs, ", ")
 	}
 	scope := "Additional context directories: "
-	if args[2] == grokSandboxProfile {
+	if strings.HasPrefix(args[2], grokSandboxProfile) {
 		scope = "Additional writable roots: "
+	}
+	if strings.HasPrefix(args[2], grokSandboxProfile+"-") && !strings.Contains(extras, string(filepath.Separator)+"refs"+string(filepath.Separator)+"heads"+string(filepath.Separator)) {
+		extras += ". This worktree's branch has no namespace (or HEAD is detached), so git commits are not allowed; check out a namespaced branch such as agent/<name> and restart"
 	}
 	return "Grok Build requested the " + args[2] + " sandbox profile. " + scope + extras +
 		". Commandem tool approvals and project write checks still apply. Native sandbox enforcement is unverified."
