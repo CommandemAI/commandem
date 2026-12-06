@@ -722,3 +722,14 @@ enum LaneNameVocab {
         return "\(slug(project))-\(slug(agent))"
     }
 }
+
+/// Fleet responsibilities, independent of an agent definition's persona role.
+enum OperationalLaneRole: String, CaseIterable, Codable {
+    case admiral
+    case coordinator
+    case side
+    case planner
+    case squadronLead = "squadron_lead"
+    case worker
+    case testLane = "test_lane"
+}

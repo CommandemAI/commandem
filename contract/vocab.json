@@ -338,6 +338,15 @@
     "tester",
     "researcher"
   ],
+  "operational_lane_roles": [
+    "admiral",
+    "coordinator",
+    "side",
+    "planner",
+    "squadron_lead",
+    "worker",
+    "test_lane"
+  ],
   "permission_states": [
     "not_needed",
     "prompt_on_use",
