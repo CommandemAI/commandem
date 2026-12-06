@@ -92,6 +92,12 @@
     "auto",
     "bypassPermissions"
   ],
+  "chat_mode_display_labels": {
+    "guarded_auto": "Guarded auto",
+    "full_auto": "Full auto",
+    "gemini_yolo": "YOLO",
+    "claude_auto": "Auto (Claude decides)"
+  },
   "chat_lane_states": [
     "busy",
     "idle",

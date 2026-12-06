@@ -135,6 +135,14 @@ enum ChatModeVocab: String, CaseIterable {
     case plan, `default`, acceptEdits, dontAsk, auto, bypassPermissions
 }
 
+// Display labels mirror chat_mode_display_labels. Stored mode and tier values use their own vocabularies.
+enum ChatModeDisplayLabel: String, CaseIterable {
+    case guardedAuto = "Guarded auto"
+    case fullAuto = "Full auto"
+    case geminiYOLO = "YOLO"
+    case claudeAuto = "Auto (Claude decides)"
+}
+
 // Observed lane states persisted by the desktop and read by internal/chatlanes.
 // Nil metadata remains unknown; unknown is not a writer-observed state.
 // Both languages pin this triplet against contract/vocab.json.
