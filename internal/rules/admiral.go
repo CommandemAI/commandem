@@ -89,8 +89,17 @@ type AdmVerifierRecord struct {
 	At                            time.Time
 }
 
-// AdmAccount names an account at its limit.
-type AdmAccount struct{ Agent, Account string }
+// AdmAccount is one provider account the caller observed. T6 treats it as
+// unable to act only when Refusal is set or UsedPct is at least 100.
+// Listing the account is not enough. Fingerprint is the usage fleet's
+// non-secret sign-in fingerprint; profiles that share one are one account.
+type AdmAccount struct {
+	Agent       string
+	Account     string
+	UsedPct     float64 // percent of a usage window; 100 means the window is spent
+	Refusal     bool    // a turn on this account was refused
+	Fingerprint string  // sign-in fingerprint; empty when unknown
+}
 
 // AdmLandable is a unit the landing policy passes (T9). The policy is S4.
 type AdmLandable struct{ Project, Lane, Unit, Evidence string }
@@ -164,11 +173,16 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 		})
 	}
 	limited := map[string]bool{}
+	limitedAcct := map[string]AdmAccount{}
 	for _, a := range s.LimitedAccounts {
-		if a.Account != "" {
-			limited[a.Agent+"\x00"+a.Account] = true
+		if !accountCannotAct(a) {
+			continue
 		}
+		key := a.Agent + "\x00" + a.Account
+		limited[key] = true
+		limitedAcct[key] = a
 	}
+	t6Seen := map[string]bool{}
 	for _, q := range s.Squadrons {
 		if !q.Open {
 			continue
@@ -234,13 +248,31 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 			if m.Status == "blocked" && !m.BlockedSince.IsZero() && s.Now.Sub(m.BlockedSince) > AdmiralBlockedFor {
 				add("T5", 0, q.Project, m.ID, fmt.Sprintf("blocked for %s", dur(s.Now.Sub(m.BlockedSince))), m.BlockedSince, mref)
 			}
-			// T6: a claim holder's account cannot act.
-			if len(m.Claims) > 0 && limited[m.Agent+"\x00"+m.Account] {
-				add("T6", 1, q.Project, m.ID, fmt.Sprintf("holds %s on %s account %q, which is at its limit", strings.Join(m.Claims, ","), m.Agent, m.Account), time.Time{}, mref)
-			} else if !q.Standing && len(m.Claims) == 0 && m.ID != q.Coordinator && m.Account != "" && limited[m.Agent+"\x00"+m.Account] &&
-				m.Status != "done" && m.Status != "stopped" {
-				// The lane holds no claim, but it cannot act on a spent account.
-				add("T6", 1, q.Project, m.ID, fmt.Sprintf("is on %s account %q, which is at its limit, so it cannot act", m.Agent, m.Account), time.Time{}, mref)
+			// T6: the account cannot act, which means a refused turn or a
+			// window at 100%. Profiles that share a sign-in fingerprint
+			// raise one alert.
+			if acct, n, ok := t6Match(limitedAcct, m.Agent, m.Account); ok && t6Eligible(q, m) {
+				seenKey := m.Agent + "\x00" + m.Account
+				subject := m.ID
+				ref := mref
+				why := fmt.Sprintf("is on %s account %q, which is at its limit, so it cannot act", m.Agent, m.Account)
+				if len(m.Claims) > 0 {
+					why = fmt.Sprintf("holds %s on %s account %q, which is at its limit", strings.Join(m.Claims, ","), m.Agent, m.Account)
+				}
+				if n >= 2 && acct.Fingerprint != "" {
+					seenKey = m.Agent + "\x00" + acct.Fingerprint
+					subject = fmt.Sprintf("%s (%d profiles, one account)", m.Agent, n)
+					ref = sref + "/fp:" + acct.Fingerprint
+					if acct.Refusal {
+						why = subject + " cannot act: the provider refused a turn"
+					} else {
+						why = fmt.Sprintf("%s cannot act: a usage window is at %.0f%%", subject, acct.UsedPct)
+					}
+				}
+				if !t6Seen[seenKey] {
+					t6Seen[seenKey] = true
+					add("T6", 1, q.Project, subject, why, time.Time{}, ref)
+				}
 			}
 		}
 		// T7 gives the coordinator the same window to report progress or act
@@ -317,6 +349,36 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 		return out[i].ID < out[j].ID
 	})
 	return out
+}
+
+func accountCannotAct(a AdmAccount) bool {
+	return a.Account != "" && (a.Refusal || a.UsedPct >= 100)
+}
+
+func t6Eligible(q AdmSquadron, m AdmMember) bool {
+	if len(m.Claims) > 0 {
+		return true
+	}
+	return !q.Standing && m.ID != q.Coordinator && m.Account != "" && m.Status != "done" && m.Status != "stopped"
+}
+
+// t6Match reports the cannot-act account and how many profiles of that
+// sign-in are also unable to act. Unknown fingerprints never group.
+func t6Match(limited map[string]AdmAccount, agent, account string) (AdmAccount, int, bool) {
+	acct, ok := limited[agent+"\x00"+account]
+	if !ok {
+		return AdmAccount{}, 0, false
+	}
+	if acct.Fingerprint == "" {
+		return acct, 1, true
+	}
+	n := 0
+	for _, other := range limited {
+		if other.Agent == agent && other.Fingerprint == acct.Fingerprint {
+			n++
+		}
+	}
+	return acct, n, true
 }
 
 func liveMemberCount(count int) string {
