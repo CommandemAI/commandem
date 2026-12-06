@@ -88,7 +88,7 @@ func antigravityCapabilities() ProviderCapabilities {
 		},
 		Options: []Capability{
 			{ID: "sandbox", Label: "Sandbox profile", Status: CapabilitySupported, Vendor: "Native `--sandbox` plus Commandem macOS seatbelt (`sandbox-exec`).", Adapter: "Commandem enforces seatbelt confinement on unattended and interactive Full access turns and emits the shared SpawnDisclosure notice."},
-			{ID: "writable-roots", Label: "Writable roots", Status: CapabilitySupported, Vendor: "Seatbelt profile roots.", Adapter: "Own workbench/project, minimal Commandem store subpaths (announce, announce_acks, squadrons, slots), provider state, and per-turn temp scratch; support root, policy, and sibling workbenches stay read-only."},
+			{ID: "writable-roots", Label: "Writable roots", Status: CapabilitySupported, Vendor: "Seatbelt profile roots.", Adapter: "Own workbench/project, minimal Commandem store subpaths (announce, announce_acks, announce_named, squadrons, slots), provider state, and per-turn temp scratch; support root, policy, and sibling workbenches stay read-only."},
 			{ID: "model", Label: "Models", Status: CapabilityConditional, Vendor: "CLI `--model <MODEL>`.", Adapter: "Passed when explicitly selected; omitted for default."},
 			{ID: "effort", Label: "Reasoning effort", Status: CapabilityConditional, Vendor: "CLI `--effort <EFFORT>`.", Adapter: "Passed when explicitly selected; omitted for default."},
 			{ID: "resume", Label: "Resume", Status: CapabilitySupported, Vendor: "CLI `--conversation <ID>`.", Adapter: "Passed on resume; `--new-project` used on new conversations."},
