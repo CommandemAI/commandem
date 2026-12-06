@@ -42,6 +42,14 @@ extension SnapshotDelegate {
 
     public func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
+        let admiral = NSMenuItem(title: AdmiralMenuItemLabel.title(
+            unread: AdmiralStepsStore.shared.unreadAlertCount,
+            shortcut: AdmiralShortcutSettings.shared.selection),
+            action: #selector(openAdmiralFromDock), keyEquivalent: "")
+        admiral.target = self
+        admiral.image = NSImage(systemSymbolName: "exclamationmark.circle", accessibilityDescription: nil)
+        menu.addItem(admiral)
+        menu.addItem(.separator())
         let entries = Self.dockMenuEntries(Self.dockModel?.projects ?? [])
         for e in entries {
             let item = NSMenuItem(title: (e.attention ? "⚠ " : "") + e.name,
@@ -171,6 +179,10 @@ extension SnapshotDelegate {
               let url = URL(string: "commandem://open/" + enc) else { return }
         WindowFocusEvidence.request("open-commandem-url", because: "dock-menu.project-link")
         NSWorkspace.shared.open(url)
+    }
+
+    @objc private func openAdmiralFromDock() {
+        NotificationCenter.default.post(name: .commandemOpenAdmiral, object: nil)
     }
 
     @objc private func openNotificationsFromDock() {

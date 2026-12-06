@@ -115,7 +115,14 @@ final class AdmiralPanelState: ObservableObject {
         if remember { defaults.set(new.rawValue, forKey: AdmiralPanelPrefs.lastSideKey) }
     }
 
+    @Published private(set) var shortcutFocus = 0
+
     func open() { set(open: true) }
+    func openAndFocus() {
+        open()
+        shortcutFocus &+= 1
+    }
+
     func close() { set(open: false) }
     func toggle() { set(open: !isOpen) }
 
@@ -377,6 +384,7 @@ struct AdmiralPanelHost<Content: View>: View {
                                 chatState: registry.viewState(project: h, key: ns),
                                 chatRegistry: registry, namespace: ns,
                                 openRoadmapRef: nil, onOpenCrossSearchResult: nil)
+                        .environment(\.admiralShortcutFocus, panel.shortcutFocus)
                 } else {
                     Text(AdmiralChatPlaceholder.text(projectCount: names.count)).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center).padding(Space.md)

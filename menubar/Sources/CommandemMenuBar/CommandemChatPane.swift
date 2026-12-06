@@ -350,6 +350,7 @@ struct ChatPaneView: View {
     // so folding this into the key makes a tap leave the caret in the
     // field -- press Enter to send, no second click (owner request).
     @State var composerFocusNonce = 0
+    @Environment(\.admiralShortcutFocus) var admiralShortcutFocus
     @State var draftSaveTask: Task<Void, Never>?
     // The composer's Quick Actions popover (QuickActionsMenu.swift). Lives
     // here (not local to the button view) so typing "/" at the start of an

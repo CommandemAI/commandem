@@ -1218,7 +1218,10 @@ struct CommandemWindowView: View {
             Button("") { openHome() }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
             // Admiral side panel toggle (Cmd-Shift-.).
-            Button("") { admiralPanel.toggle() }
+            Button("") {
+                admiralPanel.toggle()
+                if admiralPanel.isOpen { AdmiralStepsStore.shared.markAlertsRead() }
+            }
                 .keyboardShortcut(".", modifiers: [.command, .shift])
             // Every static palette command and detail tab is independently
             // assignable. Unassigned commands emit no hidden Button, so they
@@ -2657,7 +2660,7 @@ struct CommandemWindowView: View {
     /// Opens the Admiral side panel from anywhere (toolbar, Bridge tile,
     /// wake delivery, an @admiral handoff). Makes sure the Admiral's chat
     /// exists so it starts, and takes any old Admiral tab out of the strips.
-    private func openAdmiralPanel() {
+    private func openAdmiralPanel(focus: Bool = false) {
         let names = model.projects.map(\.name)
         if let host = AdmiralTab.hostProject(in: names) {
             let ns = AdmiralTab.ensureNamespace(host: host)
@@ -2665,7 +2668,9 @@ struct CommandemWindowView: View {
                                   agent: chatRegistry.viewState(project: host, key: ns).chatAgent)
         }
         AdmiralTab.removeFromStrips(paneKeys: names.map { ChatRegistry.storageKey(for: $0) })
-        admiralPanel.open()
+        if focus { admiralPanel.openAndFocus() }
+        else { admiralPanel.open() }
+        AdmiralStepsStore.shared.markAlertsRead()
     }
 
     private func selectProjectFromUser(_ name: String?) {
@@ -4210,6 +4215,13 @@ struct CommandemWindowView: View {
         }
         .focusedSceneValue(\.commandemProject, selection)
         .onAppear {
+            // The global shortcut may have opened a new window. Its pending
+            // command predates this view, so onChange cannot observe it.
+            if model.pendingWindowCommand == AdmiralShortcutRoute.focusCommand,
+               MainWindowRegistry.shared.handlesCommand(windowHandle) {
+                model.pendingWindowCommand = nil
+                openAdmiralPanel(focus: true)
+            }
             model.refreshThemes() // populate the menu-bar Theme switcher
             // One-time migration from the pre-activity-bar boolean. A user who
             // left the file browser open lands on the Files destination; the
@@ -4524,6 +4536,7 @@ struct CommandemWindowView: View {
                 }
             // Next item waiting on you (navigation only; see NextWaiting.swift).
             case AdmiralTab.windowCommand: openAdmiralPanel()
+            case AdmiralShortcutRoute.focusCommand: openAdmiralPanel(focus: true)
             case let c where c.hasPrefix(AdmiralPanelState.sizeCommandPrefix) || c.hasPrefix(AdmiralPanelState.sideCommandPrefix):
                 openAdmiralPanel(); admiralPanel.apply(sizeCommand: c)
             case "nextWaiting": NextWaitingController.shared.press(model: model)
