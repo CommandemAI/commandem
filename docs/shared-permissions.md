@@ -104,7 +104,7 @@ session reuse, and a resolved Ask blocks tier, default and configured automatic
 allowance. The interactive hook checks Bash commands and the WebFetch tool
 name separately, rather than pretending a WebFetch input is a shell command.
 
-Full access and other permissive postures do not mean "skip my Ask rules".
+Full auto and other permissive postures do not mean "skip my Ask rules".
 For a request reaching the approval bridge without existing explicit saved or
 session consent, a resolved owner or repository Ask requires a fresh decision
 at an armed interactive gate, or a named denial when no live owner can decide. Full remains automatic for operations without a
