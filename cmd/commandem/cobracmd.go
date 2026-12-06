@@ -1519,7 +1519,8 @@ func subcommands() []*cobra.Command {
 		leafCobra("hooks [flags]", "Manage raw Claude token-tiering hooks or install the fleet Git commit-message hook.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("install", false, "Merge the token-tiering PreToolUse hook into Claude's user settings.")
-				fs.Bool("install-commit-msg", false, "Install the Git commit-message check in managed repositories.")
+				fs.Bool("install-commit-msg", false, "Install the Git commit-message check in managed repositories (dry run unless --apply).")
+				fs.Bool("apply", false, "With --install-commit-msg: write the hook into every managed repository.")
 				fs.Bool("uninstall", false, "Remove only Commandem's token-tiering hook; preserve every unrelated setting and hook.")
 				fs.Bool("status", false, "Show whether the raw-session hook is installed (the default action).")
 				fs.Bool("json", false, "Emit machine-readable status or mutation result.")

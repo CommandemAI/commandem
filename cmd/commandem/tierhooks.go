@@ -144,7 +144,8 @@ func cmdHooks(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	if installCommitMsg {
-		return installCommitMessageHooks(jsonOut)
+		apply, _ := cmd.Flags().GetBool("apply")
+		return installCommitMessageHooks(jsonOut, apply)
 	}
 	path, err := claudeSettingsPath()
 	if err != nil {
