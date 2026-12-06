@@ -53,3 +53,42 @@ func LookupRequired(repo, agent string) (*State, error) {
 	}
 	return state, nil
 }
+
+// LookupSlot resolves a pool slot ("claude-5") by its folder under DirFor's
+// layout when no worktree sits on the slot's own agent/<slot> branch: a
+// reused slot works on a task branch (agent/claude-5-error-leak-sweep-2), so
+// the branch match in Lookup cannot see it although `workbench ls` lists it.
+// The returned State carries the folder's real branch.
+func LookupSlot(repo, baseProject, agent string) (*State, error) {
+	if state, err := Lookup(repo, agent); err != nil || state != nil {
+		return state, err
+	}
+	want := Slugify(agent)
+	if baseProject == "" || !slotNameRE.MatchString(want) {
+		return nil, nil
+	}
+	out, err := git(repo, "worktree", "list", "--porcelain")
+	if err != nil {
+		return nil, err
+	}
+	trunk, err := TrunkBranch(repo)
+	if err != nil {
+		return nil, err
+	}
+	target := DirFor(repo, baseProject, want)
+	var dir string
+	for _, line := range strings.Split(out, "\n") {
+		switch {
+		case strings.HasPrefix(line, "worktree "):
+			dir = strings.TrimPrefix(line, "worktree ")
+		case strings.HasPrefix(line, "branch refs/heads/") && dir != "" && samePath(dir, target):
+			state, err := Observe(dir, strings.TrimPrefix(line, "branch refs/heads/"), trunk)
+			if err != nil {
+				return nil, err
+			}
+			state.Agent = want
+			return &state, nil
+		}
+	}
+	return nil, nil
+}
