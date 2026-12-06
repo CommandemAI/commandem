@@ -248,7 +248,9 @@ func resolveReceiptID(id string) (string, error) {
 		return id, nil
 	}
 	seen := map[string]bool{}
-	for _, dir := range []string{support.InspectionPath("announce_receipts"), support.InspectionPath("announce_named")} {
+	// Staged notes ("announce") count too: a relay quoted while its note is
+	// still staged must resolve (post-landing audit 2026-12-06).
+	for _, dir := range []string{support.InspectionPath("announce_receipts"), support.InspectionPath("announce_named"), support.InspectionPath("announce")} {
 		if dir == "" {
 			continue
 		}
