@@ -531,5 +531,24 @@ class ModulePathTests(unittest.TestCase):
         self.assertFalse(hits, "old module path in %d exported files, first: %s" % (len(hits), hits[:5]))
 
 
+class HookFlagTests(unittest.TestCase):
+    """The agent hook guard refuses any git call carrying core.hooksPath, so the
+    read-only source calls must not pass it; only the stage commit may."""
+
+    def test_only_commit_disables_hooks(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import release_public
+        seen = []
+        real = release_public.subprocess.run
+        release_public.subprocess.run = lambda cmd, **kw: (seen.append(cmd), subprocess.CompletedProcess(cmd, 0, b"", b""))[1]
+        try:
+            release_public.git(ROOT, "rev-parse", "HEAD")
+            release_public.git(ROOT, "commit", "-q", "-m", "x")
+        finally:
+            release_public.subprocess.run = real
+        self.assertNotIn("core.hooksPath=" + os.devnull, seen[0])
+        self.assertIn("core.hooksPath=" + os.devnull, seen[1])
+
+
 if __name__ == "__main__":
     unittest.main()

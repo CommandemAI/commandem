@@ -98,7 +98,11 @@ def git(root, *args, stdout=subprocess.PIPE, input=None):
     env.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
                 "GIT_TERMINAL_PROMPT": "0", "GIT_NO_REPLACE_OBJECTS": "1"})
     try:
-        result = subprocess.run(["git", "-c", "core.hooksPath=" + os.devnull,
+        # Only the stage commit can run a hook; every other call is read-only
+        # plumbing, so it must not pass core.hooksPath (the agent hook guard
+        # refuses that flag, which made the gate unrunnable in an agent run).
+        hooks_off = ["-c", "core.hooksPath=" + os.devnull] if args[:1] == ("commit",) else []
+        result = subprocess.run(["git", *hooks_off,
                                  "-c", "core.fsmonitor=false",
                                  "-C", str(root), *args], env=env,
                                 stdout=stdout, stderr=subprocess.PIPE, input=input,
