@@ -21,14 +21,14 @@ func TestChatDenylist(t *testing.T) {
 		set[e] = true
 	}
 	// The hard floor MUST remain a wall even under elevated approval.
-	for hf := range denylistHardFloor {
+	for hf := range denylistProtectedFloor {
 		if !set[hf] {
 			t.Errorf("hard-floor entry %q missing from ChatDenylist(true) -- would be un-walled", hf)
 		}
 	}
 	// The liftable remainder MUST be dropped (so it reaches the gate).
 	for _, e := range RiskyToolDenylist {
-		if denylistHardFloor[e] {
+		if denylistProtectedFloor[e] {
 			continue
 		}
 		if set[e] {
