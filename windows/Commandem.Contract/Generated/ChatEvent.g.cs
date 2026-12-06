@@ -270,6 +270,9 @@ public sealed record ChatEvent
 
     [JsonPropertyName("retry_in_seconds")]
     public int? RetryInSeconds { get; init; }
+
+    [JsonPropertyName("reconnect_generation")]
+    public string? ReconnectGeneration { get; init; }
 }
 
 public sealed record ChatPrivacyIssue
