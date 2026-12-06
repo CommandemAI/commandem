@@ -309,6 +309,46 @@ real work, not a gamble. Not yet built; tracked.
 
 
 
+## Grok Build (experimental)
+
+Grok Build (`grok`, xAI) is an experimental binding over ACP
+(`internal/agents/grokacp.go`, spec in `internal/agentspec/spec.go`). This
+section records what the code on main does today; capability evidence
+from Grok's own help is in `docs/provider-mode-contract.md` (commit
+`b8c3711e7`).
+
+- **Spawn:** `grok --sandbox workspace --add-dir <support dir>
+  --add-dir ~/Code/<workbench folder> agent --no-leader [--model ID] stdio`.
+  `--add-dir` adds context only; it does not grant write access. Native
+  sandbox enforcement against a signed-in session is unverified, and the
+  spawn notice says so.
+- **Writable roots:** a custom writable profile (a named profile in Grok's
+  `sandbox.toml` with approved `read_write` roots that exclude the support
+  directory and its parents) is fixture-qualified only (`11e9b8f53`, not on
+  main) and is not used by live chats.
+- **Watched only:** every turn needs a watching approval client. Unattended
+  runs (`COMMANDEM_AGENT_RUN`, autopilot, queued work) are refused before
+  spawn.
+- **Permission modes:** Grok advertises `--permission-mode` values
+  `default`, `acceptEdits`, `auto`, `plan`, `dontAsk` and
+  `bypassPermissions`. Commandem never passes the flag. Ask maps to
+  `default` behavior through Commandem's ACP approval gate. Edits, Auto and
+  Plan are refused. Full auto auto-allows ordinary requests that reach
+  Commandem's gate; owner rules and the deny floor still apply, and Grok's
+  native bypass stays off. YOLO is not offered for Grok: neither
+  `bypassPermissions` nor `agent --always-approve` is used.
+- **Effort:** Grok accepts `--reasoning-effort` (alias `--effort`), but
+  Commandem refuses an explicit effort on this route and omits the flag by
+  default. Effort picker presets are pending.
+- **Models:** discovered from the account (`grok models`). The current
+  catalog lists `grok-4.7` (default), `grok-4.7-build-fast` and
+  `grok-4.6`. An explicit model is passed as `agent --model ID`; the
+  default omits the flag.
+- **Also refused before spawn:** fork, active steering and private
+  retention.
+- **Unverified:** a live permission round trip against a signed-in Grok
+  session has not been run; behavior claims rest on a fake ACP peer.
+
 ## Local tool loop limits (watched local chat and API-profile tool loop)
 
 | Limit | Default | Override (Go duration) | What happens |
