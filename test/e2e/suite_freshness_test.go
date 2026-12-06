@@ -72,9 +72,33 @@ func TestFreshnessRefusesStaleGreenAndPassesFreshOne(t *testing.T) {
 	if out, code = runSuiteScript(t, script, support, "freshness"); code != 0 {
 		t.Fatalf("a fresh last_green must pass (exit %d): %s", code, out)
 	}
-	// No state at all: the hook cannot judge, so it must not block a fresh clone.
-	if out, code = runSuiteScript(t, script, filepath.Join(t.TempDir(), "none"), "freshness"); code != 0 {
-		t.Fatalf("no state file must pass with a note (exit %d): %s", code, out)
+	// No state at all: freshness cannot be judged, so the push fails closed
+	// (audit 2026-12-06: a missing file used to pass silently).
+	if out, code = runSuiteScript(t, script, filepath.Join(t.TempDir(), "none"), "freshness"); code == 0 || !strings.Contains(out, "no state file") {
+		t.Fatalf("no state file must refuse (exit %d): %s", code, out)
+	}
+}
+
+// A FAILED full run after the last green blocks freshness until a later pass
+// (audit 2026-12-06: only age, landing count or an inconclusive run used to
+// block, so a red nightly let pushes through). A pass clears it.
+func TestFreshnessRefusesAfterAFailedFullRun(t *testing.T) {
+	work := t.TempDir()
+	support := filepath.Join(t.TempDir(), "support")
+	script := suiteScript(t, work)
+	suiteState(t, support, greenState(time.Now().Add(-2*time.Hour), 1))
+	if out, code := runSuiteScript(t, script, support, "record", "def", "fail", "log", "nightly"); code != 0 {
+		t.Fatalf("record fail: exit %d %s", code, out)
+	}
+	out, code := runSuiteScript(t, script, support, "freshness")
+	if code == 0 || !strings.Contains(out, "failed") {
+		t.Fatalf("a failed full run after the last green must refuse (exit %d): %s", code, out)
+	}
+	if _, code := runSuiteScript(t, script, support, "record", "ghi", "pass", "log", "nightly"); code != 0 {
+		t.Fatal("record pass")
+	}
+	if out, code = runSuiteScript(t, script, support, "freshness"); code != 0 {
+		t.Fatalf("a later pass must clear the failed run (exit %d): %s", code, out)
 	}
 }
 
