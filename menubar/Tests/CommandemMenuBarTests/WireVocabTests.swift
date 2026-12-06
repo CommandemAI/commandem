@@ -47,6 +47,7 @@ final class WireVocabTests: XCTestCase {
         let agentdef_mapping_classes: [String]
         let agentdef_outcome_check_states: [String]
         let agentdef_persona_roles: [String]
+        let operational_lane_roles: [String]
         // Swarms workspace (Mission m-7aaf3a41) additions.
         let swarm_statuses: [String]
         let approval_causes: [String]
@@ -81,6 +82,11 @@ final class WireVocabTests: XCTestCase {
         let launch_enforced_by: [String]?
         let launch_done_states: [String]?
         let launch_history_states: [String]?
+    }
+
+    func testOperationalLaneRoleVocabulary() throws {
+        let fixture = try loadFixture()
+        XCTAssertEqual(OperationalLaneRole.allCases.map(\.rawValue), fixture.operational_lane_roles)
     }
 
     private func loadFixture() throws -> Vocab {
