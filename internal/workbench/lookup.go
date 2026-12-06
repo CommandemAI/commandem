@@ -81,6 +81,16 @@ func LookupSlot(repo, baseProject, agent string) (*State, error) {
 		switch {
 		case strings.HasPrefix(line, "worktree "):
 			dir = strings.TrimPrefix(line, "worktree ")
+		case line == "detached" && dir != "" && samePath(dir, target):
+			// A slot left on a detached HEAD still owns its pool folder.
+			// Branch is empty: there is no ref to keep or delete, and
+			// Observe measures against HEAD.
+			state, err := Observe(dir, "HEAD", trunk)
+			if err != nil {
+				return nil, err
+			}
+			state.Agent, state.Branch = want, ""
+			return &state, nil
 		case strings.HasPrefix(line, "branch refs/heads/") && dir != "" && samePath(dir, target):
 			state, err := Observe(dir, strings.TrimPrefix(line, "branch refs/heads/"), trunk)
 			if err != nil {
