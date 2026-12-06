@@ -128,7 +128,7 @@ func TestApprovalProvenancePublishedBeforeClaudeDecision(t *testing.T) {
 
 func TestApprovalProvenancePublishedForAntigravityGateControl(t *testing.T) {
 	g, decisions, events := newTestAntigravityGate(t, "bypassPermissions")
-	command := "git -C " + strconv.Quote(g.workingDir) + " commit -m fixture"
+	command := "git -C " + strconv.Quote(g.workingDir) + " -c core.hooksPath=x commit -m fixture"
 	// Submit the actual classified tool request only. No command is executed.
 	forward, _ := targetDraftForward(t, g, "run_command", map[string]any{"CommandLine": command})
 	conn := dialAntigravityHook(t, g, string(forward))
