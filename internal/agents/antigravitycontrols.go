@@ -2,11 +2,12 @@ package agents
 
 import (
 	"encoding/json"
-	"github.com/CommandemAI/commandem/internal/policy"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 // Resolve a new target through its nearest existing parent. Unlike the
@@ -105,12 +106,14 @@ func antigravityProtectedControlCall(root string, p hookPayload, shell antigravi
 				return true
 			}
 			writes := false
-			switch name {
-			case "tee", "sed", "cp", "mv", "rm", "rmdir", "ln", "install", "touch", "truncate", "mkdir", "chmod", "chown", "git", "dd", "curl", "wget":
+			switch filepath.Base(name) {
+			case "git":
+				command, _, _ := antigravitySeparateRedirects(words)
+				if antigravityGitProtectedControl(root, command[1:]) {
+					return true
+				}
+			case "tee", "sed", "cp", "mv", "rm", "rmdir", "ln", "install", "touch", "truncate", "mkdir", "chmod", "chown", "dd", "curl", "wget":
 				writes = true
-			}
-			if antigravityGitStatus(words) || antigravityGitReadOnly(words) {
-				writes = false
 			}
 			for i := 1; i < len(words); i++ {
 				word := words[i]
@@ -156,31 +159,130 @@ func antigravityProtectedControlCall(root string, p hookPayload, shell antigravi
 	return false
 }
 
-// antigravityGitReadOnly reports a `git [-C dir]... <sub>` call whose
-// subcommand only reads (show, log, diff, status, rev-parse). The -C value is
-// the working directory, not a write target, so it must not be matched against
-// the hook config as an ancestor path. Anything that can name an output file
-// (--output) is not read-only here; redirects are still checked by the caller.
-func antigravityGitReadOnly(words []string) bool {
-	if len(words) == 0 || words[0] != "git" {
+// antigravityGitProtectedControl handles Git's operands separately from shell
+// redirects. Repeated -C flags resolve relative to the directory selected by
+// the preceding flag. They never themselves name a write target.
+func antigravityGitProtectedControl(root string, args []string) bool {
+	if _, bypass := policy.GitArgvHookBypass(args); bypass {
+		return true
+	}
+	cwd := root
+	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		option := args[0]
+		args = args[1:]
+		name, value, attached := strings.Cut(option, "=")
+		switch name {
+		case "--git-dir", "--work-tree":
+			return true
+		case "-C", "-c", "--config-env", "--namespace", "--super-prefix", "--attr-source":
+			if !attached {
+				if len(args) == 0 {
+					return true // Cannot establish the command's target.
+				}
+				value, args = args[0], args[1:]
+			}
+			if name != "-C" || value == "" {
+				continue
+			}
+			absolute, err := antigravityResolveControlPath(cwd, value)
+			if err != nil {
+				return true
+			}
+			cwd = absolute
+		case "--bare", "--exec-path":
+			return true
+		case "-p", "-P", "--paginate", "--no-pager", "--no-optional-locks", "--no-replace-objects",
+			"--no-lazy-fetch", "--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs":
+			continue
+		default:
+			return true // Do not interpret an unknown global option's operand as a subcommand.
+		}
+	}
+	if len(args) == 0 {
 		return false
 	}
-	i := 1
-	for i+1 < len(words) && words[i] == "-C" {
-		i += 2
+	subcommand, args := args[0], args[1:]
+	for i, arg := range args {
+		if arg == "--" {
+			break
+		}
+		if arg == "--output" && i+1 < len(args) && antigravityGitControlPath(root, cwd, args[i+1]) {
+			return true
+		}
+		if value, ok := strings.CutPrefix(arg, "--output="); ok && antigravityGitControlPath(root, cwd, value) {
+			return true
+		}
 	}
-	if i >= len(words) {
-		return false
-	}
-	switch words[i] {
-	case "show", "log", "diff", "status", "rev-parse":
+	switch subcommand {
+	case "checkout", "restore", "reset", "clean", "stash", "apply", "mv", "rm":
+		return antigravityGitTreeWrite(root, cwd, subcommand, args)
 	default:
 		return false
 	}
-	for _, word := range words[i+1:] {
-		if word == "--output" || strings.HasPrefix(word, "--output=") {
-			return false
+}
+
+func antigravityGitControlPath(root, cwd, path string) bool {
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(cwd, path)
+	}
+	// The original gate config stays protected even when Git runs elsewhere.
+	return antigravityProtectedControlPath(root, path)
+}
+
+func antigravityGitTreeWrite(root, cwd, subcommand string, args []string) bool {
+	repo := antigravityGitRoot(cwd)
+	// Patch destinations come from the patch itself, not its file name.
+	if subcommand == "apply" {
+		for _, arg := range args {
+			if arg == "--" {
+				break
+			}
+			if arg == "--unsafe-paths" {
+				return true
+			}
+		}
+		return antigravityGitControlPath(root, cwd, repo)
+	}
+	separated, pathCount := false, 0
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if !separated {
+			if arg == "--" {
+				separated = true
+				continue
+			}
+			if arg == "--pathspec-from-file" || strings.HasPrefix(arg, "--pathspec-from-file=") {
+				return antigravityGitControlPath(root, cwd, repo)
+			}
+			// A clean exclusion is not a pathspec. A clean with only
+			// exclusions can still remove the hook.
+			short, hasDash := strings.CutPrefix(arg, "-")
+			shortExclude := hasDash && short != "" && !strings.HasPrefix(short, "-") &&
+				strings.IndexByte(short, 'e') == len(short)-1
+			if subcommand == "clean" && (arg == "--exclude" || shortExclude) {
+				i++
+				continue
+			}
+			if strings.HasPrefix(arg, "-") {
+				continue
+			}
+		}
+		pathCount++
+		if strings.HasPrefix(arg, ":") || strings.ContainsAny(arg, "*?[") {
+			return antigravityGitControlPath(root, cwd, repo)
+		}
+		if antigravityGitControlPath(root, cwd, arg) {
+			return true
 		}
 	}
-	return true
+	switch subcommand {
+	case "checkout", "reset", "stash":
+		// Without an explicit pathspec separator, an operand may instead
+		// select another revision or stash and write the entire worktree.
+		return !separated && antigravityGitControlPath(root, cwd, repo)
+	case "clean":
+		return pathCount == 0 && antigravityGitControlPath(root, cwd, cwd)
+	default:
+		return false
+	}
 }
