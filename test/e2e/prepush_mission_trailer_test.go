@@ -126,3 +126,26 @@ func TestPrePushMissionTrailerOnlyNewCommitsAndMerges(t *testing.T) {
 		t.Fatalf("merge with unknown id not refused: exit=%d\n%s", code, errb)
 	}
 }
+
+func TestPrePushMissionTrailerAcceptsMissionCreatedAfterBranchBase(t *testing.T) {
+	// 2026-12-04 twice: a branch commit cites a Mission that was created on
+	// main after the branch base. The id is absent from the commit's own tree
+	// but present in the pushed tip's tree once main is merged in, so it must
+	// be accepted; a truly unknown id must still be refused.
+	home, work := newMissionRepo(t)
+	mustHookGit(t, home, work, "checkout", "-q", "-b", "side")
+	commitFile(t, home, work, "a.go", "package main\n", "fix: branch work\n\nMission: m-dddddddd")
+	mustHookGit(t, home, work, "checkout", "-q", "main")
+	stageFile(t, home, work, missionDir+"m-dddddddd.toml", missionToml("m-dddddddd", "next"))
+	mustHookGit(t, home, work, "commit", "-qm", "docs(roadmap): file a new Mission\n\nMission: m-dddddddd")
+	mustHookGit(t, home, work, "checkout", "-q", "side")
+	mustHookGit(t, home, work, "merge", "-q", "--no-ff", "main", "-m", "Merge: main into side\n\nMission: m-dddddddd")
+	if _, errb, code := hookGit(t, home, work, nil, "push", "-q", "origin", "side"); code != 0 {
+		t.Fatalf("trailer naming a Mission present in the pushed tip refused (exit %d)\n%s", code, errb)
+	}
+	// Control: an id absent from the tip too is still refused.
+	commitFile(t, home, work, "b.go", "package main\n", "fix: typo id\n\nMission: m-deadbeef")
+	if _, errb, code := hookGit(t, home, work, nil, "push", "-q", "origin", "side"); code == 0 || !strings.Contains(errb, "m-deadbeef") {
+		t.Fatalf("id missing from the tip not refused: exit=%d\n%s", code, errb)
+	}
+}

@@ -38,6 +38,8 @@ const (
 	JobRunning = "running"
 	JobDone    = "done"
 	JobGone    = "gone" // never ran to completion: see Reason
+	// JobCanceled: an operator dropped the job with `slot cancel` (Reason says who and how).
+	JobCanceled = "canceled"
 )
 
 const (
@@ -75,6 +77,7 @@ type Job struct {
 	ExitCode      *int      `json:"exit_code,omitempty"`
 	Signal        string    `json:"signal,omitempty"`         // catchable signal that ended the wait
 	Log           string    `json:"log,omitempty"`            // detached jobs: where the command's output went
+	LaunchdLabel  string    `json:"launchd_label,omitempty"`  // detached jobs handed to launchd: the job's launchd label (differs from the job id)
 	NotifyAddress string    `json:"notify_address,omitempty"` // exact lane authenticated by the launcher
 	NotifyProject string    `json:"notify_project,omitempty"` // project from the same ledger row
 }
@@ -307,7 +310,7 @@ func ObserveJobs(now time.Time, alive JobAlive) []Job {
 			j.Reason = goneReason(j, now)
 			_ = WriteJob(j)
 		}
-		if j.State == JobDone || j.State == JobGone {
+		if j.State == JobDone || j.State == JobGone || j.State == JobCanceled {
 			end := j.EndedAt
 			if end.IsZero() {
 				end = j.QueuedAt

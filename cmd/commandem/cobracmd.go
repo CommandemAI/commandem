@@ -588,13 +588,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("no-browser", false, "With enroll and create: print the confirmation page address instead of opening the browser.")
 				fs.Duration("wait", 0, "With enroll and create: how long to wait for the browser confirmation (default 10m).")
 			}, cmdOrg),
-		leafCobra("slot [run|status|stats] [-- <command>...]", "Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), show who holds them (`slot status`), or summarize wait and run times (`slot stats`).",
+		leafCobra("slot [run|status|stats|cancel] [-- <command>...]", "Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), show who holds them (`slot status`), summarize wait and run times (`slot stats`), or drop a stale queued or running job (`slot cancel <job-id>` or `slot cancel --label L`).",
 			func(fs *pflag.FlagSet) {
 				fs.String("label", "", "With run: a name shown to waiters and in status.")
 				fs.String("priority", "", "With run: fast (reserved fast slot, never demoted), normal, background (nice 10), or release (an RC build the owner waits on: queues ahead of normal and background jobs, bypasses the load hold below the hard ceiling, never interrupts a running job; refused in unattended runs and plugins); default by label.")
 				fs.Int("tail", 0, "With run: keep only the last N lines of the command's output (stdout and stderr together) and print them when it ends; the command's exit code is kept. Use instead of piping to tail.")
 				fs.String("since", "", "With stats: only runs that finished within this window (e.g. 90m, 36h, 7d).")
-				fs.Bool("json", false, "With status or stats: emit machine-readable output.")
+				fs.Bool("yes", false, "With cancel: skip the confirmation (required with --json or without a terminal).")
+				fs.Bool("json", false, "With status, stats or cancel: emit machine-readable output.")
 			}, cmdSlot),
 		leafCobra("vm lease <take|renew|release|ls|reap> [<vm>]", "Fleet-wide lease on a Tart VM or simulator so lanes stop colliding (`reap` is a dry run; `--apply` clears dead or expired leases and stops only VMs it reaped).",
 			func(fs *pflag.FlagSet) {

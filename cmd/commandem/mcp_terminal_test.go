@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/llm"
 	"github.com/CommandemAI/commandem/internal/terminals"
 	"github.com/CommandemAI/commandem/internal/termshare"
 )
@@ -32,7 +33,7 @@ func TestMCPTerminalReadHonorsAllowlist(t *testing.T) {
 	alpha := registerMCPProject(t, home, "alpha", "alpha-marker")
 	registerMCPProject(t, home, "beta", "beta-marker")
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*mcpTerminalReadBudget(llm.LoadAvg1(), runtime.NumCPU())+30*time.Second)
 	defer cancel()
 	m := terminals.Default()
 	canon, _ := os.Readlink(alpha)
@@ -65,10 +66,17 @@ func TestMCPTerminalReadHonorsAllowlist(t *testing.T) {
 	// the shared read got an empty window (push 26, text "" lines 0). Wait on
 	// the content through the holder directly: reads through the tool are
 	// logged, and the access rows below are counted.
-	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+	// The wait is load-scaled and a miss fails here by name, not later as an
+	// empty shared read (flake under load, 2026-12-04, Mission m-8440db10).
+	seen := false
+	for deadline := time.Now().Add(mcpTerminalReadBudget(llm.LoadAvg1(), runtime.NumCPU())); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		if text, err := m.Hardcopy(ctx, "alpha", alpha, s.ID); err == nil && strings.Contains(text, "hello-from-alpha") {
+			seen = true
 			break
 		}
+	}
+	if !seen {
+		t.Fatalf("the shell never printed within the load-scaled budget (load %.0f, %d CPUs)", llm.LoadAvg1(), runtime.NumCPU())
 	}
 
 	// Scoped to alpha: the tools are listed, beta cannot be resolved at all.
@@ -126,5 +134,27 @@ func TestMCPTerminalReadHonorsAllowlist(t *testing.T) {
 	resp := mcpServeLines(t, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"commandem_terminal_read","arguments":{"project":"alpha","tab":"`+s.ID+`"}}}`)
 	if len(resp) != 1 || resp[0].Error == nil || resp[0].Error.Code != -32601 {
 		t.Fatalf("tool outside --tools reached its body: %+v", resp)
+	}
+}
+
+// The terminal read budget grows with machine load: a fixed 15 s read timed
+// out on a loaded machine while the same read took well under a second alone.
+func TestMCPTerminalReadBudgetScalesWithLoad(t *testing.T) {
+	cases := []struct {
+		load float64
+		cpus int
+		want time.Duration
+	}{
+		{0, 12, 15 * time.Second},     // idle: the base budget
+		{6, 12, 15 * time.Second},     // under one runnable per core
+		{24, 12, 30 * time.Second},    // 2 per core doubles it
+		{120, 12, 120 * time.Second},  // 10 per core clamps to 8x
+		{400, 12, 120 * time.Second},  // capped at 8x the base
+		{50, 0, 15 * time.Second * 8}, // unknown CPU count: treated as 1 CPU, capped
+	}
+	for _, c := range cases {
+		if got := mcpTerminalReadBudget(c.load, c.cpus); got != c.want {
+			t.Errorf("budget(load %.0f, %d cpus) = %s, want %s", c.load, c.cpus, got, c.want)
+		}
 	}
 }

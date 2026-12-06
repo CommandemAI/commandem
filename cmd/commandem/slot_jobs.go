@@ -246,9 +246,9 @@ func slotJobLine(j buildslot.Job, now time.Time) string {
 		if requester == "" {
 			requester = "unknown"
 		}
-		return fmt.Sprintf("  job %s  queued%s  %s  waiting %s%s  requester: %q", j.ID, pos, labelOrDash(j.Label), age, hold, requester)
+		return fmt.Sprintf("  job %s  queued%s  %s  waiting %s%s  requester: %q%s", j.ID, pos, labelOrDash(j.Label), age, hold, requester, launchdSuffix(j))
 	case buildslot.JobRunning:
-		return fmt.Sprintf("  job %s  running  %s  for %s", j.ID, labelOrDash(j.Label), now.Sub(j.StartedAt).Round(time.Second))
+		return fmt.Sprintf("  job %s  running  %s  for %s%s", j.ID, labelOrDash(j.Label), now.Sub(j.StartedAt).Round(time.Second), launchdSuffix(j))
 	case buildslot.JobDone:
 		code := -1
 		if j.ExitCode != nil {
@@ -256,7 +256,19 @@ func slotJobLine(j buildslot.Job, now time.Time) string {
 		}
 		return fmt.Sprintf("  job %s  done  %s  exit %d", j.ID, labelOrDash(j.Label), code)
 	}
+	if j.State == buildslot.JobCanceled {
+		return fmt.Sprintf("  job %s  CANCELED  %s  %s", j.ID, labelOrDash(j.Label), j.Reason)
+	}
 	return fmt.Sprintf("  job %s  GONE  %s  did not run: %s", j.ID, labelOrDash(j.Label), j.Reason)
+}
+
+// launchdSuffix names the launchd job behind a detached job, so a stale one
+// can be matched without guessing (`slot cancel` does the removal).
+func launchdSuffix(j buildslot.Job) string {
+	if j.LaunchdLabel == "" {
+		return ""
+	}
+	return "  launchd: " + j.LaunchdLabel
 }
 
 func labelOrDash(s string) string {
@@ -319,7 +331,7 @@ func slotShowJob(id string, jsonOut bool) int {
 	if found.State == buildslot.JobDone && found.ExitCode != nil && *found.ExitCode != 0 {
 		return *found.ExitCode & 0xff
 	}
-	if found.State == buildslot.JobGone {
+	if found.State == buildslot.JobGone || found.State == buildslot.JobCanceled {
 		return 1
 	}
 	return 0
