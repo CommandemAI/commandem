@@ -31,7 +31,9 @@ import (
 // Schema 9 fences older writers from rewriting authoritative staff seat bindings.
 // Schema 10 fences older writers from dropping the sub-agent task id the
 // SubagentStop hook matches on.
-const CurrentSchemaVersion = 10
+// Schema 11 fences older writers from dropping the report keys, which would
+// resend every receipt to the lead.
+const CurrentSchemaVersion = 11
 
 // BaseSchemaVersion identifies pre-handoff records.
 const BaseSchemaVersion = 3
@@ -213,13 +215,16 @@ type Member struct {
 	InProcess      bool   `json:"in_process,omitempty"` // runs inside the coordinator's process
 	// FailFirstClaimed is a CLAIM that this check failed on the unchanged base.
 	// Only a verifier record can make it "seen"; a claim alone never verifies.
-	FailFirstClaimed string     `json:"fail_first_claimed,omitempty"`
-	Tokens           int64      `json:"tokens,omitempty"`   // reported
-	CostUSD          float64    `json:"cost_usd,omitempty"` // reported
-	JoinedAt         time.Time  `json:"joined_at"`
-	HeartbeatAt      time.Time  `json:"heartbeat_at"`
-	LeftAt           *time.Time `json:"left_at,omitempty"`
-	LeaveReason      string     `json:"leave_reason,omitempty"`
+	FailFirstClaimed string    `json:"fail_first_claimed,omitempty"`
+	Tokens           int64     `json:"tokens,omitempty"`   // reported
+	CostUSD          float64   `json:"cost_usd,omitempty"` // reported
+	JoinedAt         time.Time `json:"joined_at"`
+	HeartbeatAt      time.Time `json:"heartbeat_at"`
+	// FirstBeatAt is the first beat after joining (additive). A record
+	// without it that never moved HeartbeatAt past JoinedAt has never beat.
+	FirstBeatAt *time.Time `json:"first_beat_at,omitempty"`
+	LeftAt      *time.Time `json:"left_at,omitempty"`
+	LeaveReason string     `json:"leave_reason,omitempty"`
 	// DepartureHead is the exact clean checkout revision observed at leave.
 	DepartureHead string `json:"departure_head,omitempty"`
 	// BuildLabel is the heavy.sh label of the build this member is waiting on or
@@ -365,6 +370,10 @@ type Squadron struct {
 	Queue        *TaskQueue    `json:"queue,omitempty"`
 	Members      []Member      `json:"members"`
 	Events       []Event       `json:"events,omitempty"`
+	// Reported lists the report keys already sent to the lead, and
+	// ReportBatches the receipts sent (additive; see reports.go).
+	Reported      []string      `json:"reported,omitempty"`
+	ReportBatches []ReportBatch `json:"report_batches,omitempty"`
 }
 
 var idRE = regexp.MustCompile(`^sq-[0-9a-f]{8}$`)
