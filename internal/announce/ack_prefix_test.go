@@ -37,3 +37,13 @@ func TestRecordActedResolvesAUniqueNumericPrefix(t *testing.T) {
 		t.Fatalf("an unknown prefix must stay not found, got %v", err)
 	}
 }
+
+// A bare numeric id for a note that is still staged (no receipt yet) must
+// resolve to it rather than read "not found" (post-landing audit).
+func TestLookupReceiptResolvesAStagedNoteByNumericPrefix(t *testing.T) {
+	now := stageAckFixture(t, "1796611111-cccccccccccc")
+	got, err := LookupReceipt("1796611111", now)
+	if err != nil || got.ID != "1796611111-cccccccccccc" {
+		t.Fatalf("staged note by prefix = %+v, %v", got, err)
+	}
+}
