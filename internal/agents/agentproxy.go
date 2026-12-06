@@ -688,6 +688,14 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				continue
 			}
 			turnOpts := privacyTurnOpts(opts, msg, "turn")
+			if agent.Name() == "antigravity" && msg.AntigravityModel != nil {
+				if !validAntigravityModelChoice(*msg.AntigravityModel) {
+					emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: "Antigravity: invalid model selection; the message was not sent"})
+					continue
+				}
+				turnOpts.Model = msg.AntigravityModel.Selector
+				turnOpts.Effort = "" // The effort is encoded in the exact catalog selector.
+			}
 			if negotiatedACPImages && len(msg.Images) > 0 {
 				if turnOpts.PrivacyAuthorization != nil {
 					emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: "ACP image attachments cannot use a text-only privacy authorization; no part of this message was sent"})
@@ -743,7 +751,18 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				// Stop between a vendor result and this completion can emit
 				// both success and interrupted for the same desktop turn.
 				var terminal *ChatEvent
+				modelDisclosed := false
 				emitTurn := func(e ChatEvent) {
+					if agent.Name() == "antigravity" && e.Event == "session" && !modelDisclosed {
+						modelDisclosed = true
+						model := firstNonEmpty(turnOpts.Model, "default")
+						e.Model = model
+						disclosure := "Antigravity model: " + model
+						if choice := msg.AntigravityModel; choice != nil && choice.RequestedEffort != "" && choice.RequestedEffort != choice.AppliedEffort {
+							disclosure += ". Effort: " + choice.RequestedEffort + " not offered, using " + firstNonEmpty(choice.AppliedEffort, "provider default")
+						}
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Model: model, Text: disclosure})
+					}
 					if e.Event == "result" || e.Event == "error" {
 						terminal = &e
 					} else {
