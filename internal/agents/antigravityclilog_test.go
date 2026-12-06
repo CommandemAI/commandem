@@ -12,22 +12,37 @@ import (
 )
 
 func TestAntigravityFailedTurnUsesOnlyItsOwnCLILogQuota(t *testing.T) {
-	for _, outcome := range []string{"quota", "warnings", "another process", "old quota", "other profile", "successful turn"} {
+	for _, outcome := range []string{"quota", "child profile", "warnings", "another process", "old quota", "other profile", "successful turn"} {
 		t.Run(outcome, func(t *testing.T) {
 			agyLimitsEnv(t)
 			ctx := context.Background()
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestAntigravityCLILogChild$")
 			cmd.Dir = t.TempDir()
 			cmd.Env = append(os.Environ(), "COMMANDEM_AGY_CLI_LOG_FIXTURE="+outcome)
+			if outcome == "child profile" {
+				cmd.Env = append(cmd.Env, "HOME="+t.TempDir())
+			}
 			if outcome == "other profile" {
 				cmd.Env = append(cmd.Env, "COMMANDEM_AGY_CLI_LOG_OTHER_HOME="+t.TempDir())
 			}
-			_, err := runAntigravityTurnCmd(ctx, ChatOpts{Account: "fixture-profile"},
+			sid, err := runAntigravityTurnCmd(ctx, ChatOpts{Account: "fixture-profile"},
 				&antigravityAgent{}, cmd, "", func(ChatEvent) {})
+			if cmd.Process == nil || cmd.ProcessState == nil {
+				t.Fatalf("provider fixture did not run to completion: %v", err)
+			}
+			if outcome == "successful turn" {
+				if err != nil || sid != "fixture-id" {
+					t.Fatalf("expected successful fixture turn, got session %q, error %v", sid, err)
+				}
+			} else if err == nil {
+				t.Fatal("failed fixture turn returned no error")
+			}
 			var quota *QuotaExhaustedError
 			got := errors.As(err, &quota)
-			if got != (outcome == "quota") {
-				t.Fatalf("observed quota = %v; generic failed turn diagnostics must only use its own log's account 429", got)
+			wantQuota := outcome == "quota" || outcome == "child profile"
+			if got != wantQuota {
+				t.Fatalf("observed quota = %v, want %v; provider exit %d, error type %T: %v",
+					got, wantQuota, cmd.ProcessState.ExitCode(), err, err)
 			}
 			limits := AntigravityLimits()
 			if !got {
