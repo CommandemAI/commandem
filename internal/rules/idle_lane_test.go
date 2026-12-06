@@ -329,3 +329,54 @@ func TestReadyWorkForResolvesOnlyCompletedMissionDependencies(t *testing.T) {
 		})
 	}
 }
+
+func TestIdleLaneParkedProducesNoWake(t *testing.T) {
+	lanes, work := idleFixture(15*time.Minute, "claude-3")
+	lanes[0].ParkedUntil = admNow.Add(time.Hour)
+	lanes[0].ParkReason = "waiting on the owner"
+	if got := IdleLaneTriggers(admNow, 0, lanes, work); len(got) != 0 {
+		t.Fatalf("parked idle lane woke: %+v", got)
+	}
+	lanes[0].ParkedUntil = time.Time{}
+	lanes[0].ParkCondition = "until the owner answers"
+	if got := IdleLaneTriggers(admNow, 0, lanes, work); len(got) != 0 {
+		t.Fatalf("condition-parked lane woke: %+v", got)
+	}
+	lanes[0].ParkCondition = ""
+	lanes[0].ParkedUntil = admNow.Add(-time.Minute)
+	if got := IdleLaneTriggers(admNow, 0, lanes, work); len(got) != 1 {
+		t.Fatalf("expired park still suppressed the wake: %+v", got)
+	}
+}
+
+func TestIdleLaneUnparkedStillWakesBesideAParkedLane(t *testing.T) {
+	parked, work := idleFixture(15*time.Minute, "claude-3")
+	parked[0].ParkedUntil = admNow.Add(time.Hour)
+	parked[0].ParkReason = "standing down"
+	open := AdmIdleLane{Key: "addr-2", Name: "claude-4", Project: "P", Agent: "claude", IdleSince: admNow.Add(-20 * time.Minute)}
+	got := IdleLaneTriggers(admNow, 0, append(parked, open), work)
+	if len(got) != 1 || !strings.Contains(got[0].Evidence, "claude-4") || strings.Contains(got[0].Evidence, "claude-3") {
+		t.Fatalf("unparked sibling wake = %+v", got)
+	}
+}
+
+func TestReadyWorkForWatchingIsNeverTheTopReadyItem(t *testing.T) {
+	watching := readyWorkForFixture([]registry.Mission{{
+		Status: "now", Title: "Flake", Tasks: []registry.MissionTask{
+			{Id: "t-7b591083", Title: "mounted recall flake", State: "watching"},
+		},
+	}}, admNow)
+	if watching.Count != 0 || watching.Top != "" || watching.TopTaskID != "" {
+		t.Fatalf("watching task became ready: %+v", watching)
+	}
+	mixed := readyWorkForFixture([]registry.Mission{{
+		Status: "now", Title: "Flake", Tasks: []registry.MissionTask{
+			{Id: "t-7b591083", Title: "mounted recall flake", State: "watching"},
+			{Id: "t-bbbb0002", Title: "blocked on a sign-in", State: "blocked"},
+			{Id: "t-cccc0003", Title: "write the fix"},
+		},
+	}}, admNow)
+	if mixed.Count != 1 || mixed.Top != "write the fix" || mixed.TopTaskID != "t-cccc0003" {
+		t.Fatalf("watching or blocked counted as ready: %+v", mixed)
+	}
+}
