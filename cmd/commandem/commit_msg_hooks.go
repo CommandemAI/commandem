@@ -34,7 +34,7 @@ type commitMsgHookResult struct {
 	Detail  string `json:"detail,omitempty"`
 }
 
-func installCommitMessageHooks(jsonOut bool) int {
+func installCommitMessageHooks(jsonOut, apply bool) int {
 	projects, err := registry.Load()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: hooks: %v\n", err)
@@ -47,19 +47,28 @@ func installCommitMessageHooks(jsonOut bool) int {
 		if isAgentWorkbenchConfig(project) {
 			continue
 		}
-		result := installCommitMessageHook(project, seen)
+		var result commitMsgHookResult
+		if apply {
+			result = installCommitMessageHook(project, seen)
+		} else {
+			// Dry run (CLI convention: a multi-repo write needs --apply).
+			result = commitMsgHookResult{Project: project.Name, Status: "would_install", Detail: project.WorkingDir}
+		}
 		if result.Status == "blocked" {
 			exit = 1
 		}
 		results = append(results, result)
 	}
 	if jsonOut {
-		if err := json.NewEncoder(os.Stdout).Encode(results); err != nil {
+		if err := json.NewEncoder(os.Stdout).Encode(map[string]any{"commit_msg_hooks": results, "applied": apply}); err != nil {
 			return 1
 		}
 	} else {
 		for _, r := range results {
 			fmt.Printf("%-10s %s %s\n", r.Status, r.Project, r.Detail)
+		}
+		if !apply {
+			fmt.Println("dry run: nothing was written; rerun with --apply to install.")
 		}
 	}
 	return exit

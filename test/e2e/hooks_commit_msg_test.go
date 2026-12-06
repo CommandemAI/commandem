@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,7 +50,26 @@ func TestHooksInstallCommitMsgFleet(t *testing.T) {
 		}
 	}
 
-	out, stderr, code := c.run("hooks", "--install-commit-msg")
+	// Dry run by default (a multi-repo write needs --apply): a named-key JSON
+	// object and no hook written anywhere.
+	dry, dryErr, dryCode := c.run("hooks", "--install-commit-msg", "--json")
+	var plan struct {
+		Hooks []struct {
+			Project string `json:"project"`
+			Status  string `json:"status"`
+		} `json:"commit_msg_hooks"`
+		Applied bool `json:"applied"`
+	}
+	if dryCode != 0 || json.Unmarshal([]byte(dry), &plan) != nil || plan.Applied || len(plan.Hooks) == 0 || plan.Hooks[0].Status != "would_install" {
+		t.Fatalf("dry run must print {commit_msg_hooks:[...would_install], applied:false} (exit %d):\n%s\n%s", dryCode, dry, dryErr)
+	}
+	for _, fixture := range fixtures {
+		if _, err := os.Stat(filepath.Join(fixture.dir, ".git", "hooks", "commit-msg")); err == nil {
+			t.Fatalf("dry run wrote a hook into %s", fixture.name)
+		}
+	}
+
+	out, stderr, code := c.run("hooks", "--install-commit-msg", "--apply")
 	for _, fixture := range fixtures {
 		t.Run(fixture.name, func(t *testing.T) {
 			before, err := identityGit(t, c.home, fixture.dir, "rev-parse", "HEAD")
