@@ -65,7 +65,7 @@ upstream license and provenance travel with the skill in its
 
 `AgentIcon.swift` uses geometry from the Claude, OpenAI, Gemini,
 Antigravity, and Grok marks for service identification. The marks remain
-the property of their respective owners. Commandem's MIT license does not
+the property of their respective owners. Commandem's Apache-2.0 license does not
 grant trademark rights or imply endorsement. Sources and geometry selections
 are recorded in the [agent mark provenance notice](docs/assets/agent-icons/NOTICE.json).
 
@@ -179,4 +179,4 @@ Commandem **shells out** to the `claude`, `gh`, `gemini`, and `codex` CLIs as
 subprocesses and bundles none of their code. It deliberately does not use the
 Anthropic SDK (the Commercial ToS bars reverse-engineering the internal
 protocol). Those tools are licensed and distributed by their own vendors;
-Commandem's MIT license covers only Commandem's own code.
+Commandem's Apache-2.0 license covers only Commandem's own code.
