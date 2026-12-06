@@ -46,6 +46,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/privacyreceipt"
 	"github.com/CommandemAI/commandem/internal/privacyrecovery"
 	"github.com/CommandemAI/commandem/internal/reseed"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 	"github.com/CommandemAI/commandem/internal/sources/claude"
 	"github.com/CommandemAI/commandem/internal/stashguard"
 	"github.com/CommandemAI/commandem/internal/store"
@@ -1712,6 +1713,10 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 	if err := eff.ReadError(); err != nil {
 		return nil, nil, nil, false, err
 	}
+	writableRoots, confined := sandbox.ApprovedSpawnRoots(ctx)
+	if confined && (!opts.InteractiveApproval || opts.Unattended || settingsJSON == "") {
+		return nil, nil, nil, false, errors.New("chat: Claude write confinement requires a watched approval hook")
+	}
 	for peekAttempt := 0; ; peekAttempt++ {
 		tierEnv, tierCommand, tierErr := TierSpawn(opts.WorkingDir, opts.Model)
 		if tierErr != nil {
@@ -1726,7 +1731,17 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 		if hookErr != nil {
 			return nil, nil, nil, false, hookErr
 		}
-		c := exec.CommandContext(ctx, claudeBin, argv...)
+		name := claudeBin
+		if confined {
+			// The owner-approved handoff supplies all writable roots. Do not
+			// infer grants from cwd, Claude's config directory, or the environment.
+			var wrapErr error
+			name, argv, wrapErr = sandbox.WrapWithApprovedRoots(name, argv, nil, writableRoots, nil, false)
+			if wrapErr != nil {
+				return nil, nil, nil, false, fmt.Errorf("chat: Claude write confinement: %w", wrapErr)
+			}
+		}
+		c := exec.CommandContext(ctx, name, argv...)
 		c.Dir = opts.WorkingDir
 		c.Env = append(claudebin.CleanEnvAt(opts.AgentHome), tierEnv...) // strip nested-session markers and select account
 		applyRunID(c, ctx)                                               // privacy of this chat reaches tool calls it makes
@@ -2222,6 +2237,19 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 	// deadlock (the chat hangs with no hello/ready -- looks like a crash).
 	// So: skip the peek entirely for a fresh session, and bound it with a
 	// read deadline when resuming.
+	discloseClaudeSandbox := func() {
+		if roots, confined := sandbox.ApprovedSpawnRoots(ctx); confined {
+			mode := opts.Mode
+			if mode == "" {
+				mode = "default"
+			}
+			disclosure := sandbox.SpawnDisclosure{
+				Mode: mode, Profile: "seatbelt-write-confined",
+				WritableRoots: roots, ApprovalGate: "Commandem PreToolUse",
+			}
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: disclosure.Notice()})
+		}
+	}
 	var stderr strings.Builder
 	requestedResume := opts.ResumeID
 	cmd, stdin, stdoutReader, resumeFellBack, serr := spawnClaudeAttempt(
@@ -2284,6 +2312,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 		// prior turn's cache-eligible prefix (mission m-b78d462e task 2).
 		ContinuityReason: continuityWireValue(effectiveContinuityReason(opts)),
 	})
+	discloseClaudeSandbox()
 	tlog("emitted hello")
 
 	// convTail keeps a bounded rolling window of the conversation for the
@@ -2813,6 +2842,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 				continue
 			}
 			cmd, stdin, stdoutReader = newCmd, newStdin, newStdoutReader
+			discloseClaudeSandbox()
 			switcher.setEnabled(liveModelSwitchAvailability(opts.WorkingDir))
 			break
 		}
