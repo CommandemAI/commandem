@@ -125,6 +125,7 @@ private struct LaunchWindowOpener: View {
                 // Register the global summon hotkey (⌃⌥⌘P) once. Also guarded
                 // against the snapshot harness inside register().
                 GlobalHotKey.shared.register()
+                AdmiralShortcutSettings.shared.refreshRegistration()
                 guard !CommandemApp.didOpenAtLaunch else { return }
                 CommandemApp.didOpenAtLaunch = true
                 CommandemApp.raiseOrOpen(openWindow, because: "launch")
@@ -133,6 +134,10 @@ private struct LaunchWindowOpener: View {
             // wherever the user is (the callback can't touch SwiftUI directly).
             .onReceive(NotificationCenter.default.publisher(for: .commandemSummon)) { _ in
                 CommandemApp.raiseOrOpen(openWindow, because: "summon")
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .commandemOpenAdmiral)) { _ in
+                AdmiralShortcutRoute.open(setCommand: { model.pendingWindowCommand = $0 },
+                    raiseWindow: { CommandemApp.raiseOrOpen(openWindow, because: "admiral-shortcut") })
             }
             .onReceive(NotificationCenter.default.publisher(for: .commandemOpenApproval)) { note in
                 let id = note.userInfo?["reference"] as? String ?? ""
@@ -1715,6 +1720,8 @@ struct MenuContent: View {
         // (not an SF symbol) so the green/orange fill survives NSMenu's
         // template tinting.
         let mood = bearMood(model)
+        AdmiralTrayMenuItem()
+        Divider()
         Label {
             Text(mood.isQuiet
                 ? (model.streamConnected ? "Commandem is running" : "Commandem is reconnecting…")
