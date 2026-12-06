@@ -12,6 +12,9 @@ type antigravityShellAnalysis struct {
 	Commands     [][]string
 	HomeCommands []string
 	Uncertain    bool
+	// Cwd is the literal path of a leading `cd <path> &&` prefix, relative
+	// paths in the commands are resolved against it. Empty when absent.
+	Cwd string
 }
 
 func antigravityAnalyzeShell(command string) antigravityShellAnalysis {
@@ -19,6 +22,16 @@ func antigravityAnalyzeShell(command string) antigravityShellAnalysis {
 }
 
 func antigravityAnalyzeShellDepth(command string, depth int, full bool) (out antigravityShellAnalysis) {
+	// `cd <literal> && <cmd>` is <cmd> run in <path>: classify <cmd> exactly
+	// as it would be standalone. The path is kept as the working directory
+	// for the protected-control check, which resolves relative operands.
+	if depth == 0 {
+		if path, rest, ok := antigravityCDPrefix(command); ok {
+			out = antigravityAnalyzeShellDepth(rest, 0, full)
+			out.Cwd = path
+			return out
+		}
+	}
 	segments, uncertain := antigravityShellWords(command, full)
 	out.Uncertain = uncertain
 	for _, words := range segments {
