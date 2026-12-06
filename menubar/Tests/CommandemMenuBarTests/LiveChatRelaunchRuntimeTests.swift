@@ -319,6 +319,52 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
             XCTAssertTrue(f.calls("turns").isEmpty, "restart mode Off reattaches without spending a turn")
         }
     }
+    func testRelaunchThenQuitPreservesActiveTabsAndBootstrapsAdmiralFirst() async throws {
+        try await fixture(tabs: 2) { f in
+            f.defaults.set(f.keys[1], forKey: AdmiralTab.namespaceKey)
+            LiveChatRelaunchRecovery.active = f.recovery()
+            for index in 0..<2 {
+                let chat = ChatRegistry.shared.chat(project: f.project, key: f.keys[index], agent: "codex")
+                chat.start(commandemPath: f.cli.path, project: f.project, mode: "default",
+                           resume: "owned-relaunch-\(index)", agent: "codex",
+                           allowResumeContinuation: false, requireExactResume: true)
+                let ready = await wait { chat.canAcceptNamedAnnounce }
+                XCTAssertTrue(ready)
+                chat.rememberRelaunchActivity(Date().addingTimeInterval(-3600))
+            }
+            // The Relaunch button drains the registry, then AppKit calls the
+            // ordinary quit delegate against that same (now empty) registry.
+            await withCheckedContinuation { done in
+                ChatRegistry.shared.stopAllForQuit(boundSeconds: 0, forRelaunch: true) { done.resume() }
+            }
+            await withCheckedContinuation { done in
+                ChatRegistry.shared.stopAllForQuit(boundSeconds: 0) { done.resume() }
+            }
+
+            // XCTest keeps the registry singleton alive across the simulated
+            // app boundary. The real successor starts with a fresh history preload.
+            ChatRegistry.shared.resetStartupHistoryForTesting()
+            let reader = LiveChatRelaunchJournal(directory: f.directory)
+            let saved = await reader.take()
+            XCTAssertEqual(saved?.count, 2, "The AppKit quit callback must preserve the first drain's journal")
+            var trace: [String] = []
+            let recovery = LiveChatRelaunchRecovery(
+                journal: LiveChatRelaunchJournal(directory: f.directory), trace: { trace.append($0) })
+            LiveChatRelaunchRecovery.active = recovery
+            recovery.resume(model: f.model)
+            await recovery.waitForCompletion()
+            XCTAssertEqual(Array(f.calls().compactMap { $0["sid"] as? String }.dropFirst(2)),
+                           ["owned-relaunch-1", "owned-relaunch-0"], trace.joined(separator: "\n"))
+            let bootstrap = trace.firstIndex { $0.hasPrefix("ADMIRAL-BOOTSTRAP") && $0.contains("outcome=starting") }
+            let otherRestore = trace.firstIndex {
+                $0.hasPrefix("RELAUNCH-RESTORE step=start ") && $0.contains("session=\"owned-relaunch-0\"")
+            }
+            XCTAssertNotNil(bootstrap, "Bootstrap needs an explicit start trace")
+            XCTAssertNotNil(otherRestore, "Expected a restore trace for the ordinary tab")
+            if let bootstrap, let otherRestore { XCTAssertLessThan(bootstrap, otherRestore) }
+        }
+    }
+
     func testAdmiralStartsBeforeVisibleTabAfterTwoDaysIdle() async throws {
         try await fixture(tabs: 2) { f in
             f.defaults.set(f.keys[1], forKey: AdmiralTab.namespaceKey)
