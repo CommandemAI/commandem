@@ -729,8 +729,15 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			if interactive {
 				decisions = make(chan decisionLine, 16)
 				turnOpts.approvalDecisions = decisions
-				approvalBridge, _ = newProviderApprovalBridge(opts.Project, opts.Incognito,
+				var bridgeErr error
+				approvalBridge, bridgeErr = newProviderApprovalBridge(opts.Project, opts.Incognito,
 					opts.approvalTimeout, decisions)
+				if bridgeErr != nil {
+					// Fail visibly (m-88c1f9a0): without the bridge, notification,
+					// inbox and phone answers cannot reach this turn's cards.
+					emit(ChatEvent{Event: "message", Role: "system", Ts: nowRFC(),
+						Text: "Approvals for this turn can only be answered in this chat: the remote approval bridge could not start (" + bridgeErr.Error() + ")."})
+				}
 			}
 			turnSeq++
 			seq := turnSeq
@@ -761,6 +768,10 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 						bridge.observe(e)
 						copyTurn.observe(e)
 						emit(e)
+						if why := bridge.takePersistError(); why != "" {
+							emit(ChatEvent{Event: "message", Role: "system", Ts: nowRFC(),
+								Text: "This approval can only be answered in this chat: its remote approval target could not be saved (" + why + ")."})
+						}
 					}
 				}
 				var manifest contextmanifest.Manifest
