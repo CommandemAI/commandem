@@ -8,13 +8,13 @@ version = "0.0.1"
 description = "Commandem is a Go binary. This package reserves the name and points at the real installer (download the Mac app from https://commandem.ai)."
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "MIT" }
+license = { text = "Apache-2.0" }
 authors = [{ name = "Scarcrux" }]
 keywords = ["commandem", "cli", "coding-agents", "command-center"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Environment :: Console",
-  "License :: OSI Approved :: MIT License",
+  "License :: OSI Approved :: Apache Software License",
   "Programming Language :: Go",
   "Topic :: Software Development :: Build Tools",
 ]

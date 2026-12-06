@@ -85,12 +85,15 @@ deny functions/**                    # OWNER DECIDES: hosted registry function t
 
 # ---- Root files ----
 allow LICENSE                        # required to redistribute
+allow NOTICE                         # Apache-2.0 section 4(d) attribution; travels with LICENSE
+allow TRADEMARK.md                   # trademark policy for forks and nominative use
 allow README.md                      # first stop for a tester
 allow CONTRIBUTING.md                # contributor entry point
 allow SECURITY.md                    # reporting policy
 allow CODE_OF_CONDUCT.md             # community policy
 allow CHANGELOG.md                   # user-visible history
 allow THIRD_PARTY_LICENSES.md        # license obligations travel with the source
+allow THIRD_PARTY_NOTICES.md         # dependency attribution inventory
 allow CONVENTIONS.md                 # project conventions
 allow SPEC.md                        # manifest spec
 allow CLAUDE.md                      # OWNER DECIDES: shared contributor guide, but carries owner direction notes and a generated directive block

@@ -197,7 +197,7 @@ class LaunchSectionTests(unittest.TestCase):
             self.assertIn("Join the Discord</a>", part)
             self.assertIn('class="btn ghost" href="https://commandem.ai/discord"', part)
             self.assertIn("beta", part.lower())
-            self.assertIn("MIT licensed", part)
+            self.assertIn("Apache-2.0 licensed", part)
         self.assertIn("public beta", hero.lower())
         self.assertNotIn('class="btn ghost" href="__RELEASES_ATOM_URL__"', final)
         self.assertIn("Download the beta", live[:live.index("<main")])
@@ -448,7 +448,7 @@ class LiveGateTests(unittest.TestCase):
             live = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=True)
             for needle in ("1.0.0-beta.1", "Early December 2026", "macOS 14", "Apple silicon", "notarized",
                            "__RELEASE_SHA256_DESKTOP__", "__RELEASE_SHA256_CLI__", "Commandem Desktop",
-                           "Commandem CLI", "MIT licensed", "Gemini", "Ask and Deny", "Plan mode is unavailable",
+                           "Commandem CLI", "Apache-2.0 licensed", "Gemini", "Ask and Deny", "Plan mode is unavailable",
                            "loopback", "Workflow SDK", "Grok", "experimental", "Copilot, OpenCode and Cursor"):
                 self.assertIn(needle, live, (name, needle))
             pre = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=False)

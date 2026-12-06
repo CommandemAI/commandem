@@ -99,7 +99,7 @@ printf 'TeamIdentifier=%s\n' "$team" >&2
         self.assertEqual(result.returncode, 0, result.stderr)
         archive = self.out / ARCHIVE
         with zipfile.ZipFile(archive) as z:
-            self.assertEqual(set(z.namelist()), {"commandem", "commandem-server", "LICENSE"})
+            self.assertEqual(set(z.namelist()), {"commandem", "commandem-server", "LICENSE", "NOTICE"})
             self.assertEqual(z.read("commandem"), before)
             self.assertEqual(z.read("commandem-server"), self.server.read_bytes())
             for name in ("commandem", "commandem-server"):

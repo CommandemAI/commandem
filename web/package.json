@@ -1,6 +1,7 @@
 {
   "name": "commandem-web",
   "private": true,
+  "license": "Apache-2.0",
   "version": "0.1.0",
   "description": "Mobile-first web client for commandem, built by web/gen (esbuild Go API) and embedded in the commandem binary. Never published to npm.",
   "type": "module",

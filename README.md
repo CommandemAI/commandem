@@ -193,4 +193,8 @@ The ones that matter most today:
 
 ## License
 
-[MIT](LICENSE)
+Commandem is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for
+attribution and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for dependencies.
+Contributions are accepted under the same license with a DCO sign-off (see
+[CONTRIBUTING.md](CONTRIBUTING.md)). Commandem™ and the Commandem logo are
+trademarks of Scarcrux LLC; see [TRADEMARK.md](TRADEMARK.md).
