@@ -21,7 +21,7 @@ func TestAdmiralLimitedAccountsIgnoresStaleRows(t *testing.T) {
 		row("fresh", now.Add(-10*time.Minute), age(10*time.Minute), now.Add(time.Hour).Format(time.RFC3339)),
 		row("old", now.Add(-48*time.Hour), age(48*time.Hour), ""),
 		row("reset", now.Add(-time.Hour), age(time.Hour), now.Add(-time.Minute).Format(time.RFC3339)),
-	}, now)
+	}, now, nil)
 	if len(got) != 1 || got[0].Account != "fresh" {
 		t.Fatalf("only the fresh at-limit row counts: %+v", got)
 	}

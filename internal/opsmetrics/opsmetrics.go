@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/store"
@@ -54,6 +55,7 @@ type Account struct {
 	Source      string   `json:"source"`
 	Stale       bool     `json:"stale"`
 	Reserved    bool     `json:"reserved"`
+	Fingerprint string   `json:"fingerprint,omitempty"`
 }
 
 // Lane is one live chat lane.
@@ -86,6 +88,10 @@ type Inputs struct {
 	PrevDaily       *Daily // yesterday's daily line, for growth; nil when none
 	Reserved        map[string]bool
 	StaleAfter      time.Duration // a usage reading older than this is stale
+	// SameAccount is the usage fleet's sign-in grouping (usagefleet.SameAccount).
+	// Collect copies each profile's fingerprint onto the account. It does not
+	// read auth files itself.
+	SameAccount []agentaccount.SameAccountGroup
 }
 
 // Sample is one account's used_pct at one time (ops_samples.jsonl).
@@ -117,6 +123,27 @@ type DiskUsage struct {
 
 // PaceWindow is how far back samples feed an account's rate.
 const PaceWindow = 6 * time.Hour
+
+// SignInFingerprints indexes a usagefleet.SameAccount result by
+// provider/account. An empty fingerprint never groups a profile.
+func SignInFingerprints(groups []agentaccount.SameAccountGroup) map[string]string {
+	out := map[string]string{}
+	for _, g := range groups {
+		fp := strings.TrimSpace(g.Fingerprint)
+		if fp == "" {
+			continue
+		}
+		provider := strings.ToLower(strings.TrimSpace(g.Provider))
+		for _, acct := range g.Accounts {
+			acct = strings.TrimSpace(acct)
+			if provider == "" || acct == "" {
+				continue
+			}
+			out[provider+"/"+acct] = fp
+		}
+	}
+	return out
+}
 
 // Collect builds the rollup and the rules snapshot from the inputs.
 func Collect(in Inputs) Rollup {
@@ -159,6 +186,7 @@ func Collect(in Inputs) Rollup {
 		r.Fields["live_lanes"] = Field{Value: snap.LiveLanes, Source: "chat_processes.json", AsOf: asOf}
 	}
 
+	signIn := SignInFingerprints(in.SameAccount)
 	if in.UsageErr != nil {
 		r.Unavailable = append(r.Unavailable, "usage fleet")
 	} else {
@@ -169,6 +197,7 @@ func Collect(in Inputs) Rollup {
 			a := Account{Provider: row.Provider, Account: row.Account, Window: row.Window, UsedPct: row.UsedPct, ResetsAt: row.ResetsAt, Source: row.Source}
 			key := row.Provider + "/" + row.Account
 			a.Reserved = in.Reserved[key]
+			a.Fingerprint = signIn[strings.ToLower(strings.TrimSpace(row.Provider))+"/"+strings.TrimSpace(row.Account)]
 			if in.StaleAfter > 0 && row.Freshness != nil && time.Duration(*row.Freshness)*time.Second > in.StaleAfter {
 				a.Stale = true
 			}
@@ -176,7 +205,7 @@ func Collect(in Inputs) Rollup {
 				a.RatePerHour = &rate
 			}
 			r.Accounts = append(r.Accounts, a)
-			oa := rules.OpsAccount{Provider: a.Provider, Account: a.Account, UsedPct: *a.UsedPct, Source: a.Source, Stale: a.Stale, Reserved: a.Reserved}
+			oa := rules.OpsAccount{Provider: a.Provider, Account: a.Account, UsedPct: *a.UsedPct, Source: a.Source, Stale: a.Stale, Reserved: a.Reserved, Fingerprint: a.Fingerprint}
 			if t, err := time.Parse(time.RFC3339, a.ResetsAt); err == nil {
 				oa.ResetsAt = t
 			}
