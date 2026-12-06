@@ -91,8 +91,9 @@ final class AgentAutonomyChoiceTests: XCTestCase {
     }
 
     func testCopyHasNoEmDashAndNamesTheThreeChoices() {
+        XCTAssertEqual(AgentAutonomyChoice.fullAccess.title, ChatModeDisplayLabel.fullAuto.rawValue)
         XCTAssertEqual(AgentAutonomyChoice.allCases.map(\.title),
-                       ["Ask only for risky actions", "Full access", "Ask for everything"])
+                       ["Ask only for risky actions", ChatModeDisplayLabel.fullAuto.rawValue, "Ask for everything"])
         for c in AgentAutonomyChoice.allCases {
             XCTAssertFalse((c.title + c.detail).contains("\u{2014}"))
         }

@@ -64,7 +64,22 @@ final class ComposerMenuInventoryTests: XCTestCase {
     /// "Show thinking updates" left this menu (it stays in the "/" menu); the
     /// slider row is titled "Effort"; keyboard radio rows now repeat each level.
     /// Order is not asserted: the same leaves, sorted and de-duplicated.
-    static let expected: [String: [String]] = [
+    /// Mode labels come from the vocabulary (ChatModeDisplayLabel mirrors
+    /// contract/vocab.json chat_mode_display_labels), never from literals here;
+    /// `expected` merges them into the fixed leaves below.
+    private static let vocabLeaves: [String: [String]] = [
+        "claude": [ChatModeDisplayLabel.claudeAuto.rawValue, ChatModeDisplayLabel.fullAuto.rawValue],
+        "codex": [ChatModeDisplayLabel.fullAuto.rawValue],
+        "gemini": [ChatModeDisplayLabel.geminiYOLO.rawValue],
+    ]
+    /// Gemini's other two modes keep their own ChatModePrefs labels.
+    static let expected: [String: [String]] = baseline.reduce(into: [:]) { result, entry in
+        var leaves = entry.value + (vocabLeaves[entry.key] ?? [])
+        if entry.key == "gemini" { leaves += ["Auto Edit", "Default"] }
+        result[entry.key] = Array(Set(leaves)).sorted()
+    }
+
+    private static let baseline: [String: [String]] = [
         "claude": [
             "1 min",
             "10",
@@ -81,7 +96,6 @@ final class ComposerMenuInventoryTests: XCTestCase {
             "Account & sign-in…",
             "Antigravity",
             "Ask",
-            "Auto",
             "Auto-continue",
             "Claude",
             "Claude's default",
@@ -93,7 +107,6 @@ final class ComposerMenuInventoryTests: XCTestCase {
             "Enable for new chats",
             "Extra high",
             "Fable (latest)",
-            "Full access",
             "Gemini",
             "Grok Build (experimental)",
             "Haiku (latest)",
@@ -147,7 +160,6 @@ final class ComposerMenuInventoryTests: XCTestCase {
             "Effort",
             "Enable for new chats",
             "Extra high",
-            "Full access",
             "Gemini",
             "Grok Build (experimental)",
             "High",
@@ -181,10 +193,8 @@ final class ComposerMenuInventoryTests: XCTestCase {
             "30 min",
             "5 min",
             "50",
-            "Accept edits",
             "Account & sign-in…",
             "Antigravity",
-            "Ask",
             "Auto-continue",
             "Claude",
             "Codex",
@@ -192,7 +202,6 @@ final class ComposerMenuInventoryTests: XCTestCase {
             "Cursor CLI (ACP, preview)",
             "Edit continuation message…",
             "Enable for new chats",
-            "Full access",
             "Gemini",
             "Gemini can skip your Ask and Deny rules for commands it trusts, edits it accepts, or actions run by helper agents.",
             "Gemini can skip your Ask and Deny rules for commands or edits it trusts or runs through helper agents.",
