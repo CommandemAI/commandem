@@ -158,7 +158,7 @@
     },
     {
       "id": "KI-009",
-      "title": "In Full access, Commandem's approval gate is absent for Gemini",
+      "title": "In YOLO, Commandem's approval gate is absent for Gemini",
       "area": "agents/gemini",
       "kind": "limitation",
       "severity": "high",
@@ -169,7 +169,7 @@
         "macOS"
       ],
       "symptom": "Your Ask and Deny rules are not applied, and Gemini runs another agent's command-line tool without asking.",
-      "workaround": "Use Gemini in Full access only in a project where you would accept any command. Otherwise use Ask, or another agent.",
+      "workaround": "Use Gemini in YOLO only in a project where you would accept any command. Otherwise use Ask, or another agent.",
       "status": "open",
       "fix_ref": "not possible on Gemini CLI 0.66.0",
       "since": "2026-11-22",
@@ -225,8 +225,8 @@
       "platforms": [
         "macOS"
       ],
-      "symptom": "No Plan or Accept edits mode. In Ask, Grok asks before plain reads and searches. In Full access, it still asks before each file edit. Its sign-in check only tests that a credential file exists, so an expired token can read as signed in.",
-      "workaround": "Use Ask, or plan with another agent. Approve each prompt, or use Full access in a project you trust. Check sign-in by sending a message.",
+      "symptom": "No Plan or Accept edits mode. In Ask, Grok asks before plain reads and searches. In Full auto, it still asks before each file edit. Its sign-in check only tests that a credential file exists, so an expired token can read as signed in.",
+      "workaround": "Use Ask, or plan with another agent. Approve each prompt, or use Full auto in a project you trust. Check sign-in by sending a message.",
       "status": "open",
       "fix_ref": "experimental",
       "since": "2026-10-30",
@@ -245,7 +245,7 @@
         "macOS"
       ],
       "symptom": "Plan is refused because Commandem cannot confirm these agents are read-only. Accept edits behaves like Ask. The agent's own settings decide whether a read or search asks. A tab resumes its session only if the agent supports loading one. OpenCode has no named accounts.",
-      "workaround": "Plan with Claude, Codex or Antigravity. Approve edits, or use Full access in a project you trust. Start a new chat if a session will not resume; saved history still shows.",
+      "workaround": "Plan with Claude, Codex or Antigravity. Approve edits, or use Full auto in a project you trust. Start a new chat if a session will not resume; saved history still shows.",
       "status": "open",
       "fix_ref": "preview",
       "since": "2026-11-22",
@@ -263,8 +263,8 @@
       "platforms": [
         "macOS"
       ],
-      "symptom": "In Accept edits, Codex may still ask before an in-project edit when you have a command rule. In Full access, Codex runs another agent's command-line tool, or `ssh`, without asking.",
-      "workaround": "Approve the edit, or use Full access. Add a Deny or Ask rule for those commands; Codex honors your rules in Full access.",
+      "symptom": "In Accept edits, Codex may still ask before an in-project edit when you have a command rule. In Full auto, Codex runs another agent's command-line tool, or `ssh`, without asking.",
+      "workaround": "Approve the edit, or use Full auto. Add a Deny or Ask rule for those commands; Codex honors your rules in Full auto.",
       "status": "open",
       "fix_ref": "by design",
       "since": "2026-11-22",
@@ -282,7 +282,7 @@
       "platforms": [
         "macOS"
       ],
-      "symptom": "Local Plan is chat only (the model has no tools). Local in Full access runs another agent's command-line tool without asking. Local has no accounts. Muse uses its default login only and can settle an approval before Commandem sees it.",
+      "symptom": "Local Plan is chat only (the model has no tools). Local in Full auto runs another agent's command-line tool without asking. Local has no accounts. Muse uses its default login only and can settle an approval before Commandem sees it.",
       "workaround": "Use Ask to let a local model read and search. Add a Deny or Ask rule for other agents' tools. Point Local at your own model server. Check the rules saved inside Muse.",
       "status": "open",
       "fix_ref": "experimental",

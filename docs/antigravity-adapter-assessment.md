@@ -4,7 +4,7 @@
 > the [workspace-hook transport](#implemented-hooksjson-backed-live-approvals-2026-10-27).
 > Default asks unless a known read or eligible shared grant applies. Accept edits
 > auto-approves only resolved mapped edits inside the workspace; outside, missing
-> or unresolvable targets ask once without grants. Full access auto-approves
+> or unresolvable targets ask once without grants. Full auto mode auto-approves
 > ordinary calls only when no resolved explicit policy restriction requires
 > otherwise. After existing explicit consent is resolved, owner and repository
 > Ask rules require a live owner's decision, including in Full; without an armed
@@ -71,7 +71,7 @@ turn uses the exact returned conversation ID through
 `--conversation`, never the account's most recent conversation. Gemini IDs and
 credentials are not reused.
 
-The composer offers Default, Accept edits, Plan, and an explicit Full access
+The composer offers Default, Accept edits, Plan, and an explicit Full auto
 choice, plus the provider default or a custom model ID and low/medium/high
 effort. Unsupported inherited modes resolve visibly to Default in the composer;
 an explicit unsupported CLI mode is rejected. Plan is read-only, enforced by
@@ -203,7 +203,7 @@ recalled turn-1 content. Turn usage remains reported unavailable, as designed
 The owner's report that coding turns remained broken supplied the missing tool
 probe. Native logs showed a sandboxed headless tool confirmation resolving with
 `approved=false`; there is no approval-response channel in the stream protocol.
-An isolated Commandem proxy run in explicitly selected Full access then emitted
+An isolated Commandem proxy run in explicitly selected Full auto then emitted
 real `run_command` tool/tool-result events, wrote a 21-byte proof file with the
 expected content and newline inside the registered repository, and completed
 successfully. That run first exposed and then verified the `--new-project`
@@ -211,7 +211,7 @@ binding fix: before it, the same adapter wrote to Antigravity's global scratch
 directory despite the correct process cwd.
 
 Sandboxed tool execution remains dependent on native policy and tools needing
-review are denied, as the in-chat notice says. Full access is intentionally a
+review are denied, as the in-chat notice says. Full auto is intentionally a
 provider-specific per-pane selection and is never inherited from Claude's
 Guarded auto setting. Scoped shared approvals remain unavailable because the
 vendor stream still has no approval-response transport. The per-project
@@ -339,7 +339,7 @@ bidirectional RPC; the separate ACP research above remains a distinct scope.
    grant cannot short-circuit that check. Explicit command denies, non-floor
    shared-grant reuse and mode handling retain their existing scope.
    `bypassPermissions` auto-allows the remainder, including outbound commands;
-   this missing-target change deliberately does not change Full access.
+   this missing-target change deliberately does not change Full auto.
    `acceptEdits` auto-allows an edit-shaped call only when the mapper supplies a
    concrete target string. Missing, blank, malformed or generic-fallback targets
    instead reach an explicit one-time approval card. That uncertainty bypasses
@@ -378,7 +378,7 @@ bidirectional RPC; the separate ACP research above remains a distinct scope.
    `--dangerously-skip-permissions` together with the hook and socket env var.
    The plain (non-approval) `antigravityAgent.Command` path is unchanged:
    Plan, unwatched and unattended turns retain native mode handling. An
-   explicitly selected unwatched Full access turn still uses native bypass;
+   explicitly selected unwatched Full auto turn still uses native bypass;
    it does not acquire the shared gate. The resume-per-turn stdout-streaming loop
    itself (`runResumePerTurnCmd`) was extracted, unchanged in behavior,
    from `runAgentTurnPreflighted` so the approval path reuses the EXACT
@@ -441,12 +441,12 @@ bidirectional RPC; the separate ACP research above remains a distinct scope.
   table passes all 87 test identities, including 77 leaf cases: explicit human
   Allow and Deny are consumed for the matching request, an uncertain request
   carries no reusable pattern or newly saved scoped grant, and concrete edits
-  and Full access retain their opposing behavior. These controls send payloads
+  and Full auto retain their opposing behavior. These controls send payloads
   through local gates; they do not prove live provider behavior or tool
   execution. Private fixture I/O is separate from provider tool side effects.
 - No override-arming mechanism exists for Antigravity approvals. A matched
   floor command denies before grants; other outbound operations such
-  as git push, `gh` and curl/wget follow the selected mode. Full access
+  as git push, `gh` and curl/wget follow the selected mode. Full auto mode
   auto-allows those non-floor calls. The hook matches six named shell/file
   tools, not every tool or network operation; string-based command matching is
   not an OS or network sandbox. Shared command denies and supported mapped
@@ -491,7 +491,7 @@ an approval card. The old six-name matcher included the still-current
 `run_command` and five older file-tool spellings; it missed `write_file` and
 `edit_file`. Fix: match `*`, map real names, and ask for unknown/state-changing
 calls in Default. Accept edits auto-approves resolved mapped edits only inside
-the workspace. Full access auto-approves ordinary non-floor calls, including
+the workspace. Full auto mode auto-approves ordinary non-floor calls, including
 unknown tools. In every hooked mode, protected gate controls and unclassifiable
 shell execution require a one-call card without grants; recognized floor
 commands deny first. Plan, unwatched and unattended turns retain native
@@ -544,7 +544,7 @@ attached to the writer, including outer shell redirections. The narrow
 classify normally; cwd-changing writer sequences still ask once.
 Dynamic expansions, embedded interpreter code,
 nested shell strings and unsupported syntax require one call's approval even
-in Full access, without grant reuse or persistence. Recognized hard-floor
+in Full auto, without grant reuse or persistence. Recognized hard-floor
 names deny outright. This is best effort by name, not an OS security boundary;
 scripts, aliases, executable replacement and other indirect behavior are not
 comprehensively classified. Earlier Full-access blanket descriptions are
@@ -554,7 +554,7 @@ subject to this conservative unclassifiable-execution exception.
 
 Explicit edits to the resolved `.agents/hooks.json` (including ancestor removal)
 and the running Commandem executable always require a one-call decision in all
-hooked modes, including Full access; shared grants cannot cover or be saved for
+hooked modes, including Full auto; shared grants cannot cover or be saved for
 those calls. Literal path components are resolved in filesystem order, so a link is followed
 before `..`; existing object aliases use file identity, with conservative
 case-insensitive comparison for missing objects on macOS.
