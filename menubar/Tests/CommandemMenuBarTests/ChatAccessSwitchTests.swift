@@ -209,6 +209,12 @@ final class ChatAccessSwitchTests: XCTestCase {
         XCTAssertEqual(chat.effectiveAccessMode(fallback: "plan", agent: "claude"), "default")
     }
 
+    func testGeminiPickerUsesNativeModeNames() {
+        let items = ComposerProviderPill.accessMenuItems(agent: "gemini", mode: .constant("default"), chat: nil)
+        XCTAssertEqual(items.filter { $0.action != nil }.map { $0.title },
+                       ["Default", "Auto Edit", "YOLO"])
+    }
+
     func testGeminiPlanIsUnavailableWithoutChangingStoredAccess() throws {
         let reason = try XCTUnwrap(ChatModePrefs.unavailableReason(for: "plan", agent: "gemini"))
         let items = ComposerProviderPill.accessMenuItems(agent: "gemini", mode: .constant("plan"), chat: nil)
@@ -222,9 +228,9 @@ final class ChatAccessSwitchTests: XCTestCase {
 
     func testGeminiAccessCaptionsAppearBelowEachAffectedMode() throws {
         let expected = [
-            ("Ask", "Gemini can skip your Ask and Deny rules for commands or edits it trusts or runs through helper agents."),
-            ("Accept edits", "Gemini can skip your Ask and Deny rules for commands it trusts, edits it accepts, or actions run by helper agents."),
-            ("Full access", "In Full, Gemini can run commands and change files without checking your Ask and Deny rules."),
+            ("Default", "Gemini can skip your Ask and Deny rules for commands or edits it trusts or runs through helper agents."),
+            ("Auto Edit", "Gemini can skip your Ask and Deny rules for commands it trusts, edits it accepts, or actions run by helper agents."),
+            ("YOLO", "In Full, Gemini can run commands and change files without checking your Ask and Deny rules."),
         ]
         let rows = ComposerProviderPill.accessMenuItems(agent: "gemini", mode: .constant("default"), chat: nil)
         let coordinator = DeferredMenu.Coordinator(items: { rows }, contextItems: nil)
