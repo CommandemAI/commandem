@@ -541,6 +541,13 @@
       "takes_project": false
     },
     {
+      "name": "lane-park",
+      "short": "Park an idle lane until a time or a condition, with a reason, so Lookout skips its idle wake.",
+      "group": "",
+      "group_title": "",
+      "takes_project": false
+    },
+    {
       "name": "launch",
       "short": "Front door for Mission work: preview its limits (and what enforces each), what counts as done and past runs, writing nothing. --execute --revision delegates to enqueue or autopilot. See also: enqueue, autopilot, op.",
       "group": "agent",
