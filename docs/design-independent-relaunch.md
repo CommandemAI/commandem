@@ -12,7 +12,7 @@ implementation needs none of the private repository's source or licensing.
 Owner authorized the independent replacement on 2026-10-03. No private source
 was inspected or incorporated; this repository-owned package is authored from these
 Commandem call sites and tests. No helper repository is published or vendored.
-The new code is part of Commandem under the root MIT license and existing
+The new code is part of Commandem under the root Apache-2.0 license and existing
 copyright notice. Other third-party dependency notices are unchanged; this is
 not a blanket redistribution/license clearance for the complete release.
 

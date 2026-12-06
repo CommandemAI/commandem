@@ -69,7 +69,7 @@
     <key>LSUIElement</key>
     <false/>
     <key>NSHumanReadableCopyright</key>
-    <string>Copyright © 2026 The Commandem Authors</string>
+    <string>Copyright © 2026 Scarcrux LLC. Licensed under the Apache License, Version 2.0.</string>
     <!-- The chat-tab drag payload (ChatTabStrip / ChatTabDragPayload). Declared
          so the drag pasteboard carries it as a real exported data type; the
          Swift side mirrors it with UTType(exportedAs:conformingTo:). -->

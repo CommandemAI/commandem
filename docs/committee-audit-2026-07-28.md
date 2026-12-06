@@ -181,7 +181,7 @@ Objective, checkable. **All must pass before `git tag v1.0.0`.**
 - [ ] **Explicitly not a gate:** RoadmapView / SplitDiffView / SidebarFileBrowser restructures (refuted by measurement)
 
 ### Release ops
-- [ ] `LICENSE` present, matches the README's MIT claim *(already done)*
+- [ ] `LICENSE` present, matches the README's license claim *(already done)*
 - [ ] `GOOGLE_AI_STUDIO_API_KEY` rotated
 - [ ] `deploy/registry/AWS.md` scrubbed of account IDs and topology, or untracked
 - [ ] `.claude/settings.json` untracked

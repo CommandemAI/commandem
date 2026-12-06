@@ -1,7 +1,42 @@
 Commandem
+Copyright 2026 Scarcrux LLC
 
-See LICENSE for Commandem's license.
+This product includes software developed at Scarcrux LLC and is licensed
+under the Apache License, Version 2.0. See LICENSE for the full text and
+TRADEMARK.md for the trademark policy.
+
+Commandem and the Commandem logo are trademarks of Scarcrux LLC. The
+Apache License does not grant permission to use them (see section 6 of the
+License and TRADEMARK.md).
+
+Third-party attributions
+------------------------
 
 See THIRD_PARTY_NOTICES.md for third-party dependency versions, licensing
 information, and source references. See THIRD_PARTY_LICENSES.md for additional
-third-party license information.
+third-party license information. Third-party code keeps its own license; the
+Apache License above covers only Commandem's own code.
+
+This distribution includes the following components under Apache License 2.0
+that carry a NOTICE file or attribution requirement:
+
+go.yaml.in/yaml/v3 (statically linked into the commandem binary)
+  Copyright 2011-2016 Canonical Ltd.
+  Licensed under the Apache License, Version 2.0. Its NOTICE file is
+  reproduced here as required by section 4(d) of the License.
+
+frontend-design skill (internal/skill/builtin/frontend-design)
+  An unmodified copy of the skill shipped by Anthropic in the official
+  Claude Code plugin marketplace
+  (https://github.com/anthropics/claude-plugins-official), Apache License 2.0.
+  Its license text is kept in internal/skill/builtin/frontend-design/LICENSE.txt
+  and its provenance in the NOTICE.md beside it.
+
+Other Apache-2.0 dependencies (connectrpc.com/connect, github.com/spf13/cobra,
+github.com/inconshreveable/mousetrap, apple/swift-argument-parser,
+apple/swift-collections) ship no NOTICE file; their copyright notices remain
+in their module and package sources.
+
+Components under MIT, BSD-2-Clause, BSD-3-Clause and Zlib terms keep their
+copyright notices and permission texts in their module and package sources,
+and are listed with their licenses in THIRD_PARTY_NOTICES.md.
