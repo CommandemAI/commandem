@@ -427,6 +427,11 @@ func removeWorkbenchStateWithKeep(base *registry.ProjectConfig, agent string, st
 		if err != nil {
 			return kept, err
 		}
+		// Second chance after the worktree is gone: a leftover agent/<slot>
+		// still blocks the next take. A ref already retired above is a no-op.
+		if _, err = workbench.RetireSlotBranch(base.WorkingDir, *st, time.Now()); err != nil {
+			return kept, fmt.Errorf("workbench removed but slot branch remains: %w", err)
+		}
 	} else if st.Missing {
 		// Folder already deleted outside `workbench rm`: nothing to lose on
 		// disk. Prune git's record, keep an unmerged branch, drop the entry.

@@ -37,6 +37,24 @@ Planned effort picker mappings use account-catalog IDs. They do not describe the
 | Expert | None | `high` |
 | Heavy | None | `xhigh` |
 
+### Antigravity
+
+Version: `agy 1.5.1+`. Route: `agy --output-format stream-json --disable-slash-commands`.
+
+| Choice or feature | Commandem status | Vendor evidence | Commandem behavior |
+|---|---|---|---|
+| Ask | supported | Native `--sandbox`. | Commandem runs under macOS seatbelt confinement; approval gate disclosed as none until proven. |
+| Edits | supported | Native `--sandbox --mode accept-edits`. | Commandem runs under macOS seatbelt confinement. |
+| Auto | not supported | Native auto is not an OS boundary. | Commandem refuses native `auto` on Antigravity. |
+| Plan | supported | Native `--mode plan` is inert with slash commands disabled. | Commandem enforces read-only Plan via its PreToolUse gate plus macOS seatbelt confinement. |
+| Full access | supported | Native `--dangerously-skip-permissions`. | Commandem keeps interactive Full access confined under macOS seatbelt (own workbench/project, announce/announce_acks/squadrons/slots, provider state, temp; fail closed). |
+| YOLO (unconfined) | conditional | Native `--dangerously-skip-permissions` without OS sandbox. | Allowed only via the explicit two-key owner switch on a watched interactive turn with an independent gate; refused under COMMANDEM_AGENT_RUN or COMMANDEM_PLUGIN. |
+| Sandbox profile | supported | Native `--sandbox` plus Commandem macOS seatbelt (`sandbox-exec`). | Commandem enforces seatbelt confinement on unattended and interactive Full access turns and emits the shared SpawnDisclosure notice. |
+| Writable roots | supported | Seatbelt profile roots. | Own workbench/project, minimal Commandem store subpaths (announce, announce_acks, announce_named, squadrons, slots), provider state, and per-turn temp scratch; support root, policy, and sibling workbenches stay read-only. |
+| Models | conditional | CLI `--model <MODEL>`. | Passed when explicitly selected; omitted for default. |
+| Reasoning effort | conditional | CLI `--effort <EFFORT>`. | Passed when explicitly selected; omitted for default. |
+| Resume | supported | CLI `--conversation <ID>`. | Passed on resume; `--new-project` used on new conversations. |
+
 ## The scripted turn
 
 Each provider and mode runs the same seven steps:

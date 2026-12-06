@@ -88,6 +88,11 @@ func keepAndRemoveWorkbench(base *registry.ProjectConfig, agent string, st *work
 	if err = keepWorkGuard(base, st, asOwner); err != nil {
 		return kept, err
 	}
+	// The pool ref is not the branch this slot is on once the slot moved
+	// to a task branch. Retire it before removal so take can recreate it.
+	if _, err = workbench.RetireSlotBranch(base.WorkingDir, *st, time.Now()); err != nil {
+		return kept, err
+	}
 	if kept.Branch != "" {
 		return kept, workbench.RemoveKeptWork(base.WorkingDir, *st, kept)
 	}
