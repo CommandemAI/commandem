@@ -338,3 +338,14 @@ problem Mission 806 exists to close) -- it is purely desk evidence that the
 registry's target ecosystem is real, large, and growing, which is the
 "asymmetric cost" case the Mission makes for a generic adapter over N
 bespoke ones.
+
+## Grok Build: current state (December 2026)
+
+Grok runs live today under the workspace sandbox profile only: writes stay
+inside the project workspace. The custom writable profile (a named Grok
+profile that adds approved write roots on top of workspace confinement) is
+qualified against fixtures only and does not run in live chats yet. No Grok
+profile grants write access to the whole Commandem support directory.
+Explicit reasoning effort is still refused on the Grok route: the default
+omits the flag, and the effort picker presets are pending. See
+`docs/provider-mode-contract.md` for the verified Grok CLI capabilities.
