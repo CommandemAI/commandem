@@ -96,6 +96,7 @@ func automaticPendingPipeline(t *testing.T, input userTurn) automaticPendingObse
 	if _, err := reseed.Append(session, "- synthetic retained context"); err != nil {
 		t.Fatal("INSTRUMENT_INVALID: persist synthetic ledger:", err)
 	}
+	reseed.NoteBoundary(session)
 	holder := &reseedHolder{}
 	holder.primeFromResume(session, nil)
 	seed := holder.seed

@@ -462,6 +462,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			Persona:                chatPersona,
 			PersonaNewConversation: os.Getenv("COMMANDEM_CHAT_PERSONA_NEW_CONVERSATION") == "1",
 			CarryOverSession:       os.Getenv("COMMANDEM_CHAT_CARRY_OVER_SESSION") == "1",
+			LaneRole:               agents.LaneRoleFromEnv(os.Getenv),
 			MemLimitMB:             resolveMemLimit(cfg),
 			InteractiveApproval:    approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1",
 			AllowElevated:          allowElevated || (grokEnvElevation && os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1"),
@@ -529,6 +530,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		// client sets the env var (its "retry without the carried summary"
 		// recovery action), a human bisecting at the CLI uses the flag.
 		NoSeed:                noSeed || os.Getenv("COMMANDEM_CHAT_NO_SEED") == "1",
+		LaneRole:              agents.LaneRoleFromEnv(os.Getenv),
 		PrivacyAcknowledged:   privacyAck,
 		PrivacyAuthorization:  authorization,
 		PrivacyProfileHome:    accountIdentityHome,
