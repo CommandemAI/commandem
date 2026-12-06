@@ -315,17 +315,18 @@ Grok Build (`grok`, xAI) is an experimental binding over ACP
 (`internal/agents/grokacp.go`, spec in `internal/agentspec/spec.go`). This
 section records what the code on main does today; capability evidence
 from Grok's own help is in `docs/provider-mode-contract.md` (commit
-`b8c3711e7`).
+`b8c3711e7`, pending).
 
 - **Spawn:** `grok --sandbox workspace --add-dir <support dir>
   --add-dir ~/Code/<workbench folder> agent --no-leader [--model ID] stdio`.
-  `--add-dir` adds context only; it does not grant write access. Native
+  Each `--add-dir` root is passed only when that directory exists. `--add-dir` adds context only; it does not grant write access. Native
   sandbox enforcement against a signed-in session is unverified, and the
   spawn notice says so.
 - **Writable roots:** a custom writable profile (a named profile in Grok's
   `sandbox.toml` with approved `read_write` roots that exclude the support
-  directory and its parents) is fixture-qualified only (`11e9b8f53`, not on
-  main) and is not used by live chats.
+  directory and its parents) is fixture-qualified only (`11e9b8f53`). The
+  launcher contains it, but live chats pass no opt-in and keep the
+  workspace profile.
 - **Watched only:** every turn needs a watching approval client. Unattended
   runs (`COMMANDEM_AGENT_RUN`, autopilot, queued work) are refused before
   spawn.

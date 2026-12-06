@@ -343,7 +343,7 @@ bespoke ones.
 
 Grok runs live today under the workspace sandbox profile only
 (`--sandbox workspace`). Commandem also passes `--add-dir` for its support
-directory and the workbench folder; that flag adds context and does not
+directory and the workbench folder, each when it exists; that flag adds context and does not
 grant write access. The custom writable profile (a named Grok
 profile that adds approved write roots on top of workspace confinement) is
 qualified against fixtures only and does not run in live chats yet. No Grok
