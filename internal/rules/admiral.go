@@ -132,6 +132,8 @@ type AdmiralSnapshot struct {
 	EmptySteps      []AdmEmptyStep
 	LoadPerCore     float64
 	HeavyBusy       int
+	// Ops feeds the fleet-metrics triggers T14 to T18; nil skips them.
+	Ops *OpsSnapshot
 }
 
 // AdmiralEscalation is one trigger that fires now.
@@ -307,6 +309,7 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 		}
 		add("T13", 0, e.Project, e.Title, fmt.Sprintf("owner step has no options and no note; sent back to its lane %d times and still empty, so it is held from you. Add options or a note, or close it", e.Returns), e.LastReturnAt, "step:"+e.StepID)
 	}
+	evaluateOps(s, add)
 	sort.SliceStable(out, func(i, j int) bool {
 		if ti, tj := trigNum(out[i].Trigger), trigNum(out[j].Trigger); ti != tj {
 			return ti < tj

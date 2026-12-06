@@ -28,6 +28,9 @@ var triggerWords = map[string]string{
 	"T1": "queue paused failures", "T2": "task failed", "T3": "stale holder claim",
 	"T5": "blocked waiting owner", "T6": "account limit", "T7": "coordinator silent",
 	"T10": "machine load heavy",
+	"T14": "landings stalled ready heads", "T15": "idle lane ready work",
+	"T16": "account usage pace limit", "T17": "support directory disk growth",
+	"T18": "metrics source unavailable",
 }
 
 // RelatedNotes returns up to limit past notes that name the escalation's
