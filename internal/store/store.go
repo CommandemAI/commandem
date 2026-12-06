@@ -248,6 +248,16 @@ func SplitLines(b []byte) [][]byte {
 // practice; if a multi-writer scenario appears, switch to O_APPEND
 // + per-write fcntl locking here, not at the call sites.
 func AppendLine(path string, b []byte, perm os.FileMode) error {
+	return appendLine(path, b, perm, false)
+}
+
+// AppendLineSync appends a line and flushes it before returning. Use it for
+// decisions whose effects must wait until their evidence is durable.
+func AppendLineSync(path string, b []byte, perm os.FileMode) error {
+	return appendLine(path, b, perm, true)
+}
+
+func appendLine(path string, b []byte, perm os.FileMode, durable bool) error {
 	if err := support.GuardTestWrite(path); err != nil {
 		return err
 	}
@@ -290,6 +300,11 @@ func AppendLine(path string, b []byte, perm os.FileMode) error {
 	line[len(line)-1] = '\n'
 	if _, err := f.Write(line); err != nil {
 		return fmt.Errorf("store: write %s: %w", path, err)
+	}
+	if durable {
+		if err := f.Sync(); err != nil {
+			return fmt.Errorf("store: sync append %s: %w", path, err)
+		}
 	}
 	return nil
 }
