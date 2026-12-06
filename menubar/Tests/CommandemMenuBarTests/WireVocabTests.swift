@@ -23,6 +23,7 @@ final class WireVocabTests: XCTestCase {
         let stream_events: [String]
         // Audit H7 additions.
         let chat_modes: [String]
+        let chat_mode_display_labels: [String: String]
         let chat_privacy_phases: [String]
         let chat_lane_states: [String]
         let usage_limit_states: [String]
@@ -223,6 +224,12 @@ extension WireVocabTests {
     func testModeTierAndFloorVocab() throws {
         let v = try loadFixtureForExtension()
         assertSetForExtension("chat_modes", ChatModeVocab.allCases.map(\.rawValue), v.chat_modes)
+        XCTAssertEqual(v.chat_mode_display_labels, [
+            "guarded_auto": ChatModeDisplayLabel.guardedAuto.rawValue,
+            "full_auto": ChatModeDisplayLabel.fullAuto.rawValue,
+            "gemini_yolo": ChatModeDisplayLabel.geminiYOLO.rawValue,
+            "claude_auto": ChatModeDisplayLabel.claudeAuto.rawValue,
+        ])
         assertSetForExtension("autonomy_tiers", AutonomyTierVocab.allCases.map(\.rawValue), v.autonomy_tiers)
         assertSetForExtension("floor_modes", FloorModeVocab.allCases.map(\.rawValue), v.floor_modes)
         assertSetForExtension("policy_tiers", PolicyTierVocab.allCases.map(\.rawValue), v.policy_tiers)
