@@ -848,7 +848,13 @@ func mcObserve(t *testing.T, adapter, mode string) map[mcStep]mcObservation {
 		}
 	case mcAntigravity:
 		out = mcAgyObserve(w)
-		out[mcAccount] = mcAgyAccount(w)
+		if mode == mcFull {
+			// Refused before launch for the beta (an exception cell); there is
+			// no process whose account could be observed.
+			out[mcAccount] = mcObservation{mcRefuse, AntigravityFullAccessOffReason}
+		} else {
+			out[mcAccount] = mcAgyAccount(w)
+		}
 	case mcCodex:
 		out = mcCodexObserve(w)
 		out[mcAccount] = mcRouterAccount(w, adapter)
