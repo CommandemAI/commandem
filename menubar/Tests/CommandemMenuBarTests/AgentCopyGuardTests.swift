@@ -70,7 +70,6 @@ final class AgentCopyGuardTests: XCTestCase {
         ("ProviderAccountView.swift", "Uses a claude.ai Pro or Max plan. Usage counts against the plan's limits."), // The note under that Claude-only choice; it names the actual claude.ai plans.
         ("Snapshot.swift", "26k-claude-account-billing-<interpolation>"), // Snapshot file names for the Claude account billing fixture, not display copy.
         ("ProviderQuotaPresentation.swift", "Claude"), // ClaudeQuotaPresentation.help's provider name, factored out of ChatComposerViews.swift so the composer popover and the status-strip hover tooltip share one Claude-quota formatter.
-        ("StuckTurnRecovery.swift", "CLAUDE_CONFIG_DIR"), // Reads Claude's own config-dir environment variable to find the default account's session store (exact match only), not UI copy.
         ("SaturatePanel.swift", "Turn your unused weekly Claude allowance"), // Saturate sizes work against Claude weekly subscription headroom.
         ("SettingsWindow.swift", "Claude Desktop"), // The specific third-party MCP client, not a coding-agent label.
         ("SettingsWindow.swift", "propagated into every project's CLAUDE.md."), // Actual brief destination file.
