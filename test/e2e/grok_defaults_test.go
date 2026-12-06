@@ -103,7 +103,10 @@ func TestGrokChatExplicitUnqualifiedFlagStillRefuses(t *testing.T) {
 	for _, args := range [][]string{{"--mode", "bypassPermissions"}, {"--autonomy", "full"}, {"--allow-elevated"}} {
 		c := newCLI(t)
 		_, errMsg, ok, _ := grokTurn(t, c, filepath.Join(c.home, "Code", "grok-defaults", "effect.txt"), "deny", args, nil)
-		if ok || !strings.Contains(errMsg, "not qualified") {
+		// 04da1aede reworded the mode refusal ("... native modes that can
+		// bypass the ACP approval gate are unavailable"); the refusal itself
+		// is what this test guards.
+		if ok || !(strings.Contains(errMsg, "not qualified") || strings.Contains(errMsg, "unavailable")) {
 			t.Fatalf("%v must still refuse as unqualified: ok=%v err=%q", args, ok, errMsg)
 		}
 	}
