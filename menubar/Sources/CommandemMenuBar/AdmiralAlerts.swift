@@ -25,7 +25,7 @@ struct AdmiralAlertRow: Equatable {
     var handoffText: String {
         var lines = ["Handle this alert.", "Condition: " + title]
         let subject = [project, lane].compactMap { $0 }.filter { !$0.isEmpty }
-        lines.append("Subject: " + (subject.isEmpty ? "Fleet" : subject.joined(separator: " / ")))
+        lines.append("Subject: " + (subject.isEmpty ? "All lanes" : subject.joined(separator: " / ")))
         if let detail, !detail.isEmpty { lines.append("Evidence: " + detail) }
         if let since { lines.append("Since: " + since.formatted(.iso8601)) }
         return lines.joined(separator: "\n")
@@ -84,7 +84,7 @@ struct AdmiralAlertsSection: View {
                         Text(document(for: alerts, includeHandle: true))
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxHeight: 192)
+                    .frame(height: 192)
                     .accessibilityIdentifier("admiral.alerts.expanded")
                 } else {
                     compactRow(alerts[index])
