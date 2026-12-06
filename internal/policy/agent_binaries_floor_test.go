@@ -16,8 +16,8 @@ func TestEveryAgentBinaryIsInBothFloors(t *testing.T) {
 		if !in(DefaultFloor(), e) {
 			t.Errorf("%s missing from DefaultFloor", e)
 		}
-		if !in(HardFloor(), e) {
-			t.Errorf("%s missing from HardFloor", e)
+		if !in(ProtectedFloor(), e) {
+			t.Errorf("%s missing from ProtectedFloor", e)
 		}
 	}
 }

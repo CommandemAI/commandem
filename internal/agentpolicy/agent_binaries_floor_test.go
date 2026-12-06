@@ -21,8 +21,8 @@ func TestEveryAgentBinaryIsHardFloorAndDenied(t *testing.T) {
 		if !deny[entry] {
 			t.Errorf("%s missing from RiskyToolDenylist", entry)
 		}
-		if !HardFloor[entry] {
-			t.Errorf("%s missing from HardFloor", entry)
+		if !ProtectedFloor[entry] {
+			t.Errorf("%s missing from ProtectedFloor", entry)
 		}
 	}
 }

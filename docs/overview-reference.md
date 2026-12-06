@@ -197,13 +197,13 @@ carry a DEFAULT DENY floor over the egress + history-rewrite categories
 publishers, cloud CLIs, WebFetch/curl/wget). The floor is a POLICY
 DEFAULT, not an absolute: five named, disclosed paths change it, and
 every one is greppable in policy.toml and printed at each run spawn --
-`unsafe_allow` (lifts the liftable set), `floor_mode = "disclosed"`
-(global-sourced lifts reach the hard set too), `power_mode` (policy is
+`unsafe_allow` (lifts any floor entry, from your own policy only),
+`power_mode` (policy is
 the only gate), `chat --allow-elevated` and `chat --allow-override`
 (route calls to a live human gate instead of the argv wall). What no
 setting does is grant authority to an UNATTENDED run on the agent's own
 say-so: policy/prefs/persona/env writes are refused inside a run, and a
-hard-floor lift requires a global source. Enforcement is best-effort
+floor lift requires a global (owner) source. Enforcement is best-effort
 deny-by-name (claude's --disallowedTools prefix matching), not a
 sandbox: a determined agent can wrap a command. Review the diff.
 - **Non-claude chat agents get a different floor, not an equivalent one: a native sandbox or Commandem-owned execution, depending on the agent and transport.** `commandem chat --agent codex|gemini|local` is interactive and human-watched. `commandem autopilot --agent codex|gemini|local|...` runs the same unattended loop under that agent's native sandbox (e.g. codex's kernel-level `workspace-write`) and requires `--verify`, since there is no claude-style tool denylist to fall back on; `runner`/`orchestrate`/`conduct` still build claude turns at their own seams.

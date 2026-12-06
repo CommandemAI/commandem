@@ -138,7 +138,6 @@ var providerOverrides = map[string][]cellOverride{
 		{ModeAsk, StepRead, CellException, ""},
 		{ModeAcceptEdits, StepRead, CellException, ""},
 		{ModeAcceptEdits, StepEdit, CellKnownBug, "MC-CODEX-ACCEPT-EDITS-EDIT"},
-		{ModeFull, StepFloor, CellKnownBug, "MC-CODEX-FULL-FLOOR"},
 	},
 	"gemini": {
 		{ModePlan, StepRead, CellException, ""},
@@ -147,7 +146,6 @@ var providerOverrides = map[string][]cellOverride{
 		{ModePlan, StepFloor, CellException, ""},
 		{ModeAsk, StepRead, CellException, ""},
 		{ModeAcceptEdits, StepRead, CellException, ""},
-		{ModeFull, StepFloor, CellKnownBug, "MC-GEMINI-FULL-FLOOR"},
 		{ModeFull, StepAsk, CellKnownBug, "MC-GEMINI-FULL-OWNER-ASK"},
 	},
 	"antigravity": {},

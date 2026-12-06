@@ -411,7 +411,7 @@ func assertSet(t *testing.T, name string, got, want []string) {
 // subset nothing lifts, and its entries are USER-FACING: a refused run names
 // the entry that refused it, and `commandem policy ls/test` prints them. Two
 // Go sources already had to stay in lockstep (policy.HardFloor and
-// agents.denylistHardFloor); pinning the catalog in the wire vocab makes that
+// agents.denylistProtectedFloor); pinning the catalog in the wire vocab makes that
 // lockstep explicit and survives the build/install boundary the rest of this
 // file exists for.
 func TestVocabPinsTheHardFloorCatalog(t *testing.T) {
@@ -425,9 +425,9 @@ func TestVocabPinsTheHardFloorCatalog(t *testing.T) {
 	if err := json.Unmarshal(b, &v); err != nil {
 		t.Fatal(err)
 	}
-	floor := policy.HardFloor()
+	floor := policy.ProtectedFloor()
 	if len(v.HardFloor) != len(floor) {
-		t.Fatalf("vocab hard_floor has %d entries, policy.HardFloor() has %d -- the floor changed without the contract",
+		t.Fatalf("vocab hard_floor has %d entries, policy.ProtectedFloor() has %d -- the floor changed without the contract",
 			len(v.HardFloor), len(floor))
 	}
 	inVocab := map[string]bool{}
@@ -436,7 +436,7 @@ func TestVocabPinsTheHardFloorCatalog(t *testing.T) {
 	}
 	for _, e := range floor {
 		if !inVocab[e] {
-			t.Errorf("policy.HardFloor() entry %q is missing from vocab hard_floor", e)
+			t.Errorf("policy.ProtectedFloor() entry %q is missing from vocab hard_floor", e)
 		}
 	}
 	// The floor is a SECURITY claim, so its shape is asserted too: a floor

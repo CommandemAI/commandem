@@ -225,9 +225,9 @@ func floorPhrase(lifted bool) string {
 
 func floorModePhrase(mode string) string {
 	if mode == "disclosed" {
-		return "disclosed (unsafe_allow may reach the hard floor; every lift disclosed at spawn)"
+		return "disclosed (retired key; every floor entry is liftable by your own unsafe_allow, disclosed at spawn)"
 	}
-	return "hard (hard-floor lifts refused even when configured)"
+	return "hard (retired key; every floor entry is liftable by your own unsafe_allow, disclosed at spawn)"
 }
 
 func moduleSummary(m brief.ModuleConfig) string {
