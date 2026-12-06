@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "reviewed": "2026-12-02",
-  "source": "6921bb7b0258b4bc1a12c288d1a41b2bc713d8d9",
+  "reviewed": "2026-12-06",
+  "source": "5013b95e6637dee9c82760ea1c8fe848ce82d101",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -3527,6 +3527,25 @@
         "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-what-s-new"
+    },
+    "control:SettingsWindow:Toggle:Show Admiral greeting after launch": {
+      "evidence": {
+        "kind": "control",
+        "key": "Show Admiral greeting after launch",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-249"
+    },
+    "preference:SettingsWindow:showAdmiralLaunchGreeting": {
+      "evidence": {
+        "kind": "preference",
+        "key": "showAdmiralLaunchGreeting",
+        "storage": "AdmiralLaunchReport.bubblePreference",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-250"
     }
   }
 }
