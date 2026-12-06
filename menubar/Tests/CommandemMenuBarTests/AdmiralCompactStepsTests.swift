@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
@@ -72,6 +73,64 @@ final class AdmiralCompactStepsTests: XCTestCase {
                     XCTAssertEqual(try XCTUnwrap(image.cgImage).width, 380)
                 }
             }
+        }
+    }
+
+    func testSettingsRowAndStepsHeaderSharePreferenceBothWaysAndWriteOnlyOnChange() throws {
+        let suite = "admiral-steps-settings-sync-" + UUID().uuidString
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        XCTAssertEqual(AdmiralStepPageSize.read(from: defaults), .five)
+        AdmiralStepPageSize.set(.five, in: defaults)
+        XCTAssertNil(defaults.object(forKey: AdmiralStepPageSize.key), "Re-selecting current default must not write")
+
+        AdmiralStepPageSize.set(.ten, in: defaults)
+        XCTAssertEqual(AdmiralStepPageSize.storage(in: defaults).wrappedValue, .ten)
+
+        var didChangeCount = 0
+        let token = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: defaults, queue: nil
+        ) { _ in didChangeCount += 1 }
+        defer { NotificationCenter.default.removeObserver(token) }
+        AdmiralStepPageSize.set(.ten, in: defaults)
+        XCTAssertEqual(didChangeCount, 0, "Setting unchanged value must not write UserDefaults")
+
+        let headerStorage = AdmiralStepPageSize.storage(in: defaults)
+        headerStorage.wrappedValue = .three
+        XCTAssertEqual(AdmiralStepPageSize.read(from: defaults), .three)
+        headerStorage.wrappedValue = .all
+        XCTAssertEqual(AdmiralStepPageSize.read(from: defaults), .all)
+    }
+
+    func testStepsSettingsSnapshotInLightAndDark() throws {
+        let suite = "admiral-steps-settings-snap-" + UUID().uuidString
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        func pngBytes(_ size: AdmiralStepPageSize, scheme: ColorScheme) throws -> Data {
+            AdmiralStepPageSize.set(size, in: defaults)
+            let renderer = ImageRenderer(
+                content: AdmiralStepsPageSizeSettingsRow(defaults: defaults)
+                    .padding()
+                    .frame(width: 420, alignment: .leading)
+                    .environment(\.colorScheme, scheme)
+            )
+            renderer.scale = 1
+            let cg = try XCTUnwrap(renderer.cgImage)
+            XCTAssertEqual(cg.width, 420)
+            let rep = NSBitmapImageRep(cgImage: cg)
+            return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        }
+
+        for scheme in [ColorScheme.light, .dark] {
+            let fivePNG = try pngBytes(.five, scheme: scheme)
+            let allPNG = try pngBytes(.all, scheme: scheme)
+            XCTAssertFalse(fivePNG.isEmpty)
+            XCTAssertNotEqual(fivePNG, allPNG, "Settings row snapshot must reflect 5 vs All in \(scheme)")
+        }
+        for scheme in ["light", "dark"] {
+            XCTAssertTrue(AdmiralSnapshotCatalog.names.contains("admiral-steps-settings-\(scheme).png"))
         }
     }
 }
