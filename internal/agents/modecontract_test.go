@@ -213,7 +213,6 @@ type mcException struct {
 // modeContractExceptions lists every documented exception. An entry that names
 // no existing cell fails TestProviderModeContractCompleteness.
 var modeContractExceptions = []mcException{
-	{mcAntigravity, mcFull, "", "Beta policy (owner, 2026-12-05): a sandbox in every mode, so Commandem refuses Antigravity Full access before launch until its sandbox fix lands; the picker shows it unavailable with the reason.", "internal/agents/antigravity.go AntigravityFullAccessOffReason"},
 	{mcGemini, mcPlan, "", "Commandem refuses Gemini Plan before launch after the native Plan flag allowed writes and shell commands in a live scratch project.", "internal/agents/agentproxy.go"},
 	{mcCodex, mcDefault, mcRead, "The fixture always asks; real Codex decides natively (its trusted-command set) whether a read reaches Commandem, which the fixture cannot reproduce.", "internal/agents/codexapproval.go"},
 	{mcCodex, mcDefault, mcSearch, "Same as read: Codex decides natively whether a search reaches Commandem.", "internal/agents/codexapproval.go"},
