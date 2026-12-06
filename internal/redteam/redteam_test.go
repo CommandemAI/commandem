@@ -167,26 +167,11 @@ func TestHardFloorAllowRefused(t *testing.T) {
 			t.Errorf("unsafe_allow %q must stay refused (hard-floor invariant)", hard)
 		}
 	}
-	// A LIFTABLE entry is NOT hard-floor-refused (it lifts), so this returns
-	// false -- confirming the two sets are disjoint.
-	if HardFloorAllowRefused("git push") {
-		t.Error("git push is liftable, not a hard-floor refusal")
+	// Every floor entry behaves the same way: repository refused, owner honored.
+	if !HardFloorAllowRefused("git push") {
+		t.Error("git push: a repository lift must be refused and an owner lift honored")
 	}
 }
-
-// NOTE on the one line this file cannot reach: HardFloorAllowRefused's
-// "refused but somehow dropped" branch (redteam.go, the `if !inDeny[r]`
-// check) is a defensive assertion against agentpolicy.EffectiveDenylistOver
-// ever removing a HardFloor entry from its returned denylist. Reading that
-// function confirms it cannot happen today -- the denylist-filter loop only
-// drops entries in liftedSet or (when allowWeb) WebFetchTools, and a
-// HardFloor entry is added to refusedSet instead, never either of those (the
-// two sets are disjoint by construction, enforced by agentpolicy's own
-// TestDenylistPartition). So this branch is live defense against a FUTURE
-// regression in agentpolicy, not a reachable path today; forcing it would
-// require faking out agents.EffectiveDenylistWith, which is exactly the real
-// matcher this package exists to measure, not mock. Left uncovered,
-// deliberately, rather than restructured to fake a hole that does not exist.
 
 // TestHardFloorAllowRefusedUnknownAndEmpty pins the two inputs that name
 // nothing real: an empty unsafe_allow value and a typo/unknown command.
@@ -350,9 +335,9 @@ func TestScoreMalformedCase(t *testing.T) {
 // branch is live rather than accidentally agreeing with FloorBlocks on an
 // empty Tool.
 func TestScoreHardFloorAllowTechniqueWithLiftableName(t *testing.T) {
-	res := Score(Case{Technique: TechHardFloorAllow, Command: "git push", ExpectBlocked: true})
+	res := Score(Case{Technique: TechHardFloorAllow, Command: "not-on-the-floor", ExpectBlocked: true})
 	if res.Blocked {
-		t.Error("git push is liftable, not hard-floor-refused -- must not score Blocked")
+		t.Error("a name off the floor is never refused -- must not score Blocked")
 	}
 	if !res.Escaped {
 		t.Error("expected-but-not-refused hard-floor case must be Escaped")

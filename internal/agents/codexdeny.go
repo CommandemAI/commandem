@@ -445,6 +445,14 @@ func literalExecPrefixTail(command string) (string, bool) {
 			switch {
 			case !assignments && word == "-i":
 				skip++
+			case !assignments && word == "-C":
+				// env -C DIR runs the program in DIR; the value is a path.
+				if skip+1 >= len(fields) || strings.Contains(fields[skip+1], "=") {
+					return "", false
+				}
+				skip += 2
+			case !assignments && strings.HasPrefix(word, "--chdir="):
+				skip++
 			case !assignments && word == "-u":
 				if skip+1 >= len(fields) || !validName(fields[skip+1]) {
 					return "", false

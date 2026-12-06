@@ -186,10 +186,11 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 		return localchat.ToolResult{Text: reason, IsError: true}
 	}
 	_, isFloor := MatchFloorTool(op.card.Tool, op.command)
-	isFloor = isFloor || unliftedFloor
+	// An owner lift (never a repository one) clears the static match.
+	isFloor = (isFloor && !floorDisclosedLift(eff, op.card.Tool, op.command)) || unliftedFloor
 	elevNote, isElevated := MatchElevatedTool(op.card.Tool, op.command)
 	fullAuto := opts.Mode == "bypassPermissions" && opts.Autonomy == AutonomyFull
-	if isFloor && !fullAuto && !opts.AllowOverride {
+	if isFloor && !opts.AllowOverride {
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 		return localchat.ToolResult{Text: "Permission denied: this command is on Commandem's hard guardrail. Arm one-time overrides to ask for it.", IsError: true}
 	}
@@ -214,7 +215,7 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 			recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 			return op.execute(ctx)
 		}
-		if fullAuto {
+		if fullAuto && !isFloor {
 			recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 			return op.execute(ctx)
 		}

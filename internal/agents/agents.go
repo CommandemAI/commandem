@@ -905,9 +905,9 @@ func ModeCanEditHeadless(mode string) bool { return executeMode(mode) != "defaul
 // package) are unchanged; new code should import internal/agentpolicy directly.
 // The doc comments live with the definitions in that package.
 var (
-	RiskyToolDenylist = agentpolicy.RiskyToolDenylist
-	webFetchTools     = agentpolicy.WebFetchTools
-	denylistHardFloor = agentpolicy.HardFloor
+	RiskyToolDenylist      = agentpolicy.RiskyToolDenylist
+	webFetchTools          = agentpolicy.WebFetchTools
+	denylistProtectedFloor = agentpolicy.ProtectedFloor
 )
 
 func denylistFriendlyName(entry string) string { return agentpolicy.FriendlyName(entry) }
@@ -931,14 +931,14 @@ func EffectiveDenylist(allowWeb bool) []string { return agentpolicy.EffectiveDen
 // ChatDenylist is the --disallowedTools floor for an INTERACTIVE chat session.
 // allowElevated=false (the default) returns the full RiskyToolDenylist -- chat
 // is then exactly as locked down as every other spawned agent, a hard wall with
-// no override. allowElevated=true keeps ONLY the hard floor (denylistHardFloor:
+// no override. allowElevated=true keeps ONLY the hard floor (denylistProtectedFloor:
 // history rewrite, remote shells, publishers, cloud CLIs) as a --disallowedTools
 // wall and DROPS the liftable remainder (git push / gh / curl / wget / WebFetch)
 // from it, so those tools reach the PreToolUse gate instead of being blocked
 // before it -- the supervising human then Allow/Denies each one (never silent).
 //
 // It is the interactive analogue of the per-run `--allow` hatch: the SAME
-// reachable set (RiskyToolDenylist minus denylistHardFloor), but decided live by
+// reachable set (RiskyToolDenylist minus denylistProtectedFloor), but decided live by
 // a watching human rather than a flag. The hard floor is NEVER liftable, here or
 // anywhere. SAFETY: the caller MUST pass allowElevated=true ONLY when a live
 // PreToolUse gate exists (settingsJSON != ""); without the gate, a dropped entry

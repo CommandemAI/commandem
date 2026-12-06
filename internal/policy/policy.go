@@ -97,22 +97,18 @@ func DefaultFloor() []string {
 	}
 }
 
-// HardFloor is the subset of DefaultFloor that `unsafe_allow` can NEVER lift,
-// from ANY source -- irreversible or maximum-exfiltration commands: git history
-// rewrite (reset/rebase/filter/remote/tag), remote shells + bulk copy
-// (ssh/scp/sftp/rsync/nc/ncat/telnet), package publishers, and cloud CLIs. The
-// LIFTABLE remainder is git push / gh / curl / wget / WebFetch (a power user
-// pushing to their own remote is the legit case).
+// ProtectedFloor is the subset of DefaultFloor that stays enforced in Full
+// access (and walled, not prompted, in the Guarded tiers) unless the owner
+// lifts it: git history rewrite, remote shells and bulk copy, package
+// publishers, cloud CLIs and nested agent CLIs. It is NOT a never-liftable
+// tier (owner decision 2026-12-06, Mission m-f3cedb8a, restoring 2026-07-18):
+// every floor entry lifts from the owner's own policy via unsafe_allow, and
+// every lift is disclosed. What the set decides is only which entries Full
+// keeps enforced; git push / gh / curl / wget / WebFetch stay allowed in Full.
 //
-// This mirrors agents.denylistHardFloor (the per-run `--allow` escape hatch
-// already refuses this set); a lockstep test in internal/agents keeps them
-// identical. Enforcing it HERE closes a self-escalation: a repo's own
-// commandem.toml is read every turn AND is writable by an unattended agent, so
-// honoring its unsafe_allow of ssh/aws/git-reset let a multi-turn agent lift the
-// floor on itself with only a stderr disclosure nobody reads -- a silent
-// escalation, which violates the floor's own "no silent escalation" invariant.
-// With this, "the hard floor is never lifted, here or anywhere" is true.
-func HardFloor() []string {
+// The self-escalation fix of 2026-07-24 stays: a lift counts only from the
+// owner-controlled global policy, never from a repository's commandem.toml.
+func ProtectedFloor() []string {
 	return []string{
 		// The floor cannot be laundered through a nested bare claude -- the
 		// nested bare agents launder the wall -- a spawned agent inherits none
@@ -137,9 +133,9 @@ func HardFloor() []string {
 	}
 }
 
-func hardFloorSet() map[string]bool {
-	m := make(map[string]bool, 24)
-	for _, e := range HardFloor() {
+func protectedFloorSet() map[string]bool {
+	m := make(map[string]bool, 40)
+	for _, e := range ProtectedFloor() {
 		m[e] = true
 	}
 	return m
@@ -156,19 +152,10 @@ type Policy struct {
 	Ask                []string      `toml:"ask"`
 	Allow              []string      `toml:"allow"`
 	UnsafeAllow        []string      `toml:"unsafe_allow"`
-	// FloorMode scopes the HARD floor's hardness to the user's posture
-	// (owner decision 2026-07-27: strictness is a chosen persona, not a
-	// universal -- corporate/regulated keeps the immutable wall, a solo/
-	// hobbyist dev on their own machine may opt down to disclosure-only).
-	//   "hard" / ""  -> hard-floor entries IGNORE unsafe_allow (refused
-	//                   lifts; the shipped default, unchanged).
-	//   "disclosed"  -> unsafe_allow reaches EVERYTHING; every lift is
-	//                   still disclosed at spawn + visible in policy ls.
-	// GLOBAL policy.toml only -- a repo manifest can never set it (that
-	// would re-open the 2026-07-24 self-escalation exactly). In disclosed
-	// mode the residual risk is accepted BY the posture choice: the global
-	// file is agent-writable too, so the protection level is disclosure,
-	// not immutability -- precisely the owner's recorded invariant.
+	// FloorMode is a RETIRED key (owner decision 2026-12-06, Mission
+	// m-f3cedb8a): it once decided whether unsafe_allow could reach the hard
+	// floor. Every floor entry is now liftable by the owner, so the value is
+	// parsed and echoed for old files and has no effect.
 	FloorMode string `toml:"floor_mode"`
 }
 
@@ -320,8 +307,8 @@ func EffectiveFor(workingDir string) Effective {
 
 // AUTHORIZATION PIN (release gate H2).
 //
-// The global policy.toml is the OWNER's posture, and floor_mode="disclosed"
-// there is a sanctioned way to lift the hard floor -- unlike a repo manifest,
+// The global policy.toml is the OWNER's posture, and unsafe_allow
+// there is a sanctioned way to lift the floor -- unlike a repo manifest,
 // which is refused because the repo is agent-writable (audit C2, 2026-07-24).
 //
 // The gap that leaves: claudeArgs calls EffectiveFor on EVERY turn, re-reading
@@ -471,13 +458,8 @@ func (s GlobalSnapshot) Load() Policy {
 	out.Deny = unionEntries(s.pol.Deny, cur.Deny)
 	out.Ask = unionEntries(s.pol.Ask, cur.Ask)
 	out.Allow = intersectEntries(s.pol.Allow, cur.Allow)
-	if s.pol.FloorMode == "disclosed" && cur.FloorMode == "disclosed" {
-		out.UnsafeAllow = intersectEntries(s.pol.UnsafeAllow, cur.UnsafeAllow)
-		out.refusedUnsafeAllow = subtractEntries(cur.UnsafeAllow, out.UnsafeAllow)
-	} else {
-		out.FloorMode = "hard"
-		out.UnsafeAllow, out.refusedUnsafeAllow = nil, cur.UnsafeAllow
-	}
+	out.UnsafeAllow = intersectEntries(s.pol.UnsafeAllow, cur.UnsafeAllow)
+	out.refusedUnsafeAllow = subtractEntries(cur.UnsafeAllow, out.UnsafeAllow)
 	return out
 }
 
@@ -568,28 +550,13 @@ func effective(global, project Policy) Effective {
 		}
 	}
 
-	// Floor minus lifts. In "disclosed" floor mode (GLOBAL policy only;
-	// never a repo manifest) the hard set loses its immutability and lifts
-	// like the rest -- the persona-scoped hardness decision.
-	disclosedMode := global.FloorMode == "disclosed"
+	// Floor minus lifts. Only the owner's global policy lifts (repository
+	// lifts were refused above). floor_mode is read for compatibility and
+	// has no effect: no floor entry is non-liftable.
 	eff.FloorMode = global.FloorMode
-	hard := hardFloorSet()
 	seen := map[string]bool{}
 	for _, e := range DefaultFloor() {
 		if src, ok := lifted[e]; ok {
-			// Hard-floor lifts are refused unless BOTH hold: disclosed mode
-			// AND a GLOBAL lift source. Committee audit C2 (2026-07-28):
-			// the mode check alone was source-blind, so global
-			// floor_mode=disclosed + a repo manifest's unsafe_allow=["ssh"]
-			// reopened the 2026-07-24 self-escalation exactly -- an
-			// agent-writable file granting itself catastrophic authority.
-			// The mode is the USER's posture choice; the repo is not.
-			if hard[e] && !(disclosedMode && src == "global") {
-				eff.RefusedLifts = append(eff.RefusedLifts, Rule{Entry: e, Tier: "deny", Source: src})
-				eff.Deny = append(eff.Deny, Rule{Entry: e, Tier: "deny", Source: "floor"})
-				seen["floor\x00deny\x00"+e] = true
-				continue
-			}
 			eff.Lifts = append(eff.Lifts, Rule{Entry: e, Tier: "lift", Source: src})
 			continue
 		}
@@ -697,14 +664,10 @@ func (e Effective) DisclosureLines() []string {
 			"policy: floor lifted: %q is PERMITTED by unsafe_allow (%s policy)",
 			FriendlyName(l.Entry), l.Source))
 	}
-	hard := hardFloorSet()
 	for _, r := range e.RefusedLifts {
-		reason := "hard floor requires an authorized global disclosed posture"
-		if !hard[r.Entry] {
-			reason = "global policy changed after run authorization"
-			if r.Source == "project" {
-				reason = "repository policy needs an explicit owner decision to lift the floor"
-			}
+		reason := "global policy changed after run authorization"
+		if r.Source == "project" {
+			reason = "repository policy needs an explicit owner decision to lift the floor: a repository's commandem.toml cannot lift it because an agent in that repo can write it; lift it in your own Commandem policy instead"
 		}
 		out = append(out, fmt.Sprintf("policy: unsafe_allow of %q IGNORED -- %s (%s policy)", FriendlyName(r.Entry), reason, r.Source))
 	}

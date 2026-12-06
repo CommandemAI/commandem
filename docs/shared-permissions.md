@@ -282,7 +282,11 @@ permission and does not alter approvals, saved grants or journal files.
 
 An Allow for an outer wrapper does not lift a hard-floor command inside it.
 Every recognized candidate must have its own real owner `unsafe_allow` lift
-with `floor_mode = "disclosed"`; lifting `ssh` does not lift a later `scp`.
+(owner policy only, never a repository file; no `floor_mode` switch is needed);
+lifting `ssh` does not lift a later `scp`. In Full access the same candidate
+check applies in every engine: the protected entries (remote shells, agent CLIs,
+history rewrite, publishers, cloud CLIs) are refused or carded unless lifted,
+while git push, gh, curl, wget and WebFetch stay allowed.
 An unarmed, unlifted floor request refuses before a card. Full autonomy keeps
 its explicit posture, and an explicit owner or repository restriction still
 constrains it. Static saved-grant classification remains separate from these

@@ -46,7 +46,7 @@ func TestSnapshotMidSessionLiftIsRefused(t *testing.T) {
 	s := SnapshotGlobal() // no file at start
 	writeGlobal(t, "floor_mode = 'disclosed'\nunsafe_allow = ['ssh']\n")
 	got := s.Load()
-	if got.FloorMode == "disclosed" || len(got.UnsafeAllow) != 0 {
+	if len(got.UnsafeAllow) != 0 {
 		t.Fatalf("a lift added mid-session must not apply: %+v", got)
 	}
 }
