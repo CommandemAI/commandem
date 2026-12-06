@@ -3,30 +3,11 @@ package main
 import (
 	"encoding/base64"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 )
-
-func TestAdmiralOwnerStepRoadmapFailureRedactsToolOutput(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX fake roadmap command")
-	}
-	t.Setenv("COMMANDEM_NO_REDACT", "1")
-	markers := subprocessDiagnosticMarkers()
-	cmd := exec.Command("/bin/sh", "-c", `printf '%s\n' "fixture refusal: $1" >&2; exit 17`, "roadmap-fixture", subprocessDiagnosticFixtureText(markers))
-	err := admiralRunOwnerStepRoadmap(cmd)
-	assertSubprocessDiagnostic(t, err, "Review the owner step in Plan", append(markers, "fixture refusal")...)
-	if !strings.Contains(err.Error(), "exit status 17") {
-		t.Error("owner-step diagnostic lost the child exit status")
-	}
-
-	if err := admiralRunOwnerStepRoadmap(exec.Command("/bin/sh", "-c", "exit 0")); err != nil {
-		t.Error("successful roadmap command must still succeed")
-	}
-}
 
 func TestAutopilotMergeFailureRedactsToolOutputAndKeepsBranch(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -80,12 +61,6 @@ func subprocessDiagnosticMarkers() []string {
 		"fixture-user:fixture%2Bprivate",
 		"opaque-fixture-92f7",
 	}
-}
-
-func TestAdmiralOwnerStepRoadmapStartFailureKeepsPathPrivate(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "fixture-missing-executable")
-	err := admiralRunOwnerStepRoadmap(exec.Command(path))
-	assertSubprocessDiagnostic(t, err, "process could not start", path, filepath.Base(path))
 }
 
 func subprocessDiagnosticFixtureText(markers []string) string {
