@@ -487,6 +487,8 @@ struct ChatPaneView: View {
     /// Bumped when the default account changes so the meter re-resolves (see `meterAccount`).
     @State var meterNonce = 0
     /// The account the usage meter shows: the selected default, not this tab's pinned account.
+    /// The account string the fetch task ids carry (the displayed account).
+    var meterAccountKeyInput: String { meterAccount }
     var meterAccount: String {
         _ = meterNonce
         return ComposerMeterAccount.displayed(agent: chatAgent, tabAccount: agentAccount)
@@ -2459,7 +2461,8 @@ struct ChatPaneView: View {
         .task(id: "workbench|\(project)|\(chatAgent)") {
             await refreshWorkbench()
         }
-        .task(id: "usage|\(project)|\(chatAgent)|\(meterAccount)") {
+        .task(id: ComposerMeterAccount.fetchKey(kind: "usage", project: project, agent: chatAgent,
+                                              tabAccount: meterAccountKeyInput)) {
             guard chatAgent == "claude" else { usage = nil; return }
             usage = nil
             // Seed the composer usage ring (estimate). The live color
@@ -2476,7 +2479,8 @@ struct ChatPaneView: View {
         // opened once. CodexQuotaReader.shared's own 25s cache + per-key
         // task dedup means this never doubles the actual `commandem usage`
         // spawn count when the popover is also open.
-        .task(id: "codexQuota|\(project)|\(chatAgent)|\(meterAccount)") {
+        .task(id: ComposerMeterAccount.fetchKey(kind: "codexQuota", project: project, agent: chatAgent,
+                                              tabAccount: meterAccountKeyInput)) {
             guard chatAgent == "codex" else { codexQuota = nil; return }
             codexQuota = nil
             let report = await CodexQuotaReader.shared.fetch(path: model.commandemPath, account: meterAccount)
@@ -2711,9 +2715,11 @@ struct ChatPaneView: View {
             activeWorkModeID = WorkModeStore.activeID(project: newProject, paneKey: key) ?? ""
             privacyMode = nextPrivacyMode
         }
-        .onReceive(NotificationCenter.default.publisher(for: .commandemAgentAccountChanged)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .commandemAgentAccountChanged)) { note in
             guard AgentAccountPrefs.supports(chatAgent) else { return }
-            meterNonce += 1
+            if ComposerMeterAccount.refetchesOnAccountChange(changedAgent: note.object as? String, paneAgent: chatAgent) {
+                meterNonce += 1
+            }
             pendingAgentAccount = nil
             pendingAgentAccountClearsOverride = false
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
