@@ -176,6 +176,17 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	}
 	var agentHome, accountIdentityHome string
 	accountSource := "unknown"
+	if agentName == "antigravity" && resume != "" && !cmd.Flags().Changed("account") {
+		// A restarted tab can resume with no --account (the app omits the
+		// default); agy would then look under the wrong HOME and report the
+		// conversation missing. Resume in the profile that holds it.
+		if owner, ok, err := agentaccount.AntigravityConversationOwner(resume); err == nil && ok {
+			if owner.Name != accountName {
+				fmt.Fprintf(os.Stderr, "commandem: resuming Antigravity conversation in account %s, which holds it.\n", owner.Name)
+			}
+			accountName = owner.Name
+		}
+	}
 	if agentaccount.Supports(agentName) {
 		account, err := agentaccount.Resolve(agentName, accountName)
 		if err != nil {
