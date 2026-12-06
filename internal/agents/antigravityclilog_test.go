@@ -19,13 +19,22 @@ func TestAntigravityFailedTurnUsesOnlyItsOwnCLILogQuota(t *testing.T) {
 			ctx := context.Background()
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestAntigravityCLILogChild$")
 			cmd.Dir = t.TempDir()
-			cmd.Env = append(os.Environ(), "COMMANDEM_AGY_CLI_LOG_FIXTURE="+outcome)
+			home := os.Getenv("HOME")
 			if outcome == "child profile" {
-				cmd.Env = append(cmd.Env, "HOME="+t.TempDir())
+				home = t.TempDir()
 			}
+			logHome := home
 			if outcome == "other profile" {
-				cmd.Env = append(cmd.Env, "COMMANDEM_AGY_CLI_LOG_OTHER_HOME="+t.TempDir())
+				logHome = t.TempDir()
 			}
+			// Re-executing this test binary runs TestMain, which gives it
+			// another private HOME. Preserve the intended fixture destination
+			// separately so it writes where the provider command would.
+			cmd.Env = append(os.Environ(),
+				"HOME="+home,
+				"COMMANDEM_AGY_CLI_LOG_FIXTURE="+outcome,
+				"COMMANDEM_AGY_CLI_LOG_FIXTURE_HOME="+logHome,
+			)
 			before := time.Now()
 			sid, err := runAntigravityTurnCmd(ctx, ChatOpts{Account: "fixture-profile"},
 				&antigravityAgent{}, cmd, "", func(ChatEvent) {})
@@ -78,9 +87,9 @@ func TestAntigravityCLILogChild(t *testing.T) {
 	if outcome == "" {
 		return
 	}
-	home := os.Getenv("HOME")
-	if other := os.Getenv("COMMANDEM_AGY_CLI_LOG_OTHER_HOME"); other != "" {
-		home = other
+	home := os.Getenv("COMMANDEM_AGY_CLI_LOG_FIXTURE_HOME")
+	if !filepath.IsAbs(home) {
+		t.Fatal("missing private fixture home")
 	}
 	dir := filepath.Join(home, ".gemini", "antigravity-cli", "log")
 	if err := os.MkdirAll(dir, 0700); err != nil {
