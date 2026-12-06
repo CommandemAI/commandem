@@ -143,3 +143,40 @@ func TestReportWindowHoldsFreshEventsButCloseFlushesNow(t *testing.T) {
 		t.Fatalf("a close flushes at once: %s", kinds(items))
 	}
 }
+
+func TestReportCadenceKeepsFifteenMinuteBeatsQuiet(t *testing.T) {
+	s, _ := reportSquad(t)
+	now := t0.Add(16 * time.Minute)
+	for _, item := range PendingReports(s, Derive(s, now, Deps{}), now) {
+		if item.Member == "goner" {
+			t.Fatalf("a 15-minute-old beat must stay quiet: %+v", item)
+		}
+	}
+	now = t0.Add(22 * time.Minute)
+	if got := kinds(PendingReports(s, Derive(s, now, Deps{}), now)); !strings.Contains(got, "stale:goner") {
+		t.Fatalf("a 21-minute-old beat must be reported: %s", got)
+	}
+}
+
+func TestReportCadenceSuppressesBuildSlotWait(t *testing.T) {
+	s, _ := reportSquad(t)
+	if _, _, err := s.Beat(BeatInput{ID: "goner", Status: StatusWaitingBuildSlot}, t0.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	now := t0.Add(40 * time.Minute)
+	if got := kinds(PendingReports(s, Derive(s, now, Deps{}), now)); strings.Contains(got, "stale:goner") {
+		t.Fatalf("build-slot wait must stay quiet: %s", got)
+	}
+}
+
+func TestCloseReceiptDistinguishesNeverBeatFromStopped(t *testing.T) {
+	s, _ := reportSquad(t)
+	now := t0.Add(2 * time.Minute)
+	if err := s.Close(now); err != nil {
+		t.Fatal(err)
+	}
+	receipt := RenderReport(s, PendingReports(s, Derive(s, now, Deps{}), now))
+	if !strings.Contains(receipt, "4 stopped, 1 never beat (mute)") {
+		t.Fatalf("close receipt must distinguish the never-beat member: %s", receipt)
+	}
+}
