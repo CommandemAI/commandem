@@ -333,6 +333,10 @@ func (s *Squadron) Beat(in BeatInput, now time.Time) (changed bool, warns []Clai
 	if !changed && now.Sub(m.HeartbeatAt) < NoOpBeatWindow {
 		return false, nil, nil
 	}
+	if m.FirstBeatAt == nil {
+		t := now.UTC()
+		m.FirstBeatAt = &t
+	}
 	m.HeartbeatAt = now.UTC()
 	m.recordTrack(now, s.Events)
 	s.recordOverlaps(in.ID, warns, now)
