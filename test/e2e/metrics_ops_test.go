@@ -3,6 +3,7 @@ package e2e
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -69,5 +70,78 @@ func TestMetricsOpsReportsSourcedFieldsWithoutWrites(t *testing.T) {
 	}
 	if o, e, code := c.run("metrics", "--ops", "--reliability"); code != 2 || !strings.Contains(e, "mutually exclusive") {
 		t.Fatalf("--ops with --reliability must be refused (exit %d): %s %s", code, o, e)
+	}
+}
+
+func TestMetricsOpsDistinguishesAbsentAndUnreadableMain(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	repo := c.gitRepo("Commandem")
+	git := func(args ...string) {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("branch", "-M", "fixture")
+	check := func(wantLastLanding, wantUnavailable bool) {
+		t.Helper()
+		out, stderr, code := c.run("metrics", "--ops", "--json")
+		if code != 0 {
+			t.Fatalf("metrics exit %d: %s", code, stderr)
+		}
+		var wire struct {
+			Ops struct {
+				Fields      map[string]json.RawMessage `json:"fields"`
+				Unavailable []string                   `json:"unavailable"`
+			} `json:"ops"`
+		}
+		if err := json.Unmarshal([]byte(out), &wire); err != nil {
+			t.Fatalf("metrics JSON: %v\n%s", err, out)
+		}
+		_, hasLastLanding := wire.Ops.Fields["last_landing"]
+		if hasLastLanding != wantLastLanding {
+			t.Errorf("last_landing present = %v, want %v: %s", hasLastLanding, wantLastLanding, out)
+		}
+		unavailable := false
+		for _, source := range wire.Ops.Unavailable {
+			if source == "main branch history" {
+				unavailable = true
+			}
+		}
+		if unavailable != wantUnavailable {
+			t.Errorf("main branch history unavailable = %v, want %v: %s", unavailable, wantUnavailable, out)
+		}
+	}
+	check(false, false)
+	git("branch", "main")
+	check(true, false)
+	writeF(t, filepath.Join(repo, ".git", "refs", "heads", "main"), "malformed ref fixture\n")
+	check(false, true)
+}
+
+func TestAdmiralOpsRecordsOnlyOnWatchTick(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	daily := supportPath(c.home, "metrics_daily.jsonl")
+	if _, stderr, code := c.run("admiral", "status", "--json"); code != 0 {
+		t.Fatalf("status exit %d: %s", code, stderr)
+	}
+	if _, err := os.Stat(daily); !os.IsNotExist(err) {
+		t.Fatalf("status created or could not inspect the daily metrics ledger: %v", err)
+	}
+	if _, stderr, code := c.run("admiral", "tick", "--once", "--json"); code != 0 {
+		t.Fatalf("watch tick exit %d: %s", code, stderr)
+	}
+	raw, err := os.ReadFile(daily)
+	if err != nil {
+		t.Fatalf("watch tick did not record daily metrics: %v", err)
+	}
+	var sample struct {
+		SchemaVersion int `json:"schema_version"`
+	}
+	if err := json.Unmarshal(raw, &sample); err != nil || sample.SchemaVersion == 0 {
+		t.Fatalf("watch tick wrote invalid daily metrics: %v\n%s", err, raw)
 	}
 }
