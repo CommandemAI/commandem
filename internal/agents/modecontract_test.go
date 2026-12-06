@@ -793,3 +793,36 @@ func TestProviderModeContractCompleteness(t *testing.T) {
 	}
 	t.Logf("MODE_CONTRACT_DIMENSIONS adapters=%d modes=%d steps=%d cells=%d", len(mcAdapters), len(mcModes), len(mcSteps), total)
 }
+
+func TestProviderModeContractAntigravitySandboxDimension(t *testing.T) {
+	dir := t.TempDir()
+	fullOpts := ChatOpts{WorkingDir: dir, Mode: "bypassPermissions", InteractiveApproval: true}
+	disc, unconfined, err := selectAntigravitySpawnPosture(fullOpts, []string{dir}, true)
+	if err != nil {
+		t.Fatalf("antigravity Full access confined posture failed: %v", err)
+	}
+	if unconfined || disc.Profile == "NONE" {
+		t.Fatalf("antigravity Full access must be confined, got %+v", disc)
+	}
+	if _, _, err := selectAntigravitySpawnPosture(fullOpts, []string{dir}, false); err == nil {
+		t.Fatal("antigravity Full access must fail closed when seatbelt is unavailable")
+	}
+
+	yoloOpts := ChatOpts{
+		WorkingDir:          dir,
+		Mode:                "bypassPermissions",
+		InteractiveApproval: true,
+		YOLO:                true,
+		AllowUnconfinedYOLO: true,
+	}
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	t.Setenv("COMMANDEM_PLUGIN", "")
+	if _, _, err := selectAntigravitySpawnPosture(yoloOpts, nil, true); err == nil {
+		t.Fatal("antigravity YOLO must be refused under COMMANDEM_AGENT_RUN=1")
+	}
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	t.Setenv("COMMANDEM_PLUGIN", "1")
+	if _, _, err := selectAntigravitySpawnPosture(yoloOpts, nil, true); err == nil {
+		t.Fatal("antigravity YOLO must be refused under COMMANDEM_PLUGIN=1")
+	}
+}

@@ -115,8 +115,7 @@ func TestAntigravityTurnUsesSelectedAccountHome(t *testing.T) {
 	t.Cleanup(func() { _ = os.RemoveAll(temp) })
 	t.Setenv("TMPDIR", temp)
 	bin := filepath.Join(temp, "agy")
-	seen := filepath.Join(temp, "home")
-	t.Setenv("FAKE_AGY_HOME_RECORD", seen)
+	var seen string // set per subtest inside the workspace, a sandbox writable root
 	t.Setenv("COMMANDEM_ANTIGRAVITY_BIN", bin)
 	const script = `#!/bin/sh
 printf '%s' "$HOME" > "$FAKE_AGY_HOME_RECORD"
@@ -139,10 +138,10 @@ printf '%s\n' '{"event":"result","result":{"conversation_id":"fixture-id","statu
 				account, home, want = "fixture-profile", namedHome, namedHome
 			}
 			t.Run(route.name+"/"+account, func(t *testing.T) {
-				if err := os.Remove(seen); err != nil && !os.IsNotExist(err) {
-					t.Fatal(err)
-				}
-				opts := ChatOpts{WorkingDir: t.TempDir(), Project: "fixture", Mode: route.mode,
+				workdir := t.TempDir()
+				seen = filepath.Join(workdir, "home")
+				t.Setenv("FAKE_AGY_HOME_RECORD", seen)
+				opts := ChatOpts{WorkingDir: workdir, Project: "fixture", Mode: route.mode,
 					InteractiveApproval: route.watched, Account: account, AgentHome: home}
 				if _, err := runAgentTurn(t.Context(), &antigravityAgent{}, opts, "fixture-id", "fixture", func(ChatEvent) {}); err != nil {
 					t.Fatal(err)
