@@ -21,9 +21,14 @@ final class AdmiralLaunchReportTests: XCTestCase {
             for scheme: ColorScheme in [.light, .dark] {
                 let label = scheme == .light ? "light" : "dark"
                 XCTAssertTrue(AdmiralSnapshotCatalog.names.contains("admiral-launch-\(name)-\(label).png"))
+                // Rendered at its own size (no outer frame): the bubble must
+                // carry its width, or a titlebar squeezes it to nothing.
                 let renderer = ImageRenderer(content: AdmiralLaunchBubble(report: report) {}
-                    .frame(width: 380).environment(\.colorScheme, scheme))
-                XCTAssertNotNil(renderer.cgImage)
+                    .environment(\.colorScheme, scheme))
+                renderer.scale = 1
+                let image = renderer.cgImage
+                XCTAssertGreaterThan(image?.width ?? 0, 120, "\(name)-\(label) rendered too narrow")
+                XCTAssertGreaterThan(image?.height ?? 0, 14, "\(name)-\(label) rendered too short")
             }
         }
         XCTAssertEqual(AdmiralSnapshotCatalog.launchGreetings.count, 3)

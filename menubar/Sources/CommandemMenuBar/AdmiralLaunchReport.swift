@@ -45,33 +45,70 @@ struct AdmiralLaunchReport: Equatable {
 final class AdmiralLaunchGreetingStore: ObservableObject {
     static let shared = AdmiralLaunchGreetingStore()
     @Published private(set) var bubble: AdmiralLaunchReport?
+    /// How long the bubble stays up. nil keeps it until dismissed (the live
+    /// snapshot pins it past the normal 7 s to measure it).
+    var visibleFor: Duration? = .seconds(7)
 
     func show(_ report: AdmiralLaunchReport) {
         guard TestPrefsOverride.defaults.object(forKey: AdmiralLaunchReport.bubblePreference) as? Bool ?? true
         else { return }
         bubble = report
+        guard let visibleFor else { return }
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(7))
+            try? await Task.sleep(for: visibleFor)
             guard let self, self.bubble == report else { return }
             self.bubble = nil
         }
     }
+
+    func dismiss() { bubble = nil }
 }
 
+/// The launch greeting. It is shown in a popover anchored to the Admiral
+/// icon (the arrow is its tail), so it never competes for titlebar width:
+/// inside the titlebar HStack with only vertical fixedSize it was squeezed to
+/// about zero width and the owner saw nothing (beta bug, 2026-12-06).
 struct AdmiralLaunchBubble: View {
     let report: AdmiralLaunchReport
     let open: () -> Void
 
+    static let width: CGFloat = 280
+#if DEBUG
+    /// Red control for the live snapshot and the unit test: forces the old
+    /// zero-width failure. COMMANDEM_LIVE_SNAPSHOT_PLANT=greeting-zero-width.
+    static var plantZeroWidth = ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_PLANT"] == "greeting-zero-width"
+    /// Last laid-out frames in global coordinates, for the live check.
+    static var measuredBubble: CGRect = .zero
+    static var measuredText: CGRect = .zero
+    static var effectiveWidth: CGFloat { plantZeroWidth ? 0 : width }
+#else
+    static var effectiveWidth: CGFloat { width }
+#endif
+
     var body: some View {
         Button(action: open) {
             Text(report.greeting)
-                .font(.caption)
-                .lineLimit(2)
+                .font(.callout)
+                .lineLimit(3)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                .frame(maxWidth: .infinity, alignment: .leading)
+#if DEBUG
+                .background(GeometryReader { g in
+                    Color.clear.onAppear { Self.measuredText = g.frame(in: .global) }
+                        .onChange(of: g.size) { _, _ in Self.measuredText = g.frame(in: .global) }
+                })
+#endif
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .frame(width: Self.effectiveWidth)
+                .clipped()
+#if DEBUG
+                .background(GeometryReader { g in
+                    Color.clear.onAppear { Self.measuredBubble = g.frame(in: .global) }
+                        .onChange(of: g.size) { _, _ in Self.measuredBubble = g.frame(in: .global) }
+                })
+#endif
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("admiral.launch-greeting")
