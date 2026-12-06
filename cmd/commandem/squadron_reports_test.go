@@ -167,3 +167,32 @@ type testSendErr struct{}
 func (testSendErr) Error() string { return "lane unreachable" }
 
 var errTestSend error = testSendErr{}
+
+func TestSquadronLeadCloseKeepsReceiptWithoutSelfSend(t *testing.T) {
+	swarmTestHome(t)
+	sent := captureReportSends(t)
+	now := time.Now()
+	s := reportBoard(t, now.Add(-time.Hour))
+	st := squadron.Open()
+	var text string
+	if err := st.Update(s.ID, func(cur *squadron.Squadron) error {
+		_, receipt, err := squadronCloseWithReceipt(cur, now, squadron.Deps{}, "claude@lead-lane")
+		text = receipt
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "squadron closed") {
+		t.Fatalf("missing printable close receipt: %q", text)
+	}
+	if ok, err := squadronFlushReports(s.ID, now, squadron.Deps{}); err != nil || ok || len(*sent) != 0 {
+		t.Fatalf("close rerouted to sender: sent=%v deliveries=%v err=%v", ok, *sent, err)
+	}
+	got, err := st.Load(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.ReportBatches) != 1 {
+		t.Fatalf("want one persisted receipt, got %v", got.ReportBatches)
+	}
+}
