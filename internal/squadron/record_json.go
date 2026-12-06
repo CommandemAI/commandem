@@ -95,6 +95,8 @@ func recordElementKey(typ reflect.Type) []string {
 		return []string{"from", "to", "at"}
 	case reflect.TypeFor[Span]():
 		return []string{"from"}
+	case reflect.TypeFor[ReportBatch]():
+		return []string{"id"}
 	default:
 		return nil
 	}

@@ -211,7 +211,7 @@ func admiralWatch() *admiral.Watch {
 		Dir:                filepath.Join(support.Dir(), admiral.StateDirName),
 		Sources:            func() admiral.Sources { return admiralSources(true) },
 		Relay:              admiralRelayQuiet,
-		ReconcileSquadrons: squadronAutoCloseSweep,
+		ReconcileSquadrons: func() { squadronAutoCloseSweep(); squadronReportSweep() },
 	}
 }
 
@@ -264,7 +264,7 @@ func admiralSources(recordOps bool) admiral.Sources {
 			var out []rules.AdmSquadron
 			activeSlots := slotSessions()
 			for _, sq := range all {
-				if sq.Closed() {
+				if sq.Closed() && !squadronHasRecentReport(sq, now) {
 					continue
 				}
 				q := admiral.FromView(squadron.Derive(sq, now, deps), chatEntries, admiralProcessMatches)
