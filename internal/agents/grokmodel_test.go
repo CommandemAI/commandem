@@ -42,7 +42,12 @@ func TestGrokACPModelSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	cleanup()
-	if want := []string{"--sandbox", "workspace", "--add-dir", state, "agent", "--no-leader", "--model", "grok-4.7", "stdio"}; !slices.Equal(cmd.Args[1:], want) {
+	want := []string{"--sandbox", grokSandboxProfile}
+	for _, name := range []string{"announce", "announce_acks", "announce_named", "squadrons", "slots"} {
+		want = append(want, "--add-dir", filepath.Join(state, name))
+	}
+	want = append(want, "agent", "--no-leader", "--model", "grok-4.7", "stdio")
+	if !slices.Equal(cmd.Args[1:], want) {
 		t.Fatalf("args = %q, want %q", cmd.Args[1:], want)
 	}
 
@@ -50,8 +55,9 @@ func TestGrokACPModelSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"--sandbox", "workspace", "--add-dir", state, "agent", "--no-leader", "stdio"}; !slices.Equal(plain.Args[1:], want) {
-		t.Fatalf("args without model = %q, want %q", plain.Args[1:], want)
+	plainWant := append(append([]string{}, want[:len(want)-5]...), "agent", "--no-leader", "stdio")
+	if !slices.Equal(plain.Args[1:], plainWant) {
+		t.Fatalf("args without model = %q, want %q", plain.Args[1:], plainWant)
 	}
 
 	for _, bad := range []string{"--always-approve", "grok 4", "-m", "x;y"} {
