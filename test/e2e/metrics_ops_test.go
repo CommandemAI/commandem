@@ -49,11 +49,17 @@ func TestMetricsOpsReportsSourcedFieldsWithoutWrites(t *testing.T) {
 			t.Fatalf("field %s has no source: %s", k, o)
 		}
 	}
-	if got, _ := wire.Ops.Fields["last_landing"].Value.(string); got != at {
-		t.Fatalf("last_landing = %q, want %q: %s", got, at, o)
+	// The fixture registers no Commandem project, so main's history is
+	// unreadable and must be listed, never reported as a zero time.
+	if !strings.Contains(strings.Join(wire.Ops.Unavailable, ","), "main branch history") {
+		t.Fatalf("unreadable main history must be listed: %s", o)
 	}
-	if wire.Ops.Fields["ready_heads"].Value != nil {
-		t.Fatalf("uncollected ready_heads must be null, not zero: %s", o)
+	if _, ok := wire.Ops.Fields["last_landing"]; ok {
+		t.Fatalf("last_landing must be absent when main is unreadable: %s", o)
+	}
+	// The receipt's head is not on any trunk, so it counts as one ready head.
+	if n, _ := wire.Ops.Fields["ready_heads"].Value.(float64); n != 1 {
+		t.Fatalf("ready_heads = %v, want 1: %s", wire.Ops.Fields["ready_heads"].Value, o)
 	}
 	for _, f := range []string{"ops_samples.jsonl", "metrics_daily.jsonl"} {
 		if _, err := os.Stat(filepath.Join(root, f)); err == nil {

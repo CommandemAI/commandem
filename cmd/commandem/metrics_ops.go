@@ -4,10 +4,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/donereceipt"
 	"github.com/CommandemAI/commandem/internal/opsmetrics"
+	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -19,7 +23,15 @@ func collectOps(now time.Time, record bool) opsmetrics.Rollup {
 	in.Usage = readFleetUsageNoProbe(now).Rows
 	snap, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
 	in.Lanes, in.LanesErr = snap.Lanes, err
-	in.LastLanding, in.LandingErr = opsmetrics.LastReceipt(support.Path("done-receipts.jsonl"))
+	in.LastLanding, in.LandingErr = lastTrunkCommit()
+	open := donereceipt.OpenHandoffs(now)
+	in.ReadyHeads = len(open)
+	for _, h := range open {
+		if in.OldestReady == "" {
+			in.OldestReady = h.Branch + "@" + shortSHA(h.Head)
+		}
+	}
+	in.ReadyKnown = true
 	samplesPath := support.Path("ops_samples.jsonl")
 	in.Samples, _ = opsmetrics.ReadSamples(samplesPath, now.Add(-opsmetrics.PaceWindow))
 	in.Support = opsmetrics.SupportSize(support.Dir(), 2*time.Second, 200000)
@@ -80,4 +92,27 @@ func recentSample(samples []opsmetrics.Sample, now time.Time, within time.Durati
 		}
 	}
 	return false
+}
+
+// lastTrunkCommit is the commit time of main in the primary Commandem
+// checkout: the last landing. Zero with an error when it cannot be read.
+func lastTrunkCommit() (time.Time, error) {
+	cfgs, err := registry.Load()
+	if err != nil {
+		return time.Time{}, err
+	}
+	dir := ""
+	for _, c := range cfgs {
+		if c.Name == "Commandem" {
+			dir = c.WorkingDir
+		}
+	}
+	if dir == "" {
+		return time.Time{}, fmt.Errorf("no registered Commandem project")
+	}
+	out, err := exec.Command("git", "-C", dir, "log", "-1", "--format=%cI", "main").Output()
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Parse(time.RFC3339, strings.TrimSpace(string(out)))
 }

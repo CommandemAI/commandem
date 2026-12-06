@@ -73,7 +73,10 @@ type Inputs struct {
 	UsageErr    error
 	Lanes       []chatlanes.Entry
 	LanesErr    error
-	LastLanding time.Time // newest done-receipt; zero when none
+	LastLanding time.Time // commit time of main; zero when none
+	ReadyHeads  int       // open handoffs not yet on main
+	OldestReady string
+	ReadyKnown  bool // false leaves ready_heads null
 	LandingErr  error
 	Samples     []Sample // recent ops_samples.jsonl lines, oldest first
 	Support     DiskUsage
@@ -119,13 +122,17 @@ func Collect(in Inputs) Rollup {
 	snap := rules.OpsSnapshot{}
 
 	if in.LandingErr != nil {
-		r.Unavailable = append(r.Unavailable, "done-receipts")
+		r.Unavailable = append(r.Unavailable, "main branch history")
 	} else if !in.LastLanding.IsZero() {
 		snap.LastLanding = in.LastLanding
-		r.Fields["last_landing"] = Field{Value: in.LastLanding.UTC().Format(time.RFC3339), Source: "done-receipts.jsonl", AsOf: asOf}
+		r.Fields["last_landing"] = Field{Value: in.LastLanding.UTC().Format(time.RFC3339), Source: "git log -1 main", AsOf: asOf}
 	}
-	// No reader for READY heads exists yet; say so rather than report zero.
-	r.Fields["ready_heads"] = Field{Value: nil, Source: "not collected yet (READY heads live in announce history)", AsOf: asOf}
+	if in.ReadyKnown {
+		snap.ReadyHeads, snap.OldestReady = in.ReadyHeads, in.OldestReady
+		r.Fields["ready_heads"] = Field{Value: in.ReadyHeads, Source: "done-receipts.jsonl open handoffs not on main (24 h)", AsOf: asOf}
+	} else {
+		r.Fields["ready_heads"] = Field{Value: nil, Source: "not collected", AsOf: asOf}
+	}
 
 	if in.LanesErr != nil {
 		r.Unavailable = append(r.Unavailable, "chat_processes.json")
