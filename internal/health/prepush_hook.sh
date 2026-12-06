@@ -240,8 +240,19 @@ fi
         else
             w_range=("$w_rsha..$w_lsha")
         fi
-        w_bad="$(git log --format='%h %s' "${w_range[@]}" 2>/dev/null \
-            | grep -E '^[0-9a-f]+ wip(\([a-z0-9._/-]+\))?!?:' || true)"
+        # Exact full-sha allowlist (history is not rewritten): read from the
+        # pushed commit so the file travels with the push. Prefixes never match.
+        w_allow="$(git show "$w_lsha:scripts/git-hooks/prepush-wip-allowlist.txt" 2>/dev/null \
+            | sed -e 's/#.*//' -e 's/[[:space:]]//g' | grep -E '^[0-9a-f]{40}$' || true)"
+        w_bad=""
+        while read -r w_full w_short w_subj; do
+            [ -z "${w_full:-}" ] && continue
+            if [ -n "$w_allow" ] && printf '%s\n' "$w_allow" | grep -qFx "$w_full"; then
+                continue
+            fi
+            w_bad="${w_bad:+$w_bad$'\n'}$w_short $w_subj"
+        done < <(git log --format='%H %h %s' "${w_range[@]}" 2>/dev/null \
+            | grep -E '^[0-9a-f]+ [0-9a-f]+ wip(\([a-z0-9._/-]+\))?!?:' || true)
         if [ -n "$w_bad" ]; then
             wip_fail=1
             {

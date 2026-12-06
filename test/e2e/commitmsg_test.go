@@ -144,3 +144,56 @@ func TestPrePushRefusesWipOnMain(t *testing.T) {
 		t.Errorf("COMMANDEM_SKIP_ROADMAP_CHECK=1 bypassed the wip refusal")
 	}
 }
+
+// TestPrePushWipAllowlistIsExactFullShaOnly pins the allowlist of wip commits
+// already merged to main (scripts/git-hooks/prepush-wip-allowlist.txt): a full
+// sha is skipped, a new wip commit and any short sha or prefix are not.
+func TestPrePushWipAllowlistIsExactFullShaOnly(t *testing.T) {
+	t.Parallel()
+	const allowPath = "scripts/git-hooks/prepush-wip-allowlist.txt"
+	setup := func(t *testing.T) (home, work, wipFull string) {
+		home = t.TempDir()
+		work = newHookRepo(t, home, "wipallow", "")
+		mustHookGit(t, home, work, "switch", "-q", "-c", "agent/x")
+		commitFile(t, home, work, "a.go", "package main\n", "wip: old checkpoint")
+		out, _, _ := hookGit(t, home, work, nil, "rev-parse", "HEAD")
+		wipFull = strings.TrimSpace(out)
+		mustHookGit(t, home, work, "switch", "-q", "main")
+		mustHookGit(t, home, work, "merge", "-q", "--no-ff", "-m", "Merge: land x", "agent/x")
+		return
+	}
+	allow := func(t *testing.T, home, work, line string) {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(work, allowPath)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		commitFile(t, home, work, allowPath, "# comment\n"+line+"\n", "chore: allowlist")
+	}
+	t.Run("full sha passes", func(t *testing.T) {
+		home, work, full := setup(t)
+		allow(t, home, work, full+" # carried by landing x")
+		if out, errb, code := hookGit(t, home, work, nil, "push", "-q", "origin", "main"); code != 0 {
+			t.Fatalf("allowlisted full sha refused (exit %d)\n%s\n%s", code, out, errb)
+		}
+	})
+	t.Run("new wip commit still refuses", func(t *testing.T) {
+		home, work, full := setup(t)
+		allow(t, home, work, full)
+		commitFile(t, home, work, "n.go", "package main\n", "wip: brand new")
+		_, errb, code := hookGit(t, home, work, nil, "push", "-q", "origin", "main")
+		if code == 0 {
+			t.Fatalf("new wip commit was ACCEPTED")
+		}
+		if !strings.Contains(errb, "wip: brand new") || strings.Contains(errb, "wip: old checkpoint") {
+			t.Errorf("refusal should name only the new wip commit\nstderr: %s", errb)
+		}
+	})
+	t.Run("short sha and prefix never match", func(t *testing.T) {
+		for _, n := range []int{7, 12, 39} {
+			home, work, full := setup(t)
+			allow(t, home, work, full[:n])
+			if _, _, code := hookGit(t, home, work, nil, "push", "-q", "origin", "main"); code == 0 {
+				t.Fatalf("%d-char prefix in the allowlist was ACCEPTED", n)
+			}
+		}
+	})
+}
