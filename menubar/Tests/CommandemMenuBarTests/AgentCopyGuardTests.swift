@@ -21,6 +21,7 @@ final class AgentCopyGuardTests: XCTestCase {
         ("AgentPersonaSettings.swift", "'s .claude/agents file and, if it was built in the Agent Builder"), // Same literal directory; the delete confirmation names the actual file being removed (plus, for a Builder agent, the definition and generated files the CLI's definition-aware --delete also removes).
         ("Snapshot.swift", "this agent is pinned to a Claude model, which Codex cannot run."), // Agent Builder compile-skip fixture: the CLI's own verbatim skip_reason wire text (compile/codex.go), not selected-agent copy.
         ("AgentPersonaSettings.swift", "These are written to .claude/agents/ in this project."), // Starter picker discloses the literal directory it writes before Add.
+        ("WireVocab.swift", "Auto (Claude decides)"), // Claude's native mode label, a value mirrored from contract/vocab.json chat_mode_display_labels.claude_auto; vocab, not per-agent display copy.
         ("AgentDisplay.swift", "Claude"), // The display table IS the label source ChatAgentPrefs.label resolves through, pinned to contract/agent_display.json.
         ("AgentDisplay.swift", "Anthropic's terminal agent (claude). Claude account or API key."), // Claude's catalog summary, mirrored from internal/agentspec.
         ("AllSessionsGraphView.swift", "(claude "), // Counts for the actual Claude source, alongside Codex/Gemini.
