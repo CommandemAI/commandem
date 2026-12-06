@@ -49,7 +49,8 @@ enum AdmiralTab {
     /// The text to send for `text` typed in `namespace`: in the Admiral tab a
     /// turn that does not already name the agent is addressed to it.
     static func addressed(_ text: String, namespace: String) -> String {
-        guard !text.isEmpty, isTab(namespace: namespace),
+        // A slash command goes to the provider bare, never addressed.
+        guard !text.isEmpty, !text.hasPrefix("/"), isTab(namespace: namespace),
               CommanderSummon.parse(text, agentName: AdmiralBranding.name) == nil,
               !text.hasPrefix("@") else { return text }
         return "@\(AdmiralBranding.name) " + text
@@ -268,6 +269,7 @@ enum AdmiralWakeWiring {
               !chat.admiralLaunchWakePending else { return .failed("the Admiral launch wake is pending") }
         let task = CommanderSummon.parse(text, agentName: AdmiralBranding.name) ?? text
         let wire = CommanderSummon.delegationPrompt(task: task, agentName: AgentIdentityPrefs.name)
+        // (slash rule lives in delegationPrompt)
         return await withCheckedContinuation { (cont: CheckedContinuation<AdmiralSendOutcome, Never>) in
             let gate = ReceiptGate()
             chat.sendNamedAnnounce(text, wire: wire) { accepted in

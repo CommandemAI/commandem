@@ -1303,12 +1303,12 @@ extension ChatPaneView {
             chat.pendingResendAuthorship = authorship
             chat.pendingResendRoadmapRef = roadmapRef
             restartOnCurrentSettings()
-        } else if chatAgent == "claude", let task = CommanderSummon.parse(text, agentName: AgentIdentityPrefs.name) {
+        } else if chatAgent == "claude", CommanderSummon.parse(text, agentName: AgentIdentityPrefs.name) != nil {
             // Addressed to the super-agent by name ("@Commander ..." or spoken
             // "Commander, ..."): the bubble stays as typed, the wire delegates to
             // the orchestrator subagent (claude's documented delegation).
             chat.sendOwnerMessage(text, images: chat.pendingImages,
-                      wire: CommanderSummon.delegationPrompt(task: task, agentName: AgentIdentityPrefs.name),
+                      wire: CommanderSummon.outgoing(typed: text, agentName: AgentIdentityPrefs.name),
                       roadmapRef: roadmapRef, authorship: authorship)
             chat.pendingImages.removeAll()
         } else {
