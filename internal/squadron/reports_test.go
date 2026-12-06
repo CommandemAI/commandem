@@ -180,3 +180,39 @@ func TestCloseReceiptDistinguishesNeverBeatFromStopped(t *testing.T) {
 		t.Fatalf("close receipt must distinguish the never-beat member: %s", receipt)
 	}
 }
+
+func TestPendingReportIdentityAndConfirmation(t *testing.T) {
+	s := New("job", "Proj", t0)
+	items := []ReportItem{{Key: "done:worker:1", Kind: ReportDone, Text: "worker is done", At: t0}}
+	p, err := s.PrepareReport(items, "codex@11111111-1111-4111-8111-111111111111", t0.Add(123456789*time.Nanosecond))
+	if err != nil || p == nil {
+		t.Fatalf("prepare: %+v %v", p, err)
+	}
+	if p.CreatedAt.Nanosecond() != 0 {
+		t.Fatal("stage timestamp cannot round-trip exactly through the app")
+	}
+	if len(s.Reported) != 0 || len(s.ReportBatches) != 0 {
+		t.Fatal("claim counted as delivery")
+	}
+	if retry, err := s.PrepareReport(items, "codex@22222222-2222-4222-8222-222222222222", t0); err != nil || retry != nil || s.PendingReport != p {
+		t.Fatalf("claim replaced: %+v %v", retry, err)
+	}
+	other := New("other", "Proj", t0)
+	q, err := other.PrepareReport(items, p.Address, t0)
+	if err != nil || q == nil || q.NoteID == p.NoteID {
+		t.Fatalf("same-clock note collision: %+v %v", q, err)
+	}
+	items[0].Text = "changed after reservation"
+	if s.ConfirmReport(q.NoteID, t0) {
+		t.Fatal("another note confirmed the claim")
+	}
+	if !s.ConfirmReport(p.NoteID, t0.Add(time.Minute)) {
+		t.Fatal("matching note failed to confirm")
+	}
+	if s.PendingReport != nil || len(s.ReportBatches) != 1 || len(s.Reported) != 1 || s.ReportBatches[0].Lines[0] != "worker is done" || s.ReportBatches[0].ID != p.NoteID {
+		t.Fatalf("claim snapshot lost: %+v", s)
+	}
+	if s.ConfirmReport(p.NoteID, t0.Add(2*time.Minute)) || len(s.ReportBatches) != 1 {
+		t.Fatal("confirmation repeated")
+	}
+}

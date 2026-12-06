@@ -1,6 +1,8 @@
 package squadron
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"sort"
 	"strings"
@@ -10,8 +12,8 @@ import (
 // Squadron reports (Mission m-fbb93b26). The lead lane hears about a member
 // that finished, went stale, never beat, or about the squadron closing, in ONE
 // batched receipt per flush, and the Lookout wakes once per receipt. Beats
-// never report. State lives in two additive fields on the record: Reported
-// (keys already sent, so nothing repeats) and ReportBatches (receipts sent).
+// never report. PendingReport reserves a staging attempt; Reported and
+// ReportBatches hold only confirmed transport or direct local receipts.
 
 // ReportWindow is how long the oldest unreported event waits before a flush
 // sends it, so events that land close together share one receipt.
@@ -46,6 +48,54 @@ type ReportBatch struct {
 	At    time.Time `json:"at"`
 	Keys  []string  `json:"keys"`
 	Lines []string  `json:"lines"`
+}
+
+// PendingReport is a durable claim for one outbound staging attempt. It is
+// intentionally separate from delivered batches: an interrupted or ambiguous
+// attempt remains pending until exact transport evidence arrives. Do not retry
+// it automatically without an idempotent transport API.
+type PendingReport struct {
+	NoteID    string       `json:"note_id"`
+	Address   string       `json:"address"`
+	Project   string       `json:"project"`
+	CreatedAt time.Time    `json:"created_at"`
+	Items     []ReportItem `json:"items"`
+	Text      string       `json:"text"`
+}
+
+// PrepareReport reserves a unique note under the store lock, before staging.
+// PendingReports still exposes these unconfirmed events to local close receipts.
+func (s *Squadron) PrepareReport(items []ReportItem, address string, now time.Time) (*PendingReport, error) {
+	if s.PendingReport != nil || len(items) == 0 {
+		return nil, nil
+	}
+	var token [16]byte
+	if _, err := rand.Read(token[:]); err != nil {
+		return nil, err
+	}
+	// The app round-trips stage times through ISO8601DateFormatter. Whole
+	// seconds survive that boundary exactly; the random ID supplies uniqueness.
+	p := &PendingReport{NoteID: "sr-" + hex.EncodeToString(token[:]), Address: address,
+		Project: s.Project, CreatedAt: now.UTC().Truncate(time.Second), Items: append([]ReportItem(nil), items...), Text: RenderReport(s, items)}
+	s.PendingReport = p
+	return p, nil
+}
+
+// ConfirmReport consumes only the still-current claim. The caller must verify
+// positive transport evidence for this exact note, project, lane and stage time.
+func (s *Squadron) ConfirmReport(noteID string, deliveredAt time.Time) bool {
+	p := s.PendingReport
+	if p == nil || p.NoteID != noteID {
+		return false
+	}
+	b := ReportBatch{ID: p.NoteID, At: deliveredAt.UTC()}
+	for _, it := range p.Items {
+		b.Keys = append(b.Keys, it.Key)
+		b.Lines = append(b.Lines, it.Text)
+	}
+	s.appendReport(b)
+	s.PendingReport = nil
+	return true
 }
 
 // NeverBeat reports a live member that joined and never beat. A record from
@@ -148,13 +198,18 @@ func ReportDue(items []ReportItem, now time.Time) bool {
 }
 
 // RecordReport marks items reported and stores the batch. Call it under the
-// store lock, send the receipt, and call UnrecordReport if the send fails.
+// store lock only for a local receipt or after confirmed delivery.
 func (s *Squadron) RecordReport(items []ReportItem, now time.Time) ReportBatch {
 	b := ReportBatch{ID: fmt.Sprintf("rb-%x", now.UnixNano()), At: now.UTC()}
 	for _, it := range items {
 		b.Keys = append(b.Keys, it.Key)
 		b.Lines = append(b.Lines, it.Text)
 	}
+	s.appendReport(b)
+	return b
+}
+
+func (s *Squadron) appendReport(b ReportBatch) {
 	s.Reported = append(s.Reported, b.Keys...)
 	if over := len(s.Reported) - maxReportedKeys; over > 0 {
 		s.Reported = append([]string(nil), s.Reported[over:]...)
@@ -163,7 +218,6 @@ func (s *Squadron) RecordReport(items []ReportItem, now time.Time) ReportBatch {
 	if over := len(s.ReportBatches) - maxReportBatches; over > 0 {
 		s.ReportBatches = append([]ReportBatch(nil), s.ReportBatches[over:]...)
 	}
-	return b
 }
 
 // UnrecordReport reopens a batch whose delivery failed.
