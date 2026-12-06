@@ -26,7 +26,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/grokbin"
+	"github.com/CommandemAI/commandem/internal/squadron"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/workbenchlane"
 	"github.com/CommandemAI/commandem/internal/worktree"
@@ -104,6 +107,11 @@ func grokACPCommandWithProfile(ctx context.Context, opts ChatOpts, approvedWrite
 				return nil, func() {}, fmt.Errorf("Grok Build sandbox roots must be canonical directories and exclude the support directory and its parents")
 			}
 		}
+		for _, dir := range approvedWriteRoots {
+			if state != "" && strings.HasPrefix(dir, state+string(filepath.Separator)) && !grokCoordinationRoot(dir) {
+				return nil, func() {}, fmt.Errorf("Grok Build sandbox root is not an approved coordination directory")
+			}
+		}
 		dirs = approvedWriteRoots
 		if err := prepareGrokSandbox(opts.AgentHome, dirs); err != nil {
 			return nil, func() {}, err
@@ -124,6 +132,19 @@ func grokACPCommandWithProfile(ctx context.Context, opts ChatOpts, approvedWrite
 	worktree.MarkConfined(opts.WorkingDir)
 	applyRunID(cmd, ctx)
 	return cmd, func() {}, nil
+}
+
+// grokCoordinationRoot limits grants under application support to the exact
+// directories the coordination verbs use. Resolve the parent independently so
+// a symlink in the support root does not turn an unrelated path into a grant.
+func grokCoordinationRoot(path string) bool {
+	for _, root := range []string{announce.Dir(), announce.AckDir(), announce.NamedDir(), squadron.DefaultDir(), buildslot.Dir()} {
+		parent := grokWorkspaceDirectory(filepath.Dir(root))
+		if parent != "" && path == filepath.Join(parent, filepath.Base(root)) {
+			return true
+		}
+	}
+	return false
 }
 
 // Additional roots are limited to existing application support and the fixed
