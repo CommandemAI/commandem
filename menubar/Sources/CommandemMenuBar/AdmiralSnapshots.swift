@@ -24,6 +24,8 @@ enum AdmiralSnapshotCatalog {
             for state in ["collapsed", "steps-open", "escalations-open"] { out.append("admiral-collapse-pane400-\(state)-\(scheme).png") }
             for state in ["strip", "half", "composer", "relay"] { out.append("admiral-skin-\(state)-\(scheme).png") }
             out.append("admiral-alerts-\(scheme).png")
+            out.append("admiral-alerts-five-\(scheme).png")
+            out.append("admiral-alerts-expanded-\(scheme).png")
             out.append("admiral-shortcut-settings-\(scheme).png")
             out.append("admiral-shortcut-menu-\(scheme).png")
             for (name, _) in launchGreetings { out.append("admiral-launch-\(name)-\(scheme).png") }
@@ -86,9 +88,7 @@ extension Snapshot {
                         .preferredColorScheme(dark ? .dark : .light)
                     }
                 }
-                let steps = AdmiralStepsStore()
-                var queue = AdmiralStepsSnapshotFixture.queue
-                queue.alerts = [
+                let alerts = [
                     AdmiralAlertRow(id: "account", title: "Account at its limit",
                                     detail: "The current account has no remaining capacity.", lane: "build-worker",
                                     project: "Commandem", since: BridgeFixtures.now,
@@ -96,14 +96,30 @@ extension Snapshot {
                     AdmiralAlertRow(id: "gate", title: "Push gate blocked",
                                     detail: "Release checks need attention.", lane: nil,
                                     project: "Pathem", since: BridgeFixtures.now,
-                                    actions: [.init(destination: .checks, label: "Open checks", target: "Pathem")])
+                                    actions: [.init(destination: .checks, label: "Open checks", target: "Pathem")]),
+                    AdmiralAlertRow(id: "policy", title: "Policy review pending",
+                                    detail: nil, lane: "reviewer", project: "Commandem", since: nil,
+                                    actions: [.init(destination: .policy, label: "Open policy", target: nil)]),
+                    AdmiralAlertRow(id: "slot", title: "Build slot unavailable",
+                                    detail: "Waiting for a cold build.", lane: nil, project: "Textem", since: nil, actions: []),
+                    AdmiralAlertRow(id: "status", title: "Status refresh delayed",
+                                    detail: nil, lane: nil, project: "Commandem", since: nil, actions: []),
                 ]
-                steps.setQueueForPreview(queue)
-                shot("admiral-alerts-\(scheme)", into: dir, size: CGSize(width: 420, height: 510)) {
-                    panelSurface(pinned: false, width: 400, steps: steps)
+                let alertScenes = [
+                    ("admiral-alerts", Array(alerts.prefix(1)), false),
+                    ("admiral-alerts-five", alerts, false),
+                    ("admiral-alerts-expanded", alerts, true),
+                ]
+                for (name, rows, expanded) in alertScenes {
+                    shot("\(name)-\(scheme)", into: dir, size: CGSize(width: 420, height: expanded ? 225 : 100)) {
+                        VStack(spacing: 0) {
+                            AdmiralAlertsSection(alerts: rows, startExpanded: expanded, onAction: { _ in })
+                            Spacer(minLength: 0)
+                        }
                         .themedSurface(.base, fallback: Color.clear).themedForeground()
                         .tint(Color(hex: theme.accent))
                         .preferredColorScheme(dark ? .dark : .light)
+                    }
                 }
                 for w in AdmiralSnapshotCatalog.widths {
                     let phases: [(String, AdmiralStatusStore.Phase)] = [
