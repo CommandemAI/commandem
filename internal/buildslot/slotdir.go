@@ -26,6 +26,14 @@ import (
 // `--`, on the child's side of `env`.
 const EnvSlotSupportDir = "COMMANDEM_SLOT_SUPPORT_DIR"
 
+// EnvTest marks a process started by a test (COMMANDEM_TEST=1). Only then is a
+// private temp support dir honored for slot state, so a test run (a built
+// binary under e2e, which testing.Testing() cannot see) never touches the real
+// slots folder. A builder that exports a temp support dir before `slot run`
+// sets no such flag and keeps the real slots dir, so it cannot escape the
+// machine-wide slot cap with a private slot dir (the 2026-11-30 guard).
+const EnvTest = "COMMANDEM_TEST"
+
 func slotDir() string {
 	d, _ := resolveSlotDirReason(testing.Testing())
 	return d
@@ -63,7 +71,7 @@ func resolveSlotDirReason(inTest bool) (dir, fallback string) {
 			continue
 		}
 		v = expandHome(v)
-		if r := unsuitableReason(v); r != "" {
+		if r := unsuitableReason(v, os.Getenv(EnvTest) == "1"); r != "" {
 			return filepath.Join(RealSupportDir(), "slots"), fmt.Sprintf("%s=%s is %s", k, v, r)
 		}
 		return filepath.Join(v, "slots"), ""
@@ -72,7 +80,7 @@ func resolveSlotDirReason(inTest bool) (dir, fallback string) {
 }
 
 // unsuitableReason is why a configured support dir must not hold slot state.
-func unsuitableReason(p string) string {
+func unsuitableReason(p string, allowTemp bool) string {
 	if !filepath.IsAbs(p) {
 		return "relative"
 	}
@@ -80,7 +88,7 @@ func unsuitableReason(p string) string {
 	if root := worktreeRoot(p); root != "" {
 		return "inside a git worktree"
 	}
-	if underTemp(p) {
+	if !allowTemp && underTemp(p) {
 		return "under the OS temp dir"
 	}
 	return ""
