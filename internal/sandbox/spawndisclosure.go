@@ -52,6 +52,16 @@ func (o SpawnOptions) Select() (SpawnDisclosure, error) {
 	return d, nil
 }
 
+// ApprovalGateLabel is the gate to disclose for a spawn: the gate's name when
+// one is live for this launch, NoSandbox ("NONE") when it is not. Every engine
+// routes its disclosed gate through here so the banner states the real posture.
+func ApprovalGateLabel(name string, live bool) string {
+	if !live {
+		return NoSandbox
+	}
+	return labelOrNone(name)
+}
+
 func labelOrNone(value string) string {
 	value = strings.TrimSpace(value)
 	switch strings.ToLower(value) {

@@ -2269,10 +2269,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 			if mode == "" {
 				mode = "default"
 			}
-			disclosure := sandbox.SpawnDisclosure{
-				Mode: mode, Profile: "seatbelt-write-confined",
-				WritableRoots: roots, ApprovalGate: "Commandem PreToolUse",
-			}
+			disclosure := claudeSandboxDisclosure(mode, roots, gate != nil)
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: disclosure.Notice()})
 		}
 	}
@@ -3748,4 +3745,13 @@ func claudeChatCapabilities(liveModelSwitch bool) []string {
 		caps = append(caps, "set_model")
 	}
 	return caps
+}
+
+// claudeSandboxDisclosure is the spawn disclosure for a confined Claude chat.
+// gateLive says whether this spawn has a live PreToolUse approval gate.
+func claudeSandboxDisclosure(mode string, roots []string, gateLive bool) sandbox.SpawnDisclosure {
+	return sandbox.SpawnDisclosure{
+		Mode: mode, Profile: "seatbelt-write-confined", WritableRoots: roots,
+		ApprovalGate: sandbox.ApprovalGateLabel("Commandem PreToolUse", gateLive),
+	}
 }
