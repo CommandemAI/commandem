@@ -180,6 +180,56 @@ type AntigravityAccount struct {
 	// Limit is the account's recorded quota error (agents.AntigravityLimits).
 	// It only matters while its reset is in the future.
 	Limit *agents.AntigravityLimit
+	// Quota is the opt-in `agy usage` report when enabled in settings.toml.
+	Quota *agents.AntigravityQuotaReport
+}
+
+// AntigravityRows returns one reported row per parsed `agy usage` window when
+// Quota is present, replacing Antigravity's unknown row. When Quota is absent
+// or empty, it falls back to AntigravityRow.
+func AntigravityRows(a AntigravityAccount, now time.Time) []Row {
+	if a.Quota != nil && a.Quota.HasAnyWindow() {
+		type bucket struct {
+			name string
+			win  *agents.AntigravityQuotaWindow
+		}
+		buckets := []bucket{
+			{"5h (gemini)", a.Quota.Gemini5h},
+			{"weekly (gemini)", a.Quota.GeminiWeekly},
+			{"5h (claude/gpt)", a.Quota.ClaudeGPT5h},
+			{"weekly (claude/gpt)", a.Quota.ClaudeGPTWeekly},
+		}
+		var out []Row
+		for _, b := range buckets {
+			if b.win == nil || b.win.UsedPct == nil {
+				continue
+			}
+			v := *b.win.UsedPct
+			src := b.win.Source
+			if src == "" {
+				src = a.Quota.Source
+			}
+			asOf := b.win.AsOf
+			if asOf == "" {
+				asOf = a.Quota.AsOf
+			}
+			out = append(out, Row{
+				Provider: "antigravity",
+				Account:  a.Name,
+				Kind:     "subscription",
+				Window:   b.name,
+				Evidence: EvidenceReported,
+				UsedPct:  &v,
+				ResetsAt: b.win.ResetsAt,
+				AsOf:     asOf,
+				Source:   src,
+			})
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return []Row{AntigravityRow(a, now)}
 }
 
 func AntigravityRow(a AntigravityAccount, now time.Time) Row {
@@ -576,9 +626,9 @@ func Fold(in Inputs) []Row {
 		if rows[i].LimitState == "" {
 			rows[i].LimitState = LimitState(rows[i])
 		}
-		// A reported Antigravity row has no percentage, only a limit that has
-		// not lifted yet (AntigravityRow), so it is at the limit.
-		if rows[i].Provider == "antigravity" && rows[i].Evidence == EvidenceReported {
+		// A reported Antigravity row with no percentage is a recorded limit hit
+		// that has not lifted yet (AntigravityRow), so it is at the limit.
+		if rows[i].Provider == "antigravity" && rows[i].Evidence == EvidenceReported && rows[i].UsedPct == nil {
 			rows[i].LimitState = LimitAt
 		}
 	}
@@ -681,7 +731,7 @@ func foldRows(in Inputs) []Row {
 		rows = append(rows, Row{Provider: "antigravity", Account: agentaccount.DefaultName, Kind: "subscription", Window: "plan", Evidence: EvidenceUnreported, Source: "Antigravity CLI does not expose a subscription-quota feed to Commandem"})
 	}
 	for _, a := range in.AntigravityAccounts {
-		rows = append(rows, AntigravityRow(a, in.Now))
+		rows = append(rows, AntigravityRows(a, in.Now)...)
 	}
 	geminiAccounts := in.GeminiAccounts
 	if len(geminiAccounts) == 0 {
@@ -958,6 +1008,11 @@ func Read(ctx context.Context, now time.Time, cacheOnly, noProbe bool, src Sourc
 			acct := AntigravityAccount{Name: p.Name, Summary: tokens.AntigravityUsage(p.Home, dayStart)}
 			if l, ok := agyLimits[p.Name]; ok {
 				acct.Limit = &l
+			}
+			if !noProbe && !cacheOnly && agents.AntigravityUsageLookupEnabled() {
+				if q, err := agents.ReadAntigravityUsage(ctx, p.Home, now); err == nil {
+					acct.Quota = q
+				}
 			}
 			antigravityAccounts = append(antigravityAccounts, acct)
 		}
