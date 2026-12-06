@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -82,23 +84,51 @@ func (f *fullAccessFixture) askWith(t *testing.T, tool string, input map[string]
 	defer c.Close()
 	// A card means the call is waiting on a human: answer it so the read ends.
 	// Every event seen on the way (notices, cards) is kept in f.seen.
-	done := make(chan permDecision, 1)
-	go func() { done <- readDecision(t, c) }()
-	deadline := time.After(5 * time.Second)
+	// The reader never calls t.Fatal (that exits only its own goroutine and
+	// left this test blocked on done until the 30-minute package timeout in
+	// the 2026-12-06 nightly); it reports the error here instead, and every
+	// wait below is bounded.
+	type readResult struct {
+		d   permDecision
+		err error
+	}
+	done := make(chan readResult, 1)
+	go func() {
+		d, err := tryReadDecision(c, fixtureWait)
+		done <- readResult{d, err}
+	}()
+	got := func(r readResult, prefix string) permDecision {
+		if r.err != nil {
+			t.Fatalf("read decision: %v (events seen: %v)", r.err, f.seen)
+		}
+		r.d.Reason = prefix + r.d.Reason
+		return r.d
+	}
+	deadline := time.After(fixtureWait)
 	for {
 		select {
-		case d := <-done:
-			return d
+		case r := <-done:
+			return got(r, "")
 		case ev := <-f.events:
 			f.seen = append(f.seen, ev)
 			if ev.Event == "confirm" {
 				f.g.decidePending(ev.ConfirmID, pendingAnswer{decision: answer, reason: "test: card raised", source: "app"})
-				d := <-done
-				d.Reason = "CARD:" + d.Reason
-				return d
+				for {
+					select {
+					case r := <-done:
+						return got(r, "CARD:")
+					case ev := <-f.events:
+						// Keep draining: the gate emits confirm_resolved and
+						// notices before it writes the decision.
+						f.seen = append(f.seen, ev)
+					case <-time.After(fixtureWait):
+						t.Fatalf("card answered but no decision within %s (events seen: %v)", fixtureWait, f.seen)
+						return permDecision{}
+					}
+				}
 			}
 		case <-deadline:
-			t.Fatal("no decision and no card")
+			t.Fatalf("no decision and no card within %s (events seen: %v)", fixtureWait, f.seen)
 			return permDecision{}
 		}
 	}
@@ -155,4 +185,23 @@ func (f *fullAccessFixture) rowFor(t *testing.T, previewContains string) map[str
 		}
 	}
 	return nil
+}
+
+// fixtureWait bounds every fixture wait. It is a hang guard, not a timing
+// assumption: waits return as soon as their state holds, so a loaded nightly
+// machine gets room without a fast run paying for it.
+const fixtureWait = 30 * time.Second
+
+// tryReadDecision is readDecision without t.Fatal, safe in a goroutine.
+func tryReadDecision(c net.Conn, wait time.Duration) (permDecision, error) {
+	c.SetReadDeadline(time.Now().Add(wait))
+	line, err := bufio.NewReader(c).ReadBytes('\n')
+	if err != nil && len(line) == 0 {
+		return permDecision{}, err
+	}
+	var d permDecision
+	if err := json.Unmarshal(line, &d); err != nil {
+		return permDecision{}, fmt.Errorf("decode decision %q: %w", line, err)
+	}
+	return d, nil
 }
