@@ -1,0 +1,8 @@
+# Pre-push "no wip on main" allowlist. One EXACT FULL 40-hex sha per line;
+# '#' starts a comment. Short or prefix shas never match. History is not
+# rewritten (owner decision), so wip-subject commits that earlier landings
+# already merged to main are named here and skipped by the hook. Any other
+# wip subject still refuses the push.
+004831b12bd1f7c2d0124386bebdf7ee4b74b79f # carried onto main by landing cfeefc7b30e9286618a579cacb32829a6481c5a2
+47ee879679d2dc3fb3faa54eded220fd6cbd5731 # carried onto main by landing 40cb810ac4be425f9cb3ed0b8989fcb1e13a216e
+a58a1045326a8cd39176c80d0b670c69dd07d1e5 # carried onto main by landing b6b58dc95fb96f5301e93d0befd8184c4b308d28
