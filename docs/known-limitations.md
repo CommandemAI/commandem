@@ -95,7 +95,7 @@ Generated from `docs/known-issues.json` (40 entries, as of 2026-12-04). A **know
 
 - **KI-013: Copilot, OpenCode and Cursor are previews with narrower modes** (medium severity; macOS; status: open; fix: preview; since 2026-11-22)
   - Symptom: Plan is refused because Commandem cannot confirm these agents are read-only. Accept edits behaves like Ask. The agent's own settings decide whether a read or search asks. A tab resumes its session only if the agent supports loading one. OpenCode has no named accounts.
-  - Workaround: Plan with Claude, Codex or Antigravity. Approve edits, or use Full access in a project you trust. Start a new chat if a session will not resume; saved history still shows.
+  - Workaround: Plan with Claude, Codex or Antigravity. Approve edits, or use Full auto in a project you trust. Start a new chat if a session will not resume; saved history still shows.
 
 #### agents/antigravity
 
@@ -106,17 +106,17 @@ Generated from `docs/known-issues.json` (40 entries, as of 2026-12-04). A **know
 #### agents/codex
 
 - **KI-014: Codex can ask or skip in two modes** (medium severity; macOS; status: open; fix: by design; since 2026-11-22)
-  - Symptom: In Accept edits, Codex may still ask before an in-project edit when you have a command rule. In Full access, Codex runs another agent's command-line tool, or `ssh`, without asking.
-  - Workaround: Approve the edit, or use Full access. Add a Deny or Ask rule for those commands; Codex honors your rules in Full access.
+  - Symptom: In Accept edits, Codex may still ask before an in-project edit when you have a command rule. In Full auto, Codex runs another agent's command-line tool, or `ssh`, without asking.
+  - Workaround: Approve the edit, or use Full auto. Add a Deny or Ask rule for those commands; Codex honors your rules in Full auto.
 
 #### agents/gemini
 
 - **KI-008: Gemini can skip your Ask and Deny rules in Ask and Accept edits** (high severity; macOS; status: open; fix: not possible on Gemini CLI 0.66.0 (the CLI skips the request); since 2026-11-22)
   - Symptom: Commands Gemini considers safe, commands you saved as allowed inside Gemini, and its helper agents can run without sending Commandem a request. Confirmed on Gemini CLI 0.66.0.
   - Workaround: Use Claude, Codex or Antigravity for work that depends on your rules. Remove saved allows inside Gemini that you would not want applied silently.
-- **KI-009: In Full access, Commandem's approval gate is absent for Gemini** (high severity; macOS; status: open; fix: not possible on Gemini CLI 0.66.0; since 2026-11-22)
+- **KI-009: In YOLO, Commandem's approval gate is absent for Gemini** (high severity; macOS; status: open; fix: not possible on Gemini CLI 0.66.0; since 2026-11-22)
   - Symptom: Your Ask and Deny rules are not applied, and Gemini runs another agent's command-line tool without asking.
-  - Workaround: Use Gemini in Full access only in a project where you would accept any command. Otherwise use Ask, or another agent.
+  - Workaround: Use Gemini in YOLO only in a project where you would accept any command. Otherwise use Ask, or another agent.
 - **KI-010: Plan is unavailable for Gemini** (medium severity; macOS; status: open; fix: by design until Gemini can honor read-only; since 2026-11-22)
   - Symptom: Gemini's own plan mode edited a file and ran commands in a live test, so Commandem refuses to start it.
   - Workaround: Plan with Claude, Codex or Antigravity.
@@ -127,13 +127,13 @@ Generated from `docs/known-issues.json` (40 entries, as of 2026-12-04). A **know
 #### agents/grok
 
 - **KI-012: Grok is experimental** (medium severity; macOS; status: open; fix: experimental; since 2026-10-30)
-  - Symptom: No Plan or Accept edits mode. In Ask, Grok asks before plain reads and searches. In Full access, it still asks before each file edit. Its sign-in check only tests that a credential file exists, so an expired token can read as signed in.
-  - Workaround: Use Ask, or plan with another agent. Approve each prompt, or use Full access in a project you trust. Check sign-in by sending a message.
+  - Symptom: No Plan or Accept edits mode. In Ask, Grok asks before plain reads and searches. In Full auto, it still asks before each file edit. Its sign-in check only tests that a credential file exists, so an expired token can read as signed in.
+  - Workaround: Use Ask, or plan with another agent. Approve each prompt, or use Full auto in a project you trust. Check sign-in by sending a message.
 
 #### agents/local
 
 - **KI-015: Local models and Meta Muse are experimental** (medium severity; macOS; status: open; fix: experimental; since 2026-11-22)
-  - Symptom: Local Plan is chat only (the model has no tools). Local in Full access runs another agent's command-line tool without asking. Local has no accounts. Muse uses its default login only and can settle an approval before Commandem sees it.
+  - Symptom: Local Plan is chat only (the model has no tools). Local in Full auto runs another agent's command-line tool without asking. Local has no accounts. Muse uses its default login only and can settle an approval before Commandem sees it.
   - Workaround: Use Ask to let a local model read and search. Add a Deny or Ask rule for other agents' tools. Point Local at your own model server. Check the rules saved inside Muse.
 
 #### accounts
@@ -598,7 +598,7 @@ Generated from `docs/known-issues.json` (40 entries, as of 2026-12-04). A **know
   also appears in chat as a notice with its reason. Subagents observed (one
   live sample): the subagent's own tool calls reached the hook and were gated.
   Plan, unwatched and unattended turns retain native permissions; explicit
-  unwatched Full access still uses native permission bypass. Full access
+  unwatched Full auto still uses native permission bypass. Full auto mode
   auto-allows ordinary non-floor calls, including git push and unrecognised tools;
   protected gate controls and unclassifiable shell execution ask once without grants;
   string-based command checks are not an OS or network sandbox. The matched
@@ -1047,7 +1047,7 @@ attached to the writer, including outer shell redirections. The narrow
 classify normally; cwd-changing writer sequences still ask once.
 Dynamic expansions, embedded interpreter code,
 nested shell strings and unsupported syntax require one call's approval even
-in Full access, without grant reuse or persistence. Recognized hard-floor
+in Full auto, without grant reuse or persistence. Recognized hard-floor
 names deny outright. This is best effort by name, not an OS security boundary;
 scripts, aliases, executable replacement and other indirect behavior are not
 comprehensively classified. Earlier Full-access blanket descriptions are
@@ -1057,7 +1057,7 @@ subject to this conservative unclassifiable-execution exception.
 
 Explicit edits to the resolved `.agents/hooks.json` (including ancestor removal)
 and the running Commandem executable always require a one-call decision in all
-hooked modes, including Full access; shared grants cannot cover or be saved for
+hooked modes, including Full auto; shared grants cannot cover or be saved for
 those calls. Literal path components are resolved in filesystem order, so a link is followed
 before `..`; existing object aliases use file identity, with conservative
 case-insensitive comparison for missing objects on macOS.
