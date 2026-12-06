@@ -6,11 +6,7 @@ It does not grant redistribution rights.
 
 ## Owner attention
 
-One row needs the owner. Nothing in this scan is copyleft, and no license file was left unclassified.
-
-| Dependency | Version | Why |
-|---|---|---|
-| `github.com/mattn/go-localereader` | `v0.0.1` | No license file in the pinned module. `README.md` says "MIT" and does not include the license text. Indirect, and only linked on Windows (bubbletea input). Source: https://pkg.go.dev/github.com/mattn/go-localereader@v0.0.1 |
+None. The `go-localereader` `v0.0.1` flag is resolved. The only tag has no LICENSE file, and upstream never tagged the commit that added one. The module graph now selects `v0.0.2-0.20220822084749-2491eb6c1c75` (commit `2491eb6c1c75`, 2022-08-22). That commit adds the MIT LICENSE and leaves the six Go sources identical to `v0.0.1`. `bubbletea` calls `NewReader` only from `key_windows.go`, so a darwin or linux build does not compile the package. Removing the module would break a Windows build of `internal/tui`.
 
 Apache-2.0 rows are permissive. They still require keeping the upstream copyright notice. They are not in the attention list.
 
@@ -48,7 +44,7 @@ Android Gradle and the Windows projects were not part of this pass. `THIRD_PARTY
 | `github.com/inconshreveable/mousetrap` | `v1.1.0` | Apache-2.0 | indirect | https://pkg.go.dev/github.com/inconshreveable/mousetrap@v1.1.0 |
 | `github.com/lucasb-eyer/go-colorful` | `v1.2.0` | MIT | indirect | https://pkg.go.dev/github.com/lucasb-eyer/go-colorful@v1.2.0 |
 | `github.com/mattn/go-isatty` | `v0.0.20` | MIT | indirect | https://pkg.go.dev/github.com/mattn/go-isatty@v0.0.20 |
-| `github.com/mattn/go-localereader` | `v0.0.1` | NO LICENSE FILE (README says MIT, without the license text) | indirect | https://pkg.go.dev/github.com/mattn/go-localereader@v0.0.1 |
+| `github.com/mattn/go-localereader` | `v0.0.2-0.20220822084749-2491eb6c1c75` | MIT | indirect | https://pkg.go.dev/github.com/mattn/go-localereader@v0.0.2-0.20220822084749-2491eb6c1c75 |
 | `github.com/mattn/go-runewidth` | `v0.0.16` | MIT | indirect | https://pkg.go.dev/github.com/mattn/go-runewidth@v0.0.16 |
 | `github.com/muesli/ansi` | `v0.0.0-20230316100256-276c6243b2f6` | MIT | indirect | https://pkg.go.dev/github.com/muesli/ansi@v0.0.0-20230316100256-276c6243b2f6 |
 | `github.com/muesli/cancelreader` | `v0.2.2` | MIT | indirect | https://pkg.go.dev/github.com/muesli/cancelreader@v0.2.2 |
@@ -146,4 +142,4 @@ The web client bundles `react` and `react-dom`. The type packages and TypeScript
 - Go modules: 49
 - Swift pins and vendored packages: 24
 - Web packages: 29
-- Flagged: 1 (no license file). Copyleft: 0. Unclassified license text: 0.
+- Flagged: 0. Copyleft: 0. Unclassified license text: 0. `go-localereader` is the pseudo-version above, not tag `v0.0.1`.
