@@ -22,6 +22,15 @@ struct AdmiralAlertRow: Equatable {
     let since: Date?
     let actions: [AdmiralAlertAction]
 
+    var handoffText: String {
+        var lines = ["Handle this alert.", "Condition: " + title]
+        let subject = [project, lane].compactMap { $0 }.filter { !$0.isEmpty }
+        lines.append("Subject: " + (subject.isEmpty ? "Fleet" : subject.joined(separator: " / ")))
+        if let detail, !detail.isEmpty { lines.append("Evidence: " + detail) }
+        if let since { lines.append("Since: " + since.formatted(.iso8601)) }
+        return lines.joined(separator: "\n")
+    }
+
     static func decodeList(_ value: Any?) -> [Self] {
         ((value as? [[String: Any]]) ?? []).compactMap { item in
             guard let id = item["id"] as? String, !id.isEmpty,
@@ -45,28 +54,145 @@ struct AdmiralAlertRow: Equatable {
 struct AdmiralAlertsSection: View {
     let alerts: [AdmiralAlertRow]
     let onAction: (AdmiralAlertAction) -> Void
+    let onHandle: @MainActor (String) async -> AdmiralSendOutcome
+
+    @State private var expanded: Bool
+    @State private var selection: String?
+    @State private var sending = false
+    @State private var sendFailure: String?
+
+    init(alerts: [AdmiralAlertRow], startExpanded: Bool = false,
+         onAction: @escaping (AdmiralAlertAction) -> Void,
+         onHandle: @escaping @MainActor (String) async -> AdmiralSendOutcome = { _ in .failed("The Admiral chat is unavailable.") }) {
+        self.alerts = alerts
+        self.onAction = onAction
+        self.onHandle = onHandle
+        _expanded = State(initialValue: startExpanded)
+    }
+
+    private var index: Int {
+        alerts.firstIndex { $0.id == selection } ?? 0
+    }
 
     var body: some View {
         if !alerts.isEmpty {
             Divider()
             VStack(alignment: .leading, spacing: Space.xs) {
-                Label("Alerts", systemImage: "exclamationmark.circle")
-                    .font(.caption.bold())
-                    .accessibilityAddTraits(.isHeader)
-                ScrollView {
-                    Text(document)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                header
+                if expanded {
+                    ScrollView {
+                        Text(document(for: alerts, includeHandle: true))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 192)
+                    .accessibilityIdentifier("admiral.alerts.expanded")
+                } else {
+                    compactRow(alerts[index])
                 }
-                .frame(maxHeight: 132)
-                .environment(\.openURL, OpenURLAction { url in
-                    guard let action = Self.resolveAction(url, in: alerts) else { return .discarded }
+            }
+            .environment(\.openURL, OpenURLAction { url in
+                if let action = Self.resolveAction(url, in: alerts) {
                     onAction(action)
                     return .handled
-                })
-            }
+                }
+                if let alert = Self.resolveHandle(url, in: alerts) {
+                    handle(alert)
+                    return .handled
+                }
+                return .discarded
+            })
             .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
             .accessibilityIdentifier("admiral.alerts")
+            .alert("Could not send alert", isPresented: Binding(
+                get: { sendFailure != nil }, set: { if !$0 { sendFailure = nil } }
+            )) {
+                Button("OK") { sendFailure = nil }
+            } message: {
+                Text(sendFailure ?? "")
+            }
         }
+    }
+
+    private var header: some View {
+        HStack(spacing: Space.xs) {
+            Label("Alerts", systemImage: "exclamationmark.circle")
+                .font(.caption.bold())
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            if !expanded && alerts.count > 1 {
+                Button { move(-1) } label: { Image(systemName: "chevron.left") }
+                    .accessibilityLabel("Previous alert")
+                Text("\(index + 1) of \(alerts.count)").monospacedDigit()
+                    .accessibilityIdentifier("admiral.alerts.position")
+                Button { move(1) } label: { Image(systemName: "chevron.right") }
+                    .accessibilityLabel("Next alert")
+            }
+            Button { expanded.toggle() } label: {
+                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+            }
+            .accessibilityLabel(expanded ? "Collapse alerts" : "Expand alerts")
+            .accessibilityIdentifier("admiral.alerts.expand")
+        }
+        .font(.caption)
+        .buttonStyle(.borderless)
+    }
+
+    private func compactRow(_ alert: AdmiralAlertRow) -> some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text(document(for: [alert], includeActions: false))
+                .lineLimit(3)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            HStack {
+                if !alert.actions.isEmpty {
+                    Menu("Actions") {
+                        ForEach(alert.actions.indices, id: \.self) { index in
+                            let action = alert.actions[index]
+                            Button(action.label) { onAction(action) }
+                        }
+                    }
+                    .fixedSize()
+                }
+                Button("Handle with Admiral") { handle(alert) }
+                    .disabled(sending)
+                    .accessibilityIdentifier("admiral.alerts.handle")
+            }
+            .controlSize(.small)
+        }
+        .frame(height: 64)
+        .accessibilityIdentifier("admiral.alerts.collapsed")
+    }
+
+    private func move(_ offset: Int) {
+        selection = alerts[(index + offset + alerts.count) % alerts.count].id
+    }
+
+    private func handle(_ alert: AdmiralAlertRow) {
+        guard !sending else { return }
+        sending = true
+        Task { @MainActor in
+            defer { sending = false }
+            if case .failed(let reason) = await submit(alert) { sendFailure = reason }
+        }
+    }
+
+    @MainActor
+    func submit(_ alert: AdmiralAlertRow) async -> AdmiralSendOutcome {
+        await onHandle(alert.handoffText)
+    }
+
+    static func handleLink(alertID: String) -> URL? {
+        var components = URLComponents()
+        components.scheme = "commandem-admiral-alert"
+        components.host = "handle"
+        components.queryItems = [URLQueryItem(name: "alert", value: alertID)]
+        return components.url
+    }
+
+    static func resolveHandle(_ url: URL, in alerts: [AdmiralAlertRow]) -> AdmiralAlertRow? {
+        guard url.scheme == "commandem-admiral-alert", url.host == "handle",
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              let id = items.first(where: { $0.name == "alert" })?.value else { return nil }
+        return alerts.first { $0.id == id }
     }
 
     static func actionLink(alertID: String, action: AdmiralAlertAction) -> URL? {
@@ -92,7 +218,10 @@ struct AdmiralAlertsSection: View {
         }
     }
 
-    var document: AttributedString {
+    var document: AttributedString { document(for: alerts) }
+
+    private func document(for alerts: [AdmiralAlertRow], includeActions: Bool = true,
+                          includeHandle: Bool = false) -> AttributedString {
         var result = AttributedString()
         for (row, alert) in alerts.enumerated() {
             if row > 0 { result += AttributedString("\n\n") }
@@ -113,12 +242,18 @@ struct AdmiralAlertsSection: View {
                 line.font = .caption
                 result += line
             }
-            if !alert.actions.isEmpty { result += AttributedString("\n") }
-            for (index, action) in alert.actions.enumerated() {
+            if includeActions && !alert.actions.isEmpty { result += AttributedString("\n") }
+            for (index, action) in (includeActions ? alert.actions : []).enumerated() {
                 if index > 0 { result += AttributedString("  ") }
                 var link = AttributedString(action.label)
                 link.font = .caption.bold()
                 link.link = Self.actionLink(alertID: alert.id, action: action)
+                result += link
+            }
+            if includeHandle {
+                var link = AttributedString(alert.actions.isEmpty ? "\nHandle with Admiral" : "  Handle with Admiral")
+                link.font = .caption.bold()
+                link.link = Self.handleLink(alertID: alert.id)
                 result += link
             }
         }
