@@ -1172,10 +1172,12 @@ func squadronClose(cmd *cobra.Command, rest []string) int {
 		return c
 	}
 	var leftLive []string
+	var localReceipt string
+	caller, _ := laneid.AuthenticatedCaller()
 	deps := squadronDepsFor(true)
 	if err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error {
 		var err error
-		leftLive, err = s.CloseWith(time.Now(), deps)
+		leftLive, localReceipt, err = squadronCloseWithReceipt(s, time.Now(), deps, caller.Address)
 		return err
 	}); err != nil {
 		return squadronErr(err)
@@ -1184,8 +1186,10 @@ func squadronClose(cmd *cobra.Command, rest []string) int {
 		// Owner decision 2026-11-30: a close never stops a live process.
 		fmt.Fprintf(os.Stderr, "commandem: warning: %d member(s) still have a live process and were left running: %s\n", len(leftLive), strings.Join(leftLive, ", "))
 	}
-	if _, err := squadronFlushReports(sq.ID, time.Now(), deps); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: warning: close receipt to the lead not delivered: %v\n", err)
+	if localReceipt == "" {
+		if _, err := squadronFlushReports(sq.ID, time.Now(), deps); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: warning: close receipt to the lead not delivered: %v\n", err)
+		}
 	}
 	closed, err := squadron.Open().Load(sq.ID)
 	if err != nil {
@@ -1195,6 +1199,9 @@ func squadronClose(cmd *cobra.Command, rest []string) int {
 		return emitJSON(map[string]any{"squadron": squadronView(closed)})
 	}
 	v := squadronView(closed)
+	if localReceipt != "" {
+		fmt.Print(localReceipt)
+	}
 	fmt.Printf("closed %s: %d member(s), %d done, %d stale, %d stopped\n", v.ID, v.Summary.Members, v.Summary.Done, v.Summary.Stale, v.Summary.Stopped+v.Summary.Dead)
 	return 0
 }
