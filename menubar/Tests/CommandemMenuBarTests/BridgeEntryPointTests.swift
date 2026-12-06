@@ -197,7 +197,7 @@ final class BridgeEntryPointTests: XCTestCase {
         let loadingGate = try XCTUnwrap(pane.range(of: "if let result, firstFrameDone || previewInput != nil",
                                                     range: body.upperBound..<pane.endIndex))
         let firstFrame = pane[body.upperBound..<loadingGate.lowerBound]
-        XCTAssertTrue(firstFrame.contains("FirstRunAgentSetupCard("), "show both choices before dashboard loading completes")
+        XCTAssertTrue(firstFrame.contains("FirstRunSetupWizard("), "show both choices before dashboard loading completes")
         XCTAssertTrue(firstFrame.contains("fixedInput == nil"), "leave synthetic dashboard fixtures unchanged")
         XCTAssertTrue(firstFrame.contains("scope == .all"), "keep project-scoped Bridge unchanged")
         XCTAssertTrue(firstFrame.contains("model.projects.isEmpty"), "keep the populated Bridge unchanged")
@@ -214,7 +214,7 @@ final class BridgeEntryPointTests: XCTestCase {
         let advance = try XCTUnwrap(card.range(of: "private func advance("))
         let details = card[advance.lowerBound...]
         let install = try XCTUnwrap(details.range(of: "await wizard.confirmInstall()"))
-        let handoff = try XCTUnwrap(details.range(of: "onInstalled(ids)"))
+        let handoff = try XCTUnwrap(details.range(of: "onInstalled(ids.compactMap(agent))"))
         let signIn = try XCTUnwrap(details.range(of: "phase = awaiting == id"))
         XCTAssertLessThan(install.upperBound, handoff.lowerBound)
         XCTAssertLessThan(handoff.upperBound, signIn.lowerBound)
