@@ -159,5 +159,5 @@ func cleanLedger(resp string) string {
 // line's distinctive phrasing is the fingerprint; a real facts ledger has no
 // reason to contain it.
 func isPromptEcho(s string) bool {
-	return strings.Contains(s, "decisions made and constraints stated")
+	return strings.Contains(strings.ToLower(s), "decisions made and constraints stated")
 }
