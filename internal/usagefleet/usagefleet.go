@@ -184,50 +184,86 @@ type AntigravityAccount struct {
 	Quota *agents.AntigravityQuotaReport
 }
 
-// AntigravityRows returns one reported row per parsed `agy usage` window when
-// Quota is present, replacing Antigravity's unknown row. When Quota is absent
-// or empty, it falls back to AntigravityRow.
+// AntigravityRows returns four rows across both Antigravity families
+// ("Gemini Models" and "Claude and GPT models", weekly and 5h each) when Quota
+// is present. Epoch-0 inactive windows emit EvidenceNotApplicable ("--", never
+// 1969 or 0%), and missing fields stay EvidenceUnreported (LimitUnknown).
 func AntigravityRows(a AntigravityAccount, now time.Time) []Row {
 	if a.Quota != nil && a.Quota.HasAnyWindow() {
-		type bucket struct {
-			name string
-			win  *agents.AntigravityQuotaWindow
+		type slot struct {
+			window string
+			win    *agents.AntigravityQuotaWindow
 		}
-		buckets := []bucket{
-			{"5h (gemini)", a.Quota.Gemini5h},
-			{"weekly (gemini)", a.Quota.GeminiWeekly},
-			{"5h (claude/gpt)", a.Quota.ClaudeGPT5h},
-			{"weekly (claude/gpt)", a.Quota.ClaudeGPTWeekly},
+		slots := []slot{
+			{agents.AntigravityFamilyGemini + " · weekly", a.Quota.Gemini.Weekly},
+			{agents.AntigravityFamilyGemini + " · 5h", a.Quota.Gemini.FiveHour},
+			{agents.AntigravityFamilyClaudeGPT + " · weekly", a.Quota.ClaudeGPT.Weekly},
+			{agents.AntigravityFamilyClaudeGPT + " · 5h", a.Quota.ClaudeGPT.FiveHour},
 		}
-		var out []Row
-		for _, b := range buckets {
-			if b.win == nil || b.win.UsedPct == nil {
+		out := make([]Row, 0, len(slots))
+		for _, s := range slots {
+			if s.win == nil {
+				out = append(out, Row{
+					Provider:   "antigravity",
+					Account:    a.Name,
+					Kind:       "subscription",
+					Window:     s.window,
+					Evidence:   EvidenceUnreported,
+					AsOf:       a.Quota.AsOf,
+					Source:     agents.AntigravityUsageSource + "; window not reported",
+					LimitState: LimitUnknown,
+				})
 				continue
 			}
-			v := *b.win.UsedPct
-			src := b.win.Source
+			src := s.win.Source
 			if src == "" {
 				src = a.Quota.Source
 			}
-			asOf := b.win.AsOf
+			asOf := s.win.AsOf
 			if asOf == "" {
 				asOf = a.Quota.AsOf
 			}
+			if s.win.NotApplicable {
+				out = append(out, Row{
+					Provider: "antigravity",
+					Account:  a.Name,
+					Kind:     "subscription",
+					Window:   s.window,
+					Evidence: EvidenceNotApplicable,
+					UsedPct:  nil,
+					ResetsAt: "--",
+					AsOf:     asOf,
+					Source:   src + "; no active window (--)",
+				})
+				continue
+			}
+			if s.win.UsedPct == nil {
+				out = append(out, Row{
+					Provider:   "antigravity",
+					Account:    a.Name,
+					Kind:       "subscription",
+					Window:     s.window,
+					Evidence:   EvidenceUnreported,
+					AsOf:       asOf,
+					Source:     src + "; window not reported",
+					LimitState: LimitUnknown,
+				})
+				continue
+			}
+			v := *s.win.UsedPct
 			out = append(out, Row{
 				Provider: "antigravity",
 				Account:  a.Name,
 				Kind:     "subscription",
-				Window:   b.name,
+				Window:   s.window,
 				Evidence: EvidenceReported,
 				UsedPct:  &v,
-				ResetsAt: b.win.ResetsAt,
+				ResetsAt: s.win.ResetsAt,
 				AsOf:     asOf,
 				Source:   src,
 			})
 		}
-		if len(out) > 0 {
-			return out
-		}
+		return out
 	}
 	return []Row{AntigravityRow(a, now)}
 }
