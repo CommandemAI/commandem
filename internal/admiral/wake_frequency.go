@@ -13,7 +13,7 @@ import (
 func (c AlertConfig) effective() AlertConfig {
 	// Older builds saved the complete default tuple even if the owner never
 	// configured this field. Preserve any distinguishable customization.
-	if c == (AlertConfig{WakesPerHour: 4, WakesPerDay: 48, TriggerPerHour: 3}) {
+	if !c.OwnerSet && c == (AlertConfig{WakesPerHour: 4, WakesPerDay: 48, TriggerPerHour: 3}) {
 		c = AlertConfig{}
 	}
 	if c.WakesPerHour <= 0 {

@@ -404,6 +404,11 @@ func TestWakeFrequencyLimitsMigrateDefaultsAndPreserveOverrides(t *testing.T) {
 	if got := oldDefaults.effective(); got != (AlertConfig{WakesPerHour: DefaultWakesPerHour, WakesPerDay: DefaultWakesPerDay, TriggerPerHour: DefaultTriggerPerHour}) {
 		t.Fatalf("legacy defaults did not migrate: %+v", got)
 	}
+	// An owner who chose exactly the legacy tuple keeps it when marked.
+	chosen := AlertConfig{WakesPerHour: 4, WakesPerDay: 48, TriggerPerHour: 3, OwnerSet: true}
+	if got := chosen.effective(); got != chosen {
+		t.Fatalf("owner-set 4/48/3 was read as the legacy default: %+v", got)
+	}
 	override := AlertConfig{WakesPerHour: 4, WakesPerDay: 50, TriggerPerHour: 3}
 	if got := override.effective(); got != override {
 		t.Fatalf("owner override changed: %+v", got)
