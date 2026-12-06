@@ -59,6 +59,7 @@ final class AntigravityCatalogState: ObservableObject {
     private struct Entry {
         var models: [String] = []
         var labels: [String: String] = [:]
+        var families: [AntigravityModelFamily] = []
         var catalogText = ""
         var state: State = .notChecked
         var isRefreshing = false
@@ -68,6 +69,7 @@ final class AntigravityCatalogState: ObservableObject {
     // existing observer and test sees byte-for-byte the same behaviour.
     @Published private(set) var models: [String] = []
     @Published private(set) var labels: [String: String] = [:]
+    @Published private(set) var families: [AntigravityModelFamily] = []
     @Published private(set) var catalogText = ""
     @Published private(set) var state: State = .notChecked
     @Published private(set) var isRefreshing = false
@@ -83,7 +85,7 @@ final class AntigravityCatalogState: ObservableObject {
     private func read(_ account: String) -> Entry {
         let account = key(account)
         if account == Self.defaultAccount {
-            return Entry(models: models, labels: labels, catalogText: catalogText,
+            return Entry(models: models, labels: labels, families: families, catalogText: catalogText,
                          state: state, isRefreshing: isRefreshing)
         }
         return named[account] ?? Entry()
@@ -91,7 +93,7 @@ final class AntigravityCatalogState: ObservableObject {
     private func write(_ account: String, _ entry: Entry) {
         let account = key(account)
         if account == Self.defaultAccount {
-            models = entry.models; labels = entry.labels; catalogText = entry.catalogText
+            models = entry.models; labels = entry.labels; families = entry.families; catalogText = entry.catalogText
             state = entry.state; isRefreshing = entry.isRefreshing
         } else {
             named[account] = entry
@@ -99,6 +101,9 @@ final class AntigravityCatalogState: ObservableObject {
     }
 
     func models(for account: String) -> [String] { read(account).models }
+    /// Base-name families with exact effort variants (`model_families`), when
+    /// the CLI reports them; empty for older CLIs and other agents.
+    func families(for account: String) -> [AntigravityModelFamily] { read(account).families }
     func labels(for account: String) -> [String: String] { read(account).labels }
     func catalogText(for account: String) -> String { read(account).catalogText }
     func state(for account: String) -> State { read(account).state }
@@ -241,6 +246,7 @@ final class AntigravityCatalogState: ObservableObject {
             let model_labels: [String: String]?
             let catalog_status: String?
             let catalog_text: String
+            let model_families: [AntigravityModelFamily]?
         }
         guard data.count <= 1_048_576,
               let wire = try? JSONDecoder().decode(Wire.self, from: data),
@@ -285,6 +291,16 @@ final class AntigravityCatalogState: ObservableObject {
         for model in freshModels { freshLabels[model] = wire.model_labels?[model] }
         entry.models = freshModels
         entry.labels = freshLabels
+        // Families are only trusted when every variant is an offered model.
+        let families = (wire.model_families ?? []).filter { f in
+            !f.id.isEmpty && !f.variants.isEmpty && f.variants.values.allSatisfy { freshModels.contains($0) }
+        }
+        entry.families = families.count <= 256 ? families : []
+        // The picker lists base ids; give each its family label ("Claude
+        // Opus 5.5") without disturbing the exact selectors' own labels.
+        for family in entry.families where entry.labels[family.id] == nil && !family.label.isEmpty {
+            entry.labels[family.id] = family.label
+        }
         entry.catalogText = wire.catalog_text
         entry.state = next
         write(account, entry)
@@ -731,7 +747,11 @@ enum ChatProviderModels {
         case "claude": return ClaudeModelCatalog.choices(account: account)
         case "codex": return ["default"] + codexModels(for: account)
         case "local": return ["default"] + localModels
-        case "antigravity": return ["default"] + antigravityCatalog.models(for: account)
+        case "antigravity":
+            // Owner decision 2026-12-06: base names only; the effort control
+            // picks the exact variant per turn (AntigravityTurnModel).
+            let families = antigravityCatalog.families(for: account)
+            return ["default"] + (families.isEmpty ? antigravityCatalog.models(for: account) : families.map(\.id))
         case "gemini": return ["default"] + geminiCatalog.models(for: account)
         case "grok": return ["default"] + grokModels(for: account)
         case _ where ACPPresetAgents.isPreset(agent):
@@ -1320,5 +1340,41 @@ struct BulkStatusLine: View {
             .padding(.horizontal, 8)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityLabel(text)
+    }
+}
+
+
+/// One base model in the Antigravity picker with its exact effort variants,
+/// as `model --agent antigravity --json` reports them (internal/agymodel).
+struct AntigravityModelFamily: Decodable, Equatable {
+    let id: String
+    let label: String
+    let variants: [String: String]
+    let choices: [String: AntigravityModelChoice]?
+}
+
+struct AntigravityModelChoice: Decodable, Equatable {
+    let selector: String
+    let requested_effort: String?
+    let applied_effort: String?
+}
+
+/// Resolves the tab's current picker model and effort to the exact selector
+/// sent with each Antigravity turn (`antigravity_model`). The mapping itself
+/// is computed in Go; this only looks it up.
+enum AntigravityTurnModel {
+    static func payload(families: [AntigravityModelFamily], model: String, effort: String) -> [String: String]? {
+        let model = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !model.isEmpty, model != "default" else { return nil }
+        // A base id, or (for an older pref) an exact selector of a family.
+        guard let family = families.first(where: { $0.id == model })
+                ?? families.first(where: { $0.variants.values.contains(model) }) else { return nil }
+        if family.id != model { return ["selector": model] }
+        let key = (effort.isEmpty || effort == "default") ? "default" : effort
+        guard let choice = family.choices?[key] ?? family.choices?["default"], !choice.selector.isEmpty else { return nil }
+        var out = ["selector": choice.selector]
+        if let r = choice.requested_effort, !r.isEmpty { out["requested_effort"] = r }
+        if let a = choice.applied_effort, !a.isEmpty { out["applied_effort"] = a }
+        return out
     }
 }

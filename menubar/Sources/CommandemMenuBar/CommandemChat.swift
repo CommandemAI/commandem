@@ -5147,6 +5147,18 @@ final class CommandemChat {
         }
         if !images.isEmpty { payload["images"] = images }
         if let roadmapRef, !roadmapRef.isEmpty { payload["roadmap_ref"] = roadmapRef }
+        if registryAgent == "antigravity" {
+            // Antigravity spawns a new process per turn: send the tab's CURRENT
+            // model and effort as the exact catalog selector, so a mid-session
+            // picker change reaches the next turn (owner decision 2026-12-06).
+            let prefKey = registryPreferenceKey.isEmpty ? nil : registryPreferenceKey
+            let model = ChatModelPrefs.model(for: registryProject, agent: "antigravity", preferenceKey: prefKey)
+            let effort = ChatEffortPrefs.effort(for: registryProject, agent: "antigravity", preferenceKey: prefKey)
+            let families = AntigravityCatalogState.shared.families(for: startedAccount?.account ?? "default")
+            if let choice = AntigravityTurnModel.payload(families: families, model: model, effort: effort) {
+                payload["antigravity_model"] = choice
+            }
+        }
         guard var data = try? JSONSerialization.data(withJSONObject: payload) else {
             // The bubble + busy were already set above; a bare return here
             // would wedge the composer (stuck busy, message looks sent,
