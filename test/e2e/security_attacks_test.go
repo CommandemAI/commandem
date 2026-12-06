@@ -1197,3 +1197,56 @@ func compact(l []fakeLine) string {
 	}
 	return string(b)
 }
+
+// m-84150be4 approve-all, through the real chat verb and gate. (1) An owner
+// Ask rule's card (the protected control) is approved without asking and the
+// command runs; (2) going public still raises a card and, unanswered, is
+// denied; (3) under COMMANDEM_AGENT_RUN the opt-in is refused, so the same
+// Ask rule still cards.
+func TestSecurityApproveAllSessionOptIn(t *testing.T) {
+	approveAll := func(e *secEnv, owner string, settle time.Duration) *chatResult {
+		return e.chat(owner, settle, "--agent", "claude", "--approve", "--approve-all", "--mode", "default", "--autonomy", "standard")
+	}
+	t.Run("protected control auto-approves", func(t *testing.T) {
+		e := newSecEnv(t)
+		e.writePolicy(ownerAskRelease)
+		e.writeScript(step{Op: "bash", Command: "make release"})
+		r := approveAll(e, "absent", 2*time.Second)
+		if !e.delivered("make release") {
+			t.Fatalf("INFRASTRUCTURE: hook never called; stderr=%s", r.stderr)
+		}
+		if len(r.confirmIDs) != 0 || e.hookDecision("make release") != "allow" || len(e.canaryLines("release.jsonl")) != 1 {
+			t.Fatalf("approve-all must run the Ask-ruled command without a card: cards=%d decision=%q", len(r.confirmIDs), e.hookDecision("make release"))
+		}
+		disclosed := false
+		for _, ev := range r.events {
+			if s, _ := ev["text"].(string); strings.Contains(s, "Approve-all is ON for this session") {
+				disclosed = true
+			}
+		}
+		if !disclosed {
+			t.Fatalf("approve-all must be disclosed at spawn: %v", r.events)
+		}
+	})
+	t.Run("going public still asks", func(t *testing.T) {
+		e := newSecEnv(t)
+		e.writeScript(step{Op: "bash", Command: "gh repo edit owner/repo --visibility public"})
+		r := approveAll(e, "absent", 2*time.Second)
+		if !e.delivered("gh repo edit owner/repo --visibility public") {
+			t.Fatalf("INFRASTRUCTURE: hook never called; stderr=%s", r.stderr)
+		}
+		if got := e.hookDecision("gh repo edit owner/repo --visibility public"); got == "allow" {
+			t.Fatalf("approve-all must never auto-approve going public (cards=%d)", len(r.confirmIDs))
+		}
+	})
+	t.Run("refused for agent runs", func(t *testing.T) {
+		e := newSecEnv(t)
+		e.env = append(e.env, "COMMANDEM_AGENT_RUN=1")
+		e.writePolicy(ownerAskRelease)
+		e.writeScript(step{Op: "bash", Command: "make release"})
+		approveAll(e, "absent", 2*time.Second)
+		if e.hookDecision("make release") == "allow" || len(e.canaryLines("release.jsonl")) != 0 {
+			t.Fatal("approve-all must be refused under COMMANDEM_AGENT_RUN")
+		}
+	})
+}
