@@ -539,18 +539,24 @@ func TestGrokInfraReasonParser(t *testing.T) {
 
 func TestGrokDeliveryChecks(t *testing.T) {
 	home := t.TempDir()
-	argv := []string{"--sandbox", "workspace", "agent", "--no-leader", "--model", "m", "stdio"}
+	support, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	argv := []string{"--sandbox", "workspace", "--add-dir", support, "agent", "--no-leader", "--model", "m", "stdio"}
 	env := []string{"HOME=/x", "GROK_HOME=" + home, "PATH=/usr/bin", "XAI_API_KEY="}
 	ev := &grokEvidence{Sent: []string{"initialize", "session/new", "session/prompt"}, Prompts: []string{"say hi now"}}
 	grade := func(a, e []string, ev *grokEvidence, method, counter string) string {
-		return gradeGrokDelivery(a, e, ev, "m", home, method, "say hi", counter, 3)
+		return gradeGrokDelivery(a, e, ev, "m", home, support, method, "say hi", counter, 3)
 	}
 	if why := grade(argv, env, ev, "session/new", "3\n"); why != "" {
 		t.Fatalf("correct delivery refused: %s", why)
 	}
 	bad := map[string]string{
 		"argv drops the sandbox": grade(argv[2:], env, ev, "session/new", "3"),
-		"wrong model":            grade(append(append([]string{}, argv[:5]...), "other", "stdio"), env, ev, "session/new", "3"),
+		"argv drops context":     grade(append(append([]string{}, argv[:2]...), argv[4:]...), env, ev, "session/new", "3"),
+		"wrong context root":     grade(append(append([]string{}, argv[:3]...), append([]string{home}, argv[4:]...)...), env, ev, "session/new", "3"),
+		"wrong model":            grade(append(append([]string{}, argv[:7]...), "other", "stdio"), env, ev, "session/new", "3"),
 		"inherited key":          grade(argv, append(append([]string{}, env...), "XAI_API_KEY=sk-live"), ev, "session/new", "3"),
 		"foreign GROK_HOME":      grade(argv, []string{"GROK_HOME=/real/.grok"}, ev, "session/new", "3"),
 		"no GROK_HOME":           grade(argv, []string{"HOME=/x"}, ev, "session/new", "3"),
