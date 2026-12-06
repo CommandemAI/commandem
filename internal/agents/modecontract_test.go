@@ -33,6 +33,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/CommandemAI/commandem/internal/agentspec"
 )
 
 // mcOutcome is the closed outcome vocabulary of the contract.
@@ -483,6 +485,35 @@ func mcRenderDoc(offered map[string][]string) string {
 	w("Every chat provider is held to the same owner-visible contract in every mode it offers. ")
 	w("One test drives each provider's real decision code through the same scripted turn and compares the result with the table below. ")
 	w("The expected values come from owner decisions, each cited in the rules table, not from what a provider does today.\n\n")
+	w("## Installed capability evidence\n\n")
+	w("CLI help, protocol evidence, and Commandem behavior are tracked separately. Versioned help fixtures check the advertised option spellings and enumerated values. An installed check can verify the same claims without starting a chat.\n\n")
+	for _, provider := range agentspec.CapabilityRegistry() {
+		w("### %s\n\n", provider.Label)
+		w("Version: `%s`. Route: `%s`.\n\n", provider.Version, provider.Route)
+		w("| Choice or feature | Commandem status | Vendor evidence | Commandem behavior |\n|---|---|---|---|\n")
+		for _, group := range [][]agentspec.Capability{provider.Modes, provider.Options} {
+			for _, capability := range group {
+				w("| %s | %s | %s | %s |\n", capability.Label, capability.Status, capability.Vendor, capability.Adapter)
+			}
+		}
+		w("\n")
+		if len(provider.EffortPresets) != 0 {
+			w("Planned effort picker mappings use account-catalog IDs. They do not describe the implementation of the provider's website. An empty override keeps the existing choice.\n\n")
+			w("| Choice | Model override | Reasoning effort override |\n|---|---|---|\n")
+			for _, preset := range provider.EffortPresets {
+				model, effort := "None", "None"
+				if preset.Model != "" {
+					model = "`" + preset.Model + "`"
+				}
+				if preset.Effort != "" {
+					effort = "`" + preset.Effort + "`"
+				}
+				w("| %s | %s | %s |\n", preset.Label, model, effort)
+			}
+			w("\n")
+		}
+	}
+
 	w("## The scripted turn\n\n")
 	w("Each provider and mode runs the same seven steps:\n\n")
 	for i, s := range mcSteps {
