@@ -96,9 +96,9 @@ enum ComposerPaste {
         return hasRaw
     }
 
-    /// The pasteboard's image sources, most specific first: image files, then
-    /// file promises (refused with a reason), then raw image data. Only the first kind found is used,
-    /// so one image is never attached twice.
+    /// Attach image files or raw image data, preferring the files when both
+    /// are present. A file-promise marker can accompany usable image bytes.
+    /// Only a bare promise needs the drag-only explanation.
     static func handle(_ pb: NSPasteboard, supportsImages: Bool, add: (String) -> Void) -> Outcome {
         let files = (pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? [])
             .filter(isImageFile)
@@ -121,16 +121,16 @@ enum ComposerPaste {
             }
             return added > 0 ? .attached(added) : .failed("The pasted image file could not be read.")
         }
+        if let (type, label) = raw, let data = pb.data(forType: type) {
+            if let image = NSImage(data: data), let b64 = pngBase64(image) { add(b64); return .attached(1) }
+            return .failed("The pasted image could not be read (\(label), \(data.count) bytes).")
+        }
         if !promises.isEmpty {
             // NSFilePromiseReceiver.receivePromisedFiles raises
             // NSInternalInconsistencyException outside a drag operation
             // (found by test, 2026-11-27): a promise cannot be pasted, only
             // dropped. Say so instead of crashing or doing nothing.
             return .failed("A screenshot file promise can only be dropped, not pasted. Drag the screenshot onto the chat, or copy the image itself.")
-        }
-        if let (type, label) = raw, let data = pb.data(forType: type) {
-            if let image = NSImage(data: data), let b64 = pngBase64(image) { add(b64); return .attached(1) }
-            return .failed("The pasted image could not be read (\(label), \(data.count) bytes).")
         }
         return .notAttachment
     }
