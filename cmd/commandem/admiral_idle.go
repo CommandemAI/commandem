@@ -1,12 +1,14 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/admiral"
 	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/lanepark"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/squadron"
@@ -47,8 +49,14 @@ func admiralIdleLanes(
 			}
 			return announce.NameForPreferenceKey(*l.PreferenceKey)
 		}
-		return admiral.IdleLanes(entries, openBoards, slotSessions(), admiralProcessMatches, nameFor,
-			func(p string) string { return workbenchlane.NormalizeProject(p, tagged) }), nil
+		out := admiral.IdleLanes(entries, openBoards, slotSessions(), admiralProcessMatches, nameFor,
+			func(p string) string { return workbenchlane.NormalizeProject(p, tagged) })
+		parks, perr := lanepark.Read(lanepark.Path())
+		if perr != nil && !errors.Is(perr, lanepark.ErrCorrupt) {
+			return nil, perr
+		}
+		lanepark.Stamp(out, parks, time.Now())
+		return out, nil
 	}
 }
 
