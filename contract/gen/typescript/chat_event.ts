@@ -226,6 +226,7 @@ export interface CommandemChatProxyNDJSONEventV1 {
   provider?: string;
   rate_status?: string;
   rate_type?: string;
+  reconnect_generation?: string;
   record_revision?: string;
   refusal_path?: string;
   resets_at?: string;
