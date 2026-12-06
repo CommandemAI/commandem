@@ -139,14 +139,15 @@ type ChatEvent struct {
 	ContinuityReason string `json:"continuity_reason,omitempty"`
 	// Persona fields ride the hello of a tab that picked a Persona; the grade
 	// values are pinned in contract/vocab.json's persona_enforcement.
-	PersonaSlug        string `json:"persona,omitempty"`
-	PersonaEnforcement string `json:"persona_enforcement,omitempty"`
-	PersonaLabel       string `json:"persona_label,omitempty"`
-	Transient          bool   `json:"transient,omitempty"`
-	Capacity           bool   `json:"capacity,omitempty"`
-	Attempt            int    `json:"attempt,omitempty"`
-	MaxAttempts        int    `json:"max_attempts,omitempty"`
-	RetryInSeconds     int    `json:"retry_in_seconds,omitempty"`
+	PersonaSlug         string `json:"persona,omitempty"`
+	PersonaEnforcement  string `json:"persona_enforcement,omitempty"`
+	PersonaLabel        string `json:"persona_label,omitempty"`
+	Transient           bool   `json:"transient,omitempty"`
+	Capacity            bool   `json:"capacity,omitempty"`
+	Attempt             int    `json:"attempt,omitempty"`
+	MaxAttempts         int    `json:"max_attempts,omitempty"`
+	RetryInSeconds      int    `json:"retry_in_seconds,omitempty"`
+	ReconnectGeneration string `json:"reconnect_generation,omitempty"`
 }
 
 // ChatPrivacyIssue mirrors agents.ChatPrivacyIssue without importing the

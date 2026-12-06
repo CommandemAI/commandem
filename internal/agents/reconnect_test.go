@@ -175,17 +175,18 @@ func TestSwappableWriterForwardsToCurrentTargetAndNoOpsWhenNil(t *testing.T) {
 func TestClassifyInputForwardsRetryNowSignal(t *testing.T) {
 	var pending atomic.Int32
 	turns := make(chan []byte, 4)
-	retryNow := make(chan struct{}, 1)
+	var retryNow reconnectRetryGate
+	_, signal := retryNow.begin()
 	emit := func(ChatEvent) {}
 	line := `{"retry_now":true}` + "\n"
 	done := make(chan struct{})
 	go func() {
 		classifyInput(context.Background(), strings.NewReader(line), nil, emit, &pending, turns,
-			nil, ChatOpts{Project: "P", WorkingDir: t.TempDir()}, make(chan struct{}), io.Discard, &sync.Mutex{}, nil, nil, nil, nil, nil, retryNow)
+			nil, ChatOpts{Project: "P", WorkingDir: t.TempDir()}, make(chan struct{}), io.Discard, &sync.Mutex{}, nil, nil, nil, nil, nil, &retryNow)
 		close(done)
 	}()
 	select {
-	case <-retryNow:
+	case <-signal:
 	case <-time.After(2 * time.Second):
 		t.Fatal("retry_now control line never signalled the retryNow channel")
 	}

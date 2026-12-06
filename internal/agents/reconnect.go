@@ -2,6 +2,7 @@ package agents
 
 import (
 	"context"
+	cryptorand "crypto/rand"
 	"io"
 	"math/rand"
 	"net"
@@ -102,6 +103,51 @@ func reconnectBackoff(attempt int, p reconnectPolicy, jitter func(span int64) in
 		jitter = func(n int64) int64 { return rand.Int63n(n) }
 	}
 	return time.Duration(half + jitter(span))
+}
+
+type reconnectRetryControl struct {
+	RetryNow   bool   `json:"retry_now"`
+	Generation string `json:"reconnect_generation"`
+}
+
+// reconnectRetryGate admits clicks before they can occupy the buffered slot.
+// Each wait has its own channel, so accepted clicks cannot cross waits.
+type reconnectRetryGate struct {
+	mu         sync.Mutex
+	generation string
+	signal     chan struct{}
+}
+
+func (g *reconnectRetryGate) begin() (string, <-chan struct{}) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.generation = cryptorand.Text()
+	g.signal = make(chan struct{}, 1)
+	return g.generation, g.signal
+}
+
+func (g *reconnectRetryGate) end() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.generation = ""
+	g.signal = nil
+}
+
+func (g *reconnectRetryGate) offer(generation string) {
+	if g == nil {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.signal == nil || (generation != "" && generation != g.generation) {
+		return
+	}
+	// Legacy clients cannot identify which wait rendered their button.
+	// Preserve their retry affordance while a wait is active.
+	select {
+	case g.signal <- struct{}{}:
+	default:
+	}
 }
 
 // reconnectWait blocks for d, or returns false early on ctx cancellation or a
