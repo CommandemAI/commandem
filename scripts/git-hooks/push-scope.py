@@ -192,7 +192,9 @@ def main():
         for dep in deps:
             rdeps.setdefault(dep, set()).add(ip)
     scope = set(changed_pkgs)
-    if reserved and os.environ.get("COMMANDEM_PUSH_WIDE") == "1":
+    if reserved:
+        # A reserved file (internal/agents, the runners) always pulls in the
+        # e2e package, also under the narrow default (audit 2026-12-06).
         scope.add(e2e)
     always = {mod + "/internal/" + n for n in always_run_names()}
     missing = sorted(p for p in always if p not in pkgs)
@@ -207,7 +209,7 @@ def main():
         # (225 to 231 of 340 packages, about 30 min). The nightly full suite
         # is the backstop, and the fresh-green check still requires a recent
         # full pass. COMMANDEM_PUSH_WIDE=1 restores the importer closure.
-        scope = set(changed_pkgs) | always
+        scope = set(changed_pkgs) | always | ({e2e} if reserved else set())
         queue = []
     else:
         queue = list(changed_pkgs)
