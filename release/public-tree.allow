@@ -190,6 +190,7 @@ placeholder you
 placeholder demo
 placeholder owner
 placeholder fixture
+placeholder someone       # fake home owner in the error-leak sanitizer tests (/Users/someone/...)
 placeholder someoneelse
 placeholder Shared
 placeholder name
