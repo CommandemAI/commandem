@@ -111,8 +111,13 @@ func cmdSlot(cmd *cobra.Command, args []string) int {
 		}
 		slotTailLines = tail
 		return slotRun(label, prio, args[dash:])
+	case "cancel":
+		jsonOut, _ := cmd.Flags().GetBool("json")
+		label, _ := cmd.Flags().GetString("label")
+		yes, _ := cmd.Flags().GetBool("yes")
+		return slotCancel(args[1:], label, yes, jsonOut)
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown slot action %q (run|status|stats).\n", action)
+		fmt.Fprintf(os.Stderr, "commandem: unknown slot action %q (run|status|stats|cancel).\n", action)
 		return 2
 	}
 }
@@ -303,6 +308,9 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 		}
 		job := newSlotJob(label, argv)
 		defer func() { job.announceExit(exitCode) }()
+		if launchdLabel != "" {
+			job.update(func(j *buildslot.Job) { j.LaunchdLabel = launchdLabel })
+		}
 		job.update(func(j *buildslot.Job) { j.Priority = string(prio) })
 		ctx, cancel := context.WithCancel(context.Background())
 		sigc := make(chan os.Signal, 1)

@@ -182,3 +182,20 @@ func slotLaunchdForget(label string) {
 }
 
 func slotEnvFilePath(jobsDir, id string) string { return filepath.Join(jobsDir, id+".env") }
+
+// slotLaunchdRemove drops a launchd job and waits for launchctl to answer.
+// A label launchd does not know is not an error: the job already ended.
+func slotLaunchdRemove(label string) error {
+	if label == "" || !strings.HasPrefix(label, slotLaunchdPrefix) {
+		return nil
+	}
+	lc, err := exec.LookPath("launchctl")
+	if err != nil {
+		return err
+	}
+	out, err := exec.Command(lc, "remove", label).CombinedOutput()
+	if err != nil && !strings.Contains(string(out), "No such process") && !strings.Contains(string(out), "Could not find") {
+		return fmt.Errorf("launchctl remove %s: %v: %s", label, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}

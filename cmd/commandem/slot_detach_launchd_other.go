@@ -14,3 +14,4 @@ func slotLaunchdSubmit(id, exe string, args, env []string, cwd, logPath, envFile
 func slotAdoptLaunchdEnv() (string, error)  { return "", nil }
 func slotLaunchdForget(label string)        {}
 func slotEnvFilePath(dir, id string) string { return "" }
+func slotLaunchdRemove(label string) error  { return nil }
