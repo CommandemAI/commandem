@@ -126,6 +126,11 @@ elif op == "fresh":
             why.append("last_green is %.0f hours old (limit %g)" % (age_h, max_h))
         if landings > max_l:
             why.append("%d landings since last_green (limit %d)" % (landings, max_l))
+        lr = d.get("last_run")
+        if isinstance(lr, dict) and lr.get("result") == "fail" and str(lr.get("at", "")) >= str(lg.get("at", "")):
+            # A red full run after the last green blocks until a later pass
+            # (audit 2026-12-06: a red nightly used to let pushes through).
+            why.append("the latest full run failed (%s, log %s)" % (lr.get("sha", "?")[:9], lr.get("log", "?")))
         if d.get("inconclusive"):
             why.append("the latest full run was inconclusive (killed or no verdict) and is queued for rerun")
         out = ("stale: " + "; ".join(why)) if why else "ok"
@@ -200,7 +205,9 @@ freshness)
     # nightly plus one missed night and half a day; 24 landings = about two days
     # at the measured ~13 landings/day, so a daytime-deferred suite does not
     # block ordinary pushes. COMMANDEM_FRESH_GREEN_MAX_HOURS / _MAX_LANDINGS override.
-    [ -f "$state" ] || { echo "background-suite: no state file; freshness cannot be judged"; exit 0; }
+    # Fail closed (audit 2026-12-06): with no state the full suite has never
+    # been recorded here, so a push cannot claim a recent green.
+    [ -f "$state" ] || { echo "background-suite: no state file; freshness cannot be judged, so the push is refused until a full run records green"; exit 1; }
     verdict="$(state_py fresh "${COMMANDEM_FRESH_GREEN_MAX_HOURS:-36}" "${COMMANDEM_FRESH_GREEN_MAX_LANDINGS:-24}")" || exit 0
     echo "background-suite: $verdict"
     case "$verdict" in stale:*) exit 1 ;; *) exit 0 ;; esac
