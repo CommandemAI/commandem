@@ -83,6 +83,39 @@ func OpenGaps(now time.Time) []Row {
 	return dropLanded(out)
 }
 
+// OpenHandoffs returns, per worktree and branch, the newest handoff younger
+// than OpenFor whose work is not yet on the trunk, whether or not its checks
+// were complete: the READY heads still waiting to land (ops metrics T14).
+func OpenHandoffs(now time.Time) []Row {
+	f, err := os.Open(ledgerPath())
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	latest := map[string]Row{}
+	var order []string
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64<<10), 1<<20)
+	for sc.Scan() {
+		var r Row
+		if json.Unmarshal(sc.Bytes(), &r) != nil || r.V < 1 {
+			continue
+		}
+		k := r.Worktree + "\x00" + r.Branch
+		if _, seen := latest[k]; !seen {
+			order = append(order, k)
+		}
+		latest[k] = r
+	}
+	var out []Row
+	for _, k := range order {
+		if r := latest[k]; now.Sub(r.At) < OpenFor {
+			out = append(out, r)
+		}
+	}
+	return dropLanded(out)
+}
+
 // maxLandedChecks bounds the git calls one OpenGaps makes (it runs on Admiral
 // polls); gaps past the bound are kept, never silently dropped.
 const maxLandedChecks = 12

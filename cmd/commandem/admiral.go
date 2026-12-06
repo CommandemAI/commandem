@@ -78,7 +78,7 @@ func cmdAdmiral(cmd *cobra.Command, args []string) int {
 		chat, _ := cmd.Flags().GetString("chat")
 		return admiralRegister(chat, jsonOut)
 	case "status":
-		st := admiral.Gather(admiralSources())
+		st := admiral.Gather(admiralSources(false))
 		if jsonOut {
 			return emitJSON(map[string]any{"admiral": st})
 		}
@@ -208,7 +208,7 @@ func onOff(b bool) string {
 func admiralWatch() *admiral.Watch {
 	return &admiral.Watch{
 		Dir:                filepath.Join(support.Dir(), admiral.StateDirName),
-		Sources:            admiralSources,
+		Sources:            func() admiral.Sources { return admiralSources(true) },
 		Relay:              admiralRelayQuiet,
 		ReconcileSquadrons: squadronAutoCloseSweep,
 	}
@@ -227,7 +227,7 @@ func admiralProcessMatches(pid int, birth string) bool {
 	return agents.PIDAlive(pid) && agents.ProcLstart(pid) == birth
 }
 
-func admiralSources() admiral.Sources {
+func admiralSources(recordOps bool) admiral.Sources {
 	boards := sync.OnceValues(func() ([]*squadron.Squadron, error) {
 		all, skipped, err := squadron.Open().ListReadOnly()
 		if err == nil && skipped > 0 {
@@ -290,6 +290,7 @@ func admiralSources() admiral.Sources {
 			now := time.Now()
 			return admiralLimitedAccounts(readFleetUsageNoProbe(now).Rows, now), nil
 		},
+		Ops: func() (*rules.OpsSnapshot, error) { return admiralOpsSource(recordOps) },
 		Load: func() (float64, int, error) {
 			snap := sysmon.Read(0)
 			n, _ := resolveBuildSlots()

@@ -727,6 +727,7 @@ commandem metrics             # local, content-free lifecycle coverage for
                               #   interactive chat, approvals, mobile,
                               #   notifications, voice, app health, planning,
                               #   and suggestions. --family; --json.
+commandem metrics --ops [--json]   # fleet operations rollup for the Admiral's T14/T16-T18 triggers: last landing, live lanes, account pace, support-dir size; every field names its source and as_of; read-only ({"ops":{...}})
 commandem context-inspect <run-or-session-id> [turn]
                               # bounded, redacted request-boundary context:
                               #   delivered, considered, and available sources,
