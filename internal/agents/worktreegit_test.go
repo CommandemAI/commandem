@@ -156,7 +156,7 @@ func TestGrokGitRootsRefuseWhatIsNotItsOwnLinkedWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, dir := range map[string]string{"primary checkout": f.primary, "not a repository": plain, "inside a subdirectory of the primary": filepath.Join(f.primary, ".git")} {
-		if got := grokGitRoots(dir); len(got) != 0 {
+		if got := linkedWorktreeGitRoots(dir); len(got) != 0 {
 			t.Errorf("%s: got roots %v, want none", name, got)
 		}
 	}
@@ -166,7 +166,7 @@ func TestGrokGitRootsRefuseWhatIsNotItsOwnLinkedWorktree(t *testing.T) {
 	if err := os.WriteFile(back, []byte(filepath.Join(f.benchB, ".git")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := grokGitRoots(f.benchA); len(got) != 0 {
+	if got := linkedWorktreeGitRoots(f.benchA); len(got) != 0 {
 		t.Errorf("forged back-pointer accepted: %v", got)
 	}
 }
