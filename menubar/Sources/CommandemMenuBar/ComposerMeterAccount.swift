@@ -24,4 +24,16 @@ enum ComposerMeterAccount {
         return rows.first { $0.provider == provider && $0.window == "7d"
             && AccountHeadroom.normalized($0.account ?? "default") == want }
     }
+
+    /// The pane's usage and quota `.task(id:)`. A change of this string is what
+    /// re-runs the fetch, so it must change when the selected default does.
+    static func fetchKey(kind: String, project: String, agent: String, tabAccount: String) -> String {
+        "\(kind)|\(project)|\(agent)|\(tabAccount)"
+    }
+
+    /// Whether `.commandemAgentAccountChanged` for `changedAgent` makes this
+    /// pane re-resolve its meter (the pane bumps a nonce when this is true).
+    static func refetchesOnAccountChange(changedAgent: String?, paneAgent: String) -> Bool {
+        changedAgent == nil || changedAgent == paneAgent
+    }
 }
