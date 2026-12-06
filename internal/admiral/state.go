@@ -61,6 +61,10 @@ type AlertConfig struct {
 	WakesPerHour   int `json:"wakes_per_hour,omitempty"`
 	WakesPerDay    int `json:"wakes_per_day,omitempty"`
 	TriggerPerHour int `json:"trigger_per_hour,omitempty"`
+	// OwnerSet marks limits the owner chose. Older builds saved the default
+	// tuple 4/48/3 unasked, so without this marker an owner who picked exactly
+	// 4/48/3 was read as the legacy default (2026-12-06 audit finding 5).
+	OwnerSet bool `json:"owner_set,omitempty"`
 }
 
 // OpenEsc is an escalation that has been seen and is still firing.
