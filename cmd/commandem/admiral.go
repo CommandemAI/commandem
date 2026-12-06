@@ -290,6 +290,7 @@ func admiralSources() admiral.Sources {
 			now := time.Now()
 			return admiralLimitedAccounts(readFleetUsageNoProbe(now).Rows, now), nil
 		},
+		Ops: admiralOpsSource,
 		Load: func() (float64, int, error) {
 			snap := sysmon.Read(0)
 			n, _ := resolveBuildSlots()

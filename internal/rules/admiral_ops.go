@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Fleet-metrics triggers T14 to T18 (Mission m-c69b1011, design
+// Fleet-metrics triggers T14 and T16 to T18 (Mission m-c69b1011, design
 // orchestration/briefs/design-fleet-metrics-rules.md). They read an
 // OpsSnapshot built from internal/opsmetrics; a nil snapshot skips them all.
 // Every escalation is an Alerts row (never an owner step) whose ID is stable
@@ -14,7 +14,6 @@ import (
 // once the condition stops holding.
 const (
 	AdmiralLandingStall     = 60 * time.Minute // T14
-	AdmiralIdleWithWork     = 30 * time.Minute // T15
 	AdmiralPaceFloor        = 2 * time.Hour    // T16: closer than this to reset, pace is moot
 	AdmiralDiskGrowthPerDay = int64(5) << 30   // T17: 5 GB a day
 	AdmiralDiskCeiling      = int64(50) << 30  // T17: 50 GB
@@ -68,15 +67,10 @@ func evaluateOps(s AdmiralSnapshot, add func(trig string, level int, project, su
 			fmt.Sprintf("%d ready heads waiting; last landing on main %s ago; oldest ready head %s", o.ReadyHeads, dur(s.Now.Sub(o.LastLanding)), orNone(o.OldestReady)),
 			o.LastLanding.Add(AdmiralLandingStall), "ops:landings")
 	}
-	// T15: a live lane sits idle while its queue has open work.
-	for _, l := range o.Lanes {
-		if l.Waiting || l.ReadyTask == "" || l.LastTurnEnd.IsZero() || s.Now.Sub(l.LastTurnEnd) <= AdmiralIdleWithWork {
-			continue
-		}
-		add("T15", 0, l.Project, l.Name,
-			fmt.Sprintf("idle %s with ready work: %s", dur(s.Now.Sub(l.LastTurnEnd)), l.ReadyTask),
-			l.LastTurnEnd.Add(AdmiralIdleWithWork), "ops:idle:"+l.Name)
-	}
+	// T15 is intentionally not defined here: the existing idle-lane trigger
+	// (internal/rules/idle_lane.go, fed by Sources.IdleLanes and ReadyWork)
+	// already covers an idle lane with ready work; a second rule would
+	// double-fire.
 	// T16: an account is on pace to reach its limit before it resets.
 	suspect := suspectAccounts(o.Accounts)
 	for _, a := range o.Accounts {
