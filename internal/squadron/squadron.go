@@ -383,10 +383,11 @@ type Squadron struct {
 	Queue        *TaskQueue    `json:"queue,omitempty"`
 	Members      []Member      `json:"members"`
 	Events       []Event       `json:"events,omitempty"`
-	// Reported lists the report keys already sent to the lead, and
-	// ReportBatches the receipts sent (additive; see reports.go).
-	Reported      []string      `json:"reported,omitempty"`
-	ReportBatches []ReportBatch `json:"report_batches,omitempty"`
+	// PendingReport reserves one outbound attempt. Reported and ReportBatches
+	// contain confirmed transport or local receipts (additive; see reports.go).
+	PendingReport *PendingReport `json:"pending_report,omitempty"`
+	Reported      []string       `json:"reported,omitempty"`
+	ReportBatches []ReportBatch  `json:"report_batches,omitempty"`
 }
 
 var idRE = regexp.MustCompile(`^sq-[0-9a-f]{8}$`)
