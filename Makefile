@@ -7,9 +7,9 @@ LDFLAGS := -ldflags "-X main.version=$(VERSION)"
 
 # Install destination: GOBIN if set, else GOPATH/bin (where a plain
 # `go install` would land it), so `make install` stays a drop-in.
-GOBINDIR := $(shell go env GOBIN)
+GOBINDIR := $(shell ./scripts/go-toolchain.sh env GOBIN)
 ifeq ($(GOBINDIR),)
-GOBINDIR := $(shell go env GOPATH)/bin
+GOBINDIR := $(shell ./scripts/go-toolchain.sh env GOPATH)/bin
 endif
 
 .PHONY: beta-tree beta-tree-test beta-package update-path-test update-path-test-vm verify-package release-script-test package notarize package-cli notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-snapshots ios-store-screenshots ios-store-screenshots-test snapshot-hashes-test ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify docs-freshness snapshots live-snapshots live-snapshots-vm swift-test-batch-vm soak-vm packaged-install-check-vm your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test android-release android-release-test play-screenshots play-screenshots-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck push-relay-test
@@ -118,8 +118,8 @@ update-path-test-vm:
 build:
 	@build_tmp=$$(mktemp -d .commandem-build.XXXXXX) || exit $$?; \
 	trap 'rm -rf "$$build_tmp"' EXIT; \
-	CGO_ENABLED=0 go build $(LDFLAGS) -o "$$build_tmp/commandem" ./cmd/commandem && \
-	CGO_ENABLED=0 go build -o "$$build_tmp/commandem-server" ./cmd/commandem-server && \
+	CGO_ENABLED=0 ./scripts/go-toolchain.sh build $(LDFLAGS) -o "$$build_tmp/commandem" ./cmd/commandem && \
+	CGO_ENABLED=0 ./scripts/go-toolchain.sh build -o "$$build_tmp/commandem-server" ./cmd/commandem-server && \
 	mv "$$build_tmp/commandem" ./commandem && \
 	mv "$$build_tmp/commandem-server" ./commandem-server
 
@@ -255,7 +255,7 @@ install: universal
 # pins local execution; otherwise an older PATH launcher silently wins.
 universal:
 	$(call WORKTREE_GUARD)
-	@go_root="$$(go env GOROOT)" || exit $$?; \
+	@go_root="$$(./scripts/go-toolchain.sh env GOROOT)" || exit $$?; \
 	if [ -z "$$go_root" ] || [ ! -x "$$go_root/bin/go" ]; then \
 		echo "make $@: selected Go toolchain root/executable is unavailable" >&2; exit 1; \
 	fi; \
@@ -286,11 +286,12 @@ universal:
 # binary untouched), and the same linked-worktree refusal as `universal`.
 install-native:
 	$(call WORKTREE_GUARD)
-	@go_root="$$(go env GOROOT)" || exit $$?; \
+	@go_root="$$(./scripts/go-toolchain.sh env GOROOT)" || exit $$?; \
 	if [ -z "$$go_root" ] || [ ! -x "$$go_root/bin/go" ]; then \
 		echo "make $@: selected Go toolchain root/executable is unavailable" >&2; exit 1; \
 	fi; \
-	GOTOOLCHAIN=local PATH="$$go_root/bin:$$PATH" python3 scripts/cli-install-receipt.py install-native --repo "$(CURDIR)" --destination "$(GOBINDIR)/commandem"
+	go_arch="$$(./scripts/go-toolchain.sh env GOARCH)" || exit $$?; \
+	GOARCH="$$go_arch" GOTOOLCHAIN=local PATH="$$go_root/bin:$$PATH" python3 scripts/cli-install-receipt.py install-native --repo "$(CURDIR)" --destination "$(GOBINDIR)/commandem"
 
 setup-signing:
 	./menubar/setup-signing.sh
