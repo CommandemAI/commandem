@@ -196,7 +196,7 @@ var verbGroupID = map[string]string{
 	"release": "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
-	"enqueue": "agent", "launch": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "swarm": "agent", "squadron": "agent", "admiral": "agent", "orders": "agent", "share": "agent", "op": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "deployment": "agent", "a2a": "agent", "cap": "agent",
+	"enqueue": "agent", "launch": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "swarm": "agent", "squadron": "agent", "admiral": "agent", "lane-park": "agent", "orders": "agent", "share": "agent", "op": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "deployment": "agent", "a2a": "agent", "cap": "agent",
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "evidence": "agent", "debrief": "agent", "nudge": "agent",
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
