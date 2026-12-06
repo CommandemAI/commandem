@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/approvals"
@@ -41,6 +42,8 @@ type providerApprovalBridge struct {
 	seen   map[string]struct{}
 	closed bool
 	once   sync.Once
+	// persistErr holds the last failed target write, for the caller to disclose.
+	persistErr atomic.Value
 }
 
 func newProviderApprovalBridge(project string, incognito bool, timeout time.Duration,
@@ -94,6 +97,14 @@ func (b *providerApprovalBridge) observe(event ChatEvent) {
 		op.nonce = randomNonce()
 		b.nonces[event.ConfirmID] = op.nonce
 		b.seen[event.ConfirmID] = struct{}{}
+		b.mu.Unlock()
+		// Persist the canonical target BEFORE the caller shows the card
+		// (m-88c1f9a0): a notification Allow that arrives first must find it.
+		// A failed write is reported, never silently dropped.
+		if err := approvals.Write(b.entryFor(op)); err != nil {
+			b.persistErr.Store(err.Error())
+		}
+		return
 	} else {
 		if _, mirrored := b.seen[event.ConfirmID]; !mirrored {
 			b.mu.Unlock()
@@ -119,6 +130,14 @@ func (b *providerApprovalBridge) work() {
 			approvals.Remove(op.event.ConfirmID)
 			continue
 		}
+		_ = approvals.Write(b.entryFor(op))
+	}
+}
+
+// entryFor builds the registry entry that lets a remote surface (notification,
+// inbox, phone) answer this card through the bridge socket.
+func (b *providerApprovalBridge) entryFor(op providerApprovalOp) approvals.Entry {
+	{
 		kind := "gate"
 		switch {
 		case op.event.PolicyAsk:
@@ -140,7 +159,7 @@ func (b *providerApprovalBridge) work() {
 			entry.Preview, entry.Diff, entry.Pattern = "", "", ""
 			entry.Incognito = true
 		}
-		_ = approvals.Write(entry)
+		return entry
 	}
 }
 
@@ -209,4 +228,15 @@ func (b *providerApprovalBridge) close() {
 		}
 		_ = os.RemoveAll(b.dir)
 	})
+}
+
+// takePersistError returns and clears the last failed target write.
+func (b *providerApprovalBridge) takePersistError() string {
+	if b == nil {
+		return ""
+	}
+	if v, ok := b.persistErr.Swap("").(string); ok {
+		return v
+	}
+	return ""
 }
