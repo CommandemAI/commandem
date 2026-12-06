@@ -16,7 +16,7 @@ final class ApprovalNotificationActionTests: XCTestCase {
         var outcome: ApprovalNotificationAnswer.Outcome
         var decisions: [ApprovalNotificationAnswer.Decision] = []
         var settled: [String] = []
-        var followUps: [(String, String, String)] = []
+        var followUps: [(String, String, String, Bool)] = []
         var rows: [InteractionEventRecord] = []
         var routed = 0, activations = 0, completions = 0
         init(_ outcome: ApprovalNotificationAnswer.Outcome) { self.outcome = outcome }
@@ -32,7 +32,7 @@ final class ApprovalNotificationActionTests: XCTestCase {
                     done(self.outcome)
                 },
                 settleApproval: { self.settled.append($0) },
-                postFollowUp: { self.followUps.append(($0, $1, $2)) })
+                postFollowUp: { self.followUps.append(($0, $1, $2, $3)) })
         }
     }
 
@@ -70,6 +70,57 @@ final class ApprovalNotificationActionTests: XCTestCase {
             effects: sink.effects, completion: { sink.completions += 1 })
         XCTAssertTrue(sink.settled.isEmpty)
         XCTAssertEqual(sink.followUps.first?.1, "Approval not answered")
+        XCTAssertEqual(sink.followUps.first?.3, true, "a failed answer needs a follow-up even if system notices are off")
+        XCTAssertEqual(sink.rows.count, 1)
+        XCTAssertEqual(sink.rows.first?.stage, "acted")
+        XCTAssertEqual(sink.rows.first?.outcome, "failed")
+        XCTAssertEqual(sink.rows.first?.failure_class, "approval_command_failed")
+        XCTAssertEqual(sink.completions, 1)
+    }
+
+    func testAnswerResolvesAgainOnlyForAnUnstartedProcess() async {
+        let paths = ["/path/was/replaced", "/path/to/commandem"]
+        let decision = ApprovalNotificationAnswer.Decision(id: "tu-1", allow: true)
+        var resolutions = 0
+        var spawns: [String?] = []
+        let answer = await ApprovalNotificationAnswer.answer(decision, resolve: {
+            defer { resolutions += 1 }
+            return paths[resolutions]
+        }, execute: { path, args in
+            spawns.append(path)
+            XCTAssertEqual(args, CommandemDispatch.approveToolArgs(id: "tu-1", allow: true, source: "notification"))
+            if spawns.count == 1 {
+                return .init(ok: false, output: "", stderr: "", exitCode: -1, didNotStart: true)
+            }
+            return .init(ok: true, output: "Allowed", stderr: "", exitCode: 0)
+        })
+        XCTAssertEqual(answer, .answered(allow: true))
+        XCTAssertEqual(spawns, paths.map(Optional.some))
+    }
+
+    func testAnswerDoesNotRetryAProcessThatAlreadyRan() async {
+        let decision = ApprovalNotificationAnswer.Decision(id: "tu-1", allow: true)
+        var spawns = 0
+        let answer = await ApprovalNotificationAnswer.answer(decision, resolve: { "/fake/commandem" },
+            execute: { _, _ in
+                spawns += 1
+                return .init(ok: false, output: "", stderr: "unreadable acknowledgement", exitCode: 1)
+            })
+        XCTAssertEqual(answer, .failed("unreadable acknowledgement"))
+        XCTAssertEqual(spawns, 1, "the gate could have applied the first attempt")
+    }
+
+    func testAnswerStopsAfterTwoLaunchFailures() async {
+        let decision = ApprovalNotificationAnswer.Decision(id: "tu-1", allow: false)
+        var spawns = 0
+        let answer = await ApprovalNotificationAnswer.answer(decision, resolve: { nil },
+            execute: { path, _ in
+                XCTAssertNil(path)
+                spawns += 1
+                return .init(ok: false, output: "", stderr: "", exitCode: -1, didNotStart: true)
+            })
+        XCTAssertEqual(answer, .failed("The approval command could not start.", category: .launch))
+        XCTAssertEqual(spawns, 2)
     }
 
     func testOtherActionsAndForeignPayloadsDoNotAnswer() {
