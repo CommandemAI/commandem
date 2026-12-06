@@ -48,12 +48,18 @@ func TestGrokSandboxProfileWritesLockFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cleanupDefault()
-	if got := unchanged.Args[2]; got != "workspace" {
-		t.Fatalf("default profile = %q, want workspace", got)
+	// Live lanes now select the coordination profile (the real-binary write
+	// effect was proven offline on 2026-12-06), so the default spawn writes
+	// the named profile instead of staying on "workspace".
+	if got := unchanged.Args[2]; got != grokSandboxProfile {
+		t.Fatalf("default profile = %q, want %s", got, grokSandboxProfile)
 	}
-	if _, err := os.Stat(filepath.Join(home, "sandbox.toml")); !os.IsNotExist(err) {
-		t.Fatalf("default spawn touched the provider's sandbox configuration: %v", err)
+	if _, err := os.Stat(filepath.Join(home, "sandbox.toml")); err != nil {
+		t.Fatalf("default spawn did not write the named profile: %v", err)
 	}
+	// A separate provider home: one home keeps one profile definition.
+	home = filepath.Join(root, "provider-explicit")
+	opts.AgentHome = home
 	cmd, cleanup, err := grokACPCommandWithProfile(context.Background(), opts, append(coordination, benches))
 	if err != nil {
 		t.Fatal(err)
