@@ -1059,6 +1059,11 @@ struct ChatProviderPicker: View {
                     },
                     settingsActionTitle: "Agents & Models Settings…",
                     onSettingsAction: onOpenSettings)
+            } else if effort != nil, agent == "grok" {
+                Label("Default effort", systemImage: "gauge.with.dots.needle.50percent")
+                    .foregroundStyle(.secondary)
+                    .help("Grok's ACP route has not verified explicit effort selection. The provider chooses the effort.")
+                    .accessibilityHint("Explicit effort selection is unavailable for this Grok connection.")
             }
             Spacer(minLength: 6)
             trailing()

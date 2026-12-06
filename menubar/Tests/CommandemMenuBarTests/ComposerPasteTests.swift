@@ -123,17 +123,39 @@ final class ComposerPasteTests: XCTestCase {
         XCTAssertTrue(why.contains("public.png"), why)
     }
 
+    func testFilePromiseWithClipboardPNGAttachesWithoutAFileURL() throws {
+        let provider = ImagePromise()
+        let pb = pasteboard()
+        let imageItem = NSPasteboardItem()
+        XCTAssertTrue(imageItem.setData(png(), forType: .png))
+        XCTAssertTrue(pb.writeObjects([NSFilePromiseProvider(fileType: "public.png", delegate: provider), imageItem]))
+        defer { withExtendedLifetime(provider) {} }
+        XCTAssertTrue(pb.canReadObject(forClasses: [NSFilePromiseReceiver.self], options: nil))
+        XCTAssertFalse(pb.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]))
+        XCTAssertTrue(ComposerPaste.hasAttachment(pb))
+
+        let (outcome, added) = run(pb)
+        XCTAssertEqual(outcome, .attached(1))
+        let base64 = try XCTUnwrap(added.first)
+        let data = try XCTUnwrap(Data(base64Encoded: base64))
+        XCTAssertNotNil(NSImage(data: data))
+        XCTAssertEqual(added.count, 1)
+    }
+
+    private final class ImagePromise: NSObject, NSFilePromiseProviderDelegate {
+        func filePromiseProvider(_ provider: NSFilePromiseProvider, fileNameForType type: String) -> String { "Screenshot.png" }
+
+        func filePromiseProvider(_ provider: NSFilePromiseProvider, writePromiseTo url: URL, completionHandler: @escaping (Error?) -> Void) {
+            XCTFail("A clipboard paste must not trigger the drag-only file promise")
+            completionHandler(CocoaError(.fileReadUnknown))
+        }
+    }
+
     /// A screenshot's floating thumbnail is a file promise. Receiving one
     /// outside a drag raises NSInternalInconsistencyException, so a paste of
     /// one is refused with a reason instead.
     func testAFilePromiseOnThePasteboardIsRefusedWithAReason() {
-        final class Provider: NSObject, NSFilePromiseProviderDelegate {
-            func filePromiseProvider(_ p: NSFilePromiseProvider, fileNameForType t: String) -> String { "Screenshot.png" }
-            func filePromiseProvider(_ p: NSFilePromiseProvider, writePromiseTo url: URL, completionHandler: @escaping (Error?) -> Void) {
-                completionHandler(nil)
-            }
-        }
-        let provider = Provider()
+        let provider = ImagePromise()
         let pb = pasteboard()
         pb.writeObjects([NSFilePromiseProvider(fileType: "public.png", delegate: provider)])
         guard case .failed(let why) = run(pb).0 else { return XCTFail("expected a refusal") }
