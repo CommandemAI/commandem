@@ -1179,14 +1179,14 @@ func subcommands() []*cobra.Command {
 				fs.String("handled", "", "With relay: a step id whose answer was delivered out of band; records it as delivered and clears its T11. Needs --note.")
 				fs.String("note", "", "With relay --handled: how the lane was told.")
 			}, cmdAdmiral), "Actions: steps (read-only: the open owner steps from every project in ask order, with the message the app posts), asked <step> --anchor UUID|latest --chat ADDRESS (records that the Admiral asked it and keeps the chat that raised it), relay [--dry-run] (sends answered steps back to the lane that raised them, re-resolving the lane before each send, and records delivery; relay --handled STEP --note TEXT settles one delivered out of band), register --chat ADDRESS (binds the name admiral to the Admiral chat so announce --to @admiral reaches it; refused from inside a chat lane), status (default, read-only), wakes (the wake records the watch appended, seq order), ack (the delivery cursor; refuses going back), deliver on|off (the owner's switch for automatic delivery into the app; with no argument it reads), pause and resume and mute and deliver on|off (refused inside an unattended agent run or a plugin), tick --once. The watch wakes at most once per 10 minutes, merging escalations that arrive inside the window, and files a Needs you step plus a notification when wakes pass 4 an hour, 48 a day or 3 an hour for one trigger; that alert never stops wakes. Under load above 2.5 per core a tick skips its heavy reads, above 6 it skips itself, and state records which. alerts lists current alerts; --dismiss ID hides the current episode, --snooze ID --for 15m, 1h, or tomorrow hides it until then, --restore ID shows it again, and --hidden lists dismissed and snoozed alerts. JSON uses the admiral_alerts key. Dismiss, snooze, and restore are refused inside an unattended agent run or a plugin. Lookout mute stays admiral mute."),
-		hiddenCobra(leafCobra("lane-park <set|clear|ls> [<key>]", "Park an idle lane until a time or a condition, with a reason, so Lookout skips its idle wake. Hidden from the command list.",
+		leafCobra("lane-park <set|clear|ls> [<key>]", "Park an idle lane until a time or a condition, with a reason, so Lookout skips its idle wake.",
 			func(fs *pflag.FlagSet) {
 				fs.String("until", "", "With set: RFC3339 time the park ends. Required unless --condition is set.")
 				fs.String("condition", "", "With set: text that keeps the park until clear. Required unless --until is set.")
 				fs.String("reason", "", "With set: why the lane is parked.")
 				fs.String("by", "", "With set: who parked the lane, such as the coordinator or the Admiral.")
 				fs.Bool("json", false, "Emit a named JSON object, lane_park for set and clear, lane_parks for ls.")
-			}, cmdLanePark)),
+			}, cmdLanePark),
 		withProjectCompletion(leafCobra("squadron [new|fanout|join|beat|leave|ls|show|stop|close|link|rename|handoff|bind|claim|done|queue|release] [<project>] [<id>]", "A group of agent lanes working one job. Fan out disjoint slices from a checked plan, report progress, claim tasks, and stop through scoped controls.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit a named JSON object (squadron, squadrons, member, stop, queue, binding or squadron_fanout).")
