@@ -202,7 +202,12 @@ enum ApprovalNotificationAnswer {
         case answered(allow: Bool)
         /// The card expired or was answered elsewhere: nothing was decided here.
         case alreadyHandled
-        case failed(String)
+        case failed(String, category: FailureCategory = .command)
+    }
+
+    enum FailureCategory: String {
+        case launch = "approval_launch_failed"
+        case command = "approval_command_failed"
     }
 
     struct Decision: Equatable {
@@ -230,6 +235,27 @@ enum ApprovalNotificationAnswer {
         if ok { return .answered(allow: allow) }
         if text.contains("no pending approval") { return .alreadyHandled }
         return .failed(text.isEmpty ? "the answer was not delivered" : text)
+    }
+
+    /// Retry only when process admission failed. An exited CLI may already
+    /// have reached the gate, even if its acknowledgement did not return.
+    static func answer(
+        _ decision: Decision,
+        resolve: () -> String? = { CommandemExec.commandemBinaryPath() },
+        execute: (String?, [String]) async -> CommandemExec.Result = { binary, args in
+            await CommandemExec.capture(commandemPath: binary, args)
+        }
+    ) async -> Outcome {
+        let args = CommandemDispatch.approveToolArgs(id: decision.id, allow: decision.allow,
+                                                    source: "notification")
+        var result = await execute(resolve(), args)
+        if result.didNotStart {
+            result = await execute(resolve(), args)
+        }
+        if result.didNotStart {
+            return .failed("The approval command could not start.", category: .launch)
+        }
+        return classify(ok: result.ok, text: result.combined, allow: decision.allow)
     }
 
     static let handledTitle = "Already handled"
