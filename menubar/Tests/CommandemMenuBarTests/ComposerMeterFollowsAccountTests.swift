@@ -55,3 +55,31 @@ final class ComposerMeterFollowsAccountTests: XCTestCase {
         XCTAssertNil(ComposerMeterAccount.tabNote(agent: "claude", tabAccount: "B"))
     }
 }
+
+/// The pane re-fetches usage when the account-changed notification posts.
+@MainActor
+final class ComposerMeterRefetchTests: XCTestCase {
+    func testFetchKeyChangesWhenTheSelectedDefaultChanges() {
+        let defaults = ScratchDefaults(suiteName: "meter-refetch-" + UUID().uuidString)!
+        let previous = TestPrefsOverride.active
+        TestPrefsOverride.active = defaults
+        defer { TestPrefsOverride.active = previous }
+        func key() -> String {
+            ComposerMeterAccount.fetchKey(
+                kind: "usage", project: "p", agent: "claude",
+                tabAccount: ComposerMeterAccount.displayed(agent: "claude", tabAccount: "A"))
+        }
+        AgentAccountPrefs.setGlobal("A", agent: "claude")
+        let before = key()
+        AgentAccountPrefs.setGlobal("B", agent: "claude")
+        XCTAssertNotEqual(key(), before, "a new selected default must re-run the usage fetch task")
+        XCTAssertTrue(key().hasSuffix("|B"))
+    }
+
+    func testPaneReResolvesOnItsOwnAgentsAccountChangeOnly() {
+        XCTAssertTrue(ComposerMeterAccount.refetchesOnAccountChange(changedAgent: "claude", paneAgent: "claude"))
+        XCTAssertTrue(ComposerMeterAccount.refetchesOnAccountChange(changedAgent: nil, paneAgent: "claude"),
+                      "an unnamed change is treated as relevant")
+        XCTAssertFalse(ComposerMeterAccount.refetchesOnAccountChange(changedAgent: "codex", paneAgent: "claude"))
+    }
+}
