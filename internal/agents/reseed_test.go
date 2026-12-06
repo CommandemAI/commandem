@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/CommandemAI/commandem/internal/contract"
 	"github.com/CommandemAI/commandem/internal/reseed"
 )
 
@@ -33,6 +34,7 @@ func TestPrimeFromResume(t *testing.T) {
 	if _, err := reseed.Append(sess, "- keep the hard floor\n- target power devs"); err != nil {
 		t.Fatalf("append: %v", err)
 	}
+	reseed.NoteBoundary(sess)
 	h.primeFromResume(sess, emit)
 	seed := h.take()
 	if !strings.Contains(seed, "RECOVERED CONTEXT") || !strings.Contains(seed, "keep the hard floor") {
@@ -84,5 +86,84 @@ func TestCountBullets(t *testing.T) {
 	// A non-empty non-bulleted ledger still reports at least 1 (for the marker).
 	if n := countBullets("just prose"); n != 1 {
 		t.Errorf("countBullets(prose) = %d, want 1", n)
+	}
+}
+
+// A boundary that already rode a turn is never re-injected on a later process
+// start (audit: 109 of 131 injections were repeats). Control: a fresh boundary
+// is delivered exactly once.
+func TestPrimeFromResumeDeliversEachBoundaryOnce(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	const sess = "once-1"
+	if _, err := reseed.Append(sess, "- keep the hard floor"); err != nil {
+		t.Fatal(err)
+	}
+	reseed.NoteBoundary(sess)
+
+	first := &reseedHolder{}
+	first.primeFromResume(sess, nil)
+	if seed := first.take(); !strings.Contains(seed, "keep the hard floor") {
+		t.Fatalf("fresh boundary must be delivered once, got %q", seed)
+	}
+	second := &reseedHolder{} // the next process start
+	second.primeFromResume(sess, nil)
+	if seed := second.take(); seed != "" {
+		t.Fatalf("delivered boundary re-injected on second start: %q", seed)
+	}
+	// A new compaction boundary is delivered again, once.
+	reseed.NoteBoundary(sess)
+	third := &reseedHolder{}
+	third.primeFromResume(sess, nil)
+	if seed := third.take(); !strings.Contains(seed, "keep the hard floor") {
+		t.Fatalf("new boundary must be delivered, got %q", seed)
+	}
+	fourth := &reseedHolder{}
+	fourth.primeFromResume(sess, nil)
+	if seed := fourth.take(); seed != "" {
+		t.Fatalf("second delivery of the same boundary: %q", seed)
+	}
+}
+
+// The Admiral and coordinator lanes never receive the block, live or on resume.
+func TestRecoveredContextSuppressedForAdmiralAndCoordinator(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	for _, role := range []contract.OperationalLaneRole{contract.LaneRoleAdmiral, contract.LaneRoleCoordinator} {
+		sess := "sup-" + string(role)
+		if _, err := reseed.Append(sess, "- keep the hard floor"); err != nil {
+			t.Fatal(err)
+		}
+		reseed.NoteBoundary(sess)
+		h := &reseedHolder{suppressRecovered: LaneSuppressesRecoveredContext(role)}
+		h.primeFromResume(sess, nil)
+		if seed := h.take(); seed != "" {
+			t.Errorf("%s received a recovered-context block: %q", role, seed)
+		}
+	}
+	for _, role := range []contract.OperationalLaneRole{"", contract.LaneRoleWorker, contract.LaneRoleSide} {
+		if LaneSuppressesRecoveredContext(role) {
+			t.Errorf("role %q must still receive the block", role)
+		}
+	}
+}
+
+func TestLaneRoleFromEnv(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	cases := []struct {
+		m    map[string]string
+		want contract.OperationalLaneRole
+	}{
+		{nil, ""},
+		{map[string]string{"COMMANDEM_CHAT_CARRY_OVER_SESSION": "1"}, contract.LaneRoleAdmiral},
+		{map[string]string{"COMMANDEM_CHAT_ROLE": "orchestrator"}, contract.LaneRoleCoordinator},
+		{map[string]string{"COMMANDEM_CHAT_ROLE": "developer"}, ""},
+		{map[string]string{"COMMANDEM_CHAT_LANE_ROLE": "worker", "COMMANDEM_CHAT_ROLE": "orchestrator"}, contract.LaneRoleWorker},
+		{map[string]string{"COMMANDEM_CHAT_LANE_ROLE": "bogus"}, ""},
+	}
+	for _, c := range cases {
+		if got := LaneRoleFromEnv(env(c.m)); got != c.want {
+			t.Errorf("%v -> %q, want %q", c.m, got, c.want)
+		}
 	}
 }

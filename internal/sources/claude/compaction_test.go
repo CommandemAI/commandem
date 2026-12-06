@@ -145,3 +145,22 @@ func TestLastCompactSummaryTail(t *testing.T) {
 		t.Fatal("missing file must be ok=false")
 	}
 }
+
+// Task notifications and operator notes ride as user-role records but the owner
+// never typed them; they must not enter the dropped window as owner turns.
+func TestDroppedTurnsExcludesInjectedUserTurns(t *testing.T) {
+	p := writeTranscript(t, []string{
+		`{"type":"user","uuid":"a","timestamp":"2026-07-07T10:00:00Z","message":{"role":"user","content":"real owner decision"}}`,
+		`{"type":"user","uuid":"b","timestamp":"2026-07-07T10:00:01Z","message":{"role":"user","content":"<task-notification><task-id>x</task-id></task-notification>"}}`,
+		`{"type":"user","uuid":"c","timestamp":"2026-07-07T10:00:02Z","message":{"role":"user","content":"⟳ commandem automatic v1: operator_note\n\nclaude-6 notarizing"}}`,
+		`{"type":"system","subtype":"compact_boundary","timestamp":"2026-07-07T10:00:03Z","compactMetadata":{"trigger":"auto","preTokens":1000,"postTokens":100,"preservedMessages":{"uuids":[]}}}`,
+	})
+	dropped, _, err := DroppedTurns(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := texts(dropped)
+	if len(got) != 1 || got[0] != "real owner decision" {
+		t.Fatalf("dropped = %v, want only the owner turn", got)
+	}
+}

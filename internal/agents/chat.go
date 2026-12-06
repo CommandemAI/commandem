@@ -37,6 +37,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/cliupdate"
 	"github.com/CommandemAI/commandem/internal/contextmanifest"
 	continuationpkg "github.com/CommandemAI/commandem/internal/continuation"
+	"github.com/CommandemAI/commandem/internal/contract"
 	"github.com/CommandemAI/commandem/internal/handoffnote"
 	"github.com/CommandemAI/commandem/internal/imagecache"
 	"github.com/CommandemAI/commandem/internal/incognito"
@@ -448,7 +449,10 @@ type ChatOpts struct {
 	AgentHome             string // selected account's vendor state root; empty inherits the process default
 	// CarryOverSession (Admiral tab only) lets Chat copy a resume session that
 	// lives under a sibling account into this account, instead of only warning.
-	CarryOverSession    bool
+	CarryOverSession bool
+	// LaneRole is the lane's operational role when the caller knows it. The
+	// Admiral and coordinator lanes never receive a RECOVERED CONTEXT block.
+	LaneRole            contract.OperationalLaneRole
 	Account             string // non-secret profile name for attribution and slot isolation
 	AccountSource       string // admitted selection provenance; absent or unknown cannot bind a remedy
 	Mode                string // claude permission mode; "" -> "default"
@@ -2463,7 +2467,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 		rec = newRefusalRecorder(opts)
 	}
 
-	rs := &reseedHolder{disabled: opts.Incognito}
+	rs := &reseedHolder{disabled: opts.Incognito, suppressRecovered: LaneSuppressesRecoveredContext(opts.LaneRole)}
 	if !opts.NoSeed {
 		ledgerEmit := emit
 		if carry.Handled {
@@ -2476,19 +2480,19 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 		if resumeFellBack && requestedResume != "" {
 			if p, ok := claude.SessionPathAt(opts.AgentHome, opts.WorkingDir, requestedResume); ok {
 				if seed := reseed.ContinuationSeed(requestedResume, p); seed != "" {
-					rs.set(seed + rs.take())
+					rs.prependSeed(seed)
 				}
 			}
 		}
 	}
 	if carry.Seed != "" {
-		rs.set(carry.Seed + rs.take())
+		rs.prependSeed(carry.Seed)
 	}
 	// A fresh start (new tab, or a resume that fell back to fresh) carries a
 	// capped project seed so the chat is not blind (mission m-ee802714). A
 	// carry-over plan already decided this chat's context and notice.
 	if seed, note := freshStartSeed("claude", opts, !carry.Handled && (requestedResume == "" || resumeFellBack), requestedResume); seed != "" {
-		rs.set(rs.take() + seed)
+		rs.appendSeed(seed)
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: note})
 	}
 	var roadmap *sessionRoadmapRecorder
