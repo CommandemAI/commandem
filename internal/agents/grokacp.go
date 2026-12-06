@@ -64,28 +64,13 @@ func grokACPAdmission(opts ChatOpts) error {
 	return nil
 }
 
-// grokSandboxProfile is Grok's own, OS-kernel-enforced (Landlock/Seatbelt)
-// confinement, per the binary's bundled 18-sandbox.md (re-verified against
-// the installed 1.0.62 help output 2026-10-29: `--sandbox <PROFILE>` is a
-// TOP-LEVEL flag, confirmed to compose with `agent ... stdio`; the agent
-// options `--no-leader` are parsed only AFTER `agent`). "workspace" is the
-// vendor's own recommended everyday-development profile: read anywhere,
-// write confined to the working dir, GROK_HOME, and temp dirs. Grok's
-// default with no --sandbox at all is "off" (unrestricted), so passing
-// nothing here would be the one thing this adapter must never do: grant
-// full filesystem access by default. This is Grok's OWN mechanism (not
-// another provider's sandbox/egress proxy imported wholesale, per Mission
-// m-0dbd288f task t-e9b9e0a8) layered under the live ACP approval gate,
-// which remains the primary guardrail -- per-platform caveat the doc states
-// itself: child-process network blocking under this profile is Linux-only
-// (seccomp); on macOS it is a no-op, so the approval gate is what actually
-// stops a network-capable tool call there. A built-in profile Grok cannot
-// apply (unsupported kernel, missing entitlements) WARNS and continues
-// unconfined rather than refusing to start -- an honest limit of the
-// vendor's own fallback behavior, not something this adapter can detect.
-const grokSandboxProfile = "workspace"
-
 func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), error) {
+	// The fleet policy opt-in will be injected by the shared sandbox rollout.
+	// Keep the existing profile for current live lanes until it is wired.
+	return grokACPCommandWithProfile(ctx, opts, nil)
+}
+
+func grokACPCommandWithProfile(ctx context.Context, opts ChatOpts, approvedWriteRoots []string) (*exec.Cmd, func(), error) {
 	bin := grokbin.Path()
 	if bin == "" {
 		return nil, func() {}, fmt.Errorf("%s", grokbin.NotFoundMsg)
@@ -94,8 +79,23 @@ func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), erro
 	if err != nil {
 		return nil, func() {}, err
 	}
-	args := []string{"--sandbox", grokSandboxProfile}
-	for _, dir := range grokWorkspaceDirectories() {
+	dirs := grokWorkspaceDirectories()
+	profile := "workspace"
+	if approvedWriteRoots != nil {
+		state := grokWorkspaceDirectory(support.Dir())
+		for _, dir := range approvedWriteRoots {
+			if dir == "" || grokWorkspaceDirectory(dir) != dir || (state != "" && (dir == state || strings.HasPrefix(state, dir+string(filepath.Separator)))) {
+				return nil, func() {}, fmt.Errorf("Grok Build sandbox roots must be canonical directories and exclude the support directory and its parents")
+			}
+		}
+		dirs = approvedWriteRoots
+		if err := prepareGrokSandbox(opts.AgentHome, dirs); err != nil {
+			return nil, func() {}, err
+		}
+		profile = grokSandboxProfile
+	}
+	args := []string{"--sandbox", profile}
+	for _, dir := range dirs {
 		args = append(args, "--add-dir", dir)
 	}
 	args = append(args, "agent", "--no-leader")
@@ -158,7 +158,11 @@ func grokWorkspaceNotice(args []string) string {
 	if len(dirs) != 0 {
 		extras = strings.Join(dirs, ", ")
 	}
-	return "Grok Build requested the workspace sandbox. Additional directories: " + extras +
+	scope := "Additional context directories: "
+	if args[2] == grokSandboxProfile {
+		scope = "Additional writable roots: "
+	}
+	return "Grok Build requested the " + args[2] + " sandbox profile. " + scope + extras +
 		". Commandem tool approvals and project write checks still apply. Native sandbox enforcement is unverified."
 }
 

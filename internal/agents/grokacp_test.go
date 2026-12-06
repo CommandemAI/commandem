@@ -447,7 +447,7 @@ func TestGrokACPWorkspaceRootsAndSpawnDisclosure(t *testing.T) {
 	}
 	var disclosures int
 	for _, event := range events {
-		if event.Event == "notice" && strings.Contains(event.Text, "workspace sandbox") &&
+		if event.Event == "notice" && strings.Contains(event.Text, "workspace sandbox profile") &&
 			strings.Contains(event.Text, filepath.Join(realRoot, "support")) &&
 			strings.Contains(event.Text, filepath.Join(realRoot, "home", "Code", "worktrees")) {
 			disclosures++
