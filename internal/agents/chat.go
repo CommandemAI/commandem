@@ -484,13 +484,16 @@ type ChatOpts struct {
 	// noninteractive semantics. Off -> exact prior
 	// behavior, so a raw `commandem chat` / old client never regresses.
 	InteractiveApproval bool
-	acpPeerOwner        *acpPeerOwner
-	acpCapabilityEmit   func(ChatEvent)
-	musePeerOwner       *musePeerOwner
-	approvalDecisions   <-chan decisionLine
-	approvalTimeout     time.Duration
-	approvalSession     func() string
-	codexSteers         <-chan codexSteerRequest
+	// ApproveAll is the explicit per-session approve-all opt-in (m-84150be4),
+	// admitted only for a watched interactive session (approveAllAdmitted).
+	ApproveAll        bool
+	acpPeerOwner      *acpPeerOwner
+	acpCapabilityEmit func(ChatEvent)
+	musePeerOwner     *musePeerOwner
+	approvalDecisions <-chan decisionLine
+	approvalTimeout   time.Duration
+	approvalSession   func() string
+	codexSteers       <-chan codexSteerRequest
 	// AllowElevated opts this session into ELEVATED approval: the liftable
 	// RiskyToolDenylist entries (git push / gh / curl / wget / WebFetch) are
 	// dropped from --disallowedTools so they reach the interactive gate for a
@@ -2164,6 +2167,16 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 			}
 			g.allowOverride = allowOverride
 			g.ownerlessMode = ownerlessPosture(opts.Mode, opts.Autonomy)
+			if opts.ApproveAll {
+				if approveAllAdmitted(opts) {
+					g.approveAll = true
+					emit(ChatEvent{Event: "message", Role: "system", Ts: nowRFC(),
+						Text: "Approve-all is ON for this session: approval cards are approved automatically and logged, except the hard floor, going public, posture or permission file changes, hook changes and destructive commands, which still ask or refuse. The OS sandbox is unchanged. It ends with this session."})
+				} else {
+					emit(ChatEvent{Event: "message", Role: "system", Ts: nowRFC(),
+						Text: "Approve-all was requested but refused: it needs a watched interactive session and is never allowed for agent runs, plugins or unattended work."})
+				}
+			}
 			settingsJSON = g.settingsJSON(exe, allowElevated)
 			go gate.serve(ctx)
 			defer gate.close()

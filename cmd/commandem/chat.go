@@ -69,6 +69,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	approve, _ := cmd.Flags().GetBool("approve")
 	allowElevated, _ := cmd.Flags().GetBool("allow-elevated")
 	allowOverride, _ := cmd.Flags().GetBool("allow-override")
+	approveAll, _ := cmd.Flags().GetBool("approve-all")
 	privacyAck, _ := cmd.Flags().GetBool("privacy-ack")
 	privacyAck = privacyAck || os.Getenv("COMMANDEM_CHAT_PRIVACY_ACK") == "1"
 	incognitoMode, _ := cmd.Flags().GetBool("incognito")
@@ -505,8 +506,11 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		// but errors on an unknown --flag), a human CLI user the flag.
 		AllowElevated: allowElevated || os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1",
 		AllowOverride: allowOverride,
-		Autonomy:      agents.ParseAutonomyTier(autonomy),
-		MemLimitMB:    resolveMemLimit(cfg),
+		// Per-session approve-all (m-84150be4): flag or the desktop env var;
+		// the gate admits it only for a watched interactive session.
+		ApproveAll: approveAll || os.Getenv("COMMANDEM_CHAT_APPROVE_ALL") == "1",
+		Autonomy:   agents.ParseAutonomyTier(autonomy),
+		MemLimitMB: resolveMemLimit(cfg),
 		// Skew-safe dual source like the approval flags above: the desktop
 		// client sets the env var (its "retry without the carried summary"
 		// recovery action), a human bisecting at the CLI uses the flag.

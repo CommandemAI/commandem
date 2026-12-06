@@ -1456,6 +1456,7 @@ func subcommands() []*cobra.Command {
 				fs.String("model", "", "Claude model (empty = default).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("approve", false, "Enable interactive Allow/Deny PreToolUse approval prompts.")
+				fs.Bool("approve-all", false, "With --approve: approve every card for THIS session except the protected set (hard floor, going public, posture or permission writes, hook changes, destructive commands). Off by default; never carried to a new session; refused for agent runs and plugins.")
 				fs.Bool("allow-elevated", false, "With --approve: let normally-denied tools (git push, gh, curl, wget, WebFetch) PROMPT instead of being blocked; the hard floor stays blocked.")
 				fs.Bool("allow-override", false, "With --approve: ONE-TIME overrides -- even hard-floor tools (ssh, cloud CLIs, publishers, git history rewrite) PROMPT for a per-call Allow/Deny instead of being blocked. Every approval is logged. Implies --allow-elevated.")
 				fs.Bool("authorize-project-privacy", false, "Explicit owner session start: freeze the exact project's configured Privacy overrides (local stdio only; never unattended or remote).")

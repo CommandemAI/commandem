@@ -142,9 +142,13 @@ type permGate struct {
 	// anything". Presence counts means the INTERESTING calls reach you,
 	// not that everything stops.
 	autoApproveDefault bool
-	ownerlessMode      string
-	fullOrdinaryAuto   bool          // Full may use the ordinary policy path without reading saved grants
-	approvalTimeout    time.Duration // test seam; zero uses permTimeout
+	// approveAll is the explicit per-session approve-all opt-in (m-84150be4):
+	// a call that would raise a card auto-approves, except the protected set
+	// (approveAllProtected). Never persisted; a new session starts off.
+	approveAll       bool
+	ownerlessMode    string
+	fullOrdinaryAuto bool          // Full may use the ordinary policy path without reading saved grants
+	approvalTimeout  time.Duration // test seam; zero uses permTimeout
 	// nonces authenticate socket decisions per pending id (audit H1).
 	nonces map[string]string
 	// sessionAllows: friendly patterns the user "always allowed" for THIS
@@ -701,6 +705,26 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			}
 			recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 			writeDecision(conn, permDecision{Decision: "allow"})
+			return
+		}
+	}
+
+	// Session-wide approve-all (m-84150be4): the owner opted in for this
+	// session, so a call that would raise a card auto-approves. The protected
+	// set keeps its card or refusal: the hard floor (also an unlifted one),
+	// posture and permission files, going public, hook changes, destructive
+	// commands, and any integrity problem with the approval source. Audited.
+	if g.approveAll && !unliftedFloor && len(postureFiles) == 0 && sourceErr == nil &&
+		repairReason == "" && inactiveGrantReason == "" {
+		cmd := bashCommand(p.ToolName, p.ToolInput)
+		_, isFlr := MatchFloorTool(p.ToolName, cmd)
+		why := approveAllProtected(p.ToolName, cmd, toolFilePath(p.ToolName, p.ToolInput))
+		if !isFlr && why == "" {
+			g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
+				Project: g.project, Tool: p.ToolName, Preview: cmd,
+				Kind: "approve_all", Decision: "allow", Reason: "session approve-all"})
+			recordApproval(evidence, "resolved", "allow", "policy", "session", "policy")
+			writeDecision(conn, permDecision{Decision: "allow", Reason: "session approve-all"})
 			return
 		}
 	}
