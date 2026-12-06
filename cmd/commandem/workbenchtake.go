@@ -228,11 +228,15 @@ func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbe
 	for _, r := range held {
 		resByAgent[r.Slot] = r
 	}
-	dirty := false // reservations changed by this decision
+	liveOwner := map[string]bool{} // slots whose reserving process still runs
+	dirty := false                 // reservations changed by this decision
 	// settle applies the reservation rules for one slot and reports a reason
 	// when the slot is still reserved for another taker.
 	settle := func(agent string, st workbench.State, exists bool) string {
 		r, has := resByAgent[agent]
+		if has && r.PID > 0 && workbench.OwnerAlive(r) {
+			liveOwner[agent] = true
+		}
 		if !has {
 			return ""
 		}
@@ -241,7 +245,7 @@ func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbe
 			dirty = true
 			return ""
 		}
-		if workbench.ReleasesOnLand(st, r.OwnerKnown, workbench.OwnerAlive(r)) {
+		if workbench.ReleasesOnLand(workbench.LandedCommits(st), r.OwnerKnown, workbench.OwnerAlive(r)) {
 			delete(resByAgent, agent)
 			dirty = true
 			return ""
@@ -318,7 +322,12 @@ func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbe
 			continue
 		}
 		keptBranch := ""
-		if workbench.FreesWithKeep(st, workbench.IsBusy(st.Dir, cwds)) {
+		leaseLive := false
+		if l, lerr := leases.Read(baseSlug, base.Name, agent); lerr == nil && l != nil && l.Owner.PID > 0 {
+			ps := workbench.ProcessStart(l.Owner.PID)
+			leaseLive = ps != "" && (l.Owner.PIDStart == "" || ps == l.Owner.PIDStart)
+		}
+		if workbench.FreesWithKeep(st, workbench.LandedCommits(st), workbench.IsBusy(st.Dir, cwds), liveOwner[agent] || leaseLive) {
 			kept, kerr := workbench.KeepAndReset(repo, st, now)
 			if kerr != nil {
 				why = append(why, fmt.Sprintf("%s: could not keep leftover files: %v", agent, kerr))

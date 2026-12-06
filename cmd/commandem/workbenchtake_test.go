@@ -307,3 +307,30 @@ func TestWorkbenchTakeDeadOwnerLandedSlotFreesInsideGrace(t *testing.T) {
 		t.Fatalf("dead-owner landed slot must free at once: %d %+v", code, b)
 	}
 }
+
+func TestWorkbenchTakeLeavesUncommittedSlotBehindTrunkAlone(t *testing.T) {
+	wbpruneHome(t)
+	repo := wbpruneRepo(t, "liveedit")
+	_, a := takeJSON(t, "claude", "liveedit")
+	dir := a["dir"].(string)
+	// Zero commits, live edits, trunk moves on, owner process is alive.
+	if err := os.WriteFile(filepath.Join(dir, "live.txt"), []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "next.txt"), []byte("n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wbpruneGit(t, repo, nil, "add", "-A")
+	wbpruneGit(t, repo, nil, "commit", "-q", "-m", "next")
+	seedReservation(t, "liveedit", workbench.Reservation{Slot: "claude-1", PID: os.Getpid(), PIDStart: workbench.ProcessStart(os.Getpid()), OwnerKnown: true, At: time.Now().UTC()})
+	code, b := takeJSON(t, "claude", "liveedit")
+	if code != 0 || b["agent"] != "claude-2" {
+		t.Fatalf("slot with live edits must stay busy: %d %+v", code, b)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "live.txt")); err != nil || string(got) != "mine" {
+		t.Fatalf("live edits moved: %q %v", got, err)
+	}
+	if k := wbpruneGit(t, repo, nil, "branch", "--list", "keep/*"); k != "" {
+		t.Fatalf("keep branch created: %s", k)
+	}
+}
