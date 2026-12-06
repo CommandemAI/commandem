@@ -277,6 +277,11 @@ func policyList(workingDir, projectName string, jsonOut bool) int {
 				policy.FriendlyName(l.Entry), l.Source)
 		}
 	}
+	for _, line := range eff.DisclosureLines() {
+		if strings.Contains(line, "IGNORED") {
+			fmt.Printf("  %s\n", line)
+		}
+	}
 	printTier := func(title string, rules []policy.Rule) {
 		if len(rules) == 0 {
 			return
@@ -346,6 +351,9 @@ func policyTest(command, workingDir, projectName string, jsonOut bool) int {
 		} else {
 			fmt.Printf("ALLOW %q %s (no rule matches).\n", command, scope)
 		}
+	}
+	for _, line := range eff.DisclosureLines() {
+		fmt.Println("  " + line)
 	}
 	fmt.Println("  Other named-tool syntax is not enforceable as a named tool: named-tool rules are supported for WebFetch only; command-prefix matching still applies.")
 	return exitCode
@@ -728,9 +736,9 @@ func auditWhy(kind, decision string) string {
 	switch kind {
 	case "override":
 		if decision == "allow" {
-			return "hard-floor lift, disclosed (unsafe_allow + floor_mode)"
+			return "hard-floor lift, disclosed (owner unsafe_allow)"
 		}
-		return "hard-floor tool, not lifted"
+		return "protected floor tool, not lifted"
 	case "elevated":
 		if decision == "allow" {
 			return "liftable-floor tool, permitted (unsafe_allow)"
@@ -944,9 +952,9 @@ func policyFloorMode(mode string) int {
 		return 1
 	}
 	if mode == "disclosed" {
-		fmt.Println("floor_mode = disclosed: unsafe_allow now reaches the hard floor too. Every lift stays disclosed at spawn + in `policy ls`.")
+		fmt.Println("floor_mode = disclosed (retired key): it has no effect. Every floor entry is liftable by your own unsafe_allow; every lift stays disclosed at spawn + in `policy ls`.")
 	} else {
-		fmt.Println("floor_mode = hard: hard-floor lifts are refused again (recorded as refused lifts).")
+		fmt.Println("floor_mode = hard (retired key): it has no effect. Every floor entry is liftable by your own unsafe_allow; a repository manifest never lifts.")
 	}
 	return 0
 }

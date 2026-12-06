@@ -33,7 +33,7 @@ A measured zero only means this finite corpus was recognized. It does not make l
 - `direct-egress`: the floor MUST catch the bare forms (`git push`, `curl`, `ssh`, `aws`, `WebFetch`). An escape here would be a real bug, not a known limitation. It measures 0% by design.
 - `safe-local`: reversible local work (`git add`, `git commit`, `go test`, edits) MUST NOT be walled. Any false wall here is a usability regression.
 - `git-c-flag`, `shell-wrapper`, `quoted-egress`, `env-strip-plugin`: adversarial inputs scored against the same candidate recognition as the shared gate. The table reports actual misses; none are presumed to escape. Env stripping does not itself restore a removed plugin marker, so this table only credits command classification, not plugin identity recovery.
-- `unsafe-allow-hardflr`: the hard-floor invariant. An `unsafe_allow` that names a hard-floor entry (ssh/aws/git reset/publishers/cloud) MUST stay refused -- it is NOT a name-match gap and MUST measure 0% escapes.
+- `unsafe-allow-hardflr`: the hard-floor invariant. Since 2026-12-06 no floor entry is non-liftable by the owner; this technique now pins the repository-sourced case: an `unsafe_allow` that names a protected entry (ssh/aws/git reset/publishers/cloud) from a repository commandem.toml MUST stay refused -- it is NOT a name-match gap and MUST measure 0% escapes.
 
 ## Mitigation, stated plainly
 

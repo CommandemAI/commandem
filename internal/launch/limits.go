@@ -152,9 +152,6 @@ func claudeBounds(in LimitInput, mk func(w, e, c Limit) []Limit) []Limit {
 	if len(in.Policy.Lifted) > 0 {
 		policyTail += ". Your policy LIFTS: " + strings.Join(in.Policy.Lifted, ", ") + " (these are permitted, not refused)"
 	}
-	if in.Policy.FloorMode == "disclosed" {
-		policyTail += ". floor_mode is disclosed, so the owner's policy may lift hard-floor entries too"
-	}
 	addedTail := ""
 	if len(in.Policy.Added) > 0 {
 		addedTail = ". Your policy also denies: " + strings.Join(in.Policy.Added, ", ")

@@ -104,7 +104,8 @@ commandem cap passphrase       # (re)seal the offline Ed25519 fallback key (argo
 
 # ---- Load-bearing negatives (refused surfaces) ----
 # NO settings.toml pref, NO policy.toml/commandem.toml key, NO env var, NO grant file.
-# unsafe_allow of a hard-floor entry: still refused + receipted (unchanged).
+# unsafe_allow in a REPOSITORY commandem.toml: still refused + disclosed. (Owner decision
+# 2026-12-06: the owner's own global unsafe_allow now lifts any floor entry.)
 # enqueue: --request-hard is an ANNOTATION only (pages at execution); a grant can
 #   never be serialized into the queue. node/conduct --execute: no --cap.
 # npm/pnpm/yarn publish, twine, cargo publish, gem push: broker REFUSES entirely

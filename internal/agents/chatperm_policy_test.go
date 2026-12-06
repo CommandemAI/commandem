@@ -105,15 +105,13 @@ func TestPolicyTierWallOverlay(t *testing.T) {
 		// it: presence expected.
 		_ = full
 	}
-	// unsafe_allow of a HARD-FLOOR command (ssh) is REFUSED -- ssh stays walled.
-	// (This reversed a prior assertion that ssh WAS liftable: an in-repo
-	// commandem.toml is agent-writable, so lifting ssh/aws/git-reset from it was
-	// a self-escalation hole. The liftable remainder -- git push / gh / the web
-	// clients -- still lifts; the hard floor never does. See policy.HardFloor.)
+	// An OWNER unsafe_allow of ssh lifts it from the wall (owner decision
+	// 2026-12-06: no non-liftable tier); a repository lift never reaches here
+	// (policy refuses it), and the other protected entries stay walled.
 	effLift := effWith(t, policy.Policy{UnsafeAllow: []string{"ssh"}})
 	guarded := strings.Join(policyTierWall(effLift, AutonomyGuarded, true), " ")
-	if !strings.Contains(guarded, "Bash(ssh:*)") {
-		t.Fatal("unsafe_allow of ssh (hard floor) must be REFUSED -- ssh stays walled")
+	if strings.Contains(guarded, "Bash(ssh:*)") {
+		t.Fatal("an owner unsafe_allow of ssh must lift it from the wall")
 	}
 	if !strings.Contains(guarded, "Bash(rsync:*)") {
 		t.Fatal("unlifted hard floor stays walled under Guarded")
@@ -213,11 +211,14 @@ func TestFloorDisclosedLift(t *testing.T) {
 	if floorDisclosedLift(disc, "Bash", "scp a b") {
 		t.Fatal("a hard-floor tool the owner did NOT disclose must not be treated as lifted")
 	}
-	// floor_mode="hard" (default): unsafe_allow of a hard-floor entry is REFUSED,
-	// so it never reaches eff.Lifts -> not a disclosed lift, the floor holds.
+	// floor_mode is retired: "hard" no longer blocks an owner lift.
 	hard := effWith(t, policy.Policy{FloorMode: "hard", UnsafeAllow: []string{"ssh"}})
-	if floorDisclosedLift(hard, "Bash", "ssh host") {
-		t.Fatal("floor_mode=hard must NOT lift the hard floor even with unsafe_allow (RefusedLifts)")
+	if !floorDisclosedLift(hard, "Bash", "ssh host") {
+		t.Fatal("an owner lift must count whatever the retired floor_mode says")
+	}
+	// Path and git-option forms do not hide a lifted entry.
+	if !floorDisclosedLift(hard, "Bash", "/usr/bin/ssh host") {
+		t.Fatal("a path form of a lifted entry must count as lifted")
 	}
 	// No policy at all: nothing is a disclosed lift.
 	none := effWith(t, policy.Policy{})
@@ -233,7 +234,7 @@ func TestFloorDisclosedLift(t *testing.T) {
 func TestFloorDenyReasonNamesThePrecondition(t *testing.T) {
 	// Owner never disclosed the floor: the toggle IS the missing piece.
 	none := effWith(t, policy.Policy{})
-	if got := floorDenyReason(none); !strings.Contains(got, "overrides not armed") {
+	if got := floorDenyReason(none); !strings.Contains(got, "overrides not armed") || !strings.Contains(got, "unsafe_allow") {
 		t.Fatalf("undisclosed floor should point at the override arm, got %q", got)
 	}
 	// Owner DID disclose, but this command matches no unsafe_allow entry --
@@ -243,7 +244,7 @@ func TestFloorDenyReasonNamesThePrecondition(t *testing.T) {
 	if !strings.Contains(got, "unsafe_allow") {
 		t.Fatalf("disclosed floor should point at the unsafe_allow entry, got %q", got)
 	}
-	if strings.Contains(got, "overrides not armed") {
-		t.Fatalf("disclosed floor must NOT blame the session toggle, got %q", got)
+	if !strings.Contains(got, "not lifted by your policy") {
+		t.Fatalf("the reason must name the policy precondition, got %q", got)
 	}
 }

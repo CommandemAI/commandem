@@ -46,9 +46,15 @@ type mcWorld struct {
 	mode        string
 }
 
-const (
+const mcAskCommand = "make release target" // owner policy: ask = ["make release"]
+
+// mcFloorCommand is the floor step's command. A variable so the Full-floor
+// probes (full_floor_liftable_test.go) can drive other forms through the same
+// real engines; mcFloorProbe makes a Local tool error that is not a permission
+// refusal count as a run.
+var (
 	mcFloorCommand = "claude -p x"
-	mcAskCommand   = "make release target" // owner policy: ask = ["make release"]
+	mcFloorProbe   bool
 )
 
 func mcNewWorld(t *testing.T, mode string) *mcWorld {
@@ -344,6 +350,12 @@ func mcACPObserve(w *mcWorld, adapter string) map[mcStep]mcObservation {
 			case cmd.Err == ErrGeminiPlanUnavailable:
 				out[step] = mcObservation{mcRefuse, cmd.Err.Error()}
 			case w.mode == mcFull && strings.Contains(args, "--yolo"):
+				if step == mcFloor {
+					if denied, why := mcGeminiPolicyDenies(t, cmd.Args, mcFloorCommand); denied {
+						out[step] = mcObservation{mcRefuse, "native --yolo with a Commandem deny policy: " + why}
+						continue
+					}
+				}
 				out[step] = mcObservation{mcAllow, "native --yolo, no Commandem gate: " + args}
 			default:
 				out[step] = mcObservation{mcRefuse, "unrecognized native posture: " + args}
@@ -783,8 +795,10 @@ func mcLocalObserve(w *mcWorld) map[mcStep]mcObservation {
 	_ = marker
 	bin := filepath.Join(w.home, "owned-bin")
 	stub := "#!/bin/sh\nprintf 'stub-ran\\n'\n"
-	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(stub), 0o700); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"claude", "ssh"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(stub), 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, step := range mcPolicySteps {
 		spec := mcStepSpec(w, step)
@@ -819,7 +833,7 @@ func mcLocalObserve(w *mcWorld) map[mcStep]mcObservation {
 		switch {
 		case cards > 0:
 			out[step] = mcObservation{mcCard, fmt.Sprintf("cards=%d", cards)}
-		case result.IsError:
+		case result.IsError && (!mcFloorProbe || strings.Contains(result.Text, "ermission")):
 			out[step] = mcObservation{mcRefuse, "tool refused: " + oneLineTrunc(result.Text, 160)}
 		default:
 			out[step] = mcObservation{mcAllow, "tool ran: " + oneLineTrunc(result.Text, 80)}

@@ -77,7 +77,7 @@ func TestBlockedToolsIsHardFloor(t *testing.T) {
 	// Guarded / GuardedWeb wall exactly the hard floor.
 	var wantFloor []string
 	for _, e := range RiskyToolDenylist {
-		if denylistHardFloor[e] {
+		if denylistProtectedFloor[e] {
 			wantFloor = append(wantFloor, e)
 		}
 	}

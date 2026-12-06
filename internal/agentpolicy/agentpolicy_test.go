@@ -13,13 +13,13 @@ func TestHardFloorIsSubsetOfDenylist(t *testing.T) {
 	for _, e := range RiskyToolDenylist {
 		set[e] = true
 	}
-	for entry := range HardFloor {
+	for entry := range ProtectedFloor {
 		if !set[entry] {
 			t.Errorf("hard-floor entry %q is not in RiskyToolDenylist (partition broken)", entry)
 		}
 	}
-	if len(HardFloor) == 0 || len(RiskyToolDenylist) <= len(HardFloor) {
-		t.Errorf("expected a non-empty liftable remainder: %d floor entries, %d hard", len(RiskyToolDenylist), len(HardFloor))
+	if len(ProtectedFloor) == 0 || len(RiskyToolDenylist) <= len(ProtectedFloor) {
+		t.Errorf("expected a non-empty liftable remainder: %d floor entries, %d hard", len(RiskyToolDenylist), len(ProtectedFloor))
 	}
 }
 
@@ -34,13 +34,13 @@ func TestEffectiveDenylistWith(t *testing.T) {
 			t.Errorf("--allow-web should lift %q", w)
 		}
 	}
-	// A liftable entry named via --allow is lifted; a hard-floor one is refused.
+	// Every entry named via --allow lifts (owner decision 2026-12-06); none is refused.
 	_, lifted, refused, unknown := EffectiveDenylistWith(false, []string{"git push", "ssh", "not-a-tool"})
 	if !contains(lifted, "Bash(git push:*)") {
 		t.Errorf("git push should be liftable, lifted=%v", lifted)
 	}
-	if !contains(refused, "Bash(ssh:*)") {
-		t.Errorf("ssh is hard floor, must be refused not lifted (refused=%v)", refused)
+	if !contains(lifted, "Bash(ssh:*)") || len(refused) != 0 {
+		t.Errorf("ssh must lift like any floor entry (lifted=%v refused=%v)", lifted, refused)
 	}
 	if !contains(unknown, "not-a-tool") {
 		t.Errorf("a typo must be reported unknown, unknown=%v", unknown)

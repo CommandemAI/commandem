@@ -2,14 +2,14 @@ package policy
 
 import "testing"
 
-// The persona-scoped hardness contract (owner decision 2026-07-27):
-// "hard" (default) refuses hard-floor lifts; "disclosed" honors them --
-// disclosure machinery intact either way.
+// floor_mode is retired (owner decision 2026-12-06): the owner's global
+// unsafe_allow lifts every floor entry whatever the key says, and a PROJECT
+// manifest can never lift or set the mode.
 func TestFloorModeDisclosedLiftsHardFloor(t *testing.T) {
 	g := Policy{UnsafeAllow: []string{"ssh"}}
 	eff := EffectiveMerge(g, Policy{})
-	if len(eff.RefusedLifts) != 1 {
-		t.Fatalf("default mode: ssh lift should be REFUSED, got %+v", eff.RefusedLifts)
+	if len(eff.RefusedLifts) != 0 || !hasLift(eff, "Bash(ssh:*)") {
+		t.Fatalf("default mode: an owner ssh lift must be honored, refused=%+v", eff.RefusedLifts)
 	}
 
 	g.FloorMode = "disclosed"
@@ -32,8 +32,8 @@ func TestFloorModeDisclosedLiftsHardFloor(t *testing.T) {
 
 	// A PROJECT manifest must NEVER set the mode (the 2026-07-24 hole).
 	eff = EffectiveMerge(Policy{UnsafeAllow: []string{"ssh"}}, Policy{FloorMode: "disclosed"})
-	if len(eff.RefusedLifts) != 1 {
-		t.Fatal("project-level floor_mode was honored -- self-escalation hole reopened")
+	if eff.FloorMode == "disclosed" {
+		t.Fatal("project-level floor_mode was honored -- the repository set owner posture")
 	}
 }
 

@@ -8,10 +8,11 @@ package agents
 // the user chose (roadmap: "Full auto redefined by reversibility").
 //
 // The safety doctrine is PRESERVED, not loosened:
-//   - The hard floor (git history rewrite, ssh/scp/rsync/nc, package
-//     publishers, cloud CLIs -- denylistHardFloor) stays WALLED in every
-//     guarded tier: it is never even offered as a prompt. Only the deliberate,
-//     disclosed True-Full-Auto opt-in lifts it.
+//   - The protected floor (git history rewrite, ssh/scp/rsync/nc, package
+//     publishers, cloud CLIs, agent CLIs -- denylistProtectedFloor) stays
+//     WALLED in every guarded tier AND in Full: it is never offered as a
+//     prompt. Only the owner lifting an entry in their own policy
+//     (unsafe_allow, disclosed) opens it; no entry is non-liftable.
 //   - The LIFTABLE outward set (git push / gh / curl / wget / WebFetch) is what
 //     the guarded tiers route to a live human Allow/Deny instead of a silent
 //     wall -- "guardrails before autonomy" held: an irreversible-ish action
@@ -34,9 +35,10 @@ const (
 	// WebFetch) auto-approves too -- only the mutating outward set (git push /
 	// gh) prompts. For a user who trusts web reads in a supervised session.
 	AutonomyGuardedWeb
-	// AutonomyFull: TRUE full auto. Everything auto-approves, including the hard
-	// floor. Explicit, disclosed opt-in; every irreversible action is logged.
-	// No gate is installed.
+	// AutonomyFull: full auto. Everything auto-approves except the protected
+	// floor entries (unless the owner lifted them), which every engine keeps
+	// enforced; git push / gh / curl / wget / WebFetch stay allowed. Explicit,
+	// disclosed opt-in; outward and lifted commands are logged.
 	AutonomyFull
 )
 
@@ -111,10 +113,10 @@ func (t AutonomyTier) ShouldPrompt(toolName, command string) bool {
 func (t AutonomyTier) blockedTools() []string {
 	switch t {
 	case AutonomyGuarded, AutonomyGuardedWeb:
-		out := make([]string, 0, len(denylistHardFloor))
+		out := make([]string, 0, len(denylistProtectedFloor))
 		// Emit in RiskyToolDenylist order for a stable, testable argv.
 		for _, entry := range RiskyToolDenylist {
-			if denylistHardFloor[entry] {
+			if denylistProtectedFloor[entry] {
 				out = append(out, entry)
 			}
 		}

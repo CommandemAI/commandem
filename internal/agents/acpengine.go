@@ -1037,6 +1037,10 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				ordinaryCommand := card.Tool == "Bash" && len(actions) > 0 &&
 					ordinaryFullCommandAllowed(effective, call.Title)
 				ordinary := ordinaryCommand
+				if card.Tool == "Bash" && len(actions) > 0 && fullOutwardAllowed(effective, call.Title) {
+					// git push / gh / curl / wget and owner-lifted entries.
+					ordinary = true
+				}
 				switch call.Kind {
 				case "read", "search", "list":
 					ordinary = sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended) &&

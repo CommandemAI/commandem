@@ -579,7 +579,7 @@ func TestEffectiveDenylist(t *testing.T) {
 // denylist entry not classified, or a hard-floor entry accidentally made
 // liftable -- fails here.
 func TestDenylistPartition(t *testing.T) {
-	for entry := range denylistHardFloor {
+	for entry := range denylistProtectedFloor {
 		found := false
 		for _, d := range RiskyToolDenylist {
 			if d == entry {
@@ -600,35 +600,35 @@ func TestDenylistPartition(t *testing.T) {
 	}
 	for _, d := range RiskyToolDenylist {
 		// Each entry must be in EXACTLY one of {hard-floor, liftable}.
-		if denylistHardFloor[d] == wantLiftable[d] {
+		if denylistProtectedFloor[d] == wantLiftable[d] {
 			t.Errorf("%q must be in exactly one of hard-floor/liftable (floor=%v liftable=%v)",
-				d, denylistHardFloor[d], wantLiftable[d])
+				d, denylistProtectedFloor[d], wantLiftable[d])
 		}
 	}
-	if len(denylistHardFloor)+len(wantLiftable) != len(RiskyToolDenylist) {
+	if len(denylistProtectedFloor)+len(wantLiftable) != len(RiskyToolDenylist) {
 		t.Errorf("hard-floor(%d) + liftable(%d) != RiskyToolDenylist(%d)",
-			len(denylistHardFloor), len(wantLiftable), len(RiskyToolDenylist))
+			len(denylistProtectedFloor), len(wantLiftable), len(RiskyToolDenylist))
 	}
-	// LOCKSTEP: policy.HardFloor() (the never-liftable set the policy layer
-	// enforces against unsafe_allow) must equal denylistHardFloor (the set the
+	// LOCKSTEP: policy.ProtectedFloor() (the never-liftable set the policy layer
+	// enforces against unsafe_allow) must equal denylistProtectedFloor (the set the
 	// per-run --allow escape hatch refuses). If either drifts, the "hard floor
 	// is never lifted, here or anywhere" claim silently becomes false on one
 	// path. This is why both exist -- to be identical.
 	polHard := map[string]bool{}
-	for _, e := range policy.HardFloor() {
+	for _, e := range policy.ProtectedFloor() {
 		polHard[e] = true
 	}
-	if len(polHard) != len(denylistHardFloor) {
-		t.Errorf("policy.HardFloor(%d) != denylistHardFloor(%d)", len(polHard), len(denylistHardFloor))
+	if len(polHard) != len(denylistProtectedFloor) {
+		t.Errorf("policy.ProtectedFloor(%d) != denylistProtectedFloor(%d)", len(polHard), len(denylistProtectedFloor))
 	}
-	for e := range denylistHardFloor {
+	for e := range denylistProtectedFloor {
 		if !polHard[e] {
-			t.Errorf("denylistHardFloor entry %q missing from policy.HardFloor()", e)
+			t.Errorf("denylistProtectedFloor entry %q missing from policy.ProtectedFloor()", e)
 		}
 	}
 	for e := range polHard {
-		if !denylistHardFloor[e] {
-			t.Errorf("policy.HardFloor() entry %q missing from denylistHardFloor", e)
+		if !denylistProtectedFloor[e] {
+			t.Errorf("policy.ProtectedFloor() entry %q missing from denylistProtectedFloor", e)
 		}
 	}
 }
@@ -687,18 +687,19 @@ func TestEffectiveDenylistWith(t *testing.T) {
 		t.Errorf("lifting git push must not lift gh (only the named entry)")
 	}
 
-	// A hard-floor request is REFUSED (named but never lifted) and stays denied.
+	// Every floor entry lifts when the owner names it (owner decision
+	// 2026-12-06: no non-liftable tier); nothing is refused.
 	for _, hf := range []string{"aws", "git reset", "ssh", "cargo publish"} {
 		dl, lifted, refused, unknown := EffectiveDenylistWith(false, []string{hf})
 		entry, _ := matchDenylistEntry(hf)
-		if !has(dl, entry) {
-			t.Errorf("--allow %q must NOT lift the hard-floor entry %q", hf, entry)
+		if has(dl, entry) {
+			t.Errorf("--allow %q must lift the entry %q", hf, entry)
 		}
-		if len(lifted) != 0 {
-			t.Errorf("--allow %q must lift nothing, got %v", hf, lifted)
+		if len(lifted) != 1 || lifted[0] != entry {
+			t.Errorf("--allow %q lifted = %v, want [%q]", hf, lifted, entry)
 		}
-		if len(refused) != 1 || refused[0] != entry {
-			t.Errorf("--allow %q refused = %v, want [%q]", hf, refused, entry)
+		if len(refused) != 0 {
+			t.Errorf("--allow %q refused = %v, want none", hf, refused)
 		}
 		if len(unknown) != 0 {
 			t.Errorf("--allow %q should be refused, not unknown (got %v)", hf, unknown)

@@ -2149,8 +2149,12 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 	// Arming this channel does not enable either elevated or floor overrides.
 	watchedFullAsk := codexFullAuto(opts) && len(eff.Ask) > 0 &&
 		sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended)
+	// Watched Full also arms a Bash-only gate so the protected floor entries
+	// are judged by the candidate-aware matcher (wrappers, paths, chains)
+	// instead of only the argv wall (Mission m-f3cedb8a).
+	watchedFullFloor := codexFullAuto(opts)
 	if opts.InteractiveApproval &&
-		(opts.Mode == "default" || opts.Mode == "acceptEdits" || watchedFullAsk ||
+		(opts.Mode == "default" || opts.Mode == "acceptEdits" || watchedFullAsk || watchedFullFloor ||
 			((powerMode || opts.AllowOverride) && opts.Mode == "bypassPermissions")) {
 		if exe, err := os.Executable(); err != nil {
 			return failClosedNoGate(emit, "cannot resolve commandem path")

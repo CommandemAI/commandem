@@ -13,7 +13,7 @@ import (
 // missing even a single hard-floor entry); GREEN here because
 // claudeDisallowedTools starts from policy.EffectiveFor's unattended deny
 // set, which -- with no project policy.toml and no global unsafe_allow --
-// is exactly policy.DefaultFloor(), a superset of policy.HardFloor(). Every
+// is exactly policy.DefaultFloor(), a superset of policy.ProtectedFloor(). Every
 // hard-floor entry must appear in the rendered file's disallowedTools list,
 // because a compiled subagent file can be run OUTSIDE commandem (raw
 // `claude --agent`), where no other enforcement exists.
@@ -30,7 +30,7 @@ func TestClaudeCarriesFloorInDisallowedTools(t *testing.T) {
 	}
 	data := string(plan.Files[0].Data)
 
-	for _, floorEntry := range policy.HardFloor() {
+	for _, floorEntry := range policy.ProtectedFloor() {
 		if !strings.Contains(data, floorEntry) {
 			t.Errorf("compiled claude file is missing hard-floor entry %q from disallowedTools:\n%s", floorEntry, data)
 		}
@@ -55,7 +55,7 @@ func TestClaudeAllowWebLiftsOnlyWebFetch(t *testing.T) {
 	if strings.Contains(data, "- WebFetch\n") {
 		t.Error("allow_web=true must drop WebFetch from disallowedTools")
 	}
-	for _, floorEntry := range policy.HardFloor() {
+	for _, floorEntry := range policy.ProtectedFloor() {
 		if !strings.Contains(data, floorEntry) {
 			t.Errorf("allow_web must never lift a hard-floor entry; missing %q:\n%s", floorEntry, data)
 		}
