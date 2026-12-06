@@ -319,3 +319,25 @@ func TestClaudeSameUserDifferentOrgDoesNotGroupAndKindFromSignIn(t *testing.T) {
 		t.Errorf("no sign-in kind = %q", got)
 	}
 }
+
+// Inside a lane on a managed account, CODEX_HOME/CLAUDE_CONFIG_DIR points the
+// default profile at that account's own home: one directory under two names,
+// not a duplicate login. It must not group (2026-12-06: default borrowed the
+// managed account's usage capture). Control: a real duplicate still groups.
+func TestSameAccountGroupsIgnoresDefaultAliasingAManagedHome(t *testing.T) {
+	_, a, b := fixtureHomes(t)
+	writeCodexAuth(t, a, "acct-shared-0001", false)
+	writeCodexAuth(t, b, "acct-different-0002", false)
+	t.Setenv("CODEX_HOME", a) // default now resolves to reg's managed home
+	groups, err := SameAccountGroups("codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(groups) != 0 {
+		t.Fatalf("default aliasing reg's home is not a duplicate login: %+v", groups)
+	}
+	writeCodexAuth(t, b, "acct-shared-0001", false) // other really is reg's login
+	if groups, _ = SameAccountGroups("codex"); len(groups) != 1 || strings.Join(groups[0].Accounts, ",") != "other,reg" && strings.Join(groups[0].Accounts, ",") != "reg,other" {
+		t.Fatalf("control: a real duplicate must still group: %+v", groups)
+	}
+}
