@@ -164,6 +164,9 @@ data class ChatEvent (
     @SerialName("rate_type")
     val rateType: String? = null,
 
+    @SerialName("reconnect_generation")
+    val reconnectGeneration: String? = null,
+
     @SerialName("record_revision")
     val recordRevision: String? = null,
 
