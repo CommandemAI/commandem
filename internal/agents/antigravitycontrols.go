@@ -213,9 +213,16 @@ func antigravityGitProtectedControl(root string, args []string) bool {
 			return true
 		}
 	}
+	if antigravityGitBranchCreateOnly(subcommand, args) {
+		// Creates a branch at HEAD; the tree is not written.
+		return false
+	}
 	switch subcommand {
 	case "checkout", "restore", "reset", "clean", "stash", "apply", "mv", "rm":
 		return antigravityGitTreeWrite(root, cwd, subcommand, args)
+	case "switch":
+		// Any other switch moves the tree to another revision.
+		return antigravityGitControlPath(root, cwd, antigravityGitRoot(cwd))
 	default:
 		return false
 	}
@@ -285,4 +292,36 @@ func antigravityGitTreeWrite(root, cwd, subcommand string, args []string) bool {
 	default:
 		return false
 	}
+}
+
+// antigravityGitBranchCreateOnly reports `git checkout -b|-B <new>` and
+// `git switch -c|-C|--create|--force-create <new>` with no start point,
+// pathspec or other operand: they create a branch at HEAD and leave the
+// tree as it is. Only quiet and tracking flags may accompany them.
+func antigravityGitBranchCreateOnly(subcommand string, args []string) bool {
+	create := map[string]bool{}
+	switch subcommand {
+	case "checkout":
+		create = map[string]bool{"-b": true, "-B": true}
+	case "switch":
+		create = map[string]bool{"-c": true, "-C": true, "--create": true, "--force-create": true}
+	default:
+		return false
+	}
+	name, sawCreate := "", false
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case create[arg]:
+			if sawCreate || i+1 >= len(args) || strings.HasPrefix(args[i+1], "-") {
+				return false
+			}
+			sawCreate, name = true, args[i+1]
+			i++
+		case arg == "-q" || arg == "--quiet" || arg == "--no-track" || arg == "--track" || arg == "-t":
+		default:
+			return false // a start point, pathspec, "--" or any other flag
+		}
+	}
+	return sawCreate && name != ""
 }
