@@ -104,7 +104,7 @@ internal fun BotsScreen(
                 item { Text(message, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("bots.stale")) }
             }
             if (data != null) {
-                item { Text("Squadron templates", style = MaterialTheme.typography.titleMedium) }
+                item { Text(BotsModel.templatesHeading, style = MaterialTheme.typography.titleMedium) }
                 BotsModel.templatesEmptyMessage(data)?.let {
                     item { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("bots.templates.empty")) }
                 }
@@ -120,7 +120,7 @@ internal fun BotsScreen(
                         }
                     }
                 }
-                item { Text("Loadouts", style = MaterialTheme.typography.titleMedium) }
+                item { Text(BotsModel.loadoutsHeading, style = MaterialTheme.typography.titleMedium) }
                 BotsModel.loadoutsEmptyMessage(data)?.let {
                     item { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("bots.loadouts.empty")) }
                 }
@@ -134,7 +134,7 @@ internal fun BotsScreen(
                 }
                 item {
                     Text(
-                        "Read-only. Templates and Loadouts are authored on the Mac.",
+                        BotsModel.readOnlyNote,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

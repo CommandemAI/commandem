@@ -4,6 +4,7 @@ import type { ApiClient } from "../api/client";
 import type { BotsResponse } from "../api/types";
 import { StalenessLabel } from "../components/StalenessLabel";
 import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
+import { conceptLabel } from "../format/concepts";
 import { navigate } from "../state/router";
 
 // The read-only Bots list: squadron templates (name, version, built-in or
@@ -47,9 +48,9 @@ export function BotsScreen(props: { resource: PolledResource<BotsResponse> }): R
       </div>
       <h1>Bots</h1>
 
-      <h2>Squadron templates</h2>
+      <h2>{conceptLabel("squadron_template", true)}</h2>
       {templates.length === 0 ? (
-        <div className="empty-state">No squadron templates yet.</div>
+        <div className="empty-state">No {conceptLabel("squadron_template", true).toLowerCase()} yet.</div>
       ) : (
         templates.map((t) => (
           <div className="card" key={t.name}>
@@ -65,11 +66,11 @@ export function BotsScreen(props: { resource: PolledResource<BotsResponse> }): R
         ))
       )}
 
-      <h2>Loadouts</h2>
+      <h2>{conceptLabel("loadout", true)}</h2>
       {loadoutsError ? (
-        <div className="empty-state">Loadouts could not be read: {loadoutsError}</div>
+        <div className="empty-state">{conceptLabel("loadout", true)} could not be read: {loadoutsError}</div>
       ) : loadouts.length === 0 ? (
-        <div className="empty-state">No Loadouts yet.</div>
+        <div className="empty-state">No {conceptLabel("loadout", true)} yet.</div>
       ) : (
         loadouts.map((l) => (
           <div className="card" key={l.id || l.name}>

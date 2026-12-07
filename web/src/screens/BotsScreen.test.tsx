@@ -97,3 +97,19 @@ test("vocab concept_labels are pinned", () => {
     assert.deepEqual(v.concept_labels[id], { singular, plural }, id);
   }
 });
+
+// The Bots headings and messages show the vocab concept_labels, never a literal.
+test("BotsScreen: Loadout and squadron template wording comes from vocab concept_labels", () => {
+  const v = JSON.parse(readFileSync("../contract/vocab.json", "utf8")) as {
+    concept_labels: Record<string, { singular: string; plural: string }>;
+  };
+  const loadouts = v.concept_labels.loadout.plural;
+  const templates = v.concept_labels.squadron_template.plural;
+  const empty = render(seeded({ templates: [], loadouts: [] }));
+  assert.ok(empty.includes(`<h2>${templates}</h2>`), `heading is not ${templates}`);
+  assert.ok(empty.includes(`<h2>${loadouts}</h2>`), `heading is not ${loadouts}`);
+  assert.ok(empty.includes(`No ${loadouts} yet.`), "empty Loadouts message");
+  assert.ok(empty.includes(`No ${templates.toLowerCase()} yet.`), "empty templates message");
+  const broken = render(seeded({ templates: [], loadouts: [], loadouts_error: "bad file" }));
+  assert.ok(broken.includes(`${loadouts} could not be read: bad file`), "unreadable Loadouts message");
+});

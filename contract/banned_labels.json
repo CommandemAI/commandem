@@ -8,10 +8,12 @@
     "Gemini \\(API key, legacy\\)"
   ],
   "account_words": "\\b(accounts?|sign[- ]?in|sign[- ]?out|log ?in|provider)\\b",
-  "allowlist": [
-    "menubar/Sources/CommandemMenuBar/AgentBuilderEditorView.swift#e4098a7a215f  \"Crew role: none\" \"\""
-  ],
+  "allowlist": [],
   "exemptions": [
+    {
+      "entry": "android/app/src/main/kotlin/app/commandem/android/ui/ConceptLabels.kt#3b98cd8dee78  \"account\" \"profile\" \"persona\" \"guardrails\"",
+      "reason": "the vocab.json concept key map (account, profile, ...) pinned by a test; these are wire keys in code, not user-facing text, and the display labels are the Concept values"
+    },
     {
       "entry": "cmd/commandem/autopilot.go#90cbb4987cce  \"run_id: %s\\nworker: provider=%s profile=%s model=%s effort=%s\\nevalua",
       "reason": "the evaluator pre-receipt text keys the account as profile= and is kept as stored evidence; CLAUDE.md freezes stored-state field names even without an in-repo parser, so external readers and old receipts still compare"
@@ -91,6 +93,10 @@
     {
       "entry": "ios/Sources/CommandemAPI+Destinations.swift#0c94eaab9303  \"adapters\":[],\"bindings\":[{\"binding\":{\"id\":\"demo-destination\",\"local_p",
       "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "ios/Sources/MobileBots.swift#1ef6d7aaf734  \"account\" \"Account\" \"Accounts\" \"profile\" \"Profile\" \"Profiles\"",
+      "reason": "this is the concept label table itself: it defines both words, Account for a provider sign-in and Profile for an agent identity card, and a test pins each pair to contract/vocab.json concept_labels"
     },
     {
       "entry": "menubar/Sources/CommandemMenuBar/AgentPictureGeneration.swift#f7efe326bce3  \"profile\" \"image-provider\" \"--json\"",
