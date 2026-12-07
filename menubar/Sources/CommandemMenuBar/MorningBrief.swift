@@ -12,6 +12,15 @@ struct MorningBriefLine: Equatable {
     let text: String
 }
 
+/// One entry of the Go `failed_runs` list (same set as `failed_count`).
+struct MorningBriefFailedRun: Equatable {
+    let project: String
+    let runID: String
+    let label: String
+    let endedAt: String
+    let kind: String   // failed or killed
+}
+
 struct MorningBrief: Equatable {
     var day: String
     var headline: String
@@ -23,6 +32,7 @@ struct MorningBrief: Equatable {
     /// The window the Go failed count covers, and its per-project split (additive keys).
     var failedWindowHours: Int = 24
     var failedByProject: [String: Int] = [:]
+    var failedRuns: [MorningBriefFailedRun] = []
     var stepsCount: Int
     var steps: [MorningBriefLine]
     var nightlyState: String
@@ -51,12 +61,17 @@ struct MorningBrief: Equatable {
             let used = (u["used_pct"] as? Double).map { String(format: "%.0f%% used", $0) } ?? "unknown"
             return "\(who): \(used)"
         }
+        let failedRuns: [MorningBriefFailedRun] = ((b["failed_runs"] as? [Any]) ?? []).compactMap { raw in
+            guard let e = raw as? [String: Any] else { return nil }
+            return MorningBriefFailedRun(project: str(e["project"]), runID: str(e["run_id"]), label: str(e["label"]),
+                                         endedAt: str(e["ended_at"]), kind: str(e["kind"]))
+        }
         let byProject = ((b["failed_by_project"] as? [String: Any]) ?? [:]).compactMapValues { $0 as? Int }
         return MorningBrief(
             day: str(b["day"]), headline: str(b["headline"]), quiet: (b["quiet"] as? Bool) ?? false,
             landedCount: int(b["landed_count"]), landed: lines(b["landed"]),
             failedCount: int(b["failed_count"]), failed: lines(b["failed"]),
-            failedWindowHours: (b["failed_window_hours"] as? Int) ?? 24, failedByProject: byProject,
+            failedWindowHours: (b["failed_window_hours"] as? Int) ?? 24, failedByProject: byProject, failedRuns: failedRuns,
             stepsCount: int(steps["count"]), steps: lines(steps["items"]),
             nightlyState: str(nightly["state"]), usageLines: usage,
             dismissed: (b["dismissed"] as? Bool) ?? false)

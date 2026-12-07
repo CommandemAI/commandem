@@ -89,6 +89,16 @@ enum BridgeLive {
         return out
     }
 
+    /// The Go failed list as Bridge rows; nil when the brief was not read.
+    static func failedRunRows(from brief: MorningBrief?) -> [BridgeFinishedRun]? {
+        guard let brief else { return nil }
+        return brief.failedRuns.map {
+            BridgeFinishedRun(id: $0.runID, project: $0.project, task: $0.label,
+                              outcome: $0.kind == "killed" ? "Stopped" : "Failed",
+                              failed: true, finishedAt: $0.endedAt, who: "")
+        }
+    }
+
     /// What `load` puts in `input.finished`: the receipts-derived counts with the
     /// failed count overridden by the Go brief. The one seam the live path uses.
     static func liveFinished(receipts: [ReceiptJSON]?, brief: MorningBrief?, now: Date) -> BridgeFinished? {
@@ -127,7 +137,9 @@ enum BridgeLive {
             input.failedRecent = failedLastDay(from: payload.receipts, now: now)
         }
         let b = await briefRead
-        input.finished = liveFinished(receipts: receiptList, brief: MorningBrief.decode(ok: b.ok, output: b.output), now: now)
+        let decodedBrief = MorningBrief.decode(ok: b.ok, output: b.output)
+        input.finished = liveFinished(receipts: receiptList, brief: decodedBrief, now: now)
+        input.failedRuns = failedRunRows(from: decodedBrief)
         if let snap = await observed {
             input.signals = snap.signals
             input.bridgeSchema = snap.bridgeSchema
