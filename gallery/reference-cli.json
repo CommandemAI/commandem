@@ -1171,6 +1171,13 @@
       "takes_project": true
     },
     {
+      "name": "support",
+      "short": "Write a local, redacted bug-report archive (versions, project names, doctor report, recent log tails) with mode 0600. Dry-run by default; --apply writes. Never sends anything.",
+      "group": "registry",
+      "group_title": "Registry \u0026 hygiene",
+      "takes_project": false
+    },
+    {
       "name": "swarm",
       "short": "Inspect and control a bounded squadron of worker runs.",
       "group": "agent",
