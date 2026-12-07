@@ -6,7 +6,7 @@ All notable changes to Commandem are documented here. Versions follow semver tag
 
 The first public beta, numbered 1.0.0-beta.1 (the owner's 2026-12-02 decision;
 updates are ordered by build number, not by this name, so it still updates
-an installed 1.1.0). It is a large step: about 6,500 commits
+an installed 1.1.0). It is a large step: about 10,000 commits
 landed since 1.1.0, and this list names only what you can see or feel. It is a
 beta, so expect rough edges; the limits are listed at the end.
 
@@ -150,6 +150,43 @@ beta, so expect rough edges; the limits are listed at the end.
 - The README was rewritten for the beta. Long-form material moved to
   `docs/measured-evidence.md`, `docs/overview-reference.md` and
   `docs/privacy.md`.
+
+### Added since December 2
+
+**Chat**
+- Long chats manage their own length: Commandem compacts a chat at a work
+  boundary, or restarts it with a short brief when a restart works better, and
+  tells you which it did. A lane's chat can also be reloaded and resumed.
+- The composer shows a compact usage gauge and context icon, and follows
+  whether the agent accepts images before it allows them.
+- Chat tabs shrink to icons before the strip scrolls. File has a Reopen Closed
+  Tab item. Chat tables reflow when you resize the window.
+
+**Review and Bridge**
+- Review has a three-region diff pane, and `commandem diff --branch` shows a
+  whole branch file by file.
+- Each failed run on the Bridge has Open and Diff, and the list and its count
+  now come from the same source.
+- Alerts from the Admiral can be hidden, snoozed and restored from the row.
+
+**Agents and accounts**
+- A provider sign-in is called an Account everywhere, in the app and in CLI
+  help. Profile now means only the agent identity card. Bots say Member and
+  Tier on every client.
+- You can set the Codex service tier per account. Antigravity Full access is
+  labeled "Full auto (Preview)" and says what it allows.
+- You can lift any default floor entry yourself; Full access stays walled.
+
+**Squadrons and slots**
+- `commandem squadron close` refuses while members are still running unless
+  you pass `--force`, and members report events to the lead in one batched
+  receipt.
+- `commandem slot cancel` drops a stale queued or running job.
+
+**Project**
+- Commandem is now licensed under Apache-2.0 (it was MIT).
+- First run names the next step in the first window, and says when git is
+  missing.
 
 ### Removed or changed
 
