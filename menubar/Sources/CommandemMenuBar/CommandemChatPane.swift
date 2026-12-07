@@ -666,6 +666,8 @@ struct ChatPaneView: View {
                        isResume: effectiveResume != nil,
                        onShowAllHistory: { showAllHistory = true },
                        actions: transcriptRowActions,
+                       needsYouMessage: NeedsYouChatMarkers.shared.visibleMessage(
+                           for: project, session: chat.sessionID, in: chat.messages),
                        history: savedHistoryPresentation,
                        navigation: savedHistoryOwner.navigation)
         .equatable()
@@ -1995,7 +1997,9 @@ struct ChatPaneView: View {
                     // hand it the row to focus. The roadmap owns the scroll +
                     // selection (it already does that for the pulse stats), so
                     // this only has to name the target.
-                             actions: transcriptRowActions)
+                             actions: transcriptRowActions,
+                             needsYouMessage: NeedsYouChatMarkers.shared.visibleMessage(
+                                 for: project, session: chat.sessionID, in: chat.messages))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if AppKitTranscriptView.enabled {
                 // STAGE 2: the document carries the per-message actions as

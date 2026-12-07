@@ -97,6 +97,24 @@ final class TableAndCopyTests: XCTestCase {
         XCTAssertEqual(NSPasteboard.general.string(forType: .string), "previous",
                        "an empty copy must not clear what was already on the pasteboard")
     }
+
+    /// The settled message-view document is a HoverTextView now, with no
+    /// latest-message fallback wired: an empty-selection Cmd-C is a no-op.
+    /// The control (a plain TranscriptTextView, the pre-change class) clears
+    /// the pasteboard on the same input, so this check can fail.
+    func testSettledMessageViewEmptyCopyLeavesThePasteboardAlone() {
+        func run(_ tv: NSTextView) -> String? {
+            tv.string = "abc"
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString("previous", forType: .string)
+            tv.setSelectedRange(NSRange(location: 0, length: 0))
+            tv.copy(nil)
+            return NSPasteboard.general.string(forType: .string)
+        }
+        XCTAssertEqual(run(TranscriptDocView.HistoryMountTextView(frame: .zero)), "previous")
+        XCTAssertNotEqual(run(TranscriptTextView(frame: .zero)), "previous",
+                          "control: the old class clears the pasteboard on an empty copy")
+    }
 }
 
 // Phase 385: the wide-table browse chip -- the fold class ported to width.

@@ -218,6 +218,9 @@ struct ChatMessageRow: View, Equatable {
     /// are the same drawing in the newest rows as in the settled document. nil (fixtures, the legacy note
     /// card, other roles) keeps the SwiftUI bubble.
     var docContext: TranscriptFragmentHost.Single? = nil
+    /// True when this row is the message the Needs you pill sits on.
+    /// Passed in as data so the row does no marker lookup and == can see it.
+    var needsYou: Bool = false
     let actions: ChatRowActions
 
     // The bubble column's width is no longer a fixed 560: TranscriptLaneLayout
@@ -363,6 +366,7 @@ struct ChatMessageRow: View, Equatable {
             && l.contextTurn == r.contextTurn
             && l.showSenderHeader == r.showSenderHeader
             && l.docContext == r.docContext
+            && l.needsYou == r.needsYou
     }
 
     var body: some View {
@@ -687,6 +691,7 @@ struct ChatMessageRow: View, Equatable {
         var one = context
         one.expandedTool = toolExpanded
         return VStack(alignment: .leading, spacing: 0) {
+            needsYouMarker
             TranscriptFragmentHost(messages: [message], fontSizeName: fontSizeName, fontDesignName: fontDesignName,
                                    bubbleColorName: bubbleColorName,
                                    expanded: toolExpanded ? [message.id] : [],
@@ -744,6 +749,7 @@ struct ChatMessageRow: View, Equatable {
         let userColour = flat ? Color.accentColor : sentColor
         return TranscriptLaneLayout(look: rowLook, isUser: isUser, constrained: constrained) {
             VStack(alignment: userBubbled ? .trailing : .leading, spacing: 2) {
+                needsYouMarker
                 if noteCard == nil, showSenderHeader || (isUser && presentation.caption != nil) {
                     // A tinted dot + name, matching the document renderer. The
                     // 2pt VStack spacing plus this padding give a little more
@@ -913,7 +919,7 @@ struct ChatMessageRow: View, Equatable {
     // entry point; canonical callback values are dispatched in one place.
     private var messageMenuSnapshot: ChatMessageMenu.Snapshot {
         .init(role: message.role, busy: busy, userIndex: userIndex,
-              contextTurn: contextTurn, actions: actions)
+              contextTurn: contextTurn, actions: actions, attentionFlagged: needsYou)
     }
 
     private func messageMenuEntries(for entryPoint: ChatMessageMenu.EntryPoint)
@@ -928,6 +934,31 @@ struct ChatMessageRow: View, Equatable {
 
     private var menuItems: some View {
         ContextMenuItems(entries: messageMenuEntries(for: .contextMenu))
+    }
+
+    /// The same marker the document paints on the flagged turn: an orange
+    /// "Needs you" pill and, when attention feedback is wired, "Not for me".
+    @ViewBuilder
+    private var needsYouMarker: some View {
+        if needsYou, message.role == "assistant" {
+            HStack(spacing: 4) {
+                Text("Needs you")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(Color(nsColor: .systemOrange), in: Capsule())
+                    .accessibilityIdentifier("chat.needsYou.pill")
+                if actions.attentionFeedback != nil {
+                    Button("Not for me") { performMessageMenuAction(.notForMe) }
+                        .font(.system(size: 10, weight: .medium))
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color(nsColor: .systemOrange))
+                        .accessibilityLabel("Not for me")
+                }
+            }
+            .padding(.bottom, 2)
+        }
     }
 
     // footer is the row under a bubble: an ALWAYS-VISIBLE action bar
@@ -965,6 +996,13 @@ struct ChatMessageRow: View, Equatable {
                         }
                     } else {
                         actionBarButton("Retry", "arrow.clockwise") { performMessageMenuAction(.retry) }
+                    }
+                    if let attention = ChatMessageMenu.attentionAction(
+                        role: message.role, flagged: needsYou, wired: actions.attentionFeedback != nil) {
+                        let icon = attention.action == .notForMe ? "bell.slash" : "exclamationmark.bubble"
+                        actionBarButton(attention.title, icon) {
+                            performMessageMenuAction(attention.action)
+                        }
                     }
                     // DEFERRED, not a SwiftUI Menu: one of these renders per
                     // painted row, and a Menu is an eager AppKitPopUpAdaptor
@@ -1417,6 +1455,9 @@ struct ChatTranscriptView: View, Equatable {
     let isResume: Bool
     let onShowAllHistory: () -> Void
     let actions: ChatRowActions
+    /// The message the Needs you pill sits on in this chat. nil hides it.
+    /// Part of == so a marker change redraws the flagged row and the settled document.
+    var needsYouMessage: UUID? = nil
     // One shared navigation reference arrives from FIRST mount; nil preserves
     // inert/default callers. These are references, not body-time owner reads.
     var history: ChatHistoryPresentation? = nil
@@ -1435,6 +1476,7 @@ struct ChatTranscriptView: View, Equatable {
             && l.expandedTools == r.expandedTools
             && l.findScrollTarget == r.findScrollTarget
             && l.isResume == r.isResume
+            && l.needsYouMessage == r.needsYouMessage
             && l.history === r.history
             && l.navigation === r.navigation
     }
@@ -1782,6 +1824,7 @@ struct ChatTranscriptView: View, Equatable {
                                && (idx == 0 || idx == boundaryIdx
                                    || !TranscriptDoc.continuesPrevious(displayed[idx - 1], m)),
                            docContext: document,
+                           needsYou: m.id == needsYouMessage,
                            actions: actions)
                 .equatable()
                 .id(m.id)
@@ -2224,7 +2267,8 @@ struct ChatTranscriptView: View, Equatable {
                                           historyReadingReserve: browsing ? history?.readingReserve : nil,
                                           historyPagesInPlace: history?.pagesInPlace == true,
                                           historyLeadingInset: hiddenCount == 0 ? Space.md : 0,
-                                          continuesInLiveTail: split < displayed.count)
+                                          continuesInLiveTail: split < displayed.count,
+                                          needsYouMessage: needsYouMessage)
                             // This is the actual proxy-owning scope. Reuse the
                             // existing explicit Latest policy and bottom target.
                             .environment(\.chatHistoryContextMenuRoutes,

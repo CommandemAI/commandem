@@ -817,7 +817,7 @@ struct SettingsWindowView: View {
                                 ?? AppKitTranscriptView.defaultEnabled
                         },
                         set: { TestPrefsOverride.defaults.set($0, forKey: AppKitTranscriptView.defaultsKey) }))
-                Text("On by default. Draws the whole conversation as one text document instead of a stack of message views, and it is the only view with the Needs you pill, the turn hover bar and the attention actions. Turn it off to use message views instead. Measured 229x cheaper to scroll on the same content, and the chat pane is where most freezes happen. Copy, Reply, Edit, Resend, Retry, tool expansion, open-file, share, show-earlier and find all work here. Conversation styles, bubble colors, corner radius and fonts apply to this document too. The rendering choice takes effect on the next launch; appearance changes apply without restarting.")
+                Text("On by default. Draws the whole conversation as one text document instead of a stack of message views. Message views show the same Needs you pill and the same attention actions, Not for me and Should have flagged me. The turn hover bar stays on this document. Turn this off to use message views instead. Measured 229x cheaper to scroll on the same content, and the chat pane is where most freezes happen. Copy, Reply, Edit, Resend, Retry, tool expansion, open-file, share, show-earlier and find all work here. Conversation styles, bubble colors, corner radius and fonts apply to this document too. The rendering choice takes effect on the next launch; appearance changes apply without restarting.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             }

@@ -373,21 +373,30 @@ struct AppKitTranscriptView: NSViewRepresentable {
 
         /// A follow must END at the bottom even if the animator never
         /// committed (dropped frames, occluded window, interrupted group).
+        ///
+        /// `animator().setBoundsOrigin` publishes the target on the model at
+        /// once. When that commit never lands, AppKit restores the pre-glide
+        /// origin, and a second animator call to the target is the same path
+        /// (measured: bit-identical distances after a 10s and a 20s wait in
+        /// the scroll-anchor suite). Pin the in-flight animation to wherever
+        /// it is, then place the viewport with `scroll(to:)`, the synchronous
+        /// call `scrollToLatest` already uses.
         func settle(_ scroll: NSScrollView, reason: String) {
             guard pinnedToLatest, let doc = scroll.documentView else { return }
             if let tv = doc as? NSTextView, let lm = tv.layoutManager, let tc = tv.textContainer {
                 lm.ensureLayout(for: tc)
             }
-            let target = max(0, doc.bounds.height - scroll.contentView.bounds.height)
-            guard target - scroll.contentView.bounds.origin.y > 1 else { return }
+            let clip = scroll.contentView
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0
                 ctx.allowsImplicitAnimation = false
-                scroll.contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: target))
+                clip.animator().setBoundsOrigin(clip.bounds.origin)
             }
+            let target = max(0, doc.bounds.height - clip.bounds.height)
+            guard target - clip.bounds.origin.y > 1 else { return }
             ownMove += 1
-            scroll.contentView.scroll(to: NSPoint(x: 0, y: target))
-            scroll.reflectScrolledClipView(scroll.contentView)
+            clip.scroll(to: NSPoint(x: 0, y: target))
+            scroll.reflectScrolledClipView(clip)
             ownMove -= 1
             AutoScrollTrace.note("settled short follow (\(reason)) -> y=\(Int(target))")
             reportScrolledUp(scroll)
@@ -666,8 +675,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
 
         /// The hover bar's contents for one message: the same vocabulary as
         /// actionLine, as icons. nil (no actions wired) hides the bar.
-        static let notForMeAction = "attn-notforme"
-        static let missedAskAction = "attn-missed"
+        static let notForMeAction = ChatMessageMenu.notForMeActionID
+        static let missedAskAction = ChatMessageMenu.missedAskActionID
 
         func barSpec(for id: UUID) -> HoverBarSpec? {
             guard actions != nil, let m = message(id) else { return nil }
@@ -701,13 +710,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 // near-empty branch that rendered blank and read as data loss.
             }
             // Attention feedback: the owner's verdict on the flag, never policy.
-            if m.role == "assistant", actions?.attentionFeedback != nil {
-                if flaggedMessage == id {
-                    items.append(.init(symbol: "bell.slash", title: "Not for me", action: Self.notForMeAction))
-                } else {
-                    items.append(.init(symbol: "exclamationmark.bubble", title: "Should have flagged me",
-                                       action: Self.missedAskAction))
-                }
+            // Same item the message-view bar uses.
+            if let item = ChatMessageMenu.attentionBarItem(role: m.role, flagged: flaggedMessage == id,
+                                                           wired: actions?.attentionFeedback != nil) {
+                items.append(item)
             }
             if ChatMessageRow.shouldFold(m.text) {
                 items.append(.init(symbol: expanded.contains(id) ? "chevron.up" : "chevron.down",
@@ -1367,9 +1373,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
 
     /// Whether the AppKit chat transcript is armed.
     ///
-    /// ON by default since 2026-11-27 (owner decision): the Needs you pill,
-    /// the turn hover bar and the attention actions ("Not for me", "Should
-    /// have flagged me") exist only in this renderer, so everyone gets it.
+    /// ON by default since 2026-11-27 (owner decision). Message views show the
+    /// same Needs you pill and the same attention actions ("Not for me",
+    /// "Should have flagged me"). The full turn hover bar stays on this
+    /// document, so the default still gives everyone the cheaper renderer.
     /// The Settings > Chat > Chat rendering toggle stays so a user can switch
     /// back. An earlier default-on on 2026-08-19 was reverted the same night
     /// because nobody had read a render of this path; this flip is gated on

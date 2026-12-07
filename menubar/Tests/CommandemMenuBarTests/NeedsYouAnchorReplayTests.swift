@@ -9,11 +9,10 @@ final class NeedsYouAnchorReplayTests: XCTestCase {
         let expectsPill: Bool
     }
 
-    /// The 15 legacy false-flag verdicts lack both original item kind and
-    /// anchor. Replay each against both eligible legacy item shapes using
-    /// synthetic transcript text. No stored owner text or project IDs leave
-    /// the corpus. This tests the known selection mechanism, not a historical
-    /// reconstruction of which row produced any individual verdict.
+    /// Non-ask rows that are not the asked shape. They stay unflagged because
+    /// the pill requires that shape. The recorded Not-for-me shapes are
+    /// testEachFalseTriggerShapeStaysOffThePill. No stored owner text leaves
+    /// the test.
     private func legacyFalseFlags(kind: NeedsYouItem.Kind) -> [Sample] {
         (0..<15).map { index in
             let project = "fixture-\(index)"
@@ -95,5 +94,78 @@ final class NeedsYouAnchorReplayTests: XCTestCase {
         XCTAssertEqual(markers.marker(for: ask.item.project)?.anchor, unrelated.id.uuidString,
                        "the roadmap jump still points at its message")
         XCTAssertEqual(markers.visibleMessage(for: ask.item.project, in: [ask.message, unrelated]), ask.message.id)
+    }
+
+    /// One case per Not-for-me shape in the local corpus from 2026-11-30
+    /// through 2026-12-05 (16 rows: 12 Pathem, 4 scarcrux.com). The stored
+    /// rows have text and no source kind or rule. None is a question, an
+    /// options fence, or a hand-back, but each is long enough for matchTail,
+    /// so an asked row pills it until the excerpt is required to be a real ask.
+    func testEachFalseTriggerShapeStaysOffThePill() {
+        let triggers: [(String, String)] = [
+            ("lane-handoff", "I will leave the rest of this pass to another lane. The notes are already on the branch."),
+            ("confirm-in-status", "I recorded the hydration warning as a confirm step in the log."),
+            ("next-task", "Next I will mark the phase task done and stay on this branch."),
+            ("prior-yes", "I will treat the earlier yes as approval and continue the migration."),
+            ("component-appeared", "On this machine the extension showed up in the list after the reload."),
+            ("take-lease", "I will take the VM lease and run the next check there."),
+            ("continue-work", "I will continue with the activity log after this note is stored."),
+            ("inventory-line", "The inventory also stores each plain line beside the parsed row."),
+            ("patch-landed", "The first activity patch landed on the branch. The tests for that slice passed."),
+            ("bullet-status", "The undo slice finished in this pass.\n- the patch landed\n- the test was updated\n- the branch stayed local"),
+            ("check-passed", "The download reservation wiring check passed on the second run."),
+            ("keeps-working", "While the reservation commit waits I am reading the next failure."),
+            ("finished-with-confirm", "I finished the assigned list. The confirm note sits with the other status lines."),
+            ("coverage-passed", "The coverage retry closure and the SDK check both passed in the last run."),
+            ("remaining-check", "I will check what is left on the branch and write the count in the next note."),
+            ("nothing-to-do", "Nothing you need to do right now. The approval line is already recorded and the branch is quiet."),
+        ]
+        XCTAssertEqual(triggers.count, 16)
+        var falsePositives = 0
+        for (index, trigger) in triggers.enumerated() {
+            let project = "shape-\(index)"
+            let message = CommandemChat.ChatMessage(role: "assistant", text: trigger.1)
+            var item = NeedsYouItem(id: "asked:\(project)", kind: .stalled, project: project,
+                                   reason: "The chat is waiting on you")
+            item.anchor = NeedsYouAnchor.lastAsk
+            item.askExcerpt = trigger.1
+            item.reasonKind = "waiting_on_you"
+            let markers = NeedsYouChatMarkers()
+            markers.reconcile(items: [item])
+            let pill = markers.visibleMessage(for: project, in: [message])
+            if pill != nil { falsePositives += 1 }
+            XCTAssertNil(pill, trigger.0)
+            XCTAssertFalse(NeedsYouAnchor.isAskExcerpt(trigger.1), trigger.0)
+        }
+        XCTAssertEqual(falsePositives, 0)
+
+        var truePositives = 0
+        for sample in realAsks() {
+            let markers = NeedsYouChatMarkers()
+            markers.reconcile(items: [sample.item])
+            if markers.visibleMessage(for: sample.item.project, in: [sample.message]) == sample.message.id {
+                truePositives += 1
+            }
+        }
+        XCTAssertEqual(truePositives, realAsks().count)
+        let predicted = truePositives + falsePositives
+        let precision = predicted == 0 ? 0.0 : Double(truePositives) / Double(predicted)
+        XCTAssertGreaterThanOrEqual(precision, 0.90)
+    }
+
+    func testAQuestionFollowedByMoreNarrationIsNotThePillTurn() {
+        let question = "Which file should I open next?"
+        let continued = question + " I will open the matcher and keep going on the branch."
+        let message = CommandemChat.ChatMessage(role: "assistant", text: continued)
+        var item = NeedsYouItem(id: "asked:fixture", kind: .stalled, project: "fixture",
+                               reason: "The chat is waiting on you")
+        item.anchor = NeedsYouAnchor.lastAsk
+        item.askExcerpt = question
+        item.reasonKind = "waiting_on_you"
+        let markers = NeedsYouChatMarkers()
+        markers.reconcile(items: [item])
+        XCTAssertTrue(NeedsYouAnchor.isAskExcerpt(question))
+        XCTAssertFalse(NeedsYouAnchor.isAskExcerpt(continued))
+        XCTAssertNil(markers.visibleMessage(for: "fixture", in: [message]))
     }
 }

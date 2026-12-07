@@ -47,12 +47,44 @@ final class AppKitTranscriptFollowInFlightTests: XCTestCase {
         return (window, hosting, scroll)
     }
 
+    /// Wall-clock budget only. One TextKit layout turn under load consumes
+    /// the whole budget and returns before the follow hop queued at the end
+    /// of that turn has run, so a distance assertion reads the pre-follow
+    /// viewport. Every pump runs at least two turns so that queued hop is
+    /// serviced; a 0.06s pump still ends on the clock and does not wait the
+    /// glide out. A pump of 0.5s or more means "let the follow finish", so
+    /// it then keeps servicing the main queue until `followInFlight` and the
+    /// glide range have been clear for three turns, or for 8s more.
     private func pump(_ hosting: NSView, _ seconds: TimeInterval) {
-        let end = Date().addingTimeInterval(seconds)
-        while Date() < end {
+        let start = ProcessInfo.processInfo.systemUptime
+        var turns = 0
+        // A zero gap must not spin the run loop: callers use it to queue a
+        // follow hop and then scroll before that hop runs.
+        while ProcessInfo.processInfo.systemUptime < start + seconds || (seconds > 0 && turns < 2) {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+            hosting.layoutSubtreeIfNeeded()
+            turns += 1
+        }
+        guard seconds >= 0.5, let scroll = scrollView(in: hosting) else { return }
+        let cap = ProcessInfo.processInfo.systemUptime + 8
+        var idleTurns = 0
+        while ProcessInfo.processInfo.systemUptime < cap && idleTurns < 3 {
+            let c = (scroll.documentView as? NSTextView)?.delegate as? AppKitTranscriptView.Coordinator
+            if c?.followInFlight == true || c?.glideRange != nil {
+                idleTurns = 0
+            } else {
+                idleTurns += 1
+            }
+            if idleTurns >= 3 { break }
             RunLoop.current.run(until: Date().addingTimeInterval(0.02))
             hosting.layoutSubtreeIfNeeded()
         }
+    }
+
+    private func scrollView(in root: NSView) -> NSScrollView? {
+        if let s = root as? NSScrollView { return s }
+        for sub in root.subviews { if let s = scrollView(in: sub) { return s } }
+        return nil
     }
 
     private func distance(_ scroll: NSScrollView) -> CGFloat {

@@ -10,6 +10,9 @@ final class XCTestHangWatchdogTests: XCTestCase {
         XCTAssertTrue(Thread.isMainThread)
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["COMMANDEM_XCTEST_WATCHDOG_DIR"])
         let directory = URL(fileURLWithPath: path, isDirectory: true)
+        let namedNow = (try? String(contentsOf: directory.appendingPathComponent("current.txt"), encoding: .utf8)) ?? ""
+        XCTAssertTrue(namedNow.contains("testSleepingMainThreadProducesHangReport"),
+                      "current test was not named before the wait: \(namedNow)")
         let deadline = DispatchTime.now() + .seconds(8)
         while DispatchTime.now() < deadline {
             // Deliberately block main without pumping its run loop.

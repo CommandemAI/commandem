@@ -10,7 +10,8 @@ final class ChatMessageMenuTests: XCTestCase {
         var contexts: [Int] = []
         var retries = 0
         var unrelated = 0
-        var total: Int { texts.count + edited.count + contexts.count + retries + unrelated }
+        var attention: [(AttentionFeedbackLabel, UUID)] = []
+        var total: Int { texts.count + edited.count + contexts.count + retries + unrelated + attention.count }
     }
 
     private func actions(_ calls: Calls, speech: Bool = true, context: Bool = true) -> ChatRowActions {
@@ -78,7 +79,7 @@ final class ChatMessageMenuTests: XCTestCase {
             }
         }
         XCTAssertEqual(ChatMessageMenu.Action.allCases.map(\.rawValue),
-                       ["copy", "reply", "readAloud", "inspectContext", "editRewind", "copyToComposer", "resend", "retry"],
+                       ["copy", "reply", "readAloud", "inspectContext", "editRewind", "copyToComposer", "resend", "retry", "notForMe", "shouldHaveFlagged"],
                        "Regenerate and other new fork shortcuts stay absent")
     }
 
@@ -135,8 +136,9 @@ final class ChatMessageMenuTests: XCTestCase {
 
     func testCentralDispatcherForwardsExactMessageTextMessageAndContextValuesOnce() {
         let calls = Calls()
-        let callbacks = actions(calls)
+        var callbacks = actions(calls)
         let message = CommandemChat.ChatMessage(role: "user", text: "synthetic exact body")
+        callbacks.attentionFeedback = { label, seen in calls.attention.append((label, seen.id)) }
         for action in ChatMessageMenu.Action.allCases {
             ChatMessageMenu.perform(action, message: message, contextTurn: 17, actions: callbacks)
         }
@@ -147,6 +149,8 @@ final class ChatMessageMenuTests: XCTestCase {
         XCTAssertEqual(calls.contexts, [17])
         XCTAssertEqual(calls.retries, 1)
         XCTAssertEqual(calls.unrelated, 0, "menu operations cannot accidentally toggle tools or open paths")
+        XCTAssertEqual(calls.attention.map(\.0), [.falseFlag, .missedAsk])
+        XCTAssertEqual(calls.attention.map(\.1), [message.id, message.id])
         XCTAssertEqual(calls.total, ChatMessageMenu.Action.allCases.count)
     }
 
@@ -186,5 +190,43 @@ final class ChatMessageMenuTests: XCTestCase {
         XCTAssertEqual(calls.total, 0)
         ChatMessageMenu.perform(.copy, message: message, contextTurn: nil, actions: callbacks)
         XCTAssertEqual(calls.texts, ["copy:synthetic body"])
+    }
+
+    func testAttentionActionIsAssistantOnlyAndFollowsTheFlag() {
+        XCTAssertFalse(ids(role: "assistant").contains(.notForMe))
+        XCTAssertFalse(ids(role: "assistant").contains(.shouldHaveFlagged))
+        XCTAssertNil(ChatMessageMenu.attentionBarItem(role: "assistant", flagged: true, wired: false))
+        XCTAssertNil(ChatMessageMenu.attentionBarItem(role: "user", flagged: true, wired: true))
+        XCTAssertNil(ChatMessageMenu.attentionBarItem(role: "system", flagged: false, wired: true))
+
+        func wired(role: String, flagged: Bool, point: ChatMessageMenu.EntryPoint) -> [(ChatMessageMenu.Action, String)] {
+            let calls = Calls()
+            var callbacks = actions(calls)
+            callbacks.attentionFeedback = { _, _ in }
+            let snapshot = ChatMessageMenu.Snapshot(role: role, busy: false, userIndex: nil,
+                                                    contextTurn: nil, actions: callbacks, attentionFlagged: flagged)
+            return leaves(ChatMessageMenu.entries(snapshot: snapshot, entryPoint: point, dispatch: { _ in }))
+                .map { ($0.id, $0.title) }
+        }
+        for point in [ChatMessageMenu.EntryPoint.contextMenu, .moreActions] {
+            let plain = wired(role: "assistant", flagged: false, point: point)
+            XCTAssertEqual(plain.last?.0, .shouldHaveFlagged)
+            XCTAssertEqual(plain.last?.1, "Should have flagged me")
+            XCTAssertFalse(plain.map(\.0).contains(.notForMe))
+            let flagged = wired(role: "assistant", flagged: true, point: point)
+            XCTAssertEqual(flagged.last?.0, .notForMe)
+            XCTAssertEqual(flagged.last?.1, "Not for me")
+            XCTAssertFalse(flagged.map(\.0).contains(.shouldHaveFlagged))
+            XCTAssertFalse(wired(role: "user", flagged: true, point: point).map(\.0).contains(.notForMe))
+            XCTAssertFalse(wired(role: "system", flagged: true, point: point).map(\.0).contains(.notForMe))
+        }
+        let flaggedItem = ChatMessageMenu.attentionBarItem(role: "assistant", flagged: true, wired: true)
+        XCTAssertEqual(flaggedItem?.title, "Not for me")
+        XCTAssertEqual(flaggedItem?.symbol, "bell.slash")
+        XCTAssertEqual(flaggedItem?.action, ChatMessageMenu.notForMeActionID)
+        let otherItem = ChatMessageMenu.attentionBarItem(role: "assistant", flagged: false, wired: true)
+        XCTAssertEqual(otherItem?.title, "Should have flagged me")
+        XCTAssertEqual(otherItem?.symbol, "exclamationmark.bubble")
+        XCTAssertEqual(otherItem?.action, ChatMessageMenu.missedAskActionID)
     }
 }
