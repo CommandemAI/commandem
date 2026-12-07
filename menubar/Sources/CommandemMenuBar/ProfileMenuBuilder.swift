@@ -332,7 +332,8 @@ struct ProfileFooterSummary: Equatable {
     var ageSeconds: Int? = nil
 
     /// The highest window among the default accounts, shown from 80 percent.
-    static func make(rows: [FleetUsageRow]?, defaultAccounts: [String: String], now: Date = Date()) -> ProfileFooterSummary {
+    static func make(rows: [FleetUsageRow]?, defaultAccounts: [String: String], focus: String? = nil,
+                     now: Date = Date()) -> ProfileFooterSummary {
         guard let rows else { return ProfileFooterSummary() }
         let presentedRows = AccountUsageFreshness.rows(rows, capturedAt: nil, now: now, forceStale: false)
         var best: (pct: Double, row: FleetUsageRow, account: String)?
@@ -341,6 +342,16 @@ struct ProfileFooterSummary: Equatable {
             for row in ProfileUsageText.subscriptionRows(presentedRows, provider: provider, account: account) {
                 guard let pct = row.used_pct, pct.isFinite, pct >= (best?.pct ?? showAtPercent) else { continue }
                 if best == nil || pct > best!.pct { best = (pct, row, account) }
+            }
+        }
+        // Nothing is at risk: show the provider the owner just acted on (the
+        // account they switched to), at any value, so a switch to a quiet
+        // account does not blank the row (owner report 2026-12-07).
+        if best == nil, let focus {
+            let account = defaultAccounts[focus] ?? "default"
+            for row in ProfileUsageText.subscriptionRows(presentedRows, provider: focus, account: account) {
+                guard let pct = row.used_pct, pct.isFinite, pct >= (best?.pct ?? 0) else { continue }
+                best = (pct, row, account)
             }
         }
         guard let best else { return ProfileFooterSummary() }

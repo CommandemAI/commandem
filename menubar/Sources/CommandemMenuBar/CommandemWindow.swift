@@ -2751,7 +2751,8 @@ struct CommandemWindowView: View {
     private func statusToast(_ message: String) -> some View {
         StatusToastView(message: message,
                         actionTitle: model.flashAction?.title,
-                        onAction: { if let action = model.flashAction { model.performFlashAction(id: action.id) } })
+                        onAction: { if let action = model.flashAction { model.performFlashAction(id: action.id) } },
+                        onClose: model.flashAction == nil ? nil : { model.dismissFlash() })
         .padding(.bottom, 36)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }

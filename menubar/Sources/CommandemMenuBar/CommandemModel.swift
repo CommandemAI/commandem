@@ -1036,11 +1036,31 @@ final class CommandemModel {
     }
 
     /// Actionable flashes persist until explicitly acted on or replaced.
-    func flash(_ message: String, actionTitle: String, action: @escaping () -> Void) {
+    /// `autoDismissAfter` is opt-in: a recovery action (created-project open)
+    /// must wait for the owner, while a confirmation with Undo can lapse.
+    func flash(_ message: String, actionTitle: String, autoDismissAfter: TimeInterval? = nil,
+               action: @escaping () -> Void) {
         toastClear?.cancel()
         toastClear = nil
         toast = message
-        flashAction = ActionFlash(title: actionTitle, perform: action)
+        let flash = ActionFlash(title: actionTitle, perform: action)
+        flashAction = flash
+        if let lifetime = autoDismissAfter {
+            toastClear = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(max(0, lifetime) * 1_000_000_000))
+                // Only the flash that scheduled this lapse may clear it; a
+                // newer toast or an Undo already replaced or consumed it.
+                if !Task.isCancelled, self?.flashAction?.id == flash.id { self?.dismissFlash() }
+            }
+        }
+    }
+
+    /// The toast's close button: drop the message and its action together.
+    func dismissFlash() {
+        toastClear?.cancel()
+        toastClear = nil
+        flashAction = nil
+        toast = nil
     }
 
     func performFlashAction(id: UUID) {
