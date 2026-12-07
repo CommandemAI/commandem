@@ -168,9 +168,13 @@ development-only tooling (`@raycast/eslint-config`, `typescript`,
 ## Fixtures from third-party tools
 
 The checked-in Muse adapter schema under
-`internal/agents/testdata/muse/schema/` is a hand-authored Commandem test
-fixture. It covers the messages used by the fake peer. Real CLI schema
-exports used for local development stay outside the public tree.
+`internal/agents/testdata/muse/schema/` (`msp.schema.json` and
+`manifest.json`) is a hand-authored Commandem test fixture for the fake
+peer. The schema comment states that it is synthetic and is not the Muse
+CLI export or a full protocol specification. That directory has no
+separate license file. The fixture is Commandem work and is covered by
+the repository Apache-2.0 `LICENSE`. Real CLI schema exports used for
+local development stay outside the public tree.
 
 
 ## Anthropic / external CLIs
