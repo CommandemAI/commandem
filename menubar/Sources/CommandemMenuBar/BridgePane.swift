@@ -95,7 +95,7 @@ enum BridgeLive {
         return brief.failedRuns.map {
             BridgeFinishedRun(id: $0.runID, project: $0.project, task: $0.label,
                               outcome: $0.kind == "killed" ? "Stopped" : "Failed",
-                              failed: true, finishedAt: $0.endedAt, who: "")
+                              failed: true, finishedAt: $0.endedAt, who: "", runID: $0.runID, branch: $0.branch)
         }
     }
 

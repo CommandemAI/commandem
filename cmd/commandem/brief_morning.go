@@ -38,7 +38,7 @@ func cmdBriefMorning(cmd *cobra.Command) int {
 	var notes []string
 	if store, err := agents.LoadStoreReadOnly(); err == nil {
 		for _, r := range store.ListRuns() {
-			in.Runs = append(in.Runs, morningbrief.Run{RunID: r.RunID, Project: r.Project, Task: r.Task, Phase: string(r.Phase), Reason: briefRunReason(r), EndedAt: r.EndedAt})
+			in.Runs = append(in.Runs, morningbrief.Run{RunID: r.RunID, Branch: r.WorktreeBranch, Project: r.Project, Task: r.Task, Phase: string(r.Phase), Reason: briefRunReason(r), EndedAt: r.EndedAt})
 		}
 	} else {
 		notes = append(notes, "the run ledger could not be read, so finished and failed runs are missing: "+err.Error())
