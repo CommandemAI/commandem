@@ -298,10 +298,14 @@ enum AnnounceWatch {
     /// What reaches the chat for a record: a known command goes bare, an
     /// unknown command is never sent as text (nil), and a note is the composed
     /// operator-note text.
-    enum Wire: Equatable { case note(String), bare(String), none }
+    enum Wire: Equatable { case note(String), bare(String), reload(reason: String, force: Bool), none }
     static func wire(for rec: AnnounceRecord, composed: String) -> Wire {
         guard let command = rec.command else { return .note(composed) }
-        return command == "compact" ? .bare("/compact") : .none
+        switch command {
+        case "compact": return .bare("/compact")
+        case "reload": return .reload(reason: rec.reason ?? "", force: rec.force ?? false)
+        default: return .none
+        }
     }
 
     @discardableResult
@@ -342,6 +346,8 @@ enum AnnounceWatch {
                 case .note(let note):
                     chat.send(note, authorship: .relayed, automaticReason: .operatorNote,
                               announceObservation: AnnounceDeliveryObservation(id: rec.id, lane: chat.announceAddress))
+                case .reload(let reason, let force):
+                    chat.handleReloadRequest(ChatReloadRequest(reason: reason, force: force))
                 case .none:
                     break
                 }
@@ -395,6 +401,9 @@ struct AnnounceRecord: Codable {
     // "compact" is known: it is sent bare, exactly as the composer's Compact
     // button sends it, never inside the operator-note header.
     var command: String? = nil
+    // Reload only (additive): why, and whether a running turn may be interrupted.
+    var reason: String? = nil
+    var force: Bool? = nil
 
     var createdDate: Date? {
         guard let s = created_at, !s.isEmpty else { return nil }
