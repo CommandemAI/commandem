@@ -21,9 +21,9 @@ extension Notification.Name {
 /// Which pane: the owner's layout is Chat on the left and the Roadmap as the
 /// second pane, and the first version only ever routed to the PRIMARY pane,
 /// so Cmd+F over the roadmap went to the chat. Each pane now carries an
-/// invisible PaneMarker naming what it shows; Cmd+F goes to the pane of the
-/// most recent click in that window (VS Code's "last focused group"), else
-/// the pane holding the first responder, else the pane under the pointer.
+/// invisible PaneMarker naming what it shows; Cmd+F goes to the pane holding the
+/// first responder, else the pane of the most recent click in that window
+/// (VS Code's "last focused group"), else the pane under the pointer.
 ///
 /// A Files pane focuses its filter -- UNLESS its inline source editor is
 /// showing, in which case the pane target declines the request (its
@@ -200,16 +200,19 @@ final class FindShortcutController {
             markers.filter { $0.1.contains(point) }
                 .min { $0.1.width * $0.1.height < $1.1.width * $1.1.height }?.0
         }
-        // A toolbar or other out-of-pane click must not mask valid text focus.
-        if let click = lastClick, click.window == key.windowNumber,
-           let clickedMarker = marker(at: click.point) {
-            return clickedMarker
-        }
+        // Keyboard focus wins (owner report 2026-12-06: focus in the right
+        // pane, Cmd-1 acted on the left because an earlier click there
+        // outranked it). The last click is the fallback when no pane holds
+        // focus, so a toolbar or out-of-pane click never masks valid focus.
         if let responder = key.firstResponder as? NSView, responder.window === key {
             let r = responder.convert(responder.bounds, to: nil)
             if let focusedMarker = marker(at: NSPoint(x: r.midX, y: r.midY)) {
                 return focusedMarker
             }
+        }
+        if let click = lastClick, click.window == key.windowNumber,
+           let clickedMarker = marker(at: click.point) {
+            return clickedMarker
         }
         return marker(at: key.mouseLocationOutsideOfEventStream)
     }
