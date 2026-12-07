@@ -93,6 +93,9 @@ type Receipt struct {
 	MatchingLanes  int           `json:"matching_lanes"`
 	Reason         ReceiptReason `json:"reason"`
 	LaneName       string        `json:"lane_name,omitempty"`
+	// NotAcceptedReason (additive) says why a STORED named note has not reached
+	// a live lane: the first failed accept condition the app observed.
+	NotAcceptedReason string `json:"not_accepted_reason,omitempty"`
 }
 
 // ReceiptDir is separate from the transient staging directory so consuming a
