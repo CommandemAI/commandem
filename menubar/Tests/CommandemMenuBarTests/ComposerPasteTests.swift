@@ -89,9 +89,27 @@ final class ComposerPasteTests: XCTestCase {
         pb.setString("https://example.com/pic.png", forType: .string)
         pb.setData(png(), forType: .png)
         XCTAssertEqual(run(pb).0, .notAttachment)
+        XCTAssertFalse(ComposerPaste.hasAttachment(pb), "a URL beside image bytes stays text")
         let text = pasteboard()
         text.setString("hello", forType: .string)
         XCTAssertEqual(run(text).0, .notAttachment)
+    }
+
+    /// A screenshot copy puts the file name in public.utf8-plain-text beside
+    /// the PNG bytes. That name used to veto the bytes, so Cmd-V inserted the
+    /// name and attached nothing.
+    func testScreenshotFileNameBesideImageBytesAttaches() throws {
+        let pb = pasteboard()
+        pb.declareTypes([.string, .png], owner: nil)
+        pb.setString("Screenshot 2026-12-06 at 4.50.00 PM.png", forType: .string)
+        pb.setData(png(), forType: .png)
+        XCTAssertTrue(ComposerPaste.bareImageFileName("Screenshot 2026-12-06 at 4.50.00 PM.png"))
+        XCTAssertFalse(ComposerPaste.bareImageFileName("https://example.com/pic.png"))
+        XCTAssertTrue(ComposerPaste.hasAttachment(pb))
+        let (outcome, added) = run(pb)
+        XCTAssertEqual(outcome, .attached(1))
+        XCTAssertEqual(added.count, 1)
+        XCTAssertNotNil(Data(base64Encoded: try XCTUnwrap(added.first)))
     }
 
     func testImageFileAttachesAndANonImageFileDoesNot() throws {
@@ -175,6 +193,12 @@ final class ComposerPasteTests: XCTestCase {
         tv.paste(nil)
         XCTAssertTrue(seen === pb)
         XCTAssertEqual(tv.string, "draft", "an image paste must not touch the draft text")
+        seen = nil
+        tv.pasteAsPlainText(nil)
+        XCTAssertTrue(seen === pb, "Paste and Match Style uses the same image hook")
+        XCTAssertEqual(tv.string, "draft")
+        let item = NSMenuItem(title: "Paste and Match Style", action: #selector(NSTextView.pasteAsPlainText(_:)), keyEquivalent: "")
+        XCTAssertTrue(tv.validateUserInterfaceItem(item))
     }
 
     // Durable screenshots (Mission m-4bd9e63b): a pasted TEXT path to a temp

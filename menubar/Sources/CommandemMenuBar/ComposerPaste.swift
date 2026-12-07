@@ -76,6 +76,21 @@ enum ComposerPaste {
         (UTType(filenameExtension: url.pathExtension.lowercased()))?.conforms(to: .image) == true
     }
 
+    /// One image file name or path, with no URL scheme. A screenshot copy puts
+    /// that name in public.utf8-plain-text beside the image bytes. A URL or
+    /// any other text stays a text paste.
+    static func bareImageFileName(_ text: String) -> Bool {
+        var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.hasPrefix("\""), t.hasSuffix("\""), t.count > 1 {
+            t = String(t.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard !t.isEmpty, t.count <= 400, !t.contains("\n"), !t.contains("\r"),
+              !t.contains("://") else { return false }
+        let name = (t as NSString).lastPathComponent
+        guard !name.isEmpty, name != "/", name != "." else { return false }
+        return isImageFile(URL(fileURLWithPath: name))
+    }
+
     /// True when `handle` would treat the pasteboard as an attachment (image
     /// file, file promise, raw image data or a temp-image path), without
     /// decoding anything. Edit > Paste validation asks this: NSTextView with
@@ -90,7 +105,9 @@ enum ComposerPaste {
         if hasFiles { return true }
         if let s = pb.string(forType: .string) {
             if tempImagePath(fromText: s) != nil { return true }
-            // Copied text with an image stays a text paste (see handle).
+            // A screenshot file name beside image bytes is still an attachment.
+            // Any other copied text with an image stays a text paste (see handle).
+            if bareImageFileName(s), hasRaw { return true }
             if !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
         }
         return hasRaw
@@ -110,8 +127,10 @@ enum ComposerPaste {
         }
         guard !files.isEmpty || !promises.isEmpty || raw != nil else { return .notAttachment }
         // Copied text with an image (a web page, a document) stays a text paste.
+        // A screenshot file name is not that text: the bytes beside it attach.
         if files.isEmpty, promises.isEmpty, let s = pb.string(forType: .string),
-           !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .notAttachment }
+           !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           !bareImageFileName(s) { return .notAttachment }
         guard supportsImages else { return .unsupported }
 
         if !files.isEmpty {
