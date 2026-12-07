@@ -157,7 +157,17 @@ func ledgerFixture(t *testing.T) (dir string) {
 func runLedger(t *testing.T, env []string, args ...string) (string, int) {
 	t.Helper()
 	root := scopeRepoRoot(t)
-	cmd := exec.Command("python3", append([]string{filepath.Join(root, "scripts", "flaky-ledger.py")}, args...)...)
+	script := filepath.Join(root, "scripts", "flaky-ledger.py")
+	// The ledger runs in a subprocess. Register its source with the Go
+	// test cache so changes to the classifier rerun its fixture tests.
+	f, err := os.Open(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("python3", append([]string{script}, args...)...)
 	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, env...)
 	out, err := cmd.CombinedOutput()
 	code := 0
