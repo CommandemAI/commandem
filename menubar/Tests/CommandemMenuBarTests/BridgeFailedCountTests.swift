@@ -41,3 +41,33 @@ final class BridgeFailedCountTests: XCTestCase {
         XCTAssertEqual(BridgeLive.applyFailedCount(from: nil, to: f)?.failedLastDay, 3)
     }
 }
+
+/// The list under the tile comes from the same Go source as its count.
+final class BridgeFailedListTests: XCTestCase {
+    private func brief(runs: Int) throws -> MorningBrief {
+        let items = (0..<runs).map { "{\"project\":\"P\",\"run_id\":\"run-\($0)\",\"label\":\"task \($0)\",\"ended_at\":\"2026-12-06T10:00:00Z\",\"kind\":\"\($0 == 1 ? "killed" : "failed")\"}" }
+        let json = "{\"morning_brief\":{\"day\":\"d\",\"headline\":\"h\",\"quiet\":false,\"landed\":[],\"landed_count\":0,\"failed\":[],\"failed_count\":\(runs),\"failed_window_hours\":24,\"failed_by_project\":{\"P\":\(runs)},\"failed_runs\":[\(items.joined(separator: ","))],\"owner_steps\":{\"count\":0,\"items\":[]},\"nightly\":{\"state\":\"passing\"},\"usage\":[],\"dismissed\":false}}"
+        return try XCTUnwrap(MorningBrief.decode(ok: true, output: json))
+    }
+
+    func testDebriefFailedListIsTheGoListAndAgreesWithTheCount() throws {
+        let b = try brief(runs: 3)
+        var input = BridgeInput()
+        input.finished = BridgeLive.liveFinished(receipts: [], brief: b, now: Date())   // receipts saw nothing
+        input.failedRuns = BridgeLive.failedRunRows(from: b)
+        input.failedRecent = []                                                          // the old source: empty
+        let d = try XCTUnwrap(BridgeDashboard.debrief(input: input, scope: .all, failedOnly: true,
+                                                      failedCount: input.finished?.failedLastDay))
+        XCTAssertEqual(d.runs.count, 3)
+        XCTAssertEqual(d.total, 3)
+        XCTAssertEqual(d.runs.map(\.id), ["run-0", "run-1", "run-2"])
+        XCTAssertEqual(d.runs[1].outcome, "Stopped")
+    }
+
+    func testUnreadBriefKeepsTheReceiptList() {
+        var input = BridgeInput()
+        input.failedRecent = []
+        let d = BridgeDashboard.debrief(input: input, scope: .all, failedOnly: true, failedCount: nil)
+        XCTAssertEqual(d?.runs.count, 0)
+    }
+}

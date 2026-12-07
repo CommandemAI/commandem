@@ -284,6 +284,12 @@ enum BridgeDashboard {
     /// (BridgeLive.failedLastDay over every receipt, not the recent cap).
     static func debrief(input: BridgeInput, scope: BridgeScope, failedOnly: Bool, failedCount: Int?) -> BridgeDebrief? {
         if failedOnly {
+            // Same Go source as the count (brief failed_runs); receipts only when
+            // the brief was not read (older CLI or a failed read).
+            if let goRuns = input.failedRuns {
+                let rows = goRuns.filter { scope.project == nil || $0.project == scope.project }
+                return BridgeDebrief(failedOnly: true, runs: Array(rows.prefix(debriefShown)), total: failedCount ?? rows.count)
+            }
             guard let runs = finishedRuns(input.failedRecent, scope: scope) else { return nil }
             return BridgeDebrief(failedOnly: true, runs: Array(runs.prefix(debriefShown)), total: failedCount ?? runs.count)
         }
