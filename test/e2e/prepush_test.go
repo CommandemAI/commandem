@@ -422,3 +422,22 @@ func TestPrePushSplitRoadmapBinding(t *testing.T) {
 	mustHookGit(t, home, work, "commit", "-qm", "chore: roadmap\n\nMission: m-bbbbbbbb")
 	mustHookGit(t, home, work, "push", "-q", "origin", "main")
 }
+
+func TestPrePushRejectsWrongExistingMissionTrailer(t *testing.T) {
+	home := t.TempDir()
+	work := newHookRepo(t, home, "hookproj", prePushManifest)
+	seedSplitHookRoadmap(t, home, work)
+	mustHookGit(t, home, work, "push", "-q", "origin", "main")
+
+	mission := ".commandem/roadmap/missions/m-aaaaaaaa.toml"
+	commitFile(t, home, work, mission,
+		"schema = 1\norder = 2048\nid = \"m-aaaaaaaa\"\ntitle = \"Updated task\"\nstatus = \"now\"\nissue = 99\n",
+		"docs(roadmap): update task\n\nMission: m-bbbbbbbb")
+	_, stderr, code := hookGit(t, home, work, nil, "push", "-q", "origin", "main")
+	if code == 0 || !strings.Contains(stderr, "expected: Mission: m-aaaaaaaa") {
+		t.Fatalf("wrong existing Mission trailer: exit=%d stderr=%s", code, stderr)
+	}
+
+	mustHookGit(t, home, work, "commit", "--amend", "-qm", "docs(roadmap): update task\n\nMission: m-aaaaaaaa")
+	mustHookGit(t, home, work, "push", "-q", "origin", "main")
+}
