@@ -48,8 +48,8 @@ final class ChatTabWidthPlanTests: XCTestCase {
         XCTAssertEqual(result.widths.reduce(0, +) + spacing, ChatTabWidthPlan.defaultMinWidth * 2 + spacing + 20, accuracy: 0.01)
     }
 
-    func testShortSelectedTitleGetsItsReadableMinimumWhenSpaceIsAvailable() {
-        let result = ChatTabWidthPlan.plan(naturalWidths: [50, 60], selectedIndex: 0,
+    func testShortSelectedTitleGetsItsSelectedMinimumWhenSpaceIsAvailable() {
+        let result = ChatTabWidthPlan.plan(naturalWidths: [20, 24], selectedIndex: 0,
                                             availableWidth: 300, spacing: spacing)
         XCTAssertEqual(result.widths, [ChatTabWidthPlan.defaultSelectedMinWidth, ChatTabWidthPlan.defaultMinWidth])
         XCTAssertFalse(result.overflowing)
@@ -102,11 +102,11 @@ final class ChatTabWidthPlanTests: XCTestCase {
     }
 
     func testOverflowsWhenEvenFloorWidthsDoNotFit() {
-        // 5 chips, floor defaultMinWidth each (none selected) -> floor total = 5*72 + 4*6 = 384.
-        // Only 300pt available: must overflow, every chip pinned at its floor.
+        // 5 chips at the icon-only floor (none selected): 5 * 28 + 4 * spacing.
+        // Only 100pt available: must overflow, every chip pinned at its floor.
         let natural: [CGFloat] = Array(repeating: 220, count: 5)
         let result = ChatTabWidthPlan.plan(naturalWidths: natural, selectedIndex: nil,
-                                            availableWidth: 300, spacing: spacing)
+                                            availableWidth: 100, spacing: spacing)
         XCTAssertTrue(result.overflowing)
         XCTAssertEqual(result.widths, Array(repeating: ChatTabWidthPlan.defaultMinWidth, count: 5))
     }
@@ -114,7 +114,7 @@ final class ChatTabWidthPlanTests: XCTestCase {
     func testOverflowSelectedChipStillGetsItsOwnLargerFloor() {
         let natural: [CGFloat] = Array(repeating: 220, count: 5)
         let result = ChatTabWidthPlan.plan(naturalWidths: natural, selectedIndex: 1,
-                                            availableWidth: 300, spacing: spacing)
+                                            availableWidth: 100, spacing: spacing)
         XCTAssertTrue(result.overflowing)
         XCTAssertEqual(result.widths[1], ChatTabWidthPlan.defaultSelectedMinWidth)
         for (i, w) in result.widths.enumerated() where i != 1 {
@@ -167,11 +167,31 @@ final class ChatTabWidthPlanTests: XCTestCase {
 }
 
 extension ChatTabWidthPlanTests {
-    func testReadableMinimumShowsAtLeastTenCharactersOfCaption() {
-        let font = NSFont.systemFont(ofSize: 12)
-        let ten = ("nnnnnnnnnn" as NSString).size(withAttributes: [.font: font]).width
-        XCTAssertGreaterThanOrEqual(ChatTabWidthPlan.defaultMinWidth - ChatTabWidthPlan.chipChromeWidth, ten)
-        XCTAssertGreaterThan(ChatTabWidthPlan.defaultMinWidth, 100, "the old 72pt floor left room for one letter")
-        XCTAssertGreaterThan(ChatTabWidthPlan.defaultSelectedMinWidth, ChatTabWidthPlan.defaultMinWidth)
+    /// Owner 2026-12-05, Chrome as the reference: tabs shrink to the icon
+    /// alone before anything scrolls. The unselected floor is the icon-only
+    /// width; the selected tab keeps room for its icon and close button.
+    func testIconOnlyFloorIs28AndSelectedKeepsIconAndClose() {
+        XCTAssertEqual(ChatTabWidthPlan.iconOnlyWidth, 28)
+        XCTAssertEqual(ChatTabWidthPlan.defaultMinWidth, ChatTabWidthPlan.iconOnlyWidth)
+        XCTAssertEqual(ChatTabWidthPlan.defaultSelectedMinWidth, ChatTabWidthPlan.selectedIconOnlyWidth)
+        // 4 pad + 20 icon box + 4 + 16 close + 4 pad
+        XCTAssertGreaterThanOrEqual(ChatTabWidthPlan.selectedIconOnlyWidth, 48)
+        XCTAssertGreaterThan(ChatTabWidthPlan.captionMinWidth, ChatTabWidthPlan.chipChromeWidth)
+    }
+
+    /// Crowded fixture where icon-only tabs fit but readable (120pt) tabs do
+    /// not: must NOT overflow, and every unselected tab lands on exactly 28.
+    func testCrowdedStripShrinksToIconOnlyBeforeOverflowing() {
+        let natural: [CGFloat] = Array(repeating: 160, count: 12)
+        let available = 28 * 11 + 50 + spacing * 11  // exactly icon-only
+        let result = ChatTabWidthPlan.plan(naturalWidths: natural, selectedIndex: 4,
+                                            availableWidth: available, spacing: spacing)
+        XCTAssertFalse(result.overflowing, "icon-only tabs fit, so nothing scrolls")
+        for (i, w) in result.widths.enumerated() {
+            XCTAssertEqual(w, i == 4 ? 50 : 28, accuracy: 0.01, "tab \(i)")
+        }
+        let tooNarrow = ChatTabWidthPlan.plan(naturalWidths: natural, selectedIndex: 4,
+                                               availableWidth: available - 1, spacing: spacing)
+        XCTAssertTrue(tooNarrow.overflowing, "scrolling starts only when even icon-only tabs do not fit")
     }
 }
