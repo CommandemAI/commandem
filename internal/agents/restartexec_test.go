@@ -8,7 +8,7 @@ import (
 )
 
 func TestRestartActionFirstCompactionStillCompacts(t *testing.T) {
-	kind, ev := restartAction(compactDecision{Send: true, Action: compactActionCompact, Reason: "boundary", Tokens: 300000}, 1, "s1", func() string { return "BRIEF" })
+	kind, ev := restartAction(compactDecision{Send: true, Action: compactActionCompact, Reason: "boundary", Tokens: 300000}, 0, "s1", func() string { return "BRIEF" })
 	if kind != "compact" || ev.Event != "" {
 		t.Fatalf("first compaction must send /compact, not restart: %q %+v", kind, ev)
 	}
@@ -16,7 +16,7 @@ func TestRestartActionFirstCompactionStillCompacts(t *testing.T) {
 
 func TestRestartActionEmitsTheRequestWithBriefAndSession(t *testing.T) {
 	d := compactDecision{Send: true, Action: compactActionRestart, Reason: "boundary", Tokens: 312000}
-	kind, ev := restartAction(d, 1, "old-session", func() string { return "BRIEF" })
+	kind, ev := restartAction(d, 0, "old-session", func() string { return "BRIEF" })
 	if kind != "restart" || ev.Event != "restart_requested" || ev.Text != "BRIEF" || ev.Session != "old-session" || ev.PromptTokens != 312000 {
 		t.Fatalf("restart request: %q %+v", kind, ev)
 	}
@@ -25,7 +25,7 @@ func TestRestartActionEmitsTheRequestWithBriefAndSession(t *testing.T) {
 	}
 	for reason, want := range map[string]string{"idle": "cache TTL", "handoff": "handoff"} {
 		d.Reason = reason
-		if _, e := restartAction(d, 1, "s", func() string { return "B" }); !strings.Contains(e.Message, want) {
+		if _, e := restartAction(d, 0, "s", func() string { return "B" }); !strings.Contains(e.Message, want) {
 			t.Fatalf("%s reason text: %q", reason, e.Message)
 		}
 	}
@@ -33,8 +33,10 @@ func TestRestartActionEmitsTheRequestWithBriefAndSession(t *testing.T) {
 
 func TestRestartActionNeverWithAQueuedTurnOrWithoutADecision(t *testing.T) {
 	d := compactDecision{Send: true, Action: compactActionRestart, Reason: "ceiling", Tokens: 450000}
-	if kind, ev := restartAction(d, 2, "s", func() string { return "B" }); kind != "none" || ev.Event != "" {
-		t.Fatalf("a queued turn means not between turns: %q %+v", kind, ev)
+	for _, queued := range []int32{1, 2} {
+		if kind, ev := restartAction(d, queued, "s", func() string { return "B" }); kind != "none" || ev.Event != "" {
+			t.Fatalf("pending=%d means not between turns: %q %+v", queued, kind, ev)
+		}
 	}
 	if kind, _ := restartAction(compactDecision{}, 0, "s", func() string { return "B" }); kind != "none" {
 		t.Fatalf("no decision, no action: %q", kind)

@@ -68,7 +68,8 @@ func ParseStandingRules(md string) []restartbrief.Rule {
 // gatherRestartInput assembles the brief input for a lane. Owner messages are
 // the lane's own "user" turns in order; Build keeps the last five.
 func gatherRestartInput(opts ChatOpts, tail []tailMsg, src restartSources) restartbrief.Input {
-	in := restartbrief.Input{HandoffPath: handoffnote.Path(opts.Project)}
+	home, _ := os.UserHomeDir()
+	in := restartbrief.Input{HandoffPath: handoffnote.Path(opts.Project), Home: home}
 	if src.Steps != nil {
 		in.OpenSteps = src.Steps()
 	}
@@ -107,7 +108,7 @@ func restartReasonText(d compactDecision) string {
 // fresh session with the brief) or "none" (not between turns: a turn is
 // queued). The first compaction since a restart is always a plain compact.
 func restartAction(d compactDecision, pending int32, session string, brief func() string) (kind string, ev ChatEvent) {
-	if !d.Send || pending > 1 {
+	if !d.Send || pending > 0 {
 		return "none", ChatEvent{}
 	}
 	if d.Action != compactActionRestart {
