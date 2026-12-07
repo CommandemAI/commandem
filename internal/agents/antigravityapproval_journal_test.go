@@ -37,9 +37,76 @@ func journalRows(t *testing.T, want int) []map[string]any {
 	}
 }
 
-func TestAntigravityJournalUncertainShellInFullIsPrompted(t *testing.T) {
-	g, decisions, ev := newTestAntigravityGate(t, "bypassPermissions")
-	conn := dialAntigravityHook(t, g, `{"tool_name":"Bash","tool_input":{"command":"$(echo ls)"},"tool_use_id":"tu-unc"}`)
+func TestAntigravityJournalUncertainShellInFullIsAllowedAndDisclosed(t *testing.T) {
+	g, _, ev := newTestAntigravityGate(t, "bypassPermissions")
+	conn := dialAntigravityHook(t, g, `{"tool_name":"Bash","tool_input":{"command":"echo 'unterminated"},"tool_use_id":"tu-unc"}`)
+	defer conn.Close()
+	if d := readAntigravityDecision(t, conn); d.Decision != "allow" {
+		t.Fatalf("decision = %q, want allow without a card", d.Decision)
+	}
+	select {
+	case e := <-ev:
+		if e.Event == "confirm" {
+			t.Fatalf("unexpected card: %+v", e)
+		}
+	default:
+	}
+	rows := journalRows(t, 1)
+	if len(rows) != 1 {
+		t.Fatalf("want exactly one journal row, got %d: %v", len(rows), rows)
+	}
+	r := rows[0]
+	if r["cause"] != CauseUnclassifiableShell || r["prompted"] != false || r["mode"] != "bypassPermissions" ||
+		r["resolution"] != ResolutionAuto || r["decision"] != "allow" || r["v"] != float64(2) {
+		t.Fatalf("row = %v", r)
+	}
+}
+
+// Control: allowed-because-unclassifiable never bypasses the protected paths
+// (security review grok1, 2026-12-06). Each must reach a card, not an allow.
+func TestAntigravityFullNeverAllowsProtectedReachByUncertainty(t *testing.T) {
+	for name, command := range map[string]string{
+		"cd-glob-rm":       "cd .agents && rm -rf ./*",
+		"rm-glob":          "rm -rf .agents/*",
+		"cd-glob-redirect": "cd .agents && echo x > hooks.jso?",
+		"uncertain-hooks":  "ls | tee hooks.json",
+		"uncertain-glob":   "ls | xargs rm -rf ./*",
+		"uncertain-var":    "ls | xargs rm -rf $TARGET",
+	} {
+		t.Run(name, func(t *testing.T) {
+			g, decisions, ev := newTestAntigravityGate(t, "bypassPermissions")
+			payload, _ := json.Marshal(map[string]any{"tool_name": "Bash", "tool_input": map[string]string{"command": command}, "tool_use_id": "tu-prot"})
+			conn := dialAntigravityHook(t, g, string(payload))
+			defer conn.Close()
+			// Stopped means a card, or an outright deny; never an allow.
+			decided := make(chan string, 1)
+			go func() { decided <- readAntigravityDecision(t, conn).Decision }()
+			select {
+			case e := <-ev:
+				if e.Event == "confirm" {
+					// Settle the held call so the reader goroutine ends before teardown.
+					decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "deny", Source: "chat"}
+					<-decided
+					return
+				}
+				if d := <-decided; d != "deny" {
+					t.Fatalf("%q decision = %q", command, d)
+				}
+			case d := <-decided:
+				if d != "deny" {
+					t.Fatalf("%q was allowed in Full auto", command)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatalf("%q was not stopped for the owner", command)
+			}
+		})
+	}
+}
+
+// Control: outside Full the same command still reaches the owner.
+func TestAntigravityUncertainShellOutsideFullStillPrompts(t *testing.T) {
+	g, decisions, ev := newTestAntigravityGate(t, "default")
+	conn := dialAntigravityHook(t, g, `{"tool_name":"Bash","tool_input":{"command":"$(echo ls)"},"tool_use_id":"tu-unc2"}`)
 	defer conn.Close()
 	select {
 	case e := <-ev:
@@ -47,20 +114,11 @@ func TestAntigravityJournalUncertainShellInFullIsPrompted(t *testing.T) {
 			t.Fatalf("want a confirm card, got %+v", e)
 		}
 	case <-time.After(3 * time.Second):
-		t.Fatal("no card for an unclassifiable shell command in Full access")
+		t.Fatal("no card for an unclassifiable shell command outside Full")
 	}
-	decisions <- decisionLine{ConfirmID: "tu-unc", Decision: "allow", Source: "chat"}
-	if d := readAntigravityDecision(t, conn); d.Decision != "allow" {
+	decisions <- decisionLine{ConfirmID: "tu-unc2", Decision: "deny", Source: "chat"}
+	if d := readAntigravityDecision(t, conn); d.Decision != "deny" {
 		t.Fatalf("decision = %q", d.Decision)
-	}
-	rows := journalRows(t, 1)
-	if len(rows) != 1 {
-		t.Fatalf("want exactly one journal row, got %d: %v", len(rows), rows)
-	}
-	r := rows[0]
-	if r["cause"] != CauseUnclassifiableShell || r["prompted"] != true || r["mode"] != "bypassPermissions" ||
-		r["resolution"] != ResolutionOwnerDecision || r["id"] != "tu-unc" || r["v"] != float64(2) {
-		t.Fatalf("row = %v", r)
 	}
 }
 

@@ -408,6 +408,13 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	// scope one to, so each call is its own decision.
 	other := strings.HasPrefix(p.ToolName, antigravityOtherToolPrefix)
 	protectedControl := antigravityProtectedControlCall(g.workingDir, p, shell)
+	// The protected-control walk judges literal operands only. A command it
+	// cannot fully judge (unclassifiable, or a glob/variable that could reach
+	// a protected path after a cd) that names or may reach hooks.json, .agents
+	// or git hooks is never allowed on the strength of being unclassifiable.
+	if p.ToolName == "Bash" && agyMayReachProtected(cmd, shell.Uncertain) {
+		protectedControl = true
+	}
 	oneCallOnly := unscopedEdit || other || shell.Uncertain || protectedControl
 	var actions []policy.GrantAction
 	if !oneCallOnly {
@@ -510,13 +517,22 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		modeCause = CauseModeAcceptEdits
 	}
 	switch {
-	case !isPolicyAsk && g.mode == "bypassPermissions" && !shell.Uncertain && !protectedControl:
-		// Full access auto-approves ordinary calls. The recognized floor,
-		// unclassifiable shell execution and protected controls are handled
-		// before this branch; explicit policy Ask still requires owner consent.
+	case !isPolicyAsk && g.mode == "bypassPermissions" && !protectedControl:
+		// Full access auto-approves ordinary calls. The recognized floor and
+		// protected controls are handled before this branch; explicit policy
+		// Ask still requires owner consent. A shell command the name guard
+		// cannot classify is allowed too (owner rule: alert only on real
+		// problems; the floor above already denied what it could recognize),
+		// and the audit row names that cause so the allowance is disclosed.
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
+		primary, all := modeCause, append([]string{modeCause}, causes...)
+		if shell.Uncertain {
+			// causes[0] is unclassifiable_shell here: no policy Ask and no
+			// protected control reached this branch.
+			primary, all = CauseUnclassifiableShell, append(append([]string{}, causes...), modeCause)
+		}
 		g.respond(conn, journalRow{ID: id, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "allow",
-			Cause: modeCause, Causes: append([]string{modeCause}, causes...), Resolution: ResolutionAuto, Eval: time.Since(t0)})
+			Cause: primary, Causes: all, Resolution: ResolutionAuto, Eval: time.Since(t0)})
 		return
 	case g.approveAll && !shell.Uncertain && !protectedControl && !other && !unscopedEdit && !uncertainEdit &&
 		approveAllEngineBlock(bashCommand(p.ToolName, p.ToolInput), antigravityApproveAllPaths(p), g.workingDir) == "":
