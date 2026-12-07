@@ -705,6 +705,10 @@ final class CommandemChat {
     // The model claude resolved for this session (from system/init). Lets the
     // model menu show what "Default" actually is; empty until the session lands.
     var sessionModel: String = ""
+    /// Sessions this chat was restarted away from by a restart brief, oldest first. Their transcripts stay in history.
+    private(set) var restartedFromSessions: [String] = []
+    func noteRestartedFrom(_ session: String) { restartedFromSessions.append(session) }
+
     private(set) var sessionID: String? = nil {
         // Forward repeated assignments too: a new process can observe the
         // same provider ID, while its binding must begin with no session.
@@ -7698,6 +7702,8 @@ final class CommandemChat {
         }
         if consumeSavedHistoryEvent(ev) { return }
         switch ev.event {
+        case ChatRestartVocab.event:
+            if let request = ChatRestartRequest(ev) { handleRestartRequest(request) }
         case "capabilities":
             // Session-scoped image negotiation. Another provider's event, or a
             // revoke from a session that is not the negotiated one, is ignored;
