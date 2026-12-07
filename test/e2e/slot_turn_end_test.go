@@ -12,6 +12,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -123,16 +124,40 @@ func (l *slotLab) job(label string) *jobView {
 	return nil
 }
 
-func (l *slotLab) waitFor(what string, ok func() bool) {
+// waitFor polls ok for 20s. The optional describe runs only on timeout and its
+// text joins the failure, so a flake names its own state (the job record,
+// slot status and host load) instead of just "timed out".
+func (l *slotLab) waitFor(what string, ok func() bool, describe ...func() string) {
 	l.t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
+	start := time.Now()
+	deadline := start.Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		if ok() {
 			return
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	l.t.Fatalf("timed out waiting for %s", what)
+	extra := ""
+	for _, d := range describe {
+		extra += "\n" + d()
+	}
+	l.t.Fatalf("timed out after %s waiting for %s%s", time.Since(start).Round(time.Millisecond), what, extra)
+}
+
+// diagnose renders what a stuck slot job looked like: its record, the full
+// slot status text, and the host load average.
+func (l *slotLab) diagnose(label string) func() string {
+	return func() string {
+		out := "job record: "
+		if j := l.job(label); j != nil {
+			out += fmt.Sprintf("%+v", *j)
+		} else {
+			out += "none"
+		}
+		st, _ := l.cmd("slot", "status").CombinedOutput()
+		la, _ := exec.Command("/usr/sbin/sysctl", "-n", "vm.loadavg").Output()
+		return out + "\nslot status:\n" + string(st) + "load: " + strings.TrimSpace(string(la))
+	}
 }
 
 // turn starts `sh -c <script>` as its own session leader: the turn.
