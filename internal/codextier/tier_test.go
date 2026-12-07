@@ -153,3 +153,26 @@ func TestGlobalPrefAppliesWhenAccountHasNoOverride(t *testing.T) {
 		t.Fatalf("other account must inherit the pref, got %q", tier)
 	}
 }
+
+func TestClearRemovesOnlyThatAccountOverride(t *testing.T) {
+	isolate(t)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	for _, a := range []string{"work", "home"} {
+		if err := Set(a, TierPriority); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Clear("work"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := Get("work"); ok {
+		t.Fatal("cleared account still has a tier")
+	}
+	if tier, _ := Get("home"); tier != TierPriority {
+		t.Fatalf("clear touched another account: %q", tier)
+	}
+	if err := Clear("never-set"); err != nil {
+		t.Fatalf("clearing an unset account must be a no-op: %v", err)
+	}
+}

@@ -2592,6 +2592,7 @@ Manage native login and accounts; Grok supports list, add, remove, status and lo
 | `--console` | With login (claude only): sign in with an Anthropic Console account (API-credit billing) via claude auth login --console. |
 | `--json` | Emit machine-readable JSON. |
 | `--product-family` | With privacy: consumer, business/commercial/API, or paid/unpaid API as supported by the provider. |
+| `--tier` | With tier (codex only): default, priority or clear. Omit to show the account's tier. An account override wins over the codex_service_tier preference. |
 | `--valid-for` | With a privacy attestation: validity window (1h-8760h). |
 
 ### `commandem backup [flags]`

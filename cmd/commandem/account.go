@@ -16,6 +16,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/antigravitybin"
 	"github.com/CommandemAI/commandem/internal/claudebin"
 	"github.com/CommandemAI/commandem/internal/codexbin"
+	"github.com/CommandemAI/commandem/internal/codextier"
 	privacydata "github.com/CommandemAI/commandem/internal/privacy"
 )
 
@@ -149,6 +150,8 @@ func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON boo
 			fmt.Printf("%s\t%s\t%s\t%s\n", p.Name, label, p.ProductFamily, p.DataUse.Status)
 		}
 		return 0
+	case "tier":
+		return cmdCodexTier(cmd, agent, args, name, asJSON)
 	case "privacy":
 		if len(args) > 2 {
 			fmt.Fprintf(os.Stderr, "commandem: usage: commandem account --agent %s privacy [name] --product-family <family> [--attestation unknown|no_training|training_eligible]\n", agent)
@@ -285,5 +288,56 @@ func claudeAuthAt(verb string, jsonOut bool, profileHome string) int {
 	if verb == "logout" {
 		fmt.Println("commandem: logged out. Use `commandem account login` to sign in again.")
 	}
+	return 0
+}
+
+// cmdCodexTier shows or sets the per-account Codex service tier override
+// (commandem account --agent codex tier [name] [--tier default|priority|clear]).
+// An override wins over the codex_service_tier preference. Setting one can
+// raise spend (priority), so it is refused inside an unattended agent run or a
+// plugin, like the other spend-changing verbs.
+func cmdCodexTier(cmd *cobra.Command, agent string, args []string, name string, asJSON bool) int {
+	if agent != "codex" {
+		fmt.Fprintf(os.Stderr, "commandem: account tier applies only to --agent codex, not %s\n", agent)
+		return 2
+	}
+	if len(args) > 2 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem account --agent codex tier [name] [--tier default|priority|clear]")
+		return 2
+	}
+	value, _ := cmd.Flags().GetString("tier")
+	if value == "" {
+		tier, ok := codextier.Get(name)
+		if !ok {
+			tier = "unset"
+		}
+		if asJSON {
+			return emitJSON(map[string]any{"agent": agent, "account": name, "tier": tier})
+		}
+		fmt.Println(tier)
+		return 0
+	}
+	if value != "clear" && value != codextier.TierDefault && value != codextier.TierPriority {
+		fmt.Fprintf(os.Stderr, "commandem: --tier must be default, priority or clear (got %q)\n", value)
+		return 2
+	}
+	if os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1" {
+		fmt.Fprintln(os.Stderr, "commandem: `account tier` is refused inside an unattended agent run or a plugin-invoked commandem -- it changes dispatch spend. Run it yourself.")
+		return 1
+	}
+	var err error
+	if value == "clear" {
+		err = codextier.Clear(name)
+	} else {
+		err = codextier.Set(name, value)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
+	if asJSON {
+		return emitJSON(map[string]any{"agent": agent, "account": name, "tier": value})
+	}
+	fmt.Printf("%s: codex service tier %s\n", name, value)
 	return 0
 }
