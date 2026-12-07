@@ -6,7 +6,8 @@ enum BotsSnapshotCatalog {
     static let names: [String] = ["bots-section", "bots-builder"].flatMap { kind in
         ["midnight", "light"].flatMap { scheme in ["980", "520"].map { "\(kind)-\(scheme)-\($0).png" } }
     } + ["midnight", "light"].map { "bots-fleet-\($0)-980.png" }
-        + ["midnight", "light"].map { "bots-history-error-\($0)-980.png" } + AgentProfileSnapshotCatalog.names
+        + ["midnight", "light"].map { "bots-history-error-\($0)-980.png" }
+        + ["midnight", "light"].map { "agent-editor-\($0)-760.png" } + AgentProfileSnapshotCatalog.names
 }
 
 extension Snapshot {
@@ -78,6 +79,24 @@ extension Snapshot {
                         .themedForeground()
                         .tint(Color(hex: theme.accent))
                         .preferredColorScheme(dark ? .dark : .light)
+                    }
+                }
+                // The agent editor's routing row: "Role: none", no Crew wording.
+                do {
+                    var fields = AgentEditorFields()
+                    fields.name = "Reviewer"; fields.description = "Reviews changes before they land."
+                    fields.routingEngine = "claude"; fields.modelID = "sonnet"; fields.personaRole = "reviewer"
+                    fields.system = "Review the diff for bugs and risk."
+                    let editor = AgentEditorModel()
+                    editor.seedLoaded(fields, slug: "reviewer")
+                    shot("agent-editor-" + (dark ? "midnight" : "light") + "-760", into: dir, size: CGSize(width: 760, height: 760)) {
+                        AgentBuilderEditorView(model: editor, project: "Harbor", commandemPath: nil, fixture: true)
+                            .padding(Space.lg)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .themedSurface(.base, fallback: Color.clear)
+                            .themedForeground()
+                            .tint(Color(hex: theme.accent))
+                            .preferredColorScheme(dark ? .dark : .light)
                     }
                 }
                 for width in [980, 520] {
