@@ -55,6 +55,9 @@ func deriveAutoClose(s *Squadron, observe func(Member) string) (bool, []AutoClos
 // AutoCloseProbe verifies immutable head IDs within the squadron's registered
 // repository. Lease state is supplied by the same L5 projection used by show.
 type AutoCloseProbe struct {
+	// lastFail names the most recent failed git call so a load flake reads as
+	// what it was (command, duration, load), not a bare "unverified".
+	lastFail        *probeFailure
 	ctx             context.Context
 	repo            string
 	common          os.FileInfo
@@ -62,8 +65,26 @@ type AutoCloseProbe struct {
 	checkoutMatches func(Member, string) bool
 }
 
+// ProbeLoad reports the host load average for failure messages; the command
+// layer wires it. Nil omits load.
+var ProbeLoad func() float64
+
+type probeFailure struct {
+	args    string
+	elapsed time.Duration
+	err     error
+}
+
+func (f *probeFailure) describe() string {
+	load := ""
+	if ProbeLoad != nil {
+		load = fmt.Sprintf(", host load %.1f", ProbeLoad())
+	}
+	return fmt.Sprintf("last failed call: git %s after %s: %v%s", f.args, f.elapsed.Round(time.Millisecond), f.err, load)
+}
+
 func NewAutoCloseProbe(ctx context.Context, repo string, leaseState func(GitState) wblease.State, checkoutMatches func(Member, string) bool) AutoCloseProbe {
-	p := AutoCloseProbe{ctx: ctx, repo: repo, leaseState: leaseState, checkoutMatches: checkoutMatches}
+	p := AutoCloseProbe{lastFail: &probeFailure{}, ctx: ctx, repo: repo, leaseState: leaseState, checkoutMatches: checkoutMatches}
 	if repo != "" {
 		p.common = p.commonDir(repo)
 	}
@@ -72,7 +93,11 @@ func NewAutoCloseProbe(ctx context.Context, repo string, leaseState func(GitStat
 
 func (p AutoCloseProbe) git(dir string, args ...string) (string, error) {
 	cmd := safegit.Command(p.ctx, dir, append([]string{"--no-replace-objects"}, args...)...)
+	started := time.Now()
 	out, err := gitro.Apply(cmd).Output()
+	if err != nil && p.lastFail != nil {
+		*p.lastFail = probeFailure{args: strings.Join(args, " "), elapsed: time.Since(started), err: err}
+	}
 	return strings.TrimSpace(string(out)), err
 }
 
@@ -164,14 +189,21 @@ func (p AutoCloseProbe) Reason(m Member) string {
 	started := time.Now()
 	reason := p.reason(m)
 	if reason != "" && p.ctx != nil && p.ctx.Err() != nil {
-		return reason + " (the check ran out of its time budget on a busy host; retry)"
+		return reason + " (the check ran out of its time budget on a busy host; retry)" + p.failNote()
 	}
 	if reason != "" && strings.Contains(reason, "unverified") {
 		// A git probe failed without the budget expiring: say how long the
 		// probe ran so a load flake can be told from a real unverifiable head.
-		return fmt.Sprintf("%s (probe ran %s, budget not exhausted)", reason, time.Since(started).Round(time.Millisecond))
+		return fmt.Sprintf("%s (probe ran %s, budget not exhausted)%s", reason, time.Since(started).Round(time.Millisecond), p.failNote())
 	}
 	return reason
+}
+
+func (p AutoCloseProbe) failNote() string {
+	if p.lastFail == nil || p.lastFail.args == "" {
+		return ""
+	}
+	return " [" + p.lastFail.describe() + "]"
 }
 
 func (p AutoCloseProbe) reason(m Member) string {

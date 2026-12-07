@@ -40,6 +40,18 @@ func RunningCwds(ctx context.Context) []string {
 // cost.
 var CwdInventoryTimeout = 20 * time.Second
 
+// ProbeLoad reports the host load average for failure messages. The command
+// layer wires it (this package stays free of the scheduler); nil omits load.
+var ProbeLoad func() float64
+
+// LoadNote renders the load at the moment of a failure, or "" when unwired.
+func LoadNote() string {
+	if ProbeLoad == nil {
+		return ""
+	}
+	return fmt.Sprintf(", host load %.1f", ProbeLoad())
+}
+
 func RunningCwdsChecked(ctx context.Context) ([]string, error) {
 	lsof, err := lsofPath()
 	if err != nil {
@@ -52,11 +64,11 @@ func RunningCwdsChecked(ctx context.Context) ([]string, error) {
 	if err != nil {
 		elapsed := time.Since(started).Round(time.Millisecond)
 		if errors.Is(cctx.Err(), context.DeadlineExceeded) {
-			return nil, fmt.Errorf("process cwd inventory timed out after %s (the host is busy); nothing was changed, retry shortly", CwdInventoryTimeout)
+			return nil, fmt.Errorf("process cwd inventory timed out after %s (limit %s, command %s -d cwd%s); the host is busy, nothing was changed, retry shortly", elapsed, CwdInventoryTimeout, lsof, LoadNote())
 		}
 		// Name the cause: a kill from the caller's own context, or lsof itself
 		// failing, after how long, so a flake does not read as a bare "signal: killed".
-		return nil, fmt.Errorf("read process cwd inventory: %w (lsof ran %s of a %s limit; caller context: %v)", err, elapsed, CwdInventoryTimeout, ctx.Err())
+		return nil, fmt.Errorf("read process cwd inventory: %w (lsof ran %s of a %s limit%s; caller context: %v)", err, elapsed, CwdInventoryTimeout, LoadNote(), ctx.Err())
 	}
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	if len(lines) == 0 || !strings.HasPrefix(lines[0], "COMMAND") || !strings.HasSuffix(strings.TrimSpace(lines[0]), "NAME") {
