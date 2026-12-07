@@ -1171,13 +1171,14 @@ func squadronClose(cmd *cobra.Command, rest []string) int {
 	if c := squadronCheckProject(pattern, sq); c != 0 {
 		return c
 	}
-	var leftLive []string
+	force, _ := cmd.Flags().GetBool("force")
+	var leftLive, forcedLive []string
 	var localReceipt string
 	caller, _ := laneid.AuthenticatedCaller()
 	deps := squadronDepsFor(true)
 	if err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error {
 		var err error
-		leftLive, localReceipt, err = squadronCloseWithReceipt(s, time.Now(), deps, caller.Address)
+		leftLive, forcedLive, localReceipt, err = squadronCloseWithReceipt(s, time.Now(), deps, caller.Address, force)
 		return err
 	}); err != nil {
 		return squadronErr(err)
@@ -1185,6 +1186,9 @@ func squadronClose(cmd *cobra.Command, rest []string) int {
 	if len(leftLive) > 0 {
 		// Owner decision 2026-11-30: a close never stops a live process.
 		fmt.Fprintf(os.Stderr, "commandem: warning: %d member(s) still have a live process and were left running: %s\n", len(leftLive), strings.Join(leftLive, ", "))
+	}
+	if len(forcedLive) > 0 {
+		fmt.Fprintf(os.Stderr, "commandem: --force finalized %d live member(s): %s\n", len(forcedLive), strings.Join(forcedLive, ", "))
 	}
 	if localReceipt == "" {
 		if _, err := squadronFlushReports(sq.ID, time.Now(), deps); err != nil {
@@ -1196,7 +1200,11 @@ func squadronClose(cmd *cobra.Command, rest []string) int {
 		return squadronErr(err)
 	}
 	if jsonOut {
-		return emitJSON(map[string]any{"squadron": squadronView(closed)})
+		out := map[string]any{"squadron": squadronView(closed)}
+		if len(forcedLive) > 0 {
+			out["finalized_live"] = forcedLive
+		}
+		return emitJSON(out)
 	}
 	v := squadronView(closed)
 	if localReceipt != "" {

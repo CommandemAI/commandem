@@ -37,23 +37,23 @@ func squadronReportDelivered(p *squadron.PendingReport, now time.Time) (time.Tim
 // squadronCloseWithReceipt records a direct close receipt inside the same
 // store update as the close, so a sweep cannot claim it first. The caller
 // address must come from authenticated chat process ancestry.
-func squadronCloseWithReceipt(s *squadron.Squadron, now time.Time, deps squadron.Deps, callerAddress string) ([]string, string, error) {
-	live, err := s.CloseWith(now, deps)
+func squadronCloseWithReceipt(s *squadron.Squadron, now time.Time, deps squadron.Deps, callerAddress string, force bool) (live, forced []string, receipt string, err error) {
+	live, forced, err = s.CloseChecked(now, deps, force)
 	if err != nil || callerAddress == "" {
-		return live, "", err
+		return live, forced, "", err
 	}
 	leadAddress, _, why := squadronLeadAddress(s)
 	if why != "" || leadAddress != callerAddress {
-		return live, "", nil
+		return live, forced, "", nil
 	}
 	items := squadron.PendingReports(s, squadron.Derive(s, now, deps), now)
 	if len(items) == 0 {
-		return live, "", nil
+		return live, forced, "", nil
 	}
 	// The lead receives all unconfirmed events locally, superseding any claim.
 	s.PendingReport = nil
 	s.RecordReport(items, now)
-	return live, squadron.RenderReport(s, items), nil
+	return live, forced, squadron.RenderReport(s, items), nil
 }
 
 // squadronFlushReports reserves before staging, then reconciles transport

@@ -1,6 +1,7 @@
 package squadron
 
 import (
+	"errors"
 	"fmt"
 	"path"
 	"strings"
@@ -398,6 +399,56 @@ func (s *Squadron) CloseWith(now time.Time, d Deps) ([]string, error) {
 	return s.finalizeMembers(now, LeaveClosedByCoordinator, d), nil
 }
 
+// ErrLiveMembers is returned by CloseChecked when a member is still running or
+// waiting and the close was not forced.
+var ErrLiveMembers = errors.New("squadron has live members")
+
+// ActiveMembers names the members still running or waiting: not left, not
+// done, not the coordinator (who issues the close), status running or
+// waiting_*, and not observed dead. Each entry is
+// "id (status)". A member whose process is observed dead is not active; a
+// close finalizes it as before.
+func (s *Squadron) ActiveMembers(now time.Time, d Deps) []string {
+	thr := StaleThreshold(d.StaleMinutes)
+	var out []string
+	for _, m := range s.Members {
+		if m.LeftAt != nil || m.ID == s.CurrentCoordinator() {
+			continue // the coordinator is the lane issuing the close
+		}
+		switch m.Status {
+		case StatusRunning, StatusWaitingBuildSlot, StatusWaitingOwner:
+		default:
+			continue
+		}
+		if mv := deriveMember(m, now, thr, d); mv.Status == StatusStopped {
+			continue
+		}
+		out = append(out, fmt.Sprintf("%s (%s)", m.ID, m.Status))
+	}
+	return out
+}
+
+// CloseChecked is the owner-facing close. Without force it refuses, changing
+// nothing, while any member is running or waiting, and names them. With force
+// it closes and also finalizes those live members; it returns their names
+// (the same "id (status)" form) so the caller can say what it ended. It never
+// signals a process. Members with a live process but another status (blocked)
+// are left as CloseWith leaves them and returned as left.
+func (s *Squadron) CloseChecked(now time.Time, d Deps, force bool) (left, forced []string, err error) {
+	if s.Closed() {
+		return nil, nil, fmt.Errorf("%w: %s", ErrClosed, s.ID)
+	}
+	active := s.ActiveMembers(now, d)
+	if len(active) > 0 && !force {
+		return nil, nil, fmt.Errorf("%w: %s has %d member(s) still running or waiting: %s; stop them or pass --force",
+			ErrLiveMembers, s.ID, len(active), strings.Join(active, ", "))
+	}
+	t := now.UTC()
+	s.ClosedAt = &t
+	s.AddEvent(now, EventClosed, "", "")
+	return s.finalize(now, LeaveClosedByCoordinator, d, force), active, nil
+}
+
 // finalizeMembers settles the members of a closing board.
 //
 // Owner decision 2026-11-30: a close finalizes ONLY members with no live
@@ -409,6 +460,12 @@ func (s *Squadron) CloseWith(now time.Time, d Deps) ([]string, error) {
 // "failed" from it. Done members and members that already left are untouched.
 // Only additive fields are written (StoppedAt, StoppedReason, PriorStatus).
 func (s *Squadron) finalizeMembers(now time.Time, leaveReason string, d Deps) []string {
+	return s.finalize(now, leaveReason, d, false)
+}
+
+// finalize is finalizeMembers; force also settles members whose process is
+// alive (the owner's explicit close --force), still without signaling them.
+func (s *Squadron) finalize(now time.Time, leaveReason string, d Deps, force bool) []string {
 	t := now.UTC()
 	var live []string
 	for i := range s.Members {
@@ -416,7 +473,7 @@ func (s *Squadron) finalizeMembers(now time.Time, leaveReason string, d Deps) []
 		if m.LeftAt != nil || m.Status == StatusDone {
 			continue
 		}
-		if l, _ := observeLiveness(*m, d); l.Alive() {
+		if l, _ := observeLiveness(*m, d); l.Alive() && !force {
 			live = append(live, m.ID)
 			continue
 		}
