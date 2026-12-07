@@ -21,7 +21,7 @@ func TestLandAdmissionTranscript(t *testing.T) {
 			git := func(write bool, args ...string) (string, error) {
 				if write {
 					writes++
-					want := []string{"merge", "--no-ff", "--no-edit", "-m", "Merge: fixture", "--", strings.Repeat("b", 40)}
+					want := []string{"merge", "--no-ff", "--no-edit", "-m", "chore(merge): fixture", "--", strings.Repeat("b", 40)}
 					if checks != 2 || !reflect.DeepEqual(args, want) {
 						t.Fatalf("unguarded/unpinned mutation: %v checks=%d", args, checks)
 					}
@@ -60,7 +60,7 @@ func TestLandAdmissionTranscript(t *testing.T) {
 				}
 				return "", nil
 			}
-			_, err := runLand("bbbbbbb", "Merge: fixture", guard, git)
+			_, err := runLand("bbbbbbb", "chore(merge): fixture", guard, git)
 			if (err == nil) != (scenario == "open") {
 				t.Fatalf("result %v", err)
 			}
@@ -76,7 +76,7 @@ func TestLandAdmissionTranscript(t *testing.T) {
 }
 
 func TestLandInvalidInputHasNoEffects(t *testing.T) {
-	for _, input := range [][2]string{{"--no-verify", "Merge: fixture"}, {"main", "Merge: fixture"}, {"abcdef0", ""}, {"abcdef0", "wip: fixture"}, {"abcdef0", "Merge: "}, {"abcdef0", "Merge: fixture\nCo-Authored-By: fixture"}, {"abcdef0", "Merge: " + strings.Repeat("x", 73)}} {
+	for _, input := range [][2]string{{"--no-verify", "chore(merge): fixture"}, {"main", "chore(merge): fixture"}, {"abcdef0", ""}, {"abcdef0", "wip: fixture"}, {"abcdef0", "Merge: fixture"}, {"abcdef0", "Merge branch fixture"}, {"abcdef0", "chore(merge): fixture\nCo-Authored-By: fixture"}, {"abcdef0", "chore(merge): " + strings.Repeat("x", 73)}} {
 		_, err := runLand(input[0], input[1], func() error { t.Fatal("invalid input reached admission"); return nil }, func(bool, ...string) (string, error) { t.Fatal("invalid input reached git"); return "", nil })
 		if err == nil {
 			t.Fatalf("accepted %q", input)

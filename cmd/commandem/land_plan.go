@@ -19,8 +19,8 @@ func validateLandInput(sha, message string) error {
 		return fmt.Errorf("land requires a hexadecimal commit ID, not a branch or Git option")
 	}
 	subject := strings.Split(message, "\n")[0]
-	if utf8.RuneCountInString(subject) > 72 || (!strings.HasPrefix(subject, "Merge: ") && !landSubject.MatchString(subject)) || strings.TrimSpace(subject) == "Merge:" {
-		return fmt.Errorf("land message requires a conventional subject or 'Merge: <description>', at most 72 characters")
+	if utf8.RuneCountInString(subject) > 72 || !landSubject.MatchString(subject) {
+		return fmt.Errorf("land message requires a Conventional Commit subject such as 'chore(merge): <description>', at most 72 characters")
 	}
 	for _, line := range strings.Split(message, "\n") {
 		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(line)), "co-authored-by:") {

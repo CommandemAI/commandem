@@ -10,9 +10,8 @@
 #   3. No `Co-Authored-By:` trailer.
 #   4. `wip` checkpoints are allowed only off main (agent workbench branches).
 #      The pre-push hook also refuses pushing a wip commit to main.
-# Generated subjects pass: `Merge ...`, `Revert "..."`, and (off main only)
-# `fixup!`/`squash!`/`amend!`. `Merge: ...` (the landing style) is still held
-# to the 72-character limit; git's own `Merge branch ...` is not.
+# Generated revert subjects pass. Landing merges use Conventional Commit
+# subjects, typically `chore(merge): ...`. Fixup forms are off-main only.
 #
 # Why a hook: measured on main 2026-11-24, 66 of 7,138 non-merge subjects were
 # nonconforming and 278 of 1,377 recent non-merge subjects exceeded 72
@@ -47,12 +46,8 @@ fi
 
 conv='^(feat|fix|docs|test|chore|refactor|perf|build|ci|style|revert)(\([a-z0-9._/-]+\))?!?: .+'
 
-if [[ "$subject" == "Merge: "* ]]; then
-    if [ "$len" -gt 72 ]; then
-        errors+=("rule: subject at most 72 characters. 'Merge: ...' subject is $len characters (over by $((len - 72))): '$subject'")
-    fi
-elif [[ "$subject" == Merge\ * ]]; then
-    :   # git-generated merge subject
+if [[ "$subject" == "Merge: "* || "$subject" == Merge\ * ]]; then
+    errors+=("rule: merge subjects must use Conventional Commit format, for example 'chore(merge): <what landed>'. Offending subject: '$subject'")
 elif [[ "$subject" == 'Revert "'* ]]; then
     :   # git-generated revert subject
 elif [[ "$subject" =~ ^(fixup|squash|amend)!\  ]]; then
