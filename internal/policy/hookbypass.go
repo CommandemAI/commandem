@@ -130,9 +130,18 @@ func detectInLine(line string, depth int) (HookBypass, bool) {
 	if depth > maxHookBypassDepth {
 		return HookBypass{}, false
 	}
+	// An export reaches every later segment (H4), whatever separator joins them.
+	var exported []string
 	for _, seg := range shellSegments(line) {
-		if hb, ok := detectInSegment(seg, depth); ok {
+		if hb, ok := detectInSegment(seg, depth, exported); ok {
 			return hb, true
+		}
+		if len(seg) > 0 && seg[0] == "export" {
+			for _, w := range seg[1:] {
+				if envAssignRe.MatchString(w) {
+					exported = append(exported, w)
+				}
+			}
 		}
 	}
 	return HookBypass{}, false
@@ -140,8 +149,8 @@ func detectInLine(line string, depth int) (HookBypass, bool) {
 
 var envAssignRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 
-func detectInSegment(words []string, depth int) (HookBypass, bool) {
-	var env []string
+func detectInSegment(words []string, depth int, inherited []string) (HookBypass, bool) {
+	env := append([]string(nil), inherited...)
 	i := 0
 prefix:
 	for i < len(words) {
@@ -157,6 +166,10 @@ prefix:
 				case envAssignRe.MatchString(words[i]):
 					env = append(env, words[i])
 					i++
+				case words[i] == "-S" && i+1 < len(words):
+					// env -S splits its argument into a command line and runs it.
+					line := strings.Join(env, " ") + " " + words[i+1] + " " + strings.Join(words[i+2:], " ")
+					return detectInLine(line, depth+1)
 				case words[i] == "-u" || words[i] == "-C" || words[i] == "-S":
 					i += 2
 				case strings.HasPrefix(words[i], "-"):
@@ -215,6 +228,15 @@ var hooksPathKey = "core.hookspath"
 
 func isHooksPathKey(k string) bool { return strings.EqualFold(k, hooksPathKey) }
 
+// isIncludeKey reports include.path / includeIf.<cond>.path: an include can pull
+// in a file that sets core.hooksPath without the command naming it (H3).
+func isIncludeKey(k string) bool {
+	k = strings.ToLower(k)
+	return strings.HasPrefix(k, "include") && strings.HasSuffix(k, ".path")
+}
+
+func isHooksRedirectKey(k string) bool { return isHooksPathKey(k) || isIncludeKey(k) }
+
 // isNoVerify reports whether a long option is the bypass flag, allowing git's
 // unambiguous-abbreviation rule (at least "--no-veri").
 func isNoVerify(name string) bool {
@@ -228,10 +250,17 @@ func checkGit(args []string, env []string) (HookBypass, bool) {
 	for _, e := range env {
 		name, val, _ := strings.Cut(e, "=")
 		up := strings.ToUpper(name)
-		if strings.HasPrefix(up, "GIT_CONFIG_KEY_") && isHooksPathKey(val) {
+		if strings.HasPrefix(up, "GIT_CONFIG_KEY_") && isHooksRedirectKey(val) {
 			setsHooksPath = true
 		}
-		if up == "GIT_CONFIG_PARAMETERS" && strings.Contains(strings.ToLower(val), hooksPathKey) {
+		if up == "GIT_CONFIG_PARAMETERS" {
+			low := strings.ToLower(val)
+			if strings.Contains(low, hooksPathKey) || strings.Contains(low, "include") && strings.Contains(low, ".path") {
+				setsHooksPath = true
+			}
+		}
+		// A redirected global or system config file can set core.hooksPath.
+		if (up == "GIT_CONFIG_GLOBAL" || up == "GIT_CONFIG_SYSTEM") && val != "" {
 			setsHooksPath = true
 		}
 	}
@@ -246,14 +275,14 @@ walk:
 		case a == "-c" || a == "--config-env":
 			if i+1 < len(args) {
 				key, _, _ := strings.Cut(args[i+1], "=")
-				if isHooksPathKey(key) {
+				if isHooksRedirectKey(key) {
 					setsHooksPath = true
 				}
 			}
 			i += 2
 		case strings.HasPrefix(a, "--config-env="):
 			key, _, _ := strings.Cut(strings.TrimPrefix(a, "--config-env="), "=")
-			if isHooksPathKey(key) {
+			if isHooksRedirectKey(key) {
 				setsHooksPath = true
 			}
 			i++
@@ -364,12 +393,12 @@ func checkGitConfig(args []string) (HookBypass, bool) {
 	case "get", "list", "unset", "edit", "rename-section", "remove-section":
 		return HookBypass{}, false
 	case "set":
-		if len(pos) >= 2 && isHooksPathKey(pos[1]) {
+		if len(pos) >= 2 && isHooksRedirectKey(pos[1]) {
 			return hit, true
 		}
 		return HookBypass{}, false
 	}
-	if len(pos) >= 2 && isHooksPathKey(pos[0]) {
+	if len(pos) >= 2 && isHooksRedirectKey(pos[0]) {
 		return hit, true
 	}
 	return HookBypass{}, false
@@ -490,6 +519,18 @@ func shellSegments(line string) [][]string {
 				}
 				i++
 			}
+		case c == '$' && i+1 < n && line[i+1] == '\'':
+			// ANSI-C quoting: bash turns $'--no\x2dverify' into the flag (H5).
+			inWord = true
+			j := i + 2
+			for j < n && line[j] != '\'' {
+				if line[j] == '\\' {
+					j++
+				}
+				j++
+			}
+			cur.WriteString(ansiCUnquote(line[i+2 : min(j, n)]))
+			i = j
 		case c == '$' && i+1 < n && line[i+1] == '(':
 			end := matchParen(i + 2)
 			sub(line[i+2 : end])
@@ -527,4 +568,119 @@ func shellSegments(line string) [][]string {
 	}
 	endSeg()
 	return segs
+}
+
+// ansiCUnquote decodes the body of $'...': the common escapes, \xHH, \NNN
+// octal and \uHHHH. An unknown escape keeps its backslash.
+func ansiCUnquote(b string) string {
+	var out strings.Builder
+	for i := 0; i < len(b); i++ {
+		if b[i] != '\\' || i+1 >= len(b) {
+			out.WriteByte(b[i])
+			continue
+		}
+		i++
+		switch c := b[i]; c {
+		case 'n':
+			out.WriteByte('\n')
+		case 't':
+			out.WriteByte('\t')
+		case 'r':
+			out.WriteByte('\r')
+		case 'a':
+			out.WriteByte(7)
+		case 'b':
+			out.WriteByte(8)
+		case 'e', 'E':
+			out.WriteByte(27)
+		case 'f':
+			out.WriteByte(12)
+		case 'v':
+			out.WriteByte(11)
+		case '\\', '\'', '"', '?':
+			out.WriteByte(c)
+		case 'x':
+			v, k := 0, 0
+			for k < 2 && i+1 < len(b) && isHex(b[i+1]) {
+				v = v*16 + hexVal(b[i+1])
+				i++
+				k++
+			}
+			if k == 0 {
+				out.WriteString("\\x")
+			} else {
+				out.WriteByte(byte(v))
+			}
+		case 'u', 'U':
+			max := 4
+			if c == 'U' {
+				max = 8
+			}
+			v, k := 0, 0
+			for k < max && i+1 < len(b) && isHex(b[i+1]) {
+				v = v*16 + hexVal(b[i+1])
+				i++
+				k++
+			}
+			out.WriteRune(rune(v))
+		default:
+			if c >= '0' && c <= '7' {
+				v := int(c - '0')
+				for k := 0; k < 2 && i+1 < len(b) && b[i+1] >= '0' && b[i+1] <= '7'; k++ {
+					v = v*8 + int(b[i+1]-'0')
+					i++
+				}
+				out.WriteByte(byte(v))
+			} else {
+				out.WriteByte('\\')
+				out.WriteByte(c)
+			}
+		}
+	}
+	return out.String()
+}
+
+func isHex(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
+}
+
+func hexVal(c byte) int {
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c - '0')
+	case c >= 'a' && c <= 'f':
+		return int(c-'a') + 10
+	}
+	return int(c-'A') + 10
+}
+
+// hookBypassUnlifted reports the bypass in command that no owner allow entry
+// covers. An allow entry lifts only the segment it matches (M1): the later
+// commands on the same line are judged on their own. A bypass that only exists
+// across segments (an exported environment) is lifted only by an entry that
+// prefixes the whole line.
+func (e Effective) hookBypassUnlifted(command string) (HookBypass, bool) {
+	whole, ok := DetectHookBypass(command)
+	if !ok {
+		return HookBypass{}, false
+	}
+	found := false
+	for _, seg := range shellSegments(command) {
+		text := strings.Join(seg, " ")
+		hb, hit := DetectHookBypass(text)
+		if !hit {
+			continue
+		}
+		found = true
+		if !e.hookBypassAllowed(strings.ToLower(text)) {
+			return hb, true
+		}
+	}
+	if found {
+		return HookBypass{}, false
+	}
+	if e.hookBypassAllowed(strings.ToLower(command)) {
+		return HookBypass{}, false
+	}
+	return whole, true
 }
