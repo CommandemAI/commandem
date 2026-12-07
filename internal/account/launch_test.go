@@ -372,8 +372,15 @@ func TestDeleteRemovesEverything(t *testing.T) {
 		t.Fatal("an unconfirmed delete removed an account")
 	}
 	w := e.do(call{method: "POST", path: "/v1/account/delete", form: url.Values{"confirm": {"delete"}, "csrf": {u.csrf}}, cookies: []*http.Cookie{u.cookie}})
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" {
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/?deleted=1" {
 		t.Fatalf("delete: %d %s", w.Code, w.Body)
+	}
+	landed := e.do(call{method: "GET", path: "/?deleted=1"})
+	if !strings.Contains(landed.Body.String(), "Your Commandem account is deleted. Its sign-in links no longer work.") {
+		t.Fatal("the page after delete does not say the account is deleted")
+	}
+	if strings.Contains(e.do(call{method: "GET", path: "/"}).Body.String(), "Your Commandem account is deleted.") {
+		t.Fatal("the create page says an account was deleted when the flag is absent")
 	}
 	for _, old := range []*user{u, second} {
 		if _, code := e.me(old); code != http.StatusUnauthorized {
