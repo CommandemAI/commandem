@@ -5,7 +5,8 @@
 # first's cleanup then stopped it under the second. Two detections:
 #   1. a lock directory /tmp/commandem-vm-gate-<vm>.lock holding the owner's pid (this script);
 #   2. any other process whose command line matches $VM_GATE_PGREP_PATTERN (default
-#      live-snapshots-vm.sh), which also catches a run started from an older script without a lock.
+#      live-snapshots-vm.sh), which also catches an older run without a lock.
+#      Registered waiters cannot own the VM and must not block one another.
 # COMMANDEM_VM_GATE_WAIT=<seconds> waits for the other run instead of refusing at once.
 # The slot runner owns these pipes. Acknowledgment is required in both directions:
 # a VM waiter may yield its build slot, but must regain admission before Swift.
@@ -22,7 +23,11 @@ vm_gate_acquire() {
   local vm="$1" lock="${VM_GATE_LOCK_DIR:-/tmp}/commandem-vm-gate-$1.lock"
   local pat="${VM_GATE_PGREP_PATTERN:-live-snapshots-vm.sh}"
   local deadline=$((SECONDS + ${COMMANDEM_VM_GATE_WAIT:-0})) why=""
+  local waiters="${VM_GATE_LOCK_DIR:-/tmp}/commandem-vm-gate-waiters"
+  local marker="$waiters/$$" started
   vm_gate_slot yield || return 1
+  started="$(ps -o lstart= -p "$$")" || return 1
+  [ -n "$started" ] && mkdir -p "$waiters" && printf '%s\n' "$started" > "$marker" || return 1
   while :; do
     why=""
     if [ -d "$lock" ]; then
@@ -30,12 +35,20 @@ vm_gate_acquire() {
       if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then why="lock $lock is held by pid $owner"; else rm -rf "$lock"; fi
     fi
     if [ -z "$why" ]; then
-      local other; other="$(pgrep -f "$pat" 2>/dev/null | grep -vx "$$" | head -1)"
-      [ -n "$other" ] && why="another live-snapshots-vm run is active (pid $other)"
+      local other other_started waiting_since
+      while IFS= read -r other; do
+        [ "$other" = "$$" ] && continue
+        other_started="$(ps -o lstart= -p "$other" 2>/dev/null)" || continue
+        waiting_since="$(cat "$waiters/$other" 2>/dev/null)"
+        [ -n "$waiting_since" ] && [ "$waiting_since" = "$other_started" ] && continue
+        why="another live-snapshots-vm run is active (pid $other)"
+        break
+      done < <(pgrep -f "$pat" 2>/dev/null)
     fi
     if [ -z "$why" ] && mkdir "$lock" 2>/dev/null; then
       echo "$$" > "$lock/pid"
       VM_GATE_HELD="$lock"
+      rm -f "$marker"
       if ! vm_gate_slot resume; then
         vm_gate_release
         return 1
@@ -44,6 +57,7 @@ vm_gate_acquire() {
     fi
     [ -z "$why" ] && why="could not take $lock"
     if [ $SECONDS -ge $deadline ]; then
+      rm -f "$marker"
       echo "commandem: live-snapshots-vm REFUSED: $why. One gate run per VM ($vm); wait for it to finish, or set COMMANDEM_VM_GATE_WAIT=<seconds> to wait." >&2
       return 1
     fi
