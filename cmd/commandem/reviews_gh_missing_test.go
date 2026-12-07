@@ -18,6 +18,9 @@ func TestReviewsNamesAMissingGHCLI(t *testing.T) {
 		if !strings.Contains(diag, "GitHub CLI (gh) is not installed") {
 			t.Errorf("%v: stderr = %q, want it to say the GitHub CLI (gh) is not installed", args, diag)
 		}
+		if !strings.Contains(diag, "brew install gh") {
+			t.Errorf("%v: stderr = %q, want the install command", args, diag)
+		}
 		if strings.Contains(out, "No PRs") {
 			t.Errorf("%v: missing gh claims no PRs: %q", args, out)
 		}

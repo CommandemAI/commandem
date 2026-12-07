@@ -116,7 +116,7 @@ enum ReviewPlan {
         switch input.pullRequests {
         case nil where input.pullRequestError?.contains(CommandemReviews.ghMissingPhrase) == true:
             out.append(ReviewSectionPlan(section: .pullRequests,
-                                         line: "Pull requests: \(CommandemReviews.ghMissingPhrase)."))
+                                         line: "Pull requests: \(CommandemReviews.ghMissingPhrase). Install it with `brew install gh`."))
         case nil where input.pullRequestError != nil:
             out.append(ReviewSectionPlan(section: .pullRequests,
                                          line: "Pull requests: could not read (\(BridgeDoc.clip(input.pullRequestError ?? "", 160)))."))
