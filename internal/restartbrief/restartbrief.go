@@ -7,6 +7,8 @@ package restartbrief
 import (
 	"fmt"
 	"strings"
+
+	"github.com/CommandemAI/commandem/internal/secrets"
 )
 
 // Caps. Nothing here grows with the conversation.
@@ -41,6 +43,7 @@ type Input struct {
 	Rules         []Rule
 	Lanes         []Lane
 	HandoffPath   string
+	Home          string   // the home directory; its prefix is shown as ~ (never leaks a user name)
 	OwnerMessages []string // oldest first; only the last OwnerMessagesMax are used
 }
 
@@ -64,6 +67,7 @@ func Build(in Input) string {
 	}
 	for i, st := range in.OpenSteps {
 		if i >= StepsMax {
+			fmt.Fprintf(&b, "- (%d more open steps not listed; run `commandem inbox` for all)\n", len(in.OpenSteps)-StepsMax)
 			break
 		}
 		line := fmt.Sprintf("- [%s] %s", clip(st.Project, 60), clip(st.Text, LineRunesMax))
@@ -78,6 +82,7 @@ func Build(in Input) string {
 	}
 	for i, r := range in.Rules {
 		if i >= RulesMax {
+			fmt.Fprintf(&b, "- (%d more rules not listed; read the project CLAUDE.md)\n", len(in.Rules)-RulesMax)
 			break
 		}
 		fmt.Fprintf(&b, "- %s: %q\n", clip(r.Date, 10), clip(r.Text, LineRunesMax))
@@ -88,12 +93,17 @@ func Build(in Input) string {
 	}
 	for i, l := range in.Lanes {
 		if i >= LanesMax {
+			fmt.Fprintf(&b, "- (%d more lanes not listed; run `commandem announce --lanes`)\n", len(in.Lanes)-LanesMax)
 			break
 		}
 		fmt.Fprintf(&b, "- %s (%s): %s\n", clip(l.Address, 80), clip(l.Project, 60), clip(l.Task, LineRunesMax))
 	}
 	if in.HandoffPath != "" {
-		fmt.Fprintf(&b, "\nHandoff file: %s\n", in.HandoffPath)
+		path := clip(in.HandoffPath, LineRunesMax) // one line: a newline in a path cannot add brief lines
+		if in.Home != "" && (path == in.Home || strings.HasPrefix(path, in.Home+"/")) {
+			path = "~" + strings.TrimPrefix(path, in.Home)
+		}
+		fmt.Fprintf(&b, "\nHandoff file: %s\n", path)
 	}
 	msgs := in.OwnerMessages
 	if len(msgs) > OwnerMessagesMax {
@@ -104,7 +114,7 @@ func Build(in Input) string {
 		b.WriteString("- none\n")
 	}
 	for _, m := range msgs {
-		fmt.Fprintf(&b, "- %q\n", clip(m, MessageRunesMax))
+		fmt.Fprintf(&b, "- %q\n", clip(secrets.Apply(m), MessageRunesMax))
 	}
 	return b.String()
 }
