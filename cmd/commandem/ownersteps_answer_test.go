@@ -59,16 +59,21 @@ func appendTranscript(t *testing.T, dir, sid, uuid, role, text string) {
 
 func answerFixture(t *testing.T, kind string, recs [][3]string) (sid, dir string) {
 	t.Helper()
+	return answerFixtureNote(t, kind, "", recs)
+}
+
+func answerFixtureNote(t *testing.T, kind, note string, recs [][3]string) (sid, dir string) {
+	t.Helper()
 	alpha, _ := ownerStepFixture(t)
 	dir = filepath.Join(os.Getenv("HOME"), "projects", "stepalpha")
 	sid = writeAskTranscript(t, dir, recs)
 	t.Setenv("COMMANDEM_PRIVACY_MODE", "standard")
-	addOwnerStep(t, "stepalpha", alpha, "Approve the plan", "", "--from-chat", sid, "--anchor", "uuid:a-ask", "--step-kind", kind)
+	addOwnerStep(t, "stepalpha", alpha, "Approve the plan", note, "--from-chat", sid, "--anchor", "uuid:a-ask", "--step-kind", kind)
 	return sid, dir
 }
 
 func TestOwnerStepDecisionClosesOnAnswerAfterAnchor(t *testing.T) {
-	answerFixture(t, "decision", [][3]string{
+	answerFixtureNote(t, "decision", "Options:\n- Yes, approve it\n- Not now", [][3]string{
 		{"u-0", "user", "early chatter before the ask"},
 		{"a-ask", "assistant", "Approve the plan?"},
 		{"u-1", "user", "Yes, approve it. Authorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789ABCD"},
@@ -87,7 +92,7 @@ func TestOwnerStepDecisionClosesOnAnswerAfterAnchor(t *testing.T) {
 }
 
 func TestOwnerStepDecisionIgnoresReplyBeforeAnchorThenClosesOnLaterReply(t *testing.T) {
-	sid, dir := answerFixture(t, "decision", [][3]string{
+	sid, dir := answerFixtureNote(t, "decision", "Options:\n- Go ahead\n- Wait", [][3]string{
 		{"u-0", "user", "a reply that predates the ask"},
 		{"a-ask", "assistant", "Approve the plan?"},
 	})
@@ -220,14 +225,45 @@ func TestOwnerStepStaleTaskAnswerThatIsADonePhraseSurvivesTheRecheck(t *testing.
 	}
 }
 
-func TestOwnerStepDecisionWithoutOptionsStillClosesOnAnyReply(t *testing.T) {
-	answerFixture(t, "decision", [][3]string{
-		{"a-ask", "assistant", "Approve the plan?"},
-		{"u-1", "user", "let me think about the rollout order first"},
+// A decision whose note lists no options has nothing to choose, so no reply
+// auto-closes it. A decision that lists options still closes when the reply
+// picks one.
+func TestOwnerStepDecisionWithoutOptionsDoesNotAutoClose(t *testing.T) {
+	t.Run("no options", func(t *testing.T) {
+		sid, dir := answerFixture(t, "decision", [][3]string{
+			{"a-ask", "assistant", "Approve the plan?"},
+			{"u-1", "user", "let me think about the rollout order first"},
+		})
+		if p := stepAnswers(t); len(p.OwnerSteps) != 1 || len(p.ClosedSteps) != 0 || p.OwnerSteps[0].AnsweredAt != "" {
+			t.Fatalf("an unrelated reply must not close a decision with no options: %+v", p)
+		}
+		appendTranscript(t, dir, sid, "u-2", "user", "yes")
+		if p := stepAnswers(t); len(p.OwnerSteps) != 1 || len(p.ClosedSteps) != 0 {
+			t.Fatalf("a bare yes must not close a decision with no options: %+v", p)
+		}
+		appendTranscript(t, dir, sid, "u-3", "user", "done")
+		if p := stepAnswers(t); len(p.OwnerSteps) != 1 || len(p.ClosedSteps) != 0 {
+			t.Fatalf("a done phrase must not close a decision with no options: %+v", p)
+		}
+		id := stepAnswers(t).OwnerSteps[0].TaskID
+		appendTranscript(t, dir, sid, "u-4", "user", "for "+id+" ship the smaller one")
+		if p := stepAnswers(t); len(p.OwnerSteps) != 1 || len(p.ClosedSteps) != 0 {
+			t.Fatalf("naming the step must not close a decision with no options: %+v", p)
+		}
 	})
-	if p := stepAnswers(t); len(p.OwnerSteps) != 0 || len(p.ClosedSteps) != 1 {
-		t.Fatalf("a decision step keeps closing on the reply: %+v", p)
-	}
+	t.Run("chosen option", func(t *testing.T) {
+		sid, dir := answerFixtureNote(t, "decision", "Options:\n- Ship the smaller one\n- Wait", [][3]string{
+			{"a-ask", "assistant", "Approve the plan?"},
+			{"u-1", "user", "let me think about the rollout order first"},
+		})
+		if p := stepAnswers(t); len(p.OwnerSteps) != 1 || len(p.ClosedSteps) != 0 {
+			t.Fatalf("unrelated text must not close a decision that lists options: %+v", p)
+		}
+		appendTranscript(t, dir, sid, "u-2", "user", "ship the smaller one")
+		if p := stepAnswers(t); len(p.OwnerSteps) != 0 || len(p.ClosedSteps) != 1 {
+			t.Fatalf("a chosen option must close the decision: %+v", p)
+		}
+	})
 }
 
 // Admiral 2026-11-27: a decision with options closes only on a reply that
@@ -378,7 +414,7 @@ func roadmapTask(t *testing.T) registry.MissionTask {
 }
 
 func TestOwnerStepsSyncDryRunThenApply(t *testing.T) {
-	answerFixture(t, "decision", [][3]string{
+	answerFixtureNote(t, "decision", "Options:\n- Approved\n- Not now", [][3]string{
 		{"a-ask", "assistant", "Approve the plan?"},
 		{"u-1", "user", "approved"},
 	})
@@ -418,7 +454,7 @@ func TestOwnerStepsSyncTaskRecordsAnswerOnly(t *testing.T) {
 }
 
 func TestOwnerStepsSyncApplySucceedsWhilePushHoldsSlot(t *testing.T) {
-	answerFixture(t, "decision", [][3]string{
+	answerFixtureNote(t, "decision", "Options:\n- Yes\n- No", [][3]string{
 		{"a-ask", "assistant", "Approve?"},
 		{"u-1", "user", "yes"},
 	})
@@ -475,7 +511,7 @@ func appendRawTranscript(t *testing.T, dir, sid string, rec map[string]any) {
 // user line (promptSource "sdk", same as typed) led by the automatic marker; a
 // task notification is promptSource "system"; an image companion is isMeta.
 func TestOwnerStepIgnoresInjectedTurnsAndClosesOnOwnerTurn(t *testing.T) {
-	sid, dir := answerFixture(t, "decision", [][3]string{{"a-ask", "assistant", "Approve the plan?"}})
+	sid, dir := answerFixtureNote(t, "decision", "Options:\n- Yes, go ahead\n- Not now", [][3]string{{"a-ask", "assistant", "Approve the plan?"}})
 	user := func(uuid, text string, extra map[string]any) {
 		rec := map[string]any{"type": "user", "uuid": uuid, "timestamp": "2026-11-25T11:00:00Z",
 			"promptSource": "sdk", "message": map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": text}}}}
@@ -501,9 +537,9 @@ func TestOwnerStepIgnoresInjectedTurnsAndClosesOnOwnerTurn(t *testing.T) {
 }
 
 func TestOwnerStepReplyAnswersOnlyNewestOpenStepInChat(t *testing.T) {
-	sid, dir := answerFixture(t, "decision", [][3]string{{"a-ask", "assistant", "Approve the plan?"}})
+	sid, dir := answerFixtureNote(t, "decision", "Options:\n- Yes ship\n- Hold", [][3]string{{"a-ask", "assistant", "Approve the plan?"}})
 	appendTranscript(t, dir, sid, "a-ask2", "assistant", "Ship it too?")
-	addOwnerStep(t, "stepalpha", "m-0000000a", "Ship it", "", "--from-chat", sid, "--anchor", "uuid:a-ask2", "--step-kind", "decision")
+	addOwnerStep(t, "stepalpha", "m-0000000a", "Ship it", "Options:\n- Yes ship\n- Hold", "--from-chat", sid, "--anchor", "uuid:a-ask2", "--step-kind", "decision")
 	appendTranscript(t, dir, sid, "u-1", "user", "yes ship")
 	p := stepAnswers(t)
 	if len(p.ClosedSteps) != 1 || len(p.OwnerSteps) != 1 {
