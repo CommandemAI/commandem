@@ -4865,17 +4865,27 @@ final class CommandemChat {
         if let callback = providerConfirmations.removeValue(forKey: id) { callback(confirmed) }
     }
 
-    var canAcceptNamedAnnounce: Bool {
-        quotaHold == nil && restoredQuotaBinding == nil && namedAnnounceTransportReady
-    }
+    var canAcceptNamedAnnounce: Bool { namedAnnounceBlock == nil }
 
-    private var namedAnnounceTransportReady: Bool {
-        connected && !loading && namedAnnounceReadyGeneration == generation
-            && process?.isRunning == true && stdin != nil
-            && pendingConfirm == nil && pendingPlan == nil
-            && !incognitoActive && lastStartArgs?.privacyMode.usesEphemeralRetention != true
-            && !tierRoutingPending && pendingDemotionContext == nil
-            && (matrixBridgeWrite?.phase != .armed || matrixBridgeDestinationMatches())
+    /// The first failed accept condition (observation for the stored-note
+    /// receipt); nil means this lane can take a named note now.
+    var namedAnnounceBlock: NamedAnnounceBlock? { namedAcceptConditions(includingQuota: true).firstBlock }
+
+    /// The transport conditions alone (no quota hold or restored binding).
+    private var namedAnnounceTransportReady: Bool { namedAcceptConditions(includingQuota: false).firstBlock == nil }
+
+    private func namedAcceptConditions(includingQuota: Bool) -> NamedAcceptConditions {
+        NamedAcceptConditions(
+            quotaHold: includingQuota && quotaHold != nil,
+            restoredQuotaBinding: includingQuota && restoredQuotaBinding != nil,
+            connected: connected, loading: loading,
+            generationMatches: namedAnnounceReadyGeneration == generation,
+            processRunningWithStdin: process?.isRunning == true && stdin != nil,
+            pendingConfirm: pendingConfirm != nil, pendingPlan: pendingPlan != nil,
+            privateChat: incognitoActive || lastStartArgs?.privacyMode.usesEphemeralRetention == true,
+            tierRoutingPending: tierRoutingPending, demotionPending: pendingDemotionContext != nil,
+            matrixBridgeBlocked: matrixBridgeWrite?.phase == .armed && !matrixBridgeDestinationMatches()
+        )
     }
 
     #if DEBUG

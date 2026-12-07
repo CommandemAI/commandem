@@ -487,6 +487,7 @@
     "privacy_refused",
     "retired"
   ],
+  "announce_not_accepted_reasons": ["no_matching_lane", "ambiguous_lanes", "quota_hold", "restored_quota_binding", "not_connected", "loading", "generation_mismatch", "process_not_running", "pending_confirmation", "pending_plan", "private_chat", "tier_routing_pending", "demotion_pending", "matrix_bridge_armed"],
   "announce_acknowledgements": [
     "unknown",
     "unavailable",
