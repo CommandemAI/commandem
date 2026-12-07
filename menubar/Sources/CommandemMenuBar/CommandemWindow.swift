@@ -2393,26 +2393,14 @@ struct CommandemWindowView: View {
 
     // The blank primary-pane state when no project is open: point to the sidebar
     // and the command center rather than rendering the overview inline.
+    // A registry with no projects and no read error names the next step
+    // instead of sending the owner to an empty Bridge.
     private var noProjectPlaceholder: some View {
-        VStack(spacing: Space.md) {
-            Image(systemName: "square.on.square.dashed")
-                .font(.system(size: 42, weight: .light))
-                .foregroundStyle(.tertiary)
-            Text("No project open").font(.title3.weight(.semibold))
-            Text("Choose a project from the sidebar, or open Bridge to browse all of them.")
-                .font(.callout).foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 340)
-            Button {
-                openHome()
-            } label: {
-                Label("Open " + ProductWorkspace.bridge.title,
-                      systemImage: ProductWorkspace.bridge.systemImage)
-            }
-            .buttonStyle(.borderedProminent)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding()
+        NoProjectPlaceholder(
+            firstRun: NoProjectPlaceholder.isFirstRun(projectCount: model.projects.count,
+                                                      feedIssue: model.projectFeedIssue != nil),
+            addProject: { model.queueWindowCommand("add", because: "first-run setup") },
+            openBridge: { openHome() })
     }
 
     // The second pane's placeholder when its pinned/followed project no
