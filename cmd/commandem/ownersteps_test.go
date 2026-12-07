@@ -138,7 +138,7 @@ func TestOwnerStepRecordsChatSourceFromFlagsAndEnv(t *testing.T) {
 				t.Errorf("explicit source lost: %+v", s)
 			}
 		case "stepbeta":
-			if s.ChatSession != "claude:tab-9" || s.Anchor != "latest" {
+			if s.ChatSession != "claude:tab-9" || s.Anchor != "" || s.Anchor == "latest" {
 				t.Errorf("env-derived source wrong: %+v", s)
 			}
 		}
@@ -270,12 +270,12 @@ func TestOwnerStepResolvesConcreteAnchorAndKeepsRedactedExcerpt(t *testing.T) {
 		{"a-late", "assistant", "much later message that must not be the anchor"},
 	})
 	t.Setenv("COMMANDEM_PRIVACY_MODE", "standard")
-	addOwnerStep(t, "stepalpha", alpha, "Approve the EC2 instance", "", "--from-chat", sid)
+	addOwnerStep(t, "stepalpha", alpha, "Approve the EC2 instance", "", "--from-chat", sid, "--anchor", "uuid:a-ask")
 	s := listOwnerSteps(t).OwnerSteps[0]
-	if s.Anchor != "uuid:a-late" {
-		t.Fatalf("anchor = %q, want the concrete last assistant uuid (not latest)", s.Anchor)
+	if s.Anchor != "uuid:a-ask" {
+		t.Fatalf("anchor = %q, want the sender uuid, not the later assistant message", s.Anchor)
 	}
-	if strings.Contains(s.AskExcerpt, "abcdefghijklmnopqrstuvwxyz") || !strings.Contains(s.AskExcerpt, "much later message") || s.AskExcerptAt == "" {
+	if strings.Contains(s.AskExcerpt, "abcdefghijklmnopqrstuvwxyz") || !strings.Contains(s.AskExcerpt, "Do you approve?") || strings.Contains(s.AskExcerpt, "much later message") || s.AskExcerptAt == "" {
 		t.Errorf("excerpt = %q at %q", s.AskExcerpt, s.AskExcerptAt)
 	}
 }
@@ -287,9 +287,9 @@ func TestOwnerStepExcerptMasksSecretsAndIsCapped(t *testing.T) {
 	long := strings.Repeat("filler words ", 400) + secret + " approve?"
 	sid := writeAskTranscript(t, dir, [][3]string{{"a-1", "assistant", long}})
 	t.Setenv("COMMANDEM_PRIVACY_MODE", "standard")
-	addOwnerStep(t, "stepalpha", alpha, "Approve", "", "--from-chat", sid)
+	addOwnerStep(t, "stepalpha", alpha, "Approve", "", "--from-chat", sid, "--anchor", "uuid:a-1")
 	s := listOwnerSteps(t).OwnerSteps[0]
-	if strings.Contains(s.AskExcerpt, "abcdefghijklmnopqrstuvwxyz") || !strings.Contains(s.AskExcerpt, "[redacted") {
+	if s.Anchor != "uuid:a-1" || strings.Contains(s.AskExcerpt, "abcdefghijklmnopqrstuvwxyz") || !strings.Contains(s.AskExcerpt, "[redacted") {
 		t.Errorf("secret not masked: %q", s.AskExcerpt)
 	}
 	if len(s.AskExcerpt) > 2048+8 || !strings.HasSuffix(s.AskExcerpt, "approve?") {
@@ -302,19 +302,36 @@ func TestOwnerStepKeepsNoExcerptOutsideStandardPrivacy(t *testing.T) {
 	dir := filepath.Join(os.Getenv("HOME"), "projects", "stepalpha")
 	sid := writeAskTranscript(t, dir, [][3]string{{"a-1", "assistant", "approve the thing?"}})
 	t.Setenv("COMMANDEM_PRIVACY_MODE", "incognito")
-	addOwnerStep(t, "stepalpha", alpha, "Approve", "", "--from-chat", sid)
+	addOwnerStep(t, "stepalpha", alpha, "Approve", "", "--from-chat", sid, "--anchor", "uuid:a-1")
 	s := listOwnerSteps(t).OwnerSteps[0]
-	if s.AskExcerpt != "" || s.AnchorNote != "excerpt_withheld_privacy" {
+	if s.Anchor != "uuid:a-1" || s.AskExcerpt != "" || s.AnchorNote != "excerpt_withheld_privacy" {
 		t.Errorf("incognito kept an excerpt: %+v", s)
 	}
 }
 
-func TestOwnerStepUnresolvedAnchorKeepsLatestAndSaysWhy(t *testing.T) {
+func TestOwnerStepUnresolvedAnchorStaysBlankAndSaysWhy(t *testing.T) {
 	alpha, _ := ownerStepFixture(t)
 	t.Setenv("COMMANDEM_PRIVACY_MODE", "standard")
 	addOwnerStep(t, "stepalpha", alpha, "Approve", "", "--from-chat", "claude@no-such-lane")
 	s := listOwnerSteps(t).OwnerSteps[0]
-	if s.Anchor != "latest" || s.AnchorNote != "session_unknown" || s.AskExcerpt != "" {
+	if s.Anchor != "" || s.Anchor == "latest" || s.AnchorNote != "session_unknown" || s.AskExcerpt != "" {
 		t.Errorf("fallback: %+v", s)
+	}
+}
+
+func TestOwnerStepRejectsAnchorLatest(t *testing.T) {
+	alpha, _ := ownerStepFixture(t)
+	code, _, stderr := ownedReminderCLI(t, "roadmap", "stepalpha", "--set", "1", "--expect-id", alpha,
+		"--add-task", "Approve", "--task-state", "ask", "--from-chat", "sess-1", "--anchor", "latest")
+	if code == 0 || !strings.Contains(stderr, "uuid:") || !strings.Contains(stderr, "latest") {
+		t.Fatalf("latest must be refused: %d %s", code, stderr)
+	}
+	if n := listOwnerSteps(t).Count; n != 0 {
+		t.Fatalf("refused ask was recorded, count %d", n)
+	}
+	addOwnerStep(t, "stepalpha", alpha, "Approve", "", "--from-chat", "sess-1", "--anchor", "uuid:sender-known")
+	s := listOwnerSteps(t).OwnerSteps[0]
+	if s.Anchor != "uuid:sender-known" {
+		t.Fatalf("sender uuid not recorded: %+v", s)
 	}
 }
