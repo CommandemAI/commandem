@@ -21,6 +21,15 @@ const SchemaVersion = 1
 // WindowHours is how far back "overnight" reaches.
 const WindowHours = 18
 
+// FailedWindowHours is how far back a failed run counts. It is the ONE
+// window for the failed count: the Bridge "Failed, last 24h" tile and this
+// brief both read it from here (the app renders the number, never recounts).
+const FailedWindowHours = 24
+
+// IsFailedPhase is the one definition of a failed run: the ledger phase is
+// failed, or the run was killed or stopped.
+func IsFailedPhase(phase string) bool { return phase == "failed" || phase == "killed" }
+
 // maxItems caps each list in the brief; the count stays exact.
 const maxItems = 5
 
@@ -98,19 +107,23 @@ type UsageRow struct {
 
 // Brief is the morning brief. Top-level key on the wire: "morning_brief".
 type Brief struct {
-	SchemaVersion int            `json:"schema_version"`
-	Day           string         `json:"day"` // local date, the dismissal key
-	Since         string         `json:"since"`
-	Headline      string         `json:"headline"`
-	Quiet         bool           `json:"quiet"` // nothing to report
-	Landed        []Item         `json:"landed"`
-	LandedCount   int            `json:"landed_count"`
-	Failed        []Item         `json:"failed"`
-	FailedCount   int            `json:"failed_count"`
-	OwnerSteps    StepsSection   `json:"owner_steps"`
-	Nightly       NightlySection `json:"nightly"`
-	Usage         []UsageRow     `json:"usage"`
-	Dismissed     bool           `json:"dismissed"`
+	SchemaVersion int    `json:"schema_version"`
+	Day           string `json:"day"` // local date, the dismissal key
+	Since         string `json:"since"`
+	Headline      string `json:"headline"`
+	Quiet         bool   `json:"quiet"` // nothing to report
+	Landed        []Item `json:"landed"`
+	LandedCount   int    `json:"landed_count"`
+	Failed        []Item `json:"failed"`
+	FailedCount   int    `json:"failed_count"`
+	// FailedWindowHours and FailedByProject (additive) state the window the
+	// failed count covers and split it per project; the Bridge tile reads them.
+	FailedWindowHours int            `json:"failed_window_hours"`
+	FailedByProject   map[string]int `json:"failed_by_project"`
+	OwnerSteps        StepsSection   `json:"owner_steps"`
+	Nightly           NightlySection `json:"nightly"`
+	Usage             []UsageRow     `json:"usage"`
+	Dismissed         bool           `json:"dismissed"`
 	// Notes names a source that could not be read, so a missing section is
 	// never mistaken for a quiet night. Additive; omitted when empty.
 	Notes []string `json:"notes,omitempty"`
@@ -126,16 +139,20 @@ func Build(in Input) Brief {
 	b := Brief{SchemaVersion: SchemaVersion, Day: Day(in.Now), Since: since.UTC().Format(time.RFC3339),
 		Landed: []Item{}, Failed: []Item{}, OwnerSteps: StepsSection{Items: []Item{}}, Usage: []UsageRow{}}
 
+	failedSince := in.Now.Add(-FailedWindowHours * time.Hour)
+	b.FailedWindowHours = FailedWindowHours
+	b.FailedByProject = map[string]int{}
 	var landed, failed []Run
 	for _, r := range in.Runs {
-		if r.EndedAt.IsZero() || r.EndedAt.Before(since) || r.EndedAt.After(in.Now) {
+		if r.EndedAt.IsZero() || r.EndedAt.After(in.Now) {
 			continue
 		}
-		switch r.Phase {
-		case "done":
+		switch {
+		case r.Phase == "done" && !r.EndedAt.Before(since):
 			landed = append(landed, r)
-		case "failed":
+		case IsFailedPhase(r.Phase) && !r.EndedAt.Before(failedSince):
 			failed = append(failed, r)
+			b.FailedByProject[r.Project]++
 		}
 	}
 	b.Landed, b.LandedCount = runItems(landed, false)
