@@ -373,21 +373,30 @@ struct AppKitTranscriptView: NSViewRepresentable {
 
         /// A follow must END at the bottom even if the animator never
         /// committed (dropped frames, occluded window, interrupted group).
+        ///
+        /// `animator().setBoundsOrigin` publishes the target on the model at
+        /// once. When that commit never lands, AppKit restores the pre-glide
+        /// origin, and a second animator call to the target is the same path
+        /// (measured: bit-identical distances after a 10s and a 20s wait in
+        /// the scroll-anchor suite). Pin the in-flight animation to wherever
+        /// it is, then place the viewport with `scroll(to:)`, the synchronous
+        /// call `scrollToLatest` already uses.
         func settle(_ scroll: NSScrollView, reason: String) {
             guard pinnedToLatest, let doc = scroll.documentView else { return }
             if let tv = doc as? NSTextView, let lm = tv.layoutManager, let tc = tv.textContainer {
                 lm.ensureLayout(for: tc)
             }
-            let target = max(0, doc.bounds.height - scroll.contentView.bounds.height)
-            guard target - scroll.contentView.bounds.origin.y > 1 else { return }
+            let clip = scroll.contentView
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0
                 ctx.allowsImplicitAnimation = false
-                scroll.contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: target))
+                clip.animator().setBoundsOrigin(clip.bounds.origin)
             }
+            let target = max(0, doc.bounds.height - clip.bounds.height)
+            guard target - clip.bounds.origin.y > 1 else { return }
             ownMove += 1
-            scroll.contentView.scroll(to: NSPoint(x: 0, y: target))
-            scroll.reflectScrolledClipView(scroll.contentView)
+            clip.scroll(to: NSPoint(x: 0, y: target))
+            scroll.reflectScrolledClipView(clip)
             ownMove -= 1
             AutoScrollTrace.note("settled short follow (\(reason)) -> y=\(Int(target))")
             reportScrolledUp(scroll)
