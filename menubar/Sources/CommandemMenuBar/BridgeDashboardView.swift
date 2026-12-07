@@ -469,6 +469,22 @@ struct BridgeDebriefCard: View {
                 if !run.who.isEmpty {
                     Text(run.who).font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(1)
                 }
+                let actions = run.actions
+                if !actions.isEmpty {
+                    // Links the Bridge's openURL handler routes (Open: the run's
+                    // Debrief; Diff: the branch review). Link is focusable, so
+                    // Tab and Space reach it without the mouse.
+                    HStack(spacing: Space.sm) {
+                        ForEach(actions, id: \.verb) { action in
+                            if let url = BridgeDoc.url(for: action) {
+                                Link(action.label, destination: url)
+                                    .font(.system(size: 11))
+                                    .accessibilityLabel("\(action.label) \(BridgeDoc.clip(run.task, 40))")
+                                    .accessibilityIdentifier("bridge.failed.\(action.verb.rawValue)")
+                            }
+                        }
+                    }
+                }
             }
             .padding(.bottom, last ? 0 : 8)
         }
