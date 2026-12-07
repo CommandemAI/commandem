@@ -51,7 +51,24 @@ type buildHarness struct {
 func newHarness(t *testing.T) *buildHarness {
 	t.Helper()
 	folder := physicalTempDir(t)
-	cmd := exec.Command("python3", "-B", filepath.Join(repoRoot(t), "scripts", "cli_receipt_test_fixture.py"), "--prepare-go-make-harness", folder)
+	root := repoRoot(t)
+	// Python stages these repository inputs in a subprocess. Register their
+	// paths with the Go test cache before executing the scratch harness.
+	for _, input := range []string{
+		"Makefile",
+		"scripts/cli_receipt_test_fixture.py",
+		"scripts/cli-install-receipt.py",
+		"scripts/go_package_jobs.py",
+	} {
+		f, err := os.Open(filepath.Join(root, input))
+		if err != nil {
+			t.Fatalf("install fixture input %s: %v", input, err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("python3", "-B", filepath.Join(root, "scripts", "cli_receipt_test_fixture.py"), "--prepare-go-make-harness", folder)
 	raw, err := cmd.Output()
 	if err != nil {
 		if e, ok := err.(*exec.ExitError); ok {
