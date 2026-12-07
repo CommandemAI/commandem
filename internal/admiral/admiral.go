@@ -308,7 +308,7 @@ func FromView(v squadron.View, lanes []chatlanes.Entry, processMatches func(int,
 		if len(b.Lines) > 0 {
 			summary += ": " + b.Lines[0]
 		}
-		q.RecentReports = append(q.RecentReports, rules.AdmReport{ID: b.ID, At: b.At, Summary: summary})
+		q.RecentReports = append(q.RecentReports, rules.AdmReport{ID: b.ID, At: b.At, Summary: summary, Lines: b.Lines})
 	}
 	activityBySession := map[string]lanelive.Activity{}
 	// In-process joins record the parent tab's session, so a member whose
