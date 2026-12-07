@@ -18,6 +18,9 @@ const (
 	AutomaticProviderRetry   AutomaticReason = "provider_retry"
 	AutomaticRoutedMessage   AutomaticReason = "routed_message"
 	AutomaticDeferredMessage AutomaticReason = "deferred_message"
+	// AutomaticRestartBrief marks the first turn of a chat restarted with a
+	// deterministic brief instead of a second compaction.
+	AutomaticRestartBrief AutomaticReason = "restart_brief"
 )
 
 const automaticLead = "⟳ commandem automatic v1: "
@@ -26,7 +29,8 @@ func (reason AutomaticReason) Valid() bool {
 	switch reason {
 	case AutomaticOperatorNote, AutomaticIdleContinue, AutomaticQuotaResume,
 		AutomaticContextRetry, AutomaticReconnect, AutomaticRestoredMessage,
-		AutomaticProviderRetry, AutomaticRoutedMessage, AutomaticDeferredMessage:
+		AutomaticProviderRetry, AutomaticRoutedMessage, AutomaticDeferredMessage,
+		AutomaticRestartBrief:
 		return true
 	}
 	return false
