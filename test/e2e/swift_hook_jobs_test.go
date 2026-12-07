@@ -145,7 +145,11 @@ exit 0
 		cmd.Env = append(cmd.Env, "DEVELOPER_DIR="+developerDir)
 	}
 	if full {
-		cmd.Env = append(cmd.Env, "COMMANDEM_FULL_SWIFT_TEST=1")
+		// The Makefile refuses the whole ordinary cohort on the host unless the
+		// owner override is set (commit 9118cecad). The runner here is a
+		// recording fake, so nothing launches; the override lets this test keep
+		// exercising the host-batch orchestration it asserts on.
+		cmd.Env = append(cmd.Env, "COMMANDEM_FULL_SWIFT_TEST=1", "COMMANDEM_ALLOW_HOST_SWIFT_BATCH=1")
 	}
 	cmd.Env = append(cmd.Env, extraEnv...)
 	var stdout, stderr bytes.Buffer
