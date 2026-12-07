@@ -95,7 +95,7 @@ enum BridgeLive {
         return brief.failedRuns.map {
             BridgeFinishedRun(id: $0.runID, project: $0.project, task: $0.label,
                               outcome: $0.kind == "killed" ? "Stopped" : "Failed",
-                              failed: true, finishedAt: $0.endedAt, who: "")
+                              failed: true, finishedAt: $0.endedAt, who: "", runID: $0.runID, branch: $0.branch)
         }
     }
 
@@ -238,8 +238,7 @@ struct BridgePaneView: View {
                     model.queueWindowCommand("add", because: "first-run setup")
                 }
                 .padding([.horizontal, .top], Space.md)
-            }
-            if let result, firstFrameDone || previewInput != nil {
+            } else if let result, firstFrameDone || previewInput != nil {
                 content(result)
             } else {
                 Text("Loading the Bridge…").font(.callout).foregroundStyle(.secondary).padding(Space.md)

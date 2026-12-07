@@ -129,10 +129,7 @@ final class TranscriptBlockColourTests: XCTestCase {
             let s = style(colour: level), pal = s.palette
             let text = doc(twoColumn, s)
             sameRGB(ink("Build", in: text), pal.color(.ink), "\(level): table body ink is the palette ink")
-            var rule: NSColor?
-            text.enumerateAttribute(.underlineColor, in: NSRange(location: 0, length: text.length)) { v, _, _ in
-                if let c = v as? NSColor { rule = c }
-            }
+            let rule = TableBlocks.headerRule(text)
             XCTAssertNotNil(rule, "\(level): the header rule exists")
             XCTAssertFalse(rule?.isEqual(NSColor.separatorColor) == true, "\(level): the rule is not the fixed separator color")
             sameRGB(rule, pal.color(.meta), "\(level): the rule is the palette's meta ink")
@@ -152,15 +149,9 @@ final class TranscriptBlockColourTests: XCTestCase {
         XCTAssertNil(card?.tint, "off: no card tint")
         let table = doc(twoColumn, s)
         XCTAssertTrue(ink("Build", in: table)?.isEqual(NSColor.labelColor) == true, "off: label-color table ink")
-        var rule: NSColor?
-        table.enumerateAttribute(.underlineColor, in: NSRange(location: 0, length: table.length)) { v, _, _ in
-            if let c = v as? NSColor { rule = c }
-        }
+        let rule = TableBlocks.headerRule(table)
         XCTAssertTrue(rule?.isEqual(NSColor.separatorColor) == true, "off: separator-color rule")
-        var bands = 0
-        table.enumerateAttribute(TranscriptDoc.bandAttr, in: NSRange(location: 0, length: table.length)) { v, _, _ in
-            if let b = v as? BandDecoration, b.kind == .line { bands += 1 }
-        }
+        let bands = TableBlocks.fillAlphaByRow(table).count
         XCTAssertGreaterThanOrEqual(bands, 2, "off: the header and zebra stripes are structure, not color")
         guard let hash = copyHash(code) else { return XCTFail("INSTRUMENT_INVALID: the fence has no copy link") }
         TranscriptDoc.noteCopyResult(hash: hash, ok: true)
@@ -179,7 +170,7 @@ final class TranscriptBlockColourTests: XCTestCase {
         XCTAssertTrue(text.contains("Open full table"),
                       "a width-independent document preserves the browse route for a narrower pane")
         let wideText = doc(wide, style()).string
-        XCTAssertTrue(wideText.contains("\u{2026}"), "a table wider than the column still truncates")
+        XCTAssertFalse(wideText.contains("\u{2026}"), "a table wider than the column wraps, it never truncates")
         XCTAssertTrue(wideText.contains("Open full table"), "and offers the full table")
     }
 
@@ -214,12 +205,12 @@ final class TranscriptBlockColourTests: XCTestCase {
         let s = style()
         let code = doc(fence, s), table = doc(twoColumn, s)
         let afterCode = try XCTUnwrap(lineEdges("AFTER-CODE", in: code)).top - (try XCTUnwrap(lineEdges("print(answer)", in: code))).bottom
-        let afterTable = try XCTUnwrap(lineEdges("AFTER-TABLE", in: table)).top - (try XCTUnwrap(lineEdges("Test\t", in: table))).bottom
+        let afterTable = try XCTUnwrap(lineEdges("AFTER-TABLE", in: table)).top - (try XCTUnwrap(lineEdges("Test", in: table))).bottom
         // The table's one control line sits under its last row; what follows it is the same gap a code card gets.
         let control = try XCTUnwrap(lineEdges("Copy", in: table))
-        XCTAssertEqual(afterTable - (control.bottom - (try XCTUnwrap(lineEdges("Test\t", in: table))).bottom), afterCode, accuracy: 1.5,
+        XCTAssertEqual(afterTable - (control.bottom - (try XCTUnwrap(lineEdges("Test", in: table))).bottom), afterCode, accuracy: 1.5,
                        "after the table's control line: \(afterTable) vs after a code card: \(afterCode)")
-        XCTAssertLessThanOrEqual(control.top - (try XCTUnwrap(lineEdges("Test\t", in: table))).bottom, 6,
+        XCTAssertLessThanOrEqual(control.top - (try XCTUnwrap(lineEdges("Test", in: table))).bottom, 6,
                                  "the control line follows the last row directly, with no spacer line between")
     }
 
@@ -237,31 +228,29 @@ final class TranscriptBlockColourTests: XCTestCase {
     func testLongTableStripesEveryOtherBodyRowAtEveryLevelInDarkAndLight() {
         for level in ChatColourLevel.allCases {
             for dark in [true, false] {
-                let text = doc(longTable(), style(colour: level, dark: dark))
-                var header = 0, striped: [Int] = []
-                text.enumerateAttribute(TranscriptDoc.bandAttr, in: NSRange(location: 0, length: text.length)) { v, r, _ in
-                    guard let b = v as? BandDecoration, b.kind == .line else { return }
-                    if b.isHeader { header += 1; return }
-                    XCTAssertGreaterThanOrEqual(b.alpha, 0.03, "\(level) dark=\(dark)")
-                    XCTAssertLessThanOrEqual(b.alpha, 0.05, "\(level) dark=\(dark)")
-                    let line = (text.string as NSString).substring(with: r)
-                    if let n = Int(line.dropFirst(3).prefix { $0.isNumber }) { striped.append(n) }
-                }
-                XCTAssertEqual(header, 1, "\(level) dark=\(dark): one distinct header band")
+                let fills = TableBlocks.fillAlphaByRow(doc(longTable(), style(colour: level, dark: dark)))
+                XCTAssertEqual(fills[0] ?? 0, 0.06, accuracy: 0.001, "\(level) dark=\(dark): one distinct header band")
+                let striped = fills.keys.filter { $0 > 0 }.sorted()
+                // Body row n is table row n; the builder stripes every second body row (2, 4, ...).
                 XCTAssertEqual(striped, Array(stride(from: 2, through: 20, by: 2)), "\(level) dark=\(dark)")
+                for r in striped {
+                    XCTAssertGreaterThanOrEqual(fills[r]!, 0.03, "\(level) dark=\(dark)")
+                    XCTAssertLessThanOrEqual(fills[r]!, 0.05, "\(level) dark=\(dark)")
+                }
             }
         }
     }
 
     func testTableBandsAreOneStripTheWidthOfTheTable() {
         let text = doc(twoColumn, style())
-        var spans: [CGFloat] = []
-        text.enumerateAttribute(TranscriptDoc.bandAttr, in: NSRange(location: 0, length: text.length)) { v, _, _ in
-            if let b = v as? BandDecoration, b.kind == .line { spans.append(b.span ?? -1) }
+        let cells = TableBlocks.cells(text)
+        XCTAssertGreaterThanOrEqual(TableBlocks.fillAlphaByRow(text).count, 2, "a header band and a zebra band")
+        // Every cell of a row carries the same fill, and the table spans its whole container.
+        for row in Set(cells.map(\.startingRow)) {
+            XCTAssertEqual(Set(cells.filter { $0.startingRow == row }.map { $0.backgroundColor?.alphaComponent ?? 0 }).count, 1)
         }
-        XCTAssertGreaterThanOrEqual(spans.count, 2, "a header band and a zebra band")
-        XCTAssertEqual(Set(spans).count, 1, "every band has the same span: \(spans)")
-        XCTAssertGreaterThan(spans.first ?? 0, 300)
+        XCTAssertEqual(cells.first?.table.contentWidthValueType, .percentageValueType)
+        XCTAssertEqual(cells.first?.table.contentWidth ?? 0, 100)
         // A short row draws as wide as the table, a long one is never cut, nothing passes the container.
         XCTAssertEqual(BubbleLayoutManager.bandWidth(text: 60, span: 500, room: 700), 512)
         XCTAssertEqual(BubbleLayoutManager.bandWidth(text: 530, span: 500, room: 700), 530)
