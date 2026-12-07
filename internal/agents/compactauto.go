@@ -1,0 +1,154 @@
+package agents
+
+import (
+	"fmt"
+	"regexp"
+	"sync"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/support"
+)
+
+// compactPolicy is the owner's auto-compaction setting (prefs compact_*).
+type compactPolicy struct {
+	Boundary int           // context tokens past which a work boundary compacts
+	Ceiling  int           // context tokens at which any turn end compacts
+	Idle     time.Duration // idle past Boundary that counts as a work boundary
+}
+
+func compactPolicyFromPrefs(p support.Preferences) compactPolicy {
+	return compactPolicy{
+		Boundary: p.CompactBoundaryTokensResolved(),
+		Ceiling:  p.CompactCeilingTokensResolved(),
+		Idle:     time.Duration(p.CompactIdleMinutesResolved()) * time.Minute,
+	}
+}
+
+// compactDecision says whether the chat should send a bare /compact now.
+type compactDecision struct {
+	Send   bool
+	Reason string // "ceiling", "boundary" or "idle"
+	Tokens int
+}
+
+// Disclosure is the system line the chat shows when it compacts on its own.
+func (d compactDecision) Disclosure() string {
+	switch d.Reason {
+	case "ceiling":
+		return fmt.Sprintf("Auto-compacting: context reached %dk tokens (the hard ceiling).", d.Tokens/1000)
+	case "idle":
+		return fmt.Sprintf("Auto-compacting: context is %dk tokens and the chat has been idle.", d.Tokens/1000)
+	}
+	return fmt.Sprintf("Auto-compacting: context is %dk tokens and a unit of work just finished.", d.Tokens/1000)
+}
+
+var compactBoundaryCommands = []*regexp.Regexp{
+	regexp.MustCompile(`(^|[;&|]\s*)git\s+commit\b`),
+	regexp.MustCompile(`\bcommandem\s+workbench\s+land\b`),
+	regexp.MustCompile(`\bcommandem\s+squadron\s+(done|leave|close)\b`),
+	regexp.MustCompile(`\bcommandem\s+roadmap\b.*--status\s+done\b`),
+}
+
+// isCompactBoundaryCommand reports whether a Bash command is a work boundary
+// when it succeeds: a commit, a workbench landing, a squadron done/leave/close,
+// or a Mission set done.
+func isCompactBoundaryCommand(cmd string) bool {
+	for _, re := range compactBoundaryCommands {
+		if re.MatchString(cmd) {
+			return true
+		}
+	}
+	return false
+}
+
+// compactTracker watches one lane's own stream. Everything it reads is
+// deterministic: tool_use commands, tool_result errors and result usage.
+type compactTracker struct {
+	mu       sync.Mutex
+	pol      compactPolicy
+	calls    map[string]bool // tool id -> a boundary command awaiting its result
+	boundary bool            // a boundary command succeeded in the current turn
+	awaiting bool            // our own /compact turn is in flight
+	tokens   int             // context size at the last turn end
+	epoch    int             // bumps on any activity so a stale idle timer does nothing
+}
+
+func newCompactTracker(pol compactPolicy) *compactTracker {
+	return &compactTracker{pol: pol, calls: map[string]bool{}}
+}
+
+// Observe feeds one stream event. It only ever returns Send at a turn end
+// (a result event), never in the middle of a tool chain.
+func (t *compactTracker) Observe(e ChatEvent) compactDecision {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.epoch++
+	switch e.Event {
+	case "tool":
+		if e.Tool == "Bash" && isCompactBoundaryCommand(e.ToolInput) {
+			t.calls[e.ToolID] = true
+		}
+	case "tool_result":
+		if t.calls[e.ToolID] {
+			delete(t.calls, e.ToolID)
+			// A zero exit is a non-error result: Bash reports a failed
+			// command as an error result.
+			if !e.ToolError {
+				t.boundary = true
+			}
+		}
+	case "result":
+		t.tokens = e.PromptTokens
+		if t.awaiting {
+			// The result of our own /compact turn: nothing to decide.
+			t.awaiting = false
+			t.boundary = false
+			t.calls = map[string]bool{}
+			return compactDecision{}
+		}
+		atBoundary := t.boundary
+		t.boundary = false
+		t.calls = map[string]bool{}
+		switch {
+		case t.tokens >= t.pol.Ceiling:
+			t.awaiting = true
+			return compactDecision{Send: true, Reason: "ceiling", Tokens: t.tokens}
+		case atBoundary && t.tokens >= t.pol.Boundary:
+			t.awaiting = true
+			return compactDecision{Send: true, Reason: "boundary", Tokens: t.tokens}
+		}
+	}
+	return compactDecision{}
+}
+
+// IdleDue says how long to wait before checking idle, after a turn end that
+// left the context past the boundary size.
+func (t *compactTracker) IdleDue() (epoch int, after time.Duration, ok bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.awaiting || t.tokens < t.pol.Boundary {
+		return 0, 0, false
+	}
+	return t.epoch, t.pol.Idle, true
+}
+
+// IdleFired is called when an idle timer started at `epoch` expires with the
+// chat still idle. Any activity since then (a new event) cancels it.
+func (t *compactTracker) IdleFired(epoch int) compactDecision {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if epoch != t.epoch || t.awaiting || t.tokens < t.pol.Boundary {
+		return compactDecision{}
+	}
+	t.awaiting = true
+	t.epoch++
+	return compactDecision{Send: true, Reason: "idle", Tokens: t.tokens}
+}
+
+// Unsent tells the tracker a decided /compact was not sent (a queued turn was
+// waiting, or the queue was full), so it must not swallow the next result.
+func (t *compactTracker) Unsent() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.awaiting = false
+}
