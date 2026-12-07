@@ -203,7 +203,10 @@ func cmdCapacity(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	report := lanecapacity.Read(ctx, root, diskPath, prefs.BuildSlots, rows, now)
-	report.VMs = vmowner.Live(root)
+	report.VMs, err = planCapacityVMs(ctx, root)
+	if err != nil {
+		report.Unavailable = append(report.Unavailable, "VM inventory: "+err.Error())
+	}
 	if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
 		return emitJSON(map[string]any{"capacity": report})
 	}
@@ -259,4 +262,16 @@ func cmdCapacity(cmd *cobra.Command, args []string) int {
 		fmt.Printf("Unavailable %s\n", why)
 	}
 	return 0
+}
+
+// Keep a failed inventory distinct from a successful empty listing. VM disk
+// headroom is a separate measurement and does not establish VM discovery.
+func planCapacityVMs(ctx context.Context, root string) ([]vmowner.VM, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	running, err := vmowner.RunningVMsContext(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("tart list: %w", err)
+	}
+	return vmowner.Report(root, running, vmowner.ProcStart), nil
 }
