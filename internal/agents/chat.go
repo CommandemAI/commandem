@@ -293,7 +293,10 @@ type ChatEvent struct {
 	// is the model's max. omitempty so non-result events are unchanged.
 	UsageReported *bool `json:"usage_reported,omitempty"`
 	PromptTokens  int   `json:"prompt_tokens,omitempty"`
-	OutputTokens  int   `json:"output_tokens,omitempty"`
+	// PostTokens, on a compact_boundary message, is the context size AFTER
+	// compaction (additive). The auto-compaction tracker resets to it.
+	PostTokens   int `json:"post_tokens,omitempty"`
+	OutputTokens int `json:"output_tokens,omitempty"`
 	// CachedTokens is the provider-reported cached-input subset of
 	// PromptTokens (nil = not reported, which is unknown, never zero).
 	// ActualModel is the model the provider reported running, when it does.
@@ -1359,6 +1362,7 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 			// so an unattended autopilot/runner turn sees it too.
 			return []ChatEvent{{Event: "message", Role: "system", Ts: ts,
 				Text:             compactBoundaryNote(m.PreTokens, m.PostTokens, m.Trigger),
+				PostTokens:       m.PostTokens,
 				ContinuityReason: ContinuityCompaction}}
 		}
 		return nil
@@ -2632,7 +2636,10 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 			compactTrk.Unsent()
 			return
 		}
-		pending.Add(1)
+		if !claimCompactSlot(&pending) {
+			compactTrk.Unsent() // a turn is queued or arrived: not between turns
+			return
+		}
 		select {
 		case turns <- msg:
 			emit(ChatEvent{Event: "message", Ts: nowRFC(), Role: "system", Text: d.Disclosure()})
@@ -2684,18 +2691,12 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 				traceClaudeTurn(opts, "terminal_emit_returned", "", e.Event, pending.Load())
 			}
 			if d := compactTrk.Observe(e); d.Send {
-				if pending.Load() <= 1 {
-					sendAutoCompact(d)
-				} else {
-					compactTrk.Unsent() // a queued turn is waiting: not between turns
-				}
+				sendAutoCompact(d) // claimCompactSlot refuses while any turn is outstanding
 			}
 			if e.Event == "result" {
 				if epoch, after, ok := compactTrk.IdleDue(); ok {
 					time.AfterFunc(after, func() {
-						if pending.Load() == 0 {
-							sendAutoCompact(compactTrk.IdleFired(epoch))
-						}
+						sendAutoCompact(compactTrk.IdleFired(epoch))
 					})
 				}
 			}
@@ -3339,7 +3340,7 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, e
 		// fold them into a single turn.
 		batch := [][]byte{msg}
 	drain:
-		for {
+		for !isSlashTurn(msg) {
 			select {
 			case more, ok := <-turns:
 				if !ok {
