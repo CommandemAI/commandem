@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/CommandemAI/commandem/internal/gitbin"
 	"github.com/CommandemAI/commandem/internal/mergedriver"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"io/fs"
@@ -1217,6 +1218,9 @@ func cmdHistory(cmd *cobra.Command, _ []string) int {
 // existing manifest unless --force. The manifest is the authoritative
 // self-description (see SPEC.md); `commandem add` materializes it into
 // the central registry.
+// installMergeDriver is a seam so tests can fake a Mac without git.
+var installMergeDriver = mergedriver.Install
+
 func cmdInit(cmd *cobra.Command, args []string) int {
 	nameFlag, _ := cmd.Flags().GetString("name")
 	force, _ := cmd.Flags().GetBool("force")
@@ -1250,10 +1254,14 @@ func cmdInit(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Printf("commandem: wrote %s\n", manifestPath)
 	// Concurrent Mission appends merge through this repository's own driver.
-	res, err := mergedriver.Install(abs, false)
+	res, err := installMergeDriver(abs, false)
 	switch {
 	case err == nil:
 		fmt.Printf("commandem: merge driver for commandem.toml installed for this repository only (.gitattributes %s, local git config %s)\n", res.Attributes, res.Config)
+	case gitbin.MissingDiagnostic(err.Error()):
+		fmt.Fprintf(os.Stderr, "commandem: git is missing on this Mac, so the merge driver for %s could not be set up. The manifest was written. Install Apple's Command Line Tools with `xcode-select --install`, then run `commandem init --force %s` again.\n", filepath.Base(manifestPath), shellQuote(abs))
+		fmt.Fprintf(os.Stderr, "commandem: install merge driver: %v\n", err)
+		return 1
 	case !errors.Is(err, mergedriver.ErrNotGitRepository):
 		fmt.Fprintf(os.Stderr, "commandem: install merge driver: %v\n", err)
 		return 1
