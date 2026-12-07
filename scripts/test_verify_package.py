@@ -32,7 +32,7 @@ class VerifyPackageTests(unittest.TestCase):
     def build(self, tmp, helper=True, runtime=True, entitlements=GOOD_ENT,
               feed=True, build_number="4242", exec_helper=True,
               feed_url=FEED, key=KEY, extra_helper=False,
-              server=True, server_label="PREVIEW"):
+              server=True, server_label="PREVIEW", server_chatty=False):
         app = tmp / "Commandem.app"
         (app / "Contents/MacOS").mkdir(parents=True)
         shutil.copy("/usr/bin/true", app / "Contents/MacOS/Commandem")
@@ -55,7 +55,12 @@ class VerifyPackageTests(unittest.TestCase):
         if server:
             (app / "Contents/Helpers").mkdir(exist_ok=True)
             srv = app / "Contents/Helpers/commandem-server"
-            srv.write_text("#!/bin/sh\necho 'commandem-server (%s)' >&2\n" % server_label)
+            body = "#!/bin/sh\necho 'commandem-server (%s)' >&2\n" % server_label
+            if server_chatty:
+                # Like the real server: a long help text after the label, so a reader
+                # that stops at the first match closes the pipe while it still writes.
+                body += "i=0\nwhile [ $i -lt 4000 ]; do echo 'help line, more help text, more help text' >&2; i=$((i+1)); done\n"
+            srv.write_text(body)
             os.chmod(srv, 0o755)
             sh("codesign", "--force", *opts, "--timestamp=none", "--sign", "-", str(srv))
         if extra_helper:
@@ -135,6 +140,13 @@ class VerifyPackageTests(unittest.TestCase):
         p = self.verify(build_kw=dict(server=False))
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("Contents/Helpers/commandem-server", p.stdout + p.stderr)
+
+    def test_long_help_that_says_preview_first_passes(self):
+        # Regression: `-h | grep -q PREVIEW` under pipefail failed when the server kept
+        # writing after the match (SIGPIPE), so a correct package read as a failure.
+        p = self.verify(build_kw=dict(server_chatty=True))
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("embedded server -h says PREVIEW", p.stdout)
 
     def test_server_that_does_not_say_preview_fails(self):
         p = self.verify(build_kw=dict(server_label="GA"))
