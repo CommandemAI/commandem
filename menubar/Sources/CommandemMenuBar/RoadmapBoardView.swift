@@ -424,6 +424,7 @@ struct RoadmapBoardView: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Find mission or campaign", text: $searchText)
                     .textFieldStyle(.plain)
+                    .accessibilityIdentifier("plan.header.search")
                     .onSubmit {
                         guard !inProject else { return }
                         let visible = Array(searchHits.prefix(8))
@@ -1283,14 +1284,23 @@ struct RoadmapBoardView: View {
     /// + inspector (278) + five board columns need, so the row scrolls
     /// horizontally from `planPaneMinContentWidth` down instead of clipping.
     static let planPaneMinContentWidth: CGFloat = 940
+    /// The least height the Plan body keeps in a pane; below it the pane scrolls as a whole.
+    static let planPaneMinContentHeight: CGFloat = 200
     @ViewBuilder private var planBody: some View {
         let _ = HarnessPhase.count("getter.planBody")
         if inPane {
-            ScrollView(.horizontal) {
-                planRow.containerRelativeFrame(.horizontal) { width, _ in
-                    max(width, Self.planPaneMinContentWidth)
+            // A horizontal ScrollView proposes no height to its content, so the body took its IDEAL
+            // height (about 760pt in the 1024x680 Harbor window), the pane overflowed, and the centered
+            // overflow pushed the header and the Resources/Accounts strip up under the toolbar (VM AX
+            // measurement, 2026-12-06). The GeometryReader fills the space the pane has left and hands
+            // the row exactly that height, so only the width scrolls.
+            GeometryReader { geo in
+                ScrollView(.horizontal) {
+                    planRow.frame(width: max(geo.size.width, Self.planPaneMinContentWidth),
+                                  height: geo.size.height)
                 }
             }
+            .frame(minHeight: Self.planPaneMinContentHeight)
         } else {
             planRow
         }
