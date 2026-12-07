@@ -51,7 +51,7 @@ func cmdReviews(cmd *cobra.Command, args []string) int {
 
 	if _, err := exec.LookPath("gh"); err != nil {
 		fmt.Fprintln(os.Stderr,
-			"commandem: `gh` (GitHub CLI) is not on PATH. Install it: https://cli.github.com/")
+			"commandem: GitHub CLI (gh) is not installed. Install it: https://cli.github.com/")
 		return 1
 	}
 
