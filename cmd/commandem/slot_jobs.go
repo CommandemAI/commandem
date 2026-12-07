@@ -302,6 +302,33 @@ func slotPrintJobs(jobs []buildslot.Job, now time.Time) {
 	}
 }
 
+// slotPrintHolders lists running jobs that hold no slot (suspended at a VM gate
+// or resuming) and the first queue ticket, so a stalled queue names its cause.
+func slotPrintHolders(off []buildslot.OffSlot, now time.Time) {
+	if len(off) > 0 {
+		fmt.Println("  running without a slot:")
+		for _, o := range off {
+			head := ""
+			if o.Head {
+				head = "  (queue head: jobs behind it wait for it)"
+			}
+			fmt.Printf("    job %s  %s  pid %d  for %s  %s%s\n", o.Job.ID, labelOrDash(o.Job.Label), o.Job.PID,
+				now.Sub(o.Job.StartedAt).Round(time.Second), o.Why, head)
+		}
+	}
+	if h, ok := buildslot.HeadTicket(); ok {
+		state := "live"
+		if !h.Live {
+			state = "dead waiter, reaped on the next admission"
+		}
+		extra := ""
+		if h.ResumeSlot != nil {
+			extra = fmt.Sprintf(", resume waiter blocked on slot %d (skipped by the rest)", *h.ResumeSlot)
+		}
+		fmt.Printf("  queue head: %s  %s  session %s  %d waiting%s\n", h.Ticket, state, labelOrDash(h.Session), h.Waiters, extra)
+	}
+}
+
 // slotShowJob prints one job in full: `commandem slot status <job id>`.
 func slotShowJob(id string, jsonOut bool) int {
 	if !buildslot.ValidJobID(id) {
