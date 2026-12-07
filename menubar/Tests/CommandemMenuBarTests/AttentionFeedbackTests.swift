@@ -138,9 +138,40 @@ final class AttentionFeedbackTests: XCTestCase {
         XCTAssertEqual(m2.visibleMessage(for: "p", session: "other", in: all2), asking2.id, "another session's turn is unaffected")
     }
 
-    func testParseAcknowledgedToleratesGarbage() {
-        XCTAssertEqual(AttentionFeedback.parseAcknowledged("{\"acknowledged\":[\"a\",\"b\"]}"), ["a", "b"])
-        XCTAssertEqual(AttentionFeedback.parseAcknowledged("not json"), [])
-        XCTAssertEqual(AttentionFeedback.parseAcknowledged("{}"), [])
+    func testParseAcknowledgedReadsKeysAndTreatsAnEmptyCorpusAsEmpty() throws {
+        XCTAssertEqual(try AttentionFeedback.readAcknowledged("{\"acknowledged\":[\"a\",\"b\"]}").get(), ["a", "b"])
+        XCTAssertEqual(try AttentionFeedback.readAcknowledged("{}").get(), [], "no key is a real, empty corpus")
+        XCTAssertEqual(try AttentionFeedback.readAcknowledged("{\"acknowledged\":[]}").get(), [])
+    }
+
+    /// Audit 2026-12-03 (Mac source review item 4): a failed or garbled read used to
+    /// parse to [], so every "Not for me" dismissal silently came back as a pill.
+    func testAFailedReadIsAFailureNotAnEmptyList() {
+        for bad in ["not json", "", "{\"acknowledged\":\"oops\"}"] {
+            if case .success(let keys) = AttentionFeedback.readAcknowledged(bad) {
+                XCTFail("\(bad.debugDescription) read as success with \(keys)")
+            }
+        }
+    }
+
+    func testAFailedReadKeepsTheLastGoodDismissalsAndSaysSo() async {
+        let (m, all, asking) = fixture()
+        let key = NeedsYouChatMarkers.turnKey(session: "sess", message: asking)
+        m.loadPersisted([key])
+        XCTAssertNil(m.visibleMessage(for: "p", session: "sess", in: all), "precondition: dismissed")
+        let feedback = AttentionFeedback()
+        feedback.reader = { _, _ in "commandem: attention-feedback: not available" }
+        var told: [String] = []
+        feedback.loadAcknowledged(commandemPath: "/bin/commandem", markers: m, onFailure: { told.append($0) })
+        for _ in 0..<100 where m.persistedReadFailure == nil { try? await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertNotNil(m.persistedReadFailure, "the failure is recorded, not read as no dismissals")
+        XCTAssertEqual(told.count, 1)
+        XCTAssertFalse(told.first?.contains("\u{2014}") ?? true)
+        XCTAssertNil(m.visibleMessage(for: "p", session: "sess", in: all), "last good dismissals stay in force")
+        // A later good read clears the failure.
+        feedback.reader = { _, _ in "{\"acknowledged\":[\"\(key)\"]}" }
+        feedback.loadAcknowledged(commandemPath: "/bin/commandem", markers: m)
+        for _ in 0..<100 where m.persistedReadFailure != nil { try? await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertNil(m.persistedReadFailure)
     }
 }
