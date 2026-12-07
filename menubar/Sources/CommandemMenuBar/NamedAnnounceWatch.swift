@@ -25,6 +25,25 @@ enum NamedAnnounceWatch {
         return matching.count == 1 ? matching[0] : nil
     }
 
+    /// Pure: why `recipient` found no single lane (none, or more than one).
+    static func laneBlock(_ record: NamedAnnounceRecord, live: [LiveLane]) -> NamedAnnounceBlock? {
+        let matching = live.filter {
+            $0.project == record.project && $0.preferenceKey == record.preference_key
+                && NamedAnnounceRecord.validAddress($0.address)
+        }
+        if matching.isEmpty { return .noMatchingLane }
+        if matching.count > 1 { return .ambiguousLanes }
+        return nil
+    }
+
+    @MainActor
+    private static func whyNotAccepted(_ record: NamedAnnounceRecord, chats: [CommandemChat], live: [LiveLane]) -> NamedAnnounceBlock? {
+        if let block = laneBlock(record, live: live) { return block }
+        guard let lane = recipient(record, live: live, now: Date()),
+              let chat = chats.first(where: { $0.announceAddress == lane.address }) else { return nil }
+        return chat.namedAnnounceBlock
+    }
+
     static func composed(_ record: NamedAnnounceRecord) -> String {
         let legacy = AnnounceRecord(id: record.id, project: record.project, message: record.message ?? "",
                                    draft: nil, created_at: record.created_at, from: record.from,
@@ -116,6 +135,10 @@ enum NamedAnnounceWatch {
         guard let lane = recipient(record, live: snapshots, now: Date()),
               let chat = chats.first(where: { $0.announceAddress == lane.address }),
               chat.canAcceptNamedAnnounce else {
+            // Say why (content-free, observation only) before trying a cold start.
+            if let why = whyNotAccepted(record, chats: chats, live: snapshots) {
+                NamedAnnounceWhyStore.record(id: record.id, reason: why)
+            }
             guard let start = MountedNamedAnnounceStart.capture(record, mounts: mounts ?? .shared, now: Date(),
                                                     unmountedPath: commandemPath)
             else { return nil }
