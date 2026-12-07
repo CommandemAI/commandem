@@ -10,7 +10,10 @@
 // will show the owner before running; it does not certify that source.
 package agentinstall
 
-import "strings"
+import (
+	"path"
+	"strings"
+)
 
 // Support is how far Commandem drives an agent. The strings are a wire
 // vocabulary (setup agents --json), so they are stable.
@@ -50,6 +53,10 @@ type Entry struct {
 	ScriptURL          string
 	ScriptEnv          []string
 	ExpectedHomeBinary string
+	// EditsShellProfile is true when the vendor script itself edits the user's
+	// shell profile (adds the binary to PATH, may remove old aliases). The plan
+	// must say so, naming the file, before the owner confirms.
+	EditsShellProfile bool
 
 	// manual: the vendor's documented route, shown, never run.
 	ManualHint string
@@ -71,9 +78,10 @@ func Catalog() []Entry {
 		{ID: "gemini", Label: "Gemini", Binary: "gemini", Method: MethodNPM, NPMPackage: "@google/gemini-cli",
 			DocsURL: "https://github.com/google-gemini/gemini-cli", Support: SupportFull,
 			SupportNote: "Chat and approvals work; account status is local configuration only."},
-		{ID: "antigravity", Label: "Antigravity", Binary: "agy", Method: MethodManual,
-			ManualHint: "Install from the vendor page; Commandem does not run its installer.",
-			DocsURL:    "https://antigravity.google/docs/cli/install/", Support: SupportFull,
+		{ID: "antigravity", Label: "Antigravity", Binary: "agy", Method: MethodScript,
+			ScriptURL: "https://antigravity.google/cli/install.sh", ExpectedHomeBinary: ".local/bin/agy",
+			EditsShellProfile: true,
+			DocsURL:           "https://antigravity.google/docs/install/?tab=cli", Support: SupportFull,
 			SupportNote: "Chat works with Antigravity's native headless permissions; it updates itself."},
 		{ID: "grok", Label: "Grok Build", Binary: "grok", Method: MethodNPM, NPMPackage: "@xai-official/grok", NPMPublisher: "xai-security",
 			DocsURL: "https://x.ai/cli", Support: SupportExperimental,
@@ -112,4 +120,19 @@ func Lookup(id string) (Entry, bool) {
 		}
 	}
 	return Entry{}, false
+}
+
+// ShellProfile names the profile file a vendor script would edit for the
+// given $SHELL, as a home-relative path, or "your shell profile" when the
+// shell is unknown.
+func ShellProfile(shell string) string {
+	switch path.Base(shell) {
+	case "zsh":
+		return "~/.zshrc"
+	case "bash":
+		return "~/.bash_profile"
+	case "fish":
+		return "~/.config/fish/config.fish"
+	}
+	return "your shell profile"
 }

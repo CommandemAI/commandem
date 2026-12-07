@@ -486,6 +486,16 @@ func finishInstall(e agentinstall.Entry, res *setupAgentInstallResult, expectedB
 	return res, 0
 }
 
+// setupScriptProfileNote is the disclosure for a vendor script that edits the
+// shell profile. The file comes from $SHELL; an unknown shell is not guessed.
+func setupScriptProfileNote(e agentinstall.Entry) string {
+	where := ""
+	if file := agentinstall.ShellProfile(os.Getenv("SHELL")); strings.HasPrefix(file, "~") {
+		where = " (" + file + ")"
+	}
+	return "The vendor script edits your shell profile" + where + " to add the install folder to PATH, and may remove old agy or antigravity aliases."
+}
+
 func installAgentViaScript(ctx context.Context, e agentinstall.Entry, yes, plan bool, pinnedSHA string, say func(string, ...any)) (*setupAgentInstallResult, int) {
 	address := e.ScriptURL
 	override := strings.TrimSpace(os.Getenv(fmt.Sprintf(setupAgentsScriptEnvFmt, strings.ToUpper(e.ID))))
@@ -497,6 +507,9 @@ func installAgentViaScript(ctx context.Context, e agentinstall.Entry, yes, plan 
 	say("  Step 1:  download it to a private temp directory and show its size and sha256 (nothing runs)")
 	say("  Step 2:  after you confirm, run it with /bin/sh; environment: %s", strings.Join(e.ScriptEnv, " "))
 	say("  Docs:    %s", e.DocsURL)
+	if e.EditsShellProfile {
+		say("  Profile: %s", setupScriptProfileNote(e))
+	}
 	res := &setupAgentInstallResult{Agent: e.ID, Method: "script", Source: address, Result: "cancelled"}
 	// A plan is the owner's explicit request to inspect, so it downloads
 	// without a second prompt; it still never runs the file.
@@ -522,7 +535,11 @@ func installAgentViaScript(ctx context.Context, e agentinstall.Entry, yes, plan 
 		res.Result = "planned"
 		res.Command = []string{"/bin/sh", "<downloaded " + address + ">"}
 		if e.ExpectedHomeBinary != "" {
-			res.PathNote = "Installs to ~/" + e.ExpectedHomeBinary + "; no shell profile is edited."
+			if e.EditsShellProfile {
+				res.PathNote = "Installs to ~/" + e.ExpectedHomeBinary + ". " + setupScriptProfileNote(e)
+			} else {
+				res.PathNote = "Installs to ~/" + e.ExpectedHomeBinary + "; no shell profile is edited."
+			}
 		}
 		return res, 0
 	}
