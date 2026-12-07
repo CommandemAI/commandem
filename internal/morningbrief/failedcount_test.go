@@ -32,3 +32,29 @@ func TestFailedCountIsOneNumberOverOneWindow(t *testing.T) {
 		t.Fatalf("FailedByProject = %v, want one each and summing to FailedCount %d", b.FailedByProject, b.FailedCount)
 	}
 }
+
+// The list under the tile is the same set as the count: with more failures
+// than the 5-item display cap, the old capped list disagreed with the count.
+func TestFailedRunsListMatchesTheCountAndCarriesRunIDs(t *testing.T) {
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	in := Input{Now: now}
+	for i := 0; i < 7; i++ {
+		phase := "failed"
+		if i == 3 {
+			phase = "killed"
+		}
+		in.Runs = append(in.Runs, Run{RunID: "run-" + string(rune('a'+i)), Project: "P", Task: "task",
+			Phase: phase, Reason: "budget", EndedAt: now.Add(-time.Duration(i+1) * time.Hour)})
+	}
+	in.Runs = append(in.Runs, Run{RunID: "run-old", Project: "P", Task: "old", Phase: "failed", EndedAt: now.Add(-30 * time.Hour)})
+	b := Build(in)
+	if len(b.Failed) == b.FailedCount {
+		t.Fatalf("fixture invalid: the capped display list (%d) should differ from the count (%d)", len(b.Failed), b.FailedCount)
+	}
+	if len(b.FailedRuns) != b.FailedCount || b.FailedCount != 7 {
+		t.Fatalf("failed_runs has %d entries, failed_count %d; want both 7", len(b.FailedRuns), b.FailedCount)
+	}
+	if b.FailedRuns[0].RunID != "run-a" || b.FailedRuns[3].Kind != "killed" || b.FailedRuns[0].EndedAt == "" || b.FailedRuns[0].Label != "task" {
+		t.Fatalf("entries wrong or unordered: %+v", b.FailedRuns)
+	}
+}
