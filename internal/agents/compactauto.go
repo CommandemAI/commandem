@@ -27,8 +27,44 @@ func compactPolicyFromPrefs(p support.Preferences) compactPolicy {
 // compactDecision says whether the chat should send a bare /compact now.
 type compactDecision struct {
 	Send   bool
-	Reason string // "ceiling", "boundary" or "idle"
+	Reason string // "ceiling", "boundary", "idle" or "handoff"
 	Tokens int
+	// Action is compactActionCompact or compactActionRestart. A restart builds
+	// a deterministic brief and starts a fresh session instead of compacting a
+	// second time.
+	Action string
+}
+
+const (
+	compactActionCompact = "compact"
+	compactActionRestart = "restart"
+)
+
+// compactRestartIdleTokens is the context size above which an idle past the
+// prompt-cache TTL restarts the chat instead of compacting it (the cache is
+// cold anyway, so a rebuilt context costs the same as a compaction).
+const compactRestartIdleTokens = 300000
+
+// NoteHandoff records a role or account handoff: at the next turn end a chat
+// whose context is past the boundary size restarts with the brief.
+func (t *compactTracker) NoteHandoff() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.handoff = true
+}
+
+// decide picks the action for a send and updates the restart count. Callers
+// hold t.mu. A second compaction since the last restart becomes a restart.
+func (t *compactTracker) decide(reason string, forceRestart bool) compactDecision {
+	action := compactActionCompact
+	if forceRestart || t.compacts > 0 {
+		action = compactActionRestart
+		t.compacts = 0
+	} else {
+		t.compacts++
+	}
+	t.awaiting = true
+	return compactDecision{Send: true, Reason: reason, Tokens: t.tokens, Action: action}
 }
 
 // Disclosure is the system line the chat shows when it compacts on its own.
@@ -71,6 +107,9 @@ type compactTracker struct {
 	awaiting bool            // our own /compact turn is in flight
 	tokens   int             // context size at the last turn end
 	epoch    int             // bumps on any activity so a stale idle timer does nothing
+
+	compacts int  // compactions since the last restart
+	handoff  bool // a role or account handoff is waiting for the next turn end
 }
 
 func newCompactTracker(pol compactPolicy) *compactTracker {
@@ -109,13 +148,15 @@ func (t *compactTracker) Observe(e ChatEvent) compactDecision {
 		atBoundary := t.boundary
 		t.boundary = false
 		t.calls = map[string]bool{}
+		handoff := t.handoff
+		t.handoff = false
 		switch {
+		case handoff && t.tokens >= t.pol.Boundary:
+			return t.decide("handoff", true)
 		case t.tokens >= t.pol.Ceiling:
-			t.awaiting = true
-			return compactDecision{Send: true, Reason: "ceiling", Tokens: t.tokens}
+			return t.decide("ceiling", false)
 		case atBoundary && t.tokens >= t.pol.Boundary:
-			t.awaiting = true
-			return compactDecision{Send: true, Reason: "boundary", Tokens: t.tokens}
+			return t.decide("boundary", false)
 		}
 	}
 	return compactDecision{}
@@ -140,9 +181,8 @@ func (t *compactTracker) IdleFired(epoch int) compactDecision {
 	if epoch != t.epoch || t.awaiting || t.tokens < t.pol.Boundary {
 		return compactDecision{}
 	}
-	t.awaiting = true
 	t.epoch++
-	return compactDecision{Send: true, Reason: "idle", Tokens: t.tokens}
+	return t.decide("idle", t.tokens >= compactRestartIdleTokens)
 }
 
 // Unsent tells the tracker a decided /compact was not sent (a queued turn was
