@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "reviewed": "2026-12-06",
-  "source": "620e932ba2245819dda46d4af530b01ca8effa0a",
+  "reviewed": "2026-12-07",
+  "source": "cea4c14a03096d233a262a55f1872a7d48b5b706",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -588,10 +588,10 @@
       },
       "target": "reference-preferences.html#item-8"
     },
-    "control:SettingsWindow:Button:Manage Profiles…": {
+    "control:SettingsWindow:Button:Manage Accounts…": {
       "evidence": {
         "kind": "control",
-        "key": "Manage Profiles…",
+        "key": "Manage Accounts…",
         "type": "Button",
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
@@ -606,10 +606,10 @@
       },
       "target": "reference-preferences.html#item-10"
     },
-    "control:SettingsWindow:Button:Profile evidence…": {
+    "control:SettingsWindow:Button:Account evidence…": {
       "evidence": {
         "kind": "control",
-        "key": "Profile evidence…",
+        "key": "Account evidence…",
         "type": "Button",
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
