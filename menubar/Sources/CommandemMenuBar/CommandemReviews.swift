@@ -51,6 +51,9 @@ enum CommandemReviews {
         case failed(String)
     }
 
+    /// The words `commandem reviews` prints when gh is not on PATH (Go owns the text).
+    static let ghMissingPhrase = "GitHub CLI (gh) is not installed"
+
     /// The `gh` fan-out behind `reviews --json` visits every registered
     /// project; bound it so a wedged `gh` cannot leave the pane loading forever.
     static let listTimeout: TimeInterval = 90
