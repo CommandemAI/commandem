@@ -352,7 +352,7 @@ func registerNodeRepo(name, dir string) error {
 // subprocess is the clean seam.
 func superviseRunner(ctx context.Context, binPath string) error {
 	backoff := time.Second
-	for ctx.Err() == nil {
+	for attempt := 1; ctx.Err() == nil; attempt++ {
 		cmd := exec.CommandContext(ctx, binPath, "runner", "--auto-execute")
 		// Marks this child (and only this child) as running on a headless
 		// node, not the Mac: agents.SignInFix reads it to swap the Mac-only
@@ -361,7 +361,13 @@ func superviseRunner(ctx context.Context, binPath string) error {
 		cmd.Stdout = os.Stderr
 		cmd.Stderr = os.Stderr
 		start := time.Now()
-		_ = cmd.Run()
+		// Keep launch failures distinct from a child that started and exited.
+		// Run alone loses that distinction when its returned error is ignored.
+		err := cmd.Start()
+		launched := err == nil
+		if launched {
+			err = cmd.Wait()
+		}
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -371,7 +377,14 @@ func superviseRunner(ctx context.Context, binPath string) error {
 		} else {
 			backoff = minDuration(backoff*2, 60*time.Second)
 		}
-		fmt.Fprintf(os.Stderr, "commandem: node: runner exited; restarting in %s\n", backoff)
+		switch {
+		case !launched:
+			fmt.Fprintf(os.Stderr, "commandem: node: runner launch failed (attempt %d, binary %q): %v; restarting in %s\n", attempt, binPath, err, backoff)
+		case err != nil:
+			fmt.Fprintf(os.Stderr, "commandem: node: runner exited (attempt %d, binary %q): %v; restarting in %s\n", attempt, binPath, err, backoff)
+		default:
+			fmt.Fprintf(os.Stderr, "commandem: node: runner exited cleanly (attempt %d, binary %q); restarting in %s\n", attempt, binPath, backoff)
+		}
 		select {
 		case <-time.After(backoff):
 		case <-ctx.Done():
