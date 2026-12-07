@@ -78,11 +78,29 @@ enum BridgeLive {
         return Array(receipts.sorted { $0.finished_at > $1.finished_at }.prefix(recentCap))
     }
 
+    /// The Go failed count (`brief --morning --json`: one source, one window) is
+    /// what the "Failed, last 24h" tile shows, so the tile and the brief cannot
+    /// disagree. nil (verb missing or unreadable) leaves the receipts-derived count.
+    static func applyFailedCount(from brief: MorningBrief?, to finished: BridgeFinished?) -> BridgeFinished? {
+        guard let brief else { return finished }
+        var out = finished ?? BridgeFinished()
+        out.failedLastDay = brief.failedCount
+        out.failedLastDayByProject = brief.failedByProject
+        return out
+    }
+
+    /// What `load` puts in `input.finished`: the receipts-derived counts with the
+    /// failed count overridden by the Go brief. The one seam the live path uses.
+    static func liveFinished(receipts: [ReceiptJSON]?, brief: MorningBrief?, now: Date) -> BridgeFinished? {
+        applyFailedCount(from: brief, to: finished(from: receipts, now: now))
+    }
+
     static func load(commandemPath: String?, snapshotOverride: CommandemMonitor.Snapshot?, now: Date = Date()) async -> Result {
         async let queue = CommandemExec.capture(commandemPath: commandemPath, ["queue", "--json"], timeout: 30)
         async let squadrons = SquadronStore.load(commandemPath: commandemPath, brief: false)
         async let prefs = CommandemExec.capture(commandemPath: commandemPath, ["prefs", "--json"], timeout: 15)
         async let receipts = CommandemExec.capture(commandemPath: commandemPath, ["queue", "--receipts", "--json"], timeout: 30)
+        async let briefRead = CommandemExec.capture(commandemPath: commandemPath, ["brief", "--morning", "--json"], timeout: 15)
         async let observed: CommandemMonitor.Snapshot? = snapshotOverride == nil
             ? CommandemMonitor.fetchSnapshot(commandemPath: commandemPath) : snapshotOverride
 
@@ -100,13 +118,16 @@ enum BridgeLive {
         let p = await prefs
         input.squadronStopWithoutAsking = p.ok && stopWithoutAsking(prefsJSON: p.output)
         let r = await receipts
+        var receiptList: [ReceiptJSON]?
         if r.ok, let data = r.output.data(using: .utf8),
            let payload = try? JSONDecoder().decode(ReceiptsPayload.self, from: data) {
-            input.finished = finished(from: payload.receipts, now: now)
+            receiptList = payload.receipts
             input.recent = recent(from: payload.receipts)
             input.fleetLatestReceipts = BridgeFleet.latestReceipts(payload.receipts)
             input.failedRecent = failedLastDay(from: payload.receipts, now: now)
         }
+        let b = await briefRead
+        input.finished = liveFinished(receipts: receiptList, brief: MorningBrief.decode(ok: b.ok, output: b.output), now: now)
         if let snap = await observed {
             input.signals = snap.signals
             input.bridgeSchema = snap.bridgeSchema
