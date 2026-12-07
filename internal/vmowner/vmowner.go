@@ -10,6 +10,7 @@
 package vmowner
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -124,9 +125,15 @@ func ProcStart(pid int) (string, bool) {
 // RunningVMs lists the names `tart list` reports as running. A missing tart
 // or a failing listing yields none.
 func RunningVMs() []string {
-	out, err := exec.Command("tart", "list").Output()
+	names, _ := RunningVMsContext(context.Background())
+	return names
+}
+
+// RunningVMsContext distinguishes an unavailable inventory from an empty list.
+func RunningVMsContext(ctx context.Context) ([]string, error) {
+	out, err := exec.CommandContext(ctx, "tart", "list").Output()
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var names []string
 	for _, line := range strings.Split(string(out), "\n") {
@@ -135,7 +142,7 @@ func RunningVMs() []string {
 			names = append(names, f[1])
 		}
 	}
-	return names
+	return names, nil
 }
 
 // Live reports the running VMs on this machine using the real process table.
