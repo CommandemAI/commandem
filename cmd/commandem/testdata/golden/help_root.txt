@@ -185,6 +185,7 @@ Registry & hygiene:
   slot                   Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), show who holds them (`slot status`), summarize wait and run times (`slot stats`), or drop a stale queued or running job (`slot cancel <job-id>` or `slot cancel --label L`).
   smartgroup             Filter-defined project groups: named expressions over snapshot fields (dirty, attention, tag:client, ahead>2) every shell renders as a sidebar section.
   store                  Play store assets: rule-check and record a screenshot capture, check it for staleness, diff and push the Play listing, or ship a signed bundle to the internal or alpha track.
+  support                Write a local, redacted bug-report archive (versions, project names, doctor report, recent log tails) with mode 0600. Dry-run by default; --apply writes. Never sends anything.
   tag                    Edit a project's tags in the registry index.
   tags                   List all tags in use across registered projects with counts.
   theme                  Full-palette theme engine: import a VS Code theme .json; the app applies it.
