@@ -2635,7 +2635,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 			go func() {
 				ev := restartEv
 				emit(ev)
-				compactTrk.Unsent() // no result of ours is coming; the next decision starts clean
+				compactTrk.RestartRequested() // no result of ours is coming; the count stays reset
 			}()
 			return
 		case "none":

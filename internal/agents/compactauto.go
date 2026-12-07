@@ -234,3 +234,12 @@ func isSlashTurn(msg []byte) bool {
 	}
 	return strings.HasPrefix(strings.TrimSpace(extractUserText(msg)), "/")
 }
+
+// RestartRequested tells the tracker a restart decision was emitted. The
+// restart consumed the decision (the count stays reset) and no result of ours
+// is coming, so awaiting clears without a rollback.
+func (t *compactTracker) RestartRequested() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.awaiting = false
+}
