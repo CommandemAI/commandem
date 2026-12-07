@@ -3283,6 +3283,7 @@ final class CommandemChat {
         // and appends its instructions + tool limit (claude). Absent = none.
         ChatTabPersonaPrefs.export(into: &env, project: project, preferenceKey: registryPreferenceKey)
         AdmiralTab.exportCarryOver(into: &env, namespace: registryPreferenceKey.isEmpty ? project : registryPreferenceKey)
+        AdmiralTab.exportLaneRole(into: &env, namespace: registryPreferenceKey.isEmpty ? project : registryPreferenceKey)
         env.removeValue(forKey: "COMMANDEM_CHAT_CONTINUITY_HINT")
         if let continuityHint { env["COMMANDEM_CHAT_CONTINUITY_HINT"] = continuityHint }
         env["COMMANDEM_PRIVACY_MODE"] = privacyMode.rawValue
