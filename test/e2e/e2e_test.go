@@ -42,6 +42,7 @@ import (
 )
 
 var binPath string
+var sharedGoCacheEnv []string
 
 func TestMain(m *testing.M) {
 	// The pinned local Codex/Grok fixture is this test executable, not another
@@ -66,6 +67,19 @@ func TestMain(m *testing.M) {
 			}
 		}
 	}
+	// Resolve Go paths with the caller's HOME before fixture subprocesses
+	// replace it. This also honors the explicit pins from the capped runner.
+	cacheJSON, err := exec.Command("go", "env", "-json", "GOCACHE", "GOMODCACHE").Output()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "e2e: resolve shared Go caches:", err)
+		os.Exit(1)
+	}
+	var caches struct{ GOCACHE, GOMODCACHE string }
+	if err := json.Unmarshal(cacheJSON, &caches); err != nil || caches.GOCACHE == "" || caches.GOMODCACHE == "" {
+		fmt.Fprintln(os.Stderr, "e2e: invalid shared Go cache settings")
+		os.Exit(1)
+	}
+	sharedGoCacheEnv = []string{"GOCACHE=" + caches.GOCACHE, "GOMODCACHE=" + caches.GOMODCACHE}
 	dir, err := os.MkdirTemp("", "polaris-e2e-bin")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "e2e: mktemp:", err)
@@ -214,7 +228,7 @@ func baseEnv(home string) []string {
 	if runtime.GOOS == "windows" {
 		env = append(env, "USERPROFILE="+home)
 	}
-	return appendHermeticAgentPins(env)
+	return appendHermeticAgentPins(append(env, sharedGoCacheEnv...))
 }
 
 // run executes the real binary with the harness environment and returns
@@ -3736,4 +3750,18 @@ func (c *cli) runEnvStdin(stdin string, env []string, args ...string) (string, s
 		code = ee.ExitCode()
 	}
 	return out.String(), errb.String(), code
+}
+
+func TestPrivateCLIHomeKeepsSharedGoCaches(t *testing.T) {
+	home := t.TempDir()
+	env := baseEnv(home)
+	if !slices.Contains(env, "HOME="+home) {
+		t.Fatal("CLI subprocess did not receive its private HOME")
+	}
+	for _, key := range []string{"GOCACHE", "GOMODCACHE"} {
+		want := goEnvOf(t, key)
+		if !slices.Contains(env, key+"="+want) {
+			t.Errorf("CLI subprocess did not inherit the shared %s", key)
+		}
+	}
 }
