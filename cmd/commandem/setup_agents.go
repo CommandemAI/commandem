@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -574,8 +575,17 @@ func userAgentNPMInstallPrefix() (string, error) {
 	return prefix, nil
 }
 
+// Terminal control sequences: CSI (ESC [ ... final), OSC (ESC ] ... BEL or ST)
+// and two-byte ESC sequences. Any other user's home path is private too.
+var (
+	setupNPMEscapeSeq = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]`)
+	setupNPMHomePath  = regexp.MustCompile(`(?:/Users|/home)/[^/\s:'"]+`)
+)
+
 func scrubSetupNPMError(raw string) string {
+	raw = setupNPMEscapeSeq.ReplaceAllString(raw, "")
 	clean, _ := secrets.Redact(raw)
+	clean = setupNPMHomePath.ReplaceAllString(clean, "~")
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		clean = strings.ReplaceAll(clean, home, "~")
 	}
