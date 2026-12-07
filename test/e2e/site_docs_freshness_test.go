@@ -2,9 +2,13 @@ package e2e
 
 // Mission 67: the SiteDocs Go tests passed on a tree with 39 drifted handbook
 // files, so only scripts/verify_docs_freshness.py guarded drift. This case runs
-// that verifier from the e2e suite: green on the real tree (control), and red
-// on scratch copies that carry one deliberate drift each. The real docs are
-// never edited. No browser is launched.
+// that verifier from the e2e suite on scratch copies of the committed tree.
+// Each scratch is restamped (review date today, source its own HEAD, every
+// hash recomputed), so the check never depends on how fresh the real pins are
+// or on the 30-day window; `make site-verify` stays the real-tree gate. One
+// unmodified scratch must pass (control) and each deliberate drift must fail.
+// The real docs are never edited. No browser is launched.
+// COMMANDEM_TEST_FRESHNESS_VERIFIER swaps the verifier (red control only).
 
 import (
 	"os"
@@ -25,7 +29,11 @@ func freshnessRoot(t *testing.T) string {
 
 func runFreshness(t *testing.T, dir string) (string, int) {
 	t.Helper()
-	cmd := exec.Command("python3", "scripts/verify_docs_freshness.py")
+	script := "scripts/verify_docs_freshness.py"
+	if v := os.Getenv("COMMANDEM_TEST_FRESHNESS_VERIFIER"); v != "" {
+		script = v
+	}
+	cmd := exec.Command("python3", script)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	if err == nil {
@@ -59,15 +67,21 @@ func freshnessScratch(t *testing.T, root string) string {
 		t.Fatalf("listing reviewed files: %v", err)
 	}
 	files := strings.Fields(string(out))
-	scripts, _ := filepath.Glob(filepath.Join(root, "scripts", "*.py"))
-	for _, s := range scripts {
-		rel, _ := filepath.Rel(root, s)
-		files = append(files, rel)
+	tracked, err := exec.Command("git", "-C", root, "ls-files", "scripts").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range strings.Fields(string(tracked)) {
+		if strings.HasSuffix(rel, ".py") && !strings.Contains(strings.TrimPrefix(rel, "scripts/"), "/") {
+			files = append(files, rel)
+		}
 	}
 	for _, rel := range files {
-		body, err := os.ReadFile(filepath.Join(root, rel))
+		// The committed bytes, so uncommitted edits in a workbench cannot
+		// disagree with the scratch repo's HEAD.
+		body, err := exec.Command("git", "-C", root, "show", "HEAD:"+rel).Output()
 		if err != nil {
-			t.Fatalf("reading %s: %v", rel, err)
+			t.Fatalf("reading HEAD:%s: %v", rel, err)
 		}
 		dst := filepath.Join(scratch, rel)
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
@@ -77,8 +91,40 @@ func freshnessScratch(t *testing.T, root string) string {
 			t.Fatal(err)
 		}
 	}
+	restamp := exec.Command("python3", "-c", freshnessRestamp)
+	restamp.Dir = scratch
+	if out, err := restamp.CombinedOutput(); err != nil {
+		t.Fatalf("restamping the scratch review: %v\n%s", err, out)
+	}
 	return scratch
 }
+
+// freshnessRestamp makes the scratch tree self-consistent: today's review
+// date, the scratch HEAD as source, and fresh hashes. It runs only in the
+// scratch copy, never in the real tree.
+const freshnessRestamp = `
+import sys, json, re, hashlib, subprocess, datetime, pathlib
+sys.path.insert(0, "scripts")
+import verify_docs_freshness as v
+head = subprocess.check_output(["git", "rev-parse", "HEAD"]).decode().strip()
+today = datetime.date.today().isoformat()
+def sub(path, pairs):
+    p = pathlib.Path(path); s = p.read_text(encoding="utf-8")
+    for pat, rep in pairs:
+        s = re.sub(pat, rep, s)
+    p.write_text(s, encoding="utf-8")
+meta = [(r'(commandem-(?:content|docs)-source" content=")[0-9a-f]+', r"\g<1>" + head),
+        (r'(commandem-(?:content|docs)-reviewed" content=")[0-9-]+', r"\g<1>" + today)]
+for slug in v.CONTENT_PAGES + v.ARTICLE_PAGES:
+    sub("gallery/" + slug + ".html", meta)
+sub("gallery/docs.html", meta)
+sub("gallery/reference-coverage.json", [(r'("source": ")[0-9a-f]+', r"\g<1>" + head), (r'("reviewed": ")[0-9-]+', r"\g<1>" + today)])
+m = json.load(open("gallery/docs-review.json"))
+m["source"], m["reviewed"] = head, today
+for path in v.REVIEW_FILES:
+    m["sha256"][path] = hashlib.sha256(open(path, "rb").read()).hexdigest()
+json.dump(m, open("gallery/docs-review.json", "w"), indent=2, sort_keys=True)
+`
 
 func TestSiteDocsFreshnessDetectsDrift(t *testing.T) {
 	if _, err := exec.LookPath("python3"); err != nil {
@@ -86,12 +132,7 @@ func TestSiteDocsFreshnessDetectsDrift(t *testing.T) {
 	}
 	root := freshnessRoot(t)
 
-	// Control 1: the real tree is in sync.
-	if out, code := runFreshness(t, root); code != 0 {
-		t.Fatalf("the real tree has handbook drift (exit %d); review and re-pin docs-review.json:\n%s", code, out)
-	}
-
-	// Control 2: an unmodified scratch copy passes, so the scratch mechanism
+	// Control: an unmodified scratch copy passes, so the scratch mechanism
 	// itself cannot be what makes the cases below red.
 	base := freshnessScratch(t, root)
 	if out, code := runFreshness(t, base); code != 0 {
