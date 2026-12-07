@@ -283,7 +283,7 @@ func TestSquadronJoinBeatLeaveFromAnyCwdAndStaleLaneStaysListed(t *testing.T) {
 		t.Fatalf("done with no check must read claimed, never plain done: %v", done["grade"])
 	}
 
-	if _, e, code := c.run("squadron", "close", id); code != 0 {
+	if _, e, code := c.run("squadron", "close", "--force", id); code != 0 { // sub-docs is still running
 		t.Fatalf("close: %d %s", code, e)
 	}
 	out, _, _ = c.run("squadron", "ls")

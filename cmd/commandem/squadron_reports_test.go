@@ -205,7 +205,7 @@ func TestSquadronLeadCloseKeepsReceiptWithoutSelfSend(t *testing.T) {
 	st := squadron.Open()
 	var text string
 	if err := st.Update(s.ID, func(cur *squadron.Squadron) error {
-		_, receipt, err := squadronCloseWithReceipt(cur, now, squadron.Deps{}, "claude@11111111-1111-4111-8111-111111111111")
+		_, _, receipt, err := squadronCloseWithReceipt(cur, now, squadron.Deps{}, "claude@11111111-1111-4111-8111-111111111111", true)
 		text = receipt
 		return err
 	}); err != nil {
@@ -369,7 +369,7 @@ func TestSquadronLeadCloseSupersedesPendingReceipt(t *testing.T) {
 	}
 	p := *before.PendingReport
 	if err := st.Update(s.ID, func(cur *squadron.Squadron) error {
-		_, text, err := squadronCloseWithReceipt(cur, now, squadron.Deps{}, p.Address)
+		_, _, text, err := squadronCloseWithReceipt(cur, now, squadron.Deps{}, p.Address, true)
 		if !strings.Contains(text, "squadron closed") {
 			t.Fatalf("missing local close: %q", text)
 		}
