@@ -1736,6 +1736,10 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 	if confined && (!opts.InteractiveApproval || opts.Unattended || settingsJSON == "") {
 		return nil, nil, nil, false, errors.New("chat: Claude write confinement requires a watched approval hook")
 	}
+	profile, launcherConfined := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox)
+	if launcherConfined && !confined {
+		writableRoots, confined = profile.roots, true
+	}
 	for peekAttempt := 0; ; peekAttempt++ {
 		tierEnv, tierCommand, tierErr := TierSpawn(opts.WorkingDir, opts.Model)
 		if tierErr != nil {
@@ -1752,10 +1756,12 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 		}
 		name := claudeBin
 		if confined {
-			// The owner-approved handoff supplies all writable roots. Do not
-			// infer grants from cwd, Claude's config directory, or the environment.
+			protected, protectedRequested := protectedFiles(ctx)
+			if protectedRequested && len(protected) == 0 {
+				return nil, nil, nil, false, errors.New("chat: Claude write confinement requires canonical protected file paths")
+			}
 			var wrapErr error
-			name, argv, wrapErr = sandbox.WrapWithApprovedRoots(name, argv, nil, writableRoots, nil, false)
+			name, argv, wrapErr = sandbox.WrapWithApprovedRoots(name, argv, nil, writableRoots, protected, false)
 			if wrapErr != nil {
 				return nil, nil, nil, false, fmt.Errorf("chat: Claude write confinement: %w", wrapErr)
 			}
@@ -1763,8 +1769,11 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 		c := exec.CommandContext(ctx, name, argv...)
 		c.Dir = opts.WorkingDir
 		c.Env = append(claudebin.CleanEnvAt(opts.AgentHome), tierEnv...) // strip nested-session markers and select account
-		applyRunID(c, ctx)                                               // privacy of this chat reaches tool calls it makes
-		reapProcessGroup(c)                                              // group-reap claude + MCP grandchildren on teardown
+		if launcherConfined {
+			c.Env = withEnvVar(c.Env, "TMPDIR", profile.temp)
+		}
+		applyRunID(c, ctx)  // privacy of this chat reaches tool calls it makes
+		reapProcessGroup(c) // group-reap claude + MCP grandchildren on teardown
 		stderr.Reset()
 		c.Stderr = stderr
 		if opts.PrivacyAuthorization != nil {
@@ -2273,21 +2282,25 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 	// So: skip the peek entirely for a fresh session, and bound it with a
 	// read deadline when resuming.
 	discloseClaudeSandbox := func() {
+		roots, confined := sandbox.ApprovedSpawnRoots(ctx)
+		if profile, ok := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox); ok && !confined {
+			roots, confined = profile.roots, true
+		}
 		if opts.Autonomy == AutonomyFull && gate != nil {
 			// Custom auto: say what it lifts at spawn (blocker 5).
 			profile := sandbox.NoSandbox
-			if _, confined := sandbox.ApprovedSpawnRoots(ctx); confined {
+			if confined {
 				profile = "seatbelt"
 			}
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: sandbox.SpawnDisclosure{Profile: profile}.CustomAutoNotice(customAutoLifted())})
 		}
-		if roots, confined := sandbox.ApprovedSpawnRoots(ctx); confined {
+		if confined {
 			mode := opts.Mode
 			if mode == "" {
 				mode = "default"
 			}
 			disclosure := claudeSandboxDisclosure(mode, roots, gate != nil)
-			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: disclosure.Notice()})
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: disclosure.Notice() + " Network egress is not confined by this profile."})
 		}
 	}
 	var stderr strings.Builder

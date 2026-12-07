@@ -569,6 +569,11 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		ProfileHome: accountIdentityHome, RuntimeHome: agentHome, Privacy: privacyMode, Incognito: incognitoMode,
 	}, func(providerCtx context.Context, input io.Reader, output io.Writer) error {
 		providerCtx = withProjectChildCredentials(providerCtx, cfg, false, nil)
+		providerCtx, cleanup, err := agents.PrepareClaudeChatSandbox(providerCtx, opts)
+		if err != nil {
+			return fmt.Errorf("chat: Claude write confinement: %w", err)
+		}
+		defer cleanup()
 		return agents.Chat(providerCtx, opts, input, output)
 	})
 	if err != nil && ctx.Err() == nil {
