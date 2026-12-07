@@ -24,14 +24,20 @@ func TestIdleLaneFiresWithReadyWork(t *testing.T) {
 			t.Fatalf("evidence missing %q: %s", want, got[0].Evidence)
 		}
 	}
-	// Same set, same ID (debounce key); a different set, a different ID.
+	// One ID per lane: the same lane keeps its ID however its siblings come
+	// and go, and a newly idle lane has an ID of its own.
 	again := IdleLaneTriggers(admNow.Add(time.Minute), 0, lanes, work)
 	if again[0].ID != got[0].ID {
-		t.Fatalf("same idle set changed ID: %s vs %s", again[0].ID, got[0].ID)
+		t.Fatalf("same idle lane changed ID: %s vs %s", again[0].ID, got[0].ID)
 	}
 	lanes = append(lanes, AdmIdleLane{Key: "addr-2", Project: "P", IdleSince: admNow.Add(-20 * time.Minute)})
-	if IdleLaneTriggers(admNow, 0, lanes, work)[0].ID == got[0].ID {
-		t.Fatal("changed idle set kept the same ID")
+	both := IdleLaneTriggers(admNow, 0, lanes, work)
+	if len(both) != 2 {
+		t.Fatalf("want one escalation per idle lane, got %+v", both)
+	}
+	byID := map[string]bool{both[0].ID: true, both[1].ID: true}
+	if !byID[got[0].ID] || len(byID) != 2 {
+		t.Fatalf("the first lane's ID must survive a sibling idling, and the IDs must differ: %+v", both)
 	}
 }
 
