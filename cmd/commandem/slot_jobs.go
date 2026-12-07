@@ -169,7 +169,12 @@ func slotDetach(label, prioFlag string, argv []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: slot: result: `commandem slot status %s`; its output: %s\n", id, logPath)
 			return 0
 		} else if runtime.GOOS == "darwin" {
-			fmt.Fprintf(os.Stderr, "commandem: slot: launchd hand-off failed (%v); starting it in its own session instead, which a harness that kills the whole process tree can still reach.\n", err)
+			// No silent fallback: the caller asked to detach, and the setsid child
+			// is exactly what a tree-reaping harness can still kill.
+			ph.State, ph.Reason = buildslot.JobGone, "launchd hand-off refused"
+			_ = buildslot.WriteJob(ph)
+			fmt.Fprintf(os.Stderr, "commandem: slot: %v\n", err)
+			return 1
 		}
 	}
 	child := exec.Command(exe, args...)
