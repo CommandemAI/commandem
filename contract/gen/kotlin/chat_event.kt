@@ -134,6 +134,9 @@ data class ChatEvent (
     @SerialName("policy_ask_note")
     val policyAskNote: String? = null,
 
+    @SerialName("post_tokens")
+    val postTokens: Long? = null,
+
     val privacy: Privacy? = null,
 
     @SerialName("privacy_ack")
