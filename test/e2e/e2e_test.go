@@ -1137,8 +1137,9 @@ func TestTriggersLifecycle(t *testing.T) {
 
 // TestAutopilotAllowEscapeHatch exercises the per-run --allow denylist escape
 // hatch WITHOUT ever spawning claude: an unknown tool fails loudly (exit 2)
-// before anything runs, and a hard-floor request is refused (logged, then the
-// run aborts at the unanswered confirmation prompt with no stdin).
+// before anything runs, and a former hard-floor request is lifted and disclosed
+// (logged ACTIVE, then the run aborts at the unanswered confirmation prompt
+// with no stdin).
 func TestAutopilotAllowEscapeHatch(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
@@ -1154,15 +1155,20 @@ func TestAutopilotAllowEscapeHatch(t *testing.T) {
 		t.Errorf("missing unknown-tool message; stderr:\n%s", stderr)
 	}
 
-	// A hard-floor request (aws) is REFUSED (never lifted): logged to stderr,
-	// then the run aborts at the confirmation prompt (no --yes, no stdin -> not
-	// "y" -> aborted, exit 0). Nothing spawns.
+	// An explicit --allow of a former hard-floor entry (aws) is honored and
+	// disclosed since 48a3444ab (owner decision 2026-12-06: the owner may lift
+	// any floor entry; the invariant is disclosure, not immutability). It must
+	// be logged ACTIVE, never reported REFUSED, and the run still aborts at the
+	// confirmation prompt (no --yes, no stdin -> not "y", exit 0). Nothing spawns.
 	_, stderr, code = c.run("autopilot", "alpha", "do a thing", "--allow", "aws")
 	if code != 0 {
 		t.Errorf("autopilot --allow aws (aborted at prompt) exit = %d, want 0; stderr:\n%s", code, stderr)
 	}
-	if !strings.Contains(stderr, "REFUSED") || !strings.Contains(stderr, "Bash(aws:*)") {
-		t.Errorf("missing hard-floor REFUSED note; stderr:\n%s", stderr)
+	if !strings.Contains(stderr, "--allow ACTIVE this run") || !strings.Contains(stderr, "Bash(aws:*)") {
+		t.Errorf("missing disclosure that --allow aws is active; stderr:\n%s", stderr)
+	}
+	if strings.Contains(stderr, "--allow REFUSED") {
+		t.Errorf("--allow aws must no longer be refused as a hard floor; stderr:\n%s", stderr)
 	}
 }
 
