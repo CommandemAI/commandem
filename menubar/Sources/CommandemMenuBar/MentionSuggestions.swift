@@ -209,6 +209,8 @@ final class MentionDirectory: @unchecked Sendable {
             + tabEntries(project: project)
             + crossProjectEntries(currentProject: project, insideAdmiral: insideAdmiral)
     }
+    /// Every live lane in memory (render-path safe), for chat reference links.
+    func allLanes() -> [MentionLane] { lock.lock(); defer { lock.unlock() }; return lanes }
     func setLanes(_ new: [MentionLane]) { lock.lock(); lanes = new; lock.unlock() }
 
     /// Off-main ledger read; a failed read drops stale rows rather than keep
