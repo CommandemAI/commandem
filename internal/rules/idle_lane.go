@@ -219,6 +219,14 @@ func idleTitleDatePending(title string, now time.Time) bool {
 // pending, which made an idle wake name a watching task. Top is the first pending task on a
 // now Mission, else on a next one, in roadmap order.
 func ReadyWorkFor(project string, projects map[string][]registry.Mission, now time.Time) AdmReadyWork {
+	return ReadyWorkExcluding(project, projects, now, nil)
+}
+
+// ReadyWorkExcluding is ReadyWorkFor without the tasks in claimed (durable
+// task IDs a lane already holds on a squadron board). A claimed task is not
+// free work for an idle lane, so it is neither counted nor named as Top: an
+// idle wake told the Admiral to hand a lane a task another lane owned.
+func ReadyWorkExcluding(project string, projects map[string][]registry.Mission, now time.Time, claimed map[string]bool) AdmReadyWork {
 	w := AdmReadyWork{Project: project}
 	missions := projects[project]
 	today := ""
@@ -246,6 +254,9 @@ func ReadyWorkFor(project string, projects map[string][]registry.Mission, now ti
 				if t.TaskState() != registry.TaskStatePending || idleTaskHeld(t) || strings.TrimSpace(t.Title) == "" ||
 					idleTaskDeferral.MatchString(t.Title) || idleTitleDatePending(t.Title, now) {
 					continue
+				}
+				if t.Id != "" && claimed[t.Id] {
+					continue // another lane holds it; not free work
 				}
 				w.Count++
 				if r < rank {
