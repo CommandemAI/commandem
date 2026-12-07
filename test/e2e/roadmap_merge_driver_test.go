@@ -67,6 +67,7 @@ func TestRoadmapMergeDriverRunsWithoutCommandemOnPATH(t *testing.T) {
 				for _, name := range []string{"Makefile", "scripts/git-hooks/post-commit",
 					"scripts/git-hooks/post-merge", "scripts/git-hooks/pre-push",
 					"scripts/git-hooks/primary-write-window.sh",
+					"scripts/git-hooks/install-merge-guard.sh",
 					"scripts/git-hooks/commit-msg"} {
 					contents, err := os.ReadFile(filepath.Join("..", "..", name))
 					if err != nil {
@@ -78,6 +79,7 @@ func TestRoadmapMergeDriverRunsWithoutCommandemOnPATH(t *testing.T) {
 					}
 					writeF(t, path, string(contents))
 				}
+				writeGoToolchainSelectorStub(t, repo)
 				if err := os.Symlink(realBin, filepath.Join(repo, "commandem")); err != nil {
 					t.Fatal(err)
 				}
