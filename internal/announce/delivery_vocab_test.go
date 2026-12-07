@@ -19,7 +19,7 @@ func TestDeliveryVocabularyMatchesSharedContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	sets := map[string][]string{
-		"announce_delivery_stages":     {deliveryLaneSelected, deliveryWriteStarted, deliveryBytesWritten, deliveryProviderAcknowledged, deliveryPrivacyRefused, deliveryRetired},
+		"announce_delivery_stages":     {deliveryLaneSelected, deliveryWriteStarted, deliveryBytesWritten, deliveryTurnStarted, deliveryProviderAcknowledged, deliveryPrivacyRefused, deliveryRetired},
 		"announce_acknowledgements":    {deliveryAckUnknown, deliveryAckUnavailable, deliveryAckCodexSteer},
 		"announce_observation_reasons": {deliveryWriteFailed, deliveryPrivacyRefused, deliveryProcessRetired, deliveryObserverCapacity, deliveryConfirmationDeadline, deliveryObserverFailed, deliveryRoutingUnobserved},
 	}

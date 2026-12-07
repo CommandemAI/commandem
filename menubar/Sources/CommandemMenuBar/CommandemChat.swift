@@ -1309,6 +1309,7 @@ final class CommandemChat {
         let id: String
         var attempt: Int
         var source: String
+        var noteID: String?
         var submittedAt: TimeInterval?   // monotonic (systemUptime), set at the stdin write
         var firstOutputSeen = false
         var eligibleEmitted = false
@@ -1342,7 +1343,8 @@ final class CommandemChat {
                               failureClass: String? = nil, reason: String? = nil, elapsedMS: Int64? = nil,
                               parentEventID: String? = nil, turnID: String? = nil, transition: Bool = false,
                               source: String? = nil, outputBucket: String? = nil, resetsAt: Date? = nil,
-                              turns: Int? = nil, counts: (preload: Int, replay: Int, kept: Int)? = nil) {
+                              turns: Int? = nil, counts: (preload: Int, replay: Int, kept: Int)? = nil,
+                              noteID: String? = nil) {
         let args = lastStartArgs
         InteractionEventJournal.append(InteractionEventRecord(
             eventID: eventID, stage: stage, attempt: attempt, outcome: outcome, failureClass: failureClass,
@@ -1356,21 +1358,24 @@ final class CommandemChat {
             requestedModel: Self.evidenceToken(args?.model ?? ""),
             requestedEffort: Self.evidenceToken(args?.effort ?? ""),
             surface: "chat", source: source, outputBucket: outputBucket, resetsAt: resetsAt, turns: turns,
-            preloadCount: counts?.preload, replayCount: counts?.replay, keptCount: counts?.kept),
+            preloadCount: counts?.preload, replayCount: counts?.replay, keptCount: counts?.kept,
+            noteID: noteID),
             incognito: incognitoActive)
     }
     /// send() entry (not the tier-routed re-entry): mint or keep the carry
     /// and emit `eligible` once per turn.
-    private func beginTurnEvidence(auto: Bool, automaticReason: ChatAutomaticReason? = nil) {
+    private func beginTurnEvidence(auto: Bool, automaticReason: ChatAutomaticReason? = nil, noteID: String? = nil) {
         if turnEvidenceCarry == nil {
             let source = automaticReason?.rawValue ?? (auto ? "auto_continue" : (pendingEvidenceSource ?? "composer"))
             pendingEvidenceSource = nil
-            turnEvidenceCarry = TurnEvidence(id: UUID().uuidString, attempt: 1, source: source)
+            turnEvidenceCarry = TurnEvidence(id: UUID().uuidString, attempt: 1, source: source, noteID: noteID)
+        } else if let noteID, turnEvidenceCarry?.noteID == nil {
+            turnEvidenceCarry?.noteID = noteID
         }
         guard var ev = turnEvidenceCarry, !ev.eligibleEmitted else { return }
         ev.eligibleEmitted = true
         turnEvidenceCarry = ev
-        emitEvidence("eligible", eventID: ev.id, attempt: ev.attempt, turnID: ev.id, source: ev.source)
+        emitEvidence("eligible", eventID: ev.id, attempt: ev.attempt, turnID: ev.id, source: ev.source, noteID: ev.noteID)
     }
     /// The bubble a send() branch created takes over the carried evidence.
     @discardableResult
@@ -1383,7 +1388,7 @@ final class CommandemChat {
     private func noteTurnQueued(_ ev: TurnEvidence?, outcome: String, transition: Bool = false) {
         guard let ev else { return }
         emitEvidence("queued", eventID: ev.id, attempt: ev.attempt, outcome: outcome, turnID: ev.id,
-                     transition: transition, source: ev.source)
+                     transition: transition, source: ev.source, noteID: ev.noteID)
     }
     private func markSubmitted(_ bubble: UUID, active: Bool) {
         guard var ev = turnEvidence[bubble] else { return }
@@ -1391,7 +1396,7 @@ final class CommandemChat {
         ev.firstOutputSeen = false
         turnEvidence[bubble] = ev
         if active { activeEvidenceBubble = bubble }
-        emitEvidence("submitted", eventID: ev.id, attempt: ev.attempt, turnID: ev.id, source: ev.source)
+        emitEvidence("submitted", eventID: ev.id, attempt: ev.attempt, turnID: ev.id, source: ev.source, noteID: ev.noteID)
     }
     private func elapsedSinceSubmit(_ ev: TurnEvidence) -> Int64? {
         guard let t = ev.submittedAt else { return nil }
@@ -1401,20 +1406,20 @@ final class CommandemChat {
         guard let b = activeEvidenceBubble, var ev = turnEvidence[b], !ev.firstOutputSeen else { return }
         ev.firstOutputSeen = true
         turnEvidence[b] = ev
-        emitEvidence("first_output", eventID: ev.id, attempt: ev.attempt, elapsedMS: elapsedSinceSubmit(ev), turnID: ev.id)
+        emitEvidence("first_output", eventID: ev.id, attempt: ev.attempt, elapsedMS: elapsedSinceSubmit(ev), turnID: ev.id, noteID: ev.noteID)
     }
     private func noteTurnCompleted(outputChars: Int) {
         guard let b = activeEvidenceBubble, let ev = turnEvidence[b] else { return }
         emitEvidence("completed", eventID: ev.id, attempt: ev.attempt, outcome: "ok",
                      elapsedMS: elapsedSinceSubmit(ev), turnID: ev.id,
-                     outputBucket: Self.evidenceSizeBucket(outputChars), turns: 1)
+                     outputBucket: Self.evidenceSizeBucket(outputChars), turns: 1, noteID: ev.noteID)
         turnEvidence[b] = nil
         activeEvidenceBubble = nil
     }
     private func noteTurnFailed(failureClass: String) {
         guard let b = activeEvidenceBubble, let ev = turnEvidence[b] else { return }
         emitEvidence("failed", eventID: ev.id, attempt: ev.attempt, failureClass: failureClass,
-                     elapsedMS: elapsedSinceSubmit(ev), turnID: ev.id)
+                     elapsedMS: elapsedSinceSubmit(ev), turnID: ev.id, noteID: ev.noteID)
         turnEvidence[b] = nil
         activeEvidenceBubble = nil
     }
@@ -1432,14 +1437,14 @@ final class CommandemChat {
     private func noteTurnCancelled(reason: String) {
         guard let b = activeEvidenceBubble, let ev = turnEvidence[b] else { return }
         emitEvidence("cancelled", eventID: ev.id, attempt: ev.attempt, outcome: reason,
-                     elapsedMS: elapsedSinceSubmit(ev), turnID: ev.id)
+                     elapsedMS: elapsedSinceSubmit(ev), turnID: ev.id, noteID: ev.noteID)
         turnEvidence[b] = nil
         activeEvidenceBubble = nil
     }
     private func noteHeld(_ bubble: UUID) {
         guard let ev = turnEvidence[bubble], let hold = quotaHold else { return }
         emitEvidence("held", eventID: ev.id, attempt: ev.attempt,
-                     outcome: hold.kind == .credits ? "credits" : "limit", turnID: ev.id, resetsAt: hold.resetsAt)
+                     outcome: hold.kind == .credits ? "credits" : "limit", turnID: ev.id, resetsAt: hold.resetsAt, noteID: ev.noteID)
         if activeEvidenceBubble == bubble { activeEvidenceBubble = nil }
     }
     /// A held bubble is about to be re-sent: same turn id, next attempt.
@@ -1448,7 +1453,7 @@ final class CommandemChat {
         ev.attempt += 1
         ev.submittedAt = nil
         ev.firstOutputSeen = false
-        emitEvidence("retried", eventID: ev.id, attempt: ev.attempt, parentEventID: ev.id, turnID: ev.id, source: ev.source)
+        emitEvidence("retried", eventID: ev.id, attempt: ev.attempt, parentEventID: ev.id, turnID: ev.id, source: ev.source, noteID: ev.noteID)
         turnEvidenceCarry = ev
     }
     /// True when a Send would do something even though no proxy is live:
@@ -4839,7 +4844,14 @@ final class CommandemChat {
             guard let self, let pending = self.announceObservations[id],
                   pending.generation == expectedGeneration else { return }
             self.announceObservationTimers.removeValue(forKey: id)
-            self.announceObservations.removeValue(forKey: id)
+            let stillQueued = self.messages.contains { $0.id == id && $0.queued }
+            // A queued non-steer note can start minutes after the watch
+            // window. Keep its binding so advanceQueue can record
+            // turn_started on the same note. A Codex steer drops here:
+            // its confirmation is the proxy acknowledgement.
+            if pending.acknowledgement == .codexSteer || !stillQueued {
+                self.announceObservations.removeValue(forKey: id)
+            }
             pending.record(.retired, reason: .confirmationDeadline)
         }
     }
@@ -4925,7 +4937,7 @@ final class CommandemChat {
             observation?.record(.retired, reason: .processRetired)
             completion(false); return
         }
-        beginTurnEvidence(auto: false, automaticReason: automaticReason)
+        beginTurnEvidence(auto: false, automaticReason: automaticReason, noteID: observation?.noteID)
         // 2026-11-03: this used to pass `wire: text`, which disabled Codex
         // steering, so a note to a lane mid-turn went out as a plain line. The
         // proxy keeps a plain line for the NEXT turn and (FIFO) holds every
@@ -5003,7 +5015,7 @@ final class CommandemChat {
             }
             awaitingAutoOutcome = nil // human takeover invalidates telemetry, not loop policy
         }
-        if !tierRouted { beginTurnEvidence(auto: auto, automaticReason: automaticReason) }  // evidence only
+        if !tierRouted { beginTurnEvidence(auto: auto, automaticReason: automaticReason, noteID: announceObservation?.noteID) }  // evidence only
         if !tierRouted && !auto {
             let sent = text.trimmingCharacters(in: .whitespacesAndNewlines)
             if !sent.isEmpty { resolveSuggestionSeed(against: sent) }
@@ -5227,6 +5239,7 @@ final class CommandemChat {
             do {
                 try fh.write(contentsOf: data)
                 observation?.record(.bytesWritten)
+                if confirmsAtWrite { observation?.record(.turnStarted) }
                 bridgeWriteProbe?("write_succeeded")
                 Task { @MainActor [weak self] in
                     if !steered { confirmation?(confirmsAtWrite) }
@@ -7413,6 +7426,12 @@ final class CommandemChat {
             messages[i].queued = false
             busy = true  // its turn is now in flight
             activeEvidenceBubble = messages[i].id  // evidence: its stdin write already counted as submitted
+            let started = messages[i].id
+            if let observation = announceObservations[started], observation.acknowledgement != .codexSteer {
+                observation.record(.turnStarted)
+                announceObservations.removeValue(forKey: started)
+                announceObservationTimers.removeValue(forKey: started)?.cancel()
+            }
         }
     }
 

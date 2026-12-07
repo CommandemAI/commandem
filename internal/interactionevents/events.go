@@ -72,6 +72,7 @@ type Event struct {
 	SuggestionID    string    `json:"suggestion_id,omitempty"`
 	ImpressionID    string    `json:"impression_id,omitempty"`
 	EvidenceID      string    `json:"evidence_id,omitempty"`
+	NoteID          string    `json:"note_id,omitempty"`
 	Provider        string    `json:"provider,omitempty"`
 	AccountID       string    `json:"account_id,omitempty"`
 	AccountIDKind   string    `json:"account_id_kind,omitempty"`
@@ -187,7 +188,7 @@ func (e Event) Validate() error {
 		"parent_event_id": e.ParentID, "run_id": e.RunID, "project_id": e.ProjectID, "session_id": e.SessionID,
 		"turn_id": e.TurnID, "transition_id": e.TransitionID, "approval_id": e.ApprovalID,
 		"device_id": e.DeviceID, "notification_id": e.NotificationID, "mission_ref": e.MissionRef,
-		"suggestion_id": e.SuggestionID, "impression_id": e.ImpressionID, "evidence_id": e.EvidenceID,
+		"suggestion_id": e.SuggestionID, "impression_id": e.ImpressionID, "evidence_id": e.EvidenceID, "note_id": e.NoteID,
 		"provider": e.Provider, "account_id": e.AccountID, "account_id_kind": e.AccountIDKind, "model": e.Model, "requested_model": e.RequestedModel, "requested_effort": e.RequestedEffort,
 		"surface": e.Surface, "source": e.Source, "scope": e.Scope, "action_class": e.ActionClass, "privacy_mode": e.PrivacyMode,
 		"suggestion_family": e.SuggestionKind, "generation_path": e.GenerationPath, "cache_state": e.CacheState,
@@ -776,6 +777,7 @@ func redactForExport(event Event, salt []byte) Event {
 	event.SuggestionID = hash("suggestion", event.SuggestionID)
 	event.ImpressionID = hash("impression", event.ImpressionID)
 	event.EvidenceID = hash("evidence", event.EvidenceID)
+	event.NoteID = hash("note", event.NoteID)
 	event.AccountID = hash("account", event.AccountID)
 	if event.AccountID != "" {
 		event.AccountIDKind = "hmac-sha256-export-v1"
