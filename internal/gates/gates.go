@@ -19,6 +19,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/checks"
+	"github.com/CommandemAI/commandem/internal/donereceipt"
 )
 
 // Source names (wire vocabulary for the `gates` key; additive).
@@ -183,15 +184,6 @@ func fromPrePush(dir string) (Gate, bool) {
 		HowKnown: "pre-push full Go suite pass record by tree (passes only; failures are not recorded)"}, true
 }
 
-func isTestCommand(cmd string) bool {
-	for _, m := range []string{"go test", "swift test", "make test", "swiftpm.sh test", "go-test-capped"} {
-		if strings.Contains(cmd, m) {
-			return true
-		}
-	}
-	return false
-}
-
 func under(cwd string, roots []string) bool {
 	for _, r := range roots {
 		if r != "" && (cwd == r || strings.HasPrefix(cwd, strings.TrimSuffix(r, "/")+"/")) {
@@ -205,7 +197,7 @@ func fromSlot(recs []buildslot.Record, roots []string) (Gate, bool) {
 	var best *buildslot.Record
 	for i := range recs {
 		r := &recs[i]
-		if r.FinishedAt.IsZero() || !isTestCommand(r.Command) || !under(r.CWD, roots) {
+		if r.FinishedAt.IsZero() || !donereceipt.IsTestCommand(*r) || !under(r.CWD, roots) {
 			continue
 		}
 		if best == nil || r.StartedAt.After(best.StartedAt) {

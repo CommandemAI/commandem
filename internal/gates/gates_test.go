@@ -111,3 +111,41 @@ func TestSlotFailureAndEmpty(t *testing.T) {
 		t.Fatal("no sources, no gates")
 	}
 }
+
+func TestOrdinaryReceiptCommandIdentity(t *testing.T) {
+	echo := buildslot.Record{Label: "ordinary-check", Command: "echo go test ./...", CWD: "/r",
+		StartedAt: now.Add(-time.Minute), FinishedAt: now}
+	if got := Newest(Inputs{Roots: []string{"/r"}, Slot: []buildslot.Record{echo}}, now); len(got) != 0 {
+		t.Errorf("echo alone produced a gate: %+v", got)
+	}
+	real := echo
+	real.Command, real.ExitCode = "go test ./internal/gates", 1
+	real.StartedAt = now.Add(-time.Hour)
+	g := bySource(Newest(Inputs{Roots: []string{"/r"}, Slot: []buildslot.Record{real, echo}}, now), SourceSlotRun)
+	if g == nil || g.State != StateFailing || g.StartedAt != real.StartedAt {
+		t.Errorf("newer echo replaced real failure: %+v", g)
+	}
+	real.ExitCode = 0
+	g = bySource(Newest(Inputs{Roots: []string{"/r"}, Slot: []buildslot.Record{real}}, now), SourceSlotRun)
+	if g == nil || g.State != StatePassing {
+		t.Errorf("real passing Go control: %+v", g)
+	}
+}
+
+func TestSlotKnownTestWrappers(t *testing.T) {
+	for _, command := range []string{
+		"/opt/go/bin/go test ./...",
+		"env -u GOWORK HOME=/tmp/tests go test ./...",
+		"nice -n 10 go test ./...",
+		"make test",
+		"./menubar/swiftpm.sh test",
+		"COMMANDEM_SWIFT_JOBS=4 ./menubar/swiftpm.sh test",
+		"bash scripts/git-hooks/go-test-capped.sh --serial-split",
+		"scripts/git-hooks/go-test-capped.sh ./internal/gates",
+	} {
+		r := buildslot.Record{Label: "ordinary-check", Command: command, CWD: "/r", StartedAt: now, FinishedAt: now}
+		if g := bySource(Newest(Inputs{Roots: []string{"/r"}, Slot: []buildslot.Record{r}}, now), SourceSlotRun); g == nil || g.State != StatePassing {
+			t.Errorf("%q: %+v", command, g)
+		}
+	}
+}

@@ -64,7 +64,7 @@ func Missing(in Input) []string {
 			}
 			cv = splitGoCoverage(r)
 		} else {
-			cv = parseCommand(r.Command, filepath.ToSlash(rel))
+			cv = recordCoverage(r, filepath.ToSlash(rel))
 		}
 		for area := range need {
 			if cv.covers(area) {
@@ -104,7 +104,7 @@ func IsTestRecord(worktree string, since time.Time, record buildslot.Record) boo
 	if worktree == "" || record.FinishedAt.Before(since) || !within(worktree, record.CWD) {
 		return false
 	}
-	return parseCommand(record.Command, ".").test
+	return IsTestCommand(record)
 }
 
 type coverage struct {
@@ -220,14 +220,102 @@ var goFlagsWithValue = map[string]bool{
 	"-ldflags": true, "-gcflags": true, "-mod": true, "-o": true, "-exec": true,
 }
 
-// parseCommand reads what a joined argv covers. relCwd is the command's
-// directory relative to the worktree root. Shell chains (&&, ;) are read as
-// several commands.
+// IsTestCommand classifies the invoked command, never a test name appearing
+// inside another program's arguments. Shared with the displayed gate reader.
+func IsTestCommand(record buildslot.Record) bool {
+	return recordCoverage(record, ".").test
+}
+
+func recordCoverage(record buildslot.Record, relCwd string) coverage {
+	if len(record.Argv) > 0 {
+		return parseArgs(record.Argv, relCwd)
+	}
+	// Command is a bounded display string, not lossless shell syntax.
+	// Ambiguous or truncated legacy records cannot establish test evidence.
+	if len(record.Command) >= 300 || strings.ContainsAny(record.Command, "'\"\x60\n\r;&|<>") {
+		return coverage{}
+	}
+	return parseCommand(record.Command, relCwd)
+}
+
+// parseCommand handles legacy joined argv. It does not interpret shell code.
 func parseCommand(command, relCwd string) coverage {
+	return parseArgs(strings.Fields(command), relCwd)
+}
+
+// testArgs unwraps only known execution prefixes. Unknown programs (including
+// echo) stop classification; their arguments are not executable positions.
+func testArgs(args []string) []string {
+	for len(args) > 0 {
+		if isAssignment(args[0]) {
+			args = args[1:]
+			continue
+		}
+		switch path.Base(args[0]) {
+		case "env":
+			args = args[1:]
+			for len(args) > 0 {
+				switch {
+				case args[0] == "-u" || args[0] == "--unset":
+					if len(args) < 2 {
+						return nil
+					}
+					args = args[2:]
+				case args[0] == "-i" || args[0] == "--ignore-environment":
+					args = args[1:]
+				case strings.HasPrefix(args[0], "--unset="), isAssignment(args[0]):
+					args = args[1:]
+				case args[0] == "--":
+					return testArgs(args[1:])
+				default:
+					return testArgs(args)
+				}
+			}
+		case "nice":
+			args = args[1:]
+			if len(args) > 0 && args[0] == "-n" {
+				if len(args) < 3 {
+					return nil
+				}
+				args = args[2:]
+			}
+		case "bash", "sh", "zsh":
+			// A script file is a known wrapper; -c is arbitrary shell code.
+			if len(args) < 2 {
+				return nil
+			}
+			switch path.Base(args[1]) {
+			case "go-test-capped.sh", "swiftpm.sh":
+				return args[1:]
+			default:
+				return nil
+			}
+		default:
+			return args
+		}
+	}
+	return nil
+}
+
+func isAssignment(s string) bool {
+	key, _, ok := strings.Cut(s, "=")
+	if !ok || key == "" {
+		return false
+	}
+	for i, ch := range key {
+		if ch != '_' && !(ch >= 'a' && ch <= 'z') && !(ch >= 'A' && ch <= 'Z') &&
+			!(i > 0 && ch >= '0' && ch <= '9') {
+			return false
+		}
+	}
+	return true
+}
+
+func parseArgs(args []string, relCwd string) coverage {
 	var c coverage
-	toks := strings.Fields(command)
-	for i := 0; i < len(toks); i++ {
-		tok := toks[i]
+	toks := testArgs(args)
+	if len(toks) > 0 {
+		tok := toks[0]
 		if strings.Contains(tok, "/") {
 			tok = path.Base(tok) // /usr/local/go/bin/go -> go
 		}
@@ -235,11 +323,11 @@ func parseCommand(command, relCwd string) coverage {
 		case "pytest":
 			c.py, c.test = true, true
 		case "swift":
-			if i+1 < len(toks) && toks[i+1] == "test" {
+			if len(toks) > 1 && toks[1] == "test" {
 				c.swift, c.test = true, true
 			}
 		case "make":
-			for _, t := range toks[i+1:] {
+			for _, t := range toks[1:] {
 				if t == "&&" || t == ";" {
 					break
 				}
@@ -251,24 +339,23 @@ func parseCommand(command, relCwd string) coverage {
 				}
 			}
 		case "go":
-			if i+1 < len(toks) && toks[i+1] == "test" {
+			if len(toks) > 1 && toks[1] == "test" {
 				c.test = true
-				i = c.addGoArgs(toks, i+2, relCwd) - 1
+				c.addGoArgs(toks, 2, relCwd)
 			}
 		case "swiftpm.sh":
 			// The repo wrapper: only its `test` subcommand runs tests.
-			if i+1 < len(toks) && toks[i+1] == "test" {
+			if len(toks) > 1 && toks[1] == "test" {
 				c.swift, c.test = true, true
 			}
 		case "go-test-capped.sh":
 			c.test = true
 			// scripts/git-hooks/go-test-capped.sh takes `go test` arguments;
 			// --serial-split (the make test form) runs the whole suite.
-			if i+1 < len(toks) && toks[i+1] == "--serial-split" {
+			if len(toks) > 1 && toks[1] == "--serial-split" {
 				c.allGo = true
-				i++
 			} else {
-				i = c.addGoArgs(toks, i+1, relCwd) - 1
+				c.addGoArgs(toks, 1, relCwd)
 			}
 		}
 	}
