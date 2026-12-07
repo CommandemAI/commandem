@@ -83,7 +83,10 @@ func TestMain(m *testing.M) {
 		binName += ".exe"
 	}
 	binPath = filepath.Join(dir, binName)
-	buildArgs := []string{"build", "-o", binPath}
+	// commandem_testsupport compiles in the private support-root override for
+	// the lane-control ledger; production builds (make install, release) never
+	// pass it. TestE2EBinaryIsTestSupportBuilt pins this.
+	buildArgs := []string{"build", "-tags", "commandem_testsupport", "-o", binPath}
 	if runtime.GOOS == "darwin" {
 		overlay, err := slotSamplerBuildOverlay(dir)
 		if err != nil {
