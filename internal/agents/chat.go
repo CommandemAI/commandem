@@ -2622,6 +2622,10 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 		if !d.Send {
 			return
 		}
+		// d.Action may be compactActionRestart (a second compaction since the
+		// last restart, a handoff, or idle past the cache TTL above 300k). The
+		// restart executor (fresh session seeded with restartbrief.Build) is
+		// not wired yet, so a restart decision still compacts here.
 		if ctx.Err() != nil {
 			compactTrk.Unsent()
 			return
