@@ -932,11 +932,7 @@ hooks: build
 	echo "commandem: installed post-commit hook -> $$HOOKDIR/post-commit"; \
 	install -m 0755 scripts/git-hooks/post-merge "$$HOOKDIR/post-merge"; \
 	echo "commandem: installed post-merge hook -> $$HOOKDIR/post-merge"; \
-	if [ -f "$$HOOKDIR/pre-merge-commit" ] && ! cmp -s scripts/git-hooks/primary-write-window.sh "$$HOOKDIR/pre-merge-commit" && ! grep -q '^# Commandem primary write window hook' "$$HOOKDIR/pre-merge-commit"; then \
-		echo "commandem: existing pre-merge-commit hook found. Chain scripts/git-hooks/primary-write-window.sh from it."; \
-	else \
-		install -m 0755 scripts/git-hooks/primary-write-window.sh "$$HOOKDIR/pre-merge-commit"; \
-	fi; \
+	bash scripts/git-hooks/install-merge-guard.sh; \
 	install -m 0755 scripts/git-hooks/commit-msg "$$HOOKDIR/commit-msg"; \
 	echo "commandem: installed commit-msg hook -> $$HOOKDIR/commit-msg"; \
 	if [ -f "$$HOOKDIR/pre-push" ] && ! grep -q "commandem pre-push" "$$HOOKDIR/pre-push"; then \
