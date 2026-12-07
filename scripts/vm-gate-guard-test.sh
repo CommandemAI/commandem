@@ -7,7 +7,9 @@ d="$(mktemp -d /tmp/vm-gate-guard-test.XXXXXX)"; trap 'kill $bg 2>/dev/null; rm 
 bg=""; fail=0
 export VM_GATE_LOCK_DIR="$d" VM_GATE_PGREP_PATTERN="vm-gate-guard-test-marker-$$"
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (want $2, got $3)"; fail=1; fi; }
-run() { ( . "$here/vm-gate-guard.sh"; vm_gate_acquire testvm >/dev/null 2>&1; echo $? ); }
+run() {
+  bash -c '. "$1"; vm_gate_acquire testvm >/dev/null 2>&1; echo $?' _ "$here/vm-gate-guard.sh"
+}
 check "free: acquires" 0 "$(run)"
 rm -rf "$d/commandem-vm-gate-testvm.lock"
 # lock held by a live pid
@@ -24,6 +26,15 @@ check "foreign run without lock: refuses" 1 "$(run)"
 mkdir -p "$d/commandem-vm-gate-waiters"
 ps -o lstart= -p "$bg" > "$d/commandem-vm-gate-waiters/$bg"
 check "another registered waiter does not block admission" 0 "$(run)"
+rm -rf "$d/commandem-vm-gate-testvm.lock"
+
+# A slot wrapper may put the script name in its argv but cannot own the VM.
+sleep 60 & wrapper=$!
+mkdir "$d/bin"
+printf '#!/bin/bash\nprintf "%%s\\n" "%s"\n' "$wrapper" > "$d/bin/pgrep"
+chmod +x "$d/bin/pgrep"
+check "non-shell wrapper with matching argv does not block admission" 0 "$(PATH="$d/bin:$PATH" run)"
+kill "$wrapper"; wait "$wrapper" 2>/dev/null
 rm -rf "$d/commandem-vm-gate-testvm.lock"
 
 # red control: the same scenarios against a guard that never trips must read 0
