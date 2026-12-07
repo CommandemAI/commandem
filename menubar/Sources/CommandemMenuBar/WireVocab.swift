@@ -151,6 +151,12 @@ enum ChatRestartVocab {
     static let automaticReason = "restart_brief"
 }
 
+// Mirrors lane_continue_line in contract/vocab.json: the words of the interrupted-chat banner's
+// Continue action. The Lookout's idle-lane nudge (Go, internal/contract) sends the same line.
+enum LaneContinueVocab {
+    static let line = "Continue your previous response -- it may have been cut off."
+}
+
 // Observed lane states persisted by the desktop and read by internal/chatlanes.
 // Nil metadata remains unknown; unknown is not a writer-observed state.
 // Both languages pin this triplet against contract/vocab.json.

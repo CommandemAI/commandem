@@ -193,6 +193,11 @@ var knownPrefs = []struct {
 		Valid: []string{"true", "false"},
 	},
 	{
+		Key:   "lookout_nudge_disabled",
+		Desc:  "turn OFF the Lookout's idle-lane nudge (it sends a lane the Continue line after 10 idle minutes with ready work); default false keeps it ON (seeds COMMANDEM_NO_LOOKOUT_NUDGE when true)",
+		Valid: []string{"true", "false"},
+	},
+	{
 		Key: "dev_mode",
 		Desc: "turn ON developer-only instruments: the diag verbs, the app's Capture Lag Sample item and its memory " +
 			"and stall loggers; default false, not for normal use (seeds COMMANDEM_DEV when true)",
@@ -722,6 +727,11 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 			return "true"
 		}
 		return ""
+	case "lookout_nudge_disabled":
+		if prefs.LookoutNudgeDisabled {
+			return "true"
+		}
+		return ""
 	case "dev_mode":
 		if prefs.DevMode {
 			return "true"
@@ -1038,6 +1048,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.ChatAllowOverride = value == "true"
 	case "stash_guard_disabled":
 		prefs.StashGuardDisabled = value == "true"
+	case "lookout_nudge_disabled":
+		prefs.LookoutNudgeDisabled = value == "true"
 	case "dev_mode":
 		prefs.DevMode = value == "true"
 	case "local_llm_url":
@@ -1242,6 +1254,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.ChatAllowOverride = false
 	case "stash_guard_disabled":
 		prefs.StashGuardDisabled = false
+	case "lookout_nudge_disabled":
+		prefs.LookoutNudgeDisabled = false
 	case "dev_mode":
 		prefs.DevMode = false
 	case "local_llm_url":
