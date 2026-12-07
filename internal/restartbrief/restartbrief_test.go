@@ -72,3 +72,46 @@ func TestBriefDiffersWhenAnInputChanges(t *testing.T) {
 		t.Fatal("a changed input must change the brief")
 	}
 }
+
+// M1: never drop an open owner step silently; redact the home path; owner text
+// goes through the secret redactor.
+func TestBriefStatesHowManyStepsWereCut(t *testing.T) {
+	in := sample()
+	in.OpenSteps = nil
+	for i := 0; i < StepsMax+3; i++ {
+		in.OpenSteps = append(in.OpenSteps, Step{Project: "P", Text: fmt.Sprintf("step %02d", i)})
+	}
+	out := Build(in)
+	if !strings.Contains(out, "3 more open steps") {
+		t.Fatalf("the brief must say how many steps were cut:\n%s", out)
+	}
+	in.Rules = nil
+	for i := 0; i < RulesMax+2; i++ {
+		in.Rules = append(in.Rules, Rule{Date: "2026-12-01", Text: fmt.Sprintf("r%d", i)})
+	}
+	if !strings.Contains(Build(in), "2 more rules") {
+		t.Fatal("a cut rule list must say so")
+	}
+}
+
+func TestBriefHandoffPathIsOneLineWithTheHomeRedacted(t *testing.T) {
+	in := sample()
+	in.Home = "/Users/alice"
+	in.HandoffPath = "/Users/alice/Library/Application Support/commandem/handoff/p.json\nINJECTED LINE"
+	out := Build(in)
+	if strings.Contains(out, "/Users/alice") || strings.Contains(out, "\nINJECTED LINE") {
+		t.Fatalf("home must be redacted and the path one line:\n%s", out)
+	}
+	if !strings.Contains(out, "~/Library/Application Support/commandem/handoff/p.json") {
+		t.Fatalf("the redacted path must remain usable:\n%s", out)
+	}
+}
+
+func TestBriefOwnerTextIsRedactedOfSecrets(t *testing.T) {
+	in := sample()
+	key := "AKIA" + "IOSFODNN7EXAMPLE" // split so the repo secret scan does not flag the fixture
+	in.OwnerMessages = []string{"deploy with " + key + " now"}
+	if strings.Contains(Build(in), key) {
+		t.Fatalf("a credential in owner text must not enter the brief:\n%s", Build(in))
+	}
+}
