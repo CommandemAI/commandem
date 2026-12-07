@@ -211,9 +211,10 @@ introduced.
 A busy Codex steer can report accepted by agent only after the exact input
 acknowledgement and the actual write have both been observed. Those two
 observations may race; both are required, in either order. Claude and idle
-inputs have no equivalent acknowledgement and say acknowledgement unavailable,
-with the last exact stage. A successfully recorded deadline without an ACK on
-a capable path says not confirmed. Missing deadline evidence or an observer
+inputs have no equivalent acknowledgement. A recorded write says delivered,
+and a recorded turn start says turn started. Without a write they say
+acknowledgement unavailable, with the last exact stage. A successfully
+recorded deadline without an ACK on a capable path says not confirmed. Missing deadline evidence or an observer
 failure says observation incomplete, never a provider failure. Capacity is
 named explicitly; this first slice does not delete old evidence to make room.
 Routed legacy project notes say observation unavailable after routing. Their

@@ -484,6 +484,7 @@
     "lane_selected",
     "write_started",
     "bytes_written",
+    "turn_started",
     "provider_acknowledged",
     "privacy_refused",
     "retired"
