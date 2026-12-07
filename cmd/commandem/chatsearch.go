@@ -240,7 +240,7 @@ func cmdChatsearch(cmd *cobra.Command, args []string) int {
 	// Close the loop: how to open a matched conversation. Only claude
 	// sessions are viewable via the CLI; codex/gemini are read in the app's
 	// cross-agent session graph.
-	fmt.Println("Open a matched session: commandem sessions <project> --agent <provider> --account <profile> --view --session <id>")
+	fmt.Println("Open a matched session: commandem sessions <project> --agent <provider> --account <account> --view --session <id>")
 	return 0
 }
 
@@ -280,7 +280,7 @@ func exactSearchConversation(ctx context.Context, projects []registry.ProjectCon
 				continue
 			}
 			if found {
-				return registry.ProjectConfig{}, conversationCandidate{}, fmt.Errorf("session %q is ambiguous across selected projects or provider/Profile archives; restrict --project when applicable", id)
+				return registry.ProjectConfig{}, conversationCandidate{}, fmt.Errorf("session %q is ambiguous across selected projects or provider account archives; restrict --project when applicable", id)
 			}
 			selected, owner, found = candidate, project, true
 		}

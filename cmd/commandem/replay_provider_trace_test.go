@@ -311,7 +311,7 @@ func TestReplayRefusesCrossProviderOwnerWithoutDestinationProfile(t *testing.T) 
 		agents.AgentRun{Agent: "claude", Account: "work"},
 		agents.Receipt{Agent: "codex"},
 	)
-	if err == nil || !strings.Contains(err.Error(), "without stamping the destination Profile") {
+	if err == nil || !strings.Contains(err.Error(), "without stamping the destination account") {
 		t.Fatalf("cross-provider incomplete owner err=%v", err)
 	}
 }

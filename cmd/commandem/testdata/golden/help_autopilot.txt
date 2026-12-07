@@ -4,7 +4,7 @@ Usage:
   commandem autopilot [flags] <pattern> <goal...>
 
 Flags:
-      --account string             Named provider Profile (empty = inherited default; unknown names fail before spawn).
+      --account string             Named provider account (empty = inherited default; unknown names fail before spawn).
       --agent string               Agent CLI to drive unattended (claude|codex|gemini|local|...). A non-claude agent runs under its NATIVE sandbox (codex workspace-write blocks network at the kernel); the claude-only flags --sandbox/--allow/--allow-web/--cap are refused, never silently dropped, and --verify is required (our own data: codex subverts a verifier 14/15 with no wording lever to lean on).
       --allow string               Lift SPECIFIC denylist entries this run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.
       --allow-remote-verify-url    Allow --verify-url to reach a non-loopback host. Disclosed and receipted; incompatible with --sandbox.
@@ -16,7 +16,7 @@ Flags:
       --continue string            Custom continuation prompt (default nudges toward the goal).
       --detach                     Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with commandem queue --watch, stop with commandem kill.
       --effort string              Reasoning effort for the chosen agent (empty = its default).
-      --evaluator-account string   Named evaluator Profile (requires --evaluator-agent; unknown names fail before the worker starts).
+      --evaluator-account string   Named evaluator account (requires --evaluator-agent; unknown names fail before the worker starts).
       --evaluator-agent string     Gate completion with one fresh independent evaluator turn from this provider (off by default; adds model usage).
       --evaluator-effort string    Evaluator reasoning effort (requires --evaluator-agent; empty uses the review-role binding/provider default).
       --evaluator-model string     Evaluator model override (requires --evaluator-agent; empty uses the review-role binding/provider default).

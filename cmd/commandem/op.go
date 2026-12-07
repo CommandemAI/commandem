@@ -414,7 +414,7 @@ func opStatusCmd(cmd *cobra.Command, args []string) int {
 		}
 	}
 	for _, route := range opStatusRoutes(o) {
-		fmt.Fprintf(cmd.OutOrStdout(), "  lane %s: %s / %s / Profile %s (%s), configuration source=%s, super escalation refusals=%d\n", route["lane_id"], route["agent"], route["model"], route["account"], route["mode"], route["configuration_source"], route["route_escalation_refusals"])
+		fmt.Fprintf(cmd.OutOrStdout(), "  lane %s: %s / %s / account %s (%s), configuration source=%s, super escalation refusals=%d\n", route["lane_id"], route["agent"], route["model"], route["account"], route["mode"], route["configuration_source"], route["route_escalation_refusals"])
 	}
 	for _, finding := range gateFindings {
 		fmt.Fprintf(cmd.OutOrStdout(), "  [%s] %s: %s\n", finding.Kind, finding.MissionRef, finding.Detail)
