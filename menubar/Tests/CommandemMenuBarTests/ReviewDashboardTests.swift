@@ -61,6 +61,16 @@ final class ReviewDashboardTests: XCTestCase {
                        "Not read")
     }
 
+    func testAMissingGHCLIIsNamedNotCalledUnreadable() {
+        let d = derive([], prs: nil, prError: "commandem: GitHub CLI (gh) is not installed. Install it: https://cli.github.com/")
+        let tile = ReviewDashboard.tiles(d.counts, now: now).first { $0.id == "pullRequests" }
+        XCTAssertEqual(tile?.value, "Not set up")
+        XCTAssertEqual(tile?.detail, "GitHub CLI (gh) is not installed")
+        let text = String(d.document.text.characters)
+        XCTAssertTrue(text.contains("GitHub CLI (gh) is not installed"))
+        XCTAssertFalse(text.contains("could not read"))
+    }
+
     func testCardsAreCappedAtSixAndTheRestContinueInTheDocument() {
         let d = ReviewDashboard.derive(input: BridgeFixtures.reviewDashboardCrowded, scope: .all, now: now)
         XCTAssertEqual(d.cards.count, ReviewDashboard.cardCap)

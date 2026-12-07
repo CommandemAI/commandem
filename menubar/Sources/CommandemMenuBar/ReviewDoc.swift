@@ -114,6 +114,9 @@ enum ReviewPlan {
         if !failed.isEmpty { out.append(ReviewSectionPlan(section: .failedOrStopped, rows: failed, total: failed.count)) }
 
         switch input.pullRequests {
+        case nil where input.pullRequestError?.contains(CommandemReviews.ghMissingPhrase) == true:
+            out.append(ReviewSectionPlan(section: .pullRequests,
+                                         line: "Pull requests: \(CommandemReviews.ghMissingPhrase)."))
         case nil where input.pullRequestError != nil:
             out.append(ReviewSectionPlan(section: .pullRequests,
                                          line: "Pull requests: could not read (\(BridgeDoc.clip(input.pullRequestError ?? "", 160)))."))
