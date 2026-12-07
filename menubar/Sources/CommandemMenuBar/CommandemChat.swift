@@ -3293,6 +3293,9 @@ final class CommandemChat {
         ChatTabPersonaPrefs.export(into: &env, project: project, preferenceKey: registryPreferenceKey)
         AdmiralTab.exportCarryOver(into: &env, namespace: registryPreferenceKey.isEmpty ? project : registryPreferenceKey)
         AdmiralTab.exportLaneRole(into: &env, namespace: registryPreferenceKey.isEmpty ? project : registryPreferenceKey)
+        // The role this resumed session last ran under, so the proxy can restart
+        // with a brief after a role handoff. Fresh sessions export none.
+        LaneRoleHistory.exportPrior(into: &env, resume: resume, currentRole: env[AdmiralTab.laneRoleEnvKey] ?? "")
         env.removeValue(forKey: "COMMANDEM_CHAT_CONTINUITY_HINT")
         if let continuityHint { env["COMMANDEM_CHAT_CONTINUITY_HINT"] = continuityHint }
         env["COMMANDEM_PRIVACY_MODE"] = privacyMode.rawValue
@@ -7932,6 +7935,7 @@ final class CommandemChat {
                 let provider = lastStartArgs?.agent ?? "claude"
                 let wasAutoPick = ChatPickPrefs.pick(for: prefKey, agent: provider) == .auto
                 sessionID = s
+                LaneRoleHistory.record(sessionID: s, role: LaneRoleHistory.currentRole(namespace: registryPreferenceKey.isEmpty ? startedProject : registryPreferenceKey))
                 if ev.historical != true { clearUnconfirmedRelaunch(session: s) }
                 if provider == "gemini" {
                     GeminiPendingSessionPrefs.set(s, for: startedProject, preferenceKey: sessionPreferenceKey)
