@@ -88,6 +88,9 @@ func instrumentPhaseSource(path, source, traceDir string) (string, error) {
 	// No argv, repository paths, process inventory, or subprocess output is logged.
 	source += fmt.Sprintf(`
 func %s(ctx context.Context, phase string) func(error) {
+ // ObserveGit passes nil for unbounded commands. Normalize only this
+ // observer's local copy; the subprocess still receives its original context.
+ if ctx == nil { ctx = context.Background() }
  start := time.Now()
  deadline, bounded := ctx.Deadline()
  remaining := time.Duration(0)
