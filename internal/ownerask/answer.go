@@ -57,13 +57,13 @@ type AnswerOptions struct {
 	// TaskStep marks a task-kind step. A task step is answered only by one of
 	// its Options or an explicit done phrase (TaskReplyCompletes), or by a
 	// reply that names it; the owner's other messages in the same chat are not
-	// answers (2026-11-27). A decision step keeps closing on any reply.
+	// answers (2026-11-27).
 	TaskStep bool
-	// DecisionStep marks a decision step that has Options: it closes only on a
-	// reply matching one of them (ReplyMatchesOption) or naming the step, never
-	// on unrelated text (2026-11-27: a message about the panel size closed an
-	// unanswered pill decision). A decision with no options keeps closing on
-	// any reply, because nothing else can be matched.
+	// DecisionStep marks a decision step. One that lists Options closes only on
+	// a reply matching one of them (ReplyMatchesOption) or naming the step
+	// (2026-11-27: a message about the panel size closed an unanswered pill
+	// decision). One whose note lists no options does not auto-close: there is
+	// no chosen option to match (2026-12-07).
 	DecisionStep    bool
 	OptionsExpected bool // The note advertises choices; an unparsed list must fail closed.
 	Options         []string
@@ -146,6 +146,9 @@ func FindAnswer(o AnswerOptions) AnswerResult {
 			continue
 		}
 		if o.TaskStep && !namesStep(t.Text, o.TaskID) && !TaskReplyCompletes(t.Text, o.Options) {
+			continue
+		}
+		if o.DecisionStep && len(o.Options) == 0 {
 			continue
 		}
 		if o.DecisionStep && len(o.Options) > 0 && !namesStep(t.Text, o.TaskID) && !ReplyMatchesOption(t.Text, o.Options) {
