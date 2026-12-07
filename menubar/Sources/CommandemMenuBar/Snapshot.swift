@@ -3111,6 +3111,10 @@ enum Snapshot {
             renderRelaunchResumeSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "account-caption" {
+            renderAccountCaptionSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "limit-settings" {
             renderLimitSettingsSamples(into: dir)
             return

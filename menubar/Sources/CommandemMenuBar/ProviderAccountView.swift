@@ -225,6 +225,9 @@ struct ProviderAccountView: View {
                     }
                     Text(selectedProfileCaption)
                         .font(.caption).foregroundStyle(.secondary)
+                        // A tall dialog is squeezed by its container; without this the
+                        // caption was cut to one line ("... Forgetting an account pre...").
+                        .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("provider.account.selected")
                     if let notice = AccountUsageStore.shared.sameAccountNotice(provider: provider, account: selectedAccount) {
                         SameAccountNoticeView(text: notice)
