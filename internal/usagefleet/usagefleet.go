@@ -714,7 +714,11 @@ func foldRows(in Inputs) []Row {
 				continue
 			}
 			r.AsOf = account.Usage.CapturedAt
-			r.Freshness = Age(in.Now, account.Written)
+			// Freshness follows the capture that supplied the percentage, not
+			// this profile's own file mtime. Same-login profiles share one
+			// capture; a sibling file can be the only one still written
+			// (2026-11-30: Weekly 11% beside a November 27 file frozen at 100%).
+			r.Freshness = Age(in.Now, claudeEvidenceTime(account.Usage, account.Written))
 			if w != nil && (w.ResetsAt == 0 || w.ResetsAt > in.Now.Unix()) {
 				pct := w.UsedPercentage
 				r.UsedPct = &pct
@@ -1011,6 +1015,7 @@ func Read(ctx context.Context, now time.Time, cacheOnly, noProbe bool, src Sourc
 		if billing != agentaccount.BillingAPICredits {
 			acct.Usage = src.ClaudeUsage(profile.Name)
 		}
+		acct.Written = claudeEvidenceTime(acct.Usage, acct.Written)
 		claudeAccounts = append(claudeAccounts, acct)
 	}
 	codexProfiles, profileErr := CodexProfiles(source)
@@ -1234,7 +1239,60 @@ func LoadCodexSnapshot(profiles []agentaccount.Profile) []CodexAccount {
 			}
 		}
 	}
+	shareFreshestCodexLogin(rows)
 	return rows
+}
+
+// claudeEvidenceTime is when the capture that supplied the percentage was
+// taken. Callers use it for freshness and cache age so a shared capture is
+// not dated by a different profile's file mtime.
+func claudeEvidenceTime(usage *ClaudeUsage, written time.Time) time.Time {
+	if usage == nil {
+		return written
+	}
+	t, err := time.Parse(time.RFC3339, strings.TrimSpace(usage.CapturedAt))
+	if err != nil || t.IsZero() {
+		return written
+	}
+	return t
+}
+
+// shareFreshestCodexLogin copies the newest same-fingerprint snapshot onto
+// every member of that login. The snapshot file stays per profile name; only
+// the no-probe read shares. Unknown fingerprints never group. A group with
+// no report is left empty rather than given a made-up percent.
+func shareFreshestCodexLogin(rows []CodexAccount) {
+	groups := map[string][]int{}
+	for i := range rows {
+		fp, ok := agentaccount.Fingerprint("codex", rows[i].Home)
+		if !ok {
+			continue
+		}
+		groups[fp] = append(groups[fp], i)
+	}
+	for _, idxs := range groups {
+		if len(idxs) < 2 {
+			continue
+		}
+		best := -1
+		for _, i := range idxs {
+			report := rows[i].Report
+			if report == nil {
+				continue
+			}
+			if best < 0 || report.CheckedAt.After(rows[best].Report.CheckedAt) {
+				best = i
+			}
+		}
+		if best < 0 {
+			continue
+		}
+		for _, i := range idxs {
+			copied := *rows[best].Report
+			copied.Account = rows[i].Name
+			rows[i].Report = &copied
+		}
+	}
 }
 
 // TokenEstimate is the 7-day list-price estimate from every project's
