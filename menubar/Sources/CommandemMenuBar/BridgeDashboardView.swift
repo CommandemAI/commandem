@@ -69,6 +69,8 @@ struct BridgeDashboardContent: View {
                 }
         case .row(let row):
             BridgeRowCard(row: row, now: now, avatar: avatars[row.project])
+        case .staff(let board):
+            BridgeStaffCard(board: board, now: now)
         case .squadron(let sq):
             BridgeSquadronCard(squadron: sq, now: now, expanded: expandedSquadrons.contains(sq.id),
                                toggle: { toggleSquadron(sq.id) })
