@@ -2443,7 +2443,7 @@ struct CommandemCommands: Commands {
         CommandGroup(replacing: .saveItem) {
             Button("Close Tab", action: CloseTabShortcut.performCurrent)
             .keyboardShortcut("w", modifiers: .command)
-            Button("Undo Close Tab", action: CloseTabShortcut.undoCurrent)
+            Button(ReopenClosedTab.title, action: CloseTabShortcut.undoCurrent)
                 .keyboardShortcut("t", modifiers: [.command, .shift])
         }
         CommandGroup(replacing: .newItem) {
