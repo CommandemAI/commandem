@@ -77,7 +77,8 @@ func load() (file, error) {
 	return f, nil
 }
 
-// Get returns the stored override. ok is false when this account has none.
+// Get returns the account override, else the codex_service_tier preference.
+// ok is false when neither is set.
 // A newer or unreadable file is treated as no override so a launch still starts.
 func Get(account string) (string, bool) {
 	key, err := accountKey(account)
@@ -85,14 +86,17 @@ func Get(account string) (string, bool) {
 		return "", false
 	}
 	f, err := load()
-	if err != nil || f.Tiers == nil {
+	if err == nil && f.Tiers != nil {
+		if tier, ok := f.Tiers[key]; ok && (tier == TierDefault || tier == TierPriority) {
+			return tier, true
+		}
+	}
+	// No per-account override: fall back to the codex_service_tier preference.
+	prefs, perr := support.LoadPreferencesReadOnly()
+	if perr != nil || (prefs.CodexServiceTier != TierDefault && prefs.CodexServiceTier != TierPriority) {
 		return "", false
 	}
-	tier, ok := f.Tiers[key]
-	if !ok || (tier != TierDefault && tier != TierPriority) {
-		return "", false
-	}
-	return tier, true
+	return prefs.CodexServiceTier, true
 }
 
 // Set records the override for one account. default and priority are both
