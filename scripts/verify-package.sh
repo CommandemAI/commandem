@@ -95,7 +95,11 @@ if [ -f "${SERVER}" ] && [ -x "${SERVER}" ]; then
   pass "embedded server exists and is executable: Contents/Helpers/commandem-server"
   sarchs="$("${LIPO}" -archs "${SERVER}" 2>/dev/null || true)"
   case " ${sarchs} " in *" arm64 "*) pass "embedded server has arm64 (${sarchs})" ;; *) fail "embedded server lacks arm64 (${sarchs:-unreadable})" ;; esac
-  if "${SERVER}" -h 2>&1 | grep -q 'PREVIEW'; then pass "embedded server -h says PREVIEW"; else fail "embedded server -h does not say PREVIEW"; fi
+  # Capture first, then grep: `-h | grep -q` under pipefail fails on SIGPIPE when the
+  # server is still writing after the match, so a correct package read as a failure.
+  server_help="$("${SERVER}" -h 2>&1 || true)"
+  case "${server_help}" in *PREVIEW*) server_preview=1 ;; *) server_preview=0 ;; esac
+  if [ "${server_preview}" = 1 ]; then pass "embedded server -h says PREVIEW"; else fail "embedded server -h does not say PREVIEW"; fi
 else
   fail "embedded server missing or not executable: Contents/Helpers/commandem-server"
 fi
