@@ -18,7 +18,7 @@ func TestAntigravityFloorRecognizesShellForms(t *testing.T) {
 	}
 }
 func TestAntigravityUnclassifiableShellRequiresOneCall(t *testing.T) {
-	for _, cmd := range []string{`eval "$CMD"`, `sh -c "$SCRIPT"`, `sh -c 'bash -c echo'`, `echo $(cat file)`, "echo `cat file`", `echo 'unterminated`} {
+	for _, cmd := range []string{`eval "$CMD"`, `sh -c "$SCRIPT"`, `echo $(cat file)`, "echo `cat file`"} {
 		t.Run(cmd, func(t *testing.T) {
 			got := fcRun(t, "bypassPermissions", "run_command", map[string]any{"CommandLine": cmd}, "deny")
 			if got.reply.Decision != "deny" || len(got.confirms) != 1 {
@@ -30,6 +30,21 @@ func TestAntigravityUnclassifiableShellRequiresOneCall(t *testing.T) {
 		})
 	}
 }
+
+// Owner rule (alert only on real problems): in Full, an unclassifiable command
+// with no floor suspicion and no way to reach a protected path is allowed and
+// journaled, not asked about. Previously pinned as one card each.
+func TestAntigravityUnclassifiableShellWithoutRiskAllowedInFull(t *testing.T) {
+	for _, cmd := range []string{`sh -c 'bash -c echo'`, `echo 'unterminated`} {
+		t.Run(cmd, func(t *testing.T) {
+			got := fcRun(t, "bypassPermissions", "run_command", map[string]any{"CommandLine": cmd}, "")
+			if got.reply.Decision != "allow" || len(got.confirms) != 0 {
+				t.Errorf("want allow without a card: %s cards=%d", got.reply.Decision, len(got.confirms))
+			}
+		})
+	}
+}
+
 func TestAntigravitySimpleShellHealthyControl(t *testing.T) {
 	for _, cmd := range []string{"printf '%s' 'ssh host true'", "git status --short", "env SAFE=1 printf ok", `python3 -c 'print(1)'`, `python script.py`, "~/go/bin/commandem workbench ls Commandem", `"$HOME/go/bin/commandem" workbench ls Commandem`} {
 		got := fcRun(t, "bypassPermissions", "run_command", map[string]any{"CommandLine": cmd}, "")
