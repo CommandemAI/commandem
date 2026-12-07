@@ -1,33 +1,37 @@
 package main
 
 import (
-	"fmt"
-	"os"
-	"os/exec"
-	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/log"
 	"github.com/CommandemAI/commandem/internal/squadron"
 )
 
-// Squadron reports (Mission m-fbb93b26): member done, stale, never-beat and
-// squadron close reach the lead lane's chat as ONE batched receipt per flush.
-// Each recorded receipt is also the Lookout's single wake for that batch (T19).
-// Beats never message the lead.
+// Staging is not delivery. The durable claim supplies the identity and routing
+// fields; the app later writes the transport receipt for that exact record.
+var squadronReportSend = func(p squadron.PendingReport) error {
+	return announce.Write(announce.Record{ID: p.NoteID, Project: p.Project,
+		To: p.Address, Message: p.Text, CreatedAt: p.CreatedAt})
+}
 
-// squadronReportSend delivers one receipt to the lead lane's chat. A variable
-// so tests count deliveries without spawning commandem.
-var squadronReportSend = func(address, project, text string) error {
-	exe, err := os.Executable()
+// LookupReceipt omits the recipient identity, so use validated routing receipts
+// instead. Missing, pruned, negative or mismatched evidence leaves the claim
+// pending; neither a stage file nor a successful Write proves delivery.
+func squadronReportDelivered(p *squadron.PendingReport, now time.Time) (time.Time, error) {
+	receipts, err := announce.ListReceipts(0)
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
-	out, err := exec.Command(exe, "announce", "--to", address, "--yes", project, text).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
+	for _, r := range receipts {
+		if r.ID == p.NoteID && r.Project == p.Project && r.To == p.Address &&
+			r.StagedAt.Equal(p.CreatedAt) && r.Outcome == announce.OutcomeDelivered &&
+			r.Reason == announce.ReasonLiveLaneAccepted && r.MatchingLanes == 1 &&
+			!r.ResolvedAt.Before(p.CreatedAt) && !r.ResolvedAt.After(now) {
+			return r.ResolvedAt, nil
+		}
 	}
-	return nil
+	return time.Time{}, nil
 }
 
 // squadronCloseWithReceipt records a direct close receipt inside the same
@@ -46,48 +50,58 @@ func squadronCloseWithReceipt(s *squadron.Squadron, now time.Time, deps squadron
 	if len(items) == 0 {
 		return live, "", nil
 	}
+	// The lead receives all unconfirmed events locally, superseding any claim.
+	s.PendingReport = nil
 	s.RecordReport(items, now)
 	return live, squadron.RenderReport(s, items), nil
 }
 
-// squadronFlushReports sends the unreported events of one squadron as a single
-// receipt when due. The batch is recorded under the store lock before the send
-// (at most once across racing flushers) and reopened if the send fails.
+// squadronFlushReports reserves before staging, then reconciles transport
+// evidence. Only the flusher that persisted a new claim may stage it. A crash
+// between the claim and staging sacrifices automatic retry, not at-most-once.
 func squadronFlushReports(id string, now time.Time, deps squadron.Deps) (sent bool, err error) {
 	st := squadron.Open()
-	sq, err := st.Load(id)
-	if err != nil || sq.SchemaVersion > squadron.CurrentSchemaVersion {
-		return false, err
-	}
-	if items := squadron.PendingReports(sq, squadron.Derive(sq, now, deps), now); !squadron.ReportDue(items, now) {
-		return false, nil
-	}
-	address, _, why := squadronLeadAddress(sq)
-	if why != "" {
-		return false, nil // no reachable lead; keep the events pending
-	}
-	var batch squadron.ReportBatch
-	var text string
+	var pending *squadron.PendingReport
+	var stage bool
 	err = st.Update(id, func(cur *squadron.Squadron) error {
+		if cur.PendingReport != nil {
+			pending = cur.PendingReport
+			return squadron.ErrSkipWrite
+		}
 		items := squadron.PendingReports(cur, squadron.Derive(cur, now, deps), now)
 		if !squadron.ReportDue(items, now) {
 			return squadron.ErrSkipWrite
 		}
-		batch = cur.RecordReport(items, now)
-		text = squadron.RenderReport(cur, items)
+		address, _, why := squadronLeadAddress(cur)
+		if why != "" || !announce.ValidLaneAddress(address) {
+			return squadron.ErrSkipWrite
+		}
+		var err error
+		pending, err = cur.PrepareReport(items, address, now)
+		stage = pending != nil
+		return err
+	})
+	if err != nil || pending == nil {
+		return false, err
+	}
+	if stage {
+		if err := squadronReportSend(*pending); err != nil {
+			// An error may follow a successful atomic stage. Keep the claim intact.
+			return false, err
+		}
+	}
+	deliveredAt, err := squadronReportDelivered(pending, now)
+	if err != nil || deliveredAt.IsZero() {
+		return false, err
+	}
+	err = st.Update(id, func(cur *squadron.Squadron) error {
+		sent = cur.ConfirmReport(pending.NoteID, deliveredAt)
+		if !sent {
+			return squadron.ErrSkipWrite
+		}
 		return nil
 	})
-	if err != nil || batch.ID == "" {
-		return false, err
-	}
-	if err := squadronReportSend(address, sq.Project, text); err != nil {
-		_ = st.Update(id, func(cur *squadron.Squadron) error {
-			cur.UnrecordReport(batch.ID)
-			return nil
-		})
-		return false, err
-	}
-	return true, nil
+	return sent && err == nil, err
 }
 
 // squadronReportSweep runs in the Lookout tick: it flushes receipts that waited
@@ -101,7 +115,7 @@ func squadronReportSweep() {
 	}
 	now, deps := time.Now(), squadronDepsFor(true)
 	for _, s := range boards {
-		if s.SchemaVersion > squadron.CurrentSchemaVersion || (s.Closed() && now.Sub(*s.ClosedAt) > time.Hour) {
+		if s.SchemaVersion > squadron.CurrentSchemaVersion || (s.Closed() && now.Sub(*s.ClosedAt) > time.Hour && s.PendingReport == nil) {
 			continue
 		}
 		if _, err := squadronFlushReports(s.ID, now, deps); err != nil {
