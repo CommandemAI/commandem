@@ -157,7 +157,8 @@ struct BridgePlan: Equatable {
     /// Header facts (fixed bar outside the document).
     var showStopAll: Bool
     var showAllowAgain: Bool
-    var runnerLine: String
+    /// nil = the runner state is unknown; the header then draws no runner sentence.
+    var runnerLine: String?
 
     static let rowCap = 8
     static let staleCLINote = "Update the commandem CLI to see health here."
@@ -407,11 +408,11 @@ extension BridgePlan {
         return out
     }
 
-    private static func runnerLine(_ up: Bool?) -> String {
+    private static func runnerLine(_ up: Bool?) -> String? {
         switch up {
         case .some(true): return "Runner: running"
         case .some(false): return "Runner: not running"
-        case .none: return "Runner: state not reported"
+        case .none: return nil
         }
     }
 
