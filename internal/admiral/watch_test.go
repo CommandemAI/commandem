@@ -337,7 +337,11 @@ func TestFrequencyAlertFiresAtThresholdNotOneBelow(t *testing.T) {
 	}
 	var fired *AlertResult
 	for i := 1; i <= 5; i++ {
-		r.paused["sq-x"] = true
+		// A distinct condition per cycle: the same id flapping inside the 6h
+		// reopen grace no longer re-wakes, so reusing one id would stop the
+		// wakes this test counts. The alert logic itself is unchanged.
+		id := fmt.Sprintf("sq-x%d", i)
+		r.paused[id] = true
 		res := r.tick()
 		if res.Wake == nil {
 			t.Fatalf("cycle %d: wake expected", i)
@@ -349,7 +353,7 @@ func TestFrequencyAlertFiresAtThresholdNotOneBelow(t *testing.T) {
 			fired = res.Alert
 		}
 		r.advance(time.Minute)
-		r.paused["sq-x"] = false
+		r.paused[id] = false
 		r.tick()
 		r.advance(time.Minute)
 	}
@@ -357,7 +361,7 @@ func TestFrequencyAlertFiresAtThresholdNotOneBelow(t *testing.T) {
 		t.Fatalf("the 5th wake must expose the alert without filing or notifying: %+v", fired)
 	}
 	// It never stops wakes: the next cycle still wakes (and does not re-alert inside the hour).
-	r.paused["sq-x"] = true
+	r.paused["sq-x6"] = true
 	res := r.tick()
 	if res.Wake == nil || res.Alert != nil {
 		t.Fatalf("wakes continue and the alert is not repeated in its window: %+v", res)
@@ -497,5 +501,65 @@ func TestWatchRecordsEffectiveBuildSlots(t *testing.T) {
 	r.tick()
 	if st, _, _ = LoadState(r.w.Dir, false); st.BuildSlots.Effective != 2 {
 		t.Fatalf("change not recorded: %+v", st.BuildSlots)
+	}
+}
+
+// A condition that drops out for a tick or two and returns is the same
+// condition: it must not wake again inside the reopen grace (T17 re-woke 46
+// times a day on one id because its inputs flapped around a threshold).
+func TestFlappingIDWithinGraceDoesNotRewake(t *testing.T) {
+	r := newRig(t)
+	r.paused["sq-a"] = true
+	if res := r.tick(); res.Wake == nil {
+		t.Fatalf("first tick must wake: %+v", res)
+	}
+	r.advance(11 * time.Minute)
+	r.paused["sq-a"] = false // the condition drops out: the id closes
+	r.tick()
+	r.advance(11 * time.Minute) // past the 10 minute spacing, so only the dedupe can stop a wake
+	r.paused["sq-a"] = true
+	if res := r.tick(); res.Wake != nil {
+		t.Fatalf("the same id returning inside the grace woke again: %+v", res.Wake)
+	}
+	if n := wakeCount(t, r.w); n != 1 {
+		t.Fatalf("want 1 wake record, got %d", n)
+	}
+	// Control: a different id is a new condition and still wakes.
+	r.advance(11 * time.Minute)
+	r.paused["sq-b"] = true
+	if res := r.tick(); res.Wake == nil {
+		t.Fatal("a different escalation must still wake")
+	}
+}
+
+func TestIDReturningAfterGraceWakesAgain(t *testing.T) {
+	r := newRig(t)
+	r.paused["sq-a"] = true
+	r.tick()
+	r.advance(11 * time.Minute)
+	r.paused["sq-a"] = false
+	r.tick()
+	r.advance(ReopenGrace + time.Minute)
+	r.paused["sq-a"] = true
+	if res := r.tick(); res.Wake == nil {
+		t.Fatal("a condition returning after the grace is a new episode and must wake")
+	}
+}
+
+func TestClosedMemoryIsAdditiveAndPruned(t *testing.T) {
+	r := newRig(t)
+	r.paused["sq-a"] = true
+	r.tick()
+	r.advance(11 * time.Minute)
+	r.paused["sq-a"] = false
+	r.tick()
+	st, _, err := LoadState(r.w.Dir, false)
+	if err != nil || len(st.Closed) != 1 {
+		t.Fatalf("closed memory = %+v (%v), want one entry", st.Closed, err)
+	}
+	r.advance(ReopenGrace + time.Minute)
+	r.tick()
+	if st, _, _ := LoadState(r.w.Dir, false); len(st.Closed) != 0 {
+		t.Fatalf("expired closed memory not pruned: %+v", st.Closed)
 	}
 }

@@ -213,12 +213,26 @@ func (w *Watch) tickLocked() (TickResult, error) {
 	for _, e := range firing {
 		cur[e.ID] = true
 		if _, ok := st.Open[e.ID]; !ok {
-			st.Open[e.ID] = OpenEsc{FirstSeen: now, Trigger: e.Trigger}
+			if c, was := st.Closed[e.ID]; was && now.Sub(c.ClosedAt) < ReopenGrace {
+				// The same condition flapped: keep its wake, do not wake again.
+				st.Open[e.ID] = OpenEsc{FirstSeen: c.FirstSeen, Trigger: c.Trigger, WakeSeq: c.WakeSeq}
+			} else {
+				st.Open[e.ID] = OpenEsc{FirstSeen: now, Trigger: e.Trigger}
+			}
+			delete(st.Closed, e.ID)
 		}
 	}
-	for id := range st.Open {
+	for id, o := range st.Open {
 		if !cur[id] {
-			delete(st.Open, id) // closed; if it fires again it is a new wake
+			if o.WakeSeq > 0 { // remember a woken one; an unwoken one has nothing to dedupe
+				st.Closed[id] = ClosedEsc{FirstSeen: o.FirstSeen, Trigger: o.Trigger, WakeSeq: o.WakeSeq, ClosedAt: now}
+			}
+			delete(st.Open, id)
+		}
+	}
+	for id, c := range st.Closed {
+		if now.Sub(c.ClosedAt) >= ReopenGrace {
+			delete(st.Closed, id)
 		}
 	}
 
