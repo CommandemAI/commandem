@@ -1,14 +1,21 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/laneid"
+	"github.com/CommandemAI/commandem/internal/match"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // announceCommandAuthority decides who may send a provider command to a lane.
@@ -16,6 +23,68 @@ import (
 // owner at a local terminal, or the current registered Admiral, and never an
 // agent run, a plugin, or any other lane. A var so tests can pin the answer.
 var announceCommandAuthority = preflightAdmiralLaneControl
+
+// announceReloadAuthority is announceCommandAuthority for reload: the
+// coordinator may reload a lane too (the owner and the Admiral always can). A
+// var so tests can pin the answer.
+var announceReloadAuthority = func() (admiralLaneControlOrigin, error) {
+	return preflightLaneControl(admiralRegisteredName, coordinatorRegisteredName)
+}
+
+// announceNameLiveAddress maps a permanent @name to its one live provider@UUID,
+// for the refusal hint only; it never authorizes or routes anything. A var so
+// tests can pin it.
+var announceNameLiveAddress = liveAddressForLaneName
+
+func liveAddressForLaneName(name string) (string, error) {
+	binding, err := announce.LookupName(strings.TrimPrefix(name, "@"))
+	if err != nil || binding.PreferenceKey == "" {
+		return "", errors.New("no such name")
+	}
+	snap, err := chatlanes.Read(filepath.Join(support.Dir(), "chat_processes.json"))
+	if err != nil {
+		return "", err
+	}
+	found := ""
+	for _, lane := range snap.Lanes {
+		if lane.PreferenceKey == nil || lane.Address == nil ||
+			laneid.NormalizeKey(*lane.PreferenceKey) != laneid.NormalizeKey(binding.PreferenceKey) {
+			continue
+		}
+		if found != "" && found != *lane.Address {
+			return "", errors.New("more than one live lane")
+		}
+		found = *lane.Address
+	}
+	if found == "" {
+		return "", errors.New("no live lane")
+	}
+	return found, nil
+}
+
+// resolveAnnounceCommandProject resolves the positional project with the shared
+// rule every verb uses: exact name, then unique prefix, then unique substring
+// (case-insensitive). An exact name wins over longer names that share it as a
+// prefix, such as a project's workbench projects.
+func resolveAnnounceCommandProject(pattern string) (registry.ProjectConfig, error) {
+	configs, err := registry.Load()
+	if err != nil {
+		return registry.ProjectConfig{}, err
+	}
+	names := make([]string, len(configs))
+	for i, c := range configs {
+		names[i] = c.Name
+	}
+	idx, err := match.Match(pattern, names)
+	if err != nil {
+		var amb *match.AmbiguousError
+		if errors.As(err, &amb) {
+			return registry.ProjectConfig{}, fmt.Errorf("pattern %q matches several projects by %s (%s); name one exactly", pattern, amb.Kind, strings.Join(amb.Candidates, ", "))
+		}
+		return registry.ProjectConfig{}, fmt.Errorf("pattern %q matches no registered project", pattern)
+	}
+	return configs[idx], nil
+}
 
 // announceCommandRecord is the staged record for a command. The sender is
 // recorded only for the Admiral; the owner's record carries none.
@@ -71,7 +140,8 @@ func cmdAnnounceCommand(cmd *cobra.Command, args []string, to, from string) int 
 	} else if cmd.Flags().Changed("reason") || cmd.Flags().Changed("force") {
 		return refuse("--reason and --force do not apply to " + command)
 	}
-	if !announce.ValidLaneAddress(to) {
+	namedTo := strings.HasPrefix(to, "@")
+	if !namedTo && !announce.ValidLaneAddress(to) {
 		return refuse("needs one exact live --to provider@UUID")
 	}
 	if len(args) != 1 {
@@ -79,26 +149,32 @@ func cmdAnnounceCommand(cmd *cobra.Command, args []string, to, from string) int 
 	}
 	authority := announceCommandAuthority
 	if command == announce.CommandReload {
-		// The coordinator may reload a lane too (the owner and the Admiral always can).
-		authority = func() (admiralLaneControlOrigin, error) {
-			return preflightLaneControl(admiralRegisteredName, coordinatorRegisteredName)
-		}
+		authority = announceReloadAuthority
 	}
 	origin, err := authority()
 	if err != nil {
 		return refuse(err.Error())
 	}
+	if namedTo {
+		// Deliberate: a command restarts or compacts one process, and a durable
+		// @name can outlive it, so only an instance address is accepted. The
+		// authority check ran first so an unauthorized caller learns no address.
+		hint := "needs one exact live --to provider@UUID"
+		if addr, aerr := announceNameLiveAddress(to); aerr == nil {
+			hint = fmt.Sprintf("%s names one exact live lane; retry with --to %s", to, addr)
+		} else {
+			hint += fmt.Sprintf(" (%s has no single live address: %v)", to, aerr)
+		}
+		return refuse(hint)
+	}
 	if origin == admiralLaneAdmiral && to == from {
 		return refuse("a lane cannot " + command + " itself this way")
 	}
-	projects, err := selectExecProjectsList(false, "", "", "", args[0], nil)
-	if err != nil || len(projects) != 1 {
-		if err == nil {
-			err = fmt.Errorf("pattern %q must match exactly one project", args[0])
-		}
+	project, err := resolveAnnounceCommandProject(args[0])
+	if err != nil {
 		return refuse(err.Error())
 	}
-	rec := announceCommandRecord(newAnnounceID(), projects[0].Name, command, to, from, origin, reason, force)
+	rec := announceCommandRecord(newAnnounceID(), project.Name, command, to, from, origin, reason, force)
 	if err := announce.Write(rec); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: stage %s: %v\n", rec.Project, err)
 		return 1
