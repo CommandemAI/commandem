@@ -23,6 +23,8 @@ struct ProviderAccountView: View {
     @State private var selectedAccount: String
     @State private var accounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
     @State private var newAccount = ""
+    /// Snapshot-only: a fixed Codex service tier, so the control never runs the CLI.
+    private var codexTierFixture: CodexServiceTierControl.Fixture?
     @State private var copilotToken = ""
     @State private var accountError = ""
     @State private var showLoadouts = false
@@ -62,8 +64,10 @@ struct ProviderAccountView: View {
 #if DEBUG
     /// Inert account-profile rendering for snapshots: a named profile selected.
     init(accountFixtureProvider provider: String, accounts: [String], selected: String,
-         billing: [String: AccountBillingKindVocab] = [:], consoleSignIn: Bool = false) {
+         billing: [String: AccountBillingKindVocab] = [:], consoleSignIn: Bool = false,
+         codexTier: CodexServiceTierControl.Fixture? = nil) {
         self.init(provider: provider, account: selected, commandemPath: nil)
+        codexTierFixture = codexTier
         _accounts = State(initialValue: accounts.map { .init(name: $0, managed: $0 != "default") })
         _billing = State(initialValue: billing)
         _consoleSignIn = State(initialValue: consoleSignIn)
@@ -228,6 +232,9 @@ struct ProviderAccountView: View {
                     if !accountError.isEmpty { Text(accountError).font(.caption).foregroundStyle(.red) }
                 }
                 profileRoutingSection
+                if provider == "codex" {
+                    CodexServiceTierControl(account: selectedAccount, commandemPath: commandemPath, fixture: codexTierFixture)
+                }
                 promptReviewSection
                 if Self.tracksPrivacy(provider) { privacySection }
                 else {
