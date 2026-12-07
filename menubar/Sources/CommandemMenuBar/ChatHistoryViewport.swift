@@ -196,7 +196,9 @@ final class ChatHistoryViewport {
             for (key, value) in attrs {
                 let copy: Any
                 if let paragraph = value as? NSParagraphStyle {
-                    guard paragraph.textBlocks.isEmpty, paragraph.textLists.isEmpty,
+                    // Text blocks are admitted for chat tables (NSTextTable cells, layout-time column widths);
+                    // the block objects are never mutated after the build.
+                    guard paragraph.textLists.isEmpty,
                           paragraph.tabStops.allSatisfy({ $0.options.isEmpty }) else {
                         rejection = "unsupported-paragraph-style key=\(key.rawValue)"
                         supported = false; stop.pointee = true; return
@@ -358,7 +360,7 @@ final class ChatHistoryViewport {
         a.tighteningFactorForTruncation == b.tighteningFactorForTruncation && a.headerLevel == b.headerLevel &&
         a.allowsDefaultTighteningForTruncation == b.allowsDefaultTighteningForTruncation &&
         a.lineBreakStrategy == b.lineBreakStrategy && a.defaultTabInterval == b.defaultTabInterval &&
-        a.tabStops == b.tabStops
+        a.tabStops == b.tabStops && a.textBlocks.count == b.textBlocks.count
     }
 
     struct Snapshot {

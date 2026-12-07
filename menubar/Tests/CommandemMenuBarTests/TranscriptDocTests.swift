@@ -185,16 +185,10 @@ final class TranscriptDocTests: XCTestCase {
         let out = NSMutableAttributedString()
         TranscriptDoc.appendMarkdown(text, into: out, style: style)
         XCTAssertTrue(out.string.contains("a.swift"), "table content renders")
-        XCTAssertTrue(out.string.contains("file\tstatus"),
-                      "cells are tab-separated so tab stops align them")
+        XCTAssertTrue(out.string.contains("file") && out.string.contains("status"))
         XCTAssertFalse(out.string.contains("----"),
-                       "the dashed ASCII rule is gone -- the rule is an underline attribute")
-        var sawStops = false
-        out.enumerateAttribute(.paragraphStyle,
-                               in: NSRange(location: 0, length: out.length)) { v, _, _ in
-            if let ps = v as? NSParagraphStyle, !ps.tabStops.isEmpty { sawStops = true }
-        }
-        XCTAssertTrue(sawStops, "columns come from tab stops")
+                       "the dashed ASCII rule is gone -- the rule is a cell border")
+        XCTAssertEqual(TableBlocks.cells(out).count, 4, "columns are real text-table cells")
     }
 
     func testCodeBlockGetsSyntaxColorRuns() {

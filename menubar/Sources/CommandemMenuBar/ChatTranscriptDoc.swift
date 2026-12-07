@@ -990,6 +990,13 @@ enum TranscriptDoc {
                         ps.paragraphSpacingBefore = max(ps.paragraphSpacingBefore, 11)
                         needGroupGap = false
                     }
+                    // A table cell is laid out inside its own text block: an indent on the cell
+                    // paragraph would shrink the cell's text area (a 37pt column left 9pt and wrapped
+                    // "Build" one letter per line). The lane inset becomes the table's own margin.
+                    if insetTable(ps, lead: bubbleInset, trail: 12) {
+                        bodyBuf.addAttribute(.paragraphStyle, value: ps, range: r)
+                        return
+                    }
                     // A block that opted into RIGHT alignment upstream (the code
                     // fence / table copy control) keeps it -- this message-level
                     // re-align must not drag the copy affordance back to the left
@@ -1177,6 +1184,21 @@ enum TranscriptDoc {
         "swiftc", "xcodebuild", "pre-commit", "gofmt", "kill", "ps", "tail",
     ]
 
+    /// A table cell's lane inset, as the table's margin (never an indent on the cell paragraph, which
+    /// would narrow the cell's own text area). Raises, never lowers, so it is idempotent when a cached
+    /// fragment passes through more than one pass. False for a paragraph that is not a table cell.
+    static func insetTable(_ ps: NSParagraphStyle, lead: CGFloat, trail: CGFloat) -> Bool {
+        guard let block = ps.textBlocks.first as? NSTextTableBlock else { return false }
+        let table = block.table
+        func raise(_ edge: NSRectEdge, _ value: CGFloat) {
+            if table.width(for: .margin, edge: edge) < value {
+                table.setWidth(value, type: .absoluteValueType, for: .margin, edge: edge)
+            }
+        }
+        raise(.minX, lead); raise(.maxX, trail)
+        return true
+    }
+
     private static func appendCarriedSummary(_ message: CommandemChat.ChatMessage,
                                              into out: NSMutableAttributedString, style: Style) {
         let summary = NSMutableAttributedString()
@@ -1194,6 +1216,10 @@ enum TranscriptDoc {
         summary.enumerateAttribute(.paragraphStyle, in: range) { value, run, _ in
             let p = (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle
                 ?? NSMutableParagraphStyle()
+            if insetTable(p, lead: 16, trail: 16) {
+                summary.addAttribute(.paragraphStyle, value: p, range: run)
+                return
+            }
             p.firstLineHeadIndent += 16
             p.headIndent += 16
             p.tailIndent = min(0, p.tailIndent) - 16
@@ -1571,54 +1597,36 @@ enum TranscriptDoc {
         let body = style.body
         let bold = bolded(body)
 
-        // Column widths in points, from the widest cell (header included),
-        // clamped so one essay-length cell cannot push the rest off screen.
-        var widths: [CGFloat] = headers.map { $0.size(withAttributes: [.font: bold]).width }
+        // Natural (one-line) width of each column. It no longer decides any column's width -- TextKit does,
+        // from the container's CURRENT width, on every layout pass (see the NSTextTable below). It only
+        // decides whether the table earns the "Open full table" route.
+        var natural: [CGFloat] = headers.map { $0.size(withAttributes: [.font: bold]).width }
         for r in rows {
-            for (i, c) in r.enumerated() where i < widths.count {
-                widths[i] = max(widths[i], c.size(withAttributes: [.font: body]).width)
+            for (i, c) in r.enumerated() where i < natural.count {
+                natural[i] = max(natural[i], c.size(withAttributes: [.font: body]).width)
             }
         }
-        // THE LOOK'S COLUMN, not a fixed 260 points per column (owner screenshot 2026-11-13: cells ended in an
-        // ellipsis while the pane had room). A table that fits the look's text column is not clamped at all;
-        // one that does not gives the room to its narrow columns first and shares the rest among the wide
-        // ones. The document is built width-independent, so the budget is the look's measure (or the default
-        // budget when the look has none), not a live container query.
         let pal: TranscriptPalette? = style.colour == .off ? nil : style.palette
-        let natural = widths
-        let budget = tableLaneBudget(style)
-        let naturalWidth = natural.reduce(0, +)
-        let gaps = CGFloat(max(0, widths.count - 1))
-        let minimumGutter: CGFloat = 8
-        // Optional whitespace yields before any cell text. Keep the usual
-        // 18pt spacing when it fits, and shrink only as far as needed to an
-        // 8pt readable floor. No live pane width enters the document build.
-        let gutter: CGFloat = gaps > 0 ? min(18, max(minimumGutter, (budget - naturalWidth) / gaps)) : 0
-        let available = budget - gutter * gaps
-        // Test the compact width directly so floating-point cancellation in
-        // the adaptive gutter cannot turn an exactly fitting cell into an ellipsis.
-        if naturalWidth + minimumGutter * gaps > budget, !natural.isEmpty {
-            // Water-fill: narrow columns keep their natural width, the wide ones share what is left.
-            // No column is cut below 96 points (a header must stay readable); a table that still does not
-            // fit simply runs wider than the column, as before, and offers the full table.
-            var cap = CGFloat.greatestFiniteMagnitude
-            var remaining = available
-            let sorted = natural.sorted()
-            for (i, w) in sorted.enumerated() {
-                let share = remaining / CGFloat(sorted.count - i)
-                if w > share { cap = share; break }
-                remaining -= w
-            }
-            cap = max(cap, 96)
-            widths = natural.map { min($0, cap) }
-        }
-        let anyColumnClamped = zip(natural, widths).contains { $0 > $1 + 0.5 }
-        let tableWidth = widths.reduce(0, +) + gutter * CGFloat(max(0, widths.count - 1))
+        let gutter: CGFloat = 18
+        let shortColumnMax: CGFloat = 96
+        let naturalTableWidth = natural.reduce(0, +) + gutter * CGFloat(max(0, natural.count - 1))
 
-        // GFM alignments are honoured: a right-aligned numeric column is the
-        // whole reason the syntax exists, and the mono grid threw it away.
-        // A tab stop's alignment governs the text that FOLLOWS it, so column
-        // i+1 takes column i+1's alignment.
+        // A REAL TEXT TABLE (owner screenshot: a narrowed Admiral pane gave "#" half the width, ran the
+        // headers together and cut every row). The chat document is built once and reflows on resize, so a
+        // column width baked into tab stops at build time can never follow the pane. NSTextTable with the
+        // automatic layout algorithm is decided by the layout manager at layout time from the container's
+        // current width: short columns take what their content needs, the text columns share the rest and
+        // WRAP, nothing is cut. One document, no subviews, no per-resize rebuild.
+        let textTable = NSTextTable()
+        textTable.numberOfColumns = max(1, headers.count)
+        // Fixed layout: a short column (an id, a count) is given exactly its content width; every other column
+        // is left unspecified, and TextKit shares what remains between them at layout time. The automatic
+        // algorithm gave the "#" column a large share of the spare room.
+        textTable.layoutAlgorithm = .fixedLayoutAlgorithm
+        textTable.collapsesBorders = true
+        textTable.hidesEmptyCells = false
+        textTable.setContentWidth(100, type: .percentageValueType)
+
         func align(_ i: Int) -> NSTextAlignment {
             switch (i < tbl.alignments.count ? tbl.alignments[i] : .leading) {
             case .leading: return .left
@@ -1627,120 +1635,62 @@ enum TranscriptDoc {
             }
         }
 
-        func rowStyle() -> NSMutableParagraphStyle {
+        func cell(_ text: String, source: String, row: Int, col: Int, font: NSFont, color: NSColor,
+                  fill: NSColor?, header: Bool) -> NSAttributedString {
+            let block = NSTextTableBlock(table: textTable, startingRow: row, rowSpan: 1,
+                                         startingColumn: col, columnSpan: 1)
+            for edge in [NSRectEdge.minX, .maxX] { block.setWidth(8, type: .absoluteValueType, for: .padding, edge: edge) }
+            for edge in [NSRectEdge.minY, .maxY] { block.setWidth(2, type: .absoluteValueType, for: .padding, edge: edge) }
+            if let fill { block.backgroundColor = fill }
+            if natural[col] <= shortColumnMax {
+                block.setContentWidth(natural[col] + 4, type: .absoluteValueType)
+            }
+            if header {
+                block.setWidth(1, type: .absoluteValueType, for: .border, edge: .maxY)
+                block.setBorderColor(pal?.color(.meta) ?? NSColor.separatorColor, for: .maxY)
+            }
             let ps = NSMutableParagraphStyle()
-            var x: CGFloat = 0
-            ps.tabStops = widths.indices.dropLast().map { i in
-                x += widths[i] + gutter
-                let a = align(i + 1)
-                // A right/centre stop must sit at the column's END, not its
-                // start, or the text lands in the previous column.
-                let loc = a == .left ? x : x + (i + 1 < widths.count ? widths[i + 1] : 0)
-                return NSTextTab(textAlignment: a, location: loc)
-            }
-            // A wrapped cell hangs under its own column rather than under the
-            // first one, so a long cell does not destroy the grid.
-            ps.headIndent = 0
-            ps.paragraphSpacing = 2
-            ps.lineBreakMode = .byTruncatingTail
-            return ps
-        }
-
-        // Truncate a cell to its COLUMN WIDTH. A tab-stop grid cascades out of
-        // alignment the instant any cell is wider than its column (the text
-        // overruns the stop, so the NEXT cell's tab jumps to a later stop). The
-        // widths above are clamped to maxCol, so a cell wider than the clamp --
-        // exactly the long "notes" column people hit -- must be cut, or every
-        // later column shifts right. Display-only (full text stays in the copy-
-        // as-TSV control and the message source); the recurring "table
-        // formatting is broken" report was this overrun.
-        func fit(_ s: String, _ f: NSFont, _ w: CGFloat) -> String {
-            if s.size(withAttributes: [.font: f]).width <= w { return s }
-            var lo = 0, hi = s.count
-            while lo < hi {
-                let mid = (lo + hi + 1) / 2
-                let cand = String(s.prefix(mid)) + "\u{2026}"
-                if cand.size(withAttributes: [.font: f]).width <= w { lo = mid } else { hi = mid - 1 }
-            }
-            return String(s.prefix(lo)) + "\u{2026}"
-        }
-        func line(_ cells: [String], sourceCells: [String], font: NSFont, color: NSColor,
-                  band: BandDecoration? = nil) -> NSAttributedString {
-            let fitted = cells.enumerated().map { i, c in
-                i < widths.count ? fit(c, font, widths[i]) : c
-            }
-            let text = fitted.joined(separator: "\t") + "\n"
-            let attributed = NSMutableAttributedString(string: text, attributes: [
-                .font: font, .foregroundColor: color, .paragraphStyle: rowStyle(),
+            ps.textBlocks = [block]
+            ps.alignment = align(col)
+            ps.lineBreakMode = .byWordWrapping
+            let attributed = NSMutableAttributedString(string: text + "\n", attributes: [
+                .font: font, .foregroundColor: color, .paragraphStyle: ps,
             ])
-            if let band {
-                // The band covers the line's text only (not the newline).
-                attributed.addAttribute(bandAttr, value: band,
-                                        range: NSRange(location: 0, length: max(0, attributed.length - 1)))
-            }
             if restrictNoteLinks {
-                // Tables draw plain cell text. Preserve only the provenance of
-                // authored link labels, so the note's later bare-file pass cannot
-                // reinterpret a rejected target as an unrelated project file.
-                // Adjacent ordinary file references remain eligible for linking.
-                var cellOffset = 0
-                for (index, displayed) in fitted.enumerated() {
-                    defer { cellOffset += (displayed as NSString).length + 1 }
-                    guard index < sourceCells.count else { continue }
-                    let parsed = MarkdownText.inlineMarkdown(sourceCells[index])
-                    let visible = max(0, (displayed as NSString).length - (displayed == cells[index] ? 0 : 1))
-                    var runOffset = 0
-                    for run in parsed.runs {
-                        let length = String(parsed.characters[run.range]).utf16.count
-                        defer { runOffset += length }
-                        guard run.link != nil, runOffset < visible else { continue }
-                        attributed.addAttribute(noteMarkdownLinkAttr, value: true,
-                            range: NSRange(location: cellOffset + runOffset, length: min(length, visible - runOffset)))
-                    }
+                // Tables draw plain cell text. Preserve only the provenance of authored link labels, so the
+                // note's later bare-file pass cannot reinterpret a rejected target as a project file.
+                var runOffset = 0
+                for run in MarkdownText.inlineMarkdown(source).runs {
+                    let length = String(MarkdownText.inlineMarkdown(source).characters[run.range]).utf16.count
+                    defer { runOffset += length }
+                    guard run.link != nil, runOffset < (text as NSString).length else { continue }
+                    attributed.addAttribute(noteMarkdownLinkAttr, value: true,
+                        range: NSRange(location: runOffset, length: min(length, (text as NSString).length - runOffset)))
                 }
             }
-            // Status words per CELL (Vivid only; whole-cell strict match).
-            if let pal, style.colour == .vivid, band?.isHeader != true {
-                var offset = 0
-                for cell in fitted {
-                    for run in StatusWords.runs(in: cell, context: .tableCell) {
-                        attributed.addAttribute(.foregroundColor, value: pal.color(run.token),
-                            range: NSRange(location: offset + run.range.location, length: run.range.length))
-                    }
-                    offset += (cell as NSString).length + 1 // the tab
+            if let pal, style.colour == .vivid, !header {
+                for run in StatusWords.runs(in: text, context: .tableCell) {
+                    attributed.addAttribute(.foregroundColor, value: pal.color(run.token), range: run.range)
                 }
             }
             return attributed
         }
 
         let balanced = pal != nil && style.colour.atLeast(.balanced)
-        // Ink and rule come from the palette when the colour layer is on. A band (header, zebra) is ONE strip
-        // the width of the table, not the width of that row's text.
         let bodyInk: NSColor = pal?.color(.ink) ?? .labelColor
-        out.append(line(headers, sourceCells: tbl.headers, font: bold, color: balanced ? pal!.color(.meta) : bodyInk,
-                        band: BandDecoration(kind: .line, color: bodyInk, alpha: 0.06, isHeader: true,
-                                             span: tableWidth)))
-        // The rule is a THIN underline attribute on a blank line, not a row of
-        // dashes: dashes are the ASCII-art habit this replaces, and they
-        // wander the moment the font is proportional.
-        // It runs the WIDTH OF THE TABLE: a space, then a tab to a stop at the table's far edge, both
-        // underlined (the underline on one space alone was a dot nobody could see).
-        let rulePara = NSMutableParagraphStyle()
-        rulePara.paragraphSpacing = 3
-        rulePara.tabStops = [NSTextTab(textAlignment: .left, location: max(tableWidth, 24))]
-        out.append(NSAttributedString(string: " \t\n", attributes: [
-            .font: NSFont.systemFont(ofSize: 3),
-            .paragraphStyle: rulePara,
-            .underlineStyle: NSUnderlineStyle.single.rawValue,
-            .underlineColor: pal?.color(.meta) ?? NSColor.separatorColor,
-        ]))
+        let columns = headers.count
+        for (c, h) in headers.enumerated() {
+            out.append(cell(h, source: tbl.headers[c], row: 0, col: c, font: bold,
+                            color: balanced ? pal!.color(.meta) : bodyInk,
+                            fill: bodyInk.withAlphaComponent(0.06), header: true))
+        }
         for (ri, r) in rows.enumerated() {
-            // Zebra bands at every colour level (a faint tint of the ink over the background, so it reads in
-            // dark and light themes): a per-line band over every other body row. Structure, not colour.
-            let zebra = ri % 2 == 1
-            out.append(line(r, sourceCells: tbl.rows[ri], font: body, color: bodyInk,
-                            band: zebra ? BandDecoration(kind: .line, color: bodyInk, alpha: 0.04,
-                                                         span: tableWidth) : nil))
+            // Zebra at every colour level: a faint tint of the ink, structure rather than colour.
+            let fill: NSColor? = ri % 2 == 1 ? bodyInk.withAlphaComponent(0.04) : nil
+            for c in 0..<columns {
+                out.append(cell(c < r.count ? r[c] : "", source: c < tbl.rows[ri].count ? tbl.rows[ri][c] : "",
+                                row: ri + 1, col: c, font: body, color: bodyInk, fill: fill, header: false))
+            }
         }
         if tbl.rows.count > rows.count {
             out.append(chrome("+\(tbl.rows.count - rows.count) more rows\n", style: style,
@@ -1752,7 +1702,7 @@ enum TranscriptDoc {
         // fill paints the whole line fragment, spacing included.
         // A table wider than the narrowest lane the chat is used at can still meet the pane's edge (the row
         // then ends in the text system's own ellipsis), so it keeps the route to the full table as well.
-        let overflows = anyColumnClamped || tbl.rows.count > rows.count || tableWidth > tableWideBudget
+        let overflows = tbl.rows.count > rows.count || naturalTableWidth > tableWideBudget
         let tsv = ([headers] + tbl.rows.map { $0.map(plain) })
             .map { $0.joined(separator: "\t") }.joined(separator: "\n")
         let footer = NSMutableAttributedString()
