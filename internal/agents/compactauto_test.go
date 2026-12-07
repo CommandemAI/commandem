@@ -164,3 +164,51 @@ func TestCompactPolicyDefaultsAndEditedValuesChangeWhenItFires(t *testing.T) {
 		}
 	}
 }
+
+func TestRestartFirstCompactionCompactsSecondRestarts(t *testing.T) {
+	tr := newCompactTracker(testPolicy())
+	bashCall(tr, "1", "git commit -m a", false)
+	first := turnEnd(tr, 300000)
+	if !first.Send || first.Action != compactActionCompact {
+		t.Fatalf("the first compaction since a restart must compact: %+v", first)
+	}
+	turnEnd(tr, 120000) // the compact turn's own result
+	bashCall(tr, "2", "git commit -m b", false)
+	second := turnEnd(tr, 300000)
+	if !second.Send || second.Action != compactActionRestart {
+		t.Fatalf("the second one must restart instead: %+v", second)
+	}
+	turnEnd(tr, 5000) // the restart turn's result
+	bashCall(tr, "3", "git commit -m c", false)
+	if third := turnEnd(tr, 300000); !third.Send || third.Action != compactActionCompact {
+		t.Fatalf("after a restart the count starts over: %+v", third)
+	}
+}
+
+func TestRestartOnIdlePastTTLAbove300kCompactsBelow(t *testing.T) {
+	big := newCompactTracker(testPolicy())
+	turnEnd(big, 320000)
+	epoch, _, _ := big.IdleDue()
+	if d := big.IdleFired(epoch); !d.Send || d.Action != compactActionRestart || d.Reason != "idle" {
+		t.Fatalf("idle above 300k restarts: %+v", d)
+	}
+	mid := newCompactTracker(testPolicy())
+	turnEnd(mid, 280000)
+	epoch, _, _ = mid.IdleDue()
+	if d := mid.IdleFired(epoch); !d.Send || d.Action != compactActionCompact {
+		t.Fatalf("idle between the boundary and 300k compacts: %+v", d)
+	}
+}
+
+func TestRestartOnHandoffAtTheNextTurnEnd(t *testing.T) {
+	tr := newCompactTracker(testPolicy())
+	tr.NoteHandoff()
+	if d := turnEnd(tr, 260000); !d.Send || d.Action != compactActionRestart || d.Reason != "handoff" {
+		t.Fatalf("a handoff restarts at the next turn end: %+v", d)
+	}
+	small := newCompactTracker(testPolicy())
+	small.NoteHandoff()
+	if d := turnEnd(small, 50000); d.Send {
+		t.Fatalf("a small context is not worth a restart: %+v", d)
+	}
+}
