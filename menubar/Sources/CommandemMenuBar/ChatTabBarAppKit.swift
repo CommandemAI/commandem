@@ -168,6 +168,12 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
 /// regardless of chip count or window width -- the direct fix for the owner
 /// screenshot (five tabs ran the whole bar, "+" included, off the trailing
 /// edge with no affordance).
+/// A pointer-only icon button: it never becomes first responder (`refusesFirstResponder` alone does not stop a
+/// programmatic `makeFirstResponder`, which is how a focus reset reached it), so it never shows a ring.
+final class ChatTabBarIconButton: NSButton {
+    override var acceptsFirstResponder: Bool { false }
+}
+
 final class ChatTabBarContainerView: NSView {
     // Matches `ChatTabBarView.chipHeight`, NOT its (unused-for-sizing)
     // `.barHeight` constant -- the old `ChatTabBarRepresentable.sizeThatFits`
@@ -285,11 +291,15 @@ final class ChatTabBarContainerView: NSView {
 
     private static func makeIconButton(systemSymbolName: String, accessibilityDescription: String,
                                         toolTip: String) -> NSButton {
-        let button = NSButton(image: NSImage(systemSymbolName: systemSymbolName,
+        let button = ChatTabBarIconButton(image: NSImage(systemSymbolName: systemSymbolName,
                                              accessibilityDescription: accessibilityDescription) ?? NSImage(),
                               target: nil, action: nil)
         button.isBordered = false
         button.imagePosition = .imageOnly
+        // Pointer controls with a menu command of their own: they must not take focus or draw a ring. A
+        // plain NSButton accepts first responder, so a first-responder reset landed on the "+" and left a
+        // blue ring on it after an unrelated toolbar click.
+        button.focusRingType = .none
         button.toolTip = toolTip
         button.translatesAutoresizingMaskIntoConstraints = false
         return button
@@ -520,6 +530,8 @@ final class ChatTabBarContainerView: NSView {
     /// scroll-view frames without widening their access for production code.
     var addButtonFrameForTesting: NSRect { addButton.frame }
     var addButtonHiddenForTesting: Bool { addButton.isHidden }
+    var addButtonForTesting: NSButton { addButton }
+    var overflowButtonForTesting: NSButton { overflowButton }
     var overflowButtonFrameForTesting: NSRect { overflowButton.frame }
     var overflowButtonHiddenForTesting: Bool { overflowButton.isHidden }
     var scrollViewFrameForTesting: NSRect { scrollView.frame }
