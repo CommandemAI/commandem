@@ -163,6 +163,10 @@ func TestHeldSlotRunLeavesReceipt(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv(slotHeldEnv, "1")
+	// Under `commandem slot run` this inherits COMMANDEM_SLOT_CONTROL=1, and a
+	// nested slotRun then wraps the runner's real fds 3-5 in os.NewFile; the
+	// finalizers close them and a later nested run fails with EBADF (exit 127).
+	t.Setenv("COMMANDEM_SLOT_CONTROL", "")
 	if code := slotRun("hook", "", []string{"go", "test", "./internal/foo"}); code != 0 {
 		t.Fatalf("slotRun exit %d", code)
 	}

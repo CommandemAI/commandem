@@ -992,9 +992,10 @@ land in P1 too since they're small and unblock P2 immediately after.
 removed wholesale at P1 ship, not patched incrementally; it is a
 different delivery mechanism (a Go string vs an embedded SPA), not an
 evolution of the same code. `webManifestJSON`, `webServiceWorkerJS`
-(push + notificationclick handlers), and the procedurally-generated
-icons (`web_icons.go`) are **kept and reused as-is** — already correct,
-already shared with the push flow, no reason to rewrite them.
+(push + notificationclick handlers) are **kept and reused as-is** — already
+correct, already shared with the push flow, no reason to rewrite them. The
+icons are no longer drawn at runtime: the Commandem robot PNGs live in
+`web/icons/` and are embedded (`web_icons.go`).
 
 **Acceptance:**
 - `make web-shots` passes the section 3.4 first-paint budget over the

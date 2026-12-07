@@ -104,6 +104,7 @@ struct ProjectDetailView: View {
                 }
             }
         }
+        .loadedMarker("project.loaded", when: !loading && (detail != nil || loadError != nil))
         .refreshable { await load() }
         .task { await load() }
     }

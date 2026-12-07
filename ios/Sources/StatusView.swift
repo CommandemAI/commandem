@@ -104,6 +104,7 @@ struct StatusView: View {
             .navigationDestination(for: Project.self) { p in
                 ProjectDetailView(project: p)
             }
+            .loadedMarker("needsYou.loaded", when: !(loading && data == nil))
             .toolbar {
                 ToolbarItem(placement: .principal) { MobileWordmarkView() }
                 ToolbarItem(placement: .topBarTrailing) {
