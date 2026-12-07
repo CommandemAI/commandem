@@ -1061,7 +1061,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 					// git push / gh / curl / wget and owner-lifted entries.
 					ordinary = true
 				}
-				if card.Tool == "Bash" && agyMayReachProtected(cmdText, false) {
+				if card.Tool == "Bash" && (agyMayReachProtected(cmdText, false) || fullAutoScreen(effective, cmdText) != "") {
 					// A glob or expansion beside a protected path (hooks,
 					// .agents) is never ordinary, even when it parses.
 					ordinary = false
@@ -1099,11 +1099,11 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				uncertainCause := ""
 				if !ordinary && !unliftedFloor && !card.PolicyAsk && sourceErr == nil && !fetchAllowed {
 					switch {
-					case card.Tool == "Bash" && len(actions) == 0 && !agyMayReachProtected(cmdText, true) &&
+					case card.Tool == "Bash" && len(actions) == 0 && !agyMayReachProtected(cmdText, true) && fullAutoScreen(effective, cmdText) == "" &&
 						(ordinaryFullCommandAllowed(effective, cmdText) || fullOutwardAllowed(effective, cmdText)):
 						uncertainCause = CauseUnclassifiableShell
 					case card.Tool != "Bash" && card.Tool != "Edit" && card.Tool != "WebFetch" && !acpKnownKinds[call.Kind] &&
-						!agyMayReachProtected(call.Title, true):
+						!agyMayReachProtected(call.Title, true) && fullAutoScreen(effective, call.Title) == "":
 						uncertainCause = CauseUnknownTool
 					}
 				}
