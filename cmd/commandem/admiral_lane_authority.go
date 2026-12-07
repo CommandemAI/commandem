@@ -81,6 +81,9 @@ func preflightAdmiralLaneControlAt(root string, rootErr error, stdinTerminal fun
 }
 
 func admiralLaneControlSupportRoot() (string, error) {
+	if dir, ok := admiralLaneControlRootOverride(); ok {
+		return dir, nil
+	}
 	uid := os.Getuid()
 	if uid < 0 || uid != os.Geteuid() {
 		return "", fmt.Errorf("lane control requires a verifiable local account")
