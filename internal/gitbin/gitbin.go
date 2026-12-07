@@ -68,3 +68,13 @@ func resolve() (string, error) {
 	}
 	return "", errors.New("no trusted git binary found (checked /usr/bin, /opt/homebrew/bin, /usr/local/bin)")
 }
+
+// MissingDiagnostic reports whether a git failure text means git itself is not
+// usable (no Command Line Tools behind the /usr/bin/git shim, or no trusted
+// binary at all) rather than an ordinary git error.
+func MissingDiagnostic(diagnostic string) bool {
+	d := strings.ToLower(diagnostic)
+	return strings.Contains(d, "no trusted git binary found") ||
+		strings.Contains(d, "no developer tools were found") ||
+		strings.Contains(d, "invalid active developer path")
+}

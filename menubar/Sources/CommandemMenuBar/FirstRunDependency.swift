@@ -5,10 +5,13 @@ enum FirstRunDependency {
 
     static func gitNeedsCommandLineTools(_ diagnostic: String) -> Bool {
         diagnostic.split(whereSeparator: \.isNewline).contains { line in
-            guard line.hasPrefix("commandem: install merge driver: ") else { return false }
-            return line.contains("no trusted git binary found") ||
-                line.contains("xcode-select: note: No developer tools were found") ||
-                line.contains("xcrun: error: invalid active developer path")
+            let lower = line.lowercased()
+            guard lower.hasPrefix("commandem: install merge driver: ") ||
+                lower.hasPrefix("commandem: git is missing") else { return false }
+            return lower.contains("git is missing") ||
+                lower.contains("no trusted git binary found") ||
+                lower.contains("no developer tools were found") ||
+                lower.contains("invalid active developer path")
         }
     }
 
