@@ -325,7 +325,11 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		// The hook withholds permission even if the native stream has not
 		// reported the attempt yet. The shared stop path records the denial.
 		g.stopProhibited(ChatEvent{Event: "tool_attempt", Ts: nowRFC(), Tool: tool, ToolID: p.ToolUseID})
-		g.deny(conn, tool, reason)
+		// No reply is written: the stop above is killing the agent, and a deny
+		// reply would let a fast hook return and run its next step before the
+		// kill lands (a race seen under load). Closing the connection is a
+		// deny at the hook (no decision from the proxy), so it stays fail-closed.
+		g.notifyDenied(tool, reason)
 		return
 	}
 
