@@ -8,7 +8,7 @@ Flags:
       --add-campaign string       Add a Campaign with this title.
       --add-comment string        Append a comment to Mission N (--set) or Campaign N (--set-campaign). Works on done items.
       --add-task string           With --set N: add a checklist task to Mission N.
-      --anchor string             With --add-task --task-state ask: the transcript message id that asks (default: the latest assistant message of --from-chat).
+      --anchor string             With --add-task --task-state ask: the message uuid the sender already knows, as uuid:<id>. The word latest is refused. When omitted, the last assistant message of --from-chat is used, and a miss is left blank.
       --apply                     With --migrate-task-ids or repair --keep-both: write the exact deterministic result (default: dry run).
       --approve-design            Approve the current design body (owner only, with --set N).
       --board                     With no project: emit Missions as kanban cards (workbenches hidden by default).

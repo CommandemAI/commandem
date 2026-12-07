@@ -42,8 +42,8 @@ const (
 	NotePrivacy        = "excerpt_withheld_privacy"
 )
 
-// Result is what to store on the task. Anchor is empty when unresolved; the
-// caller then keeps "latest" and records Note.
+// Result is what to store on the task. Anchor is empty when unresolved.
+// The caller records Note and does not substitute the word latest.
 type Result struct {
 	Anchor    string
 	Excerpt   string
@@ -103,6 +103,53 @@ func Resolve(o Options) Result {
 	res.Excerpt = Excerpt(last.Text)
 	res.ExcerptAt = now.UTC().Format(time.RFC3339)
 	return res
+}
+
+// ExcerptFor reads the message the sender named. It does not fall back to a
+// later assistant message. Anchor in the result is empty; the caller keeps
+// the uuid it was given. A missing message is NoteAnchorNotFound.
+func ExcerptFor(o Options, uuid string) Result {
+	uuid = strings.TrimSpace(uuid)
+	uuid = strings.TrimPrefix(uuid, AnchorPrefix)
+	if uuid == "" {
+		return Result{Note: NoteNoAssistant}
+	}
+	if strings.TrimSpace(o.ChatRef) == "" {
+		return Result{Note: NoteNoChat}
+	}
+	agent, sid := lookup(o.ChatRef)
+	if sid == "" {
+		return Result{Note: NoteSessionUnknown}
+	}
+	if agent != "claude" {
+		return Result{Note: NoteUnsupported}
+	}
+	path, ok := claude.SessionPath(o.WorkingDir, sid)
+	if !ok {
+		return Result{Note: NoteNoTranscript}
+	}
+	turns, err := claude.VisibleTranscriptTail(path, 0, tailBytes)
+	if err != nil {
+		return Result{Note: NoteNoTranscript}
+	}
+	var hit *claude.Turn
+	for i := range turns {
+		if turns[i].UUID == uuid && strings.TrimSpace(turns[i].Text) != "" {
+			hit = &turns[i]
+			break
+		}
+	}
+	if hit == nil {
+		return Result{Note: NoteAnchorNotFound}
+	}
+	if o.PrivacyMode != "standard" {
+		return Result{Note: NotePrivacy}
+	}
+	now := o.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	return Result{Excerpt: Excerpt(hit.Text), ExcerptAt: now.UTC().Format(time.RFC3339)}
 }
 
 // Excerpt redacts first, then keeps the last MaxExcerptBytes (the question sits
