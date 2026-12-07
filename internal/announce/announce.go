@@ -48,6 +48,22 @@ import (
 // is keyed by).
 var Roles = []string{"orchestrator", "developer", "debugger", "reviewer", "planner", "tester", "researcher"}
 
+// CommandCompact asks a live chat to compact its conversation.
+const CommandCompact = "compact"
+
+// Commands is the allowlist of Record.Command values. Anything else is refused.
+var Commands = []string{CommandCompact}
+
+// ValidCommand reports whether c is one of Commands.
+func ValidCommand(c string) bool {
+	for _, v := range Commands {
+		if v == c {
+			return true
+		}
+	}
+	return false
+}
+
 // ValidRole reports whether id is one of Roles.
 func ValidRole(id string) bool {
 	for _, r := range Roles {
@@ -137,6 +153,11 @@ type Record struct {
 	// an agent identity is refused at stage time. Delivered as the header
 	// "[operator from the owner]". Absent = the old output, byte for byte.
 	FromOwner bool `json:"from_owner,omitempty"`
+	// Command, when set, makes this a provider command for one exact live lane
+	// instead of a note: the app sends it bare (CommandCompact becomes a plain
+	// "/compact", never the operator-note header). Additive; omitted when empty.
+	// Only the values in Commands are valid.
+	Command string `json:"command,omitempty"`
 	// Options are suggested replies, shown on the note so the recipient can
 	// answer with one of them.
 	Options []string `json:"options,omitempty"`

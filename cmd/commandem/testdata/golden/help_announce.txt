@@ -74,6 +74,7 @@ Flags:
       --archived                 With --history: also list archived (routed, expired or pruned) note records, marked as archived; content-free.
       --as-owner                 Mark the note as sent by you, the owner (header "[operator from the owner]"). Refused from an agent, plugin or chat-tab context. A person at a terminal is marked automatically.
       --branch string            With --kind bounce: the READY branch being sent back.
+      --command string           Send a provider command bare to one exact live lane instead of a note (only: compact). Needs --to provider@UUID and the project; only the owner at a terminal or the current Admiral; refused inside an agent run or plugin.
       --draft                    Save a NON-LIVE note as a visible pending-note card for next open, instead of skipping it.
       --dry-run                  List the target projects; stage nothing.
       --evidence string          With --ack: the verifying output you ran and saw (quote it; a claim without output is refused).

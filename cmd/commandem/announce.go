@@ -119,6 +119,9 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		from = os.Getenv("COMMANDEM_CHAT_AGENT")
 	}
 	to, from = normalizeAnnounceAddress(to), normalizeAnnounceAddress(from)
+	if cmd.Flags().Changed("command") {
+		return cmdAnnounceCommand(cmd, args, to, from)
+	}
 	missionRaw, _ := cmd.Flags().GetString("mission")
 	if cmd.Flags().Changed("mission") && (strings.TrimSpace(missionRaw) == "" ||
 		!announce.ValidLaneAddress(to) || draft || cmd.Flags().Changed("when")) {
