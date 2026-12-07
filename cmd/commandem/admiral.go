@@ -300,6 +300,14 @@ func admiralSources(recordOps bool) admiral.Sources {
 		},
 		Ops: func() (*rules.OpsSnapshot, error) { return admiralOpsSource(recordOps) },
 		Load: func() (float64, int, error) {
+			// Test seam: pin the load per core the tick sees, so a test does
+			// not depend on how busy the host is. The skip rule still applies
+			// to the pinned value. Unset in production.
+			if raw := os.Getenv("COMMANDEM_TEST_ADMIRAL_LOAD_PER_CORE"); raw != "" {
+				if pinned, perr := strconv.ParseFloat(raw, 64); perr == nil && pinned >= 0 {
+					return pinned, 0, nil
+				}
+			}
 			snap := sysmon.Read(0)
 			n, _ := resolveBuildSlots()
 			states, err := buildslot.Status(n)
