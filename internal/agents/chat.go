@@ -1739,6 +1739,8 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 	profile, launcherConfined := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox)
 	if launcherConfined && !confined {
 		writableRoots, confined = profile.roots, true
+	} else {
+		launcherConfined = false
 	}
 	for peekAttempt := 0; ; peekAttempt++ {
 		tierEnv, tierCommand, tierErr := TierSpawn(opts.WorkingDir, opts.Model)
@@ -1760,8 +1762,13 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 			if protectedRequested && len(protected) == 0 {
 				return nil, nil, nil, false, errors.New("chat: Claude write confinement requires canonical protected file paths")
 			}
+			var files []string
+			if launcherConfined {
+				files = profile.files
+				protected = append(protected, profile.protected...)
+			}
 			var wrapErr error
-			name, argv, wrapErr = sandbox.WrapWithApprovedRoots(name, argv, nil, writableRoots, protected, false)
+			name, argv, wrapErr = sandbox.WrapWithApprovedPaths(name, argv, nil, writableRoots, files, protected, false)
 			if wrapErr != nil {
 				return nil, nil, nil, false, fmt.Errorf("chat: Claude write confinement: %w", wrapErr)
 			}
@@ -1771,6 +1778,10 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 		c.Env = append(claudebin.CleanEnvAt(opts.AgentHome), tierEnv...) // strip nested-session markers and select account
 		if launcherConfined {
 			c.Env = withEnvVar(c.Env, "TMPDIR", profile.temp)
+			if profile.goCache != "" {
+				c.Env = withEnvVar(c.Env, "GOCACHE", profile.goCache)
+				c.Env = withEnvVar(c.Env, "GOMODCACHE", profile.goModCache)
+			}
 		}
 		applyRunID(c, ctx)  // privacy of this chat reaches tool calls it makes
 		reapProcessGroup(c) // group-reap claude + MCP grandchildren on teardown
@@ -2284,7 +2295,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 	discloseClaudeSandbox := func() {
 		roots, confined := sandbox.ApprovedSpawnRoots(ctx)
 		if profile, ok := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox); ok && !confined {
-			roots, confined = profile.roots, true
+			roots, confined = append(append([]string(nil), profile.roots...), profile.files...), true
 		}
 		if opts.Autonomy == AutonomyFull && gate != nil {
 			// Custom auto: say what it lifts at spawn (blocker 5).

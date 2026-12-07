@@ -3,6 +3,8 @@ package sandbox
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -26,6 +28,12 @@ func ValidateApprovedRoots(roots []string) error {
 // caller's existing network choice in force. Approved paths are rendered as
 // supplied after validation. This is a pathname check, not a filesystem lease.
 func WrapWithApprovedRoots(name string, args, baseline, approved, protected []string, loopbackOnly bool, privateReads ...string) (string, []string, error) {
+	return WrapWithApprovedPaths(name, args, baseline, approved, nil, protected, loopbackOnly, privateReads...)
+}
+
+// WrapWithApprovedPaths also permits exact files, including lock files that
+// are created and renamed by Git and the roadmap store.
+func WrapWithApprovedPaths(name string, args, baseline, approved, files, protected []string, loopbackOnly bool, privateReads ...string) (string, []string, error) {
 	if !Available() {
 		return "", nil, errors.New("requested sandbox is unavailable; refusing to start without confinement")
 	}
@@ -40,6 +48,18 @@ func WrapWithApprovedRoots(name string, args, baseline, approved, protected []st
 	}
 	for _, root := range approved {
 		fmt.Fprintf(&profile, `(allow file-write* (subpath %q))`, root)
+	}
+	for _, file := range files {
+		parent := filepath.Dir(file)
+		canonical, err := canonicalWritableRoot(parent)
+		if err != nil || canonical != parent || filepath.Clean(file) != file {
+			return "", nil, errors.New("approved writable file must have a canonical parent")
+		}
+		info, err := os.Lstat(file)
+		if (err == nil && !info.Mode().IsRegular()) || (err != nil && !errors.Is(err, os.ErrNotExist)) {
+			return "", nil, errors.New("approved writable file must be regular or absent")
+		}
+		fmt.Fprintf(&profile, `(allow file-write* (literal %q))`, file)
 	}
 	confined := augmentProfileWithProtectedPaths(profile.String(), protected)
 	return sandboxExecPath, append([]string{"-p", denyAgentReads(confined, privateReads), name}, args...), nil

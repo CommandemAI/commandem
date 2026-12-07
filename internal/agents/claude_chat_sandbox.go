@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/sandbox"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -16,8 +17,8 @@ import (
 type claudeChatSandboxKey struct{}
 
 type claudeChatSandbox struct {
-	roots []string
-	temp  string
+	roots, files, protected   []string
+	temp, goCache, goModCache string
 }
 
 // PrepareClaudeChatSandbox sets the macOS interactive launcher posture for this
@@ -84,13 +85,115 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 		cleanup()
 		return ctx, nil, errors.New("Claude Plan requires scratch outside the workspace")
 	}
-	roots := []string{profile, resolved}
+	prepared := claudeChatSandbox{roots: []string{profile, resolved}, temp: resolved}
 	if opts.Mode != "plan" {
-		roots = append(roots, workspace)
+		prepared.roots = append(prepared.roots, workspace)
+		if err := prepared.addLanePaths(opts.WorkingDir, workspace, home, supportRoot); err != nil {
+			cleanup()
+			return ctx, nil, err
+		}
 	}
-	if err := sandbox.ValidateApprovedRoots(roots); err != nil {
+	if err := sandbox.ValidateApprovedRoots(prepared.roots); err != nil {
 		cleanup()
 		return ctx, nil, err
 	}
-	return context.WithValue(ctx, claudeChatSandboxKey{}, claudeChatSandbox{roots: roots, temp: resolved}), cleanup, nil
+	return context.WithValue(ctx, claudeChatSandboxKey{}, prepared), cleanup, nil
+}
+
+func (p *claudeChatSandbox) addLanePaths(repoPath, workspace, home, supportRoot string) error {
+	// Keep support grants on the two reviewed subpaths. The roadmap writer
+	// hashes the original registered manifest spelling, so use the same key.
+	lock, err := registry.RoadmapLockTarget(repoPath)
+	if err != nil {
+		return err
+	}
+	lockDir := filepath.Join(supportRoot, "roadmap_locks")
+	evidence := filepath.Join(supportRoot, "orchestration", "evidence")
+	for _, dir := range []string{lockDir, evidence} {
+		if err := ensureClaudeChatDirectory(dir); err != nil {
+			return err
+		}
+	}
+	p.roots = append(p.roots, evidence)
+	p.files = append(p.files, filepath.Join(lockDir, filepath.Base(lock))+".lck")
+
+	if gitDir, common, ok := linkedWorktree(workspace); ok {
+		head, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
+		if err != nil {
+			return err
+		}
+		branch, found := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: refs/heads/agent/")
+		if found && gitBenchName.MatchString(branch) {
+			p.roots = append(p.roots, gitDir, filepath.Join(common, "objects"))
+			p.protected = append(p.protected, filepath.Join(gitDir, "config.worktree"), filepath.Join(gitDir, "config.worktree.lock"))
+			for _, base := range []string{"refs", filepath.Join("logs", "refs")} {
+				dir := filepath.Join(common, base, "heads", "agent")
+				if err := ensureClaudeChatDirectory(dir); err != nil {
+					return err
+				}
+				ref := filepath.Join(dir, branch)
+				p.files = append(p.files, ref, ref+".lock")
+			}
+		}
+	} else {
+		p.protected = append(p.protected, filepath.Join(workspace, ".git"))
+	}
+
+	buildBase := filepath.Join(home, "Library", "Caches")
+	modBase := filepath.Join(home, "go", "pkg")
+	p.goCache, err = claudeChatCache("GOCACHE", buildBase, "go-build")
+	if err != nil {
+		return err
+	}
+	p.goModCache, err = claudeChatCache("GOMODCACHE", modBase, "mod")
+	if err != nil {
+		return err
+	}
+	p.roots = append(p.roots, p.goCache, p.goModCache)
+	return nil
+}
+
+func claudeChatCache(key, base, leaf string) (string, error) {
+	path := os.Getenv(key)
+	if path == "" {
+		path = filepath.Join(base, leaf)
+	}
+	path = filepath.Clean(path)
+	// macOS exposes /var and /tmp as aliases under /private. Normalize
+	// only these system aliases; directory validation still rejects other
+	// redirects before authorizing a write path.
+	for _, alias := range []string{"/var/", "/tmp/"} {
+		if strings.HasPrefix(path, alias) {
+			path = "/private" + path
+			break
+		}
+	}
+	rel, err := filepath.Rel(base, path)
+	if err != nil || rel == "." || !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("Claude chat %s must name a cache directory below %s", key, base)
+	}
+	if err := ensureClaudeChatDirectory(path); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+func ensureClaudeChatDirectory(path string) error {
+	// Check the nearest existing ancestor before creating a missing path.
+	for parent := path; ; parent = filepath.Dir(parent) {
+		resolved, err := filepath.EvalSymlinks(parent)
+		if err == nil {
+			if resolved != parent {
+				return fmt.Errorf("Claude chat write directory is redirected: %s", parent)
+			}
+			break
+		}
+		if !os.IsNotExist(err) || filepath.Dir(parent) == parent {
+			return fmt.Errorf("resolve Claude chat write directory: %w", err)
+		}
+	}
+	if err := os.MkdirAll(path, 0700); err != nil {
+		return err
+	}
+	return sandbox.ValidateApprovedRoots([]string{path})
 }
