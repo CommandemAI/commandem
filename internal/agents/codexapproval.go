@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/codexbin"
+	"github.com/CommandemAI/commandem/internal/codextier"
 	"github.com/CommandemAI/commandem/internal/interactionevents"
 	"github.com/CommandemAI/commandem/internal/log"
 	"github.com/CommandemAI/commandem/internal/mcpelicitation"
@@ -307,9 +308,10 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	if opts.Model != "" && opts.Model != "default" {
 		params["model"] = opts.Model
 	}
-	if persona.ThreadConfig != nil {
+	if merged := codextier.MergeConfig(persona.ThreadConfig, opts.Account); merged != nil {
 		// Tool limits ride thread/start AND thread/resume (verified on both).
-		params["config"] = persona.ThreadConfig
+		// service_tier is the per-account override, on the same config object.
+		params["config"] = merged
 	}
 	method := "thread/start"
 	if sid != "" {

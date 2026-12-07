@@ -27,6 +27,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/chathistorywire"
 	"github.com/CommandemAI/commandem/internal/cliupdate"
 	"github.com/CommandemAI/commandem/internal/codexbin"
+	"github.com/CommandemAI/commandem/internal/codextier"
 	"github.com/CommandemAI/commandem/internal/contextmanifest"
 	"github.com/CommandemAI/commandem/internal/geminibin"
 	"github.com/CommandemAI/commandem/internal/incognito"
@@ -1203,6 +1204,10 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 		cmd = agy.commandAt(ctx, opts.AgentHome, opts.WorkingDir, resumeID, text, opts.Model, mode, opts.Effort)
 	} else {
 		cmd = agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, mode, opts.Effort)
+	}
+	if agent.Name() == "codex" {
+		// Per-account service tier. Unset leaves the Codex config alone.
+		cmd.Args = codextier.ApplyExecArgs(cmd.Args, opts.Account)
 	}
 	if len(codexImages) > 0 {
 		paths, cleanup, err := stageCodexChatImages(codexImages)
