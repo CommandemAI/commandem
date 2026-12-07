@@ -51,21 +51,29 @@ struct FirstRunAgentSetupCard: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 ForEach(wizard.rows) { row in
-                    Toggle(row.label, isOn: Binding(
-                        get: { selected.contains(row.id) },
-                        set: { value in
-                            var next = selected
-                            if value { next.insert(row.id) } else { next.remove(row.id) }
-                            savedSelection = next.sorted().joined(separator: ",")
-                        }
-                    ))
+                    FirstRunAgentSelectionRow(
+                        label: row.label, installMethod: row.installMethod,
+                        installed: row.installed, skipped: skipped.contains(row.id),
+                        selected: Binding(
+                            get: { selected.contains(row.id) },
+                            set: { value in
+                                var next = selected
+                                if value { next.insert(row.id) } else { next.remove(row.id) }
+                                savedSelection = next.sorted().joined(separator: ",")
+                            }
+                        )
+                    )
                     .disabled(busy)
                 }
                 if preview {
-                    Toggle(ChatAgentPrefs.label("claude"), isOn: .constant(true))
-                    Toggle(ChatAgentPrefs.label("codex"), isOn: .constant(true))
-                    Toggle(ChatAgentPrefs.label("antigravity"), isOn: .constant(true))
-                    Toggle(ChatAgentPrefs.label("gemini"), isOn: .constant(false))
+                    FirstRunAgentSelectionRow(label: ChatAgentPrefs.label("claude"), installMethod: "npm",
+                                              installed: true, skipped: false, selected: .constant(true))
+                    FirstRunAgentSelectionRow(label: ChatAgentPrefs.label("codex"), installMethod: "npm",
+                                              installed: false, skipped: false, selected: .constant(true))
+                    FirstRunAgentSelectionRow(label: ChatAgentPrefs.label("antigravity"), installMethod: "manual",
+                                              installed: false, skipped: false, selected: .constant(true))
+                    FirstRunAgentSelectionRow(label: ChatAgentPrefs.label("gemini"), installMethod: "npm",
+                                              installed: false, skipped: false, selected: .constant(false))
                 }
                 if let error = wizard.lastError {
                     Text(error).foregroundStyle(StatusPalette.bad)
