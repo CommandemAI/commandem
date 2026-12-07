@@ -32,7 +32,8 @@ class VerifyPackageTests(unittest.TestCase):
     def build(self, tmp, helper=True, runtime=True, entitlements=GOOD_ENT,
               feed=True, build_number="4242", exec_helper=True,
               feed_url=FEED, key=KEY, extra_helper=False,
-              server=True, server_label="PREVIEW", server_chatty=False):
+              server=True, server_label="PREVIEW", server_chatty=False,
+              app_archs="arm64 x86_64"):
         app = tmp / "Commandem.app"
         (app / "Contents/MacOS").mkdir(parents=True)
         shutil.copy("/usr/bin/true", app / "Contents/MacOS/Commandem")
@@ -73,7 +74,7 @@ class VerifyPackageTests(unittest.TestCase):
         r = sh("codesign", "--force", *opts, "--timestamp=none", "--entitlements",
                str(ent), "--sign", "-", str(app))
         self.assertEqual(r.returncode, 0, r.stderr)
-        (tmp / "lipo.sh").write_text('#!/bin/sh\necho "arm64 x86_64"\n')
+        (tmp / "lipo.sh").write_text('#!/bin/sh\ncase "$2" in */Contents/MacOS/Commandem) echo "%s" ;; *) echo "arm64 x86_64" ;; esac\n' % app_archs)
         (tmp / "lipo.sh").chmod(0o755)
         return app
 
@@ -130,6 +131,18 @@ class VerifyPackageTests(unittest.TestCase):
         p = self.verify()
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("AD-HOC", p.stdout)  # loud, never silent
+
+    def test_thin_main_app_fails_with_universal_helpers(self):
+        for verify, args in ((self.verify, ("--pre-notarization", "--require-universal")),
+                             (self.verify_zip, ())):
+            with self.subTest(mode=verify.__name__):
+                result = verify(build_kw={"app_archs": "arm64"}, args=args)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("app executable must contain arm64 and x86_64", result.stdout)
+
+    def test_thin_tester_app_passes_staged_check(self):
+        result = self.verify(build_kw={"app_archs": "arm64"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_missing_embedded_cli_fails(self):
         p = self.verify(build_kw=dict(helper=False))
