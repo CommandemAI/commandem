@@ -20,11 +20,20 @@ func TestRunningCwdsCheckedNamesATimeout(t *testing.T) {
 	old := CwdInventoryTimeout
 	CwdInventoryTimeout = 200 * time.Millisecond
 	defer func() { CwdInventoryTimeout = old }()
+	oldLoad := ProbeLoad
+	ProbeLoad = func() float64 { return 3.0 }
+	defer func() { ProbeLoad = oldLoad }()
 	_, err := RunningCwdsChecked(context.Background())
 	if err == nil {
 		t.Fatal("a timed-out inventory must be an error")
 	}
 	if !strings.Contains(err.Error(), "timed out") || strings.Contains(err.Error(), "signal: killed") {
 		t.Fatalf("error %q should say the inventory timed out, not signal: killed", err)
+	}
+	// The timeout reports how long it ran, the limit, the command and the load.
+	for _, want := range []string{"limit 200ms", "-d cwd", "host load 3.0"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
 	}
 }
