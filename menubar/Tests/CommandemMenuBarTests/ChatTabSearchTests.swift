@@ -58,9 +58,9 @@ final class ChatTabSearchTests: XCTestCase {
         wait(for: [e], timeout: 2)
     }
 
-    // MARK: readable tabs
+    // MARK: icon-only tabs (owner 2026-12-05, Chrome as the reference)
 
-    func testCrowdedStripOverflowsInsteadOfShrinkingCaptionsBelowTheMinimum() throws {
+    func testCrowdedStripShrinksCaptionsToIconsBeforeScrolling() throws {
         for width in [980.0, 520.0] {
             let container = ChatTabBarContainerView()
             let window = mount(container, width: width)
@@ -69,15 +69,10 @@ final class ChatTabSearchTests: XCTestCase {
             container.layoutSubtreeIfNeeded()
             drain()
             container.layoutSubtreeIfNeeded()
-            XCTAssertTrue(container.overflowing, "14 tabs at \(width)pt overflow")
-            let ten = ("nnnnnnnnnn" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12)]).width
             for item in crowded() {
                 let chip = try XCTUnwrap(container.bar.chipView(for: item.id))
-                XCTAssertGreaterThanOrEqual(chip.frame.width, ChatTabWidthPlan.defaultMinWidth - 0.5, "tab \(item.id) at \(width)")
-                let shown = ChatTargetCaption.nativeLabel(item.displayTitle) as NSString
-                let want = min(ten, shown.size(withAttributes: [.font: NSFont.systemFont(ofSize: 12)]).width)
-                XCTAssertGreaterThanOrEqual(chip.titleFrameForTesting.width, want - 1,
-                                            "tab \(item.id) keeps room for ten characters at \(width)pt, not \"A...\"")
+                let floor = item.id == 9 ? ChatTabWidthPlan.defaultSelectedMinWidth : ChatTabWidthPlan.defaultMinWidth
+                XCTAssertGreaterThanOrEqual(chip.frame.width, floor - 0.5, "tab \(item.id) at \(width)")
             }
             let scroll = try XCTUnwrap(container.subviews.compactMap { $0 as? NSScrollView }.first)
             let selected = try XCTUnwrap(container.bar.chipView(for: 9))
