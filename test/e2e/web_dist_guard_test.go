@@ -38,6 +38,29 @@ func TestWebDistGuardRefusesStaleStagedDist(t *testing.T) {
 		}
 	}
 	env := []string{"COMMANDEM_WEB_DIST_GEN=" + gen}
+	nm := filepath.Join(repo, "web", "node_modules", "react")
+	writeF(t, filepath.Join(repo, "web", "src", "a.txt"), "one\n")
+	run0 := func() (string, int) {
+		cmd := exec.Command("sh", script, "web/src/a.txt")
+		cmd.Dir = repo
+		cmd.Env = append([]string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1"}, env...)
+		raw, err := cmd.CombinedOutput()
+		code := 0
+		if ee, ok := err.(*exec.ExitError); ok {
+			code = ee.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw), code
+	}
+	// Missing node_modules: refuse and name npm install (never fail cryptically
+	// or pass silently).
+	if out, code := run0(); code == 0 || !strings.Contains(out, "npm install") || !strings.Contains(out, "web/") {
+		t.Fatalf("missing node_modules must refuse naming npm install in web/ (%d): %s", code, out)
+	}
+	if err := os.MkdirAll(nm, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	run := func(env []string, files ...string) (string, int) {
 		t.Helper()
 		cmd := exec.Command("sh", append([]string{script}, files...)...)

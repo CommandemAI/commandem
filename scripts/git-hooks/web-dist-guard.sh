@@ -16,6 +16,11 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR G
 [ "$#" -gt 0 ] || exit 0
 root=$(git rev-parse --show-toplevel) || exit 0
 cd "$root" || exit 0
+if [ ! -d web/node_modules/react ]; then
+    echo "web-dist-guard: web/node_modules is not installed, so web/dist cannot be checked." >&2
+    echo "web-dist-guard: run npm install in web/ (a one-time step per checkout), then commit again." >&2
+    exit 1
+fi
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/web-dist-guard.XXXXXX") || exit 1
 trap 'rm -rf "$scratch"' EXIT
 gen=${COMMANDEM_WEB_DIST_GEN:-go run ./web/gen -out}
