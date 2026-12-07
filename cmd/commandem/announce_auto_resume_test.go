@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/support"
@@ -220,6 +222,156 @@ func TestAutoResumeCanonicalPreferenceOffOrUnreadableRefusesBeforeUsageOrWrites(
 			})
 		}
 	}
+}
+
+// writeAutoResumeClaudeLogin records one Claude profile's sign-in. The default
+// profile keeps its file beside the home directory, which is where fingerprint
+// and billing readers look for ~/.claude.
+func writeAutoResumeClaudeLogin(t *testing.T, name, uuid, org, billing string) {
+	t.Helper()
+	path := filepath.Join(os.Getenv("HOME"), ".claude.json")
+	if name != agentaccount.DefaultName {
+		profile, err := agentaccount.Add("claude", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path = filepath.Join(profile.Home, ".claude.json")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(map[string]any{"oauthAccount": map[string]any{
+		"accountUuid": uuid, "organizationUuid": org, "billingType": billing,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeAutoResumeUsageCache(t *testing.T, account string, at time.Time, pct int) {
+	t.Helper()
+	path := agents.ClaudeRealUsagePath(account)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	limits, err := json.Marshal(map[string]any{"five_hour": map[string]any{"used_percentage": pct}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(claudeUsageCache{
+		SchemaVersion: claudeUsageCacheVersion,
+		CapturedAt:    at.UTC().Format(time.RFC3339),
+		Profile:       account,
+		RateLimits:    limits,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// autoResumeResetReader is the check/release reader used at a reset: the
+// production gate reader wrapped by the post-reset probe.
+func autoResumeResetReader(spec announce.AutoResumeSpec, checkAt time.Time, spawns *int) announce.GateReader {
+	return autoResumeProbingReader(autoResumeGateReader, spec.Binding, func(string) error {
+		*spawns++
+		return nil
+	}, func() time.Time { return checkAt })
+}
+
+// TestAutoResumeGateUsesSameLoginPostResetCapture is the bound-profile miss:
+// default's own cache is missing or older than the reset, while another
+// subscription profile with the same sign-in has a post-reset capture. The
+// reset check must report that capture as default's observation. A different
+// fingerprint, or a credit login, must not satisfy the gate, and a bound
+// capture that is already post-reset must not be replaced.
+func TestAutoResumeGateUsesSameLoginPostResetCapture(t *testing.T) {
+	const sharedUUID, sharedOrg = "uuid-shared-login", "org-subscription"
+	// Offsets are from ResetAt. The sibling cache is always written; the bound
+	// cache is written only when writeBound is set. wantSibling selects which
+	// capture the reset reader must return, still attributed to default.
+	check := func(t *testing.T, sibling, siblingUUID, siblingOrg, siblingBilling string, writeBound bool, boundOffset, siblingOffset time.Duration, boundPct, siblingPct int, wantReady, wantSibling bool) {
+		t.Helper()
+		spec, stageAt := autoResumeCLIFixture(t)
+		t.Setenv("CLAUDE_CONFIG_DIR", "")
+		resetAt := spec.Binding.ResetAt
+		boundAt := resetAt.Add(boundOffset)
+		siblingAt := resetAt.Add(siblingOffset)
+		writeAutoResumeClaudeLogin(t, agentaccount.DefaultName, sharedUUID, sharedOrg, "stripe_subscription")
+		writeAutoResumeClaudeLogin(t, sibling, siblingUUID, siblingOrg, siblingBilling)
+		if writeBound {
+			writeAutoResumeUsageCache(t, agentaccount.DefaultName, boundAt, boundPct)
+		}
+		writeAutoResumeUsageCache(t, sibling, siblingAt, siblingPct)
+		staged, err := announce.StageAutoResume(spec, "", stageAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkAt := siblingAt.Add(time.Second)
+		if writeBound && boundAt.After(siblingAt) {
+			checkAt = boundAt.Add(time.Second)
+		}
+		spawns := 0
+		reader := autoResumeResetReader(spec, checkAt, &spawns)
+		obs, readErr := reader(context.Background(), "claude", spec.Binding.Account)
+		result, err := executeAutoResumeRequest(context.Background(), autoResumeRequest{Action: "check", ID: staged.ID, Spec: spec}, reader, checkAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.Ready != wantReady {
+			t.Fatalf("ready=%v reason=%q observed=%s readErr=%v", result.Ready, result.Reason, result.ObservedAt.Format(time.RFC3339), readErr)
+		}
+		if !wantReady && !writeBound {
+			return
+		}
+		wantObserved, wantPercent := siblingAt, float64(siblingPct)
+		if !wantSibling {
+			wantObserved, wantPercent = boundAt, float64(boundPct)
+		}
+		if readErr != nil {
+			t.Fatalf("reader: %v", readErr)
+		}
+		if obs.Agent != "claude" || obs.Account != agentaccount.DefaultName || !obs.ObservedAt.Equal(wantObserved) {
+			t.Fatalf("observation = agent %q account %q at %s, want claude/default at %s", obs.Agent, obs.Account, obs.ObservedAt.Format(time.RFC3339), wantObserved.Format(time.RFC3339))
+		}
+		if len(obs.Windows) != 1 || obs.Windows[0].UsedPercent != wantPercent {
+			t.Fatalf("windows = %+v, want %.0f%%", obs.Windows, wantPercent)
+		}
+		if !result.ObservedAt.Equal(wantObserved) {
+			t.Fatalf("check observed %s, want %s", result.ObservedAt.Format(time.RFC3339), wantObserved.Format(time.RFC3339))
+		}
+		if wantReady {
+			if !strings.Contains(result.Reason, "below threshold") {
+				t.Fatalf("reason = %q", result.Reason)
+			}
+			if spawns != 0 {
+				t.Fatalf("probe spawned %d times after a post-reset observation", spawns)
+			}
+		}
+	}
+
+	t.Run("stale bound cache", func(t *testing.T) {
+		check(t, "share", sharedUUID, sharedOrg, "stripe_subscription", true, -30*time.Second, time.Second, 100, 11, true, true)
+	})
+	t.Run("absent bound cache", func(t *testing.T) {
+		check(t, "share", sharedUUID, sharedOrg, "stripe_subscription", false, 0, time.Second, 0, 11, true, true)
+	})
+	t.Run("keeps post-reset bound observation", func(t *testing.T) {
+		// Bound is already after the reset. A newer same-login capture must not
+		// replace it. 11% stays under the gate on the bound reading.
+		check(t, "share", sharedUUID, sharedOrg, "stripe_subscription", true, time.Second, 30*time.Second, 11, 40, true, false)
+	})
+	t.Run("different fingerprint", func(t *testing.T) {
+		check(t, "other", "uuid-other-login", "org-other", "stripe_subscription", true, -30*time.Second, time.Second, 100, 11, false, false)
+	})
+	t.Run("credit login", func(t *testing.T) {
+		check(t, "pay", sharedUUID, sharedOrg, "prepaid", true, -30*time.Second, time.Second, 100, 11, false, false)
+	})
 }
 
 func TestAutoResumeEmergencyStopRefusesAdmissionButAllowsCancel(t *testing.T) {
