@@ -24,7 +24,7 @@ struct ProviderAccountView: View {
     @State private var accounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
     @State private var newAccount = ""
     /// Snapshot-only: a fixed Codex service tier, so the control never runs the CLI.
-    private var codexTierFixture: CodexServiceTier?
+    private var codexTierFixture: CodexServiceTierControl.Fixture?
     @State private var copilotToken = ""
     @State private var accountError = ""
     @State private var showLoadouts = false
@@ -65,7 +65,7 @@ struct ProviderAccountView: View {
     /// Inert account-profile rendering for snapshots: a named profile selected.
     init(accountFixtureProvider provider: String, accounts: [String], selected: String,
          billing: [String: AccountBillingKindVocab] = [:], consoleSignIn: Bool = false,
-         codexTier: CodexServiceTier? = nil) {
+         codexTier: CodexServiceTierControl.Fixture? = nil) {
         self.init(provider: provider, account: selected, commandemPath: nil)
         codexTierFixture = codexTier
         _accounts = State(initialValue: accounts.map { .init(name: $0, managed: $0 != "default") })

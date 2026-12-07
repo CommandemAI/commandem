@@ -59,31 +59,40 @@ enum CodexServiceTier: String, CaseIterable, Identifiable {
 struct CodexServiceTierControl: View {
     let account: String
     let commandemPath: String?
-    /// Snapshots render a fixed tier and never run the CLI.
-    var fixture: CodexServiceTier?
+    /// Snapshot states. A fixture never runs the CLI; it stands in for a CLI
+    /// that has (or has not yet) answered, so the enabled rule is the real one.
+    enum Fixture { case loaded(CodexServiceTier), loading }
+    var fixture: Fixture?
 
     @State private var tier: CodexServiceTier?
     @State private var saving = false
     @State private var error = ""
 
-    init(account: String, commandemPath: String?, fixture: CodexServiceTier? = nil) {
+    init(account: String, commandemPath: String?, fixture: Fixture? = nil) {
         self.account = account
         self.commandemPath = commandemPath
         self.fixture = fixture
-        _tier = State(initialValue: fixture)
+        if case .loaded(let t) = fixture { _tier = State(initialValue: t) }
+    }
+
+    /// The picker is usable only once the CLI has answered, while no save is in
+    /// flight, and when there is a CLI to call.
+    static func isEnabled(tier: CodexServiceTier?, saving: Bool, hasCLI: Bool) -> Bool {
+        tier != nil && !saving && hasCLI
     }
 
     var body: some View {
         GroupBox("Service tier") {
             VStack(alignment: .leading, spacing: 8) {
-                Picker("Service tier", selection: Binding(
-                    get: { tier ?? .followGlobal },
-                    set: { new in Task { await save(new) } })) {
-                    ForEach(CodexServiceTier.allCases) { Text($0.label).tag($0) }
+                // Optional selection: while the CLI has not answered, no tier looks chosen.
+                Picker("Service tier", selection: Binding<CodexServiceTier?>(
+                    get: { tier },
+                    set: { new in if let new { Task { await save(new) } } })) {
+                    ForEach(CodexServiceTier.allCases) { Text($0.label).tag(Optional($0)) }
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
-                .disabled(tier == nil || saving || commandemPath == nil)
+                .disabled(!Self.isEnabled(tier: tier, saving: saving, hasCLI: commandemPath != nil || fixture != nil))
                 .accessibilityIdentifier("provider.account.codex-tier")
                 Text("Priority is faster and costs more. Follow global setting uses the Codex service tier preference.")
                     .font(.caption).foregroundStyle(.secondary)
