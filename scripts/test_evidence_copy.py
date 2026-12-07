@@ -49,6 +49,39 @@ class EvidenceCopyTests(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.dst, "big.bin")))
         self.assertIn("big.bin", open(os.path.join(self.dst, evidence_copy.NOTE)).read())
 
+    def test_xctest_bundle_excluded_without_losing_proof_or_history(self):
+        bundle = "tests/CommandemTests.xctest"
+        binary = bundle + "/Contents/MacOS/CommandemTests"
+        write(os.path.join(self.src, binary), b"compiled-test" * 1024)
+        proof = {
+            "report.md": b"proof",
+            "logs/run.log": b"log",
+            "tests/results.xcresult/Info.plist": b"test results",
+            "tests/CommandemTests.xctest.log": b"test log",
+            "tests/fixture.xctest": b"regular file, not a bundle",
+        }
+        for name, data in proof.items():
+            write(os.path.join(self.src, name), data)
+        historical = "previous/CommandemTests.xctest/Contents/MacOS/CommandemTests"
+        write(os.path.join(self.dst, historical), b"historical evidence")
+
+        total, skipped, capped = evidence_copy.copy_evidence(
+            self.src, self.dst, max_bytes=sum(map(len, proof.values())))
+
+        self.assertEqual(skipped, [bundle])
+        self.assertEqual(capped, [])
+        self.assertEqual(total, sum(map(len, proof.values())))
+        self.assertFalse(os.path.exists(os.path.join(self.dst, bundle)))
+        for name, data in proof.items():
+            with open(os.path.join(self.dst, name), "rb") as f:
+                self.assertEqual(f.read(), data)
+        with open(os.path.join(self.dst, evidence_copy.NOTE)) as f:
+            self.assertIn(bundle, f.read())
+        with open(os.path.join(self.src, binary), "rb") as f:
+            self.assertEqual(f.read(), b"compiled-test" * 1024)
+        with open(os.path.join(self.dst, historical), "rb") as f:
+            self.assertEqual(f.read(), b"historical evidence")
+
     def test_clean_run_has_no_note(self):
         evidence_copy.copy_evidence(self.src, self.dst)
         self.assertFalse(os.path.exists(os.path.join(self.dst, evidence_copy.NOTE)))
