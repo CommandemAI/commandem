@@ -4371,6 +4371,12 @@ enum Snapshot {
                     .preferredColorScheme(scheme)
             }
         }
+        trace("26p-codex-account-service-tier")
+        shot("26p-codex-account-service-tier", into: dir, size: CGSize(width: 600, height: 860)) {
+            ProviderAccountView(accountFixtureProvider: "codex", accounts: ["default", "work"], selected: "work",
+                                codexTier: .priority)
+                .background(Color(nsColor: .windowBackgroundColor))
+        }
         trace("26m-copilot-account-token")
         shot("26m-copilot-account-token", into: dir, size: CGSize(width: 600, height: 760)) {
             ProviderAccountView(accountFixtureProvider: "acp:copilot", accounts: ["default", "work"], selected: "work")
