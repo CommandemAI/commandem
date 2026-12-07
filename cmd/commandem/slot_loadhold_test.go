@@ -19,6 +19,7 @@ func TestSlotRunNestedNotHeldAndReceiptInSlotDir(t *testing.T) {
 	t.Setenv("COMMANDEM_SUPPORT_DIR", other)
 	t.Setenv("COMMANDEM_HOME", other)
 	t.Setenv(slotHeldEnv, "1")
+	t.Setenv("COMMANDEM_SLOT_CONTROL", "")   // see TestHeldSlotRunLeavesReceipt
 	t.Setenv(buildslot.EnvMaxLoad, "0.0001") // every load is above the threshold
 	if code := slotRun("nest", "", []string{"true"}); code != 0 {
 		t.Fatalf("nested run exit %d", code)
