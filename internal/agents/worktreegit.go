@@ -3,11 +3,12 @@ package agents
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/CommandemAI/commandem/internal/safegit"
 )
 
 // linkedWorktreeGitRoots returns the write roots a sandboxed lane (Grok, Antigravity) needs to run `git commit`
@@ -75,10 +76,7 @@ func linkedWorktree(workDir string) (gitDir, common string, ok bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	query := func(flag string) string {
-		cmd := exec.CommandContext(ctx, "git", "rev-parse", flag)
-		cmd.Dir = top
-		cmd.Env = gitQueryEnv()
-		out, err := cmd.Output()
+		out, err := safegit.CommandWithoutInheritedGitEnv(ctx, top, "rev-parse", flag).Output()
 		if err != nil {
 			return ""
 		}
@@ -143,16 +141,3 @@ func gitBranchNamespace(gitDir string) string {
 // gitBenchName is the shape of a linked worktree's directory name; it also
 // becomes part of the sandbox profile name.
 var gitBenchName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
-
-// gitQueryEnv drops git variables that would redirect the query away
-// from the lane's working directory.
-func gitQueryEnv() []string {
-	var env []string
-	for _, e := range os.Environ() {
-		if strings.HasPrefix(e, "GIT_") {
-			continue
-		}
-		env = append(env, e)
-	}
-	return env
-}
