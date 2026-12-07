@@ -70,14 +70,14 @@ var (
 	pyHeredocHead = regexp.MustCompile(`^python3?[ \t]*<<-?[ \t]*(?:'([A-Za-z_][A-Za-z0-9_]*)'|([A-Za-z_][A-Za-z0-9_]*))[ \t]*$`)
 	pyImportLine  = regexp.MustCompile(`^\s*(?:import\s+([A-Za-z_][A-Za-z0-9_]*)|from\s+([A-Za-z_][A-Za-z0-9_]*)\s+import\s+.+)$`)
 	pyOSWord      = regexp.MustCompile(`\bos\b|\bsh\b`)
-	pyOpenCall    = regexp.MustCompile(`\bopen\(`)
+	pyOpenCall    = regexp.MustCompile(`open\s*\(`)
 )
 
 var pyReadImports = map[string]bool{
 	"pathlib": true, "re": true, "json": true, "csv": true, "collections": true,
 	"itertools": true, "sys": true, "textwrap": true, "math": true, "glob": true,
 	"fnmatch": true, "datetime": true, "statistics": true, "difflib": true,
-	"string": true, "functools": true, "operator": true, "typing": true,
+	"string": true, "typing": true,
 }
 
 // Any of these anywhere in the body (strings included: deliberately
@@ -90,6 +90,7 @@ var pyDenied = []string{
 	"symlink", "link(", "mkdir", "touch", "chmod", "chown", "truncate", "savefig",
 	"to_csv", "tofile", "getattr", "setattr", "globals", "locals", "vars(", "builtins",
 	"input(", "kill", "signal", "copy", "move", "makedirs", "utime", "environ",
+	"methodcaller", "attrgetter", "itemgetter", "sys.modules", "bytes(", "bytearray", "chr(", "decode", "file=", "reduce", "partial", "lambda",
 }
 
 // pythonReadOnlyHeredoc reports whether cmd is exactly one `python3 <<'TAG'`

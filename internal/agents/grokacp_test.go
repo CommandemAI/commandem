@@ -188,6 +188,10 @@ func TestGrokACPFixture(t *testing.T) {
 						kind, title = "", "Execute `ssh host true`"
 					case "permission-full-stray-protected":
 						kind, title = "", "Search hooks"
+					case "permission-full-grok1-rmhook":
+						title = "rm -f .git/hooks/pre-commit"
+					case "permission-full-grok1-lshook":
+						title = "ls .git/hooks"
 					case "permission-full-py-read":
 						title = strayPyHeredoc("n = 1; claude -p x\nfrom pathlib import Path\ntsv = Path(\"/tmp/hits.tsv\").read_text().splitlines()\nprint(len(tsv), \"In Full, Gemini can run commands\")")
 					case "permission-full-py-write", "permission-full-py-subprocess", "permission-full-py-network":
@@ -927,6 +931,9 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 		{"stray-floor-rawinput", "deny", 1, true},
 		{"stray-floor-title", "deny", 1, true},
 		{"stray-protected", "deny", 1, false},
+		// grok1 review: a literal protected path, no glob, on the ordinary path.
+		{"grok1-rmhook", "deny", 1, false},
+		{"grok1-lshook", "allow", 0, false},
 		{"py-write", "deny", 1, true},
 		{"py-subprocess", "deny", 1, true},
 		{"py-network", "deny", 1, true},
