@@ -2,8 +2,9 @@ import AppKit
 import XCTest
 @testable import CommandemMenuBar
 
-// Bare m-/t- ids in chat prose and the activity feed link to their Mission and
-// show its name (Mission m-3b4be1fb). Pure document builders, no window.
+// Bare m-/t- ids in chat prose (paragraphs, headings, lists, quotes) and the
+// activity feed link to their Mission and show its name (Mission m-3b4be1fb).
+// Pure document builders, no window. A fence stays literal.
 final class MissionNameLinkTests: XCTestCase {
     private var priorIndex: [String: MissionNameIndex.Entry] = [:]
     private var priorProjects: Set<String> = []
@@ -88,6 +89,37 @@ final class MissionNameLinkTests: XCTestCase {
         let s = NSMutableAttributedString(string: "m-3b4be1fb")
         TranscriptDoc.linkBareMissionIDs(s)
         XCTAssertLessThanOrEqual(s.length, 10 + 3 + 60)
+    }
+
+    /// Agents write ids in headings, bullets and quotes. Those blocks used to
+    /// skip the namer, so the id stayed plain text. A fence stays literal.
+    func testHeadingListAndQuoteBareIDsShowNames() {
+        let doc = render("""
+        ## m-3b4be1fb
+
+        - next `t-22966361`
+
+        > see m-3b4be1fb
+        """)
+        let text = doc.string
+        let named = "m-3b4be1fb (Chat shows Mission and task names)"
+        XCTAssertEqual(text.components(separatedBy: named).count - 1, 2, text)
+        XCTAssertTrue(text.contains("t-22966361 (Link bare ids)"), text)
+        XCTAssertEqual(Set(links(doc)), ["commandem://roadmap/Commandem/m-3b4be1fb"])
+        let at = (text as NSString).range(of: "t-22966361").location
+        let idFont = doc.attribute(.font, at: at, effectiveRange: nil) as? NSFont
+        XCTAssertTrue(idFont?.fontDescriptor.symbolicTraits.contains(.monoSpace) == true,
+                      "the id inside the bullet keeps its code styling")
+        let titleAt = (text as NSString).range(of: "Link bare ids").location
+        let titleFont = doc.attribute(.font, at: titleAt, effectiveRange: nil) as? NSFont
+        XCTAssertTrue(titleFont?.fontDescriptor.symbolicTraits.contains(.monoSpace) == false,
+                      "the name after a backticked list id is not code-styled")
+    }
+
+    func testFencedBareIDStaysLiteral() {
+        let doc = render("```\nm-3b4be1fb\n```")
+        XCTAssertFalse(doc.string.contains("(Chat shows Mission and task names)"), doc.string)
+        XCTAssertFalse(links(doc).contains("commandem://roadmap/Commandem/m-3b4be1fb"))
     }
 
     func testActivityFeedLinksBareIDs() {
