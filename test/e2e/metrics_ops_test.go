@@ -131,7 +131,9 @@ func TestAdmiralOpsRecordsOnlyOnWatchTick(t *testing.T) {
 	if _, err := os.Stat(daily); !os.IsNotExist(err) {
 		t.Fatalf("status created or could not inspect the daily metrics ledger: %v", err)
 	}
-	if _, stderr, code := c.run("admiral", "tick", "--once", "--json"); code != 0 {
+	// Pin a low load: the watch tick skips itself above 6.0 per core, so on a
+	// busy host the real reading would record nothing (t-ead371b3).
+	if _, stderr, code := c.runEnv([]string{"COMMANDEM_TEST_ADMIRAL_LOAD_PER_CORE=0.1"}, "admiral", "tick", "--once", "--json"); code != 0 {
 		t.Fatalf("watch tick exit %d: %s", code, stderr)
 	}
 	raw, err := os.ReadFile(daily)
@@ -143,5 +145,23 @@ func TestAdmiralOpsRecordsOnlyOnWatchTick(t *testing.T) {
 	}
 	if err := json.Unmarshal(raw, &sample); err != nil || sample.SchemaVersion == 0 {
 		t.Fatalf("watch tick wrote invalid daily metrics: %v\n%s", err, raw)
+	}
+}
+
+// The production skip rule is intact: a pinned load above 6.0 per core skips
+// the tick and records nothing, the same path a genuinely busy host takes.
+func TestAdmiralWatchTickStillSkipsUnderHighLoad(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	daily := supportPath(c.home, "metrics_daily.jsonl")
+	out, stderr, code := c.runEnv([]string{"COMMANDEM_TEST_ADMIRAL_LOAD_PER_CORE=7.0"}, "admiral", "tick", "--once", "--json")
+	if code != 0 {
+		t.Fatalf("tick exit %d: %s", code, stderr)
+	}
+	if !strings.Contains(out, `"skipped": true`) || !strings.Contains(out, "over 6.0") {
+		t.Fatalf("a load of 7.0 per core must skip the tick: %s", out)
+	}
+	if _, err := os.Stat(daily); !os.IsNotExist(err) {
+		t.Fatalf("a skipped tick recorded daily metrics: %v", err)
 	}
 }
