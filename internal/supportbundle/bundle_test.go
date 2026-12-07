@@ -85,10 +85,29 @@ func TestBuildTailsRecentLogsAndSkipsOldAndBinary(t *testing.T) {
 
 func TestBuildRefusesWhenScrubbingIsOffAndSecretsRemain(t *testing.T) {
 	logs := t.TempDir()
-	_ = os.WriteFile(filepath.Join(logs, "a.log"), []byte("x "+testToken+"\n"), 0o600)
-	_, err := Build(Options{Home: "/Users/pat.smith", LogsDir: logs, Since: time.Hour, Now: time.Now(), NoScrub: true})
-	if err == nil || !strings.Contains(err.Error(), "refused") {
+	_ = os.WriteFile(filepath.Join(logs, "a.log"), []byte("x "+testToken+" "+testEmail+" /Users/pat.smith/x\n"), 0o600)
+	opts := Options{Home: "/Users/pat.smith", LogsDir: logs, Since: time.Hour, Now: time.Now()}
+
+	// Control: with scrubbing on, the same input builds clean.
+	if _, err := Build(opts); err != nil {
+		t.Fatalf("scrubbed build must succeed: %v", err)
+	}
+	// With scrubbing off the post-scan must refuse and return no files, so the
+	// caller has nothing to write.
+	skipScrubForTest = true
+	defer func() { skipScrubForTest = false }()
+	files, err := Build(opts)
+	if err == nil || !strings.Contains(err.Error(), "refused") || !strings.Contains(err.Error(), "nothing was written") {
 		t.Fatalf("the post-scan must refuse an unscrubbed bundle: %v", err)
+	}
+	if files != nil {
+		t.Fatalf("a refused bundle returns no files, got %d", len(files))
+	}
+	// The refusal names kinds, never values.
+	for _, leak := range []string{testToken, testEmail} {
+		if strings.Contains(err.Error(), leak) {
+			t.Fatalf("the refusal must not echo %q", leak)
+		}
 	}
 }
 

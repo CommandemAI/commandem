@@ -2349,14 +2349,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("write", false, "Apply a JSON field patch read from stdin (comment-preserving).")
 				fs.Bool("primary", false, "With --write: proceed even though cwd is a different git worktree of the same repository than the resolved project.")
 			}, cmdManifest)),
-		hiddenCobra(leafCobra("support <bundle> [flags]",
+		leafCobra("support <bundle> [flags]",
 			"Write a local, redacted bug-report archive (versions, project names, doctor report, recent log tails) with mode 0600. Dry-run by default; --apply writes. Never sends anything.",
 			func(fs *pflag.FlagSet) {
 				fs.String("out", "", "Folder for the archive (default: Desktop, else the home folder).")
 				fs.Duration("since", 24*time.Hour, "Include logs modified within this window.")
 				fs.Bool("apply", false, "Write the archive (default: list what it would contain).")
 				fs.Bool("json", false, "Emit {\"bundle\": {path, written, files, redactions}}.")
-			}, cmdSupport)),
+			}, cmdSupport),
 		leafCobra("redact [flags] [<file>...]",
 			"Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.",
 			func(fs *pflag.FlagSet) {
