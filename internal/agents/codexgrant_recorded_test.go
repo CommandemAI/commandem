@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/CommandemAI/commandem/internal/sandbox"
 	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
@@ -125,6 +126,21 @@ func TestEverySandboxedSpawnSeamMarksTheTreeConfined(t *testing.T) {
 		t.Cleanup(func() { _ = w.Discard() })
 		if worktree.IsConfined(w.Dir) {
 			t.Fatalf("%s: confined before the spawn", name)
+		}
+		// Claude's seam refuses before marking the tree when the kernel
+		// sandbox is absent. A refusal must never look like confinement.
+		if name == "claude --sandbox / runner plan turn" && !sandbox.Available() {
+			_, _, _, cleanup, err := setupEgressSandbox(WithWriteConfinement(t.Context()), "claude", nil, w.Dir)
+			if cleanup != nil {
+				cleanup()
+			}
+			if err == nil || !strings.Contains(err.Error(), "refusing to run unconfined") {
+				t.Fatalf("%s: expected fail-closed refusal, got %v", name, err)
+			}
+			if worktree.IsConfined(w.Dir) {
+				t.Fatalf("%s: refused spawn marked the tree confined", name)
+			}
+			continue
 		}
 		run(w.Dir)
 		if !worktree.IsConfined(w.Dir) {
