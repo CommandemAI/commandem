@@ -69,26 +69,60 @@ func TestReloadRecordCarriesTheReasonAndForceAndACoordinatorIsStamped(t *testing
 	}
 }
 
-func TestAdmissionNamesTheCoordinatorOnlyForItsOwnBinding(t *testing.T) {
-	mk := func(name string) admiralLaneControlEvidence {
-		pid, birth, project, key := int64(100), "Mon Jan  1 00:00:00 2026", "Commandem", "k"
+// The coordinator is admitted by its verified squadron binding (the lane key a
+// board records for its current coordinator), never by a lane name: any lane
+// can hold the name "commandem-coord" (a builder lane did).
+func TestAdmissionAdmitsTheCoordinatorOnlyByVerifiedBinding(t *testing.T) {
+	mk := func(key string) admiralLaneControlEvidence {
+		pid, birth, project := int64(100), "Mon Jan  1 00:00:00 2026", "Commandem"
 		lane := chatlanes.Entry{Project: &project, PreferenceKey: &key, PID: &pid, Lstart: &birth}
 		return admiralLaneControlEvidence{
 			complete: true, appParentVerified: true, caller: &lane, currentAdmiral: &lane,
-			binding:     announce.NameBinding{Name: name, Project: "Commandem", PreferenceKey: "k"},
-			allowedName: name,
+			binding:     announce.NameBinding{Name: coordinatorRegisteredName, Project: "Commandem", PreferenceKey: key},
+			allowedName: coordinatorRegisteredName,
 		}
 	}
-	if _, err := admitAdmiralLaneControl(mk(admiralRegisteredName)); err != nil {
-		t.Fatalf("the Admiral binding is admitted: %v", err)
+	// A builder lane holding the name, with no verified coordinator binding.
+	if origin, err := admitAdmiralLaneControl(mk("builder-key")); err == nil {
+		t.Fatalf("a lane holding the name %q but no verified coordinator binding was admitted as %q", coordinatorRegisteredName, origin)
 	}
-	origin, err := admitAdmiralLaneControl(mk(coordinatorRegisteredName))
-	if err != nil || origin != admiralLaneCoordinator {
-		t.Fatalf("the coordinator binding is admitted as the coordinator: %q %v", origin, err)
+	// The registered coordinator: its lane key is the board's verified binding.
+	good := mk("coord-key")
+	good.binding = announce.NameBinding{}
+	good.coordinatorKey = "coord-key"
+	if origin, err := admitAdmiralLaneControl(good); err != nil || origin != admiralLaneCoordinator {
+		t.Fatalf("the verified coordinator is admitted as the coordinator: %q %v", origin, err)
 	}
-	wrong := mk(coordinatorRegisteredName)
-	wrong.allowedName = admiralRegisteredName // an Admiral-only verb must not accept the coordinator's binding
-	if _, err := admitAdmiralLaneControl(wrong); err == nil {
-		t.Fatal("a coordinator binding must not pass an Admiral-only check")
+	// A different lane than the bound one is refused, even with a matching name.
+	other := mk("builder-key")
+	other.coordinatorKey = "coord-key"
+	if _, err := admitAdmiralLaneControl(other); err == nil {
+		t.Fatal("a lane other than the bound coordinator was admitted")
+	}
+	// The binding's live lane must be the very caller process.
+	forged := good
+	otherPID, birth := int64(999), "Mon Jan  1 00:00:00 2026"
+	live := *good.caller
+	live.PID, live.Lstart = &otherPID, &birth
+	forged.currentAdmiral = &live
+	if _, err := admitAdmiralLaneControl(forged); err == nil {
+		t.Fatal("a caller that is not the binding's live process was admitted")
+	}
+	noParent := good
+	noParent.appParentVerified = false
+	if _, err := admitAdmiralLaneControl(noParent); err == nil {
+		t.Fatal("an unverifiable caller was admitted")
+	}
+	// Existing callers (compact and every Admiral-only verb) admit only the Admiral.
+	adm := good
+	adm.allowedName = ""
+	if _, err := admitAdmiralLaneControl(adm); err == nil {
+		t.Fatal("the coordinator's binding passed an Admiral-only check")
+	}
+	// The Admiral is still admitted.
+	a := mk("admiral-key")
+	a.binding.Name, a.allowedName = admiralRegisteredName, admiralRegisteredName
+	if origin, err := admitAdmiralLaneControl(a); err != nil || origin != admiralLaneAdmiral {
+		t.Fatalf("the Admiral is admitted: %q %v", origin, err)
 	}
 }
