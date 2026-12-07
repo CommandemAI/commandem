@@ -467,3 +467,14 @@ enum ChatTabSearchRegistry {
         return container.presentTabSearch()
     }
 }
+
+/// The File-menu commands for moving between chat tabs. The strip's "+" and search buttons left the Tab
+/// order (they no longer take focus), so each action needs a menu command; the chords live in KeyBindings.
+enum ChatTabMenuItems {
+    struct Item { let title: String; let command: String }
+    static let all: [Item] = [
+        Item(title: "Previous Chat Tab", command: "chatTab:prev"),
+        Item(title: "Next Chat Tab", command: "chatTab:next"),
+        Item(title: "Search Chat Tabs\u{2026}", command: "chatTab:search"),
+    ]
+}
