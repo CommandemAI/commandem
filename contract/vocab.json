@@ -97,7 +97,8 @@
     "guarded_auto": "Guarded auto",
     "full_auto": "Full auto",
     "gemini_yolo": "YOLO",
-    "claude_auto": "Auto (Claude decides)"
+    "claude_auto": "Auto (Claude decides)",
+    "antigravity_full_auto_preview": "Full auto (Preview)"
   },
   "chat_restart": {
     "event": "restart_requested",

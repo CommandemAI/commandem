@@ -126,6 +126,9 @@ enum ChatModePrefs {
         case "auto":
             return agent == "claude" ? ChatModeDisplayLabel.claudeAuto.rawValue : "Auto"
         case "bypassPermissions":
+            // Antigravity Full is a Preview whatever the tier: sandboxed,
+            // behind the Commandem gate, floor enforced.
+            if agent == "antigravity" { return ChatModeDisplayLabel.antigravityFullAutoPreview.rawValue }
             let tier = ChatAutonomyPrefs.isTierAgent(agent)
                 ? ChatAutonomyPrefs.effective(agent: agent, defaults: TestPrefsOverride.defaults) : nil
             return tier == "guarded" ? ChatModeDisplayLabel.guardedAuto.rawValue : ChatModeDisplayLabel.fullAuto.rawValue
@@ -167,7 +170,7 @@ enum ChatModePrefs {
         switch mode {
         case "plan": return "planning instruction; native tool permissions still apply"
         case "acceptEdits": return "edits auto-apply; shell commands show a Commandem approval card"
-        case "bypassPermissions": return "every tool auto-approved via Commandem's hook; terminal sandbox disabled (the hard guardrail floor still denies)"
+        case "bypassPermissions": return "Preview: OS sandbox on, Commandem approval gate on, guardrail floor enforced"
         default: return "Commandem approval card for each shell or file-write call; shared project grants apply"
         }
     }

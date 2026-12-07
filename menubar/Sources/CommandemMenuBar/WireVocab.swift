@@ -141,6 +141,7 @@ enum ChatModeDisplayLabel: String, CaseIterable {
     case fullAuto = "Full auto"
     case geminiYOLO = "YOLO"
     case claudeAuto = "Auto (Claude decides)"
+    case antigravityFullAutoPreview = "Full auto (Preview)"
 }
 
 // Mirrors chat_restart in contract/vocab.json: the proxy event that asks the app to restart a chat with
