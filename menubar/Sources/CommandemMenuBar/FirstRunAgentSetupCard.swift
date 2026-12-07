@@ -42,6 +42,9 @@ struct FirstRunAgentSetupCard: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             Text("Set up agents").font(.headline)
             if phase == .fresh {
+                Text("Add a project, then connect an agent.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
                 ForEach(wizard.rows) { row in
                     Toggle(row.label, isOn: Binding(
                         get: { selected.contains(row.id) },
@@ -231,5 +234,49 @@ struct FirstRunAgentSetupCard: View {
             binary: "/usr/bin/xcode-select", args: ["-p"], cwd: nil, timeout: 10)
         return selectedTools.ok && selectedTools.output.hasPrefix("/") &&
             FileManager.default.isExecutableFile(atPath: selectedTools.output + "/usr/bin/git")
+    }
+}
+
+/// The blank primary pane when no project is open. A registry with no
+/// projects and no read error names the next step instead of sending the owner
+/// to an empty Bridge. A struct (not an inline property) so the window body
+/// does not grow and the case can be snapshotted.
+struct NoProjectPlaceholder: View {
+    let firstRun: Bool
+    let addProject: () -> Void
+    let openBridge: () -> Void
+
+    /// A failed registry read is not a first run.
+    static func isFirstRun(projectCount: Int, feedIssue: Bool) -> Bool {
+        projectCount == 0 && !feedIssue
+    }
+
+    var body: some View {
+        VStack(spacing: Space.md) {
+            Image(systemName: "square.on.square.dashed")
+                .font(.system(size: 42, weight: .light))
+                .foregroundStyle(.tertiary)
+            if firstRun {
+                Text("Add a project, then connect an agent.")
+                    .font(.title3.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 340)
+                Button(action: addProject) { Label("Add a project", systemImage: "plus") }
+                    .buttonStyle(.borderedProminent)
+            } else {
+                Text("No project open").font(.title3.weight(.semibold))
+                Text("Choose a project from the sidebar, or open Bridge to browse all of them.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 340)
+                Button(action: openBridge) {
+                    Label("Open " + ProductWorkspace.bridge.title,
+                          systemImage: ProductWorkspace.bridge.systemImage)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding()
     }
 }

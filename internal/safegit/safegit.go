@@ -112,17 +112,30 @@ func CleanEnv() []string {
 // trusted the returned command's Err is set, so Run/Output/Start fail with the
 // reason without ever starting git. ctx may be nil.
 func Command(ctx context.Context, dir string, args ...string) *exec.Cmd {
-	return build(ctx, dir, false, args)
+	return build(ctx, dir, false, CleanEnv(), args)
 }
 
 // CommandWithHooks is for the few places that INTENDS repository hooks to run
 // (the post-merge installer after landing on the owner's trunk). It still
 // verifies the tree and pins the dirs; only the hooks override is omitted.
 func CommandWithHooks(ctx context.Context, dir string, args ...string) *exec.Cmd {
-	return build(ctx, dir, true, args)
+	return build(ctx, dir, true, CleanEnv(), args)
 }
 
-func build(ctx context.Context, dir string, hooks bool, args []string) *exec.Cmd {
+// CommandWithoutInheritedGitEnv hardens a Git command after discarding every
+// inherited Git setting. Use it when discovering a worktree's own metadata.
+func CommandWithoutInheritedGitEnv(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	var env []string
+	for _, value := range os.Environ() {
+		if !strings.HasPrefix(value, "GIT_") {
+			env = append(env, value)
+		}
+	}
+	env = append(env, "GIT_TERMINAL_PROMPT=0")
+	return build(ctx, dir, false, env, args)
+}
+
+func build(ctx context.Context, dir string, hooks bool, env, args []string) *exec.Cmd {
 	full := append([]string{"-C", dir}, args...)
 	var cmd *exec.Cmd
 	if ctx != nil {
@@ -130,7 +143,7 @@ func build(ctx context.Context, dir string, hooks bool, args []string) *exec.Cmd
 	} else {
 		cmd = exec.Command("git", full...)
 	}
-	cmd.Env = append(CleanEnv(), OverrideEnv(hooks)...)
+	cmd.Env = append(env, OverrideEnv(hooks)...)
 	if p := Lookup(dir); p != nil {
 		if err := p.Verify(); err != nil {
 			cmd.Err = err

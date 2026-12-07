@@ -247,7 +247,7 @@ struct KBCommandAction: Identifiable, Equatable {
         .init("nextWaiting", "Next item waiting on you", "nextWaiting",
               KeyBinding(key: "j", cmd: true, shift: true)),
         .init("closeCurrentTab", "Close tab", "chatTab:close"),
-        .init("undoClosedTab", "Undo close tab", "chatTab:undoClose"),
+        .init("undoClosedTab", ReopenClosedTab.keyBindingTitle, "chatTab:undoClose"),
         .init("toggleSidebar", "Toggle current / condensed sidebar", "sidebar:toggle",
               KeyBinding(key: "b", cmd: true)),
         .init("toggleSecondPane", "Toggle second pane", "toggleSecondPane",

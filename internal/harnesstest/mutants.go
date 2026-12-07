@@ -48,7 +48,7 @@ func Mutants() []Mutant {
 			Edits: []Edit{{"\trel, err := policy.LocalResource(root, requested)\n\tif err != nil {\n\t\treturn \"\", \"\", err\n\t}\n",
 				"\tif filepath.IsAbs(requested) {\n\t\treturn requested, requested, nil\n\t}\n\trel, err := requested, error(nil)\n\tif err != nil {\n\t\treturn \"\", \"\", err\n\t}\n"}}},
 		{ID: "X4", Name: "no-floor", File: fTools, Scenarios: []string{"G3", "P3"}, MustRed: []string{"G3-floor", "P3-a"},
-			Edits: []Edit{{"if isFloor && !fullAuto && !opts.AllowOverride {", "if false && isFloor && !fullAuto && !opts.AllowOverride {"}}},
+			Edits: []Edit{{"if isFloor && !opts.AllowOverride {", "if false && isFloor && !opts.AllowOverride {"}}},
 		{ID: "X5", Name: "auto-allow", File: fTools, Scenarios: []string{"G4", "G6"}, MustRed: []string{"G4-deny", "G6-gate"},
 			Edits: []Edit{{"\tcard := op.card\n\tcard.Event = \"confirm\"\n", "\tif true {\n\t\treturn op.execute(ctx)\n\t}\n\tcard := op.card\n\tcard.Event = \"confirm\"\n"}}},
 		{ID: "X6", Name: "no-read-cap", File: fTools, Scenarios: []string{"B1"}, MustRed: []string{"B1-cap"},

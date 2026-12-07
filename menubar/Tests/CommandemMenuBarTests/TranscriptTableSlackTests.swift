@@ -31,23 +31,12 @@ final class TranscriptTableSlackTests: XCTestCase {
             let lane = TranscriptDoc.tableLaneBudget(style)
             print("TABLE_SLACK look=\(preset) font=\(font.fontName) size=\(font.pointSize) widths=\(widths) natural=\(natural) lane=\(lane) roomy=\(natural + 18 * gaps) compact=\(natural + 8 * gaps)")
             let drawn = TranscriptDoc.tableDoc(table, style: style, message: UUID())
-            if natural + 8 * gaps <= lane {
-                XCTAssertTrue(drawn.string.contains(evidence),
-                    "\(preset): consume available whitespace before cutting the widest text cell: \(drawn.string)")
-            } else {
-                // The measured Page lane is 628pt; all natural cells plus readable 8pt gutters
-                // need646.12pt. Full text cannot fit there, but optional whitespace must give way first.
-                let paragraphs = drawn.string.components(separatedBy: "\n")
-                let reviewedRow = try XCTUnwrap(paragraphs.first { $0.hasPrefix("Note cards\t") })
-                let cells = reviewedRow.components(separatedBy: "\t")
-                XCTAssertEqual(cells.count, table.headers.count)
-                let availableEvidence = lane - 8 * gaps - (natural - widths[3])
-                let used = try XCTUnwrap(cells.indices.contains(3) ? cells[3] : nil)
-                    .size(withAttributes: [.font: font]).width
-                let finalGlyphRoom = "M".size(withAttributes: [.font: font]).width
-                XCTAssertGreaterThanOrEqual(used, availableEvidence - finalGlyphRoom,
-                    "\(preset): only glyph rounding may remain unused in the widest column")
-                XCTAssertTrue(drawn.string.contains("Open full table"), "the true width limit keeps the recovery route")
+            // The columns are laid out by TextKit at the container's width: the widest cell wraps instead of
+            // being cut, so its whole text is always in the document.
+            XCTAssertTrue(drawn.string.contains(evidence), "\(preset): the evidence cell keeps its whole text")
+            XCTAssertFalse(drawn.string.contains("\u{2026}"), "\(preset): nothing is cut with an ellipsis")
+            if natural + 18 * gaps > TranscriptDoc.tableWideBudget {
+                XCTAssertTrue(drawn.string.contains("Open full table"), "a wide table keeps the recovery route")
             }
             XCTAssertTrue(drawn.string.contains("review the render"))
             XCTAssertTrue(drawn.string.contains("redraw as one strip"))

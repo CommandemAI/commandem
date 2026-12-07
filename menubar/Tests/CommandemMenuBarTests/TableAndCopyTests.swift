@@ -16,37 +16,29 @@ final class TableAndCopyTests: XCTestCase {
                    ["MarkdownText.swift", "merged runs"]])
     }
 
-    /// Columns come from TAB STOPS, not space padding. The old mono grid only
-    /// aligned if every glyph was the same width and re-wrapped into nonsense
-    /// at narrow widths.
-    func testTableUsesTabStopsNotSpacePadding() {
+    /// Columns are a real NSTextTable (laid out by TextKit at the container's current width), not tab stops
+    /// or space padding, so they reflow on resize and wrap instead of truncating.
+    func testTableIsARealTextTableNotTabStopsOrPadding() {
         let doc = TranscriptDoc.tableDoc(table(), style: style)
         let s = doc.string
-        XCTAssertTrue(s.contains("file\tchange"),
-                      "cells must be tab-separated so tab stops can align them")
-        XCTAssertFalse(s.contains("---"),
-                       "the header rule is an underline attribute, not a row of dashes")
-        // Every row paragraph carries stops for all but the last column.
-        var sawStops = false
-        doc.enumerateAttribute(.paragraphStyle,
-                               in: NSRange(location: 0, length: doc.length)) { v, _, _ in
-            if let ps = v as? NSParagraphStyle, !ps.tabStops.isEmpty { sawStops = true }
-        }
-        XCTAssertTrue(sawStops, "no tab stops means no columns")
+        XCTAssertTrue(s.contains("file") && s.contains("change"))
+        XCTAssertFalse(s.contains("---"), "the header rule is a cell border, not a row of dashes")
+        let cells = TableBlocks.cells(doc)
+        XCTAssertEqual(cells.count, 6, "header plus two rows of two cells")
+        XCTAssertEqual(Set(cells.map { ObjectIdentifier($0.table) }).count, 1, "one table")
+        XCTAssertEqual(cells.first?.table.numberOfColumns, 2)
     }
 
-    /// GFM column alignment survives. The mono grid threw it away, and a
-    /// right-aligned numeric column is the whole reason the syntax exists.
+    /// GFM column alignment survives: a right-aligned numeric column is the whole reason the syntax exists.
     func testColumnAlignmentIsHonoured() {
         let doc = TranscriptDoc.tableDoc(table(), style: style)
         var alignments: Set<NSTextAlignment> = []
         doc.enumerateAttribute(.paragraphStyle,
                                in: NSRange(location: 0, length: doc.length)) { v, _, _ in
-            guard let ps = v as? NSParagraphStyle else { return }
-            for t in ps.tabStops { alignments.insert(t.alignment) }
+            guard let ps = v as? NSParagraphStyle, !ps.textBlocks.isEmpty else { return }
+            alignments.insert(ps.alignment)
         }
-        XCTAssertTrue(alignments.contains(.right),
-                      "a trailing-aligned column must produce a right tab stop")
+        XCTAssertTrue(alignments.contains(.right), "a trailing-aligned column right-aligns its cells")
     }
 
     /// And the table is copyable as TSV -- the format that pastes into a
