@@ -96,6 +96,15 @@ func TestMain(m *testing.M) {
 		}
 		buildArgs = append(buildArgs, "-overlay", overlay)
 	}
+	if runtime.GOOS != "darwin" && os.Getenv("COMMANDEM_E2E_PHASE_TRACE_DIR") != "" {
+		overlay, err := writeCLIFixtureOverlay(dir, "internal/workbench/busy.go", func(s string) (string, error) { return s, nil })
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "e2e: phase trace overlay:", err)
+			os.RemoveAll(dir)
+			os.Exit(1)
+		}
+		buildArgs = append(buildArgs, "-overlay", overlay)
+	}
 	build := exec.Command("go", append(buildArgs, "github.com/CommandemAI/commandem/cmd/commandem")...)
 	build.Stderr = os.Stderr
 	if err := build.Run(); err != nil {
