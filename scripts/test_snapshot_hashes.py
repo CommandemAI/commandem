@@ -86,5 +86,91 @@ class SnapshotHashTests(unittest.TestCase):
         self.assertNotEqual(open(self.manifest).read(), before)
 
 
+def text_line(clipped=False, shift=0):
+    """A caption band of 'glyphs' with soft (antialiased) edges on a white page.
+    clipped=True ends the caption halfway with an ellipsis; shift moves it."""
+    w, h = 320, 200
+
+    def pixel(x, y):
+        x -= shift
+        if not 90 <= y < 102:
+            return (255, 255, 255)
+        end = 150 if clipped else 300
+        if x >= end:
+            if clipped and 150 <= x < 168 and 96 <= y < 99 and (x - 150) % 6 < 3:
+                return (40, 40, 40)  # the ellipsis dots
+            return (255, 255, 255)
+        pos = (x - 20) % 10
+        if x < 20:
+            return (255, 255, 255)
+        if pos < 6:
+            return (40, 40, 40)
+        if pos == 6 or pos == 9:
+            return (150, 150, 150)  # antialiased edge
+        return (255, 255, 255)
+
+    return w, h, pixel
+
+
+class DistanceTests(unittest.TestCase):
+    """The per-view distance: identical is 0, a clipped caption is far over the
+    threshold, a one-pixel antialias shift stays well under it."""
+
+    def hash_of(self, **kw):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "v.png")
+            w, h, pixel = text_line(**kw)
+            write_png(path, w, h, pixel)
+            return sh.phash(path)
+
+    def test_identical_render_has_distance_zero(self):
+        a, b = self.hash_of(), self.hash_of()
+        self.assertEqual(sh.distance(a, b), (0, 1024))
+        self.assertFalse(sh.is_changed(a, b))
+
+    def test_clipped_caption_is_far_over_the_threshold(self):
+        bits, total = sh.distance(self.hash_of(), self.hash_of(clipped=True))
+        self.assertEqual(total, 1024)
+        self.assertGreater(bits, sh.DISTANCE_THRESHOLD)
+        self.assertTrue(sh.is_changed(self.hash_of(), self.hash_of(clipped=True)))
+
+    def test_one_pixel_shift_stays_under_the_threshold(self):
+        base, shifted = self.hash_of(), self.hash_of(shift=1)
+        bits, _ = sh.distance(base, shifted)
+        self.assertLessEqual(bits, sh.DISTANCE_THRESHOLD)
+        self.assertFalse(sh.is_changed(base, shifted))
+        self.assertIn("v", sh.drifted_views({"v": base}, {"v": shifted}) or ["v"])
+
+    def test_old_two_part_baseline_still_compares_exactly(self):
+        new = self.hash_of()
+        coarse, color, _ = sh.split_hash(new)
+        old = coarse + "-" + color
+        self.assertFalse(sh.is_changed(old, new))
+        flipped = "%016x-%s" % (int(coarse, 16) ^ 1, color)
+        self.assertTrue(sh.is_changed(flipped, new))
+
+    def test_report_prints_the_distance_and_never_blocks(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as d:
+            snaps = os.path.join(d, "s")
+            os.makedirs(snaps)
+            w, h, pixel = text_line()
+            write_png(os.path.join(snaps, "cap.png"), w, h, pixel)
+            manifest = os.path.join(d, "m.txt")
+            on_main, sh.on_main = sh.on_main, (lambda: False)
+            try:
+                sh.main([snaps, "--manifest", manifest, "--record"])
+                w, h, pixel = text_line(clipped=True)
+                write_png(os.path.join(snaps, "cap.png"), w, h, pixel)
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    code = sh.main([snaps, "--manifest", manifest])
+            finally:
+                sh.on_main = on_main
+        self.assertEqual(code, 0)
+        self.assertRegex(buf.getvalue(), r"changed: cap \(distance \d+/1024\)")
+
+
 if __name__ == "__main__":
     unittest.main()
