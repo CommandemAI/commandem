@@ -46,8 +46,9 @@ CLAUDE.md commit rules:
 - `wip:` / `wip(scope):` checkpoint subjects are allowed only off main, so agent
   workbench branches may checkpoint. `fixup!`, `squash!` and `amend!` are also
   off-main only.
-- Git's generated subjects pass: `Merge ...` and `Revert "..."`. The landing
-  style `Merge: ...` is still held to 72 characters.
+- Landing merges use Conventional Commit subjects such as
+  `chore(merge): land receipt checks`, at most 72 characters. Git's generated
+  `Revert "..."` subjects are accepted.
 
 A refusal names the broken rule and the offending subject, and prints a valid
 example. There is no skip flag: fix the message (never `--no-verify`).

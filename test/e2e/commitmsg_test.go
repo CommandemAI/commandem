@@ -82,9 +82,10 @@ func TestCommitMsgHook(t *testing.T) {
 		{"wip on agent branch", "agent/x", "wip(chat): checkpoint", false, nil},
 		{"fixup on agent branch", "agent/x", "fixup! feat: thing", false, nil},
 		{"fixup on main", "", "fixup! feat: thing", true, []string{"allowed only off main"}},
-		{"long Merge: subject", "", longMerge, true, []string{"'Merge: ...'", "at most 72"}},
-		{"short Merge: subject", "", "Merge: roadmap triage", false, nil},
-		{"git merge branch subject", "", "Merge branch 'agent/some-very-long-branch-name-that-goes-well-past-seventy-two-chars'", false, nil},
+		{"long Merge: subject", "", longMerge, true, []string{"chore(merge):"}},
+		{"short Merge: subject", "", "Merge: roadmap triage", true, []string{"chore(merge):"}},
+		{"conventional merge subject", "", "chore(merge): land roadmap triage", false, nil},
+		{"git merge branch subject", "", "Merge branch 'agent/some-very-long-branch-name-that-goes-well-past-seventy-two-chars'", true, []string{"chore(merge):"}},
 		{"Revert generated", "", `Revert "x"`, false, nil},
 	}
 	for _, tc := range cases {
