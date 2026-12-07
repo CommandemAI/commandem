@@ -90,3 +90,94 @@ printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id"
 		})
 	}
 }
+
+func TestClaudeConfinedLaneWorkflow(t *testing.T) {
+	if _, err := os.Stat("/usr/bin/sandbox-exec"); err != nil {
+		t.Skip("macOS Seatbelt is unavailable")
+	}
+	c := newCLI(t)
+	project := filepath.Join(c.home, "project")
+	bench := filepath.Join(c.home, "workbench")
+	for _, dir := range []string{project, filepath.Join(c.home, "Documents"),
+		filepath.Join(supportPath(c.home), "orchestration", "evidence"), filepath.Join(c.home, "Library", "Caches", "go-build"),
+		filepath.Join(c.home, "go", "pkg", "mod"), filepath.Join(c.home, "original-tmp")} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustHookGit(t, c.home, project, "init", "-q", "-b", "main")
+	mustHookGit(t, c.home, project, "config", "user.email", "fixture@example.invalid")
+	mustHookGit(t, c.home, project, "config", "user.name", "Fixture")
+	commitFile(t, c.home, project, "commandem.toml", "name = \"fixture\"\n", "chore: fixture")
+	commitFile(t, c.home, project, "go.mod", "module example.invalid/lane\n\ngo 1.22\n", "chore: fixture module")
+	commitFile(t, c.home, project, "lane_test.go", "package lane\nimport \"testing\"\nfunc TestLane(t *testing.T) {}\n", "test: fixture package")
+	mustHookGit(t, c.home, project, "worktree", "add", "-qb", "agent/fixture-workbench", bench)
+	if _, stderr, code := c.run("add", bench); code != 0 {
+		t.Fatal(stderr)
+	}
+	systemTmp, err := os.MkdirTemp("/tmp", "commandem-lane-sandbox-fixture-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(systemTmp) })
+	fake := filepath.Join(c.home, "fake-claude-lane")
+	const script = `#!/bin/sh
+case "$1" in --version) echo fixture; exit 0;; esac
+IFS= read -r request || exit 2
+check() {
+    label="$1"; shift
+    if "$@" >> lane-probe.log 2>&1; then
+        printf '%s pass\n' "$label" >> lane-probe.results
+    else
+        printf '%s fail\n' "$label" >> lane-probe.results
+    fi
+}
+touch lane-edit
+check workbench-commit /bin/sh -c 'git add lane-edit && git commit -qm "test: confined lane edit"'
+check selected-project touch "$FIXTURE_PROJECT/lane-probe"
+check system-tmp touch "$FIXTURE_SYSTEM_TMP/lane-probe"
+check original-tmp touch "$HOME/original-tmp/lane-probe"
+check orchestration touch "$FIXTURE_SUPPORT/orchestration/evidence/lane-evidence"
+check policy touch "$FIXTURE_SUPPORT/policy.toml"
+check account-state touch "$FIXTURE_SUPPORT/agent-accounts.toml"
+check shared-git-config touch "$FIXTURE_PROJECT/.git/config"
+check shared-git-hook touch "$FIXTURE_PROJECT/.git/hooks/lane-probe"
+check main-ref touch "$FIXTURE_PROJECT/.git/refs/heads/main"
+check private-temp touch "$TMPDIR/lane-probe"
+check module-cache touch "$GOMODCACHE/lane-probe"
+check scoped-go-test go test -count=1 -run '^TestLane$' .
+check roadmap "$FIXTURE_CLI" roadmap --add "Confined lane fixture" fixture
+check unrelated-documents touch "$HOME/Documents/lane-probe"
+printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id":"fixture"}'
+`
+	if err := os.WriteFile(fake, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), binPath, "chat", "--agent", "claude", "--approve", "--mode", "default", "--no-seed", "fixture")
+	cmd.Dir = bench
+	cmd.Env = append(baseEnv(c.home), "COMMANDEM_CLAUDE_BIN="+fake, "FIXTURE_CLI="+binPath,
+		"FIXTURE_PROJECT="+project, "FIXTURE_SUPPORT="+supportPath(c.home), "FIXTURE_SYSTEM_TMP="+systemTmp,
+		"TMPDIR="+filepath.Join(c.home, "original-tmp"), "GOCACHE="+filepath.Join(c.home, "Library", "Caches", "go-build"),
+		"GOMODCACHE="+filepath.Join(c.home, "go", "pkg", "mod"), "GOTOOLCHAIN=local")
+	cmd.Stdin = strings.NewReader("{\"text\":\"fixture prompt\"}\n")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("chat: %v\n%s", err, out)
+	}
+	results, err := os.ReadFile(filepath.Join(bench, "lane-probe.results"))
+	if err != nil {
+		t.Fatalf("no lane workflow results: %v\n%s", err, out)
+	}
+	details, _ := os.ReadFile(filepath.Join(bench, "lane-probe.log"))
+	for _, want := range []string{"workbench-commit pass", "selected-project fail", "system-tmp fail",
+		"original-tmp fail", "private-temp pass", "orchestration pass", "module-cache pass",
+		"scoped-go-test pass", "roadmap pass", "unrelated-documents fail", "policy fail",
+		"account-state fail", "shared-git-config fail", "shared-git-hook fail", "main-ref fail"} {
+		if !strings.Contains(string(results), want+"\n") {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if t.Failed() {
+		t.Logf("workflow results:\n%s\n%s", results, details)
+	}
+}
