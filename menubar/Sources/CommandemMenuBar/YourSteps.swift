@@ -320,6 +320,19 @@ enum NeedsYouAnchor {
         return .none
     }
 
+    /// True when the excerpt is a question, a hand-back phrase, or an options
+    /// list. A done phrase, a status narration, and a turn that only ended
+    /// early are not asks. This is the same classifier the auto-continue loop
+    /// uses, so the pill cannot flag a tail the loop would continue from.
+    static func isAskExcerpt(_ excerpt: String?) -> Bool {
+        switch ContinuationHalt.classify(excerpt ?? "") {
+        case .options, .awaitingDecision:
+            return true
+        case .donePhrase, nil:
+            return false
+        }
+    }
+
     /// Whitespace-collapsed tail of an excerpt, cut after any redaction mask so
     /// a masked secret can never break a match.
     static func matchTail(_ excerpt: String?) -> String? {
@@ -436,8 +449,10 @@ final class NeedsYouChatMarkers {
         if let r = raisedTurn[project], messages.contains(where: { $0.id == r }) { return r }
         let m = askByProject[project]
         guard let id = NeedsYouAnchor.resolve(m?.anchor, in: messages, excerpt: m?.excerpt),
-              !acknowledgedTurns.contains(id) else { return nil }
-        if !persistedKeys.isEmpty, let msg = messages.first(where: { $0.id == id }),
+              !acknowledgedTurns.contains(id),
+              let msg = messages.first(where: { $0.id == id }),
+              NeedsYouAnchor.isAskExcerpt(msg.text) else { return nil }
+        if !persistedKeys.isEmpty,
            persistedKeys.contains(Self.turnKey(session: session, message: msg)) { return nil }
         return id
     }
@@ -472,12 +487,15 @@ final class NeedsYouChatMarkers {
             let marker = NeedsYouChatMarker(itemID: item.id, anchor: anchor, excerpt: item.askExcerpt ?? "")
             if next[item.project] == nil { next[item.project] = marker }
 
-            // The Go inbox emits this combination only when AsksOwner
-            // identifies an actual asking turn. Generic stalled rows share
-            // the item kind, so require the exact ask row and excerpt.
+            // AsksOwner is also true when a turn ended early, and matchTail
+            // only checks length, so a status narration on an asked row used
+            // to wear the pill. Require a real ask in the excerpt as well as
+            // the exact asked row.
             if item.kind == .stalled, item.id == "asked:\(item.project)",
                item.reasonKind == "waiting_on_you", anchor == NeedsYouAnchor.lastAsk,
-               NeedsYouAnchor.matchTail(item.askExcerpt) != nil, nextAsks[item.project] == nil {
+               NeedsYouAnchor.matchTail(item.askExcerpt) != nil,
+               NeedsYouAnchor.isAskExcerpt(item.askExcerpt),
+               nextAsks[item.project] == nil {
                 nextAsks[item.project] = marker
             }
         }
