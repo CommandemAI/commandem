@@ -66,6 +66,17 @@ chain the check from it. Linked workbench commits are exempt. Run
 Use `commandem workbench land` for a guarded fast-forward because Git does
 not call its merge-commit hook for a fast-forward.
 
+The `web-dist-guard` pre-commit hook keeps `web/dist` in step with
+`web/src`. It runs only when a commit stages `web/src/` or `web/package*.json`
+(any other commit skips it at once). It rebuilds the bundle with
+`go run ./web/gen` and byte-compares it to the staged `web/dist` files; on a
+mismatch it refuses with "run go generate ./web/... and stage web/dist". The
+generator reads the working tree, so stage what you built. It needs
+`npm install` in `web/` once per checkout, so a fresh workbench must run it
+before its first web commit (without it the hook refuses and shows the build
+error). Skip, disclosed: `COMMANDEM_SKIP_WEB_DIST_CHECK=1 git commit ...`.
+Tests: `test/e2e/web_dist_guard_test.go`.
+
 The `pre-push` hook also verifies Mission trailers per outgoing commit (only
 new commits, never history already on the remote): every `Mission: m-<id>`
 must name a Mission that exists at that commit, and a commit that adds or edits
