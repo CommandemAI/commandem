@@ -835,12 +835,24 @@ final class ComposerTextView: NSTextView {
         ChatTrace.note("COMPOSER-ATTACH operation=\(operation) hook=\(onPasteAttachments != nil) handled=\(handled) promise=\(promise) png=\(types.contains(.png)) tiff=\(types.contains(.tiff)) file_url=\(types.contains(.fileURL)) text=\(types.contains(.string))")
     }
 
-    override func paste(_ sender: Any?) {
+    /// True when the pasteboard was an image and the attachment hook took it.
+    private func attachPaste(operation: String) -> Bool {
         let board = pasteboardSource()
         let handled = onPasteAttachments?(board) ?? false
-        attachmentTrace(board, operation: "paste", handled: handled)
-        if handled { return }
+        attachmentTrace(board, operation: operation, handled: handled)
+        return handled
+    }
+
+    override func paste(_ sender: Any?) {
+        if attachPaste(operation: "paste") { return }
         super.paste(sender)
+    }
+
+    /// Plain-text Paste and Paste and Match Style. A non-rich text view can
+    /// send this instead of paste:, which used to insert nothing for image data.
+    override func pasteAsPlainText(_ sender: Any?) {
+        if attachPaste(operation: "paste-plain") { return }
+        super.pasteAsPlainText(sender)
     }
 
     // NSTextView is the native drag destination inside the hosted SwiftUI
@@ -875,7 +887,9 @@ final class ComposerTextView: NSTextView {
     /// disabled for an image-only pasteboard and AppKit swallows Cmd-V before
     /// `paste` runs (Mission m-85506ede).
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
-        if item.action == #selector(NSText.paste(_:)), onPasteAttachments != nil,
+        let pasteAction = item.action == #selector(NSText.paste(_:))
+            || item.action == #selector(NSTextView.pasteAsPlainText(_:))
+        if pasteAction, onPasteAttachments != nil,
            ComposerPaste.hasAttachment(pasteboardSource()) { return true }
         return super.validateUserInterfaceItem(item)
     }
