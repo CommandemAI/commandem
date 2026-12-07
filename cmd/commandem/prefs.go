@@ -75,6 +75,7 @@ var knownPrefs = []struct {
 		Valid: []string{"label", "ask", "block"},
 	},
 	{Key: "team_briefs", Desc: "Orders (handoff briefs) on template launches: on sends them (default), preview shows them only, off omits them", Valid: []string{"on", "preview", "off"}},
+	{Key: "codex_service_tier", Desc: "Default Codex service tier passed to Codex launches (unset leaves the Codex config alone; priority uses quota faster). A per-account override wins", Valid: []string{"default", "priority"}},
 	{Key: "agent_format", Desc: "Encoding for new agent definitions (unset defaults to toml)", Valid: []string{"toml", "yaml", "json"}},
 	{Key: "roles.super_floor", Desc: "Minimum complexity for the super agent", Valid: []string{"hard", "moderate", "off"}},
 	{Key: "roles_super_floor", Desc: "Minimum complexity for the super agent", Valid: []string{"hard", "moderate", "off"}},
@@ -776,6 +777,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.PrivacyOtherMessages
 	case "agent_format":
 		return prefs.AgentFormat
+	case "codex_service_tier":
+		return prefs.CodexServiceTier
 	case "team_briefs":
 		return prefs.TeamBriefsMode()
 	case "snooze_duration":
@@ -1079,6 +1082,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.PrivacyOwnerMessages = value // knownPrefs.Valid gated it
 	case "privacy_other_messages":
 		prefs.PrivacyOtherMessages = value // knownPrefs.Valid gated it
+	case "codex_service_tier":
+		prefs.CodexServiceTier = value // knownPrefs.Valid gates default and priority
 	case "agent_format":
 		prefs.AgentFormat = value // knownPrefs.Valid gates the three canonical encodings
 	case "team_briefs":
@@ -1281,6 +1286,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.PrivacyOwnerMessages = ""
 	case "privacy_other_messages":
 		prefs.PrivacyOtherMessages = ""
+	case "codex_service_tier":
+		prefs.CodexServiceTier = ""
 	case "agent_format":
 		prefs.AgentFormat = ""
 	case "team_briefs":

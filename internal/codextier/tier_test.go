@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func isolate(t *testing.T) {
@@ -128,5 +130,26 @@ func TestCorruptFileIsQuarantinedAndReadAsUnset(t *testing.T) {
 	}
 	if json.Unmarshal(b, &f) != nil || f.SchemaVersion != schemaVersion || f.Tiers["work"] != TierPriority {
 		t.Fatalf("rewritten file: %s", b)
+	}
+}
+
+func TestGlobalPrefAppliesWhenAccountHasNoOverride(t *testing.T) {
+	isolate(t)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	if err := os.WriteFile(support.SettingsPath(), []byte("codex_service_tier = \"priority\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if tier, ok := Get("work"); !ok || tier != TierPriority {
+		t.Fatalf("pref not applied: %q %v", tier, ok)
+	}
+	if err := Set("work", TierDefault); err != nil {
+		t.Fatal(err)
+	}
+	if tier, _ := Get("work"); tier != TierDefault {
+		t.Fatalf("per-account override must beat the pref, got %q", tier)
+	}
+	if tier, _ := Get("other"); tier != TierPriority {
+		t.Fatalf("other account must inherit the pref, got %q", tier)
 	}
 }
