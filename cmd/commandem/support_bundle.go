@@ -56,7 +56,6 @@ func cmdSupport(cmd *cobra.Command, args []string) int {
 		Version:  resolveVersion(),
 		Projects: projects,
 		Extra:    map[string]func() (string, error){"doctor.json": doctorJSON},
-		NoScrub:  os.Getenv("COMMANDEM_SUPPORT_BUNDLE_NO_SCRUB") == "1", // test control: the post-scan must refuse
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
