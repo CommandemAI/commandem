@@ -20,6 +20,9 @@ struct MorningBrief: Equatable {
     var landed: [MorningBriefLine]
     var failedCount: Int
     var failed: [MorningBriefLine]
+    /// The window the Go failed count covers, and its per-project split (additive keys).
+    var failedWindowHours: Int = 24
+    var failedByProject: [String: Int] = [:]
     var stepsCount: Int
     var steps: [MorningBriefLine]
     var nightlyState: String
@@ -48,10 +51,12 @@ struct MorningBrief: Equatable {
             let used = (u["used_pct"] as? Double).map { String(format: "%.0f%% used", $0) } ?? "unknown"
             return "\(who): \(used)"
         }
+        let byProject = ((b["failed_by_project"] as? [String: Any]) ?? [:]).compactMapValues { $0 as? Int }
         return MorningBrief(
             day: str(b["day"]), headline: str(b["headline"]), quiet: (b["quiet"] as? Bool) ?? false,
             landedCount: int(b["landed_count"]), landed: lines(b["landed"]),
             failedCount: int(b["failed_count"]), failed: lines(b["failed"]),
+            failedWindowHours: (b["failed_window_hours"] as? Int) ?? 24, failedByProject: byProject,
             stepsCount: int(steps["count"]), steps: lines(steps["items"]),
             nightlyState: str(nightly["state"]), usageLines: usage,
             dismissed: (b["dismissed"] as? Bool) ?? false)
@@ -69,7 +74,7 @@ struct MorningBrief: Equatable {
             if count > items.count { out.append("  and \(count - items.count) more") }
         }
         section("Finished overnight", landed, landedCount)
-        section("Failed overnight", failed, failedCount)
+        section("Failed in the last 24 hours", failed, failedCount)
         section("Waiting on you", steps, stepsCount)
         if !out.isEmpty { out.append("") }
         if nightlyState != "" { out.append("Nightly: \(nightlyState)") }
