@@ -337,8 +337,9 @@ func TestFrequencyAlertFiresAtThresholdNotOneBelow(t *testing.T) {
 	}
 	var fired *AlertResult
 	for i := 1; i <= 5; i++ {
-		// A distinct condition per cycle: the same id flapping inside the reopen
-		// grace is one wake, not five.
+		// A distinct condition per cycle: the same id flapping inside the 6h
+		// reopen grace no longer re-wakes, so reusing one id would stop the
+		// wakes this test counts. The alert logic itself is unchanged.
 		id := fmt.Sprintf("sq-x%d", i)
 		r.paused[id] = true
 		res := r.tick()
