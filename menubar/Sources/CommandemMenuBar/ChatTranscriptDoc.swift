@@ -1191,6 +1191,8 @@ enum TranscriptDoc {
     /// A table cell's lane inset, as the table's margin (never an indent on the cell paragraph, which
     /// would narrow the cell's own text area). Raises, never lowers, so it is idempotent when a cached
     /// fragment passes through more than one pass. False for a paragraph that is not a table cell.
+    static let tableCellPadding: CGFloat = 8
+
     static func insetTable(_ ps: NSParagraphStyle, lead: CGFloat, trail: CGFloat) -> Bool {
         guard let block = ps.textBlocks.first as? NSTextTableBlock else { return false }
         let table = block.table
@@ -1199,7 +1201,16 @@ enum TranscriptDoc {
                 table.setWidth(value, type: .absoluteValueType, for: .margin, edge: edge)
             }
         }
-        raise(.minX, lead); raise(.maxX, trail)
+        // The cell's own 8pt padding already insets the text, so the margin is the lane inset less that
+        // padding: the table's text then lines up with the prose above it.
+        raise(.minX, max(0, lead - tableCellPadding))
+        // The trailing inset goes in the last column's cell padding: TextKit honors a table's leading margin
+        // but neither its trailing margin nor a table-level trailing padding (measured twice: the last
+        // column's text overran the lane by exactly that inset). The band then runs to the pane's edge.
+        if block.startingColumn + block.columnSpan >= table.numberOfColumns,
+           block.width(for: .padding, edge: .maxX) < trail {
+            block.setWidth(trail, type: .absoluteValueType, for: .padding, edge: .maxX)
+        }
         return true
     }
 
@@ -1636,7 +1647,7 @@ enum TranscriptDoc {
         textTable.layoutAlgorithm = .fixedLayoutAlgorithm
         textTable.collapsesBorders = true
         textTable.hidesEmptyCells = false
-        textTable.setContentWidth(100, type: .percentageValueType)
+        // No explicit table width: a 100% width ignored the table margins and overran the pane edge.
 
         func align(_ i: Int) -> NSTextAlignment {
             switch (i < tbl.alignments.count ? tbl.alignments[i] : .leading) {
@@ -1650,7 +1661,7 @@ enum TranscriptDoc {
                   fill: NSColor?, header: Bool) -> NSAttributedString {
             let block = NSTextTableBlock(table: textTable, startingRow: row, rowSpan: 1,
                                          startingColumn: col, columnSpan: 1)
-            for edge in [NSRectEdge.minX, .maxX] { block.setWidth(8, type: .absoluteValueType, for: .padding, edge: edge) }
+            for edge in [NSRectEdge.minX, .maxX] { block.setWidth(tableCellPadding, type: .absoluteValueType, for: .padding, edge: edge) }
             for edge in [NSRectEdge.minY, .maxY] { block.setWidth(2, type: .absoluteValueType, for: .padding, edge: edge) }
             if let fill { block.backgroundColor = fill }
             if natural[col] <= shortColumnMax {
@@ -3811,6 +3822,14 @@ final class BubbleLayoutManager: NSLayoutManager {
     override func fillBackgroundRectArray(_ rectArray: UnsafePointer<NSRect>, count rectCount: Int,
                                           forCharacterRange charRange: NSRange, color: NSColor) {
         guard rectCount > 0 else { return }
+        // A text-table cell fill is a block background, not a glyph run: clamping it to the words left a
+        // wrapped zebra row painted behind the words only. Let AppKit fill the cell as laid out.
+        if let storage = textStorage, charRange.location < storage.length,
+           let ps = storage.attribute(.paragraphStyle, at: charRange.location, effectiveRange: nil) as? NSParagraphStyle,
+           !ps.textBlocks.isEmpty {
+            return super.fillBackgroundRectArray(rectArray, count: rectCount,
+                                                 forCharacterRange: charRange, color: color)
+        }
         let glyphs = glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
         guard glyphs.length > 0 else {
             return super.fillBackgroundRectArray(rectArray, count: rectCount,
@@ -6076,7 +6095,16 @@ final class TranscriptBubbleTextContainer: NSTextContainer {
                 : nil
         }
         let laneRect: NSRect
-        if let bubble, let intrinsic = bubble.intrinsicTextWidth {
+        // A table reflows to the pane. The bubble lane hugs the message's text and is capped by the 78%
+        // reading measure, which stopped a wrapped table at ~545pt of a 700pt pane. Table lines (and only
+        // those) take the whole column; their own margins inset them from its edges.
+        if let bubble, bubble.intrinsicTextWidth != nil, let storage = layoutManager?.textStorage,
+           characterIndex < storage.length,
+           let ps = storage.attribute(.paragraphStyle, at: characterIndex, effectiveRange: nil) as? NSParagraphStyle,
+           !ps.textBlocks.isEmpty {
+            let c = column
+            laneRect = NSRect(x: c.x, y: proposedRect.minY, width: c.width, height: proposedRect.height)
+        } else if let bubble, let intrinsic = bubble.intrinsicTextWidth {
             let l = TranscriptLane.bubbleLane(pane: size.width, look: lane, isUser: bubble.isUser, intrinsic: intrinsic)
             laneRect = NSRect(x: l.x, y: proposedRect.minY, width: l.width, height: proposedRect.height)
         } else if !lane.isDefault {
