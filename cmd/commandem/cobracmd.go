@@ -1614,6 +1614,7 @@ func subcommands() []*cobra.Command {
 				fs.String("product-family", "", "With privacy: consumer, business/commercial/API, or paid/unpaid API as supported by the provider.")
 				fs.String("attestation", "unknown", "With privacy: unknown, no_training, or training_eligible.")
 				fs.Duration("valid-for", 90*24*time.Hour, "With a privacy attestation: validity window (1h-8760h).")
+				fs.String("tier", "", "With tier (codex only): default, priority or clear. Omit to show the account's tier. An account override wins over the codex_service_tier preference.")
 			}, cmdAccount),
 		leaf("statusline", "Claude Code statusLine provider: caches REAL subscription usage (rate_limits) + prints a status line. Set in ~/.claude/settings.json.", cmdStatusline),
 		leafCobra("claude-check", "Check the claude CLI version vs latest; --install an hourly notifier.",
