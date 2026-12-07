@@ -47,15 +47,6 @@ func TestSupportBundle(t *testing.T) {
 		t.Fatalf("dry run wrote %d entries", len(ents))
 	}
 
-	// Control: with scrubbing off the post-scan must refuse and write nothing.
-	_, stderr, code = c.runEnv([]string{"COMMANDEM_SUPPORT_BUNDLE_NO_SCRUB=1"}, "support", "bundle", "--out", out, "--apply")
-	if code == 0 || !strings.Contains(stderr, "refused") {
-		t.Fatalf("unscrubbed bundle must be refused: exit %d %s", code, stderr)
-	}
-	if ents, _ := os.ReadDir(out); len(ents) != 0 {
-		t.Fatalf("a refused bundle wrote %d entries", len(ents))
-	}
-
 	// Apply: one 0600 zip, with the token, email and home path gone.
 	stdout, stderr, code = c.run("support", "bundle", "--out", out, "--apply", "--json")
 	if code != 0 {

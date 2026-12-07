@@ -48,9 +48,11 @@ type Options struct {
 	Projects []string
 	// Extra returns additional named text (for example `doctor --json`).
 	Extra map[string]func() (string, error)
-	// NoScrub is a test control: it skips scrubbing so the post-scan must refuse.
-	NoScrub bool
 }
+
+// skipScrubForTest turns scrubbing off so a test can prove the post-scan still
+// refuses. Only a _test.go file sets it; no product path, env var or flag does.
+var skipScrubForTest bool
 
 var (
 	emailRE    = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}`)
@@ -124,7 +126,7 @@ func Build(o Options) ([]File, error) {
 	}
 	var files []File
 	add := func(name, text string) {
-		if o.NoScrub {
+		if skipScrubForTest {
 			files = append(files, File{Name: name, Data: []byte(text)})
 			return
 		}
