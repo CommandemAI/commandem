@@ -134,6 +134,7 @@ export interface CommandemChatProxyNDJSONEventV1 {
   persona_label?: string;
   policy_ask?: boolean;
   policy_ask_note?: string;
+  post_tokens?: number;
   privacy?: {
     ackable?: boolean;
     audit_failed: boolean;

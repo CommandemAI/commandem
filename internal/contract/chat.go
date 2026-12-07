@@ -148,6 +148,8 @@ type ChatEvent struct {
 	MaxAttempts         int    `json:"max_attempts,omitempty"`
 	RetryInSeconds      int    `json:"retry_in_seconds,omitempty"`
 	ReconnectGeneration string `json:"reconnect_generation,omitempty"`
+	// PostTokens is the context size after a compact_boundary event.
+	PostTokens int `json:"post_tokens,omitempty"`
 }
 
 // ChatPrivacyIssue mirrors agents.ChatPrivacyIssue without importing the

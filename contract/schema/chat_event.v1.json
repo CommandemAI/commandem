@@ -431,6 +431,9 @@
     "policy_ask_note": {
       "type": "string"
     },
+    "post_tokens": {
+      "type": "integer"
+    },
     "privacy": {
       "properties": {
         "ackable": {

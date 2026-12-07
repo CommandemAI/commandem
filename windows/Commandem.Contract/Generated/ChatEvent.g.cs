@@ -273,6 +273,9 @@ public sealed record ChatEvent
 
     [JsonPropertyName("reconnect_generation")]
     public string? ReconnectGeneration { get; init; }
+
+    [JsonPropertyName("post_tokens")]
+    public int? PostTokens { get; init; }
 }
 
 public sealed record ChatPrivacyIssue
