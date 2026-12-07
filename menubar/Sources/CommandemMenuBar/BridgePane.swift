@@ -238,8 +238,7 @@ struct BridgePaneView: View {
                     model.queueWindowCommand("add", because: "first-run setup")
                 }
                 .padding([.horizontal, .top], Space.md)
-            }
-            if let result, firstFrameDone || previewInput != nil {
+            } else if let result, firstFrameDone || previewInput != nil {
                 content(result)
             } else {
                 Text("Loading the Bridge…").font(.callout).foregroundStyle(.secondary).padding(Space.md)
