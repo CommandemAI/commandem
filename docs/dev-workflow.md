@@ -480,7 +480,13 @@ After notarizing, `make verify-package VERIFY_ARGS="--zip <the zip>"` is the
 release gate: it unzips the shipped zip and fails unless the app is stapled
 (`stapler validate`), Gatekeeper accepts it as Notarized Developer ID, the feed
 URL is the configured release feed and the public key is the committed one.
-Before notarizing use `VERIFY_ARGS="--pre-notarization --app <stage app>"`.
+For a release candidate, check the staged app before notarizing with
+`VERIFY_ARGS='--pre-notarization --require-universal --app "<stage app>"'`.
+Keep the output with the candidate's qualification evidence. The verifier
+checks for both `arm64` and `x86_64` in the app executable itself. After
+notarization, rerun the ZIP check against the exact archive that will ship.
+An arm64 tester archive can provide install evidence for the tester build.
+The release candidate needs its own universal ZIP and install evidence.
 `make appcast` checks the generated item against the zip and embeds the
 CHANGELOG "Release notes for the update prompt"; its default download prefix is
 the exact per-tag URL. `scripts/release-version.sh --set-date YYYY-MM-DD`
