@@ -158,6 +158,11 @@ func cmdAcp(cmd *cobra.Command, args []string) int {
 		}
 		return emit("agents", out)
 	case "add":
+		// This shared Cobra flag belongs to serve. Reject even an explicit
+		// false value rather than silently persisting a supposed preview.
+		if cmd.Flags().Changed("dry-run") {
+			return fail(fmt.Errorf("--dry-run applies only to acp serve"))
+		}
 		if acpAddSelfGateRefused() {
 			return 1
 		}
