@@ -57,24 +57,36 @@ esac
             (binary / "ps").write_text(f"""#!/bin/bash
 case "$*" in
 *lstart=*) pid="${{@: -1}}"; grep "^$pid=" "$ALIVE" | cut -d= -f2-; [ -n "$(grep "^$pid=" "$ALIVE")" ];;
-*) printf '%s' '{census}';;
+*) cat "$CENSUS";;
 esac
 """)
             for file in binary.iterdir():
                 file.chmod(0o755)
             owners = root / "support" / "vm-owners"
             owners.mkdir(parents=True)
+            census_file = root / "census"
+            census_file.write_text(census)
             alive = root / "alive"
             alive.write_text("777=Sun Nov 29 10:00:00 2026\n")
             for name, rec in records.items():
                 (owners / name).write_text(json.dumps(rec))
             env = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ["PATH"],
                        VM_GATE_LOCK_DIR=str(root), STOP_LOG=str(root / "stopped"),
-                       COMMANDEM_SUPPORT_DIR=str(root / "support"), ALIVE=str(alive))
+                       COMMANDEM_SUPPORT_DIR=str(root / "support"), ALIVE=str(alive), CENSUS=str(census_file))
             result = subprocess.run(["python3", str(ROOT / "vm-orphan-cleanup.py")], env=env, text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             stopped = (root / "stopped").read_text().split() if (root / "stopped").exists() else []
             return sorted(stopped), result.stdout
+
+    def test_unrelated_unbalanced_quote_does_not_abort_cleanup(self):
+        stopped, _ = self.run_cleanup({}, ["commandem-orphan"],
+                                      " 1 0 /sbin/launchd\n 10 1 editor unfinished'\n")
+        self.assertEqual(stopped, ["commandem-orphan"])
+
+    def test_ambiguous_owner_still_prevents_cleanup(self):
+        stopped, _ = self.run_cleanup({}, ["commandem-orphan"],
+                                      " 1 0 /sbin/launchd\n 10 1 tart run commandem-orphan'\n")
+        self.assertEqual(stopped, [])
 
     def test_kept_and_owned_vms_are_never_stopped(self):
         census = " 1 0 /sbin/launchd\n"

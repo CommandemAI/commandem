@@ -24,7 +24,17 @@ def processes():
         fields = line.split(None, 2)
         if len(fields) != 3 or not fields[0].isdigit() or not fields[1].isdigit():
             raise ValueError("process inventory is incomplete")
-        rows.append((int(fields[0]), int(fields[1]), shlex.split(fields[2])))
+        command = fields[2]
+        try:
+            args = shlex.split(command)
+        except ValueError:
+            # ps prints flattened argv, not a shell command. A literal quote
+            # in an unrelated process must not invalidate the whole census.
+            # Keep failing closed if the row could identify a VM owner.
+            if any(name in command for name in ("tart", "ssh", "vm-run.sh", "live-snapshots-vm.sh")):
+                raise ValueError("could not parse a potential VM owner") from None
+            args = []
+        rows.append((int(fields[0]), int(fields[1]), args))
     if not rows:
         raise ValueError("process inventory is empty")
     return rows

@@ -20,6 +20,12 @@ rm -rf "$d/commandem-vm-gate-testvm.lock"
 bash -c "sleep 60; : $VM_GATE_PGREP_PATTERN" & bg=$!
 sleep 1
 check "foreign run without lock: refuses" 1 "$(run)"
+# A modern contender that has registered its wait is not a legacy VM owner.
+mkdir -p "$d/commandem-vm-gate-waiters"
+ps -o lstart= -p "$bg" > "$d/commandem-vm-gate-waiters/$bg"
+check "another registered waiter does not block admission" 0 "$(run)"
+rm -rf "$d/commandem-vm-gate-testvm.lock"
+
 # red control: the same scenarios against a guard that never trips must read 0
 noop="$(bash -c 'vm_gate_acquire() { return 0; }; vm_gate_acquire testvm >/dev/null 2>&1; echo $?')"
 check "control: a no-op guard would have let the collision through" 0 "$noop"
