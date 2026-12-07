@@ -152,9 +152,10 @@ func slotPath(i int) string { return filepath.Join(Dir(), fmt.Sprintf("slot-%d.l
 
 // Held is an acquired slot.
 type Held struct {
-	Slot int
-	Fast bool
-	f    *os.File
+	Slot      int
+	Fast      bool
+	f         *os.File
+	suspended bool
 	// Hold is set when the job was kept waiting by the load hold; HoldWaited
 	// is its total wait from the start of admission.
 	Hold       *HoldInfo
@@ -171,10 +172,50 @@ func (h *Held) Release() {
 	if h == nil || h.f == nil {
 		return
 	}
-	_ = h.f.Truncate(0)
-	_ = filelock.Unlock(h.f)
+	if !h.suspended {
+		_ = h.f.Truncate(0)
+		_ = filelock.Unlock(h.f)
+	}
 	_ = h.f.Close()
 	h.f = nil
+}
+
+// Suspend yields capacity without closing the open file description inherited
+// by the child. Resume admission must reuse this descriptor so a killed runner
+// still leaves the resumed build protected by its child's inherited lock.
+func (h *Held) Suspend() error {
+	if h == nil || h.f == nil {
+		return fmt.Errorf("cannot suspend a closed slot")
+	}
+	if h.suspended {
+		return nil
+	}
+	if err := h.f.Truncate(0); err != nil {
+		return err
+	}
+	if err := filelock.Unlock(h.f); err != nil {
+		return err
+	}
+	h.suspended = true
+	return nil
+}
+
+func (h *Held) tryResume(n int, rec Holder) (*Held, error) {
+	if h.f == nil || !h.suspended {
+		return nil, fmt.Errorf("slot is not suspended")
+	}
+	if !h.Fast && h.Slot >= n {
+		return nil, nil
+	}
+	ok, err := filelock.TryLock(h.f)
+	if err != nil || !ok {
+		return nil, err
+	}
+	h.suspended = false
+	b, _ := json.Marshal(rec)
+	_ = h.f.Truncate(0)
+	_, _ = h.f.WriteAt(b, 0)
+	return h, nil
 }
 
 func tryAcquire(n int, rec Holder) (*Held, error) {

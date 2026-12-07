@@ -151,6 +151,9 @@ func AcquireQueued(ctx context.Context, n int, label, command string, onWait fun
 // revoked. Fast requests use the reserved fast slot and their own queue, so
 // they wait only behind other fast jobs.
 type Request struct {
+	// Resume re-enters admission for a suspended slot, retaining its inherited
+	// descriptor. It waits for that same slot, even if another slot is free.
+	Resume  *Held
 	N       func() int
 	Label   string
 	Command string
@@ -401,7 +404,9 @@ func acquireWith(ctx context.Context, req Request, st *waitState) (*Held, error)
 			}
 		}
 		if pos == 1 && !holding && !releaseAhead {
-			if req.Fast {
+			if req.Resume != nil {
+				held, e = req.Resume.tryResume(n, rec)
+			} else if req.Fast {
 				held, e = tryAcquireFast(rec)
 			} else {
 				held, e = tryAcquire(n, rec)
