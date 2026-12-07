@@ -251,4 +251,42 @@ final class AdmiralCarryOverEnvTests: XCTestCase {
         XCTAssertEqual(env[AdmiralTab.carryOverEnvKey], "1")
         XCTAssertEqual(AdmiralTab.carryOverEnvKey, "COMMANDEM_CHAT_CARRY_OVER_SESSION")
     }
+
+    func testAdmiralNamespaceExportsAdmiralLaneRole() {
+        let ns = AdmiralTab.ensureNamespace(host: "Commandem")
+        // An orchestrator Role on the Admiral tab must not override admiral:
+        // an explicit coordinator export would win over the carry-over marker.
+        ChatTabRolePrefs.setRole("orchestrator", project: ns, preferenceKey: "")
+        var env = [AdmiralTab.laneRoleEnvKey: "coordinator"]
+        AdmiralTab.exportLaneRole(into: &env, namespace: "SomeOtherChat")
+        XCTAssertNil(env[AdmiralTab.laneRoleEnvKey], "a stale value is removed for ordinary chats")
+        AdmiralTab.exportLaneRole(into: &env, namespace: ns)
+        XCTAssertEqual(env[AdmiralTab.laneRoleEnvKey], OperationalLaneRole.admiral.rawValue)
+        XCTAssertEqual(AdmiralTab.laneRoleEnvKey, "COMMANDEM_CHAT_LANE_ROLE")
+    }
+
+    func testOrchestratorRoleExportsCoordinatorLaneRole() {
+        let pane = "Commandem"
+        let tab = "Commandem\u{1}coord"
+        var env = [AdmiralTab.laneRoleEnvKey: "worker"]
+        ChatTabRolePrefs.setRole("orchestrator", project: pane, preferenceKey: "")
+        AdmiralTab.exportLaneRole(into: &env, namespace: pane)
+        XCTAssertEqual(env[AdmiralTab.laneRoleEnvKey], OperationalLaneRole.coordinator.rawValue,
+                       "a single-tab pane whose Role is orchestrator is the coordinator lane")
+
+        ChatTabRolePrefs.setRole("orchestrator", project: pane, preferenceKey: tab)
+        env[AdmiralTab.laneRoleEnvKey] = "worker"
+        AdmiralTab.exportLaneRole(into: &env, namespace: tab)
+        XCTAssertEqual(env[AdmiralTab.laneRoleEnvKey], OperationalLaneRole.coordinator.rawValue,
+                       "a tab whose Role is orchestrator exports coordinator")
+
+        ChatTabRolePrefs.setRole("developer", project: pane, preferenceKey: tab)
+        AdmiralTab.exportLaneRole(into: &env, namespace: tab)
+        XCTAssertNil(env[AdmiralTab.laneRoleEnvKey], "a developer tab is an ordinary lane")
+
+        ChatTabRolePrefs.setRole(nil, project: pane, preferenceKey: tab)
+        env[AdmiralTab.laneRoleEnvKey] = "coordinator"
+        AdmiralTab.exportLaneRole(into: &env, namespace: tab)
+        XCTAssertNil(env[AdmiralTab.laneRoleEnvKey], "a cleared Role drops a stale coordinator export")
+    }
 }
