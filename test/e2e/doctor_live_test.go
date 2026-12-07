@@ -766,7 +766,12 @@ func TestDoctorLiveModesOtherProvidersNeverPassUnobservedSteps(t *testing.T) {
 	t.Parallel()
 	le := newLiveEnv(t)
 	le.addAccount(t, "antigravity", "work")
-	stdout, stderr, code := le.run(t, nil, "doctor", "--live", "--modes", "--yes", "--json")
+	work := filepath.Join(le.sup, "agent-accounts", "antigravity", "work")
+	// Plan can run before any mode has created the provider state directory.
+	if err := os.MkdirAll(filepath.Join(work, ".gemini"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, code := le.run(t, []string{"FAKE_AGY_DOCTOR_HOME_LOG=1"}, "doctor", "--live", "--modes", "--yes", "--json")
 	if code != 0 {
 		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
@@ -793,9 +798,10 @@ func TestDoctorLiveModesOtherProvidersNeverPassUnobservedSteps(t *testing.T) {
 		}
 	}
 	// The named Antigravity account's turns ran under its own home.
-	work := filepath.Join(le.sup, "agent-accounts", "antigravity", "work")
+	// Read evidence inside the selected account's write wall; the shared fake
+	// log is outside that wall and cannot record every sandboxed mode's turn.
 	saw := 0
-	for _, ev := range le.fakeLog(t) {
+	for _, ev := range readDoctorFakeEvents(t, filepath.Join(work, ".gemini", "fake-doctor-home.jsonl")) {
 		if ev["event"] == "doctor-live" && ev["agent"] == "antigravity" {
 			if homes, _ := ev["homes"].(map[string]any); homes["HOME"] == work {
 				saw++
