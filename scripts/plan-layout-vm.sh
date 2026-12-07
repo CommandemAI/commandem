@@ -11,10 +11,11 @@ vm="${COMMANDEM_TEST_VM:-${COMMANDEM_VM_NAME:-commandem-tahoe27-qa}}"
 work="$(mktemp -d /private/tmp/plan-layout-vm.XXXXXX)"; trap 'rm -rf "$work"; vm_gate_release' EXIT
 xcrun swiftc -O "$here/plan-layout-vm/axframes.swift" -o "$work/axframes" && codesign --force --sign - "$work/axframes" >/dev/null 2>&1 || { echo "plan-layout-vm: could not build axframes" >&2; exit 1; }
 mkdir -p "$work/stage/plan-layout-vm"; cp "$here"/plan-layout-vm/*.sh "$work/stage/plan-layout-vm/"; cp "$work/axframes" "$work/stage/plan-layout-vm/"
-python3 "$here/cw_harbor_stage.py" "$work/cw" /Users/admin/commandem-vm/run >/dev/null || { echo "plan-layout-vm: could not stage the Harbor fleet" >&2; exit 1; }
+guest_run="/Users/${COMMANDEM_VM_USER:-admin}/commandem-vm/run"
+python3 "$here/cw_harbor_stage.py" "$work/cw" "$guest_run" >/dev/null || { echo "plan-layout-vm: could not stage the Harbor fleet" >&2; exit 1; }
 out="${PLAN_LAYOUT_OUT:-$work/out}"; mkdir -p "$out"
 "$here/vm-run.sh" --stage-extra "$work/cw/live-support" --stage-extra "$work/cw/cw-fleet" --stage-extra "$work/cw/cw-home" \
-  --stage-extra "$work/stage/plan-layout-vm" --fetch "measure-out:$out" --run-timeout 600 -- bash /Users/admin/commandem-vm/run/plan-layout-vm/guest.sh
+  --stage-extra "$work/stage/plan-layout-vm" --fetch "measure-out:$out" --run-timeout 600 -- bash ../plan-layout-vm/guest.sh
 [ -f "$out/plan.dump.txt" ] || { echo "plan-layout-vm: no dump came back from the VM" >&2; exit 1; }
 [ -n "${PLAN_LAYOUT_OUT:-}" ] && cp "$out/plan.dump.txt" "$PLAN_LAYOUT_OUT/" 2>/dev/null
 python3 "$here/plan_layout_check.py" "$out/plan.dump.txt"
