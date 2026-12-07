@@ -1240,6 +1240,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("always", false, "Remember the answer: with a claim warning, proceed without warning; with stop --all, do not ask again.")
 				fs.Bool("done", false, "With leave: the lane claims it finished.")
 				fs.String("stopped", "", "With leave: the lane left without finishing, with the reason.")
+				fs.Bool("force", false, "With close: close even while members are running or waiting, finalizing them (never signals a process) and naming each one.")
 				fs.Bool("all", false, "With ls: include closed squadrons. With stop: stop every live member (one confirmation); the squadron closes only if every lane ended or left, otherwise it stays open and each lane is reported.")
 				fs.String("member", "", "With stop: stop only this member.")
 				fs.Bool("dry-run", false, "With stop: show what would be stopped. With fanout: preview without taking slots (default).")
