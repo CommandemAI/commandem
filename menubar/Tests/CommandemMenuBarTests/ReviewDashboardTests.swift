@@ -66,8 +66,10 @@ final class ReviewDashboardTests: XCTestCase {
         let tile = ReviewDashboard.tiles(d.counts, now: now).first { $0.id == "pullRequests" }
         XCTAssertEqual(tile?.value, "Not set up")
         XCTAssertEqual(tile?.detail, "GitHub CLI (gh) is not installed")
+        XCTAssertTrue(tile?.help?.contains("brew install gh") == true)
         let text = String(d.document.text.characters)
         XCTAssertTrue(text.contains("GitHub CLI (gh) is not installed"))
+        XCTAssertTrue(text.contains("brew install gh"))
         XCTAssertFalse(text.contains("could not read"))
     }
 

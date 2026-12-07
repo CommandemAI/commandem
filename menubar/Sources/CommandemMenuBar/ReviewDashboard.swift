@@ -200,7 +200,8 @@ enum ReviewDashboard {
             // No gh on this Mac is a setup fact, not a failed read.
             out.append(OverviewTile(id: "pullRequests", label: "Pull requests", value: "Not set up",
                                     detail: CommandemReviews.ghMissingPhrase, systemImage: "arrow.triangle.pull",
-                                    unknown: true, help: err))
+                                    unknown: true,
+                                    help: "Install it with `brew install gh`, then run `gh auth login`."))
         } else if let err = c.pullRequestError {
             out.append(OverviewTile(id: "pullRequests", label: "Pull requests", value: "Could not read",
                                     detail: BridgeDoc.clip(err.components(separatedBy: "\n").first ?? err, 80),
