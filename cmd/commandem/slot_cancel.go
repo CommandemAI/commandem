@@ -143,5 +143,6 @@ func slotCancelJob(j buildslot.Job) (string, error) {
 	if err := buildslot.WriteJob(cur); err != nil {
 		return "", err
 	}
+	announceSlotCancel(cur)
 	return strings.Join(did, ", "), nil
 }
