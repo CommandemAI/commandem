@@ -283,7 +283,7 @@ func cmdStalled(cmd *cobra.Command, args []string) int {
 		}
 		fmt.Printf("  %-20s %-18s %-8s %-16s idle %-6s %s\n", s.Project, agent, owner, state, s.Idle, s.Suggestion)
 	}
-	fmt.Println("\nNudge an owned one: `commandem nudge <project>`. Adopt an external one with the row's provider and Profile: `commandem chat <project> --agent <agent> [--account <profile>]`.")
+	fmt.Println("\nNudge an owned one: `commandem nudge <project>`. Adopt an external one with the row's provider and account: `commandem chat <project> --agent <agent> [--account <account>]`.")
 	return 0
 }
 

@@ -81,7 +81,7 @@ func cmdLegacyClaudeAccount(args []string, asJSON, console bool) int {
 
 func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON bool) int {
 	if !agentaccount.Supports(agent) {
-		fmt.Fprintf(os.Stderr, "commandem: account profiles are unavailable for --agent %s (supported: claude, codex, gemini, antigravity; grok too)\n", agent)
+		fmt.Fprintf(os.Stderr, "commandem: accounts are unavailable for --agent %s (supported: claude, codex, gemini, antigravity; grok too)\n", agent)
 		return 2
 	}
 	sub := "list"
@@ -254,7 +254,7 @@ func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON boo
 			}
 			return code
 		case "antigravity":
-			fmt.Fprintln(os.Stderr, "commandem: Antigravity logout is interactive and has no native command here; launch this profile with login and sign out inside agy")
+			fmt.Fprintln(os.Stderr, "commandem: Antigravity logout is interactive and has no native command here; launch this account with login and sign out inside agy")
 			return 2
 		default:
 			fmt.Fprintln(os.Stderr, "commandem: Gemini logout is interactive; launch this profile and use its /auth or /logout command")

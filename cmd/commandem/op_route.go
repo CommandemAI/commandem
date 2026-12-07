@@ -236,7 +236,7 @@ func opRouteCaptureBinding(row roleRow, account, source string) (operation.Route
 		profile, err = agentaccount.ResolveInspection(row.Agent, account)
 	}
 	if err != nil {
-		return operation.RouteBinding{}, roleRow{}, opRouteFailure("profile_unavailable", "select an existing unambiguous Profile in the local agent account registry")
+		return operation.RouteBinding{}, roleRow{}, opRouteFailure("profile_unavailable", "select an existing unambiguous account in the local agent account registry")
 	}
 	home, err := filepath.EvalSymlinks(profile.Home)
 	if err != nil || !filepath.IsAbs(home) {

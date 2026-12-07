@@ -589,7 +589,7 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		return 2
 	}
 	if refresh && !usageTarget.Managed {
-		fmt.Fprintln(os.Stderr, "commandem: CLAUDE_CONFIG_DIR selects an unregistered Claude home; choose a registered Profile with --account before refreshing quota")
+		fmt.Fprintln(os.Stderr, "commandem: CLAUDE_CONFIG_DIR selects an unregistered Claude home; choose a registered account with --account before refreshing quota")
 		return 2
 	}
 	claudeAccount := usageTarget.Account
