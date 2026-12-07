@@ -112,56 +112,60 @@ func IdleLanesWithReadyWork(now time.Time, minutes int, lanes []AdmIdleLane, wor
 	return hit
 }
 
-// IdleLaneTriggers returns at most one escalation naming every idle lane whose
-// project has ready work, plus the top ready task per project. Its ID is a hash
-// of the idle lane set, so the watch's open-set debounces it: the same set
-// wakes once, a changed set is a new wake.
+// IdleLaneTriggers returns one escalation per idle lane whose project has
+// ready work, each naming the top ready task of its project. Each ID is a
+// hash of that lane's key alone, so the watch's open set debounces per lane:
+// a lane that stays idle wakes once however the other lanes come and go, and
+// a lane that newly idles is a new wake. (One escalation for the whole set,
+// keyed on the set, re-woke a single continuously idle lane every time a
+// sibling crossed the threshold: 5 wakes in 50 minutes, 2026-12-07.)
 func IdleLaneTriggers(now time.Time, minutes int, lanes []AdmIdleLane, work []AdmReadyWork) []AdmiralEscalation {
 	if minutes <= 0 {
 		minutes = AdmIdleLaneMinutes
 	}
 	threshold := time.Duration(minutes) * time.Minute
-	ready := readyByProject(work)
-	hit := IdleLanesWithReadyWork(now, minutes, lanes, work)
-	if len(hit) == 0 {
-		return nil
+	ready := map[string]AdmReadyWork{}
+	for _, w := range work {
+		if w.Count > 0 && w.Top != "" {
+			ready[w.Project] = w
+		}
+	}
+	var hit []AdmIdleLane
+	for _, l := range lanes {
+		if idleLaneExcluded[strings.ToLower(l.Name)] || l.IdleSince.IsZero() || l.Key == "" || l.Parked(now) {
+			continue
+		}
+		if age := now.Sub(l.IdleSince); age <= threshold {
+			continue
+		}
+		if _, ok := ready[l.Project]; ok {
+			hit = append(hit, l)
+		}
 	}
 	sort.Slice(hit, func(i, j int) bool { return hit[i].Key < hit[j].Key })
-	h := sha256.New()
-	var since time.Time
-	byProject := map[string][]string{}
+	var out []AdmiralEscalation
 	for _, l := range hit {
-		fmt.Fprintln(h, l.Key)
-		if since.IsZero() || l.IdleSince.Before(since) {
-			since = l.IdleSince
+		w := ready[l.Project]
+		top := fmt.Sprintf("%q", w.Top)
+		if w.TopTaskID != "" {
+			top += " (" + w.TopTaskID + ")"
 		}
 		label := l.Name
 		if label == "" {
 			label = l.Agent + " in " + l.Project
 		}
-		byProject[l.Project] = append(byProject[l.Project], fmt.Sprintf("%s (idle %s)", label, dur(now.Sub(l.IdleSince))))
+		h := sha256.New()
+		fmt.Fprintln(h, l.Key)
+		ref := fmt.Sprintf("idle:%x", h.Sum(nil)[:6])
+		out = append(out, AdmiralEscalation{
+			ID: TriggerIdleLaneReadyWork + ":" + ref, Trigger: TriggerIdleLaneReadyWork, Level: 0,
+			Subject: "1 idle lane(s) with ready work",
+			Evidence: "Idle past " + dur(threshold) + " while ready tasks wait. Hand the lane its next task. " +
+				fmt.Sprintf("%s: %s (idle %s); ready %d, top %s (Mission %q)", l.Project, label, dur(now.Sub(l.IdleSince)), w.Count, top, w.Mission),
+			Since: l.IdleSince.UTC(), SourceRef: ref,
+		})
 	}
-	projects := make([]string, 0, len(byProject))
-	for p := range byProject {
-		projects = append(projects, p)
-	}
-	sort.Strings(projects)
-	var parts []string
-	for _, p := range projects {
-		w := ready[p]
-		top := fmt.Sprintf("%q", w.Top)
-		if w.TopTaskID != "" {
-			top += " (" + w.TopTaskID + ")"
-		}
-		parts = append(parts, fmt.Sprintf("%s: %s; ready %d, top %s (Mission %q)", p, strings.Join(byProject[p], ", "), w.Count, top, w.Mission))
-	}
-	ref := fmt.Sprintf("idle:%x", h.Sum(nil)[:6])
-	return []AdmiralEscalation{{
-		ID: TriggerIdleLaneReadyWork + ":" + ref, Trigger: TriggerIdleLaneReadyWork, Level: 0,
-		Subject:  fmt.Sprintf("%d idle lane(s) with ready work", len(hit)),
-		Evidence: "Idle past " + dur(threshold) + " while ready tasks wait. Hand each lane its next task. " + strings.Join(parts, " | "),
-		Since:    since.UTC(), SourceRef: ref,
-	}}
+	return out
 }
 
 // Some roadmap titles spell out a release or owner prerequisite. Match
@@ -215,6 +219,14 @@ func idleTitleDatePending(title string, now time.Time) bool {
 // pending, which made an idle wake name a watching task. Top is the first pending task on a
 // now Mission, else on a next one, in roadmap order.
 func ReadyWorkFor(project string, projects map[string][]registry.Mission, now time.Time) AdmReadyWork {
+	return ReadyWorkExcluding(project, projects, now, nil)
+}
+
+// ReadyWorkExcluding is ReadyWorkFor without the tasks in claimed (durable
+// task IDs a lane already holds on a squadron board). A claimed task is not
+// free work for an idle lane, so it is neither counted nor named as Top: an
+// idle wake told the Admiral to hand a lane a task another lane owned.
+func ReadyWorkExcluding(project string, projects map[string][]registry.Mission, now time.Time, claimed map[string]bool) AdmReadyWork {
 	w := AdmReadyWork{Project: project}
 	missions := projects[project]
 	today := ""
@@ -242,6 +254,9 @@ func ReadyWorkFor(project string, projects map[string][]registry.Mission, now ti
 				if t.TaskState() != registry.TaskStatePending || idleTaskHeld(t) || strings.TrimSpace(t.Title) == "" ||
 					idleTaskDeferral.MatchString(t.Title) || idleTitleDatePending(t.Title, now) {
 					continue
+				}
+				if t.Id != "" && claimed[t.Id] {
+					continue // another lane holds it; not free work
 				}
 				w.Count++
 				if r < rank {
