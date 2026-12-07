@@ -120,6 +120,7 @@ type setupAgentsJSON struct {
 		Result        string   `json:"result"`
 		FailureDetail string   `json:"failure_detail"`
 		Receipt       string   `json:"receipt"`
+		PathNote      string   `json:"path_note"`
 		SignIn        string   `json:"sign_in_command"`
 		Smoke         *struct {
 			Installed bool   `json:"installed"`
@@ -457,5 +458,49 @@ func TestSetupAgentsPlanSelfGate(t *testing.T) {
 	_, errOut, code := f.run("", []string{"COMMANDEM_AGENT_RUN=1"}, "setup", "agents", "--agent", "muse", "--install", "--plan")
 	if code != 1 || !strings.Contains(errOut, "Run it yourself") {
 		t.Fatalf("exit %d %q", code, errOut)
+	}
+}
+
+// Proves: Antigravity plans as a vendor script run as the user (no sudo), and
+// the plan, shown before any confirmation, says the script edits the shell
+// profile and names the file resolved from $SHELL. The "vendor script" is a
+// local fake served over loopback; no live vendor call is made.
+func TestSetupAgentsAntigravityPlanDisclosesShellProfileEdit(t *testing.T) {
+	f := newSetupAgentsFixture(t)
+	env := []string{
+		"SHELL=/bin/zsh",
+		"COMMANDEM_AGENT_INSTALL_SCRIPT_URL_ANTIGRAVITY=" + f.srv.URL + "/install.sh",
+	}
+
+	out, errOut, code := f.run("", env, "setup", "agents", "--agent", "antigravity", "--install", "--plan", "--json")
+	if code != 0 {
+		t.Fatalf("plan: exit %d out=%s err=%s", code, out, errOut)
+	}
+	r := parseSetupAgents(t, out)
+	if r.Install == nil || r.Install.Result != "planned" || r.Install.Method != "script" {
+		t.Fatalf("plan result: %s", out)
+	}
+	note := r.Install.PathNote
+	for _, want := range []string{"~/.local/bin/agy", "edits your shell profile (~/.zshrc)"} {
+		if !strings.Contains(note, want) {
+			t.Fatalf("plan note lacks %q: %q", want, note)
+		}
+	}
+	if strings.Contains(strings.ToLower(strings.Join(r.Install.Command, " ")+note), "sudo") {
+		t.Fatalf("plan mentions sudo: %v %q", r.Install.Command, note)
+	}
+
+	// The same disclosure appears in the text plan BEFORE the first prompt, so
+	// a "no" at that prompt has already seen it.
+	out, errOut, code = f.run("n\n", env, "setup", "agents", "--agent", "antigravity", "--install")
+	if code == 0 || !strings.Contains(out, "edits your shell profile (~/.zshrc)") {
+		t.Fatalf("text plan lacks the disclosure before the prompt: exit %d\nout=%s\nerr=%s", code, out, errOut)
+	}
+
+	// An unknown shell still discloses, without naming a wrong file.
+	out, _, code = f.run("", []string{"SHELL=/bin/tcsh", "COMMANDEM_AGENT_INSTALL_SCRIPT_URL_ANTIGRAVITY=" + f.srv.URL + "/install.sh"},
+		"setup", "agents", "--agent", "antigravity", "--install", "--plan", "--json")
+	if note := parseSetupAgents(t, out).Install.PathNote; code != 0 || !strings.Contains(note, "edits your shell profile to add") || strings.Contains(note, "(") {
+		t.Fatalf("unknown shell: exit %d out=%s", code, out)
 	}
 }
