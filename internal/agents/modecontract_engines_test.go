@@ -866,7 +866,12 @@ func mcObserve(t *testing.T, adapter, mode string) map[mcStep]mcObservation {
 		}
 	case mcAntigravity:
 		out = mcAgyObserve(w)
-		out[mcAccount] = mcAgyAccount(w)
+		// Policy decisions above remain testable without a seatbelt backend.
+		// Only the account subprocess needs the platform guard; the runner
+		// reports that cell as skipped rather than claiming an observation.
+		if mode == mcPlan || sandbox.Available() {
+			out[mcAccount] = mcAgyAccount(w)
+		}
 	case mcCodex:
 		out = mcCodexObserve(w)
 		out[mcAccount] = mcRouterAccount(w, adapter)
