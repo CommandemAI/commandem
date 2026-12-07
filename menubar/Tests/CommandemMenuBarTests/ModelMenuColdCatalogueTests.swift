@@ -184,7 +184,7 @@ final class ModelMenuColdCatalogueTests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.01))
         }
         let waited = ProcessInfo.processInfo.systemUptime - start
-        XCTFail("WAIT_TIMEOUT waited=\(String(format: "%.2f", waited))s bound=60s")
+        XCTFail("WAIT_TIMEOUT waited=\(String(format: "%.2f", waited))s bound=60s; \(FlakeDiagnostics.load())")
     }
     func testColdMountedClaudeComposerLoadsActualFakeCatalogueWithoutSettings() async throws {
         let cli = try fakeCLI()
