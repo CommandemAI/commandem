@@ -361,6 +361,9 @@ struct ReviewKeyContainer<Content: View>: NSViewRepresentable {
         let view = ReviewKeyContainerView()
         let host = NSHostingView(rootView: content())
         host.translatesAutoresizingMaskIntoConstraints = false
+        // The host fills the container; it must not report its own ideal height as a minimum, or a tall
+        // document pushes the fixed action bar out of the pane (seen when the pane sits in a chrome).
+        host.sizingOptions = []
         view.addSubview(host)
         NSLayoutConstraint.activate([
             host.leadingAnchor.constraint(equalTo: view.leadingAnchor),

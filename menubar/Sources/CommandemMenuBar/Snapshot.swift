@@ -10479,7 +10479,8 @@ enum Snapshot {
         trace("87-review-hosted")
         shot("87-review-hosted", into: dir, size: CGSize(width: 760, height: 620)) {
             SuperPaneChrome(title: WorkPane.review.title, icon: WorkPane.review.icon, host: WorkPaneHost(), contentKey: "review") {
-                ReviewPaneView(model: hostModel, paneHost: WorkPaneHost(), previewInput: BridgeFixtures.review)
+                ReviewPaneView(model: hostModel, paneHost: WorkPaneHost(), previewInput: BridgeFixtures.review,
+                               previewDiff: .ready(ReviewDiffSnapshotCatalog.diff))
             }
         }
         trace("88-review-hosted-empty")
