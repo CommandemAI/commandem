@@ -437,8 +437,12 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 	}
 
 	if control == nil && os.Getenv("COMMANDEM_SLOT_CONTROL") == "1" {
-		// A nested slot must forward the outer runner's cooperative gate pipes.
-		child.ExtraFiles = []*os.File{os.NewFile(3, "slot-lock"), os.NewFile(4, "slot-requests"), os.NewFile(5, "slot-replies")}
+		// Git and other intermediaries may keep the env but close the descriptors.
+		// Forward only a live channel and keep the nested build in its held slot.
+		child.ExtraFiles = inheritedSlotVMFiles()
+		if child.ExtraFiles == nil {
+			child.Env = append(child.Env, "COMMANDEM_SLOT_CONTROL=")
+		}
 	}
 	if !logged {
 		// Already inside a held slot (a hook, a shim): no second slot is taken,
