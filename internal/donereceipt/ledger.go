@@ -161,7 +161,12 @@ func dropLanded(gaps []Row) []Row {
 // touching the same hunks) neither ancestry nor patch-equivalence sees it. So
 // compare content: files whose blob at the head equals the trunk's are landed.
 // No files left means the gap is dropped; otherwise Missing narrows to the
-// areas of the files still differing. Any git failure keeps the row as is.
+// stored areas that the merge-base diff still contains. When that diff still
+// names coverage areas and none of them are on the stored list, the list came
+// from an older base (Lookout #127) and the gap is dropped. A diff with no Go,
+// Swift, or Python file keeps the row: the check cannot reclassify it. The
+// areas of files still differing are not written back: a passing receipt left
+// those off the stored list on purpose. Any git failure keeps the row as is.
 func reconcileContent(r Row) (Row, bool) {
 	if r.Head == "" || r.Worktree == "" {
 		return r, false
@@ -209,8 +214,12 @@ func reconcileContent(r Row) (Row, bool) {
 	}
 	if len(kept) > 0 {
 		r.Missing = kept
+		return r, false
 	}
-	return r, false
+	if len(areas) == 0 {
+		return r, false
+	}
+	return r, true
 }
 
 func landedOnBase(r Row) bool {
