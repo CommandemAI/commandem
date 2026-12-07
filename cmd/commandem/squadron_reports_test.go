@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/squadron"
 )
 
@@ -14,12 +15,33 @@ func captureReportSends(t *testing.T) *[]sentReceipt {
 	t.Helper()
 	var got []sentReceipt
 	prev := squadronReportSend
-	squadronReportSend = func(a, p, text string) error {
-		got = append(got, sentReceipt{a, p, text})
+	squadronReportSend = func(p squadron.PendingReport) error {
+		got = append(got, sentReceipt{p.Address, p.Project, p.Text})
 		return nil
 	}
 	t.Cleanup(func() { squadronReportSend = prev })
 	return &got
+}
+
+// Positive fixtures write real validated transport evidence, separately from
+// the staging-only fixture used by the standalone red regression.
+func captureDeliveredReports(t *testing.T) *[]sentReceipt {
+	t.Helper()
+	got := captureReportSends(t)
+	stage := squadronReportSend
+	squadronReportSend = func(p squadron.PendingReport) error {
+		if err := stage(p); err != nil {
+			return err
+		}
+		return announce.WriteReceipt(reportTransportReceipt(p))
+	}
+	return got
+}
+
+func reportTransportReceipt(p squadron.PendingReport) announce.Receipt {
+	return announce.Receipt{ID: p.NoteID, Project: p.Project, To: p.Address,
+		Outcome: announce.OutcomeDelivered, Reason: announce.ReasonLiveLaneAccepted,
+		MatchingLanes: 1, StagedAt: p.CreatedAt, ResolvedAt: p.CreatedAt}
 }
 
 func reportBoard(t *testing.T, base time.Time) *squadron.Squadron {
@@ -28,7 +50,7 @@ func reportBoard(t *testing.T, base time.Time) *squadron.Squadron {
 	for _, id := range []string{"lead", "fresh", "finisher", "goner", "mute"} {
 		in := squadron.JoinInput{ID: id, Task: "work"}
 		if id == "lead" {
-			in.ChatAddress = "claude@lead-lane"
+			in.ChatAddress = "claude@11111111-1111-4111-8111-111111111111"
 		}
 		if _, err := s.Join(in, base); err != nil {
 			t.Fatal(err)
@@ -49,7 +71,7 @@ func reportBoard(t *testing.T, base time.Time) *squadron.Squadron {
 
 func TestSquadronFlushBatchesEveryEventIntoOneReceipt(t *testing.T) {
 	swarmTestHome(t)
-	sent := captureReportSends(t)
+	sent := captureDeliveredReports(t)
 	base := time.Now().Add(-time.Hour)
 	s := reportBoard(t, base)
 	st := squadron.Open()
@@ -74,7 +96,7 @@ func TestSquadronFlushBatchesEveryEventIntoOneReceipt(t *testing.T) {
 		t.Fatalf("one receipt for done, stale and never-beat together, got %d", len(*sent))
 	}
 	r := (*sent)[0]
-	if r.address != "claude@lead-lane" || r.project != "Example" {
+	if r.address != "claude@11111111-1111-4111-8111-111111111111" || r.project != "Example" {
 		t.Fatalf("receipt must go to the lead lane: %+v", r)
 	}
 	for _, want := range []string{"finisher is done", "goner is stale", "mute joined"} {
@@ -119,7 +141,7 @@ func TestSquadronFlushAfterBeatsOnlySendsNothing(t *testing.T) {
 
 func TestSquadronFlushHoldsFreshEventsThenCloseFlushes(t *testing.T) {
 	swarmTestHome(t)
-	sent := captureReportSends(t)
+	sent := captureDeliveredReports(t)
 	base := time.Now().Add(-10 * time.Minute)
 	s := reportBoard(t, base)
 	st := squadron.Open()
@@ -141,11 +163,11 @@ func TestSquadronFlushHoldsFreshEventsThenCloseFlushes(t *testing.T) {
 	}
 }
 
-func TestSquadronFlushFailureReopensTheBatch(t *testing.T) {
+func TestSquadronFlushFailureKeepsPendingWithoutRetry(t *testing.T) {
 	swarmTestHome(t)
 	prev := squadronReportSend
 	calls := 0
-	squadronReportSend = func(a, p, text string) error {
+	squadronReportSend = func(p squadron.PendingReport) error {
 		calls++
 		if calls == 1 {
 			return errTestSend
@@ -157,8 +179,15 @@ func TestSquadronFlushFailureReopensTheBatch(t *testing.T) {
 	if ok, err := squadronFlushReports(s.ID, time.Now(), squadron.Deps{}); ok || err == nil {
 		t.Fatalf("a failed send reports failure: %v %v", ok, err)
 	}
-	if ok, err := squadronFlushReports(s.ID, time.Now(), squadron.Deps{}); !ok || err != nil {
-		t.Fatalf("the retry sends: %v %v", ok, err)
+	if ok, err := squadronFlushReports(s.ID, time.Now(), squadron.Deps{}); ok || err != nil {
+		t.Fatalf("an ambiguous failure stays pending: %v %v", ok, err)
+	}
+	got, err := squadron.Open().Load(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || got.PendingReport == nil || len(got.ReportBatches) != 0 {
+		t.Fatalf("failed stage must retain its sole claim: calls=%d board=%+v", calls, got)
 	}
 }
 
@@ -176,7 +205,7 @@ func TestSquadronLeadCloseKeepsReceiptWithoutSelfSend(t *testing.T) {
 	st := squadron.Open()
 	var text string
 	if err := st.Update(s.ID, func(cur *squadron.Squadron) error {
-		_, receipt, err := squadronCloseWithReceipt(cur, now, squadron.Deps{}, "claude@lead-lane")
+		_, receipt, err := squadronCloseWithReceipt(cur, now, squadron.Deps{}, "claude@11111111-1111-4111-8111-111111111111")
 		text = receipt
 		return err
 	}); err != nil {
@@ -194,5 +223,229 @@ func TestSquadronLeadCloseKeepsReceiptWithoutSelfSend(t *testing.T) {
 	}
 	if len(got.ReportBatches) != 1 {
 		t.Fatalf("want one persisted receipt, got %v", got.ReportBatches)
+	}
+}
+
+// T19 red-first contract: announce --to returning nil means staged, not
+// delivered. No transport receipt exists in this fixture. Pending state must
+// stay separate from ReportBatches, which the Lookout reads as delivered evidence.
+func TestSquadronFlushStagedSuccessStaysPendingWithoutDuplicate(t *testing.T) {
+	swarmTestHome(t)
+	staged := captureReportSends(t) // nil models CLI exit 0, never a receipt
+	now := time.Now().UTC()
+	s := reportBoard(t, now.Add(-time.Hour))
+	st := squadron.Open()
+	for attempt := 0; attempt < 2; attempt++ {
+		at := now.Add(time.Duration(attempt) * time.Minute)
+		sent, err := squadronFlushReports(s.ID, at, squadron.Deps{})
+		if err != nil {
+			t.Fatalf("attempt %d: %v", attempt+1, err)
+		}
+		if sent {
+			t.Errorf("attempt %d: staged success claimed delivered without a matching transport receipt", attempt+1)
+		}
+		got, err := st.Load(s.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Reported) != 0 || len(got.ReportBatches) != 0 {
+			t.Errorf("attempt %d: staging persisted sent evidence: reported=%d batches=%d", attempt+1, len(got.Reported), len(got.ReportBatches))
+		}
+		if items := squadron.PendingReports(got, squadron.Derive(got, at, squadron.Deps{}), at); len(items) == 0 {
+			t.Errorf("attempt %d: staging consumed the pending events", attempt+1)
+		}
+	}
+	if len(*staged) != 1 {
+		t.Errorf("retry must observe the same pending note, not stage another: stages=%d", len(*staged))
+	}
+}
+
+func TestSquadronPendingRequiresExactTransportEvidence(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*announce.Receipt)
+	}{
+		{"exact", func(r *announce.Receipt) {}},
+		{"wrong-note", func(r *announce.Receipt) { r.ID += "-other" }},
+		{"wrong-project", func(r *announce.Receipt) { r.Project = "Other" }},
+		{"wrong-lane", func(r *announce.Receipt) { r.To = "codex@22222222-2222-4222-8222-222222222222" }},
+		{"wrong-stage", func(r *announce.Receipt) { r.StagedAt = r.StagedAt.Add(-time.Second) }},
+		{"multiple-lanes", func(r *announce.Receipt) { r.MatchingLanes = 2 }},
+		{"future", func(r *announce.Receipt) { r.ResolvedAt = r.ResolvedAt.Add(time.Hour) }},
+		{"before-stage", func(r *announce.Receipt) { r.ResolvedAt = r.StagedAt.Add(-time.Second) }},
+		{"skipped", func(r *announce.Receipt) {
+			r.Outcome = announce.OutcomeSkipped
+			r.Reason = announce.ReasonNoMatchingLiveLane
+			r.MatchingLanes = 0
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			swarmTestHome(t)
+			stages := captureReportSends(t)
+			now := time.Now().UTC()
+			s := reportBoard(t, now.Add(-time.Hour))
+			if sent, err := squadronFlushReports(s.ID, now, squadron.Deps{}); sent || err != nil {
+				t.Fatalf("stage: %v %v", sent, err)
+			}
+			st := squadron.Open()
+			before, err := st.Load(s.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if before.PendingReport == nil {
+				t.Fatal("missing durable pending note")
+			}
+			p := *before.PendingReport
+			r := reportTransportReceipt(p)
+			tc.mutate(&r)
+			if err := announce.WriteReceipt(r); err != nil {
+				t.Fatal(err)
+			}
+			sent, err := squadronFlushReports(s.ID, now.Add(time.Minute), squadron.Deps{})
+			if err != nil || sent != (tc.name == "exact") {
+				t.Fatalf("reconcile: sent=%v err=%v", sent, err)
+			}
+			after, err := st.Load(s.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "exact" {
+				if after.PendingReport != nil || len(after.ReportBatches) != 1 || after.ReportBatches[0].ID != p.NoteID || len(after.Reported) != len(p.Items) {
+					t.Fatalf("exact receipt did not promote original batch: %+v", after)
+				}
+			} else if after.PendingReport == nil || after.PendingReport.NoteID != p.NoteID || len(after.ReportBatches) != 0 || len(after.Reported) != 0 {
+				t.Fatalf("mismatched evidence changed claim: %+v", after)
+			}
+			if sent, err := squadronFlushReports(s.ID, now.Add(2*time.Minute), squadron.Deps{}); sent || err != nil || len(*stages) != 1 {
+				t.Fatalf("duplicate promotion or attempt: sent=%v stages=%d err=%v", sent, len(*stages), err)
+			}
+		})
+	}
+}
+
+func TestSquadronPendingPersistedBeforeStageAndRacingFlush(t *testing.T) {
+	swarmTestHome(t)
+	now := time.Now().UTC()
+	s := reportBoard(t, now.Add(-time.Hour))
+	prev := squadronReportSend
+	t.Cleanup(func() { squadronReportSend = prev })
+	calls := 0
+	squadronReportSend = func(p squadron.PendingReport) error {
+		calls++
+		got, err := squadron.Open().Load(s.ID)
+		if err != nil {
+			return err
+		}
+		if got.PendingReport == nil || got.PendingReport.NoteID != p.NoteID || got.PendingReport.Text != p.Text || len(got.Reported) != 0 || len(got.ReportBatches) != 0 {
+			t.Fatalf("stage ran before durable claim: %+v", got)
+		}
+		// Reenter while the first stage is in flight, including after a reload.
+		if sent, err := squadronFlushReports(s.ID, now, squadron.Deps{}); sent || err != nil {
+			t.Fatalf("racing flush: %v %v", sent, err)
+		}
+		return nil
+	}
+	if sent, err := squadronFlushReports(s.ID, now, squadron.Deps{}); sent || err != nil || calls != 1 {
+		t.Fatalf("stage: %v %v calls=%d", sent, err, calls)
+	}
+}
+
+func TestSquadronLeadCloseSupersedesPendingReceipt(t *testing.T) {
+	swarmTestHome(t)
+	stages := captureReportSends(t)
+	now := time.Now().UTC()
+	s := reportBoard(t, now.Add(-time.Hour))
+	if _, err := squadronFlushReports(s.ID, now, squadron.Deps{}); err != nil {
+		t.Fatal(err)
+	}
+	st := squadron.Open()
+	before, err := st.Load(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.PendingReport == nil {
+		t.Fatal("missing claim")
+	}
+	p := *before.PendingReport
+	if err := st.Update(s.ID, func(cur *squadron.Squadron) error {
+		_, text, err := squadronCloseWithReceipt(cur, now, squadron.Deps{}, p.Address)
+		if !strings.Contains(text, "squadron closed") {
+			t.Fatalf("missing local close: %q", text)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := announce.WriteReceipt(reportTransportReceipt(p)); err != nil {
+		t.Fatal(err)
+	}
+	if sent, err := squadronFlushReports(s.ID, now, squadron.Deps{}); sent || err != nil || len(*stages) != 1 {
+		t.Fatalf("late receipt replay: %v %v", sent, err)
+	}
+	got, err := st.Load(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.PendingReport != nil || len(got.ReportBatches) != 1 {
+		t.Fatalf("local receipt lost: %+v", got)
+	}
+}
+
+// Exercise the production stager with private support state. This is a file
+// fixture only: no app watcher, subprocess, live lane or provider is involved.
+func TestSquadronPendingStagesStableAnnounceIdentity(t *testing.T) {
+	swarmTestHome(t)
+	now := time.Now().UTC()
+	s := reportBoard(t, now.Add(-time.Hour))
+	if sent, err := squadronFlushReports(s.ID, now, squadron.Deps{}); sent || err != nil {
+		t.Fatalf("stage: %v %v", sent, err)
+	}
+	got, err := squadron.Open().Load(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.PendingReport == nil {
+		t.Fatal("missing claim")
+	}
+	p := *got.PendingReport
+	records, err := announce.List()
+	if err != nil || len(records) != 1 {
+		t.Fatalf("stages: %+v %v", records, err)
+	}
+	r := records[0]
+	if r.ID != p.NoteID || r.Project != p.Project || r.To != p.Address || r.Message != p.Text || !r.CreatedAt.Equal(p.CreatedAt) {
+		t.Fatalf("stage differs from durable claim: %+v", r)
+	}
+	if err := announce.WriteReceipt(reportTransportReceipt(p)); err != nil {
+		t.Fatal(err)
+	}
+	if sent, err := squadronFlushReports(s.ID, now, squadron.Deps{}); !sent || err != nil {
+		t.Fatalf("exact receipt: %v %v", sent, err)
+	}
+}
+
+func TestSquadronPendingInterruptedBeforeStageDoesNotRetry(t *testing.T) {
+	swarmTestHome(t)
+	stages := captureReportSends(t)
+	now := time.Now().UTC()
+	s := reportBoard(t, now.Add(-time.Hour))
+	st := squadron.Open()
+	if err := st.Update(s.ID, func(cur *squadron.Squadron) error {
+		_, err := cur.PrepareReport(squadron.PendingReports(cur, squadron.Derive(cur, now, squadron.Deps{}), now), "claude@11111111-1111-4111-8111-111111111111", now)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Models a process stopping after persistence but before the outbound call.
+	if sent, err := squadronFlushReports(s.ID, now, squadron.Deps{}); sent || err != nil || len(*stages) != 0 {
+		t.Fatalf("interrupted claim retried: %v %v stages=%d", sent, err, len(*stages))
+	}
+	got, err := st.Load(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.PendingReport == nil || len(got.ReportBatches) != 0 {
+		t.Fatal("interrupted claim was consumed")
 	}
 }
