@@ -104,6 +104,7 @@
     "event": "restart_requested",
     "automatic_reason": "restart_brief"
   },
+  "lane_continue_line": "Continue your previous response -- it may have been cut off.",
   "chat_lane_states": [
     "busy",
     "idle",

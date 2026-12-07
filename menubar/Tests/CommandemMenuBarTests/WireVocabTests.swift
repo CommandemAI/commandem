@@ -25,6 +25,7 @@ final class WireVocabTests: XCTestCase {
         let chat_modes: [String]
         let chat_mode_display_labels: [String: String]
         let chat_restart: [String: String]
+        let lane_continue_line: String
         let chat_privacy_phases: [String]
         let chat_lane_states: [String]
         let usage_limit_states: [String]
@@ -233,6 +234,7 @@ extension WireVocabTests {
             "antigravity_full_auto_preview": ChatModeDisplayLabel.antigravityFullAutoPreview.rawValue,
         ])
         XCTAssertEqual(v.chat_restart, ["event": ChatRestartVocab.event, "automatic_reason": ChatRestartVocab.automaticReason])
+        XCTAssertEqual(v.lane_continue_line, LaneContinueVocab.line)
         XCTAssertEqual(ChatAutomaticReason.restartBrief.rawValue, ChatRestartVocab.automaticReason)
         assertSetForExtension("autonomy_tiers", AutonomyTierVocab.allCases.map(\.rawValue), v.autonomy_tiers)
         assertSetForExtension("floor_modes", FloorModeVocab.allCases.map(\.rawValue), v.floor_modes)
