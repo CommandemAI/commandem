@@ -34,6 +34,17 @@ fw="$X/Platforms/MacOSX.platform/Developer/Library/Frameworks:$X/Platforms/MacOS
 cp -R "$tests"/*.xctest "$dbg/" 2>/dev/null
 cp -R "$tests/menubar/." "$repo/menubar/" 2>/dev/null
 bundle="$(ls -d "$dbg"/*.xctest | head -1)"
+# The ordinary cohort hangs in XCTWaiter without a flushed "started." line.
+# The bundle principal writes the current test name as current.txt. swiftpm.sh
+# installs that principal for `swift test`; this direct xctest launch does not.
+plist="$bundle/Contents/Info.plist"
+[ -e "$plist" ] || /usr/bin/plutil -create xml1 "$plist"
+principal="$(/usr/bin/plutil -extract NSPrincipalClass raw "$plist" 2>/dev/null || true)"
+case "$principal" in
+  "") /usr/bin/plutil -insert NSPrincipalClass -string CommandemXCTestHangWatchdog "$plist" ;;
+  CommandemXCTestHangWatchdog) ;;
+  *) echo "swift-test-batch-vm: HARNESS FAIL: $bundle declares NSPrincipalClass $principal" | tee "$sum"; exit 70 ;;
+esac
 uid="$(id -u)"; user="$(id -un)"
 result=""; worst=0
 for c in ${BATCH_COHORTS:-ordinary relaunch snapshot}; do
@@ -44,6 +55,9 @@ for c in ${BATCH_COHORTS:-ordinary relaunch snapshot}; do
     [ "$c" = relaunch ] && envs="$envs COMMANDEM_LIVE_RELAUNCH_TEST=1 COMMANDEM_STARTUP_HISTORY_TEST=1"
     [ -n "${COMMANDEM_PLANT_TEST_FAILURE:-}" ] && envs="$envs COMMANDEM_PLANT_TEST_FAILURE='$COMMANDEM_PLANT_TEST_FAILURE'"
     mkdir -p "$root/support-$c"
+    wd="$out/watchdog-$c"
+    mkdir -p "$wd"
+    envs="$envs COMMANDEM_XCTEST_WATCHDOG_DIR='$wd'"
     printf '#!/bin/sh\ncd "%s/menubar"\nenv %s "%s" -XCTest "%s" "%s" > "%s" 2>&1\necho $? > "%s/%s.status"\n' \
       "$repo" "$envs" "$xctest" "$classes" "$bundle" "$log" "$out" "$c" > "$root/cohort-$c.sh"
     chmod +x "$root/cohort-$c.sh"; rm -f "$out/$c.status"
@@ -53,7 +67,9 @@ for c in ${BATCH_COHORTS:-ordinary relaunch snapshot}; do
     for _ in $(seq 1 "${BATCH_COHORT_TIMEOUT:-3000}"); do [ -s "$out/$c.status" ] && break; sleep 1; done
     if [ ! -s "$out/$c.status" ]; then
       pkill -TERM -f "$xctest" 2>/dev/null; sleep 3; pkill -KILL -f "$xctest" 2>/dev/null
-      echo "cohort $c exceeded ${BATCH_COHORT_TIMEOUT:-3000}s and was killed (last started test: $(grep 'started\.' "$log" | tail -1 | cut -c1-200))" >> "$log"
+      current="$(tr -d '\n' < "$out/watchdog-$c/current.txt" 2>/dev/null || true)"
+      started="$(grep 'started\.' "$log" | tail -1 | cut -c1-200)"
+      echo "cohort $c exceeded ${BATCH_COHORT_TIMEOUT:-3000}s and was killed (current test: ${current:-unknown}; last started line: ${started:-none})" >> "$log"
       echo 124 > "$out/$c.status"
     fi
     wait "$runner" 2>/dev/null
