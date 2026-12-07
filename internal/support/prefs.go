@@ -149,8 +149,16 @@ type Preferences struct {
 	CarryOverMode string `json:"carry_over_mode,omitempty" toml:"carry_over_mode,omitempty"`
 	// CarryOverLimit is the message count above which carry_over mode resumes
 	// from the session's last compaction summary. 0 means the built-in default.
-	CarryOverLimit int    `json:"carry_over_limit,omitempty" toml:"carry_over_limit,omitzero"`
-	NtfyTopic      string `json:"ntfy_topic,omitempty" toml:"ntfy_topic,omitempty"`
+	CarryOverLimit int `json:"carry_over_limit,omitempty" toml:"carry_over_limit,omitzero"`
+	// Auto-compaction (owner settings, never agent-writable). A chat sends
+	// /compact itself between turns: at the first work boundary once its
+	// context passes CompactBoundaryTokens, at turn end past the hard
+	// CompactCeilingTokens, or after CompactIdleMinutes idle past the boundary
+	// size. Zero means the default.
+	CompactBoundaryTokens int    `json:"compact_boundary_tokens,omitempty" toml:"compact_boundary_tokens,omitzero"`
+	CompactCeilingTokens  int    `json:"compact_ceiling_tokens,omitempty" toml:"compact_ceiling_tokens,omitzero"`
+	CompactIdleMinutes    int    `json:"compact_idle_minutes,omitempty" toml:"compact_idle_minutes,omitzero"`
+	NtfyTopic             string `json:"ntfy_topic,omitempty" toml:"ntfy_topic,omitempty"`
 	// SlackWebhookURL is a REFERENCE to the Slack Incoming Webhook URL, never
 	// the URL itself: `file:<absolute path>` or `keychain:<item>`. A webhook
 	// URL is a bearer secret (anyone holding it can post to the channel), and
@@ -831,6 +839,14 @@ func validatePreferences(p Preferences) error {
 	if p.CarryOverLimit < 0 {
 		return fmt.Errorf("invalid carry_over_limit %d (want a positive message count)", p.CarryOverLimit)
 	}
+	for _, c := range []struct {
+		key string
+		v   int
+	}{{"compact_boundary_tokens", p.CompactBoundaryTokens}, {"compact_ceiling_tokens", p.CompactCeilingTokens}, {"compact_idle_minutes", p.CompactIdleMinutes}} {
+		if c.v < 0 {
+			return fmt.Errorf("invalid %s %d (want a positive number)", c.key, c.v)
+		}
+	}
 	if p.FocusWindow != "" {
 		if d, err := time.ParseDuration(p.FocusWindow); err != nil || d <= 0 {
 			return fmt.Errorf("invalid focus_window %q (want a positive Go duration like 45m or 2h)", p.FocusWindow)
@@ -1047,6 +1063,9 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("chat_resume_pick", p.ChatResumePick, cur.ChatResumePick)
 	setStr("carry_over_mode", p.CarryOverMode, cur.CarryOverMode)
 	setInt("carry_over_limit", p.CarryOverLimit, cur.CarryOverLimit)
+	setInt("compact_boundary_tokens", p.CompactBoundaryTokens, cur.CompactBoundaryTokens)
+	setInt("compact_ceiling_tokens", p.CompactCeilingTokens, cur.CompactCeilingTokens)
+	setInt("compact_idle_minutes", p.CompactIdleMinutes, cur.CompactIdleMinutes)
 	setStr("ntfy_topic", p.NtfyTopic, cur.NtfyTopic)
 	setStr("slack_webhook_url", p.SlackWebhookURL, cur.SlackWebhookURL)
 	setStr("linear_team_id", p.LinearTeamID, cur.LinearTeamID)
@@ -1369,6 +1388,39 @@ func (p Preferences) CarryOverLimitMessages() int {
 		return p.CarryOverLimit
 	}
 	return CarryOverDefaultLimit
+}
+
+// Auto-compaction defaults (owner decision 2026-12-06).
+const (
+	CompactBoundaryDefaultTokens = 250000
+	CompactCeilingDefaultTokens  = 400000
+	CompactIdleDefaultMinutes    = 10
+)
+
+// CompactBoundaryTokensResolved is the context size past which a work
+// boundary (or a long idle) triggers /compact.
+func (p Preferences) CompactBoundaryTokensResolved() int {
+	if p.CompactBoundaryTokens > 0 {
+		return p.CompactBoundaryTokens
+	}
+	return CompactBoundaryDefaultTokens
+}
+
+// CompactCeilingTokensResolved is the hard ceiling that compacts at any turn end.
+func (p Preferences) CompactCeilingTokensResolved() int {
+	if p.CompactCeilingTokens > 0 {
+		return p.CompactCeilingTokens
+	}
+	return CompactCeilingDefaultTokens
+}
+
+// CompactIdleMinutesResolved is how long a chat sits idle past the boundary
+// size before that idle counts as a work boundary.
+func (p Preferences) CompactIdleMinutesResolved() int {
+	if p.CompactIdleMinutes > 0 {
+		return p.CompactIdleMinutes
+	}
+	return CompactIdleDefaultMinutes
 }
 
 // FreshChatContextEnabled resolves the fresh-chat context preference; unset is on.
