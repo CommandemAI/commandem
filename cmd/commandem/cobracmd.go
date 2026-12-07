@@ -242,7 +242,7 @@ func subcommands() []*cobra.Command {
 				fs.String("agent", "", "With setup agents: limit to one catalog agent (claude, codex, gemini, antigravity, grok, copilot, goose, aider, muse).")
 				fs.Bool("install", false, "With setup agents --agent ID: install that missing agent from the vetted catalog (shows the exact source and command; confirms once).")
 				fs.Bool("yes", false, "With --install: skip the confirmation (required with --json).")
-				fs.Bool("plan", false, "With --install (agents or cli): preview only. Shows the exact command, source, publisher and (script installers) the downloaded size and sha256, runs nothing and writes no receipt.")
+				fs.Bool("plan", false, "With --install (agents or cli): preview only. Shows the exact command, source, publisher and (script installers) the downloaded size and sha256, runs nothing and writes no receipt. A script installer that edits your shell profile (Antigravity) says so and names the file first.")
 				fs.String("sha256", "", "With --install of a script installer: refuse unless the downloaded file has this sha256.")
 				fs.Bool("uninstall", false, "With setup cli: remove the commandem link, only if it points into a Commandem app.")
 				fs.Bool("status", false, "With setup cli: show whether the command is installed, and whether another commandem shadows it.")
