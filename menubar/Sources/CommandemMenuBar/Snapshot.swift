@@ -10429,6 +10429,7 @@ enum Snapshot {
         renderChecksGateTiles(into: dir)
         renderBridgeSquadronSamples(into: dir)
         renderDashboardSamples(into: dir)
+        renderReviewDiffSamples(into: dir)
         #if DEBUG
         CoordinationTileFixture.render(into: dir)
         #endif
