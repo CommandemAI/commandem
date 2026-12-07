@@ -73,13 +73,16 @@ func TestBinaryWatchInterval(t *testing.T) {
 	})
 }
 
+// Mission 1310: a dedicated timer must not wake before the binary check is
+// eligible. The old 2s clamp fails the 20s and 60s cases; the 200ms case
+// protects the short override used by replacement-detection fixtures.
 func TestBinaryWatchTick(t *testing.T) {
-	if got := binaryWatchTick(20 * time.Second); got != binaryWatchDefaultTick {
-		t.Errorf("got %v, want the default tick for a large interval", got)
-	}
-	if got := binaryWatchTick(200 * time.Millisecond); got != 200*time.Millisecond {
-		t.Errorf("got %v, want the interval itself when it is smaller than the default tick "+
-			"(an e2e override must not be silently capped slower than it asked for)", got)
+	for _, interval := range []time.Duration{20 * time.Second, 60 * time.Second, 200 * time.Millisecond} {
+		t.Run(interval.String(), func(t *testing.T) {
+			if got := binaryWatchTick(interval); got != interval {
+				t.Errorf("watchdog tick = %v, want resolved check interval %v", got, interval)
+			}
+		})
 	}
 }
 

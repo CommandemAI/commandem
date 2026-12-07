@@ -31,14 +31,6 @@ import (
 	"github.com/CommandemAI/commandem/internal/binwatch"
 )
 
-// binaryWatchDefaultTick is the cadence a binary-watch goroutine polls
-// Changed() at when the resolved re-stat interval is no smaller than this.
-// binwatch.Watcher self-throttles its actual stat() calls to the resolved
-// interval, so polling this often costs nothing extra between real checks;
-// it matches the ppid-watchdog cadence `commandem stream` already uses so
-// every long-lived verb's background goroutines share one polling rhythm.
-const binaryWatchDefaultTick = 2 * time.Second
-
 // binaryWatchEnvDisabled reports whether the binary-swap watchdog should be
 // skipped entirely. COMMANDEM_NO_BINARY_WATCH is the generic opt-out every
 // long-lived verb now honors; legacyEnv, when non-empty, is an older
@@ -75,15 +67,12 @@ func binaryWatchInterval(legacyEnv string) time.Duration {
 	return binwatch.DefaultMinGap
 }
 
-// binaryWatchTick derives the goroutine's poll cadence from the resolved
-// re-stat interval: binaryWatchDefaultTick, unless an e2e override made the
-// interval itself smaller, in which case polling at the interval keeps the
-// override from being silently capped.
+// binaryWatchTick uses the resolved re-stat interval for the dedicated timer.
+// Mission 1310: the former 2s clamp scheduled ten wakeups per default 20s
+// check, nine of which could only hit the watcher's throttle. Keep short
+// overrides intact without scheduling work before a check is eligible.
 func binaryWatchTick(interval time.Duration) time.Duration {
-	if interval < binaryWatchDefaultTick {
-		return interval
-	}
-	return binaryWatchDefaultTick
+	return interval
 }
 
 // startBinaryWatch wires a binwatch.Watcher for the current executable into
