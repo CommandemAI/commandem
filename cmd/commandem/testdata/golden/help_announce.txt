@@ -74,10 +74,11 @@ Flags:
       --archived                 With --history: also list archived (routed, expired or pruned) note records, marked as archived; content-free.
       --as-owner                 Mark the note as sent by you, the owner (header "[operator from the owner]"). Refused from an agent, plugin or chat-tab context. A person at a terminal is marked automatically.
       --branch string            With --kind bounce: the READY branch being sent back.
-      --command string           Send a provider command bare to one exact live lane instead of a note (only: compact). Needs --to provider@UUID and the project; only the owner at a terminal or the current Admiral; refused inside an agent run or plugin.
+      --command string           Send a command to one exact live lane instead of a note (compact: a bare /compact; reload: restart that chat and resume its session, re-reading settings and policy). Needs --to provider@UUID and the project; only the owner at a terminal or the current Admiral; refused inside an agent run or plugin.
       --draft                    Save a NON-LIVE note as a visible pending-note card for next open, instead of skipping it.
       --dry-run                  List the target projects; stage nothing.
       --evidence string          With --ack: the verifying output you ran and saw (quote it; a claim without output is refused).
+      --force                    With --command reload: reload even while a turn is running (interrupts it).
       --from string              Sending provider or exact chat address. Defaults to inherited $COMMANDEM_CHAT_ADDRESS, else $COMMANDEM_CHAT_AGENT.
       --group string             Announce to every project in this group.
   -h, --help                     help for announce
@@ -92,6 +93,7 @@ Flags:
       --not-owner                Never mark the note as the owner's, even from an interactive terminal.
       --options string           Suggested replies shown on the note, separated by | (e.g. "yes|no|later").
       --projects string          Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here).
+      --reason string            With --command reload: why (required; shown in the chat and logged).
       --reason-class string      With --kind bounce: tests_failed, gate_failed, merge_conflict, stale_base, scope_violation, missing_evidence, or other.
       --receipt string           Inspect one retained note by exact correlation ID; accepts only --json and stages nothing.
       --role string              Sender role shown on the note header (orchestrator|developer|debugger|reviewer|planner|tester|researcher). Defaults to the sending tab's own Role ($COMMANDEM_CHAT_ROLE); never guessed.
