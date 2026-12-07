@@ -19,7 +19,7 @@ var announceCommandAuthority = preflightAdmiralLaneControl
 
 // announceCommandRecord is the staged record for a command. The sender is
 // recorded only for the Admiral; the owner's record carries none.
-func announceCommandRecord(id, project, command, to, from string, origin admiralLaneControlOrigin) announce.Record {
+func announceCommandRecord(id, project, command, to, from string, origin admiralLaneControlOrigin, reason string, force bool) announce.Record {
 	rec := announce.Record{
 		ID:        id,
 		Project:   project,
@@ -27,8 +27,10 @@ func announceCommandRecord(id, project, command, to, from string, origin admiral
 		Command:   command,
 		CreatedAt: time.Now().UTC(),
 		To:        to,
+		Reason:    reason,
+		Force:     force,
 	}
-	if origin == admiralLaneAdmiral {
+	if origin == admiralLaneAdmiral || origin == admiralLaneCoordinator {
 		rec.From = from
 	}
 	return rec
@@ -56,18 +58,38 @@ func cmdAnnounceCommand(cmd *cobra.Command, args []string, to, from string) int 
 			return refuse("--" + f + " does not apply to a command")
 		}
 	}
+	reason, _ := cmd.Flags().GetString("reason")
+	force, _ := cmd.Flags().GetBool("force")
+	reason = strings.TrimSpace(reason)
+	if command == announce.CommandReload {
+		if reason == "" {
+			return refuse("reload needs --reason (shown in the chat and logged)")
+		}
+		if strings.ContainsAny(reason, "\r\n") || len([]rune(reason)) > 200 {
+			return refuse("--reason must be one line of at most 200 characters")
+		}
+	} else if cmd.Flags().Changed("reason") || cmd.Flags().Changed("force") {
+		return refuse("--reason and --force do not apply to " + command)
+	}
 	if !announce.ValidLaneAddress(to) {
 		return refuse("needs one exact live --to provider@UUID")
 	}
 	if len(args) != 1 {
 		return refuse("pass the destination project, e.g. `announce --to claude@UUID --command compact <project>` (no message)")
 	}
-	origin, err := announceCommandAuthority()
+	authority := announceCommandAuthority
+	if command == announce.CommandReload {
+		// The coordinator may reload a lane too (the owner and the Admiral always can).
+		authority = func() (admiralLaneControlOrigin, error) {
+			return preflightLaneControl(admiralRegisteredName, coordinatorRegisteredName)
+		}
+	}
+	origin, err := authority()
 	if err != nil {
 		return refuse(err.Error())
 	}
 	if origin == admiralLaneAdmiral && to == from {
-		return refuse("a lane cannot compact itself this way")
+		return refuse("a lane cannot " + command + " itself this way")
 	}
 	projects, err := selectExecProjectsList(false, "", "", "", args[0], nil)
 	if err != nil || len(projects) != 1 {
@@ -76,15 +98,19 @@ func cmdAnnounceCommand(cmd *cobra.Command, args []string, to, from string) int 
 		}
 		return refuse(err.Error())
 	}
-	rec := announceCommandRecord(newAnnounceID(), projects[0].Name, command, to, from, origin)
+	rec := announceCommandRecord(newAnnounceID(), projects[0].Name, command, to, from, origin, reason, force)
 	if err := announce.Write(rec); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: stage %s: %v\n", rec.Project, err)
 		return 1
 	}
 	if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
-		return emitJSON(map[string]any{"staged": 1, "ids": []string{rec.ID}, "command": command, "to": to, "project": rec.Project, "origin": string(origin)})
+		return emitJSON(map[string]any{"staged": 1, "ids": []string{rec.ID}, "command": command, "to": to, "project": rec.Project, "origin": string(origin), "reason": reason, "force": force})
 	}
-	fmt.Printf("Staged /%s for %s (%s).\n  %s\n", command, to, rec.Project, rec.ID)
-	fmt.Println("The menubar app sends it bare through the composer's own send; provider acceptance is not confirmed here. Inspect with `commandem announce --history`.")
+	fmt.Printf("Staged %s for %s (%s).\n  %s\n", command, to, rec.Project, rec.ID)
+	if command == announce.CommandReload {
+		fmt.Println("The menubar app restarts that chat and resumes its session (refused while a turn runs unless --force), says why in the chat and logs the reason. Inspect with `commandem announce --history`.")
+	} else {
+		fmt.Println("The menubar app sends it bare through the composer's own send; provider acceptance is not confirmed here. Inspect with `commandem announce --history`.")
+	}
 	return 0
 }
