@@ -846,7 +846,7 @@ struct WorkModesSettingsView: View {
                         GridRow {
                             Text(ChatAgentPrefs.label(provider))
                             Picker("Primary", selection: dictionaryBinding($draft.providerAccounts, provider)) {
-                                Text("Role default").tag("")
+                                Text(LoadoutWorkerPolicyLabels.tierDefault).tag("")
                                 ForEach(dispatchAccounts(provider: provider,
                                                          selected: draft.providerAccounts[provider] ?? "")) {
                                     Text($0.name).tag($0.name)
@@ -1183,4 +1183,11 @@ extension WorkMode {
             ChatModePrefs.effective(permissionMode, agent: agent), agent: agent)
         return "\(agentLabel) · \(modelLabel) · \(modeLabel)"
     }
+}
+
+/// The Loadout worker policy's "no explicit Profile" choice follows the Tier
+/// (model strength) the Loadout sets (owner decision 2026-12-03: Tier, not
+/// Role). Pinned to contract/vocab.json concept_labels by Stage6MemberLabelsTests.
+enum LoadoutWorkerPolicyLabels {
+    static let tierDefault = "Tier default"
 }
