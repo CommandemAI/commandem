@@ -35,16 +35,30 @@ type admiralLaneControlEvidence struct {
 // must independently authorize its authenticated peer. The returned origin
 // is a label for local diagnostics, never an authority token.
 func preflightAdmiralLaneControl() (admiralLaneControlOrigin, error) {
+	root, rootErr := admiralLaneControlSupportRoot()
+	return preflightAdmiralLaneControlAt(root, rootErr, func() bool { return term.IsTerminal(int(os.Stdin.Fd())) })
+}
+
+// preflightAdmiralLaneControlAt is the testable body: root and its error come
+// from the account lookup, stdinTerminal reports whether the owner is at a
+// terminal.
+func preflightAdmiralLaneControlAt(root string, rootErr error, stdinTerminal func() bool) (admiralLaneControlOrigin, error) {
 	e := admiralLaneControlEnvironment(os.LookupEnv)
 	if err := e.contextRefusal(); err != nil {
 		return "", err
 	}
-	root, err := admiralLaneControlSupportRoot()
-	if err != nil {
-		return "", err
+	if rootErr != nil {
+		return "", rootErr
 	}
 	caller, err := laneid.ObserveControlCaller(filepath.Join(root, "chat_processes.json"), os.Getpid())
 	if err != nil {
+		// The ledger decides only whether the caller is a lane (the Admiral).
+		// Without a terminal, or with a chat hint, the owner path is closed
+		// anyway, so the answer is the authority refusal on every OS, never
+		// a ledger error that depends on this machine's state.
+		if e.chatHint || !stdinTerminal() {
+			return "", fmt.Errorf("lane control requires the owner at a local terminal or the current Admiral")
+		}
 		return "", err
 	}
 	e.complete = true
@@ -52,7 +66,7 @@ func preflightAdmiralLaneControl() (admiralLaneControlOrigin, error) {
 	e.untrackedCommandem = caller.UntrackedCommandem
 	e.appParentVerified = caller.RecordedParentVerified
 	if e.caller == nil {
-		e.interactive = term.IsTerminal(int(os.Stdin.Fd()))
+		e.interactive = stdinTerminal()
 	} else {
 		binding, err := announce.LookupNameAt(filepath.Join(root, "announce_names.json"), admiralRegisteredName)
 		if err != nil {
