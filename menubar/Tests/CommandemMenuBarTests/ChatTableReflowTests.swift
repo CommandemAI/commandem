@@ -119,6 +119,109 @@ final class ChatTableReflowTests: XCTestCase {
         XCTAssertLessThan(test.rect.minY - build.rect.minY, 30, "a one-line row is about one line tall, not 60pt")
     }
 
+    // MARK: visual defects left open by the reflow fix (Mission m-625f8d30)
+
+    private let sample = """
+    Proposed fixes:
+
+    | # | What | Proposed action |
+    |---|---|---|
+    | 1 | Stale install after a relaunch | Compare the running app's start time with the installed bundle before debugging again, then relaunch to update |
+    | 2 | Flaky table layout | Recompute column widths from the live width on every layout pass and wrap the long cells |
+    | 3 | Short | ok |
+
+    Next paragraph sits one block gap under the table.
+    """
+
+    private struct Probe {
+        let text: NSAttributedString
+        let lm: BubbleLayoutManager
+        let tc: NSTextContainer
+        let storage: NSTextStorage
+        let width: CGFloat
+        let dark: Bool
+        func range(_ needle: String) -> NSRange { (text.string as NSString).range(of: needle) }
+        func glyphRect(_ needle: String) -> NSRect {
+            let r = range(needle)
+            return lm.boundingRect(forGlyphRange: lm.glyphRange(forCharacterRange: r, actualCharacterRange: nil), in: tc)
+        }
+        func fragmentRect(_ needle: String) -> NSRect {
+            lm.lineFragmentRect(forGlyphAt: lm.glyphIndexForCharacter(at: range(needle).location), effectiveRange: nil)
+        }
+    }
+
+    private func probe(width: CGFloat, dark: Bool = false) -> Probe {
+        var style = TranscriptDoc.Style(bodySize: 14, designName: "System", agentName: "Codex")
+        style.apply(look: Snapshot.chatLook(for: .conversation, colour: .vivid))
+        style.colour = .vivid; style.dark = dark
+        let text = TranscriptDoc.buildWithRanges([CommandemChat.ChatMessage(role: "assistant", text: sample)],
+                                                 style: style, newMarker: nil).text
+        let storage = NSTextStorage(attributedString: text)
+        let lm = BubbleLayoutManager()
+        let tc = TranscriptBubbleTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude))
+        tc.lineFragmentPadding = 0
+        storage.addLayoutManager(lm); lm.addTextContainer(tc); lm.ensureLayout(for: tc)
+        return Probe(text: text, lm: lm, tc: tc, storage: storage, width: width, dark: dark)
+    }
+
+    /// Off-screen bitmap of the text's backgrounds (what drawBackground paints), top-left origin.
+    private func renderBackgrounds(_ p: Probe, height: CGFloat) -> NSBitmapImageRep {
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(p.width), pixelsHigh: Int(height),
+                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                   colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let ctx = NSGraphicsContext(bitmapImageRep: rep)!
+        // A flipped context made from a CGContext needs the matching transform, or y is mirrored.
+        ctx.cgContext.translateBy(x: 0, y: height); ctx.cgContext.scaleBy(x: 1, y: -1)
+        let flipped = NSGraphicsContext(cgContext: ctx.cgContext, flipped: true)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = flipped
+        NSColor.black.setFill(); NSRect(x: 0, y: 0, width: p.width, height: height).fill()
+        let g = p.lm.glyphRange(for: p.tc)
+        p.lm.drawBackground(forGlyphRange: g, at: .zero)
+        NSGraphicsContext.restoreGraphicsState()
+        return rep
+    }
+
+    private func luma(_ rep: NSBitmapImageRep, _ x: CGFloat, _ y: CGFloat) -> CGFloat {
+        let c = rep.colorAt(x: Int(x), y: Int(y))?.usingColorSpace(.deviceRGB)
+        return ((c?.redComponent ?? 0) + (c?.greenComponent ?? 0) + (c?.blueComponent ?? 0)) / 3
+    }
+
+    /// Defect 1: the table's text started 8pt right of the prose above it (cell padding on top of the lane
+    /// inset). Measured before the fix: prose 12.0, "#" 20.5.
+    func testTableTextAlignsWithTheProseAbove() {
+        for w in [700, 400] as [CGFloat] {
+            let p = probe(width: w)
+            XCTAssertEqual(p.glyphRect("#").minX, p.glyphRect("Proposed fixes").minX, accuracy: 1.5,
+                           "\(w)pt: the first column's text lines up with the prose")
+        }
+    }
+
+    /// Defect 2: the zebra fill of a wrapped row must be one band across the cells, not a patch behind the
+    /// words. Sampled at x=200 (empty space of the What column) on the 3rd wrapped line of the zebra row,
+    /// against the same x on the unfilled "Short" row; the fill is a visible step, not the page color.
+    func testZebraRowIsAFullWidthBandWhenACellWraps() {
+        let p = probe(width: 400, dark: true)
+        let rep = renderBackgrounds(p, height: 520)
+        let band = luma(rep, 200, p.fragmentRect("layout pass").midY)
+        let plain = luma(rep, 200, p.fragmentRect("Short").midY)
+        XCTAssertGreaterThan(abs(band - plain), 0.01, "zebra row fill reaches the empty part of a wrapped row (band \(band), plain \(plain))")
+        let f = p.fragmentRect("layout pass")
+        let right = luma(rep, f.maxX + 3, f.midY)
+        XCTAssertEqual(right, band, accuracy: 0.005, "and the band is one fill across the cells (right of the words \(right))")
+    }
+
+    /// Defect 3: when a column wraps, the table must still use the pane: the last column's right edge
+    /// (its text edge) reaches the prose's trailing edge (width - 12). Measured before the
+    /// fix: 578 of 688 at 700pt, 344 of 388 at 400pt.
+    func testTableUsesTheFullPaneWidthWhenAColumnWraps() {
+        for w in [700, 400] as [CGFloat] {
+            let p = probe(width: w)
+            let f = p.fragmentRect("Recompute")
+            XCTAssertEqual(f.maxX, w - 12, accuracy: 3, "\(w)pt: the last column's text reaches the prose's trailing edge")
+        }
+    }
+
     /// The lane inset moves to the table's margin, not the cell paragraphs, and raising it is idempotent.
     func testLaneInsetIsATableMarginAndIsIdempotent() throws {
         let laid = messageLayout(small, width: 760)
@@ -126,11 +229,11 @@ final class ChatTableReflowTests: XCTestCase {
         let ps = try XCTUnwrap(laid.text.attribute(.paragraphStyle, at: r.location, effectiveRange: nil) as? NSParagraphStyle)
         let table = try XCTUnwrap((ps.textBlocks.first as? NSTextTableBlock)?.table)
         XCTAssertEqual(ps.headIndent, 0, "no indent on the cell paragraph")
-        XCTAssertGreaterThanOrEqual(table.width(for: .margin, edge: .minX), TranscriptDoc.bubbleInset)
+        XCTAssertEqual(table.width(for: .margin, edge: .minX), TranscriptDoc.bubbleInset - TranscriptDoc.tableCellPadding, "lane inset less the cell padding")
         XCTAssertTrue(TranscriptDoc.insetTable(ps, lead: 16, trail: 16), "the operator-note summary pass insets a table the same way")
-        XCTAssertEqual(table.width(for: .margin, edge: .minX), 16)
+        XCTAssertEqual(table.width(for: .margin, edge: .minX), 16 - TranscriptDoc.tableCellPadding)
         XCTAssertTrue(TranscriptDoc.insetTable(ps, lead: 12, trail: 12))
-        XCTAssertEqual(table.width(for: .margin, edge: .minX), 16, "never lowered")
+        XCTAssertEqual(table.width(for: .margin, edge: .minX), 16 - TranscriptDoc.tableCellPadding, "never lowered")
         XCTAssertFalse(TranscriptDoc.insetTable(NSParagraphStyle.default, lead: 16, trail: 16), "prose is left to its indents")
     }
 }
