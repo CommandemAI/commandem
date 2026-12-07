@@ -135,3 +135,52 @@ func TestSchemaStampAmbiguousLegacyEventsKeepBytesAndHideDetail(t *testing.T) {
 		t.Fatalf("ambiguous update changed record bytes, read err=%v", err)
 	}
 }
+
+func TestSchemaStampPendingReportPreservesItemsByKey(t *testing.T) {
+	st, path := unknownSquadronFixture(t)
+	const id = "sq-0000ab12"
+	raw := []byte(`{"schema_version":11,"id":"sq-0000ab12","title":"Board","handle":"board","members":[],
+		"pending_report":{"note_id":"pending-note","address":"lane","project":"p","text":"receipt",
+		"items":[{"key":"removed","kind":"done","text":"old","future_item":"old-only"},
+		         {"key":"retained","kind":"stale","text":"current","future_item":"keep-only"}]}}`)
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.SchemaVersion != 12 || got.PendingReport == nil || got.PendingReport.NoteID != "pending-note" {
+		t.Fatalf("v11 restamp lost the pending receipt or did not advance the schema: %+v", got)
+	}
+	if !errors.Is(legacyRewrite(t, path, 11), ErrNewerSchema) {
+		t.Fatal("v11 writer was not fenced after restamp")
+	}
+	if err := st.Update(id, func(s *Squadron) error {
+		s.PendingReport.Items = s.PendingReport.Items[1:]
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var disk struct {
+		PendingReport struct {
+			NoteID string `json:"note_id"`
+			Items  []struct {
+				Key        string `json:"key"`
+				FutureItem string `json:"future_item"`
+			} `json:"items"`
+		} `json:"pending_report"`
+	}
+	if err := json.Unmarshal(after, &disk); err != nil {
+		t.Fatal(err)
+	}
+	items := disk.PendingReport.Items
+	if disk.PendingReport.NoteID != "pending-note" || len(items) != 1 ||
+		items[0].Key != "retained" || items[0].FutureItem != "keep-only" {
+		t.Fatalf("lost or moved future report item data: %s", after)
+	}
+}

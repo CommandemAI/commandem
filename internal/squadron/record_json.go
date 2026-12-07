@@ -97,6 +97,8 @@ func recordElementKey(typ reflect.Type) []string {
 		return []string{"from"}
 	case reflect.TypeFor[ReportBatch]():
 		return []string{"id"}
+	case reflect.TypeFor[ReportItem]():
+		return []string{"key"}
 	default:
 		return nil
 	}
