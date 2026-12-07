@@ -3,7 +3,7 @@
 # the Tart VM, headless, so the app-launching cohort never touches the owner's desktop
 # (directive 2026-11-28). Same cohort split as `make swift-test-batch`; the guest has no
 # SwiftPM, so the host builds the test bundle (`swiftpm.sh build --build-tests -c debug`,
-# done by the Makefile) and the guest runs it with the xctest binary of the host's Xcode,
+# after acquiring the VM gate) and the guest runs it with the xctest binary of the host's Xcode,
 # shared read-only into the guest (tart --dir; no Xcode is installed in the guest).
 #
 #   host: load gate -> class lists from `swift test list` -> stage bundle + sources ->
@@ -15,14 +15,24 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/.." && pwd)"
 vm="${COMMANDEM_TEST_VM:-${COMMANDEM_VM_NAME:-commandem-tahoe27-qa}}"
+. "$here/vm-gate-guard.sh"
+# Cleanup must be armed before acquisition: resume can wait after taking the VM lock.
+trap vm_gate_release EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+# Neither load admission nor VM ownership waits may consume build capacity.
+vm_gate_slot yield || exit 1
 . "$here/vm-load-gate.sh"
 vm_load_gate "$vm" swift-test-batch-vm || exit $?
 . "$here/vm-orphan-cleanup.sh"; vm_cleanup_orphans
-. "$here/vm-gate-guard.sh"
 export VM_GATE_PGREP_PATTERN='scripts/(live-snapshots-vm|swift-test-batch-vm|soak-vm|packaged-install-check-vm)\.sh'
 vm_gate_acquire "$vm" || exit 1
 work="$(mktemp -d /tmp/commandem-batch-vm.XXXXXX)"
 trap 'rm -rf "$work"; vm_gate_release' EXIT
+# Acquire the VM gate before compiling: another run must finish before this
+# build consumes host capacity or replaces the products that run is using.
+( cd "$repo/menubar" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all commandem slot run --label vm-swift-build -- ./swiftpm.sh build --build-tests -c debug ) || exit $?
 dbg="$repo/menubar/.build/debug"
 bundle="$(ls -d "$dbg"/*.xctest 2>/dev/null | head -1)"
 [ -n "$bundle" ] || { echo "commandem: swift-test-batch-vm FAILED: no .xctest in $dbg. Build first: make swift-test-batch-vm (it builds with --build-tests)" >&2; exit 70; }

@@ -7,10 +7,22 @@
 #   2. any other process whose command line matches $VM_GATE_PGREP_PATTERN (default
 #      live-snapshots-vm.sh), which also catches a run started from an older script without a lock.
 # COMMANDEM_VM_GATE_WAIT=<seconds> waits for the other run instead of refusing at once.
+# The slot runner owns these pipes. Acknowledgment is required in both directions:
+# a VM waiter may yield its build slot, but must regain admission before Swift.
+vm_gate_slot() {
+  [ "${COMMANDEM_SLOT_CONTROL:-}" = 1 ] || return 0
+  local reply
+  if ! printf '%s\n' "$1" >&4 || ! IFS= read -r reply <&5 || [ "$reply" != ok ]; then
+    echo "commandem: VM gate could not $1 the build slot; refusing to continue." >&2
+    return 1
+  fi
+}
+
 vm_gate_acquire() {
   local vm="$1" lock="${VM_GATE_LOCK_DIR:-/tmp}/commandem-vm-gate-$1.lock"
   local pat="${VM_GATE_PGREP_PATTERN:-live-snapshots-vm.sh}"
   local deadline=$((SECONDS + ${COMMANDEM_VM_GATE_WAIT:-0})) why=""
+  vm_gate_slot yield || return 1
   while :; do
     why=""
     if [ -d "$lock" ]; then
@@ -24,6 +36,10 @@ vm_gate_acquire() {
     if [ -z "$why" ] && mkdir "$lock" 2>/dev/null; then
       echo "$$" > "$lock/pid"
       VM_GATE_HELD="$lock"
+      if ! vm_gate_slot resume; then
+        vm_gate_release
+        return 1
+      fi
       return 0
     fi
     [ -z "$why" ] && why="could not take $lock"
