@@ -27,6 +27,12 @@ struct CommandemAccountSection: View {
                     Spacer()
                 }
                 content
+                if let confirmation = model.confirmation {
+                    Label(confirmation, systemImage: "checkmark.circle.fill")
+                        .font(.caption).foregroundStyle(.green)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("commandem.account.confirmation")
+                }
                 if let problem = model.problem {
                     Label(problem, systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(.orange)

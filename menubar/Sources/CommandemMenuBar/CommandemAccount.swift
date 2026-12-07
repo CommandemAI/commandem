@@ -101,6 +101,12 @@ final class CommandemAccountModel: ObservableObject {
     @Published private(set) var state: State = .signedOut
     /// The last thing that went wrong, in words for the owner. Cleared by the next action.
     @Published private(set) var problem: String?
+    /// What the owner just did that succeeded and should be said out loud (a
+    /// deleted account). Cleared by the next action.
+    @Published private(set) var confirmation: String?
+
+    /// The web account page says the same (78f65a108).
+    static let deletedConfirmation = "Your Commandem account is deleted. Its sign-in links no longer work."
 
     let service: URL?
     /// Called when this Mac stops being signed in (sign-out, deletion, a session the service forgot).
@@ -126,11 +132,12 @@ final class CommandemAccountModel: ObservableObject {
     }
 
     /// Snapshot fixtures: a fixed state, no browser, Keychain or network.
-    convenience init(fixture: State, problem: String? = nil) {
+    convenience init(fixture: State, problem: String? = nil, confirmation: String? = nil) {
         self.init(service: URL(string: "https://account.example.test"), web: UnavailableAccountPieces(),
                   tokens: UnavailableAccountPieces(), transport: UnavailableAccountPieces())
         state = fixture
         self.problem = problem
+        self.confirmation = confirmation
     }
 
     var isAvailable: Bool { service != nil }
@@ -209,6 +216,7 @@ final class CommandemAccountModel: ObservableObject {
     func signIn(with provider: CommandemAccountProvider) async {
         guard isAvailable, case .signedOut = state else { return }
         problem = nil
+        confirmation = nil
         let verifier = random(), appState = random()
         var components = URLComponents()
         components.path = "/auth/login/\(provider.rawValue)"
@@ -263,6 +271,7 @@ final class CommandemAccountModel: ObservableObject {
     func signOut() async {
         guard case .signedIn = state else { return }
         problem = nil
+        confirmation = nil
         let token = savedToken()
         tokens.delete()
         state = .signedOut
@@ -302,11 +311,13 @@ final class CommandemAccountModel: ObservableObject {
         guard case .signedIn(let identity) = state, let token = savedToken(),
               let request = request("/v1/account/delete", method: "POST", token: token, json: ["confirm": "delete"]) else { return }
         problem = nil
+        confirmation = nil
         state = .working("Deleting your account…")
         let status = (try? await transport.send(request))?.1 ?? 0
         if status == 204 {
             tokens.delete()
             state = .signedOut
+            confirmation = Self.deletedConfirmation
             onSignedOut?()
         } else {
             state = .signedIn(identity)
