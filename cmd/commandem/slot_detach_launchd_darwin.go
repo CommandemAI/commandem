@@ -4,12 +4,15 @@ package main
 
 import (
 	"bytes"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -34,15 +37,55 @@ const (
 	maxSlotEnvironment = 1 << 20
 )
 
-// slotLaunchdSubmit starts `exe args...` as a launchd job and returns its label.
-// The environment and working directory travel in a 0600 file the child reads
-// and deletes (launchd's own environment is minimal, and a value with a newline
-// or a secret should not sit on a command line).
-func slotLaunchdSubmit(id, exe string, args, env []string, cwd, logPath, envFile string) (string, error) {
+// slotLaunchctl runs launchctl. A var so tests never touch the real launchd.
+var slotLaunchctl = func(args ...string) ([]byte, error) {
 	lc, err := exec.LookPath("launchctl")
 	if err != nil {
-		return "", err
+		return nil, err
 	}
+	return exec.Command(lc, args...).CombinedOutput()
+}
+
+func slotLaunchdDomain() string { return "gui/" + strconv.Itoa(os.Getuid()) }
+
+// slotLaunchdPlist is the one-shot job definition: it runs once at load and
+// launchd never relaunches it. `launchctl submit` has no such option, so a
+// finished job came back 241 times per entry (2026-12-06). KeepAlive is stated
+// false rather than omitted so the intent survives a reader's doubt.
+func slotLaunchdPlist(label string, argv []string, logPath string) []byte {
+	esc := func(s string) string {
+		var b bytes.Buffer
+		_ = xml.EscapeText(&b, []byte(s))
+		return b.String()
+	}
+	var b bytes.Buffer
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
+	b.WriteString(`<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">` + "\n")
+	b.WriteString("<plist version=\"1.0\"><dict>\n")
+	b.WriteString("<key>Label</key><string>" + esc(label) + "</string>\n")
+	b.WriteString("<key>ProgramArguments</key><array>")
+	for _, a := range argv {
+		b.WriteString("<string>" + esc(a) + "</string>")
+	}
+	b.WriteString("</array>\n")
+	b.WriteString("<key>StandardOutPath</key><string>" + esc(logPath) + "</string>\n")
+	b.WriteString("<key>StandardErrorPath</key><string>" + esc(logPath) + "</string>\n")
+	b.WriteString("<key>RunAtLoad</key><true/>\n<key>KeepAlive</key><false/>\n<key>LaunchOnlyOnce</key><true/>\n")
+	b.WriteString("</dict></plist>\n")
+	return b.Bytes()
+}
+
+func slotPlistPath(envFile string) string {
+	return strings.TrimSuffix(envFile, ".env") + ".plist"
+}
+
+// slotLaunchdSubmit starts `exe args...` as a one-shot launchd job and returns
+// its label. A refused bootstrap is an error naming the launchctl failure; it
+// never falls back to `launchctl submit`, which would bring the relaunch loop
+// back. The environment and working directory travel in a 0600 file the child
+// reads and deletes (launchd's own environment is minimal, and a value with a
+// newline or a secret should not sit on a command line).
+func slotLaunchdSubmit(id, exe string, args, env []string, cwd, logPath, envFile string) (string, error) {
 	label := slotLaunchdPrefix + id
 	var b bytes.Buffer
 	for _, e := range env {
@@ -61,17 +104,19 @@ func slotLaunchdSubmit(id, exe string, args, env []string, cwd, logPath, envFile
 	if err := os.WriteFile(envFile, b.Bytes(), 0o600); err != nil {
 		return "", err
 	}
-	// launchd gives the job its own minimal environment, not launchctl's, so the
-	// path to the env file (not a secret) rides on the command line via env(1).
-	argv := []string{"submit", "-l", label, "-o", logPath, "-e", logPath, "--", "/usr/bin/env", slotEnvFileEnv + "=" + envFile, exe}
-	argv = append(argv, args...)
-	cmd := exec.Command(lc, argv...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		// Without a retracted handoff, launchd may already have claimed it.
-		// Do not also start the same command through the setsid fallback.
-		if os.Remove(envFile) == nil {
-			return "", fmt.Errorf("launchctl submit: %v: %s", err, strings.TrimSpace(string(out)))
-		}
+	// launchd gives the job its own minimal environment, so the path to the
+	// env file (not a secret) rides on the command line via env(1).
+	argv := append([]string{"/usr/bin/env", slotEnvFileEnv + "=" + envFile, exe}, args...)
+	plist := slotPlistPath(envFile)
+	if err := os.WriteFile(plist, slotLaunchdPlist(label, argv, logPath), 0o600); err != nil {
+		_ = os.Remove(envFile)
+		return "", err
+	}
+	if out, err := slotLaunchctl("bootstrap", slotLaunchdDomain(), plist); err != nil {
+		// Retract: nothing loaded, so nothing may be left to run later.
+		_ = os.Remove(plist)
+		_ = os.Remove(envFile)
+		return "", fmt.Errorf("launchctl bootstrap %s failed: %v: %s; the detached start is refused (run `commandem slot run` without detaching)", slotLaunchdDomain(), err, strings.TrimSpace(string(out)))
 	}
 	return label, nil
 }
@@ -105,8 +150,18 @@ func slotAdoptLaunchdEnv() (string, error) {
 	}
 	env, err := slotConsumeLaunchdEnvironment(path, id, legacy)
 	if err != nil {
+		// A launchd respawn of a finished job finds its handoff already
+		// consumed. Only that case, with an explicit label that matches the
+		// path launchd was given, returns the label so the entry removes
+		// itself; a mismatched, legacy or malformed request still returns none
+		// and can never remove another job's registration.
+		if !legacy && errors.Is(err, errSlotEnvMissing) && slotJobRecordExists(path, id) {
+			slotAdoptedDir = filepath.Dir(path)
+			return label, err
+		}
 		return "", err
 	}
+	slotAdoptedDir = filepath.Dir(path)
 	cwd := env[slotCwdEnvEntry]
 	if err := os.Chdir(cwd); err != nil {
 		return label, errors.New("cannot enter detached slot job directory")
@@ -121,10 +176,26 @@ func slotAdoptLaunchdEnv() (string, error) {
 	return label, nil
 }
 
+// slotJobRecordExists proves the label belongs to a real job: the job's own
+// record sits beside its handoff path.
+func slotJobRecordExists(path, id string) bool {
+	info, err := os.Lstat(filepath.Join(filepath.Dir(path), id+".json"))
+	return err == nil && info.Mode().IsRegular()
+}
+
+var errSlotEnvMissing = errors.New("handoff file not found")
+
 func slotConsumeLaunchdEnvironment(path, id string, legacy bool) (map[string]string, error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return nil, errors.New("detached slot job environment is missing or unreadable")
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return nil, fmt.Errorf("detached slot job environment %s is missing (already consumed by an earlier launch of this job, or never written): %w", path, errSlotEnvMissing)
+		case errors.Is(err, fs.ErrPermission):
+			return nil, fmt.Errorf("detached slot job environment %s is unreadable: permission denied", path)
+		default:
+			return nil, fmt.Errorf("detached slot job environment %s cannot be opened: %v", path, err)
+		}
 	}
 	defer f.Close()
 	info, err := f.Stat()
@@ -172,12 +243,37 @@ func slotConsumeLaunchdEnvironment(path, id string, legacy bool) (map[string]str
 // slotLaunchdForget drops the finished job from launchd. It is asynchronous:
 // removing a running job stops it, and by now the result is recorded.
 func slotLaunchdForget(label string) {
-	if label == "" {
-		return
+	if cmd := slotLaunchdForgetCommand(label); cmd != nil {
+		_ = cmd.Start()
 	}
-	if lc, err := exec.LookPath("launchctl"); err == nil {
-		_ = exec.Command(lc, "remove", label).Start()
+	slotRemoveAdoptedPlist(label)
+}
+
+// slotAdoptedDir is the jobs directory the verified handoff came from, so the
+// finished job can delete its own one-shot plist.
+var slotAdoptedDir string
+
+func slotRemoveAdoptedPlist(label string) {
+	id, ok := strings.CutPrefix(label, slotLaunchdPrefix)
+	if ok && slotAdoptedDir != "" && buildslot.ValidJobID(id) {
+		_ = os.Remove(filepath.Join(slotAdoptedDir, id+".plist"))
 	}
+}
+
+// slotLaunchdForgetCommand builds the unload in its own session. launchd kills
+// whatever is left in a finished job's process group, so an unload left in the
+// job's group never ran. Only a slot-job label is ever unloaded.
+func slotLaunchdForgetCommand(label string) *exec.Cmd {
+	if label == "" || !strings.HasPrefix(label, slotLaunchdPrefix) || !buildslot.ValidJobID(strings.TrimPrefix(label, slotLaunchdPrefix)) {
+		return nil
+	}
+	lc, err := exec.LookPath("launchctl")
+	if err != nil {
+		return nil
+	}
+	cmd := exec.Command(lc, "bootout", slotLaunchdDomain()+"/"+label)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	return cmd
 }
 
 func slotEnvFilePath(jobsDir, id string) string { return filepath.Join(jobsDir, id+".env") }
