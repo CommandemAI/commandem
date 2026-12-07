@@ -674,17 +674,31 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 				if sk, _ := cmd.Flags().GetString("step-kind"); sk != "" {
 					t.StepKind = strings.ToLower(strings.TrimSpace(sk))
 				}
-				t.Anchor, _ = cmd.Flags().GetString("anchor")
-				// Resolve the asking message NOW; a click-time "latest" drifts
-				// to whatever the chat said last. Old data keeps "latest".
-				if t.ChatSession != "" && t.Anchor == "" {
-					res := ownerask.Resolve(ownerask.Options{
-						ChatRef: t.ChatSession, WorkingDir: p.WorkingDir, Project: p.Name,
-						PrivacyMode: os.Getenv("COMMANDEM_PRIVACY_MODE"), Now: time.Now()})
-					t.Anchor = res.Anchor
-					if t.Anchor == "" {
-						t.Anchor = "latest"
+				rawAnchor, _ := cmd.Flags().GetString("anchor")
+				rawAnchor = strings.TrimSpace(rawAnchor)
+				// The word latest is not a message. Click-time resolution
+				// lands on whatever the chat said last. A sender passes the
+				// uuid it already knows. Old rows may still say latest.
+				if strings.EqualFold(rawAnchor, "latest") {
+					fmt.Fprintln(os.Stderr, "commandem: --anchor latest is not a message. Pass the message uuid the sender already knows: --anchor uuid:<id>.")
+					return 2
+				}
+				t.Anchor = rawAnchor
+				askOpts := ownerask.Options{
+					ChatRef: t.ChatSession, WorkingDir: p.WorkingDir, Project: p.Name,
+					PrivacyMode: os.Getenv("COMMANDEM_PRIVACY_MODE"), Now: time.Now()}
+				if strings.HasPrefix(t.Anchor, ownerask.AnchorPrefix) {
+					if len(t.Anchor) == len(ownerask.AnchorPrefix) {
+						fmt.Fprintln(os.Stderr, "commandem: --anchor uuid: needs the message uuid the sender already knows.")
+						return 2
 					}
+					res := ownerask.ExcerptFor(askOpts, t.Anchor)
+					t.AskExcerpt, t.AskExcerptAt, t.AnchorNote = res.Excerpt, res.ExcerptAt, res.Note
+				} else if t.ChatSession != "" && t.Anchor == "" {
+					// No sender uuid: still name the last assistant message
+					// now, when one can be read. A miss stays blank.
+					res := ownerask.Resolve(askOpts)
+					t.Anchor = res.Anchor
 					t.AskExcerpt, t.AskExcerptAt, t.AnchorNote = res.Excerpt, res.ExcerptAt, res.Note
 				}
 			}
