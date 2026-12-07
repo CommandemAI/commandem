@@ -79,3 +79,56 @@ Concrete blocker: parent must compile the combined CLI overlays and run the
 focused affected e2e cases in its authorized test window. This task cannot claim
 those tests green, prove a current inventory timeout, or mark the Mission task
 done. Parent owns roadmap recording and mandatory commit gates.
+
+## Nil-context regression handoff (December 6)
+
+Receipt `linux-go-test.8ap_zgei` exits 1: both
+`TestSquadronAutoCloseAfterMainLands` and
+`TestSquadronAutoCloseReportsLatestLoadDeferral` panic during squadron join in
+generated `gitstate.go:163`. The stack shows `ObserveGit` passing nil through
+`gitRaw` into `e2ePhasegitstate`. The observer dereferences nil at `Deadline`,
+before the subprocess runs; its entry and completion `Err` calls are unsafe
+too. This is an instrumentation failure, not evidence of a load timeout.
+
+The probe now maps nil to `context.Background()` in its own local argument.
+The command still receives its original context and deadline. Runtime controls
+exercise the generated gitstate helper with nil success and ordinary error,
+requiring `bounded=false`, `remaining_ns=0`, nil context errors, and the correct
+failure flag. Existing live/expired context controls remain to catch accidental
+normalization of non-nil contexts.
+
+No builds or tests were run on the Mac for this patch. Root owns exclusive EC2
+verification and the commit gate. Run the following from the repository root
+in the authorized EC2 checkout, sequentially through its build slot. Red uses
+the pre-fix generator and the new controls; expect a nil-pointer panic, not a
+compile failure. The temporary file is removed even on failure.
+
+```sh
+(
+  set -eu
+  red=test/e2e/phase_trace_red_control_test.go
+  test ! -e "$red"
+  trap 'rm -f "$red"' EXIT
+  git show b71b5ccb011bf40475c72d83091b75ff9ff56459:test/e2e/phase_trace_overlay_test.go > "$red"
+  commandem slot run --label phase-nil-red -- env COMMANDEM_GO_JOBS=2 ./scripts/git-hooks/go-test-capped.sh "$red" ./test/e2e/phase_trace_overlay_checks_test.go -count=1 -v -run '^TestPhaseTraceRuntimeControls$'
+)
+```
+
+Green uses the fixed generator; require all six runtime observations and the
+source-preservation controls to pass:
+
+```sh
+commandem slot run --label phase-nil-green -- env COMMANDEM_GO_JOBS=2 ./scripts/git-hooks/go-test-capped.sh ./test/e2e/phase_trace_overlay_test.go ./test/e2e/phase_trace_overlay_checks_test.go -count=1 -v
+```
+
+Then run the focused instrumented e2e gate above, retaining nonempty traces,
+and repeat that selection with `COMMANDEM_E2E_PHASE_TRACE_DIR` unset. Neither
+green is claimed yet. A passing nil-context control repairs the instrument;
+it does not establish the underlying load mechanism. That still requires a
+reproduced failing call, its phase trace before/after context state and timing,
+and contemporaneous host load/process evidence. Distinguish inherited expired
+budgets, expiry during the call, and errors with live contexts. Linux results
+alone cannot establish macOS lsof latency; that needs an authorized capture
+on the affected platform. Preserve raw output and traces with the tested
+revision and environment. Root owns roadmap updates outside this patch's
+`test/e2e` scope.

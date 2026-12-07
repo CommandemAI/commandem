@@ -86,16 +86,17 @@ func TestPhaseTraceOverlayOptInAndComposition(t *testing.T) {
 // These controls distinguish a pre-exhausted shared budget from a deadline
 // reached during a call and from an ordinary error with a live context.
 func TestPhaseTraceRuntimeControls(t *testing.T) {
-	data, err := os.ReadFile("../../internal/workbench/busy.go")
+	// Exercise the helper that panicked in ObserveGit's nil-context path.
+	data, err := os.ReadFile("../../internal/squadron/gitstate.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	traceDir := t.TempDir()
-	source, err := instrumentPhaseSource("busy.go", string(data), traceDir)
+	source, err := instrumentPhaseSource("gitstate.go", string(data), traceDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	helper := source[strings.Index(source, "func e2ePhasebusy"):]
+	helper := source[strings.Index(source, "func e2ePhasegitstate"):]
 	dir := t.TempDir()
 	program := `package trace
 import ("context"; "fmt"; "os"; "time")
@@ -105,15 +106,17 @@ import ("context"; "errors"; "testing"; "time")
 type controlledContext struct { context.Context; expired bool }
 func (c *controlledContext) Err() error { if c.expired { return context.DeadlineExceeded }; return nil }
 func TestControls(t *testing.T) {
- e2ePhasebusy(context.Background(), "success")(nil)
- e2ePhasebusy(context.Background(), "ordinary-error")(errors.New("fixture"))
+ e2ePhasegitstate(context.Background(), "success")(nil)
+ e2ePhasegitstate(context.Background(), "ordinary-error")(errors.New("fixture"))
  expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
  defer cancel()
- e2ePhasebusy(expired, "already-expired")(expired.Err())
+ e2ePhasegitstate(expired, "already-expired")(expired.Err())
  during := &controlledContext{Context: context.Background()}
- finish := e2ePhasebusy(during, "expired-during")
+ finish := e2ePhasegitstate(during, "expired-during")
  during.expired = true
  finish(during.Err())
+ e2ePhasegitstate(nil, "nil-success")(nil)
+ e2ePhasegitstate(nil, "nil-error")(errors.New("fixture"))
 }
 `
 	for name, body := range map[string]string{"trace.go": program, "trace_test.go": controls} {
@@ -137,14 +140,16 @@ func TestControls(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(log)), "\n")
-	if len(lines) != 4 {
-		t.Fatalf("expected four observations: %s", log)
+	if len(lines) != 6 {
+		t.Fatalf("expected six observations: %s", log)
 	}
 	for i, want := range []string{
 		`context_before="<nil>" context_after="<nil>" failed=false`,
 		`context_before="<nil>" context_after="<nil>" failed=true`,
 		`context_before="context deadline exceeded" context_after="context deadline exceeded" failed=true`,
 		`context_before="<nil>" context_after="context deadline exceeded" failed=true`,
+		`bounded=false remaining_ns=0 context_before="<nil>" context_after="<nil>" failed=false`,
+		`bounded=false remaining_ns=0 context_before="<nil>" context_after="<nil>" failed=true`,
 	} {
 		if !strings.Contains(lines[i], want) {
 			t.Errorf("control %d: %s", i, lines[i])
