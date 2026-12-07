@@ -7,7 +7,7 @@ import SwiftUI
 // COMMANDEM_SNAPSHOT_ONLY=dashboards renders just these.
 
 enum DashboardSnapshotCatalog {
-    static let bridgeStates = ["empty", "busy", "crowded", "failed-sources", "debrief-failed", "fleet-cards", "runner-unknown"]
+    static let bridgeStates = ["empty", "busy", "crowded", "failed-sources", "debrief-failed", "fleet-cards", "runner-unknown", "failed-actions"]
     static let reviewStates = ["empty", "busy", "crowded", "unknown-branches", "pr-failed",
                                "filter-failed-empty", "filter-prs-empty"]
 
@@ -39,6 +39,8 @@ extension Snapshot {
             // Header: "empty" draws "Runner: not running", "busy" draws "Runner: running",
             // this one has no runner sentence at all (state unknown).
             ("runner-unknown", BridgeFixtures.dashboardRunnerUnknown, false, 1000),
+            // The failed view with two rows: Open on both, Diff on the one with a branch.
+            ("failed-actions", BridgeFixtures.dashboardFailedActions, true, 1500),
         ]
         let reviewCases: [(String, ReviewInput, CGFloat, CGFloat)] = [
             ("empty", BridgeFixtures.reviewDashboardEmpty, 980, 700),

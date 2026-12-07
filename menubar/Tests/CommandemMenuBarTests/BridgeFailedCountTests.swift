@@ -71,3 +71,34 @@ final class BridgeFailedListTests: XCTestCase {
         XCTAssertEqual(d?.runs.count, 0)
     }
 }
+
+/// Each failed-run row offers Open (its Debrief) and, with a branch, Diff.
+final class BridgeFailedRowActionTests: XCTestCase {
+    private func rows() throws -> [BridgeFinishedRun] {
+        let json = "{\"morning_brief\":{\"day\":\"d\",\"headline\":\"h\",\"quiet\":false,\"landed\":[],\"landed_count\":0,\"failed\":[],\"failed_count\":2,\"failed_window_hours\":24,\"failed_by_project\":{\"P\":2},\"failed_runs\":[{\"project\":\"P\",\"run_id\":\"run-a\",\"label\":\"with branch\",\"ended_at\":\"2026-12-06T10:00:00Z\",\"kind\":\"failed\",\"branch\":\"agent/x\"},{\"project\":\"P\",\"run_id\":\"run-b\",\"label\":\"no branch\",\"ended_at\":\"2026-12-06T09:00:00Z\",\"kind\":\"killed\"}],\"owner_steps\":{\"count\":0,\"items\":[]},\"nightly\":{\"state\":\"passing\"},\"usage\":[],\"dismissed\":false}}"
+        let brief = try XCTUnwrap(MorningBrief.decode(ok: true, output: json))
+        return try XCTUnwrap(BridgeLive.failedRunRows(from: brief))
+    }
+
+    func testOpenCarriesTheRunIDAndDiffOnlyWithABranch() throws {
+        let r = try rows()
+        XCTAssertEqual(r[0].actions.map(\.verb), [.debrief, .diff])
+        XCTAssertEqual(r[0].actions.map(\.targetID), ["run-a", "run-a"])
+        XCTAssertEqual(r[1].actions.map(\.verb), [.debrief])
+        XCTAssertEqual(r[1].actions.first?.targetID, "run-b")
+    }
+
+    func testActionsAreLinksTheBridgeHandlerRoutes() throws {
+        let a = try XCTUnwrap(try rows()[0].actions.first)
+        let url = try XCTUnwrap(BridgeDoc.url(for: a))
+        let parsed = try XCTUnwrap(BridgeDoc.action(from: url))
+        XCTAssertEqual(parsed.verb, .debrief)
+        XCTAssertEqual(parsed.id, "run-a")
+        XCTAssertEqual(BridgeActionMap.effect(verb: .debrief, id: "run-a", context: BridgeActionContext()), .debrief("run-a"))
+    }
+
+    func testReceiptRowsWithoutARunIDOfferNoActions() {
+        let r = BridgeFinishedRun(id: "t+P+x", project: "P", task: "x", outcome: "Failed", failed: true, finishedAt: "", who: "")
+        XCTAssertTrue(r.actions.isEmpty)
+    }
+}
