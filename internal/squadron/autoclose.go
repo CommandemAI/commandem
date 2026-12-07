@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/CommandemAI/commandem/internal/gitro"
 	"github.com/CommandemAI/commandem/internal/safegit"
@@ -159,9 +161,15 @@ func (p AutoCloseProbe) reachable(head string) string {
 // call is killed or never started, which reads as "unverified" and cannot be told
 // from a workbench that really cannot be verified.
 func (p AutoCloseProbe) Reason(m Member) string {
+	started := time.Now()
 	reason := p.reason(m)
 	if reason != "" && p.ctx != nil && p.ctx.Err() != nil {
 		return reason + " (the check ran out of its time budget on a busy host; retry)"
+	}
+	if reason != "" && strings.Contains(reason, "unverified") {
+		// A git probe failed without the budget expiring: say how long the
+		// probe ran so a load flake can be told from a real unverifiable head.
+		return fmt.Sprintf("%s (probe ran %s, budget not exhausted)", reason, time.Since(started).Round(time.Millisecond))
 	}
 	return reason
 }
