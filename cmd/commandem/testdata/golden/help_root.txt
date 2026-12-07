@@ -165,6 +165,7 @@ Registry & hygiene:
   import                 Bootstrap commandem from your claude history: register every project you've used claude in.
   init                   Scaffold a commandem.toml manifest in the current dir.
   instructions           Track agent instruction and memory files (CLAUDE.md, AGENTS.md, GEMINI.md); `check` attributes outside edits from evidence (dry run unless --apply); `trust` marks a cloned file as yours; `accept` clears an alert (preview unless --apply).
+  land                   Land a commit on primary main through the write-window guard and Git hooks.
   manifest               Show or edit a project's commandem.toml convention fields (comment-preserving).
   merge-driver           Git merge driver for commandem.toml: keeps both sides when each only appended Missions; real conflicts stay conflicts. `install` wires one repository, never global.
   migrate                Import beacon's project registry into Commandem's.
