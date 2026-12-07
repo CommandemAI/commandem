@@ -77,8 +77,19 @@ func TestClaudeChatFloorAdmiralInstallRoots(t *testing.T) {
 
 	t.Run("admiral", func(t *testing.T) {
 		p := prepare(contract.LaneRoleAdmiral)
-		if !hasRoot(p, resolve(gobin)) {
-			t.Errorf("admiral floor lacks GOBIN %s: %v", gobin, p.roots)
+		// Sandbox review 2026-12-09, finding 7: only the installed CLI and
+		// the installer's staging folder, never the whole GOBIN (a planted
+		// binary there runs unconfined later).
+		bin := resolve(gobin)
+		for _, path := range []string{filepath.Join(bin, "commandem"), filepath.Join(bin, ".commandem-install-ab12", "commandem")} {
+			if err := floorCovers(p, path); err != nil {
+				t.Errorf("admiral floor refused install path %s: %v", path, err)
+			}
+		}
+		for _, path := range []string{filepath.Join(bin, "other"), filepath.Join(bin, "gopls"), filepath.Join(bin, "commandem-sweep")} {
+			if err := floorCovers(p, path); err == nil {
+				t.Errorf("admiral floor allowed %s", path)
+			}
 		}
 		for _, path := range installPaths {
 			if !allowed(p, path) {
@@ -97,7 +108,7 @@ func TestClaudeChatFloorAdmiralInstallRoots(t *testing.T) {
 	for _, role := range []contract.OperationalLaneRole{contract.LaneRoleCoordinator, ""} {
 		t.Run("not admiral "+string(role), func(t *testing.T) {
 			p := prepare(role)
-			if hasRoot(p, resolve(gobin)) {
+			if hasRoot(p, resolve(gobin)) || floorCovers(p, filepath.Join(resolve(gobin), "commandem")) == nil {
 				t.Errorf("role %q got GOBIN", role)
 			}
 			for _, path := range installPaths {
