@@ -299,6 +299,14 @@ extension TranscriptDoc {
         bodyPara.tailIndent = -bubbleInset
         body.append(NSAttributedString(string: shown, attributes: [
             .font: style.body, .foregroundColor: NSColor.labelColor, .paragraphStyle: bodyPara]))
+        // An incoming lane note links known Missions, commits, branches and lanes (the
+        // owner's own note stays plain); a fenced block in the raw text is left alone.
+        if !card.fromOwner {
+            linkOutsideFences(body) { part in
+                linkBareMissionIDs(part)
+                linkChatRefs(part)
+            }
+        }
         if !card.suggestedReplies.isEmpty {
             body.append(NSAttributedString(
                 string: "\nSuggested replies: " + card.suggestedReplies.joined(separator: "  \u{00B7}  "),

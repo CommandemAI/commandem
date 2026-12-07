@@ -843,6 +843,16 @@ struct AppKitTranscriptView: NSViewRepresentable {
             if TranscriptLinkRouter.routeSquadron(url, open: actions?.openSquadron, flash: actions?.flash) {
                 return true
             }
+            // COMMIT / BRANCH / LANE references: a click copies the name (the hover
+            // card carries the facts). Mission and task ids keep their roadmap links.
+            if url.scheme == "commandem-ref", let ref = ChatRefDetector.target(of: url) {
+                MainActor.assumeIsolated { ChatRefHoverController.shared.hide() }
+                NSPasteboard.general.clearContents()
+                if NSPasteboard.general.setString(ref.value, forType: .string) {
+                    actions?.flash?("Copied \(ref.kind == .commit ? String(ref.value.prefix(12)) : ref.value)")
+                }
+                return true
+            }
             // ROADMAP REFERENCES: "mission 4", "#4.2", "C2" in prose. Routed to
             // the pane rather than handled here, because opening a tab and
             // selecting a row is the window's business, not the text view's.

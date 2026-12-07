@@ -17,6 +17,12 @@ enum MissionNameIndex {
         let missionID: String
         /// A Mission title, or the task's own title for a task id.
         let title: String
+        /// Hover-card facts, additive: nil when the source did not carry them.
+        var state: String? = nil
+        var openTasks: Int? = nil
+        var lastEvidence: String? = nil
+        /// A task entry's Mission title (the card's "Task in ...").
+        var missionTitle: String? = nil
     }
 
     private static let lock = NSLock()
@@ -39,7 +45,9 @@ enum MissionNameIndex {
         for m in missions {
             var fresh = byProject[m.project] ?? [:]
             if let id = m.missionID, id.hasPrefix("m-") {
-                fresh[id] = Entry(project: m.project, missionID: id, title: m.title)
+                let open = m.tasksTotal.map { max($0 - (m.tasksDone ?? 0), 0) }
+                fresh[id] = Entry(project: m.project, missionID: id, title: m.title, state: m.status,
+                                  openTasks: open, lastEvidence: m.step?.trust_label ?? m.lastComment)
             }
             byProject[m.project] = fresh
         }
@@ -55,10 +63,13 @@ enum MissionNameIndex {
         var fresh: [String: Entry] = [:]
         for m in missions {
             guard let mid = m.stableID, mid.hasPrefix("m-") else { continue }
-            fresh[mid] = Entry(project: project, missionID: mid, title: m.title)
+            let open = m.tasks.map { $0.filter { $0.effectiveState == "pending" || $0.effectiveState == "ask" }.count }
+            fresh[mid] = Entry(project: project, missionID: mid, title: m.title, state: m.status, openTasks: open,
+                               lastEvidence: m.step?.trust_label ?? m.step?.why)
             for t in m.tasks ?? [] {
                 guard let tid = t.id, tid.hasPrefix("t-") else { continue }
-                fresh[tid] = Entry(project: project, missionID: mid, title: t.title)
+                fresh[tid] = Entry(project: project, missionID: mid, title: t.title, state: t.effectiveState,
+                                   missionTitle: m.title)
             }
         }
         lock.lock(); defer { lock.unlock() }

@@ -5881,6 +5881,59 @@ enum Snapshot {
             .padding(12)
         }
 
+        // Chat reference links: a prose line with a commit, a branch, a lane and a
+        // Mission as links in the one document, beside the hover cards each shows.
+        trace("21q-chat-ref-hover-cards")
+        shot("21q-chat-ref-hover-cards", into: dir,
+             size: CGSize(width: 640, height: 330)) {
+            let doc = NSMutableAttributedString()
+            TranscriptDoc.appendMarkdown(
+                "Landed 19e031a63 on agent/claude-4-chat-ref-links for @commandem-side; tracked in m-539f655a.",
+                into: doc, style: TranscriptDoc.Style(bodySize: 13, designName: "default"))
+            TranscriptDoc.linkChatRefs(doc, knownLanes: ["commandem-side"])
+            return VStack(alignment: .leading, spacing: 10) {
+                Text(AttributedString(doc)).frame(width: 600, alignment: .leading)
+                HStack(alignment: .top, spacing: 12) {
+                    ChatRefHoverCard(card: ChatRefCard(
+                        title: "Chat references become links",
+                        lines: ["Project: Commandem", "State: now", "3 open tasks",
+                                "Last evidence: Verified by the focused tests"]))
+                    ChatRefHoverCard(card: ChatRefCard(
+                        title: "feat(chat): follow the negotiated images value",
+                        lines: ["19e031a6", "On main"]))
+                }
+                HStack(alignment: .top, spacing: 12) {
+                    ChatRefHoverCard(card: ChatRefCard(
+                        title: "@commandem-side", lines: ["Project: Commandem", "State: live (Claude)"]))
+                    ChatRefHoverCard(card: ChatRefCard(
+                        title: "19e031a6", lines: ["Looking up\u{2026}"], pending: true))
+                }
+            }
+            .padding(12)
+        }
+
+        // An incoming lane note card with its references linked, and the hover
+        // card the lane link shows (the owner's own typed text stays plain).
+        trace("21r-note-card-ref-hover")
+        shot("21r-note-card-ref-hover", into: dir,
+             size: CGSize(width: 640, height: 190)) {
+            let priorLanes = ChatRefCache.shared.laneSource
+            ChatRefCache.shared.laneSource = { [MentionLane(project: "Commandem", agent: "claude", names: ["commandem-claude-4"])] }
+            defer { ChatRefCache.shared.laneSource = priorLanes }
+            let note = CommandemChat.ChatMessage(
+                role: "user",
+                text: ChatAutomaticReason.operatorNote.wirePrefix
+                    + "[operator from @commandem-side] Landed 19e031a63 on agent/claude-4-chat-ref-links; ask @commandem-claude-4.",
+                automaticReason: .operatorNote)
+            let frag = TranscriptDoc.fragment(note, style: TranscriptDoc.Style(bodySize: 13, designName: "default"))
+            return VStack(alignment: .leading, spacing: 10) {
+                Text(AttributedString(frag)).frame(width: 600, alignment: .leading)
+                ChatRefHoverCard(card: ChatRefCard(
+                    title: "@commandem-claude-4", lines: ["Project: Commandem", "State: live (Claude)"]))
+            }
+            .padding(12)
+        }
+
         // A confirmed prefix reset sits beside token usage and names its
         // mechanism without claiming a provider cache miss or dollar effect.
         trace("21k-chat-cache-continuity")
