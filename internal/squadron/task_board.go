@@ -30,6 +30,14 @@ func (s *Squadron) noteAssignment(memberID, ref string, now time.Time) {
 		return
 	}
 	t := s.plannedTask(ref)
+	if t == nil {
+		for i := range s.PlannedTasks {
+			if s.PlannedTasks[i].TaskID == ref {
+				t = &s.PlannedTasks[i]
+				break
+			}
+		}
+	}
 	if t == nil || t.ClaimedBy == memberID {
 		return
 	}
@@ -46,7 +54,8 @@ func (s *Squadron) holderOf(t PlannedTask) *Member {
 		}
 	}
 	for i := range s.Members {
-		if s.Members[i].TaskRef == t.Ref {
+		ref := s.Members[i].TaskRef
+		if ref == t.Ref || (s.Queue == nil && t.TaskID != "" && ref == t.TaskID) {
 			return &s.Members[i]
 		}
 	}
