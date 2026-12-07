@@ -62,6 +62,7 @@ func TestAnnounceReloadRefusals(t *testing.T) {
 		{"plugin", []string{"COMMANDEM_PLUGIN=1"}, []string{"announce", "--command", "reload", "--reason", "x", "--to", lane, "reload-proj"}, "plugin"},
 		{"exact lane only", nil, []string{"announce", "--command", "reload", "--reason", "x", "--to", "claude", "reload-proj"}, "exact live"},
 		{"script without a terminal", nil, []string{"announce", "--command", "reload", "--reason", "x", "--to", lane, "reload-proj"}, "lane control"},
+		{"named lane is judged on authority first", nil, []string{"announce", "--command", "reload", "--reason", "x", "--to", "@some-lane", "reload-proj"}, "lane control"},
 		{"force and reason do not apply to compact", nil, []string{"announce", "--command", "compact", "--reason", "x", "--to", lane, "reload-proj"}, "not apply"},
 	}
 	for _, tc := range cases {
