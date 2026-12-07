@@ -394,6 +394,50 @@ func TestSecurityLedgerFaultsAreNotEmptyMembership(t *testing.T) {
 	}
 }
 
+// hungPSFor is how long the fake hung ps would run if nothing killed it.
+const hungPSFor = 120 * time.Second
+
+// hungProbeFault says why a probe of a hung ps does not prove the property
+// ("a hung ps is a failure, never absence"), or "" when it does. The error is
+// the hard requirement. The time rule is deliberately not a tight latency
+// budget, because kill latency is scheduler noise on a loaded host (13.8s was
+// seen): the error must come from the deadline (not before it) and well before
+// the hang would have ended on its own, which shows the deadline did the work.
+func hungProbeFault(err error, elapsed time.Duration) string {
+	switch {
+	case err == nil:
+		return "a hung ps was not reported as an error (read as absence)"
+	case elapsed < psDeadline:
+		return "the error arrived before the deadline, so the hang was not what failed"
+	case elapsed >= hungPSFor:
+		return "the error arrived only after the hang ended on its own, so the deadline did not kill it"
+	}
+	return ""
+}
+
+// The rule itself, with injected elapsed times (no real load or hang needed).
+func TestHungProbeFaultToleratesLoadButNeverAbsence(t *testing.T) {
+	boom := errors.New("ps timed out")
+	for _, c := range []struct {
+		name    string
+		err     error
+		elapsed time.Duration
+		fault   bool
+	}{
+		{"on time", boom, psDeadline + time.Second, false},
+		{"slow kill under load (13.8s seen)", boom, 14 * time.Second, false},
+		{"very slow kill still before the hang ends", boom, 60 * time.Second, false},
+		{"absence: no error", nil, psDeadline + time.Second, true},
+		{"absence even when slow", nil, 14 * time.Second, true},
+		{"error before the deadline", boom, time.Second, true},
+		{"deadline did not kill it", boom, hungPSFor, true},
+	} {
+		if got := hungProbeFault(c.err, c.elapsed) != ""; got != c.fault {
+			t.Errorf("%s: fault=%v, want %v", c.name, got, c.fault)
+		}
+	}
+}
+
 // Inspection and signal failures are not "no fake remains"; ESRCH and an
 // observed non-matching command are the safe opposites.
 func TestSecurityProbeFailuresAreNotAbsence(t *testing.T) {
@@ -417,14 +461,17 @@ func TestSecurityProbeFailuresAreNotAbsence(t *testing.T) {
 	}
 	// ps hangs: the deadline turns it into an error.
 	hang := t.TempDir()
-	writeF(t, filepath.Join(hang, "ps"), "#!/bin/sh\nsleep 60\n")
+	writeF(t, filepath.Join(hang, "ps"), "#!/bin/sh\nsleep "+strconv.Itoa(int(hungPSFor/time.Second))+"\n")
 	if err := os.Chmod(filepath.Join(hang, "ps"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", hang+":/bin:/usr/bin")
 	start := time.Now()
-	if _, err := probeFake(os.Getpid()); err == nil || time.Since(start) > psDeadline+8*time.Second {
-		t.Fatalf("a hung ps must fail within the deadline: err=%v after %v", err, time.Since(start))
+	_, hungErr := probeFake(os.Getpid())
+	elapsed := time.Since(start)
+	t.Logf("hung ps kill latency: %v (deadline %v)", elapsed-psDeadline, psDeadline)
+	if why := hungProbeFault(hungErr, elapsed); why != "" {
+		t.Fatalf("a hung ps must fail by the deadline: %s (err=%v after %v)", why, hungErr, elapsed)
 	}
 	t.Setenv("PATH", os.Getenv("PATH")) // restored by t.Setenv cleanup
 
