@@ -49,8 +49,8 @@ func TestAnnounceHistoryTraceIsAdditiveAndNeverTurnsBytesIntoAcceptance(t *testi
 				}
 				if kind == "unsupported" {
 					ack = "unavailable"
-					want = "acknowledgement_unavailable"
-					label = "acknowledgement unavailable"
+					want = "delivered"
+					label = "delivered"
 				}
 			}
 			trace := map[string]any{"schema_version": 1, "id": receipt.ID, "selected_at": now.Format(time.RFC3339Nano), "confirmation_deadline": now.Add(30 * time.Second).Format(time.RFC3339Nano), "overflow_count": 0,

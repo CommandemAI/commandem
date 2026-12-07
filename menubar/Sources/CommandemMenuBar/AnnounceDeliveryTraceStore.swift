@@ -6,6 +6,7 @@ import Foundation
 final class AnnounceDeliveryTraceStore: @unchecked Sendable {
     enum Stage: String, Codable, Sendable, CaseIterable {
         case laneSelected = "lane_selected", writeStarted = "write_started", bytesWritten = "bytes_written"
+        case turnStarted = "turn_started"
         case providerAcknowledged = "provider_acknowledged", privacyRefused = "privacy_refused", retired
     }
     enum Acknowledgement: String, Codable, Sendable, CaseIterable { case unknown, unavailable, codexSteer = "codex_steer" }
@@ -376,6 +377,7 @@ final class AnnounceDeliveryTraceStore: @unchecked Sendable {
 struct AnnounceDeliveryObservation: Sendable {
     typealias Store = AnnounceDeliveryTraceStore
     private let id: String, lane: String
+    var noteID: String { id }
     private let store: Store
     private let selected: Date
     init?(id: String, lane: String, store: Store = .active) {
@@ -398,6 +400,7 @@ struct AnnounceDeliveryObservation: Sendable {
         fileprivate let bubble: UUID
         let generation: Int
         let acknowledgement: Store.Acknowledgement
+        var noteID: String { id }
         func record(_ stage: Store.Stage, acknowledgement: Store.Acknowledgement? = nil,
                     reason: Store.Reason? = nil, episodeID: String? = nil) {
             store.record(id: id, lane: lane, selected: selected, bubble: bubble, generation: generation,
