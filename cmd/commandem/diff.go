@@ -41,6 +41,23 @@ func cmdDiff(cmd *cobra.Command, args []string) int {
 	showAll, _ := cmd.Flags().GetBool("all")
 	tag, _ := cmd.Flags().GetString("tag")
 	group, _ := cmd.Flags().GetString("group")
+	branch, _ := cmd.Flags().GetString("branch")
+
+	if branch != "" {
+		if len(args) == 0 {
+			fmt.Fprintln(os.Stderr, "commandem: diff --branch needs a project: commandem diff <pattern> --branch <ref>")
+			return 2
+		}
+		p, code := resolveProject(strings.Join(args, " "))
+		if p == nil {
+			return code
+		}
+		if !isGitRepo(p.WorkingDir) {
+			fmt.Fprintf(os.Stderr, "commandem: %s is not a git repository.\n", p.Name)
+			return 1
+		}
+		return cmdDiffBranch(p.Name, p.WorkingDir, branch, asJSON)
+	}
 
 	// Single-project mode: resolve pattern and show that project only.
 	if len(args) > 0 {
