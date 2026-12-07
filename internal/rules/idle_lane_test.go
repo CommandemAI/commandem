@@ -24,14 +24,20 @@ func TestIdleLaneFiresWithReadyWork(t *testing.T) {
 			t.Fatalf("evidence missing %q: %s", want, got[0].Evidence)
 		}
 	}
-	// Same set, same ID (debounce key); a different set, a different ID.
+	// One ID per lane: the same lane keeps its ID however its siblings come
+	// and go, and a newly idle lane has an ID of its own.
 	again := IdleLaneTriggers(admNow.Add(time.Minute), 0, lanes, work)
 	if again[0].ID != got[0].ID {
-		t.Fatalf("same idle set changed ID: %s vs %s", again[0].ID, got[0].ID)
+		t.Fatalf("same idle lane changed ID: %s vs %s", again[0].ID, got[0].ID)
 	}
 	lanes = append(lanes, AdmIdleLane{Key: "addr-2", Project: "P", IdleSince: admNow.Add(-20 * time.Minute)})
-	if IdleLaneTriggers(admNow, 0, lanes, work)[0].ID == got[0].ID {
-		t.Fatal("changed idle set kept the same ID")
+	both := IdleLaneTriggers(admNow, 0, lanes, work)
+	if len(both) != 2 {
+		t.Fatalf("want one escalation per idle lane, got %+v", both)
+	}
+	byID := map[string]bool{both[0].ID: true, both[1].ID: true}
+	if !byID[got[0].ID] || len(byID) != 2 {
+		t.Fatalf("the first lane's ID must survive a sibling idling, and the IDs must differ: %+v", both)
 	}
 }
 
@@ -378,5 +384,29 @@ func TestReadyWorkForWatchingIsNeverTheTopReadyItem(t *testing.T) {
 	}}, admNow)
 	if mixed.Count != 1 || mixed.Top != "write the fix" || mixed.TopTaskID != "t-cccc0003" {
 		t.Fatalf("watching or blocked counted as ready: %+v", mixed)
+	}
+}
+
+// A task another lane holds on a squadron board is not ready work for an idle
+// lane: it is not the top task and not in the count.
+func TestReadyWorkExcludingSkipsClaimedTasks(t *testing.T) {
+	ms := []registry.Mission{{Title: "now one", Status: "now", Tasks: []registry.MissionTask{
+		{Id: "t-aaaaaaa1", Title: "held by another lane"}, {Id: "t-aaaaaaa2", Title: "free"}, {Id: "t-aaaaaaa3", Title: "free too"},
+	}}}
+	proj := map[string][]registry.Mission{"P": ms}
+	w := ReadyWorkExcluding("P", proj, admNow, map[string]bool{"t-aaaaaaa1": true})
+	if w.Count != 2 || w.Top != "free" || w.TopTaskID != "t-aaaaaaa2" {
+		t.Fatalf("claimed task still counted or named: %+v", w)
+	}
+	// Controls: no claims leaves the first task on top, and a claim on an unrelated id changes nothing.
+	for name, claimed := range map[string]map[string]bool{"nil": nil, "unrelated": {"t-aaaaaaa9": true}} {
+		if got := ReadyWorkExcluding("P", proj, admNow, claimed); got.Count != 3 || got.Top != "held by another lane" {
+			t.Errorf("%s claims changed the result: %+v", name, got)
+		}
+	}
+	// Every task claimed: nothing is ready, so no idle wake can fire for the project.
+	all := ReadyWorkExcluding("P", proj, admNow, map[string]bool{"t-aaaaaaa1": true, "t-aaaaaaa2": true, "t-aaaaaaa3": true})
+	if all.Count != 0 || all.Top != "" {
+		t.Fatalf("fully claimed project still has ready work: %+v", all)
 	}
 }

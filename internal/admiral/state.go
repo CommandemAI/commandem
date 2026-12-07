@@ -75,6 +75,19 @@ type OpenEsc struct {
 	WakeSeq int `json:"wake_seq,omitempty"`
 }
 
+// ReopenGrace is how long a woken escalation that closed is remembered. An id
+// that fires again inside it is the same episode and does not wake again; a
+// condition that stays clear for longer is a new one.
+const ReopenGrace = 6 * time.Hour
+
+// ClosedEsc remembers a woken escalation that stopped firing.
+type ClosedEsc struct {
+	FirstSeen time.Time `json:"first_seen"`
+	Trigger   string    `json:"trigger"`
+	WakeSeq   int       `json:"wake_seq"`
+	ClosedAt  time.Time `json:"closed_at"`
+}
+
 // WakeStamp is the compact history the frequency alert counts.
 type WakeStamp struct {
 	Seq      int       `json:"seq"`
@@ -112,10 +125,13 @@ type StateFile struct {
 	DeliveredSeq int        `json:"delivered_seq"`
 	// DeliverOff is the owner's switch for the app delivering wakes into the
 	// Admiral tab. Stored inverted so a state file without it means "on".
-	DeliverOff   bool                 `json:"deliver_off,omitempty"`
-	LastWakeAt   *time.Time           `json:"last_wake_at,omitempty"`
-	MinGapSecs   int                  `json:"min_gap_seconds,omitempty"`
-	Open         map[string]OpenEsc   `json:"open"`
+	DeliverOff bool               `json:"deliver_off,omitempty"`
+	LastWakeAt *time.Time         `json:"last_wake_at,omitempty"`
+	MinGapSecs int                `json:"min_gap_seconds,omitempty"`
+	Open       map[string]OpenEsc `json:"open"`
+	// Closed is additive: woken escalations that stopped firing, kept for
+	// ReopenGrace so a flapping condition wakes once.
+	Closed       map[string]ClosedEsc `json:"closed,omitempty"`
 	Mutes        map[string]time.Time `json:"mutes"`
 	Wakes        []WakeStamp          `json:"wake_history"`
 	Alert        AlertConfig          `json:"alert"`
@@ -135,6 +151,9 @@ func (s *StateFile) fill() {
 	}
 	if s.Open == nil {
 		s.Open = map[string]OpenEsc{}
+	}
+	if s.Closed == nil {
+		s.Closed = map[string]ClosedEsc{}
 	}
 	if s.Mutes == nil {
 		s.Mutes = map[string]time.Time{}
