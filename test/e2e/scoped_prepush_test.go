@@ -6,12 +6,14 @@ package e2e
 // mutation is named beside it).
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 func scopeRepoRoot(t *testing.T) string {
@@ -818,5 +820,72 @@ func TestGoOnlyPushDoesNotAlwaysRunRepoWideLintPackages(t *testing.T) {
 	}
 	if strings.Contains(pk, "example.com/scope/internal/rules\n") {
 		t.Fatalf("rules does not import the change and must stay out:\n%s", pk)
+	}
+}
+
+func TestBackgroundSuiteFreshnessNeedsAnActualGreen(t *testing.T) {
+	script := filepath.Join(scopeRepoRoot(t), "scripts", "git-hooks", "background-suite.sh")
+	now := time.Now().UTC()
+	for _, tc := range []struct {
+		name  string
+		state string
+		pass  bool
+	}{
+		{"missing green", `{"schema":1}`, false},
+		{"unreadable timestamp", `{"schema":1,"last_green":{"at":"invalid"}}`, false},
+		{"stale green", fmt.Sprintf(`{"schema":1,"last_green":{"at":%q}}`, now.Add(-72*time.Hour).Format(time.RFC3339)), false},
+		{"fresh green", fmt.Sprintf(`{"schema":1,"last_green":{"at":%q}}`, now.Format(time.RFC3339)), true},
+		{"killed runner", fmt.Sprintf(`{"schema":1,"last_green":{"at":%q},"running":{"sha":"candidate","pid":2147483647}}`, now.Format(time.RFC3339)), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeF(t, filepath.Join(dir, "prepush-full-suite.json"), tc.state)
+			cmd := exec.Command("bash", script, "freshness")
+			cmd.Env = []string{"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "COMMANDEM_SUPPORT_DIR=" + dir}
+			out, err := cmd.CombinedOutput()
+			if (err == nil) != tc.pass {
+				t.Fatalf("freshness success = %t, want %t: %s", err == nil, tc.pass, out)
+			}
+		})
+	}
+}
+
+func TestBackgroundSuiteInconclusiveRetainsPendingRerun(t *testing.T) {
+	dir := t.TempDir()
+	mustHookGit(t, dir, dir, "init", "-q", "-b", "main")
+	mustHookGit(t, dir, dir, "config", "user.email", "fixture@example.invalid")
+	mustHookGit(t, dir, dir, "config", "user.name", "Fixture")
+	commitFile(t, dir, dir, "fixture", "fixture", "chore: fixture")
+	sha := scopeRev(t, dir, dir, "HEAD")
+	ledger := filepath.Join(dir, "prepush-full-suite.json")
+	writeF(t, ledger, fmt.Sprintf(`{"schema":1,"landings_since_full":3,"pending":{"sha":%q}}`, sha))
+	script := filepath.Join(scopeRepoRoot(t), "scripts", "git-hooks", "background-suite.sh")
+	run := func(args ...string) ([]byte, error) {
+		t.Helper()
+		cmd := exec.Command("bash", append([]string{script}, args...)...)
+		cmd.Dir = dir
+		cmd.Env = []string{"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "COMMANDEM_SUPPORT_DIR=" + dir}
+		return cmd.CombinedOutput()
+	}
+	if out, err := run("record", sha, "inconclusive", "fixture.log"); err != nil {
+		t.Fatalf("record inconclusive: %v: %s", err, out)
+	}
+	state, err := os.ReadFile(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(state), `"pending"`) ||
+		!strings.Contains(string(state), `"landings_since_full": 3`) ||
+		strings.Contains(string(state), `"last_green"`) {
+		t.Fatalf("an interrupted run lost its rerun or became green: %s", state)
+	}
+	if out, err := run("freshness"); err == nil {
+		t.Fatalf("freshness accepted an interrupted run: %s", out)
+	}
+	if out, err := run("record", sha, "pass", "fixture.log"); err != nil {
+		t.Fatalf("record successful rerun: %v: %s", err, out)
+	}
+	if out, err := run("freshness"); err != nil {
+		t.Fatalf("freshness refused the successful rerun: %v: %s", err, out)
 	}
 }
