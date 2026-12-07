@@ -7,18 +7,26 @@
 # Exit nonzero on any failure. Optional: PLANT=blank:<capture-name> runs the
 # planted-blank control, which must come out red.
 #
-# Build first (host, no activation):
-#   swiftlock.sh ./menubar/swiftpm.sh build -c debug
+# Builds on the host after acquiring the VM gate (no activation).
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/.." && pwd)"
 vm="${COMMANDEM_TEST_VM:-${COMMANDEM_VM_NAME:-commandem-tahoe27-qa}}"
+. "$here/vm-gate-guard.sh"
+# Cleanup must be armed before acquisition: resume can wait after taking the VM lock.
+trap vm_gate_release EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+# Neither load admission nor VM ownership waits may consume build capacity.
+vm_gate_slot yield || exit 1
 . "$here/vm-load-gate.sh"
 vm_load_gate "$vm" live-snapshots-vm || exit $?
 . "$here/vm-orphan-cleanup.sh"
 vm_cleanup_orphans
-. "$here/vm-gate-guard.sh"
 vm_gate_acquire "${COMMANDEM_TEST_VM:-${COMMANDEM_VM_NAME:-commandem-tahoe27-qa}}" || exit 1
-trap vm_gate_release EXIT
+# Acquire the VM gate before compiling: another run must finish before this
+# build consumes host capacity or replaces the products that run is using.
+( cd "$repo/menubar" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all commandem slot run --label vm-swift-build -- ./swiftpm.sh build -c debug ) || exit $?
 livedir="${LIVEDIR:-$repo/menubar/.live-snapshots-vm}"
 hang="${LIVEHANG:-2400}"
 rm -rf "$livedir"; mkdir -p "$livedir"
