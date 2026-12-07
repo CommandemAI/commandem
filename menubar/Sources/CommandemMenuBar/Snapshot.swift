@@ -10599,7 +10599,7 @@ enum Snapshot {
             ("awaiting-sign-in", .awaitingSignIn("Codex")), ("verified", .complete),
         ]
         for (name, phase) in firstRunCases {
-            shot("86a-first-run-\(name)", into: dir, size: CGSize(width: 540, height: 280)) {
+            shot("86a-first-run-\(name)", into: dir, size: CGSize(width: 540, height: phase == .fresh ? 340 : 280)) {
                 OverviewAppearanceBoundary(appearanceOverride: nil) {
                     FirstRunAgentSetupCard(commandemPath: nil, previewPhase: phase,
                                            previewWaitingForPath: name == "waiting-for-cli", addProject: {})
