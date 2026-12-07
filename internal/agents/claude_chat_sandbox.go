@@ -52,6 +52,10 @@ type claudeChatSandbox struct {
 	notes []string
 	// gitNote discloses the slot's packed-refs grant or why it is withheld.
 	gitNote string
+	// supportStores names the support-folder stores the floor grants.
+	supportStores []string
+	// netDenied reports refused egress hosts into the chat.
+	netDenied *netDenialSink
 	// network is the pinned owner setting ("off", "allowlist", "open");
 	// proxyAddr is the per-chat egress proxy ("" when network is open) and
 	// allowHosts the hosts it admits.
@@ -298,11 +302,13 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 			return ctx, nil, fmt.Errorf("create Claude chat proxy credential: %w", err)
 		}
 		prepared.proxyCred = hex.EncodeToString(secret)
+		prepared.netDenied = newNetDenialSink()
 		proxy, err := egressproxy.NewWithOptions(egressproxy.Options{Allow: hosts, Credential: prepared.proxyCred, OnDeny: func(host string) {
 			auditSandbox(auditEntry{
 				Project: opts.WorkingDir, Tool: "claude_chat_network", Kind: "sandbox", Decision: "refused",
 				Agent: "claude", Mode: opts.Mode, Reason: "egress refused: " + host,
 			})
+			prepared.netDenied.deny(host)
 		}})
 		if err != nil {
 			cleanup()
@@ -498,6 +504,25 @@ func (p *claudeChatSandbox) addLanePaths(repoPath, workspace, home, supportRoot 
 	}
 	p.roots = append(p.roots, stores.Dirs...)
 	p.files = append(p.files, stores.Files...)
+	// Name what the support grant exposes for the spawn notice (finding 6).
+	p.supportStores = nil
+	for _, path := range append(append([]string{evidence, filepath.Join(lockDir, filepath.Base(lock)) + ".lck"}, stores.Dirs...), stores.Files...) {
+		if strings.HasSuffix(path, ".lck") && !strings.HasPrefix(path, lockDir) {
+			continue
+		}
+		if rel, err := filepath.Rel(supportRoot, path); err == nil && filepath.IsLocal(rel) {
+			p.supportStores = append(p.supportStores, rel)
+		}
+	}
+	// SwiftPM caches (finding 4): a worker slot builds the app too, and only
+	// coordinator and primary-checkout chats had them. Created if missing,
+	// refused if redirected.
+	for _, dir := range []string{filepath.Join(home, "Library", "Caches", "org.swift.swiftpm"), filepath.Join(home, "Library", "org.swift.swiftpm")} {
+		if err := ensureClaudeChatDirectory(dir); err != nil {
+			return fmt.Errorf("SwiftPM cache: %w", err)
+		}
+		p.roots = append(p.roots, dir)
+	}
 
 	if err := p.addGitGuards(workspace); err != nil {
 		return err
@@ -718,7 +743,7 @@ func claudeSandboxSpawnNotices(ctx context.Context, opts ChatOpts, gateLive bool
 	disclosure := claudeSandboxDisclosure(mode, roots, gateLive)
 	text := disclosure.Notice() + " Network egress is not confined by this profile."
 	if hasLauncher && !launcher.lifted {
-		text = disclosure.Notice() + " " + claudeChatNetworkNotice(launcher) + " " + claudeChatScopeNotice(launcher)
+		text = disclosure.Notice() + " " + claudeChatNetworkNotice(launcher) + " " + claudeChatScopeNotice(launcher) + " " + claudeChatSupportNotice(launcher)
 		if len(launcher.notes) > 0 {
 			text += " Go caches: " + strings.Join(launcher.notes, "; ") + "."
 		}

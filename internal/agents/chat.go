@@ -2122,6 +2122,11 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 		_ = enc.Encode(e)
 		emitMu.Unlock()
 	} // write failure means consumer gone; session ends naturally
+	// Refused egress hosts become one chat line each (sandbox review
+	// 2026-12-09, finding 5); denials before this point were buffered.
+	if sb, ok := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox); ok && sb.netDenied != nil {
+		sb.netDenied.attach(func(text string) { emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text}) })
+	}
 
 	// Single-flight: a live chat is a quota draw like any agent run. But a
 	// SESSION SWITCH within one project races: the menubar stop()s the old proxy
