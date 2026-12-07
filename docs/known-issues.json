@@ -111,8 +111,8 @@
       "platforms": [
         "macOS"
       ],
-      "symptom": "After a relaunch, a turn that was running when the app closed may sit unfinished.",
-      "workaround": "Use the Continue chip on the tab.",
+      "symptom": "After a relaunch, a turn that was running when the app closed may sit unfinished. Restored tabs you have not opened are now started at launch so they get the same Continue decision as open ones, but that was checked with tests, not yet in a real relaunch.",
+      "workaround": "Use the Continue chip on the tab. If a restored tab you have not opened still sits unfinished, open it.",
       "status": "open",
       "fix_ref": "planned",
       "since": "2026-11-19",
