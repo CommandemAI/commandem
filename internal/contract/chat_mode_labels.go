@@ -7,4 +7,6 @@ const (
 	ChatModeLabelFullAuto    = "Full auto"
 	ChatModeLabelGeminiYOLO  = "YOLO"
 	ChatModeLabelClaudeAuto  = "Auto (Claude decides)"
+
+	ChatModeLabelAntigravityFullAutoPreview = "Full auto (Preview)"
 )

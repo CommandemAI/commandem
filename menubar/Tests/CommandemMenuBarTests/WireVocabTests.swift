@@ -230,6 +230,7 @@ extension WireVocabTests {
             "full_auto": ChatModeDisplayLabel.fullAuto.rawValue,
             "gemini_yolo": ChatModeDisplayLabel.geminiYOLO.rawValue,
             "claude_auto": ChatModeDisplayLabel.claudeAuto.rawValue,
+            "antigravity_full_auto_preview": ChatModeDisplayLabel.antigravityFullAutoPreview.rawValue,
         ])
         XCTAssertEqual(v.chat_restart, ["event": ChatRestartVocab.event, "automatic_reason": ChatRestartVocab.automaticReason])
         XCTAssertEqual(ChatAutomaticReason.restartBrief.rawValue, ChatRestartVocab.automaticReason)
