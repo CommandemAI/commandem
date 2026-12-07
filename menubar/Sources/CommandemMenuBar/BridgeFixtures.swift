@@ -289,6 +289,12 @@ enum BridgeFixtures {
     }
 
     /// Every count source failed: the tiles must read Unknown, never zero.
+    static var dashboardRunnerUnknown: BridgeInput {
+        var input = dashboardEmpty
+        input.runnerUp = nil
+        return input
+    }
+
     static var dashboardFailedSources: BridgeInput {
         var input = dashboardBusy
         input.runs = []
