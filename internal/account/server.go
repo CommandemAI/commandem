@@ -832,11 +832,18 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 // done ends a request that ended the session: a browser form goes back to
 // the first page, an API caller gets 204.
 func (s *Server) done(w http.ResponseWriter, r *http.Request, c caller) {
+	s.doneTo(w, r, c, "/")
+}
+
+// doneTo is done with the browser landing page chosen by the caller.
+// Sign-out returns to the plain first page. Account deletion returns to
+// that page with a confirmation the account is gone.
+func (s *Server) doneTo(w http.ResponseWriter, r *http.Request, c caller, next string) {
 	if c.cookie {
 		setCookie(w, sessionCookie, "", 0, http.SameSiteLaxMode)
 	}
 	if formRequest(r) {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -927,5 +934,7 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.record(c.account.ID, "account.delete", "", "ok")
-	s.done(w, r, c)
+	// A browser form must land somewhere that says the account is gone.
+	// The API caller still gets 204 from doneTo.
+	s.doneTo(w, r, c, "/?deleted=1")
 }
