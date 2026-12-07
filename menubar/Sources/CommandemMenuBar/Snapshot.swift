@@ -10594,14 +10594,16 @@ enum Snapshot {
         hostedBridge("85-bridge-hosted-busy", BridgeFixtures.busy)
         hostedBridge("86-bridge-hosted-idle", BridgeFixtures.idle, height: 360)
         let firstRunCases: [(String, FirstRunAgentSetupCard.Phase)] = [
-            ("fresh", .fresh), ("installing", .installing("Codex")),
+            ("fresh", .fresh), ("waiting-for-cli", .fresh), ("installing", .installing("Codex")),
             ("failed", .failed("Codex", "npm reported EACCES. Check access to ~/.local.")),
             ("awaiting-sign-in", .awaitingSignIn("Codex")), ("verified", .complete),
         ]
         for (name, phase) in firstRunCases {
             shot("86a-first-run-\(name)", into: dir, size: CGSize(width: 540, height: 280)) {
                 OverviewAppearanceBoundary(appearanceOverride: nil) {
-                    FirstRunAgentSetupCard(commandemPath: nil, previewPhase: phase, addProject: {}).padding(Space.md)
+                    FirstRunAgentSetupCard(commandemPath: nil, previewPhase: phase,
+                                           previewWaitingForPath: name == "waiting-for-cli", addProject: {})
+                        .padding(Space.md)
                 }
             }
         }

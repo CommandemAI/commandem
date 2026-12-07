@@ -101,10 +101,36 @@ final class AgentInstallModel {
 
     init(run: @escaping Runner) { self.run = run }
 
+    /// The CLI path the window resolves asynchronously. The card is built
+    /// before it lands, so the model reads the CURRENT value on every run
+    /// instead of freezing the (nil) value it was constructed with.
+    final class PathBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: String?
+        init(_ value: String?) { self.value = value }
+        var path: String? { lock.lock(); defer { lock.unlock() }; return value }
+        func set(_ v: String?) { lock.lock(); value = v; lock.unlock() }
+    }
+
+    @ObservationIgnored private var pathBox: PathBox?
+
     convenience init(commandemPath: String?) {
+        let box = PathBox(commandemPath)
         self.init(run: { args, timeout in
-            await CommandemExec.capture(commandemPath: commandemPath, args, timeout: timeout)
+            await CommandemExec.capture(commandemPath: box.path, args, timeout: timeout)
         })
+        pathBox = box
+    }
+
+    /// Called when the window's CLI path resolves (or changes).
+    func setPath(_ path: String?) { pathBox?.set(path) }
+
+    /// True while the CLI path has not resolved: not a failure, the card
+    /// shows its checking state and refreshes again when the path lands.
+    private(set) var waitingForPath = false
+
+    static func isPathUnresolved(_ r: CommandemExec.Result) -> Bool {
+        r.didNotStart && r.output == "commandem path not resolved yet."
     }
 
     static func decode(_ text: String) -> AgentInstallWire.Report? {
@@ -116,6 +142,12 @@ final class AgentInstallModel {
         loading = true
         defer { loading = false }
         let r = await run(["setup", "agents", "--json"], 90)
+        if Self.isPathUnresolved(r) {
+            waitingForPath = true
+            lastError = nil
+            return
+        }
+        waitingForPath = false
         if let report = Self.decode(r.output) {
             rows = report.agents
             lastError = nil

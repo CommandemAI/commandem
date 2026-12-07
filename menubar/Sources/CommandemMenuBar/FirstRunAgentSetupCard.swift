@@ -4,6 +4,7 @@ import SwiftUI
 struct FirstRunAgentSetupCard: View {
     let addProject: () -> Void
     private let preview: Bool
+    private let previewWaitingForPath: Bool
     private let onInstalled: (([AgentInstallWire.Row]) -> Void)?
     @State private var wizard: AgentInstallModel
     private static let defaultSelection = ["claude", "codex", "antigravity"].joined(separator: ",")
@@ -26,11 +27,15 @@ struct FirstRunAgentSetupCard: View {
         case complete
     }
 
-    init(commandemPath: String?, previewPhase: Phase? = nil,
+    let commandemPath: String?
+
+    init(commandemPath: String?, previewPhase: Phase? = nil, previewWaitingForPath: Bool = false,
          onInstalled: (([AgentInstallWire.Row]) -> Void)? = nil, addProject: @escaping () -> Void) {
+        self.commandemPath = commandemPath
         self.addProject = addProject
         self.onInstalled = onInstalled
         preview = previewPhase != nil
+        self.previewWaitingForPath = previewWaitingForPath
         _phase = State(initialValue: previewPhase ?? .fresh)
         _wizard = State(initialValue: AgentInstallModel(commandemPath: commandemPath))
     }
@@ -88,13 +93,17 @@ struct FirstRunAgentSetupCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .overviewCardSurface()
-        .task { if !preview { await wizard.refresh() } }
+        .task(id: commandemPath) {
+            guard !preview else { return }
+            wizard.setPath(commandemPath)
+            await wizard.refresh()
+        }
     }
 
     @ViewBuilder private var status: some View {
         switch phase {
         case .fresh:
-            if wizard.loading {
+            if wizard.loading || wizard.waitingForPath || previewWaitingForPath {
                 ProgressView("Checking agents…").controlSize(.small)
             }
         case .checking:
