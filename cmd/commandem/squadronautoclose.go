@@ -21,6 +21,23 @@ import (
 // starts the clock at its first check rather than before unrelated work.
 const squadronCloseBudget = 10 * time.Second
 
+// squadronCloseMemberAllowance is added to the budget per member checked in
+// the pass. The checks are sequential git calls per member, so a fixed ceiling
+// starves the later members of a large board on a loaded host (a 47-member
+// board has 10x the calls of a 4-member one). Both are variables only so a
+// test can shrink them.
+var (
+	squadronCloseBase            = squadronCloseBudget
+	squadronCloseMemberAllowance = 500 * time.Millisecond
+	squadronCloseBudgetMax       = time.Minute
+)
+
+// squadronBudgetFor is the time budget of a pass that checks this many members.
+func squadronBudgetFor(members int) time.Duration {
+	d := squadronCloseBase + time.Duration(max(members, 0))*squadronCloseMemberAllowance
+	return min(d, max(squadronCloseBudgetMax, squadronCloseBase))
+}
+
 type squadronCloseDeferral struct {
 	At                         time.Time `json:"at"`
 	WholeTick                  bool      `json:"whole_tick"`
@@ -98,16 +115,17 @@ func squadronCloseCheckoutMatches(s *squadron.Squadron) func(squadron.Member, st
 // squadronBudget is the time budget of one auto-close pass. Its clock starts
 // at the first Context call (the first check), not at construction.
 type squadronBudget struct {
-	once   sync.Once
-	ctx    context.Context
-	cancel context.CancelFunc
+	members int
+	once    sync.Once
+	ctx     context.Context
+	cancel  context.CancelFunc
 }
 
-func newSquadronBudget() *squadronBudget { return &squadronBudget{} }
+func newSquadronBudget(members int) *squadronBudget { return &squadronBudget{members: members} }
 
 // Context returns the pass's context, starting its clock on the first call.
 func (b *squadronBudget) Context() context.Context {
-	b.once.Do(func() { b.ctx, b.cancel = context.WithTimeout(context.Background(), squadronCloseBudget) })
+	b.once.Do(func() { b.ctx, b.cancel = context.WithTimeout(context.Background(), squadronBudgetFor(b.members)) })
 	return b.ctx
 }
 
@@ -120,7 +138,7 @@ func (b *squadronBudget) Done() {
 
 // squadronCloseView derives eligibility without changing the stored board.
 func squadronCloseView(s *squadron.Squadron, now time.Time, d squadron.Deps) squadron.View {
-	budget := newSquadronBudget()
+	budget := newSquadronBudget(len(s.Members))
 	defer budget.Done()
 	probe := sync.OnceValue(func() squadron.AutoCloseProbe { return squadronCloseProbe(budget.Context(), s, now) })
 	d.AutoClose = func(m squadron.Member) string { return probe().Reason(m) }
@@ -138,7 +156,7 @@ func squadronLeaveWithAutoClose(s *squadron.Squadron, member string, done bool, 
 	if err := s.Leave(member, done, reason, now); err != nil || s.Closed() {
 		return err
 	}
-	budget := newSquadronBudget()
+	budget := newSquadronBudget(len(s.Members))
 	defer budget.Done()
 	probe := squadronCloseProbe(budget.Context(), s, now)
 	m := s.Member(member)
@@ -172,7 +190,11 @@ func squadronAutoCloseSweep() {
 		return
 	}
 	now := time.Now()
-	budget := newSquadronBudget()
+	members := 0
+	for i := 0; i < min(len(candidates), 8); i++ {
+		members += len(candidates[i].Members) // the first 8 may be checked; rotation only reorders them
+	}
+	budget := newSquadronBudget(members)
 	defer budget.Done()
 	ctx := budget.Context() // the pass's first check follows immediately
 	start := int(now.Unix()/int64(admiral.TickEvery/time.Second)) % len(candidates)
