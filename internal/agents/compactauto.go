@@ -1,9 +1,12 @@
 package agents
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/support"
@@ -56,6 +59,7 @@ func (t *compactTracker) NoteHandoff() {
 // decide picks the action for a send and updates the restart count. Callers
 // hold t.mu. A second compaction since the last restart becomes a restart.
 func (t *compactTracker) decide(reason string, forceRestart bool) compactDecision {
+	t.prevCompacts = t.compacts
 	action := compactActionCompact
 	if forceRestart || t.compacts > 0 {
 		action = compactActionRestart
@@ -108,8 +112,10 @@ type compactTracker struct {
 	tokens   int             // context size at the last turn end
 	epoch    int             // bumps on any activity so a stale idle timer does nothing
 
-	compacts int  // compactions since the last restart
-	handoff  bool // a role or account handoff is waiting for the next turn end
+	compacts     int  // compactions since the last restart
+	prevCompacts int  // the count before the latest decision, restored by Unsent
+	postKnown    bool // a compaction note set the post-compaction size
+	handoff      bool // a role or account handoff is waiting for the next turn end
 }
 
 func newCompactTracker(pol compactPolicy) *compactTracker {
@@ -136,15 +142,29 @@ func (t *compactTracker) Observe(e ChatEvent) compactDecision {
 				t.boundary = true
 			}
 		}
+	case "message":
+		// claude's compaction note carries the size AFTER compaction: the
+		// tracked size resets to it, whoever asked for the compaction.
+		if e.ContinuityReason == ContinuityCompaction && e.PostTokens > 0 {
+			t.tokens = e.PostTokens
+			t.postKnown = true
+		}
 	case "result":
-		t.tokens = e.PromptTokens
 		if t.awaiting {
-			// The result of our own /compact turn: nothing to decide.
+			// The result of our own /compact turn: its usage is the
+			// PRE-compaction request, so it never updates the size or arms
+			// idle. The compaction note (above) already set the real size;
+			// without one the size is unknown and idle stays disarmed.
+			if !t.postKnown {
+				t.tokens = 0
+			}
+			t.postKnown = false
 			t.awaiting = false
 			t.boundary = false
 			t.calls = map[string]bool{}
 			return compactDecision{}
 		}
+		t.tokens = e.PromptTokens
 		atBoundary := t.boundary
 		t.boundary = false
 		t.calls = map[string]bool{}
@@ -190,5 +210,27 @@ func (t *compactTracker) IdleFired(epoch int) compactDecision {
 func (t *compactTracker) Unsent() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.awaiting {
+		t.compacts = t.prevCompacts // the skipped send was never a compaction
+	}
 	t.awaiting = false
+}
+
+// claimCompactSlot reserves the right to send an automatic /compact: it takes
+// the pending count from 0 to 1 in one atomic step, so it fails whenever any
+// turn is outstanding or arrives at the same moment (no check-then-act gap).
+func claimCompactSlot(pending *atomic.Int32) bool {
+	return pending.CompareAndSwap(0, 1)
+}
+
+// isSlashTurn reports whether a queued stdin line is a slash command, which
+// the writer must send alone and never fold into another turn.
+func isSlashTurn(msg []byte) bool {
+	var wrapped struct {
+		Input json.RawMessage `json:"commandem_input"`
+	}
+	if json.Unmarshal(msg, &wrapped) == nil && len(wrapped.Input) > 0 {
+		msg = wrapped.Input
+	}
+	return strings.HasPrefix(strings.TrimSpace(extractUserText(msg)), "/")
 }

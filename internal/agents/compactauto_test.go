@@ -1,6 +1,8 @@
 package agents
 
 import (
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -210,5 +212,103 @@ func TestRestartOnHandoffAtTheNextTurnEnd(t *testing.T) {
 	small.NoteHandoff()
 	if d := turnEnd(small, 50000); d.Send {
 		t.Fatalf("a small context is not worth a restart: %+v", d)
+	}
+}
+
+// H1: a queued turn must never receive /compact.
+func TestClaimCompactSlotOnlyWhenNothingIsOutstanding(t *testing.T) {
+	var p atomic.Int32
+	if !claimCompactSlot(&p) || p.Load() != 1 {
+		t.Fatalf("an idle lane claims the slot: pending=%d", p.Load())
+	}
+	for _, n := range []int32{1, 2} {
+		var q atomic.Int32
+		q.Store(n)
+		if claimCompactSlot(&q) || q.Load() != n {
+			t.Fatalf("pending=%d must refuse and leave the count alone (now %d)", n, q.Load())
+		}
+	}
+}
+
+func TestClaimCompactSlotHasExactlyOneWinnerUnderRace(t *testing.T) {
+	for i := 0; i < 200; i++ {
+		var p atomic.Int32
+		var wins atomic.Int32
+		var wg sync.WaitGroup
+		for g := 0; g < 8; g++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if claimCompactSlot(&p) {
+					wins.Add(1)
+				}
+			}()
+		}
+		wg.Wait()
+		if wins.Load() != 1 || p.Load() != 1 {
+			t.Fatalf("round %d: winners=%d pending=%d", i, wins.Load(), p.Load())
+		}
+	}
+}
+
+func TestASlashTurnIsNeverFoldedIntoAnother(t *testing.T) {
+	slash, _ := claudeUserMessage("/compact", nil)
+	plain, _ := claudeUserMessage("hello", nil)
+	if !isSlashTurn(slash) || isSlashTurn(plain) {
+		t.Fatalf("slash=%v plain=%v", isSlashTurn(slash), isSlashTurn(plain))
+	}
+}
+
+// H2: after a compaction the tracked size is the post-compaction size, and the
+// compact request's own usage never arms idle.
+func compactedMessage(post int) ChatEvent {
+	return ChatEvent{Event: "message", Role: "system", ContinuityReason: ContinuityCompaction, PostTokens: post}
+}
+
+func TestCompactResetsTheTrackedSizeToPostTokens(t *testing.T) {
+	tr := newCompactTracker(testPolicy())
+	bashCall(tr, "1", "git commit -m x", false)
+	if d := turnEnd(tr, 400000); !d.Send {
+		t.Fatalf("setup: %+v", d)
+	}
+	tr.Observe(compactedMessage(60000))
+	tr.Observe(ChatEvent{Event: "result", PromptTokens: 400000}) // the compact request's own usage
+	if _, _, ok := tr.IdleDue(); ok {
+		t.Fatal("idle must not arm from the compact request's pre-compaction usage")
+	}
+	// A claude-side compaction (not ours) also resets the size.
+	other := newCompactTracker(testPolicy())
+	turnEnd(other, 300000)
+	other.Observe(compactedMessage(70000))
+	if _, _, ok := other.IdleDue(); ok {
+		t.Fatal("a compaction must reset the tracked size below the boundary")
+	}
+}
+
+// H3: a send that did not happen rolls the compaction count back.
+func TestUnsentRollsBackTheCompactionCount(t *testing.T) {
+	tr := newCompactTracker(testPolicy())
+	bashCall(tr, "1", "git commit -m a", false)
+	if d := turnEnd(tr, 300000); !d.Send || d.Action != compactActionCompact {
+		t.Fatalf("setup: %+v", d)
+	}
+	tr.Unsent() // the send was skipped (a turn was queued)
+	bashCall(tr, "2", "git commit -m b", false)
+	if d := turnEnd(tr, 300000); !d.Send || d.Action != compactActionCompact {
+		t.Fatalf("a skipped send must not count as the one allowed compaction: %+v", d)
+	}
+	// A skipped restart stays a restart.
+	tr2 := newCompactTracker(testPolicy())
+	bashCall(tr2, "1", "git commit -m a", false)
+	turnEnd(tr2, 300000) // compact, count 1
+	turnEnd(tr2, 100000) // its result
+	bashCall(tr2, "2", "git commit -m b", false)
+	if d := turnEnd(tr2, 300000); d.Action != compactActionRestart {
+		t.Fatalf("setup restart: %+v", d)
+	}
+	tr2.Unsent()
+	bashCall(tr2, "3", "git commit -m c", false)
+	if d := turnEnd(tr2, 300000); d.Action != compactActionRestart {
+		t.Fatalf("an unsent restart must be decided as a restart again: %+v", d)
 	}
 }

@@ -379,8 +379,26 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 
 	// The privacy message rules are permission-shaped settings: an agent run
 	// or plugin may not change what the gate does with anyone's text.
-	privacyRuleKey := key == "privacy_owner_messages" || key == "privacy_other_messages" ||
-		key == "compact_boundary_tokens" || key == "compact_ceiling_tokens" || key == "compact_idle_minutes"
+	privacyRuleKey := key == "privacy_owner_messages" || key == "privacy_other_messages"
+	compactKey := key == "compact_boundary_tokens" || key == "compact_ceiling_tokens" || key == "compact_idle_minutes"
+	if compactKey && len(rest) > 2 {
+		fmt.Fprintf(os.Stderr, "commandem: `prefs %s` is a global setting and takes no project.\n", key)
+		return 2
+	}
+	// The thresholds are owner settings: an agent run, a plugin or a chat lane
+	// (the app exports COMMANDEM_CHAT_* to the agent's shell) may not change them.
+	if compactKey && (len(rest) > 1 || clear) {
+		laneEnv := false
+		for _, k := range announceOwnerEnv {
+			if strings.TrimSpace(os.Getenv(k)) != "" {
+				laneEnv = true
+			}
+		}
+		if laneEnv || os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "" {
+			fmt.Fprintf(os.Stderr, "commandem: `prefs %s` is refused inside an agent run, a plugin or a chat lane. Run it yourself.\n", key)
+			return 1
+		}
+	}
 	if privacyRuleKey && (len(rest) > 1 || clear) &&
 		(os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "") {
 		fmt.Fprintf(os.Stderr, "commandem: `prefs %s` is refused inside an unattended agent run or plugin. Run it yourself.\n", key)
