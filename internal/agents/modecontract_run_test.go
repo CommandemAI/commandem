@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 func mcOutcomeIn(got mcOutcome, want []mcOutcome) bool {
@@ -36,6 +38,12 @@ func TestProviderModeContract(t *testing.T) {
 					}
 					obs := mcObserve(t, adapter, mode)
 					for _, step := range mcSteps {
+						if adapter == mcAntigravity && step == mcAccount && mode != mcPlan && !sandbox.Available() {
+							t.Run(string(step), func(t *testing.T) {
+								t.Skip("Antigravity account subprocess requires macOS seatbelt")
+							})
+							continue
+						}
 						c := cells[step]
 						got, ok := obs[step]
 						switch c.Kind {
