@@ -154,17 +154,17 @@ final class CloseTabFocusFallbackTests: XCTestCase {
         XCTAssertEqual(field.stringValue, "Synthetic unsent draft")
     }
 
-    func testValidLastPaneClickStillWinsOverRetainedTextFocus() throws {
+    func testKeyboardFocusWinsOverEarlierPaneClick() throws {
         let driver = Driver()
         let window = try mount(Fixture(driver: driver))
         _ = try focusEditableField(in: window, at: NSPoint(x: 200, y: 200),
             paneID: FindShortcutController.Pane.project(driver.project, secondary: false).markerID)
-        let beforeLeft = driver.left
+        let beforeRight = driver.right
         try click(NSPoint(x: 600, y: 200), in: window)
         XCTAssertNil(FindShortcutController.shared.handle(try key(window), in: window))
-        XCTAssertEqual(driver.calls[false], 0)
-        XCTAssertEqual(driver.calls[true], 1, "a valid last click retains the existing pane-focus policy")
-        XCTAssertEqual(driver.left, beforeLeft)
+        XCTAssertEqual(driver.calls[false], 1, "focus in the primary pane outranks an earlier click in the other")
+        XCTAssertEqual(driver.calls[true], 0)
+        XCTAssertEqual(driver.right, beforeRight)
         XCTAssertEqual(window.nativeCloses, 0)
     }
 
