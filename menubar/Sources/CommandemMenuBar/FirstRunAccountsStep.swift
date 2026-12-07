@@ -66,7 +66,7 @@ final class FirstRunAccountsModel {
         defer { busy = false }
         notice = nil
         guard let names = await operations.list(provider), !Task.isCancelled else {
-            if !Task.isCancelled { notice = "Could not load account profiles. Try again or continue." }
+            if !Task.isCancelled { notice = "Could not load accounts. Try again or continue." }
             return
         }
         var seen: Set<String> = []
@@ -173,7 +173,7 @@ final class FirstRunAccountsModel {
         } else if outstanding == target {
             // A temporarily signed-out check can race a native login in progress.
             status[target] = .pending
-            if result != .signedOut { notice = "Account identity and billing are unverified for this profile." }
+            if result != .signedOut { notice = "Account identity and billing are unverified for this account." }
         } else {
             status[target] = result == .signedOut ? .signedOut : .unverified
         }
