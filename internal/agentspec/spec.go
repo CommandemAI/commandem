@@ -39,6 +39,9 @@ type SessionNotices struct {
 	HookDelegated     string
 	NativeFullAccess  string
 	PlanGated         string
+	// FullAutoPreview is the Full mode disclosure when the sandbox and
+	// Commandem approval gate both hold (a Preview).
+	FullAutoPreview string
 }
 
 // Spec is a built-in agent's passive model and explanation declaration.
@@ -114,6 +117,7 @@ var builtins = []Spec{
 			HookDelegated:     "Antigravity approvals are handled by Commandem via .agents/hooks.json (best effort by name, not an OS boundary).",
 			PlanGated:         "Antigravity Plan is read-only via Commandem's PreToolUse gate with the terminal sandbox enabled.",
 			NativeFullAccess:  "Antigravity Full access auto-approves all tools and disables the terminal sandbox; approval cards are unavailable.",
+			FullAutoPreview:   "Antigravity Full auto (Preview): OS sandbox on, Commandem approval gate on, guardrail floor enforced.",
 		},
 	},
 	{Name: "goose", Label: "Goose"},

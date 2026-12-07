@@ -19,10 +19,11 @@ func TestChatModeDisplayLabelsMatchVocabulary(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{
-		"guarded_auto": ChatModeLabelGuardedAuto,
-		"full_auto":    ChatModeLabelFullAuto,
-		"gemini_yolo":  ChatModeLabelGeminiYOLO,
-		"claude_auto":  ChatModeLabelClaudeAuto,
+		"guarded_auto":                  ChatModeLabelGuardedAuto,
+		"full_auto":                     ChatModeLabelFullAuto,
+		"gemini_yolo":                   ChatModeLabelGeminiYOLO,
+		"claude_auto":                   ChatModeLabelClaudeAuto,
+		"antigravity_full_auto_preview": ChatModeLabelAntigravityFullAutoPreview,
 	}
 	if !maps.Equal(vocabulary.Labels, want) {
 		t.Fatalf("display labels = %v, want %v", vocabulary.Labels, want)

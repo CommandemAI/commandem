@@ -334,16 +334,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		capabilities = append(capabilities, "steer")
 	}
 	if agent.Name() == "antigravity" {
-		spec, _ := agentspec.Lookup("antigravity")
-		text := spec.SessionNotices.NativePermissions
-		switch {
-		case opts.Mode == "plan":
-			text = spec.SessionNotices.PlanGated
-		case AntigravityApprovalEnabled(opts):
-			text = spec.SessionNotices.HookDelegated
-		case opts.Mode == "bypassPermissions":
-			text = spec.SessionNotices.NativeFullAccess
-		}
+		text := antigravitySessionNotice(opts)
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text})
 	}
 	if agent.Name() == "grok" {
@@ -2286,4 +2277,24 @@ func emitCopilotLocalHistory(opts ChatOpts, agentName, resumeID string, emit fun
 	if h.Truncated {
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Showing a bounded tail of the Copilot transcript. The complete conversation remains in Copilot."})
 	}
+}
+
+// antigravitySessionNotice picks the posture disclosure for an Antigravity
+// session. Full auto is a Preview: the OS sandbox, Commandem's approval gate
+// and the guardrail floor all hold, so the notice says so (the gate line only
+// when the gate is actually armed; otherwise the native-permissions text,
+// which makes no gate claim, applies).
+func antigravitySessionNotice(opts ChatOpts) string {
+	spec, _ := agentspec.Lookup("antigravity")
+	switch {
+	case opts.Mode == "plan":
+		return spec.SessionNotices.PlanGated
+	case opts.Mode == "bypassPermissions" && AntigravityApprovalEnabled(opts):
+		return spec.SessionNotices.FullAutoPreview
+	case AntigravityApprovalEnabled(opts):
+		return spec.SessionNotices.HookDelegated
+	case opts.Mode == "bypassPermissions":
+		return spec.SessionNotices.NativeFullAccess
+	}
+	return spec.SessionNotices.NativePermissions
 }
