@@ -143,6 +143,13 @@ enum ChatModeDisplayLabel: String, CaseIterable {
     case claudeAuto = "Auto (Claude decides)"
 }
 
+// Mirrors chat_restart in contract/vocab.json: the proxy event that asks the app to restart a chat with
+// a brief, and the automatic reason that brief's first turn carries.
+enum ChatRestartVocab {
+    static let event = "restart_requested"
+    static let automaticReason = "restart_brief"
+}
+
 // Observed lane states persisted by the desktop and read by internal/chatlanes.
 // Nil metadata remains unknown; unknown is not a writer-observed state.
 // Both languages pin this triplet against contract/vocab.json.

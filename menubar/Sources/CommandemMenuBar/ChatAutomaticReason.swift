@@ -11,6 +11,7 @@ enum ChatAutomaticReason: String, Codable, Hashable {
     case providerRetry = "provider_retry"
     case routedMessage = "routed_message"
     case deferredMessage = "deferred_message"
+    case restartBrief = "restart_brief"
 
     /// The reasons that are probes (Mission 1142): Commandem's own automatic continues and retries. Their caption
     /// carries the brand noun from the vocab; the rest keep "Automatic".
@@ -35,6 +36,7 @@ enum ChatAutomaticReason: String, Codable, Hashable {
         case .providerRetry: return "provider retry"
         case .routedMessage: return "routed message"
         case .deferredMessage: return "deferred message"
+        case .restartBrief: return "restart brief"
         }
     }
 
