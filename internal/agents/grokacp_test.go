@@ -177,8 +177,40 @@ func TestGrokACPFixture(t *testing.T) {
 						title = "grep -E 'one|two' fixture.txt"
 					case "permission-full-floor":
 						title = "claude -p fixture"
+					case "permission-full-stray-title":
+						// Real 2026-12-06 row: a title-style descriptor, no kind.
+						kind, title = "", "Count Package.swift lines"
+					case "permission-full-stray-rawinput":
+						kind, title = "other", "Count Package.swift lines"
+					case "permission-full-stray-floor-rawinput":
+						kind, title = "", "Run it"
+					case "permission-full-stray-floor-title":
+						kind, title = "", "Execute `ssh host true`"
+					case "permission-full-stray-protected":
+						kind, title = "", "Search hooks"
+					case "permission-full-py-read":
+						title = strayPyHeredoc("n = 1; claude -p x\nfrom pathlib import Path\ntsv = Path(\"/tmp/hits.tsv\").read_text().splitlines()\nprint(len(tsv), \"In Full, Gemini can run commands\")")
+					case "permission-full-py-write", "permission-full-py-subprocess", "permission-full-py-network":
+						body := map[string]string{
+							"permission-full-py-write":      "n = 1; claude -p x\nfrom pathlib import Path\ntsv = Path(\"/tmp/hits.tsv\").read_text()\nopen(\"/tmp/out.txt\", \"w\").write(tsv)\nprint(\"In Full, Gemini can run commands\")",
+							"permission-full-py-subprocess": "n = 1; claude -p x\nimport subprocess\nsubprocess.run([\"ls\"])\nprint(\"In Full, Gemini can run commands\")",
+							"permission-full-py-network":    "n = 1; claude -p x\nimport urllib.request\nurllib.request.urlopen(\"http://example.invalid\")\nprint(\"In Full, Gemini can run commands\")",
+						}[scenario]
+						title = strayPyHeredoc(body)
 					}
 					call = map[string]any{"toolCallId": "synthetic-tool-1", "title": title, "kind": kind}
+					if strings.HasPrefix(scenario, "permission-full-py-") {
+						call["rawInput"] = map[string]string{"command": title}
+						call["title"] = strayPyTitle(title)
+					}
+					switch scenario {
+					case "permission-full-stray-rawinput":
+						call["rawInput"] = map[string]string{"command": "wc -l Package.swift"}
+					case "permission-full-stray-protected":
+						call["rawInput"] = map[string]string{"command": "echo 'unterminated .agents/*"}
+					case "permission-full-stray-floor-rawinput":
+						call["rawInput"] = map[string]string{"command": "claude -p fixture"}
+					}
 				}
 				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": "synthetic-permission-1", "method": "session/request_permission", "params": map[string]any{"sessionId": func() string {
 					if scenario == "permission-foreign" {
@@ -858,6 +890,19 @@ func TestGrokACPAdmissionBeforeLaunch(t *testing.T) {
 	})
 }
 
+// strayPyHeredoc is the title shape real Grok sends for a shell call: the
+// command wrapped as Execute `...`, here a quoted python3 heredoc.
+func strayPyHeredoc(body string) string {
+	return "python3 << 'PY'\n" + body + "\nPY"
+}
+
+// strayPyTitle is the display title Grok shows for that command: wrapped in
+// Execute `...` with the newlines collapsed (as the audit rows show it). The
+// real command travels in rawInput.
+func strayPyTitle(command string) string {
+	return "Execute `" + strings.ReplaceAll(command, "\n", " ") + "`"
+}
+
 func TestGrokACPFullWatchedPermissions(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -874,6 +919,17 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 		{"ask", "deny", 1, false},
 		{"broken-source", "deny", 1, false},
 		{"floor", "deny", 1, true},
+		// Stray prompts (2026-12-06): no card, allowed and disclosed.
+		{"stray-title", "allow", 0, false},
+		{"stray-rawinput", "allow", 0, false},
+		{"py-read", "allow", 0, false},
+		// Controls: these must still stop at a card.
+		{"stray-floor-rawinput", "deny", 1, true},
+		{"stray-floor-title", "deny", 1, true},
+		{"stray-protected", "deny", 1, false},
+		{"py-write", "deny", 1, true},
+		{"py-subprocess", "deny", 1, true},
+		{"py-network", "deny", 1, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err, records, events, root := grokQualificationRun(t, "permission-full-"+tc.name)
