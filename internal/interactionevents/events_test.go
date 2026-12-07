@@ -482,3 +482,26 @@ func TestApprovalWriterReportsPriorWriteFailureAfterRecovery(t *testing.T) {
 		t.Fatalf("write recovery evidence=%+v events=%+v", recovered, events)
 	}
 }
+
+func TestEventNoteIDIsOptionalAndContentFree(t *testing.T) {
+	event := validEvent()
+	raw, err := json.Marshal(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "note_id") {
+		t.Fatalf("empty note id must be omitted: %s", raw)
+	}
+	event.NoteID = "1796608526-39b7e2f41ed0"
+	if err := event.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = json.Marshal(event)
+	if err != nil || !strings.Contains(string(raw), `"note_id":"1796608526-39b7e2f41ed0"`) {
+		t.Fatalf("note id must round-trip: %s %v", raw, err)
+	}
+	event.NoteID = "not a token"
+	if err := event.Validate(); err == nil {
+		t.Fatal("a note id with spaces must be rejected")
+	}
+}

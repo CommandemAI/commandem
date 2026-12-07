@@ -44,12 +44,53 @@ func TestDeliveryDeadlineDistinguishesUnsupportedFromMissingAck(t *testing.T) {
 			row := projectDeliveryStatus(trace, Receipt{}, now.Add(31*time.Second))
 			want := "not_confirmed"
 			if ack == "unavailable" {
-				want = "acknowledgement_unavailable"
+				want = "delivered"
 			}
 			if row.Status != want {
 				t.Fatalf("got %q want %q", row.Status, want)
 			}
 		})
+	}
+}
+
+func TestUnavailableAcknowledgementReportsTheRealDeliveryState(t *testing.T) {
+	now := time.Unix(1000, 0).UTC()
+	lane := "grok@11111111-1111-4111-8111-111111111111"
+	project := func(stages []DeliveryStage, ack string, lane string) string {
+		trace := deliveryTrace{SchemaVersion: 1, ID: "delivery-note", SelectedAt: now, ConfirmationDeadline: now.Add(30 * time.Second), Receivers: []deliveryReceiver{{Lane: lane, Acknowledgement: ack, Stages: stages}}}
+		if !validDeliveryTrace(&trace, now.Add(31*time.Second)) {
+			t.Fatal("trace must stay readable")
+		}
+		return projectDeliveryStatus(trace, Receipt{}, now.Add(31*time.Second)).Status
+	}
+	selected := []DeliveryStage{{Stage: "lane_selected", At: now}, {Stage: "write_started", At: now}}
+	written := append(append([]DeliveryStage{}, selected...), DeliveryStage{Stage: "bytes_written", At: now.Add(time.Second)})
+	retired := append(append([]DeliveryStage{}, written...), DeliveryStage{Stage: "retired", At: now.Add(30 * time.Second), Reason: "confirmation_deadline"})
+	started := append(append([]DeliveryStage{}, written...), DeliveryStage{Stage: "turn_started", At: now.Add(2 * time.Second)})
+	if got := project(retired, "unavailable", lane); got != "delivered" {
+		t.Fatalf("bytes written on an unsupported acknowledgement are delivery, got %q", got)
+	}
+	if got := project(started, "unavailable", lane); got != "turn_started" {
+		t.Fatalf("a recorded turn start is the delivery state, got %q", got)
+	}
+	if got := project(append(append([]DeliveryStage{}, selected...), DeliveryStage{Stage: "retired", At: now.Add(30 * time.Second), Reason: "confirmation_deadline"}), "unavailable", lane); got != "acknowledgement_unavailable" {
+		t.Fatalf("no write stays acknowledgement unavailable, got %q", got)
+	}
+	generation := int64(7)
+	steer := deliveryTrace{SchemaVersion: 1, ID: "steer-note", SelectedAt: now, ConfirmationDeadline: now.Add(30 * time.Second), Receivers: []deliveryReceiver{{Lane: "codex@11111111-1111-4111-8111-111111111111", BubbleID: "22222222-2222-4222-8222-222222222222", Generation: &generation, Acknowledgement: "codex_steer", Stages: retired}}}
+	if !validDeliveryTrace(&steer, now.Add(31*time.Second)) {
+		t.Fatal("codex steer deadline must stay readable")
+	}
+	if got := projectDeliveryStatus(steer, Receipt{}, now.Add(31*time.Second)).Status; got != "not_confirmed" {
+		t.Fatalf("codex steer without an acknowledgement stays not confirmed, got %q", got)
+	}
+	early := append(append([]DeliveryStage{}, selected...), DeliveryStage{Stage: "turn_started", At: now.Add(time.Second)})
+	earlyTrace := deliveryTrace{SchemaVersion: 1, ID: "early-turn", SelectedAt: now, ConfirmationDeadline: now.Add(30 * time.Second), Receivers: []deliveryReceiver{{Lane: lane, Acknowledgement: "unavailable", Stages: early}}}
+	if validDeliveryTrace(&earlyTrace, now.Add(31*time.Second)) {
+		t.Fatal("turn_started before bytes_written must be rejected")
+	}
+	if DeliveryStatusLabel(DeliveryStatus{Status: "delivered"}) != "delivered" || DeliveryStatusLabel(DeliveryStatus{Status: "turn_started"}) != "turn started" {
+		t.Fatal("delivery labels must name the recorded state")
 	}
 }
 

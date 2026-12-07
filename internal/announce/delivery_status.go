@@ -26,6 +26,7 @@ const (
 	deliveryLaneSelected         = "lane_selected"
 	deliveryWriteStarted         = "write_started"
 	deliveryBytesWritten         = "bytes_written"
+	deliveryTurnStarted          = "turn_started"
 	deliveryProviderAcknowledged = "provider_acknowledged"
 	deliveryPrivacyRefused       = "privacy_refused"
 	deliveryRetired              = "retired"
@@ -259,7 +260,7 @@ func validDeliveryTrace(trace *deliveryTrace, now time.Time) bool {
 			}
 			prior = stage.At
 			switch stage.Stage {
-			case deliveryLaneSelected, deliveryWriteStarted, deliveryBytesWritten, deliveryProviderAcknowledged, deliveryPrivacyRefused, deliveryRetired:
+			case deliveryLaneSelected, deliveryWriteStarted, deliveryBytesWritten, deliveryTurnStarted, deliveryProviderAcknowledged, deliveryPrivacyRefused, deliveryRetired:
 			default:
 				return false
 			}
@@ -288,9 +289,11 @@ func validDeliveryTrace(trace *deliveryTrace, now time.Time) bool {
 		selected, hasSelected := indices[deliveryLaneSelected]
 		start, hasStart := indices[deliveryWriteStarted]
 		written, hasWritten := indices[deliveryBytesWritten]
+		turned, hasTurn := indices[deliveryTurnStarted]
 		ack, hasAck := indices[deliveryProviderAcknowledged]
 		if len(stages) > deliveryMaxStages || !hasSelected || selected != 0 ||
 			(hasWritten && (!hasStart || start >= written)) ||
+			(hasTurn && (!hasWritten || written >= turned)) ||
 			// A provider may acknowledge while the writer is still returning
 			// from write(2). Both observations are required, in either order.
 			(hasAck && (r.Acknowledgement != deliveryAckCodexSteer || !hasStart || !hasWritten || start >= ack)) {
@@ -339,6 +342,12 @@ func projectDeliveryStatus(trace deliveryTrace, receipt Receipt, now time.Time) 
 			out.Incomplete = true
 		case present[deliveryProviderAcknowledged]:
 			r.Status = deliveryProviderAcknowledged
+		case present[deliveryTurnStarted]:
+			r.Status = deliveryTurnStarted
+		case present[deliveryBytesWritten] && receiver.Acknowledgement == deliveryAckUnavailable:
+			// This input has no provider acknowledgement. The recorded write
+			// is the delivery fact (2026-12-07). A turn start is its own state.
+			r.Status = "delivered"
 		case receiver.Acknowledgement == deliveryAckUnavailable:
 			r.Status = "acknowledgement_unavailable"
 		case receiver.Acknowledgement == deliveryAckUnknown:
@@ -394,6 +403,10 @@ func DeliveryStatusLabel(status DeliveryStatus) string {
 		return "delivery observation unavailable"
 	case "observation_incomplete":
 		return "delivery observation incomplete"
+	case "delivered":
+		return "delivered"
+	case deliveryTurnStarted:
+		return "turn started"
 	case "acknowledgement_unavailable":
 		return "acknowledgement unavailable"
 	case "coverage_unknown":
