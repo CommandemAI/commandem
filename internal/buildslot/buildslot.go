@@ -218,11 +218,18 @@ func (h *Held) tryResume(n int, rec Holder) (*Held, error) {
 	return h, nil
 }
 
-func tryAcquire(n int, rec Holder) (*Held, error) {
+func tryAcquire(n int, rec Holder) (*Held, error) { return tryAcquireSkipping(n, rec, nil) }
+
+// tryAcquireSkipping is tryAcquire that leaves the reserved slots alone (a
+// suspended job waiting to resume into one of them).
+func tryAcquireSkipping(n int, rec Holder, reserved map[int]bool) (*Held, error) {
 	if err := ensureDir(); err != nil {
 		return nil, err
 	}
 	for i := 0; i < n; i++ {
+		if reserved[i] {
+			continue
+		}
 		f, err := os.OpenFile(slotPath(i), os.O_RDWR|os.O_CREATE, 0o644)
 		if err != nil {
 			return nil, err
