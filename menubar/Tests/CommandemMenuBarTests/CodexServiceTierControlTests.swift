@@ -63,11 +63,22 @@ final class CodexServiceTierControlTests: XCTestCase {
         XCTAssertEqual(store, "commandem: refused inside an unattended run")
     }
 
+    /// The real enabled rule: disabled while loading, saving or without a CLI,
+    /// enabled once the CLI has answered. A disabled snapshot is the loading state.
+    func testPickerIsEnabledOnlyAfterTheCLIAnswered() {
+        let on = CodexServiceTierControl.isEnabled
+        XCTAssertFalse(on(nil, false, true), "loading")
+        XCTAssertFalse(on(.priority, true, true), "saving")
+        XCTAssertFalse(on(.priority, false, false), "no CLI")
+        XCTAssertTrue(on(.priority, false, true), "loaded")
+        XCTAssertTrue(on(.followGlobal, false, true), "loaded, no override")
+    }
+
     /// The fixture renders offscreen with no CLI call and no window.
     func testFixtureRendersWithoutRunningTheCLI() {
         AgentAccountProfiles.runner = { _, _ in XCTFail("a fixture must not run the CLI"); return self.result(false) }
         let view = ProviderAccountView(accountFixtureProvider: "codex", accounts: ["default", "work"],
-                                       selected: "work", codexTier: .priority)
+                                       selected: "work", codexTier: .loaded(.priority))
         let host = NSHostingView(rootView: view)
         host.frame = NSRect(x: 0, y: 0, width: 600, height: 860)
         host.layoutSubtreeIfNeeded()
