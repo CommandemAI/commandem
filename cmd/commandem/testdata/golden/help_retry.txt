@@ -4,7 +4,7 @@ Usage:
   commandem retry [flags]
 
 Flags:
-      --account string   Explicit destination Profile for a rerouted retry (validated; never inferred).
+      --account string   Explicit destination account for a rerouted retry (validated; never inferred).
   -h, --help             help for retry
       --json             Emit the new queued run identity as JSON.
       --run string       Failed or killed local AgentRun id to retry.

@@ -9,91 +9,85 @@
   ],
   "account_words": "\\b(accounts?|sign[- ]?in|sign[- ]?out|log ?in|provider)\\b",
   "allowlist": [
-    "cmd/commandem/account.go#9314a41406a8  \"commandem: Antigravity logout is interactive and has no native comman",
-    "cmd/commandem/account.go#9a3347860d6c  \"commandem: account profiles are unavailable for --agent %s (supported",
-    "cmd/commandem/agentq.go#89adc9c131fc  \"commandem: --account for fleet-node enqueue is not supported until th",
-    "cmd/commandem/agentretry.go#3746d5b03baf  \"commandem: retry %s: source provider %q does not support named Profil",
-    "cmd/commandem/autopilot.go#90cbb4987cce  \"run_id: %s\\nworker: provider=%s profile=%s model=%s effort=%s\\nevalua",
-    "cmd/commandem/autopilot.go#ab1366a5e3a7  \"provider Profile quota exhausted\"",
-    "cmd/commandem/chatsearch.go#5390b7e9b9d2  \"session %q is ambiguous across selected projects or provider/Profile ",
-    "cmd/commandem/chatsearch.go#ceb45888ba36  \"Open a matched session: commandem sessions <project> --agent <provide",
-    "cmd/commandem/cobracmd.go#13750098d8bc  \"account\" \"\" \"Named provider Profile for every dispatched worker (vali",
-    "cmd/commandem/cobracmd.go#13750098d8bc  \"account\" \"\" \"Named provider Profile for every dispatched worker (vali",
-    "cmd/commandem/cobracmd.go#1a8077e02ac4  \"to-account\" \"\" \"Destination provider Profile (empty = default).\"",
-    "cmd/commandem/cobracmd.go#1aa032573ad3  \"account\" \"\" \"With roles set: bind this provider Profile (non-secret n",
-    "cmd/commandem/cobracmd.go#25dbdc2a1b4a  \"account\" \"\" \"Named account profile for Claude, Codex, or Gemini (empt",
-    "cmd/commandem/cobracmd.go#25dbdc2a1b4a  \"account\" \"\" \"Named account profile for Claude, Codex, or Gemini (empt",
-    "cmd/commandem/cobracmd.go#25dbdc2a1b4a  \"account\" \"\" \"Named account profile for Claude, Codex, or Gemini (empt",
-    "cmd/commandem/cobracmd.go#28778853c530  \"account\" \"\" \"Named provider Profile owning the session (empty = inher",
-    "cmd/commandem/cobracmd.go#298abd2d8ed0  \"fallback-account\" \"\" \"With roles set: declared quota fallback Profile",
-    "cmd/commandem/cobracmd.go#2e06fbc445e0  \"observe-mission-poll-health\" \"\" \"With planning: run the same bounded ",
-    "cmd/commandem/cobracmd.go#36af1b5985dd  \"check-account\" \"With --agent claude|codex: check native sign-in witho",
-    "cmd/commandem/cobracmd.go#479c22100098  \"all-accounts\" \"List sessions across every configured account profile.",
-    "cmd/commandem/cobracmd.go#4cfadb1ffc32  \"account\" \"\" \"Named provider Profile (validated).\"",
-    "cmd/commandem/cobracmd.go#65aae514c692  \"account\" \"\" \"Explicit destination Profile for a rerouted retry (valid",
-    "cmd/commandem/cobracmd.go#6be27b673c68  \"save-binding\" \"\" \"With planning: persist an explicit provider/Profile",
-    "cmd/commandem/cobracmd.go#6f39c268c8ef  \"account\" \"\" \"Named Profile for Claude, Codex, or Gemini (empty = defa",
-    "cmd/commandem/cobracmd.go#72d332bf7ab3  \"List stuck sessions across providers and Profiles; owned ones can `co",
-    "cmd/commandem/cobracmd.go#8982275460a1  \"Actions: plan (dry-run draft sized to real registry/roadmap/quota dat",
-    "cmd/commandem/cobracmd.go#8a0333754d99  \"from-account\" \"\" \"Source provider Profile (empty = default).\"",
-    "cmd/commandem/cobracmd.go#8c232ca6b790  \"profile [ls|show|rename|set-picture|generate|image-provider|names]\" \"",
-    "cmd/commandem/cobracmd.go#9045d54b1f74  \"provider\" \"Manage LLM API profiles and owner credential routes (crede",
-    "cmd/commandem/cobracmd.go#9cb2328e0763  \"account\" \"\" \"With evaluate: named Profile (default: inherited default",
-    "cmd/commandem/cobracmd.go#a3321f2fba91  \"account\" \"default\" \"Provider Profile identity for chat-create.\"",
-    "cmd/commandem/cobracmd.go#a6b8d1c35895  \"Provider/Profile reported run cost plus separately labelled Claude tr",
-    "cmd/commandem/cobracmd.go#a8b66d009ff0  \"account\" \"\" \"Fallback named Profile for legacy queued runs without an",
-    "cmd/commandem/cobracmd.go#b38608b4603b  \"account\" \"\" \"With test: Profile identity to display.\"",
-    "cmd/commandem/cobracmd.go#b9676cf45552  \"account\" \"\" \"Named Claude or Codex Profile (empty = inherited/default",
-    "cmd/commandem/cobracmd.go#cc1fc361e7f3  \"agent\" \"claude\" \"Account provider: claude, codex, gemini, antigravity",
-    "cmd/commandem/cobracmd.go#cc5b8f5f03b2  \"account\" \"\" \"op adjust route: exact registered Profile; empty resets ",
-    "cmd/commandem/cobracmd.go#d3eb9827edf5  \"profile\" \"\" \"With --agent: boost items from this account profile. Als",
-    "cmd/commandem/cobracmd.go#d6f31da3c154  \"setup [agents|cli]\" \"`setup cli --install|--uninstall|--status` links",
-    "cmd/commandem/cobracmd.go#d81dfe5bc405  \"evaluator-account\" \"\" \"Named evaluator Profile (requires --evaluator-",
-    "cmd/commandem/cobracmd.go#da9d9e250a78  \"account\" \"\" \"Named provider Profile for this run (validated before qu",
-    "cmd/commandem/cobracmd.go#e373d526fc0f  \"Provider/Profile reported run tokens plus Claude archive session/mode",
-    "cmd/commandem/cobracmd.go#e4fbe7bdc01d  \"account\" \"\" \"Named provider Profile (empty = inherited default; unkno",
-    "cmd/commandem/cobracmd.go#fae624f9ccd4  \"account [action] [name]\" \"Manage native login and account profiles; G",
-    "cmd/commandem/collaboration_binding_remove.go#c739f113b13c  \"  destination: %s\\n  account / Profile: %s / %s\\n\"",
-    "cmd/commandem/collaboration_binding_setup.go#c0148b07adf6  \"Local Markdown destination setup preview\\n  effect: Configuration onl",
-    "cmd/commandem/collaboration_saved_comment_delivery.go#a0b5ca57dce5  \"Saved Local Markdown Comment delivery preview\\n  effect: Approved app",
-    "cmd/commandem/collaboration_saved_comment_preview.go#e21a56fed08f  \"Saved Local Markdown Comment preview\\n  effect: Preview only; apply u",
-    "cmd/commandem/collaboration_sync.go#07e6c9a5cd56  \"Delivery retry preview\\n  operation: %s\\n  destination: %s\\n  account",
-    "cmd/commandem/cost.go#a8ceef0f6cf9  \"Provider/Profile reported run cost\"",
-    "cmd/commandem/cost.go#e29b93240561  \"  Provider/Profile rows above are separate receipt-reported run evide",
-    "cmd/commandem/cost.go#e29b93240561  \"  Provider/Profile rows above are separate receipt-reported run evide",
-    "cmd/commandem/engine_turn.go#ceb82b543033  \"%s: Commandem's macOS seatbelt confines worker writes to the workspac",
-    "cmd/commandem/gate.go#14622d9ef6f8  \"commandem: provider and Profile belong to the existing chat epoch; se",
-    "cmd/commandem/observe.go#091536a29fd3  \"Profile \" \" exhausted \" \" provider quota\"",
-    "cmd/commandem/observe.go#87b633ab2b8b  \"Profile \" \" exhausted provider quota\"",
-    "cmd/commandem/op.go#fcf092fa1505  \"  lane %s: %s / %s / Profile %s (%s), configuration source=%s, super ",
-    "cmd/commandem/op_route.go#d05ed266b6c6  \"profile_unavailable\" \"select an existing unambiguous Profile in the l",
-    "cmd/commandem/op_route.go#e7b5adac3574  \"unknown_api_profile\" \"select an exactly registered API provider Profi",
-    "cmd/commandem/op_route.go#fe6a707713c5  \"unknown_api_profile\" \"repair or select the exactly registered API pro",
-    "cmd/commandem/planning_sync.go#71f0627430b9  \"github-repository\" \"connection-account\" \"connection-profile\" \"credent",
-    "cmd/commandem/planning_sync_github_migration.go#444c8072069a  \"GitHub connection account and Profile are required\"",
-    "cmd/commandem/planning_sync_mission_poll.go#893ee7ab948d  \"Mission polling account/login or Profile is invalid\"",
-    "cmd/commandem/providerturn.go#8a1987e1cdc7  \"profile\" \"\" \"named provider profile\"",
-    "cmd/commandem/providerturn.go#8fdbab0195f1  \"provider-turn requires --profile\"",
-    "cmd/commandem/replay.go#2441d9a21cd6  \"receipt changed provider without stamping the destination Profile\"",
-    "cmd/commandem/replay.go#7f92f2512b0b  \"transcript_identity_reconstructed\" \"legacy receipt lacks complete pro",
-    "cmd/commandem/setup_agents.go#3e61b5016015  \"configured\" \"local profile settings only; sign-in itself is unverifie",
-    "cmd/commandem/setup_agents.go#8d6af0e6932d  \"native profile status (commandem model --agent \" \" --check-account)\"",
-    "cmd/commandem/setup_projection.go#48a5f7c27554  \"agent-accounts\" \"agent profile readiness unconfirmed\" \"run commandem ",
-    "cmd/commandem/setup_projection.go#547526823572  \"agent-accounts\" \"%d agent profile(s) confirmed or not used\" \"\"",
-    "cmd/commandem/setup_projection.go#570082d83624  \"openai\" \"codex default-profile status unconfirmed (\" \"); no OPENAI_AP",
-    "cmd/commandem/setup_projection.go#ba476c365bcc  \"agent-accounts\" \"%d profile(s) need attention or are unconfirmed; %d ",
-    "cmd/commandem/setup_projection.go#d26a00995900  \"openai\" \"codex default-profile last real use failed authentication; n",
-    "cmd/commandem/setup_projection.go#daf2fbb1ef59  \"agent-accounts\" \"no agent profile observations\" \"\"",
-    "cmd/commandem/stalled.go#a9b6560028a3  \"\\nNudge an owned one: `commandem nudge <project>`. Adopt an external ",
-    "cmd/commandem/tokens.go#18813711a303  \"Provider/Profile run tokens\"",
-    "cmd/commandem/trace.go#40ba3c8486ce  \"no sessions in selected provider Profile\"",
-    "cmd/commandem/trace.go#d7ac0d6939ce  \"session prefix %q is ambiguous in selected provider Profile\"",
-    "cmd/commandem/trace.go#e87abc93dccd  \"session %q not found in selected provider Profile\"",
-    "cmd/commandem/transition_handback.go#18f44f02b56e  \"original provider Profile is unavailable\"",
-    "cmd/commandem/usage.go#b0f2313f4c2d  \"commandem: CLAUDE_CONFIG_DIR selects an unregistered Claude home; cho",
     "menubar/Sources/CommandemMenuBar/AgentBuilderEditorView.swift#e4098a7a215f  \"Crew role: none\" \"\""
   ],
   "exemptions": [
+    {
+      "entry": "cmd/commandem/autopilot.go#90cbb4987cce  \"run_id: %s\\nworker: provider=%s profile=%s model=%s effort=%s\\nevalua",
+      "reason": "the evaluator pre-receipt text keys the account as profile= and is kept as stored evidence; CLAUDE.md freezes stored-state field names even without an in-repo parser, so external readers and old receipts still compare"
+    },
+    {
+      "entry": "cmd/commandem/cobracmd.go#2e06fbc445e0  \"observe-mission-poll-health\" \"\" \"With planning: run the same bounded ",
+      "reason": "the Connections runtime keys poll health by account and Profile as two separate fields in a frozen state file; the copy names both fields, and Profile is not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/cobracmd.go#6be27b673c68  \"save-binding\" \"\" \"With planning: persist an explicit provider/Profile",
+      "reason": "a Connections binding stores a provider account and a Profile reference as two separate fields in the frozen runtime schema; the help names the field, not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/cobracmd.go#8c232ca6b790  \"profile [ls|show|rename|set-picture|generate|image-provider|names]\" \"",
+      "reason": "profile is the agent identity card (the commandem profile verb); this literal names that verb and its help, not a provider account label"
+    },
+    {
+      "entry": "cmd/commandem/cobracmd.go#9045d54b1f74  \"provider\" \"Manage LLM API profiles and owner credential routes (crede",
+      "reason": "an LLM API endpoint profile (credential bundle for the provider verb), not a provider CLI sign-in account; renaming would mislabel API profiles as accounts"
+    },
+    {
+      "entry": "cmd/commandem/cobracmd.go#d3eb9827edf5  \"profile\" \"\" \"With --agent: boost items from this account profile. Als",
+      "reason": "the literal contains the frozen flag name --profile; flags stay unchanged in Stage 6, so the line cannot be reworded without dropping the flag name"
+    },
+    {
+      "entry": "cmd/commandem/collaboration_binding_remove.go#c739f113b13c  \"  destination: %s\\n  account / Profile: %s / %s\\n\"",
+      "reason": "a collaboration binding carries both an external account and a local Profile reference in the frozen wire contract; the preview names both and Profile is not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/collaboration_binding_setup.go#c0148b07adf6  \"Local Markdown destination setup preview\\n  effect: Configuration onl",
+      "reason": "a collaboration binding carries both an external account and a local Profile reference in the frozen wire contract; the preview names both and Profile is not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/collaboration_saved_comment_delivery.go#a0b5ca57dce5  \"Saved Local Markdown Comment delivery preview\\n  effect: Approved app",
+      "reason": "a collaboration binding carries both an external account and a local Profile reference in the frozen wire contract; the preview names both and Profile is not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/collaboration_saved_comment_preview.go#e21a56fed08f  \"Saved Local Markdown Comment preview\\n  effect: Preview only; apply u",
+      "reason": "a collaboration binding carries both an external account and a local Profile reference in the frozen wire contract; the preview names both and Profile is not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/collaboration_sync.go#07e6c9a5cd56  \"Delivery retry preview\\n  operation: %s\\n  destination: %s\\n  account",
+      "reason": "a collaboration binding carries both an external account and a local Profile reference in the frozen wire contract; the preview names both and Profile is not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/engine_turn.go#ceb82b543033  \"%s: Commandem's macOS seatbelt confines worker writes to the workspac",
+      "reason": "\"profile\" here is the macOS seatbelt sandbox profile that confines worker writes, a security posture term, not a provider account label"
+    },
+    {
+      "entry": "cmd/commandem/op_route.go#e7b5adac3574  \"unknown_api_profile\" \"select an exactly registered API provider Profi",
+      "reason": "an API provider Profile is the registered LLM API endpoint profile (unknown_api_profile), not a provider CLI sign-in account; the copy must keep that distinct term"
+    },
+    {
+      "entry": "cmd/commandem/op_route.go#fe6a707713c5  \"unknown_api_profile\" \"repair or select the exactly registered API pro",
+      "reason": "an API provider Profile is the registered LLM API endpoint profile (unknown_api_profile), not a provider CLI sign-in account; the copy must keep that distinct term"
+    },
+    {
+      "entry": "cmd/commandem/planning_sync.go#71f0627430b9  \"github-repository\" \"connection-account\" \"connection-profile\" \"credent",
+      "reason": "the literal is the list of frozen flag names (connection-account, connection-profile); flags stay unchanged in Stage 6 so the names cannot be reworded"
+    },
+    {
+      "entry": "cmd/commandem/planning_sync_github_migration.go#444c8072069a  \"GitHub connection account and Profile are required\"",
+      "reason": "a GitHub Connection stores an account and a Profile reference as separate frozen fields; the error names the missing field and Profile is not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/planning_sync_mission_poll.go#893ee7ab948d  \"Mission polling account/login or Profile is invalid\"",
+      "reason": "a Mission poll Connection has separate account/login and Profile fields in the frozen runtime schema; the error names the invalid field, not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/providerturn.go#8a1987e1cdc7  \"profile\" \"\" \"named provider profile\"",
+      "reason": "the literal contains the frozen flag name --profile of provider-turn; flags stay unchanged in Stage 6, so the line keeps the flag name"
+    },
+    {
+      "entry": "cmd/commandem/providerturn.go#8fdbab0195f1  \"provider-turn requires --profile\"",
+      "reason": "the literal names the frozen flag --profile in its error; flags stay unchanged in Stage 6, so the message must keep the flag name"
+    },
     {
       "entry": "ios/Sources/CommandemAPI+Destinations.swift#0c94eaab9303  \"adapters\":[],\"bindings\":[{\"binding\":{\"id\":\"demo-destination\",\"local_p",
       "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"

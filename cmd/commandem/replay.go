@@ -241,7 +241,7 @@ func replayTranscriptOwner(run agents.AgentRun, receipt agents.Receipt) (provide
 		// A cross-provider failover cannot inherit the source provider's named
 		// Profile. Without a destination account stamp, ownership is unknown.
 		if runProvider != "" && provider != runProvider {
-			return providerparity.Identity{}, true, errors.New("receipt changed provider without stamping the destination Profile")
+			return providerparity.Identity{}, true, errors.New("receipt changed provider without stamping the destination account")
 		}
 		account = firstNonEmpty(run.Account, "default")
 		reconstructed = true
@@ -599,7 +599,7 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 		beforeEvents := len(out.Events)
 		owner, reconstructed, ownerErr := replayTranscriptOwner(out.Run, *out.Receipt)
 		if reconstructed {
-			out.Limits = append(out.Limits, replayLimit{Code: "transcript_identity_reconstructed", Detail: "legacy receipt lacks complete provider/Profile ownership; Replay used the joined run identity and labels the reconstruction"})
+			out.Limits = append(out.Limits, replayLimit{Code: "transcript_identity_reconstructed", Detail: "legacy receipt lacks complete provider account ownership; Replay used the joined run identity and labels the reconstruction"})
 		}
 		if ownerErr != nil {
 			sessionErr = ownerErr

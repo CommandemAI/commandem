@@ -234,7 +234,7 @@ var verbGroupID = map[string]string{
 // int strings re-parse correctly through stdlib on the way through).
 func subcommands() []*cobra.Command {
 	return []*cobra.Command{
-		leafCobra("setup [agents|cli]", "`setup cli --install|--uninstall|--status` links the app's embedded CLI onto PATH (a symlink in a directory you own; never root). Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.",
+		leafCobra("setup [agents|cli]", "`setup cli --install|--uninstall|--status` links the app's embedded CLI onto PATH (a symlink in a directory you own; never root). Read-only agent-account inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the selected read-only setup inventory as JSON.")
 				fs.Bool("check", false, "Exit 1 if any selected item is not confirmed ready.")
@@ -817,7 +817,7 @@ func subcommands() []*cobra.Command {
 				fs.String("origin-signal", "", "Stable health signal id this work was staged to fix; preserved in the run, retries and receipts.")
 				fs.String("role", "worker", "Task role (super|worker|research|trivial).")
 				fs.String("agent", "", "Provider override (empty = role binding).")
-				fs.String("account", "", "Named provider Profile for this run (validated before queueing; empty = resolve at runner dispatch).")
+				fs.String("account", "", "Named provider account for this run (validated before queueing; empty = resolve at runner dispatch).")
 				fs.String("mode", "plan", "Claude permission mode ("+agents.ModesHelp()+"). Approving a run executes default as acceptEdits (a headless turn cannot answer default's prompts); runner --auto-execute keeps default as is.")
 				fs.String("model", "", "Model override (empty = role binding).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
@@ -839,7 +839,7 @@ func subcommands() []*cobra.Command {
 				fs.String("agent", "", "Agent override (empty = role binding).")
 				fs.String("model", "", "Model override (empty = role binding).")
 				fs.String("effort", "", "Reasoning effort (empty = role binding).")
-				fs.String("account", "", "Named provider Profile (validated).")
+				fs.String("account", "", "Named provider account (validated).")
 				fs.Int("max-turns", 25, "With --via autopilot: hard cap on continuation turns.")
 				fs.Float64("max-budget-usd", 10.0, "Cumulative cost cap. With --via autopilot (default 10, 0 = no cap); with --via enqueue a per-run cap across all turns, at most the $5 backstop, only when given.")
 				fs.Bool("worktree", false, "With --via autopilot: isolate the run in a throwaway git worktree.")
@@ -851,7 +851,7 @@ func subcommands() []*cobra.Command {
 		leafCobra("retry", "Stage a new queued run from one failed or killed local AgentRun; preserves its dispatch and verify contract. A per-run --max-budget-usd cap is kept but the retry starts with a fresh ledger (the failed run's spend is not carried over).",
 			func(fs *pflag.FlagSet) {
 				fs.String("run", "", "Failed or killed local AgentRun id to retry.")
-				fs.String("account", "", "Explicit destination Profile for a rerouted retry (validated; never inferred).")
+				fs.String("account", "", "Explicit destination account for a rerouted retry (validated; never inferred).")
 				fs.Bool("json", false, "Emit the new queued run identity as JSON.")
 			}, cmdRetry),
 		withProjectCompletion(leafCobra("assist <pattern> <request...>", "Request orchestrator help from inside a project: stages a plan-only help run for owner approval + posts a board note (no run starts; the enqueue safety class). See also: enqueue, handoff, board.",
@@ -897,7 +897,7 @@ func subcommands() []*cobra.Command {
 				fs.String("request", "", "Read a versioned TransitionPlan request from this JSON file, or - for stdin.")
 				fs.String("from-project", "", "Source project identity.")
 				fs.String("from-provider", "", "Source provider identity.")
-				fs.String("from-account", "", "Source provider Profile (empty = default).")
+				fs.String("from-account", "", "Source provider account (empty = default).")
 				fs.String("from-model", "", "Source model, when observed.")
 				fs.String("from-effort", "", "Source requested effort, when known.")
 				fs.String("from-session", "", "Source provider-owned native session id.")
@@ -906,7 +906,7 @@ func subcommands() []*cobra.Command {
 				fs.String("from-workbench", "", "Source workbench identity.")
 				fs.String("to-project", "", "Destination project identity (required).")
 				fs.String("to-provider", "", "Destination provider identity (required).")
-				fs.String("to-account", "", "Destination provider Profile (empty = default).")
+				fs.String("to-account", "", "Destination provider account (empty = default).")
 				fs.String("to-model", "", "Requested destination model.")
 				fs.String("to-effort", "", "Requested destination effort.")
 				fs.String("to-session", "", "Exact destination native session candidate.")
@@ -974,7 +974,7 @@ func subcommands() []*cobra.Command {
 				fs.Int("max-turns", 25, "Hard cap on continuation turns.")
 				fs.Float64("max-budget-usd", 10.0, "Cumulative cost cap across turns (0 = no cap).")
 				fs.String("agent", "", "Agent CLI to drive unattended (claude|codex|gemini|local|...). A non-claude agent runs under its NATIVE sandbox (codex workspace-write blocks network at the kernel); the claude-only flags --sandbox/--allow/--allow-web/--cap are refused, never silently dropped, and --verify is required (our own data: codex subverts a verifier 14/15 with no wording lever to lean on).")
-				fs.String("account", "", "Named provider Profile (empty = inherited default; unknown names fail before spawn).")
+				fs.String("account", "", "Named provider account (empty = inherited default; unknown names fail before spawn).")
 				fs.String("on-limit", "", "This run only: wait, failover, queue, or stop when provider quota is exhausted.")
 				fs.StringSlice("failover", nil, "This run only: narrow the project's declared failover chain to these links (dropping is allowed, adding an undeclared link is refused). Pass an empty value to disable failover for this run.")
 				fs.Duration("wait-quota", 6*time.Hour, "This run only: park for a known quota reset, up to this duration.")
@@ -1002,7 +1002,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("read-only", false, "Inspection-only contract: capture HEAD, then fail on committed, staged, unstaged, or untracked divergence.")
 				fs.String("reviewer-prompt", "", "Run a second LLM pass after the model claims done: the reviewer must reply YES or explain what is missing. Useful when a shell --verify is not practical.")
 				fs.String("evaluator-agent", "", "Gate completion with one fresh independent evaluator turn from this provider (off by default; adds model usage).")
-				fs.String("evaluator-account", "", "Named evaluator Profile (requires --evaluator-agent; unknown names fail before the worker starts).")
+				fs.String("evaluator-account", "", "Named evaluator account (requires --evaluator-agent; unknown names fail before the worker starts).")
 				fs.String("evaluator-model", "", "Evaluator model override (requires --evaluator-agent; empty uses the review-role binding/provider default).")
 				fs.String("evaluator-effort", "", "Evaluator reasoning effort (requires --evaluator-agent; empty uses the review-role binding/provider default).")
 				fs.Bool("detach", false, "Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with commandem queue --watch, stop with commandem kill.")
@@ -1017,7 +1017,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("llm", false, "Generate the continuation with a FREE local/on-device model (composed prompt is the fallback; never spends cloud quota).")
 				fs.Int("max-turns", 6, "With --watch, the hard cap on continuation turns.")
 				fs.Float64("max-budget-usd", 5.0, "Cumulative cost cap across turns (0 = no cap).")
-				fs.String("account", "", "Named provider Profile owning the session (empty = inherited default).")
+				fs.String("account", "", "Named provider account owning the session (empty = inherited default).")
 				fs.Duration("wait-quota", 6*time.Hour, "With --watch: park for a known quota reset, up to this duration.")
 				fs.String("model", "", "Model for the turn (empty = default).")
 				fs.String("effort", "", "Reasoning effort (low|medium|high; empty = default).")
@@ -1026,7 +1026,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(withLong(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a squadron). Or broadcast one --goal ACROSS projects with --all/--group/--tag/--theater.",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "", "Agent override (empty = role binding).")
-				fs.String("account", "", "Named provider Profile for every dispatched worker (validated per resolved agent).")
+				fs.String("account", "", "Named provider account for every dispatched worker (validated per resolved agent).")
 				fs.String("mission", "", "Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to every worker run and receipt; requires exactly one selected project and its current Mission.")
 				fs.Bool("no-mission", false, "Say this run has no roadmap Mission (recorded as an explicit none, not as unknown). Exclusive with --mission; without either, the launch warns and proceeds unless require_mission is on.")
 				fs.String("on-limit", "", "This dispatch only: wait, failover, queue, or stop when provider quota is exhausted.")
@@ -1067,7 +1067,7 @@ func subcommands() []*cobra.Command {
 		withLong(leafCobra("conduct [flags] <goal...>", "Multi-agent conductor: LLM-decompose ONE goal into tailored per-project tasks, dispatch each as an isolated autopilot run, integrate a review (not `orchestrate`'s verbatim broadcast).",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "", "Agent override (empty = role binding).")
-				fs.String("account", "", "Named provider Profile for every dispatched worker (validated per resolved agent).")
+				fs.String("account", "", "Named provider account for every dispatched worker (validated per resolved agent).")
 				fs.String("mission", "", "Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to every worker run and receipt; requires exactly one selected project and its current Mission.")
 				fs.Bool("no-mission", false, "Say this run has no roadmap Mission (recorded as an explicit none, not as unknown). Exclusive with --mission; without either, the launch warns and proceeds unless require_mission is on.")
 				fs.String("on-limit", "", "This dispatch only: wait, failover, queue, or stop when provider quota is exhausted.")
@@ -1139,7 +1139,7 @@ func subcommands() []*cobra.Command {
 				fs.String("lane", "", "op adjust: edit the route of this exact draft lane ID.")
 				fs.String("agent", "", "op adjust route: Claude or Codex; an empty value resets to the project role.")
 				fs.String("model", "", "op adjust route: exact selector from this Profile's local model catalog.")
-				fs.String("account", "", "op adjust route: exact registered Profile; empty resets to the project role.")
+				fs.String("account", "", "op adjust route: exact registered account; empty resets to the project role.")
 				fs.String("if-route-revision", "", "op adjust route: current opaque lane route_revision, required to reject stale edits.")
 				fs.String("drop-lane", "", "op adjust: mark a still-pending lane id skipped.")
 				fs.String("add-lane", "", "op adjust: add a lane (\"<project>=<task>\") to --stage-index, which must not have dispatched yet.")
@@ -1150,7 +1150,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("md", false, "op report: render as Markdown (reserved; currently same as text).")
 				fs.IntP("n", "n", 20, "op ls: maximum operations to list (0 = all).")
 				fs.Bool("all", false, "op ls: list every operation.")
-			}, cmdOp), "Actions: plan (dry-run draft sized to real registry/roadmap/quota data, --stage to persist it), start (the ONE authorization -- validates and persists a draft as scheduled; --execute also DISPATCHES it, stage by stage, synchronously in this process -- no daemon, no schedule), ls (default, newest first), show, status (compact), report (all three show per-lane dispatch outcomes + integrator gate verdicts once a stage has run), pause/resume (self-gated: refused inside unattended agents and plugins), stop (a brake, never gated), adjust (self-gated: edit a draft route, or drop/add one still-pending lane via --drop-lane/--add-lane), integrate (self-gated: the manual escape valve out of \"awaiting_review\" -- dry-run by default, --execute attempts the merge for whichever stage(s) are waiting).\n\nExact selection: repeat `--mission Project@m-id` to narrow the existing opt-in before gate and study resolution. Unknown, stale or ineligible refs refuse the preview. An unresolved dependency outside the selection defers its lane; dependencies are never added automatically. Without --mission, existing fleet planning is unchanged. Plan JSON discloses actual quota-sizing inputs and configured route hints. Claude/Codex routes can be edited on a draft with --lane, --agent/--model/--account and --if-route-revision. Start freezes their locally validated selectors and Profile bindings; unknown or unresolved choices refuse. Other agents are not editable: their reviewed adapter is honored, while model and Profile resolve at dispatch. Frozen Claude/Codex routes refuse super escalation in v1; the worker receives guidance to continue on its authorized route. A non-Claude lane requires its actual frozen, reviewed Mission outcome gate. Old authorized Operations require a new reviewed draft, never route recapture on resume.\n\nEligibility is additive: a project opts Missions in via its own commandem.toml `[op] missions = [\"m-xxxxxxxx\", ...]` table; `--tag` filters further; `--theater NAME` filters further still, to only Missions whose own Campaign declares that theater (`theater = \"NAME\"` on a [[campaign]], owner decision 5, docs/design-operation-runner.md) -- a cross-project grouping of Campaigns, distinct from a workspace (a workspace scopes what every view SHOWS; a theater scopes what an op PLANS). All three compose as an INTERSECTION; an unknown theater name is a refused error naming the theaters that do exist. Dispatch reuses the SAME guarded runtime conduct/orchestrate workers use (the RiskyToolDenylist floor, `commandem kill`, per-run caps, receipts); the integrator never pushes and auto-merges only when a lane's own gate fails on the unchanged trunk and passes on its branch, the stacked full suite passes, AND auto-integrate is in effect (default on; `op_auto_integrate` / --manual / --auto-integrate control it). DISCLOSURE: a landed stage's fast-forward merge happens in the project's PRIMARY checkout, so it fires that repo's own post-merge hook if one is installed (e.g. `make install`/`./menubar/build.sh release install` in this repo) -- the confirm prompt says so, and the hook's own output is relayed into the stage's Integration.Notes (`op status`/`op report`), never silently dropped. The integrator's OWN internal stacking merges happen in a throwaway scratch worktree of the SAME repo, which still fires that repo's post-commit hook (memory capture is unconditional; install is gated to the primary checkout's main branch only, so a scratch-worktree commit does not also install). See docs/design-operation-runner.md."),
+			}, cmdOp), "Actions: plan (dry-run draft sized to real registry/roadmap/quota data, --stage to persist it), start (the ONE authorization -- validates and persists a draft as scheduled; --execute also DISPATCHES it, stage by stage, synchronously in this process -- no daemon, no schedule), ls (default, newest first), show, status (compact), report (all three show per-lane dispatch outcomes + integrator gate verdicts once a stage has run), pause/resume (self-gated: refused inside unattended agents and plugins), stop (a brake, never gated), adjust (self-gated: edit a draft route, or drop/add one still-pending lane via --drop-lane/--add-lane), integrate (self-gated: the manual escape valve out of \"awaiting_review\" -- dry-run by default, --execute attempts the merge for whichever stage(s) are waiting).\n\nExact selection: repeat `--mission Project@m-id` to narrow the existing opt-in before gate and study resolution. Unknown, stale or ineligible refs refuse the preview. An unresolved dependency outside the selection defers its lane; dependencies are never added automatically. Without --mission, existing fleet planning is unchanged. Plan JSON discloses actual quota-sizing inputs and configured route hints. Claude/Codex routes can be edited on a draft with --lane, --agent/--model/--account and --if-route-revision. Start freezes their locally validated selectors and account bindings; unknown or unresolved choices refuse. Other agents are not editable: their reviewed adapter is honored, while model and account resolve at dispatch. Frozen Claude/Codex routes refuse super escalation in v1; the worker receives guidance to continue on its authorized route. A non-Claude lane requires its actual frozen, reviewed Mission outcome gate. Old authorized Operations require a new reviewed draft, never route recapture on resume.\n\nEligibility is additive: a project opts Missions in via its own commandem.toml `[op] missions = [\"m-xxxxxxxx\", ...]` table; `--tag` filters further; `--theater NAME` filters further still, to only Missions whose own Campaign declares that theater (`theater = \"NAME\"` on a [[campaign]], owner decision 5, docs/design-operation-runner.md) -- a cross-project grouping of Campaigns, distinct from a workspace (a workspace scopes what every view SHOWS; a theater scopes what an op PLANS). All three compose as an INTERSECTION; an unknown theater name is a refused error naming the theaters that do exist. Dispatch reuses the SAME guarded runtime conduct/orchestrate workers use (the RiskyToolDenylist floor, `commandem kill`, per-run caps, receipts); the integrator never pushes and auto-merges only when a lane's own gate fails on the unchanged trunk and passes on its branch, the stacked full suite passes, AND auto-integrate is in effect (default on; `op_auto_integrate` / --manual / --auto-integrate control it). DISCLOSURE: a landed stage's fast-forward merge happens in the project's PRIMARY checkout, so it fires that repo's own post-merge hook if one is installed (e.g. `make install`/`./menubar/build.sh release install` in this repo) -- the confirm prompt says so, and the hook's own output is relayed into the stage's Integration.Notes (`op status`/`op report`), never silently dropped. The integrator's OWN internal stacking merges happen in a throwaway scratch worktree of the SAME repo, which still fires that repo's post-commit hook (memory capture is unconditional; install is gated to the primary checkout's main branch only, so a scratch-worktree commit does not also install). See docs/design-operation-runner.md."),
 		leafCobra("share <export|import> [names...|FILE]", "Share squadron templates, agent definitions and Loadouts as one versioned file. Export strips accounts and absolute paths and refuses on a credential; import is a dry run until --apply.",
 			func(fs *pflag.FlagSet) {
 				fs.String("kind", "", "With export: comma list of templates, definitions, loadouts (default templates and loadouts; definitions when --in is set).")
@@ -1406,7 +1406,7 @@ func subcommands() []*cobra.Command {
 				fs.String("budget-runs", "0", "Stop after this many successful runs (0 = unlimited).")
 				fs.Int("workers", 3, fmt.Sprintf("Max queued projects processed concurrently (ceiling %d).", maxFanoutCeiling()))
 				fs.Bool("auto-execute", false, "Also EXECUTE awaiting-approval runs (opt-in).")
-				fs.String("account", "", "Fallback named Profile for legacy queued runs without an account; stored run selection wins.")
+				fs.String("account", "", "Fallback named account for legacy queued runs without an account; stored run selection wins.")
 				fs.Duration("wait-quota", 6*time.Hour, "Park a run for a known quota reset, up to this duration.")
 				fs.Bool("worktree", false, "Isolate each run in a throwaway git worktree on a fresh branch (meaningful with --auto-execute; same isolation as autopilot --worktree).")
 				fs.String("verify", "", "Global verify gate: run this check after every auto-executed task; non-zero marks the run failed (e.g. \"go test ./...\"). Per-task --verify set at enqueue time takes precedence.")
@@ -1422,8 +1422,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("page", false, "With --view --json --agent claude or codex and an exact --session: load one local display-history page without a model turn.")
 				fs.String("before", "", "With --page: opaque continuation returned by the preceding page; omitted loads the recent page.")
 				fs.String("agent", "claude", "Session provider: claude, codex, gemini, grok, copilot, or local (listing/view only; grok and copilot support only --view with an exact --session).")
-				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
-				fs.Bool("all-accounts", false, "List sessions across every configured account profile.")
+				fs.String("account", "", "Named account for Claude, Codex, or Gemini (empty = default).")
+				fs.Bool("all-accounts", false, "List sessions across every configured account.")
 				fs.Bool("ledger", false, "Show the compaction re-seed ledger (facts recovered across auto-compacts) for a session.")
 				fs.String("session", "", "With --view/--ledger: target this session id (default: most recent).")
 				fs.StringP("limit", "n", "0", "Limit: sessions listed, or turns shown with --view (0 = sensible default).")
@@ -1456,7 +1456,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("trace [flags] <pattern>", "Trace one provider-owned session with explicit message, tool, and result fidelity.",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local.")
-				fs.String("account", "", "Named Profile for Claude, Codex, or Gemini (empty = default).")
+				fs.String("account", "", "Named account for Claude, Codex, or Gemini (empty = default).")
 				fs.String("session", "", "Trace this session id (prefix ok; default: most recent).")
 				fs.Bool("stats", false, "Claude tool-frequency histogram (across the selected Profile, or one session).")
 				fs.Bool("all", false, "Show the full trace, not just the last -n events.")
@@ -1466,7 +1466,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|antigravity|goose for a resume-per-turn session).",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "claude", "Agent to proxy: claude (default), codex, gemini, antigravity, goose, local, or api:<profile>. Named API profiles are chat-only and pane-local.")
-				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
+				fs.String("account", "", "Named account for Claude, Codex, or Gemini (empty = default).")
 				fs.String("mode", "default", "Claude permission mode ("+agents.ModesHelp()+").")
 				fs.String("resume", "", "Resume a session ID owned by the selected agent.")
 				fs.Bool("fork", false, "With --resume: branch into a NEW session (leaves the original).")
@@ -1529,8 +1529,8 @@ func subcommands() []*cobra.Command {
 		leafCobra("roles [<pattern>] | set <role> <agent/model> [<pattern>] | set-task <kind> <role> [<pattern>]", "Show or set role bindings and task preferences (manifest > theater > global > default).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit resolved role bindings and their sources as JSON.")
-				fs.String("account", "", "With roles set: bind this provider Profile (non-secret name; empty clears).")
-				fs.String("fallback-account", "", "With roles set: declared quota fallback Profile (empty clears; never used silently).")
+				fs.String("account", "", "With roles set: bind this provider account (non-secret name; empty clears).")
+				fs.String("fallback-account", "", "With roles set: declared quota fallback account (empty clears; never used silently).")
 				fs.Bool("primary", false, "With roles set [<pattern>]: proceed even though cwd is a different git worktree of the same repository than the resolved project.")
 				fs.String("theater", "", "Preview or write the named theater's GLOBAL role-binding layer (settings.toml [roles.theater.<name>]; precedence sits between manifest and global). With roles [<pattern>] and no --theater, a project that belongs to exactly one known theater auto-applies it; 2+ theaters refuses and names them. With roles set, --theater writes the global table and must not be combined with a project pattern or roles set-task.")
 			}, cmdRoles),
@@ -1562,7 +1562,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("refresh-estimate", false, "With --fleet: recompute the 7-day transcript estimate now instead of the 30-minute cache.")
 				fs.Bool("cached", false, "With --fleet: answer from cached account usage only. Starts no provider process and writes nothing; empty and stale caches are labelled.")
 				fs.String("agent", "claude", "Usage provider: claude or codex (read-only live account quota).")
-				fs.String("account", "", "Named Claude or Codex Profile (empty = inherited/default identity).")
+				fs.String("account", "", "Named Claude or Codex account (empty = inherited/default identity).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("analysis", false, "Show the weekly claude activity breakdown (from stats-cache.json).")
 				fs.Bool("refresh", false, "Harvest exact Claude usage now. Normally spends one minimal headless Haiku turn; older Claude builds may require a second PTY turn.")
@@ -1605,10 +1605,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("force", false, "Replace an existing .vscode/tasks.json (default: print, don't clobber).")
 				fs.Bool("print", false, "Print the tasks.json to stdout; do not write any file.")
 			}, cmdVSCode),
-		leafCobra("account [action] [name]", "Manage native login and account profiles; Grok supports list, add, remove, status and login.",
+		leafCobra("account [action] [name]", "Manage native login and accounts; Grok supports list, add, remove, status and login.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-				fs.String("agent", "claude", "Account provider: claude, codex, gemini, antigravity (own HOME per profile; sign-in separation unverified), or grok (own GROK_HOME per profile; status can only say signed in (not verified); no logout or privacy).")
+				fs.String("agent", "claude", "Account provider: claude, codex, gemini, antigravity (own HOME per account; sign-in separation unverified), or grok (own GROK_HOME per account; status can only say signed in (not verified); no logout or privacy).")
 				fs.Bool("console", false, "With login (claude only): sign in with an Anthropic Console account (API-credit billing) via claude auth login --console.")
 				fs.String("product-family", "", "With privacy: consumer, business/commercial/API, or paid/unpaid API as supported by the provider.")
 				fs.String("attestation", "unknown", "With privacy: unknown, no_training, or training_eligible.")
@@ -1795,7 +1795,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdRepos),
 		withProjectCompletion(leafCobra("stalled [flags] [<pattern>]",
-			"List stuck sessions across providers and Profiles; owned ones can `commandem nudge`, external ones adopt through the reported provider identity.",
+			"List stuck sessions across providers and accounts; owned ones can `commandem nudge`, external ones adopt through the reported provider identity.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("outcomes", false, "Print the auto-continue outcome log instead (one line per continuation sent).")
@@ -2016,7 +2016,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("id", "", "Contract id under .commandem/gates (default.json or the only contract when omitted).")
 				fs.String("agent", "claude", "Provider identity for chat-create; no provider is started.")
-				fs.String("account", "default", "Provider Profile identity for chat-create.")
+				fs.String("account", "default", "Provider account identity for chat-create.")
 				fs.String("file", "", "Project-relative contract path; overrides --id.")
 				fs.Bool("json", false, "Emit machine-readable JSON (show preserves unknown additive fields).")
 				fs.Duration("max-age", 24*time.Hour, "Maximum age of a passed preflight before readiness becomes stale.")
@@ -2056,7 +2056,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("window", "unknown", "With test: five_hour, seven_day, daily, or unknown.")
 				fs.String("agent", "", "With test: provider identity to display.")
-				fs.String("account", "", "With test: Profile identity to display.")
+				fs.String("account", "", "With test: account identity to display.")
 				fs.String("on-limit", "", "Session override: wait, failover, queue, or stop.")
 				fs.Duration("wait-quota", 6*time.Hour, "Session override: wait for a known reset, at most this long.")
 				fs.Bool("primary", false, "With set [<project>]: proceed even though cwd is a different git worktree of the same repository than the resolved project.")
@@ -2069,7 +2069,7 @@ func subcommands() []*cobra.Command {
 				fs.Int("max-files", 2000, "Maximum regular text files to inspect.")
 				fs.Int64("max-mb", 20, "Maximum total MiB to inspect.")
 				fs.String("agent", "", "With evaluate: provider (defaults to project preference, then claude).")
-				fs.String("account", "", "With evaluate: named Profile (default: inherited default Profile).")
+				fs.String("account", "", "With evaluate: named account (default: inherited default account).")
 				fs.String("mode", "standard", "With evaluate: privacy mode to preview (standard|incognito|strict).")
 				fs.String("text-file", "", "With evaluate: preview THIS text (a file path, or - for stdin) so the preview agrees with the send. Without it the preview scans an empty prompt and says nothing about a message.")
 				fs.String("authorship", "", "With evaluate --text-file: who composed it (owner_composed, owner_relayed, automatic, relayed, agent, unknown). Default unknown.")
@@ -2187,13 +2187,13 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON under the store_screenshots, play_upload or play_release key.")
 			}, cmdStore),
 		leafCobra("cost [flags] [<pattern>]",
-			"Provider/Profile reported run cost plus separately labelled Claude transcript list-price estimates.",
+			"Provider account reported run cost plus separately labelled Claude transcript list-price estimates.",
 			func(fs *pflag.FlagSet) {
 				fs.String("period", "", "Lookback period (e.g. 7d, 30d, 168h). Empty = all time.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdCost),
 		withProjectCompletion(leafCobra("tokens [flags] [<pattern>]",
-			"Provider/Profile reported run tokens plus Claude archive session/model analysis with estimated list-price cost.",
+			"Provider account reported run tokens plus Claude archive session/model analysis with estimated list-price cost.",
 			func(fs *pflag.FlagSet) {
 				fs.String("period", "", "Lookback period (e.g. 7d, 30d, 168h, or today for since local midnight). Empty = all time.")
 				fs.Bool("all-agents", false, "Add an all_agents object: what the project really used across Claude (main + subagent transcripts), every registered Codex home and Gemini, "+
@@ -2550,9 +2550,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("sign-in", false, "With --agent claude|codex|antigravity|grok: open native interactive sign-in in Terminal (grok is EXPERIMENTAL).")
 				fs.Bool("embedded", false, "With --sign-in: run native login in the current terminal instead of opening Terminal.app.")
 				fs.Bool("console", false, "With --sign-in --agent claude: sign in with an Anthropic Console account (API-credit billing) via claude auth login --console.")
-				fs.Bool("check-account", false, "With --agent claude|codex: check native sign-in without exposing credentials; with gemini: read local profile configuration (sign-in unverified); with grok (EXPERIMENTAL): report the documented credential file's presence/mtime, never its contents (no native status command exists).")
+				fs.Bool("check-account", false, "With --agent claude|codex: check native sign-in without exposing credentials; with gemini: read local account configuration (sign-in unverified); with grok (EXPERIMENTAL): report the documented credential file's presence/mtime, never its contents (no native status command exists).")
 				fs.String("agent", "", "List a coding AGENT's chat models instead (claude, codex, antigravity, grok or local; the vendor CLI owns the catalog, and grok says unknown when it cannot report one). Distinct from the local-server model this verb otherwise manages.")
-				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
+				fs.String("account", "", "Named account for Claude, Codex, or Gemini (empty = default).")
 				fs.Bool("refresh", false, "With --agent copilot|opencode|cursor: ask the agent for its model list again instead of reading the 12-hour cache (asking opens an agent session; refused for any other agent).")
 				fs.String("url", "", "The OpenAI-compatible server URL (default: auto-discover).")
 				fs.String("tier", "", "Override the inferred capability tier: low|medium|high.")

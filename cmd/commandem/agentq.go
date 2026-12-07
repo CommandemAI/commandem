@@ -588,7 +588,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 				return 2
 			}
 			if cmd.Flags().Changed("account") {
-				fmt.Fprintln(os.Stderr, "commandem: --account for fleet-node enqueue is not supported until the node dispatch contract carries Profiles; refusing to drop it")
+				fmt.Fprintln(os.Stderr, "commandem: --account for fleet-node enqueue is not supported until the node dispatch contract carries accounts; refusing to drop it")
 				return 2
 			}
 			if agentName != "" {

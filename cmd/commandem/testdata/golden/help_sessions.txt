@@ -4,10 +4,10 @@ Usage:
   commandem sessions [flags] <pattern>
 
 Flags:
-      --account string        Named account profile for Claude, Codex, or Gemini (empty = default).
+      --account string        Named account for Claude, Codex, or Gemini (empty = default).
       --agent string          Session provider: claude, codex, gemini, grok, copilot, or local (listing/view only; grok and copilot support only --view with an exact --session). (default "claude")
       --all                   With --graph: ONE combined graph across every project (all agents); no pattern needed. With --forget-copy: every kept copy for --agent.
-      --all-accounts          List sessions across every configured account profile.
+      --all-accounts          List sessions across every configured account.
       --analyze               With --graph --all: LLM analysis of cross-project work (themes, related work, opportunities).
       --before string         With --page: opaque continuation returned by the preceding page; omitted loads the recent page.
       --cached                With --graph --all: return the last compatible Matrix index without scanning providers.

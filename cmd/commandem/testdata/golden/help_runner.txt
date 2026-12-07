@@ -4,7 +4,7 @@ Usage:
   commandem runner [flags]
 
 Flags:
-      --account string        Fallback named Profile for legacy queued runs without an account; stored run selection wins.
+      --account string        Fallback named account for legacy queued runs without an account; stored run selection wins.
       --auto-execute          Also EXECUTE awaiting-approval runs (opt-in).
       --budget-runs string    Stop after this many successful runs (0 = unlimited). (default "0")
       --detach                Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with commandem queue --watch, stop with commandem kill. Meaningless with --install (a launchd job already survives independently).

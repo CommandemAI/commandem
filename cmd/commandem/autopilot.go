@@ -1348,7 +1348,7 @@ func autopilotReason(r string) string {
 	case "error":
 		return "error"
 	case "quota_exhausted":
-		return "provider Profile quota exhausted"
+		return "provider account quota exhausted"
 	case "read-only-diverged":
 		return "rejected: inspection-only run changed repository state"
 	case "read-only-check-error":

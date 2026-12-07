@@ -126,7 +126,7 @@ func buildTransitionHandback(runID string, observedAt time.Time, acknowledged bo
 	originalRole, err := bindStoredDispatchAccount(roleRow{Agent: original.Provider, Account: original.Account,
 		Model: original.RequestedModel, Effort: original.RequestedEffort}, original.Account)
 	if err != nil {
-		return transitionHandbackResult{}, errors.New("original provider Profile is unavailable")
+		return transitionHandbackResult{}, errors.New("original provider account is unavailable")
 	}
 	readCtx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
