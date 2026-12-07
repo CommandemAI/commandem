@@ -235,6 +235,31 @@ func (s *slotJob) announceExit(code int) {
 	}
 }
 
+// announceSlotCancel tells the lane that started a detached job that the job
+// was canceled. A canceled queued launchd job has no waiter process left to
+// stage an exit note, so the canceling verb stages it from the persisted
+// record. The receipt id is shared with announceExit, so a waiter that also
+// reported before it died leaves exactly one note.
+func announceSlotCancel(j buildslot.Job) {
+	if !j.Detached || !announce.ValidLaneAddress(j.NotifyAddress) || j.NotifyProject == "" {
+		return
+	}
+	id := "slot-exit-" + j.ID
+	if announce.ReceiptExists(id) {
+		return
+	}
+	label := []rune(labelOrDash(j.Label))
+	if len(label) > 160 {
+		label = label[:160]
+	}
+	msg := fmt.Sprintf("Detached slot job %q was canceled and did not run to completion. Log: %q", string(label), j.Log)
+	if err := announce.Write(announce.Record{
+		ID: id, Project: j.NotifyProject, To: j.NotifyAddress, Kind: announce.KindFailure, Message: msg,
+	}); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: slot: could not stage the cancel note. The job is still recorded canceled.")
+	}
+}
+
 func slotJobLine(j buildslot.Job, now time.Time) string {
 	age := now.Sub(j.QueuedAt).Round(time.Second)
 	switch j.State {
