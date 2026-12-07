@@ -455,7 +455,10 @@ type ChatOpts struct {
 	CarryOverSession bool
 	// LaneRole is the lane's operational role when the caller knows it. The
 	// Admiral and coordinator lanes never receive a RECOVERED CONTEXT block.
-	LaneRole            contract.OperationalLaneRole
+	LaneRole contract.OperationalLaneRole
+	// PriorLaneRole is the role this lane's resumed session ran under before the
+	// app restarted the proxy with LaneRole. A difference is a role handoff.
+	PriorLaneRole       contract.OperationalLaneRole
 	Account             string // non-secret profile name for attribution and slot isolation
 	AccountSource       string // admitted selection provenance; absent or unknown cannot bind a remedy
 	Mode                string // claude permission mode; "" -> "default"
@@ -2619,6 +2622,11 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 	// when its context passes the owner's thresholds (prefs compact_*). The
 	// tracker only decides at a turn end or after idle, never mid tool chain.
 	compactTrk := newCompactTracker(compactPolicyFromPrefs(prefsForGate))
+	// A role or account handoff of a session that already has context restarts
+	// with the brief at the first turn end past the boundary size.
+	if why, ok := noteStartHandoff(compactTrk, opts, carry); ok {
+		tlog("handoff (" + why + "): restart-with-brief armed")
+	}
 	sendAutoCompact := func(d compactDecision) {
 		if !d.Send {
 			return
