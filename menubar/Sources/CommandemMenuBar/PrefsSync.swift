@@ -120,6 +120,7 @@ final class PrefsSync {
             let directiveSync: String?
             let interrupts: String?
             let autoResumeAfterLimit: Bool?
+            let autonomy: String?
         }
         let settings: Settings
         enum CodingKeys: String, CodingKey { case settings }
@@ -209,6 +210,7 @@ final class PrefsSync {
             // so the two defaults could silently disagree (395.1).
             guard expectedRevision == savedSettingsRevision else { return }
             adoptDefaultAgent(env.settings.agent ?? "")
+            adoptLaunchAutonomy(env.settings.autonomy, expectedRevision: expectedRevision)
             let toml = env.settings.defaultMode ?? ""
             let mirror = UserDefaults.standard.string(forKey: ChatModePrefs.defaultKey) ?? ""
             if !toml.isEmpty, toml != mirror {
@@ -227,6 +229,31 @@ final class PrefsSync {
             }
             return
         }
+    }
+
+    /// Launch precedence for the autonomy tier: the app's own explicit key wins,
+    /// then settings.toml `autonomy` (`commandem prefs autonomy <tier>`), then the
+    /// shipped default (ChatAutonomyPrefs.defaultTier, unchanged here). So only an
+    /// UNSET app key adopts the CLI value; an explicit app choice is never
+    /// overwritten and an invalid tier is ignored. Reads the already-fetched
+    /// `prefs --json` result, so nothing runs on a render path.
+    @discardableResult
+    func adoptLaunchAutonomy(_ configured: String?, expectedRevision: UInt64,
+                             defaults: UserDefaults = .standard) -> Bool {
+        guard expectedRevision == savedSettingsRevision else { return false }
+        let tiers = ["standard", "guarded", "guarded-web", "full"]
+        guard let tier = configured?.trimmingCharacters(in: .whitespaces).lowercased(),
+              tiers.contains(tier),
+              defaults.string(forKey: ChatAutonomyPrefs.key) == nil else { return false }
+        defaults.set(tier, forKey: ChatAutonomyPrefs.key)
+        return true
+    }
+
+    /// The `autonomy` value in a `prefs --json` envelope, nil when absent or unreadable.
+    nonisolated static func launchAutonomy(fromPrefsJSON data: Data) -> String? {
+        let dec = JSONDecoder()
+        dec.keyDecodingStrategy = .convertFromSnakeCase
+        return (try? dec.decode(Envelope.self, from: data))?.settings.autonomy
     }
 
     // The Settings toggle captures this ticket before awaiting its CLI write.
