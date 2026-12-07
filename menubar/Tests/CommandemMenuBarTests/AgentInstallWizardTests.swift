@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
@@ -37,6 +38,38 @@ final class AgentInstallWizardTests: XCTestCase {
 
     private func model(_ cli: FakeCLI) -> AgentInstallModel {
         AgentInstallModel(run: { args, _ in cli.run(args) })
+    }
+
+    // Clean first run: the card is built before the window resolves the CLI
+    // path, so the first refresh gets "commandem path not resolved yet.".
+    // That is a wait, not a failure.
+    func testUnresolvedPathIsNotSurfacedAsAFailure() async {
+        let m = AgentInstallModel(run: { _, _ in
+            await CommandemExec.capture(commandemPath: nil, ["setup", "agents", "--json"])
+        })
+        await m.refresh()
+        XCTAssertNil(m.lastError, "an unresolved path must not show the red banner")
+        XCTAssertTrue(m.rows.isEmpty)
+    }
+
+    // Control: a real failure (CLI ran, output not JSON) still shows.
+    func testRealFailureStillShowsBanner() async {
+        let m = AgentInstallModel(run: { _, _ in
+            CommandemExec.Result(ok: false, output: "", stderr: "commandem: boom", exitCode: 1)
+        })
+        await m.refresh()
+        XCTAssertEqual(m.lastError, "commandem setup agents --json failed: commandem: boom")
+    }
+
+    func testFirstRunPendingPathSnapshot() throws {
+        let renderer = ImageRenderer(content:
+            FirstRunAgentSetupCard(commandemPath: nil, previewPhase: .fresh,
+                                   previewWaitingForPath: true, addProject: {})
+                .frame(width: 480, alignment: .leading))
+        renderer.scale = 1
+        let image = try XCTUnwrap(renderer.cgImage)
+        XCTAssertEqual(image.width, 480)
+        XCTAssertGreaterThan(image.height, 100)
     }
 
     func testDecodesStatusRows() async {
@@ -154,8 +187,14 @@ final class AgentInstallWizardTests: XCTestCase {
         try script.write(toFile: path, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
         defer { try? FileManager.default.removeItem(atPath: dir) }
-        let m = AgentInstallModel(commandemPath: path)
+        let m = AgentInstallModel(commandemPath: nil)
         await m.refresh()
+        XCTAssertTrue(m.waitingForPath)
+        XCTAssertNil(m.lastError)
+        m.setPath(path)
+        await m.refresh()
+        XCTAssertFalse(m.waitingForPath)
+        XCTAssertNil(m.lastError)
         XCTAssertEqual(m.rows.count, 2)
     }
 }
