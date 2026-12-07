@@ -29,7 +29,11 @@ function loadConfig() { return JSON.parse(fs.readFileSync(CONFIG, 'utf8')); }
 
 function compile(cfg) {
   return cfg.phrases.map(p => ({ id: p, re: new RegExp(p.replace(/ /g, '\\s+'), 'i') }))
-    .concat([{ id: 'profile-for-account', test: l => /\bprofiles?\b/i.test(l) && new RegExp(cfg.account_words, 'i').test(l) }]);
+    .concat([{ id: 'profile-for-account', test: l => /\bprofiles?\b/i.test(l) && new RegExp(cfg.account_words, 'i').test(l) }])
+    // The fleet orchestrator is the Admiral (Stage 6 follow-up, 2026-12-03). The old name Commander is a
+    // hidden alias and a stored slug; as a visible word (capitalized) it is banned. Case matters: the
+    // lowercase slug `commander` is a key, not a label.
+    .concat([{ id: 'visible-commander', test: l => /\bCommander\b/.test(l) }]);
 }
 
 // Lines that can hold a user-facing literal: not a comment; returns the text of
@@ -137,6 +141,7 @@ function selfTest() {
     ['label = "Crew role: none"', ['"""']],
     ['Short: "Security personas for agents",', ['`']],
     ['const t = `Pick a Profile to sign in`;', ['`']],
+    ['const t = "Summon the Commander agent here";', ['`']],
   ];
   // An interpolated identifier is not visible text.
   const interpolated = 'Text("\\(identity.provider) account \\(identity.profile)")';
@@ -144,6 +149,8 @@ function selfTest() {
     ['// guardrail profile in a comment', ['`']],
     ['const t = "Guardrails";', ['`']],
     ['const t = "Profile: reviewer";', ['`']],
+    ['const slug = "commander";', ['`']],
+    ['// Commander in a comment', ['`']],
   ];
   if (scanText(interpolated, ['"""'], rules).length !== 0) return false;
   return bad.every(([s, d]) => scanText(s, d, rules).length === 1) && clean.every(([s, d]) => scanText(s, d, rules).length === 0);
