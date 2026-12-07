@@ -475,7 +475,7 @@ struct BridgeDocKey: Equatable {
 /// Fixed header: the runner line and the run brake. Equatable, so a body
 /// evaluation that changes none of its values redraws nothing.
 struct BridgeHeader: View, Equatable {
-    let runnerLine: String
+    let runnerLine: String?
     let showStopAll: Bool
     /// Only when the stop is known to be in force; the CLI does not report it yet, so today this is hidden.
     let showAllowAgain: Bool
@@ -490,7 +490,7 @@ struct BridgeHeader: View, Equatable {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(runnerLine).font(.caption).foregroundStyle(.secondary)
+            if let runnerLine { Text(runnerLine).font(.caption).foregroundStyle(.secondary) }
             Spacer()
             if showStopAll {
                 Button(role: .destructive, action: stopAll) {
