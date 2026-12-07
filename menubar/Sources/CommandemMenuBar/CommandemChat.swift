@@ -64,6 +64,39 @@ final class CommandemChat {
     private(set) var negotiatedImages: Bool?
     private var negotiatedImagesSession: String?
 
+    /// Peers whose image support is negotiated per session, after the first
+    /// send. While that answer is unknown, staging and sending are allowed
+    /// (the server falls back to text or declines in plain words).
+    nonisolated static func negotiatesImages(_ provider: String) -> Bool {
+        provider.hasPrefix("acp:") || provider == "grok" || provider == "gemini"
+    }
+
+    /// Shown when an image-only send was declined and nothing was sent.
+    static let imageOnlyDeclinedNotice = "This agent does not accept images, so nothing was sent."
+
+    /// Takes back the in-flight turn that carried an image when the server
+    /// refused it with blocked_send: the text and images return to the
+    /// composer. Keyed on the pending image, never on the message prose.
+    private func restoreDeclinedImageTurn() -> Bool {
+        guard busy || loading,
+              let index = messages.lastIndex(where: { $0.role == "user" && !$0.historical }),
+              let turn = sentTurns[messages[index].id], !turn.images.isEmpty else { return false }
+        messages.remove(at: index)
+        pendingImages = turn.images
+        if !turn.text.isEmpty { pendingDraft = turn.text }
+        noticeOccurrence = ChatNoticeOccurrence(text: Self.imageOnlyDeclinedNotice, category: nil)
+        loading = false
+        streamingBuf = ""; thinkingBuf = ""; flushRender()
+        busy = false
+        pendingConfirm = nil
+        clearSteering()
+        advanceQueue()
+        return true
+    }
+
+    /// Plain-words reason shown when the peer declined images.
+    static let imagesDeclinedNotice = "This agent declined images, so nothing was attached. Send the text, or switch to an agent that takes images."
+
     /// Live model switch (proxy `set_model`, internal/agents/chat_setmodel.go).
     /// Requires an EXPLICIT capability: unlike the established Claude actions,
     /// an older proxy without it must keep the restart path.
@@ -100,8 +133,9 @@ final class CommandemChat {
     }
 
     func supportsAction(_ action: String, agent: String) -> Bool {
-        if action == "images", capabilityProvider == agent, let negotiatedImages {
-            return negotiatedImages
+        if action == "images", capabilityProvider == agent {
+            if let negotiatedImages { return negotiatedImages }
+            if Self.negotiatesImages(agent) { return true }
         }
         if capabilityProvider == agent, let adapterCapabilities {
             return adapterCapabilities.contains(action)
@@ -4995,6 +5029,9 @@ final class CommandemChat {
               transportReceipt: (@MainActor @Sendable (Bool) -> Void)? = nil,
               announceObservation: AnnounceDeliveryObservation? = nil) {
         if !auto { ownerSentSinceLaunch = true; probeOwnerSent() }
+        // Watched Gemini's peer lives for one turn, so its image answer does too:
+        // unknown again until the next turn's capabilities event arrives.
+        if capabilityProvider == "gemini" { negotiatedImages = nil }
         if let key = unsentStorageKey { ChatTurnGuardPrefs.clear(for: key, only: .stopped) } // a new turn supersedes a Stop
         // Only the named-mailbox entrypoint supplies this receipt. A callback
         // cannot certify delivery merely because send() returned or queued a
@@ -7730,7 +7767,9 @@ final class CommandemChat {
         // it has actually respawned claude and written the continuation) --
         // clear the banner here rather than special-casing every event type
         // that could follow a successful reconnect.
-        if reconnectStatus != nil, ev.event != "reconnecting" {
+        // A capabilities event is metadata (a late revoke on peer teardown):
+        // it must not clear reconnect progress or any other chat state.
+        if reconnectStatus != nil, ev.event != "reconnecting", ev.event != "capabilities" {
             reconnectStatus = nil
         }
         if consumeSavedHistoryEvent(ev) { return }
@@ -8434,6 +8473,7 @@ final class CommandemChat {
             // Leaving lastError set too would show the raw API text under it.
             lastError = nil
         case "error":
+            if ev.errorClass == ChatErrorClassVocab.blockedSend.rawValue, restoreDeclinedImageTurn() { break }
             if handleModelLimit(raw: ev.message ?? "") { break }
             noteTurnErrored(ev.message ?? "")
             // A refusal already routed to the banner above; don't also show
@@ -8802,6 +8842,16 @@ final class CommandemChat {
     func setPreloadedSIDForTesting(_ s: String?) { preloadedSID = s }
     func setHistoryBufferForTesting(_ b: [ChatMessage]) { historyBuffer = b }
     func setSessionIDForTesting(_ id: String?) { sessionID = id }
+    /// Test seam: a user bubble with its remembered turn, as send() leaves it.
+    @discardableResult
+    func seedSentTurnForTesting(text: String, images: [String]) -> UUID {
+        let bubble = ChatMessage(role: "user", text: text)
+        messages.append(bubble)
+        rememberSentTurn(bubble.id, SentTurn(text: text, images: images, wire: nil, roadmapRef: nil,
+                                             auto: false, authorship: .unknown, automaticReason: nil))
+        busy = true
+        return bubble.id
+    }
     // DEBUG-only relaunch capture input: sets actual queue facts, never sends,
     // starts a routing task, arms a timer, or calls a provider/CLI.
     func testSeedRelaunchQueueFacts(routing: Bool = false, routedQueue: Bool = false,

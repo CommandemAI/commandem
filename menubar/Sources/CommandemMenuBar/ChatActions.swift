@@ -553,7 +553,10 @@ extension ChatPaneView {
     }
 
     func handleChatDrop(_ providers: [NSItemProvider]) -> Bool {
-        guard chat.supportsAction("images", agent: chatAgent) else { return false }
+        guard chat.supportsAction("images", agent: chatAgent) else {
+            if chat.negotiatedImages == false { chat.notice = CommandemChat.imagesDeclinedNotice }
+            return false
+        }
         var accepted = false
         for p in providers where providerIsImage(p) {
             accepted = true
@@ -633,7 +636,9 @@ extension ChatPaneView {
             return true
         case .unsupported:
             ChatTrace.note("COMPOSER-ATTACH outcome=unsupported")
-            chat.notice = "This chat agent cannot take image attachments, so the pasted image was not attached."
+            chat.notice = chat.negotiatedImages == false
+                ? CommandemChat.imagesDeclinedNotice
+                : "This chat agent cannot take image attachments, so the pasted image was not attached."
             return true
         case .failed(let why):
             ChatTrace.note("COMPOSER-ATTACH outcome=read_failed")

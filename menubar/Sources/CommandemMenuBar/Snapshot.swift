@@ -5852,6 +5852,30 @@ enum Snapshot {
             .padding(12)
         }
 
+        // A peer that negotiated images off: the paste refusal says so in
+        // plain words, and the composer's attach item stays disabled.
+        trace("21p-images-declined-notice")
+        shot("21p-images-declined-notice", into: dir,
+             size: CGSize(width: 700, height: 112)) {
+            let chat = CommandemChat()
+            chat.handle(Data(#"{"event":"hello","provider":"grok","capabilities":["interrupt","images"]}"#.utf8))
+            chat.handle(Data(#"{"event":"session","session_id":"s1"}"#.utf8))
+            chat.handle(Data(#"{"event":"capabilities","images_available":false,"session":"s1","provider":"grok"}"#.utf8))
+            chat.connected = true
+            let pane = ChatPaneView(
+                project: "Grok workspace", model: m, chat: chat,
+                mode: .constant("default"), chatModel: .constant("default"),
+                chatEffort: .constant("default"), chatAgent: .constant("grok"),
+                chatWorkbench: .constant(false), pick: .constant(.auto),
+                reloadNonce: .constant(0), findRequest: .constant(0))
+            return VStack(alignment: .leading, spacing: 8) {
+                Text(CommandemChat.imagesDeclinedNotice)
+                    .font(.caption).foregroundStyle(.secondary)
+                pane.bottomBar(canSend: true)
+            }
+            .padding(12)
+        }
+
         // A confirmed prefix reset sits beside token usage and names its
         // mechanism without claiming a provider cache miss or dollar effect.
         trace("21k-chat-cache-continuity")
