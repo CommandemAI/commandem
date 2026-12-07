@@ -1,4 +1,5 @@
 import AuthenticationServices
+import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
@@ -261,6 +262,92 @@ final class CommandemAccountModelTests: XCTestCase {
         XCTAssertNil(m.problem)
         XCTAssertEqual(remote.requests[0].url?.path, "/v1/account/delete")
         XCTAssertEqual(body(remote.requests[0]), ["confirm": "delete"])
+    }
+
+    // Behavioral test: it uses only API that exists without the change. After the service
+    // confirms a delete, the visible Commandem account section must say what was deleted.
+    private final class NonKeyWindow: NSWindow {
+        override var canBecomeKey: Bool { false }
+        override var canBecomeMain: Bool { false }
+        override func constrainFrameRect(_ rect: NSRect, to screen: NSScreen?) -> NSRect { rect }
+    }
+
+    /// Every accessibility label, title and value in the hosted view (the same walk
+    /// ChatAlertDockTests uses). SwiftUI only builds that tree when accessibility is enabled.
+    private func axText<V: View>(of view: V) -> String {
+        _ = NSApplication.shared
+        let size = CGSize(width: 760, height: 260)
+        let host = NSHostingView(rootView: AnyView(view.frame(width: size.width, height: size.height)
+            .environment(\.accessibilityEnabled, true)))
+        host.frame = CGRect(origin: .zero, size: size)
+        let win = NonKeyWindow(contentRect: CGRect(x: -10000, y: -10000, width: size.width, height: size.height),
+                               styleMask: .borderless, backing: .buffered, defer: false)
+        win.isReleasedWhenClosed = false
+        win.animationBehavior = .none
+        win.contentView = host
+        win.orderFront(nil) // offscreen and never key: no activation
+        defer { win.orderOut(nil); win.contentView = nil; win.close() }
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        host.layoutSubtreeIfNeeded()
+        var pending: [NSObject] = [host], seen = Set<ObjectIdentifier>(), out: [String] = []
+        while !pending.isEmpty, seen.count < 3000 {
+            let object = pending.removeFirst()
+            guard seen.insert(ObjectIdentifier(object)).inserted else { continue }
+            for name in ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"] {
+                let sel = NSSelectorFromString(name)
+                guard object.responds(to: sel), let raw = object.perform(sel)?.takeUnretainedValue() else { continue }
+                if let a = raw as? NSAttributedString { out.append(a.string) } else if let n = raw as? NSString { out.append(n as String) }
+            }
+            if let accessible = object as? any NSAccessibilityProtocol {
+                pending += (accessible.accessibilityChildren() ?? []).compactMap { $0 as? NSObject }
+                pending += (accessible.accessibilityContents() ?? []).compactMap { $0 as? NSObject }
+                pending += (accessible.accessibilityChildrenInNavigationOrder() ?? []).compactMap { $0 as? NSObject }
+            }
+            pending += (object.accessibilityAttributeValue(.children) as? [Any] ?? []).compactMap { $0 as? NSObject }
+            if let view = object as? NSView { pending += view.subviews }
+        }
+        return out.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    func testAfterDeleteTheVisibleSectionSaysTheAccountWasDeleted() async {
+        returnsCode()
+        grants()
+        let m = model()
+        await m.signIn(with: .google)
+        remote.answer = { _ in (Data(), 204) }
+        await m.deleteAccount()
+        XCTAssertEqual(m.state, .signedOut)
+        let text = axText(of: CommandemAccountSection(model: m))
+        XCTAssertTrue(text.contains("Optional. One identity"),
+                      "control: the extraction must see the signed-out copy, or this test proves nothing: \(text)")
+        XCTAssertTrue(text.contains("Your Commandem account is deleted. Its sign-in links no longer work."),
+                      "the owner is told what was deleted: \(text)")
+    }
+
+    /// After a successful delete the owner sees what was deleted, in the web
+    /// page's words (78f65a108); a failure shows its error and no confirmation.
+    /// The confirmation clears on the next action.
+    func testDeleteConfirmsWhatWasDeletedAndAFailureShowsItsError() async {
+        returnsCode()
+        grants()
+        let m = model()
+        await m.signIn(with: .google)
+        XCTAssertNil(m.confirmation)
+
+        remote.answer = { _ in (Data(), 500) }
+        await m.deleteAccount()
+        XCTAssertNil(m.confirmation, "a failed delete confirms nothing")
+        XCTAssertEqual(m.problem, "The account was not deleted. Try again.")
+
+        remote.answer = { _ in (Data(), 204) }
+        await m.deleteAccount()
+        XCTAssertEqual(m.state, .signedOut)
+        XCTAssertNil(m.problem)
+        XCTAssertEqual(m.confirmation, "Your Commandem account is deleted. Its sign-in links no longer work.")
+
+        await m.signIn(with: .google)
+        XCTAssertNil(m.confirmation, "the next action clears the confirmation")
     }
 
     func testNothingHappensWithoutAConfiguredService() async {

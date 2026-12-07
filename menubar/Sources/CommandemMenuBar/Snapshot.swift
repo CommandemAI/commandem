@@ -4420,6 +4420,19 @@ enum Snapshot {
                 }
             }
         }
+        // After Delete account succeeds: signed out, with what was deleted said out loud.
+        for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
+            trace("26n-commandem-account-deleted-\(suffix)")
+            shot("26n-commandem-account-deleted-\(suffix)", into: dir, size: CGSize(width: 760, height: 190)) {
+                VStack(spacing: 0) {
+                    CommandemAccountSection(model: CommandemAccountModel(fixture: .signedOut,
+                                                                         confirmation: CommandemAccountModel.deletedConfirmation))
+                    Spacer(minLength: 0)
+                }
+                .background(Color(nsColor: .windowBackgroundColor))
+                .preferredColorScheme(scheme)
+            }
+        }
         // Account device linking: the setting under the signed-in account (off,
         // and on with a waiting request) and the confirm card alone, light and dark.
         for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
