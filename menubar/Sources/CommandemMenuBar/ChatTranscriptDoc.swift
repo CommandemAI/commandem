@@ -1225,8 +1225,9 @@ enum TranscriptDoc {
                 let pr = NSMutableAttributedString(
                     attributedString: resolveInline(MarkdownText.inlineMarkdown(s), base: style.body,
                                                     codeColor: vivid ? pal?.color(.codeInk) : nil, linkPolicy: linkPolicy))
-                // PROSE ONLY: a "#4" inside a code fence or a table cell is
-                // far more likely to be a literal than a roadmap reference.
+                // Not fences or table cells: a "#4" there is far more likely
+                // to be a literal than a roadmap reference. Headings, list
+                // items and quotes are prose, so they name bare ids too.
                 if !restrictNoteLinks {
                     linkRoadmapRefs(pr)   // bare #4 / mission 4 -> current project
                     linkMissionRefs(pr)   // <project>#4 -> that project (cross-project)
@@ -1265,6 +1266,9 @@ enum TranscriptDoc {
                     hd.addAttribute(.foregroundColor, value: pal.color(.heading),
                                     range: NSRange(location: 0, length: hd.length))
                 }
+                // After the heading color, so the link color stays on the id
+                // and the appended name. The name copies the heading's font.
+                if !restrictNoteLinks { linkBareMissionIDs(hd) }
                 out.append(hd)
                 out.append(NSAttributedString(string: "\n"))
             case .list(let items):
@@ -1297,6 +1301,9 @@ enum TranscriptDoc {
                                                         base: style.body,
                                                         codeColor: vivid ? pal?.color(.codeInk) : nil, linkPolicy: linkPolicy))
                     if let pal, vivid { tintStatusWords(body, context: .listItem, palette: pal) }
+                    // Before the paragraph style, so the hanging indent covers
+                    // the appended name as well as the item body.
+                    if !restrictNoteLinks { linkBareMissionIDs(body) }
                     body.addAttribute(.paragraphStyle, value: mps,
                                       range: NSRange(location: 0, length: body.length))
                     out.append(body)
@@ -1317,6 +1324,8 @@ enum TranscriptDoc {
                                                     base: style.body,
                                                     // meta, not secondaryLabel: 3.95:1 on light fails AA.
                                                     color: pal?.color(.meta) ?? .secondaryLabelColor, linkPolicy: linkPolicy))
+                // Before the callout decoration, so its range covers the name.
+                if !restrictNoteLinks { linkBareMissionIDs(quote) }
                 if let alert, let pal {
                     let warn = alert == "WARNING" || alert == "CAUTION"
                     let tint = warn ? pal.color(.warn) : pal.color(.you)
