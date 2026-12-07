@@ -86,6 +86,10 @@ final class AgentCopyGuardTests: XCTestCase {
         ("Snapshot.swift", "claude code"), // Names the actual competing product in the comparison fixture.
         ("Snapshot.swift", "\"right\":\"claude-opus\""), // Replay fixture compares two actual provider-model configurations.
         ("Snapshot.swift", "Claude"), // Provider quota fixture explicitly renders Claude and Codex accounts.
+        ("Snapshot.swift", "agent/claude-4-chat-ref-links"), // Chat reference-link fixture: a real branch name the reference linker must recognize, not selected-agent copy.
+        ("Snapshot.swift", "@commandem-claude-4"), // Chat reference-link fixture: a real lane address the linker must recognize.
+        ("Snapshot.swift", "State: live (Claude)"), // Hover-card fixture for a lane whose agent really is Claude.
+        ("BridgeStaffSnapshots.swift", "\"agent\":\"claude\""), // Staff board fixture: wire-format JSON from `squadron ls --json`, where the agent field is a provider id, not UI copy.
         ("Snapshot.swift", "reminder from claude-swiftsmall (m-ad137ec2)"), // Owned-reminder inbox fixture: free-form text an agent wrote into a real reminder's detail field (D6/t-54617d52), not selected-agent display copy.
         ("AgentAutonomySnapshots.swift", "5. How much agents may do on their own (Claude)"), // snapshot fixture text.
         ("ChatModelBulkSnapshots.swift", "Claude"), // snapshot fixture text.

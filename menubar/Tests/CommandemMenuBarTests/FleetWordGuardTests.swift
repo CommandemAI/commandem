@@ -16,6 +16,7 @@ final class FleetWordGuardTests: XCTestCase {
 
     static let ledger: [(file: String, literal: String, meaning: Meaning)] = [
         ("SuperPane.swift", "Fleet terminal", .allProjects),
+        ("BridgeStaff.swift", "Fleet watch", .allProjects), // The staff seat that watches every project you command.
         ("PaletteCommandTable.swift", "Fleet terminal (⌥⌘T)", .allProjects),
         ("KeyBindings.swift", "Fleet terminal", .allProjects),
         ("HomeCommandCenter.swift", "Fleet", .pending("old queue meaning, becomes Bridge in B3 (R33)")),

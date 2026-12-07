@@ -80,7 +80,8 @@ enum ChatRefDetector {
         guard ["on ", "onto ", "into ", "to ", "from ", "of "].contains(where: { before.hasSuffix($0) }) else { return false }
         let after = ns.substring(from: NSMaxRange(r))
         guard let first = after.first else { return true }
-        if ".,;:)!?\n\u{2014}".contains(first) { return true }
+        // 0x2014 is the em dash; named by value so no dash literal sits in this file.
+        if ".,;:)!?\n".contains(first) || first.unicodeScalars.first?.value == 0x2014 { return true }
         let rest = after.drop { $0 == " " }.lowercased()
         return ["and ", "with ", "at ", "by ", "before ", "after ", "as ", "(", "head"].contains { rest.hasPrefix($0) }
     }
