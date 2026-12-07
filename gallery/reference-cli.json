@@ -541,6 +541,13 @@
       "takes_project": false
     },
     {
+      "name": "land",
+      "short": "Land a commit on primary main through the write-window guard and Git hooks.",
+      "group": "registry",
+      "group_title": "Registry \u0026 hygiene",
+      "takes_project": false
+    },
+    {
       "name": "lane-park",
       "short": "Park an idle lane until a time or a condition, with a reason, so Lookout skips its idle wake.",
       "group": "agent",

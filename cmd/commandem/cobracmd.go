@@ -113,6 +113,7 @@ func newRootCmd() *cobra.Command {
 		}
 		root.AddCommand(c)
 	}
+	root.AddCommand(landCommand())
 	// Shell completion (hidden -- plumbing, not a user-browsed verb).
 	root.AddCommand(completionCmd())
 	// Plugin management.
@@ -214,7 +215,7 @@ var verbGroupID = map[string]string{
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "identity": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
-	"archive": "registry", "notes": "registry", "bisect": "registry", "window": "registry", "workbench": "registry", "slot": "registry", "vm": "registry", "refusals": "registry", "diag": "registry", "terminal": "dispatch", "instructions": "registry", "attention-feedback": "status",
+	"archive": "registry", "notes": "registry", "bisect": "registry", "window": "registry", "land": "registry", "workbench": "registry", "slot": "registry", "vm": "registry", "refusals": "registry", "diag": "registry", "terminal": "dispatch", "instructions": "registry", "attention-feedback": "status",
 	"vscode": "registry", "roadmap": "registry", "merge-driver": "registry", "manifest": "registry",
 	"redact": "registry", "store": "registry",
 	// Channels & servers
