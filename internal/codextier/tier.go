@@ -126,6 +126,30 @@ func Set(account, tier string) error {
 	return store.WriteAtomic(path(), raw, 0o600)
 }
 
+// Clear removes the override for one account so it falls back to the
+// codex_service_tier preference. Clearing an account with no override is a
+// no-op. A newer file is left untouched.
+func Clear(account string) error {
+	key, err := accountKey(account)
+	if err != nil {
+		return err
+	}
+	f, err := load()
+	if err != nil {
+		return err
+	}
+	if _, ok := f.Tiers[key]; !ok {
+		return nil
+	}
+	delete(f.Tiers, key)
+	raw, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return err
+	}
+	raw = append(raw, '\n')
+	return store.WriteAtomic(path(), raw, 0o600)
+}
+
 // ExecArgs is the Codex CLI override for one exec launch. Nil when unset.
 func ExecArgs(account string) []string {
 	tier, ok := Get(account)
