@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 func TestAntigravityFullAccessNotice(t *testing.T) {
@@ -138,6 +140,9 @@ printf '%s\n' '{"event":"result","result":{"conversation_id":"fixture-id","statu
 				account, home, want = "fixture-profile", namedHome, namedHome
 			}
 			t.Run(route.name+"/"+account, func(t *testing.T) {
+				if route.watched && route.mode != "plan" && !sandbox.Available() {
+					t.Skip("watched non-Plan turns require macOS seatbelt")
+				}
 				workdir := t.TempDir()
 				seen = filepath.Join(workdir, "home")
 				t.Setenv("FAKE_AGY_HOME_RECORD", seen)

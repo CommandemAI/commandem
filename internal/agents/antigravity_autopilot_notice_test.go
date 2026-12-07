@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 // Live test 2026-11-05, finding 3: an unattended agy turn whose only tool call
@@ -13,6 +15,10 @@ import (
 // A fake agy reproduces that shape: a SUCCESS result plus the vendor's stderr
 // denial diagnostic.
 func TestUnattendedAntigravityDeniedToolIsSurfaced(t *testing.T) {
+	// The real unattended router requires seatbelt even for a fake provider.
+	if !sandbox.Available() {
+		t.Skip("requires macOS seatbelt to reach the unattended diagnostic")
+	}
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "agy")
 	script := "#!/bin/sh\nprintf '%s\\n' '{\"event\":\"init\",\"conversation_id\":\"c1\"}' '{\"event\":\"result\",\"result\":{\"conversation_id\":\"c1\",\"status\":\"SUCCESS\",\"response\":\"could not run it\"}}'\nprintf '%s\\n' 'jetski: a tool required the \"run_command\" permission that headless mode cannot prompt for, so it was auto-denied.' >&2\n"
