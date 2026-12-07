@@ -388,7 +388,10 @@ func Build(in Inputs) Debrief {
 	// Evidence gaps about the run/receipt themselves.
 	switch {
 	case run == nil:
-		missing = append(missing, "no run record (the queue entry may have been pruned); built from the receipt alone")
+		// An operation lane's receipt is its own record; it has no queue entry.
+		if rc == nil || rc.Kind != "op" {
+			missing = append(missing, "no run record (the queue entry may have been pruned); built from the receipt alone")
+		}
 	case !terminal:
 		missing = append(missing, fmt.Sprintf("run is %s and has not finished; the outcome is not recorded yet", phase))
 	}
@@ -498,6 +501,14 @@ func buildGate(in Inputs, rc *agents.Receipt, run *agents.AgentRun, terminal boo
 
 	chk := recordedCheck(rc)
 	switch {
+	case operationVerified(*rc):
+		// An operation lane's stored verdict (failed on base, passed on work) is
+		// the gate result; Review reads the same record.
+		g.State, g.Source = "passed", operationGateSource(*rc)
+		g.Name = Clip(rc.OperationVerdict.GateID, 120)
+		g.Evidence = Clip(missionstep.ReceiptTrust(*rc).KnownBy, maxLine)
+		age(time.Time{})
+		return g
 	case rc.Gate != nil:
 		// 1. The outcome gate: a contract-shaped result on the receipt.
 		gr := rc.Gate

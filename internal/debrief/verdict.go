@@ -47,6 +47,21 @@ var verdictUnverifiedReasons = map[string]bool{
 	"gate-vacuous": true, "gate-inconclusive": true, "max-turns": true, "stopped": true,
 }
 
+// operationVerified is the one reading of an operation receipt's stored
+// verdict (check failed on the base, passed on the work): Review's verdict and
+// Debrief's gate both use it, so the two screens cannot disagree.
+func operationVerified(rc agents.Receipt) bool {
+	return rc.Kind == "op" && rc.OperationVerdict.Verified() &&
+		missionstep.ReceiptTrust(rc).State == missiongrade.TrustStateVerified
+}
+
+func operationGateSource(rc agents.Receipt) string {
+	if rc.OperationVerdict != nil && rc.OperationVerdict.GateID != "" {
+		return "outcome_gate"
+	}
+	return "verify_command"
+}
+
 // ReceiptVerdict classifies one receipt. now only phrases evidence age inside
 // the gate; it does not change the outcome.
 func ReceiptVerdict(rc agents.Receipt, now time.Time) Verdict {
@@ -55,11 +70,8 @@ func ReceiptVerdict(rc agents.Receipt, now time.Time) Verdict {
 	tr := missionstep.ReceiptTrust(rc)
 	v.Trust, v.TrustState, v.TrustLabel, v.KnownBy = tr.Card, string(tr.State), tr.Label, tr.KnownBy
 	switch {
-	case rc.Kind == "op" && rc.OperationVerdict.Verified() && tr.State == missiongrade.TrustStateVerified:
-		v.Outcome, v.GateState, v.GateSource = "verified", "passed", "verify_command"
-		if rc.OperationVerdict.GateID != "" {
-			v.GateSource = "outcome_gate"
-		}
+	case operationVerified(rc):
+		v.Outcome, v.GateState, v.GateSource = "verified", "passed", operationGateSource(rc)
 	case g.State == "passed" && g.Source == "outcome_gate":
 		v.Outcome = "verified"
 	case g.State == "failed" || verdictFailedReasons[rc.Reason]:
