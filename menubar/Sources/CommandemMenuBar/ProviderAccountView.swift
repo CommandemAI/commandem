@@ -225,9 +225,6 @@ struct ProviderAccountView: View {
                     }
                     Text(selectedProfileCaption)
                         .font(.caption).foregroundStyle(.secondary)
-                        // A tall dialog is squeezed by its container; without this the
-                        // caption was cut to one line ("... Forgetting an account pre...").
-                        .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("provider.account.selected")
                     if let notice = AccountUsageStore.shared.sameAccountNotice(provider: provider, account: selectedAccount) {
                         SameAccountNoticeView(text: notice)
@@ -393,14 +390,23 @@ struct ProviderAccountView: View {
         if accountError.isEmpty { status = "Token saved for \(selectedAccount)." }
     }
 
+#if DEBUG
+    /// Snapshots raise this to show the whole sheet in one off-screen image.
+    static var viewportCap: CGFloat = 560
+#else
+    static let viewportCap: CGFloat = 560
+#endif
+
     @ViewBuilder
     private func catalogViewport<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        // The bounded catalog presentation belongs to Antigravity. Preserve
-        // the direct content hierarchy for the other providers' account controls.
+        // Every provider's account controls scroll in one capped viewport. Without
+        // it a sheet shorter than its content squeezed each Text to one line with an
+        // ellipsis (the sign-in instructions, the selected-account caption, the
+        // prompt review note). Antigravity keeps its fixed catalog height.
         if provider == "antigravity" {
             ScrollView { content() }.frame(height: 560)
         } else {
-            content()
+            ScrollView { content() }.frame(maxHeight: Self.viewportCap)
         }
     }
 
