@@ -172,5 +172,43 @@ class DistanceTests(unittest.TestCase):
         self.assertRegex(buf.getvalue(), r"changed: cap \(distance \d+/1024\)")
 
 
+class OnePixelShiftThroughTheReportTests(unittest.TestCase):
+    """Behavior through the same manifest and report path main already had:
+    the shifted view must print as drift, not as changed. The fixture is a
+    white page with a small dark patch straddling a coarse (8x8) cell edge, so
+    the old exact-equality hash flips one coarse bit for a 1px move."""
+
+    @staticmethod
+    def patch(shift):
+        def pixel(x, y):
+            on = 10 + shift <= x < 16 + shift and 40 <= y < 48
+            return (20, 20, 20) if on else (255, 255, 255)
+        return pixel
+
+    def run_report(self, *extra):
+        import contextlib
+        import io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = sh.main(list(extra))
+        return code, buf.getvalue()
+
+    def test_a_one_pixel_shift_reports_as_drift_not_changed(self):
+        on_main, sh.on_main = sh.on_main, (lambda: False)
+        self.addCleanup(setattr, sh, "on_main", on_main)
+        with tempfile.TemporaryDirectory() as d:
+            snaps = os.path.join(d, "s")
+            os.makedirs(snaps)
+            manifest = os.path.join(d, "m.txt")
+            write_png(os.path.join(snaps, "v.png"), 128, 128, self.patch(0))
+            self.run_report(snaps, "--manifest", manifest, "--record")
+            write_png(os.path.join(snaps, "v.png"), 128, 128, self.patch(1))
+            code, out = self.run_report(snaps, "--manifest", manifest)
+        self.assertEqual(code, 0)
+        self.assertIn("0 view(s) changed", out)
+        self.assertNotIn("changed: v", out)
+        self.assertRegex(out, r"drift: v \(distance [0-9]+/1024\)")
+
+
 if __name__ == "__main__":
     unittest.main()
