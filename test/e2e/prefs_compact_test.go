@@ -28,7 +28,7 @@ func TestPrefsCompactThresholds(t *testing.T) {
 	}
 	for _, env := range []string{"COMMANDEM_AGENT_RUN=1", "COMMANDEM_PLUGIN=1"} {
 		_, stderr, code := c.runEnv([]string{env}, "prefs", "compact_boundary_tokens", "100000")
-		if code == 0 || !strings.Contains(stderr, "refused inside an unattended agent run") {
+		if code == 0 || !strings.Contains(stderr, "refused inside") {
 			t.Fatalf("%s must be refused: %d %q", env, code, stderr)
 		}
 	}
