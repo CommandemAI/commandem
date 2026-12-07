@@ -72,7 +72,7 @@ func cmdBriefMorning(cmd *cobra.Command) int {
 	}
 	fmt.Printf("Morning brief, %s%s\n%s\n", b.Day, map[bool]string{true: " (dismissed)", false: ""}[b.Dismissed], b.Headline)
 	printBriefItems("Finished overnight", b.Landed, b.LandedCount)
-	printBriefItems("Failed overnight", b.Failed, b.FailedCount)
+	printBriefItems("Failed in the last 24 hours", b.Failed, b.FailedCount)
 	printBriefItems("Waiting on you", b.OwnerSteps.Items, b.OwnerSteps.Count)
 	for _, n := range b.Notes {
 		fmt.Printf("Note: %s\n", n)

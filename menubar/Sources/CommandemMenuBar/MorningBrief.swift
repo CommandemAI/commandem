@@ -74,7 +74,7 @@ struct MorningBrief: Equatable {
             if count > items.count { out.append("  and \(count - items.count) more") }
         }
         section("Finished overnight", landed, landedCount)
-        section("Failed overnight", failed, failedCount)
+        section("Failed in the last 24 hours", failed, failedCount)
         section("Waiting on you", steps, stepsCount)
         if !out.isEmpty { out.append("") }
         if nightlyState != "" { out.append("Nightly: \(nightlyState)") }
