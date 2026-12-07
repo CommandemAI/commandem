@@ -78,11 +78,30 @@ func admiralReadyWork() ([]rules.AdmReadyWork, error) {
 		}
 		projects[c.Name] = cfg.Missions
 	}
+	claimed := claimedRoadmapTasks()
 	var out []rules.AdmReadyWork
 	for _, c := range configs {
-		if w := rules.ReadyWorkFor(c.Name, projects, now); w.Count > 0 {
+		if w := rules.ReadyWorkExcluding(c.Name, projects, now, claimed); w.Count > 0 {
 			out = append(out, w)
 		}
 	}
 	return out, nil
+}
+
+// claimedRoadmapTasks is the set of roadmap task IDs a lane holds on an open
+// squadron board. A held task is not free work for another idle lane.
+func claimedRoadmapTasks() map[string]bool {
+	boards, _, _ := squadron.Open().ListReadOnly() // read errors are reported by the squadron source
+	claimed := map[string]bool{}
+	for _, s := range boards {
+		if s == nil || s.Closed() {
+			continue
+		}
+		for _, t := range s.PlannedTasks {
+			if t.TaskID != "" && t.ClaimedBy != "" && t.State != squadron.TaskDone && t.State != squadron.TaskFailed {
+				claimed[t.TaskID] = true
+			}
+		}
+	}
+	return claimed
 }
