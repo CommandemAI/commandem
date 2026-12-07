@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 
 const string distro = "Fixture Ubuntu";
-const string version = "1.2.0-beta.1";
+const string version = "1.0.0-beta.1";
 if (args.SequenceEqual(new[] { "--list", "--quiet" }))
 {
     Console.OpenStandardOutput().Write(Encoding.Unicode.GetBytes(distro + "\r\n"));
@@ -19,7 +19,7 @@ if (script.StartsWith("# stage\n", StringComparison.Ordinal) && args.Length == 9
     byte[] digest = SHA256.HashData(Console.OpenStandardInput());
     if (Convert.ToHexString(digest).ToLowerInvariant() != args[8]) return 82;
     Console.WriteLine("aarch64");
-    Console.WriteLine("{\"version\":\"1.2.0-beta.1\",\"arch\":\"arm64\",\"os\":\"linux\"}");
+    Console.WriteLine("{\"version\":\"1.0.0-beta.1\",\"arch\":\"arm64\",\"os\":\"linux\"}");
     return 0;
 }
 if (script.StartsWith("# promote\n", StringComparison.Ordinal) && args.Length == 9 && args[8] == version)

@@ -7,7 +7,7 @@ namespace Commandem.Windows.Tests;
 
 public sealed class LocalCoreTests
 {
-    private const string Version = "1.2.0-beta.1";
+    private const string Version = "1.0.0-beta.1";
     private const string Distro = "Fixture Ubuntu";
 
     [Fact]
@@ -30,7 +30,7 @@ public sealed class LocalCoreTests
     }
 
     [Theory]
-    [InlineData("1.2.0-beta.2", "linux", "arm64")]
+    [InlineData("1.0.0-beta.2", "linux", "arm64")]
     [InlineData(Version, "windows", "arm64")]
     [InlineData(Version, "linux", "amd64")]
     public async Task VersionOSOrArchitectureMismatchNeverPromotes(string reported, string os, string arch)
