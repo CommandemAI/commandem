@@ -124,6 +124,49 @@ final class ChatTabIconOnlyTests: XCTestCase {
         XCTAssertTrue(tight.overflowing)
     }
 
+    /// The selected tab (close button included) is scrolled clear of the edge
+    /// fades. Mutation control: revealing with `scrollToVisible(chip.bounds)`
+    /// leaves the close button under the trailing fade (red).
+    func testSelectedTabAndCloseAreClearOfTheEdgeFades() throws {
+        for selected in [9, 15] {
+            let container = ChatTabBarContainerView()
+            let window = mount(container, width: 520)
+            defer { window.orderOut(nil); window.contentView = nil; window.close() }
+            apply(container, items(30), selected: selected)
+            container.layoutSubtreeIfNeeded(); drain(); container.layoutSubtreeIfNeeded()
+            let chip = try XCTUnwrap(container.bar.chipView(for: selected))
+            let close = container.convert(try XCTUnwrap(chip.closeFrameForTesting), from: chip)
+            XCTAssertTrue(container.scrollViewFrameForTesting.contains(close), "close \(close) inside the viewport")
+            let fades = container.visibleFadeFramesForTesting
+            XCTAssertFalse(fades.isEmpty, "a mid-strip selection has a fade on at least one side")
+            for fade in fades {
+                XCTAssertFalse(fade.intersects(close), "selected close \(close) must not sit under fade \(fade)")
+            }
+        }
+    }
+
+    /// The fades take the strip's own ground, not the ambient system color: a
+    /// dark strip must not fade through a light window background. Mutation
+    /// control: ignoring `dark` (always the light ground) goes red.
+    func testEdgeFadeGroundFollowsTheDarkMode() throws {
+        func luminance(_ c: NSColor) -> CGFloat {
+            let s = c.usingColorSpace(.sRGB) ?? c
+            return 0.2126 * s.redComponent + 0.7152 * s.greenComponent + 0.0722 * s.blueComponent
+        }
+        let dark = ChatTabEdgeFadeView.ground(theme: nil, dark: true)
+        let light = ChatTabEdgeFadeView.ground(theme: nil, dark: false)
+        XCTAssertLessThan(luminance(dark), 0.3, "dark ground is dark")
+        XCTAssertGreaterThan(luminance(light), 0.7, "light ground is light")
+        let container = ChatTabBarContainerView()
+        let window = mount(container, width: 520)
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        container.apply(items: items(30), selected: 9, paneKey: "fade-ground", accent: .systemPurple, style: .glass,
+                        dark: true, canStartDrag: false, onSelect: { _ in }, onClose: { _ in }, onAdd: {},
+                        closable: { _ in true }, onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil })
+        let ground = try XCTUnwrap(container.fadeGroundForTesting)
+        XCTAssertLessThan(luminance(ground), 0.5, "the mounted dark strip's fade is dark, not the light window color")
+    }
+
     /// Wider strips keep captions (truncating) before they vanish.
     func testRoomyStripKeepsCaptions() throws {
         let container = ChatTabBarContainerView()

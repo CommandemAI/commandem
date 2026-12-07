@@ -177,7 +177,7 @@ final class ChatTabBarContainerView: NSView {
     private static let addButtonWidth: CGFloat = 28
     static var addButtonReservedWidth: CGFloat { addButtonWidth }
     private static let overflowButtonWidth: CGFloat = 28
-    private static let edgeFadeWidth: CGFloat = 18
+    static let edgeFadeWidth: CGFloat = 18
     private static let trailingGap: CGFloat = 2
 
     let bar = ChatTabBarView()
@@ -308,6 +308,9 @@ final class ChatTabBarContainerView: NSView {
                nameCopyFeedback: ((String) -> Void)? = nil,
                colourLevel: ChatColourLevel = .calm, statusStyle: StatusPaletteStyle = .standard,
                providerSeeds: ProviderSeedContext = .production) {
+        let fadeGround = ChatTabEdgeFadeView.ground(theme: ThemeStore.current, dark: dark)
+        fadeLeading.setGround(fadeGround)
+        fadeTrailing.setGround(fadeGround)
         onAddCallback = onAdd
         searchOnSelect = onSelect
         searchOnClose = onClose
@@ -396,7 +399,7 @@ final class ChatTabBarContainerView: NSView {
             self.layoutSubtreeIfNeeded()
             self.selectedRevealQueued = false
             if let chip = self.bar.chipView(for: self.bar.selectedID) {
-                chip.scrollToVisible(chip.bounds)
+                chip.revealClearOfEdgeFades()
             }
             self.updateOverflowChrome()
         }
@@ -520,6 +523,8 @@ final class ChatTabBarContainerView: NSView {
     var overflowButtonFrameForTesting: NSRect { overflowButton.frame }
     var overflowButtonHiddenForTesting: Bool { overflowButton.isHidden }
     var scrollViewFrameForTesting: NSRect { scrollView.frame }
+    var fadeGroundForTesting: NSColor? { fadeTrailing.groundForTesting }
+    var visibleFadeFramesForTesting: [NSRect] { [fadeLeading, fadeTrailing].filter { !$0.isHidden }.map(\.frame) }
     var overflowMenuForTesting: NSMenu { makeOverflowMenu(for: hiddenChips) }
     var tabSearchShownForTesting: Bool { searchPopover?.isShown ?? false }
     var tabSearchModelForTesting: ChatTabSearchModel? { searchModel }
@@ -533,7 +538,7 @@ final class ChatTabBarContainerView: NSView {
 /// strip is scrolled. Click-through by construction (`hitTest` always
 /// returns nil) -- it is a purely visual overlay that can sit on top of the
 /// leading/trailing chip, and must never steal that chip's click.
-private final class ChatTabEdgeFadeView: NSView {
+final class ChatTabEdgeFadeView: NSView {
     private let gradient = CAGradientLayer()
 
     init(leading: Bool) {
@@ -547,11 +552,35 @@ private final class ChatTabEdgeFadeView: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// Gradient stops are fixed CGColors; re-resolve them against this view's own appearance.
+    /// The color the strip sits on: the theme's window background, else the
+    /// system window background resolved for the theme's dark or light mode
+    /// (NOT the ambient appearance, which is light in a themed dark window
+    /// and made the fades read as pale boxes; owner review 2026-12-06).
+    private var ground: NSColor?
+
+    @MainActor
+    static func ground(theme: LoadedTheme?, dark: Bool) -> NSColor {
+        if let theme, let hex = NSColor(hex: theme.background) { return hex }
+        var color = NSColor.windowBackgroundColor
+        NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            color = NSColor.windowBackgroundColor.usingColorSpace(.sRGB) ?? .windowBackgroundColor
+        }
+        return color
+    }
+
+    var groundForTesting: NSColor? { ground }
+
+    func setGround(_ color: NSColor) {
+        guard ground != color else { return }
+        ground = color
+        applyGradientColors()
+    }
+
+    /// Gradient stops are fixed CGColors; re-resolve them against the strip's ground.
     private func applyGradientColors() {
+        let base = ground ?? .windowBackgroundColor
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            gradient.colors = [NSColor.windowBackgroundColor.withAlphaComponent(0.9).cgColor,
-                               NSColor.windowBackgroundColor.withAlphaComponent(0).cgColor]
+            gradient.colors = [base.withAlphaComponent(0.9).cgColor, base.withAlphaComponent(0).cgColor]
         }
     }
     override func viewDidChangeEffectiveAppearance() {
@@ -873,7 +902,7 @@ final class ChatTabBarView: NSStackView {
         if let chip = chipView(for: selectedID) {
             DispatchQueue.main.async { [weak chip] in
                 guard let chip else { return }
-                chip.scrollToVisible(chip.bounds)
+                chip.revealClearOfEdgeFades()
             }
         }
     }
@@ -1150,6 +1179,13 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         if wasNarrow { setNarrow(true) }
         if wasActive { exactWidthConstraint.isActive = true }
         return width
+    }
+
+    /// Scrolls this chip into view with the edge-fade width to spare on both
+    /// sides, so a selected tab at the end of the visible run (and its close
+    /// button) is never under a fade. Clamps at the ends of the document.
+    func revealClearOfEdgeFades() {
+        scrollToVisible(bounds.insetBy(dx: -ChatTabBarContainerView.edgeFadeWidth, dy: 0))
     }
 
     /// Applies one chip's width from a `ChatTabWidthPlan.Result` -- the

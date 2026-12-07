@@ -11,6 +11,7 @@ enum ChatTabSearchSnapshotCatalog {
         + ["midnight", "light"].map { "chat-tabs-brand-family-cramped-\($0)-520.png" }
         + ["midnight", "light"].map { "chat-tabs-pinned-search-\($0)-520.png" }
         + ["midnight", "light"].map { "chat-tabs-30-icon-only-\($0)-980.png" }
+        + ["midnight", "light"].map { "chat-tabs-30-mid-selected-\($0)-520.png" }
 
     /// Other projects' tabs for the list's second section: live ones from two
     /// projects plus recent ones, and one older than a week (searchable only).
@@ -99,6 +100,12 @@ extension Snapshot {
                         }
                     }
                     if width == 520 {
+                        // Mid-strip selection: edge fades on both sides must take the strip's ground
+                        // (no pale band in Midnight) and leave the selected tab clear.
+                        shot("chat-tabs-30-mid-selected-\(scheme)-520", into: dir, size: CGSize(width: 520, height: 64)) {
+                            frame(ChatTabStrip(items: ChatTabSearchSnapshotCatalog.thirtyItems(), selected: 15,
+                                               onSelect: { _ in }, onClose: { _ in }, onAdd: {}))
+                        }
                         shot("chat-tabs-pinned-search-\(scheme)-520", into: dir, size: CGSize(width: 520, height: 64)) {
                             frame(ChatTabStrip(items: Array(items.prefix(2)), selected: 0,
                                                onSelect: { _ in }, onClose: { _ in }, onAdd: {}))

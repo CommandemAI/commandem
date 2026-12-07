@@ -1153,7 +1153,12 @@ enum LiveSnapshot {
         let pane = ChatRegistry.storageKey(for: name)
         let before = ChatTabStore.state(for: pane)
         var opened: [Int] = []
-        for _ in 0..<24 { opened.append(ChatTabStore.addTab(to: pane).selected) }
+        // Baseline with the pane's own tabs: the strip's pill as main draws it.
+        capture("live-chat-tab-strip-0-baseline")
+        for _ in 0..<2 { opened.append(ChatTabStore.addTab(to: pane).selected) }
+        await settle(1.5)
+        capture("live-chat-tab-strip-1-three-tabs")
+        for _ in 0..<22 { opened.append(ChatTabStore.addTab(to: pane).selected) }
         defer {
             for id in opened { _ = ChatTabStore.closeTab(id, in: pane) }
             ChatTabStore.select(before.selected, in: pane)
@@ -1192,6 +1197,20 @@ enum LiveSnapshot {
                   && selected.frame.width >= ChatTabWidthPlan.selectedIconOnlyWidth - 0.5,
                   "selected tab keeps its icon and close button")
         } else { check(false, "selected tab present") }
+        // A selected tab in the MIDDLE of the overflowing strip must sit clear of the
+        // edge fades, close button included.
+        ChatTabStore.select(opened[12], in: pane)
+        await settle(2.0)
+        capture("live-chat-tab-strip-2-middle-selected", window: window)
+        if let mid = chips.first(where: { $0.item.id == container.bar.selectedID }) ?? container.bar.arrangedSubviews
+            .compactMap({ $0 as? ChatTabChipView }).first(where: { $0.item.id == container.bar.selectedID }),
+           let closeFrame = mid.closeFrameForTesting {
+            let close = container.convert(closeFrame, from: mid)
+            let fades = container.visibleFadeFramesForTesting
+            check(container.scrollViewFrameForTesting.contains(close)
+                  && !fades.contains { $0.intersects(close) },
+                  "selected tab's close \(close) is inside the viewport and clear of fades \(fades)")
+        } else { check(false, "mid-selected tab and its close button present") }
         return ok
     }
 #endif
