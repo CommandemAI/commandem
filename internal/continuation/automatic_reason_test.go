@@ -1,6 +1,10 @@
 package continuation
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/CommandemAI/commandem/internal/contract"
+)
 
 func TestAutomaticEnvelopeClosedReasonsAndSeedOrder(t *testing.T) {
 	for _, reason := range []AutomaticReason{AutomaticOperatorNote, AutomaticIdleContinue, AutomaticQuotaResume,
@@ -57,5 +61,16 @@ func TestAutomaticEnvelopeCompositionPeelsOnlyOneOuterPrefix(t *testing.T) {
 	want := "⟳ commandem automatic v1: reconnect\n\nseed" + inner
 	if ComposeAutomaticInput(text, "seed") != want || !HasMeaningfulAutomaticInput(text) {
 		t.Fatal("inner payload bytes were recursively rewritten or lost")
+	}
+}
+
+func TestRestartBriefReasonRoundTripsAndMatchesTheVocabulary(t *testing.T) {
+	if string(AutomaticRestartBrief) != contract.ChatRestartAutomaticReason {
+		t.Fatalf("restart_brief must match contract/vocab.json: %q", AutomaticRestartBrief)
+	}
+	wire := AutomaticEnvelope(AutomaticRestartBrief, "brief body")
+	reason, body, ok := SplitAutomaticEnvelope(wire)
+	if !ok || reason != AutomaticRestartBrief || body != "brief body" {
+		t.Fatalf("round trip failed: %v %q %v", reason, body, ok)
 	}
 }

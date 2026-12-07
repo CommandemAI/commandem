@@ -1946,6 +1946,33 @@ enum Snapshot {
         }
     }
 
+    /// The restart divider: what the transcript shows when a chat restarts with a brief instead of
+    /// compacting again (the disclosure line, then the automatic brief turn).
+    static func renderChatRestartDividerSamples(into dir: String) {
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let now = Date()
+        let messages: [CommandemChat.ChatMessage] = [
+            CommandemChat.ChatMessage(role: "user", text: "Land the review fixes, then update the roadmap.",
+                                      timestamp: now.addingTimeInterval(-300)),
+            CommandemChat.ChatMessage(role: "assistant", text: "Landed. The roadmap now names the restart executor as current work.",
+                                      timestamp: now.addingTimeInterval(-240)),
+            CommandemChat.ChatMessage(role: "system",
+                text: ChatRestartRequest.disclosure(tokens: 312_000, reason: "second compaction since the last restart"),
+                timestamp: now.addingTimeInterval(-120)),
+        ]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("chat-restart-divider-\(suffix)", into: dir, size: CGSize(width: 640, height: 260)) {
+                AppKitTranscriptView(messages: messages, fontSizeName: "100", fontDesignName: "System",
+                                     newMarker: nil, actions: noop, canRetry: false,
+                                     windowBase: messages.count, onShowAllHistory: {})
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     static func renderMascotPersonaSamples(into dir: String) {
         let roles = MascotPersona.roleIDs + ["unknown"]
         for dark in [false, true] {
@@ -3114,6 +3141,7 @@ enum Snapshot {
         renderProfileFooterSamples(into: dir)
         renderTranscriptMedia(into: dir)
         renderMascotPersonaSamples(into: dir)
+        renderChatRestartDividerSamples(into: dir)
         renderChatTabPersonaSamples(into: dir)
         renderChatTabPersonaGeminiSamples(into: dir)
         renderChatTabPersonaSwapByMessageSamples(into: dir)

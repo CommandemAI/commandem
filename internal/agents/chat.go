@@ -2623,10 +2623,25 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 		if !d.Send {
 			return
 		}
-		// d.Action may be compactActionRestart (a second compaction since the
-		// last restart, a handoff, or idle past the cache TTL above 300k). The
-		// restart executor (fresh session seeded with restartbrief.Build) is
-		// not wired yet, so a restart decision still compacts here.
+		session, _ := handoffSession.Load().(string)
+		kind, restartEv := restartAction(d, pending.Load(), session, func() string {
+			return restartBriefBuilder(gatherRestartInput(opts, tail.snapshot(), defaultRestartSources(opts)))
+		})
+		switch kind {
+		case "restart":
+			// The app starts a fresh session with the brief and discloses it.
+			// Gathering reads files, so it never runs on the stream pump: the
+			// event is built and emitted from a goroutine.
+			go func() {
+				ev := restartEv
+				emit(ev)
+				compactTrk.RestartRequested() // no result of ours is coming; the count stays reset
+			}()
+			return
+		case "none":
+			compactTrk.Unsent()
+			return
+		}
 		if ctx.Err() != nil {
 			compactTrk.Unsent()
 			return

@@ -11,9 +11,9 @@ final class ChatAutomaticReasonTests: XCTestCase {
     private let plainBody = "synthetic exact original note."
     private var style: TranscriptDoc.Style { .init(bodySize: 13, designName: "System") }
 
-    func testClosedNineReasonsRoundTripExactSuffix() {
+    func testClosedTenReasonsRoundTripExactSuffix() {
         let expected = ["operator_note", "idle_continue", "quota_resume", "context_retry", "reconnect",
-                        "restored_message", "provider_retry", "routed_message", "deferred_message"]
+                        "restored_message", "provider_retry", "routed_message", "deferred_message", "restart_brief"]
         for raw in expected {
             let reason = ChatAutomaticReason(rawValue: raw)
             XCTAssertNotNil(reason)
