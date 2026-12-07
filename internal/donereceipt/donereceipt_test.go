@@ -202,3 +202,38 @@ func TestGoTestCappedStepReceiptCoversOnlyItsPassingPackages(t *testing.T) {
 		}
 	}
 }
+
+// Ordinary labels must not take the split-suite shortcut: these controls
+// exercise the same path as an ordinary slot-run handoff.
+func TestOrdinaryReceiptCommandIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		name, command string
+		argv          []string
+		wantTest      bool
+		wantMissing   []string
+	}{
+		{"echo", "echo go test ./...", nil, false, []string{"cmd/commandem", "internal/foo"}},
+		{"real scoped Go", "go test ./internal/foo", nil, true, []string{"cmd/commandem"}},
+		{"real full Go", "go test ./...", nil, true, nil},
+		{"env", "env -u GOWORK HOME=/tmp/tests go test ./...", nil, true, nil},
+		{"nice", "nice -n 10 go test ./...", nil, true, nil},
+		{"script interpreter", "bash scripts/git-hooks/go-test-capped.sh --serial-split", nil, true, nil},
+		{"echo wrapper", "echo scripts/git-hooks/go-test-capped.sh --serial-split", nil, false, []string{"cmd/commandem", "internal/foo"}},
+		{"argv wins", "go test ./...", []string{"echo", "go", "test", "./..."}, false, []string{"cmd/commandem", "internal/foo"}},
+		{"argv env spaces", "display only", []string{"env", "HOME=/tmp/test home", "go", "test", "./..."}, true, nil},
+		{"env echo", "env HOME=/tmp/tests echo go test ./...", nil, false, []string{"cmd/commandem", "internal/foo"}},
+		{"shell code", "sh -c go test ./...", nil, false, []string{"cmd/commandem", "internal/foo"}},
+		{"quoted echo", "echo 'ok && go test ./...'", nil, false, []string{"cmd/commandem", "internal/foo"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := rec("/w/claude-4", tc.command, 0, t0.Add(time.Minute))
+			r.Label, r.Argv = "ordinary-check", tc.argv
+			if got := Missing(in(r)); strings.Join(got, ",") != strings.Join(tc.wantMissing, ",") {
+				t.Errorf("Missing = %v, want %v", got, tc.wantMissing)
+			}
+			if got := IsTestRecord("/w/claude-4", t0, r); got != tc.wantTest {
+				t.Errorf("IsTestRecord = %v, want %v", got, tc.wantTest)
+			}
+		})
+	}
+}
