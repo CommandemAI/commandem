@@ -27,6 +27,22 @@ func TestHookGoTestPrivateHomeControls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Go tracks files opened by this process, not files read by the Python
+	// receiver or its shell children. Declare the wrapper controls' inputs.
+	for _, input := range []string{
+		"test_go_test_private_home.py",
+		"git-hooks/go-test-capped.sh",
+		"go_package_jobs.py",
+		"native-qualification/snapshot-child.py",
+	} {
+		f, err := os.Open(filepath.Join(root, "scripts", input))
+		if err != nil {
+			t.Fatalf("Go-test wrapper control input %s: %v", input, err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	home := t.TempDir()
 	tmp := filepath.Join(home, "tmp")
 	if err := os.Mkdir(tmp, 0o700); err != nil {
