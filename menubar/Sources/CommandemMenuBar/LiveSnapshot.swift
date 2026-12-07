@@ -1123,6 +1123,98 @@ enum LiveSnapshot {
     }
 
 #endif
+
+    /// COMMANDEM_LIVE_SNAPSHOT_ONLY=chat-tab-strip (Mission m-d150d87d, owner 2026-12-05): the
+    /// assembled window with 24 chat tabs. Asserts on the REAL strip: tabs shrink to icon-only
+    /// (selected keeps its close button), and the viewport of the scrolling tab row ends before the
+    /// fixed trailing slot (search chevron and "+"), so no tab is drawn under them. Opens the tabs
+    /// on the chattiest project and closes them again. Any failed assertion exits non-zero.
+#if DEBUG
+    @MainActor private static func captureChatTabStrip(model: CommandemModel) async -> Bool {
+        func settle(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+        func bars(in root: NSView) -> [ChatTabBarContainerView] {
+            var pending = [root], found: [ChatTabBarContainerView] = [], count = 0
+            while let next = pending.popLast() {
+                count += 1
+                guard count <= 8192 else { return [] }
+                if let match = next as? ChatTabBarContainerView { found.append(match) }
+                pending.append(contentsOf: next.subviews)
+            }
+            return found
+        }
+        guard let name = model.projects.map(\.name).max(by: { a, b in
+            (ChatRegistry.shared.existingChat(for: a)?.messages.count ?? 0)
+                < (ChatRegistry.shared.existingChat(for: b)?.messages.count ?? 0) }) else {
+            log("chat-tab-strip: no project"); return false
+        }
+        model.navigate(to: name)
+        ChatRegistry.shared.viewState(for: name).tab = .chat
+        await settle(2.0)
+        let pane = ChatRegistry.storageKey(for: name)
+        let before = ChatTabStore.state(for: pane)
+        var opened: [Int] = []
+        // Baseline with the pane's own tabs: the strip's pill as main draws it.
+        capture("live-chat-tab-strip-0-baseline")
+        for _ in 0..<2 { opened.append(ChatTabStore.addTab(to: pane).selected) }
+        await settle(1.5)
+        capture("live-chat-tab-strip-1-three-tabs")
+        for _ in 0..<22 { opened.append(ChatTabStore.addTab(to: pane).selected) }
+        defer {
+            for id in opened { _ = ChatTabStore.closeTab(id, in: pane) }
+            ChatTabStore.select(before.selected, in: pane)
+        }
+        await settle(2.5)
+        guard let window = mainWindow(), let content = window.contentView,
+              let container = bars(in: content).first(where: { $0.bar.paneKey == pane }) else {
+            log("chat-tab-strip: FAIL strip not found for pane \(pane)"); return false
+        }
+        capture("live-chat-tab-strip-24", window: window)
+        var ok = true
+        func check(_ condition: Bool, _ what: String) {
+            log("chat-tab-strip: " + (condition ? "PASS " : "FAIL ") + what)
+            if !condition { ok = false }
+        }
+        let chips = container.bar.arrangedSubviews.compactMap { $0 as? ChatTabChipView }
+        check(chips.count >= 24, "strip hosts \(chips.count) tabs")
+        let slot = container.overflowButtonFrameForTesting.union(container.addButtonFrameForTesting)
+        check(container.scrollViewFrameForTesting.maxX <= slot.minX + 0.01,
+              "scrolling viewport \(container.scrollViewFrameForTesting) ends before the trailing slot \(slot)")
+        let visible = container.scrollViewFrameForTesting
+        var drawnUnderSlot = 0
+        for chip in chips {
+            let drawn = container.convert(chip.frame, from: container.bar).intersection(visible)
+            if !drawn.isNull, drawn.width > 0, drawn.intersects(slot) { drawnUnderSlot += 1 }
+        }
+        check(drawnUnderSlot == 0, "no tab is drawn under the trailing slot (\(drawnUnderSlot) overlap)")
+        let selected = chips.first { $0.item.id == container.bar.selectedID }
+        let narrowOthers = chips.filter { $0.item.id != container.bar.selectedID }
+        check(narrowOthers.allSatisfy { $0.frame.width >= ChatTabWidthPlan.iconOnlyWidth - 0.5 },
+              "every tab keeps at least the icon-only width")
+        check(narrowOthers.contains { $0.narrowForTesting && $0.titleHiddenForTesting },
+              "crowded tabs are icon-only (caption hidden)")
+        if let selected {
+            check((selected.closeAlphaForTesting ?? 0) > 0.4 && selected.identityAlphaForTesting == 1
+                  && selected.frame.width >= ChatTabWidthPlan.selectedIconOnlyWidth - 0.5,
+                  "selected tab keeps its icon and close button")
+        } else { check(false, "selected tab present") }
+        // A selected tab in the MIDDLE of the overflowing strip must sit clear of the
+        // edge fades, close button included.
+        ChatTabStore.select(opened[12], in: pane)
+        await settle(2.0)
+        capture("live-chat-tab-strip-2-middle-selected", window: window)
+        if let mid = chips.first(where: { $0.item.id == container.bar.selectedID }) ?? container.bar.arrangedSubviews
+            .compactMap({ $0 as? ChatTabChipView }).first(where: { $0.item.id == container.bar.selectedID }),
+           let closeFrame = mid.closeFrameForTesting {
+            let close = container.convert(closeFrame, from: mid)
+            let fades = container.visibleFadeFramesForTesting
+            check(container.scrollViewFrameForTesting.contains(close)
+                  && !fades.contains { $0.intersects(close) },
+                  "selected tab's close \(close) is inside the viewport and clear of fades \(fades)")
+        } else { check(false, "mid-selected tab and its close button present") }
+        return ok
+    }
+#endif
+
     @MainActor private static func captureProbes(model: CommandemModel) async {
         func settle(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
         guard let name = model.projects.map(\.name).max(by: { a, b in
@@ -3862,6 +3954,13 @@ enum LiveSnapshot {
             if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "agy-picker" {
                 let ok = await captureAntigravityPicker(model: model)
                 if !ok || !preconditionSkipped.isEmpty { exit(1) }
+                NSApp.terminate(nil)
+                return
+            }
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "chat-tab-strip" {
+                let passed = await captureChatTabStrip(model: model)
+                log("chat-tab-strip: " + (passed ? "all checks passed" : "FAILING: checks failed"))
+                if !passed { exit(1) }
                 NSApp.terminate(nil)
                 return
             }

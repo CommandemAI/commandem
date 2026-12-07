@@ -10,6 +10,8 @@ enum ChatTabSearchSnapshotCatalog {
     } + ["midnight", "light"].map { "chat-tabs-brand-family-\($0)-1200.png" }
         + ["midnight", "light"].map { "chat-tabs-brand-family-cramped-\($0)-520.png" }
         + ["midnight", "light"].map { "chat-tabs-pinned-search-\($0)-520.png" }
+        + ["midnight", "light"].map { "chat-tabs-30-icon-only-\($0)-980.png" }
+        + ["midnight", "light"].map { "chat-tabs-30-mid-selected-\($0)-520.png" }
 
     /// Other projects' tabs for the list's second section: live ones from two
     /// projects plus recent ones, and one older than a week (searchable only).
@@ -40,6 +42,17 @@ enum ChatTabSearchSnapshotCatalog {
                                         ("acp:copilot", "claude-haiku-4-5")]
         return ChatTabStrip.items(ids: Array(rows.indices), agent: { rows[$0].0 }, busy: { $0 == 1 },
                                   modelLabel: { rows[$0].1 }, name: { _ in .automatic })
+    }
+
+    /// Thirty tabs: far past what readable captions allow, so the strip shows
+    /// icon-only tabs (selected tab keeps icon and close) plus the pinned chevron.
+    static func thirtyItems() -> [ChatTabStrip.Item] {
+        let agents = ["claude", "codex", "gemini", "antigravity"]
+        return (0..<30).map { i in
+            ChatTabStrip.Item(id: i, title: i == 0 ? "Admiral" : "Task \(i) review notes", agent: agents[i % 4],
+                              busy: i == 3, modelLabel: ["Opus 5.5", "GPT-5.1 Codex", "Gemini 3 Pro", "Default"][i % 4],
+                              needsYou: i == 5, failed: i == 7)
+        }
     }
 
     static func items() -> [ChatTabStrip.Item] {
@@ -80,7 +93,19 @@ extension Snapshot {
                     shot("chat-tabs-crowded-\(scheme)-\(width)", into: dir, size: CGSize(width: CGFloat(width), height: 64)) {
                         frame(ChatTabStrip(items: items, selected: 9, onSelect: { _ in }, onClose: { _ in }, onAdd: {}))
                     }
+                    if width == 980 {
+                        shot("chat-tabs-30-icon-only-\(scheme)-980", into: dir, size: CGSize(width: 980, height: 64)) {
+                            frame(ChatTabStrip(items: ChatTabSearchSnapshotCatalog.thirtyItems(), selected: 9,
+                                               onSelect: { _ in }, onClose: { _ in }, onAdd: {}))
+                        }
+                    }
                     if width == 520 {
+                        // Mid-strip selection: edge fades on both sides must take the strip's ground
+                        // (no pale band in Midnight) and leave the selected tab clear.
+                        shot("chat-tabs-30-mid-selected-\(scheme)-520", into: dir, size: CGSize(width: 520, height: 64)) {
+                            frame(ChatTabStrip(items: ChatTabSearchSnapshotCatalog.thirtyItems(), selected: 15,
+                                               onSelect: { _ in }, onClose: { _ in }, onAdd: {}))
+                        }
                         shot("chat-tabs-pinned-search-\(scheme)-520", into: dir, size: CGSize(width: 520, height: 64)) {
                             frame(ChatTabStrip(items: Array(items.prefix(2)), selected: 0,
                                                onSelect: { _ in }, onClose: { _ in }, onAdd: {}))

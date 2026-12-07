@@ -177,7 +177,7 @@ final class ChatTabBarContainerView: NSView {
     private static let addButtonWidth: CGFloat = 28
     static var addButtonReservedWidth: CGFloat { addButtonWidth }
     private static let overflowButtonWidth: CGFloat = 28
-    private static let edgeFadeWidth: CGFloat = 18
+    static let edgeFadeWidth: CGFloat = 18
     private static let trailingGap: CGFloat = 2
 
     let bar = ChatTabBarView()
@@ -308,6 +308,9 @@ final class ChatTabBarContainerView: NSView {
                nameCopyFeedback: ((String) -> Void)? = nil,
                colourLevel: ChatColourLevel = .calm, statusStyle: StatusPaletteStyle = .standard,
                providerSeeds: ProviderSeedContext = .production) {
+        let fadeGround = ChatTabEdgeFadeView.ground(theme: ThemeStore.current, dark: dark)
+        fadeLeading.setGround(fadeGround)
+        fadeTrailing.setGround(fadeGround)
         onAddCallback = onAdd
         searchOnSelect = onSelect
         searchOnClose = onClose
@@ -364,14 +367,10 @@ final class ChatTabBarContainerView: NSView {
         // still render a few points wider than `chipsAvailable` and clip.
         let edgeInsetsWidth = bar.edgeInsets.left + bar.edgeInsets.right
         let chipsAvailable = max(0, viewportWidth - edgeInsetsWidth)
-        // File names remain visible in icons-only chat mode. Keep the
-        // established readable floors for any mixed/file strip; the compact
-        // 50-point floor is safe only when every chip is a chat identity.
-        let compactFloors = bar.iconsOnly && chips.allSatisfy { $0.item.filePath == nil }
+        // Chrome-style floors: every tab may shrink to its icon alone, the
+        // selected tab keeps icon plus close (ChatTabWidthPlan.iconOnlyWidth).
         let plan = ChatTabWidthPlan.plan(naturalWidths: naturalWidths, selectedIndex: selectedIdx,
                                           availableWidth: chipsAvailable,
-                                          minWidth: compactFloors ? 50 : ChatTabWidthPlan.defaultMinWidth,
-                                          selectedMinWidth: compactFloors ? 50 : ChatTabWidthPlan.defaultSelectedMinWidth,
                                           spacing: bar.spacing)
         for (chip, width) in zip(chips, plan.widths) { chip.applyPlannedWidth(width) }
         overflowing = plan.overflowing
@@ -400,7 +399,7 @@ final class ChatTabBarContainerView: NSView {
             self.layoutSubtreeIfNeeded()
             self.selectedRevealQueued = false
             if let chip = self.bar.chipView(for: self.bar.selectedID) {
-                chip.scrollToVisible(chip.bounds)
+                chip.revealClearOfEdgeFades()
             }
             self.updateOverflowChrome()
         }
@@ -524,6 +523,8 @@ final class ChatTabBarContainerView: NSView {
     var overflowButtonFrameForTesting: NSRect { overflowButton.frame }
     var overflowButtonHiddenForTesting: Bool { overflowButton.isHidden }
     var scrollViewFrameForTesting: NSRect { scrollView.frame }
+    var fadeGroundForTesting: NSColor? { fadeTrailing.groundForTesting }
+    var visibleFadeFramesForTesting: [NSRect] { [fadeLeading, fadeTrailing].filter { !$0.isHidden }.map(\.frame) }
     var overflowMenuForTesting: NSMenu { makeOverflowMenu(for: hiddenChips) }
     var tabSearchShownForTesting: Bool { searchPopover?.isShown ?? false }
     var tabSearchModelForTesting: ChatTabSearchModel? { searchModel }
@@ -537,7 +538,7 @@ final class ChatTabBarContainerView: NSView {
 /// strip is scrolled. Click-through by construction (`hitTest` always
 /// returns nil) -- it is a purely visual overlay that can sit on top of the
 /// leading/trailing chip, and must never steal that chip's click.
-private final class ChatTabEdgeFadeView: NSView {
+final class ChatTabEdgeFadeView: NSView {
     private let gradient = CAGradientLayer()
 
     init(leading: Bool) {
@@ -551,11 +552,35 @@ private final class ChatTabEdgeFadeView: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// Gradient stops are fixed CGColors; re-resolve them against this view's own appearance.
+    /// The color the strip sits on: the theme's window background, else the
+    /// system window background resolved for the theme's dark or light mode
+    /// (NOT the ambient appearance, which is light in a themed dark window
+    /// and made the fades read as pale boxes; owner review 2026-12-06).
+    private var ground: NSColor?
+
+    @MainActor
+    static func ground(theme: LoadedTheme?, dark: Bool) -> NSColor {
+        if let theme, let hex = NSColor(hex: theme.background) { return hex }
+        var color = NSColor.windowBackgroundColor
+        NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            color = NSColor.windowBackgroundColor.usingColorSpace(.sRGB) ?? .windowBackgroundColor
+        }
+        return color
+    }
+
+    var groundForTesting: NSColor? { ground }
+
+    func setGround(_ color: NSColor) {
+        guard ground != color else { return }
+        ground = color
+        applyGradientColors()
+    }
+
+    /// Gradient stops are fixed CGColors; re-resolve them against the strip's ground.
     private func applyGradientColors() {
+        let base = ground ?? .windowBackgroundColor
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            gradient.colors = [NSColor.windowBackgroundColor.withAlphaComponent(0.9).cgColor,
-                               NSColor.windowBackgroundColor.withAlphaComponent(0).cgColor]
+            gradient.colors = [base.withAlphaComponent(0.9).cgColor, base.withAlphaComponent(0).cgColor]
         }
     }
     override func viewDidChangeEffectiveAppearance() {
@@ -877,7 +902,7 @@ final class ChatTabBarView: NSStackView {
         if let chip = chipView(for: selectedID) {
             DispatchQueue.main.async { [weak chip] in
                 guard let chip else { return }
-                chip.scrollToVisible(chip.bounds)
+                chip.revealClearOfEdgeFades()
             }
         }
     }
@@ -1042,6 +1067,15 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     private var fullCaption = ""
     private var familyCaption: String?
     private var selectedForAppearance = false
+    /// Icon-only presentation (width below `ChatTabWidthPlan.captionMinWidth`):
+    /// caption hidden, its constraints off, icon centered, close button only
+    /// on the selected or hovered tab. Set by `applyPlannedWidth`.
+    private var narrow = false
+    private var plannedWidth: CGFloat = 0
+    private var identityLeading: NSLayoutConstraint?
+    private var closeTrailing: NSLayoutConstraint?
+    private var titleConstraints: [NSLayoutConstraint] = []
+    private var hidesTitleAlways: Bool { iconsOnly && item.filePath == nil }
     private var pointerInside = false
     // Always created (never conditionally added post-init); `applySelection`
     // toggles `isHidden` so a selection change can repaint it IN PLACE
@@ -1138,10 +1172,20 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     /// every chip before computing a fresh `ChatTabWidthPlan`.
     func measureNaturalWidth() -> CGFloat {
         let wasActive = exactWidthConstraint.isActive
+        let wasNarrow = narrow
         if wasActive { exactWidthConstraint.isActive = false }
+        if wasNarrow { setNarrow(false) }
         let width = fittingSize.width
+        if wasNarrow { setNarrow(true) }
         if wasActive { exactWidthConstraint.isActive = true }
         return width
+    }
+
+    /// Scrolls this chip into view with the edge-fade width to spare on both
+    /// sides, so a selected tab at the end of the visible run (and its close
+    /// button) is never under a fade. Clamps at the ends of the document.
+    func revealClearOfEdgeFades() {
+        scrollToVisible(bounds.insetBy(dx: -ChatTabBarContainerView.edgeFadeWidth, dy: 0))
     }
 
     /// Applies one chip's width from a `ChatTabWidthPlan.Result` -- the
@@ -1151,6 +1195,51 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     func applyPlannedWidth(_ width: CGFloat) {
         exactWidthConstraint.constant = max(0, width)
         exactWidthConstraint.isActive = true
+        plannedWidth = width
+        setNarrow(width < ChatTabWidthPlan.captionMinWidth - 0.5)
+        applyNarrowGeometry()
+    }
+
+    /// Switches between the captioned and the icon-only presentation. The
+    /// caption's constraints are turned off while narrow so a 28pt chip never
+    /// has an unsatisfiable required constraint (and so no Auto Layout log).
+    private func setNarrow(_ value: Bool) {
+        guard value != narrow else { return }
+        narrow = value
+        titleConstraints.forEach { $0.isActive = !value }
+        titleField.isHidden = value || hidesTitleAlways
+    }
+
+    /// Positions the icon and close button for the current width: centered
+    /// icon when no close shows, icon plus close on the selected tab, and the
+    /// close button taking the icon's place on a hovered tab too narrow for
+    /// both. Constants only; no view is added, removed or hidden, so a
+    /// pressed chip never shifts.
+    private func applyNarrowGeometry() {
+        let hasClose = closeButton != nil
+        let closeShown = hasClose && (!narrow || selectedForAppearance || pointerInside)
+        let swap = narrow && closeShown && !selectedForAppearance
+            && plannedWidth < ChatTabWidthPlan.selectedIconOnlyWidth
+        let identityAlpha: CGFloat = swap ? 0 : 1
+        identityImageView.alphaValue = identityAlpha
+        workingIndicatorView.alphaValue = identityAlpha
+        let regularLeading: CGFloat = hidesTitleAlways ? 4 : 8
+        let regularTrailing: CGFloat = hidesTitleAlways ? -4 : -6
+        if narrow {
+            if closeShown && !swap {
+                identityLeading?.constant = 4
+                closeTrailing?.constant = -4
+            } else if swap {
+                closeTrailing?.constant = -max(0, (plannedWidth - 16) / 2)
+            } else {
+                identityLeading?.constant = max(0, (plannedWidth - identitySide) / 2)
+            }
+        } else {
+            identityLeading?.constant = regularLeading
+            closeTrailing?.constant = regularTrailing
+        }
+        closeButton?.alphaValue = narrow && !closeShown ? 0
+            : (selectedForAppearance || pointerInside ? 0.85 : 0.45)
     }
 
     /// Repaints selection IN PLACE -- fill, border, and the underline accent
@@ -1222,7 +1311,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     private func updateCloseAppearance() {
         // Keep the same close target and AX action even while its glyph is quiet.
         // No hidden/removed view or width change can shift a pressed tab.
-        closeButton?.alphaValue = selectedForAppearance || pointerInside ? 0.85 : 0.45
+        applyNarrowGeometry()
     }
 
     private func build(accent: NSColor) {
@@ -1240,8 +1329,10 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         identityImageView.translatesAutoresizingMaskIntoConstraints = false
         identityImageView.setContentHuggingPriority(.required, for: .horizontal)
         addSubview(identityImageView)
+        let leading = identityImageView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: hidesTitle ? 4 : 8)
+        identityLeading = leading
         NSLayoutConstraint.activate([
-            identityImageView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: hidesTitle ? 4 : 8),
+            leading,
             identityImageView.centerYAnchor.constraint(equalTo: centerYAnchor),
             identityImageView.widthAnchor.constraint(equalToConstant: identitySide),
             identityImageView.heightAnchor.constraint(equalToConstant: identitySide),
@@ -1270,13 +1361,13 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         titleField.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         titleField.isHidden = hidesTitle
         addSubview(titleField)
-        if hidesTitle { titleField.widthAnchor.constraint(equalToConstant: 0).isActive = true }
-        NSLayoutConstraint.activate([
+        var titleOwn: [NSLayoutConstraint] = [
             titleField.leadingAnchor.constraint(equalTo: identityImageView.trailingAnchor,
                                                 constant: hidesTitle ? 0 : (isChat ? 6 : 4)),
             titleField.centerYAnchor.constraint(equalTo: centerYAnchor),
             titleField.widthAnchor.constraint(lessThanOrEqualToConstant: 176),
-        ])
+        ]
+        if hidesTitle { titleOwn.append(titleField.widthAnchor.constraint(equalToConstant: 0)) }
 
         if isClosable {
             let close = NSButton(image: NSImage(systemSymbolName: "xmark",
@@ -1289,20 +1380,23 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             close.translatesAutoresizingMaskIntoConstraints = false
             addSubview(close)
             closeButton = close
+            let trailing = close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: hidesTitle ? -4 : -6)
+            closeTrailing = trailing
             NSLayoutConstraint.activate([
-                close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: hidesTitle ? -4 : -6),
+                trailing,
                 close.centerYAnchor.constraint(equalTo: centerYAnchor),
                 close.widthAnchor.constraint(equalToConstant: 16),
                 close.heightAnchor.constraint(equalToConstant: 16),
-                titleField.trailingAnchor.constraint(lessThanOrEqualTo: close.leadingAnchor, constant: hidesTitle ? -3 : -4),
             ])
+            titleOwn.append(titleField.trailingAnchor.constraint(lessThanOrEqualTo: close.leadingAnchor, constant: hidesTitle ? -3 : -4))
         } else if hidesTitle {
-            // Zero-width hidden text must not fix an unclosable chip's total
-            // width: the planner still assigns its50-point icons-only floor.
-            titleField.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8).isActive = true
+            // Zero-width hidden text must not fix an unclosable chip's total width.
+            titleOwn.append(titleField.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8))
         } else {
-            titleField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8).isActive = true
+            titleOwn.append(titleField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8))
         }
+        titleConstraints = titleOwn
+        NSLayoutConstraint.activate(titleOwn)
     }
 
 #if DEBUG
@@ -1315,6 +1409,10 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     }
     var workingIndicatorVisibleForTesting: Bool { workingIndicatorView.superview != nil && !workingIndicatorView.isHidden }
     var titleHiddenForTesting: Bool { titleField.isHidden }
+    var identityAlphaForTesting: CGFloat { identityImageView.alphaValue }
+    var closeAlphaForTesting: CGFloat? { closeButton?.alphaValue }
+    var narrowForTesting: Bool { narrow }
+    func setPointerInsideForTesting(_ inside: Bool) { pointerInside = inside; updateCloseAppearance() }
     var titleStringForTesting: String { titleField.stringValue }
     var titleFrameForTesting: NSRect { titleField.frame }
     var closeFrameForTesting: NSRect? { closeButton?.frame }
@@ -1421,7 +1519,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
         guard bounds.contains(local) else { return nil }
-        if let close = closeButton, !close.isHidden, close.frame.contains(local) { return close }
+        if let close = closeButton, !close.isHidden, close.alphaValue > 0.01, close.frame.contains(local) { return close }
         return self
     }
 

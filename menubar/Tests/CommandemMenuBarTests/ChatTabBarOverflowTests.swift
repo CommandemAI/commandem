@@ -28,7 +28,9 @@ final class ChatTabBarOverflowTests: XCTestCase {
             .init(id: 2, title: "Codex Sol", agent: "codex", busy: false),
             .init(id: 3, title: "Local qwen3-coder:30b", agent: "local", busy: false),
             .init(id: 4, title: "Antigravity Default", agent: "antigravity", busy: false),
-        ]
+        ] + (5..<20).map { .init(id: $0, title: "Claude Task \($0)", agent: "claude", busy: false) }
+        // Fifteen more: icon-only tabs (28pt) fit a 320pt strip for five
+        // tabs, so overflow needs a genuinely crowded strip (owner 2026-12-05).
     }
 
     /// Mounts `view` in an off-screen, never-key window at exactly `width`,
@@ -71,7 +73,7 @@ final class ChatTabBarOverflowTests: XCTestCase {
         defer { window.orderOut(nil); window.contentView = nil; window.close() }
         var selectedCallbacks: [Int] = []
         let items = ownerScreenshotItems()
-        container.apply(items: items, selected: 4, paneKey: "manual-scroll-fixture", accent: .systemPurple,
+        container.apply(items: items, selected: 19, paneKey: "manual-scroll-fixture", accent: .systemPurple,
                         style: .glass, dark: true, canStartDrag: false,
                         onSelect: { selectedCallbacks.append($0) }, onClose: { _ in }, onAdd: {},
                         closable: { _ in true }, onMove: nil, onMoveToOtherPane: nil,
@@ -85,7 +87,7 @@ final class ChatTabBarOverflowTests: XCTestCase {
         }
 
         let scroll = try XCTUnwrap(container.subviews.compactMap { $0 as? NSScrollView }.first)
-        let selected = try XCTUnwrap(container.bar.chipView(for: 4))
+        let selected = try XCTUnwrap(container.bar.chipView(for: 19))
         func recordGeometry(_ phase: String) {
             print("TABFIT_MANUAL_SCROLL_GEOMETRY phase=\(phase) container_bounds=\(NSStringFromRect(container.bounds)) clip_bounds=\(NSStringFromRect(scroll.contentView.bounds)) visible_rect=\(NSStringFromRect(scroll.documentVisibleRect)) selected_frame=\(NSStringFromRect(selected.frame)) selected_id=\(container.bar.selectedID) callback_count=\(selectedCallbacks.count)")
         }
@@ -126,7 +128,7 @@ final class ChatTabBarOverflowTests: XCTestCase {
                        "Same-width reflow must not undo the user's scroll to the leading edge")
         XCTAssertFalse(scroll.documentVisibleRect.contains(selected.frame),
                        "The selected tab may remain off-screen after a deliberate manual scroll")
-        XCTAssertEqual(container.bar.selectedID, 4)
+        XCTAssertEqual(container.bar.selectedID, 19)
         XCTAssertTrue(selectedCallbacks.isEmpty, "Scroll and layout must not invoke onSelect")
         XCTAssertFalse(container.addButtonHiddenForTesting)
         XCTAssertTrue(container.bounds.contains(container.addButtonFrameForTesting))
@@ -139,7 +141,7 @@ final class ChatTabBarOverflowTests: XCTestCase {
         apply(container, items: ownerScreenshotItems(), selected: 0)
         container.layoutSubtreeIfNeeded()
 
-        XCTAssertTrue(container.overflowing, "Five real-title tabs at 320pt must not all fit at their floor width")
+        XCTAssertTrue(container.overflowing, "Twenty tabs at 320pt must not all fit even icon-only")
         XCTAssertFalse(container.addButtonHiddenForTesting)
         let addFrame = container.addButtonFrameForTesting
         // The direct regression this file fixes: "+" must be entirely
@@ -218,14 +220,14 @@ final class ChatTabBarOverflowTests: XCTestCase {
         // Selecting the LAST tab (which widens ITS floor relative to the
         // others -- ChatTabWidthPlanTests.testSelectedChipKeepsALargerFloor...)
         // must never let "+" move off the trailing edge or get clipped.
-        apply(container, items: items, selected: 4)
+        apply(container, items: items, selected: 19)
         container.layoutSubtreeIfNeeded()
         let after = container.addButtonFrameForTesting
 
         XCTAssertTrue(container.overflowing)
         XCTAssertEqual(before.maxX, after.maxX, accuracy: 0.5)
         XCTAssertTrue(container.bounds.contains(after))
-        let selectedChip = try XCTUnwrap(container.bar.chipView(for: 4))
+        let selectedChip = try XCTUnwrap(container.bar.chipView(for: 19))
         XCTAssertGreaterThanOrEqual(selectedChip.frame.width, ChatTabWidthPlan.defaultSelectedMinWidth - 0.5)
     }
 
@@ -247,7 +249,7 @@ final class ChatTabBarOverflowTests: XCTestCase {
         defer { window.orderOut(nil); window.contentView = nil; window.close() }
         apply(container, items: ownerScreenshotItems(), selected: 0)
         container.layoutSubtreeIfNeeded()
-        XCTAssertEqual(ownerScreenshotItems().compactMap { container.bar.chipView(for: $0.id) }.count, 5)
+        XCTAssertEqual(ownerScreenshotItems().compactMap { container.bar.chipView(for: $0.id) }.count, 20)
         let control = try XCTUnwrap(container.subviews.compactMap { $0 as? NSButton }
             .first { $0.toolTip?.hasPrefix("Search tabs") == true })
         let scroll = try XCTUnwrap(container.subviews.compactMap { $0 as? NSScrollView }.first)
@@ -271,7 +273,7 @@ final class ChatTabBarOverflowTests: XCTestCase {
         let container = ChatTabBarContainerView()
         let window = mount(container, width: 1200)
         defer { window.orderOut(nil); window.contentView = nil; window.close() }
-        apply(container, items: ownerScreenshotItems(), selected: 4)
+        apply(container, items: ownerScreenshotItems(), selected: 19)
         container.layoutSubtreeIfNeeded()
 
         func drainPreviouslyQueuedMainWork(_ phase: String) {
@@ -290,7 +292,7 @@ final class ChatTabBarOverflowTests: XCTestCase {
         // the resize and make an unrelated resize implementation look good.
         drainPreviouslyQueuedMainWork("wide layout")
         container.layoutSubtreeIfNeeded()
-        let wideSelected = try XCTUnwrap(container.bar.chipView(for: 4))
+        let wideSelected = try XCTUnwrap(container.bar.chipView(for: 19))
         recordGeometry("wide_settled", selected: wideSelected)
         XCTAssertFalse(container.overflowing)
         XCTAssertEqual(container.bounds.width, 1200, accuracy: 0.5)
@@ -305,7 +307,7 @@ final class ChatTabBarOverflowTests: XCTestCase {
         container.layoutSubtreeIfNeeded()
         drainPreviouslyQueuedMainWork("narrow layout")
         container.layoutSubtreeIfNeeded()
-        let selected = try XCTUnwrap(container.bar.chipView(for: 4))
+        let selected = try XCTUnwrap(container.bar.chipView(for: 19))
         recordGeometry("narrow_settled", selected: selected)
         XCTAssertTrue(container.overflowing)
         XCTAssertEqual(container.bounds.width, 320, accuracy: 0.5)

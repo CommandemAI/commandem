@@ -23,28 +23,25 @@ enum ChatTabWidthPlan {
     /// agent icon 14, gap 6, gap before the close button 4, close button 16,
     /// trailing pad 6.
     static let chipChromeWidth: CGFloat = 54
-    /// Characters of caption a tab must always show before it overflows
-    /// instead of shrinking (owner report 2026-11-25: tabs squeezed to "A...").
-    static let readableCaptionCharacters = 11
+    /// Width of an icon-only tab (owner decision 2026-12-05, Chrome as the
+    /// reference): as tabs crowd, the caption truncates, then disappears,
+    /// leaving the agent icon centered in about this width. Scrolling and the
+    /// overflow chevron start only when even icon-only tabs do not fit. This
+    /// replaces the 2026-11-25 eleven-character readable floor.
+    static let iconOnlyWidth: CGFloat = 28
+    /// The SELECTED tab never drops below the width that holds its icon AND
+    /// its close button (4 pad, 20 icon box, 4, 16 close, 4 pad = 48, rounded).
+    static let selectedIconOnlyWidth: CGFloat = 50
+    /// Below this chip width the caption is hidden outright (it would show
+    /// only an ellipsis) and the close button shows only on the selected or
+    /// hovered tab.
+    static let captionMinWidth: CGFloat = chipChromeWidth + 20
 
-    /// The minimum chip width, measured from the caption font the chip draws
-    /// with (12pt system) over a wide-ish sample of `readableCaptionCharacters`
-    /// characters, plus the chip chrome. Pure over the font, so a test can
-    /// pin it; the result is about 120pt at the default font.
-    static func readableMinWidth(font: NSFont = .systemFont(ofSize: 12),
-                                 characters: Int = readableCaptionCharacters) -> CGFloat {
-        let sample = String(repeating: "n", count: max(1, characters))
-        let text = (sample as NSString).size(withAttributes: [.font: font]).width
-        return ceil(chipChromeWidth + text)
-    }
-
-    /// Per-chip minimum width: a caption of `readableCaptionCharacters`
-    /// characters stays readable. Below this, tabs overflow (scroll and the
+    /// Per-chip minimum width. Below this, tabs overflow (scroll and the
     /// tab-search list) instead of shrinking further.
-    static let defaultMinWidth: CGFloat = readableMinWidth()
-    /// The SELECTED chip's minimum, a little wider so its caption survives
-    /// when every other chip is at the floor.
-    static let defaultSelectedMinWidth: CGFloat = defaultMinWidth + 16
+    static let defaultMinWidth: CGFloat = iconOnlyWidth
+    /// The SELECTED chip's minimum: icon plus close button always remain.
+    static let defaultSelectedMinWidth: CGFloat = selectedIconOnlyWidth
 
     struct Result: Equatable {
         /// One width per input chip, same order. Always `>= minWidth` (or
