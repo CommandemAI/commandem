@@ -19,6 +19,13 @@ vm_gate_slot() {
   fi
 }
 
+vm_gate_is_waiter() {
+  local waiters="$1" pid="$2" started waiting_since
+  waiting_since="$(cat "$waiters/$pid" 2>/dev/null)" || return 1
+  started="$(ps -o lstart= -p "$pid" 2>/dev/null)" || return 1
+  [ -n "$started" ] && [ "$waiting_since" = "$started" ]
+}
+
 vm_gate_acquire() {
   local vm="$1" lock="${VM_GATE_LOCK_DIR:-/tmp}/commandem-vm-gate-$1.lock"
   local pat="${VM_GATE_PGREP_PATTERN:-live-snapshots-vm.sh}"
@@ -35,12 +42,17 @@ vm_gate_acquire() {
       if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then why="lock $lock is held by pid $owner"; else rm -rf "$lock"; fi
     fi
     if [ -z "$why" ]; then
-      local other other_started waiting_since
+      local other executable parent
       while IFS= read -r other; do
         [ "$other" = "$$" ] && continue
-        other_started="$(ps -o lstart= -p "$other" 2>/dev/null)" || continue
-        waiting_since="$(cat "$waiters/$other" 2>/dev/null)"
-        [ -n "$waiting_since" ] && [ "$waiting_since" = "$other_started" ] && continue
+        # Slot wrappers can mention a VM script in argv without executing it.
+        executable="$(ps -o comm= -p "$other" 2>/dev/null)" || continue
+        case "${executable##*/}" in bash|sh|zsh) ;; *) continue ;; esac
+        vm_gate_is_waiter "$waiters" "$other" && continue
+        # A waiting shell's command substitution can retain the same argv.
+        parent="$(ps -o ppid= -p "$other" 2>/dev/null | tr -d '[:space:]')"
+        [ "$parent" = "$$" ] && continue
+        [ -n "$parent" ] && vm_gate_is_waiter "$waiters" "$parent" && continue
         why="another live-snapshots-vm run is active (pid $other)"
         break
       done < <(pgrep -f "$pat" 2>/dev/null)
