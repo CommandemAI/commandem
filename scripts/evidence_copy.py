@@ -9,7 +9,7 @@ into evidence is not allowed (see lane-rules).
   evidence_copy.py SRC DST [--max-mb N]
 
 Skipped: SourcePackages, .build, DerivedData, node_modules, Pods, .gradle,
-dependency repository folders, and compiled .app / .xcarchive bundles.
+dependency repository folders, and compiled .app / .xcarchive / .xctest bundles.
 A single capture is capped (default 200 MB of copied bytes); files past the cap
 are not copied. Every skip and the cap are listed in DST/CAPTURE-NOTE.txt so
 the omission is visible, never silent.
@@ -23,7 +23,7 @@ EXCLUDED_NAMES = {
     "SourcePackages", ".build", "DerivedData", "node_modules", "Pods",
     ".gradle", "checkouts", "repositories", ".swiftpm",
 }
-EXCLUDED_SUFFIXES = (".app", ".xcarchive", ".dSYM")
+EXCLUDED_SUFFIXES = (".app", ".xcarchive", ".dSYM", ".xctest")
 DEFAULT_MAX_MB = 200
 NOTE = "CAPTURE-NOTE.txt"
 
