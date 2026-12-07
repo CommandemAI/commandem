@@ -735,6 +735,7 @@ func interactionReplayDetail(event interactionevents.Event) map[string]any {
 	add("suggestion_id", event.SuggestionID)
 	add("impression_id", event.ImpressionID)
 	add("evidence_id", event.EvidenceID)
+	add("note_id", event.NoteID)
 	add("provider", event.Provider)
 	add("account_id", event.AccountID)
 	add("model", event.Model)

@@ -29,6 +29,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
     var suggestion_id: String?
     var impression_id: String?
     var evidence_id: String?
+    var note_id: String?
     var provider: String?
     var account_id: String?
     var account_id_kind: String? = nil
@@ -85,6 +86,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
          preloadCount: Int? = nil, replayCount: Int? = nil,
          keptCount: Int? = nil, suggestionID: String? = nil,
          impressionID: String? = nil, evidenceID: String? = nil,
+         noteID: String? = nil,
          privacyMode: String? = nil, interruption: String? = nil,
          suggestionFamily: String? = nil,
          generationPath: String? = nil, cacheState: String? = nil,
@@ -130,6 +132,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
         self.suggestion_id = suggestionID
         self.impression_id = impressionID
         self.evidence_id = evidenceID
+        self.note_id = noteID
         self.privacy_mode = privacyMode
         self.interruption = interruption
         self.suggestion_family = suggestionFamily
@@ -160,7 +163,10 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard let data = try? encoder.encode(self) else { return nil }
-        return String(data: data, encoding: .utf8)
+        guard var text = String(data: data, encoding: .utf8) else { return nil }
+        // Match Go omitempty: a turn with no announce note omits the key.
+        text = text.replacingOccurrences(of: ",\"note_id\":null", with: "")
+        return text
     }
 
     private var isValid: Bool {
@@ -179,7 +185,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
                       mission_ref, provider, account_id, account_id_kind, model,
                       requested_model, requested_effort, surface, source,
                       scope, action_class, privacy_mode, interruption, suggestion_id,
-                      impression_id, evidence_id, suggestion_family,
+                      impression_id, evidence_id, note_id, suggestion_family,
                       generation_path, cache_state, scorer, scorer_version,
                       edit_distance_bucket, rating,
                       app_version, app_build, app_revision,
