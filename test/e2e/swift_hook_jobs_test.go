@@ -66,6 +66,7 @@ func swiftHookJobsRecordedRunEnv(t *testing.T, full bool, failure string, extraE
 		// The copied Makefile invokes the production Go-test wrapper. Keep
 		// its package-cap dependency in this owned tree so the recording Go
 		// receiver sees the same invocation without running real Go tests.
+		writeGoToolchainSelectorStub(t, root)
 		for _, relative := range []string{"scripts/git-hooks/go-test-capped.sh", "scripts/go_package_jobs.py"} {
 			contents, err := os.ReadFile(filepath.Join(filepath.Dir(swiftTestFocusedScript(t)), "..", "..", relative))
 			if err != nil {
@@ -344,5 +345,20 @@ func TestSwiftHookJobsMemoRecordedOnlyWithRelaunch(t *testing.T) {
 	if !strings.Contains(string(vm), `if [ $green = 1 ]; then
   "$repo/scripts/git-hooks/tested-tree.sh" record swift-full`) {
 		t.Fatal("swift-test-batch-vm.sh must record swift-full only after a full green pass")
+	}
+}
+
+// writeGoToolchainSelectorStub gives a copied production Makefile the
+// scripts/go-toolchain.sh it invokes. The real selector prefers
+// /opt/homebrew/bin/go over PATH and would bypass a fixture's fake Go, so the
+// stub forwards to whatever `go` the fixture puts on PATH.
+func writeGoToolchainSelectorStub(t *testing.T, root string) {
+	t.Helper()
+	path := filepath.Join(root, "scripts", "go-toolchain.sh")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nexec go \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
 	}
 }
