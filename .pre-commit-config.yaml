@@ -38,6 +38,16 @@ repos:
         language: script
         pass_filenames: true
         types: [text]
+      # Web dist guard: staged web/src or web/package*.json must come with a
+      # regenerated web/dist (e2f33d0bb2 shipped without; only the full suite
+      # caught it). Skip: COMMANDEM_SKIP_WEB_DIST_CHECK=1.
+      - id: web-dist-guard
+        name: web/dist matches staged web/src
+        entry: scripts/git-hooks/web-dist-guard.sh
+        language: script
+        pass_filenames: true
+        require_serial: true
+        files: '^web/(src/|package(-lock)?\.json$)'
       - id: go-vet-changed
         name: go vet (changed packages + dependents)
         entry: scripts/git-hooks/go-vet-changed.sh
