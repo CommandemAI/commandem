@@ -2304,7 +2304,7 @@ func subcommands() []*cobra.Command {
 				fs.Int("rm-task", 0, "With --set N: remove task M from Mission N.")
 				fs.String("task-note", "", "With --add-task: steps, a link or a command for the task (shown copyable on an owner step). With --set and no --add-task: \"M=text\" replaces the note on task M. An owner step (ask) needs a note; a decision needs an options block.")
 				fs.String("from-chat", "", "With --add-task --task-state ask: the chat session that raised this owner step (defaults to $COMMANDEM_CHAT_ADDRESS).")
-				fs.String("anchor", "", "With --add-task --task-state ask: the transcript message id that asks (default: the latest assistant message of --from-chat).")
+				fs.String("anchor", "", "With --add-task --task-state ask: the message uuid the sender already knows, as uuid:<id>. The word latest is refused. When omitted, the last assistant message of --from-chat is used, and a miss is left blank.")
 				fs.String("step-kind", "", "With --add-task --task-state ask: decision (closes on your answer in chat) or task (sign-in, account, upload; never closes automatically; default task).")
 				fs.Bool("migrate-task-ids", false, "Preview durable ID backfill for legacy tasks; no write unless --apply.")
 				fs.Bool("apply", false, "With --migrate-task-ids or repair --keep-both: write the exact deterministic result (default: dry run).")
