@@ -4768,7 +4768,9 @@ enum HoverBarPlacement {
     }
 }
 
-final class HoverTextView: TranscriptTextView {
+// Not final: HistoryMountTextView subclasses this so the settled
+// message-view document can show the attention action on hover.
+class HoverTextView: TranscriptTextView {
     private var tracking: NSTrackingArea?
 
     /// The newest message's text, for the empty-selection copy.
@@ -5158,6 +5160,9 @@ struct TranscriptDocView: NSViewRepresentable {
     /// The normal prefix continues in native live-tail rows. Whole/saved-reading documents retain
     /// their existing allocation; only a continued prefix excludes its empty terminal TextKit line.
     var continuesInLiveTail = false
+    /// The message the Needs you pill sits on. nil clears it. The live tail
+    /// paints its own pill when the message is not in this document.
+    var needsYouMessage: UUID? = nil
 
     static func renderDeliveryAllowed(viewport: ChatHistoryViewport?, presentation: UUID?) -> Bool {
         guard let viewport else { return presentation == nil } // exact absent-seam legacy behavior
@@ -5483,6 +5488,21 @@ struct TranscriptDocView: NSViewRepresentable {
         // call can read the PRE-rebuild geometry (via ReadingAnchor.docRows)
         // before overwriting the text storage.
         var ranges: [UUID: NSRange] = [:]
+        /// The settled document Needs you message. Paint-only.
+        var needsYouMessage: UUID?
+
+        /// Paint or clear the pill. The range compare skips a redraw when the
+        /// marker did not move. A cleared pill sits above the message rect, so
+        /// a change repaints the visible text view (same as the AppKit path).
+        func applyNeedsYouMarker(on tv: NSTextView) {
+            guard let blm = tv.layoutManager as? BubbleLayoutManager else { return }
+            let range = needsYouMessage.flatMap { ranges[$0] }
+            if range == nil { blm.needsYouActionRect = nil }
+            guard blm.needsYouRange != range else { return }
+            blm.needsYouRange = range
+            tv.setNeedsDisplay(tv.visibleRect)
+        }
+
         // The style this document was last built with. Compared (not just
         // hashed into `key`) so a reading-anchor capture fires ONLY for a
         // genuine style rebuild -- never for an ordinary content append/
@@ -5554,7 +5574,10 @@ struct TranscriptDocView: NSViewRepresentable {
     // The first update may precede mount. Reconnect through the actual native
     // mount lifecycle, not polling or an unbounded asynchronous retry.
     @MainActor
-    final class HistoryMountTextView: TranscriptTextView {
+    // HoverTextView so this document can show the attention action on hover.
+    // latestMessageText stays nil, so an empty selection Cmd-C is a no-op
+    // here instead of clearing the pasteboard.
+    final class HistoryMountTextView: HoverTextView {
         var onHistoryMount: (() -> Void)?
         override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); onHistoryMount?() }
         override func viewDidMoveToSuperview() { super.viewDidMoveToSuperview(); onHistoryMount?() }
@@ -5700,6 +5723,7 @@ struct TranscriptDocView: NSViewRepresentable {
             (tv.layoutManager as? BubbleLayoutManager)?.transcriptPaintSourceCount = built.text.length > 0 ? msgs.count : 0
             coordinator.ranges = built.ranges
             coordinator.historyMessageIDs = msgs.map(\.id)
+            coordinator.applyNeedsYouMarker(on: tv)
             #if DEBUG
             coordinator.recordNativeWriteForTesting("copyBodyWritten", view: tv,
                 desiredCount: msgs.count, publication: historySerial)
@@ -5752,6 +5776,30 @@ struct TranscriptDocView: NSViewRepresentable {
                   let table = TranscriptDoc.tableAt(m.text, ordinal: ordinal) else { return }
             FullTableWindow.show(table: table)
         }
+        context.coordinator.needsYouMessage = needsYouMessage
+        if let hover = tv as? HoverTextView {
+            let flagged = needsYouMessage
+            let attention = noteActions?.attentionFeedback
+            hover.barSpecProvider = { id in
+                guard let attention,
+                      let m = msgs.first(where: { $0.id == id }),
+                      let item = ChatMessageMenu.attentionBarItem(role: m.role, flagged: flagged == id, wired: true)
+                else { return nil }
+                return HoverBarSpec(id: id, items: [item], stamp: nil)
+            }
+            hover.onBarAction = { action, id in
+                guard let attention, let m = msgs.first(where: { $0.id == id }) else { return }
+                switch action {
+                case ChatMessageMenu.notForMeActionID: attention(.falseFlag, m)
+                case ChatMessageMenu.missedAskActionID: attention(.missedAsk, m)
+                default: break
+                }
+            }
+            hover.onNeedsYouNotForMe = {
+                guard let attention, let id = flagged, let m = msgs.first(where: { $0.id == id }) else { return }
+                attention(.falseFlag, m)
+            }
+        }
         // Fold the expansion set into the key: an expand/collapse must rebuild
         // (and re-measure -- heights cleared) even though messages/style/marker
         // are unchanged.
@@ -5779,6 +5827,7 @@ struct TranscriptDocView: NSViewRepresentable {
                     marker: newMarker, policy: policy)
                 context.coordinator.readoptHistoryIfNeeded(tv, inputs: inputs, key: key)
             }
+            context.coordinator.applyNeedsYouMarker(on: tv)
             return
         }
         let historyMutation: ChatHistoryViewport.Mutation?
@@ -5851,6 +5900,7 @@ struct TranscriptDocView: NSViewRepresentable {
         (tv.layoutManager as? BubbleLayoutManager)?.transcriptPaintSourceCount = built.text.length > 0 ? messages.count : 0
         coordinator.ranges = built.ranges
         coordinator.historyMessageIDs = messages.map(\.id)
+        coordinator.applyNeedsYouMarker(on: tv)
         #if DEBUG
         coordinator.recordNativeWriteForTesting("bodyWritten", view: tv,
             desiredCount: messages.count, publication: historyPublication)

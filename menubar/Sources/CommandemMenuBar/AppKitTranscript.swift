@@ -675,8 +675,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
 
         /// The hover bar's contents for one message: the same vocabulary as
         /// actionLine, as icons. nil (no actions wired) hides the bar.
-        static let notForMeAction = "attn-notforme"
-        static let missedAskAction = "attn-missed"
+        static let notForMeAction = ChatMessageMenu.notForMeActionID
+        static let missedAskAction = ChatMessageMenu.missedAskActionID
 
         func barSpec(for id: UUID) -> HoverBarSpec? {
             guard actions != nil, let m = message(id) else { return nil }
@@ -710,13 +710,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 // near-empty branch that rendered blank and read as data loss.
             }
             // Attention feedback: the owner's verdict on the flag, never policy.
-            if m.role == "assistant", actions?.attentionFeedback != nil {
-                if flaggedMessage == id {
-                    items.append(.init(symbol: "bell.slash", title: "Not for me", action: Self.notForMeAction))
-                } else {
-                    items.append(.init(symbol: "exclamationmark.bubble", title: "Should have flagged me",
-                                       action: Self.missedAskAction))
-                }
+            // Same item the message-view bar uses.
+            if let item = ChatMessageMenu.attentionBarItem(role: m.role, flagged: flaggedMessage == id,
+                                                           wired: actions?.attentionFeedback != nil) {
+                items.append(item)
             }
             if ChatMessageRow.shouldFold(m.text) {
                 items.append(.init(symbol: expanded.contains(id) ? "chevron.up" : "chevron.down",
@@ -1376,9 +1373,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
 
     /// Whether the AppKit chat transcript is armed.
     ///
-    /// ON by default since 2026-11-27 (owner decision): the Needs you pill,
-    /// the turn hover bar and the attention actions ("Not for me", "Should
-    /// have flagged me") exist only in this renderer, so everyone gets it.
+    /// ON by default since 2026-11-27 (owner decision). Message views show the
+    /// same Needs you pill and the same attention actions ("Not for me",
+    /// "Should have flagged me"). The full turn hover bar stays on this
+    /// document, so the default still gives everyone the cheaper renderer.
     /// The Settings > Chat > Chat rendering toggle stays so a user can switch
     /// back. An earlier default-on on 2026-08-19 was reverted the same night
     /// because nobody had read a render of this path; this flip is gated on

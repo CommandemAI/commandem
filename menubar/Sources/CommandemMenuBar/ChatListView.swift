@@ -117,6 +117,7 @@ final class ChatListDocView: NSView {
     var expandedTools: Set<UUID> = []
     var userIndex: [UUID: Int] = [:]
     var actions: ChatRowActions?
+    var needsYouMessage: UUID?
     var onShowAllHistory: (() -> Void)?
 
     // MARK: geometry
@@ -162,7 +163,8 @@ final class ChatListDocView: NSView {
         cacheKeys.removeAll(keepingCapacity: true)
         var y: CGFloat = spacing
         for item in items {
-            let key = item.cacheKey(toolExpanded: isExpanded(item)) + "@\(Int(rowWidth))"
+            let flagged = isNeedsYou(item) ? "1" : "0"
+            let key = item.cacheKey(toolExpanded: isExpanded(item)) + "|ny\(flagged)@\(Int(rowWidth))"
             let h: CGFloat
             if let cached = heightCache[key] {
                 h = cached
@@ -180,6 +182,11 @@ final class ChatListDocView: NSView {
 
     private func isExpanded(_ item: ChatListItem) -> Bool {
         if case .message(let m) = item { return expandedTools.contains(m.id) }
+        return false
+    }
+
+    private func isNeedsYou(_ item: ChatListItem) -> Bool {
+        if case .message(let m) = item, m.role == "assistant", m.id == needsYouMessage { return true }
         return false
     }
 
@@ -203,6 +210,7 @@ final class ChatListDocView: NSView {
                            busy: style.busy,
                            toolExpanded: expandedTools.contains(m.id),
                            userIndex: userIndex[m.id],
+                           needsYou: m.role == "assistant" && m.id == needsYouMessage,
                            actions: actions ?? Self.noopActions)
         case .earlierBanner(let n):
             Button { self.onShowAllHistory?() } label: {
@@ -313,6 +321,9 @@ struct ChatListView: NSViewRepresentable {
     let findScrollTarget: UUID?
     let onShowAllHistory: () -> Void
     let actions: ChatRowActions
+    /// The message the Needs you pill sits on. nil hides it. Included in the
+    /// content key because the pill changes that row height.
+    var needsYouMessage: UUID? = nil
 
     /// Armed by env (either direction, the per-invocation hatch a probe needs)
     /// or the persisted preference. Default OFF: the SwiftUI transcript stays
@@ -393,6 +404,7 @@ struct ChatListView: NSViewRepresentable {
         hasher.combine(items.count)
         for it in items { hasher.combine(it.cacheKey(toolExpanded: expandedTools.contains(messageID(it) ?? UUID()))) }
         hasher.combine(style)
+        hasher.combine(needsYouMessage)
         hasher.combine(scroll.contentSize.width)
         let key = hasher.finalize()
 
@@ -405,6 +417,7 @@ struct ChatListView: NSViewRepresentable {
         doc.expandedTools = expandedTools
         doc.userIndex = userIndex
         doc.actions = actions
+        doc.needsYouMessage = needsYouMessage
         doc.onShowAllHistory = onShowAllHistory
 
         if key != context.coordinator.contentKey || switchedProject {
