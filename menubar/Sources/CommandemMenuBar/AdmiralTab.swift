@@ -46,6 +46,29 @@ enum AdmiralTab {
         if isTab(namespace: namespace) { env[carryOverEnvKey] = "1" }
     }
 
+    /// Env var the chat process reads for its operational lane role (values from
+    /// `OperationalLaneRole`, contract/vocab.json `operational_lane_roles`).
+    /// Go (`LaneRoleFromEnv`) prefers this over the carry-over marker and the
+    /// tab Role, and skips recovered context for admiral and coordinator.
+    static let laneRoleEnvKey = "COMMANDEM_CHAT_LANE_ROLE"
+
+    /// Exports (or removes, so a stale inherited value never leaks) the lane
+    /// role. The Admiral tab is the namespace the carry-over marker already
+    /// detects, and exports `admiral`. Any other tab whose Role is orchestrator
+    /// exports `coordinator`. Every other chat gets none.
+    static func exportLaneRole(into env: inout [String: String], namespace: String) {
+        env.removeValue(forKey: laneRoleEnvKey)
+        if isTab(namespace: namespace) {
+            env[laneRoleEnvKey] = OperationalLaneRole.admiral.rawValue
+            return
+        }
+        // `namespace` is the resolved preference key, or the project when the
+        // pane has none: the same string ChatTabRolePrefs stores under.
+        if ChatTabRolePrefs.role(project: namespace, preferenceKey: "") == "orchestrator" {
+            env[laneRoleEnvKey] = OperationalLaneRole.coordinator.rawValue
+        }
+    }
+
     /// The text to send for `text` typed in `namespace`: in the Admiral tab a
     /// turn that does not already name the agent is addressed to it.
     static func addressed(_ text: String, namespace: String) -> String {
