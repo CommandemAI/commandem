@@ -39,7 +39,15 @@ func newTestAntigravityGate(t *testing.T, mode string, timeout ...time.Duration)
 	// returns, racing t.TempDir()'s own cleanup ("directory not empty").
 	// Registered BEFORE t.Setenv's/t.TempDir()'s cleanups run (LIFO), so
 	// this flush always completes first.
-	t.Cleanup(interactionevents.FlushApprovalJournal)
+	// The unbounded flush is what the Dec 4 batch killed: traversal_allow,
+	// default/binary and acceptEdits/remove_parent sat in cleanup for 17 to
+	// 19s with no assertion while the writer was behind. A load-tolerant
+	// deadline still waits out that stall and names it if it does not finish.
+	t.Cleanup(func() {
+		if err := interactionevents.FlushApprovalJournalTimeout(45 * time.Second); err != nil {
+			t.Errorf("approval journal flush: %v", err)
+		}
+	})
 	ev := make(chan ChatEvent, 16)
 	decisions := make(chan decisionLine, 4)
 	opts := ChatOpts{Project: "testproj", WorkingDir: t.TempDir(), Mode: mode}

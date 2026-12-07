@@ -43,16 +43,26 @@ func fcCall(t *testing.T, gate *antigravityApprovalGate, decisions chan decision
 	}
 	c, err := net.DialTimeout("unix", gate.sock, time.Second)
 	if err != nil {
+		if ne, ok := err.(net.Error); ok && ne.Timeout() {
+			t.Fatalf("antigravity gate dial exceeded the 1s deadline: %v", err)
+		}
 		t.Fatal(err)
 	}
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(3 * time.Second))
+	const replyDeadline = 3 * time.Second
+	_ = c.SetDeadline(time.Now().Add(replyDeadline))
 	if _, err := c.Write(append(append([]byte(nil), forward...), '\n')); err != nil {
+		if ne, ok := err.(net.Error); ok && ne.Timeout() {
+			t.Fatalf("antigravity gate write exceeded the %s socket deadline: %v", replyDeadline, err)
+		}
 		t.Fatal(err)
 	}
 	br := bufio.NewReader(c)
 	line, err := br.ReadBytes('\n')
 	if err != nil {
+		if ne, ok := err.(net.Error); ok && ne.Timeout() {
+			t.Fatalf("antigravity gate reply exceeded the %s socket deadline: %v", replyDeadline, err)
+		}
 		t.Fatal(err)
 	}
 	// The gate writes its reply BEFORE it appends the approval journal row
@@ -62,6 +72,9 @@ func fcCall(t *testing.T, gate *antigravityApprovalGate, decisions chan decision
 	// append races t.TempDir's RemoveAll ("directory not empty") under load.
 	// The deadline above bounds the wait.
 	if _, err := io.Copy(io.Discard, br); err != nil {
+		if ne, ok := err.(net.Error); ok && ne.Timeout() {
+			t.Fatalf("antigravity gate handler exceeded the 3s socket deadline after its reply: %v", err)
+		}
 		t.Fatalf("gate did not finish after its reply: %v", err)
 	}
 	var res fcResult
