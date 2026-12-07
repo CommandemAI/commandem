@@ -401,9 +401,18 @@ enum ProfileDefaultAccountSwitch {
         }
         guard let change = apply(provider: provider, account: account) else { return }
         let kept = change.pinned.count
+        announce(provider: provider, account: account, kept: kept, model: model) { change.undo() }
+    }
+
+    /// How long the "New chats now use ..." banner stays (Undo works until then).
+    static let bannerLifetime: TimeInterval = 8
+
+    @MainActor static func announce(provider: String, account: String, kept: Int, model: CommandemModel,
+                                    lifetime: TimeInterval = bannerLifetime, undo: @escaping () -> Bool) {
         let disclosure = kept == 0 ? "" : ". Kept \(kept) open chat\(kept == 1 ? "" : "s") on their current account"
-        model.flash("New \(ProfileUsageText.label(provider)) chats now use \(account)\(disclosure)", actionTitle: "Undo") { [weak model] in
-            if !change.undo() { model?.flash("The account default changed again. Nothing was undone.") }
+        model.flash("New \(ProfileUsageText.label(provider)) chats now use \(account)\(disclosure)",
+                    actionTitle: "Undo", autoDismissAfter: lifetime) { [weak model] in
+            if !undo() { model?.flash("The account default changed again. Nothing was undone.") }
         }
     }
 }
@@ -425,10 +434,13 @@ struct SidebarProfileFooter: View {
     @State private var editing = false
     @State private var accountSetup: ProfileAccountSetupTarget?
     @State private var defaults = ProfileMenuState.defaultAccounts()
+    /// The provider whose default was last switched (else the chat agent): its
+    /// usage shows even below the at-risk floor.
+    @State private var focus: String? = ChatAgentPrefs.globalAgent
     @State private var anchor = ProfileMenuAnchor.Box()
 
     var body: some View {
-        let summary = ProfileFooterSummary.make(rows: AccountUsageStore.shared.rows, defaultAccounts: defaults)
+        let summary = ProfileFooterSummary.make(rows: AccountUsageStore.shared.rows, defaultAccounts: defaults, focus: focus)
         Button { openMenu() } label: {
             ProfileFooterRow(name: name, emoji: emoji, colorHex: colorHex, picture: OwnerMacProfile.cached,
                              summary: summary, updatePending: model.updateAvailable)
@@ -438,9 +450,10 @@ struct SidebarProfileFooter: View {
         .accessibilityLabel(summary.accessibilityLabel(name: name, updatePending: model.updateAvailable))
         .accessibilityHint("Opens menu")
         .help("Profile, accounts and usage")
-        .onReceive(NotificationCenter.default.publisher(for: .commandemAgentAccountChanged)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .commandemAgentAccountChanged)) { note in
             let next = ProfileMenuState.defaultAccounts()
             if next != defaults { defaults = next }
+            if let provider = note.object as? String, provider != focus { focus = provider }
         }
         .onReceive(NotificationCenter.default.publisher(for: .commandemOpenProfileMenu)) { _ in openMenu() }
         .sheet(isPresented: $editing) { ProfileEditorSheet() }
