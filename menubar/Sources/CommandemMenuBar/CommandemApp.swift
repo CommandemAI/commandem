@@ -2491,10 +2491,12 @@ struct CommandemCommands: Commands {
             // and seeing the keyDown before any key-equivalent or menu
             // dispatch. These Buttons stay (Quick Open / File-menu click
             // discoverability); only the unreliable keyboard binding moved.
-            Button("Previous Chat Tab") { run("chatTab:prev") }
-                .disabled(focusedProject == nil)
-            Button("Next Chat Tab") { run("chatTab:next") }
-                .disabled(focusedProject == nil)
+            // Prev / next / search live in ChatTabMenuItems so a test can assert the set. Search has its
+            // chord (Cmd-Option-A) in KeyBindings, dispatched by the same local monitor as the others.
+            ForEach(ChatTabMenuItems.all, id: \.command) { item in
+                Button(item.title) { run(item.command) }
+                    .disabled(focusedProject == nil)
+            }
         }
         // A real menu bar: the ~25 dialogs + tab switching + project dispatch
         // that were only reachable via the tray / palette / shortcuts now have
