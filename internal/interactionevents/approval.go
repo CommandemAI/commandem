@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -249,9 +250,38 @@ func readOrCreateAccountSalt(path string) ([]byte, error) {
 
 // FlushApprovalJournal waits for lifecycle rows queued before this call. It is
 // for orderly proxy teardown and deterministic tests, never an interaction hot
-// path.
+// path. Chat exit keeps this unbounded wait so a slow disk still lands the
+// rows. Tests use FlushApprovalJournalTimeout.
 func FlushApprovalJournal() {
 	done := make(chan struct{})
 	defaultApprovalQueue() <- approvalAppend{journal: DefaultJournal(), flush: done}
 	<-done
+}
+
+// FlushApprovalJournalTimeout is FlushApprovalJournal with a wall-clock cap.
+// The cap covers both getting onto the queue and the worker finishing. A full
+// queue or a stalled writer returns an error that names the deadline instead
+// of blocking until some outer runner kills the test.
+func FlushApprovalJournalTimeout(timeout time.Duration) error {
+	return flushApprovalQueue(defaultApprovalQueue(), DefaultJournal(), timeout)
+}
+
+func flushApprovalQueue(queue chan<- approvalAppend, journal Journal, timeout time.Duration) error {
+	if timeout <= 0 {
+		return errors.New("approval journal flush deadline must be positive")
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	done := make(chan struct{})
+	select {
+	case queue <- approvalAppend{journal: journal, flush: done}:
+	case <-timer.C:
+		return fmt.Errorf("approval journal queue did not accept a flush within %s", timeout)
+	}
+	select {
+	case <-done:
+		return nil
+	case <-timer.C:
+		return fmt.Errorf("approval journal worker did not finish a flush within %s", timeout)
+	}
 }
