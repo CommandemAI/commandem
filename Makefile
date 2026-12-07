@@ -630,7 +630,6 @@ live-snapshots:
 # touched (directive 2026-11-28). Builds the debug app, then scripts/vm-run.sh.
 # `make live-snapshots-vm PLANT=blank:live-07-chat-document` is the red control.
 live-snapshots-vm:
-	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
 	./scripts/live-snapshots-vm.sh
 # `make swift-test-batch-vm` -- the full Swift batch (ordinary, relaunch, snapshot cohorts)
 # inside the Tart VM, headless. Builds the test products and debug app on the host (no
@@ -639,12 +638,10 @@ live-snapshots-vm:
 # Planted control: `make swift-test-batch-vm PLANT_TEST_FAILURE=1` must exit non-zero.
 # BATCH_COHORTS="relaunch" runs a subset. See docs/testing.md.
 swift-test-batch-vm:
-	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build --build-tests -c debug
 	./scripts/swift-test-batch-vm.sh
 # `make soak-vm` -- the interaction soak in the Tart VM (the host `make soak` launches the
 # app and is refused on the host). SOAK_PLANT=nopass is the red control.
 soak-vm:
-	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
 	./scripts/soak-vm.sh
 # `make packaged-install-check-vm VM=commandem-sonoma-qa [APP=Commandem.app|.zip]` -- the
 # packaged-app install check (RC runbook F2). PLANT=corrupt-bundle is the red control.

@@ -288,6 +288,7 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 		}
 	}
 
+	var control *slotVMControl
 	var (
 		rec    buildslot.Record
 		logged bool
@@ -332,7 +333,7 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 			case <-ctx.Done():
 			}
 		}()
-		held, err := buildslot.AcquireWith(ctx, buildslot.Request{
+		request := buildslot.Request{
 			N:              func() int { n, _ := resolveBuildSlots(); return n },
 			Label:          label,
 			Command:        strings.Join(argv, " "),
@@ -373,7 +374,8 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 					}
 				}
 				fmt.Fprintln(os.Stderr, " ...")
-			}})
+			}}
+		held, err := buildslot.AcquireWith(ctx, request)
 		signal.Stop(sigc)
 		cancel()
 		<-sigDone
@@ -400,6 +402,14 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 		// The child inherits the lock's open file description, so the slot
 		// stays held until it exits even if this process is killed outright.
 		child.ExtraFiles = []*os.File{held.File()}
+		control, err = newSlotVMControl(held, request, job)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: slot control: %v\n", err)
+			return 1
+		}
+		defer control.close()
+		child.ExtraFiles = append(child.ExtraFiles, control.requestsW, control.repliesR)
+		child.Env = append(child.Env, "COMMANDEM_SLOT_CONTROL=1")
 		rec.Slot, rec.Slots = held.Slot+1, n
 		rec.Command = slotReceiptCommand(argv)
 		rec.CWD, _ = os.Getwd()
@@ -417,6 +427,10 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 		}
 	}
 
+	if control == nil && os.Getenv("COMMANDEM_SLOT_CONTROL") == "1" {
+		// A nested slot must forward the outer runner's cooperative gate pipes.
+		child.ExtraFiles = []*os.File{os.NewFile(3, "slot-lock"), os.NewFile(4, "slot-requests"), os.NewFile(5, "slot-replies")}
+	}
 	if !logged {
 		// Already inside a held slot (a hook, a shim): no second slot is taken,
 		// but the run still leaves a receipt so a done claim can see it.
@@ -440,6 +454,9 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 		}
 		return 127
 	}
+	if control != nil {
+		control.started()
+	}
 	sigs := make(chan os.Signal, 4)
 	if os.Getenv(slotDetachedEnv) == "1" {
 		// A detached job ignores hangups for its whole life; Notify on SIGHUP
@@ -450,10 +467,17 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 	}
 	go func() {
 		for s := range sigs {
+			if control != nil {
+				control.cancel()
+			}
 			_ = child.Process.Signal(s)
 		}
 	}()
 	err := child.Wait()
+	if control != nil {
+		// Join admission callbacks before writing the final job state.
+		control.close()
+	}
 	if tail != nil {
 		tail.flush(os.Stdout)
 	}
