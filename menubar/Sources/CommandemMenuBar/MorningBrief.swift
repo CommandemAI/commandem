@@ -19,6 +19,7 @@ struct MorningBriefFailedRun: Equatable {
     let label: String
     let endedAt: String
     let kind: String   // failed or killed
+    var branch: String? = nil
 }
 
 struct MorningBrief: Equatable {
@@ -64,7 +65,8 @@ struct MorningBrief: Equatable {
         let failedRuns: [MorningBriefFailedRun] = ((b["failed_runs"] as? [Any]) ?? []).compactMap { raw in
             guard let e = raw as? [String: Any] else { return nil }
             return MorningBriefFailedRun(project: str(e["project"]), runID: str(e["run_id"]), label: str(e["label"]),
-                                         endedAt: str(e["ended_at"]), kind: str(e["kind"]))
+                                         endedAt: str(e["ended_at"]), kind: str(e["kind"]),
+                                         branch: (e["branch"] as? String).flatMap { $0.isEmpty ? nil : $0 })
         }
         let byProject = ((b["failed_by_project"] as? [String: Any]) ?? [:]).compactMapValues { $0 as? Int }
         return MorningBrief(

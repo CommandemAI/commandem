@@ -289,6 +289,18 @@ enum BridgeFixtures {
     }
 
     /// Every count source failed: the tiles must read Unknown, never zero.
+    static var dashboardFailedActions: BridgeInput {
+        var input = dashboardEmpty
+        input.finished = BridgeFinished(count: 2, failed: 2, withBranch: 1, since: "yesterday", project: nil,
+                                        failedLastDay: 2, failedLastDayByProject: ["Pathem": 2])
+        input.failedRuns = [
+            BridgeFinishedRun(id: "run-f1", project: "Pathem", task: "Migrate the store", outcome: "Failed",
+                              failed: true, finishedAt: "2026-12-06T10:00:00Z", who: "", runID: "run-f1", branch: "agent/store"),
+            BridgeFinishedRun(id: "run-f2", project: "Pathem", task: "Tidy the readme", outcome: "Stopped",
+                              failed: true, finishedAt: "2026-12-06T08:30:00Z", who: "", runID: "run-f2", branch: nil)]
+        return input
+    }
+
     static var dashboardRunnerUnknown: BridgeInput {
         var input = dashboardEmpty
         input.runnerUp = nil

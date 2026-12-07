@@ -58,3 +58,16 @@ func TestFailedRunsListMatchesTheCountAndCarriesRunIDs(t *testing.T) {
 		t.Fatalf("entries wrong or unordered: %+v", b.FailedRuns)
 	}
 }
+
+// A failed run carries its branch only when it had one, so the Bridge can
+// offer Diff exactly then.
+func TestFailedRunsCarryTheirBranchOnlyWhenIsolated(t *testing.T) {
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	b := Build(Input{Now: now, Runs: []Run{
+		{RunID: "with", Project: "P", Task: "a", Phase: "failed", Branch: "agent/x", EndedAt: now.Add(-1 * time.Hour)},
+		{RunID: "without", Project: "P", Task: "b", Phase: "failed", EndedAt: now.Add(-2 * time.Hour)},
+	}})
+	if len(b.FailedRuns) != 2 || b.FailedRuns[0].Branch != "agent/x" || b.FailedRuns[1].Branch != "" {
+		t.Fatalf("branches wrong: %+v", b.FailedRuns)
+	}
+}
