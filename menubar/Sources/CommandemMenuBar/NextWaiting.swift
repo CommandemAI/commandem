@@ -309,6 +309,9 @@ struct StatusToastView: View {
     let message: String
     var actionTitle: String? = nil
     var onAction: () -> Void = {}
+    /// Present on action toasts: a close control, so a banner never has to be
+    /// waited out (the account-switch banner had none).
+    var onClose: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: Space.md) {
@@ -323,6 +326,15 @@ struct StatusToastView: View {
                 Button(actionTitle, action: onAction)
                     .buttonStyle(.borderless)
                     .fontWeight(.semibold)
+                if let onClose {
+                    Button(action: onClose) {
+                        Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("Dismiss")
+                    .accessibilityLabel("Dismiss")
+                }
             }
         }
         .padding(.horizontal, 14).padding(.vertical, Space.sm)

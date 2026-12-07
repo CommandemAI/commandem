@@ -118,6 +118,7 @@ extension Snapshot {
                 }
             }
         }
+        renderProfileFooterSwitchSamples(into: dir, defaults: defaults)
         defaults.removePersistentDomain(forName: suiteName)
         defaults.set("Alex Rivera", forKey: UserProfilePrefs.nameKey)
         defaults.set("#10B981", forKey: UserProfilePrefs.colorKey)
@@ -132,6 +133,35 @@ extension Snapshot {
         for (scheme, dark) in [("light", false), ("dark", true)] {
             shot("profile-menu-list-\(scheme)", into: dir, size: CGSize(width: 340, height: 760)) {
                 ProfileMenuListPreview(rows: rows).preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
+    /// After the owner switches the default account (2026-12-07): the sidebar row
+    /// keeps a percent for the account switched to even though it is under the
+    /// old 80 percent floor, and the "now use" banner carries a close control.
+    /// Control: the row before the switch (97 percent, at risk) is unchanged.
+    @MainActor static func renderProfileFooterSwitchSamples(into dir: String, defaults: UserDefaults) {
+        func row(_ account: String, _ pct: Double, _ limit: String) -> FleetUsageRow {
+            FleetUsageRow(provider: "claude", account: account, kind: "subscription", window: "7d",
+                          evidence: "reported", used_pct: pct, resets_at: nil, as_of: nil, freshness: 0,
+                          source: "sample", limit_state: limit, cache_state: "fresh")
+        }
+        let rows = [row("default", 97, "at"), row("share", 26, "ok")]
+        let before = ProfileFooterSummary.make(rows: rows, defaultAccounts: ["claude": "default"], focus: "claude")
+        let after = ProfileFooterSummary.make(rows: rows, defaultAccounts: ["claude": "share"], focus: "claude")
+        for (scheme, dark) in [("light", false), ("dark", true)] {
+            for (name, summary) in [("before", before), ("after", after)] {
+                shot("profile-footer-switch-\(name)-\(scheme)", into: dir, size: CGSize(width: 240, height: 44)) {
+                    ProfileFooterRow(name: "Alex Rivera", emoji: "", colorHex: "#10B981", summary: summary)
+                        .defaultAppStorage(defaults)
+                        .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+            shot("profile-footer-switch-banner-\(scheme)", into: dir, size: CGSize(width: 420, height: 60)) {
+                StatusToastView(message: "New Claude chats now use share", actionTitle: "Undo", onClose: {})
+                    .padding(8)
+                    .preferredColorScheme(dark ? .dark : .light)
             }
         }
     }
