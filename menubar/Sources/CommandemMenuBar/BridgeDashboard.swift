@@ -58,6 +58,18 @@ struct BridgeFinishedRun: Equatable, Identifiable {
     let failed: Bool
     let finishedAt: String
     let who: String
+    /// The run id and branch, when the source carries them (the Go failed list).
+    var runID: String? = nil
+    var branch: String? = nil
+
+    /// Open (the run's Debrief) whenever the run id is known; Diff only when the
+    /// run has a branch. Plain actions: the Bridge link handler runs them.
+    var actions: [BridgeAction] {
+        guard let runID, !runID.isEmpty else { return [] }
+        var out = [BridgeAction(verb: .debrief, targetID: runID, label: "Open")]
+        if let branch, !branch.isEmpty { out.append(BridgeAction(verb: .diff, targetID: runID, label: "Diff")) }
+        return out
+    }
 }
 
 /// Where a tile click scrolls to.
