@@ -34,7 +34,7 @@ struct ChatHeaderTelemetry: View {
     /// SUBSCRIBED TO, so the render-perf isolation this file's header
     /// comment documents is unchanged.
     var compact: Bool = false
-    /// The strip is below the compact width (the glyph yields context to the Weekly meter).
+    /// Strip width is still passed by the composer. Context is an icon at every width, so this no longer hides a label.
     var compactStrip: Bool = false
     /// Only materialized by the slash control's explicit Session info action.
     var expandedSession: Bool = false
@@ -173,29 +173,22 @@ struct ChatHeaderTelemetry: View {
         return "\(state) · session \(sessionID)\n\nClick to copy the session ID."
     }
 
-    /// The compact glyph: one small readout (ctx% or turn-spend, else the
-    /// connection dot) that opens a popover with the full `detailRow` on tap.
-    /// Never both the glyph AND the full row at once -- the strip stays
-    /// "one quiet telemetry glyph", details are opt-in.
+    /// The compact glyph opens a popover with the full detail row on tap.
+    /// Context fill is a status icon with no text (2026-11-27). Cost still
+    /// uses a short label when there is no context window.
+    /// compactLabelText remains the pure yield helper the narrow-strip tests pin.
     static func compactLabelText(base: String, yieldsToUsage: Bool) -> String { yieldsToUsage ? "" : base }
 
-    /// True when the strip is compact and the Weekly meter is on screen: usage
-    /// outranks context there, so the glyph keeps its dot and hover only.
-    var yieldsToUsage: Bool {
-        guard compactStrip else { return false }
-        let windows: [ProviderQuotaWindow] = agent == "claude"
-            ? ClaudeQuotaPresentation.windows(usage: claudeUsage, rateLimit: chat.rateLimit) : []
-        let codex = codexQuota?.presentationWindows(now: Date()) ?? []
-        let available = ComposerWeeklyQuotaPresentation.select(agent: agent, claudeWindows: windows,
-                                                               codexWindows: codex, hasCodexReport: codexQuota != nil) != nil
-        return ComposerStripMetrics.contextLabelYields(compact: compactStrip, weeklyAvailable: available)
+    /// Context never draws a percent. The symbol distinguishes occupancy from
+    /// cumulative turn spend, which is not how full the window is.
+    static func contextVisibleText() -> String { "" }
+
+    static func contextStatusSymbol(cumulativeTurnSpend: Bool) -> String {
+        cumulativeTurnSpend ? "arrow.up.circle" : "circle.lefthalf.filled"
     }
 
     private var compactLabel: String {
-        if chat.contextWindow > 0 {
-            return Self.compactLabelText(
-                base: meter.isCumulativeTurnSpend ? "Turn spend" : "Context \(meter.pct)%", yieldsToUsage: yieldsToUsage)
-        }
+        if chat.contextWindow > 0 { return Self.contextVisibleText() }
         if chat.costUSD > 0 { return String(format: "Cost $%.2f", chat.costUSD) }
         return ""
     }
@@ -279,9 +272,14 @@ struct ChatHeaderTelemetry: View {
                 Circle()
                     .fill(chat.connected ? StatusPalette.good : Color.secondary)
                     .frame(width: 6, height: 6)
-                if !compactLabel.isEmpty {
+                if chat.contextWindow > 0 {
+                    Image(systemName: Self.contextStatusSymbol(cumulativeTurnSpend: meter.isCumulativeTurnSpend))
+                        .font(.system(size: 9))
+                        .foregroundStyle(meter.isWarn ? StatusPalette.warn : .secondary)
+                        .accessibilityHidden(true)
+                } else if !compactLabel.isEmpty {
                     Text(compactLabel).font(.caption2.monospacedDigit())
-                        .foregroundStyle(chat.contextWindow > 0 && meter.isWarn ? StatusPalette.warn : .secondary)
+                        .foregroundStyle(.secondary)
                 }
             }
             .contentShape(Rectangle())

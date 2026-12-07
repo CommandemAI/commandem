@@ -158,4 +158,16 @@ final class ComposerWeeklyQuotaMeterTests: XCTestCase {
         XCTAssertTrue(unknown.contains("As of: unknown"), unknown)
         XCTAssertTrue(unknown.contains("Resets: unknown"), unknown)
     }
+
+    func testVisibleChipIsGaugeAndPercentWithoutTheClippedWords() {
+        let meter = Meter(window: window(48))
+        let chip = ComposerWeeklyQuotaMeter.visibleChip(percentageText: meter.percentageText, fillFraction: meter.fillFraction)
+        XCTAssertEqual(chip.percentageText, "48%")
+        XCTAssertEqual(chip.fillFraction, 0.48, accuracy: 0.001)
+        XCTAssertFalse(chip.showsWeeklyWord)
+        XCTAssertFalse(chip.showsAccountLine)
+        XCTAssertEqual(ComposerWeeklyQuotaMeter.contextTokenLine(promptTokens: 1200, contextWindow: 200000),
+                       "Context: 1200 of 200000 tokens.")
+        XCTAssertNil(ComposerWeeklyQuotaMeter.contextTokenLine(promptTokens: 1, contextWindow: 0))
+    }
 }

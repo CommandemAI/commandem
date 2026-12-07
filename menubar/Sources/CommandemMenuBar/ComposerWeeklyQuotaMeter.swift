@@ -135,7 +135,27 @@ struct ComposerWeeklyQuotaPresentation {
 /// All rate-limit/token reads stay in this isolated leaf. It borrows reports
 /// already fetched by ChatPaneView; no task, timer, preferences or provider work.
 struct ComposerWeeklyQuotaMeter: View {
-    static let maxWidth: CGFloat = 76
+    static let maxWidth: CGFloat = 64
+
+    /// Visible chip is a gauge plus the percent. Account, window, reset and
+    /// context tokens stay on the hover, because the word Weekly plus the
+    /// account line was cut off in the strip-width panel (2026-11-27).
+    struct VisibleChip: Equatable {
+        let percentageText: String
+        let fillFraction: Double
+        let showsWeeklyWord: Bool
+        let showsAccountLine: Bool
+    }
+
+    static func visibleChip(percentageText: String, fillFraction: Double) -> VisibleChip {
+        VisibleChip(percentageText: percentageText, fillFraction: min(max(fillFraction, 0), 1),
+                    showsWeeklyWord: false, showsAccountLine: false)
+    }
+
+    static func contextTokenLine(promptTokens: Int, contextWindow: Int) -> String? {
+        guard contextWindow > 0, promptTokens >= 0 else { return nil }
+        return "Context: \(promptTokens) of \(contextWindow) tokens."
+    }
 
     static func percentageLabel(_ percentageText: String) -> Text {
         Text(percentageText).font(Typography.compactQuotaValue)
@@ -164,26 +184,26 @@ struct ComposerWeeklyQuotaMeter: View {
         if let meter = ComposerWeeklyQuotaPresentation.select(agent: agent, claudeWindows: claudeWindows,
                                                               codexWindows: codexWindows,
                                                               hasCodexReport: codexQuota != nil) {
+            let chip = Self.visibleChip(percentageText: meter.percentageText, fillFraction: meter.fillFraction)
             Button { showDetail.toggle() } label: {
-                VStack(spacing: 0) {
-                    HStack(spacing: 3) {
+                HStack(spacing: 4) {
+                    CompactFillGauge(fraction: chip.fillFraction, color: meter.tone.color)
+                    if chip.showsWeeklyWord {
                         Text("Weekly").foregroundStyle(.secondary)
-                        // Use the existing 76pt budget for the metric's name and
-                        // value rather than an unlabeled miniature progress bar.
-                        Self.percentageLabel(meter.percentageText).foregroundStyle(meter.tone.color)
                     }
-                    .font(.system(size: 9, weight: .semibold))
-                    Text([ComposerWeeklyQuotaPresentation.chipSubtitle(account: account, stale: meter.stale), otherTabAccount]
-                        .compactMap { $0 }.joined(separator: " \u{B7} "))
-                        .font(.system(size: 8)).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.tail)
+                    Self.percentageLabel(chip.percentageText).foregroundStyle(meter.tone.color)
+                    if chip.showsAccountLine {
+                        Text(ComposerWeeklyQuotaPresentation.chipSubtitle(account: account, stale: meter.stale))
+                            .foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
-                .frame(width: Self.maxWidth, height: 24)
+                .font(.system(size: 9, weight: .semibold))
+                .frame(width: Self.maxWidth, height: 16)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(hoverHelp(meter: meter, claudeWindows: claudeWindows, codexWindows: codexWindows, now: now))
-            .accessibilityLabel("Weekly quota: \(meter.percentageText) used\(meter.stale ? ", stale" : ""), account \(ComposerWeeklyQuotaPresentation.accountLabel(account))")
+            .accessibilityLabel("Weekly quota: \(chip.percentageText) used, \(ComposerWeeklyQuotaPresentation.chipSubtitle(account: account, stale: meter.stale))")
             .accessibilityIdentifier("composer.weeklyQuota")
             .popover(isPresented: $showDetail, arrowEdge: .bottom) {
                 if showDetail {
@@ -233,7 +253,30 @@ struct ComposerWeeklyQuotaMeter: View {
         let reset = (agent == "claude" ? claudeWindows : codexWindows).first { $0.tag == "7d" }?.resetsAt
         let context = ComposerWeeklyQuotaPresentation.hoverContext(
             account: account, asOf: asOf, resetsAt: reset, stale: meter.stale, now: now)
-        return headline + "\n" + context + "\n\n" + text
+        var detail = headline + "\n" + context
+        if let line = Self.contextTokenLine(promptTokens: chat.promptTokens, contextWindow: chat.contextWindow) {
+            detail += "\n" + line
+        }
+        if let otherTabAccount, !otherTabAccount.isEmpty {
+            detail += "\n" + otherTabAccount
+        }
+        return detail + "\n\n" + text
             + (safe ? "" : "\nInvalid quota detail values are unavailable.")
+    }
+}
+
+/// A 14-point fill, not a word. The percent sits beside it.
+private struct CompactFillGauge: View {
+    let fraction: Double
+    let color: Color
+    var body: some View {
+        let width: CGFloat = 14
+        let clamped = min(max(fraction, 0), 1)
+        ZStack(alignment: .leading) {
+            Capsule().fill(Color.secondary.opacity(0.28))
+            Capsule().fill(color).frame(width: width * clamped)
+        }
+        .frame(width: width, height: 6)
+        .accessibilityHidden(true)
     }
 }
