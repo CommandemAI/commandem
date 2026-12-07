@@ -312,3 +312,19 @@ func TestUnsentRollsBackTheCompactionCount(t *testing.T) {
 		t.Fatalf("an unsent restart must be decided as a restart again: %+v", d)
 	}
 }
+
+func TestAnEmittedRestartKeepsTheCountReset(t *testing.T) {
+	tr := newCompactTracker(testPolicy())
+	bashCall(tr, "1", "git commit -m a", false)
+	turnEnd(tr, 300000) // compact, count 1
+	turnEnd(tr, 100000)
+	bashCall(tr, "2", "git commit -m b", false)
+	if d := turnEnd(tr, 300000); d.Action != compactActionRestart {
+		t.Fatalf("setup: %+v", d)
+	}
+	tr.RestartRequested()
+	bashCall(tr, "3", "git commit -m c", false)
+	if d := turnEnd(tr, 300000); !d.Send || d.Action != compactActionCompact {
+		t.Fatalf("after an emitted restart the next decision compacts again: %+v", d)
+	}
+}

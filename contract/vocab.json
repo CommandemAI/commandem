@@ -99,6 +99,10 @@
     "gemini_yolo": "YOLO",
     "claude_auto": "Auto (Claude decides)"
   },
+  "chat_restart": {
+    "event": "restart_requested",
+    "automatic_reason": "restart_brief"
+  },
   "chat_lane_states": [
     "busy",
     "idle",
