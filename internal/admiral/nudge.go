@@ -35,6 +35,8 @@ type Nudger struct {
 	Dir  string
 	Now  func() time.Time
 	Send func(lane rules.AdmIdleLane, text string) error
+	// Disabled is the kill switch: when it reports true, Run sends nothing.
+	Disabled func() bool
 }
 
 // NudgeEntry is one send attempt and one line of nudges.jsonl. Fields are
@@ -90,7 +92,7 @@ func (n *Nudger) loadState() (nudgeState, error) {
 // send still counts as an attempt, so a broken route is retried once per
 // NudgeEvery, not every tick.
 func (n *Nudger) Run(lanes []rules.AdmIdleLane, work []rules.AdmReadyWork) ([]NudgeEntry, error) {
-	if n.Send == nil || n.Dir == "" {
+	if n.Send == nil || n.Dir == "" || (n.Disabled != nil && n.Disabled()) {
 		return nil, nil
 	}
 	now := n.now()
