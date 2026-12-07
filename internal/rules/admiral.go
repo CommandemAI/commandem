@@ -2,6 +2,7 @@ package rules
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -67,6 +68,38 @@ type AdmReport struct {
 	ID      string
 	At      time.Time
 	Summary string
+	// Lines are the batch's report lines when the producer supplies them.
+	// T19 reads them whole; with none it reads Summary, which carries only the
+	// first line.
+	Lines []string
+}
+
+// admReportWakes reports whether a receipt batch is worth a wake: it holds a
+// member that finished or the squadron closing. A stale or never-beat line is
+// context only, because T3 owns stale members (67 of the 97 T19 escalations in
+// one 24h wake history were stale-only noise).
+func admReportWakes(r AdmReport) bool {
+	lines := r.Lines
+	if len(lines) == 0 {
+		lines = []string{r.Summary}
+	}
+	for _, l := range lines {
+		if admDoneLine.MatchString(l) {
+			return true
+		}
+	}
+	return false
+}
+
+var admDoneLine = regexp.MustCompile(`\bis done\b|\bsquadron closed\b`)
+
+// admReportEvidence is the wake text: the summary, or every line so a stale
+// line still rides along as context when the batch also holds a done line.
+func admReportEvidence(r AdmReport) string {
+	if len(r.Lines) == 0 {
+		return orNone(r.Summary)
+	}
+	return fmt.Sprintf("%d update(s): %s", len(r.Lines), strings.Join(r.Lines, "; "))
 }
 
 // AdmSquadron is the slice of a squadron view the triggers read.
@@ -195,11 +228,11 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 	}
 	t6Seen := map[string]bool{}
 	for _, q := range s.Squadrons {
-		// T19: a batched receipt went to the lead lane; wake once for it. A
+		// T19: a batched receipt with a done or closed line went to the lead lane; wake once for it. A
 		// closed board still wakes for its close receipt.
 		for _, r := range q.RecentReports {
-			if age := s.Now.Sub(r.At); age >= 0 && age <= AdmiralReportWake {
-				add("T19", 0, q.Project, q.Title, "receipt sent to the lead: "+orNone(r.Summary), r.At, "squadron:"+q.ID+"/report:"+r.ID)
+			if age := s.Now.Sub(r.At); age >= 0 && age <= AdmiralReportWake && admReportWakes(r) {
+				add("T19", 0, q.Project, q.Title, "receipt sent to the lead: "+admReportEvidence(r), r.At, "squadron:"+q.ID+"/report:"+r.ID)
 			}
 		}
 		if !q.Open {
