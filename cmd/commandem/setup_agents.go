@@ -44,6 +44,11 @@ type setupAgentRow struct {
 	ExpectedLocation string `json:"expected_location,omitempty"`
 	InstallSource    string `json:"install_source,omitempty"`
 	SignInCommand    string `json:"sign_in_command,omitempty"`
+	// Prerequisite names a tool this agent's install needs and the machine
+	// lacks ("npm"), so a client can say so before any install is tried.
+	// Additive: empty (omitted) when nothing is missing or the agent is
+	// already installed.
+	Prerequisite string `json:"prerequisite,omitempty"`
 }
 
 type setupAgentInstallResult struct {
@@ -204,6 +209,11 @@ func setupAgentRowFor(ctx context.Context, e agentinstall.Entry, knownBinary str
 	row.Binary, row.OnPath, row.Installed = bin, onPath, bin != ""
 	if !row.Installed {
 		row.VersionState, row.AccountState = "missing", "not_applicable"
+		if e.Method == agentinstall.MethodNPM {
+			if _, _, err := agentinstall.OwningNPM(exec.LookPath); err != nil {
+				row.Prerequisite = "npm"
+			}
+		}
 		return row
 	}
 	if _, ok := clitracking.Lookup(e.ID); ok {
