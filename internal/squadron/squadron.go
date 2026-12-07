@@ -33,7 +33,9 @@ import (
 // SubagentStop hook matches on.
 // Schema 11 fences older writers from dropping the report keys, which would
 // resend every receipt to the lead.
-const CurrentSchemaVersion = 11
+// Schema 12 fences older writers that do not understand pending report claims
+// and relaunch delivery records. Restamping preserves both records as written.
+const CurrentSchemaVersion = 12
 
 // BaseSchemaVersion identifies pre-handoff records.
 const BaseSchemaVersion = 3
