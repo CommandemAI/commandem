@@ -381,6 +381,11 @@ type Preferences struct {
 	// format-preserving edit never converts). See agentdef.ParseFormatName.
 	AgentFormat string `json:"agent_format,omitempty" toml:"agent_format,omitempty"`
 
+	// CodexServiceTier is the default Codex service tier ("default" or
+	// "priority") passed to Codex launches as service_tier. Empty leaves the
+	// vendor config alone. A per-account override (internal/codextier) wins.
+	CodexServiceTier string `json:"codex_service_tier,omitempty" toml:"codex_service_tier,omitempty"`
+
 	// TeamBriefs says whether a template launch sends each worker its Orders
 	// (the fixed handoff brief): "on" (send), "preview" (show in the launch
 	// preview, send nothing) or "off". Empty means the built-in default, "on"
@@ -898,6 +903,9 @@ func validatePreferences(p Preferences) error {
 	if f := p.AgentFormat; f != "" && f != "toml" && f != "yaml" && f != "json" {
 		return fmt.Errorf("invalid agent_format %q (want \"toml\", \"yaml\" or \"json\")", p.AgentFormat)
 	}
+	if v := p.CodexServiceTier; v != "" && v != "default" && v != "priority" {
+		return fmt.Errorf("invalid codex_service_tier %q (want \"default\" or \"priority\")", v)
+	}
 	if d := strings.ToLower(strings.TrimSpace(p.DirectiveSync)); d != "" && d != "ask" && d != "auto" && d != "off" {
 		return fmt.Errorf("invalid directive_sync %q (want \"ask\", \"auto\", or \"off\")", p.DirectiveSync)
 	}
@@ -1082,6 +1090,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("roadmap_design", p.RoadmapDesign, cur.RoadmapDesign)
 	setStr("agent", p.Agent, cur.Agent)
 	setStr("agent_format", p.AgentFormat, cur.AgentFormat)
+	setStr("codex_service_tier", p.CodexServiceTier, cur.CodexServiceTier)
 	setStr("team_briefs", p.TeamBriefs, cur.TeamBriefs)
 	setStr("privacy_owner_messages", p.PrivacyOwnerMessages, cur.PrivacyOwnerMessages)
 	lines = tomledit.SetStringMapInSection(lines, "privacy_owner_messages_projects", p.PrivacyOwnerMessagesProjects, cur.PrivacyOwnerMessagesProjects, "")
