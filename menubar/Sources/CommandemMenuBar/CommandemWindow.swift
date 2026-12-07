@@ -1241,8 +1241,8 @@ struct CommandemWindowView: View {
     // cycleTab moves the selected project's detail tab by delta, wrapping, so
     // ⌘⇧[ / ⌘⇧] page through every tab (not just the first nine ⌘-digit ones).
     private func cycleTab(_ delta: Int) {
-        guard let sel = selection else { return }
-        let vs = chatRegistry.viewState(for: sel)
+        guard let target = shortcutTarget() else { return }
+        let vs = chatRegistry.viewState(for: target.project, secondary: target.secondary)
         // Visible toolbar order (saved group order, hidden tabs skipped), not enum order.
         let defaults = TestPrefsOverride.defaults
         let all = ToolbarShortcuts.cycleOrder(
@@ -1395,9 +1395,14 @@ struct CommandemWindowView: View {
     /// not silently assumed; the "+" button stays the precise per-pane way
     /// to add a tab to a specific strip). A no-op with nothing selected
     /// (the menu item is also disabled then, via focusedProject).
+    /// The pane a tab shortcut acts on: keyboard-focused pane, else last-clicked.
+    private func shortcutTarget() -> PaneShortcutTarget.Target? {
+        PaneShortcutTarget.resolve(in: NSApp.keyWindow, fallbackProject: selection)
+    }
+
     private func addNewChatTab() {
-        guard let sel = selection else { return }
-        let pane = ChatRegistry.storageKey(for: sel, secondary: false)
+        guard let target = shortcutTarget() else { return }
+        let pane = target.paneKey
         flushDepartingComposer(forPane: pane)
         // Read the live lane counts outside the view body, for the NEXT new
         // Claude chat's account pick (fewest live lanes; see ClaudeLaneBalancer).
@@ -1414,21 +1419,21 @@ struct CommandemWindowView: View {
     /// tab-switch data-loss fix), and the detail view is brought to Chat so
     /// the switch is visible rather than happening behind another tab.
     private func cycleChatTab(_ delta: Int) {
-        guard let sel = selection else { return }
-        let pane = ChatRegistry.storageKey(for: sel, secondary: false)
+        guard let target = shortcutTarget() else { return }
+        let pane = target.paneKey
         guard ChatTabStore.state(for: pane).ids.count > 1 else { return }
         flushDepartingComposer(forPane: pane)
         ChatTabStore.cycle(by: delta, in: pane)
-        chatRegistry.viewState(for: sel).tab = .chat
+        chatRegistry.viewState(for: target.project, secondary: target.secondary).tab = .chat
     }
 
     /// Opens the tab search list of the selected project's PRIMARY pane (same
     /// primary-pane targeting as Cmd+T), bringing the detail view to Chat so
     /// the strip is on screen.
     private func openChatTabSearch() {
-        guard let sel = selection else { return }
-        let pane = ChatRegistry.storageKey(for: sel, secondary: false)
-        chatRegistry.viewState(for: sel).tab = .chat
+        guard let target = shortcutTarget() else { return }
+        let pane = target.paneKey
+        chatRegistry.viewState(for: target.project, secondary: target.secondary).tab = .chat
         DispatchQueue.main.async { ChatTabSearchRegistry.open(pane: pane) }
     }
 
@@ -4750,23 +4755,17 @@ struct CommandemWindowView: View {
             case "openTerminal": if let s = selection { CommandemDispatch.openTerminal(commandemPath: model.commandemPath, project: s) }
             default:
                 // "tab:<RawValue>" switches the selected project's detail tab.
-                if cmd.hasPrefix("tab:"), let s = selection,
+                if cmd.hasPrefix("tab:"), let target = shortcutTarget(),
                    let t = ProjectDetailView.Tab(rawValue: String(cmd.dropFirst(4))) {
-                    chatRegistry.viewState(for: s).tab = t
+                    chatRegistry.viewState(for: target.project, secondary: target.secondary).tab = t
                 }
                 // "section:<plan|monitor|review>" is the Plan / Monitor / Review
                 // button's own path: the section's remembered entry for this project.
-                else if cmd.hasPrefix("bar:"), let s = selection, let n = Int(cmd.dropFirst(4)) {
-                    let d = TestPrefsOverride.defaults
-                    let hidden = d.string(forKey: TabLayoutPrefs.hiddenKey) ?? ""
-                    switch ToolbarShortcuts.buttonTarget(index: n, hiddenRaw: hidden,
-                                                         orderRaw: d.string(forKey: TabLayoutPrefs.orderKey) ?? "") {
-                    case .tab(let t)?: chatRegistry.viewState(for: s).tab = t
-                    case .section(let section)?:
-                        if let entry = ProjectSectionNav.target(for: section, project: s, hiddenRaw: hidden) {
-                            chatRegistry.viewState(for: s).tab = ProjectSectionNav.navigate(to: entry, project: s)
-                        }
-                    case nil: NSSound.beep()   // fewer than N buttons are showing
+                else if cmd.hasPrefix("bar:"), let n = Int(cmd.dropFirst(4)) {
+                    // Acts on the pane holding keyboard focus (PaneShortcutTarget).
+                    if !PaneShortcutTarget.selectToolbarButton(n, in: NSApp.keyWindow, fallbackProject: selection,
+                                                               registry: chatRegistry) {
+                        NSSound.beep()   // fewer than N buttons are showing
                     }
                 }
                 else if cmd.hasPrefix("section:"), let s = selection,
