@@ -48,6 +48,9 @@ var knownPrefs = []struct {
 	{Key: "fresh_chat_context", Desc: "Start a fresh chat with capped project memory and recent sessions (default true)", Valid: []string{"true", "false"}},
 	{Key: "carry_over_mode", Desc: "What a chat does with a session recorded under another Claude account: carry_over (default; copy it and fork, or resume from its summary above carry_over_limit), full (always copy and fork), digest (never copy; start from a digest), never (copy and seed nothing across accounts)", Valid: support.CarryOverModes},
 	{Key: "carry_over_limit", Desc: fmt.Sprintf("messages above which carry_over mode resumes a carried session from its last summary (default %d)", support.CarryOverDefaultLimit)},
+	{Key: "compact_boundary_tokens", Desc: fmt.Sprintf("A chat sends /compact itself at its first work boundary (a successful git commit, workbench land, squadron done/leave/close or Mission set done) once its context passes this many tokens (default %d)", support.CompactBoundaryDefaultTokens)},
+	{Key: "compact_ceiling_tokens", Desc: fmt.Sprintf("Hard ceiling: a chat sends /compact at any turn end once its context reaches this many tokens (default %d)", support.CompactCeilingDefaultTokens)},
+	{Key: "compact_idle_minutes", Desc: fmt.Sprintf("A chat idle this many minutes past the boundary size counts as a work boundary and compacts (default %d)", support.CompactIdleDefaultMinutes)},
 	{Key: "auto_resume_after_limit", Desc: "Automatically resume chats after a confirmed limit reset (default true)", Valid: []string{"true", "false"}},
 	{
 		Key: "privacy_owner_messages",
@@ -376,7 +379,8 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 
 	// The privacy message rules are permission-shaped settings: an agent run
 	// or plugin may not change what the gate does with anyone's text.
-	privacyRuleKey := key == "privacy_owner_messages" || key == "privacy_other_messages"
+	privacyRuleKey := key == "privacy_owner_messages" || key == "privacy_other_messages" ||
+		key == "compact_boundary_tokens" || key == "compact_ceiling_tokens" || key == "compact_idle_minutes"
 	if privacyRuleKey && (len(rest) > 1 || clear) &&
 		(os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "") {
 		fmt.Fprintf(os.Stderr, "commandem: `prefs %s` is refused inside an unattended agent run or plugin. Run it yourself.\n", key)
@@ -563,6 +567,14 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 	}
 	if key == "carry_over_limit" {
 		return strconv.Itoa(prefs.CarryOverLimitMessages())
+	}
+	switch key {
+	case "compact_boundary_tokens":
+		return strconv.Itoa(prefs.CompactBoundaryTokensResolved())
+	case "compact_ceiling_tokens":
+		return strconv.Itoa(prefs.CompactCeilingTokensResolved())
+	case "compact_idle_minutes":
+		return strconv.Itoa(prefs.CompactIdleMinutesResolved())
 	}
 	if key == "squadron_stale_minutes" {
 		if prefs.SquadronStaleMinutes > 0 {
@@ -893,6 +905,22 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 			return fmt.Errorf("invalid value %q for %s (must be a message count from 1 to 1000000)", value, key)
 		}
 		prefs.CarryOverLimit = n
+	case "compact_boundary_tokens", "compact_ceiling_tokens":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 10000 || n > 5000000 {
+			return fmt.Errorf("invalid value %q for %s (must be a token count from 10000 to 5000000)", value, key)
+		}
+		if key == "compact_boundary_tokens" {
+			prefs.CompactBoundaryTokens = n
+		} else {
+			prefs.CompactCeilingTokens = n
+		}
+	case "compact_idle_minutes":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > 1440 {
+			return fmt.Errorf("invalid value %q for %s (must be a number of minutes from 1 to 1440)", value, key)
+		}
+		prefs.CompactIdleMinutes = n
 	case "squadron_stale_minutes":
 		n, err := strconv.Atoi(value)
 		if err != nil || n < 1 || n > 1440 {
@@ -1095,6 +1123,17 @@ func prefsClear(prefs *support.Preferences, key string) error {
 	}
 	if key == "carry_over_limit" {
 		prefs.CarryOverLimit = 0
+		return nil
+	}
+	switch key {
+	case "compact_boundary_tokens":
+		prefs.CompactBoundaryTokens = 0
+		return nil
+	case "compact_ceiling_tokens":
+		prefs.CompactCeilingTokens = 0
+		return nil
+	case "compact_idle_minutes":
+		prefs.CompactIdleMinutes = 0
 		return nil
 	}
 	if key == "lane_live_minutes" {
@@ -1323,6 +1362,12 @@ func prefsTemplateExample(key string) string {
 		return "10"
 	case "carry_over_limit":
 		return strconv.Itoa(support.CarryOverDefaultLimit)
+	case "compact_boundary_tokens":
+		return strconv.Itoa(support.CompactBoundaryDefaultTokens)
+	case "compact_ceiling_tokens":
+		return strconv.Itoa(support.CompactCeilingDefaultTokens)
+	case "compact_idle_minutes":
+		return strconv.Itoa(support.CompactIdleDefaultMinutes)
 	case "lane_live_minutes":
 		return strconv.Itoa(lanelive.DefaultMinutes)
 	case "idle_lane_minutes":

@@ -1,0 +1,166 @@
+package agents
+
+import (
+	"testing"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/support"
+)
+
+func testPolicy() compactPolicy {
+	return compactPolicy{Boundary: 250000, Ceiling: 400000, Idle: 10 * time.Minute}
+}
+
+func bashCall(tr *compactTracker, id, cmd string, isErr bool) {
+	tr.Observe(ChatEvent{Event: "tool", Tool: "Bash", ToolID: id, ToolInput: cmd})
+	tr.Observe(ChatEvent{Event: "tool_result", ToolID: id, ToolError: isErr})
+}
+
+func turnEnd(tr *compactTracker, tokens int) compactDecision {
+	return tr.Observe(ChatEvent{Event: "result", PromptTokens: tokens})
+}
+
+func TestCompactUnderBoundaryNeverFires(t *testing.T) {
+	tr := newCompactTracker(testPolicy())
+	bashCall(tr, "1", "git commit -m x", false)
+	if d := turnEnd(tr, 249999); d.Send {
+		t.Fatalf("under the boundary must not send: %+v", d)
+	}
+}
+
+func TestCompactBetweenBoundaryAndCeilingWithoutBoundarySignalWaits(t *testing.T) {
+	tr := newCompactTracker(testPolicy())
+	bashCall(tr, "1", "go test ./...", false)
+	if d := turnEnd(tr, 300000); d.Send {
+		t.Fatalf("no work boundary: must wait: %+v", d)
+	}
+}
+
+func TestCompactAtWorkBoundarySendsOnce(t *testing.T) {
+	tr := newCompactTracker(testPolicy())
+	bashCall(tr, "1", "git add -A && git commit -q -m x", false)
+	d := turnEnd(tr, 300000)
+	if !d.Send || d.Reason != "boundary" {
+		t.Fatalf("boundary at 300k must send once: %+v", d)
+	}
+	if d.Disclosure() == "" {
+		t.Fatal("the compaction must be disclosed")
+	}
+	// The compact turn's own result must not trigger a second send.
+	if d2 := turnEnd(tr, 300000); d2.Send {
+		t.Fatalf("our own compact turn result must not re-send: %+v", d2)
+	}
+	// A later turn with no boundary signal waits again.
+	if d3 := turnEnd(tr, 300000); d3.Send {
+		t.Fatalf("no new boundary: %+v", d3)
+	}
+}
+
+func TestCompactFailedBoundaryCommandDoesNotCount(t *testing.T) {
+	tr := newCompactTracker(testPolicy())
+	bashCall(tr, "1", "git commit -m x", true)
+	if d := turnEnd(tr, 300000); d.Send {
+		t.Fatalf("a failed commit is not a boundary: %+v", d)
+	}
+}
+
+func TestCompactEveryBoundaryCommandIsRecognized(t *testing.T) {
+	for _, cmd := range []string{
+		"git commit -m x",
+		"git add -A && git commit -q -m x",
+		"~/go/bin/commandem workbench land claude-8 Commandem",
+		"commandem squadron done Commandem sq-1 --as me",
+		"commandem squadron leave Commandem --squadron sq-1 --as me --done",
+		"commandem squadron close Commandem sq-1",
+		"commandem roadmap --set 3 --status done Commandem",
+	} {
+		if !isCompactBoundaryCommand(cmd) {
+			t.Errorf("%q should be a boundary", cmd)
+		}
+	}
+	for _, cmd := range []string{"git status", "commandem roadmap Commandem", "go test ./...", "echo git commit"} {
+		if isCompactBoundaryCommand(cmd) {
+			t.Errorf("%q must not be a boundary", cmd)
+		}
+	}
+}
+
+func TestCompactHardCeilingAtTurnEndWithoutBoundary(t *testing.T) {
+	tr := newCompactTracker(testPolicy())
+	bashCall(tr, "1", "go test ./...", false)
+	d := turnEnd(tr, 400000)
+	if !d.Send || d.Reason != "ceiling" {
+		t.Fatalf("ceiling must send at turn end: %+v", d)
+	}
+}
+
+func TestCompactNeverMidToolChain(t *testing.T) {
+	tr := newCompactTracker(testPolicy())
+	turnEnd(tr, 450000) // sends once at the first turn end
+	turnEnd(tr, 450000) // the compact turn's own result
+	for _, e := range []ChatEvent{
+		{Event: "tool", Tool: "Bash", ToolID: "9", ToolInput: "git commit -m x"},
+		{Event: "tool_result", ToolID: "9"},
+		{Event: "message", Role: "assistant", Text: "working"},
+		{Event: "tool", Tool: "Read", ToolID: "10"},
+		{Event: "tool_result", ToolID: "10"},
+	} {
+		if d := tr.Observe(e); d.Send {
+			t.Fatalf("mid tool chain must never send: %s %+v", e.Event, d)
+		}
+	}
+}
+
+func TestCompactIdlePastBoundarySendsOnceAfterTheIdleDuration(t *testing.T) {
+	tr := newCompactTracker(testPolicy())
+	if d := turnEnd(tr, 300000); d.Send {
+		t.Fatalf("no boundary yet: %+v", d)
+	}
+	epoch, after, ok := tr.IdleDue()
+	if !ok || after != 10*time.Minute {
+		t.Fatalf("idle must be armed for 10m: ok=%v after=%v", ok, after)
+	}
+	d := tr.IdleFired(epoch)
+	if !d.Send || d.Reason != "idle" {
+		t.Fatalf("idle past the boundary sends: %+v", d)
+	}
+	if d2 := tr.IdleFired(epoch); d2.Send {
+		t.Fatalf("idle sends once: %+v", d2)
+	}
+}
+
+func TestCompactIdleDoesNotFireAfterNewActivityOrUnderBoundary(t *testing.T) {
+	tr := newCompactTracker(testPolicy())
+	turnEnd(tr, 300000)
+	epoch, _, _ := tr.IdleDue()
+	tr.Observe(ChatEvent{Event: "tool", Tool: "Bash", ToolID: "1", ToolInput: "ls"})
+	if d := tr.IdleFired(epoch); d.Send {
+		t.Fatalf("new activity cancels the idle check: %+v", d)
+	}
+	small := newCompactTracker(testPolicy())
+	turnEnd(small, 100000)
+	if _, _, ok := small.IdleDue(); ok {
+		t.Fatal("under the boundary size idle must not arm")
+	}
+}
+
+func TestCompactPolicyDefaultsAndEditedValuesChangeWhenItFires(t *testing.T) {
+	def := compactPolicyFromPrefs(support.Preferences{})
+	if def.Boundary != 250000 || def.Ceiling != 400000 || def.Idle != 10*time.Minute {
+		t.Fatalf("defaults: %+v", def)
+	}
+	edited := compactPolicyFromPrefs(support.Preferences{CompactBoundaryTokens: 100000, CompactCeilingTokens: 150000, CompactIdleMinutes: 3})
+	if edited.Boundary != 100000 || edited.Ceiling != 150000 || edited.Idle != 3*time.Minute {
+		t.Fatalf("edited: %+v", edited)
+	}
+	for name, tc := range map[string]struct {
+		pol  compactPolicy
+		want bool
+	}{"default": {def, false}, "edited": {edited, true}} {
+		tr := newCompactTracker(tc.pol)
+		bashCall(tr, "1", "git commit -m x", false)
+		if got := turnEnd(tr, 120000).Send; got != tc.want {
+			t.Fatalf("%s: send=%v want %v", name, got, tc.want)
+		}
+	}
+}

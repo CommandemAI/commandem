@@ -2614,6 +2614,32 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 	subagentEnroll := newSubagentEnroller(opts, emit, func() string { sid, _ := handoffSession.Load().(string); return sid })
 	defer subagentEnroll.Close()
 	reconnectAttempt := 0
+	// Auto-compaction: this lane sends a disclosed bare /compact between turns
+	// when its context passes the owner's thresholds (prefs compact_*). The
+	// tracker only decides at a turn end or after idle, never mid tool chain.
+	compactTrk := newCompactTracker(compactPolicyFromPrefs(prefsForGate))
+	sendAutoCompact := func(d compactDecision) {
+		if !d.Send {
+			return
+		}
+		if ctx.Err() != nil {
+			compactTrk.Unsent()
+			return
+		}
+		msg, merr := claudeUserMessage("/compact", nil)
+		if merr != nil {
+			compactTrk.Unsent()
+			return
+		}
+		pending.Add(1)
+		select {
+		case turns <- msg:
+			emit(ChatEvent{Event: "message", Ts: nowRFC(), Role: "system", Text: d.Disclosure()})
+		default:
+			pending.Add(-1) // the queue is full: skip this time, the next turn end decides again
+			compactTrk.Unsent()
+		}
+	}
 	for {
 		var finalTerminal *ChatEvent
 		lastTerminalNotified := false
@@ -2655,6 +2681,22 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 			approvalAwareEmit(e)
 			if terminal {
 				traceClaudeTurn(opts, "terminal_emit_returned", "", e.Event, pending.Load())
+			}
+			if d := compactTrk.Observe(e); d.Send {
+				if pending.Load() <= 1 {
+					sendAutoCompact(d)
+				} else {
+					compactTrk.Unsent() // a queued turn is waiting: not between turns
+				}
+			}
+			if e.Event == "result" {
+				if epoch, after, ok := compactTrk.IdleDue(); ok {
+					time.AfterFunc(after, func() {
+						if pending.Load() == 0 {
+							sendAutoCompact(compactTrk.IdleFired(epoch))
+						}
+					})
+				}
 			}
 		}
 		liveSessionID, scanErr = pumpOutputObserved(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, ChatPrivacy(opts), finalOwnerEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap, subagentEnroll.Observe, switcher)
