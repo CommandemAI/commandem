@@ -2725,7 +2725,7 @@ List snoozes/focus; --include-owned lists agent reminders; Project --add creates
 | `--install` | With setup agents --agent ID: install that missing agent from the vetted catalog (shows the exact source and command; confirms once). |
 | `--json` | Emit the selected read-only setup inventory as JSON. |
 | `--only` | Select agents, a vendor, exact agent.vendor.profile IDs (comma-separated), or exactly one of gh, wrangler, notion, linear. |
-| `--plan` | With --install (agents or cli): preview only. Shows the exact command, source, publisher and (script installers) the downloaded size and sha256, runs nothing and writes no receipt. |
+| `--plan` | With --install (agents or cli): preview only. Shows the exact command, source, publisher and (script installers) the downloaded size and sha256, runs nothing and writes no receipt. A script installer that edits your shell profile (Antigravity) says so and names the file first. |
 | `--sha256` | With --install of a script installer: refuse unless the downloaded file has this sha256. |
 | `--source` | With setup cli --install: link this Contents/Helpers/commandem instead of the running binary. |
 | `--status` | With setup cli: show whether the command is installed, and whether another commandem shadows it. |
