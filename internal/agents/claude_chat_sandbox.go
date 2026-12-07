@@ -359,13 +359,14 @@ func (p *claudeChatSandbox) addCoordinatorRoots(workspace, home string) error {
 // addAdmiralInstallRoots lets the Admiral lane install the CLI and app
 // (owner decision 2026-12-09) and discloses the exact paths at spawn.
 func (p *claudeChatSandbox) addAdmiralInstallRoots(home string) error {
-	gobin, roots, allows, err := sandbox.AdmiralInstallRoots(home)
+	gobin, files, allows, err := sandbox.AdmiralInstallRoots(home)
 	if err != nil {
 		return fmt.Errorf("admiral install floor: %w", err)
 	}
-	p.roots = append(p.roots, roots...)
+	p.files = append(p.files, files...)
 	p.allows = append(p.allows, allows...)
-	p.widened = strings.TrimSpace(p.widened + fmt.Sprintf(" Admiral install roots: %s and %s (plus its .old.<pid> swap path).", gobin, sandbox.AdmiralAppBundle))
+	p.widened = strings.TrimSpace(p.widened + fmt.Sprintf(" Admiral install paths: %s (plus %s/.commandem-install-* staging; nothing else in %s) and %s (plus its .old.<pid> swap path).",
+		filepath.Join(gobin, "commandem"), gobin, gobin, sandbox.AdmiralAppBundle))
 	return nil
 }
 
