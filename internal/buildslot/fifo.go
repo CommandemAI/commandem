@@ -325,6 +325,12 @@ func acquireWith(ctx context.Context, req Request, st *waitState) (*Held, error)
 			closeQueue(lock)
 			return nil, e
 		}
+		// A resume waiter blocked on its own, taken slot must not hold up the
+		// queue; its slot stays reserved for it.
+		var reserved map[int]bool
+		if q == queueGeneral {
+			names, reserved = skipBlockedResumes(q, names, name)
+		}
 		pos := sort.SearchStrings(names, name) + 1
 		if pos > len(names) || names[pos-1] != name {
 			closeQueue(lock)
@@ -409,7 +415,10 @@ func acquireWith(ctx context.Context, req Request, st *waitState) (*Held, error)
 			} else if req.Fast {
 				held, e = tryAcquireFast(rec)
 			} else {
-				held, e = tryAcquire(n, rec)
+				held, e = tryAcquireSkipping(n, rec, reserved)
+			}
+			if held == nil && e == nil && req.Resume != nil {
+				markResumeBlocked(ticket, req.Session, req.Resume.Slot)
 			}
 		}
 		if held != nil {
@@ -503,7 +512,7 @@ func ActiveSessions(n int) map[string]bool {
 			}
 			b, _ := os.ReadFile(f.Name())
 			f.Close()
-			if id := strings.TrimSpace(string(b)); id != "" {
+			if id, _ := parseTicket(string(b)); id != "" {
 				out[id] = true
 			}
 		}

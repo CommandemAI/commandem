@@ -135,8 +135,15 @@ func slotStatus(jsonOut bool) int {
 		if scale != nil {
 			out["scale"] = scale
 		}
-		if jobs := buildslot.ObserveJobs(time.Now(), nil); len(jobs) > 0 {
+		jobs := buildslot.ObserveJobs(time.Now(), nil)
+		if len(jobs) > 0 {
 			out["jobs"] = jobs // additive: queued, running, gone and recent jobs
+		}
+		if off := buildslot.OffSlotJobs(states, buildslot.FastStatus(), jobs); len(off) > 0 {
+			out["off_slot"] = off // additive: running jobs that hold no slot
+		}
+		if head, ok := buildslot.HeadTicket(); ok {
+			out["queue_head"] = head // additive: the first ticket of the general queue
 		}
 		return emitJSON(out)
 	}
@@ -181,7 +188,9 @@ func slotStatus(jsonOut bool) int {
 	if w := buildslot.Summarize(buildslot.ReadRecords(time.Now().Add(-24 * time.Hour))).Overall; w.Count > 0 {
 		fmt.Printf("  last 24h: %d runs, wait p50 %.0fs p95 %.0fs\n", w.Count, w.WaitP50, w.WaitP95)
 	}
-	slotPrintJobs(buildslot.ObserveJobs(time.Now(), nil), time.Now())
+	jobs := buildslot.ObserveJobs(time.Now(), nil)
+	slotPrintHolders(buildslot.OffSlotJobs(states, buildslot.FastStatus(), jobs), time.Now())
+	slotPrintJobs(jobs, time.Now())
 	return 0
 }
 
