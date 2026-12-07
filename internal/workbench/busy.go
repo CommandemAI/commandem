@@ -47,12 +47,16 @@ func RunningCwdsChecked(ctx context.Context) ([]string, error) {
 	}
 	cctx, cancel := context.WithTimeout(ctx, CwdInventoryTimeout)
 	defer cancel()
+	started := time.Now()
 	out, err := exec.CommandContext(cctx, lsof, "-d", "cwd").Output()
 	if err != nil {
+		elapsed := time.Since(started).Round(time.Millisecond)
 		if errors.Is(cctx.Err(), context.DeadlineExceeded) {
 			return nil, fmt.Errorf("process cwd inventory timed out after %s (the host is busy); nothing was changed, retry shortly", CwdInventoryTimeout)
 		}
-		return nil, fmt.Errorf("read process cwd inventory: %w", err)
+		// Name the cause: a kill from the caller's own context, or lsof itself
+		// failing, after how long, so a flake does not read as a bare "signal: killed".
+		return nil, fmt.Errorf("read process cwd inventory: %w (lsof ran %s of a %s limit; caller context: %v)", err, elapsed, CwdInventoryTimeout, ctx.Err())
 	}
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	if len(lines) == 0 || !strings.HasPrefix(lines[0], "COMMAND") || !strings.HasSuffix(strings.TrimSpace(lines[0]), "NAME") {
