@@ -372,7 +372,11 @@ func namedReceipt(n NamedRecord, now time.Time) Receipt {
 	r := Receipt{SchemaVersion: ReceiptSchemaVersion, ID: n.ID, Project: n.Project, LaneName: n.Name,
 		Outcome: n.Outcome, StagedAt: n.CreatedAt, ResolvedAt: n.CreatedAt, To: "@" + n.Name, From: n.From,
 		Reason: ReasonNamedMailboxStored}
+	if n.Outcome == OutcomeStored {
+		r.NotAcceptedReason = ReadNamedWhy(n.ID)
+	}
 	if n.Outcome == OutcomeStored && !now.Before(n.ExpiresAt) {
+		r.NotAcceptedReason = ""
 		r.Outcome = OutcomeExpired
 		r.Reason = ReasonDeliveryWindowExpired
 		r.ResolvedAt = n.ExpiresAt
