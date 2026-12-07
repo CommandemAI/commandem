@@ -30,11 +30,25 @@ const FailedWindowHours = 24
 // failed, or the run was killed or stopped.
 func IsFailedPhase(phase string) bool { return phase == "failed" || phase == "killed" }
 
+// FailedRunsCap bounds failed_runs; failed_count stays exact beyond it.
+const FailedRunsCap = 50
+
+// FailedRun is one run in failed_runs.
+type FailedRun struct {
+	Project string `json:"project"`
+	RunID   string `json:"run_id"`
+	Label   string `json:"label"`
+	EndedAt string `json:"ended_at"`
+	Kind    string `json:"kind"` // failed or killed
+	Reason  string `json:"reason,omitempty"`
+}
+
 // maxItems caps each list in the brief; the count stays exact.
 const maxItems = 5
 
 // Run is one finished agent run from the ledger.
 type Run struct {
+	RunID   string
 	Project string
 	Task    string
 	Phase   string // "done" or "failed"
@@ -120,10 +134,14 @@ type Brief struct {
 	// failed count covers and split it per project; the Bridge tile reads them.
 	FailedWindowHours int            `json:"failed_window_hours"`
 	FailedByProject   map[string]int `json:"failed_by_project"`
-	OwnerSteps        StepsSection   `json:"owner_steps"`
-	Nightly           NightlySection `json:"nightly"`
-	Usage             []UsageRow     `json:"usage"`
-	Dismissed         bool           `json:"dismissed"`
+	// FailedRuns (additive) is the list under the Bridge "Failed in the last 24
+	// hours" tile: the SAME runs failed_count counts (one window, one
+	// definition), newest first, capped at FailedRunsCap, with run ids.
+	FailedRuns []FailedRun    `json:"failed_runs"`
+	OwnerSteps StepsSection   `json:"owner_steps"`
+	Nightly    NightlySection `json:"nightly"`
+	Usage      []UsageRow     `json:"usage"`
+	Dismissed  bool           `json:"dismissed"`
 	// Notes names a source that could not be read, so a missing section is
 	// never mistaken for a quiet night. Additive; omitted when empty.
 	Notes []string `json:"notes,omitempty"`
@@ -157,6 +175,7 @@ func Build(in Input) Brief {
 	}
 	b.Landed, b.LandedCount = runItems(landed, false)
 	b.Failed, b.FailedCount = runItems(failed, true)
+	b.FailedRuns = failedRunList(failed)
 
 	b.OwnerSteps.Count = in.StepCount
 	if b.OwnerSteps.Count < len(in.Steps) {
@@ -239,6 +258,24 @@ func runItems(runs []Run, failed bool) ([]Item, int) {
 		out = append(out, Item{Project: r.Project, Text: text, At: r.EndedAt.UTC().Format(time.RFC3339)})
 	}
 	return out, len(runs)
+}
+
+// failedRunList is the list under the Bridge tile: every run failed_count
+// counts (newest first), capped at FailedRunsCap, with run ids.
+func failedRunList(runs []Run) []FailedRun {
+	out := []FailedRun{}
+	for i, r := range runs { // runItems has already sorted runs newest first
+		if i >= FailedRunsCap {
+			break
+		}
+		kind := "failed"
+		if r.Phase == "killed" {
+			kind = "killed"
+		}
+		out = append(out, FailedRun{Project: r.Project, RunID: r.RunID, Label: oneLine(r.Task),
+			EndedAt: r.EndedAt.UTC().Format(time.RFC3339), Kind: kind, Reason: oneLine(r.Reason)})
+	}
+	return out
 }
 
 func oneLine(s string) string {

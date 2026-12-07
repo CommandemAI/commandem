@@ -108,6 +108,8 @@ struct BridgeInput: Equatable {
     /// Every failed or stopped run from the last 24 hours, newest first (capped
     /// at BridgeLive.failedListCap). nil = receipts not read.
     var failedRecent: [ReceiptJSON]? = nil
+    /// The Go failed list (`brief --morning` failed_runs): the same set as the tile count. nil = not read.
+    var failedRuns: [BridgeFinishedRun]? = nil
     /// The Fleet section's projects (snapshot plus the board's current
     /// Missions), mapped by the pane. nil = not built yet.
     var fleet: [BridgeFleetProject]? = nil
