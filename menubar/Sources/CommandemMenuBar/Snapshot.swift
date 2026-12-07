@@ -1533,11 +1533,14 @@ enum Snapshot {
         for (suffix, dark) in [("light", false), ("dark", true)] {
             for width in [700, 400] {
                 TranscriptDoc.resetCopyPayloads()
-                shot("chat-table-reflow-\(width)-\(suffix)", into: dir, size: CGSize(width: CGFloat(width), height: 330)) {
+                // The narrow pane wraps the long cells onto many lines, so it needs a taller frame to show
+                // the last row, the table controls and the paragraph under the table (330 clipped them).
+                let frameHeight: CGFloat = width < 500 ? 470 : 330
+                shot("chat-table-reflow-\(width)-\(suffix)", into: dir, size: CGSize(width: CGFloat(width), height: frameHeight)) {
                     AppKitTranscriptView(messages: msgs, fontSizeName: "100", fontDesignName: "System",
                                          newMarker: nil, actions: noop, canRetry: false,
                                          windowBase: msgs.count, onShowAllHistory: {})
-                        .frame(height: 310)
+                        .frame(height: frameHeight - 20)
                         .preferredColorScheme(dark ? .dark : .light)
                 }
             }
