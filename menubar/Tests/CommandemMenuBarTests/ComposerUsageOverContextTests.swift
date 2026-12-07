@@ -27,4 +27,10 @@ final class ComposerUsageOverContextTests: XCTestCase {
         XCTAssertEqual(ChatHeaderTelemetry.compactLabelText(base: "Context 91%", yieldsToUsage: true), "")
         XCTAssertEqual(ChatHeaderTelemetry.compactLabelText(base: "Context 91%", yieldsToUsage: false), "Context 91%")
     }
+
+    func testContextReadoutIsAnIconWithNoText() {
+        XCTAssertEqual(ChatHeaderTelemetry.contextVisibleText(), "")
+        XCTAssertEqual(ChatHeaderTelemetry.contextStatusSymbol(cumulativeTurnSpend: false), "circle.lefthalf.filled")
+        XCTAssertEqual(ChatHeaderTelemetry.contextStatusSymbol(cumulativeTurnSpend: true), "arrow.up.circle")
+    }
 }
