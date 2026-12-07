@@ -159,7 +159,8 @@ extension Snapshot {
                 }
             }
             shot("profile-footer-switch-banner-\(scheme)", into: dir, size: CGSize(width: 420, height: 60)) {
-                StatusToastView(message: "New Claude chats now use share", actionTitle: "Undo", onClose: {})
+                StatusToastView(message: "New \(ProfileUsageText.label("claude")) chats now use share",
+                                actionTitle: "Undo", onClose: {})
                     .padding(8)
                     .preferredColorScheme(dark ? .dark : .light)
             }
