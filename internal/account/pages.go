@@ -18,6 +18,7 @@ const PrivacyNotice = "A Commandem account is optional. If you create one, we st
 var pages = template.Must(template.New("pages").Parse(`
 {{define "home"}}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Commandem account</title></head><body>
 <h1>Create your Commandem account</h1>
+{{if .Deleted}}<p>Your Commandem account is deleted. Its sign-in links no longer work.</p>{{end}}
 <p>Optional. Commandem works without it.</p>
 <ul>{{range .Providers}}<li><a href="/auth/login/{{.Name}}">Sign in with {{.Label}}</a></li>{{end}}</ul>
 <p>{{.Notice}} Questions: {{.Contact}}.</p>
@@ -70,7 +71,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/account", http.StatusSeeOther)
 		return
 	}
-	s.page(w, "home", map[string]any{"Providers": s.choices(nil)})
+	s.page(w, "home", map[string]any{"Providers": s.choices(nil), "Deleted": r.URL.Query().Get("deleted") == "1"})
 }
 
 func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
