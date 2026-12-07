@@ -50,6 +50,8 @@ type claudeChatSandbox struct {
 	widened string
 	// notes are extra facts for the spawn notice (cache fallbacks).
 	notes []string
+	// gitNote discloses the slot's packed-refs grant or why it is withheld.
+	gitNote string
 	// network is the pinned owner setting ("off", "allowlist", "open");
 	// proxyAddr is the per-chat egress proxy ("" when network is open) and
 	// allowHosts the hosts it admits.
@@ -649,33 +651,18 @@ func (p *claudeChatSandbox) addGitGuards(workspace string) error {
 	common := dotGit
 	if gitDir, linked, ok := linkedWorktree(workspace); ok {
 		common = linked
-		head, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
-		if err != nil {
+		if err := p.addSlotGit(workspace, gitDir, common); err != nil {
 			return err
-		}
-		branch, found := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: refs/heads/agent/")
-		if found && gitBenchName.MatchString(branch) {
-			p.roots = append(p.roots, gitDir, filepath.Join(common, "objects"))
-			p.protected = append(p.protected, filepath.Join(gitDir, "config.worktree"), filepath.Join(gitDir, "config.worktree.lock"))
-			// git takes packed-refs.lock to read a consistent ref snapshot when
-			// it commits. Only the lock is granted; packed-refs itself stays
-			// unwritable, so a rename of the lock over it is refused.
-			p.files = append(p.files, filepath.Join(common, "packed-refs.lock"))
-			for _, base := range []string{"refs", filepath.Join("logs", "refs")} {
-				dir := filepath.Join(common, base, "heads", "agent")
-				if err := ensureClaudeChatDirectory(dir); err != nil {
-					return err
-				}
-				ref := filepath.Join(dir, branch)
-				p.files = append(p.files, ref, ref+".lock")
-			}
 		}
 	} else if info.IsDir() {
 		// An ordinary repository: the workspace grant already covers .git, so
 		// commits work. Keep the paths that run code or redirect it outside
-		// the agent's reach: hooks, config and the packed ref file (and the
-		// lock files git renames over them).
-		for _, name := range []string{"hooks", "config", "config.lock", "packed-refs", "packed-refs.lock", "commondir", "gitdir", "config.worktree"} {
+		// the agent's reach: hooks, config and the pointer files (and the
+		// lock files git renames over them). packed-refs is not protected:
+		// every loose ref here is already writable, so it adds no reach, and
+		// protecting it broke branch -d and cherry-pick --quit (review
+		// 2026-12-09, finding 3).
+		for _, name := range []string{"hooks", "config", "config.lock", "commondir", "gitdir", "config.worktree"} {
 			p.protected = append(p.protected, filepath.Join(dotGit, name))
 		}
 		// Moving .git aside and writing a .git file would redirect git entirely.
@@ -737,6 +724,9 @@ func claudeSandboxSpawnNotices(ctx context.Context, opts ChatOpts, gateLive bool
 		}
 		if launcher.widened != "" {
 			text += " " + launcher.widened
+		}
+		if launcher.gitNote != "" {
+			text += " " + launcher.gitNote
 		}
 	}
 	return append(notices, text)
