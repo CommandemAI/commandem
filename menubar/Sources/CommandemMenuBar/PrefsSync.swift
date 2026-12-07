@@ -38,12 +38,16 @@ final class PrefsSync {
     // Retires only launch reads still awaiting adoption; queued writers remain live.
     private var savedSettingsRevision: UInt64 = 0
     private var commandemPath: (() -> String?)?
+    /// Test seams. Production leaves both at their defaults: the real defaults
+    /// domain and the real `commandem prefs --json` fetch.
+    var defaults: UserDefaults = .standard
+    var fetchPrefs: ((String?) async -> (ok: Bool, output: String))?
 
     @discardableResult
     func start(commandemPath: @escaping () -> String?) -> Task<Void, Never>? {
         guard observer == nil else { return nil }
         self.commandemPath = commandemPath
-        lastSeen = UserDefaults.standard.string(forKey: ChatModePrefs.defaultKey) ?? ""
+        lastSeen = defaults.string(forKey: ChatModePrefs.defaultKey) ?? ""
         observer = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { _ in
@@ -54,7 +58,7 @@ final class PrefsSync {
     }
 
     private func defaultsChanged() {
-        let cur = UserDefaults.standard.string(forKey: ChatModePrefs.defaultKey) ?? ""
+        let cur = defaults.string(forKey: ChatModePrefs.defaultKey) ?? ""
         guard cur != lastSeen else { return }
         lastSeen = cur
         guard !cur.isEmpty else { return }
@@ -132,9 +136,9 @@ final class PrefsSync {
     // mirror on every launch (idempotent), so it does not thrash the defaults
     // notification the render doctrine watches.
     private func adoptAgentName(_ toml: String) {
-        let mirror = UserDefaults.standard.string(forKey: AgentIdentityPrefs.key) ?? ""
+        let mirror = defaults.string(forKey: AgentIdentityPrefs.key) ?? ""
         if !toml.isEmpty, toml != mirror {
-            UserDefaults.standard.set(toml, forKey: AgentIdentityPrefs.key)
+            defaults.set(toml, forKey: AgentIdentityPrefs.key)
         } else if toml.isEmpty, !mirror.isEmpty, mirror != AgentIdentityPrefs.defaultName {
             let path = commandemPath?()
             Task.detached(priority: .utility) {
@@ -149,9 +153,9 @@ final class PrefsSync {
     // wins at rest; a mirror-only non-default value seeds TOML once;
     // idempotent, so no per-launch defaults writes.
     private func adoptDefaultAgent(_ toml: String) {
-        let mirror = UserDefaults.standard.string(forKey: ChatAgentPrefs.defaultKey) ?? ""
+        let mirror = defaults.string(forKey: ChatAgentPrefs.defaultKey) ?? ""
         if ChatAgentPrefs.all.contains(toml), toml != mirror {
-            UserDefaults.standard.set(toml, forKey: ChatAgentPrefs.defaultKey)
+            defaults.set(toml, forKey: ChatAgentPrefs.defaultKey)
         } else if toml.isEmpty, ChatAgentPrefs.all.contains(mirror), mirror != "claude" {
             let path = commandemPath?()
             Task.detached(priority: .utility) {
@@ -166,20 +170,26 @@ final class PrefsSync {
         for attempt in 0..<2 {
             if attempt > 0 { try? await Task.sleep(nanoseconds: 5_000_000_000) }
             guard expectedRevision == savedSettingsRevision else { return }
-            let r = await CommandemExec.capture(commandemPath: commandemPath?(),
-                                                ["prefs", "--json"])
+            let path = commandemPath?()
+            let r: (ok: Bool, output: String)
+            if let fetchPrefs {
+                r = await fetchPrefs(path)
+            } else {
+                let c = await CommandemExec.capture(commandemPath: path, ["prefs", "--json"])
+                r = (c.ok, c.output)
+            }
             guard expectedRevision == savedSettingsRevision else { return }
             guard r.ok, let d = r.output.data(using: .utf8) else { continue }
             let dec = JSONDecoder()
             dec.keyDecodingStrategy = .convertFromSnakeCase
             guard let env = try? dec.decode(Envelope.self, from: d) else { return }
             adoptLaunchAutoResumeAfterLimit(env.settings.autoResumeAfterLimit,
-                                           expectedRevision: expectedRevision)
+                                           expectedRevision: expectedRevision, defaults: defaults)
             if let widgets = env.settings.homeWidgets, !widgets.isEmpty {
                 let encoded = HomeLayout(encoded: widgets).normalized().encoded
-                if UserDefaults.standard.string(forKey: HomeLayout.key) != encoded {
+                if defaults.string(forKey: HomeLayout.key) != encoded {
                     guard expectedRevision == savedSettingsRevision else { return }
-                    UserDefaults.standard.set(encoded, forKey: HomeLayout.key)
+                    defaults.set(encoded, forKey: HomeLayout.key)
                 }
             }
             if let fw = env.settings.focusWindow, let secs = Self.parseGoDuration(fw) {
@@ -210,13 +220,13 @@ final class PrefsSync {
             // so the two defaults could silently disagree (395.1).
             guard expectedRevision == savedSettingsRevision else { return }
             adoptDefaultAgent(env.settings.agent ?? "")
-            adoptLaunchAutonomy(env.settings.autonomy, expectedRevision: expectedRevision)
+            adoptLaunchAutonomy(env.settings.autonomy, expectedRevision: expectedRevision, defaults: defaults)
             let toml = env.settings.defaultMode ?? ""
-            let mirror = UserDefaults.standard.string(forKey: ChatModePrefs.defaultKey) ?? ""
+            let mirror = defaults.string(forKey: ChatModePrefs.defaultKey) ?? ""
             if !toml.isEmpty, toml != mirror {
                 guard expectedRevision == savedSettingsRevision else { return }
                 lastSeen = toml
-                UserDefaults.standard.set(toml, forKey: ChatModePrefs.defaultKey)
+                defaults.set(toml, forKey: ChatModePrefs.defaultKey)
             } else if toml.isEmpty, !mirror.isEmpty, mirror != "default" {
                 // First sync on a machine where only the app pref exists:
                 // seed the TOML side once so the CLI agrees from now on.

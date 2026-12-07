@@ -47,4 +47,37 @@ final class PrefsSyncLaunchAutonomyTests: XCTestCase {
             XCTAssertNil(PrefsSync.launchAutonomy(fromPrefsJSON: Data(#"{"settings":{}}"#.utf8)))
         }
     }
+
+    /// The real launch entry: start(commandemPath:) fetches prefs (faked here),
+    /// decodes the envelope and adopts. No CLI is run and the real defaults
+    /// domain is never touched.
+    func testLaunchEntryAdoptsTheFetchedAutonomyIntoTheSuite() async throws {
+        let suite = "launch-entry-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let sync = PrefsSync()
+        sync.defaults = defaults
+        var fetches = 0
+        sync.fetchPrefs = { _ in
+            fetches += 1
+            return (true, #"{"settings":{"autonomy":"guarded"}}"#)
+        }
+        let launch = try XCTUnwrap(sync.start(commandemPath: { nil }))
+        await launch.value
+        XCTAssertEqual(fetches, 1)
+        XCTAssertEqual(defaults.string(forKey: ChatAutonomyPrefs.key), "guarded")
+        XCTAssertEqual(ChatAutonomyPrefs.effective(agent: "claude", defaults: defaults), "guarded")
+    }
+
+    func testLaunchEntryKeepsAnExplicitAppChoice() async throws {
+        let suite = "launch-entry-keep-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("full", forKey: ChatAutonomyPrefs.key)
+        let sync = PrefsSync()
+        sync.defaults = defaults
+        sync.fetchPrefs = { _ in (true, #"{"settings":{"autonomy":"guarded"}}"#) }
+        await (try XCTUnwrap(sync.start(commandemPath: { nil }))).value
+        XCTAssertEqual(defaults.string(forKey: ChatAutonomyPrefs.key), "full")
+    }
 }
