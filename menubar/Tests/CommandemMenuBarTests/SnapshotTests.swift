@@ -314,6 +314,7 @@ final class SnapshotTests: XCTestCase {
         expected += BadgeIconSnapshotCatalog.names
         // Bridge and Review dashboards: empty, busy, many and filtered, Midnight and Paper.
         expected += DashboardSnapshotCatalog.names
+        expected += ReviewDiffSnapshotCatalog.names
         expected += CoordinationTileFixture.states.map { "coordination-\($0).png" }
         expected += SquadronLaunchSnapshotCatalog.names
         expected += BotsSnapshotCatalog.names
