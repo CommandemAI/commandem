@@ -17,3 +17,8 @@ This tester build requires an Apple silicon Mac with macOS 14 or later. Use the 
 ## Send feedback
 
 Reply through the same private channel as your invitation. Include the app version and build from About, your macOS version, the agent, the checklist step, what you expected, and what happened. If you attach a screenshot or excerpt, remove account identifiers, credentials, and private project details first.
+
+To include diagnostics, run `commandem support bundle --apply` in Terminal.
+It writes a redacted ZIP to your Desktop when that folder exists and prints
+the saved path. The command never uploads the file. Review the ZIP before
+attaching it to your private reply.
