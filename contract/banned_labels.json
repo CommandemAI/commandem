@@ -99,6 +99,10 @@
       "reason": "this is the concept label table itself: it defines both words, Account for a provider sign-in and Profile for an agent identity card, and a test pins each pair to contract/vocab.json concept_labels"
     },
     {
+      "entry": "menubar/Sources/CommandemMenuBar/AdmiralTab.swift#8829ed6f5ba2  \"Commander\"",
+      "reason": "the handoff parser also accepts the old name Commander as a hidden alias of the Admiral so older messages still hand off; the string is matched input, never displayed to the owner"
+    },
+    {
       "entry": "menubar/Sources/CommandemMenuBar/AgentPictureGeneration.swift#f7efe326bce3  \"profile\" \"image-provider\" \"--json\"",
       "reason": "profile is the agent identity card (the commandem profile verb); this literal is argv or a setup hint naming that verb, not a provider account label"
     },
@@ -165,6 +169,10 @@
     {
       "entry": "menubar/Sources/CommandemMenuBar/CollaborationSavedDestinations.swift#e25541668579  \"Current account\" \"Current Profile\"",
       "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/CommanderSummon.swift#02695dbb5ded  \"Admiral\" \"Commander\"",
+      "reason": "Commander is the old name of the Admiral and stays as a hidden typed and spoken alias so older notes and habits still reach the one agent; it is matched, never shown as a label"
     },
     {
       "entry": "menubar/Sources/CommandemMenuBar/CommentDestination.swift#103d92fef2ac  \"provider\" \"local_markdown\" \"account\" \"profile\"",

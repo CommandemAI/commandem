@@ -40,8 +40,8 @@ enum CommanderSummon {
     /// nothing to delegate, so it sends as an ordinary message.
     static func parse(_ raw: String, agentName: String) -> String? {
         if let task = parseExact(raw, agentName: agentName) { return task }
-        // The owner-facing name is Admiral; `@admiral` is an alias for the same
-        // super-agent and `@commander` keeps working.
+        // The owner-facing name is Admiral; `@admiral` and the older `@commander` are aliases for the
+        // same super-agent whatever name is configured.
         for alias in aliases where alias.lowercased() != agentName.lowercased() {
             if let task = parseExact(raw, agentName: alias) { return task }
         }
@@ -50,7 +50,23 @@ enum CommanderSummon {
 
     /// Extra names that summon the same agent (the configured name, Commander by default, always works too; the
     /// delegation target stays the `commander` subagent).
-    static let aliases = ["Admiral"]
+    static let aliases = ["Admiral", "Commander"]
+
+    /// The ONE persona definition behind the Admiral chat, an in-place summon and the `commander`
+    /// sub-agent alias (.claude/agents/admiral.md).
+    static let personaSlug = "admiral"
+
+    /// True for the two names of the fleet orchestrator: Admiral, and its older name Commander.
+    static func isOrchestratorName(_ name: String) -> Bool {
+        let n = slug(name)
+        return n == "admiral" || n == "commander"
+    }
+
+    /// The sub-agent a name delegates to: Admiral and Commander share the one persona; a name the
+    /// owner chose keeps its own slug (the renamed agent file).
+    static func target(forName name: String) -> String {
+        isOrchestratorName(name) ? personaSlug : slug(name)
+    }
 
     private static func parseExact(_ raw: String, agentName: String) -> String? {
         let name = agentName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -93,7 +109,7 @@ enum CommanderSummon {
     static func delegationPrompt(task: String, agentName: String) -> String {
         // A slash command ("/compact") is the provider's own command: bare, never wrapped.
         if task.hasPrefix("/") { return task }
-        return "Use the \(slug(agentName)) subagent to handle this request:\n\n\(task)"
+        return "Use the \(target(forName: agentName)) subagent to handle this request:\n\n\(task)"
     }
 
     /// The bytes sent to claude for a message the composer is sending: the

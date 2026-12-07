@@ -39,14 +39,34 @@ final class CommanderSummonTests: XCTestCase {
     func testRespectsAConfiguredName() {
         // A renamed agent is addressed by ITS name, not the default.
         XCTAssertEqual(CommanderSummon.parse("@Rex fix the build", agentName: "Rex"), "fix the build")
-        XCTAssertNil(CommanderSummon.parse("@Commander fix the build", agentName: "Rex"))
+        // The old name stays a hidden alias of the Admiral whatever name is configured.
+        XCTAssertEqual(CommanderSummon.parse("@Commander fix the build", agentName: "Rex"), "fix the build")
+        XCTAssertNil(CommanderSummon.parse("@Bob fix the build", agentName: "Rex"))
     }
 
     func testDelegationPromptTargetsTheSubagentSlug() {
         let p = CommanderSummon.delegationPrompt(task: "run health", agentName: "Commander")
-        XCTAssertTrue(p.contains("commander subagent"), "delegation must name the subagent slug: \(p)")
+        XCTAssertTrue(p.contains("admiral subagent"), "Commander is the old name of the Admiral persona: \(p)")
         XCTAssertTrue(p.contains("run health"))
         // Multi-word name slugs to kebab-case (matches Go normalizeAgentName).
         XCTAssertEqual(CommanderSummon.slug("HAL 9000"), "hal-9000")
+    }
+
+    // Stage 6 (Mission m-004f079c): @admiral and @commander are one agent.
+    func testAdmiralAndCommanderResolveToTheSameTarget() {
+        for typed in ["@admiral", "@Admiral", "@commander", "@Commander"] {
+            XCTAssertEqual(CommanderSummon.parse("\(typed) run health", agentName: "Commander"), "run health", typed)
+            XCTAssertEqual(CommanderSummon.parse("\(typed) run health", agentName: "Admiral"), "run health", typed)
+        }
+        let viaAdmiral = CommanderSummon.delegationPrompt(task: "t", agentName: "Admiral")
+        let viaCommander = CommanderSummon.delegationPrompt(task: "t", agentName: "Commander")
+        XCTAssertEqual(viaAdmiral, viaCommander, "one target for both names")
+        XCTAssertTrue(viaAdmiral.contains("admiral subagent"))
+        XCTAssertEqual(CommanderSummon.target(forName: "Admiral"), CommanderSummon.target(forName: "commander"))
+    }
+
+    func testACustomNameKeepsItsOwnTarget() {
+        XCTAssertEqual(CommanderSummon.target(forName: "Rex"), "rex")
+        XCTAssertTrue(CommanderSummon.delegationPrompt(task: "t", agentName: "Rex").contains("rex subagent"))
     }
 }
