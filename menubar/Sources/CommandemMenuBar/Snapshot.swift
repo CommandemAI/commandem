@@ -10513,6 +10513,16 @@ enum Snapshot {
                 }
             }
         }
+        // The empty first window names the next step (2026-12-07); a populated
+        // registry keeps the ordinary placeholder (control).
+        for (name, firstRun) in [("empty", true), ("with-projects", false)] {
+            for (scheme, dark) in [("dark", true), ("light", false)] {
+                shot("86b-first-run-window-\(name)-\(scheme)", into: dir, size: CGSize(width: 520, height: 300)) {
+                    NoProjectPlaceholder(firstRun: firstRun, addProject: {}, openBridge: {})
+                        .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+        }
         trace("87-review-hosted")
         shot("87-review-hosted", into: dir, size: CGSize(width: 760, height: 620)) {
             SuperPaneChrome(title: WorkPane.review.title, icon: WorkPane.review.icon, host: WorkPaneHost(), contentKey: "review") {
