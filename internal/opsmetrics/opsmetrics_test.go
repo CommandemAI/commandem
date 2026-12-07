@@ -104,9 +104,41 @@ func TestSamplesAndDailyRoundTrip(t *testing.T) {
 	if err != nil || prev == nil || prev.SupportBytes != 1000 {
 		t.Fatalf("yesterday's line: %+v %v", prev, err)
 	}
-	if g := Collect(Inputs{Now: now, Support: DiskUsage{Bytes: 5000}, PrevDaily: prev}).Snapshot.GrowthPerDay; g != 4000 {
-		t.Fatalf("growth = %d, want 4000", g)
+	if g := Collect(Inputs{Now: now, Support: DiskUsage{Bytes: 5000}, PrevDaily: prev}).Snapshot.GrowthPerDay; g != 0 {
+		t.Fatalf("growth with legacy baseline = %d, want unavailable", g)
 	}
+	complete, err := ReadDaily(dp, "2026-12-07")
+	if err != nil || complete == nil {
+		t.Fatalf("complete daily row: %+v %v", complete, err)
+	}
+	for _, test := range []struct {
+		name string
+		size DiskUsage
+		want int64
+	}{
+		{"complete", DiskUsage{Bytes: 9000}, 4000},
+		{"partial", DiskUsage{Bytes: 9000, Partial: true}, 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := Collect(Inputs{Now: now, Support: test.size, PrevDaily: complete})
+			if g := got.Snapshot.GrowthPerDay; g != test.want {
+				t.Fatalf("growth = %d, want %d", g, test.want)
+			}
+		})
+	}
+	partialDay := now.AddDate(0, 0, 1)
+	partial := Collect(Inputs{Now: partialDay, Support: DiskUsage{Bytes: 9000, Partial: true}})
+	if wrote, err := AppendDaily(dp, partial, partialDay); err != nil || !wrote {
+		t.Fatalf("partial daily write: %v %v", wrote, err)
+	}
+	prevPartial, err := ReadDaily(dp, "2026-12-08")
+	if err != nil || prevPartial == nil || prevPartial.SupportComplete {
+		t.Fatalf("partial daily row: %+v %v", prevPartial, err)
+	}
+	if g := Collect(Inputs{Now: partialDay.AddDate(0, 0, 1), Support: DiskUsage{Bytes: 12000}, PrevDaily: prevPartial}).Snapshot.GrowthPerDay; g != 0 {
+		t.Fatalf("growth with partial baseline = %d, want unavailable", g)
+	}
+
 }
 
 // The walk stops at its entry cap and says the size is a lower bound.
