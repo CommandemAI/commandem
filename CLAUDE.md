@@ -112,8 +112,34 @@ Asking the owner
   health, fixed in place). Outpost: a remote machine. Crew: a saved set of
   persona tabs. Squadron: a temporary group of agents on one job. Log: the
   activity feed. The app follows Plan, then Bridge, then Review.
-- Kept: Mission, Campaign, Operation, Theater, Commander, Debrief, Review,
+- Kept: Mission, Campaign, Operation, Theater, Admiral, Debrief, Review,
   Plan, run, Role. Do not reintroduce Team, Swarm, Runs or Monitor as labels.
+  Do not call the fleet orchestrator Commander: its name is Admiral. The old
+  name stays only as a hidden alias (`@commander`, the `commander` sub-agent
+  name, the `commander` template slug), and `admiral` and `commander` are not
+  valid squadron member names.
+- Admiral and Coordinator are two roles. The Admiral is the one fleet
+  orchestrator, one persona definition (`.claude/agents/admiral.md`) behind the
+  Admiral chat, the in-place `@admiral` summon and the `commander` alias. It
+  stays above the work: owner decisions, approvals and the fleet view. It does
+  quick checks and decisions inline and hands diagnosis, research, audits and
+  multi-file reading to sub-agents or to the Coordinator, so its own context
+  stays small. The Coordinator is separate and is held by one lane at a time
+  (the Commandem build lane or a squadron lead). Every client shows one
+  current Coordinator, and it moves by handoff. As self-serve `next`, the merge
+  queue and the idle-lane trigger land, the Coordinator role shrinks. Do not
+  merge the Coordinator into the Admiral.
+- One word per concept (`concept_labels` in `contract/vocab.json`; the
+  banned-label lint, `scripts/banned_labels.cjs`, enforces it). Account: a
+  provider sign-in. Profile: an agent's identity card (name, picture, tags).
+  Persona: an agent definition. Guardrails: the security posture. Member: one
+  slot in a Squadron template. Tier: a model tier (super, worker, research,
+  trivial). Loadout: the saved agent, model and effort preset per Tier.
+  Never say "Profile" for a sign-in, "guardrail profile" or "security
+  persona" for Guardrails, or "Role" for a Member or a Tier. Role stays as a
+  chat tab's operator-note role and as the agent editor's "Role" picker. Crew has no UI label until it has a runtime. These are labels only:
+  verbs (`account`, `profile`, `persona`), flags, stored keys and `--json`
+  keep their names.
 - The Google command-line agent is shown as "Gemini"; "Antigravity" is a separate agent. Do not label either with the other's name.
 - Brand is "Commandem"; the binary, verbs and code stay lowercase.
 

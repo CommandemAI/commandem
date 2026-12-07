@@ -46,23 +46,25 @@ enum MentionCommands {
     /// The reserved name of the Admiral chat (`commandem admiral register`).
     static let admiralHandle = "admiral"
 
-    /// `@admiral` is offered in every chat except the Admiral itself (a
-    /// self-mention is hidden). It does not depend on the Admiral chat having
-    /// been opened yet: a typed `@admiral` creates it through AdmiralTab.handoff.
-    /// If the Commander persona is itself named "admiral", one row is listed.
+    /// ONE `@admiral` entry (Stage 6: Commander merged into the Admiral). It summons the Admiral, the
+    /// same agent as the Admiral chat; `@commander` still works as a hidden alias and is never listed.
+    /// It is hidden inside the Admiral chat (a self-mention). A name the owner chose for the agent is
+    /// offered as well, since it summons the same agent.
     static func entries(commander: String, agents: [String], insideAdmiral: Bool = false) -> [MentionEntry] {
         var out: [MentionEntry] = []
         if !insideAdmiral {
             out.append(MentionEntry(handle: admiralHandle, kind: .command,
-                                    detail: "Send to the Admiral chat",
+                                    detail: "Summon the Admiral here",
                                     caption: AdmiralBranding.name, leadingOnly: true))
-        }
-        if !commander.isEmpty && !(commander.lowercased() == admiralHandle && !insideAdmiral) {
-            out.append(MentionEntry(handle: commander, kind: .command, detail: "Summon the Commander agent here",
-                                    leadingOnly: true))
+            if !commander.isEmpty && !CommanderSummon.isOrchestratorName(commander) {
+                out.append(MentionEntry(handle: commander, kind: .command,
+                                        detail: "Summon the Admiral here (your name for it)",
+                                        leadingOnly: true))
+            }
         }
         out.append(MentionEntry(handle: "super", kind: .command, detail: "Run this turn on the super model"))
-        for a in agents where a.lowercased() != commander.lowercased() && a.lowercased() != "super" {
+        for a in agents where a.lowercased() != commander.lowercased() && a.lowercased() != "super"
+            && !CommanderSummon.isOrchestratorName(a) {
             out.append(MentionEntry(handle: a, kind: .command, agent: a,
                                     detail: "Send this message to \(ChatAgentPrefs.label(a))",
                                     leadingOnly: true))

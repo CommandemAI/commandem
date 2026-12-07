@@ -71,6 +71,8 @@ var (
 	ErrNewerSchema = errors.New("squadron file was written by a newer commandem")
 	ErrClosed      = errors.New("squadron is closed")
 	ErrNoMember    = errors.New("member not found")
+	// ErrReservedMemberName: admiral and commander name the fleet orchestrator.
+	ErrReservedMemberName = errors.New("reserved member name")
 	// errNoChange is returned from an Update callback to skip the write.
 	errNoChange = errors.New("no change")
 )

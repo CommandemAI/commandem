@@ -37,8 +37,11 @@ final class VoiceCommandTests: XCTestCase {
         XCTAssertEqual(VoiceCommand.explicitRequest(
             in: "Computer status Pathem", agentName: "Computer"),
                        "status Pathem")
+        // Commander is the old name of the Admiral and stays a hidden spoken alias.
+        XCTAssertEqual(VoiceCommand.explicitRequest(
+            in: "Commander status Pathem", agentName: "Computer"), "status Pathem")
         XCTAssertNil(VoiceCommand.explicitRequest(
-            in: "Commander status Pathem", agentName: "Computer"))
+            in: "Pathem status Pathem", agentName: "Computer"))
     }
 
     func testVoiceWakeWordAcceptsBoundedRecognitionVariants() {

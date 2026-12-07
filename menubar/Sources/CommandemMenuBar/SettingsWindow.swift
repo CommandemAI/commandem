@@ -295,7 +295,7 @@ struct SettingsWindowView: View {
     @AppStorage(CustomMessages.thinkingWordsKey) private var thinkingWords = ""
     @AppStorage(CustomMessages.replyingLabelKey) private var replyingLabel = ""
     // Chat behavior (previously reachable only from the composer bar).
-    // The fleet agent's display name (default "Commander"). Product surface only:
+    // The fleet agent's display name (default "Admiral"). Product surface only:
     // substituted into chat + notification copy, never a model persona prompt,
     // never renames engine attribution. Two-way synced with settings.toml
     // `agent_name` (adopt at launch via PrefsSync; write-through on commit).

@@ -195,7 +195,7 @@ type Preferences struct {
 	// AgentName is the user-facing NAME of the fleet orchestration agent -- the
 	// identity the app speaks AS in the copy commandem itself owns (the chat
 	// empty state, fleet notifications). Empty means the built-in default
-	// "Commander". This is
+	// "Admiral". This is
 	// PRODUCT SURFACE, not a persona prompt: it is substituted into UI copy only
 	// and is NEVER injected into a model invocation, and it NEVER renames engine
 	// attribution ("via claude opus" / "via codex" stays honest). The app reads
@@ -511,12 +511,13 @@ type HooksPref struct {
 }
 
 // DefaultAgentName is the built-in name of the fleet orchestration agent when
-// AgentName is unset. "Commander" is the unified super-agent (owner decision
-// 2026-09-10): the identity that speaks in the UI IS the fleet orchestrator
-// subagent (.claude/agents/commander.md), not a display-name over a separately
-// named "computer" agent. It ties to the command-robot mascot. (The earlier
-// default was "Em", the -em family label, when the two were split.)
-const DefaultAgentName = "Commander"
+// AgentName is unset. The fleet orchestrator is the Admiral (owner decision
+// 2026-12-03; it was Commander, which merged into the Admiral): the identity that
+// speaks in the UI IS the orchestrator subagent (.claude/agents/admiral.md), not a
+// display-name over a separately named agent. It ties to the command-robot mascot.
+// Only the value used when NOTHING is saved changed: a saved agent_name, including
+// "Commander", is read as saved and never rewritten.
+const DefaultAgentName = "Admiral"
 
 // MaxAgentNameLen bounds the display name (it is chrome, not prose).
 const MaxAgentNameLen = 40

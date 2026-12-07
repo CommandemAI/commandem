@@ -9,7 +9,7 @@ import (
 
 // The Commander persona (shown to the owner as Admiral) must carry the
 // standing dispatch trigger and the pre-dispatch check, in both its sources:
-// the shipped template and the repo's own .claude/agents/commander.md.
+// the shipped template and the repo's own .claude/agents/admiral.md.
 var dispatchTriggerWant = []string{
 	"## Dispatch trigger",
 	"2 or more file-disjoint tasks",
@@ -18,6 +18,13 @@ var dispatchTriggerWant = []string{
 	"commandem usage --fleet --json",
 	"commandem workbench ls",
 	"commandem squadron ls",
+}
+
+// The Admiral persona also keeps its own context small (owner instruction 2026-12-03).
+var admiralInlineWant = []string{
+	"## Keep your own context small",
+	"quick checks and decisions INLINE",
+	"diagnosis, research, audits and multi-file reading to sub-agents or to the coordinator",
 }
 
 func TestCommanderTemplateHasDispatchTrigger(t *testing.T) {
@@ -32,14 +39,14 @@ func TestCommanderTemplateHasDispatchTrigger(t *testing.T) {
 	}
 }
 
-func TestCommanderAgentFileHasDispatchTrigger(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", ".claude", "agents", "commander.md"))
+func TestAdmiralAgentFileHasDispatchTrigger(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", ".claude", "agents", "admiral.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, w := range dispatchTriggerWant {
 		if !strings.Contains(string(b), w) {
-			t.Errorf(".claude/agents/commander.md missing %q", w)
+			t.Errorf(".claude/agents/admiral.md missing %q", w)
 		}
 	}
 }

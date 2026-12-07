@@ -25,17 +25,20 @@ final class MentionRouteTests: XCTestCase {
         XCTAssertEqual(route.remainder, "inspect @gemini")
     }
 
-    func testCommanderKeepsItsOwnPath() {
-        let text = "@Commander inspect"
-        XCTAssertNil(MentionRoute.parse(text, knownAgents: MentionRoute.agents + ["commander"]).agent)
-        XCTAssertEqual(CommanderSummon.parse(text, agentName: "Commander"), "inspect")
+    func testAdmiralAndItsOldNameKeepTheirOwnPath() {
+        for text in ["@Commander inspect", "@Admiral inspect"] {
+            XCTAssertNil(MentionRoute.parse(text, knownAgents: MentionRoute.agents + ["commander", "admiral"]).agent, text)
+            XCTAssertEqual(CommanderSummon.parse(text, agentName: "Commander"), "inspect", text)
+        }
     }
-    func testTypeaheadOffersCommanderFirstAndEveryAdapter() {
-        XCTAssertEqual(MentionRoute.completions(query: "", commander: "Commander", knownAgents: MentionRoute.agents),
-                       ["@Commander ", "@claude ", "@codex ", "@antigravity ", "@gemini ", "@goose ", "@local "],
-                       "Antigravity is listed before Gemini (owner decision: Antigravity over Gemini)")
-        XCTAssertEqual(MentionRoute.completions(query: "CO", commander: "Commander", knownAgents: MentionRoute.agents),
-                       ["@Commander ", "@codex "])
+    func testTypeaheadOffersAdmiralFirstAndEveryAdapter() {
+        // The old name is a hidden alias: typeahead offers Admiral for either default name.
+        for name in ["Commander", "Admiral"] {
+            XCTAssertEqual(MentionRoute.completions(query: "", commander: name, knownAgents: MentionRoute.agents),
+                           ["@Admiral ", "@claude ", "@codex ", "@antigravity ", "@gemini ", "@goose ", "@local "], name)
+            XCTAssertEqual(MentionRoute.completions(query: "CO", commander: name, knownAgents: MentionRoute.agents),
+                           ["@codex "], name)
+        }
     }
 
     @MainActor
