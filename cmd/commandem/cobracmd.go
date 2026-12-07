@@ -1963,6 +1963,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("all", false, "Include clean projects in the output.")
 				fs.String("tag", "", "Filter to projects with this tag.")
 				fs.String("group", "", "Filter to projects in this group.")
+				fs.String("branch", "", "Show one branch (merge base with HEAD through <ref>) as a per-file diff for <pattern>. With --json: key branch_diff.")
 			}, cmdDiff)),
 		withProjectCompletion(leafCobra("pull [flags] [<pattern>]",
 			"Run git pull across all (or one) registered project(s).",
