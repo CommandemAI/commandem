@@ -306,3 +306,17 @@ func TestAdmiralStaffStartRejectsUnknownRole(t *testing.T) {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
 	}
 }
+
+// The app cannot start a seat chat yet, so a valid role is refused up front:
+// no board, no intent, no app open, clean stdout.
+func TestAdmiralStaffStartIsNotAvailableYet(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	out, stderr, code := c.run("admiral", "staff", "start", "auditor")
+	if code == 0 || out != "" || !strings.Contains(stderr, "commandem: staff chat launch is not available in this build") {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(supportPath(c.home), "orchestration", "staff")); !os.IsNotExist(err) {
+		t.Fatalf("a refused launch must write no staff state: %v", err)
+	}
+}
