@@ -4,6 +4,14 @@ import SwiftUI
 // squadron templates (list, builder, version history, Apply to project). Renders
 // and dispatches only; BotsModel and the swarm verbs do the work.
 
+/// Visible words for a squadron template slot (owner decision 2026-12-03:
+/// Member, was Role). Stored keys (roles[].role, by_role) and the `roles` verb
+/// are unchanged. Stage6MemberLabelsTests pins these to contract/vocab.json.
+enum BotsSectionLabels {
+    static let membersHeading = "Members"
+    static let addMember = "Add member"
+}
+
 struct BotsSectionView<Personas: View>: View {
     @ObservedObject var model: BotsModel
     let project: String
@@ -131,12 +139,12 @@ struct BotsSectionContent<Personas: View>: View {
             TextField("What it is for", text: d.description)
                 .textFieldStyle(.roundedBorder)
             if let why = d.wrappedValue.unsupportedReason { BotsNote(text: why) }
-            Text("Roles").font(.subheadline.weight(.semibold))
+            Text(BotsSectionLabels.membersHeading).font(.subheadline.weight(.semibold))
             ForEach(Array(d.wrappedValue.workers.enumerated()), id: \.element.id) { index, worker in
                 workerCard(index: index, id: worker.id, draft: d)
             }
             if d.wrappedValue.unsupportedReason == nil {
-                Button("Add role") { model.draft?.addWorker() }
+                Button(BotsSectionLabels.addMember) { model.draft?.addWorker() }
                     .accessibilityIdentifier("bots.builder.addRole")
             }
             if let p = d.wrappedValue.leaderProblem, d.wrappedValue.unsupportedReason == nil {

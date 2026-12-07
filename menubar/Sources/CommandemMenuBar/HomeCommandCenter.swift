@@ -774,7 +774,7 @@ struct PostureChip: View {
             .padding(.horizontal, 6).padding(.vertical, 2)
             .background((lifted ? StatusPalette.bad : Color.secondary).opacity(0.10),
                         in: Capsule())
-            .help("The standing agent guardrails: guardrail profile, hard-floor mode, and unsafe_allow lifts. Edit with commandem persona / commandem policy.")
+            .help("The standing agent guardrails: the Guardrails level, hard-floor mode, and unsafe_allow lifts. Edit with commandem persona / commandem policy.")
     }
 }
 

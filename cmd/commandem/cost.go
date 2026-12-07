@@ -201,7 +201,7 @@ func cmdCost(cmd *cobra.Command, args []string) int {
 	fmt.Println()
 	fmt.Println("  Share = each project's portion of the Claude archive estimate. On a")
 	fmt.Println("  flat-rate plan the $ is list-price analysis, NOT your provider bill.")
-	fmt.Println("  Provider/Profile rows above are separate receipt-reported run evidence.")
+	fmt.Println("  Provider account rows above are separate receipt-reported run evidence.")
 	fmt.Println("  `tokens` has the by-session / by-model breakdown.")
 	return 0
 }
@@ -293,7 +293,7 @@ func cmdCostSingle(pattern string, since time.Time, period string, jsonOut bool)
 	fmt.Printf("  est. vs list    ~%s\n", abbrevUSD(row.EstCostUSD))
 	fmt.Println()
 	fmt.Println("  The archive $ is an estimate vs LIST pricing, not your provider bill.")
-	fmt.Println("  Provider/Profile rows above are separate receipt-reported run evidence.")
+	fmt.Println("  Provider account rows above are separate receipt-reported run evidence.")
 	fmt.Printf("  `tokens %s` has the by-session / by-model breakdown.\n", p.Name)
 	return 0
 }
@@ -322,7 +322,7 @@ func renderProviderCosts(rows []providerRunAccounting, scope, period string) {
 	if period != "" {
 		span = "last " + period
 	}
-	title := "Provider/Profile reported run cost"
+	title := "Provider account reported run cost"
 	if scope != "" {
 		title += " for " + scope
 	}

@@ -29,7 +29,7 @@ enum PrivacyMode: String, Codable, CaseIterable, Identifiable {
         case .incognito:
             "Fresh session; Commandem-owned conversation artifacts are purged when it ends."
         case .strict:
-            "Incognito retention plus a no-training or local Profile. Unknown and training-eligible Profiles are blocked."
+            "Incognito retention plus a no-training or local Account. Unknown and training-eligible Accounts are blocked."
         }
     }
 
@@ -524,7 +524,7 @@ enum WorkModeApplier {
             commands: commands,
             appliesAppPresentation: scope == .app && mode.applicationPolicy == .full,
             warning: scope == .project && !mode.persona.isEmpty
-                ? "The guardrail profile and app appearance remain global; this project received routing and chat defaults only."
+                ? "The Guardrails level and app appearance remain global; this project received routing and chat defaults only."
                 : nil)
     }
 
@@ -760,7 +760,7 @@ struct WorkModesSettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Create High Throughput") { createHighThroughputDraft() }
                     .disabled(applying)
-                    .help("Save a routing-only clone with 16 requested workers. Copies selected routing, effort and Profile references; does not apply or start work.")
+                    .help("Save a routing-only clone with 16 requested workers. Copies selected routing, effort and Account references; does not apply or start work.")
                 if newlyCreatedID == draft.id {
                     Text("Created without applying. Review routing before applying to Global defaults.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -826,10 +826,10 @@ struct WorkModesSettingsView: View {
                     }
                 }
                 if AgentAccountProfiles.supports(draft.agent) {
-                    Picker("Account profile", selection: $draft.account) {
+                    Picker("Account", selection: $draft.account) {
                         ForEach(accounts) { Text($0.name).tag($0.name) }
                     }
-                    Text("Stores the profile name only. Authentication remains in the provider-owned profile.")
+                    Text("Stores the account name only. Authentication remains in the provider-owned account.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Divider()
@@ -840,13 +840,13 @@ struct WorkModesSettingsView: View {
                     }
                 }
                 Divider()
-                Text("Unattended Profiles").font(.subheadline.weight(.semibold))
+                Text("Unattended Accounts").font(.subheadline.weight(.semibold))
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                     ForEach(["claude", "codex", "gemini"], id: \.self) { provider in
                         GridRow {
                             Text(ChatAgentPrefs.label(provider))
                             Picker("Primary", selection: dictionaryBinding($draft.providerAccounts, provider)) {
-                                Text("Role default").tag("")
+                                Text(LoadoutWorkerPolicyLabels.tierDefault).tag("")
                                 ForEach(dispatchAccounts(provider: provider,
                                                          selected: draft.providerAccounts[provider] ?? "")) {
                                     Text($0.name).tag($0.name)
@@ -872,7 +872,7 @@ struct WorkModesSettingsView: View {
                         }
                     }
                 }
-                Text("Role values use agent/model@effort. Profile names select provider-owned credentials; a fallback only authorizes a receipted retry after quota exhaustion.")
+                Text("Role values use agent/model@effort. Account names select provider-owned credentials; a fallback only authorizes a receipted retry after quota exhaustion.")
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(8)
         }
@@ -1012,7 +1012,7 @@ struct WorkModesSettingsView: View {
         guard let row = modes.first(where: { $0.id == id }) else { return }
         draft = row
         loadAskFields()
-        status = id == newlyCreatedID ? "Created without applying. Routing, efforts and Profile references copied." : ""
+        status = id == newlyCreatedID ? "Created without applying. Routing, efforts and Account references copied." : ""
     }
 
     enum HighThroughputCreationError: Error, LocalizedError {
@@ -1065,7 +1065,7 @@ struct WorkModesSettingsView: View {
             customModes = WorkModeStore.custom()
             newlyCreatedID = clone.id
             selectedID = clone.id; draft = clone
-            status = "Created without applying. Routing, efforts and Profile references copied."
+            status = "Created without applying. Routing, efforts and Account references copied."
             NotificationCenter.default.post(name: .commandemWorkModeChanged, object: nil)
         } catch {
             status = (error as? HighThroughputCreationError)?.localizedDescription
@@ -1183,4 +1183,11 @@ extension WorkMode {
             ChatModePrefs.effective(permissionMode, agent: agent), agent: agent)
         return "\(agentLabel) · \(modelLabel) · \(modeLabel)"
     }
+}
+
+/// The Loadout worker policy's "no explicit Profile" choice follows the Tier
+/// (model strength) the Loadout sets (owner decision 2026-12-03: Tier, not
+/// Role). Pinned to contract/vocab.json concept_labels by Stage6MemberLabelsTests.
+enum LoadoutWorkerPolicyLabels {
+    static let tierDefault = "Tier default"
 }

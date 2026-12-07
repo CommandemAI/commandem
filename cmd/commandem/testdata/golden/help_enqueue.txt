@@ -4,7 +4,7 @@ Usage:
   commandem enqueue [flags] <pattern> <task...>
 
 Flags:
-      --account string         Named provider Profile for this run (validated before queueing; empty = resolve at runner dispatch).
+      --account string         Named provider account for this run (validated before queueing; empty = resolve at runner dispatch).
       --agent string           Provider override (empty = role binding).
       --effort string          Claude effort (low|medium|high; empty = default).
       --force                  Enqueue even if the project's checks are failing.

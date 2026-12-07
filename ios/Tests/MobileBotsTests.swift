@@ -103,6 +103,17 @@ final class MobileBotsTests: XCTestCase {
         for (id, pair) in want {
             XCTAssertEqual([labels[id]?["singular"], labels[id]?["plural"]], pair.map { Optional($0) }, id)
         }
+        // The client's own constants and the Bots wording follow vocab.json.
+        XCTAssertEqual(Set(MobileConceptLabels.all.keys), Set(labels.keys))
+        for (id, pair) in MobileConceptLabels.all {
+            XCTAssertEqual(pair.singular, labels[id]?["singular"], "\(id) singular")
+            XCTAssertEqual(pair.plural, labels[id]?["plural"], "\(id) plural")
+        }
+        let templates = try XCTUnwrap(labels["squadron_template"]?["plural"])
+        let loadouts = try XCTUnwrap(labels["loadout"]?["plural"])
+        XCTAssertEqual(MobileBotsScreen.templatesHeading, templates)
+        XCTAssertEqual(MobileBotsScreen.loadoutsHeading, loadouts)
+        XCTAssertEqual(MobileBotsScreen.readOnlyNote, "Read-only. \(templates) and \(loadouts) are authored on the Mac.")
     }
 
     private func decode(_ json: String) throws -> BotsResponse {

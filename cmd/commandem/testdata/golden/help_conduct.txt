@@ -26,7 +26,7 @@ Usage:
   commandem conduct [flags] <goal...>
 
 Flags:
-      --account string         Named provider Profile for every dispatched worker (validated per resolved agent).
+      --account string         Named provider account for every dispatched worker (validated per resolved agent).
       --agent string           Agent override (empty = role binding).
       --all                    Conduct across every registered project (the default candidate pool when no --group/--tag).
       --allow string           Lift SPECIFIC denylist entries for every run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.

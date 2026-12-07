@@ -1,5 +1,5 @@
 {
-  "_doc": "Banned user-facing labels, Mission m-004f079c Stage 6. Gemini is a separate agent from Antigravity and is never labeled legacy (owner decision 2026-12-04). Read by scripts/banned_labels.cjs (TS, Kotlin, Go CLI help) and ProductLanguageRolloutTests (Swift). allowlist = today's violations as path#hash12 of the literal text plus a preview (key = text before the first space; repeated literals repeat the entry); it may only shrink.",
+  "_doc": "Banned user-facing labels, Mission m-004f079c Stage 6. Gemini is a separate agent from Antigravity and is never labeled legacy (owner decision 2026-12-04). Read by scripts/banned_labels.cjs (TS, Kotlin, Go CLI help) and ProductLanguageRolloutTests (Swift). allowlist = today's violations as path#hash12 of the literal text plus a preview (key = text before the first space; repeated literals repeat the entry); it may only shrink. exemptions = permanent, reasoned exceptions (entry in the allowlist format plus a written reason); each must still match a literal and must carry a reason of at least 40 characters. They never grow without a reason; fix the label instead when it is user-facing copy.",
   "phrases": [
     "guardrail profile",
     "security personas?",
@@ -8,202 +8,291 @@
     "Gemini \\(API key, legacy\\)"
   ],
   "account_words": "\\b(accounts?|sign[- ]?in|sign[- ]?out|log ?in|provider)\\b",
-  "allowlist": [
-    "cmd/commandem/account.go#9314a41406a8  \"commandem: Antigravity logout is interactive and has no native comman",
-    "cmd/commandem/account.go#9a3347860d6c  \"commandem: account profiles are unavailable for --agent %s (supported",
-    "cmd/commandem/agentq.go#89adc9c131fc  \"commandem: --account for fleet-node enqueue is not supported until th",
-    "cmd/commandem/agentretry.go#3746d5b03baf  \"commandem: retry %s: source provider %q does not support named Profil",
-    "cmd/commandem/autopilot.go#90cbb4987cce  \"run_id: %s\\nworker: provider=%s profile=%s model=%s effort=%s\\nevalua",
-    "cmd/commandem/autopilot.go#ab1366a5e3a7  \"provider Profile quota exhausted\"",
-    "cmd/commandem/chatsearch.go#5390b7e9b9d2  \"session %q is ambiguous across selected projects or provider/Profile ",
-    "cmd/commandem/chatsearch.go#ceb45888ba36  \"Open a matched session: commandem sessions <project> --agent <provide",
-    "cmd/commandem/cobracmd.go#13750098d8bc  \"account\" \"\" \"Named provider Profile for every dispatched worker (vali",
-    "cmd/commandem/cobracmd.go#13750098d8bc  \"account\" \"\" \"Named provider Profile for every dispatched worker (vali",
-    "cmd/commandem/cobracmd.go#1a8077e02ac4  \"to-account\" \"\" \"Destination provider Profile (empty = default).\"",
-    "cmd/commandem/cobracmd.go#1aa032573ad3  \"account\" \"\" \"With roles set: bind this provider Profile (non-secret n",
-    "cmd/commandem/cobracmd.go#25dbdc2a1b4a  \"account\" \"\" \"Named account profile for Claude, Codex, or Gemini (empt",
-    "cmd/commandem/cobracmd.go#25dbdc2a1b4a  \"account\" \"\" \"Named account profile for Claude, Codex, or Gemini (empt",
-    "cmd/commandem/cobracmd.go#25dbdc2a1b4a  \"account\" \"\" \"Named account profile for Claude, Codex, or Gemini (empt",
-    "cmd/commandem/cobracmd.go#28778853c530  \"account\" \"\" \"Named provider Profile owning the session (empty = inher",
-    "cmd/commandem/cobracmd.go#298abd2d8ed0  \"fallback-account\" \"\" \"With roles set: declared quota fallback Profile",
-    "cmd/commandem/cobracmd.go#2e06fbc445e0  \"observe-mission-poll-health\" \"\" \"With planning: run the same bounded ",
-    "cmd/commandem/cobracmd.go#36af1b5985dd  \"check-account\" \"With --agent claude|codex: check native sign-in witho",
-    "cmd/commandem/cobracmd.go#479c22100098  \"all-accounts\" \"List sessions across every configured account profile.",
-    "cmd/commandem/cobracmd.go#4cfadb1ffc32  \"account\" \"\" \"Named provider Profile (validated).\"",
-    "cmd/commandem/cobracmd.go#65aae514c692  \"account\" \"\" \"Explicit destination Profile for a rerouted retry (valid",
-    "cmd/commandem/cobracmd.go#6be27b673c68  \"save-binding\" \"\" \"With planning: persist an explicit provider/Profile",
-    "cmd/commandem/cobracmd.go#6f39c268c8ef  \"account\" \"\" \"Named Profile for Claude, Codex, or Gemini (empty = defa",
-    "cmd/commandem/cobracmd.go#72d332bf7ab3  \"List stuck sessions across providers and Profiles; owned ones can `co",
-    "cmd/commandem/cobracmd.go#8982275460a1  \"Actions: plan (dry-run draft sized to real registry/roadmap/quota dat",
-    "cmd/commandem/cobracmd.go#8a0333754d99  \"from-account\" \"\" \"Source provider Profile (empty = default).\"",
-    "cmd/commandem/cobracmd.go#8c232ca6b790  \"profile [ls|show|rename|set-picture|generate|image-provider|names]\" \"",
-    "cmd/commandem/cobracmd.go#9045d54b1f74  \"provider\" \"Manage LLM API profiles and owner credential routes (crede",
-    "cmd/commandem/cobracmd.go#9cb2328e0763  \"account\" \"\" \"With evaluate: named Profile (default: inherited default",
-    "cmd/commandem/cobracmd.go#a3321f2fba91  \"account\" \"default\" \"Provider Profile identity for chat-create.\"",
-    "cmd/commandem/cobracmd.go#a6b8d1c35895  \"Provider/Profile reported run cost plus separately labelled Claude tr",
-    "cmd/commandem/cobracmd.go#a8b66d009ff0  \"account\" \"\" \"Fallback named Profile for legacy queued runs without an",
-    "cmd/commandem/cobracmd.go#b38608b4603b  \"account\" \"\" \"With test: Profile identity to display.\"",
-    "cmd/commandem/cobracmd.go#b9676cf45552  \"account\" \"\" \"Named Claude or Codex Profile (empty = inherited/default",
-    "cmd/commandem/cobracmd.go#bc9cece2f72c  \"persona [ls | show <name> | apply <name>]\" \"Guardrails (security pers",
-    "cmd/commandem/cobracmd.go#cc1fc361e7f3  \"agent\" \"claude\" \"Account provider: claude, codex, gemini, antigravity",
-    "cmd/commandem/cobracmd.go#cc5b8f5f03b2  \"account\" \"\" \"op adjust route: exact registered Profile; empty resets ",
-    "cmd/commandem/cobracmd.go#d3eb9827edf5  \"profile\" \"\" \"With --agent: boost items from this account profile. Als",
-    "cmd/commandem/cobracmd.go#d6f31da3c154  \"setup [agents|cli]\" \"`setup cli --install|--uninstall|--status` links",
-    "cmd/commandem/cobracmd.go#d81dfe5bc405  \"evaluator-account\" \"\" \"Named evaluator Profile (requires --evaluator-",
-    "cmd/commandem/cobracmd.go#da9d9e250a78  \"account\" \"\" \"Named provider Profile for this run (validated before qu",
-    "cmd/commandem/cobracmd.go#e373d526fc0f  \"Provider/Profile reported run tokens plus Claude archive session/mode",
-    "cmd/commandem/cobracmd.go#e4fbe7bdc01d  \"account\" \"\" \"Named provider Profile (empty = inherited default; unkno",
-    "cmd/commandem/cobracmd.go#fae624f9ccd4  \"account [action] [name]\" \"Manage native login and account profiles; G",
-    "cmd/commandem/collaboration_binding_remove.go#c739f113b13c  \"  destination: %s\\n  account / Profile: %s / %s\\n\"",
-    "cmd/commandem/collaboration_binding_setup.go#c0148b07adf6  \"Local Markdown destination setup preview\\n  effect: Configuration onl",
-    "cmd/commandem/collaboration_saved_comment_delivery.go#a0b5ca57dce5  \"Saved Local Markdown Comment delivery preview\\n  effect: Approved app",
-    "cmd/commandem/collaboration_saved_comment_preview.go#e21a56fed08f  \"Saved Local Markdown Comment preview\\n  effect: Preview only; apply u",
-    "cmd/commandem/collaboration_sync.go#07e6c9a5cd56  \"Delivery retry preview\\n  operation: %s\\n  destination: %s\\n  account",
-    "cmd/commandem/cost.go#a8ceef0f6cf9  \"Provider/Profile reported run cost\"",
-    "cmd/commandem/cost.go#e29b93240561  \"  Provider/Profile rows above are separate receipt-reported run evide",
-    "cmd/commandem/cost.go#e29b93240561  \"  Provider/Profile rows above are separate receipt-reported run evide",
-    "cmd/commandem/engine_turn.go#ceb82b543033  \"%s: Commandem's macOS seatbelt confines worker writes to the workspac",
-    "cmd/commandem/gate.go#14622d9ef6f8  \"commandem: provider and Profile belong to the existing chat epoch; se",
-    "cmd/commandem/observe.go#091536a29fd3  \"Profile \" \" exhausted \" \" provider quota\"",
-    "cmd/commandem/observe.go#87b633ab2b8b  \"Profile \" \" exhausted provider quota\"",
-    "cmd/commandem/op.go#fcf092fa1505  \"  lane %s: %s / %s / Profile %s (%s), configuration source=%s, super ",
-    "cmd/commandem/op_route.go#d05ed266b6c6  \"profile_unavailable\" \"select an existing unambiguous Profile in the l",
-    "cmd/commandem/op_route.go#e7b5adac3574  \"unknown_api_profile\" \"select an exactly registered API provider Profi",
-    "cmd/commandem/op_route.go#fe6a707713c5  \"unknown_api_profile\" \"repair or select the exactly registered API pro",
-    "cmd/commandem/planning_sync.go#71f0627430b9  \"github-repository\" \"connection-account\" \"connection-profile\" \"credent",
-    "cmd/commandem/planning_sync_github_migration.go#444c8072069a  \"GitHub connection account and Profile are required\"",
-    "cmd/commandem/planning_sync_mission_poll.go#893ee7ab948d  \"Mission polling account/login or Profile is invalid\"",
-    "cmd/commandem/providerturn.go#8a1987e1cdc7  \"profile\" \"\" \"named provider profile\"",
-    "cmd/commandem/providerturn.go#8fdbab0195f1  \"provider-turn requires --profile\"",
-    "cmd/commandem/replay.go#2441d9a21cd6  \"receipt changed provider without stamping the destination Profile\"",
-    "cmd/commandem/replay.go#7f92f2512b0b  \"transcript_identity_reconstructed\" \"legacy receipt lacks complete pro",
-    "cmd/commandem/setup_agents.go#3e61b5016015  \"configured\" \"local profile settings only; sign-in itself is unverifie",
-    "cmd/commandem/setup_agents.go#8d6af0e6932d  \"native profile status (commandem model --agent \" \" --check-account)\"",
-    "cmd/commandem/setup_projection.go#48a5f7c27554  \"agent-accounts\" \"agent profile readiness unconfirmed\" \"run commandem ",
-    "cmd/commandem/setup_projection.go#547526823572  \"agent-accounts\" \"%d agent profile(s) confirmed or not used\" \"\"",
-    "cmd/commandem/setup_projection.go#570082d83624  \"openai\" \"codex default-profile status unconfirmed (\" \"); no OPENAI_AP",
-    "cmd/commandem/setup_projection.go#ba476c365bcc  \"agent-accounts\" \"%d profile(s) need attention or are unconfirmed; %d ",
-    "cmd/commandem/setup_projection.go#d26a00995900  \"openai\" \"codex default-profile last real use failed authentication; n",
-    "cmd/commandem/setup_projection.go#daf2fbb1ef59  \"agent-accounts\" \"no agent profile observations\" \"\"",
-    "cmd/commandem/stalled.go#a9b6560028a3  \"\\nNudge an owned one: `commandem nudge <project>`. Adopt an external ",
-    "cmd/commandem/tokens.go#18813711a303  \"Provider/Profile run tokens\"",
-    "cmd/commandem/trace.go#40ba3c8486ce  \"no sessions in selected provider Profile\"",
-    "cmd/commandem/trace.go#d7ac0d6939ce  \"session prefix %q is ambiguous in selected provider Profile\"",
-    "cmd/commandem/trace.go#e87abc93dccd  \"session %q not found in selected provider Profile\"",
-    "cmd/commandem/transition_handback.go#18f44f02b56e  \"original provider Profile is unavailable\"",
-    "cmd/commandem/usage.go#b0f2313f4c2d  \"commandem: CLAUDE_CONFIG_DIR selects an unregistered Claude home; cho",
-    "ios/Sources/CommandemAPI+Destinations.swift#0c94eaab9303  \"adapters\":[],\"bindings\":[{\"binding\":{\"id\":\"demo-destination\",\"local_p",
-    "menubar/Sources/CommandemMenuBar/AgentAccountProfiles.swift#8ad39972d21a  \"Account profiles are unavailable for this agent.\"",
-    "menubar/Sources/CommandemMenuBar/AgentBuilderEditorView.swift#e4098a7a215f  \"Crew role: none\" \"\"",
-    "menubar/Sources/CommandemMenuBar/AgentModelPreferences.swift#c13316271e8e  \"Each profile uses the agent's documented state root, keeping authenti",
-    "menubar/Sources/CommandemMenuBar/AgentPictureGeneration.swift#f7efe326bce3  \"profile\" \"image-provider\" \"--json\"",
-    "menubar/Sources/CommandemMenuBar/AgentProfileSnapshots.swift#862d4a92fde4  \"none\" \"no image provider is set; choose gemini, openai or local in th",
-    "menubar/Sources/CommandemMenuBar/AgentProfilesModel.swift#187b715c5927  \"profile\" \"image-provider\" \"--command\" \"--json\"",
-    "menubar/Sources/CommandemMenuBar/AgentProfilesModel.swift#e13957d89f2e  \"profile\" \"image-provider\" \"--credential-ref\" \"--json\"",
-    "menubar/Sources/CommandemMenuBar/AgentProfilesModel.swift#f7efe326bce3  \"profile\" \"image-provider\" \"--json\"",
-    "menubar/Sources/CommandemMenuBar/AgentProfilesModel.swift#f7efe326bce3  \"profile\" \"image-provider\" \"--json\"",
-    "menubar/Sources/CommandemMenuBar/AgentProfilesView.swift#9cf4aecd3c7b  \"profiles.provider\"",
-    "menubar/Sources/CommandemMenuBar/AgentSetupController.swift#d2fd289dc5a8  \"setup\" \"--json\" \"--only\" \"agent.\\(identity.provider).\\(identity.profi",
-    "menubar/Sources/CommandemMenuBar/AgentSetupObservation.swift#a118cbd6009f  \"agent.\\(provider).\\(profile)\" \"agent\"",
-    "menubar/Sources/CommandemMenuBar/AgentSetupView.swift#99a9aaa0e03f  \"Use the existing native sign-in flow and its explicit connection chec",
-    "menubar/Sources/CommandemMenuBar/AgentSetupView.swift#a35ed494e7a9  \"Account checks here apply to this Profile. Managing another Profile d",
-    "menubar/Sources/CommandemMenuBar/AgentSetupView.swift#adbc86b7867f  \"Sign-in is required for this Profile.\"",
-    "menubar/Sources/CommandemMenuBar/AgentSetupView.swift#b0c9c4dd17ee  \"Checks installed tools and registered agent Profiles. No sign-in or m",
-    "menubar/Sources/CommandemMenuBar/AgentSetupView.swift#f0a521b5184c  \"Use the provider’s native sign-in flow, then explicitly check the sel",
-    "menubar/Sources/CommandemMenuBar/AgentsDialog.swift#6b4c77af9904  \"profile=\\(account)\"",
-    "menubar/Sources/CommandemMenuBar/ChatComposerViews.swift#98d91d7f84e1  \"No exact percentage is cached for this Profile yet. Refresh runs one ",
-    "menubar/Sources/CommandemMenuBar/ChatPromptQuality.swift#eda3fb9b05f5  \"commandem.chatPromptQuality.profile.\\(agent.utf8.count):\\(agent).\\(ac",
-    "menubar/Sources/CommandemMenuBar/ChatTabHoverCard.swift#3e0b83854086  \"Profile: \\(account)\"",
-    "menubar/Sources/CommandemMenuBar/CollaborationAdaptersPanel.swift#13c88104384d  \". Any future outbound action still requires a saved account/Profile b",
-    "menubar/Sources/CommandemMenuBar/CollaborationDeliveryRetry.swift#5fa2aa71041a  \"Account: \\(field(plan.wire.account)) · Profile: \\(field(plan.wire.pro",
-    "menubar/Sources/CommandemMenuBar/CollaborationDestinationRemoval.swift#6aa503f89543  \"provider\" \"account\" \"profile\" \"endpoint\"",
-    "menubar/Sources/CommandemMenuBar/CollaborationDestinationRemoval.swift#b3baf179683f  \"id\" \"capability\" \"provider\" \"account\" \"profile\"",
-    "menubar/Sources/CommandemMenuBar/CollaborationDestinationSetup.swift#2c13683c6b8b  \"Choose an existing absolute directory and enter exact binding, projec",
-    "menubar/Sources/CommandemMenuBar/CollaborationDestinationSetup.swift#38293364e648  \"schema_version\" \"binding_id\" \"account\" \"profile\"",
-    "menubar/Sources/CommandemMenuBar/CollaborationDestinationSetup.swift#6aa503f89543  \"provider\" \"account\" \"profile\" \"endpoint\"",
-    "menubar/Sources/CommandemMenuBar/CollaborationDestinationSetupSheet.swift#ba5135c9d270  \"Choices are local metadata, not proof of project availability, authen",
-    "menubar/Sources/CommandemMenuBar/CollaborationOperationEvidence.swift#e25541668579  \"Current account\" \"Current Profile\"",
-    "menubar/Sources/CommandemMenuBar/CollaborationSavedDestinations.swift#e25541668579  \"Current account\" \"Current Profile\"",
-    "menubar/Sources/CommandemMenuBar/CommandemChat.swift#8a2ddfb09330  \"The provider Profile changed.\"",
-    "menubar/Sources/CommandemMenuBar/CommandemChatPane.swift#9edf74c0aa56  \"Manage the active \\(expected.provider) account \\(expected.profile). O",
-    "menubar/Sources/CommandemMenuBar/CommandemChatSuggestions.swift#095a84a61f07  \"\\(provider)@\\(profile)\"",
-    "menubar/Sources/CommandemMenuBar/CommandemPanes.swift#e6dd58019638  \"\\(p.identity.provider) Profile \\(p.identity.profile) statistics\"",
-    "menubar/Sources/CommandemMenuBar/CommandemStats.swift#ded1ae0c6b98  \"\\(identity.provider)\\u{0}\\(identity.profile)\"",
-    "menubar/Sources/CommandemMenuBar/CommentDestination.swift#103d92fef2ac  \"provider\" \"local_markdown\" \"account\" \"profile\"",
-    "menubar/Sources/CommandemMenuBar/CommentDestination.swift#103d92fef2ac  \"provider\" \"local_markdown\" \"account\" \"profile\"",
-    "menubar/Sources/CommandemMenuBar/CommentDestination.swift#103d92fef2ac  \"provider\" \"local_markdown\" \"account\" \"profile\"",
-    "menubar/Sources/CommandemMenuBar/ComposerProviderPill.swift#c09ea2499cbd  \"Profile \\(account).\"",
-    "menubar/Sources/CommandemMenuBar/ComposerProviderPill.swift#ff1549b5bd2e  \"Profile \\(account), switching to \\(pendingProfile) after the current ",
-    "menubar/Sources/CommandemMenuBar/HomeCommandCenter.swift#94dae5d24b02  \"The standing agent guardrails: guardrail profile, hard-floor mode, an",
-    "menubar/Sources/CommandemMenuBar/HomeStuckSessionsPanel.swift#0273f6a645e8  \"\\(provider)\\u{1f}\\(profile)\\u{1f}\\(project)\\u{1f}\\(sessionID ?? \" \")\"",
-    "menubar/Sources/CommandemMenuBar/HomeStuckSessionsPanel.swift#0a942f356f9c  \"default\" \"\\(provider)/\\(profile)\"",
-    "menubar/Sources/CommandemMenuBar/MonitorDialog.swift#4703c1c89b99  \"quota:\" \"same provider Profile and quota window\"",
-    "menubar/Sources/CommandemMenuBar/MonitorDialog.swift#49cf70c022fb  \"No alternate Profiles are configured for this provider.\"",
-    "menubar/Sources/CommandemMenuBar/MonitorDialog.swift#91019d205080  \"Loading \\(provider) Profiles…\"",
-    "menubar/Sources/CommandemMenuBar/MonitorDialog.swift#bdcf5f05e3f5  \"Source run \\(runID) used \\(provider)/\\(sourceAccount). Choose the exa",
-    "menubar/Sources/CommandemMenuBar/MonitorDialog.swift#c28c6ec304b8  \"privacy:\" \"same project, provider, and Profile privacy decision\"",
-    "menubar/Sources/CommandemMenuBar/PlanningPreviewReview.swift#868fcfdadd21  \"Provider / account / Profile\" \"\\(p.connection.provider) / \\(p.connect",
-    "menubar/Sources/CommandemMenuBar/ProfileMenuBuilder.swift#44fa36d5762a  \"Profile and accounts\" \".\" \", \\(who).\"",
-    "menubar/Sources/CommandemMenuBar/ProviderAccountView.swift#01448aa97512  \"Default uses the sign-in from Copilot CLI. Named profiles use a token",
-    "menubar/Sources/CommandemMenuBar/ProviderAccountView.swift#12281c702361  \"Account profiles\"",
-    "menubar/Sources/CommandemMenuBar/ProviderAccountView.swift#402a7b141ba3  \"account_attestation_missing\" \"Commandem cannot read this provider-own",
-    "menubar/Sources/CommandemMenuBar/ProviderAccountView.swift#43e81193e9d6  \"account_attestation_expired\" \"The account attestation expired. Reconf",
-    "menubar/Sources/CommandemMenuBar/ProviderAccountView.swift#4856c55062aa  \"antigravity\" \"Sign-in separation between Antigravity profiles is unve",
-    "menubar/Sources/CommandemMenuBar/ProviderAccountView.swift#58aca718709e  \"Commandem will forget the \\(account) profile. \\(reset) The provider-o",
-    "menubar/Sources/CommandemMenuBar/ProviderAccountView.swift#63f1d20bee1b  \"No Loadout currently routes through this account profile.\"",
-    "menubar/Sources/CommandemMenuBar/ProviderAccountView.swift#7aef81476d78  \"Data-use posture is not tracked for \\(ChatAgentPrefs.label(provider))",
-    "menubar/Sources/CommandemMenuBar/ProviderAccountView.swift#97ca55ea7b71  \"Selected: \\(selectedAccount). Authentication, sessions, settings, and",
-    "menubar/Sources/CommandemMenuBar/ProviderAccountView.swift#af2efeffc6c7  \"\\(selectedAccount) is now the default \\(ChatAgentPrefs.label(provider",
-    "menubar/Sources/CommandemMenuBar/ProviderAccountView.swift#c46241ce5d59  \"provider.account.profile.\"",
-    "menubar/Sources/CommandemMenuBar/ProviderQuotaPresentation.swift#1a419b24d9e6  \"No exact percentage is cached for this Profile yet;\\nRefresh exact % ",
-    "menubar/Sources/CommandemMenuBar/ReceiptsView.swift#26b6947bd2af  \"Receipt-backed provider, Profile, model, effort, token, cost, and out",
-    "menubar/Sources/CommandemMenuBar/ReceiptsView.swift#9ae0194965aa  \"provider/Profile/model/effort unknown (legacy receipt)\"",
-    "menubar/Sources/CommandemMenuBar/ReceiptsView.swift#d44a851433bb  \"Provider · Profile · model · effort\"",
-    "menubar/Sources/CommandemMenuBar/ReplayDoc.swift#c3ca00f07f74  \"\\(trace.identity.provider.capitalized) @ \\(trace.identity.profile)\\n\"",
-    "menubar/Sources/CommandemMenuBar/RunMonitorDialog.swift#6b4c77af9904  \"profile=\\(account)\"",
-    "menubar/Sources/CommandemMenuBar/SavedCommentDelivery.swift#0702b086d3d0  \"account\" \"profile\" \"local_project\"",
-    "menubar/Sources/CommandemMenuBar/SavedCommentDelivery.swift#6aa503f89543  \"provider\" \"account\" \"profile\" \"endpoint\"",
-    "menubar/Sources/CommandemMenuBar/SavedCommentDelivery.swift#7339ade6d7be  \"provider\" \"account\" \"profile\" \"remote_container\" \"visibility\"",
-    "menubar/Sources/CommandemMenuBar/SavedCommentDelivery.swift#a073238bf9f6  \"provider\" \"account\" \"profile\" \"project_id\" \"artifact_kind\" \"visibilit",
-    "menubar/Sources/CommandemMenuBar/SavedCommentDelivery.swift#a47cd17af991  \"provider\" \"account\" \"profile\"",
-    "menubar/Sources/CommandemMenuBar/SavedCommentDelivery.swift#aa333b74e422  \"id\" \"capability\" \"provider\" \"account\" \"profile\" \"local_project\" \"remo",
-    "menubar/Sources/CommandemMenuBar/SettingsWindow.swift#0c6493e766d9  \"The guardrail profile (a one-pick security level) plus opt-in directi",
-    "menubar/Sources/CommandemMenuBar/SettingsWindow.swift#408a5490f186  \"Experimental chat with Default mode and approval cards. Pick a model ",
-    "menubar/Sources/CommandemMenuBar/SettingsWindow.swift#5276b10be61e  \"Add and sign into account profiles, order or hide providers and model",
-    "menubar/Sources/CommandemMenuBar/SettingsWindow.swift#96fed8bc6c5b  \"agents\" \"agent\" \"agents\" \"provider\" \"account\" \"accounts\" \"profile\" \"m",
-    "menubar/Sources/CommandemMenuBar/SettingsWindow.swift#996d33c6dd60  \"Account credentials remain in provider-owned account profiles. Loadou",
-    "menubar/Sources/CommandemMenuBar/Snapshot.swift#0cc4c040ba08  {\"schema_version\":1,\"action\":\"preview\",\"delivery_retry_plan\":{\"schema_",
-    "menubar/Sources/CommandemMenuBar/Snapshot.swift#1adc9300940a  \"26j-antigravity-account-profile-\\(suffix)\"",
-    "menubar/Sources/CommandemMenuBar/Snapshot.swift#1adc9300940a  \"26j-antigravity-account-profile-\\(suffix)\"",
-    "menubar/Sources/CommandemMenuBar/Snapshot.swift#26da0bb75dd6  \"connection\" \"provider\" \"local_markdown\" \"account\" \"fixture-account\" \"",
-    "menubar/Sources/CommandemMenuBar/Snapshot.swift#2d3c67546854  {\"id\":\"quota:old\",\"source\":\"runs\",\"kind\":\"quota\",\"state\":\"failed\",\"sev",
-    "menubar/Sources/CommandemMenuBar/Snapshot.swift#4d601fa26050  \"Sign reg in as its own account (commandem model --agent codex --sign-",
-    "menubar/Sources/CommandemMenuBar/Snapshot.swift#5f958b3361dd  \"Provider parity follow-up\" \"Codex: Resume and profile evidence share ",
-    "menubar/Sources/CommandemMenuBar/Snapshot.swift#77b64cf3f909  \"m-0000a006\" \"Security persona rename\" \"later\"",
-    "menubar/Sources/CommandemMenuBar/Snapshot.swift#89118ba70db7  \"connection\" \"provider\" \"local_markdown\" \"account\" \"local-folder\" \"pro",
-    "menubar/Sources/CommandemMenuBar/Snapshot.swift#8df5205dded5  \"id\" \"local-docs\" \"connection\" \"provider\" \"local_markdown\" \"account\" \"",
-    "menubar/Sources/CommandemMenuBar/Snapshot.swift#8f22cccf098d  {\"id\":\"quota:codex:work:5-hour\",\"source\":\"runs\",\"kind\":\"quota\",\"state\"",
-    "menubar/Sources/CommandemMenuBar/Snapshot.swift#a307af2c3755  \"26e-account-profile\"",
-    "menubar/Sources/CommandemMenuBar/Snapshot.swift#a307af2c3755  \"26e-account-profile\"",
-    "menubar/Sources/CommandemMenuBar/Snapshot.swift#bfb341f76a2f  Project: fixture-project · account: local-folder · Profile: Release",
-    "menubar/Sources/CommandemMenuBar/Snapshot.swift#d9d9da2c3378  \"budgets\" \"account\" \"fixture-profile\" \"provider\" \"claude\" \"max_runs\"",
-    "menubar/Sources/CommandemMenuBar/Snapshot.swift#e5519095d39b  \"agent\" \"claude\" \"model\" \"sonnet\" \"account\" \"fixture-profile\"",
-    "menubar/Sources/CommandemMenuBar/SpendWidget.swift#1e95c45cc8f2  \"\\(row.identity.provider.capitalized)@\\(row.identity.profile)\"",
-    "menubar/Sources/CommandemMenuBar/StalledWidget.swift#0a942f356f9c  \"default\" \"\\(provider)/\\(profile)\"",
-    "menubar/Sources/CommandemMenuBar/UsageDialog.swift#698111a74fb8  \"profiles|\\(provider)\"",
-    "menubar/Sources/CommandemMenuBar/UsageDialog.swift#89f5dcd804bb  \"Usage is scoped to this \\(ChatAgentPrefs.label(provider)) Profile\"",
-    "menubar/Sources/CommandemMenuBar/UsageFixtures.swift#0e1f16b1bc97  {\"provider\":\"codex\",\"profile\":\"default\",\"tokens\":9100000000,\"cache_rea",
-    "menubar/Sources/CommandemMenuBar/UsageFixtures.swift#10861b1f51b7  {\"provider\":\"codex\",\"profile\":\"work\",\"tokens\":7119965483,\"cache_read_s",
-    "menubar/Sources/CommandemMenuBar/UsageFixtures.swift#787b546a63f0  {\"provider\":\"claude\",\"profile\":\"default\",\"evidence\":\"reported\"},{\"prov",
-    "menubar/Sources/CommandemMenuBar/UsageFixtures.swift#94ac5f1a22b7  {\"provider\":\"claude\",\"profile\":\"default\",\"tokens\":66300000000,\"cache_r",
-    "menubar/Sources/CommandemMenuBar/UsageFixtures.swift#a5e45b858c9a  {\"provider\":\"gemini\",\"profile\":\"default\",\"tokens\":600000000,\"cache_rea",
-    "menubar/Sources/CommandemMenuBar/UsageTokens.swift#494837f797a1  \"\\(UsageFormat.agent(c.provider)) \\(c.profile.isEmpty ? \" \" : \" \")is p",
-    "menubar/Sources/CommandemMenuBar/UsageTokens.swift#8f920632c91a  \"\\(UsageFormat.agent(c.provider)) \\(c.profile.isEmpty ? \" \" : \" \")coul",
-    "menubar/Sources/CommandemMenuBar/UsageTokens.swift#e585486ec144  \"a|\\(c.provider)|\\(c.profile)\"",
-    "menubar/Sources/CommandemMenuBar/UserProfile.swift#0788e593e8bd  \"Profile, accounts and usage\"",
-    "menubar/Sources/CommandemMenuBar/WorkModes.swift#1aa282705308  \"Role values use agent/model@effort. Profile names select provider-own",
-    "menubar/Sources/CommandemMenuBar/WorkModes.swift#5129d799b7e3  \"Stores the profile name only. Authentication remains in the provider-",
-    "menubar/Sources/CommandemMenuBar/WorkModes.swift#7e835f28f8fa  \"Account profile\"",
-    "menubar/Sources/CommandemMenuBar/WorkModes.swift#c9b0cb32eb35  \"The guardrail profile and app appearance remain global; this project "
+  "allowlist": [],
+  "exemptions": [
+    {
+      "entry": "android/app/src/main/kotlin/app/commandem/android/ui/ConceptLabels.kt#3b98cd8dee78  \"account\" \"profile\" \"persona\" \"guardrails\"",
+      "reason": "the vocab.json concept key map (account, profile, ...) pinned by a test; these are wire keys in code, not user-facing text, and the display labels are the Concept values"
+    },
+    {
+      "entry": "cmd/commandem/autopilot.go#90cbb4987cce  \"run_id: %s\\nworker: provider=%s profile=%s model=%s effort=%s\\nevalua",
+      "reason": "the evaluator pre-receipt text keys the account as profile= and is kept as stored evidence; CLAUDE.md freezes stored-state field names even without an in-repo parser, so external readers and old receipts still compare"
+    },
+    {
+      "entry": "cmd/commandem/cobracmd.go#2e06fbc445e0  \"observe-mission-poll-health\" \"\" \"With planning: run the same bounded ",
+      "reason": "the Connections runtime keys poll health by account and Profile as two separate fields in a frozen state file; the copy names both fields, and Profile is not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/cobracmd.go#6be27b673c68  \"save-binding\" \"\" \"With planning: persist an explicit provider/Profile",
+      "reason": "a Connections binding stores a provider account and a Profile reference as two separate fields in the frozen runtime schema; the help names the field, not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/cobracmd.go#8c232ca6b790  \"profile [ls|show|rename|set-picture|generate|image-provider|names]\" \"",
+      "reason": "profile is the agent identity card (the commandem profile verb); this literal names that verb and its help, not a provider account label"
+    },
+    {
+      "entry": "cmd/commandem/cobracmd.go#9045d54b1f74  \"provider\" \"Manage LLM API profiles and owner credential routes (crede",
+      "reason": "an LLM API endpoint profile (credential bundle for the provider verb), not a provider CLI sign-in account; renaming would mislabel API profiles as accounts"
+    },
+    {
+      "entry": "cmd/commandem/cobracmd.go#d3eb9827edf5  \"profile\" \"\" \"With --agent: boost items from this account profile. Als",
+      "reason": "the literal contains the frozen flag name --profile; flags stay unchanged in Stage 6, so the line cannot be reworded without dropping the flag name"
+    },
+    {
+      "entry": "cmd/commandem/collaboration_binding_remove.go#c739f113b13c  \"  destination: %s\\n  account / Profile: %s / %s\\n\"",
+      "reason": "a collaboration binding carries both an external account and a local Profile reference in the frozen wire contract; the preview names both and Profile is not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/collaboration_binding_setup.go#c0148b07adf6  \"Local Markdown destination setup preview\\n  effect: Configuration onl",
+      "reason": "a collaboration binding carries both an external account and a local Profile reference in the frozen wire contract; the preview names both and Profile is not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/collaboration_saved_comment_delivery.go#a0b5ca57dce5  \"Saved Local Markdown Comment delivery preview\\n  effect: Approved app",
+      "reason": "a collaboration binding carries both an external account and a local Profile reference in the frozen wire contract; the preview names both and Profile is not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/collaboration_saved_comment_preview.go#e21a56fed08f  \"Saved Local Markdown Comment preview\\n  effect: Preview only; apply u",
+      "reason": "a collaboration binding carries both an external account and a local Profile reference in the frozen wire contract; the preview names both and Profile is not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/collaboration_sync.go#07e6c9a5cd56  \"Delivery retry preview\\n  operation: %s\\n  destination: %s\\n  account",
+      "reason": "a collaboration binding carries both an external account and a local Profile reference in the frozen wire contract; the preview names both and Profile is not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/engine_turn.go#ceb82b543033  \"%s: Commandem's macOS seatbelt confines worker writes to the workspac",
+      "reason": "\"profile\" here is the macOS seatbelt sandbox profile that confines worker writes, a security posture term, not a provider account label"
+    },
+    {
+      "entry": "cmd/commandem/op_route.go#e7b5adac3574  \"unknown_api_profile\" \"select an exactly registered API provider Profi",
+      "reason": "an API provider Profile is the registered LLM API endpoint profile (unknown_api_profile), not a provider CLI sign-in account; the copy must keep that distinct term"
+    },
+    {
+      "entry": "cmd/commandem/op_route.go#fe6a707713c5  \"unknown_api_profile\" \"repair or select the exactly registered API pro",
+      "reason": "an API provider Profile is the registered LLM API endpoint profile (unknown_api_profile), not a provider CLI sign-in account; the copy must keep that distinct term"
+    },
+    {
+      "entry": "cmd/commandem/planning_sync.go#71f0627430b9  \"github-repository\" \"connection-account\" \"connection-profile\" \"credent",
+      "reason": "the literal is the list of frozen flag names (connection-account, connection-profile); flags stay unchanged in Stage 6 so the names cannot be reworded"
+    },
+    {
+      "entry": "cmd/commandem/planning_sync_github_migration.go#444c8072069a  \"GitHub connection account and Profile are required\"",
+      "reason": "a GitHub Connection stores an account and a Profile reference as separate frozen fields; the error names the missing field and Profile is not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/planning_sync_mission_poll.go#893ee7ab948d  \"Mission polling account/login or Profile is invalid\"",
+      "reason": "a Mission poll Connection has separate account/login and Profile fields in the frozen runtime schema; the error names the invalid field, not an AI account"
+    },
+    {
+      "entry": "cmd/commandem/providerturn.go#8a1987e1cdc7  \"profile\" \"\" \"named provider profile\"",
+      "reason": "the literal contains the frozen flag name --profile of provider-turn; flags stay unchanged in Stage 6, so the line keeps the flag name"
+    },
+    {
+      "entry": "cmd/commandem/providerturn.go#8fdbab0195f1  \"provider-turn requires --profile\"",
+      "reason": "the literal names the frozen flag --profile in its error; flags stay unchanged in Stage 6, so the message must keep the flag name"
+    },
+    {
+      "entry": "ios/Sources/CommandemAPI+Destinations.swift#0c94eaab9303  \"adapters\":[],\"bindings\":[{\"binding\":{\"id\":\"demo-destination\",\"local_p",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "ios/Sources/MobileBots.swift#1ef6d7aaf734  \"account\" \"Account\" \"Accounts\" \"profile\" \"Profile\" \"Profiles\"",
+      "reason": "this is the concept label table itself: it defines both words, Account for a provider sign-in and Profile for an agent identity card, and a test pins each pair to contract/vocab.json concept_labels"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/AgentPictureGeneration.swift#f7efe326bce3  \"profile\" \"image-provider\" \"--json\"",
+      "reason": "profile is the agent identity card (the commandem profile verb); this literal is argv or a setup hint naming that verb, not a provider account label"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/AgentProfileSnapshots.swift#862d4a92fde4  \"none\" \"no image provider is set; choose gemini, openai or local in th",
+      "reason": "profile is the agent identity card (the commandem profile verb); this literal is argv or a setup hint naming that verb, not a provider account label"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/AgentProfilesModel.swift#187b715c5927  \"profile\" \"image-provider\" \"--command\" \"--json\"",
+      "reason": "profile is the agent identity card (the commandem profile verb); this literal is argv or a setup hint naming that verb, not a provider account label"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/AgentProfilesModel.swift#e13957d89f2e  \"profile\" \"image-provider\" \"--credential-ref\" \"--json\"",
+      "reason": "profile is the agent identity card (the commandem profile verb); this literal is argv or a setup hint naming that verb, not a provider account label"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/AgentProfilesModel.swift#f7efe326bce3  \"profile\" \"image-provider\" \"--json\"",
+      "reason": "profile is the agent identity card (the commandem profile verb); this literal is argv or a setup hint naming that verb, not a provider account label"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/AgentProfilesModel.swift#f7efe326bce3  \"profile\" \"image-provider\" \"--json\"",
+      "reason": "profile is the agent identity card (the commandem profile verb); this literal is argv or a setup hint naming that verb, not a provider account label"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/AgentProfilesView.swift#9cf4aecd3c7b  \"profiles.provider\"",
+      "reason": "accessibility or fixture identifier, never rendered as visible text"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/CollaborationAdaptersPanel.swift#13c88104384d  \". Any future outbound action still requires a saved account/Profile b",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/CollaborationDeliveryRetry.swift#5fa2aa71041a  \"Account: \\(field(plan.wire.account)) · Profile: \\(field(plan.wire.pro",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/CollaborationDestinationRemoval.swift#6aa503f89543  \"provider\" \"account\" \"profile\" \"endpoint\"",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/CollaborationDestinationRemoval.swift#b3baf179683f  \"id\" \"capability\" \"provider\" \"account\" \"profile\"",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/CollaborationDestinationSetup.swift#2c13683c6b8b  \"Choose an existing absolute directory and enter exact binding, projec",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/CollaborationDestinationSetup.swift#38293364e648  \"schema_version\" \"binding_id\" \"account\" \"profile\"",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/CollaborationDestinationSetup.swift#6aa503f89543  \"provider\" \"account\" \"profile\" \"endpoint\"",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/CollaborationDestinationSetupSheet.swift#ba5135c9d270  \"Choices are local metadata, not proof of project availability, authen",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/CollaborationOperationEvidence.swift#e25541668579  \"Current account\" \"Current Profile\"",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/CollaborationSavedDestinations.swift#e25541668579  \"Current account\" \"Current Profile\"",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/CommentDestination.swift#103d92fef2ac  \"provider\" \"local_markdown\" \"account\" \"profile\"",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/CommentDestination.swift#103d92fef2ac  \"provider\" \"local_markdown\" \"account\" \"profile\"",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/CommentDestination.swift#103d92fef2ac  \"provider\" \"local_markdown\" \"account\" \"profile\"",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/PlanningPreviewReview.swift#868fcfdadd21  \"Provider / account / Profile\" \"\\(p.connection.provider) / \\(p.connect",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/ProfileMenuBuilder.swift#44fa36d5762a  \"Profile and accounts\" \".\" \", \\(who).\"",
+      "reason": "Profile here is the owner's own identity profile (name, picture), not a provider account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/ProviderAccountView.swift#c46241ce5d59  \"provider.account.profile.\"",
+      "reason": "accessibility or fixture identifier, never rendered as visible text"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/SavedCommentDelivery.swift#0702b086d3d0  \"account\" \"profile\" \"local_project\"",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/SavedCommentDelivery.swift#6aa503f89543  \"provider\" \"account\" \"profile\" \"endpoint\"",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/SavedCommentDelivery.swift#7339ade6d7be  \"provider\" \"account\" \"profile\" \"remote_container\" \"visibility\"",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/SavedCommentDelivery.swift#a073238bf9f6  \"provider\" \"account\" \"profile\" \"project_id\" \"artifact_kind\" \"visibilit",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/SavedCommentDelivery.swift#a47cd17af991  \"provider\" \"account\" \"profile\"",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/SavedCommentDelivery.swift#aa333b74e422  \"id\" \"capability\" \"provider\" \"account\" \"profile\" \"local_project\" \"remo",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift#96fed8bc6c5b  \"agents\" \"agent\" \"agents\" \"provider\" \"account\" \"accounts\" \"profile\" \"m",
+      "reason": "search keyword alias so a user who types profile still finds the Accounts settings; not rendered as a label"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/Snapshot.swift#0cc4c040ba08  {\"schema_version\":1,\"action\":\"preview\",\"delivery_retry_plan\":{\"schema_",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/Snapshot.swift#1adc9300940a  \"26j-antigravity-account-profile-\\(suffix)\"",
+      "reason": "accessibility or fixture identifier, never rendered as visible text"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/Snapshot.swift#1adc9300940a  \"26j-antigravity-account-profile-\\(suffix)\"",
+      "reason": "accessibility or fixture identifier, never rendered as visible text"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/Snapshot.swift#26da0bb75dd6  \"connection\" \"provider\" \"local_markdown\" \"account\" \"fixture-account\" \"",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/Snapshot.swift#2d3c67546854  {\"id\":\"quota:old\",\"source\":\"runs\",\"kind\":\"quota\",\"state\":\"failed\",\"sev",
+      "reason": "frozen wire key or fixture JSON field named profile; the key cannot be renamed and is not visible text"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/Snapshot.swift#89118ba70db7  \"connection\" \"provider\" \"local_markdown\" \"account\" \"local-folder\" \"pro",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/Snapshot.swift#8df5205dded5  \"id\" \"local-docs\" \"connection\" \"provider\" \"local_markdown\" \"account\" \"",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/Snapshot.swift#8f22cccf098d  {\"id\":\"quota:codex:work:5-hour\",\"source\":\"runs\",\"kind\":\"quota\",\"state\"",
+      "reason": "frozen wire key or fixture JSON field named profile; the key cannot be renamed and is not visible text"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/Snapshot.swift#a307af2c3755  \"26e-account-profile\"",
+      "reason": "accessibility or fixture identifier, never rendered as visible text"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/Snapshot.swift#a307af2c3755  \"26e-account-profile\"",
+      "reason": "accessibility or fixture identifier, never rendered as visible text"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/Snapshot.swift#bfb341f76a2f  Project: fixture-project · account: local-folder · Profile: Release",
+      "reason": "a collaboration destination binding carries both a provider account and a local Profile reference in the frozen wire contract; the copy names both and the Profile is not an AI account"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/Snapshot.swift#d9d9da2c3378  \"budgets\" \"account\" \"fixture-profile\" \"provider\" \"claude\" \"max_runs\"",
+      "reason": "frozen wire key or fixture JSON field named profile; the key cannot be renamed and is not visible text"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/Snapshot.swift#e5519095d39b  \"agent\" \"claude\" \"model\" \"sonnet\" \"account\" \"fixture-profile\"",
+      "reason": "frozen wire key or fixture JSON field named profile; the key cannot be renamed and is not visible text"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/UsageFixtures.swift#0e1f16b1bc97  {\"provider\":\"codex\",\"profile\":\"default\",\"tokens\":9100000000,\"cache_rea",
+      "reason": "frozen wire key or fixture JSON field named profile; the key cannot be renamed and is not visible text"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/UsageFixtures.swift#10861b1f51b7  {\"provider\":\"codex\",\"profile\":\"work\",\"tokens\":7119965483,\"cache_read_s",
+      "reason": "frozen wire key or fixture JSON field named profile; the key cannot be renamed and is not visible text"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/UsageFixtures.swift#787b546a63f0  {\"provider\":\"claude\",\"profile\":\"default\",\"evidence\":\"reported\"},{\"prov",
+      "reason": "frozen wire key or fixture JSON field named profile; the key cannot be renamed and is not visible text"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/UsageFixtures.swift#94ac5f1a22b7  {\"provider\":\"claude\",\"profile\":\"default\",\"tokens\":66300000000,\"cache_r",
+      "reason": "frozen wire key or fixture JSON field named profile; the key cannot be renamed and is not visible text"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/UsageFixtures.swift#a5e45b858c9a  {\"provider\":\"gemini\",\"profile\":\"default\",\"tokens\":600000000,\"cache_rea",
+      "reason": "frozen wire key or fixture JSON field named profile; the key cannot be renamed and is not visible text"
+    },
+    {
+      "entry": "menubar/Sources/CommandemMenuBar/UserProfile.swift#0788e593e8bd  \"Profile, accounts and usage\"",
+      "reason": "Profile here is the owner's own identity profile (name, picture), not a provider account"
+    }
   ]
 }

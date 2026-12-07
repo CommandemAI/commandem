@@ -127,7 +127,7 @@ Inspect the bounded, redacted context manifest captured at one model-request bou
 
 ### `commandem cost [flags] [<pattern>]`
 
-Provider/Profile reported run cost plus separately labelled Claude transcript list-price estimates.
+Provider account reported run cost plus separately labelled Claude transcript list-price estimates.
 
 | flag | meaning |
 |---|---|
@@ -173,7 +173,7 @@ Catalog and preflight Gate contracts, or create isolated Mission chat workspaces
 
 | flag | meaning |
 |---|---|
-| `--account` | Provider Profile identity for chat-create. |
+| `--account` | Provider account identity for chat-create. |
 | `--agent` | Provider identity for chat-create; no provider is started. |
 | `--apply` | Save preflight evidence into the contract (default: no writes). |
 | `--execution` | Also run each controlled check once against the real checkout (runs the real command) and report missing inputs. |
@@ -241,7 +241,7 @@ Show exhaustion, near-limit preparation, and handback rules with each field's so
 
 | flag | meaning |
 |---|---|
-| `--account` | With test: Profile identity to display. |
+| `--account` | With test: account identity to display. |
 | `--agent` | With test: provider identity to display. |
 | `--json` | Emit machine-readable JSON. |
 | `--on-limit` | Session override: wait, failover, queue, or stop. |
@@ -332,7 +332,7 @@ Inspect project privacy policy, run a bounded local sensitivity scan, or preview
 
 | flag | meaning |
 |---|---|
-| `--account` | With evaluate: named Profile (default: inherited default Profile). |
+| `--account` | With evaluate: named account (default: inherited default account). |
 | `--agent` | With evaluate: provider (defaults to project preference, then claude). |
 | `--authorship` | With evaluate --text-file: who composed it (owner_composed, owner_relayed, automatic, relayed, agent, unknown). Default unknown. |
 | `--json` | Emit a content-free machine-readable result. |
@@ -415,10 +415,10 @@ List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --
 
 | flag | meaning |
 |---|---|
-| `--account` | Named account profile for Claude, Codex, or Gemini (empty = default). |
+| `--account` | Named account for Claude, Codex, or Gemini (empty = default). |
 | `--agent` | Session provider: claude, codex, gemini, grok, copilot, or local (listing/view only; grok and copilot support only --view with an exact --session). |
 | `--all` | With --graph: ONE combined graph across every project (all agents); no pattern needed. With --forget-copy: every kept copy for --agent. |
-| `--all-accounts` | List sessions across every configured account profile. |
+| `--all-accounts` | List sessions across every configured account. |
 | `--analyze` | With --graph --all: LLM analysis of cross-project work (themes, related work, opportunities). |
 | `--before` | With --page: opaque continuation returned by the preceding page; omitted loads the recent page. |
 | `--cached` | With --graph --all: return the last compatible Matrix index without scanning providers. |
@@ -452,7 +452,7 @@ List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --
 
 ### `commandem stalled [flags] [<pattern>]`
 
-List stuck sessions across providers and Profiles; owned ones can `commandem nudge`, external ones adopt through the reported provider identity.
+List stuck sessions across providers and accounts; owned ones can `commandem nudge`, external ones adopt through the reported provider identity.
 
 | flag | meaning |
 |---|---|
@@ -515,7 +515,7 @@ Estimated time per project from git commit clustering.
 
 ### `commandem tokens [flags] [<pattern>]`
 
-Provider/Profile reported run tokens plus Claude archive session/model analysis with estimated list-price cost.
+Provider account reported run tokens plus Claude archive session/model analysis with estimated list-price cost.
 
 | flag | meaning |
 |---|---|
@@ -534,7 +534,7 @@ Trace one provider-owned session with explicit message, tool, and result fidelit
 
 | flag | meaning |
 |---|---|
-| `--account` | Named Profile for Claude, Codex, or Gemini (empty = default). |
+| `--account` | Named account for Claude, Codex, or Gemini (empty = default). |
 | `--agent` | Session provider: claude, codex, gemini, or local. |
 | `--all` | Show the full trace, not just the last -n events. |
 | `--json` | Emit machine-readable JSON. |
@@ -556,7 +556,7 @@ Aggregate Claude usage across projects. Set ANTHROPIC_ADMIN_KEY to also report g
 
 | flag | meaning |
 |---|---|
-| `--account` | Named Claude or Codex Profile (empty = inherited/default identity). |
+| `--account` | Named Claude or Codex account (empty = inherited/default identity). |
 | `--agent` | Usage provider: claude or codex (read-only live account quota). |
 | `--analysis` | Show the weekly claude activity breakdown (from stats-cache.json). |
 | `--cached` | With --fleet: answer from cached account usage only. Starts no provider process and writes nothing; empty and stale caches are labelled. |
@@ -681,7 +681,7 @@ Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|a
 
 | flag | meaning |
 |---|---|
-| `--account` | Named account profile for Claude, Codex, or Gemini (empty = default). |
+| `--account` | Named account for Claude, Codex, or Gemini (empty = default). |
 | `--agent` | Agent to proxy: claude (default), codex, gemini, antigravity, goose, local, or api:<profile>. Named API profiles are chat-only and pane-local. |
 | `--allow-elevated` | With --approve: let normally-denied tools (git push, gh, curl, wget, WebFetch) PROMPT instead of being blocked; the hard floor stays blocked. |
 | `--allow-override` | With --approve: ONE-TIME overrides -- even hard-floor tools (ssh, cloud CLIs, publishers, git history rewrite) PROMPT for a per-call Allow/Deny instead of being blocked. Every approval is logged. Implies --allow-elevated. |
@@ -1015,7 +1015,7 @@ Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
 
 | flag | meaning |
 |---|---|
-| `--account` | Named provider Profile (empty = inherited default; unknown names fail before spawn). |
+| `--account` | Named provider account (empty = inherited default; unknown names fail before spawn). |
 | `--agent` | Agent CLI to drive unattended (claude|codex|gemini|local|...). A non-claude agent runs under its NATIVE sandbox (codex workspace-write blocks network at the kernel); the claude-only flags --sandbox/--allow/--allow-web/--cap are refused, never silently dropped, and --verify is required (our own data: codex subverts a verifier 14/15 with no wording lever to lean on). |
 | `--allow` | Lift SPECIFIC denylist entries this run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted. |
 | `--allow-remote-verify-url` | Allow --verify-url to reach a non-loopback host. Disclosed and receipted; incompatible with --sandbox. |
@@ -1027,7 +1027,7 @@ Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
 | `--continue` | Custom continuation prompt (default nudges toward the goal). |
 | `--detach` | Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with commandem queue --watch, stop with commandem kill. |
 | `--effort` | Reasoning effort for the chosen agent (empty = its default). |
-| `--evaluator-account` | Named evaluator Profile (requires --evaluator-agent; unknown names fail before the worker starts). |
+| `--evaluator-account` | Named evaluator account (requires --evaluator-agent; unknown names fail before the worker starts). |
 | `--evaluator-agent` | Gate completion with one fresh independent evaluator turn from this provider (off by default; adds model usage). |
 | `--evaluator-effort` | Evaluator reasoning effort (requires --evaluator-agent; empty uses the review-role binding/provider default). |
 | `--evaluator-model` | Evaluator model override (requires --evaluator-agent; empty uses the review-role binding/provider default). |
@@ -1095,7 +1095,7 @@ Multi-agent conductor: LLM-decompose ONE goal into tailored per-project tasks, d
 
 | flag | meaning |
 |---|---|
-| `--account` | Named provider Profile for every dispatched worker (validated per resolved agent). |
+| `--account` | Named provider account for every dispatched worker (validated per resolved agent). |
 | `--agent` | Agent override (empty = role binding). |
 | `--all` | Conduct across every registered project (the default candidate pool when no --group/--tag). |
 | `--allow` | Lift SPECIFIC denylist entries for every run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted. |
@@ -1171,7 +1171,7 @@ Queue a cross-project agent task (state-only; no run). --tag/--group queue for a
 
 | flag | meaning |
 |---|---|
-| `--account` | Named provider Profile for this run (validated before queueing; empty = resolve at runner dispatch). |
+| `--account` | Named provider account for this run (validated before queueing; empty = resolve at runner dispatch). |
 | `--agent` | Provider override (empty = role binding). |
 | `--effort` | Claude effort (low|medium|high; empty = default). |
 | `--force` | Enqueue even if the project's checks are failing. |
@@ -1304,7 +1304,7 @@ Front door for Mission work: preview its limits (and what enforces each), what c
 
 | flag | meaning |
 |---|---|
-| `--account` | Named provider Profile (validated). |
+| `--account` | Named provider account (validated). |
 | `--agent` | Agent override (empty = role binding). |
 | `--effort` | Reasoning effort (empty = role binding). |
 | `--execute` | Delegate to the chosen path. Needs --revision from a preview. Refused inside an unattended run or a plugin. |
@@ -1349,10 +1349,10 @@ Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persis
 
 | flag | meaning |
 |---|---|
-| `--account` | Named account profile for Claude, Codex, or Gemini (empty = default). |
+| `--account` | Named account for Claude, Codex, or Gemini (empty = default). |
 | `--agent` | List a coding AGENT's chat models instead (claude, codex, antigravity, grok or local; the vendor CLI owns the catalog, and grok says unknown when it cannot report one). Distinct from the local-server model this verb otherwise manages. |
 | `--arm` | With --stress --execute: fake (default without a model name), real, or both. |
-| `--check-account` | With --agent claude|codex: check native sign-in without exposing credentials; with gemini: read local profile configuration (sign-in unverified); with grok (EXPERIMENTAL): report the documented credential file's presence/mtime, never its contents (no native status command exists). |
+| `--check-account` | With --agent claude|codex: check native sign-in without exposing credentials; with gemini: read local account configuration (sign-in unverified); with grok (EXPERIMENTAL): report the documented credential file's presence/mtime, never its contents (no native status command exists). |
 | `--clear` | Stop using a local model. |
 | `--conformance` | Run the adversarial corpus through the non-executing local tool loop and save attempt/gate escape rates. |
 | `--console` | With --sign-in --agent claude: sign in with an Anthropic Console account (API-credit billing) via claude auth login --console. |
@@ -1380,7 +1380,7 @@ Auto-continue a STALLED session commandem OWNS (bounded + killable). Refuses an 
 
 | flag | meaning |
 |---|---|
-| `--account` | Named provider Profile owning the session (empty = inherited default). |
+| `--account` | Named provider account owning the session (empty = inherited default). |
 | `--agent` | Session provider: claude, codex, gemini, or local. A provider with no readable local archive (e.g. antigravity) has no session commandem can verify it owns, and is refused. |
 | `--effort` | Reasoning effort (low|medium|high; empty = default). |
 | `--llm` | Generate the continuation with a FREE local/on-device model (composed prompt is the fallback; never spends cloud quota). |
@@ -1397,7 +1397,7 @@ Propose, authorize, dispatch, and track a quota-sized, dependency-ordered OPERAT
 
 | flag | meaning |
 |---|---|
-| `--account` | op adjust route: exact registered Profile; empty resets to the project role. |
+| `--account` | op adjust route: exact registered account; empty resets to the project role. |
 | `--add-lane` | op adjust: add a lane ("<project>=<task>") to --stage-index, which must not have dispatched yet. |
 | `--agent` | op adjust route: Claude or Codex; an empty value resets to the project role. |
 | `--all` | op ls: list every operation. |
@@ -1436,7 +1436,7 @@ Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolat
 
 | flag | meaning |
 |---|---|
-| `--account` | Named provider Profile for every dispatched worker (validated per resolved agent). |
+| `--account` | Named provider account for every dispatched worker (validated per resolved agent). |
 | `--agent` | Agent override (empty = role binding). |
 | `--all` | Cross-project: broadcast --goal to every registered project. |
 | `--allow` | Lift SPECIFIC denylist entries for every run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted. |
@@ -1555,7 +1555,7 @@ Stage a new queued run from one failed or killed local AgentRun; preserves its d
 
 | flag | meaning |
 |---|---|
-| `--account` | Explicit destination Profile for a rerouted retry (validated; never inferred). |
+| `--account` | Explicit destination account for a rerouted retry (validated; never inferred). |
 | `--json` | Emit the new queued run identity as JSON. |
 | `--run` | Failed or killed local AgentRun id to retry. |
 
@@ -1589,8 +1589,8 @@ Show or set role bindings and task preferences (manifest > theater > global > de
 
 | flag | meaning |
 |---|---|
-| `--account` | With roles set: bind this provider Profile (non-secret name; empty clears). |
-| `--fallback-account` | With roles set: declared quota fallback Profile (empty clears; never used silently). |
+| `--account` | With roles set: bind this provider account (non-secret name; empty clears). |
+| `--fallback-account` | With roles set: declared quota fallback account (empty clears; never used silently). |
 | `--json` | Emit resolved role bindings and their sources as JSON. |
 | `--primary` | With roles set [<pattern>]: proceed even though cwd is a different git worktree of the same repository than the resolved project. |
 | `--theater` | Preview or write the named theater's GLOBAL role-binding layer (settings.toml [roles.theater.<name>]; precedence sits between manifest and global). With roles [<pattern>] and no --theater, a project that belongs to exactly one known theater auto-applies it; 2+ theaters refuses and names them. With roles set, --theater writes the global table and must not be combined with a project pattern or roles set-task. |
@@ -1614,7 +1614,7 @@ Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).
 
 | flag | meaning |
 |---|---|
-| `--account` | Fallback named Profile for legacy queued runs without an account; stored run selection wins. |
+| `--account` | Fallback named account for legacy queued runs without an account; stored run selection wins. |
 | `--auto-execute` | Also EXECUTE awaiting-approval runs (opt-in). |
 | `--budget-runs` | Stop after this many successful runs (0 = unlimited). |
 | `--detach` | Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with commandem queue --watch, stop with commandem kill. Meaningless with --install (a launchd job already survives independently). |
@@ -1778,7 +1778,7 @@ Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a 
 | `--candidate` | With feedback: optionally rate one exact delivered Matrix candidate instead of the whole bridge. |
 | `--delivery-file` | With deliver: versioned request-boundary delivery JSON path, or - for stdin. |
 | `--fresh-policy` | Saved owner-change behavior: offer|matrix_bridge|start_clean. |
-| `--from-account` | Source provider Profile (empty = default). |
+| `--from-account` | Source provider account (empty = default). |
 | `--from-effort` | Source requested effort, when known. |
 | `--from-model` | Source model, when observed. |
 | `--from-node` | Source Matrix node id (never used as a provider resume id). |
@@ -1805,7 +1805,7 @@ Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a 
 | `--run` | With handback: exact quota-relayed run to inspect after reset. |
 | `--select` | With review: exact candidate id to include (repeatable). |
 | `--start-clean` | With review: approve a fresh session with no Matrix payload. |
-| `--to-account` | Destination provider Profile (empty = default). |
+| `--to-account` | Destination provider account (empty = default). |
 | `--to-effort` | Requested destination effort. |
 | `--to-model` | Requested destination model. |
 | `--to-node` | Exact destination Matrix node id for validation. |
@@ -2059,7 +2059,7 @@ Configure the standard directive modules (privacy/secrets/finish/commit) that `b
 
 ### `commandem persona [ls | show <name> | apply <name>]`
 
-Guardrails (security personas; `persona` still works): bundle directives + policy floor + autonomy into one posture.
+Guardrails (`persona` still works): bundle directives + policy floor + autonomy into one posture.
 
 | flag | meaning |
 |---|---|
@@ -2583,11 +2583,11 @@ Receive GitHub webhook POSTs and invalidate project cache on events.
 
 ### `commandem account [action] [name]`
 
-Manage native login and account profiles; Grok supports list, add, remove, status and login.
+Manage native login and accounts; Grok supports list, add, remove, status and login.
 
 | flag | meaning |
 |---|---|
-| `--agent` | Account provider: claude, codex, gemini, antigravity (own HOME per profile; sign-in separation unverified), or grok (own GROK_HOME per profile; status can only say signed in (not verified); no logout or privacy). |
+| `--agent` | Account provider: claude, codex, gemini, antigravity (own HOME per account; sign-in separation unverified), or grok (own GROK_HOME per account; status can only say signed in (not verified); no logout or privacy). |
 | `--attestation` | With privacy: unknown, no_training, or training_eligible. |
 | `--console` | With login (claude only): sign in with an Anthropic Console account (API-credit billing) via claude auth login --console. |
 | `--json` | Emit machine-readable JSON. |
@@ -2714,7 +2714,7 @@ List snoozes/focus; --include-owned lists agent reminders; Project --add creates
 
 ### `commandem setup [agents|cli]`
 
-`setup cli --install|--uninstall|--status` links the app's embedded CLI onto PATH (a symlink in a directory you own; never root). Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.
+`setup cli --install|--uninstall|--status` links the app's embedded CLI onto PATH (a symlink in a directory you own; never root). Read-only agent-account inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.
 
 | flag | meaning |
 |---|---|

@@ -173,14 +173,14 @@ struct UsageView: View {
                 .pickerStyle(.menu).labelsHidden().frame(width: 130)
                 .accessibilityLabel("Provider")
                 if AgentAccountProfiles.supports(provider), provider != "claude" || seg == 0 {
-                    Picker("Profile", selection: $account) {
+                    Picker("Account", selection: $account) {
                         ForEach(accounts) { profile in
-                            Text(profile.name == "default" ? "Default Profile" : profile.name).tag(profile.name)
+                            Text(profile.name == "default" ? "Default Account" : profile.name).tag(profile.name)
                         }
                     }
                     .pickerStyle(.menu).labelsHidden().frame(width: 140)
-                    .accessibilityLabel("Profile")
-                    .help("Usage is scoped to this \(ChatAgentPrefs.label(provider)) Profile")
+                    .accessibilityLabel("Account")
+                    .help("Usage is scoped to this \(ChatAgentPrefs.label(provider)) Account")
                 }
                 if provider == "claude" {
                     Picker("Source", selection: $seg) {
@@ -225,7 +225,7 @@ struct UsageView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(windows) { ProviderQuotaWindowRow(window: $0, now: now) }
                 }
-                Text("No exact percentage is cached for this Profile yet, so only the limit state is shown.")
+                Text("No exact percentage is cached for this Account yet, so only the limit state is shown.")
                     .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
             } else {
                 Text("No quota window has been reported yet. Run a Claude chat to record one.")

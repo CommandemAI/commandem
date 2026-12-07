@@ -88,7 +88,7 @@ struct ReceiptsView: View {
                 }
                 .padding()
             }
-            Text("Receipt-backed provider, Profile, model, effort, token, cost, and outcome reporting.")
+            Text("Receipt-backed provider, Account, model, effort, token, cost, and outcome reporting.")
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
                 .padding(.top, inPane ? Space.sm : 0)
             Divider().padding(.top, Space.sm)
@@ -112,7 +112,7 @@ struct ReceiptsView: View {
                         Label(groupFilter.shortLabel, systemImage: "line.3.horizontal.decrease.circle.fill")
                     }
                     .buttonStyle(.borderless)
-                    .help("Clear Profile report drill-down")
+                    .help("Clear Account report drill-down")
                 }
                 if !filter.isEmpty {
                     Button { filter = "" } label: {
@@ -533,7 +533,7 @@ struct ReceiptReportSummary: View {
                              caveat: "Live headroom stays in Usage")
             }
             if !groups.isEmpty {
-                Text("Provider · Profile · model · effort").font(.caption).foregroundStyle(.secondary)
+                Text("Provider · Account · model · effort").font(.caption).foregroundStyle(.secondary)
                 ForEach(groups) { group in
                     Button { onSelect(group) } label: {
                         HStack(spacing: Space.sm) {
@@ -648,7 +648,7 @@ struct ReceiptRow: View, Equatable {
                 }
             }
             let route = [r.agent.map { "provider=\($0)" },
-                         r.account.map { "profile=\($0)" },
+                         r.account.map { "account=\($0)" },
                          r.model.map { "model=\($0)" },
                          r.effort.map { "effort=\($0)" }]
                 .compactMap { $0 }
@@ -656,7 +656,7 @@ struct ReceiptRow: View, Equatable {
             if !route.isEmpty {
                 Text(route).font(.caption2.monospaced()).foregroundStyle(.secondary)
             } else {
-                Text("provider/Profile/model/effort unknown (legacy receipt)")
+                Text("provider/Account/model/effort unknown (legacy receipt)")
                     .font(.caption2).foregroundStyle(StatusPalette.warn)
             }
             Text(r.task)

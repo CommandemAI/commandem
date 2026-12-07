@@ -16,6 +16,8 @@ struct AgentBuilderEditorView: View {
     var drafting = false
     var onSaved: () -> Void = {}
 
+    /// Crew stays hidden until it has a runtime (owner decision 2026-12-03).
+    static let personaRoleNone = "Role: none"
     static let efforts = ["", "low", "medium", "high", "xhigh", "max"]
     static let modes = ["", "plan", "ask", "edit"]
 
@@ -69,7 +71,7 @@ struct AgentBuilderEditorView: View {
                 label("Routing role")
                 TextField("Used when no model id is set", text: d.routingRole)
                 Picker("", selection: d.personaRole) {
-                    Text("Crew role: none").tag("")
+                    Text(Self.personaRoleNone).tag("")
                     ForEach(AgentDefPersonaRoleVocab.allCases, id: \.rawValue) { Text($0.rawValue.capitalized).tag($0.rawValue) }
                 }.labelsHidden().frame(width: 170)
             }

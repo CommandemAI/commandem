@@ -12,7 +12,7 @@ Usage:
   commandem orchestrate [flags] <pattern> --task "..." --task "..."
 
 Flags:
-      --account string         Named provider Profile for every dispatched worker (validated per resolved agent).
+      --account string         Named provider account for every dispatched worker (validated per resolved agent).
       --agent string           Agent override (empty = role binding).
       --all                    Cross-project: broadcast --goal to every registered project.
       --allow string           Lift SPECIFIC denylist entries for every run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.

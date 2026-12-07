@@ -6751,7 +6751,7 @@ enum Snapshot {
             RoadmapMission(stableID: "m-0000a003", title: "Per-project Done folding", status: "next", note: nil, campaign: "Prove the moat"),
             RoadmapMission(stableID: "m-0000a004", title: "Gate the Mission from the panel", status: "next", note: "Preflight, never auto-run.", pinned: true),
             RoadmapMission(stableID: "m-0000a005", title: "Crews of persona tabs", status: "later", note: nil),
-            RoadmapMission(stableID: "m-0000a006", title: "Security persona rename", status: "later", note: nil),
+            RoadmapMission(stableID: "m-0000a006", title: "Guardrails rename", status: "later", note: nil),
             RoadmapMission(stableID: "m-0000a007", title: "Plan Missions document list", status: "done", note: "Shipped 2026-11-11.", campaign: "Ship publicly"),
             RoadmapMission(stableID: "m-0000a008", title: "One-line bubble alignment fix", status: "done", note: nil),
         ]
@@ -8363,7 +8363,7 @@ enum Snapshot {
         shot("39b-same-account", into: dir, size: CGSize(width: 560, height: 110)) {
             SameAccountNoticeView(text: FleetSameAccount(
                 provider: "codex", accounts: ["default", "reg"], fingerprint: "abc123def456",
-                owner_step: "Sign reg in as its own account (commandem model --agent codex --sign-in --account reg), or drop the duplicate profile, then rerun commandem usage --fleet --cached."
+                owner_step: "Sign reg in as its own account (commandem model --agent codex --sign-in --account reg), or drop the duplicate account, then rerun commandem usage --fleet --cached."
             ).notice(for: "reg") ?? "")
             .padding(16)
         }
@@ -9184,7 +9184,7 @@ enum Snapshot {
                           rank: 1, reasonCodes: ["current_source", "exact_identity"],
                           state: "selected", exclusion: nil),
                     .init(id: "neighbor", kind: "direct_neighbor", source: neighbor,
-                          title: "Provider parity follow-up", displayText: "Codex: Resume and profile evidence share the same provider-neutral contract.",
+                          title: "Provider parity follow-up", displayText: "Codex: Resume and account evidence share the same provider-neutral contract.",
                           rank: 2, reasonCodes: ["direct_neighbor"],
                           state: "selected", exclusion: nil),
                 ])

@@ -62,7 +62,7 @@ func cmdRetry(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		if source.Agent == "" || !agentaccount.Supports(source.Agent) {
-			fmt.Fprintf(os.Stderr, "commandem: retry %s: source provider %q does not support named Profiles\n", runID, source.Agent)
+			fmt.Fprintf(os.Stderr, "commandem: retry %s: source provider %q does not support named accounts\n", runID, source.Agent)
 			return 1
 		}
 		profile, rerr := agentaccount.Resolve(source.Agent, account)
