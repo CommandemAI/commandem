@@ -21,6 +21,8 @@ type admiralLaneControlOrigin string
 const (
 	admiralLaneOwner   admiralLaneControlOrigin = "owner"
 	admiralLaneAdmiral admiralLaneControlOrigin = "admiral"
+	// admiralLaneCoordinator is the registered coordinator lane (reload only).
+	admiralLaneCoordinator admiralLaneControlOrigin = "coordinator"
 )
 
 type admiralLaneControlEvidence struct {
@@ -29,7 +31,13 @@ type admiralLaneControlEvidence struct {
 	caller, currentAdmiral                    *chatlanes.Entry
 	appParentVerified                         bool
 	binding                                   announce.NameBinding
+	// allowedName is the registered lane name this admission is for; empty
+	// means the Admiral (every pre-existing caller).
+	allowedName string
 }
+
+// coordinatorRegisteredName is the permanent name the coordinator lane is bound to.
+const coordinatorRegisteredName = "commandem-coord"
 
 // preflightAdmiralLaneControl is the CLI's local eligibility check. A broker
 // must independently authorize its authenticated peer. The returned origin
@@ -43,6 +51,19 @@ func preflightAdmiralLaneControl() (admiralLaneControlOrigin, error) {
 // from the account lookup, stdinTerminal reports whether the owner is at a
 // terminal.
 func preflightAdmiralLaneControlAt(root string, rootErr error, stdinTerminal func() bool) (admiralLaneControlOrigin, error) {
+	return preflightLaneControlAt(root, rootErr, stdinTerminal, admiralRegisteredName)
+}
+
+// preflightLaneControl is preflightAdmiralLaneControl for a set of registered
+// lane names: the owner at a terminal is always admitted; a lane only when it
+// is the current, app-verified lane bound to one of names (the Admiral always,
+// the coordinator only where a verb allows it).
+func preflightLaneControl(names ...string) (admiralLaneControlOrigin, error) {
+	root, rootErr := admiralLaneControlSupportRoot()
+	return preflightLaneControlAt(root, rootErr, func() bool { return term.IsTerminal(int(os.Stdin.Fd())) }, names...)
+}
+
+func preflightLaneControlAt(root string, rootErr error, stdinTerminal func() bool, names ...string) (admiralLaneControlOrigin, error) {
 	e := admiralLaneControlEnvironment(os.LookupEnv)
 	if err := e.contextRefusal(); err != nil {
 		return "", err
@@ -68,14 +89,25 @@ func preflightAdmiralLaneControlAt(root string, rootErr error, stdinTerminal fun
 	if e.caller == nil {
 		e.interactive = stdinTerminal()
 	} else {
-		binding, err := announce.LookupNameAt(filepath.Join(root, "announce_names.json"), admiralRegisteredName)
-		if err != nil {
-			return "", fmt.Errorf("lane control requires the current registered Admiral")
+		var lastErr error = fmt.Errorf("lane control requires the current registered Admiral")
+		for _, name := range names {
+			binding, err := announce.LookupNameAt(filepath.Join(root, "announce_names.json"), name)
+			if err != nil {
+				continue
+			}
+			trial := e
+			trial.allowedName = name
+			trial.binding = binding
+			if current, unique := caller.ResolveLiveKey(binding.PreferenceKey); unique {
+				trial.currentAdmiral = &current
+			}
+			origin, aerr := admitAdmiralLaneControl(trial)
+			if aerr == nil {
+				return origin, nil
+			}
+			lastErr = aerr
 		}
-		e.binding = binding
-		if current, unique := caller.ResolveLiveKey(binding.PreferenceKey); unique {
-			e.currentAdmiral = &current
-		}
+		return "", lastErr
 	}
 	return admitAdmiralLaneControl(e)
 }
@@ -149,12 +181,19 @@ func admitAdmiralLaneControl(e admiralLaneControlEvidence) (admiralLaneControlOr
 		}
 		return admiralLaneOwner, nil
 	}
-	if e.binding.Name != admiralRegisteredName || e.binding.AliasFor != "" ||
+	want := e.allowedName
+	if want == "" {
+		want = admiralRegisteredName
+	}
+	if e.binding.Name != want || e.binding.AliasFor != "" ||
 		strings.TrimSpace(e.binding.Project) == "" || e.binding.PreferenceKey == "" ||
 		!e.appParentVerified || !admiralStaffRegisteredLane(e.binding, e.caller) ||
 		!admiralStaffRegisteredLane(e.binding, e.currentAdmiral) ||
 		!sameAdmiralLaneProcess(e.caller, e.currentAdmiral) {
 		return "", fmt.Errorf("lane control requires the current registered Admiral")
+	}
+	if want == coordinatorRegisteredName {
+		return admiralLaneCoordinator, nil
 	}
 	return admiralLaneAdmiral, nil
 }

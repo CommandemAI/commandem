@@ -51,8 +51,12 @@ var Roles = []string{"orchestrator", "developer", "debugger", "reviewer", "plann
 // CommandCompact asks a live chat to compact its conversation.
 const CommandCompact = "compact"
 
+// CommandReload restarts a live chat's process and resumes its session, so it
+// re-reads settings and policy.
+const CommandReload = "reload"
+
 // Commands is the allowlist of Record.Command values. Anything else is refused.
-var Commands = []string{CommandCompact}
+var Commands = []string{CommandCompact, CommandReload}
 
 // ValidCommand reports whether c is one of Commands.
 func ValidCommand(c string) bool {
@@ -158,6 +162,11 @@ type Record struct {
 	// "/compact", never the operator-note header). Additive; omitted when empty.
 	// Only the values in Commands are valid.
 	Command string `json:"command,omitempty"`
+	// Reason and Force ride a reload command (additive, omitted when empty or
+	// false): why the owner or an authorized lane reloaded the chat, and whether
+	// a running turn may be interrupted.
+	Reason string `json:"reason,omitempty"`
+	Force  bool   `json:"force,omitempty"`
 	// Options are suggested replies, shown on the note so the recipient can
 	// answer with one of them.
 	Options []string `json:"options,omitempty"`
