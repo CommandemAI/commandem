@@ -412,7 +412,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	// cannot fully judge (unclassifiable, or a glob/variable that could reach
 	// a protected path after a cd) that names or may reach hooks.json, .agents
 	// or git hooks is never allowed on the strength of being unclassifiable.
-	if p.ToolName == "Bash" && agyMayReachProtected(cmd, shell.Uncertain) {
+	if p.ToolName == "Bash" && (agyMayReachProtected(cmd, shell.Uncertain) || fullAutoScreen(floorEff, cmd) != "") {
 		protectedControl = true
 	}
 	oneCallOnly := unscopedEdit || other || shell.Uncertain || protectedControl
