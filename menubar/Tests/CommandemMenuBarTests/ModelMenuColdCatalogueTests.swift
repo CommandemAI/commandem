@@ -223,7 +223,12 @@ final class ModelMenuColdCatalogueTests: XCTestCase {
         let input = Inputs(agent: "codex", account: account)
         try await withMounted(input, cli: cli) { host in
             _ = try coordinator(host).makePrimaryMenu()
-            await waitFor { cli.recordedCalls().contains("model --agent codex --json --account " + account) }
+            // The argv line is written when the script starts; the row exists only after
+            // its output is parsed and published under this account's key.
+            await waitFor {
+                cli.recordedCalls().contains("model --agent codex --json --account " + account)
+                    && ChatProviderModels.codexModels(for: account).contains("fixture-codex-account-model")
+            }
             let rows = try modelRows(coordinator(host).makePrimaryMenu())
             print("MODEL_MENU_ACTUAL agent=codex account=\(account) calls=\(cli.recordedCalls()) rows=\(rows.map(\.title))")
             let target = try XCTUnwrap(rows.first { $0.title == "fixture-codex-account-model" })
