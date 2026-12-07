@@ -16,6 +16,14 @@ import (
 
 const staffLaunchBundleID = "com.scarcrux.commandem.menubar"
 
+// staffLaunchAvailable is false while the app's seat starter is unwired
+// (menubar UnwiredStaffSeatStarter always declines). The verb then refuses
+// before it writes a board or an intent or opens the app, instead of
+// reporting a request nothing can serve. Flip it when a real starter lands.
+var staffLaunchAvailable = false
+
+var errStaffLaunchUnavailable = errors.New("staff chat launch is not available in this build")
+
 func admiralStaffStart(ctx context.Context, args []string, jsonOut bool) int {
 	if len(args) != 2 || args[0] != "start" {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem admiral staff start <role>")
@@ -25,6 +33,10 @@ func admiralStaffStart(ctx context.Context, args []string, jsonOut bool) int {
 	if !role.Valid() {
 		fmt.Fprintln(os.Stderr, "commandem: unknown staff role; choose auditor, researcher, diagnostician, release-watch, or fleet-watch")
 		return 2
+	}
+	if !staffLaunchAvailable {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", errStaffLaunchUnavailable)
+		return 1
 	}
 	if runtime.GOOS != "darwin" {
 		fmt.Fprintln(os.Stderr, "commandem: staff chat launch requires the Commandem macOS app")
@@ -58,6 +70,9 @@ func admiralStaffStart(ctx context.Context, args []string, jsonOut bool) int {
 // requestStaffLaunch receives the board returned by the trusted authority path.
 // The URL is a pointer to the intent and carries no authority of its own.
 func requestStaffLaunch(board *squadron.Squadron, role squadron.StaffSeat, intents stafflaunch.Store, now time.Time, open func(string, ...string) error) (stafflaunch.Intent, error) {
+	if !staffLaunchAvailable {
+		return stafflaunch.Intent{}, errStaffLaunchUnavailable
+	}
 	intent, err := intents.Create(stafflaunch.Spec{
 		BoardID: board.ID, Role: role, Project: board.Project,
 		ExpectedPriorLaneKey: board.StaffSeatLanes[role],

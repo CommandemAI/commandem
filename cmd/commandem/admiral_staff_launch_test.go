@@ -15,6 +15,7 @@ import (
 )
 
 func TestAdmiralStaffLaunchWritesIntentBeforeOpening(t *testing.T) {
+	enableStaffLaunch(t)
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		t.Skip("private staff launch intent requires descriptor-relative filesystem operations")
 	}
@@ -62,6 +63,7 @@ func TestAdmiralStaffLaunchWritesIntentBeforeOpening(t *testing.T) {
 }
 
 func TestAdmiralStaffLaunchConsumesIntentWhenOpenFails(t *testing.T) {
+	enableStaffLaunch(t)
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		t.Skip("private staff launch intent requires descriptor-relative filesystem operations")
 	}
@@ -88,5 +90,32 @@ func TestAdmiralStaffLaunchConsumesIntentWhenOpenFails(t *testing.T) {
 	}
 	if _, err := intents.Read(openedID, now); !errors.Is(err, stafflaunch.ErrUnavailable) {
 		t.Fatalf("failed handoff intent is still usable or cleanup was unverified: %v", err)
+	}
+}
+
+// enableStaffLaunch turns the verb on for the tests of the mechanism itself.
+func enableStaffLaunch(t *testing.T) {
+	t.Helper()
+	staffLaunchAvailable = true
+	t.Cleanup(func() { staffLaunchAvailable = false })
+}
+
+// The app cannot start a seat chat yet (its starter always declines), so the
+// verb must refuse before it records an intent or opens the app.
+func TestAdmiralStaffLaunchIsRefusedBeforeAnyIntentOrOpen(t *testing.T) {
+	board := squadron.New("Staff fixture", "Fixture", time.Now())
+	board.Standing = true
+	board.OriginChatTab = "Fixture\x01admiral"
+	root := t.TempDir()
+	opened := 0
+	_, err := requestStaffLaunch(board, squadron.StaffAuditor, stafflaunch.New(root), time.Now().UTC(), func(string, ...string) error {
+		opened++
+		return nil
+	})
+	if err == nil || opened != 0 {
+		t.Fatalf("launch must be refused without opening the app: err=%v opens=%d", err, opened)
+	}
+	if _, statErr := os.Stat(filepath.Join(root, "orchestration", "staff", "launch-intents")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("a refused launch must write no intent directory or file: %v", statErr)
 	}
 }
