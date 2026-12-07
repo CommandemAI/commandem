@@ -41,7 +41,8 @@ type Rollup struct {
 	Lanes         []Lane           `json:"lanes"`
 	Unavailable   []string         `json:"unavailable"`
 	// Snapshot is what the rules read; not serialized.
-	Snapshot rules.OpsSnapshot `json:"-"`
+	Snapshot        rules.OpsSnapshot `json:"-"`
+	supportComplete bool
 }
 
 // Account is one provider account window with its derived pace.
@@ -106,11 +107,12 @@ type Sample struct {
 
 // Daily is one metrics_daily.jsonl line.
 type Daily struct {
-	SchemaVersion int    `json:"schema_version"`
-	Date          string `json:"date"`
-	SupportBytes  int64  `json:"support_bytes"`
-	LiveLanes     int    `json:"live_lanes"`
-	LastLanding   string `json:"last_landing,omitempty"`
+	SchemaVersion   int    `json:"schema_version"`
+	Date            string `json:"date"`
+	SupportBytes    int64  `json:"support_bytes"`
+	SupportComplete bool   `json:"support_complete"`
+	LiveLanes       int    `json:"live_lanes"`
+	LastLanding     string `json:"last_landing,omitempty"`
 }
 
 // DiskUsage is a bounded walk of the support directory.
@@ -219,6 +221,7 @@ func Collect(in Inputs) Rollup {
 	if in.Support.Err != nil {
 		r.Unavailable = append(r.Unavailable, "support directory size")
 	} else {
+		r.supportComplete = !in.Support.Partial
 		snap.SupportBytes = in.Support.Bytes
 		snap.SupportTop = in.Support.Top
 		src := "bounded walk of the support directory"
@@ -226,7 +229,7 @@ func Collect(in Inputs) Rollup {
 			src += " (partial: cap reached, lower bound)"
 		}
 		r.Fields["support_bytes"] = Field{Value: in.Support.Bytes, Source: src, AsOf: asOf}
-		if in.PrevDaily != nil && in.PrevDaily.SupportBytes > 0 && in.Support.Bytes > in.PrevDaily.SupportBytes {
+		if r.supportComplete && in.PrevDaily != nil && in.PrevDaily.SupportComplete && in.PrevDaily.SupportBytes > 0 && in.Support.Bytes > in.PrevDaily.SupportBytes {
 			snap.GrowthPerDay = in.Support.Bytes - in.PrevDaily.SupportBytes
 			r.Fields["support_growth_per_day"] = Field{Value: snap.GrowthPerDay, Source: "metrics_daily.jsonl (" + in.PrevDaily.Date + ")", AsOf: asOf}
 		}
@@ -340,7 +343,7 @@ func AppendDaily(path string, r Rollup, now time.Time) (bool, error) {
 	if raw, err := os.ReadFile(path); err == nil && strings.Contains(string(raw), `"date":"`+day+`"`) {
 		return false, nil
 	}
-	d := Daily{SchemaVersion: SchemaVersion, Date: day, SupportBytes: r.Snapshot.SupportBytes, LiveLanes: r.Snapshot.LiveLanes}
+	d := Daily{SchemaVersion: SchemaVersion, Date: day, SupportBytes: r.Snapshot.SupportBytes, SupportComplete: r.supportComplete, LiveLanes: r.Snapshot.LiveLanes}
 	if !r.Snapshot.LastLanding.IsZero() {
 		d.LastLanding = r.Snapshot.LastLanding.UTC().Format(time.RFC3339)
 	}
@@ -361,6 +364,7 @@ func SupportSize(dir string, budget time.Duration, maxEntries int) DiskUsage {
 	stop := fs.SkipAll
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
+			u.Partial = true
 			return nil
 		}
 		n++
@@ -374,6 +378,8 @@ func SupportSize(dir string, budget time.Duration, maxEntries int) DiskUsage {
 				if rel, err := filepath.Rel(dir, p); err == nil {
 					per[strings.SplitN(rel, string(filepath.Separator), 2)[0]] += info.Size()
 				}
+			} else {
+				u.Partial = true
 			}
 		}
 		return nil
