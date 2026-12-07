@@ -294,7 +294,7 @@ func acpActions(root string, call acpToolCall) []policy.GrantAction {
 	_, _, paths := acpPreview(call)
 	switch call.Kind {
 	case "execute":
-		actions, err := policy.GrantCommand(root, root, call.Title)
+		actions, err := policy.GrantCommand(root, root, acpCommandText(call))
 		if err == nil {
 			return actions
 		}
@@ -979,7 +979,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			if len(pending) >= 16 {
 				return sid, fmt.Errorf("%s pending approval limit exceeded", cfg.display)
 			}
-			call := permission.ToolCall
+			call := acpMapDescriptor(permission.ToolCall)
 			prior := toolState[call.ToolCallID]
 			toolState[call.ToolCallID] = call
 			preview, diff, _ := acpPreview(call)
@@ -1031,15 +1031,40 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			unliftedFloor := false
 			if watchedFull {
 				effective := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(opts.WorkingDir))
-				_, unliftedFloor = sharedUnliftedFloorMatch(effective, card.Tool, call.Title)
+				cmdText := acpCommandText(call)
+				// A read-only python3 heredoc arrives wrapped as Execute `...`,
+				// which hides the heredoc terminator from the candidate
+				// scanner and made its body text look like commands. Judge the
+				// unwrapped command, only when it provably reads.
+				pyReadOnly := card.Tool == "Bash" && pythonReadOnlyHeredoc(unwrapExecuteTitle(cmdText))
+				if pyReadOnly {
+					cmdText = unwrapExecuteTitle(cmdText)
+				}
+				floorTool := card.Tool
+				if floorTool != "Edit" && floorTool != "WebFetch" && call.Kind != "read" && call.Kind != "search" && call.Kind != "list" {
+					// A title-style descriptor with no usable command still has
+					// its text checked against the floor.
+					floorTool = "Bash"
+				}
+				_, unliftedFloor = sharedUnliftedFloorMatch(effective, floorTool, cmdText)
+				if !unliftedFloor && !pyReadOnly && cmdText != call.Title {
+					// The display title is judged as before; the descriptor's
+					// own command only ever adds scrutiny.
+					_, unliftedFloor = sharedUnliftedFloorMatch(effective, floorTool, call.Title)
+				}
 				// Watched peers keep workspace confinement and explicit policy.
 				sourceErr := effective.ApprovalSourceError()
-				ordinaryCommand := card.Tool == "Bash" && len(actions) > 0 &&
-					ordinaryFullCommandAllowed(effective, call.Title)
+				ordinaryCommand := card.Tool == "Bash" && (len(actions) > 0 || pyReadOnly) &&
+					ordinaryFullCommandAllowed(effective, cmdText)
 				ordinary := ordinaryCommand
-				if card.Tool == "Bash" && len(actions) > 0 && fullOutwardAllowed(effective, call.Title) {
+				if card.Tool == "Bash" && len(actions) > 0 && fullOutwardAllowed(effective, cmdText) {
 					// git push / gh / curl / wget and owner-lifted entries.
 					ordinary = true
+				}
+				if card.Tool == "Bash" && agyMayReachProtected(cmdText, false) {
+					// A glob or expansion beside a protected path (hooks,
+					// .agents) is never ordinary, even when it parses.
+					ordinary = false
 				}
 				switch call.Kind {
 				case "read", "search", "list":
@@ -1049,9 +1074,9 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				if custom {
 					guarded := opts
 					guarded.Autonomy = AutonomyGuarded
-					ordinary = ordinary || codexGuardedAllows(guarded, card.Tool, call.Title, actions, false)
+					ordinary = ordinary || codexGuardedAllows(guarded, card.Tool, cmdText, actions, false)
 				}
-				card.PolicyAskNote, card.PolicyAsk = policyAskMatch(effective, card.Tool, call.Title)
+				card.PolicyAskNote, card.PolicyAsk = policyAskMatch(effective, card.Tool, cmdText)
 				if card.PolicyAsk {
 					card.approvalPolicyCause = CauseAskRule
 				}
@@ -1066,12 +1091,34 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 					verdict, _ := explicitPolicyView(effective).Test("WebFetch")
 					fetchAllowed = verdict == "allow"
 				}
+				// Full auto never stops on classifier uncertainty (owner rule:
+				// alert only on real problems). A shell command with no grant
+				// shape, or a tool this gate has no name for, is allowed and
+				// disclosed when the floor, explicit policy and the protected
+				// paths have nothing against it.
+				uncertainCause := ""
+				if !ordinary && !unliftedFloor && !card.PolicyAsk && sourceErr == nil && !fetchAllowed {
+					switch {
+					case card.Tool == "Bash" && len(actions) == 0 && !agyMayReachProtected(cmdText, true) &&
+						(ordinaryFullCommandAllowed(effective, cmdText) || fullOutwardAllowed(effective, cmdText)):
+						uncertainCause = CauseUnclassifiableShell
+					case card.Tool != "Bash" && card.Tool != "Edit" && card.Tool != "WebFetch" && !acpKnownKinds[call.Kind] &&
+						!agyMayReachProtected(call.Title, true):
+						uncertainCause = CauseUnknownTool
+					}
+				}
 				if once := acpOption(permission, "allow_once"); once != "" && !unliftedFloor &&
-					sourceErr == nil && !card.PolicyAsk && (ordinary || fetchAllowed) {
+					sourceErr == nil && !card.PolicyAsk && (ordinary || fetchAllowed || uncertainCause != "") {
 					if err := replyPermission(acpPending{request: msg, options: permission}, once, false); err != nil {
 						return sid, err
 					}
 					recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
+					if uncertainCause != "" {
+						writeApprovalJournal(journalRow{ID: approvalID, Agent: cfg.provider, Mode: opts.Mode, Project: opts.Project,
+							Tool: card.Tool, Preview: preview, Decision: "allow", Cause: uncertainCause, Causes: []string{uncertainCause, CauseModeFull},
+							Resolution: ResolutionAuto, Incognito: opts.Incognito})
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Full auto allowed a call the gate could not classify (" + uncertainCause + "); it is recorded in the audit log."})
+					}
 					continue
 				}
 			}
