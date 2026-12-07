@@ -217,7 +217,7 @@ var verbGroupID = map[string]string{
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry", "window": "registry", "land": "registry", "workbench": "registry", "slot": "registry", "vm": "registry", "refusals": "registry", "diag": "registry", "terminal": "dispatch", "instructions": "registry", "attention-feedback": "status",
 	"vscode": "registry", "roadmap": "registry", "merge-driver": "registry", "manifest": "registry",
-	"redact": "registry", "store": "registry",
+	"redact": "registry", "store": "registry", "support": "registry",
 	// Channels & servers
 	"control": "channels", "web": "channels", "node": "channels", "pair": "channels", "link": "channels", "webhook": "channels", "slack": "channels",
 	"notify": "channels", "triggers": "channels", "automations": "channels", "sync": "channels", "sync-state": "channels", "mcp": "channels",
@@ -2349,6 +2349,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("write", false, "Apply a JSON field patch read from stdin (comment-preserving).")
 				fs.Bool("primary", false, "With --write: proceed even though cwd is a different git worktree of the same repository than the resolved project.")
 			}, cmdManifest)),
+		leafCobra("support <bundle> [flags]",
+			"Write a local, redacted bug-report archive (versions, project names, doctor report, recent log tails) with mode 0600. Dry-run by default; --apply writes. Never sends anything.",
+			func(fs *pflag.FlagSet) {
+				fs.String("out", "", "Folder for the archive (default: Desktop, else the home folder).")
+				fs.Duration("since", 24*time.Hour, "Include logs modified within this window.")
+				fs.Bool("apply", false, "Write the archive (default: list what it would contain).")
+				fs.Bool("json", false, "Emit {\"bundle\": {path, written, files, redactions}}.")
+			}, cmdSupport),
 		leafCobra("redact [flags] [<file>...]",
 			"Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.",
 			func(fs *pflag.FlagSet) {
