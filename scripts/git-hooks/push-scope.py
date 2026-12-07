@@ -33,6 +33,8 @@ under docs/ or gallery/) and cli-contract (verb index, reference pages, help
 goldens: the goldens, verb-doc, flag-placeholder and site-pin tests).
 Non-Go shells (menubar, ios, ...) select no package through the import graph,
 but ALWAYS_RUN packages (tests that walk the repo root) run on every scoped push.
+A Go-only diff drops internal/rules and internal/privacygate unless that
+package changed or it directly imports a changed package.
 
 Full suite is required for: the hooks and their embedded copy,
 internal/policy, go.mod/go.sum, build and hook config, COMMANDEM_FULL_SUITE=1,
@@ -201,7 +203,22 @@ def main():
     if missing:
         # A renamed or deleted package must not shrink the list silently.
         full("always-run package missing (%s); update ALWAYS_RUN in push-scope.py" % ", ".join(m.split("/internal/")[-1] for m in missing))
-    scope |= always
+    # Repo-wide Go lints scan every package. On a Go-only diff they run only
+    # when that lint package changed or it directly imports a changed package.
+    # A menubar, docs, or other non-package diff still runs the full scanner
+    # list (Mission m-e0a9666c). The general importer closure stays off.
+    required = set(always)
+    go_only = bool(changed_pkgs) and not outside
+    if go_only:
+        changed_set = set(changed_pkgs)
+        for name in ("rules", "privacygate"):
+            pkg = mod + "/internal/" + name
+            if pkg not in required:
+                continue
+            required.discard(pkg)
+            if pkg in changed_set or (pkg in pkgs and pkgs[pkg][1] & changed_set):
+                required.add(pkg)
+    scope |= required
     if os.environ.get("COMMANDEM_PUSH_WIDE") != "1":
         # NARROW SCOPE (owner decision 2026-12-06): a push tests only the
         # changed packages plus the always-run set. No importer closure, no
@@ -209,7 +226,7 @@ def main():
         # (225 to 231 of 340 packages, about 30 min). The nightly full suite
         # is the backstop, and the fresh-green check still requires a recent
         # full pass. COMMANDEM_PUSH_WIDE=1 restores the importer closure.
-        scope = set(changed_pkgs) | always | ({e2e} if reserved else set())
+        scope = set(changed_pkgs) | required | ({e2e} if reserved else set())
         queue = []
     else:
         queue = list(changed_pkgs)

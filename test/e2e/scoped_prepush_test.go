@@ -775,3 +775,48 @@ func TestScopedPushDefaultIsChangedPackagesOnly(t *testing.T) {
 		t.Fatalf("control: wide scope must differ from the narrow default:\n%s", wide)
 	}
 }
+
+// A Go-only change must not pull the repo-wide lint packages (internal/rules
+// and internal/privacygate) into the push. They run when that package changed
+// or it directly imports a changed package. Other repo scanners stay on.
+// Seen red before the filter: a one-file change of package a selected rules
+// and privacygate from the always-run set.
+func TestGoOnlyPushDoesNotAlwaysRunRepoWideLintPackages(t *testing.T) {
+	names := []string{"rules", "privacygate", "spellguard"}
+	home, work, _ := scanFixture(t, names)
+	env := []string{"COMMANDEM_PUSH_WIDE=", "COMMANDEM_PUSH_SCOPE_ALWAYS=" + strings.Join(names, ",")}
+	parent := scopeRev(t, home, work, "HEAD")
+	commitFile(t, home, work, "a/a.go", "package a\n\nfunc A() int { return 2 }\n", "fix: change a")
+	line, pk, _, _ := runScopeAt(t, work, parent, scopeRev(t, home, work, "HEAD"), env...)
+	if !strings.HasPrefix(line, "scoped:") {
+		t.Fatalf("a one-file Go change must stay scoped, got %q", line)
+	}
+	for _, want := range []string{"example.com/scope/a\n", "example.com/scope/internal/spellguard\n"} {
+		if !strings.Contains(pk, want) {
+			t.Errorf("scope must include %s:\n%s", want, pk)
+		}
+	}
+	for _, skip := range []string{
+		"example.com/scope/internal/rules\n",
+		"example.com/scope/internal/privacygate\n",
+		"example.com/scope/b\n",
+		"example.com/scope/cmd/commandem\n",
+	} {
+		if strings.Contains(pk, skip) {
+			t.Errorf("a one-file Go change must not select %s:\n%s", skip, pk)
+		}
+	}
+
+	writeFixtureFile(t, work, "internal/privacygate/x.go", "package privacygate\n\nimport \"example.com/scope/a\"\n\nfunc Use() int { return a.A() }\n")
+	mustHookGit(t, home, work, "add", "-A")
+	mustHookGit(t, home, work, "commit", "-q", "-m", "chore: privacygate imports a")
+	mid := scopeRev(t, home, work, "HEAD")
+	commitFile(t, home, work, "a/a.go", "package a\n\nfunc A() int { return 3 }\n", "fix: change a again")
+	line, pk, _, _ = runScopeAt(t, work, mid, scopeRev(t, home, work, "HEAD"), env...)
+	if !strings.HasPrefix(line, "scoped:") || !strings.Contains(pk, "example.com/scope/internal/privacygate\n") {
+		t.Fatalf("a lint package that imports the changed package must stay in scope (%s):\n%s", line, pk)
+	}
+	if strings.Contains(pk, "example.com/scope/internal/rules\n") {
+		t.Fatalf("rules does not import the change and must stay out:\n%s", pk)
+	}
+}
