@@ -35,8 +35,8 @@ Generated from `docs/known-issues.json` (40 entries, as of 2026-12-04). A **know
   - Symptom: In some long sessions the right-click menu stops appearing. One cause is fixed; others may remain.
   - Workaround: Relaunch the app. Send diagnostics if it returns.
 - **KI-006: An interrupted turn does not always continue by itself after a relaunch** (low severity; macOS; status: open; fix: planned; since 2026-11-19; reported, not reproduced)
-  - Symptom: After a relaunch, a turn that was running when the app closed may sit unfinished.
-  - Workaround: Use the Continue chip on the tab.
+  - Symptom: After a relaunch, a turn that was running when the app closed may sit unfinished. Restored tabs you have not opened are now started at launch so they get the same Continue decision as open ones, but that was checked with tests, not yet in a real relaunch.
+  - Workaround: Use the Continue chip on the tab. If a restored tab you have not opened still sits unfinished, open it.
 
 #### terminal
 
