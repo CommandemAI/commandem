@@ -196,7 +196,12 @@ enum ReviewDashboard {
                                 detail: "Last 48 hours", systemImage: "xmark.octagon",
                                 tone: c.failed > 0 ? .failed : .neutral, destinationLabel: "Show",
                                 help: ReviewPlan.windowNote))
-        if let err = c.pullRequestError {
+        if let err = c.pullRequestError, err.contains(CommandemReviews.ghMissingPhrase) {
+            // No gh on this Mac is a setup fact, not a failed read.
+            out.append(OverviewTile(id: "pullRequests", label: "Pull requests", value: "Not set up",
+                                    detail: CommandemReviews.ghMissingPhrase, systemImage: "arrow.triangle.pull",
+                                    unknown: true, help: err))
+        } else if let err = c.pullRequestError {
             out.append(OverviewTile(id: "pullRequests", label: "Pull requests", value: "Could not read",
                                     detail: BridgeDoc.clip(err.components(separatedBy: "\n").first ?? err, 80),
                                     systemImage: "arrow.triangle.pull", unknown: true, help: err))
