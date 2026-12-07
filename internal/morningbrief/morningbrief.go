@@ -41,6 +41,7 @@ type FailedRun struct {
 	EndedAt string `json:"ended_at"`
 	Kind    string `json:"kind"` // failed or killed
 	Reason  string `json:"reason,omitempty"`
+	Branch  string `json:"branch,omitempty"`
 }
 
 // maxItems caps each list in the brief; the count stays exact.
@@ -49,6 +50,7 @@ const maxItems = 5
 // Run is one finished agent run from the ledger.
 type Run struct {
 	RunID   string
+	Branch  string // worktree branch, when the run was isolated
 	Project string
 	Task    string
 	Phase   string // "done" or "failed"
@@ -273,7 +275,7 @@ func failedRunList(runs []Run) []FailedRun {
 			kind = "killed"
 		}
 		out = append(out, FailedRun{Project: r.Project, RunID: r.RunID, Label: oneLine(r.Task),
-			EndedAt: r.EndedAt.UTC().Format(time.RFC3339), Kind: kind, Reason: oneLine(r.Reason)})
+			EndedAt: r.EndedAt.UTC().Format(time.RFC3339), Kind: kind, Reason: oneLine(r.Reason), Branch: r.Branch})
 	}
 	return out
 }

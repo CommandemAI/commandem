@@ -176,13 +176,10 @@ final class TranscriptBlockFixTests: XCTestCase {
             let wide = cell + String(repeating: " and more evidence", count: 40)
             let over = try table("| Area | State | Evidence |\n|---|---|---|\n| Timeline | done | \(wide) |")
             let clamped = TranscriptDoc.tableDoc(over, style: s, message: UUID(), ordinal: 0)
-            XCTAssertTrue(clamped.string.contains("Timeline\tdone\t"), "\(preset): narrow columns keep their text")
-            XCTAssertTrue(clamped.string.contains("\u{2026}"), "\(preset): the over-wide cell is cut")
+            XCTAssertTrue(clamped.string.contains("Timeline") && clamped.string.contains("done"), "\(preset): narrow columns keep their text")
+            XCTAssertFalse(clamped.string.contains("\u{2026}"), "\(preset): the over-wide cell wraps, it is never cut")
+            XCTAssertTrue(clamped.string.contains(wide), "\(preset): the whole cell text is in the document")
             XCTAssertTrue(clamped.string.contains("Open full table"), "\(preset): and the full table is one click away")
-            // The clamped table spans the lane exactly: the rule's tab stop is the table's width.
-            let rule = (clamped.string as NSString).range(of: " \t\n")
-            let stops = (clamped.attribute(.paragraphStyle, at: rule.location, effectiveRange: nil) as? NSParagraphStyle)?.tabStops ?? []
-            XCTAssertEqual(try XCTUnwrap(stops.first).location, lane, accuracy: 1.0, "\(preset): the widest column takes all the room left")
         }
     }
 

@@ -1512,6 +1512,38 @@ enum Snapshot {
         }
     }
 
+    /// Chat tables reflow with the pane (owner report: a narrowed Admiral tab gave "#" half the width and cut
+    /// every row). The same 3-column table at 700 and 400 pt, light and dark, through the real transcript view.
+    static func renderChatTableReflowSample(into dir: String) {
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let msgs = [CommandemChat.ChatMessage(role: "assistant", text: """
+            Proposed fixes:
+
+            | # | What | Proposed action |
+            |---|---|---|
+            | 1 | Stale install after a relaunch | Compare the running app's start time with the installed bundle before debugging again, then relaunch to update |
+            | 2 | Flaky table layout | Recompute column widths from the live width on every layout pass and wrap the long cells |
+            | 3 | Short | ok |
+
+            Next paragraph sits one block gap under the table.
+            """)]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            for width in [700, 400] {
+                TranscriptDoc.resetCopyPayloads()
+                shot("chat-table-reflow-\(width)-\(suffix)", into: dir, size: CGSize(width: CGFloat(width), height: 330)) {
+                    AppKitTranscriptView(messages: msgs, fontSizeName: "100", fontDesignName: "System",
+                                         newMarker: nil, actions: noop, canRetry: false,
+                                         windowBase: msgs.count, onShowAllHistory: {})
+                        .frame(height: 310)
+                        .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+        }
+    }
+
     /// Uniform chat formatting: a message whose sections are bold-only lines
     /// gets the same heading as Claude's "##" sections; plain "Title:" lines,
     /// key: value lines and a lone "Next:" stay prose. Light and dark.
@@ -2986,6 +3018,10 @@ enum Snapshot {
             renderAttentionFeedbackSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "chat-table-reflow" {
+            renderChatTableReflowSample(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "inferred-chips" {
             renderInferredOptionChipsSample(into: dir)
             return
@@ -3132,6 +3168,7 @@ enum Snapshot {
         renderLocalModelLabelSample(into: dir)
         renderInferredOptionChipsSample(into: dir)
         renderInferredSectionTitlesSample(into: dir)
+        renderChatTableReflowSample(into: dir)
         renderYourStepsSamples(into: dir)
         renderFileTreeMenuSamples(into: dir)
         renderAttentionFeedbackSamples(into: dir)
@@ -10473,6 +10510,16 @@ enum Snapshot {
             shot("86a-first-run-\(name)", into: dir, size: CGSize(width: 540, height: 280)) {
                 OverviewAppearanceBoundary(appearanceOverride: nil) {
                     FirstRunAgentSetupCard(commandemPath: nil, previewPhase: phase, addProject: {}).padding(Space.md)
+                }
+            }
+        }
+        // The empty first window names the next step (2026-12-07); a populated
+        // registry keeps the ordinary placeholder (control).
+        for (name, firstRun) in [("empty", true), ("with-projects", false)] {
+            for (scheme, dark) in [("dark", true), ("light", false)] {
+                shot("86b-first-run-window-\(name)-\(scheme)", into: dir, size: CGSize(width: 520, height: 300)) {
+                    NoProjectPlaceholder(firstRun: firstRun, addProject: {}, openBridge: {})
+                        .preferredColorScheme(dark ? .dark : .light)
                 }
             }
         }
