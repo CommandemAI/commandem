@@ -24,6 +24,11 @@ internal object BotsModel {
     /** The screen title and the Fleet link label; BotsModelTest asserts it equals vocab.json web_screen_labels.bots. */
     const val TITLE = "Bots"
 
+    val templatesHeading: String = ConceptLabels.SQUADRON_TEMPLATE.plural
+    val loadoutsHeading: String = ConceptLabels.LOADOUT.plural
+    val readOnlyNote: String =
+        "Read-only. ${ConceptLabels.SQUADRON_TEMPLATE.plural} and ${ConceptLabels.LOADOUT.plural} are authored on the Mac."
+
     fun phase(data: BotsResponse?, error: String?): BotsPhase = when {
         data != null -> if (error != null) BotsPhase.Stale else BotsPhase.Ok
         error != null -> BotsPhase.Failed
@@ -51,12 +56,12 @@ internal object BotsModel {
     }
 
     fun templatesEmptyMessage(data: BotsResponse?): String? =
-        if (data != null && data.templates.isEmpty()) "No squadron templates yet." else null
+        if (data != null && data.templates.isEmpty()) "No ${ConceptLabels.SQUADRON_TEMPLATE.plural.lowercase()} yet." else null
 
     fun loadoutsEmptyMessage(data: BotsResponse?): String? = when {
         data == null -> null
-        !data.loadoutsError.isNullOrEmpty() -> "Loadouts could not be read: ${data.loadoutsError}"
-        data.loadouts.isEmpty() -> "No Loadouts yet."
+        !data.loadoutsError.isNullOrEmpty() -> "${ConceptLabels.LOADOUT.plural} could not be read: ${data.loadoutsError}"
+        data.loadouts.isEmpty() -> "No ${ConceptLabels.LOADOUT.plural} yet."
         else -> null
     }
 }

@@ -240,11 +240,11 @@ func setupAgentAccount(ctx context.Context, id string) (string, string) {
 				break
 			}
 		}
-		return state, "native profile status (commandem model --agent " + id + " --check-account)"
+		return state, "native account status (commandem model --agent " + id + " --check-account)"
 	case "gemini":
 		s := agentaccount.GeminiStatus("")
 		if s.Configured != nil && *s.Configured {
-			return "configured", "local profile settings only; sign-in itself is unverified"
+			return "configured", "local account settings only; sign-in itself is unverified"
 		}
 		return "unknown", "no local sign-in configuration found"
 	case "muse":

@@ -53,11 +53,20 @@ function literalLines(text, rawDelims) {
   return out;
 }
 
+// Swift string interpolations hold identifiers, never visible words. They are
+// removed before matching, so an interpolated identifier such as
+// `profile` inside backslash-paren is not a label; the allowlist key still
+// hashes the full literal text.
+function visibleText(line) {
+  return line.replace(/\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, ' ');
+}
+
 function scanText(text, rawDelims, rules) {
   const hits = [];
   for (const [n, line] of literalLines(text, rawDelims)) {
+    const seen = visibleText(line);
     for (const r of rules) {
-      if (r.re ? r.re.test(line) : r.test(line)) { hits.push({ line: n, rule: r.id, text: line.trim() }); break; }
+      if (r.re ? r.re.test(seen) : r.test(seen)) { hits.push({ line: n, rule: r.id, text: line.trim() }); break; }
     }
   }
   return hits;
@@ -103,7 +112,8 @@ function scanRepo(root) {
     }
   }
   const owned = ROOTS.map(r => r.dir + '/');
-  const allow = count(cfg.allowlist.map(e => e.split(' ')[0]).filter(k => owned.some(d => k.startsWith(d))));
+  const listed = cfg.allowlist.concat((cfg.exemptions || []).map(x => x.entry));
+  const allow = count(listed.map(e => e.split(' ')[0]).filter(k => owned.some(d => k.startsWith(d))));
   const have = count(found.map(h => h.key));
   const newViolations = [];
   const seen = new Map();
@@ -120,17 +130,22 @@ function scanRepo(root) {
 // Self-test: every language shape must be caught, clean text must not.
 function selfTest() {
   const rules = compile(loadConfig());
+  // Every permanent exemption must carry a written reason.
+  if ((loadConfig().exemptions || []).some(x => typeof x.reason !== 'string' || x.reason.trim().length < 40 || !/^[^ ]+#[0-9a-f]{12} /.test(x.entry))) return false;
   const bad = [
     ['const t = "Guardrail profile";', ['`']],
     ['label = "Crew role: none"', ['"""']],
     ['Short: "Security personas for agents",', ['`']],
     ['const t = `Pick a Profile to sign in`;', ['`']],
   ];
+  // An interpolated identifier is not visible text.
+  const interpolated = 'Text("\\(identity.provider) account \\(identity.profile)")';
   const clean = [
     ['// guardrail profile in a comment', ['`']],
     ['const t = "Guardrails";', ['`']],
     ['const t = "Profile: reviewer";', ['`']],
   ];
+  if (scanText(interpolated, ['"""'], rules).length !== 0) return false;
   return bad.every(([s, d]) => scanText(s, d, rules).length === 1) && clean.every(([s, d]) => scanText(s, d, rules).length === 0);
 }
 

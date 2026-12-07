@@ -254,7 +254,7 @@ func traceConversation(cfg registry.ProjectConfig, identity providerparity.Ident
 	return providertrace.FromConversation(identity, conversation, target.truncated)
 }
 
-var errNoTraceSessions = errors.New("no sessions in selected provider Profile")
+var errNoTraceSessions = errors.New("no sessions in selected provider account")
 
 func selectTraceCandidate(candidates []traceCandidate, requested string, allowPrefix bool) (traceCandidate, error) {
 	if len(candidates) == 0 {
@@ -273,10 +273,10 @@ func selectTraceCandidate(candidates []traceCandidate, requested string, allowPr
 		}
 	}
 	if len(matches) == 0 {
-		return traceCandidate{}, fmt.Errorf("session %q not found in selected provider Profile", requested)
+		return traceCandidate{}, fmt.Errorf("session %q not found in selected provider account", requested)
 	}
 	if len(matches) > 1 {
-		return traceCandidate{}, fmt.Errorf("session prefix %q is ambiguous in selected provider Profile", requested)
+		return traceCandidate{}, fmt.Errorf("session prefix %q is ambiguous in selected provider account", requested)
 	}
 	return matches[0], nil
 }

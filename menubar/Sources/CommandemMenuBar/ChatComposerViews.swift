@@ -308,7 +308,7 @@ extension ChatPaneView {
     func disablePromptQualityForProfile() {
         ChatPromptQualityPrefs.setProfile(false, agent: chatAgent, account: agentAccount)
         clearPromptQualityReview()
-        model.flash("Prompt review is off for Profile \(agentAccount). Re-enable it from the / menu.")
+        model.flash("Prompt review is off for Account \(agentAccount). Re-enable it from the / menu.")
     }
 
     func applyPromptQualityImprovement(_ warning: ChatPromptQuality.Warning) {
@@ -916,7 +916,7 @@ extension ChatPaneView {
                 Text("Exact usage captured \(r.ageShort). Work in a terminal or another Claude session is not counted here.")
                     .font(.caption2).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             } else if usage?.real == nil {
-                Text("No exact percentage is cached for this Profile yet. Refresh runs one minimal provider turn.")
+                Text("No exact percentage is cached for this Account yet. Refresh runs one minimal provider turn.")
                     .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Divider()

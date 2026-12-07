@@ -57,7 +57,7 @@ func collectSetupAgentInventory(ctx context.Context, only string) (setupstate.In
 
 func setupAgentAccountsDependency(report setupstate.InventoryReport, err error) depCheck {
 	if err != nil || !setupAgentReportCurrent(report) {
-		return dep("agent-accounts", depWarn, false, "agent profile readiness unconfirmed", "run commandem setup --json --only agents")
+		return dep("agent-accounts", depWarn, false, "agent account readiness unconfirmed", "run commandem setup --json --only agents")
 	}
 	known, attention := 0, 0
 	for _, item := range report.Items {
@@ -71,12 +71,12 @@ func setupAgentAccountsDependency(report setupstate.InventoryReport, err error) 
 		}
 	}
 	if known+attention == 0 {
-		return dep("agent-accounts", depSkip, false, "no agent profile observations", "")
+		return dep("agent-accounts", depSkip, false, "no agent account observations", "")
 	}
 	if attention > 0 {
-		return dep("agent-accounts", depWarn, false, fmt.Sprintf("%d profile(s) need attention or are unconfirmed; %d confirmed or not used", attention, known), "run commandem setup --json --only agents")
+		return dep("agent-accounts", depWarn, false, fmt.Sprintf("%d account(s) need attention or are unconfirmed; %d confirmed or not used", attention, known), "run commandem setup --json --only agents")
 	}
-	return dep("agent-accounts", depOK, false, fmt.Sprintf("%d agent profile(s) confirmed or not used", known), "")
+	return dep("agent-accounts", depOK, false, fmt.Sprintf("%d agent account(s) confirmed or not used", known), "")
 }
 
 func setupDefaultCodex(report setupstate.InventoryReport, err error) (setupstate.AgentItem, bool) {
@@ -173,13 +173,13 @@ func openaiDepCheckWithSetup(report setupstate.InventoryReport, err error) depCh
 		return openaiDepDecision(false, true, true)
 	}
 	if observed && item.State == "needs_attention" && item.Reason == "last_real_use_auth_failed" {
-		return dep("openai", depWarn, false, "codex default-profile last real use failed authentication; no OPENAI_API_KEY for the HTTP provider", "run commandem setup --json --only codex")
+		return dep("openai", depWarn, false, "codex default account last real use failed authentication; no OPENAI_API_KEY for the HTTP provider", "run commandem setup --json --only codex")
 	}
 	reason := "probe_unknown"
 	if observed {
 		reason = setupHealthReason(item.Reason)
 	}
-	return dep("openai", depWarn, false, "codex default-profile status unconfirmed ("+reason+"); no OPENAI_API_KEY for the HTTP provider", "run commandem setup --json --only codex")
+	return dep("openai", depWarn, false, "codex default account status unconfirmed ("+reason+"); no OPENAI_API_KEY for the HTTP provider", "run commandem setup --json --only codex")
 }
 
 func setupAgentReportCurrent(report setupstate.InventoryReport) bool {

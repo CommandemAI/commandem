@@ -230,7 +230,7 @@ enum AgentAccountProfiles {
     @MainActor static func add(_ name: String, provider: String,
                                commandemPath: String?) async -> String? {
         let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard supports(provider) else { return "Account profiles are unavailable for this agent." }
+        guard supports(provider) else { return "Accounts are unavailable for this agent." }
         guard !value.isEmpty else { return "Enter an account name." }
         let result = await runner(commandemPath, ["account", "--agent", provider, "--json", "add", value])
         guard result.ok else { return result.combined.trimmingCharacters(in: .whitespacesAndNewlines) }
