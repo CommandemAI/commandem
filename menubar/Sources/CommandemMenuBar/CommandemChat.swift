@@ -6008,7 +6008,7 @@ final class CommandemChat {
     func continueFromInterruption() {
         interruptedNotice = false
         // The owner's click on the banner; the app wrote the words.
-        send("Continue your previous response -- it may have been cut off.", authorship: .ownerRelayed)
+        send(LaneContinueVocab.line, authorship: .ownerRelayed)
     }
 
     /// The banner's Dismiss action: clears the affordance without sending

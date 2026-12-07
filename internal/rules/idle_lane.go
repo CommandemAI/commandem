@@ -77,21 +77,26 @@ type AdmReadyWork struct {
 	TopTaskID string // durable ID of Top, when present and unambiguous
 }
 
-// IdleLaneTriggers returns at most one escalation naming every idle lane whose
-// project has ready work, plus the top ready task per project. Its ID is a hash
-// of the idle lane set, so the watch's open-set debounces it: the same set
-// wakes once, a changed set is a new wake.
-func IdleLaneTriggers(now time.Time, minutes int, lanes []AdmIdleLane, work []AdmReadyWork) []AdmiralEscalation {
-	if minutes <= 0 {
-		minutes = AdmIdleLaneMinutes
-	}
-	threshold := time.Duration(minutes) * time.Minute
+// readyByProject indexes the projects that have a countable top ready task.
+func readyByProject(work []AdmReadyWork) map[string]AdmReadyWork {
 	ready := map[string]AdmReadyWork{}
 	for _, w := range work {
 		if w.Count > 0 && w.Top != "" {
 			ready[w.Project] = w
 		}
 	}
+	return ready
+}
+
+// IdleLanesWithReadyWork returns the lanes idle for more than the threshold
+// whose project has ready work, skipping excluded names and parked lanes. Both
+// the idle-lane trigger and the Lookout's auto-nudge select lanes through it.
+func IdleLanesWithReadyWork(now time.Time, minutes int, lanes []AdmIdleLane, work []AdmReadyWork) []AdmIdleLane {
+	if minutes <= 0 {
+		minutes = AdmIdleLaneMinutes
+	}
+	threshold := time.Duration(minutes) * time.Minute
+	ready := readyByProject(work)
 	var hit []AdmIdleLane
 	for _, l := range lanes {
 		if idleLaneExcluded[strings.ToLower(l.Name)] || l.IdleSince.IsZero() || l.Key == "" || l.Parked(now) {
@@ -104,6 +109,20 @@ func IdleLaneTriggers(now time.Time, minutes int, lanes []AdmIdleLane, work []Ad
 			hit = append(hit, l)
 		}
 	}
+	return hit
+}
+
+// IdleLaneTriggers returns at most one escalation naming every idle lane whose
+// project has ready work, plus the top ready task per project. Its ID is a hash
+// of the idle lane set, so the watch's open-set debounces it: the same set
+// wakes once, a changed set is a new wake.
+func IdleLaneTriggers(now time.Time, minutes int, lanes []AdmIdleLane, work []AdmReadyWork) []AdmiralEscalation {
+	if minutes <= 0 {
+		minutes = AdmIdleLaneMinutes
+	}
+	threshold := time.Duration(minutes) * time.Minute
+	ready := readyByProject(work)
+	hit := IdleLanesWithReadyWork(now, minutes, lanes, work)
 	if len(hit) == 0 {
 		return nil
 	}

@@ -38,6 +38,10 @@ type Watch struct {
 	// runs at the start of each tick, best effort, so an answer the app did not
 	// relay is retried and T11 reads fresh delivery records. Nil is skipped.
 	Relay func()
+	// Nudge sends the banner's Continue line to idle lanes that have ready
+	// work, at most once per NudgeEvery per lane. Best effort, skipped while the
+	// watch is paused. Nil is skipped.
+	Nudge func()
 	// ReconcileSquadrons closes boards whose work is settled, best effort.
 	ReconcileSquadrons func()
 }
@@ -80,6 +84,11 @@ func (w *Watch) Tick() (TickResult, error) {
 	}
 	if w.Relay != nil {
 		w.Relay()
+	}
+	if w.Nudge != nil {
+		if st, _, lerr := LoadState(w.Dir, false); lerr == nil && st.State != StatePaused {
+			w.Nudge()
+		}
 	}
 	var res TickResult
 	var tickErr error

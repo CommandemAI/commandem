@@ -216,6 +216,7 @@ func admiralWatch() *admiral.Watch {
 		Dir:                filepath.Join(support.Dir(), admiral.StateDirName),
 		Sources:            func() admiral.Sources { return admiralSources(true) },
 		Relay:              admiralRelayQuiet,
+		Nudge:              admiralNudge,
 		ReconcileSquadrons: func() { squadronAutoCloseSweep(); squadronReportSweep() },
 	}
 }
