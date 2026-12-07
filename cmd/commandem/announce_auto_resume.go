@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/support"
@@ -177,15 +179,63 @@ func executeAutoResumeRequest(ctx context.Context, request autoResumeRequest, re
 	}
 }
 
+// autoResumeResetContextKey carries the episode reset into the gate reader.
+// The reader signature has no reset argument; the check path does.
+type autoResumeResetContextKey struct{}
+
+func contextWithAutoResumeReset(ctx context.Context, reset time.Time) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if reset.IsZero() {
+		return ctx
+	}
+	return context.WithValue(ctx, autoResumeResetContextKey{}, reset.UTC())
+}
+
+func autoResumeResetFromContext(ctx context.Context) (time.Time, bool) {
+	if ctx == nil {
+		return time.Time{}, false
+	}
+	reset, ok := ctx.Value(autoResumeResetContextKey{}).(time.Time)
+	return reset, ok && !reset.IsZero()
+}
+
+func autoResumeBoundAccount(account string) string {
+	account = strings.TrimSpace(account)
+	if account == "" {
+		return agentaccount.DefaultName
+	}
+	return account
+}
+
 func autoResumeGateReader(ctx context.Context, agent, account string) (announce.GateObservation, error) {
 	if agent != "claude" {
 		return defaultDeferredGateReader(ctx, agent, account)
 	}
+	bound, err := claudeBoundGateObservation(account)
+	resetAt, haveReset := autoResumeResetFromContext(ctx)
+	// The bound profile's own file is often missing or still pre-reset: turns
+	// on this login write the capture under another profile name. A post-reset
+	// subscription capture from the same sign-in counts as the bound account.
+	// Credit logins and unknown fingerprints do not. A bound capture that is
+	// already at or after the reset is kept as-is.
+	needsBorrow := err != nil || bound.ObservedAt.IsZero() || (haveReset && bound.ObservedAt.Before(resetAt))
+	if needsBorrow {
+		if borrowed, ok := claudeSameLoginSubscriptionObservation(account, resetAt, haveReset); ok {
+			return borrowed, nil
+		}
+	}
+	return bound, err
+}
+
+func claudeBoundGateObservation(account string) (announce.GateObservation, error) {
+	account = autoResumeBoundAccount(account)
 	windows, capturedAt, ok := agents.LoadBoundRealUsage(account)
 	if !ok {
-		return announce.GateObservation{Agent: agent, Account: account}, errors.New("no account-bound Claude usage observation")
+		return announce.GateObservation{Agent: "claude", Account: account}, errors.New("no account-bound Claude usage observation")
 	}
-	observation := announce.GateObservation{Agent: agent, Account: account, ObservedAt: capturedAt}
+	observation := announce.GateObservation{Agent: "claude", Account: account, ObservedAt: capturedAt}
 	for name, window := range windows {
 		var reset time.Time
 		if window.ResetsAt > 0 {
@@ -194,4 +244,64 @@ func autoResumeGateReader(ctx context.Context, agent, account string) (announce.
 		observation.Windows = append(observation.Windows, announce.GateWindow{Name: name, UsedPercent: float64(window.UsedPercentage), ResetsAt: reset})
 	}
 	return observation, nil
+}
+
+// claudeSameLoginSubscriptionObservation returns the newest post-reset capture
+// from another subscription profile in the bound account's sign-in group.
+// The observation account stays the bound account. haveReset false accepts any
+// dated sibling capture; the gate still rejects one from before the reset.
+func claudeSameLoginSubscriptionObservation(account string, resetAt time.Time, haveReset bool) (announce.GateObservation, bool) {
+	name := autoResumeBoundAccount(account)
+	kinds := claudeAutoResumeBillingKinds()
+	if kinds[strings.ToLower(name)] == agentaccount.BillingAPICredits {
+		return announce.GateObservation{}, false
+	}
+	groups, err := agentaccount.SameAccountGroups("claude")
+	if err != nil {
+		return announce.GateObservation{}, false
+	}
+	var members []string
+	for _, group := range groups {
+		for _, member := range group.Accounts {
+			if strings.EqualFold(member, name) {
+				members = group.Accounts
+				break
+			}
+		}
+		if len(members) > 0 {
+			break
+		}
+	}
+	var best announce.GateObservation
+	found := false
+	for _, member := range members {
+		if strings.EqualFold(member, name) || kinds[strings.ToLower(member)] != agentaccount.BillingSubscription {
+			continue
+		}
+		obs, readErr := claudeBoundGateObservation(member)
+		if readErr != nil || obs.ObservedAt.IsZero() {
+			continue
+		}
+		if haveReset && obs.ObservedAt.Before(resetAt) {
+			continue
+		}
+		if found && !obs.ObservedAt.After(best.ObservedAt) {
+			continue
+		}
+		obs.Account = name
+		best, found = obs, true
+	}
+	return best, found
+}
+
+func claudeAutoResumeBillingKinds() map[string]string {
+	kinds := map[string]string{}
+	profiles, err := agentaccount.StorageProfiles("claude")
+	if err != nil {
+		return kinds
+	}
+	for _, profile := range profiles {
+		kinds[strings.ToLower(profile.Name)] = agentaccount.ClaudeHomeBillingKind(profile.Home)
+	}
+	return kinds
 }

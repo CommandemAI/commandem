@@ -120,6 +120,7 @@ func autoResumeProbeLocked(path, account, episode string, now time.Time) (string
 // agents, and whenever a post-reset observation exists it is a pass-through.
 func autoResumeProbingReader(base announce.GateReader, b announce.AutoResumeBinding, spawn func(account string) error, now func() time.Time) announce.GateReader {
 	return func(ctx context.Context, agent, account string) (announce.GateObservation, error) {
+		ctx = contextWithAutoResumeReset(ctx, b.ResetAt)
 		obs, err := base(ctx, agent, account)
 		t := now()
 		entry := map[string]any{"action": "check", "episode": b.Episode, "account": b.Account}
