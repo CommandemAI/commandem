@@ -203,6 +203,8 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
     var created_at: String? = nil
     var finished_at: String? = nil
     var open: Bool? = nil
+    /// The Admiral's staff board: kept open until explicitly closed (additive Go field).
+    var standing: Bool? = nil
     var queue: SquadronQueueJSON? = nil
     var planned_tasks: [SquadronPlannedTaskJSON] = []
     var events: [SquadronEventJSON] = []
@@ -229,7 +231,7 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
         case overlap_files, landing_order, origin_chat_tab, queue, planned_tasks, events
         case auto_close_ready, auto_close_queue_pending, auto_close_blockers
         case auto_close_deferred
-        case id, title, project, mission_ref, coordinator, current_coordinator, origin_chat, created_at, finished_at, open, members, overlaps, summary, coordinator_silent
+        case id, title, project, mission_ref, coordinator, current_coordinator, origin_chat, created_at, finished_at, open, standing, members, overlaps, summary, coordinator_silent
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -244,6 +246,7 @@ struct SquadronJSON: Decodable, Equatable, Identifiable {
         created_at = try c.decodeIfPresent(String.self, forKey: .created_at)
         finished_at = try c.decodeIfPresent(String.self, forKey: .finished_at)
         open = try c.decodeIfPresent(Bool.self, forKey: .open)
+        standing = try c.decodeIfPresent(Bool.self, forKey: .standing)
         queue = try c.decodeIfPresent(SquadronQueueJSON.self, forKey: .queue)
         planned_tasks = try c.decodeIfPresent([SquadronPlannedTaskJSON].self, forKey: .planned_tasks) ?? []
         events = try c.decodeIfPresent([SquadronEventJSON].self, forKey: .events) ?? []

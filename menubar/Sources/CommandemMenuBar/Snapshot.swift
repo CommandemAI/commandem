@@ -2971,6 +2971,11 @@ enum Snapshot {
             renderBridgeSquadronSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "bridge-staff" {
+            unsetenv("COMMANDEM_SNAPSHOT_ONLY")
+            renderBridgeStaffSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "admiral" {
             unsetenv("COMMANDEM_SNAPSHOT_ONLY")
             renderAdmiralSamples(into: dir)
@@ -10507,6 +10512,7 @@ enum Snapshot {
         #endif
         renderAdmiralSamples(into: dir)
         renderMorningBriefSamples(into: dir)
+        renderBridgeStaffSamples(into: dir)
         renderSquadronLaunchSamples(into: dir)
         renderBotsSamples(into: dir)
         renderChatTabSearchSamples(into: dir)

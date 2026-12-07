@@ -91,6 +91,8 @@ enum BridgeDashItem: Equatable, Identifiable {
     case header(BridgeSectionID, count: Int, line: String?)
     case row(BridgeRow)
     case squadron(BridgeSquadron)
+    /// The Admiral's standing staff board: five fixed roles, each with state and last result.
+    case staff(BridgeStaffBoard)
     /// "Show all N": opens the one-document view of the section.
     case more(BridgeSectionID, hidden: Int)
     case fleet(BridgeFleetSelection)
@@ -113,6 +115,7 @@ enum BridgeDashItem: Equatable, Identifiable {
         case .header(let s, _, _): return "header:" + s.rawValue
         case .row(let r): return "row:\(r.kind.rawValue):" + r.id
         case .squadron(let s): return "squadron:" + s.id
+        case .staff(let b): return "staff:" + b.id
         case .more(let s, _): return "more:" + s.rawValue
         case .fleet: return "fleet"
         case .debrief: return "debrief"
@@ -380,7 +383,7 @@ enum BridgeDashboard {
         var quiet: [String] = []
         // The command view sits after Waiting and Trouble: Lanes, the existing
         // Squadrons cards, Campaigns, Missions, then updates.
-        var squadItems: [BridgeDashItem] = []
+        var squadItems: [BridgeDashItem] = BridgeStaff.boards(input.squadrons, inScope: { scope.project == nil || $0 == scope.project }).map { .staff($0) }
         if let section = BridgePlan.section(.squadrons, in: plan), !section.squadrons.isEmpty {
             squadItems.append(.header(.squadrons, count: section.total, line: nil))
             squadItems += section.squadrons.prefix(squadronCap).map { .squadron($0) }

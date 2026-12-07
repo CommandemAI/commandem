@@ -1939,8 +1939,16 @@ final class CommandemChat {
         laneLifecycle = ChatLaneLifecycle(ephemeral: ephemeral, now: now) { binding.update($0) }
     }
 
+    /// Set by the seat-launch path for ONE startup. The spawn bind consumes it,
+    /// so a restart, reattach or adoption never inherits the launch context.
+    @ObservationIgnored var pendingStaffLaunch: StaffLaunchContext?
+
     private func bindLaneLedger(process p: Process, project: String, agent: String,
                                 address: String, ephemeral: Bool) {
+        let staffLaunch = pendingStaffLaunch.map { context in
+            StaffLaunchAttachment(context: context, isCurrentGeneration: { [p] in p.isRunning })
+        }
+        pendingStaffLaunch = nil
         let preferenceKey = registryPreferenceKey.isEmpty ? nil : registryPreferenceKey
         var initial = ChatLaneLifecycle.initialMetadata
         // Mission m-60289f3a: set here (not only via the later control-line
@@ -1956,6 +1964,7 @@ final class CommandemChat {
         attachLaneLedger(ChatProcessLedger.bind(
             pid: p.processIdentifier, project: project, agent: agent, preferenceKey: preferenceKey,
             address: address, account: startedAccount?.account, initialMetadata: initial,
+            staffLaunch: staffLaunch,
             stillCurrent: { [p] in p.isRunning }), ephemeral: ephemeral)
         // ChatLaneLifecycle's OWN tracked transportDir/generation start nil
         // regardless of what `initial` above already wrote -- without this,
