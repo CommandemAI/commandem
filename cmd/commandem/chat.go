@@ -19,6 +19,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/antigravitybin"
 	"github.com/CommandemAI/commandem/internal/chatchecks"
+	"github.com/CommandemAI/commandem/internal/chatmodel"
 	"github.com/CommandemAI/commandem/internal/instructions"
 	"github.com/CommandemAI/commandem/internal/interactionevents"
 	"github.com/CommandemAI/commandem/internal/support"
@@ -457,7 +458,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			AccountSource:          accountSource,
 			Mode:                   mode,
 			ResumeID:               resume,
-			Model:                  model,
+			Model:                  chatmodel.Apply(os.Stderr, agentName, model, accountIdentityHome),
 			Effort:                 effort,
 			Persona:                chatPersona,
 			PersonaNewConversation: os.Getenv("COMMANDEM_CHAT_PERSONA_NEW_CONVERSATION") == "1",
@@ -506,7 +507,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		Mode:          mode,
 		ResumeID:      resume,
 		Fork:          fork,
-		Model:         model,
+		Model:         chatmodel.Apply(os.Stderr, agentName, model, accountIdentityHome),
 		Effort:        effort,
 		Persona:       chatPersona,
 		// Either the flag (explicit CLI use) or the env var. The
