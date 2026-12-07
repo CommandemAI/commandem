@@ -77,9 +77,10 @@ import (
 // 2026-12-02: the palette table moved to PaletteCommandTable and gained Discover
 // recipes, Import from a folder, Manage groups, New group and What's new: 629 -> 634.
 // 2026-12-03: `vm lease` adds only the commandem vm CLI identity (reviewed against cmd/commandem/vm_lease.go): 635 -> 636.
-const siteReferenceReviewedRowCount = "639"
-const siteReferenceAuthoredIdentitySHA256 = "39792a9d2ba29af8e94c087dc134162fe4cfc40856327a9b9d08d338f6eb796b"
-const siteReferenceServedIdentitySHA256 = "f4475809aa7b787ccc64bdc53662afc8699e37533ff93b24cbc491e26412bc6f"
+// 2026-12-07: `land` adds only the commandem land CLI identity (reviewed against cmd/commandem/land.go); Manage Profiles and Profile evidence become Manage Accounts and Account evidence (SettingsWindow.swift): 639 -> 640.
+const siteReferenceReviewedRowCount = "640"
+const siteReferenceAuthoredIdentitySHA256 = "c54efd4fb7b3787aeb6226c87e02df907d1a05ce6e062c6d7e3affb59dd367c5"
+const siteReferenceServedIdentitySHA256 = "9dfbff2a5dcb8125e11491bd42d20a991f6e6b2352521f3c0c0e2cf328438a08"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
