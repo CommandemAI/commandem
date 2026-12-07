@@ -20,7 +20,7 @@
 #   {"schema":1,"landings_since_full":n,"last_green":{"sha","at","label"},
 #    "last_run":{"sha","result","at","log"},"running":{"sha","pid","at"},
 #    "pending":{"sha","at"}}
-# "pending" is cleared when a recorded run's commit contains the pending commit
+# "pending" is cleared when a conclusive run covers the pending commit
 # (the nightly run at the hour in scripts/launchd/*nightly-suite.plist).
 # Every count, deferral and start is appended to
 #   <support>/background-suite/decisions.log   (one line: time event reason)
@@ -77,6 +77,8 @@ try:
 except FileNotFoundError:
     d = {}
 except Exception:
+    if op == "fresh":
+        sys.exit("cannot read the full-suite ledger")
     os.replace(path, path + ".corrupt")  # quarantine, read as empty
     d = {}
 if d.get("schema", 1) > 1:
@@ -100,7 +102,7 @@ elif op == "result":
     sha, result, log, label = args
     d.pop("running", None)
     pending = (d.get("pending") or {}).get("sha")
-    if pending and subprocess.run(["git", "merge-base", "--is-ancestor", pending, sha],
+    if result != "inconclusive" and pending and subprocess.run(["git", "merge-base", "--is-ancestor", pending, sha],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
         d.pop("pending", None)  # this run covers the pending commit
         d["landings_since_full"] = 0
@@ -108,6 +110,7 @@ elif op == "result":
     if result == "inconclusive":
         # A killed or verdict-less run: queued for rerun, never green, never closed.
         d["inconclusive"] = {"sha": sha, "at": now, "log": log, "label": label}
+        d.setdefault("pending", {"sha": sha, "at": now})
     if result == "pass":
         d["last_green"] = {"sha": sha, "at": now, "label": label}
         d["landings_since_green"] = 0
@@ -117,9 +120,13 @@ elif op == "fresh":
     max_h, max_l = float(args[0]), int(args[1])
     lg = d.get("last_green")
     if not isinstance(lg, dict) or not lg.get("at"):
-        out = "note: no last_green recorded; freshness cannot be judged"
+        out = "stale: no last_green recorded"
     else:
-        age_h = (time.time() - calendar.timegm(time.strptime(lg["at"], "%Y-%m-%dT%H:%M:%SZ"))) / 3600.0
+        try:
+            green_at = calendar.timegm(time.strptime(lg["at"], "%Y-%m-%dT%H:%M:%SZ"))
+        except (TypeError, ValueError):
+            sys.exit("invalid last_green timestamp in the full-suite ledger")
+        age_h = (time.time() - green_at) / 3600.0
         landings = int(d.get("landings_since_green", 0))
         why = []
         if age_h > max_h:
@@ -131,6 +138,17 @@ elif op == "fresh":
             # A red full run after the last green blocks until a later pass
             # (audit 2026-12-06: a red nightly used to let pushes through).
             why.append("the latest full run failed (%s, log %s)" % (lr.get("sha", "?")[:9], lr.get("log", "?")))
+        running = d.get("running")
+        if running is not None:
+            pid = running.get("pid") if isinstance(running, dict) else None
+            if type(pid) is not int or pid <= 1:
+                sys.exit("invalid runner PID in the full-suite ledger")
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                why.append("the full-suite runner exited without a verdict; rerun required")
+            except PermissionError:
+                pass  # The PID exists but belongs to another user.
         if d.get("inconclusive"):
             why.append("the latest full run was inconclusive (killed or no verdict) and is queued for rerun")
         out = ("stale: " + "; ".join(why)) if why else "ok"
@@ -197,7 +215,7 @@ status)
     cat "$state" 2>/dev/null || echo '{}'
     ;;
 record)
-    # record <sha> <pass|fail> <log> <label>: called by nightly-suite.sh.
+    # record <sha> <pass|fail|inconclusive> <log> <label>: called by nightly-suite.sh.
     state_py result "${2:?}" "${3:?}" "${4:-}" "${5:-nightly}" >/dev/null
     ;;
 freshness)
@@ -208,9 +226,9 @@ freshness)
     # Fail closed (audit 2026-12-06): with no state the full suite has never
     # been recorded here, so a push cannot claim a recent green.
     [ -f "$state" ] || { echo "background-suite: no state file; freshness cannot be judged, so the push is refused until a full run records green"; exit 1; }
-    verdict="$(state_py fresh "${COMMANDEM_FRESH_GREEN_MAX_HOURS:-36}" "${COMMANDEM_FRESH_GREEN_MAX_LANDINGS:-24}")" || exit 0
+    verdict="$(state_py fresh "${COMMANDEM_FRESH_GREEN_MAX_HOURS:-36}" "${COMMANDEM_FRESH_GREEN_MAX_LANDINGS:-24}")" || exit 1
     echo "background-suite: $verdict"
-    case "$verdict" in stale:*) exit 1 ;; *) exit 0 ;; esac
+    case "$verdict" in ok) exit 0 ;; *) exit 1 ;; esac
     ;;
 last-green)
     state_py get last_green sha
