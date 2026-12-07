@@ -3,7 +3,7 @@
 # never signs, uploads or contacts Apple (spctl evaluates locally).
 #
 #   scripts/verify-package.sh --zip PATH            # release check (default mode)
-#   scripts/verify-package.sh --pre-notarization [--app PATH] [--allow-adhoc]
+#   scripts/verify-package.sh --pre-notarization [--app PATH] [--allow-adhoc] [--require-universal]
 #
 # Two modes. RELEASE (default) is the post-notarize gate: it unzips the zip
 # that will ship (--zip) into a temp dir and checks that app, and it FAILS
@@ -14,7 +14,9 @@
 # feed URL must equal the configured release feed (COMMANDEM_APPCAST_URL, else
 # the GitHub Releases appcast) and the public key must equal the committed
 # release/sparkle-public-ed-key. A sibling <zip>.sha256, if present, must match
-# the zip (release mode requires it).
+# the zip (release mode requires it). The release app executable must have
+# arm64 and x86_64 slices. For an RC stage, pass --require-universal to apply
+# the same check while retaining support for arm64-only tester stages.
 #
 # Default app: menubar/.build/package/stage/Commandem.app (what package-app.sh
 # writes). Every check prints PASS or FAIL; the exit code is non-zero if any
@@ -42,11 +44,13 @@ EXPECT_FEED="${COMMANDEM_APPCAST_URL:-https://github.com/CommandemAI/commandem/r
 LIPO="${COMMANDEM_VERIFY_LIPO:-lipo}"
 FAILS=0
 
+REQUIRE_UNIVERSAL=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --app) APP="${2:?--app needs a path}"; APP_GIVEN=1; shift ;;
     --zip) ZIP="${2:?--zip needs a path}"; shift ;;
     --pre-notarization) PRE=1 ;;
+    --require-universal) REQUIRE_UNIVERSAL=1 ;;
     --allow-adhoc) ALLOW_ADHOC=1 ;;
     -h|--help) sed -n '2,/^set -uo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "verify-package: unknown argument: $1" >&2; exit 2 ;;
@@ -79,6 +83,30 @@ HELPER="${APP}/Contents/Helpers/commandem"
 SERVER="${APP}/Contents/Helpers/commandem-server"
 FW="${APP}/Contents/Frameworks/Sparkle.framework"
 PLIST="${APP}/Contents/Info.plist"
+
+# The release app itself must run on both architectures, independently of its helpers.
+if [ "${PRE}" = 0 ] || [ "${REQUIRE_UNIVERSAL}" = 1 ]; then
+  app_executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${PLIST}" 2>/dev/null || true)"
+  case "${app_executable}" in
+    ""|.|..|*/*) fail "CFBundleExecutable must name a file in Contents/MacOS" ;;
+    *)
+      app_binary="${APP}/Contents/MacOS/${app_executable}"
+      if [ -f "${app_binary}" ] && [ -x "${app_binary}" ]; then
+        if app_archs="$("${LIPO}" -archs "${app_binary}" 2>/dev/null)"; then
+          case " ${app_archs} " in
+            *" arm64 x86_64 "*|*" x86_64 arm64 "*)
+              pass "app executable is universal (${app_archs})" ;;
+            *) fail "app executable must contain arm64 and x86_64 (${app_archs:-unreadable})" ;;
+          esac
+        else
+          fail "app executable architectures could not be read"
+        fi
+      else
+        fail "app executable missing or not executable: Contents/MacOS/${app_executable}"
+      fi
+      ;;
+  esac
+fi
 
 # 1. embedded CLI
 if [ -f "${HELPER}" ] && [ -x "${HELPER}" ]; then
