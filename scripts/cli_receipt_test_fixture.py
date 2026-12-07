@@ -3,6 +3,7 @@ import json
 import os
 import hashlib
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 
@@ -40,6 +41,12 @@ def prepare(case, install=True):
     go.write_text(FAKE_GO)
     go.chmod(0o700)
     (case.bin / "go").symlink_to(go)
+    # Make invokes this selector before the receipt helper. Keep selection on
+    # the fixture launcher (including toolchain-selection tests); the real
+    # selector can bypass fake PATH and choose the host's Homebrew Go.
+    selector = repo / "scripts/go-toolchain.sh"
+    selector.write_text('#!/bin/sh\nexec ' + shlex.quote(str(case.bin / "go")) + ' "$@"\n')
+    selector.chmod(0o700)
     lipo = case.bin / "lipo"
     lipo.write_text(FAKE_LIPO)
     lipo.chmod(0o700)
