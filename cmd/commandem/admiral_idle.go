@@ -92,6 +92,14 @@ func admiralReadyWork() ([]rules.AdmReadyWork, error) {
 // squadron board. A held task is not free work for another idle lane.
 func claimedRoadmapTasks() map[string]bool {
 	boards, _, _ := squadron.Open().ListReadOnly() // read errors are reported by the squadron source
+	return claimedRoadmapTasksFrom(boards)
+}
+
+// claimedRoadmapTasksFrom reads two claim shapes from open boards: a planned
+// task a member holds (TaskID with ClaimedBy, not done or failed), and the
+// task_ref of a live member that has not finished (a manual board records the
+// claim only there, with no planned tasks).
+func claimedRoadmapTasksFrom(boards []*squadron.Squadron) map[string]bool {
 	claimed := map[string]bool{}
 	for _, s := range boards {
 		if s == nil || s.Closed() {
@@ -100,6 +108,11 @@ func claimedRoadmapTasks() map[string]bool {
 		for _, t := range s.PlannedTasks {
 			if t.TaskID != "" && t.ClaimedBy != "" && t.State != squadron.TaskDone && t.State != squadron.TaskFailed {
 				claimed[t.TaskID] = true
+			}
+		}
+		for _, m := range s.Members {
+			if m.TaskRef != "" && m.Live() && m.Status != squadron.StatusDone && m.Status != squadron.StatusStopped {
+				claimed[m.TaskRef] = true
 			}
 		}
 	}
