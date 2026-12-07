@@ -42,10 +42,10 @@ extension Snapshot {
         ]
         let reviewCases: [(String, ReviewInput, CGFloat, CGFloat)] = [
             ("empty", BridgeFixtures.reviewDashboardEmpty, 980, 700),
-            ("busy", BridgeFixtures.reviewDashboard, 980, 1500),
-            ("crowded", BridgeFixtures.reviewDashboardCrowded, 980, 2200),
-            ("unknown-branches", BridgeFixtures.reviewUnknownBranches, 980, 1700),
-            ("pr-failed", BridgeFixtures.reviewPRFailed, 980, 1500),
+            ("busy", BridgeFixtures.reviewDashboard, 980, 700),
+            ("crowded", BridgeFixtures.reviewDashboardCrowded, 980, 700),
+            ("unknown-branches", BridgeFixtures.reviewUnknownBranches, 980, 700),
+            ("pr-failed", BridgeFixtures.reviewPRFailed, 980, 700),
         ]
         func reviewShot(_ name: String, _ input: ReviewInput, width: CGFloat, height: CGFloat, theme: LoadedTheme, dark: Bool,
                         filter: ReviewFilter? = nil) {
@@ -53,7 +53,8 @@ extension Snapshot {
                 SuperPaneChrome(title: WorkPane.review.title, icon: WorkPane.review.icon, host: WorkPaneHost(), contentKey: name) {
                     ReviewPaneView(model: model, paneHost: WorkPaneHost(), previewInput: input,
                                    previewAvatars: BridgeFixtures.avatars, previewNow: BridgeFixtures.now,
-                                   previewFilter: filter)
+                                   previewFilter: filter,
+                                   previewDiff: .ready(ReviewDiffSnapshotCatalog.diff))
                 }
                 .themedSurface(.base, fallback: Color.clear)
                 .themedForeground()

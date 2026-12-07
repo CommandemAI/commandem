@@ -354,10 +354,12 @@ struct BranchReviewView: View {
     private func toggleDiff(_ row: BranchRow) async {
         if expanded == row.id { expanded = nil; return }
         if diffText[row.id] == nil {
-            // The orchestrate worktree lands one commit on the branch; show it.
-            let r = await CommandemExec.captureRaw(binary: "/usr/bin/git",
-                args: ["show", "--stat", "--patch", row.branch], cwd: row.dir)
-            diffText[row.id] = r.output
+            // The whole branch (merge base through the tip, redacted, capped), not just the tip
+            // commit: the Go verb reads it; the await keeps the render path free of subprocesses.
+            let r = await CommandemExec.capture(commandemPath: model.commandemPath,
+                ReviewDiffPaneFeed.fetchArguments(project: row.project, branch: row.branch))
+            diffText[row.id] = ReviewDiffPaneFeed.plainText(
+                ReviewDiffPaneFeed.content(ok: r.ok, output: r.output, detail: r.combined))
         }
         expanded = row.id
     }

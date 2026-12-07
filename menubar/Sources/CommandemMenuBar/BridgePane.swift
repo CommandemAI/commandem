@@ -556,6 +556,8 @@ struct ReviewPaneView: View {
     var previewNow: Date? = nil
     /// Snapshot seam: render with a tile filter already on (a preview has no taps).
     var previewFilter: ReviewFilter? = nil
+    /// Snapshot seam: the diff a preview shows (a preview never shells).
+    var previewDiff: ReviewDiffContent = .loading
 
     @State private var input: ReviewInput?
     @State private var failed = false
@@ -575,16 +577,8 @@ struct ReviewPaneView: View {
         VStack(alignment: .leading, spacing: 0) {
             if let shown {
                 let view = derivedView(shown)
-                OverviewAppearanceBoundary(appearanceOverride: nil) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: Space.sm) {
-                            ReviewDashboardContent(derived: view, now: now, avatars: previewAvatars ?? avatars,
-                                                   filter: activeFilter, selectTile: selectTile)
-                        }
-                        .padding(Space.md)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                    }
-                }
+                ReviewDiffPaneHost(derived: view, now: now, commandemPath: model.commandemPath,
+                                   previewContent: previewInput == nil ? nil : previewDiff)
                 .bridgeActions(model: model, paneHost: paneHost, context: context(shown),
                                onChanged: { Task { await reloadReceipts() } })
             } else if failed {
