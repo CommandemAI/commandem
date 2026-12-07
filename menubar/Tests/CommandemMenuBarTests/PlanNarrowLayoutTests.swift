@@ -73,11 +73,18 @@ final class PlanNarrowLayoutTests: XCTestCase {
         guard node.responds(to: selector) else { return "" }
         return node.perform(selector)?.takeUnretainedValue() as? String ?? ""
     }
-    /// The AX query has a 2 s deadline that a busy machine can miss; retry.
+    /// The witness element refuses hit testing, and it is already in the
+    /// view tree. `nodes` still hit-tests a 12 by 10 pt grid after that walk
+    /// (about 5700 points on this 980 by 700 host) and throws
+    /// `operation-observer-time-or-host` when the grid misses a 2 s budget.
+    /// Under load every retry hits that same bound, so the witness assertion
+    /// never runs. The tree walk is the query these checks need, the same
+    /// one the Plan heading test uses. The retry stays for a transient miss.
     private func axNodes(_ host: NSView) throws -> [NSObject] {
         var last: Error?
         for _ in 0..<4 {
-            do { return try LiveSnapshotOperationAX.nodes(host) } catch { last = error; host.layoutSubtreeIfNeeded() }
+            do { return try LiveSnapshotOperationAX.nodes(host, hitTesting: false) }
+            catch { last = error; host.layoutSubtreeIfNeeded() }
         }
         throw last ?? CocoaError(.fileReadUnknown)
     }
