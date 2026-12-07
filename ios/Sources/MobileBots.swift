@@ -108,11 +108,29 @@ struct MobileBotLoadoutRow: Equatable {
     var badge: String?
 }
 
+/// The owner-approved product vocabulary (Mission m-004f079c Stage 6). Screens
+/// take concept words from here; MobileBotsTests asserts each pair equals
+/// contract/vocab.json concept_labels.
+enum MobileConceptLabels {
+    static let all: [String: (singular: String, plural: String)] = [
+        "account": ("Account", "Accounts"), "profile": ("Profile", "Profiles"),
+        "persona": ("Persona", "Personas"), "guardrails": ("Guardrails", "Guardrails"),
+        "member": ("Member", "Members"), "squadron_template": ("Squadron template", "Squadron templates"),
+        "tier": ("Tier", "Tiers"), "loadout": ("Loadout", "Loadouts"),
+    ]
+    static let templatesPlural = "Squadron templates"
+    static let loadoutsPlural = "Loadouts"
+}
+
 /// The screen's pure model: it only words what the server sent.
 struct MobileBotsScreen: Equatable {
     /// The screen title and the Fleet link label; asserted equal to
     /// contract/vocab.json web_screen_labels.bots by MobileBotsTests.
     static let title = "Bots"
+    static let templatesHeading = MobileConceptLabels.templatesPlural
+    static let loadoutsHeading = MobileConceptLabels.loadoutsPlural
+    static let readOnlyNote =
+        "Read-only. \(MobileConceptLabels.templatesPlural) and \(MobileConceptLabels.loadoutsPlural) are authored on the Mac."
 
     var data: BotsResponse?
     var error: String?
@@ -151,13 +169,13 @@ struct MobileBotsScreen: Equatable {
 
     var templatesEmptyMessage: String? {
         guard let data, data.templates.isEmpty else { return nil }
-        return "No squadron templates yet."
+        return "No \(MobileConceptLabels.templatesPlural.lowercased()) yet."
     }
 
     var loadoutsEmptyMessage: String? {
         guard let data else { return nil }
-        if let reason = data.loadoutsError, !reason.isEmpty { return "Loadouts could not be read: \(reason)" }
-        return data.loadouts.isEmpty ? "No Loadouts yet." : nil
+        if let reason = data.loadoutsError, !reason.isEmpty { return "\(MobileConceptLabels.loadoutsPlural) could not be read: \(reason)" }
+        return data.loadouts.isEmpty ? "No \(MobileConceptLabels.loadoutsPlural) yet." : nil
     }
 }
 

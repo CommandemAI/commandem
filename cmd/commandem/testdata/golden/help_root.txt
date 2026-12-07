@@ -33,7 +33,7 @@ Status & observation:
   config                 List or show a project's claude config files.
   context                Semantic retrieval over ONE project's code/docs (relevance-ranked; vs `search`'s exact grep).
   context-inspect        Inspect the bounded, redacted context manifest captured at one model-request boundary.
-  cost                   Provider/Profile reported run cost plus separately labelled Claude transcript list-price estimates.
+  cost                   Provider account reported run cost plus separately labelled Claude transcript list-price estimates.
   deps                   Show which registered projects depend on each other.
   diff                   Show uncommitted changes across all (or one) registered project(s).
   digest                 Weekly work summary across registered projects (workbenches hidden by default).
@@ -59,13 +59,13 @@ Status & observation:
   screenshots            List recent screenshots, or --watch for new ones to analyze.
   search                 git grep across every registered project, in parallel. With --in and --replace, preview a literal cross-file replacement; --apply requires the preview hash.
   sessions               List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.
-  stalled                List stuck sessions across providers and Profiles; owned ones can `commandem nudge`, external ones adopt through the reported provider identity.
+  stalled                List stuck sessions across providers and accounts; owned ones can `commandem nudge`, external ones adopt through the reported provider identity.
   stash                  Show git stashes across all (or one) registered project(s).
   stats                  Per-project stats: messages, tokens, git commits/files.
   status                 Cross-project status (sources: registry + git + gh + claude). Optional pattern scopes the result; --since shows what changed.
   stream                 Long-lived NDJSON stream of status snapshots + attention deltas.
   time                   Estimated time per project from git commit clustering.
-  tokens                 Provider/Profile reported run tokens plus Claude archive session/model analysis with estimated list-price cost.
+  tokens                 Provider account reported run tokens plus Claude archive session/model analysis with estimated list-price cost.
   trace                  Trace one provider-owned session with explicit message, tool, and result fidelity.
   ui                     Interactive terminal UI (SSH-friendly); live status + dispatch.
   usage                  Aggregate Claude usage across projects. Set ANTHROPIC_ADMIN_KEY to also report ground-truth API tokens + billed cost from a Console org.
@@ -172,7 +172,7 @@ Registry & hygiene:
   new                    Create a documents, simple, blank, or coding workspace, or use a GitHub template repo.
   notes                  Per-project scratchpad: append, show, or clear timestamped notes.
   onboard                Configure the standard directive modules (privacy/secrets/finish/commit) that `brief` propagates.
-  persona                Guardrails (security personas; `persona` still works): bundle directives + policy floor + autonomy into one posture.
+  persona                Guardrails (`persona` still works): bundle directives + policy floor + autonomy into one posture.
   provider               Manage LLM API profiles and owner credential routes (credential-list/add/store/grant/revoke/check/remove/audit/capabilities). Profile bundles and routes contain references, never secret values; route grants bind one project directory and, optionally, agents and a time limit.
   recipe                 Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.
   redact                 Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.
@@ -212,7 +212,7 @@ Channels & servers:
   webhook                Receive GitHub webhook POSTs and invalidate project cache on events.
 
 Self-management:
-  account                Manage native login and account profiles; Grok supports list, add, remove, status and login.
+  account                Manage native login and accounts; Grok supports list, add, remove, status and login.
   backup                 Export all commandem state to a portable tar.gz archive (or restore from one).
   claude-check           Check the claude CLI version vs latest; --install an hourly notifier.
   clis                   Track supported agent CLI versions and preview guarded updates; --catalog --json stays passive.
@@ -222,7 +222,7 @@ Self-management:
   man                    Generate a groff man page (commandem.1) for the command surface. --json emits the verb tree instead.
   prefs                  Get or set global commandem preferences (e.g. default_mode).
   reminders              List snoozes/focus; --include-owned lists agent reminders; Project --add creates one; --disable cancels.
-  setup                  `setup cli --install|--uninstall|--status` links the app's embedded CLI onto PATH (a symlink in a directory you own; never root). Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.
+  setup                  `setup cli --install|--uninstall|--status` links the app's embedded CLI onto PATH (a symlink in a directory you own; never root). Read-only agent-account inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.
   statusline             Claude Code statusLine provider: caches REAL subscription usage (rate_limits) + prints a status line. Set in ~/.claude/settings.json.
   update                 Show how to update: the Mac app updater or GitHub Releases (never automatic).
   version                Print the build-stamped version; --check notifies if newer.

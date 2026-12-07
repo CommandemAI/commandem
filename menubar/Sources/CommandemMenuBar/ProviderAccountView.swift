@@ -108,7 +108,7 @@ struct ProviderAccountView: View {
     }
     /// Honest caveat shown beside the add control; nil when there is none.
     static func addCaveat(_ provider: String) -> String? {
-        provider == "antigravity" ? "Sign-in separation between Antigravity profiles is unverified." : nil
+        provider == "antigravity" ? "Sign-in separation between Antigravity accounts is unverified." : nil
     }
     /// Whether the privacy-posture editor applies to this provider's profiles.
     static func tracksPrivacy(_ provider: String) -> Bool {
@@ -161,7 +161,7 @@ struct ProviderAccountView: View {
             effects.append("\(projectCount) project override\(projectCount == 1 ? "" : "s") will be cleared")
         }
         let reset = effects.isEmpty ? "No routing references need to be reset." : effects.joined(separator: ", ") + "."
-        return "Commandem will forget the \(account) profile. \(reset) The provider-owned profile directory and credentials remain on disk."
+        return "Commandem will forget the \(account) account. \(reset) The provider-owned account directory and credentials remain on disk."
     }
 
     private var linkedLoadouts: [WorkMode] {
@@ -187,7 +187,7 @@ struct ProviderAccountView: View {
             catalogViewport {
             VStack(alignment: .leading, spacing: 14) {
             if isCopilot {
-                Text("Default uses the sign-in from Copilot CLI. Named profiles use a token you save here.")
+                Text("Default uses the sign-in from Copilot CLI. Named accounts use a token you save here.")
             } else {
                 Text(Self.instructions(provider))
                 Text(Self.connectionCaption(provider))
@@ -195,7 +195,7 @@ struct ProviderAccountView: View {
             }
             if AgentAccountProfiles.supports(provider) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Account profiles").font(.headline)
+                    Text("Accounts").font(.headline)
                     HStack {
                         ForEach(accounts) { profile in
                             Button(Self.profileTitle(profile.name, billing: billing[profile.name])) { selectAccount(profile.name) }
@@ -231,7 +231,7 @@ struct ProviderAccountView: View {
                 promptReviewSection
                 if Self.tracksPrivacy(provider) { privacySection }
                 else {
-                    Text("Data-use posture is not tracked for \(ChatAgentPrefs.label(provider)) profiles.")
+                    Text("Data-use posture is not tracked for \(ChatAgentPrefs.label(provider)) accounts.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -334,7 +334,7 @@ struct ProviderAccountView: View {
         }
         .confirmationDialog("Forget \(selectedAccount)?", isPresented: $confirmRemove,
                             titleVisibility: .visible) {
-            Button("Forget profile", role: .destructive) { Task { await removeAccount() } }
+            Button("Forget account", role: .destructive) { Task { await removeAccount() } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(Self.removalMessage(account: selectedAccount,
@@ -347,11 +347,11 @@ struct ProviderAccountView: View {
     private var selectedProfileCaption: String {
         switch provider {
         case "acp:copilot":
-            return "Selected: \(selectedAccount). Forgetting a profile preserves its files."
+            return "Selected: \(selectedAccount). Forgetting an account preserves its files."
         case "antigravity":
-            return "Selected: \(selectedAccount). Conversations, settings, and logs stay in the profile's own home. Forgetting a profile preserves its directory."
+            return "Selected: \(selectedAccount). Conversations, settings, and logs stay in the account's own home. Forgetting an account preserves its directory."
         default:
-            return "Selected: \(selectedAccount). Authentication, sessions, settings, and provider metadata stay isolated. Forgetting a profile preserves its vendor-owned directory."
+            return "Selected: \(selectedAccount). Authentication, sessions, settings, and provider metadata stay isolated. Forgetting an account preserves its vendor-owned directory."
         }
     }
 
@@ -405,7 +405,7 @@ struct ProviderAccountView: View {
                     if !isProviderDefault {
                         Button("Use as default") {
                             AgentAccountPrefs.setGlobal(selectedAccount, agent: provider)
-                            status = "\(selectedAccount) is now the default \(ChatAgentPrefs.label(provider)) profile."
+                            status = "\(selectedAccount) is now the default \(ChatAgentPrefs.label(provider)) account."
                         }
                     }
                 }
@@ -419,7 +419,7 @@ struct ProviderAccountView: View {
                     }))
                     .accessibilityIdentifier("provider.account.exclude-from-switch")
                 if explicitProjects.isEmpty {
-                    Text("No project-specific overrides use this profile.")
+                    Text("No project-specific overrides use this account.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     Text("Project overrides: \(explicitProjects.joined(separator: ", "))")
@@ -433,7 +433,7 @@ struct ProviderAccountView: View {
                     Button("Manage Loadouts…") { showLoadouts = true }
                 }
                 if linkedLoadouts.isEmpty {
-                    Text("No Loadout currently routes through this account profile.")
+                    Text("No Loadout currently routes through this account.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     ForEach(linkedLoadouts.prefix(4)) { loadout in
@@ -529,8 +529,8 @@ struct ProviderAccountView: View {
         switch effectiveDataUse.reason {
         case "current_policy_evidence": "Derived from current provider policy evidence."
         case "current_account_attestation": "Derived from your bounded account attestation and current provider policy."
-        case "account_attestation_missing": "Commandem cannot read this provider-owned account setting. Confirm it below or leave the Profile unknown."
-        case "account_attestation_expired": "The account attestation expired. Reconfirm it before using this Profile for sensitive work."
+        case "account_attestation_missing": "Commandem cannot read this provider-owned account setting. Confirm it below or leave the Account unknown."
+        case "account_attestation_expired": "The account attestation expired. Reconfirm it before using this Account for sensitive work."
         case "policy_evidence_expired": "The bundled provider-policy evidence expired. Commandem has failed closed to unknown."
         default: "Commandem does not have enough current evidence to claim a data-use posture."
         }

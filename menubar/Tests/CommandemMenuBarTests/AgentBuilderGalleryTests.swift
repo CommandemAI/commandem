@@ -24,10 +24,10 @@ final class AgentBuilderGalleryTests: XCTestCase {
         XCTAssertEqual(t.category, "Claude")
     }
 
-    func testCategoryGroupsTeamPersonasFirst() throws {
+    func testCategoryGroupsRolePersonasFirst() throws {
         let t = AgentTemplateInfo(slug: "developer", name: "Developer",
                                    engine: "claude", hasSchedule: true, personaRole: "developer")
-        XCTAssertEqual(t.category, "Crew personas",
+        XCTAssertEqual(t.category, "Role personas",
             "a declared persona.role outranks schedule and engine grouping")
         let json = #"{"slug":"debugger","name":"Debugger","persona_role":"debugger"}"#
         let decoded = try JSONDecoder().decode(AgentTemplateInfo.self, from: Data(json.utf8))

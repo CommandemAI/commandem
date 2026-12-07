@@ -530,7 +530,7 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 			if window == "" {
 				window = "unknown"
 			}
-			evidence = "Profile " + run.Account + " exhausted " + window + " provider quota"
+			evidence = "Account " + run.Account + " exhausted " + window + " provider quota"
 			if run.QuotaResetAt != "" {
 				evidence += "; reset " + run.QuotaResetAt
 			}
@@ -939,7 +939,7 @@ func collectReceiptSignals(_ context.Context, now time.Time, limit int) ([]obser
 		}
 		evidence := receipt.Reason
 		if receipt.Reason == "quota_exhausted" {
-			evidence = "Profile " + receipt.Account + " exhausted provider quota"
+			evidence = "Account " + receipt.Account + " exhausted provider quota"
 			if receipt.QuotaResetAt != "" {
 				evidence += "; reset " + receipt.QuotaResetAt
 			}

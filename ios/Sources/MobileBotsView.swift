@@ -33,7 +33,7 @@ struct MobileBotsView: View {
                 .accessibilityIdentifier("bots.stale")
             }
             if screen.hasData {
-                Section("Squadron templates") {
+                Section(MobileBotsScreen.templatesHeading) {
                     if let empty = screen.templatesEmptyMessage {
                         Text(empty).foregroundStyle(.secondary).accessibilityIdentifier("bots.templates.empty")
                     }
@@ -53,7 +53,7 @@ struct MobileBotsView: View {
                         .accessibilityIdentifier("bots.template.\(row.name)")
                     }
                 }
-                Section("Loadouts") {
+                Section(MobileBotsScreen.loadoutsHeading) {
                     if let empty = screen.loadoutsEmptyMessage {
                         Text(empty).foregroundStyle(.secondary).accessibilityIdentifier("bots.loadouts.empty")
                     }
@@ -66,7 +66,7 @@ struct MobileBotsView: View {
                     }
                 }
                 Section {
-                    Text("Read-only. Templates and Loadouts are authored on the Mac.")
+                    Text(MobileBotsScreen.readOnlyNote)
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }

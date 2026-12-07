@@ -304,7 +304,7 @@ func renderProviderTokens(rows []providerRunAccounting, scope, period string) {
 	if period != "" {
 		span = "last " + period
 	}
-	title := "Provider/Profile run tokens"
+	title := "Provider account run tokens"
 	if scope != "" {
 		title += " for " + scope
 	}

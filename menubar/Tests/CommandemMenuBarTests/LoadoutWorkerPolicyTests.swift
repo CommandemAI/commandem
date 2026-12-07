@@ -184,7 +184,7 @@ final class LoadoutWorkerPolicyTests: XCTestCase {
         XCTAssertEqual(project.commands, Self.routingCommands(mode, project: "Fixture", count: nil))
         XCTAssertFalse(project.appliesAppPresentation)
         XCTAssertEqual(project.warning,
-                       "The guardrail profile and app appearance remain global; this project received routing and chat defaults only.")
+                       "The Guardrails level and app appearance remain global; this project received routing and chat defaults only.")
         XCTAssertNil(project.refusal)
     }
 

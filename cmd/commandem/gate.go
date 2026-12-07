@@ -66,7 +66,7 @@ func cmdGate(cmd *cobra.Command, args []string) int {
 			}
 		}
 		if action != "chat-create" && (cmd.Flags().Changed("agent") || cmd.Flags().Changed("account")) {
-			fmt.Fprintln(os.Stderr, "commandem: provider and Profile belong to the existing chat epoch; select them with chat-create")
+			fmt.Fprintln(os.Stderr, "commandem: provider and account belong to the existing chat epoch; select them with chat-create")
 			return 2
 		}
 		id, _ := cmd.Flags().GetString("id")
