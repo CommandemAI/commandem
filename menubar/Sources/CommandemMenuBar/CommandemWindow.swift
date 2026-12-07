@@ -2939,7 +2939,9 @@ struct CommandemWindowView: View {
                                           previewInput: ClickWindowCapture.bridge,
                                           coordinationProject: coordinationProject,
                                           coordinationCache: workbenchLaneCache))
-        case .review: return AnyView(ReviewPaneView(model: model, paneHost: workPaneHost, previewInput: ClickWindowCapture.review))
+        case .review:
+            return AnyView(ReviewPaneView(model: model, paneHost: workPaneHost, previewInput: ClickWindowCapture.review,
+                                          previewDiff: ClickWindowCapture.reviewDiff ?? .loading))
         case .runner: return AnyView(RunnerPanelView(model: model, paneHost: workPaneHost))
         case .automations: return AnyView(AutomationsView(model: model, paneHost: workPaneHost))
         case .experiments: return AnyView(ExperimentsView(model: model, paneHost: workPaneHost))
@@ -2950,7 +2952,10 @@ struct CommandemWindowView: View {
             return AnyView(ReviewsDialog(model: model, initialReviewID: initialReviewID, paneHost: workPaneHost))
         case .discover:
             return AnyView(DiscoverView(commandemPath: model.commandemPath, model: model, paneHost: workPaneHost))
-        case .branchReview: return AnyView(BranchReviewView(model: model, paneHost: workPaneHost))
+        case .branchReview:
+            return AnyView(BranchReviewView(model: model, paneHost: workPaneHost,
+                                            previewRows: ClickWindowCapture.branchRows,
+                                            previewDiffs: ClickWindowCapture.branchDiffs))
         case .gitRollup: return AnyView(GitRollupView(model: model, paneHost: workPaneHost))
         case .brief: return AnyView(BriefEditorView(model: model, paneHost: workPaneHost))
         case .insights: return AnyView(InsightsView(model: model, paneHost: workPaneHost))

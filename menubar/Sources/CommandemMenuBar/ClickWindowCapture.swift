@@ -7,6 +7,11 @@ import Foundation
 enum ClickWindowCapture {
     nonisolated(unsafe) static var bridge: BridgeInput?
     nonisolated(unsafe) static var review: ReviewInput?
+    /// Live-scene seams (ONLY=review): the diff the Review pane shows and the per-project branch review
+    /// rows, so the assembled window renders without shelling `commandem` or git.
+    nonisolated(unsafe) static var reviewDiff: ReviewDiffContent?
+    nonisolated(unsafe) static var branchRows: [BranchReviewView.BranchRow]?
+    nonisolated(unsafe) static var branchDiffs: [String: String]?
 
     /// Content size in points; the capture reports the pixel size it actually got.
     /// Points scrolled down on the Overview so the activity chart is in frame.

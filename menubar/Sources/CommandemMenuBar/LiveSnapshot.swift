@@ -2815,6 +2815,81 @@ enum LiveSnapshot {
         log("clickwindow: \(label) scrolled to y=\(target) of doc \(doc.frame.height) (view \(sv.contentView.bounds.height))")
     }
 
+    /// COMMANDEM_LIVE_SNAPSHOT_ONLY=review (Review redesign lane D): the assembled window with the Review
+    /// pane at 1024 and 1440 (items, files, diff, evidence, fixed action bar) and the per-project branch
+    /// review with the whole-branch diff. Each capture must show the diff text and the Merge button, read
+    /// from the real accessibility tree, not from the fixture. COMMANDEM_LIVE_SNAPSHOT_PLANT=review-blank
+    /// blanks the diff document and the run must come out red.
+    @MainActor
+    private static func captureReview(model: CommandemModel) async -> Bool {
+        func settle(_ seconds: Double) async {
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+        }
+        guard let window = mainWindow() else { log("Review scenes: no main window"); return false }
+        let priorReview = ClickWindowCapture.review, priorDiff = ClickWindowCapture.reviewDiff
+        let priorRows = ClickWindowCapture.branchRows, priorDiffs = ClickWindowCapture.branchDiffs
+        let priorBlank = ReviewDiffPaneDocs.plantBlankDocument
+        defer {
+            ClickWindowCapture.review = priorReview; ClickWindowCapture.reviewDiff = priorDiff
+            ClickWindowCapture.branchRows = priorRows; ClickWindowCapture.branchDiffs = priorDiffs
+            ReviewDiffPaneDocs.plantBlankDocument = priorBlank
+        }
+        if planted("review-blank") {
+            ReviewDiffPaneDocs.plantBlankDocument = true
+            log("PLANTED review-blank -- the Review diff document is empty; this run must come out red")
+        }
+        ClickWindowCapture.review = BridgeFixtures.reviewDashboard
+        ClickWindowCapture.reviewDiff = .ready(ReviewDiffSnapshotCatalog.diff)
+        let patch = "diff --git a/first.txt b/first.txt\n@@ -0,0 +1 @@\n+first commit file\n"
+            + "diff --git a/second.txt b/second.txt\n@@ -0,0 +1 @@\n+second commit file"
+        let row = BranchReviewView.BranchRow(project: "Harbor API", dir: "/tmp/none", branch: "agent/fix-retry",
+                                             diffStat: "2 files changed, 2 insertions(+)", reason: "done")
+        ClickWindowCapture.branchRows = [row]
+        ClickWindowCapture.branchDiffs = [row.id: patch]
+
+        func texts() -> [String] {
+            guard let root = window.contentView, let nodes = try? setupNodes(root) else { return [] }
+            return nodes.flatMap { setupTexts($0) }
+        }
+        func hasButton(_ title: String) -> Bool {
+            guard let root = window.contentView, let nodes = try? setupNodes(root) else { return false }
+            return nodes.contains { setupRole($0) == .button && setupTexts($0).contains(title) }
+        }
+        var ok = true
+        func require(_ name: String, _ condition: Bool, _ what: String) {
+            if !condition { log("FAILING: Review scene \(name): \(what)"); ok = false }
+        }
+        for width in [1024, 1440] {
+            let name = "live-review-\(width)"
+            window.setContentSize(NSSize(width: CGFloat(width), height: 800))
+            model.queueWindowCommand(WorkPane.review.command, because: "snapshot-capture")
+            await settle(2.5)
+            capture(name, window: window)
+            let all = texts()
+            require(name, all.contains { $0.contains("@@ -40,7") }, "the diff region has no diff text")
+            require(name, hasButton("Merge") && hasButton("Reject"), "the action bar is missing")
+            require(name, all.contains { $0.contains("to decide") }, "the count strip is missing")
+            model.pendingWindowCommand = WorkPane.closeCommand
+            await settle(0.8)
+        }
+        window.setContentSize(NSSize(width: 1280, height: 900))
+        model.queueWindowCommand(WorkPane.branchReview.command, because: "snapshot-capture")
+        await settle(2.5)
+        capture("live-review-branch", window: window)
+        let branchTexts = texts()
+        require("live-review-branch", branchTexts.contains { $0.contains("+first commit file") }
+                && branchTexts.contains { $0.contains("+second commit file") }, "the whole-branch diff is not shown")
+        require("live-review-branch", hasButton("Merge"), "the Merge button is missing")
+        model.pendingWindowCommand = WorkPane.closeCommand
+        await settle(0.5)
+        let shots = outcomes.suffix(3)
+        require("captures", shots.count == 3 && shots.allSatisfy {
+            $0.source == "composited" && $0.fraction >= WindowSelfCapture.completenessFloor
+        }, "a Review capture came out incomplete")
+        if ok { log("Review scenes: 1024, 1440 and branch review captured with diff and action bar present") }
+        return ok
+    }
+
     @MainActor
     private static func captureDebrief(model: CommandemModel) async -> Bool {
         func settle(_ seconds: Double) async {
@@ -3928,6 +4003,12 @@ enum LiveSnapshot {
             if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "operation-catalog" {
                 do { try await captureOperationPlan(model: model) }
                 catch { log("Operation catalog scoped run failed: \(error)"); exit(1) }
+                NSApp.terminate(nil)
+                return
+            }
+            if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "review" {
+                let ok = await captureReview(model: model)
+                if !ok { exit(1) }
                 NSApp.terminate(nil)
                 return
             }
