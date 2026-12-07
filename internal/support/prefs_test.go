@@ -584,3 +584,36 @@ func TestInterruptsPreference(t *testing.T) {
 		t.Fatalf("round trip lost interrupts: %+v", p)
 	}
 }
+
+func TestApplyEnvSeedsLookoutNudgeDisable(t *testing.T) {
+	t.Setenv("COMMANDEM_NO_LOOKOUT_NUDGE", "")
+	Preferences{LookoutNudgeDisabled: true}.ApplyEnv()
+	if got := os.Getenv("COMMANDEM_NO_LOOKOUT_NUDGE"); got != "1" {
+		t.Fatalf("COMMANDEM_NO_LOOKOUT_NUDGE = %q, want \"1\"", got)
+	}
+}
+
+func TestApplyEnvLeavesLookoutNudgeOnByDefault(t *testing.T) {
+	t.Setenv("COMMANDEM_NO_LOOKOUT_NUDGE", "")
+	Preferences{}.ApplyEnv()
+	if got := os.Getenv("COMMANDEM_NO_LOOKOUT_NUDGE"); got != "" {
+		t.Fatalf("COMMANDEM_NO_LOOKOUT_NUDGE = %q, want unset (nudge on by default)", got)
+	}
+}
+
+func TestLookoutNudgeDisabledRoundTrips(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := SavePreferences(Preferences{LookoutNudgeDisabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadPreferences()
+	if err != nil || !got.LookoutNudgeDisabled {
+		t.Fatalf("lookout_nudge_disabled did not round-trip: %+v (err %v)", got, err)
+	}
+	if err := SavePreferences(Preferences{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = LoadPreferences(); err != nil || got.LookoutNudgeDisabled {
+		t.Fatalf("clearing did not round-trip: %+v (err %v)", got, err)
+	}
+}

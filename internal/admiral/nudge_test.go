@@ -124,3 +124,21 @@ func TestNudgeSkipsALaneWithoutAChatAddress(t *testing.T) {
 		t.Fatalf("a lane with no chat address cannot be reached, got %v", r.sent)
 	}
 }
+
+func TestNudgeKillSwitchSendsNothingAndLogsNothing(t *testing.T) {
+	r := newNudgeRig(t)
+	off := true
+	r.n.Disabled = func() bool { return off }
+	_, _ = r.n.Run(idleLane(r.now, 11*time.Minute), readyWork)
+	if len(r.sent) != 0 {
+		t.Fatalf("a disabled nudge must send nothing, got %v", r.sent)
+	}
+	if _, err := os.Stat(filepath.Join(r.dir, "nudges.jsonl")); err == nil {
+		t.Fatal("a disabled nudge must not log a send")
+	}
+	off = false // the switch is read each run: turning it back on resumes nudging
+	_, _ = r.n.Run(idleLane(r.now, 11*time.Minute), readyWork)
+	if len(r.sent) != 1 {
+		t.Fatalf("with the switch off again the lane is nudged once, got %v", r.sent)
+	}
+}
