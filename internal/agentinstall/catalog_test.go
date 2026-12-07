@@ -124,3 +124,47 @@ func TestOwningNPMKeepsUnresolvedPrefix(t *testing.T) {
 		t.Fatal("relative npm accepted")
 	}
 }
+
+// Antigravity installs through the vendor's no-sudo user-prefix script, and the
+// plan must be able to say that script edits the shell profile.
+func TestAntigravityIsAUserPrefixScriptThatEditsTheShellProfile(t *testing.T) {
+	e, ok := Lookup("antigravity")
+	if !ok {
+		t.Fatal("antigravity missing from the catalog")
+	}
+	if e.Method != MethodScript {
+		t.Fatalf("antigravity method = %q, want script", e.Method)
+	}
+	if e.ScriptURL != "https://antigravity.google/cli/install.sh" {
+		t.Fatalf("script url = %q", e.ScriptURL)
+	}
+	if e.ExpectedHomeBinary != ".local/bin/agy" {
+		t.Fatalf("expected binary = %q", e.ExpectedHomeBinary)
+	}
+	if !e.EditsShellProfile {
+		t.Fatal("the vendor script edits the shell profile; the entry must say so")
+	}
+	if strings.Contains(strings.ToLower(e.ManualHint+e.ScriptURL), "sudo") {
+		t.Fatal("entry mentions sudo")
+	}
+	muse, _ := Lookup("muse")
+	if muse.EditsShellProfile {
+		t.Fatal("muse is told not to modify PATH; it must not claim a profile edit")
+	}
+}
+
+func TestShellProfileNamesTheFileTheScriptWouldEdit(t *testing.T) {
+	cases := []struct{ shell, want string }{
+		{"/bin/zsh", "~/.zshrc"},
+		{"/opt/homebrew/bin/zsh", "~/.zshrc"},
+		{"/bin/bash", "~/.bash_profile"},
+		{"/usr/local/bin/fish", "~/.config/fish/config.fish"},
+		{"", "your shell profile"},
+		{"/bin/tcsh", "your shell profile"},
+	}
+	for _, c := range cases {
+		if got := ShellProfile(c.shell); got != c.want {
+			t.Errorf("ShellProfile(%q) = %q, want %q", c.shell, got, c.want)
+		}
+	}
+}
