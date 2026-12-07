@@ -114,7 +114,7 @@ func TestDetachedSlotJobSurvivesAProcessTreeWalkingReaper(t *testing.T) {
 			wantCWD, _ := os.Getwd()
 			turn, _ := l.turn(script+"; sleep 2", "COMMANDEM_SLOT_DETACH=1")
 			reaper := startTreeReaper(turn.Process.Pid)
-			l.waitFor("the detached job to queue", func() bool { j := l.job(label); return j != nil && j.State == "queued" })
+			l.waitFor("the detached job to queue", func() bool { j := l.job(label); return j != nil && j.State == "queued" }, l.diagnose(label))
 			time.Sleep(200 * time.Millisecond)
 			n := reaper.teardown()
 			time.Sleep(700 * time.Millisecond)
@@ -124,7 +124,7 @@ func TestDetachedSlotJobSurvivesAProcessTreeWalkingReaper(t *testing.T) {
 			// A queued record alone can be a placeholder: prove the job is alive by
 			// letting it run to completion and checking its result and output.
 			release()
-			l.waitFor("the reaped-tree job to finish", func() bool { j := l.job(label); return j != nil && j.State == "done" })
+			l.waitFor("the reaped-tree job to finish", func() bool { j := l.job(label); return j != nil && j.State == "done" }, l.diagnose(label))
 			if b, err := os.ReadFile(ran); err != nil || !strings.Contains(string(b), "RAN") {
 				t.Fatalf("the job record said done but the command did not run: %v %q", err, b)
 			}
