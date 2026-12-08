@@ -58,8 +58,7 @@ func TestNudgeIdleElevenMinutesSendsExactlyOnceWithTheBannerLine(t *testing.T) {
 
 func TestNudgeSecondCheckWithinFifteenMinutesIsSuppressed(t *testing.T) {
 	r := newNudgeRig(t)
-	lane := func() []rules.AdmIdleLane { return idleLane(r.now, 11*time.Minute) }
-	_, _ = r.n.Run(lane(), readyWork)
+	_, _ = r.n.Run(idleLane(r.now, 11*time.Minute), readyWork)
 	r.now = r.now.Add(14 * time.Minute)
 	if _, err := r.n.Run(idleLane(r.now, 25*time.Minute), readyWork); err != nil {
 		t.Fatal(err)
@@ -67,10 +66,52 @@ func TestNudgeSecondCheckWithinFifteenMinutesIsSuppressed(t *testing.T) {
 	if len(r.sent) != 1 {
 		t.Fatalf("a check 14 minutes later must be suppressed, sends = %d", len(r.sent))
 	}
-	r.now = r.now.Add(2 * time.Minute) // 16 minutes after the first send
-	_, _ = r.n.Run(idleLane(r.now, 27*time.Minute), readyWork)
+}
+
+// Trigger 2026-12-08: a Pathem Claude lane got the Continue line six times in a row while every reply was a
+// complete short "holding" reply. Each reply ended a turn, reset the idle clock and, 15 minutes later, qualified
+// for another nudge. A nudge is capped at one per turn: the reply it caused does not earn another, and only a
+// later turn (the owner's or an agent's) re-arms it.
+func TestNudgeRepliesToTheNudgeDoNotEarnAnotherNudge(t *testing.T) {
+	r := newNudgeRig(t)
+	_, _ = r.n.Run(idleLane(r.now, 11*time.Minute), readyWork)
+	// The lane answers the nudge with a short holding reply: one new turn end. It then stays idle through
+	// every later tick, long past the threshold and NudgeEvery.
+	r.now = r.now.Add(time.Minute)
+	replyEnd := r.now
+	for i := 0; i < 5; i++ {
+		r.now = r.now.Add(NudgeEvery + time.Minute)
+		_, _ = r.n.Run(idleLane(r.now, r.now.Sub(replyEnd)), readyWork)
+	}
+	if len(r.sent) != 1 {
+		t.Fatalf("one nudge per turn: sends = %d, want 1", len(r.sent))
+	}
+	entries := r.logEntries()
+	capped := 0
+	for _, e := range entries {
+		if !e.OK && e.Error == "" && e.Capped {
+			capped++
+		}
+	}
+	if capped != 1 {
+		t.Fatalf("the cap must be logged once, not every tick: capped entries = %d (%v)", capped, entries)
+	}
+}
+
+func TestNudgeANewTurnAfterTheReplyRearmsTheNudge(t *testing.T) {
+	r := newNudgeRig(t)
+	_, _ = r.n.Run(idleLane(r.now, 11*time.Minute), readyWork)
+	r.now = r.now.Add(time.Minute)
+	replyEnd := r.now
+	r.now = r.now.Add(NudgeEvery + time.Minute)
+	_, _ = r.n.Run(idleLane(r.now, r.now.Sub(replyEnd)), readyWork) // the nudge's own reply: capped
+	// The owner sends a new turn; it ends and the lane idles past the threshold again.
+	r.now = r.now.Add(time.Minute)
+	ownerTurnEnd := r.now
+	r.now = r.now.Add(NudgeEvery + time.Minute)
+	_, _ = r.n.Run(idleLane(r.now, r.now.Sub(ownerTurnEnd)), readyWork)
 	if len(r.sent) != 2 {
-		t.Fatalf("after 15 minutes the lane may be nudged again, sends = %d", len(r.sent))
+		t.Fatalf("a later turn must re-arm the nudge: sends = %d, want 2", len(r.sent))
 	}
 }
 
@@ -141,4 +182,22 @@ func TestNudgeKillSwitchSendsNothingAndLogsNothing(t *testing.T) {
 	if len(r.sent) != 1 {
 		t.Fatalf("with the switch off again the lane is nudged once, got %v", r.sent)
 	}
+}
+
+func (r *nudgeRig) logEntries() []NudgeEntry {
+	r.t.Helper()
+	f, err := os.Open(filepath.Join(r.dir, "nudges.jsonl"))
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	var out []NudgeEntry
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		var e NudgeEntry
+		if json.Unmarshal(sc.Bytes(), &e) == nil {
+			out = append(out, e)
+		}
+	}
+	return out
 }
