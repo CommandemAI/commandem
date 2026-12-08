@@ -920,6 +920,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		runPrivacy = rec.Privacy
 	}
 	runCtx := withProjectChildCredentials(agents.WithRun(ctx, steerRunID(), runPrivacy), cfg, true, nil)
+	runCtx = agents.WithRunSessionPolicy(runCtx, runDir)
 	out := autopilot.Run(runCtx, autopilot.Config{
 		Goal:           promptGoal,
 		ContinuePrompt: continuePrompt,

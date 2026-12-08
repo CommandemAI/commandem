@@ -389,7 +389,11 @@ func UnpinGlobal() {
 // DENY-tightening edit is never an escalation and there is no reason to ignore
 // one.
 func pinnedGlobal() Policy {
-	g := LoadGlobal()
+	b, err := os.ReadFile(GlobalPath())
+	return restrictGlobalRunPin(parseGlobal(b, err), sha256.Sum256(b))
+}
+
+func restrictGlobalRunPin(g Policy, digest [32]byte) Policy {
 	pinned.RLock()
 	active, want := pinned.active, pinned.sum
 	pinned.RUnlock()
@@ -399,15 +403,15 @@ func pinnedGlobal() Policy {
 		}
 		want = inheritedPin()
 	}
-	b, _ := os.ReadFile(GlobalPath())
-	if sha256.Sum256(b) == want {
+	if digest == want {
 		return g
 	}
 	// Changed under a live run: keep the file's rules, drop its authority to
 	// lift the floor. effective() then records the attempt in RefusedLifts,
 	// so the refusal is visible rather than silent.
 	g.FloorMode = "hard"
-	g.refusedUnsafeAllow, g.UnsafeAllow = g.UnsafeAllow, nil
+	g.refusedUnsafeAllow = unionEntries(g.refusedUnsafeAllow, g.UnsafeAllow)
+	g.UnsafeAllow = nil
 	return g
 }
 
@@ -437,7 +441,9 @@ func SnapshotGlobal() GlobalSnapshot {
 // floor_mode "disclosed" in both. The next session starts from the new file.
 func (s GlobalSnapshot) Load() Policy {
 	b, err := os.ReadFile(GlobalPath())
-	cur := parseGlobal(b, err)
+	digest := sha256.Sum256(b)
+	// A session snapshot must keep any earlier process authorization pin.
+	cur := restrictGlobalRunPin(parseGlobal(b, err), digest)
 	if s.ok && s.pol.readErr != nil {
 		// The policy could not be read when this chat started. Fail closed for
 		// the whole session: never adopt a file that appears later as the pin
@@ -448,10 +454,11 @@ func (s GlobalSnapshot) Load() Policy {
 		cur.readErr = fmt.Errorf("the global policy was unreadable when this chat started (%v); repair it, then start a new chat", s.pol.readErr)
 		// Only tightening carries over: no allow rule and no floor lift from a
 		// file this session never pinned.
-		cur.Allow, cur.refusedUnsafeAllow, cur.UnsafeAllow, cur.FloorMode = nil, cur.UnsafeAllow, nil, "hard"
+		cur.refusedUnsafeAllow = unionEntries(cur.refusedUnsafeAllow, cur.UnsafeAllow)
+		cur.Allow, cur.UnsafeAllow, cur.FloorMode = nil, nil, "hard"
 		return cur
 	}
-	if !s.ok || sha256.Sum256(b) == s.sum || cur.readErr != nil {
+	if !s.ok || digest == s.sum || cur.readErr != nil {
 		return cur
 	}
 	out := cur
@@ -459,7 +466,7 @@ func (s GlobalSnapshot) Load() Policy {
 	out.Ask = unionEntries(s.pol.Ask, cur.Ask)
 	out.Allow = intersectEntries(s.pol.Allow, cur.Allow)
 	out.UnsafeAllow = intersectEntries(s.pol.UnsafeAllow, cur.UnsafeAllow)
-	out.refusedUnsafeAllow = subtractEntries(cur.UnsafeAllow, out.UnsafeAllow)
+	out.refusedUnsafeAllow = unionEntries(cur.refusedUnsafeAllow, subtractEntries(cur.UnsafeAllow, out.UnsafeAllow))
 	return out
 }
 
