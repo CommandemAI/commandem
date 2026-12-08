@@ -102,3 +102,15 @@ func TestYOLOGuardParsesTheAppLine(t *testing.T) {
 		t.Fatalf("YOLO_APP_LINE_NOT_ARMED: %+v %v", d, notices)
 	}
 }
+
+// The stdin line cannot smuggle in the publishing opt-in (Fable follow-up).
+func TestYOLOGuardLineCannotTurnOnPublishing(t *testing.T) {
+	f := newFullAccessFixture(t, AutonomyFull, true, "")
+	f.g.yolo = newYOLOState(timedgrant.NewStore(filepath.Join(f.state, "yolo_grants.json"), nil), nil)
+	exp := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	line := `{"type":"yolo","op":"on","grant":{"id":"y-pub","scope":"tab","expires_at":"` + exp + `","publishing":{"on":true,"expires_at":"` + exp + `"}}}`
+	handleYOLOLine([]byte(line), customAutoOpts(), f.g, func(ChatEvent) {})
+	if d := f.ask(t, "Bash", map[string]string{"command": "npm publish"}); d.Decision == "allow" {
+		t.Fatalf("YOLO_LINE_TURNED_ON_PUBLISHING: %+v", d)
+	}
+}

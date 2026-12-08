@@ -1936,7 +1936,7 @@ func subcommands() []*cobra.Command {
 				fs.String("scope", "", "Device scope: read (status only) or dispatch (also mutating actions, capped by the server's --allow-dispatch). Default read.")
 				fs.Bool("web", false, "Encode an https://<url>/pair?c=<code> QR for the web client instead of the iOS app's commandem:// deep link; any phone camera can scan it.")
 			}, cmdPair),
-		leafCobra("yolo", "YOLO for Custom auto tabs: status, off (ends every grant), on (opens the app's confirmation; refused inside an agent run or plugin).",
+		leafCobra("yolo", "YOLO for Custom auto tabs: status, off (ends every grant), on (says where to turn it on in the app; refused inside an agent run or plugin).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the machine-readable object.")
 			}, cmdYOLO),

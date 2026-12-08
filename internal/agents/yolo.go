@@ -166,6 +166,9 @@ func handleYOLOLine(line []byte, opts ChatOpts, gate *permGate, emit func(ChatEv
 			g.CreatedAt = time.Now().UTC()
 		}
 		g.EndedAt, g.EndReason = nil, ""
+		// The line cannot carry the publishing opt-in or until-I-leave yet:
+		// neither has its own confirmation or heartbeat in this build.
+		g.Publishing, g.UntilILeave = timedgrant.Publishing{}, false
 		if err := gate.yolo.store.Add(g); err != nil {
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "YOLO refused: the grant record could not be written: " + err.Error()})
 			return true
@@ -198,7 +201,7 @@ func yoloStartNotice(g timedgrant.Grant) string {
 // yoloDecide runs before the gate's floor and ask logic while a grant is
 // live. It returns true when it wrote the decision. A card verdict returns
 // false: the call goes on to the gate's own approval-list card.
-func (g *permGate) yoloDecide(tool, command, filePath string, eff policy.Effective, sourceErr error) (handled bool, d permDecision, entry auditEntry) {
+func (g *permGate) yoloDecide(tool, command, filePath string, eff policy.Effective, sourceErr error, repairReason string) (handled bool, d permDecision, entry auditEntry) {
 	if g.yolo == nil {
 		return false, d, entry
 	}
@@ -229,6 +232,15 @@ func (g *permGate) yoloDecide(tool, command, filePath string, eff policy.Effecti
 		in.Publishing = agentpolicy.PublishingMatch("Bash", command)
 	}
 	_, in.OwnerAsk = policyAskMatch(eff, tool, command)
+	// An owner Deny beats YOLO on its own, not only because an earlier gate
+	// step refused it: the session's rules and the live policy both count.
+	if command != "" {
+		in.OwnerDenied = explicitCommandDenied(eff, command) ||
+			(g.workingDir != "" && sharedDenied(g.workingDir, []policy.GrantAction{{Kind: "command", Resource: command}}))
+	}
+	if repairReason != "" {
+		return false, d, entry // a policy repair goes to the owner as usual
+	}
 	r := agentpolicy.YOLODecision(in)
 	switch r.Verdict {
 	case agentpolicy.YOLOAllow:
@@ -237,6 +249,9 @@ func (g *permGate) yoloDecide(tool, command, filePath string, eff policy.Effecti
 			Causes: append([]string{r.Cause}, r.Past...), Decider: "yolo"}
 		return true, permDecision{Decision: "allow", Reason: "YOLO: allowed and logged"}, entry
 	case agentpolicy.YOLORefuse:
+		if r.Cause == agentpolicy.YOLOCauseDeny {
+			return true, permDecision{Decision: "deny", Reason: "Explicit project/global deny rule (YOLO never overrides a Deny)"}, entry
+		}
 		return true, permDecision{Decision: "deny", Reason: agentpolicy.YOLOLabels()["refusal_publishing"] + " (publishing: " + r.Rule + ")"}, entry
 	}
 	return false, d, entry

@@ -10,9 +10,9 @@ import (
 	"github.com/CommandemAI/commandem/internal/timedgrant"
 )
 
-// yoloOnURL opens the app's YOLO confirmation. The CLI never turns YOLO on
-// itself: the owner confirms in the app, which sends the chat its stdin line.
-const yoloOnURL = "commandem://yolo/on"
+// yoloOnWhere says where the owner turns YOLO on. The CLI never turns YOLO
+// on itself: the owner confirms in the app, which sends the chat its line.
+const yoloOnWhere = "the YOLO row in a Claude Custom auto chat's Access menu"
 
 // cmdYOLO is `commandem yolo status|off|on` (Mission m-9f0d252a). The record
 // is never authority: status reads it, off ends every grant in it (a live
@@ -78,9 +78,9 @@ func cmdYOLO(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		if jsonOut {
-			return emitJSON(map[string]any{"yolo": map[string]any{"on": "confirm_in_app", "url": yoloOnURL}})
+			return emitJSON(map[string]any{"yolo": map[string]any{"on": "confirm_in_app", "where": yoloOnWhere}})
 		}
-		fmt.Printf("Turn YOLO on from the chat's mode picker in Commandem, or open %s\n", yoloOnURL)
+		fmt.Printf("Turn YOLO on from %s in Commandem.\n", yoloOnWhere)
 		return 0
 	}
 	fmt.Fprintf(os.Stderr, "commandem: unknown yolo action %q (status, off, on)\n", action)

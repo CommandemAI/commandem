@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -133,5 +134,43 @@ func TestYOLOCausesMatchJournal(t *testing.T) {
 		agentpolicy.YOLOCausePublishing != CausePublishing || agentpolicy.YOLOCauseApproval != CauseApprovalList ||
 		agentpolicy.YOLOCauseFloorLift != CauseFloorLift {
 		t.Fatal("YOLO_CAUSE_DRIFT")
+	}
+}
+
+// Fable on 3e987a8c2 (1): an owner Deny beats YOLO, pinned at session start
+// or added to the live policy after YOLO was armed.
+func TestYOLORefusesAPinnedDeny(t *testing.T) {
+	f := newFullAccessFixture(t, AutonomyFull, true, "[policy]\ndeny = ['ssh']\n")
+	clk := &yoloClock{t: time.Now()}
+	end := clk.t.Add(time.Hour)
+	g := timedgrant.Grant{ID: "y-d", Scope: timedgrant.ScopeTab, CreatedAt: clk.t, ExpiresAt: &end}
+	st := timedgrant.NewStore(filepath.Join(f.state, "yolo_grants.json"), clk.now)
+	_ = st.Add(g)
+	f.g.yolo = newYOLOState(st, clk.now)
+	_ = f.g.yolo.arm(g)
+	if d := f.ask(t, "Bash", map[string]string{"command": "ssh -V"}); d.Decision == "allow" {
+		t.Fatalf("YOLO_BEAT_PINNED_DENY: %+v", d)
+	} else {
+		t.Logf("YOLO_BEAT_PINNED_DENY reason: %s", d.Reason)
+	}
+}
+
+func TestYOLORefusesADenyAddedAfterArming(t *testing.T) {
+	f := newFullAccessFixture(t, AutonomyFull, true, "name = \"fixture\"\n")
+	clk := &yoloClock{t: time.Now()}
+	end := clk.t.Add(time.Hour)
+	g := timedgrant.Grant{ID: "y-l", Scope: timedgrant.ScopeTab, CreatedAt: clk.t, ExpiresAt: &end}
+	st := timedgrant.NewStore(filepath.Join(f.state, "yolo_grants.json"), clk.now)
+	_ = st.Add(g)
+	f.g.yolo = newYOLOState(st, clk.now)
+	_ = f.g.yolo.arm(g)
+	f.ask(t, "Bash", map[string]string{"command": "go version"}) // the session pins its policy here
+	if err := os.WriteFile(filepath.Join(f.root, "commandem.toml"), []byte("[policy]\ndeny = ['ssh']\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if d := f.ask(t, "Bash", map[string]string{"command": "ssh -V"}); d.Decision == "allow" {
+		t.Fatalf("YOLO_BEAT_LIVE_DENY: %+v", d)
+	} else {
+		t.Logf("YOLO_BEAT_LIVE_DENY reason: %s", d.Reason)
 	}
 }

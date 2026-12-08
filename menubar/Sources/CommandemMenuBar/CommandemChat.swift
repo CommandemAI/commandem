@@ -5047,6 +5047,7 @@ final class CommandemChat {
         try? stdin?.close()
         stdin = nil
         process = nil
+        yoloActive = false // YOLO never survives a chat process
     }
 
     func send(_ text: String, images: [String] = [], auto: Bool = false, wire: String? = nil,
@@ -5837,6 +5838,7 @@ final class CommandemChat {
         stdin = nil
         process?.terminate()
         process = nil
+        yoloActive = false // YOLO never survives a chat process
         connected = false
         incognitoActive = false
         loading = false

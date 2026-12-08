@@ -36,4 +36,21 @@ final class ChatYOLOTests: XCTestCase {
             XCTAssertEqual(text, vocab[key], "yolo_labels.\(key) drifted from contract/vocab.json")
         }
     }
+
+    // Fable on 15f2f4a20 (2): the row and the check never claim more than the gate.
+    func testRowOnlyWhereTheGateAdmitsYOLO() {
+        XCTAssertTrue(ChatYOLO.available(agent: "claude", mode: "bypassPermissions", autonomy: "full", unattended: false))
+        XCTAssertFalse(ChatYOLO.available(agent: "claude", mode: "bypassPermissions", autonomy: "guarded", unattended: false))
+        XCTAssertFalse(ChatYOLO.available(agent: "claude", mode: "acceptEdits", autonomy: "full", unattended: false))
+        XCTAssertFalse(ChatYOLO.available(agent: "codex", mode: "bypassPermissions", autonomy: "full", unattended: false))
+        XCTAssertFalse(ChatYOLO.available(agent: "claude", mode: "bypassPermissions", autonomy: "full", unattended: true))
+    }
+
+    func testEveryYOLONoticeButStartClearsTheCheck() {
+        XCTAssertTrue(ChatYOLO.endsYOLO("YOLO is not available in this chat: it needs Custom auto with the approval gate."))
+        XCTAssertTrue(ChatYOLO.endsYOLO("YOLO ended (expired). This tab is back to Custom auto."))
+        XCTAssertTrue(ChatYOLO.endsYOLO("YOLO refused: it needs an interactive Custom auto tab"))
+        XCTAssertFalse(ChatYOLO.endsYOLO("YOLO is on for this tab until 3:00 PM."))
+        XCTAssertFalse(ChatYOLO.endsYOLO("Provider launch selected mode"))
+    }
 }

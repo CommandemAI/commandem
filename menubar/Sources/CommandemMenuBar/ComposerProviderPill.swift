@@ -463,7 +463,9 @@ struct ComposerProviderPill: View {
             }
         }
         // YOLO is a toggle on Claude's Custom auto, never a mode (m-9f0d252a).
-        if agent == "claude", effective == "bypassPermissions", let chat {
+        if let chat, ChatYOLO.available(agent: agent, mode: effective,
+                                         autonomy: CommandemChat.launchAutonomy(agent: agent, defaults: TestPrefsOverride.defaults),
+                                         unattended: CommandemChat.isUnattendedAgentRun) {
             items.append(.separator)
             items.append(.init(title: ChatYOLO.labels["toggle"] ?? "", checked: chat.yoloActive,
                                action: { chat.toggleYOLO() }))

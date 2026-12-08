@@ -10,13 +10,25 @@ enum ChatYOLO {
     static let labels: [String: String] = [
         "toggle": "YOLO",
         "sheet_title": "Turn on YOLO?",
-        "sheet_body": "Agents will run blocked commands without asking, including other agent tools, history rewrites, remote shells, cloud tools, and changes to git hooks and agent settings. Your Deny rules still apply. Publishing and going public stay blocked. Erasing your home folder or a disk and changing Commandem's own permission files still ask you first. YOLO ends if Commandem restarts.",
+        "sheet_body": "Agents will run blocked commands without asking, including other agent tools, history rewrites, remote shells, cloud tools, and changes to git hooks and agent settings. Your Deny rules still apply. Publishing and going public stay blocked. Erasing your home folder or a disk and changing Commandem's own permission files still ask you first. YOLO ends if Commandem restarts. Publishing checks are best effort: they read shell commands by name, so agent and MCP tools are not checked.",
         "sheet_confirm": "Turn on YOLO",
         "sheet_cancel": "Cancel",
         "ends_1h": "In 1 hour",
         "ends_4h": "In 4 hours",
         "ends_none": "When I turn it off",
     ]
+
+    /// The row shows only where the gate can admit YOLO: a Claude chat in
+    /// bypassPermissions launched with the full (Custom auto) tier, never in an
+    /// unattended agent run. Mirrors internal/agents yoloAdmitted.
+    static func available(agent: String, mode: String, autonomy: String?, unattended: Bool) -> Bool {
+        agent == "claude" && mode == "bypassPermissions" && autonomy == "full" && !unattended
+    }
+
+    /// Any YOLO notice except the start notice means YOLO is off for this tab.
+    static func endsYOLO(_ notice: String) -> Bool {
+        notice.hasPrefix("YOLO") && !notice.hasPrefix("YOLO is on")
+    }
 
     /// The stdin line. `expiry` is one of 1h, 4h, none (until_i_leave needs
     /// the heartbeat, which is not sent yet, so it is not offered).
@@ -74,6 +86,6 @@ extension CommandemChat {
 
     /// A YOLO end notice from the gate turns the menu check off.
     func noteYOLONotice(_ text: String) {
-        if text.hasPrefix("YOLO ended") || text.hasPrefix("YOLO refused") { yoloActive = false }
+        if ChatYOLO.endsYOLO(text) { yoloActive = false }
     }
 }
