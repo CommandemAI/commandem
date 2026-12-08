@@ -581,8 +581,11 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// A named approval or floor entry, or a publishing call, never takes a
 	// Full auto-allow exit: it goes on to the owner like `policy test` says
 	// (Fable pass 67.75, finding 1).
+	// Computed in every mode (Fable A3, 2026-12-08): Guarded, Guarded-web and
+	// Accept edits took the auto-approve exit below for `rm -rf ~`, a disk
+	// erase, a production deploy and writes to .git/hooks or ~/.zshrc.
 	namedNote := ""
-	if (g.fullOrdinaryAuto || g.approveAll) && (p.ToolName == "Bash" || namedWriteTools[p.ToolName]) {
+	if p.ToolName == "Bash" || namedWriteTools[p.ToolName] {
 		namedNote = fullNamedStop(currentPolicy, g.workingDir, p.ToolName, toolFilePath(p.ToolName, p.ToolInput),
 			bashCommand(p.ToolName, p.ToolInput), len(postureFiles) > 0)
 	}
@@ -750,7 +753,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// lifted) keeps its "deny" verdict here and falls through to the card, so the
 	// guardrail holds for anything the owner has NOT explicitly permitted. An
 	// outward auto-approval is audited (never silent), matching DisclosureLines.
-	if g.autoApproveDefault && !isPolicyAsk && !unliftedFloor {
+	if g.autoApproveDefault && !isPolicyAsk && !unliftedFloor && !namedStop {
 		cmd := bashCommand(p.ToolName, p.ToolInput)
 		if verdict, _ := currentPolicy.Test(cmd); verdict != "deny" {
 			_, isElev := MatchElevatedTool(p.ToolName, cmd)
