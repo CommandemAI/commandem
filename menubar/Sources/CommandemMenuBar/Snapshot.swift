@@ -1166,6 +1166,26 @@ enum Snapshot {
         }
     }
 
+    /// The Claude Access menu while the contract keeps Auto unverified: the
+    /// Auto row is disabled and the reason is shown under it.
+    static func renderUnverifiedAutoAccessMenuSample(into dir: String) {
+        let rows = ComposerProviderPill.accessMenuItems(agent: "claude", mode: .constant("default"), chat: nil)
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("unverified-auto-access-menu-\(suffix)", into: dir, size: CGSize(width: 452, height: 280)) {
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(rows.indices, id: \.self) { index in
+                        let row = rows[index]
+                        Text((row.checked ? "\u{2713} " : "   ") + row.title)
+                            .font(row.isHeader ? .headline : .body)
+                            .foregroundStyle(row.disabled ? Color.secondary : Color.primary)
+                    }
+                }
+                .frame(width: 420, alignment: .leading)
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     static func renderClaudeYOLOAccessMenuSample(into dir: String) {
         let chat = CommandemChat()
         chat.yoloActive = true
@@ -3247,6 +3267,7 @@ enum Snapshot {
         renderGeminiAccessMenuSample(into: dir)
         renderClaudeYOLOAccessMenuSample(into: dir)
         renderLegacyAccessMenuSample(into: dir)
+        renderUnverifiedAutoAccessMenuSample(into: dir)
         renderComposerMetricClaritySamples(into: dir)
         renderComposerRefinementSamples(into: dir)
         renderPrivacyRefusalSamples(into: dir)
