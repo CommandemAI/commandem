@@ -346,12 +346,26 @@ func TestAnnounceLanesNamesAreAdditiveAndExactTabScoped(t *testing.T) {
 			Names         []string `json:"names"`
 		} `json:"lanes"`
 	}
-	if err := json.Unmarshal([]byte(r.stdout), &envelope); err != nil || len(envelope.Lanes) != 1 {
+	if err := json.Unmarshal([]byte(r.stdout), &envelope); err != nil || len(envelope.Lanes) != 2 {
 		t.Fatalf("lanes envelope: parse=%v result=%+v", err, envelope)
 	}
-	lane := envelope.Lanes[0]
-	if lane.Project != namedBaselineProject || lane.PreferenceKey != namedBaselineKey || lane.Address != namedBaselineAddressB || len(lane.Names) != 1 || lane.Names[0] != "alpha" {
-		t.Fatalf("additive names lost existing ledger fields or exact tab name: %+v", lane)
+	// The restart fixture reuses the old address for an unrelated tab.
+	// Only the original tab keeps the name, regardless of ledger row order.
+	byAddress := make(map[string]int)
+	for i, lane := range envelope.Lanes {
+		byAddress[lane.Address] = i
+	}
+	current, currentOK := byAddress[namedBaselineAddressB]
+	reused, reusedOK := byAddress[namedBaselineAddressA]
+	if !currentOK || !reusedOK {
+		t.Fatalf("expected current and reused addresses: %+v", envelope.Lanes)
+	}
+	lane, decoy := envelope.Lanes[current], envelope.Lanes[reused]
+	if lane.Project != namedBaselineProject || lane.PreferenceKey != namedBaselineKey || len(lane.Names) != 1 || lane.Names[0] != "alpha" {
+		t.Fatalf("exact tab lost its registered name: %+v", lane)
+	}
+	if decoy.Project != namedBaselineProject || decoy.PreferenceKey != namedBaselineProject+"\x01other-tab" || len(decoy.Names) != 0 {
+		t.Fatalf("the reused address acquired another tab's name: %+v", decoy)
 	}
 	chatLanesTreeUnchanged(t, f.home, before)
 }
