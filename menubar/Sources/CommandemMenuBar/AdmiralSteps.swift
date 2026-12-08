@@ -223,8 +223,36 @@ final class AdmiralStepsStore: ObservableObject {
             failure = firstLine(r.stderr, fallback: "That alert action did not go through.")
             return
         }
-        _ = await pollOnce()
+        // Show the result now: the refresh below can be absorbed by a poll
+        // already in flight whose snapshot predates this action (owner
+        // 2026-12-08, "The card never went away when I clicked").
+        switch action {
+        case .dismiss(let id), .snooze(let id, _):
+            if let row = queue.alerts.first(where: { $0.id == id }) {
+                queue.alerts.removeAll { $0.id == id }
+                if !queue.hiddenAlerts.contains(where: { $0.id == id }) {
+                    var until: Date?
+                    if case .snooze(_, let how) = action, how != .tomorrow {
+                        until = Date().addingTimeInterval(how == .quarterHour ? 900 : 3600)
+                    }
+                    queue.hiddenAlerts.append(AdmiralHiddenAlert(id: id, title: row.title,
+                        snoozed: { if case .snooze = action { return true }; return false }(), until: until))
+                }
+            }
+            locallyHidden[id] = pollsStarted
+        case .restore, .muteTrigger:
+            break
+        }
+        if polling { repollRequested = true } else { _ = await pollOnce() }
     }
+
+    /// Alerts hidden here, keyed by the count of polls started at that moment.
+    /// A poll that started no later than the hide read Go before it, so its
+    /// copy of the alert is stale and is not shown.
+    private var locallyHidden: [String: Int] = [:]
+    private var pollsStarted = 0
+    /// A refresh asked for while a poll was running; it runs when that poll ends.
+    private var repollRequested = false
 
     func setQueueForPreview(_ q: AdmiralStepQueue) { queue = q }
 
@@ -248,6 +276,17 @@ final class AdmiralStepsStore: ObservableObject {
         guard !polling else { return false }
         polling = true
         defer { polling = false }
+        var result: Bool
+        repeat {
+            repollRequested = false
+            result = await pollPass()
+        } while repollRequested
+        return result
+    }
+
+    private func pollPass() async -> Bool {
+        pollsStarted += 1
+        let pass = pollsStarted
         let address = chatAddress()
         if let address {
             if address != registeredAddress && registerAddress != address {
@@ -283,6 +322,17 @@ final class AdmiralStepsStore: ObservableObject {
         guard let q = AdmiralStepsDecode.queue(await runner(["admiral", "steps", "--json"])) else { return false }
         var published = q
         published.hiddenAlerts = AdmiralHiddenAlert.decode(await runner(AdmiralAlertHide.listHidden))
+        for (id, hiddenAt) in locallyHidden {
+            if pass > hiddenAt {
+                locallyHidden[id] = nil // this read started after the hide: Go's answer stands
+            } else {
+                published.alerts.removeAll { $0.id == id }
+                if let kept = queue.hiddenAlerts.first(where: { $0.id == id }),
+                   !published.hiddenAlerts.contains(where: { $0.id == id }) {
+                    published.hiddenAlerts.append(kept)
+                }
+            }
+        }
         queue = published
         // Forget steps that left the queue (answered, closed or removed).
         let ids = Set(q.rows.map(\.id))
