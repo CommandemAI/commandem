@@ -132,45 +132,26 @@ func TestChatOwnerMessageWithEmailIsLabelledNotBlocked(t *testing.T) {
 	}
 }
 
-// Owner decision 2026-11-13 (log only): the same message from an agent run or
-// plugin is delivered and logged as an agent's, never as the owner's. With the
-// opt-in stricter rule for non-owner text it is refused and never reaches the
-// provider.
-func TestChatMessageFromAgentProcessIsLoggedAsAgentAndRefusedUnderAsk(t *testing.T) {
+func TestChatRefusesAgentOrPluginBeforeProviderStarts(t *testing.T) {
 	t.Parallel()
-	refusal := func(run privacyChatRun) map[string]any {
-		for _, e := range run.Events {
-			if p, ok := e["privacy"].(map[string]any); ok {
-				return p
+	for _, marker := range []string{"COMMANDEM_AGENT_RUN", "POLARIS_AGENT_RUN", "COMMANDEM_PLUGIN", "POLARIS_PLUGIN"} {
+		t.Run(marker, func(t *testing.T) {
+			c := newCLI(t)
+			c.gitRepo("privacy-demo")
+			started := filepath.Join(c.home, "provider-started")
+			bin := filepath.Join(c.home, "fake-claude-chat")
+			if err := os.WriteFile(bin, []byte("#!/bin/sh\n: > \"$TEST_PROVIDER_STARTED\"\n"), 0o700); err != nil {
+				t.Fatal(err)
 			}
-		}
-		return nil
-	}
-	for _, env := range []string{"COMMANDEM_AGENT_RUN=1", "COMMANDEM_PLUGIN=1"} {
-		run := runPrivacyChat(t, []string{env}, e2eOwnerTurn)
-		if env == "COMMANDEM_PLUGIN=1" && strings.Contains(run.Stderr, "a plugin may inspect it but cannot perform that effect") {
-			continue // the chat verb itself refuses to start inside a plugin: stricter than the gate
-		}
-		label := run.find("notice")
-		if !strings.Contains(run.Delivered, "jane.doe@gmail.com") || label == nil {
-			t.Fatalf("%s: default is log only: delivered=%q events=%v stderr=%s", env, run.Delivered, run.Events, run.Stderr)
-		}
-		pl, _ := label["privacy_label"].(map[string]any)
-		if pl["rule_id"] != "log_only_default" || pl["authorship"] != "agent" {
-			t.Fatalf("%s: an agent process took the owner rule: %v", env, pl)
-		}
-
-		strict := runPrivacyChatWithPrefs(t, []string{env}, e2eOwnerTurn, "privacy_other_messages", "ask")
-		if strings.Contains(strict.Delivered, "jane.doe@gmail.com") || strict.find("notice") != nil {
-			t.Fatalf("%s under ask: the message reached the provider or was labelled", env)
-		}
-		issue := refusal(strict)
-		if issue == nil {
-			t.Fatalf("%s under ask: expected a privacy refusal event: %v stderr=%s", env, strict.Events, strict.Stderr)
-		}
-		if issue["ackable"] == true {
-			t.Fatalf("%s under ask: an agent process must not be offered an acknowledgement: %v", env, issue)
-		}
+			out, diag, rc := c.runEnv([]string{marker + "=1", "COMMANDEM_CLAUDE_BIN=" + bin, "TEST_PROVIDER_STARTED=" + started}, "chat", "privacy-demo", "--mode", "default")
+			if rc != 1 || out != "" || (!strings.Contains(diag, "chat is refused inside an unattended agent run or plugin") &&
+				!strings.Contains(diag, "a plugin may inspect it but cannot perform that effect")) {
+				t.Fatalf("launch refusal: exit=%d stdout=%q stderr=%q", rc, out, diag)
+			}
+			if _, err := os.Stat(started); !os.IsNotExist(err) {
+				t.Fatalf("fake provider must not start: stat error=%v", err)
+			}
+		})
 	}
 }
 
