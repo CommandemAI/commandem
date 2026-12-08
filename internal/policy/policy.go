@@ -180,6 +180,10 @@ type Effective struct {
 	// Lifts are floor entries REMOVED by unsafe_allow -- the disclosure
 	// payload: enforcement callers print these at run start.
 	Lifts []Rule `json:"lifts"`
+	// NamedLifts are the named floor entries (named.go) the owner lifted.
+	// Kept apart from Lifts so no consumer that matches Lifts against command
+	// prefixes ever sees a class name.
+	NamedLifts []Rule `json:"named_lifts,omitempty"`
 	// RefusedLifts are unsafe_allow entries that named a HARD-FLOOR command:
 	// the request is IGNORED (the entry stays denied) and recorded here so the
 	// attempt is visible in `policy ls/test` rather than silently dropped.
@@ -593,6 +597,10 @@ func effective(global, project Policy) Effective {
 		eff.fallbackCause = project.fallback.sourceError
 	}
 	for _, s := range global.refusedUnsafeAllow {
+		if n := NamedEntryName(s); n != "" {
+			eff.RefusedLifts = append(eff.RefusedLifts, Rule{Entry: n, Tier: "deny", Source: "global"})
+			continue
+		}
 		if e := NormalizeEntry(s); e != "" {
 			eff.RefusedLifts = append(eff.RefusedLifts, Rule{Entry: e, Tier: "deny", Source: "global"})
 		}
@@ -601,11 +609,19 @@ func effective(global, project Policy) Effective {
 	// unsafe_allow lifts: canonical set + provenance.
 	lifted := map[string]string{} // entry -> source
 	for _, s := range global.UnsafeAllow {
+		if n := NamedEntryName(s); n != "" {
+			eff.NamedLifts = append(eff.NamedLifts, Rule{Entry: n, Tier: "lift", Source: "global"})
+			continue
+		}
 		if e := NormalizeEntry(s); e != "" {
 			lifted[e] = "global"
 		}
 	}
 	for _, s := range project.UnsafeAllow {
+		if n := NamedEntryName(s); n != "" {
+			eff.RefusedLifts = append(eff.RefusedLifts, Rule{Entry: n, Tier: "deny", Source: "project"})
+			continue
+		}
 		if e := NormalizeEntry(s); e != "" {
 			// A repository declaration is not an owner decision, attended or
 			// unattended. Keep its request visible without granting the lift.
@@ -726,6 +742,9 @@ func (e Effective) DisclosureLines() []string {
 		out = append(out, fmt.Sprintf(
 			"policy: floor lifted: %q is PERMITTED by unsafe_allow (%s policy)",
 			FriendlyName(l.Entry), l.Source))
+	}
+	for _, l := range e.NamedLifts {
+		out = append(out, namedDisclosure(l))
 	}
 	for _, r := range e.RefusedLifts {
 		reason := "global policy changed after run authorization"

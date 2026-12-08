@@ -31,6 +31,7 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/spf13/cobra"
 
+	"github.com/CommandemAI/commandem/internal/agentpolicy"
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/postureguard"
@@ -282,6 +283,17 @@ func policyList(workingDir, projectName string, jsonOut bool) int {
 			fmt.Printf("  %s\n", line)
 		}
 	}
+	for _, tier := range []struct{ id, title string }{
+		{policy.TierFloor, "Default-floor entries (judged on resolved targets; stopped unless lifted by unsafe_allow in your own policy)"},
+		{policy.TierApproval, "Approval list (always asks, in every mode, unless you lift that exact entry in your own policy)"},
+	} {
+		fmt.Printf("\n  %s:\n", tier.title)
+		for _, e := range policy.NamedEntries() {
+			if e.Tier == tier.id {
+				fmt.Printf("    %-22s %-9s %s\n", e.Name, namedEntryState(eff, e), e.Summary)
+			}
+		}
+	}
 	printTier := func(title string, rules []policy.Rule) {
 		if len(rules) == 0 {
 			return
@@ -306,6 +318,12 @@ func policyTest(command, workingDir, projectName string, jsonOut bool) int {
 		return 1
 	}
 	verdict, rule := eff.Test(command)
+	// Named floor entries (FA-10): the classifier can only tighten a verdict.
+	var named *agentpolicy.Hit
+	if nv, h := namedVerdictFor(eff, command, workingDir); nv != "" && (verdict == "allow" || (verdict == "ask" && nv == "deny")) {
+		verdict, named = nv, h
+		rule = policy.Rule{Entry: h.Entry, Tier: nv, Source: "floor"}
+	}
 	exitCode := 0
 	if verdict == "deny" {
 		exitCode = 1
@@ -326,6 +344,9 @@ func policyTest(command, workingDir, projectName string, jsonOut bool) int {
 		}
 		if reason != "" {
 			result["reason"] = reason
+		}
+		if named != nil {
+			result["named"] = named
 		}
 		if code := emitJSON(result); code != 0 {
 			return code
@@ -350,6 +371,13 @@ func policyTest(command, workingDir, projectName string, jsonOut bool) int {
 			fmt.Printf("ALLOW %q %s (explicit %s allow: %q).\n", command, scope, rule.Source, policy.FriendlyName(rule.Entry))
 		} else {
 			fmt.Printf("ALLOW %q %s (no rule matches).\n", command, scope)
+		}
+	}
+	if named != nil {
+		if named.Entry == policy.EntryUnclassifiable {
+			fmt.Printf("      %s: %s (%s). This entry cannot be lifted.\n", named.Entry, named.Why, named.Target)
+		} else {
+			fmt.Printf("      %s: %s (%s). Lift: unsafe_allow = [%q] in your own policy.\n", named.Entry, named.Why, named.Target, named.Entry)
 		}
 	}
 	for _, line := range eff.DisclosureLines() {
