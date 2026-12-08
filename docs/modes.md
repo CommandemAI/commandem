@@ -139,7 +139,7 @@ table says why.
 |---|---|---|---|---|---|
 | Claude | `--permission-mode plan`. | `--permission-mode default`, with the Commandem approval hook deciding each tool call. | `--permission-mode acceptEdits`; shell commands still go to the Commandem hook. | No (not offered yet: verification pending) | **Default.** `--permission-mode bypassPermissions` behind the Commandem hook and a `--disallowedTools` wall built from your Deny rules and the floor. |
 | Codex | `read-only` sandbox. | `workspace-write` sandbox with approval policy `on-request`; Commandem answers each request. | No (not offered: the native setting still asks for edits) | No (not offered yet: verification pending) | **Default.** `danger-full-access` sandbox with approval policy `untrusted`, so commands still reach Commandem, which allows them without a card unless a rule says otherwise. |
-| Gemini | No (not offered: the agent does not reliably stay read-only) | `--approval-mode default` over ACP; Commandem answers each request. | `--approval-mode auto_edit` over ACP; shell and outward requests come to Commandem. | No (not offered: the agent has no judge of its own) | **Default.** Shown as "YOLO". Gemini's own bypass, `--yolo`, with your Deny rules and the floor passed as a native wall. |
+| Gemini | No (not offered: the agent does not reliably stay read-only) | `--approval-mode default` over ACP; Commandem answers each request. | `--approval-mode auto_edit` over ACP; shell and outward requests come to Commandem. | No (not offered: the agent has no judge of its own) | **Default.** Shown as "YOLO". Gemini's own bypass, `--yolo`, with your shell Deny rules and the floor passed as a native wall, and a shell Ask rule refused. |
 | Antigravity | `--sandbox`; Antigravity's own plan mode is inert headless, so the Commandem gate refuses every change. | `--sandbox` (macOS sandbox). | `--sandbox --mode accept-edits`. | No (not offered yet: verification pending) | **Default.** Shown as "Custom auto (Preview)". `--dangerously-skip-permissions`, kept inside a Commandem macOS sandbox profile, with the Commandem gate and the floor still on. |
 | Grok | No (not offered: the agent does not reliably stay read-only) | Grok's mode flag left unset, `--sandbox workspace`; Commandem answers each ACP request. | No (not offered: the agent has no edits-only setting) | No (not offered yet: verification pending) | **Default.** Grok's mode flag left unset, `--sandbox workspace`; Commandem allows ordinary ACP requests without a card, and your rules and the floor still apply. |
 <!-- END GENERATED agent table -->
@@ -147,7 +147,7 @@ table says why.
 Gemini's picker shows its Custom auto choice under the label that Gemini's
 own command line uses for its bypass setting. Whether that label changes is
 an open owner decision. Either way the choice behaves as Custom auto: your
-Deny rules and the floor are passed to Gemini as a native wall.
+shell Deny rules and the floor are passed to Gemini as a native wall, and a shell Ask rule is refused.
 
 ## Legacy modes
 
