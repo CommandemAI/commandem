@@ -29,6 +29,15 @@ final class ClaudeAccountReadingsTests: XCTestCase {
         XCTAssertEqual(idleShown.first?.usedPercentage, 69)
     }
 
+    func testIncomparableLaterArrivalWins() throws {
+        let stamped = try report(five: 52, seven: 30, ageSeconds: 60)
+        let raw = #"{"total":{},"projects":[],"claude":{"five_hour":{"used_percentage":70},"seven_day":{"used_percentage":31}}}"#
+        let unstamped = try JSONDecoder().decode(CommandemUsage.Report.self, from: Data(raw.utf8))
+        XCTAssertNil(ClaudeAccountReadings.capturedAt(unstamped))
+        let winner = ClaudeAccountReadings.fresher(stamped, unstamped)
+        XCTAssertEqual(winner.real?.fiveHour?.usedPercentage, 70)
+    }
+
     func testOlderOfferNeverReplacesNewerAndAccountsStaySeparate() throws {
         let store = ClaudeAccountReadings()
         let old = try report(five: 52, seven: 30, ageSeconds: 3600)
