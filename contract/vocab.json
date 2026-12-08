@@ -526,7 +526,14 @@
     "restricted_project", "multiline", "control_chars", "too_long", "rate_limited", "expired",
     "tab_gone", "not_at_prompt", "sandboxed"
   ],
-  "approval_causes": ["deny_rule", "ask_rule", "allow_rule", "hard_floor", "policy_unavailable", "saved_grant", "session_grant", "mode_full", "mode_accept_edits", "mode_default", "mode_plan", "unclassifiable_shell", "gate_control", "unscoped_target", "unknown_tool", "read_only_tool", "malformed_request", "workspace_mismatch", "owner_gone", "unknown"],
+  "approval_causes": ["deny_rule", "ask_rule", "allow_rule", "hard_floor", "policy_unavailable", "saved_grant", "session_grant", "mode_full", "mode_accept_edits", "mode_default", "mode_plan", "unclassifiable_shell", "gate_control", "unscoped_target", "unknown_tool", "read_only_tool", "malformed_request", "workspace_mismatch", "owner_gone", "unknown", "outward_tool", "floor_lift", "approve_all", "cross_worktree", "write_window", "policy_reset", "approval_list"],
+  "default_floor_rules": ["critical-rm", "protected-paths", "publishing"],
+  "approval_list": ["approval:wipe", "approval:policy-files", "approval:gate-config"],
+  "approval_list_labels": {
+    "approval:wipe": "This would erase your home folder, a disk, or Commandem's own data.",
+    "approval:policy-files": "This changes Commandem's own permission files.",
+    "approval:gate-config": "This changes the file that runs Commandem's approval gate for this chat."
+  },
   "approval_resolutions": ["auto", "owner_decision", "timeout", "chat_ended", "owner_gone", "cancelled", "provider_settled"],
   "announce_rename_notices": {
     "self": "This tab is now @{new}. @{old} still reaches it.",
