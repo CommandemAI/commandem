@@ -1210,6 +1210,15 @@ func inheritedProjectPinList() (pins []string, intact bool) {
 // authorized run. A directory the run pinned must still carry the same
 // rules; otherwise the child keeps the current deny and ask rules, drops
 // allow, and reports an approval source error so unattended calls refuse.
+//
+// Best effort, like the global pin: it catches a policy file that changed
+// under an honest child. A child process that controls its own environment
+// can set the bare marker or drop COMMANDEM_AGENT_RUN and read live policy.
+// The boundary against that is the engine sandbox or autopilot --sandbox.
+//
+// A child of a parent built before this pin (install skew) has the run
+// marker but no pin variable, so it fails closed with "did not receive its
+// project policy pin" until a new run starts. That is a refusal, not a lift.
 func childProjectPolicy(workingDir string) Policy {
 	cur := LoadProject(workingDir)
 	pins, intact := inheritedProjectPinList()

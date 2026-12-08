@@ -304,9 +304,11 @@ func (g *permGate) settingsJSON(exe string, allowElevated bool) string {
 	}
 	matcher := interactiveApprovalMatcher
 	if g.fullOrdinaryAuto && !g.allowOverride {
-		// Full: only shell commands can touch the floor; edits and reads
-		// keep running without a hook trip.
-		matcher = "Bash"
+		// Full: shell, web fetch and file writes reach the gate. An owner Ask
+		// on WebFetch is left off the wall when a gate is present, and a write
+		// to a posture file must hit the journaled tripwire (Fable pass 67.75,
+		// finding 3). Ordinary edits auto-allow in the gate. Reads skip it.
+		matcher = interactiveApprovalMatcher + "|WebFetch"
 	} else if g.tier.isBypassTier() {
 		// A bypass autonomy tier routes ONLY the outward-capable tools through
 		// the hook (where handle() classifies them); edits/writes are always
@@ -563,11 +565,19 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		return
 	}
 	_, unliftedFloor := sharedUnliftedFloorMatch(currentPolicy, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+	// A named approval or floor entry, or a publishing call, never takes a
+	// Full auto-allow exit: it goes on to the owner like `policy test` says
+	// (Fable pass 67.75, finding 1).
+	namedNote := ""
+	if g.fullOrdinaryAuto && p.ToolName == "Bash" {
+		namedNote = fullNamedStop(currentPolicy, g.workingDir, policyQuery, len(postureFiles) > 0)
+	}
+	namedStop := namedNote != ""
 	// The ordinary Full path does not need a saved grant. Respect every
 	// recognized explicit rule before taking it. An unavailable policy,
 	// a repair condition, or a restricted candidate stays on its existing path.
 	if g.fullOrdinaryAuto && p.ToolName == "Bash" && sourceErr == nil && len(postureFiles) == 0 &&
-		repairReason == "" && !unliftedFloor && ordinaryFullCommandAllowed(currentPolicy, policyQuery) {
+		repairReason == "" && !unliftedFloor && !namedStop && ordinaryFullCommandAllowed(currentPolicy, policyQuery) {
 		const reason = "Full: ordinary command allowed by loaded policy"
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 		g.audit(auditEntry{Project: project, Tool: p.ToolName, Preview: policyQuery,
@@ -579,7 +589,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// refusal below) but lets git push / gh / curl / wget and any entry the
 	// OWNER lifted run, audited so it is never silent (Mission m-f3cedb8a).
 	if g.fullOrdinaryAuto && p.ToolName == "Bash" && sourceErr == nil && len(postureFiles) == 0 &&
-		repairReason == "" && fullOutwardAllowed(currentPolicy, policyQuery) {
+		repairReason == "" && !namedStop && fullOutwardAllowed(currentPolicy, policyQuery) {
 		if _, isElev := MatchElevatedTool(p.ToolName, policyQuery); isElev || sharedCommandRestriction(policyQuery) != "" {
 			g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
 				Project: g.project, Tool: p.ToolName, Preview: policyQuery,
@@ -608,7 +618,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 				return
 			}
 			inactiveGrantReason = grantMatch.inactiveReason
-			if grantMatch.allowed && !unliftedFloor && len(postureFiles) == 0 {
+			if grantMatch.allowed && !unliftedFloor && !namedStop && len(postureFiles) == 0 {
 				recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
 				writeDecision(conn, permDecision{Decision: "allow", Reason: "Matching shared permission"})
 				return
@@ -642,7 +652,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// session list.
 	_, isElevatedPre := MatchElevatedTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	_, isFloorPre := MatchFloorTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
-	isFloorPre = isFloorPre || unliftedFloor
+	isFloorPre = isFloorPre || unliftedFloor || namedStop
 	g.mu.Lock()
 	sessAllowed := sourceErr == nil && repairReason == "" && inactiveGrantReason == "" && !isFloorPre && !isElevatedPre &&
 		len(postureFiles) == 0 &&
@@ -664,6 +674,9 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	if len(postureFiles) > 0 && !g.fullAccess() {
 		askNote, isPolicyAsk = "this call changes "+strings.Join(postureFiles, ", ")+
 			", which controls what agents may do", true
+	}
+	if namedStop && !isPolicyAsk {
+		askNote, isPolicyAsk = namedNote, true
 	}
 	if repairReason != "" {
 		askNote, isPolicyAsk = repairReason, true
@@ -1841,6 +1854,33 @@ func explicitPolicyView(eff policy.Effective) policy.Effective {
 	}
 	eff.Deny = deny
 	return eff
+}
+
+// fullNamedStop names an unlifted named entry (approval or floor) or a
+// publishing call in command, the same classifiers `commandem policy test`
+// reports from. Other registered project roots are not consulted here.
+//
+// postureHandled skips approval:policy-files alone: Full allows a posture-file
+// edit and journals it for the Bridge (Mission m-f3cedb8a), and that path
+// already caught this call. Any other entry in the same command still stops.
+func fullNamedStop(eff policy.Effective, workingDir, command string, postureHandled bool) string {
+	home, _ := os.UserHomeDir()
+	q := agentpolicy.ProtectedQuery{
+		PostureQuery: agentpolicy.PostureQuery{
+			SupportDir: support.Dir(), Home: home, Cwd: workingDir, Tool: "Bash", Command: command,
+		},
+		ProjectRoot: workingDir,
+	}
+	for _, h := range agentpolicy.UnliftedHits(eff, agentpolicy.ClassifyProtected(q)) {
+		if postureHandled && h.Entry == policy.EntryApprovalPolicyFiles {
+			continue
+		}
+		return "protected entry " + h.Entry + " (see `commandem policy ls`)"
+	}
+	if hits := agentpolicy.PublishingMatch("Bash", command); len(hits) > 0 {
+		return "going public: " + hits[0].Name
+	}
+	return ""
 }
 
 func ordinaryFullCommandAllowed(eff policy.Effective, command string) bool {
