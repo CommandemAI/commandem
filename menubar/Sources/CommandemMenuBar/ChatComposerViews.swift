@@ -847,18 +847,19 @@ extension ChatPaneView {
     func refreshExactUsage() {
         guard !refreshingUsage else { return }
         refreshingUsage = true
-        let profileLabel = agentAccount == "default" ? "" : " for \(agentAccount)"
+        let account = meterAccount
+        let profileLabel = account == "default" ? "" : " for \(account)"
         model.flash("Harvesting exact Claude usage\(profileLabel) (a brief background session)…")
         usageFetchTask?.cancel()
         usageFetchTask = Task {
             _ = await CommandemExec.capture(commandemPath: model.commandemPath,
-                                            CommandemUsage.arguments(account: agentAccount,
+                                            CommandemUsage.arguments(account: account,
                                                                      refresh: true))
             let report = await CommandemUsage.fetch(commandemPath: model.commandemPath,
-                                                     account: agentAccount, force: true)
-            guard !Task.isCancelled else { refreshingUsage = false; return }
-            usage = report
+                                                     account: account, force: true)
             refreshingUsage = false
+            guard !Task.isCancelled, chatAgent == "claude", meterAccount == account else { return }
+            storeComposerUsage(report, for: account)
             if let f = report?.real?.fiveHour, let d = report?.real?.sevenDay {
                 model.flash("Exact usage: 5h \(Int(f.usedPercentage))% · 7d \(Int(d.usedPercentage))%")
             } else {

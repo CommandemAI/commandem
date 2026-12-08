@@ -1038,20 +1038,18 @@ enum Snapshot {
                                         capturedAt: "2020-01-01T00:00:00Z")
             }.padding(16).preferredColorScheme(.dark)
         }
-        // Owner 2026-12-06: the meter follows the default account chosen in Profile;
-        // a chat that still works on another account names it on the chip.
-        for (name, scheme) in [("composer-meter-follows-account", ColorScheme.dark),
-                               ("composer-meter-follows-account-light", ColorScheme.light)] {
-            shot(name, into: dir, size: CGSize(width: 300, height: 90)) {
-                let exact: [String: Any] = ["captured_at": "2099-01-01T00:00:00Z", "seven_day": ["used_percentage": 7]]
-                let wire: [String: Any] = ["total": [:], "projects": [], "claude": exact]
-                let report = try! JSONDecoder().decode(CommandemUsage.Report.self,
-                    from: JSONSerialization.data(withJSONObject: wire))
-                return VStack(alignment: .leading, spacing: 10) {
-                    Text("After switching the default to B").font(.headline)
-                    ComposerWeeklyQuotaMeter(chat: CommandemChat(), agent: "claude", claudeUsage: report,
-                                             codexQuota: nil, account: "B", otherTabAccount: "chat A")
-                        .overlay(Rectangle().stroke(Color.secondary.opacity(0.4), lineWidth: 1))
+        // The composer displays the current process account's usage before
+        // and after an account switch. Separate synthetic reports make the
+        // mistaken global-default reading visible in this comparison.
+        for (name, scheme) in [("composer-meter-live-account-switch", ColorScheme.dark),
+                               ("composer-meter-live-account-switch-light", ColorScheme.light)] {
+            shot(name, into: dir, size: CGSize(width: 340, height: 122)) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Composer weekly usage").font(.headline)
+                    compactWeeklyAccountRow("Before switch · Default account", account: "default", weekly: 24,
+                                            capturedAt: "2099-01-01T00:00:00Z")
+                    compactWeeklyAccountRow("After switch · Share account", account: "share", weekly: 79,
+                                            capturedAt: "2099-01-01T00:00:00Z")
                 }.padding(16).preferredColorScheme(scheme)
             }
         }
@@ -1238,7 +1236,7 @@ enum Snapshot {
                 mode: .constant("default"), chatModel: .constant("default"),
                 chatEffort: .constant("high"), chatAgent: .constant("codex"),
                 chatWorkbench: .constant(false), pick: .constant(.fresh),
-                reloadNonce: .constant(0), findRequest: .constant(0), codexQuota: quota)
+                reloadNonce: .constant(0), findRequest: .constant(0), codexQuotaReading: (account: "default", report: quota))
         }
         shot("composer-v2-wide", into: dir, size: CGSize(width: 820, height: 220)) {
             pane().composerBox
