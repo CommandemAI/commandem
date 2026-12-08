@@ -71,7 +71,7 @@ func ownerlessClaudeDecision(tool, command, posture, dir, cwd string) (string, s
 			return "deny", ownerGoneApprovalReason
 		}
 	}
-	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(actual))
+	eff := policy.EffectiveFor(actual)
 	query := command
 	if tool == "WebFetch" {
 		query = tool
