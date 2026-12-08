@@ -273,10 +273,14 @@ func TestSquadronPendingRequiresExactTransportEvidence(t *testing.T) {
 		{"multiple-lanes", func(r *announce.Receipt) { r.MatchingLanes = 2 }},
 		{"future", func(r *announce.Receipt) { r.ResolvedAt = r.ResolvedAt.Add(time.Hour) }},
 		{"before-stage", func(r *announce.Receipt) { r.ResolvedAt = r.StagedAt.Add(-time.Second) }},
-		{"skipped", func(r *announce.Receipt) {
+		// An exact skipped, no-matching-lane receipt releases the claim by design
+		// (d528a477c, covered by the release test). A skipped receipt that is not
+		// that exact proof must still leave the claim pending.
+		{"skipped-wrong-lane", func(r *announce.Receipt) {
 			r.Outcome = announce.OutcomeSkipped
 			r.Reason = announce.ReasonNoMatchingLiveLane
 			r.MatchingLanes = 0
+			r.To = "codex@22222222-2222-4222-8222-222222222222"
 		}},
 	}
 	for _, tc := range cases {
