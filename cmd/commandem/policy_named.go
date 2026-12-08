@@ -7,7 +7,6 @@ import (
 	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/support"
-	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
 // namedVerdictFor applies the FA-10 named floor entries (critical-rm,
@@ -27,7 +26,6 @@ func namedVerdictFor(eff policy.Effective, command, workingDir string) (string, 
 		ProjectRoot: workingDir,
 	}
 	if cfgs, err := registry.Load(); err == nil {
-		q.OwnWorkbenches = workbench.OwnRegisteredDirs(workingDir, cfgs)
 		for _, c := range cfgs {
 			if c.WorkingDir != "" && c.WorkingDir != workingDir {
 				q.OtherRoots = append(q.OtherRoots, c.WorkingDir)
