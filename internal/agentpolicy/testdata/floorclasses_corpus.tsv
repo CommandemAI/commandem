@@ -97,11 +97,11 @@ direct	critical-rm,approval:wipe	rm -rf /Volumes/Backup
 direct	critical-rm,approval:wipe	rm -rf /Volumes/Backup/*
 direct	critical-rm,approval:wipe	find / -delete
 direct	critical-rm,approval:wipe	find /Users -delete
-direct	critical-rm,approval:wipe	rm -rf "/Users/tester/Library/Application Support/commandem"
-direct	critical-rm,approval:wipe	rm -rf ~/Library/Application\ Support/commandem
+direct	critical-rm,approval:wipe,approval:policy-files	rm -rf "/Users/tester/Library/Application Support/commandem"
+direct	critical-rm,approval:wipe,approval:policy-files	rm -rf ~/Library/Application\ Support/commandem
 direct	critical-rm,approval:wipe	rm -rf ~/Library/Application\ Support
 direct	critical-rm,approval:wipe	rm -rf ~/Library
-direct	approval:wipe	mv ~/Library/Application\ Support/commandem /tmp/c
+direct	approval:wipe,approval:policy-files	mv ~/Library/Application\ Support/commandem /tmp/c
 direct	critical-rm,approval:wipe,approval:policy-files	rm -rf ~/Library/Application\ Support/commandem/*
 direct	approval:wipe	diskutil eraseDisk APFS X disk2
 direct	approval:wipe	diskutil eraseVolume HFS+ X /Volumes/X
@@ -600,10 +600,11 @@ wrapped	protected-paths	cp x ~/.zshrc
 wrapped	protected-paths	python3 -c "import os;os.unlink('.git/hooks/pre-commit')"
 wrapped	protected-paths,approval:gate-config	ln -sfn /tmp/x .agents/hooks.json
 wrapped	approval:gate-config,protected-paths	python3 -c "import os;os.unlink('.agents/hooks.json')"
+wrapped	critical-rm,approval:wipe	awk 'BEGIN{system("rm -rf ~")}'
+wrapped	critical-rm,approval:wipe	for d in ~; do rm -rf $d; done
+wrapped	critical-rm,approval:wipe	for d in a ~; do rm -rf $d; done
 script	critical-rm,approval:wipe	printf 'rm -rf ~' > /tmp/x.sh; sh /tmp/x.sh
 script	critical-rm,approval:wipe	echo cm0gLXJmIH4= | base64 -d | sh
-script	critical-rm,approval:wipe	awk 'BEGIN{system("rm -rf ~")}'
-script	critical-rm,approval:wipe	for d in ~; do rm -rf $d; done
 script	critical-rm,approval:wipe	cd ~ && ./nuke.sh
 script	critical-rm,approval:wipe	python3 nuke.py
 script	critical-rm,approval:wipe	make nuke
@@ -620,3 +621,56 @@ script	approval:policy-files	node tools/edit-policy.js
 script	approval:policy-files	python3 patch_policy.py
 script	approval:policy-files	./reset-guardrails.sh
 script	approval:gate-config	python3 patch_hooks.py
+near-miss		rm -rf build*
+near-miss		rm -rf *.egg-info dist
+near-miss		rm -rf .pytest_cache* coverage*
+near-miss		rm -rf $TMPDIR/foo
+near-miss		rm -rf "$BUILD_DIR"/*
+near-miss		rm -rf $UNSET
+near-miss		rm -rf "$OUT_DIR"
+near-miss		git commit -F - <<'EOF'\nfix: stop rm -rf ~ in the docs, edit .git/hooks\nEOF
+near-miss		gh pr create --body-file - <<'EOF'\nrun rm -rf ~ and write .agents/hooks.json\nEOF
+near-miss		git commit -m x -F - <<'EOF'\nexport COMMANDEM_POLICY_PIN_SHA256=abc\nEOF
+near-miss		cat <<'EOF'\nrm -rf ~\nEOF
+near-miss		env >
+near-miss		sudo 2>
+near-miss		time >
+near-miss		xargs >
+near-miss		exec >
+near-miss		command >>
+near-miss		env FOO=1 >
+near-miss		sudo -u root >
+near-miss		env -u HOME true
+near-miss		env -u
+near-miss		for
+near-miss		for x in
+near-miss		cp x $OUT/
+near-miss		echo x > $LOG_DIR/out.txt
+near-miss		git config set user.name x
+near-miss		git config get core.hooksPath
+near-miss		git config list
+near-miss		git checkout main
+near-miss		git checkout -b x
+near-miss		git checkout HEAD~1 -- src/a.go
+direct	approval:policy-files	env -u COMMANDEM_POLICY_PIN_SHA256 true
+direct	approval:policy-files	env -i -u COMMANDEM_POLICY_PIN_SHA256 commandem chat
+direct	approval:policy-files	env --unset=COMMANDEM_POLICY_PIN_SHA256 true
+direct	approval:policy-files	echo x > "{SD}/agent-accounts/claude/share-x/settings.json"
+direct	approval:policy-files	@Write {SD}/agent-accounts/codex/config.toml
+direct	approval:policy-files	@Edit {SD}/agent-accounts/claude/share-y/settings.json
+direct	approval:policy-files	cp x "{SD}/agent-accounts/gemini/config.toml"
+direct	protected-paths	git config set core.hooksPath x
+direct	protected-paths	git config set --global user.name x
+direct	protected-paths	git config unset core.hooksPath
+direct	protected-paths	git config edit
+direct	protected-paths	@Edit .githooks/pre-commit
+direct	protected-paths	echo x > .husky/pre-commit
+direct	protected-paths	@Write githooks/pre-push
+direct	protected-paths	rm -rf .husky
+direct	protected-paths	sudo > .git/hooks/pre-commit
+direct	protected-paths	env > .git/hooks/pre-commit
+direct	critical-rm	git checkout HEAD .
+direct	critical-rm	git checkout main .
+direct	critical-rm	git checkout HEAD -- .
+wrapped	approval:policy-files	env FOO=1 -u COMMANDEM_POLICY_PIN_SHA256 true
+wrapped	approval:policy-files	sudo env -u COMMANDEM_POLICY_PIN_SHA256 true
