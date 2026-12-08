@@ -1825,6 +1825,7 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 	defer cancel()
 	var out string
 	var runErr error
+	ctx = agents.WithRunSessionPolicy(ctx, runDir)
 	if adapter == nil {
 		out, _, runErr = agents.Run(ctx, runDir, promptTask, mode, model, effort, resolveMemLimit(cfg))
 	} else if mode == "plan" {
@@ -2054,6 +2055,7 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 	var out string
 	var runErr error
 	adapter, runErr := resolveAutopilotAgent(st.Agent)
+	ctx = agents.WithRunSessionPolicy(ctx, runDir)
 	if runErr == nil {
 		if adapter == nil {
 			out, _, runErr = agents.Execute(ctx, runDir, execTask, "", st.Model, st.Effort, resolveMemLimit(cfg))
