@@ -2,6 +2,7 @@ package laneid
 
 import (
 	"os"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -38,6 +39,30 @@ func darwinProcessBirth(pid int) string {
 
 func observeDarwinAncestors() []processAncestor {
 	return processAncestorsFromRows(observeDarwinRows(), os.Getpid())
+}
+
+// darwinLiveBirths maps each non-zombie pid to its birth time from one
+// kernel snapshot. It returns nil when the table cannot be read.
+func darwinLiveBirths() map[int]string {
+	table, err := unix.SysctlKinfoProcSlice("kern.proc.all")
+	if err != nil {
+		return nil
+	}
+	zone, err := processBirthLocation()
+	if err != nil {
+		return nil
+	}
+	births := make(map[int]string, len(table))
+	for _, proc := range table {
+		const szomb = 5
+		if proc.Proc.P_stat == szomb {
+			continue
+		}
+		if b := formatProcessBirth(proc.Proc, zone); b != "" {
+			births[int(proc.Proc.P_pid)] = strings.Join(strings.Fields(b), " ")
+		}
+	}
+	return births
 }
 
 func observeDarwinRows() map[int]processRow {

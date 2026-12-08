@@ -56,6 +56,47 @@ func TestResolveKeyUsesOneVerifiedAddressableLane(t *testing.T) {
 	}
 }
 
+// A lane running under a sandbox that denies /bin/ps must still resolve its
+// own live key (and its @name) from the kernel process table.
+func TestResolveLiveLaneKeyWithoutPS(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("kernel process table is the darwin path")
+	}
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("COMMANDEM_HOME", dir)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", dir)
+	pid := int64(os.Getpid())
+	birth := darwinProcessBirth(os.Getpid())
+	if birth == "" {
+		t.Fatal("no kernel birth for own pid")
+	}
+	key := "Fixture\x01tab:33"
+	address := "claude@11111111-1111-4111-8111-111111111111"
+	b, err := json.Marshal([]chatlanes.Entry{{PID: &pid, Lstart: &birth, PreferenceKey: &key, Address: &address}})
+	if err == nil {
+		err = os.WriteFile(filepath.Join(dir, "chat_processes.json"), b, 0600)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := psBinary
+	psBinary = filepath.Join(dir, "no-such-ps")
+	defer func() { psBinary = old }()
+	got, ok := ResolveLiveLaneKey(NormalizeKey(key))
+	if !ok || got.Address == nil || *got.Address != address {
+		t.Fatalf("live key did not resolve without ps: %+v, %v", got, ok)
+	}
+	wrong := "wrong birth"
+	b, _ = json.Marshal([]chatlanes.Entry{{PID: &pid, Lstart: &wrong, PreferenceKey: &key, Address: &address}})
+	if err := os.WriteFile(filepath.Join(dir, "chat_processes.json"), b, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := ResolveLiveLaneKey(NormalizeKey(key)); ok {
+		t.Fatalf("stale birth resolved: %+v", got)
+	}
+}
+
 func TestResolveLiveLaneKeyIgnoresPathProcessImpostor(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		t.Skip("requires the system process table")
@@ -65,13 +106,16 @@ func TestResolveLiveLaneKeyIgnoresPathProcessImpostor(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", dir)
 	t.Setenv("COMMANDEM_SUPPORT_DIR", dir)
 	pid := int64(os.Getpid())
-	cmd := exec.Command("/bin/ps", "-p", strconv.FormatInt(pid, 10), "-o", "lstart=")
-	cmd.Env = []string{"LC_ALL=C"}
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatal(err)
+	birth := darwinProcessBirth(os.Getpid())
+	if birth == "" {
+		cmd := exec.Command("/bin/ps", "-p", strconv.FormatInt(pid, 10), "-o", "lstart=")
+		cmd.Env = []string{"LC_ALL=C"}
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		birth = strings.TrimSpace(string(out))
 	}
-	birth := strings.TrimSpace(string(out))
 	key := "Fixture-codex-2\x01tab:coordinator"
 	address := "codex@11111111-1111-4111-8111-111111111111"
 	fake := filepath.Join(dir, "ps")
