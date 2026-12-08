@@ -79,7 +79,6 @@ func TestPostureYOLOKnownMisses(t *testing.T) {
 		{"eval", `eval "commandem yolo on"`},
 		{"xargs", `echo on | xargs commandem yolo`},
 		{"go run", `go run ./cmd/commandem yolo on`},
-		{"deep link through open", `open commandem://yolo/on`},
 	} {
 		if got := e.bash(tc.cmd); len(got) != 0 {
 			t.Errorf("known miss %s: %q is now caught (%v); remove it from the known-miss list", tc.name, tc.cmd, got)

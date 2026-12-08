@@ -567,7 +567,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		return
 	}
 	if done, d, entry := g.yoloDecide(p.ToolName, bashCommand(p.ToolName, p.ToolInput),
-		toolFilePath(p.ToolName, p.ToolInput), currentPolicy, sourceErr, repairReason); done {
+		toolFilePath(p.ToolName, p.ToolInput), currentPolicy, sourceErr, repairReason, actions...); done {
 		if d.Decision == "allow" {
 			g.audit(entry)
 			recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
