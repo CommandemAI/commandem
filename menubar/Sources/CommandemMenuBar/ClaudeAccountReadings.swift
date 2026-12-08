@@ -40,8 +40,10 @@ final class ClaudeAccountReadings {
     func offer(account: String, report: CommandemUsage.Report) {
         let k = Self.key(account)
         let winner = Self.fresher(reports[k], report)
-        // Only publish a change when the winner is a different reading.
-        if capturedAt(reports[k]) != Self.capturedAt(winner) || reports[k] == nil {
+        // Only publish a change when the winner is a different reading. With no
+        // capture on either side the later arrival replaces the earlier one.
+        let held = capturedAt(reports[k])
+        if reports[k] == nil || held != Self.capturedAt(winner) || held == nil {
             reports[k] = winner
         }
     }
@@ -52,7 +54,9 @@ final class ClaudeAccountReadings {
         let shared = reports[Self.key(account)]
         guard let local else { return shared }
         guard let shared else { return local }
-        return Self.fresher(shared, local)
+        // The store holds the later arrival: it is `incoming`, so with no
+        // comparable capture it beats the pane's own (older) report.
+        return Self.fresher(local, shared)
     }
 
     private func capturedAt(_ r: CommandemUsage.Report?) -> Date? { Self.capturedAt(r) }
