@@ -15,7 +15,7 @@ final class AntigravityDisclosurePostureTests: XCTestCase {
     }
     func testFullAccessDoesNotPromiseEveryCallGetsACard() {
         let text = ProviderPermissionDisclosure.detail(agent: "antigravity", mode: "bypassPermissions") ?? ""
-        XCTAssertTrue(text.contains("ordinary calls auto-approve"))
+        XCTAssertTrue(text.contains("approves ordinary calls"))
         XCTAssertTrue(text.contains("unclassifiable"))
         XCTAssertTrue(text.contains("Without approvals"))
     }

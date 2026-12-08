@@ -34,7 +34,7 @@ final class PaneShortcutTargetTests: XCTestCase {
         super.setUp()
         project = "pane-shortcut-" + UUID().uuidString
         suiteName = "pane-shortcut-tests-" + UUID().uuidString
-        suite = UserDefaults(suiteName: suiteName)
+        suite = ScratchDefaults(suiteName: suiteName)
         priorOverride = TestPrefsOverride.active
         TestPrefsOverride.active = suite
         registry = ChatRegistry.shared

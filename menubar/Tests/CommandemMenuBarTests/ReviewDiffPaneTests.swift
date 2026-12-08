@@ -43,7 +43,7 @@ final class ReviewDiffPaneTests: XCTestCase {
         // Harness preference writes must never reach the real domain.
         suiteName = "review-diff-pane-tests-" + UUID().uuidString
         priorOverride = TestPrefsOverride.active
-        TestPrefsOverride.active = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = ScratchDefaults(suiteName: suiteName)
         dir = NSTemporaryDirectory() + "review-diff-\(UUID().uuidString)"
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         ReviewDiffPaneDocs.plantBlankDocument = ProcessInfo.processInfo.environment["COMMANDEM_PLANT_BLANK_REVIEW_DIFF"] == "1"
