@@ -51,3 +51,26 @@ func TestUnpinReleasesProjectPins(t *testing.T) {
 		t.Fatal("a finished run must not leave its project pin behind")
 	}
 }
+
+func TestRunPinCoversDirectoryAliases(t *testing.T) {
+	d := projectDir(t, "deny = ['rm']\n")
+	PinGlobal()
+	t.Cleanup(UnpinGlobal)
+	_ = EffectiveFor(d)
+	writeProject(t, d, "deny = []\n")
+	if !hasRule(EffectiveFor(d+"/").Deny, "rm") || !hasRule(EffectiveFor(d+"/.").Deny, "rm") {
+		t.Fatal("an alias of the pinned directory must read through the pin")
+	}
+}
+
+func TestRePinKeepsProjectSnapshots(t *testing.T) {
+	d := projectDir(t, "deny = ['rm']\n")
+	PinGlobal()
+	t.Cleanup(UnpinGlobal)
+	_ = EffectiveFor(d)
+	writeProject(t, d, "deny = []\n")
+	PinGlobal()
+	if !hasRule(EffectiveFor(d).Deny, "rm") {
+		t.Fatal("a second PinGlobal in a live run must not drop the project pin")
+	}
+}

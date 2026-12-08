@@ -321,16 +321,32 @@ func pinnedProject(workingDir string) Policy {
 		pinned.Unlock()
 		return LoadProject(workingDir)
 	}
-	s, ok := pinned.projects[workingDir]
+	key := projectPinKey(workingDir)
+	s, ok := pinned.projects[key]
 	if !ok {
 		s = SnapshotProject(workingDir)
 		if pinned.projects == nil {
 			pinned.projects = map[string]ProjectSnapshot{}
 		}
-		pinned.projects[workingDir] = s
+		pinned.projects[key] = s
 	}
 	pinned.Unlock()
 	return s.Load()
+}
+
+// projectPinKey names one project directory however it is spelled (trailing
+// slash, relative path, symlink), so an alias cannot read around the pin.
+func projectPinKey(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	return filepath.Clean(dir)
 }
 
 // AUTHORIZATION PIN (release gate H2).
@@ -367,8 +383,10 @@ var pinned struct {
 func PinGlobal() {
 	b, _ := os.ReadFile(GlobalPath())
 	pinned.Lock()
+	if !pinned.active {
+		pinned.projects = nil // a fresh authorization; a re-pin keeps snapshots
+	}
 	pinned.active = true
-	pinned.projects = nil
 	pinned.sum = sha256.Sum256(b)
 	if os.Getenv("COMMANDEM_AGENT_RUN") == "1" {
 		pinned.sum = inheritedPin()
