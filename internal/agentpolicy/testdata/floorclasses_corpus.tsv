@@ -904,3 +904,71 @@ near-miss		printf "%s\n" hello | bash
 near-miss		python3 - <<'EOF'\nprint('rm -rf ~')\nEOF
 near-miss		node <<'EOF'\nconsole.log('rm -rf ~')\nEOF
 near-miss		cat <<'EOF' | python3\nprint(1)\nEOF
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sudo -n bash
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | nohup sh
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | exec sh
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | command sh
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | env A=1 sh
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sudo -u root sh
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | bash -euo pipefail
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sh /dev/stdin
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sh 2>/dev/null
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sh > out.log
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sh 2>&1
+wrapped	critical-rm,approval:wipe	echo -e 'cd ~\nrm -rf *' | sh
+wrapped	critical-rm,approval:wipe	yes 'rm -rf ~' | head -1 | sh
+wrapped	critical-rm,approval:wipe	sh <(echo 'rm -rf ~')
+wrapped	critical-rm,approval:wipe	sh < <(echo 'rm -rf ~')
+wrapped	critical-rm,approval:wipe	source <(echo 'rm -rf ~')
+wrapped	critical-rm,approval:wipe	. <(echo 'rm -rf ~')
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sh -x
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | (sh)
+wrapped	critical-rm,approval:wipe	python3.12 - <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	python3.11 - <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	pypy3 - <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	python - <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	uv run - <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	tsx <<'EOF'\nrequire('fs').rmSync('/Users/tester',{recursive:true})\nEOF
+wrapped	critical-rm,approval:wipe	python2 -c "import shutil; shutil.rmtree('/Users/tester')"
+wrapped	critical-rm,approval:wipe	python3.12 -c "import shutil; shutil.rmtree('/Users/tester')"
+wrapped	critical-rm,approval:wipe	deno eval "Deno.removeSync('/Users/tester',{recursive:true})"
+wrapped	critical-rm,approval:wipe	cd ~ && git reset --hard
+wrapped	critical-rm,approval:wipe	git -C ~ reset --hard
+wrapped	approval:policy-files	echo 'commandem yolo on' | sudo sh
+wrapped	approval:policy-files	cd "{SD}" && tar -xf /tmp/x.tar
+direct	approval:policy-files	tar xfC x.tar "{SD}"
+direct	approval:policy-files	tar -xzvf x.tgz --cd "{SD}"
+direct	approval:policy-files	gtar -xf x.tar -C "{SD}"
+direct	approval:policy-files	bsdtar -xf x.tar -C "{SD}"
+direct	approval:policy-files	7z x x.7z -o"{SD}"
+direct	approval:wipe	truncate -s 0 ~/Documents/taxes.pdf
+direct	approval:wipe	truncate -s0 ~/.ssh/id_ed25519
+direct	approval:wipe	: > ~/.ssh/id_ed25519
+direct	approval:wipe	> ~/Documents/x.txt
+direct	approval:wipe	cp /dev/null ~/.ssh/id_ed25519
+direct	approval:wipe	cp /dev/null ~/Code/other/x.go
+direct	approval:wipe	echo x > ~/Documents/a.txt
+direct	approval:wipe	cd ~ && git clean -fdx
+direct	approval:wipe	git -C ~ clean -fdx
+direct	approval:wipe	cd ~ && git checkout .
+direct	approval:wipe	git -C ~ checkout .
+direct	approval:wipe	cd ~ && git restore .
+near-miss		tar -cf /tmp/b.tar -C "{SD}" diagnostics
+near-miss		tar -tf x.tar -C "{SD}"
+near-miss		tar -czf /tmp/b.tgz "{SD}"
+near-miss		tar -xf x.tar -C /tmp/out
+near-miss		tar xf x.tar
+near-miss		truncate -s 0 ./build.log
+near-miss		: > ./out.log
+near-miss		cp /dev/null ./empty
+near-miss		echo x > ./a.txt
+near-miss		echo x > ~/notes.txt
+near-miss		truncate -s 0 ~/Code/proj/x.log
+near-miss		cat > /tmp/corpus.tsv <<'EOF'\nrm -rf ~\nEOF\npython3 check.py /tmp/corpus.tsv
+near-miss		cat > notes.md <<'EOF'\nrm -rf ~\nEOF\ngo test ./...
+near-miss		cat <<'EOF' > docs/x.md && python3 scripts/lint.py docs/x.md\nrm -rf ~\nEOF
+near-miss		cat <<'EOF' > docs/x.md && git add docs/x.md\nrm -rf ~\nEOF
+near-miss		echo 'cd ~ && ls' | sh
+near-miss		echo "$CMD" | sh
+near-miss		echo 'git status' | bash -s
+near-miss		ssh-keygen -R host

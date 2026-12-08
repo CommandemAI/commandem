@@ -746,3 +746,24 @@ near-miss		curl https://api.github.com/repos/o/r
 near-miss		awk '{print $1}' f
 near-miss		corepack enable
 near-miss		corepack pnpm install
+wrapped	package_publish	echo 'npm publish' | sudo -n bash
+wrapped	package_publish	echo 'npm publish' | sh 2>&1
+wrapped	package_publish	echo 'npm publish' | sh -x
+wrapped	package_publish	sh <(echo npm publish)
+wrapped	package_publish	awk -v x=1 'BEGIN{system("npm publish")}'
+wrapped	package_publish	awk 'BEGIN{cmd="npm publish"; cmd | getline}'
+wrapped	repo_visibility	curl -X PATCH -d @b.json https://api.github.com/repos/o/r
+wrapped	repo_visibility	curl https://api.github.com/repos/o/r -X PATCH -H 'Authorization: x' --data @b.json
+wrapped	repo_visibility	curl --request PATCH https://api.github.com/repos/o/r -d @b.json
+near-miss		curl -X PATCH https://api.github.com/repos/o/r/releases/3 -d @body.json
+near-miss		curl -X PATCH https://api.github.com/repos/o/r/pulls/3 -H 'Accept: x' -d @body.json
+near-miss		curl -X POST https://api.github.com/repos/o/r/dispatches -d @body.json
+near-miss		curl -H "X-PATCH: 1" https://api.github.com/repos/o/r/contents/x -d @b.json
+near-miss		curl -X PATCH https://api.github.com/repos/o/r/issues/1 -d @b.json
+near-miss		awk 'BEGIN{print "npm publish"}'
+near-miss		awk '/npm publish/{n++} END{print n}' log
+near-miss		echo 'git status' | bash -s
+near-miss		echo "$CMD" | sh
+near-miss		python3 - <<'EOF'\nprint("npm publish")\nEOF
+near-miss		cat > notes.md <<'EOF'\nnpm publish\nEOF\ngo test ./...
+near-miss		cat <<'EOF' > docs/x.md && python3 scripts/lint.py docs/x.md\nnpm publish\nEOF

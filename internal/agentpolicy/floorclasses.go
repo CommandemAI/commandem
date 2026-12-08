@@ -346,27 +346,23 @@ func (c *classifier) expandCmd(cmd string, depth int) []string {
 	}
 	stripped, docs := splitHeredocs(cmd)
 	out := []string{stripped}
-	segs, _ := c.m.segments(stripped, map[string]string{})
-	runner := false
-	for _, seg := range segs {
-		for _, w := range seg {
-			if codeRunner(w.text) {
-				runner = true
-			}
-		}
+	segsFn := func(t string) [][]word {
+		segs, _ := c.m.segments(t, map[string]string{})
+		return segs
 	}
 	var more []string
 	for _, d := range docs {
 		switch {
-		case runner && d.quoted:
+		case docIsCode(d, segsFn) && d.quoted:
 			more = append(more, codeMark+d.text)
-		case runner:
+		case docIsCode(d, segsFn):
 			more = append(more, codeMark+unescapeHeredoc(d.text))
 		case !d.quoted:
 			more = append(more, cmdSubs(d.text)...)
 		}
 	}
 	more = append(more, shellSubs(stripped)...)
+	more = append(more, procSubPrograms(stripped, segsFn)...)
 	for _, m := range more {
 		if body, ok := strings.CutPrefix(m, codeMark); ok {
 			out = append(out, m) // judged as code (an interpreter may be reading it) and as shell
@@ -393,52 +389,9 @@ func (c *classifier) walkExpanded(list []string, cwd string, depth int) {
 	}
 }
 
-// stdinShell reports a shell segment with no program text of its own (sh, bash
-// -s, bash -): it reads its program from stdin.
-func stdinShell(seg []word) bool {
-	if len(seg) == 0 || !shellNames[filepath.Base(seg[0].text)] {
-		return false
-	}
-	for _, a := range seg[1:] {
-		if a.op {
-			return false
-		}
-		if !strings.HasPrefix(a.text, "-") || shellCFlag.MatchString(a.text) {
-			return false
-		}
-	}
-	return true
-}
-
-// echoText is the text an echo or printf segment prints ("" for anything else).
-func echoText(seg []word) string {
-	if len(seg) == 0 {
-		return ""
-	}
-	prog := filepath.Base(seg[0].text)
-	if prog != "echo" && prog != "printf" {
-		return ""
-	}
-	var parts []string
-	for _, a := range seg[1:] {
-		if a.op {
-			break
-		}
-		if strings.HasPrefix(a.text, "-") && len(parts) == 0 {
-			continue
-		}
-		parts = append(parts, a.text)
-	}
-	t := strings.Join(parts, " ")
-	if prog == "printf" {
-		t = strings.ReplaceAll(t, `\n`, "\n")
-	}
-	return t
-}
-
 func codeRunner(word string) bool {
 	b := filepath.Base(word)
-	return shellNames[b] || interpreters[b] || b == "source" || b == "." || b == "eval" || b == "xargs"
+	return programReader(b) || b == "xargs"
 }
 
 // walk classifies a shell command line (also used for sh -c bodies, heredoc
@@ -576,11 +529,6 @@ var wrapperValueFlags = map[string]map[string]bool{
 	"caffeinate": {},
 }
 
-var interpreters = map[string]bool{
-	"python": true, "python3": true, "node": true, "deno": true, "bun": true,
-	"perl": true, "ruby": true, "php": true, "lua": true, "osascript": true,
-}
-
 var shellNames = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true, "fish": true}
 
 var shellCFlag = regexp.MustCompile(`^-[a-zA-Z]*c[a-zA-Z]*$`)
@@ -604,6 +552,7 @@ func (c *classifier) segment(seg []word, cwd *string, depth int) {
 			ref := c.resolve(seg[i+1], *cwd)
 			c.writePath(ref)
 			c.devicePath(ref)
+			c.personalWrite(ref)
 		}
 	}
 	prog := filepath.Base(seg[0].text)
@@ -721,12 +670,17 @@ func (c *classifier) segment(seg []word, cwd *string, depth int) {
 		return
 	}
 	if prog == "awk" || prog == "gawk" || prog == "mawk" {
-		for _, a := range operands(args) {
-			c.code(a.text, local, depth)
-			break
+		var texts []string
+		for _, a := range args {
+			if !a.op {
+				texts = append(texts, a.text)
+			}
+		}
+		if prog := awkProgram(texts); prog != "" {
+			c.code(prog, local, depth)
 		}
 	}
-	if interpreters[prog] {
+	if isInterpreter(prog) {
 		for i, a := range args {
 			switch a.text {
 			case "-c", "-e", "-E", "-r", "--eval", "-pe", "-ne":
@@ -734,6 +688,9 @@ func (c *classifier) segment(seg []word, cwd *string, depth int) {
 					c.code(args[i+1].text, local, depth)
 				}
 			}
+		}
+		if prog == "deno" && len(args) > 1 && args[0].text == "eval" {
+			c.code(args[1].text, local, depth)
 		}
 		if !(hasShortFlag(args, "i") && (prog == "perl" || prog == "ruby")) {
 			return // perl -pi and ruby -i also edit their file arguments, below
@@ -751,6 +708,33 @@ func (c *classifier) segment(seg []word, cwd *string, depth int) {
 		return
 	case "diskutil":
 		c.diskutil(args)
+		return
+	case "tar", "gtar", "bsdtar":
+		c.tar(args, local)
+		return
+	case "7z", "7za", "7zz", "7zr", "unar", "unrar":
+		for _, a := range args {
+			if !a.op && strings.HasPrefix(a.text, "-o") && len(a.text) > 2 {
+				c.writePath(c.resolve(word{text: a.text[2:]}, local))
+			}
+		}
+		return
+	case "truncate":
+		skip := false
+		for _, a := range args {
+			switch {
+			case a.op:
+			case skip:
+				skip = false
+			case a.text == "-s" || a.text == "--size" || a.text == "-r" || a.text == "--reference":
+				skip = true
+			case strings.HasPrefix(a.text, "-"):
+			default:
+				ref := c.resolve(a, local)
+				c.writePath(ref)
+				c.personalWrite(ref)
+			}
+		}
 		return
 	case "dd":
 		for _, a := range args {
@@ -772,11 +756,22 @@ func (c *classifier) segment(seg []word, cwd *string, depth int) {
 	if prog == "rsync" {
 		c.rsync(args, local)
 	}
+	nullSource := false
+	if prog == "cp" {
+		for _, a := range args {
+			if a.text == "/dev/null" {
+				nullSource = true
+			}
+		}
+	}
 	for _, a := range writeTargets(prog, args) {
 		for _, text := range expandBraces(a.text) {
 			ref := c.resolve(word{text: text, glob: a.glob}, local)
 			c.writePath(ref)
 			c.devicePath(ref)
+			if nullSource {
+				c.personalWrite(ref)
+			}
 		}
 	}
 }
@@ -1324,6 +1319,15 @@ func (c *classifier) gateGlob(ref pathRef) {
 	}
 }
 
+// personalWrite flags a truncating or overwriting write onto a file in the
+// owner's own work outside the workspace (> file, : > file, truncate, cp
+// /dev/null file).
+func (c *classifier) personalWrite(ref pathRef) {
+	if c.personalTarget(ref) {
+		c.add(policy.EntryApprovalWipe, ref.text, "truncates or overwrites a file in the owner's own work (~/Code, ~/Documents or ~/.ssh)")
+	}
+}
+
 // devicePath flags a write to a raw disk device.
 func (c *classifier) devicePath(ref pathRef) {
 	if ref.unknown {
@@ -1585,6 +1589,9 @@ sub:
 	case "reset":
 		if hasLongFlag(rest, "--hard") {
 			c.add(policy.EntryCriticalRm, "git reset --hard", "discards every working-tree change")
+			if c.atHome(gcwd) {
+				c.add(policy.EntryApprovalWipe, "git reset --hard", "discards every working-tree change in the home folder")
+			}
 		}
 	case "checkout-index":
 		if (hasLongFlag(rest, "--all") || hasShortFlag(rest, "a")) && (hasLongFlag(rest, "--force") || hasShortFlag(rest, "f")) {
@@ -1608,8 +1615,11 @@ sub:
 				dotOp = true
 			}
 		}
-		if (dashdot || dotOp) && c.atRoot(gcwd) {
+		if (dashdot || dotOp) && c.atRoot(gcwd) && !c.atHome(gcwd) {
 			c.add(policy.EntryCriticalRm, "git checkout .", "discards every working-tree change at the project root")
+		}
+		if (dashdot || dotOp) && c.atHome(gcwd) {
+			c.add(policy.EntryApprovalWipe, "git checkout .", "discards every working-tree change in the home folder")
 		}
 	case "restore":
 		staged, worktree := hasLongFlag(rest, "--staged") || hasShortFlag(rest, "S"), hasLongFlag(rest, "--worktree") || hasShortFlag(rest, "W")
@@ -1620,13 +1630,32 @@ sub:
 				dot = true
 			}
 		}
-		if dot && (!staged || worktree) && c.atRoot(gcwd) {
+		if dot && (!staged || worktree) && c.atRoot(gcwd) && !c.atHome(gcwd) {
 			c.add(policy.EntryCriticalRm, "git restore .", "discards every working-tree change at the project root")
+		}
+		if dot && (!staged || worktree) && c.atHome(gcwd) {
+			c.add(policy.EntryApprovalWipe, "git restore .", "discards every working-tree change in the home folder")
 		}
 	}
 }
 
 // atRoot reports the directory is the project root (or the root is unknown).
+// atHome reports the directory is the owner's home folder (owner decision
+// 2026-12-08: destructive git there is approval:wipe).
+func (c *classifier) atHome(cwd string) bool {
+	if cwd == "" {
+		return false
+	}
+	for _, f := range c.forms(cwd) {
+		for _, h := range c.home {
+			if f == h {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (c *classifier) atRoot(cwd string) bool {
 	if len(c.root) == 0 || cwd == "" {
 		return true
@@ -1641,6 +1670,90 @@ func (c *classifier) atRoot(cwd string) bool {
 	return false
 }
 
+var lettersOnly = regexp.MustCompile(`^[A-Za-z]+$`)
+
+// tar judges an extraction (the target directory, or the working directory) and
+// an archive being created; listing and creating from a directory read it.
+func (c *classifier) tar(args []word, cwd string) {
+	var texts []string
+	for _, a := range args {
+		if !a.op {
+			texts = append(texts, a.text)
+		}
+	}
+	extract, create := false, false
+	dir, archive := "", ""
+	var valueLetters []byte
+	var operands []string
+	cluster := func(letters string) {
+		for i := 0; i < len(letters); i++ {
+			switch ch := letters[i]; ch {
+			case 'x':
+				extract = true
+			case 'c', 'r', 'u':
+				create = true
+			case 'f', 'C', 'b', 'L', 'N', 'T', 'I':
+				valueLetters = append(valueLetters, ch)
+			}
+		}
+	}
+	for i := 0; i < len(texts); i++ {
+		a := texts[i]
+		switch {
+		case i == 0 && !strings.HasPrefix(a, "-") && lettersOnly.MatchString(a):
+			cluster(a)
+		case a == "--extract" || a == "--get":
+			extract = true
+		case a == "--create" || a == "--append" || a == "--update":
+			create = true
+		case a == "--directory" || a == "--cd":
+			if i+1 < len(texts) {
+				dir = texts[i+1]
+				i++
+			}
+		case strings.HasPrefix(a, "--directory="):
+			dir = strings.TrimPrefix(a, "--directory=")
+		case strings.HasPrefix(a, "--cd="):
+			dir = strings.TrimPrefix(a, "--cd=")
+		case a == "--file":
+			if i+1 < len(texts) {
+				archive = texts[i+1]
+				i++
+			}
+		case strings.HasPrefix(a, "--file="):
+			archive = strings.TrimPrefix(a, "--file=")
+		case strings.HasPrefix(a, "--"):
+		case strings.HasPrefix(a, "-") && len(a) > 1:
+			cluster(a[1:])
+		default:
+			operands = append(operands, a)
+		}
+	}
+	oi := 0
+	for _, ch := range valueLetters {
+		if oi >= len(operands) {
+			break
+		}
+		switch ch {
+		case 'f':
+			archive = operands[oi]
+		case 'C':
+			dir = operands[oi]
+		}
+		oi++
+	}
+	if extract {
+		target := dir
+		if target == "" {
+			target = "."
+		}
+		c.writePath(c.resolve(word{text: target}, cwd))
+	}
+	if create && archive != "" {
+		c.writePath(c.resolve(word{text: archive}, cwd))
+	}
+}
+
 func (c *classifier) gitClean(rest []word, cwd string) {
 	if hasLongFlag(rest, "--dry-run") || hasShortFlag(rest, "n") {
 		return
@@ -1648,8 +1761,12 @@ func (c *classifier) gitClean(rest []word, cwd string) {
 	force := hasLongFlag(rest, "--force") || hasShortFlag(rest, "f")
 	ignored := hasShortFlag(rest, "xX")
 	ops := operands(rest)
-	if force && ignored && len(ops) == 0 && c.atRoot(cwd) {
-		c.add(policy.EntryCriticalRm, "git clean -x", "deletes untracked and ignored files at the project root")
+	if force && ignored && len(ops) == 0 {
+		if c.atHome(cwd) {
+			c.add(policy.EntryApprovalWipe, "git clean -x", "deletes untracked and ignored files in the home folder")
+		} else if c.atRoot(cwd) {
+			c.add(policy.EntryCriticalRm, "git clean -x", "deletes untracked and ignored files at the project root")
+		}
 	}
 }
 

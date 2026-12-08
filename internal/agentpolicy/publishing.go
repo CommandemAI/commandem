@@ -95,6 +95,10 @@ func (p *publisher) walk(cmd string, depth int) {
 			}
 		}
 	}
+	segsFn := func(t string) [][]word {
+		sg, _ := p.m.segments(t, map[string]string{})
+		return sg
+	}
 	runner := false
 	for _, seg := range segs {
 		for _, w := range seg {
@@ -139,6 +143,7 @@ func (p *publisher) walk(cmd string, depth int) {
 
 	// Command substitutions the shell runs, also inside double quotes.
 	subs := shellSubs(stripped)
+	subs = append(subs, procSubPrograms(stripped, segsFn)...)
 	// Heredoc bodies: code when a shell or interpreter receives them (an
 	// unquoted one with its escapes applied), a request body when fed to
 	// gh api, prose otherwise except the spans an unquoted heredoc runs.
@@ -147,10 +152,10 @@ func (p *publisher) walk(cmd string, depth int) {
 			p.visibilityText(normalizeJSON.Replace(strings.ToLower(d.text)), "request body")
 		}
 		switch {
-		case runner && d.quoted:
+		case docIsCode(d, segsFn) && d.quoted:
 			p.walk(d.text, depth+1)
 			p.code(d.text, depth+1)
-		case runner:
+		case docIsCode(d, segsFn):
 			u := unescapeHeredoc(d.text)
 			p.walk(u, depth+1)
 			p.code(u, depth+1)
@@ -489,11 +494,8 @@ func (p *publisher) segment(words []string, depth int) {
 		p.walk(strings.Join(args, " "), depth+1)
 		return
 	case prog == "awk" || prog == "gawk" || prog == "mawk":
-		for _, a := range args {
-			if !strings.HasPrefix(a, "-") {
-				p.code(a, depth)
-				break
-			}
+		if prog := awkProgram(args); prog != "" {
+			p.code(prog, depth)
 		}
 		return
 	case prog == "find":
@@ -513,7 +515,7 @@ func (p *publisher) segment(words []string, depth int) {
 	case prog == "env" && len(args) > 1 && (args[0] == "-S" || args[0] == "--split-string"):
 		p.walk(args[1], depth+1)
 		return
-	case interpreters[prog]:
+	case isInterpreter(prog):
 		scanned := false
 		for i, a := range args {
 			switch a {
@@ -523,6 +525,10 @@ func (p *publisher) segment(words []string, depth int) {
 					scanned = true
 				}
 			}
+		}
+		if prog == "deno" && len(args) > 1 && args[0] == "eval" {
+			p.code(args[1], depth)
+			scanned = true
 		}
 		if scanned {
 			return
@@ -792,7 +798,27 @@ func (p *publisher) rawGitHubAPI(args []string) {
 	if strings.Contains(joined, "private:false") || strings.Contains(joined, "visibility:public") || strings.Contains(joined, "private=false") {
 		p.add(PublishRepoVis, "github api (visibility)", "sets a repository public through the API")
 	}
-	if strings.Contains(joined, "api.github.com/repos/") && strings.Contains(strings.ToUpper(strings.Join(args, " ")), "PATCH") {
+	// a PATCH of the repository itself with a body read from a file: the method
+	// is a token (-X PATCH, --request PATCH) and the URL is the repository
+	// endpoint, not a release, pull, issue or dispatch.
+	method, endpoint := "", ""
+	for i, a := range args {
+		switch {
+		case (a == "-X" || a == "--request") && i+1 < len(args):
+			method = args[i+1]
+		case strings.HasPrefix(a, "-X") && len(a) > 2:
+			method = a[2:]
+		case strings.HasPrefix(a, "--request="):
+			method = strings.TrimPrefix(a, "--request=")
+		}
+		if k := strings.Index(a, "api.github.com/"); k >= 0 && !strings.HasPrefix(a, "-") {
+			endpoint = a[k+len("api.github.com/"):]
+			if q := strings.IndexAny(endpoint, "?#"); q >= 0 {
+				endpoint = endpoint[:q]
+			}
+		}
+	}
+	if strings.EqualFold(method, "PATCH") && repoEndpoint.MatchString(endpoint) {
 		for _, a := range args {
 			if strings.HasPrefix(a, "@") || strings.Contains(a, "=@") {
 				p.add(PublishRepoVis, "github api (body from a file)", "updates a repository from a body Commandem cannot read")
