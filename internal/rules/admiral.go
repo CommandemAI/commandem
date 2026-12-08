@@ -61,6 +61,7 @@ type AdmMember struct {
 	WaitingBuildSlot  bool
 	Claims            []string // planned task refs this member holds
 	NeverBeat         bool     // joined and never beat (T3 wakes without a claim)
+	SubAgent          bool     // an in-process sub-agent of the lead (T3 waits on the lead)
 }
 
 // AdmReport is one batched receipt the lead was sent; it wakes the Lookout once.
@@ -228,13 +229,11 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 	}
 	t6Seen := map[string]bool{}
 	for _, q := range s.Squadrons {
-		// T19: a batched receipt with a done or closed line went to the lead lane; wake once for it. A
-		// closed board still wakes for its close receipt.
-		for _, r := range q.RecentReports {
-			if age := s.Now.Sub(r.At); age >= 0 && age <= AdmiralReportWake && admReportWakes(r) {
-				add("T19", 0, q.Project, q.Title, "receipt sent to the lead: "+admReportEvidence(r), r.At, "squadron:"+q.ID+"/report:"+r.ID)
-			}
-		}
+		// T19 (receipt sent to the lead) no longer wakes the Admiral: the lead
+		// already holds the receipt, and 41 of 100 wake records in one 24h
+		// history were done receipts nobody needed to act on. The producer
+		// still sends the receipt to the lead; admReportWakes stays as the
+		// classifier for a future morning-brief path.
 		if !q.Open {
 			continue
 		}
@@ -263,6 +262,8 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 			}
 		}
 		coordinatorWaiting := false
+		leadBusy := q.Coordinator != "" && (q.CoordinatorBuildSlot || q.CoordinatorActivity.Live(s.Now, liveWindow) ||
+			time.Duration(q.CoordinatorSilentSeconds)*time.Second <= stale)
 		for _, m := range q.Members {
 			if !m.Live {
 				continue
@@ -272,7 +273,10 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 			// T3: a claim holder gone quiet past twice the stale threshold.
 			if len(m.Claims) > 0 && (m.Staleness == "stale" || m.Staleness == "dead") && silent > stale && !m.WaitingBuildSlot && m.Status != "waiting_build_slot" {
 				add("T3", 0, q.Project, m.ID, fmt.Sprintf("%s for %s holding %s (threshold %s)", m.Staleness, dur(silent), strings.Join(m.Claims, ","), dur(stale)), s.Now.Add(-silent), mref)
-			} else if len(m.Claims) == 0 && m.NeverBeat && m.ID != q.Coordinator && silent > stale && m.Status != "done" && m.Status != "stopped" {
+			} else if len(m.Claims) == 0 && m.NeverBeat && m.ID != q.Coordinator && silent > stale && m.Status != "done" && m.Status != "stopped" &&
+				!(m.SubAgent && leadBusy) {
+				// An in-process sub-agent of a busy lead is covered by the
+				// lead's own activity: it wakes only once the lead is silent too.
 				// A member that joined and never beat holds no claim to show it
 				// is working; it wakes on the same clock.
 				add("T3", 0, q.Project, m.ID, fmt.Sprintf("joined %s ago and never beat (threshold %s)", dur(silent), dur(stale)), s.Now.Add(-silent), mref)
