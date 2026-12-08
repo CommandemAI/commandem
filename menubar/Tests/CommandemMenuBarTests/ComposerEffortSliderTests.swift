@@ -54,7 +54,8 @@ final class ComposerEffortSliderTests: XCTestCase {
             })
             let full = try XCTUnwrap(button.accessibilityLabel())
             XCTAssertTrue(full.contains(model))
-            XCTAssertTrue(full.contains("Profile fixture-active"))
+            // The accessibility description now follows the Account picker label.
+            XCTAssertTrue(full.contains("Account fixture-active"))
             XCTAssertTrue(full.contains("switching to fixture-pending after the current turn"))
             XCTAssertTrue(full.contains("Effort High"))
             XCTAssertFalse(full.contains("Reasoning effort"), "the spoken description says Effort, as the menu does")

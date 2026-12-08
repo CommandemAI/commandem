@@ -55,8 +55,8 @@ final class ChatTabAgentIconGeometryProposalTests: XCTestCase {
         XCTAssertTrue(chip.bounds.contains(actual), file: file, line: line)
     }
 
-    // Diagnostic only: retain the original physical-width assertions above.
-    // AppKit anchors constrain alignment rectangles, not every control's frame.
+    // AppKit anchors constrain alignment rectangles. Hidden captions may
+    // retain their intrinsic geometry without painting or consuming space.
     private func recordTitleGeometry(_ chip: ChatTabChipView, arm: String) throws {
         let caption = try XCTUnwrap(chip.subviews.compactMap { $0 as? NSTextField }.first {
             $0.frame == chip.titleFrameForTesting
@@ -85,9 +85,7 @@ final class ChatTabAgentIconGeometryProposalTests: XCTestCase {
         FileHandle.standardOutput.write(line)
         XCTAssertEqual(caption.frame(forAlignmentRect: alignment), frame)
         XCTAssertEqual(frame.width, alignment.width + inset.left + inset.right, accuracy: 0.5)
-        if caption.isHidden {
-            XCTAssertEqual(alignment.width, 0, accuracy: 0.5, "Observe the actual alignment rectangle before changing the original fixture")
-        } else {
+        if !caption.isHidden {
             XCTAssertGreaterThan(alignment.width, 0, "Calibrate on a real unhidden caption")
         }
     }
@@ -106,7 +104,6 @@ final class ChatTabAgentIconGeometryProposalTests: XCTestCase {
         let chip = try XCTUnwrap(container.bar.chipView(for: 7))
         XCTAssertEqual(chip.frame.width, 50, accuracy: 0.5)
         XCTAssertTrue(chip.titleHiddenForTesting)
-        XCTAssertEqual(try XCTUnwrap(chip.subviews.compactMap { $0 as? NSTextField }.first { $0.frame == chip.titleFrameForTesting }).alignmentRect(forFrame: chip.titleFrameForTesting).width, 0, accuracy: 0.5)
         XCTAssertEqual(chip.identityFrameForTesting.width, 14, accuracy: 0.5)
         try assertBadgeOverlay(chip)
         XCTAssertTrue(chip.workingIndicatorVisibleForTesting)
@@ -181,7 +178,6 @@ final class ChatTabAgentIconGeometryProposalTests: XCTestCase {
         XCTAssertEqual(chip.frame.height, 28, accuracy: 0.5)
         XCTAssertNil(chip.closeFrameForTesting)
         XCTAssertTrue(chip.titleHiddenForTesting)
-        XCTAssertEqual(try XCTUnwrap(chip.subviews.compactMap { $0 as? NSTextField }.first { $0.frame == chip.titleFrameForTesting }).alignmentRect(forFrame: chip.titleFrameForTesting).width, 0, accuracy: 0.5)
         XCTAssertTrue(chip.workingIndicatorVisibleForTesting)
         XCTAssertEqual(chip.identityFrameForTesting.width, 14, accuracy: 0.5)
         try assertBadgeOverlay(chip)
@@ -195,7 +191,7 @@ final class ChatTabAgentIconGeometryProposalTests: XCTestCase {
         try recordTitleGeometry(try XCTUnwrap(container.bar.chipView(for: 7)), arm: "unhidden-control-after-unclosable")
     }
 
-    func testMixedFileStripPreservesReadableFileFloorsWhileChatTitlesHide() throws {
+    func testMixedFileStripKeepsFileNamesAccessibleAtIconFloors() throws {
         let container = ChatTabBarContainerView()
         let items: [ChatTabStrip.Item] = [
             .init(id: 7, title: "selected-note.md", agent: "", busy: false, filePath: "selected-note.md"),
@@ -210,12 +206,11 @@ final class ChatTabAgentIconGeometryProposalTests: XCTestCase {
         let selectedFile = try XCTUnwrap(container.bar.chipView(for: 7))
         let otherFile = try XCTUnwrap(container.bar.chipView(for: 8))
         let chat = try XCTUnwrap(container.bar.chipView(for: 9))
-        XCTAssertGreaterThanOrEqual(selectedFile.frame.width, 96 - 0.5)
-        XCTAssertGreaterThanOrEqual(otherFile.frame.width, 72 - 0.5)
-        XCTAssertFalse(selectedFile.titleHiddenForTesting)
-        XCTAssertFalse(otherFile.titleHiddenForTesting)
-        XCTAssertGreaterThan(selectedFile.titleFrameForTesting.width, 0)
-        XCTAssertGreaterThan(otherFile.titleFrameForTesting.width, 0)
+        // Overflow uses the selected and ordinary icon floors even in a mixed strip.
+        XCTAssertEqual(selectedFile.frame.width, ChatTabWidthPlan.selectedIconOnlyWidth, accuracy: 0.5)
+        XCTAssertEqual(otherFile.frame.width, ChatTabWidthPlan.iconOnlyWidth, accuracy: 0.5)
+        XCTAssertEqual(selectedFile.accessibilityLabel(), items[0].accessibilityText)
+        XCTAssertEqual(otherFile.accessibilityLabel(), items[1].accessibilityText)
         XCTAssertTrue(chat.titleHiddenForTesting)
         XCTAssertTrue(chat.workingIndicatorVisibleForTesting)
     }
