@@ -148,11 +148,21 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 		cleanup()
 		return ctx, nil, fmt.Errorf("canonicalize Claude chat scratch: %w", err)
 	}
+	// The provider state is writable (transcripts, sessions) but its settings
+	// and hooks run code in the owner's own unconfined terminal claude, so the
+	// confined agent may not plant or edit them.
+	hooks := filepath.Join(profile, "hooks")
+	if err := os.MkdirAll(hooks, 0o700); err != nil {
+		return ctx, nil, fmt.Errorf("create Claude hooks directory: %w", err)
+	}
 	if opts.Mode == "plan" && contains(workspace, resolved) {
 		cleanup()
 		return ctx, nil, errors.New("Claude Plan requires scratch outside the workspace")
 	}
 	prepared := claudeChatSandbox{roots: []string{profile, resolved}, temp: resolved, setting: setting, network: setting.Network}
+	for _, name := range []string{"settings.json", "settings.local.json", "hooks"} {
+		prepared.protected = append(prepared.protected, filepath.Join(profile, name))
+	}
 	if opts.Mode != "plan" {
 		prepared.roots = append(prepared.roots, workspace)
 		prepared.readDenials = laneReadDenials(home, profile)
