@@ -3,6 +3,7 @@ package policy
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -66,5 +67,39 @@ func TestClaudeSandboxNetworkSetting(t *testing.T) {
 	write("[claude_sandbox]\nnetwork = \"wide\"\n")
 	if got := SnapshotClaudeSandbox(project); got.Network != "off" || got.Note == "" {
 		t.Fatalf("junk network must fail closed with a note, got %+v", got)
+	}
+}
+
+// Nested project overrides must resolve the same way every time: the longest
+// path wins, a child that sets only network inherits mode from its parent, and
+// allow_hosts accumulate in path order. Map iteration order is random, so the
+// check repeats.
+func TestClaudeSandboxNestedProjectsAreDeterministic(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	parent := filepath.Join(root, "parent")
+	child := filepath.Join(parent, "child")
+	grand := filepath.Join(child, "grand")
+	if err := os.MkdirAll(grand, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	body := "[claude_sandbox.projects.\"" + parent + "\"]\nmode = \"off\"\nnetwork = \"allowlist\"\nallow_hosts = [\"a.example\"]\n" +
+		"[claude_sandbox.projects.\"" + child + "\"]\nnetwork = \"allowlist\"\nallow_hosts = [\"b.example\"]\n" +
+		"[claude_sandbox.projects.\"" + grand + "\"]\nmode = \"on\"\n"
+	if err := os.WriteFile(GlobalPath(), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 20; i++ {
+		inChild := SnapshotClaudeSandbox(child)
+		if inChild.Mode != "off" || inChild.Source != "project "+parent || inChild.Network != "allowlist" ||
+			strings.Join(inChild.AllowHosts, ",") != "a.example,b.example" {
+			t.Fatalf("run %d: child inherits the parent's mode and accumulates hosts, got %+v", i, inChild)
+		}
+		if g := SnapshotClaudeSandbox(grand); g.Mode != "on" || g.Network != "allowlist" || strings.Join(g.AllowHosts, ",") != "a.example,b.example" {
+			t.Fatalf("run %d: grandchild sets mode and inherits the rest, got %+v", i, g)
+		}
+		if p := SnapshotClaudeSandbox(parent); p.Mode != "off" || strings.Join(p.AllowHosts, ",") != "a.example" {
+			t.Fatalf("run %d: parent got %+v", i, p)
+		}
 	}
 }
