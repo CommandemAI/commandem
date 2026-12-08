@@ -204,3 +204,23 @@ func TestPinRepairDeferredLiftNamesOnlyMatchingSavedRule(t *testing.T) {
 		})
 	}
 }
+
+// Gap (c), Mission m-9f0d252a: livePolicy reads the files past the session
+// pin, but only to raise an owner card for a pinned deny. In an agent run no
+// owner can answer, so a live mid-run allow must end as a deny with no card.
+func TestPinRepairLiveReadInAgentRunDenies(t *testing.T) {
+	f := bR4NewClaudeFixture(t, sharedApprovalPosture{interactive: true})
+	if err := os.WriteFile(f.ownerPath, []byte("deny = [\"make\"]\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.gate.globalPin = policy.SnapshotGlobal()
+	policy.UnpinGlobal()
+	f.gate.policy = policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(f.root))
+	command := "make fixture'target'"
+	pinRepairWrite(t, f, fmt.Sprintf("deny = [\"make\"]\nallow = [%q]\n", command))
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	d := bR4Observe(t, f.gate.sock, f.cards, bR4Hook(f.root, command, false), 0, func(ChatEvent) {})
+	if d.Decision != "deny" || !strings.Contains(d.Reason, "changed during this session") {
+		t.Fatalf("PIN_REPAIR_AGENT_RUN: %+v", d)
+	}
+}

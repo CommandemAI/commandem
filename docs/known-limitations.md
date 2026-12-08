@@ -1307,3 +1307,18 @@ rehearsal fixes. None is fixed in the preview.
   the root-signed packet, so a second `org rewrap` finds nothing to do; a
   member's re-wrap is stored beside the packet and can be sent again
   harmlessly.
+
+## Named entries and going public: spellings the classifier misses
+
+The named-entry and publishing classifiers (`internal/agentpolicy`) are
+lexical and best effort; the boundary is the OS sandbox. Known misses, found
+in Fable's review of the approve-all fixes (Mission m-9f0d252a, 2026-12-08):
+
+- `gh api` with a glued method and a body file (`-XPATCH --input f`).
+- `curl` to `api.github.com` with a visibility value from a variable.
+- `gh api -f "$KV"` (the whole key and value in one variable) and GraphQL
+  query forms that change visibility.
+- Engine approve-all paths: `~/.ssh/config`, `tee ~/.ssh/authorized_keys`,
+  and a relative `.zshrc` written from the home folder.
+
+An owner who needs certainty keeps a Deny rule, which no mode overrides.

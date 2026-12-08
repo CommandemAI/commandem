@@ -117,7 +117,9 @@ func TestFullAllowsGitPushControl(t *testing.T) {
 }
 
 func TestFullAllowsFormerHardFloorWithOwnerLift(t *testing.T) {
-	owner := "unsafe_allow = [\"ssh\", \"claude\", \"git reset\"]"
+	// `git reset --hard` is also the named entry critical-rm, which lifts
+	// only by its own name (as `commandem policy test` says); Fable 67.75.
+	owner := "unsafe_allow = [\"ssh\", \"claude\", \"git reset\", \"critical-rm\"]"
 	for _, adapter := range fullFloorEngines {
 		t.Run(adapter, func(t *testing.T) {
 			for _, command := range fullFloorRefused {
