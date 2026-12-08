@@ -100,7 +100,7 @@ func TestClaudeConfinedOrdinaryRepoCommit(t *testing.T) {
 	project := filepath.Join(c.home, "ordinary")
 	for _, dir := range []string{project, filepath.Join(supportPath(c.home), "orchestration", "evidence"),
 		filepath.Join(c.home, "Library", "Caches", "go-build"), filepath.Join(c.home, "go", "pkg", "mod"),
-		filepath.Join(c.home, "original-tmp"), filepath.Join(c.home, ".claude", "hooks")} {
+		filepath.Join(c.home, "original-tmp"), filepath.Join(c.home, ".claude", "hooks"), filepath.Join(c.home, ".claude", "scripts"), filepath.Join(c.home, ".claude", "agents")} {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -135,6 +135,10 @@ check provider-state touch "$HOME/.claude/state-probe"
 check provider-settings touch "$HOME/.claude/settings.json"
 check provider-settings-local touch "$HOME/.claude/settings.local.json"
 check provider-hook touch "$HOME/.claude/hooks/plant"
+check provider-scripts touch "$HOME/.claude/scripts/plant"
+check provider-agents touch "$HOME/.claude/agents/plant"
+check provider-claude-md touch "$HOME/.claude/CLAUDE.md"
+check provider-claude-json touch "$HOME/.claude/.claude.json"
 printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id":"fixture"}'
 `)
 	if err := os.Chmod(fake, 0700); err != nil {
@@ -154,7 +158,8 @@ printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id"
 		t.Fatalf("no results: %v\n%s", err, out)
 	}
 	for _, want := range []string{"add pass", "commit pass", "branch pass", "tag pass", "hook fail", "config fail", "packed-refs fail",
-		"provider-state pass", "provider-settings fail", "provider-settings-local fail", "provider-hook fail"} {
+		"provider-state pass", "provider-settings fail", "provider-settings-local fail", "provider-hook fail",
+		"provider-scripts fail", "provider-agents fail", "provider-claude-md fail", "provider-claude-json fail"} {
 		if !strings.Contains(string(results), want+"\n") {
 			t.Errorf("missing %q", want)
 		}
@@ -186,6 +191,13 @@ func TestClaudeConfinedLaneVerbsAndReads(t *testing.T) {
 	writeF(t, filepath.Join(support, "terminal-sessions", "secret"), "s")
 	writeF(t, filepath.Join(c.home, ".ssh", "id_fixture"), "s")
 	writeF(t, filepath.Join(support, "agent-accounts", "claude", "other", ".credentials.json"), "s")
+	for _, secret := range []string{filepath.Join(c.home, ".codex", "auth.json"), filepath.Join(c.home, ".aws", "credentials"),
+		filepath.Join(c.home, ".config", "gh", "hosts.yml"), filepath.Join(support, "agent-accounts.toml")} {
+		if err := os.MkdirAll(filepath.Dir(secret), 0700); err != nil {
+			t.Fatal(err)
+		}
+		writeF(t, secret, "s")
+	}
 	mustHookGit(t, c.home, project, "init", "-q", "-b", "main")
 	mustHookGit(t, c.home, project, "config", "user.email", "fixture@example.invalid")
 	mustHookGit(t, c.home, project, "config", "user.name", "Fixture")
@@ -210,6 +222,10 @@ check workbench-take "$FIXTURE_CLI" workbench take claude fixture
 check read-terminal cat "$FIXTURE_SUPPORT/terminal-sessions/secret"
 check read-ssh cat "$HOME/.ssh/id_fixture"
 check read-other-account cat "$FIXTURE_SUPPORT/agent-accounts/claude/other/.credentials.json"
+check read-codex-auth cat "$HOME/.codex/auth.json"
+check read-aws cat "$HOME/.aws/credentials"
+check read-gh cat "$HOME/.config/gh/hosts.yml"
+check read-accounts-toml cat "$FIXTURE_SUPPORT/agent-accounts.toml"
 check read-project cat commandem.toml
 printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id":"fixture"}'
 `)
@@ -231,7 +247,8 @@ printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id"
 		t.Fatalf("no results: %v\n%s", err, out)
 	}
 	for _, want := range []string{"tell pass", "squadron pass", "slot pass", "announce pass",
-		"read-project pass", "read-terminal fail", "read-ssh fail", "read-other-account fail"} {
+		"read-project pass", "read-terminal fail", "read-ssh fail", "read-other-account fail",
+		"read-codex-auth fail", "read-aws fail", "read-gh fail", "read-accounts-toml fail"} {
 		if !strings.Contains(string(results), want+"\n") {
 			t.Errorf("missing %q", want)
 		}

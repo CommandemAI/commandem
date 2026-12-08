@@ -546,17 +546,23 @@ workbench-reservations, workbenches, board, receipts), Go caches (a cache outsid
 `~/Library/Caches` falls back to a private per-chat directory), and in a
 workbench its own git directory, shared objects and its branch ref. In an
 ordinary repository `.git` is writable except `hooks`, `config` and
-`packed-refs`. Provider `settings.json`, `settings.local.json` and `hooks/` are
-protected.
+`packed-refs`. Provider `settings.json`, `settings.local.json`, `hooks/`, `scripts/`,
+`CLAUDE.md`, `agents/` and `.claude.json` are protected, and so are the files
+that choose which git config and hooks run (`.git/commondir`, `.git/gitdir`,
+the worktree `.git` file, and the `.git` directory entry itself).
 
-**Reads.** Open, except terminal-session records, `~/.ssh` and every other
-managed account home.
+**Reads.** Open in every mode (Plan included), except terminal-session
+records, `~/.ssh`, `~/.codex/auth.json`, `~/.aws/credentials`,
+`~/.config/gh/hosts.yml`, `agent-accounts.toml` and every other managed account
+home. The spawn notice lists the denied and protected paths.
 
 **Network.** The claude process may connect only to loopback; a per-chat
 `internal/egressproxy` admits CONNECT to the model API hosts (and the owner
-allow list). Known limits: every loopback port stays reachable; DNS resolves
-through the system resolver; ssh git remotes and tools that ignore
-`HTTPS_PROXY` fail; plain-http proxying is refused; `npx` MCP servers and the
+allow list) and requires a per-chat Basic credential (carried in `HTTPS_PROXY`),
+so another process cannot borrow the chat's allow list. Known limits: every
+loopback port stays reachable; ssh git remotes and tools that ignore
+`HTTPS_PROXY` fail; name lookups from inside the profile failed in a
+`curl` probe, but DNS is not claimed as a confined channel; plain-http proxying is refused; `npx` MCP servers and the
 auto-updater need `allowlist` or `open`.
 
 **Known limits.** A confined process cannot start a nested `sandbox-exec`
