@@ -380,12 +380,12 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	}
 	// An entry the OWNER lifted in their own policy is not a floor match; a
 	// repository lift never counts (policy.EffectiveMerge refuses it).
-	floorEff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(g.workingDir))
+	eff := effectiveChatSessionPolicy(ctx, g.workingDir)
 	_, isFloor := MatchFloorTool(p.ToolName, cmd)
-	isFloor = isFloor && !floorDisclosedLift(floorEff, p.ToolName, cmd)
+	isFloor = isFloor && !floorDisclosedLift(eff, p.ToolName, cmd)
 	for _, words := range shell.Commands {
 		joined := strings.Join(words, " ")
-		if _, matched := MatchFloorTool("Bash", joined); matched && !floorDisclosedLift(floorEff, "Bash", joined) {
+		if _, matched := MatchFloorTool("Bash", joined); matched && !floorDisclosedLift(eff, "Bash", joined) {
 			isFloor = true
 		}
 	}
@@ -416,7 +416,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	// cannot fully judge (unclassifiable, or a glob/variable that could reach
 	// a protected path after a cd) that names or may reach hooks.json, .agents
 	// or git hooks is never allowed on the strength of being unclassifiable.
-	if p.ToolName == "Bash" && (agyMayReachProtected(cmd, shell.Uncertain) || fullAutoScreen(floorEff, cmd) != "") {
+	if p.ToolName == "Bash" && (agyMayReachProtected(cmd, shell.Uncertain) || fullAutoScreen(eff, cmd) != "") {
 		protectedControl = true
 	}
 	oneCallOnly := unscopedEdit || other || shell.Uncertain || protectedControl
@@ -430,7 +430,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		for _, candidate := range shell.HomeCommands {
 			policyActions = append(policyActions, policy.GrantAction{Kind: "command", Resource: candidate})
 		}
-		if sharedDenied(g.workingDir, policyActions) {
+		if sharedPolicyDenied(eff, policyActions) {
 			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 			g.respond(conn, journalRow{ID: id, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "deny", Reason: "Explicit project/global deny rule",
 				Cause: CauseDenyRule, Resolution: ResolutionAuto, Eval: time.Since(t0)})
@@ -466,13 +466,12 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	// Full is not consent to skip explicit owner or repository Ask rules.
 	// Reuse the Claude gate's candidate-aware resolver after the established
 	// explicit saved-consent lookup; a later Ask alone does not revoke it.
-	currentPolicy := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(g.workingDir))
-	askNote, isPolicyAsk := policyAskMatch(currentPolicy, p.ToolName, cmd)
+	askNote, isPolicyAsk := policyAskMatch(eff, p.ToolName, cmd)
 	for _, candidate := range shell.HomeCommands {
 		if isPolicyAsk {
 			break
 		}
-		askNote, isPolicyAsk = policyAskMatch(currentPolicy, p.ToolName, candidate)
+		askNote, isPolicyAsk = policyAskMatch(eff, p.ToolName, candidate)
 	}
 	if isPolicyAsk && (!sharedGrantCanAsk(g.approvalPostureBound && g.approvalPosture.interactive, g.approvalPosture.unattended) || g.decisions == nil) {
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")

@@ -4,9 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
-	"slices"
-	"strings"
 
 	"github.com/CommandemAI/commandem/internal/policy"
 )
@@ -94,49 +91,7 @@ func ownerlessClaudeDecision(tool, command, posture, dir, cwd string) (string, s
 	if eff.ApprovalSourceError() != nil || eff.NarrowExceptionReason(query) != "" {
 		return "deny", "The approval policy could not be verified. " + ownerGoneApprovalReason
 	}
-	if tool == "Bash" && posture != "default" && ownerlessReadOnlyBash(command) && ordinaryFullCommandAllowed(eff, command) {
-		return "allow", "Read-only command allowed by the configured posture while Commandem is not running."
-	}
+	// A disconnected hook has no access to the session's trusted policy pin.
+	// Current policy can supply a refusal reason only.
 	return "deny", ownerGoneApprovalReason
-}
-
-// This is a small positive grammar, not a shell parser. It excludes shell
-// composition, file redirection, substitutions, assignments and options
-// that can select external commands, write an output file, or use a pager.
-var ownerlessWord = regexp.MustCompile(`^[A-Za-z0-9_./:@+-]+$`)
-
-func ownerlessReadOnlyBash(command string) bool {
-	if strings.ContainsAny(command, "\r\n") {
-		return false
-	}
-	words := strings.Fields(command)
-	if len(words) == 0 || len(words) > 32 {
-		return false
-	}
-	for _, word := range words {
-		if !ownerlessWord.MatchString(word) {
-			return false
-		}
-	}
-	if words[0] == "git" {
-		// Only fixed read operations. No git options, arbitrary revision
-		// selectors, pagers or extra argument interpretation are authorized here.
-		return len(words) == 2 && slices.Contains([]string{"status", "log", "diff", "show"}, words[1])
-	}
-	if !slices.Contains([]string{"ls", "cat", "rg", "grep", "head", "wc"}, words[0]) {
-		return false
-	}
-	for _, arg := range words[1:] {
-		if strings.HasPrefix(arg, "-") {
-			return false
-		}
-	}
-	switch words[0] {
-	case "ls":
-		return true
-	case "rg", "grep":
-		return len(words) >= 3
-	default:
-		return len(words) >= 2
-	}
 }

@@ -82,7 +82,10 @@ func sharedPattern(actions []policy.GrantAction) string {
 // indirection, env/exec prefixes) -- the same documented class as the
 // claude --disallowedTools floor.
 func sharedDenied(root string, actions []policy.GrantAction) bool {
-	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(root))
+	return sharedPolicyDenied(policy.EffectiveFor(root), actions)
+}
+
+func sharedPolicyDenied(eff policy.Effective, actions []policy.GrantAction) bool {
 	// Availability precedes the action loop, including file-only approvals.
 	// An unreadable source is never authority to reuse a saved permission.
 	if eff.ApprovalSourceError() != nil {
@@ -106,11 +109,10 @@ func sharedDenied(root string, actions []policy.GrantAction) bool {
 // WebFetch is the policy's supported named atom. It has no command grant
 // action, so adapters must query it before their automatic approval paths.
 // The query never becomes grant data or changes the shipped floor posture.
-func sharedNamedToolDenyReason(root, tool string) string {
+func sharedPolicyNamedToolDenyReason(eff policy.Effective, tool string) string {
 	if tool != "WebFetch" {
 		return ""
 	}
-	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(root))
 	if err := eff.ApprovalSourceError(); err != nil {
 		return err.Error()
 	}
@@ -313,10 +315,11 @@ func scopedAllowRoute(pattern, scope string) string {
 func (g *permGate) rememberPending(o *pendingOffer, scope string) (ChatEvent, error) {
 	// Recheck after the live offer is claimed and before any owned write or
 	// session mutation. The source may have failed since its card was shown.
-	if err := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(o.root)).ApprovalSourceError(); err != nil {
+	eff := policy.EffectiveMerge(g.globalPin.Load(), g.pinnedProject().Load())
+	if err := eff.ApprovalSourceError(); err != nil {
 		return ChatEvent{}, err
 	}
-	if o.root != "" && sharedDenied(o.root, o.actions) {
+	if o.root != "" && sharedPolicyDenied(eff, o.actions) {
 		return ChatEvent{}, fmt.Errorf("explicit project/global deny rule prevents saving this permission")
 	}
 	legacy := o.root == "" || scopedAllowRoute(o.rawPattern, scope) == "alwaysAllow"
@@ -353,6 +356,10 @@ func (g *permGate) rememberPending(o *pendingOffer, scope string) (ChatEvent, er
 // providers. Complex shell programs stay one-time until explicitly granted as
 // exact operations; a legacy prefix must not swallow a second command.
 func legacySharedCommandAllowed(root string, actions []policy.GrantAction) bool {
+	return legacyCommandAllowedByPolicy(policy.EffectiveFor(root), actions)
+}
+
+func legacyCommandAllowedByPolicy(eff policy.Effective, actions []policy.GrantAction) bool {
 	if len(actions) != 1 || actions[0].Kind != "command" {
 		return false
 	}
@@ -360,7 +367,6 @@ func legacySharedCommandAllowed(root string, actions []policy.GrantAction) bool 
 	if strings.ContainsAny(command, ";|&`$<>\n\r") {
 		return false
 	}
-	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(root))
 	if _, unlifted := sharedUnliftedFloorMatch(eff, "Bash", command); unlifted {
 		return false
 	}
@@ -382,7 +388,7 @@ func legacySharedCommandAllowed(root string, actions []policy.GrantAction) bool 
 			return false
 		}
 	}
-	return !sharedDenied(root, actions)
+	return !sharedPolicyDenied(eff, actions)
 }
 
 // sharedPostureTargets classifies one hook request against the support dir's
