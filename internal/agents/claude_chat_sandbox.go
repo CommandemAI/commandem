@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/sandbox"
 	"github.com/CommandemAI/commandem/internal/support"
@@ -19,6 +20,19 @@ type claudeChatSandboxKey struct{}
 type claudeChatSandbox struct {
 	roots, files, protected   []string
 	temp, goCache, goModCache string
+	// lifted: the owner turned the sandbox off (global policy.toml, pinned
+	// when the chat spawned). The launch is unconfined and says so.
+	lifted  bool
+	setting policy.ClaudeSandbox
+}
+
+// claudeChatLiftNotice is the spawn notice for an owner-lifted sandbox.
+func claudeChatLiftNotice(setting policy.ClaudeSandbox) string {
+	text := "Claude chat sandbox lifted by the owner (" + setting.Source + "): file writes and network are NOT confined for this chat."
+	if setting.Note != "" {
+		text += " " + setting.Note + "."
+	}
+	return text
 }
 
 // PrepareClaudeChatSandbox sets the macOS interactive launcher posture for this
@@ -27,6 +41,16 @@ type claudeChatSandbox struct {
 func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Context, func(), error) {
 	if runtime.GOOS != "darwin" {
 		return ctx, func() {}, nil
+	}
+	// The owner's setting is read from the global policy file, which the
+	// confined agent cannot write, once per spawn. A lift is audited here.
+	setting := policy.SnapshotClaudeSandbox(opts.WorkingDir)
+	if setting.Lifted() {
+		_ = appendAuditStrict(auditEntry{
+			Project: opts.WorkingDir, Tool: "claude_chat_sandbox", Kind: "sandbox", Decision: "lifted",
+			Agent: "claude", Mode: opts.Mode, Reason: "owner lift: " + setting.Source,
+		})
+		return context.WithValue(ctx, claudeChatSandboxKey{}, claudeChatSandbox{lifted: true, setting: setting}), func() {}, nil
 	}
 	if !sandbox.Available() {
 		return ctx, nil, errors.New("Claude chat requires macOS Seatbelt (sandbox-exec)")
@@ -85,7 +109,7 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 		cleanup()
 		return ctx, nil, errors.New("Claude Plan requires scratch outside the workspace")
 	}
-	prepared := claudeChatSandbox{roots: []string{profile, resolved}, temp: resolved}
+	prepared := claudeChatSandbox{roots: []string{profile, resolved}, temp: resolved, setting: setting}
 	if opts.Mode != "plan" {
 		prepared.roots = append(prepared.roots, workspace)
 		if err := prepared.addLanePaths(opts.WorkingDir, workspace, home, supportRoot); err != nil {

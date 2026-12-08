@@ -1737,7 +1737,7 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 		return nil, nil, nil, false, errors.New("chat: Claude write confinement requires a watched approval hook")
 	}
 	profile, launcherConfined := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox)
-	if launcherConfined && !confined {
+	if launcherConfined && !confined && !profile.lifted {
 		writableRoots, confined = profile.roots, true
 	} else {
 		launcherConfined = false
@@ -2294,6 +2294,10 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 	// read deadline when resuming.
 	discloseClaudeSandbox := func() {
 		roots, confined := sandbox.ApprovedSpawnRoots(ctx)
+		if profile, ok := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox); ok && profile.lifted && !confined {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: claudeChatLiftNotice(profile.setting)})
+			return
+		}
 		if profile, ok := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox); ok && !confined {
 			roots, confined = append(append([]string(nil), profile.roots...), profile.files...), true
 		}
