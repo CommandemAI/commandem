@@ -81,6 +81,23 @@ enum SnapshotChildLifetime {
                       rendererOutputTail: outputURL.map { tail(of: $0) } ?? "")
     }
 
+    /// The developer directory a spawned `/usr/bin/python3` shim accepts, for
+    /// the XCTest framework at `loadedFramework`. dyld reports the framework at
+    /// its resolved path; in the Tart guest that is the Xcode share
+    /// ("/Volumes/My Shared Files/xcode/..."), which the shim refuses as an
+    /// Xcode installation (guest log 2026-12-08: "unable to find Xcode
+    /// installation"). When the selected developer dir (`selectedLink`) is the
+    /// same directory, return the selected spelling; otherwise the loaded one.
+    static func developerDirectory(loadedFramework: String,
+                                   selectedLink: String = "/var/db/xcode_select_link") -> String? {
+        guard let marker = loadedFramework.range(of: "/Contents/Developer/") else { return nil }
+        let loaded = String(loadedFramework[..<marker.lowerBound]) + "/Contents/Developer"
+        guard let selected = try? FileManager.default.destinationOfSymbolicLink(atPath: selectedLink) else { return loaded }
+        let same = URL(fileURLWithPath: selected).resolvingSymlinksInPath().path
+            == URL(fileURLWithPath: loaded).resolvingSymlinksInPath().path
+        return same ? selected : loaded
+    }
+
     /// Up to the last 40 lines (and 8 KB) of the renderer's own output.
     static func tail(of url: URL, lines: Int = 40, bytes: Int = 8192) -> String {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return "" }

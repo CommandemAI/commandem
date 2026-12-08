@@ -10,7 +10,7 @@ final class LaneRoleHistoryTests: XCTestCase {
 
     override func setUp() {
         suite = "LaneRoleHistoryTests-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = ScratchDefaults(suiteName: suite)
     }
 
     override func tearDown() {

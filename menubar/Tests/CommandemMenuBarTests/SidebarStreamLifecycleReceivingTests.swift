@@ -49,8 +49,7 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
         }
         let framework = Bundle(for: XCTestCase.self).bundleURL.path
-        guard let marker = framework.range(of: "/Contents/Developer/") else { throw Self.invalid("xctest_developer") }
-        let developer = String(framework[..<marker.lowerBound]) + "/Contents/Developer"
+        guard let developer = SnapshotChildLifetime.developerDirectory(loadedFramework: framework) else { throw Self.invalid("xctest_developer") }
         let role: String
         switch selected {
         case .ignoreTerm: role = "ignore_term"

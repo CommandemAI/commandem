@@ -490,7 +490,7 @@ final class ChatRefHoverController {
             origin.y = max(screen.visibleFrame.minY + 4, origin.y)
         }
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
-        panel.orderFrontRegardless()
+        panel.requestFocus(.orderFrontRegardless, because: "show-ref-link-hover-card")
     }
 
     func hide() {
