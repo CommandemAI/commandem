@@ -159,13 +159,11 @@ results out. Build on the host first (the Makefile target does). `scripts/vm-loa
   each ran at least one test; a missing share is a harness failure (70).
   Knobs: `BATCH_COHORTS="ordinary relaunch"` (subset), `BATCH_CLASSES='<ERE>'` (scope to
   matching classes).
-  **Known gap (2026-12-01):** the relaunch cohort is green in the guest (18 of 18, about
-  130 s). The full ordinary cohort is NOT green there: a first attempt showed 64 failures
-  in the first 2,700 tests and then hung on `CollaborationCapturedRetryReviewTests`
-  (killed after 14 minutes). Not triaged; the 4 CPU / 4 GB guest and host-only fixtures
-  are suspects. Until that is triaged the full-batch gate for ordinary and snapshot
-  cohorts stays `make swift-test-batch` on the host, and the VM target is the home of the
-  app-launching cohort.
+  The VM stages tracked Swift sources and tests, shared contracts and fixtures,
+  Go source, and source-guard inputs at their repository-relative paths. The
+  guest temporarily aliases the host checkout path embedded by Swift
+  `#filePath` to the staged tree and refuses a conflicting guest path.
+  The full ordinary cohort still requires a fresh VM receipt.
   **Planted control:** `make swift-test-batch-vm PLANT_TEST_FAILURE=1` sets
   `COMMANDEM_PLANT_TEST_FAILURE=1`, which makes `PlantedFailureControlTests` fail; the batch
   exits non-zero and prints `CONTROL HELD` when the log names the planted failure (or says
