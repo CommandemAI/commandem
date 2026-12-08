@@ -1,0 +1,57 @@
+{
+  "hidden_workbenches": 0,
+  "projects": [
+    {
+      "Agent": "",
+      "Attention": {
+        "ExcludeTags": null,
+        "MaxUncommittedFiles": 0,
+        "RequireRecentCommit": "",
+        "StaleBranchDays": 0
+      },
+      "BudgetTokensWeek": 0,
+      "Campaigns": null,
+      "CheckCommand": "",
+      "CheckIntervalMinutes": 0,
+      "Checks": null,
+      "CompletionMarker": "",
+      "ConfigPath": "<SUPPORT>/projects/demo.toml",
+      "Credentials": {
+        "Env": null
+      },
+      "DeployCommand": "",
+      "Environments": null,
+      "Forge": "",
+      "HealthURL": "",
+      "Hooks": {},
+      "IconEmoji": "",
+      "Limits": {
+        "handback": {},
+        "near": {}
+      },
+      "LinksCheckCommand": "",
+      "LogGlob": "",
+      "MemLimitMB": 0,
+      "Memory": {},
+      "Missions": null,
+      "Name": "demo",
+      "PinnedLinks": null,
+      "PreviousPaths": null,
+      "Privacy": {
+        "classification": ""
+      },
+      "ProcessPattern": "",
+      "ProgressRegex": "",
+      "ProgressTotal": 0,
+      "QueueFile": "",
+      "Roadmap": {},
+      "RoadmapDoc": "",
+      "RunCommand": "",
+      "Scripts": null,
+      "Tags": null,
+      "WorkingDir": "<HOME>/Code/demo"
+    }
+  ],
+  "registry_dir": "<SUPPORT>/projects",
+  "workbench_counts": {}
+}
