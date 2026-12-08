@@ -38,8 +38,13 @@ type AntigravityQuotaWindow struct {
 	UsedPct       *float64 `json:"used_pct"`
 	ResetsAt      string   `json:"resets_at,omitempty"`
 	NotApplicable bool     `json:"not_applicable,omitempty"`
-	Source        string   `json:"source"`
-	AsOf          string   `json:"as_of"`
+	// RemainingPct and Disabled are additive: the percentage `agy usage`
+	// itself printed (it reports what remains), and a window the account
+	// has switched off.
+	RemainingPct *float64 `json:"remaining_pct,omitempty"`
+	Disabled     bool     `json:"disabled,omitempty"`
+	Source       string   `json:"source"`
+	AsOf         string   `json:"as_of"`
 }
 
 // AntigravityQuotaBucket models one family bucket ("Gemini Models" or
@@ -68,20 +73,23 @@ func (r *AntigravityQuotaReport) HasAnyWindow() bool {
 		r.ClaudeGPT.Weekly != nil || r.ClaudeGPT.FiveHour != nil
 }
 
-// AntigravityUsageLookupEnabled reports whether opting into `agy usage` lookup
-// is enabled via settings.toml (`antigravity_usage_refresh = true`). Off by default.
+// AntigravityUsageLookupEnabled reports whether `usage --fleet` may run
+// `agy usage` (a local table read that spends no tokens). On by default, because
+// without it an account that hit one model group's limit reads as dead while
+// the other group still has headroom; `antigravity_usage_refresh = false` in
+// settings.toml turns it off.
 func AntigravityUsageLookupEnabled() bool {
 	data, err := os.ReadFile(support.SettingsPath())
 	if err != nil {
-		return false
+		return true
 	}
 	var doc struct {
-		AntigravityUsageRefresh bool `toml:"antigravity_usage_refresh"`
+		AntigravityUsageRefresh *bool `toml:"antigravity_usage_refresh"`
 	}
-	if err := toml.Unmarshal(data, &doc); err != nil {
-		return false
+	if err := toml.Unmarshal(data, &doc); err != nil || doc.AntigravityUsageRefresh == nil {
+		return true
 	}
-	return doc.AntigravityUsageRefresh
+	return *doc.AntigravityUsageRefresh
 }
 
 type antigravityUsageEntry struct {
@@ -204,7 +212,7 @@ func ParseAntigravityUsage(raw string, now time.Time) *AntigravityQuotaReport {
 		lower := strings.ToLower(l)
 		lineGemini := strings.Contains(lower, "gemini")
 		lineClaudeGPT := strings.Contains(lower, "claude") || strings.Contains(lower, "gpt")
-		is5h := strings.Contains(lower, "5h") || strings.Contains(lower, "5-hour") || strings.Contains(lower, "5 hour")
+		is5h := strings.Contains(lower, "5h") || strings.Contains(lower, "5-hour") || strings.Contains(lower, "5 hour") || strings.Contains(lower, "five hour")
 		isWeekly := strings.Contains(lower, "weekly") || strings.Contains(lower, "7d") || strings.Contains(lower, "7-day") || strings.Contains(lower, "week")
 
 		// Section header line (names a family without a window metric).
@@ -227,6 +235,14 @@ func ParseAntigravityUsage(raw string, now time.Time) *AntigravityQuotaReport {
 			continue
 		}
 
+		// "Remaining" is the real `agy usage` table, which prints what is
+		// left; the older prose forms print what is used.
+		remaining := strings.Contains(lower, "remaining")
+		if remaining && strings.Contains(lower, "disabled") && agyUsagePctRe.FindStringSubmatch(l) == nil {
+			win := &AntigravityQuotaWindow{Disabled: true, Source: AntigravityUsageSource, AsOf: asOf}
+			setAntigravityWindow(rep, family, isWeekly, win)
+			continue
+		}
 		m := agyUsagePctRe.FindStringSubmatch(l)
 		if m == nil {
 			continue
@@ -234,6 +250,12 @@ func ParseAntigravityUsage(raw string, now time.Time) *AntigravityQuotaReport {
 		pct, err := strconv.ParseFloat(m[1], 64)
 		if err != nil {
 			continue
+		}
+		var remainingPct *float64
+		if remaining {
+			left := pct
+			remainingPct = &left
+			pct = 100 - pct
 		}
 		resetStr, isEpochZero := parseAgyUsageReset(l, now)
 		var win *AntigravityQuotaWindow
@@ -247,29 +269,28 @@ func ParseAntigravityUsage(raw string, now time.Time) *AntigravityQuotaReport {
 			}
 		} else {
 			win = &AntigravityQuotaWindow{
-				UsedPct:  &pct,
-				ResetsAt: resetStr,
-				Source:   AntigravityUsageSource,
-				AsOf:     asOf,
+				UsedPct:      &pct,
+				RemainingPct: remainingPct,
+				ResetsAt:     resetStr,
+				Source:       AntigravityUsageSource,
+				AsOf:         asOf,
 			}
 		}
-
-		switch family {
-		case AntigravityFamilyGemini:
-			if isWeekly {
-				rep.Gemini.Weekly = win
-			} else if is5h {
-				rep.Gemini.FiveHour = win
-			}
-		case AntigravityFamilyClaudeGPT:
-			if isWeekly {
-				rep.ClaudeGPT.Weekly = win
-			} else if is5h {
-				rep.ClaudeGPT.FiveHour = win
-			}
-		}
+		setAntigravityWindow(rep, family, isWeekly, win)
 	}
 	return rep
+}
+
+func setAntigravityWindow(rep *AntigravityQuotaReport, family string, weekly bool, win *AntigravityQuotaWindow) {
+	b := &rep.Gemini
+	if family == AntigravityFamilyClaudeGPT {
+		b = &rep.ClaudeGPT
+	}
+	if weekly {
+		b.Weekly = win
+	} else {
+		b.FiveHour = win
+	}
 }
 
 func parseAntigravityUsageJSON(raw, asOf string, rep *AntigravityQuotaReport) bool {

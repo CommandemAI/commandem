@@ -239,6 +239,19 @@ func AntigravityRows(a AntigravityAccount, now time.Time) []Row {
 				})
 				continue
 			}
+			if s.win.Disabled {
+				out = append(out, Row{
+					Provider: "antigravity",
+					Account:  a.Name,
+					Kind:     "subscription",
+					Window:   s.window,
+					Evidence: EvidenceNotApplicable,
+					ResetsAt: "--",
+					AsOf:     asOf,
+					Source:   src + "; window disabled by Antigravity",
+				})
+				continue
+			}
 			if s.win.UsedPct == nil {
 				out = append(out, Row{
 					Provider:   "antigravity",
@@ -253,6 +266,10 @@ func AntigravityRows(a AntigravityAccount, now time.Time) []Row {
 				continue
 			}
 			v := *s.win.UsedPct
+			rowSrc := src
+			if s.win.RemainingPct != nil {
+				rowSrc = fmt.Sprintf("%s; %s%% remaining", src, strconv.FormatFloat(*s.win.RemainingPct, 'f', -1, 64))
+			}
 			out = append(out, Row{
 				Provider: "antigravity",
 				Account:  a.Name,
@@ -262,7 +279,7 @@ func AntigravityRows(a AntigravityAccount, now time.Time) []Row {
 				UsedPct:  &v,
 				ResetsAt: s.win.ResetsAt,
 				AsOf:     asOf,
-				Source:   src,
+				Source:   rowSrc,
 			})
 		}
 		return out
