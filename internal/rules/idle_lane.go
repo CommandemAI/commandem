@@ -214,7 +214,8 @@ func idleTitleDatePending(title string, now time.Time) bool {
 // ReadyWorkFor reads one project's roadmap: pending tasks on now or next
 // Missions whose prerequisites are complete and planned start day has arrived.
 // A zero clock leaves dates ungated. Done, ask (owner step), skipped,
-// watching, blocked, and explicitly deferred tasks never count. Watching and
+// watching, blocked, and explicitly deferred tasks never count. Owner-step
+// metadata and Owner-prefixed titles also exclude pending records. Watching and
 // blocked stay outside TaskState: that helper collapses every other State to
 // pending, which made an idle wake name a watching task. Top is the first pending task on a
 // now Mission, else on a next one, in roadmap order.
@@ -251,8 +252,10 @@ func ReadyWorkExcluding(project string, projects map[string][]registry.Mission, 
 				}
 			}
 			for _, t := range m.Tasks {
-				if t.TaskState() != registry.TaskStatePending || idleTaskHeld(t) || strings.TrimSpace(t.Title) == "" ||
-					idleTaskDeferral.MatchString(t.Title) || idleTitleDatePending(t.Title, now) {
+				title := strings.TrimSpace(t.Title)
+				if t.TaskState() != registry.TaskStatePending || idleTaskHeld(t) || title == "" ||
+					strings.TrimSpace(t.StepKind) != "" || strings.HasPrefix(strings.ToLower(title), "owner") ||
+					idleTaskDeferral.MatchString(title) || idleTitleDatePending(title, now) {
 					continue
 				}
 				if t.Id != "" && claimed[t.Id] {
