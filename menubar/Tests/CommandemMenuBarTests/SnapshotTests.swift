@@ -293,6 +293,7 @@ final class SnapshotTests: XCTestCase {
             "59m-chat-tab-icons-only.png",
             "59n-chat-tab-duplicate-agents.png",
             "59o-chat-tab-icons-only-mixed.png",
+            "59p-chat-tab-even-widths.png",
             "63-imported-archive.png",
             "63-imported-archive-search.png",
             "64-cursor-preview-review.png",

@@ -169,6 +169,11 @@ enum ClaudeQuotaPresentation {
                      now: Date = Date()) -> String {
         var footer: [String] = []
         if let r = usage?.real {
+            let windowNames = [r.fiveHour != nil ? "5h" : nil, r.sevenDay != nil ? "7d" : nil]
+                .compactMap { $0 }.joined(separator: " and ")
+            if !windowNames.isEmpty, !r.ageShort.isEmpty {
+                footer.append("Reading: \(windowNames) windows, captured \(r.ageShort);\nthe same for every chat on this Account.")
+            }
             if r.isStale {
                 footer.append("Exact percentages are \(r.ageShort) old and may be stale;\nrefresh them from an interactive terminal.")
             }
