@@ -306,7 +306,31 @@ func FriendlyName(entry string) string {
 // EffectiveFor merges floor + global + project for one project. workingDir may
 // be "" (no project context: global-only).
 func EffectiveFor(workingDir string) Effective {
-	return effective(pinnedGlobal(), LoadProject(workingDir))
+	return effective(pinnedGlobal(), pinnedProject(workingDir))
+}
+
+// pinnedProject is workingDir's project policy for an authorized run. While
+// the run pin is active, the first read of each directory takes a
+// ProjectSnapshot and later reads go through it, so a run that rewrites its
+// own commandem.toml can tighten itself but never delete a deny or ask rule.
+// Outside a pinned run the file is read live. Honest scope: the pin lives in
+// this process; a separate hook process re-reads the file. Task t-ed6f8fde.
+func pinnedProject(workingDir string) Policy {
+	pinned.Lock()
+	if !pinned.active {
+		pinned.Unlock()
+		return LoadProject(workingDir)
+	}
+	s, ok := pinned.projects[workingDir]
+	if !ok {
+		s = SnapshotProject(workingDir)
+		if pinned.projects == nil {
+			pinned.projects = map[string]ProjectSnapshot{}
+		}
+		pinned.projects[workingDir] = s
+	}
+	pinned.Unlock()
+	return s.Load()
 }
 
 // AUTHORIZATION PIN (release gate H2).
@@ -333,8 +357,9 @@ func EffectiveFor(workingDir string) Effective {
 // process) from legitimately changing policy between runs, which is the point.
 var pinned struct {
 	sync.RWMutex
-	active bool
-	sum    [32]byte
+	active   bool
+	sum      [32]byte
+	projects map[string]ProjectSnapshot
 }
 
 // PinGlobal freezes the global policy as it stands right now. Called where a
@@ -343,6 +368,7 @@ func PinGlobal() {
 	b, _ := os.ReadFile(GlobalPath())
 	pinned.Lock()
 	pinned.active = true
+	pinned.projects = nil
 	pinned.sum = sha256.Sum256(b)
 	if os.Getenv("COMMANDEM_AGENT_RUN") == "1" {
 		pinned.sum = inheritedPin()
@@ -384,6 +410,7 @@ func PinnedEnvironment() string {
 func UnpinGlobal() {
 	pinned.Lock()
 	pinned.active = false
+	pinned.projects = nil
 	pinned.Unlock()
 }
 
