@@ -13,9 +13,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/laneid"
@@ -90,7 +92,7 @@ func workbenchTake(cmd *cobra.Command, base *registry.ProjectConfig, provider st
 		// The fast environment steps (ports, copy) run under the lock; setup
 		// can take minutes, so it runs after the lock is released. The slot is
 		// already reserved by then.
-		code = workbenchTakeLocked(base, prov, store, lease, func(r takeResult) int {
+		code = workbenchTakeLocked(cmd.Context(), base, prov, store, lease, func(r takeResult) int {
 			r.Env = workbenchEnvPrepare(base, r.Agent, r.Dir)
 			handed = &r
 			return 0
@@ -145,8 +147,13 @@ func releaseWorkbenchLocked(base *registry.ProjectConfig, store workbench.Reserv
 	return nil
 }
 
-func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbench.Reservations, lease wblease.Lease, emit func(takeResult) int) int {
-	return workbenchTakeWithin(base, prov, store, lease, workbenchPoolSize(), func(r takeResult) int {
+func workbenchTakeLocked(ctx context.Context, base *registry.ProjectConfig, prov string, store workbench.Reservations, lease wblease.Lease, emit func(takeResult) int) int {
+	waitInventory := func() ([]string, error) {
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return workbench.WaitForRunningCwds(ctx)
+	}
+	return workbenchTakeWithInventory(base, prov, store, lease, workbenchPoolSize(), waitInventory, func(r takeResult) int {
 		if e := squadronJoinOnTake(base.Name, r); e.Squadron != "" {
 			r.Squadron = e.Squadron
 		} else if e.Outside {
@@ -159,9 +166,15 @@ func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbe
 // workbenchTakeWithin uses the caller's reservation lock and pool cap. The
 // caller owns squadron membership publication for this reservation.
 func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbench.Reservations, lease wblease.Lease, size int, emit func(takeResult) int) int {
+	return workbenchTakeWithInventory(base, prov, store, lease, size, func() ([]string, error) {
+		return workbench.RunningCwdsChecked(context.Background())
+	}, emit)
+}
+
+func workbenchTakeWithInventory(base *registry.ProjectConfig, prov string, store workbench.Reservations, lease wblease.Lease, size int, inventory func() ([]string, error), emit func(takeResult) int) int {
 	repo := base.WorkingDir
 
-	cwds, invErr := workbench.RunningCwdsChecked(context.Background())
+	cwds, invErr := inventory()
 	if invErr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: process inventory unavailable; cannot tell whether a slot is in use: %v\n", invErr)
 		return 1

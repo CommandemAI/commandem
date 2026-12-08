@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -393,13 +394,13 @@ func squadronView(sq *squadron.Squadron) squadron.View {
 
 // squadronShowView is the `show` view: squadronView plus the per-member
 // workspace facts the expanded squadron view renders.
-func squadronShowView(sq *squadron.Squadron) squadron.View {
+func squadronShowView(ctx context.Context, sq *squadron.Squadron) squadron.View {
 	d := squadronDeps()
 	now := time.Now()
 	d.Workspace = true
 	d.Build = squadronBuildProbe()
 	d.WorkbenchState = squadronWorkspaceLeaseState(sq.Project, now)
-	return squadronCloseView(sq, now, d)
+	return deriveSquadronCloseView(sq, now, d, func() context.Context { return ctx })
 }
 
 // squadronBuildProbe reads the build slots once and reports a running job whose
@@ -1046,7 +1047,12 @@ func squadronShow(cmd *cobra.Command, rest []string) int {
 	if c := squadronCheckProject(pattern, sq); c != 0 {
 		return c
 	}
-	v := squadronShowView(sq)
+	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	v := squadronShowView(ctx, sq)
+	if err := ctx.Err(); err != nil {
+		return squadronErr(err)
+	}
 	deferred := squadronCloseDeferred(v)
 	landingTimes := squadronReadyLandingTimes(sq)
 	if jsonOut {
