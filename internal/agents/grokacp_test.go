@@ -456,11 +456,11 @@ func grokQualificationWorkspaceArgv(root string, worktrees bool) string {
 		panic(err)
 	}
 	// Live lanes select the coordination profile (2026-12-06): exactly the
-	// five coordination stores are writable, never the whole support dir or
+	// seven coordination stores are writable, never the whole support dir or
 	// the workbench folder (worktrees is kept as a parameter for callers).
 	_ = worktrees
 	args := "--sandbox " + grokSandboxProfile
-	for _, name := range []string{"announce", "announce_acks", "announce_named", "squadrons", "slots"} {
+	for _, name := range []string{"announce", "announce_acks", "announce_named", "squadrons", "slots", "workbench-reservations", "workbenches"} {
 		args += " --add-dir " + filepath.Join(realRoot, "support", name)
 	}
 	return args + " agent --no-leader stdio"

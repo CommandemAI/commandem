@@ -67,7 +67,7 @@ func grokProfileRoots(t *testing.T, dir string, home string) ([]string, []string
 	}
 	root = filepath.Join(root, "state")
 	state := filepath.Join(root, "support")
-	for _, name := range []string{"announce", "announce_acks", "announce_named", "squadrons", "slots"} {
+	for _, name := range []string{"announce", "announce_acks", "announce_named", "squadrons", "slots", "workbench-reservations", "workbenches"} {
 		if err := os.MkdirAll(filepath.Join(state, name), 0o700); err != nil {
 			t.Fatal(err)
 		}
