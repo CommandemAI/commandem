@@ -258,6 +258,19 @@ enum AppUpdateWatch {
         alert.window.orderOut(nil)
     }
 
+    /// The window the relaunch confirmation attaches to as a sheet: the given
+    /// parent, else the key or main window, else any other usable window.
+    /// `isUsable` says whether a window can host a sheet (visible, not
+    /// miniaturized); it is a parameter so tests need no on-screen windows.
+    @MainActor static func relaunchSheetOwner(parent: NSWindow?, key: NSWindow?, main: NSWindow?,
+                                              others: [NSWindow], excluding: [NSWindow],
+                                              isUsable: (NSWindow) -> Bool) -> NSWindow? {
+        if let parent { return parent }
+        return [key, main].compactMap { $0 }.first { w in
+            !excluding.contains { $0 === w } && isUsable(w)
+        }
+    }
+
     @MainActor private static func showRelaunchAlert(_ alert: NSAlert, parent: NSWindow?,
                                                     completion: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
         let owner = parent ?? [NSApp.keyWindow, NSApp.mainWindow].compactMap { $0 }.first {
