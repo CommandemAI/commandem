@@ -142,14 +142,14 @@ class GalleryFrontmatterTests(unittest.TestCase):
     def test_example_plugin_install_is_a_working_command(self):
         # Example plugins are not in the registry: `plugins install <name>`
         # 404s. The emitted command must be the README's copy + chmod.
-        cmd = _load_gallery("example_plugin_install")["example_plugin_install"]("commandem-deploy")
+        cmd = _load_gallery("example_plugin_install")["example_plugin_install"]("commandem-push-branch")
         self.assertNotIn("plugins install", cmd)
         self.assertEqual(
             cmd,
-            "cp examples/plugins/commandem-deploy ~/.config/commandem/plugins/commandem-deploy"
-            " && chmod +x ~/.config/commandem/plugins/commandem-deploy",
+            "cp examples/plugins/commandem-push-branch ~/.config/commandem/plugins/commandem-push-branch"
+            " && chmod +x ~/.config/commandem/plugins/commandem-push-branch",
         )
-        self.assertTrue((Path(__file__).parent.parent / "examples" / "plugins" / "commandem-deploy").is_file())
+        self.assertTrue((Path(__file__).parent.parent / "examples" / "plugins" / "commandem-push-branch").is_file())
 
 
 if __name__ == "__main__":

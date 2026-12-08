@@ -79,9 +79,10 @@ import (
 // 2026-12-03: `vm lease` adds only the commandem vm CLI identity (reviewed against cmd/commandem/vm_lease.go): 635 -> 636.
 // 2026-12-07: `land` adds only the commandem land CLI identity (reviewed against cmd/commandem/land.go); Manage Profiles and Profile evidence become Manage Accounts and Account evidence (SettingsWindow.swift): 639 -> 640.
 // 2026-12-07: `support` adds only the commandem support CLI identity (reviewed against cmd/commandem/support_bundle.go): 640 -> 641.
-const siteReferenceReviewedRowCount = "641"
-const siteReferenceAuthoredIdentitySHA256 = "db4429846ca4760202651359a17195472e9db20ab5cb179a0616d3f451339be1"
-const siteReferenceServedIdentitySHA256 = "9dfbff2a5dcb8125e11491bd42d20a991f6e6b2352521f3c0c0e2cf328438a08"
+// 2026-12-08: add the pane maximize palette and YOLO CLI rows; rename the Custom auto behavior control: 641 -> 643.
+const siteReferenceReviewedRowCount = "643"
+const siteReferenceAuthoredIdentitySHA256 = "d2800b2651e243423fd46be8e46b464dae6fe3090c25f8eb778dd8e96424aed6"
+const siteReferenceServedIdentitySHA256 = "15177642f987ae9cf0a1e4bb75d81bd2e450e08d3aaf4fc0138c9d94dc9d79ef"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 

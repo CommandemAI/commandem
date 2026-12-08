@@ -19,7 +19,7 @@ you install".
   before install); titles are internal slugs (`commandem-clean`, `app-api`)
   rendered in monospace; badge clutter (PLUGIN/RECIPE/SKILL + starter +
   community + up to 3 `#tag` chips on every one of 38 identical tiles, no
-  grouping or featured set); a safety-relevant plugin (`commandem-deploy`,
+  grouping or featured set); a safety-relevant plugin (`commandem-push-branch`,
   which pushes to `origin`) renders identically to a harmless one
   (`commandem-standup`); a duplicate older page (`gallery/gallery.html`,
   "Commandem Recipes") lists the same recipes in a second layout; and a
@@ -79,7 +79,7 @@ After, per card:
   count -- moves into the detail preview. A plugin that touches the network
   or writes files gets one small, quiet capability marker glyph next to its
   kind badge (not prose; see "Capability marker" below) -- enough to tell
-  `commandem-deploy` apart from `commandem-standup` at a glance without
+  `commandem-push-branch` apart from `commandem-standup` at a glance without
   turning the grid back into a badge farm.
 - Clicking (or `Enter`/`Space` on a focused card) opens the detail preview
   for that item. The whole card remains one `<button>` (unchanged), so
@@ -107,7 +107,7 @@ adding one line to that map** (a lint-by-reading gap, not a runtime one: an
 unmapped skill still renders, just defaults to "Review & quality").
 
 A small **Featured** row (`FEATURED` set in `build-gallery.py`, currently
-`site-landing`, `review-diff`, `commandem-deploy`, `commandem-fleet`) renders
+`site-landing`, `review-diff`, `commandem-push-branch`, `commandem-fleet`) renders
 above the sections as a few one-line quick-pick buttons that open the same
 detail dialog. This is explicitly a curated "a few representative items so a
 first visit isn't 38 cards," not a ranking or popularity claim -- the design

@@ -108,7 +108,7 @@ class SiteReferencesTests(unittest.TestCase):
 
             (root / "storefront.json").write_text(json.dumps({"artifacts": [
                 {"kind": "recipe", "name": "app-api", "description": "A backend API service."},
-                {"kind": "plugin", "name": "commandem-deploy", "description": "Push the current branch to origin."},
+                {"kind": "plugin", "name": "commandem-push-branch", "description": "Push the current branch to origin."},
                 {"kind": "skill", "name": "no-desc"},
             ]}))
             self.assertEqual(verify_site.storefront_errors(root), [])

@@ -262,7 +262,7 @@
   };
   // A few representative items shown as quick picks above the sections --
   // curation, not a ranking (see the design doc's "Featured row" section).
-  var FEATURED = ["plugin:watermark-remover", "recipe:site-landing", "recipe:review-diff", "plugin:commandem-deploy", "skill:commandem-fleet"];
+  var FEATURED = ["plugin:watermark-remover", "recipe:site-landing", "recipe:review-diff", "plugin:commandem-push-branch", "skill:commandem-fleet"];
   var ACRONYMS = { api: "API", cli: "CLI", ui: "UI", id: "ID", pr: "PR", sql: "SQL" };
 
   var state = { q: "", kind: "", category: "", source: "", items: [] };
@@ -456,7 +456,7 @@
   // A plugin whose declared capabilities touch the network or write outside
   // its own run -- the ONE on-card disclosure beyond kind+source, so a risky
   // plugin does not render identically to a harmless one (the owner's
-  // commandem-deploy vs commandem-standup example).
+  // commandem-push-branch vs commandem-standup example).
   function isRiskyPlugin(a) {
     if (a.kind !== "plugin") return false;
     var c = a.capabilities || {};
