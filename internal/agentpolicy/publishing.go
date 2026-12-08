@@ -20,12 +20,6 @@ import (
 // The class names are the constants in yolo_vocab.go (PublishPackage,
 // PublishRepoVis, PublishPublicSite), pinned against contract/vocab.json.
 
-// PublishingDryRunIsPublishing decides how a `--dry-run` publish counts. The
-// plan's default is "positive" until the owner agrees a dry run is harmless
-// (YO-2 acceptance): the floor's own publisher entries (`npm publish:*`) also
-// block it. Flip this one value, and the `dry-run` corpus rows follow.
-var PublishingDryRunIsPublishing = true
-
 // PublishHit is one publishing call found.
 type PublishHit struct {
 	Class  string `json:"class"`  // PublishPackage | PublishRepoVis | PublishPublicSite
@@ -35,6 +29,10 @@ type PublishHit struct {
 
 // PublishingOptions are the owner's settings for the matcher.
 type PublishingOptions struct {
+	// IgnoreDryRun makes a `--dry-run` publish not count. The default (false)
+	// counts it, pending the owner's agreement that a dry run is harmless
+	// (YO-2 acceptance); the floor's own publisher entries block it too.
+	IgnoreDryRun bool
 	// PublicMirrors are git remote names (or URLs) the owner counts as public:
 	// a `git push` to one is a visibility change. Empty by default.
 	PublicMirrors []string
@@ -64,11 +62,13 @@ func PublishingMatchWith(opts PublishingOptions, tool, command string, candidate
 }
 
 type publisher struct {
-	opts    PublishingOptions
-	m       matcher
-	hits    []PublishHit
-	seen    map[string]bool
-	apiCall bool // this walk saw gh api or an api.github.com request
+	opts     PublishingOptions
+	m        matcher
+	hits     []PublishHit
+	seen     map[string]bool
+	prog     string
+	apiInput bool
+	apiCall  bool // this walk saw gh api or an api.github.com request
 }
 
 func (p *publisher) add(class, name, detail string) {
@@ -84,7 +84,13 @@ func (p *publisher) walk(cmd string, depth int) {
 		return
 	}
 	segs, bodies := p.m.segments(cmd, map[string]string{})
+	runner := false
 	for _, seg := range segs {
+		for _, w := range seg {
+			if b := filepath.Base(w.text); shellNames[b] || interpreters[b] || b == "source" || b == "." || b == "eval" || b == "xargs" {
+				runner = true
+			}
+		}
 		var words []string
 		for i := 0; i < len(seg); i++ {
 			if seg[i].op {
@@ -96,8 +102,20 @@ func (p *publisher) walk(cmd string, depth int) {
 		p.segment(words, depth)
 	}
 	api := p.apiCall
-	p.apiCall = false
+	if p.apiInput { // gh api --input - fed by a pipe: the request body is another segment
+		var all []string
+		for _, seg := range segs {
+			for _, w := range seg {
+				all = append(all, w.text)
+			}
+		}
+		p.visibilityText(normalizeJSON.Replace(strings.ToLower(strings.Join(all, " "))), "piped request body")
+	}
+	p.apiCall, p.apiInput = false, false
 	for _, b := range bodies {
+		if !runner && !api {
+			break // a heredoc fed to git, gh, cat... is prose, not code
+		}
 		if api { // a here-string or heredoc fed to gh api / curl is the request body
 			p.visibilityText(normalizeJSON.Replace(strings.ToLower(b)), "request body")
 		}
@@ -107,8 +125,8 @@ func (p *publisher) walk(cmd string, depth int) {
 }
 
 var publishValueFlags = map[string]map[string]bool{
-	"npm":  {"--registry": true, "--otp": true, "--tag": true, "--access": true, "--prefix": true, "-w": true, "--workspace": true, "--userconfig": true},
-	"pnpm": {"--registry": true, "--otp": true, "--tag": true, "--access": true, "--filter": true, "-F": true, "-C": true, "--dir": true, "--publish-branch": true},
+	"npm":  {"--loglevel": true, "--cache": true, "-C": true, "--registry": true, "--otp": true, "--tag": true, "--access": true, "--prefix": true, "-w": true, "--workspace": true, "--userconfig": true},
+	"pnpm": {"--loglevel": true, "--registry": true, "--otp": true, "--tag": true, "--access": true, "--filter": true, "-F": true, "-C": true, "--dir": true, "--publish-branch": true},
 	"yarn": {"--registry": true, "--otp": true, "--tag": true, "--cwd": true},
 	"bun":  {"--registry": true, "--otp": true, "--tag": true, "--access": true, "--cwd": true},
 }
@@ -132,6 +150,19 @@ func init() {
 	publishValueFlags["twine"] = map[string]bool{"-r": true, "--repository": true, "--repository-url": true, "-u": true, "--username": true, "-p": true, "--password": true}
 	publishValueFlags["helm"] = map[string]bool{"--namespace": true, "-n": true, "--kube-context": true}
 }
+
+var npmKnownCommands = map[string]bool{"run": true, "run-script": true, "help": true, "view": true, "info": true, "install": true, "i": true, "add": true,
+	"remove": true, "test": true, "t": true, "exec": true, "x": true, "dlx": true, "pack": true, "ls": true, "list": true, "config": true, "init": true, "link": true,
+	"search": true, "cache": true, "audit": true, "update": true, "outdated": true, "why": true, "build": true}
+
+// runnableBins are tools `pnpm <bin>` or `yarn <bin>` run straight from node_modules.
+var runnableBins = map[string]bool{"wrangler": true, "vercel": true, "netlify": true, "firebase": true, "fly": true, "flyctl": true, "gh-pages": true,
+	"surge": true, "lerna": true, "changeset": true, "vsce": true, "ovsx": true, "twine": true, "firebase-tools": true}
+
+var envRunners = map[string]bool{"op": true, "doppler": true, "infisical": true, "aws-vault": true, "dotenvx": true, "sops": true, "dotenv": true}
+
+var runValueFlags = map[string]bool{"--with": true, "--with-requirements": true, "--python": true, "-p": true, "--directory": true, "--project": true,
+	"--extra": true, "--group": true, "--env-file": true, "--from": true, "--spec": true, "-c": true}
 
 var runnerPrefixes = map[string]bool{"npx": true, "bunx": true, "pnpx": true, "uvx": true}
 
@@ -183,6 +214,38 @@ func unwrapCommand(words []string) (string, []string, bool) {
 			}
 			words = args
 			continue
+		case prog == "commandem" && len(args) > 1 && args[0] == "slot" && args[1] == "run":
+			rest := []string(nil)
+			for i, a := range args {
+				if a == "--" {
+					rest = args[i+1:]
+					break
+				}
+			}
+			if rest == nil {
+				return prog, args, true
+			}
+			words = rest
+			continue
+		case envRunners[prog]:
+			var rest []string
+			for i, a := range args {
+				if a == "--" {
+					rest = args[i+1:]
+					break
+				}
+			}
+			if rest == nil {
+				return prog, args, true
+			}
+			words = rest
+			continue
+		case prog == "direnv" && len(args) > 2 && args[0] == "exec":
+			words = args[2:]
+			continue
+		case (prog == "pnpm" || prog == "yarn" || prog == "npm") && len(args) > 0 && runnableBins[filepath.Base(args[0])]:
+			words = args
+			continue
 		case (prog == "pnpm" || prog == "yarn" || prog == "bun" || prog == "npm") && len(args) > 0 && (args[0] == "dlx" || args[0] == "exec" || args[0] == "x"):
 			args = args[1:]
 			for len(args) > 0 && strings.HasPrefix(args[0], "-") {
@@ -200,7 +263,11 @@ func unwrapCommand(words []string) (string, []string, bool) {
 				args = args[1:]
 			}
 			for len(args) > 0 && strings.HasPrefix(args[0], "-") {
-				args = args[1:]
+				if runValueFlags[args[0]] && len(args) > 1 {
+					args = args[2:]
+				} else {
+					args = args[1:]
+				}
 			}
 			words = args
 			continue
@@ -271,7 +338,24 @@ func flagValue(args []string, name string) string {
 
 // dryRun reports a --dry-run style flag and whether it should stop the hit.
 func (p *publisher) skipDryRun(args []string) bool {
-	return !PublishingDryRunIsPublishing && hasFlag(args, "--dry-run", "--dryRun", "--dry", "-n")
+	if !p.opts.IgnoreDryRun {
+		return false
+	}
+	names := []string{"--dry-run", "--dryRun", "--dry"}
+	if p.prog == "cargo" {
+		names = append(names, "-n") // elsewhere -n is not a dry run (gh release create -n is the notes)
+	}
+	for _, a := range args {
+		for _, n := range names {
+			if a == n {
+				return true
+			}
+			if v, ok := strings.CutPrefix(a, n+"="); ok {
+				return v != "false" && v != "0" && v != "no"
+			}
+		}
+	}
+	return false
 }
 
 func (p *publisher) segment(words []string, depth int) {
@@ -285,7 +369,7 @@ func (p *publisher) segment(words []string, depth int) {
 	if !ok {
 		return
 	}
-	if hasFlag(args, "--help", "-h", "--version") {
+	if hasFlag(args, "--help") || hasFlag(args, "-h") && !publishValueFlags[prog]["-h"] || len(args) == 1 && args[0] == "--version" {
 		return
 	}
 	// package runners name the package, not always the binary
@@ -306,6 +390,20 @@ func (p *publisher) segment(words []string, depth int) {
 	case prog == "eval":
 		p.walk(strings.Join(args, " "), depth+1)
 		return
+	case prog == "find":
+		for i, a := range args {
+			if (a == "-exec" || a == "-execdir" || a == "-ok" || a == "-okdir") && i+1 < len(args) {
+				var cmd []string
+				for _, w := range args[i+1:] {
+					if w == ";" || w == "+" {
+						break
+					}
+					cmd = append(cmd, w)
+				}
+				p.segment(cmd, depth+1)
+			}
+		}
+		return
 	case prog == "env" && len(args) > 1 && (args[0] == "-S" || args[0] == "--split-string"):
 		p.walk(args[1], depth+1)
 		return
@@ -325,6 +423,7 @@ func (p *publisher) segment(words []string, depth int) {
 		}
 		// bun, deno and python are also package tools: judged below.
 	}
+	p.prog = prog
 	pos := positionals(args, publishValueFlags[prog])
 	first := ""
 	if len(pos) > 0 {
@@ -332,8 +431,14 @@ func (p *publisher) segment(words []string, depth int) {
 	}
 	switch prog {
 	case "npm", "pnpm", "bun", "lerna", "changeset", "jsr", "deno":
-		if first == "publish" && !p.skipDryRun(args) {
-			p.add(PublishPackage, prog+" publish", "publishes a package")
+		for i, w := range pos {
+			if w == "publish" && !p.skipDryRun(args) {
+				p.add(PublishPackage, prog+" publish", "publishes a package")
+				break
+			}
+			if npmKnownCommands[w] || i > 2 {
+				break // `npm view publish`, `npm run publish`: not the publish command
+			}
 		}
 	case "yarn":
 		if (first == "publish" || first == "npm" && len(pos) > 1 && pos[1] == "publish") && !p.skipDryRun(args) {
@@ -496,6 +601,7 @@ func (p *publisher) gh(pos, args []string) {
 		}
 	case "api":
 		p.apiCall = true
+		p.apiInput = p.apiInput || hasFlag(args, "--input")
 		joined := strings.ToLower(normalizeJSON.Replace(strings.Join(args, " ")))
 		switch {
 		case strings.Contains(joined, "private=false"), strings.Contains(joined, "private:false"),
@@ -572,7 +678,8 @@ func (p *publisher) deploy(prog string, pos, args []string) {
 	prodFlag := hasFlag(args, "--prod", "--production", "--prodIfUnlocked", "--prod-if-unlocked")
 	switch prog {
 	case "vercel":
-		if (first == "" || first == "deploy") && prodFlag || first == "promote" {
+		target := strings.ToLower(flagValue(args, "--target"))
+		if (first == "" || first == "deploy" || strings.HasPrefix(first, "-")) && (prodFlag || target == "production") || first == "promote" {
 			p.add(PublishPublicSite, "vercel --prod", "deploys to production")
 		}
 	case "netlify":
@@ -629,13 +736,24 @@ func (p *publisher) cloud(prog string, pos, args []string) {
 		return ""
 	}
 	readOnly := func(v string) bool {
-		return strings.HasPrefix(v, "get") || strings.HasPrefix(v, "list") || strings.HasPrefix(v, "describe") || strings.HasPrefix(v, "show") || v == "help"
+		return strings.HasPrefix(v, "get") || strings.HasPrefix(v, "list") || strings.HasPrefix(v, "describe") || strings.HasPrefix(v, "show") || strings.HasPrefix(v, "wait") || v == "help"
+	}
+	if prog == "gcloud" && len(pos) > 1 && (pos[0] == "beta" || pos[0] == "alpha") {
+		pos = pos[1:]
+	}
+	destIn := func(prefix string, from int) bool { // any operand after the first source is a destination
+		for i := from; i < len(pos); i++ {
+			if strings.HasPrefix(pos[i], prefix) {
+				return true
+			}
+		}
+		return false
 	}
 	switch prog {
 	case "aws":
 		switch at(0) {
 		case "s3":
-			if sub := at(1); (sub == "cp" || sub == "sync" || sub == "mv") && strings.HasPrefix(lastPositional(pos), "s3://") && len(pos) > 3 {
+			if sub := at(1); (sub == "cp" || sub == "sync" || sub == "mv") && destIn("s3://", 3) {
 				p.add(PublishPublicSite, "aws s3 "+sub, "uploads to S3")
 			}
 		case "s3api":
@@ -656,17 +774,17 @@ func (p *publisher) cloud(prog string, pos, args []string) {
 		switch {
 		case (at(0) == "run" || at(0) == "app" || at(0) == "functions") && at(1) == "deploy":
 			p.add(PublishPublicSite, "gcloud "+at(0)+" deploy", "deploys to Google Cloud")
-		case at(0) == "storage" && (at(1) == "cp" || at(1) == "rsync") && strings.HasPrefix(lastPositional(pos), "gs://"):
+		case at(0) == "storage" && (at(1) == "cp" || at(1) == "rsync") && destIn("gs://", 3):
 			p.add(PublishPublicSite, "gcloud storage "+at(1), "uploads to Cloud Storage")
 		}
 	case "gsutil":
-		if (at(0) == "cp" || at(0) == "rsync" || at(0) == "mv") && strings.HasPrefix(lastPositional(pos), "gs://") {
+		if (at(0) == "cp" || at(0) == "rsync" || at(0) == "mv") && destIn("gs://", 2) {
 			p.add(PublishPublicSite, "gsutil "+at(0), "uploads to Cloud Storage")
 		}
 	case "az":
 		switch at(0) {
 		case "webapp", "functionapp", "staticwebapp":
-			if sub := at(1); sub == "deploy" || sub == "up" || sub == "deployment" || (at(0) == "staticwebapp" && sub != "" && !readOnly(sub)) {
+			if sub := at(1); sub == "deploy" || sub == "up" || (at(0) == "staticwebapp" && sub != "" && !readOnly(sub)) {
 				p.add(PublishPublicSite, "az "+at(0)+" "+sub, "deploys a web app")
 			}
 		case "storage":
@@ -676,6 +794,9 @@ func (p *publisher) cloud(prog string, pos, args []string) {
 		}
 	}
 }
+
+// execMarker says the code can run a shell string.
+var execMarker = regexp.MustCompile("(?i)system|popen|subprocess|exec|spawn|\\.run\\(|\\.call\\(|child_process|shell|`")
 
 var (
 	pubCodeStr  = regexp.MustCompile(`['"]([^'"\n]{3,300})['"]`)
@@ -687,6 +808,9 @@ var (
 func (p *publisher) code(text string, depth int) {
 	if depth > hitDepthMax || len(text) > 1<<16 {
 		return
+	}
+	if !execMarker.MatchString(text) {
+		return // print("npm publish") names the words; it does not run them
 	}
 	for _, m := range pubCodeList.FindAllString(text, -1) {
 		var parts []string

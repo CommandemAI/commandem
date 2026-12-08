@@ -1276,15 +1276,17 @@ func (c *classifier) code(text, cwd string, depth int) {
 			c.deletePath(c.resolve(word{text: s[1]}, cwd), false, true)
 		}
 	}
-	for _, m := range codeRm.FindAllString(text, -1) {
-		c.walk(m, cwd, depth+1)
-	}
-	for _, m := range codeList.FindAllString(text, -1) {
-		var parts []string
-		for _, s := range codeStr.FindAllStringSubmatch(m, -1) {
-			parts = append(parts, s[1])
+	if execMarker.MatchString(text) { // print("rm -rf ~") names the words; it does not run them
+		for _, m := range codeRm.FindAllString(text, -1) {
+			c.walk(m, cwd, depth+1)
 		}
-		c.walk(strings.Join(parts, " "), cwd, depth+1)
+		for _, m := range codeList.FindAllString(text, -1) {
+			var parts []string
+			for _, s := range codeStr.FindAllStringSubmatch(m, -1) {
+				parts = append(parts, s[1])
+			}
+			c.walk(strings.Join(parts, " "), cwd, depth+1)
+		}
 	}
 	if !codeWrite.MatchString(text) {
 		return
