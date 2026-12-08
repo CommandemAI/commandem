@@ -95,6 +95,20 @@ func TestReadyWorkForCountsOnlyOpenNonOwnerTasks(t *testing.T) {
 	}
 }
 
+func TestReadyWorkForSkipsOwnerStepsAndTitles(t *testing.T) {
+	missions := []registry.Mission{{Title: "Ship it", Status: "now", Tasks: []registry.MissionTask{
+		{Id: "t-aa000001", Title: "Confirm the release", StepKind: "decision"},
+		{Id: "t-aa000002", Title: "Sign in", StepKind: "task", State: "pending"},
+		{Id: "t-aa000003", Title: "Provide review details", State: "ask"},
+		{Id: "t-aa000004", Title: "  Owner approval for December 6"},
+		{Id: "t-aa000005", Title: "Fix the approval detail display"},
+	}}}
+	work := readyWorkForFixture(missions, admNow)
+	if work.Count != 1 || work.TopTaskID != "t-aa000005" {
+		t.Fatalf("only the engineering task should be ready: %+v", work)
+	}
+}
+
 func TestReadyWorkForRetainsOnlyUnambiguousPersistedID(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
