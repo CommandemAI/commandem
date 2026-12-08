@@ -27,11 +27,16 @@ func TestGrokSandboxPreservesExistingProfiles(t *testing.T) {
 	if err := prepareGrokSandbox(home, roots); err != nil {
 		t.Fatalf("retry failed: %v", err)
 	}
-	if err := prepareGrokSandbox(home, []string{home}); err == nil {
-		t.Fatal("accepted a conflicting profile")
-	}
 	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(config, after) {
-		t.Fatalf("retry or refusal wrote to the configuration, read error: %v", err)
+		t.Fatalf("a retry wrote to the configuration, read error: %v", err)
+	}
+	// A changed root list updates Commandem's own table (2026-12-08: refusing
+	// it stopped every Grok start after 75b37e2bc); the owner's stays as is.
+	if err := prepareGrokSandbox(home, []string{home}); err != nil {
+		t.Fatalf("Commandem's own profile was not updated: %v", err)
+	}
+	if after, err := os.ReadFile(path); err != nil || !bytes.HasPrefix(after, original) || !bytes.Contains(after, []byte(home)) {
+		t.Fatalf("the update changed the owner profile or missed the new root, read error: %v", err)
 	}
 }
 

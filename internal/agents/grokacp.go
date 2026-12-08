@@ -287,6 +287,7 @@ func grokFailureFrom(err error) *grokACPFailure {
 		{"shared permissions", "shared_permissions"},
 		{"offered no supported allow option", "no_allow_option"},
 		{"refusing to start a turn", "unsafe_directory"},
+		{"Grok Build sandbox", "sandbox_config"},
 	} {
 		if strings.Contains(text, c.phrase) {
 			cause = c.token
