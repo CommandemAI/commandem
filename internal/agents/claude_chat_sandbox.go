@@ -33,6 +33,9 @@ type claudeChatSandbox struct {
 	// entries are paths whose own directory entry is immutable (see
 	// sandbox.WrapWithApprovedEntries), such as a repository's .git.
 	entries []string
+	// patterns are sandbox regex denials for paths that may not exist yet
+	// (git worktree pointer files).
+	patterns []string
 	// notes are extra facts for the spawn notice (cache fallbacks).
 	notes []string
 	// network is the pinned owner setting ("off", "allowlist", "open");
@@ -262,40 +265,8 @@ func (p *claudeChatSandbox) addLanePaths(repoPath, workspace, home, supportRoot 
 	p.roots = append(p.roots, stores.Dirs...)
 	p.files = append(p.files, stores.Files...)
 
-	if gitDir, common, ok := linkedWorktree(workspace); ok {
-		head, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
-		if err != nil {
-			return err
-		}
-		branch, found := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: refs/heads/agent/")
-		if found && gitBenchName.MatchString(branch) {
-			p.roots = append(p.roots, gitDir, filepath.Join(common, "objects"))
-			p.protected = append(p.protected, filepath.Join(gitDir, "config.worktree"), filepath.Join(gitDir, "config.worktree.lock"),
-				filepath.Join(gitDir, "commondir"), filepath.Join(gitDir, "gitdir"))
-			// The workspace .git FILE names the gitdir; repointing it redirects config and hooks.
-			p.protected = append(p.protected, filepath.Join(workspace, ".git"))
-			for _, base := range []string{"refs", filepath.Join("logs", "refs")} {
-				dir := filepath.Join(common, base, "heads", "agent")
-				if err := ensureClaudeChatDirectory(dir); err != nil {
-					return err
-				}
-				ref := filepath.Join(dir, branch)
-				p.files = append(p.files, ref, ref+".lock")
-			}
-		}
-	} else {
-		// An ordinary repository: the workspace grant already covers .git, so
-		// commits work. Keep the paths that run code or redirect it outside
-		// the agent's reach: hooks, config and the packed ref file (and the
-		// lock files git renames over them).
-		git := filepath.Join(workspace, ".git")
-		for _, name := range []string{"hooks", "config", "config.lock", "packed-refs", "packed-refs.lock", "commondir", "gitdir", "config.worktree"} {
-			p.protected = append(p.protected, filepath.Join(git, name))
-		}
-		// Moving .git aside and writing a .git file would redirect git entirely.
-		if _, err := os.Lstat(git); err == nil {
-			p.entries = append(p.entries, git)
-		}
+	if err := p.addGitGuards(workspace); err != nil {
+		return err
 	}
 
 	buildBase := filepath.Join(home, "Library", "Caches")
@@ -417,4 +388,73 @@ func (p *claudeChatSandbox) addRenameGuards() {
 			}
 		}
 	}
+}
+
+// addGitGuards protects the git state that redirects or runs code, for every
+// kind of workspace and whatever its branch is called. A plain-name guard (only
+// the agent/ branches) left a worktree on any other branch, a detached one and
+// the primary checkout able to repoint git at an attacker's directory, which
+// the owner's own unconfined git then trusts.
+//
+//   - The workspace .git entry: a .git FILE names the gitdir and is protected
+//     as a file; a .git DIRECTORY keeps commits working but its hooks, config
+//     and pointer files are protected and the directory entry cannot be moved
+//     aside.
+//   - Every <common>/worktrees/*/{commondir,gitdir,config.worktree} file (and the
+//     lock files git renames over them), by pattern, so a worktree created
+//     later is covered too. The worktrees directory itself cannot be renamed.
+//   - A linked worktree on an agent/ branch additionally gets its own gitdir,
+//     the object store and its own branch ref, so it can commit.
+func (p *claudeChatSandbox) addGitGuards(workspace string) error {
+	dotGit := filepath.Join(workspace, ".git")
+	info, err := os.Lstat(dotGit)
+	if err != nil {
+		return nil // not a repository root: nothing to redirect
+	}
+	if !info.IsDir() {
+		p.protected = append(p.protected, dotGit)
+	}
+	common := dotGit
+	if gitDir, linked, ok := linkedWorktree(workspace); ok {
+		common = linked
+		head, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
+		if err != nil {
+			return err
+		}
+		branch, found := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: refs/heads/agent/")
+		if found && gitBenchName.MatchString(branch) {
+			p.roots = append(p.roots, gitDir, filepath.Join(common, "objects"))
+			p.protected = append(p.protected, filepath.Join(gitDir, "config.worktree"), filepath.Join(gitDir, "config.worktree.lock"))
+			for _, base := range []string{"refs", filepath.Join("logs", "refs")} {
+				dir := filepath.Join(common, base, "heads", "agent")
+				if err := ensureClaudeChatDirectory(dir); err != nil {
+					return err
+				}
+				ref := filepath.Join(dir, branch)
+				p.files = append(p.files, ref, ref+".lock")
+			}
+		}
+	} else if info.IsDir() {
+		// An ordinary repository: the workspace grant already covers .git, so
+		// commits work. Keep the paths that run code or redirect it outside
+		// the agent's reach: hooks, config and the packed ref file (and the
+		// lock files git renames over them).
+		for _, name := range []string{"hooks", "config", "config.lock", "packed-refs", "packed-refs.lock", "commondir", "gitdir", "config.worktree"} {
+			p.protected = append(p.protected, filepath.Join(dotGit, name))
+		}
+		// Moving .git aside and writing a .git file would redirect git entirely.
+		p.entries = append(p.entries, dotGit)
+	} else {
+		return nil // a .git file we cannot resolve: protected above, nothing more to grant
+	}
+	pattern, err := sandbox.WorktreePointerPattern(common)
+	if err != nil {
+		return err
+	}
+	p.patterns = append(p.patterns, pattern)
+	wt := filepath.Join(common, "worktrees")
+	if info, err := os.Lstat(wt); err == nil && info.IsDir() {
+		p.entries = append(p.entries, wt)
+	}
+	return nil
 }

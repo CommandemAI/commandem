@@ -45,6 +45,25 @@ func WrapWithApprovedPaths(name string, args, baseline, approved, files, protect
 // a protected path: moving the root aside edits the protected file at its new
 // path). Inner writes stay allowed.
 func WrapWithApprovedEntries(name string, args, baseline, approved, files, protected, entries []string, loopbackOnly bool, privateReads ...string) (string, []string, error) {
+	return WrapWithApprovedPatterns(name, args, baseline, approved, files, protected, entries, nil, loopbackOnly, privateReads...)
+}
+
+// WorktreePointerPattern is the sandbox regex naming every linked-worktree
+// pointer file (commondir, gitdir, config.worktree, and their lock files)
+// below <common>/worktrees, whether or not the worktree exists yet. Git trusts
+// these files to find config and hooks, so a write redirects the owner's own
+// unconfined git.
+func WorktreePointerPattern(common string) (string, error) {
+	if strings.ContainsAny(common, "\\\"^$*+?()[]{}|") || !filepath.IsAbs(common) {
+		return "", fmt.Errorf("git directory %q cannot be protected by pattern", common)
+	}
+	quoted := strings.ReplaceAll(common, ".", "[.]")
+	return "^" + quoted + "/worktrees/[^/]+/(commondir|gitdir|config[.]worktree)([.]lock)?$", nil
+}
+
+// WrapWithApprovedPatterns is WrapWithApprovedEntries plus regex denials for
+// writes (patterns are built by helpers such as WorktreePointerPattern).
+func WrapWithApprovedPatterns(name string, args, baseline, approved, files, protected, entries, patterns []string, loopbackOnly bool, privateReads ...string) (string, []string, error) {
 	if !Available() {
 		return "", nil, errors.New("requested sandbox is unavailable; refusing to start without confinement")
 	}
@@ -81,5 +100,11 @@ func WrapWithApprovedEntries(name string, args, baseline, approved, files, prote
 		fmt.Fprintf(&entryRules, `(deny file-write-unlink file-write-create (literal %q))`, entry)
 	}
 	confined += entryRules.String()
+	for _, pattern := range patterns {
+		if strings.ContainsAny(pattern, "\"") {
+			return "", nil, errors.New("protected pattern must not contain a quote")
+		}
+		confined += `(deny file-write* (regex #"` + pattern + `"))`
+	}
 	return sandboxExecPath, append([]string{"-p", denyAgentReads(confined, privateReads), name}, args...), nil
 }
