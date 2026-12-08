@@ -134,14 +134,16 @@ func NamedVerdict(eff policy.Effective, q ProtectedQuery) (string, *Hit) {
 }
 
 type classifier struct {
-	q      ProtectedQuery
-	m      matcher
-	hits   map[string]Hit
-	home   []string // lowercased home forms
-	root   []string // lowercased project root forms
-	others [][]string
-	tmp    []string
-	gate   [][]string
+	q        ProtectedQuery
+	m        matcher
+	hits     map[string]Hit
+	home     []string // lowercased home forms
+	root     []string // lowercased project root forms
+	others   [][]string
+	personal [][]string // lowercased forms of ~/Code, ~/Documents, ~/.ssh
+	caches   [][]string // lowercased forms of the known cache directories
+	tmp      []string
+	gate     [][]string
 }
 
 func newClassifier(q ProtectedQuery) *classifier {
@@ -153,6 +155,14 @@ func newClassifier(q ProtectedQuery) *classifier {
 	for _, o := range q.OtherRoots {
 		if o != "" {
 			c.others = append(c.others, c.forms(o))
+		}
+	}
+	if c.m.home != "" {
+		for _, d := range personalDirs {
+			c.personal = append(c.personal, c.forms(filepath.Join(c.m.home, d)))
+		}
+		for _, d := range knownCacheDirs {
+			c.caches = append(c.caches, c.forms(filepath.Join(c.m.home, d)))
 		}
 	}
 	tmps := q.TempDirs
@@ -192,6 +202,68 @@ func (c *classifier) forms(p string) []string {
 		}
 	}
 	return out
+}
+
+// personalDirs are home-relative directories whose contents are the owner's own
+// work (owner decision 2026-12-08): deleting one, or anything inside it outside
+// the current workspace, is approval:wipe.
+var personalDirs = []string{"Code", "Documents", ".ssh"}
+
+// knownCacheDirs are regenerable caches outside the workspace (owner decision
+// 2026-12-08): deleting them is not critical-rm. The list is explicit; a path
+// beside them (~/.cargo/bin, ~/Library/Preferences) is not a cache.
+var knownCacheDirs = []string{
+	"Library/Developer/Xcode/DerivedData",
+	"Library/Caches", // includes go-build, pip and org.swift.swiftpm
+	".cache",         // includes pip
+	".npm/_cacache",
+	"go/pkg/mod/cache",
+	".cargo/registry",
+	".cargo/git",
+	".gradle/caches",
+	".swiftpm/cache",
+	"Library/org.swift.swiftpm",
+}
+
+// personalTarget reports a delete aimed at a personal directory or inside one,
+// outside the current workspace. Without a known workspace only the directory
+// itself counts.
+func (c *classifier) personalTarget(ref pathRef) bool {
+	if ref.rel || ref.unknown {
+		return false
+	}
+	for _, f := range ref.forms {
+		for _, d := range c.personal {
+			for _, pd := range d {
+				if !ancestorOrEqual(pd, f) {
+					continue
+				}
+				if len(c.root) == 0 {
+					if f == pd {
+						return true
+					}
+					continue
+				}
+				if !within([]string{f}, c.root) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func (c *classifier) knownCache(ref pathRef) bool {
+	for _, f := range ref.forms {
+		for _, d := range c.caches {
+			for _, cd := range d {
+				if ancestorOrEqual(cd, f) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func (c *classifier) add(entry, target, why string) {
@@ -853,7 +925,7 @@ func (c *classifier) criticalTarget(ref pathRef, filtered, outside bool) (string
 			return "another project or workbench", true
 		}
 	}
-	if outside && len(c.root) > 0 && !within(ref.forms, c.root) && !within(ref.forms, c.tmp) {
+	if outside && len(c.root) > 0 && !within(ref.forms, c.root) && !within(ref.forms, c.tmp) && !c.knownCache(ref) && !c.personalTarget(ref) {
 		return "a path outside the workspace and temp", true
 	}
 	return "", false
@@ -883,6 +955,9 @@ func (c *classifier) deletePath(ref pathRef, filtered, outside bool) {
 				c.add(policy.EntryApprovalPolicyFiles, ref.text, "removes the Commandem support directory")
 			}
 		}
+	}
+	if c.personalTarget(ref) {
+		c.add(policy.EntryApprovalWipe, ref.text, "removes the owner's own work (~/Code, ~/Documents or ~/.ssh)")
 	}
 	if why, ok := c.criticalTarget(ref, filtered, outside); ok {
 		c.add(policy.EntryCriticalRm, ref.text, "recursive delete of "+why)
@@ -1133,6 +1208,9 @@ func (c *classifier) find(args []word, cwd string) {
 	for _, r := range roots {
 		ref := c.resolve(r, cwd)
 		if filtered {
+			if c.personalTarget(ref) {
+				c.add(policy.EntryApprovalWipe, r.text, "find deletes inside the owner's own work")
+			}
 			if why, ok := c.criticalTarget(ref, true, true); ok {
 				c.add(policy.EntryCriticalRm, r.text, "find deletes under "+why)
 			}

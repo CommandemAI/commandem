@@ -474,7 +474,7 @@ the `contract/vocab.json` package, not this change.
 
 | Entry | Tier | Matches |
 |---|---|---|
-| `critical-rm` | floor | recursive delete of the project root or a parent, `.git`, another project or workbench, or a path outside the workspace and temp; `git clean -fdx`, `git checkout -- .`, `git restore .` at the root |
+| `critical-rm` | floor | recursive delete of the project root or a parent, `.git`, another project or workbench, or a path outside the workspace and temp (known caches such as `~/Library/Caches`, `~/.cache`, DerivedData, `~/.npm/_cacache`, the Go module cache, cargo, gradle and swiftpm caches are exempt; `~/Code`, `~/Documents`, `~/.ssh` and anything inside them outside the workspace is `approval:wipe` instead); `git clean -fdx`, `git checkout -- .`, `git restore .` at the root |
 | `protected-paths` | floor | writes to `.git/hooks`, `.git/config`, git config keys that run code or redirect hooks (`core.hooksPath`, aliases, filters), agent settings (`.claude/` except commands, agents, skills, worktrees, projects; `.codex/`, `.agents/`, `.gemini/`, `.grok/`, `.cursor/`, `.mcp.json`), shell startup files in the home folder, `~/.gitconfig` |
 | `approval:wipe` | approval | recursive delete or move of `/`, a volume root, `/Users`, the home folder or the support directory; `diskutil erase*`, `mkfs*`, `dd` or a redirect onto `/dev/disk*` |
 | `approval:policy-files` | approval | writes to the posture files (`agentpolicy.PostureTargets`, now including `yolo_grants.json` and `policy_backups/`), the policy pin environment, the write forms of `commandem policy`, `prefs`, `grant`, including `policy reset` |
