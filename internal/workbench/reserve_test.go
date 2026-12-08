@@ -52,7 +52,11 @@ func TestOwnerAliveDeadPID(t *testing.T) {
 	if OwnerAlive(Reservation{PID: 2147483000}) {
 		t.Fatal("nonexistent pid reported alive")
 	}
-	self := Reservation{PID: os.Getpid(), PIDStart: ProcessStart(os.Getpid())}
+	start := ProcessStart(os.Getpid())
+	if start == "" {
+		t.Skip("ps is unavailable (sandboxed lane); own-pid and pid-reuse checks need it")
+	}
+	self := Reservation{PID: os.Getpid(), PIDStart: start}
 	if !OwnerAlive(self) {
 		t.Fatal("own pid reported dead")
 	}

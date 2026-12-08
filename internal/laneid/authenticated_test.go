@@ -3,7 +3,6 @@ package laneid
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -19,11 +18,11 @@ func TestAuthenticatedChatProcessRejectsAncestorAndSpoofedHints(t *testing.T) {
 		t.Skip("native process birth is unavailable")
 	}
 	pid := os.Getpid()
-	cmd := exec.Command("/bin/ps", "-p", strconv.Itoa(pid), "-o", "lstart=")
-	cmd.Env = []string{"LC_ALL=C"}
-	birth, err := cmd.Output()
-	if err != nil {
-		t.Fatal(err)
+	// observeProcessBirth reads the kernel table on darwin and falls back to
+	// ps elsewhere, so it works in lanes that deny /bin/ps.
+	birth := observeProcessBirth(pid)
+	if birth == "" {
+		t.Skip("process birth unavailable (kernel table and ps both denied)")
 	}
 	ancestors := observeProcessAncestors()
 	if len(ancestors) == 0 {
