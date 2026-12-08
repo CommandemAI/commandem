@@ -35,7 +35,7 @@ var PostureFiles = []string{
 }
 
 // PostureDirs are support-dir subdirectories whose contents are posture state.
-var PostureDirs = []string{"policy_cache", "approvals"}
+var PostureDirs = []string{"policy_cache", "approvals", "policy_backups"}
 
 const (
 	// supportDirTarget names a call aimed at the support dir itself or one of
