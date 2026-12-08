@@ -11,4 +11,4 @@ $COMMANDEM_BIN digest --period 1d 2>/dev/null | grep -E '^\S|commits|Latest:' | 
 echo ""
 echo "Today:"
 echo "  (see commandem status for attention items)"
-$COMMANDEM_BIN status 2>/dev/null | grep -A1 'Needs attention' | tail -5
+$COMMANDEM_BIN status 2>/dev/null | grep -A1 'Needs you' | tail -5
