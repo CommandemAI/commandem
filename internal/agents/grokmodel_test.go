@@ -43,7 +43,7 @@ func TestGrokACPModelSelection(t *testing.T) {
 	}
 	cleanup()
 	want := []string{"--sandbox", grokSandboxProfile}
-	for _, name := range []string{"announce", "announce_acks", "announce_named", "squadrons", "slots"} {
+	for _, name := range []string{"announce", "announce_acks", "announce_named", "squadrons", "slots", "workbench-reservations", "workbenches"} {
 		want = append(want, "--add-dir", filepath.Join(state, name))
 	}
 	want = append(want, "agent", "--no-leader", "--model", "grok-4.7", "stdio")
