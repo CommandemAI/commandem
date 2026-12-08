@@ -65,6 +65,32 @@ The plugin contract includes `COMMANDEM_PLUGIN=1`,
 `COMMANDEM_REGISTRY_DIR`, and `COMMANDEM_BIN`. The API marker is additive
 and identifies the current invocation contract.
 
+## Saved SDK settings
+
+Use `commandem prefs recipe_registry <url>` for the plugin and skill
+marketplace, `commandem prefs mcp_registry_url <url>` for MCP discovery, and
+`commandem prefs github_client_id <id>` for the registry publishing OAuth
+client. The client ID is a public identifier. Store credentials through the
+existing authentication flow. Explicit environment values still override
+saved preferences for the invocation.
+
+Use `commandem prefs plugin_max_failures <count>` to save the disable
+threshold. The count must be positive. The per-invocation
+`COMMANDEM_PLUGIN_MAX_FAILURES` override still takes precedence. Use
+`commandem prefs plugin_max_failures --clear` to return to the default.
+
+### Environment only by design
+
+- `COMMANDEM_NO_SANDBOX` and `COMMANDEM_ALLOW_HOOK_BYPASS` are scoped
+  emergency overrides.
+- `COMMANDEM_PLUGIN` and `COMMANDEM_AGENT_RUN` are launcher context markers.
+- `COMMANDEM_REGISTRY_ADMIN_TOKEN` is a service credential. The registry
+  also supports an explicit token file.
+- `COMMANDEM_REGISTRY_TRUST_PROXY` is a server launch choice about the
+  reverse proxy. Keep it with the service configuration.
+- `COMMANDEM_AGENT_INSTALL_REGISTRY_URL` overrides the agent installer feed
+  for diagnostics.
+
 ## Install-time UX contract
 
 `commandem plugins install <name>` (and the app's review sheet) always shows: the

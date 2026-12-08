@@ -175,6 +175,22 @@ var knownPrefs = []struct {
 		Valid: []string{"commandem", "recent"},
 	},
 	{
+		Key:  "recipe_registry",
+		Desc: "base URL of the plugin/skill registry (default: the official marketplace; --registry and COMMANDEM_RECIPE_REGISTRY override it for one run)",
+	},
+	{
+		Key:  "mcp_registry_url",
+		Desc: "base URL of the MCP server registry `mcp search` queries (default: the official MCP registry; COMMANDEM_MCP_REGISTRY_URL overrides it for one run)",
+	},
+	{
+		Key:  "github_client_id",
+		Desc: "OAuth app client id for registry publish sign-in (device flow); unset falls back to the gh CLI token. COMMANDEM_GITHUB_CLIENT_ID overrides it for one run",
+	},
+	{
+		Key:  "plugin_max_failures",
+		Desc: "consecutive plugin failures before disabling it (positive integer, default 5; COMMANDEM_PLUGIN_MAX_FAILURES overrides it for one run)",
+	},
+	{
 		Key:  "focus_window",
 		Desc: "how recent Claude activity counts as \"working on it\" (Go duration, default 30m; the app's marker follows it too)",
 	},
@@ -388,8 +404,14 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 
-	// The privacy message rules are permission-shaped settings: an agent run
-	// or plugin may not change what the gate does with anyone's text.
+	// SDK registry and containment settings are owner-controlled.
+	sdkKey := key == "recipe_registry" || key == "mcp_registry_url" || key == "github_client_id" || key == "plugin_max_failures"
+	if sdkKey && (len(rest) > 1 || clear) &&
+		(os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "") {
+		fmt.Fprintf(os.Stderr, "commandem: `prefs %s` is refused inside an unattended agent run or plugin. Run it yourself.\n", key)
+		return 1
+	}
+	// Agents and plugins cannot change the privacy message rules either.
 	privacyRuleKey := key == "privacy_owner_messages" || key == "privacy_other_messages"
 	compactKey := key == "compact_boundary_tokens" || key == "compact_ceiling_tokens" || key == "compact_idle_minutes" ||
 		key == "agent_account_switch" // owner-only: the same lane, agent-run and plugin refusal
@@ -720,6 +742,17 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return strconv.FormatBool(prefs.FreshChatContextEnabled())
 	case "chat_resume_pick":
 		return prefs.ChatResumePick
+	case "recipe_registry":
+		return prefs.RecipeRegistry
+	case "mcp_registry_url":
+		return prefs.MCPRegistryURL
+	case "github_client_id":
+		return prefs.GitHubClientID
+	case "plugin_max_failures":
+		if prefs.PluginMaxFailures > 0 {
+			return strconv.Itoa(prefs.PluginMaxFailures)
+		}
+		return ""
 	case "home_widgets":
 		return prefs.HomeWidgets
 	case "focus_window":
@@ -1046,6 +1079,18 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.AutoResumeAfterLimit = &enabled
 	case "chat_resume_pick":
 		prefs.ChatResumePick = value // SavePreferences validates the value
+	case "recipe_registry":
+		prefs.RecipeRegistry = strings.TrimRight(strings.TrimSpace(value), "/")
+	case "mcp_registry_url":
+		prefs.MCPRegistryURL = strings.TrimRight(strings.TrimSpace(value), "/")
+	case "github_client_id":
+		prefs.GitHubClientID = strings.TrimSpace(value)
+	case "plugin_max_failures":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 {
+			return fmt.Errorf("invalid plugin_max_failures (want a positive integer)")
+		}
+		prefs.PluginMaxFailures = n
 	case "home_widgets":
 		if err := support.ValidateHomeWidgets(value); err != nil {
 			return err
@@ -1257,6 +1302,14 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.FreshChatContext = nil
 	case "chat_resume_pick":
 		prefs.ChatResumePick = ""
+	case "recipe_registry":
+		prefs.RecipeRegistry = ""
+	case "mcp_registry_url":
+		prefs.MCPRegistryURL = ""
+	case "github_client_id":
+		prefs.GitHubClientID = ""
+	case "plugin_max_failures":
+		prefs.PluginMaxFailures = 0
 	case "home_widgets":
 		prefs.HomeWidgets = ""
 	case "focus_window":
