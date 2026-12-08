@@ -466,7 +466,7 @@ def section_for(a):
 # its normal section too (featured is additive, never a filter).
 FEATURED = {
     ("plugin", "watermark-remover"), ("recipe", "site-landing"), ("recipe", "review-diff"),
-    ("plugin", "commandem-deploy"), ("skill", "commandem-fleet"),
+    ("plugin", "commandem-push-branch"), ("skill", "commandem-fleet"),
 }
 
 for a in artifacts:

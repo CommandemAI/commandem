@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "reviewed": "2026-12-07",
-  "source": "45114dd88116f8924479265c4a71e4162f60b51f",
+  "reviewed": "2026-12-08",
+  "source": "7cbe671eaa7e71d936bda971a7a7a7e8ce2df6ed",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -777,10 +777,10 @@
       },
       "target": "reference-preferences.html#item-26"
     },
-    "control:SettingsWindow:Picker:Guarded auto behavior": {
+    "control:SettingsWindow:Picker:Custom auto behavior": {
       "evidence": {
         "kind": "control",
-        "key": "Guarded auto behavior",
+        "key": "Custom auto behavior",
         "type": "Picker",
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
@@ -1313,6 +1313,14 @@
         "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-keyboard-shortcuts"
+    },
+    "palette:Maximize or restore the focused pane": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Maximize or restore the focused pane",
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
+      },
+      "target": "reference-navigation.html#palette-toggle-pane-maximize"
     },
     "palette:New project (guided)": {
       "evidence": {
