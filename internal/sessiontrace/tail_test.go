@@ -101,3 +101,15 @@ func TestActivityEventsKeepPathsAndDropCommandText(t *testing.T) {
 		t.Fatalf("previous event = %+v, want the answered Edit of /work/a.go", prev)
 	}
 }
+
+// A corrupt or truncated tail yields a partial trace, never a panic.
+func TestParseTailSurvivesGarbage(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "g.jsonl")
+	body := "\x00\x01not json\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\"\n" + strings.Repeat("{\n", 5000)
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ParseTail(p, "g", 1024); err != nil {
+		t.Fatalf("garbage tail must not error: %v", err)
+	}
+}
