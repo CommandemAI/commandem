@@ -27,12 +27,48 @@ final class UnplannedResumeTests: XCTestCase {
         XCTAssertEqual(decide(.cutOff), .policy(.autoSend))
         XCTAssertEqual(decide(.cutOff, agent: "codex"), .policy(.autoSend))
     }
-    func testGrokCutOffTurnAutoContinues() {
+    /// A Grok home with one saved session whose chat_history.jsonl holds `records`.
+    private func grokHome(_ records: [String]) throws -> URL {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-" + UUID().uuidString)
+        let dir = home.appendingPathComponent(".grok/sessions/%2Ftmp%2Fproj/s1", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try (records.joined(separator: "\n") + "\n").write(to: dir.appendingPathComponent("chat_history.jsonl"),
+                                                          atomically: true, encoding: .utf8)
+        return home
+    }
+    private func grokState(_ home: URL) -> UnplannedTurnState {
+        UnplannedTurnLocator.state(agent: "grok", account: nil, session: "s1", support: home, home: home, environment: [:])
+    }
+    private let grokUser = #"{"type":"user","content":"[{'type': 'text', 'text': 'go'}]"}"#
+    private let grokToolCall = #"{"type":"assistant","content":"checking","tool_calls":"[{'id': 'c1', 'name': 'run_terminal_command'}]"}"#
+    private let grokToolResult = #"{"type":"tool_result","tool_call_id":"c1","content":"exit: 0"}"#
+    private let grokFinalReply = #"{"type":"assistant","content":"Holding. Nothing further to do."}"#
+
+    func testGrokCutOffTurnAutoContinuesOnce() throws {
         XCTAssertEqual(decide(.cutOff, agent: "grok"), .policy(.autoSend))
         XCTAssertEqual(decide(.cutOff, mark: .stopped, agent: "grok"), .none(.ownerStopped))
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("grok-" + UUID().uuidString)
-        XCTAssertEqual(UnplannedTurnLocator.state(agent: "grok", account: nil, session: "s1", support: tmp, home: tmp,
-                                                  environment: [:]), .cutOff)
+        // A transcript that ends on a tool result is a genuinely cut-off turn.
+        XCTAssertEqual(grokState(try grokHome([grokUser, grokToolCall, grokToolResult])), .cutOff)
+    }
+    // Trigger 2026-12-08: a Pathem chat was told to continue six times while every reply was complete.
+    func testGrokShortCompleteTurnIsNotResumed() throws {
+        XCTAssertEqual(grokState(try grokHome([grokUser, grokToolCall, grokToolResult, grokFinalReply])), .finished)
+        XCTAssertEqual(grokState(try grokHome([grokUser, grokFinalReply])), .finished)
+    }
+    func testGrokWithoutATranscriptIsUnknownNotCutOff() {
+        let empty = FileManager.default.temporaryDirectory.appendingPathComponent("grok-" + UUID().uuidString)
+        XCTAssertEqual(grokState(empty), .unknown)
+        XCTAssertEqual(decide(.unknown, agent: "grok"), .none(.transcriptUnknown))
+    }
+    func testClaudeShortCompleteTurnIsNotCutOff() {
+        // A short reply the model ended with a stop sequence or a refusal still ended the turn.
+        for reason in ["stop_sequence", "refusal"] {
+            let ended = #"{"type":"assistant","message":{"role":"assistant","stop_reason":"\#(reason)","content":[{"type":"text","text":"Holding."}]}}"#
+            XCTAssertEqual(UnplannedTurnProbe.state(agent: "claude", lines: [human, ended]), .finished, reason)
+        }
+        // Control: a turn that stopped on max_tokens was cut off.
+        let cut = #"{"type":"assistant","message":{"role":"assistant","stop_reason":"max_tokens","content":[{"type":"text","text":"Holding"}]}}"#
+        XCTAssertEqual(UnplannedTurnProbe.state(agent: "claude", lines: [human, cut]), .cutOff)
     }
     func testFinishedTurnIsNeverResent() {
         XCTAssertEqual(UnplannedTurnProbe.state(agent: "claude", lines: [human, toolUse, endTurn]), .finished)
