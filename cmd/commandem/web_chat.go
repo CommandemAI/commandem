@@ -1465,6 +1465,11 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := s.recordRemoteChatPosture(r, p.Name, agentName, req.Mode, autonomy); err != nil {
+		webReadFailure(w, http.StatusInternalServerError, "record remote chat posture", err)
+		return
+	}
+
 	// Stream ChatEvent NDJSON directly. Legacy requests own one turn; explicit
 	// steering requests additionally own submitted corrections until their
 	// dispositions/results settle. Both are bounded by request cancellation.

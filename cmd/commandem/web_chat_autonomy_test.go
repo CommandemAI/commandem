@@ -13,11 +13,12 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/contract"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/support"
 )
 
-func TestWebChatFullAutonomyUsesWatchedTransport(t *testing.T) {
+func TestWebChatFullAutonomyRequiresDesktopAuthority(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
@@ -96,14 +97,30 @@ printf '%s\n' '{"type":"thread.started","thread_id":"xp-codex-thread"}' '{"type"
 	req.RemoteAddr = "127.0.0.1:50000"
 	w := httptest.NewRecorder()
 	s.ServeHTTP(w, req)
-	if w.Code != http.StatusOK {
+	if w.Code != http.StatusForbidden {
 		t.Fatalf("remote chat = %d: %s", w.Code, w.Body.String())
 	}
-	if remoteArgv := readArgv(); !strings.HasPrefix(remoteArgv, "app-server\n") {
-		t.Fatalf("remote argv differs from desktop watched transport:\n%s", remoteArgv)
+	if _, err := os.Stat(argv); !os.IsNotExist(err) {
+		t.Fatalf("refused request launched the provider: %v", err)
 	}
-	if remotePolicy := readPolicy(); remotePolicy != desktopPolicy {
-		t.Fatalf("remote watched policy = %q, want %q", remotePolicy, desktopPolicy)
+	w = webReq(t, s, http.MethodPost, "/api/chat", "test-web-token",
+		`{"project":"xp-tier","agent":"codex","mode":"default","message":"hello"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("ordinary remote chat = %d: %s", w.Code, w.Body.String())
+	}
+	audit, err := os.ReadFile(support.Path("policy_audit.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, line := range strings.Split(string(audit), "\n") {
+		var row map[string]any
+		if json.Unmarshal([]byte(line), &row) == nil && row["event"] == "remote_chat_posture" {
+			found = row["device"] == "static-token" && row["mode"] == "default" && row["tier"] == "standard"
+		}
+	}
+	if !found {
+		t.Fatal("missing remote posture audit for the accepted turn")
 	}
 	if !strings.Contains(w.Body.String(), `"event":"result"`) {
 		t.Fatalf("remote turn did not complete: %s", w.Body.String())
@@ -127,6 +144,51 @@ func TestWebChatAutonomyRequiresOwnerOptInAndApproval(t *testing.T) {
 			w := webReq(t, s, http.MethodPost, "/api/chat", "test-web-token", tc.body)
 			if w.Code != tc.want {
 				t.Fatalf("status = %d, want %d: %s", w.Code, tc.want, w.Body.String())
+			}
+		})
+	}
+}
+
+func TestWebChatRejectsUnwatchedModeBeforeProviderStarts(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	repo := t.TempDir()
+	if _, err := registry.Register(registry.ProjectConfig{Name: "xp-no-start", WorkingDir: repo}); err != nil {
+		t.Fatal(err)
+	}
+	bin, marker := filepath.Join(repo, "fake-codex"), filepath.Join(repo, "provider-started")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nprintf started > \"$XP_START_MARKER\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CODEX_BIN", bin)
+	t.Setenv("XP_START_MARKER", marker)
+	s := newTestWebServer(t)
+	w := webReq(t, s, http.MethodPost, "/api/chat", "test-web-token",
+		`{"project":"xp-no-start","agent":"codex","message":"fixture","mode":"bypassPermissions"}`)
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400", w.Code)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("provider must not run, stat = %v", err)
+	}
+}
+
+func TestRemoteChatPostureValidation(t *testing.T) {
+	for _, tc := range []struct {
+		agent, mode string
+		want        int
+	}{
+		{"codex", "bypassPermissions", http.StatusBadRequest},
+		{"codex", "dontAsk", http.StatusBadRequest},
+		{"codex", "auto", http.StatusBadRequest},
+		{"gemini", "plan", http.StatusBadRequest},
+		{"codex", "", 0},
+		{"gemini", "default", 0},
+	} {
+		t.Run(tc.agent+"/"+tc.mode, func(t *testing.T) {
+			_, status := remoteChatAutonomy(contract.ChatTurnRequest{Mode: tc.mode}, tc.agent)
+			if status != tc.want {
+				t.Fatalf("status = %d, want %d", status, tc.want)
 			}
 		})
 	}

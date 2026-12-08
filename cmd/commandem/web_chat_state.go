@@ -1,13 +1,16 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/contract"
+	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/workbench"
 )
@@ -55,12 +58,8 @@ func (s *webServer) handleChatState(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, contract.ChatStateResponse{ChatState: *state})
 }
 
-// An omitted tier keeps the legacy wire behavior. For a new tier request,
-// the server requires the owner's explicit tier and an active approval path.
+// Validate provider mode even for clients that predate the autonomy field.
 func remoteChatAutonomy(req contract.ChatTurnRequest, agent string) (agents.AutonomyTier, int) {
-	if req.Autonomy == "" {
-		return agents.AutonomyStandard, 0
-	}
 	table, err := contract.ChatAgentModes()
 	if err != nil {
 		return agents.AutonomyStandard, http.StatusServiceUnavailable
@@ -72,24 +71,44 @@ func remoteChatAutonomy(req contract.ChatTurnRequest, agent string) (agents.Auto
 	if !slices.Contains(table.Agents[agent].Available, mode) {
 		return agents.AutonomyStandard, http.StatusBadRequest
 	}
-	switch req.Autonomy {
-	case "standard":
-		if mode == "bypassPermissions" {
+	if mode != "bypassPermissions" {
+		if req.Autonomy != "" && req.Autonomy != "standard" {
 			return agents.AutonomyStandard, http.StatusBadRequest
 		}
 		return agents.AutonomyStandard, 0
-	case "guarded", "guarded-web", "full":
-	default:
+	}
+	// The legacy standard tier does not install the watched bypass gate.
+	if !req.Approve || strings.TrimSpace(req.IdempotencyKey) == "" {
 		return agents.AutonomyStandard, http.StatusBadRequest
 	}
-	if req.Mode != "bypassPermissions" || !req.Approve {
+	tier := agents.ParseAutonomyTier(req.Autonomy)
+	if tier == agents.AutonomyStandard {
 		return agents.AutonomyStandard, http.StatusBadRequest
 	}
-	prefs, err := support.LoadPreferencesReadOnly()
-	if err != nil || prefs.Autonomy != req.Autonomy {
-		return agents.AutonomyStandard, http.StatusForbidden
+	// The desktop's effective owner ceiling is not yet available to the
+	// server. CLI preferences and the display-only chat ledger cannot
+	// authorize an elevated remote turn.
+	return agents.AutonomyStandard, http.StatusForbidden
+}
+
+func (s *webServer) recordRemoteChatPosture(r *http.Request, project, agent, mode string, tier agents.AutonomyTier) error {
+	device := "static-token"
+	if !bearerAuth(r, s.cfg.Token) {
+		if name, ok := s.devices.nameFor(bearerToken(r)); ok {
+			device = name
+		}
 	}
-	return agents.ParseAutonomyTier(req.Autonomy), 0
+	if mode == "" {
+		mode = "default"
+	}
+	line, err := json.Marshal(map[string]string{
+		"ts": time.Now().UTC().Format(time.RFC3339), "event": "remote_chat_posture",
+		"device": device, "project": project, "agent": agent, "mode": mode, "tier": tier.String(),
+	})
+	if err != nil {
+		return err
+	}
+	return store.AppendLineSync(support.Path("policy_audit.jsonl"), line, 0o600)
 }
 
 func webChatProviderModes(table contract.AgentModeTable, agent string) []contract.ChatProviderMode {
