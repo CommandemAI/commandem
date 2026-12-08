@@ -1,10 +1,15 @@
 package agents
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+
+	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 )
 
 // The launcher must refuse to start, not run unconfined, when the Seatbelt
@@ -60,5 +65,40 @@ func TestPrepareClaudeChatSandboxCacheFallback(t *testing.T) {
 	}
 	if _, err := os.Stat(profile.goCache); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The spawn disclosure must describe a launcher-confined chat (no approved
+// handoff in the context) as confined, including in the Custom auto notice,
+// and a lifted chat as unconfined.
+func TestClaudeSandboxSpawnNoticesLauncherConfined(t *testing.T) {
+	profile := claudeChatSandbox{roots: []string{"/work/root"}, network: "off", setting: policy.ClaudeSandbox{Mode: "on", Source: "default", Network: "off"}}
+	full := ChatOpts{Mode: "bypassPermissions", Autonomy: AutonomyFull}
+	confinedCtx := context.WithValue(context.Background(), claudeChatSandboxKey{}, profile)
+
+	notices := claudeSandboxSpawnNotices(confinedCtx, full, true)
+	if len(notices) != 2 {
+		t.Fatalf("want a Custom auto notice and a confinement notice, got %q", notices)
+	}
+	if !strings.Contains(notices[0], "Sandbox: seatbelt.") || strings.Contains(notices[0], "Sandbox: "+sandbox.NoSandbox) {
+		t.Fatalf("Custom auto notice must name the seatbelt for a launcher-confined chat: %q", notices[0])
+	}
+	if !strings.Contains(notices[1], "seatbelt-write-confined") || !strings.Contains(notices[1], "/work/root") {
+		t.Fatalf("confinement notice missing profile or root: %q", notices[1])
+	}
+
+	owner := profile
+	owner.lifted = true
+	owner.setting = policy.ClaudeSandbox{Mode: "off", Source: "global"}
+	notices = claudeSandboxSpawnNotices(context.WithValue(context.Background(), claudeChatSandboxKey{}, owner), full, true)
+	if len(notices) != 2 || !strings.Contains(notices[0], "Sandbox: "+sandbox.NoSandbox+".") || !strings.Contains(notices[1], "lifted by the owner") {
+		t.Fatalf("a lifted chat must say there is no sandbox and name the lift: %q", notices)
+	}
+
+	if got := claudeSandboxSpawnNotices(confinedCtx, ChatOpts{Mode: "default"}, false); len(got) != 1 || strings.Contains(got[0], "Custom auto") {
+		t.Fatalf("a normal confined chat gets the confinement notice only: %q", got)
+	}
+	if got := claudeSandboxSpawnNotices(context.Background(), ChatOpts{Mode: "default"}, false); len(got) != 0 {
+		t.Fatalf("an unconfined launch with no lift has nothing to disclose: %q", got)
 	}
 }

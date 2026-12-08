@@ -2310,35 +2310,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 	// So: skip the peek entirely for a fresh session, and bound it with a
 	// read deadline when resuming.
 	discloseClaudeSandbox := func() {
-		roots, confined := sandbox.ApprovedSpawnRoots(ctx)
-		if profile, ok := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox); ok && profile.lifted && !confined {
-			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: claudeChatLiftNotice(profile.setting)})
-			return
-		}
-		if profile, ok := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox); ok && !confined {
-			roots, confined = append(append([]string(nil), profile.roots...), profile.files...), true
-		}
-		if opts.Autonomy == AutonomyFull && gate != nil {
-			// Custom auto: say what it lifts at spawn (blocker 5).
-			profile := sandbox.NoSandbox
-			if confined {
-				profile = "seatbelt"
-			}
-			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: sandbox.SpawnDisclosure{Profile: profile}.CustomAutoNotice(customAutoLifted())})
-		}
-		if confined {
-			mode := opts.Mode
-			if mode == "" {
-				mode = "default"
-			}
-			disclosure := claudeSandboxDisclosure(mode, roots, gate != nil)
-			text := disclosure.Notice() + " Network egress is not confined by this profile."
-			if profile, ok := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox); ok {
-				text = disclosure.Notice() + " " + claudeChatNetworkNotice(profile) + " " + claudeChatScopeNotice(profile)
-				if len(profile.notes) > 0 {
-					text += " Go caches: " + strings.Join(profile.notes, "; ") + "."
-				}
-			}
+		for _, text := range claudeSandboxSpawnNotices(ctx, opts, gate != nil) {
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text})
 		}
 	}

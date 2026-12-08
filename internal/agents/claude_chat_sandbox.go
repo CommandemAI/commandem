@@ -458,3 +458,47 @@ func (p *claudeChatSandbox) addGitGuards(workspace string) error {
 	}
 	return nil
 }
+
+// claudeSandboxSpawnNotices are the spawn notices for one Claude launch, in
+// order: the Custom auto notice (naming the sandbox that is really in force,
+// seatbelt for a confined launch from either source and none when the owner
+// lifted it), then either the owner-lift notice or the confinement disclosure.
+// A launcher-confined chat (the Claude chat sandbox) carries no approved
+// handoff in the context, so both sources count as confined.
+func claudeSandboxSpawnNotices(ctx context.Context, opts ChatOpts, gateLive bool) []string {
+	roots, approved := sandbox.ApprovedSpawnRoots(ctx)
+	launcher, hasLauncher := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox)
+	lifted := hasLauncher && launcher.lifted && !approved
+	confined := approved || (hasLauncher && !launcher.lifted)
+	if !approved && confined {
+		roots = append(append([]string(nil), launcher.roots...), launcher.files...)
+	}
+	var notices []string
+	if opts.Autonomy == AutonomyFull && gateLive {
+		// Custom auto: say what it lifts at spawn (blocker 5).
+		profile := sandbox.NoSandbox
+		if confined {
+			profile = "seatbelt"
+		}
+		notices = append(notices, sandbox.SpawnDisclosure{Profile: profile}.CustomAutoNotice(customAutoLifted()))
+	}
+	if lifted {
+		return append(notices, claudeChatLiftNotice(launcher.setting))
+	}
+	if !confined {
+		return notices
+	}
+	mode := opts.Mode
+	if mode == "" {
+		mode = "default"
+	}
+	disclosure := claudeSandboxDisclosure(mode, roots, gateLive)
+	text := disclosure.Notice() + " Network egress is not confined by this profile."
+	if hasLauncher && !launcher.lifted {
+		text = disclosure.Notice() + " " + claudeChatNetworkNotice(launcher) + " " + claudeChatScopeNotice(launcher)
+		if len(launcher.notes) > 0 {
+			text += " Go caches: " + strings.Join(launcher.notes, "; ") + "."
+		}
+	}
+	return append(notices, text)
+}
