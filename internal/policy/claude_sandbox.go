@@ -112,17 +112,37 @@ func SnapshotClaudeSandbox(workingDir string) ClaudeSandbox {
 	// the longest wins on a conflict, a child that leaves a key unset inherits
 	// it from its parent, and allow_hosts accumulate in path order. Never in
 	// map order.
+	//
+	// Two raw keys can name one canonical path (a symlink spelling, a trailing
+	// slash). Map order must not decide between them: identical entries count
+	// once, and entries that disagree are refused. The refusal stays confined
+	// (mode on, network off) at that path and says so in Note.
 	type match struct {
 		key, path string
 		entry     claudeSandboxEntry
 	}
-	var matches []match
+	byKey := map[string]match{}
 	for path, entry := range f.ClaudeSandbox.Projects {
 		key := canonicalPath(path)
 		if key == "" || dir == "" || !pathWithin(key, dir) {
 			continue
 		}
-		matches = append(matches, match{key, path, entry})
+		if prior, dup := byKey[key]; dup {
+			if sameSandboxEntry(prior.entry, entry) {
+				if path < prior.path { // keep the lowest raw spelling so Source is stable
+					byKey[key] = match{key, path, entry}
+				}
+				continue
+			}
+			byKey[key] = match{key, key, claudeSandboxEntry{Mode: "on", Network: "off"}}
+			out.Note = "conflicting claude_sandbox entries for " + key + "; the sandbox stays on and the network stays off there"
+			continue
+		}
+		byKey[key] = match{key, path, entry}
+	}
+	matches := make([]match, 0, len(byKey))
+	for _, m := range byKey {
+		matches = append(matches, m)
 	}
 	sort.Slice(matches, func(i, j int) bool {
 		if len(matches[i].key) != len(matches[j].key) {
@@ -135,6 +155,18 @@ func SnapshotClaudeSandbox(workingDir string) ClaudeSandbox {
 		applyNetwork(m.entry)
 	}
 	return out
+}
+
+func sameSandboxEntry(a, b claudeSandboxEntry) bool {
+	if a.Mode != b.Mode || a.Network != b.Network || len(a.AllowHosts) != len(b.AllowHosts) {
+		return false
+	}
+	for i := range a.AllowHosts {
+		if a.AllowHosts[i] != b.AllowHosts[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func canonicalPath(p string) string {
