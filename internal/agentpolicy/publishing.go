@@ -86,6 +86,15 @@ func (p *publisher) walk(cmd string, depth int) {
 	}
 	stripped, docs := splitHeredocs(cmd)
 	segs, bodies := p.m.segments(stripped, map[string]string{}) // bodies: here-strings only
+	for i, seg := range segs {                                  // echo 'npm publish' | sh: the text is the shell's program
+		if stdinShell(seg) {
+			for _, prev := range segs[:i] {
+				if t := echoText(prev); t != "" {
+					p.walk(t, depth+1)
+				}
+			}
+		}
+	}
 	runner := false
 	for _, seg := range segs {
 		for _, w := range seg {
@@ -224,6 +233,12 @@ func unwrapCommand(words []string) (string, []string, bool) {
 		case shellKeywords[prog]:
 			words = args
 			continue
+		case prog == "corepack":
+			for len(args) > 0 && strings.HasPrefix(args[0], "-") {
+				args = args[1:]
+			}
+			words = args
+			continue
 		case prog == "env" || prog == "sudo" || prog == "doas" || prog == "command" || prog == "time" || prog == "nohup" || prog == "nice" ||
 			prog == "ionice" || prog == "timeout" || prog == "xargs" || prog == "exec" || prog == "stdbuf" || prog == "builtin" || prog == "setsid" || prog == "caffeinate":
 			vf := wrapperValueFlags[prog]
@@ -341,6 +356,10 @@ func pmRunner(prog string, args []string) []string {
 			if a[0] == "--" {
 				a = a[1:]
 				break
+			}
+			if (a[0] == "-p" || a[0] == "--package") && len(a) > 1 {
+				a = a[2:]
+				continue
 			}
 			a = a[1:]
 		}
@@ -469,6 +488,14 @@ func (p *publisher) segment(words []string, depth int) {
 	case prog == "eval":
 		p.walk(strings.Join(args, " "), depth+1)
 		return
+	case prog == "awk" || prog == "gawk" || prog == "mawk":
+		for _, a := range args {
+			if !strings.HasPrefix(a, "-") {
+				p.code(a, depth)
+				break
+			}
+		}
+		return
 	case prog == "find":
 		for i, a := range args {
 			if (a == "-exec" || a == "-execdir" || a == "-ok" || a == "-okdir") && i+1 < len(args) {
@@ -520,7 +547,12 @@ func (p *publisher) segment(words []string, depth int) {
 			}
 		}
 	case "yarn":
-		for i, w := range pos { // yarn workspace pkg npm publish; yarn workspaces foreach -A npm publish
+		for i := 0; i < len(pos); i++ { // yarn workspace pkg npm publish; yarn workspaces foreach -A npm publish
+			w := pos[i]
+			if w == "workspace" {
+				i++ // the next word is the workspace's name, whatever it is called
+				continue
+			}
 			if w == "publish" && !p.skipDryRun(args) {
 				p.add(PublishPackage, "yarn publish", "publishes a package")
 				break
@@ -686,7 +718,7 @@ func hasPushFlag(args []string) bool {
 	return false
 }
 
-var repoEndpoint = regexp.MustCompile(`^/?repos/[^/]+/[^/]+/?$`)
+var repoEndpoint = regexp.MustCompile(`^(https://api\.github\.com)?/?repos/[^/]*/[^/]*/?$`)
 
 var normalizeJSON = strings.NewReplacer(`"`, "", `'`, "", " ", "", "\t", "", `\`, "")
 
@@ -734,6 +766,12 @@ func (p *publisher) gh(pos, args []string) {
 			}
 		}
 		joined := strings.ToLower(normalizeJSON.Replace(strings.Join(args, " ")))
+		for _, a := range args { // a value read from a file or left empty by an unset variable
+			la := strings.ToLower(a)
+			if la == "visibility=" || la == "private=" || strings.HasPrefix(la, "visibility=@") || strings.HasPrefix(la, "private=@") {
+				p.add(PublishRepoVis, "gh api (visibility from a file or variable)", "sets a repository's visibility from a value Commandem cannot read")
+			}
+		}
 		switch {
 		case strings.Contains(joined, "private=false"), strings.Contains(joined, "private:false"),
 			strings.Contains(joined, "visibility=public"), strings.Contains(joined, "visibility:public"),
@@ -753,6 +791,13 @@ func (p *publisher) rawGitHubAPI(args []string) {
 	p.apiCall = true
 	if strings.Contains(joined, "private:false") || strings.Contains(joined, "visibility:public") || strings.Contains(joined, "private=false") {
 		p.add(PublishRepoVis, "github api (visibility)", "sets a repository public through the API")
+	}
+	if strings.Contains(joined, "api.github.com/repos/") && strings.Contains(strings.ToUpper(strings.Join(args, " ")), "PATCH") {
+		for _, a := range args {
+			if strings.HasPrefix(a, "@") || strings.Contains(a, "=@") {
+				p.add(PublishRepoVis, "github api (body from a file)", "updates a repository from a body Commandem cannot read")
+			}
+		}
 	}
 }
 
@@ -924,7 +969,7 @@ func (p *publisher) cloud(prog string, pos, args []string) {
 	case "az":
 		switch at(0) {
 		case "webapp", "functionapp", "staticwebapp":
-			if sub := at(1); sub == "deploy" || sub == "up" || (sub == "deployment" && at(2) == "source" && at(3) == "config-zip") || (at(0) == "staticwebapp" && sub != "" && !readOnly(sub)) {
+			if sub := at(1); sub == "deploy" || sub == "up" || (sub == "deployment" && ((at(2) == "source" && (at(3) == "config-zip" || at(3) == "config" || at(3) == "config-local-git")) || (at(2) == "slot" && at(3) == "swap"))) || (at(0) == "staticwebapp" && sub != "" && !readOnly(sub)) {
 				p.add(PublishPublicSite, "az "+at(0)+" "+sub, "deploys a web app")
 			}
 		case "storage":
