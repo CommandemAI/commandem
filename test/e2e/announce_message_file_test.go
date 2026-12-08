@@ -30,9 +30,7 @@ func TestAnnounceMessageFileRealBinary(t *testing.T) {
 	if out, stderr, code := run(t, "", "add", c.gitRepo(project)); code != 0 {
 		t.Fatalf("add: %q %q", out, stderr)
 	}
-	announceLanesBinaryWrite(t, filepath.Join(support, "chat_processes.json"), `[
-		{"pid":8102,"lstart":"Sun Oct 25 00:00:00 2026","project":"msgfile-fixture","agent":"codex","preferenceKey":"msgfile-fixture\u0001tab:two","address":"codex@22222222-2222-4222-8222-222222222222","state":"idle"}
-	]`)
+	writeLiveNamedFixture(t, support, project, project+"\x01tab:two", address)
 	if out, stderr, code := run(t, "", "announce", "name", "set", "fixture", address, "--json"); code != 0 {
 		t.Fatalf("name set: %q %q", out, stderr)
 	}

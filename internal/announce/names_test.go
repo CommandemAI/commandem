@@ -176,7 +176,7 @@ func TestNamedBindingCapacityAndConcurrentSet(t *testing.T) {
 func TestNamedBindingInvalidRegistryRefusesWithoutQuarantine(t *testing.T) {
 	dir := namedFixture(t)
 	path := filepath.Join(dir, "announce_names.json")
-	for _, data := range [][]byte{[]byte(`{"schema_version":2,"bindings":[]}`), []byte(`{"schema_version":1,"bindings":null}`), []byte(`{broken`), bytes.Repeat([]byte("x"), maxNamesBytes+1)} {
+	for _, data := range [][]byte{[]byte(`{"schema_version":3,"bindings":[]}`), []byte(`{"schema_version":1,"bindings":null}`), []byte(`{broken`), bytes.Repeat([]byte("x"), maxNamesBytes+1)} {
 		if err := os.WriteFile(path, data, 0o600); err != nil {
 			t.Fatal(err)
 		}

@@ -20,9 +20,7 @@ func TestAnnounceRefusalsNameTheirCauseRealBinary(t *testing.T) {
 	const address = "codex@22222222-2222-4222-8222-222222222222"
 	support := filepath.Join(c.home, "refusal-support")
 	env := []string{"COMMANDEM_HOME=" + support, "COMMANDEM_NO_DOTENV=1", "POLARIS_NO_DOTENV=1"}
-	announceLanesBinaryWrite(t, filepath.Join(support, "chat_processes.json"), `[
-		{"pid":8201,"lstart":"Sun Oct 25 00:00:00 2026","project":"refusal-fixture","agent":"codex","preferenceKey":"refusal-fixture\u0001tab:two","address":"codex@22222222-2222-4222-8222-222222222222","state":"idle"}
-	]`)
+	writeLiveNamedFixture(t, support, project, project+"\x01tab:two", address)
 	if _, e, code := c.runEnv(env, "add", c.gitRepo(project)); code != 0 {
 		t.Fatalf("add: %s", e)
 	}

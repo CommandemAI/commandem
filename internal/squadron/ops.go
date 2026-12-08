@@ -65,6 +65,8 @@ type JoinInput struct {
 	Status      Status // empty means running
 	// EnrolledBy records how the lane joined: dispatch, fanout or manual.
 	EnrolledBy string
+	// LaneKey is the caller-verified route and does not grant coordinator authority.
+	LaneKey string
 }
 
 // BeatInput carries the fields a beat may change. Nil pointers leave a field
@@ -182,6 +184,9 @@ func (s *Squadron) Join(in JoinInput, now time.Time) ([]ClaimWarning, error) {
 	warns := s.claimWarnings(in.ID, claims, paths, now)
 
 	m := s.Member(in.ID)
+	if m != nil && m.LaneKey != "" && in.LaneKey != "" && m.LaneKey != in.LaneKey {
+		return nil, fmt.Errorf("member %q is already enrolled on lane %q", m.ID, m.LaneKey)
+	}
 	if m != nil && in.Dir != "" && s.Queue != nil {
 		for _, task := range s.PlannedTasks {
 			if task.State == TaskClaimed && task.ClaimedBy == m.ID && workbenchKey(in.Dir) != workbenchKey(m.WorkbenchDir) {
@@ -225,6 +230,7 @@ func (s *Squadron) Join(in JoinInput, now time.Time) ([]ClaimWarning, error) {
 	s.noteAssignment(m.ID, in.TaskRef, now)
 	setStr(&m.PIDStarted, in.PIDStarted)
 	setStr(&m.RunID, in.RunID)
+	setStr(&m.LaneKey, in.LaneKey)
 	setStr(&m.ChatAddress, in.ChatAddress)
 	setStr(&m.SessionID, in.SessionID)
 	setStr(&m.BuildLabel, in.BuildLabel)
@@ -351,7 +357,10 @@ func (s *Squadron) Beat(in BeatInput, now time.Time) (changed bool, warns []Clai
 	if in.CostUSD != nil && *in.CostUSD != m.CostUSD {
 		m.CostUSD, changed = *in.CostUSD, true
 	}
-	if !changed && now.Sub(m.HeartbeatAt) < NoOpBeatWindow {
+	// A keyed lane can beat immediately after another lane enrolls it. The
+	// join timestamp alone is no evidence that the enrolled lane checked in.
+	firstKeyedBeat := m.LaneKey != "" && m.FirstBeatAt == nil
+	if !changed && !firstKeyedBeat && now.Sub(m.HeartbeatAt) < NoOpBeatWindow {
 		return false, nil, nil
 	}
 	if m.FirstBeatAt == nil {

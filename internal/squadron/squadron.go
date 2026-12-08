@@ -35,7 +35,8 @@ import (
 // resend every receipt to the lead.
 // Schema 12 fences older writers that do not understand pending report claims
 // and relaunch delivery records. Restamping preserves both records as written.
-const CurrentSchemaVersion = 12
+// Schema 13 fences writers that do not enforce the durable member lane route.
+const CurrentSchemaVersion = 13
 
 // BaseSchemaVersion identifies pre-handoff records.
 const BaseSchemaVersion = 3
@@ -228,6 +229,8 @@ type Member struct {
 	ChatAddress    string `json:"chat_address,omitempty"`
 	SessionID      string `json:"session_id,omitempty"`
 	InProcess      bool   `json:"in_process,omitempty"` // runs inside the coordinator's process
+	// LaneKey is the durable route. ChatAddress and SessionID are observations.
+	LaneKey string `json:"lane_key,omitempty"`
 	// FailFirstClaimed is a CLAIM that this check failed on the unchanged base.
 	// Only a verifier record can make it "seen"; a claim alone never verifies.
 	FailFirstClaimed string    `json:"fail_first_claimed,omitempty"`

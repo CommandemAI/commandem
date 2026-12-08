@@ -26,6 +26,7 @@ func namedCLIRegistry(t *testing.T, f chatLanesFixture) []struct {
 	Name          string `json:"name"`
 	Project       string `json:"project"`
 	PreferenceKey string `json:"preference_key"`
+	LaneKey       string `json:"lane_key"`
 } {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(f.support, "announce_names.json"))
@@ -38,9 +39,10 @@ func namedCLIRegistry(t *testing.T, f chatLanesFixture) []struct {
 			Name          string `json:"name"`
 			Project       string `json:"project"`
 			PreferenceKey string `json:"preference_key"`
+			LaneKey       string `json:"lane_key"`
 		} `json:"bindings"`
 	}
-	if err := json.Unmarshal(raw, &envelope); err != nil || envelope.SchemaVersion != 1 || envelope.Bindings == nil {
+	if err := json.Unmarshal(raw, &envelope); err != nil || envelope.SchemaVersion != 2 || envelope.Bindings == nil {
 		t.Fatalf("invalid durable name registry: parse=%v schema=%d", err, envelope.SchemaVersion)
 	}
 	return envelope.Bindings
@@ -66,7 +68,7 @@ func TestAnnounceNameSetSelectsFullLedgerTabAndIsIdempotent(t *testing.T) {
 		t.Fatalf("name set must describe its exact durable binding: parse=%v output=%+v", err, setOutput)
 	}
 	bindings := namedCLIRegistry(t, f)
-	if len(bindings) != 1 || bindings[0].Name != "alpha" || bindings[0].Project != namedBaselineProject || bindings[0].PreferenceKey != namedBaselineKey {
+	if len(bindings) != 1 || bindings[0].Name != "alpha" || bindings[0].Project != namedBaselineProject || bindings[0].PreferenceKey != namedBaselineKey || bindings[0].LaneKey != namedBaselineKey {
 		t.Fatalf("name set lost the full ledger tab binding: %+v", bindings)
 	}
 	before, err := os.ReadFile(path)
@@ -229,7 +231,7 @@ func TestAnnounceNameListActualExecuteRefusesAncestorFlagsBeforeStartup(t *testi
 
 func TestAnnounceNamedImplicitProjectStagesOnlyCapturedBinding(t *testing.T) {
 	f := namedBaselineFixture(t)
-	namedBaselineLedger(t, f, "")
+	namedBaselineLedger(t, f, namedBaselineAddressA)
 	r := namedCLIRequireSuccess(t, false, "announce", "--to", "@alpha", "--from", "claude", "--yes", "--json", "SYNTHETIC_IMPLICIT_PROJECT")
 	var output struct {
 		IDs []string `json:"ids"`
@@ -300,7 +302,7 @@ func TestAnnounceNamedDryRunCreatesNoPendingNote(t *testing.T) {
 
 func TestAnnounceNamedHistoryStoredOmitsPayload(t *testing.T) {
 	f := namedBaselineFixture(t)
-	namedBaselineLedger(t, f, "")
+	namedBaselineLedger(t, f, namedBaselineAddressA)
 	message := "SYNTHETIC_PRIVATE_MAILBOX_PAYLOAD"
 	id := namedBaselineStage(t, message)
 	namedBaselineStored(t, f, id, message)

@@ -31,9 +31,7 @@ func TestAnnounceKindStagingRealBinary(t *testing.T) {
 		return out
 	}
 	run(t, "add", c.gitRepo(project))
-	announceLanesBinaryWrite(t, filepath.Join(support, "chat_processes.json"), `[
-		{"pid":8101,"lstart":"Sun Oct 25 00:00:00 2026","project":"kind-fixture","agent":"codex","preferenceKey":"kind-fixture\u0001tab:two","address":"codex@11111111-1111-4111-8111-111111111111","state":"idle"}
-	]`)
+	writeLiveNamedFixture(t, support, project, project+"\x01tab:two", address)
 	run(t, "announce", "name", "set", "fixture", address, "--json")
 
 	for _, tc := range []struct {

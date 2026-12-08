@@ -415,12 +415,15 @@ func observeLiveness(m Member, d Deps) (Liveness, int) {
 	} else if m.PID > 0 {
 		l.PIDAlive = true // not observable: do not call a lane dead on no evidence
 	}
-	if m.PID > 0 && !l.PIDAlive && d.SessionAlive != nil && (m.SessionID != "" || m.ChatAddress != "") {
+	if m.PID > 0 && !l.PIDAlive && d.SessionAlive != nil && (m.LaneKey != "" || m.SessionID != "" || m.ChatAddress != "") {
 		if np, ok := d.SessionAlive(m); ok {
 			l.Restarted, newPID = true, np
 		}
 	}
-	if m.WorkbenchDir != "" && d.DirBusy != nil {
+	if m.PID <= 0 && m.LaneKey != "" && d.SessionAlive != nil {
+		_, l.Other = d.SessionAlive(m)
+	}
+	if !l.Other && m.WorkbenchDir != "" && d.DirBusy != nil {
 		l.Other = d.DirBusy(m.WorkbenchDir)
 	}
 	return l, newPID

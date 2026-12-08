@@ -54,7 +54,7 @@ func TestAnnounceNamedMailboxSurvivesExternalLockContention(t *testing.T) {
 	}
 	repo := c.gitRepo(project)
 	mustRun("add", repo)
-	rows := []map[string]any{{"pid": 8201, "lstart": "Sun Oct 25 00:00:00 2026", "project": project, "agent": "codex", "preferenceKey": key, "address": address, "state": "idle"}}
+	rows := []map[string]any{liveNamedFixtureRow(t, project, key, address)}
 	raw, err := json.Marshal(rows)
 	if err != nil {
 		t.Fatal(err)

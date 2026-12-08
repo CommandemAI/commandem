@@ -7,8 +7,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -53,9 +55,17 @@ func namedBaselineLedger(t *testing.T, f chatLanesFixture, address string) {
 	rows := []map[string]any{}
 	if address != "" {
 		rows = append(rows, map[string]any{
-			"pid": 4101, "lstart": "Sun Oct 25 00:00:00 2026",
+			"pid": os.Getpid(), "lstart": namedBaselineBirth(t, os.Getpid()),
 			"project": namedBaselineProject, "agent": "codex",
 			"preferenceKey": namedBaselineKey, "address": address,
+			"state": "idle",
+		})
+	}
+	if address == namedBaselineAddressB {
+		rows = append(rows, map[string]any{
+			"pid": os.Getppid(), "lstart": namedBaselineBirth(t, os.Getppid()),
+			"project": namedBaselineProject, "agent": "codex",
+			"preferenceKey": namedBaselineProject + "\x01other-tab", "address": namedBaselineAddressA,
 			"state": "idle",
 		})
 	}
@@ -66,7 +76,16 @@ func namedBaselineLedger(t *testing.T, f chatLanesFixture, address string) {
 	chatLanesWrite(t, f.ledger, raw)
 }
 
-func namedBaselineStage(t *testing.T, message string) string {
+func namedBaselineBirth(t *testing.T, pid int) string {
+	t.Helper()
+	out, err := exec.Command("/bin/ps", "-p", strconv.Itoa(pid), "-o", "lstart=").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func namedBaselineStage(t *testing.T, message string, wantAddress ...string) string {
 	t.Helper()
 	r := chatLanesRun(t, false, "announce", "--to", "@alpha", "--from", "claude",
 		"--yes", "--json", namedBaselineProject, message)
@@ -74,14 +93,18 @@ func namedBaselineStage(t *testing.T, message string) string {
 		t.Fatalf("MISSING_DURABLE_NAMED_LANE: real announce rejected a registered durable tab name: exit=%d stderr=%q", r.code, r.stderr)
 	}
 	var output struct {
-		Staged int      `json:"staged"`
-		IDs    []string `json:"ids"`
+		Staged      int      `json:"staged"`
+		IDs         []string `json:"ids"`
+		LiveAddress string   `json:"live_address"`
 	}
 	if err := json.Unmarshal([]byte(r.stdout), &output); err != nil {
 		t.Fatalf("named announce did not return clean JSON: %v", err)
 	}
 	if output.Staged != 1 || len(output.IDs) != 1 || filepath.Base(output.IDs[0]) != output.IDs[0] || output.IDs[0] == "." {
 		t.Fatalf("named announce must stage exactly one safe pending id: %+v", output)
+	}
+	if len(wantAddress) == 1 && output.LiveAddress != wantAddress[0] {
+		t.Fatalf("resolved live address = %q, want %q", output.LiveAddress, wantAddress[0])
 	}
 	return output.IDs[0]
 }
@@ -124,12 +147,17 @@ func namedBaselineStored(t *testing.T, f chatLanesFixture, id, message string) {
 	}
 }
 
-func TestAnnounceNamedOfflineStoresDurableTabBaseline(t *testing.T) {
+func TestAnnounceNamedOfflineRefusesStaging(t *testing.T) {
 	f := namedBaselineFixture(t)
 	namedBaselineLedger(t, f, "")
-	message := "SYNTHETIC_OFFLINE_NOTE"
-	id := namedBaselineStage(t, message)
-	namedBaselineStored(t, f, id, message)
+	r := chatLanesRun(t, false, "announce", "--to", "@alpha", "--from", "claude",
+		"--yes", "--json", namedBaselineProject, "SYNTHETIC_OFFLINE_NOTE")
+	if r.code == 0 || !strings.Contains(r.stderr, "offline or ambiguous") {
+		t.Fatalf("offline named send must fail explicitly: exit=%d stderr=%q", r.code, r.stderr)
+	}
+	if records, err := announce.ListNamed(); err != nil || len(records) != 0 {
+		t.Fatalf("offline named send staged a note: records=%d err=%v", len(records), err)
+	}
 }
 
 func TestAnnounceNamedRestartKeepsStableTabBaseline(t *testing.T) {
@@ -140,9 +168,9 @@ func TestAnnounceNamedRestartKeepsStableTabBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 	namedBaselineLedger(t, f, namedBaselineAddressA)
-	first := namedBaselineStage(t, "SYNTHETIC_BEFORE_RESTART")
+	first := namedBaselineStage(t, "SYNTHETIC_BEFORE_RESTART", namedBaselineAddressA)
 	namedBaselineLedger(t, f, namedBaselineAddressB)
-	second := namedBaselineStage(t, "SYNTHETIC_AFTER_RESTART")
+	second := namedBaselineStage(t, "SYNTHETIC_AFTER_RESTART", namedBaselineAddressB)
 	if first == second {
 		t.Fatal("distinct messages must have distinct durable pending ids")
 	}

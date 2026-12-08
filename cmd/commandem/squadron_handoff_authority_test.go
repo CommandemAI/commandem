@@ -105,7 +105,7 @@ func TestSquadronHandoffAcceptsObservedCoordinatorAndRejectsFormerHolder(t *test
 		const prefix = "codex@8e92a7a0-5804-4ae8-931c-09322e808cd"
 		address := prefix + strconv.Itoa(i)
 		lanes = append(lanes, map[string]any{
-			"agent": "codex", "session_id": member + "-session", "address": address,
+			"agent": "codex", "project": "fixture", "session_id": member + "-session", "address": address,
 			"preferenceKey": key, "pid": pid, "lstart": strings.TrimSpace(string(before)),
 		})
 		if _, err := board.JoinWithVerifiedLane(squadron.JoinInput{ID: member}, key, now); err != nil {

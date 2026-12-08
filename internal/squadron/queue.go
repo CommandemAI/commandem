@@ -94,7 +94,7 @@ func ObserveClaims(s *Squadron, now time.Time, deps Deps) map[string]ClaimObserv
 		observedMember := *m
 		observedMember.WorkbenchDir = workbenchKey(m.WorkbenchDir)
 		l, _ := observeLiveness(observedMember, deps)
-		hasSession := (m.SessionID != "" || m.ChatAddress != "") && deps.SessionAlive != nil
+		hasSession := m.LaneKey == "" && (m.SessionID != "" || m.ChatAddress != "") && deps.SessionAlive != nil
 		if m.PID <= 0 && hasSession {
 			_, l.Restarted = deps.SessionAlive(*m)
 		}

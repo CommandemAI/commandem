@@ -51,6 +51,8 @@ func reportBoard(t *testing.T, base time.Time) *squadron.Squadron {
 		in := squadron.JoinInput{ID: id, Task: "work"}
 		if id == "lead" {
 			in.ChatAddress = "claude@11111111-1111-4111-8111-111111111111"
+			in.LaneKey = "lead-fixture-key"
+			writeSquadronRouteFixture(t, s.Project, in.LaneKey, in.ChatAddress)
 		}
 		if _, err := s.Join(in, base); err != nil {
 			t.Fatal(err)

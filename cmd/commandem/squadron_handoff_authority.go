@@ -19,9 +19,10 @@ func handOffSquadron(s *squadron.Squadron, to string, now time.Time) error {
 	evidence := squadron.HandoffAuthority{CallerLaneKey: callerKey}
 	if callerKey != "" && callerKey == s.CoordinatorBinding.LaneKey {
 		targetKey := s.TrustedMemberLanes[strings.TrimSpace(to)]
-		if _, live := laneid.ResolveLiveLaneKey(targetKey); live {
-			evidence.TargetLaneKey = targetKey
+		if _, err := squadronResolveProjectLane(s.Project, targetKey); err != nil {
+			return err
 		}
+		evidence.TargetLaneKey = targetKey
 	}
 	return s.HandOffBound(to, evidence, now)
 }

@@ -52,7 +52,7 @@ Abbreviations: `C/` = `cmd/commandem/`, `I/` = `internal/`, `M/` = `menubar/Sour
 | `S/announce/` (mailbox) | — | `announce` | **Swift app drains it** | TTL | 0 files | note id |
 | `S/announce_named/` | 1 | `announce --to` | **Swift directly** (`M/NamedAnnounceStore.swift`) | 512 stored, 7 d | 513 files, 2 MB (at cap) | note id + idempotency key |
 | `S/announce_receipts/` | 1 | **Swift app writes** delivery outcomes | `announce --history`; Swift (`M/AnnounceReceiptStore.swift`, `M/MessagingHistory.swift`) | 500 (receipt.go:23) | 500 files, 2 MB (at cap) | correlation id; lane; project |
-| `S/announce_deferred/`, `announce_names.json` | 1 | announce | announce, app | 256 / 128 | 6 files; 6.5 KB | name |
+| `S/announce_deferred/`, `announce_names.json` | 1 / 2 | announce | announce, app | 256 / 128 | 6 files; 6.5 KB | name and durable lane key |
 | `S/board/board.jsonl` + `board_read.json` | JSONL | `tell`, handoff, assist | `board`; **Swift directly** (`M/MessagingHistory.swift`) | **none found** | 2.97 MB, 3,100 rows | none per note found; project name |
 | `S/a2a_ledger.jsonl`, `S/a2a/` | JSONL | `a2a` | `a2a log`, evidence | — | 2 rows; 2 files | correlation |
 | `S/steer/` | files | `steer` | autopilot | 2 h expiry | 6 files | project or run id |

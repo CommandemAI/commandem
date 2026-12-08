@@ -150,7 +150,7 @@ func TestSchemaStampPendingReportPreservesItemsByKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.SchemaVersion != 12 || got.PendingReport == nil || got.PendingReport.NoteID != "pending-note" {
+	if got.SchemaVersion != CurrentSchemaVersion || got.PendingReport == nil || got.PendingReport.NoteID != "pending-note" {
 		t.Fatalf("v11 restamp lost the pending receipt or did not advance the schema: %+v", got)
 	}
 	if !errors.Is(legacyRewrite(t, path, 11), ErrNewerSchema) {
