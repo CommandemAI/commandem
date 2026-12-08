@@ -277,14 +277,15 @@ final class ChatColourLayerTests: XCTestCase {
         let s = style(.balanced)
         let f = TranscriptDoc.fragment(m, style: s)
         let r = (f.string as NSString).range(of: "name")
-        XCTAssertEqual((f.attribute(TranscriptDoc.bandAttr, at: r.location, effectiveRange: nil) as? BandDecoration)?.kind, .line)
+        // Native table cells now carry the header rule.
+        XCTAssertNotNil(TableBlocks.headerRule(f))
         XCTAssertEqual(f.attribute(.foregroundColor, at: r.location, effectiveRange: nil) as? NSColor, s.palette.color(.meta))
-        XCTAssertEqual((f.attribute(TranscriptDoc.bandAttr, at: r.location, effectiveRange: nil) as? BandDecoration)?.isHeader, true)
+        XCTAssertNotNil(TableBlocks.fillAlphaByRow(f)[0])
         let off = TranscriptDoc.fragment(m, style: style(.calm))
         // The header band is structure, not colour: it draws at every level since
         // 8949c2f14 (zebra rows). Only the meta ink belongs to the colour layer.
         let offAt = (off.string as NSString).range(of: "name").location
-        XCTAssertEqual((off.attribute(TranscriptDoc.bandAttr, at: offAt, effectiveRange: nil) as? BandDecoration)?.isHeader, true)
+        XCTAssertNotNil(TableBlocks.headerRule(off))
         XCTAssertNotEqual(off.attribute(.foregroundColor, at: offAt, effectiveRange: nil) as? NSColor, s.palette.color(.meta),
                           "calm keeps the header in body ink")
     }

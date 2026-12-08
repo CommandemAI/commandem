@@ -18,7 +18,8 @@ final class AdmiralProbeClippedChipTests: XCTestCase {
 
     func testProbeSkipsClippedChipAndAimsPartialChipAtItsVisiblePart() throws {
         _ = NSApplication.shared
-        let width: CGFloat = 320
+        // Equal-width chips fit the old five-tab fixture. Crowd the strip past its floor.
+        let width: CGFloat = 180
         let content = NSView(frame: NSRect(x: 0, y: 0, width: width, height: 200))
         let window = OffscreenWindow(contentRect: content.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -32,15 +33,15 @@ final class AdmiralProbeClippedChipTests: XCTestCase {
         content.addSubview(below)
         content.addSubview(container)
         window.setIsVisible(true)
-        let items: [ChatTabStrip.Item] = (0..<5).map { .init(id: $0, title: "Codex Sol \($0)", agent: "codex", busy: false) }
+        let items: [ChatTabStrip.Item] = (0..<12).map { .init(id: $0, title: "Codex Sol \($0)", agent: "codex", busy: false) }
         container.apply(items: items, selected: 0, paneKey: "probe-clip", accent: .systemPurple, style: .glass, dark: true,
                         canStartDrag: false, onSelect: { _ in }, onClose: { _ in }, onAdd: {}, closable: { _ in true },
                         onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil })
         content.layoutSubtreeIfNeeded()
         container.layoutSubtreeIfNeeded()
 
-        let chips = (0..<5).compactMap { container.bar.chipView(for: $0) }
-        XCTAssertEqual(chips.count, 5)
+        let chips = (0..<12).compactMap { container.bar.chipView(for: $0) }
+        XCTAssertEqual(chips.count, 12)
         var sawClipped = false
         for chip in chips {
             let frame = chip.convert(chip.bounds, to: content)
