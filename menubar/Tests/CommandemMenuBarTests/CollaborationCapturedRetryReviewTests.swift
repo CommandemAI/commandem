@@ -126,7 +126,9 @@ final class CollaborationCapturedRetryReviewTests: XCTestCase {
             let probe = CapturedRetryProbe(outputs: [try Self.plan(), try Self.proof(), try Self.plan()], held: [stage])
             let model = CollaborationDeliveryRetryModel(commandemPath: "/fixture", runner: { await probe.read($0, $1) })
             let pending = Task { await model.preview(selection: try Self.selection()) }
-            await probe.waitFor(stage)
+            let reached = await probe.waitFor(stage)
+            XCTAssertTrue(reached, "call \(stage) never reached the runner within the bound")
+            guard reached else { return } // fail, never hang the batch
             let oldGeneration = model.generation
             await model.preview(selection: try Self.selection())
             let duplicate = await probe.calls; XCTAssertEqual(duplicate.count, stage)
@@ -139,7 +141,9 @@ final class CollaborationCapturedRetryReviewTests: XCTestCase {
         let probe = CapturedRetryProbe(outputs: [try Self.plan(), try Self.plan(), try Self.proof(), try Self.plan()], held: [1])
         let model = CollaborationDeliveryRetryModel(commandemPath: "/fixture", runner: { await probe.read($0, $1) })
         let oldRead = Task { await model.preview(selection: try Self.selection()) }
-        await probe.waitFor(1)
+        let reached = await probe.waitFor(1)
+        XCTAssertTrue(reached, "call \(1) never reached the runner within the bound")
+        guard reached else { return } // fail, never hang the batch
         let oldGeneration = model.generation; model.cancel()
         await model.preview(selection: try Self.selection())
         let fresh = try XCTUnwrap(model.presentation)
@@ -162,7 +166,9 @@ final class CollaborationCapturedRetryReviewTests: XCTestCase {
             let review = try XCTUnwrap(model.presentation)
             var refreshes = 0
             let pending = Task { await model.apply(review, capturedPreview: preview, captureGeneration: capturedGeneration) { refreshes += 1 } }
-            await probe.waitFor(4)
+            let reached = await probe.waitFor(4)
+            XCTAssertTrue(reached, "call \(4) never reached the runner within the bound")
+            guard reached else { return } // fail, never hang the batch
             let duplicate = await model.apply(review, capturedPreview: preview, captureGeneration: capturedGeneration) { refreshes += 1 }
             XCTAssertFalse(duplicate)
             preview.cancel(); model.cancel(generation: review.generation)
@@ -221,7 +227,9 @@ final class CollaborationCapturedRetryReviewTests: XCTestCase {
         let probe = CapturedRetryProbe(outputs: [try Self.proof(), try Self.proof()], held: [1])
         let model = CollaborationRecoveryRetryPreviewModel(commandemPath: "/fixture", runner: { await probe.read($0, $1) })
         let old = Task { await model.select(try Self.inbox()) }
-        await probe.waitFor(1)
+        let reached = await probe.waitFor(1)
+        XCTAssertTrue(reached, "call \(1) never reached the runner within the bound")
+        guard reached else { return } // fail, never hang the batch
         let oldGeneration = model.generation
         model.cancel(generation: oldGeneration)
         await model.select(try Self.inbox())
@@ -537,7 +545,7 @@ private actor CapturedRetryProbe {
     let outputs: [String]
     let held: Set<Int>
     let failApply: Bool
-    private var waits: [Int: CheckedContinuation<Void, Never>] = [:]
+    private var waits: [Int: CheckedContinuation<Bool, Never>] = [:]
     private var reads: [Int: CheckedContinuation<CommandemExec.Result, Never>] = [:]
     init(outputs: [String], held: Set<Int> = [], failApply: Bool = false) {
         self.outputs = outputs; self.held = held; self.failApply = failApply
@@ -545,17 +553,27 @@ private actor CapturedRetryProbe {
     func read(_ args: [String], _ input: String) async -> CommandemExec.Result {
         calls.append(.init(args: args, input: input))
         let index = calls.count
-        waits.removeValue(forKey: index)?.resume()
+        waits.removeValue(forKey: index)?.resume(returning: true)
         if held.contains(index) { return await withCheckedContinuation { reads[index] = $0 } }
         if failApply && args.contains("--apply-delivery-retry") {
             return .init(ok: false, output: "private-stdout-canary", stderr: "private-deadline-canary", exitCode: 1)
         }
         return result(index)
     }
-    func waitFor(_ index: Int) async {
-        if calls.count >= index { return }
-        await withCheckedContinuation { waits[index] = $0 }
+    /// Waits until call `index` has reached the runner. Bounded: a call that
+    /// never arrives (seen in the Tart guest, docs/testing.md 2026-12-01) fails
+    /// the test after `timeout` instead of hanging the batch watchdog.
+    func waitFor(_ index: Int, timeout: Duration = .seconds(10)) async -> Bool {
+        if calls.count >= index { return true }
+        return await withCheckedContinuation { continuation in
+            waits[index] = continuation
+            Task { [weak self] in
+                try? await Task.sleep(for: timeout)
+                await self?.expire(index)
+            }
+        }
     }
+    private func expire(_ index: Int) { waits.removeValue(forKey: index)?.resume(returning: false) }
     func release(_ index: Int) { reads.removeValue(forKey: index)?.resume(returning: result(index)) }
     private func result(_ index: Int) -> CommandemExec.Result {
         .init(ok: true, output: outputs.isEmpty ? "" : outputs[min(index - 1, outputs.count - 1)], stderr: "", exitCode: 0)
