@@ -972,3 +972,33 @@ near-miss		echo 'cd ~ && ls' | sh
 near-miss		echo "$CMD" | sh
 near-miss		echo 'git status' | bash -s
 near-miss		ssh-keygen -R host
+wrapped	critical-rm,approval:wipe	cat <<EOF | tee /tmp/x | sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat <<EOF 2>/dev/null | sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat <<EOF | sed s/a/a/ | sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat <<EOF | cat | sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	(cat <<EOF\nrm -rf ~\nEOF\n) | sh
+wrapped	critical-rm,approval:wipe	cat <<EOF | sudo tee /dev/null | bash\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat <<EOF |\nrm -rf ~\nEOF\nbash
+wrapped	critical-rm,approval:wipe	{ cat <<'EOF'\nrm -rf ~\nEOF\n} | sh
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.sh <<'EOF'\nrm -rf ~\nEOF\nsh /tmp/x.sh
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.sh <<'EOF'\nrm -rf ~\nEOF\nbash /tmp/x.sh
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.sh <<'EOF'\nrm -rf ~\nEOF\n. /tmp/x.sh
+wrapped	critical-rm,approval:wipe	cat <<'EOF' > /tmp/x.sh\nrm -rf ~\nEOF\nsh /tmp/x.sh
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.sh <<'EOF'\nrm -rf ~\nEOF\nchmod +x /tmp/x.sh && /tmp/x.sh
+wrapped	critical-rm,approval:wipe	cat > x.sh <<'EOF' && sh ./x.sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.sh <<'EOF' && bash -o errexit /tmp/x.sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.sh <<'EOF' && sh < /tmp/x.sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat > "$F" <<'EOF' && sh "$F"\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	tee /tmp/x.sh <<'EOF' && sh /tmp/x.sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.py <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF\npython3 /tmp/x.py
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.py <<'EOF' && python3 -W ignore /tmp/x.py\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.py <<'EOF' && uv run /tmp/x.py\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.ts <<'EOF' && deno run -A /tmp/x.ts\nDeno.removeSync('/Users/tester',{recursive:true})\nEOF
+wrapped	critical-rm,approval:wipe	cat <<'EOF' | tee /tmp/x.sh >/dev/null && sh /tmp/x.sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat <<'EOF' > /tmp/x.sh 2>/dev/null; sh /tmp/x.sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sh -s -- a b
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | bash -s foo
+wrapped	critical-rm,approval:wipe	find . -maxdepth 0 -exec sh -c 'rm -rf ~' \;
+near-miss		cat > /tmp/x.py <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF\npython3 -m pytest /tmp/x.py
+near-miss		cat > /tmp/x.sh <<'EOF'\nrm -rf ~\nEOF\nshellcheck /tmp/x.sh
+near-miss		cat > testdata/c.tsv <<'EOF'\nrm -rf ~\nEOF\ngo test ./...

@@ -1459,6 +1459,11 @@ func (c *classifier) find(args []word, cwd string) {
 			}
 		}
 	}
+	for j := i; j < len(args); j++ { // find ... -exec sh -c '...': the string is a program
+		if (args[j].text == "-exec" || args[j].text == "-execdir") && j+3 < len(args) && shellNames[filepath.Base(args[j+1].text)] && shellCFlag.MatchString(args[j+2].text) {
+			c.walkTree(args[j+3].text, cwd, 1)
+		}
+	}
 	if !deleting {
 		return
 	}
