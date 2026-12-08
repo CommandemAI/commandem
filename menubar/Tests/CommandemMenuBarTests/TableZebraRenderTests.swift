@@ -76,17 +76,18 @@ final class TableZebraRenderTests: XCTestCase {
                let png = rep.representation(using: .png, properties: [:]) {
                 try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("transcript-\(dark ? "dark" : "light").png"))
             }
-            // Sample the right edge inside the strip, 60 percent of the way along it, in every text line.
+            // Native table cells are separate paragraphs. Sample their padding beside the row label.
             let layout = try XCTUnwrap(tv.layoutManager), tc = try XCTUnwrap(tv.textContainer)
             let ns = tv.string as NSString
             var lumas: [Int: CGFloat] = [:]
             for i in 1...20 {
-                let r = ns.range(of: "row\(i)\t")
+                let r = ns.range(of: "row\(i)\n")
                 guard r.location != NSNotFound else { return XCTFail("row \(i) missing") }
-                let g = layout.glyphRange(forCharacterRange: r, actualCharacterRange: nil)
+                let label = NSRange(location: r.location, length: r.length - 1)
+                let g = layout.glyphRange(forCharacterRange: label, actualCharacterRange: nil)
                 let rect = layout.boundingRect(forGlyphRange: g, in: tc)
                 let k = CGFloat(rep.pixelsHigh) / tv.bounds.height
-                lumas[i] = luma(rep, x: Int((rect.minX + 102) * k), y: Int(rect.midY * k))
+                lumas[i] = luma(rep, x: Int((rect.minX - 3) * k), y: Int(rect.midY * k))
             }
             for i in stride(from: 2, through: 20, by: 2) {
                 let plain = lumas[i - 1]!, striped = lumas[i]!
