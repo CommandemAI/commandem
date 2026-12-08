@@ -961,6 +961,22 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		log.Warnf("chatperm: approval registry write failed; inline card remains available: %v", err)
 	}
 
+	// Every row that ends this asked call says why it was asked: the approval
+	// id, the layer that asked, its reason, the classifier cause and the
+	// pattern the card offered (2026-12-08: a timed-out ask recorded only
+	// "timed out"). Instrument only; the decision is unchanged.
+	askAudit := func(e auditEntry) {
+		e.ID = firstNonEmpty(e.ID, id)
+		e.Cause = firstNonEmpty(e.Cause, cause)
+		e.ApprovalSource = firstNonEmpty(e.ApprovalSource, card.ApprovalSource)
+		e.ApprovalReason = firstNonEmpty(e.ApprovalReason, card.ApprovalReason)
+		e.Pattern = firstNonEmpty(e.Pattern, card.Pattern)
+		if e.Prompted == nil {
+			prompted := true // a card was presented for this call
+			e.Prompted = &prompted
+		}
+		g.audit(e)
+	}
 	g.emit(card)
 	recordApproval(evidence, "presented", "", "provider", "", "chat")
 	resolved := func(d permDecision) {
@@ -976,9 +992,10 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// did not. Idempotent Swift-side (id match -> clear, else no-op).
 		g.emit(ChatEvent{Event: "confirm_resolved",
 			Ts: time.Now().UTC().Format(time.RFC3339), ConfirmID: id})
-		g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
+		askAudit(auditEntry{Project: g.project, Tool: p.ToolName,
 			Preview: firstNonEmpty(hookApprovalAuditPreview(p), preview), Kind: auditKind, Decision: d.Decision, Reason: d.Reason,
-			ID: id, ApprovalSource: card.ApprovalSource, ApprovalReason: card.ApprovalReason})
+			ID: id, ApprovalSource: card.ApprovalSource, ApprovalReason: card.ApprovalReason,
+			Resolution: ResolutionOwnerDecision, Decider: "owner"})
 		// Log an approved escalation: a normally-blocked tool ran because the
 		// human said so (the doctrine: escalations are explicit AND logged).
 		if isFloor && d.Decision == "allow" {
@@ -1033,15 +1050,15 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// answer. Floor/elevated/ask still fail closed.
 		if (!managed || attached) && g.tier.isBypassTier() && !isFloor && !isElevated && !isPolicyAsk {
 			recordApproval(evidence, "resolved", "allow", "session_end", "", "provider")
-			g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
+			askAudit(auditEntry{Project: g.project, Tool: p.ToolName,
 				Preview: preview, Kind: auditKind, Decision: "allow",
-				Reason: "auto (bypass tier; chat ended, safe call)"})
+				Reason: "auto (bypass tier; chat ended, safe call)", Resolution: ResolutionChatEnded, Decider: "policy"})
 			writeDecision(conn, permDecision{Decision: "allow"})
 			return
 		}
 		recordApproval(evidence, "resolved", "deny", "session_end", "", "provider")
-		g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
-			Preview: preview, Kind: auditKind, Decision: "deny", Reason: "chat ended"})
+		askAudit(auditEntry{Project: g.project, Tool: p.ToolName,
+			Preview: preview, Kind: auditKind, Decision: "deny", Reason: "chat ended", Resolution: ResolutionChatEnded})
 		writeDecision(conn, permDecision{Decision: "deny",
 			Reason: "commandem: chat ended before you decided"})
 	case <-timer.C:
@@ -1069,9 +1086,9 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// closed; those need a real human decision by design.
 		if (!managed || attached) && g.tier.isBypassTier() && !isFloor && !isElevated && !isPolicyAsk {
 			recordApproval(evidence, "expired", "allow", "timeout", "", "provider")
-			g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
+			askAudit(auditEntry{Project: g.project, Tool: p.ToolName,
 				Preview: preview, Kind: auditKind, Decision: "allow",
-				Reason: "auto (bypass tier; timed out, safe call)"})
+				Reason: "auto (bypass tier; timed out, safe call)", Resolution: ResolutionTimeout, Decider: "policy"})
 			writeDecision(conn, permDecision{Decision: "allow"})
 			return
 		}
@@ -1098,8 +1115,8 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			line.ToolInput = expiredApprovalPreview(preview)
 		}
 		g.emit(line)
-		g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
-			Preview: preview, Kind: auditKind, Decision: "deny", Reason: explanation})
+		askAudit(auditEntry{Project: g.project, Tool: p.ToolName,
+			Preview: preview, Kind: auditKind, Decision: "deny", Reason: explanation, Resolution: ResolutionTimeout})
 		writeDecision(conn, permDecision{Decision: "deny",
 			Reason: "commandem: approval " + explanation})
 	}
@@ -2058,6 +2075,8 @@ type auditEntry struct {
 	Stage          string `json:"stage,omitempty"`
 	ApprovalSource string `json:"approval_source,omitempty"`
 	ApprovalReason string `json:"approval_reason,omitempty"`
+	// Pattern is the always-allow pattern the asking card offered (additive).
+	Pattern string `json:"pattern,omitempty"`
 
 	// Package FA-2 (additive, all optional; an old row has none of them).
 	// Rule is the canonical entry that decided the call (Bash(ssh:*)) or a
