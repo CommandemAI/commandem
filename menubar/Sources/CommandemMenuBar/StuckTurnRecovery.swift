@@ -71,7 +71,10 @@ enum StuckTurnProbe {
         }
         guard let lastHuman = entries.lastIndex(where: \.human) else { return .unknown }
         let after = entries[(lastHuman + 1)...]
-        guard let last = after.last, last.assistant, last.stop == "end_turn" else { return .running }
+        // Every stop reason that ends a turn is an end event; only tool_use, max_tokens or no assistant record
+        // after the last human message mean work was cut off.
+        guard let last = after.last, last.assistant, let stop = last.stop,
+              ["end_turn", "stop_sequence", "refusal"].contains(stop) else { return .running }
         return .ended(texts: after.flatMap(\.texts), endedAt: last.at)
     }
 
@@ -169,6 +172,20 @@ enum StuckTurnLocator {
         guard sessionID.range(of: #"^[A-Za-z0-9][A-Za-z0-9-]{7,63}$"#, options: .regularExpression) != nil else { return nil }
         let url = home.appendingPathComponent(".gemini/antigravity-cli/brain/\(sessionID)/.system_generated/logs/transcript.jsonl")
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// Grok keeps `<GROK_HOME or ~/.grok>/sessions/<percent-encoded cwd>/<id>/chat_history.jsonl`. Read-only;
+    /// nil unless the id is a plain identifier and exactly one saved session claims it.
+    static func grokTranscript(sessionID: String, home: URL, environment: [String: String] = [:]) -> URL? {
+        guard sessionID.range(of: #"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"#, options: .regularExpression) != nil else { return nil }
+        let custom = (environment["GROK_HOME"] ?? "").trimmingCharacters(in: .whitespaces)
+        let base = custom.hasPrefix("/") ? URL(fileURLWithPath: custom, isDirectory: true)
+            : home.appendingPathComponent(".grok", isDirectory: true)
+        let root = base.appendingPathComponent("sessions", isDirectory: true)
+        let dirs = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        let matches = dirs.map { $0.appendingPathComponent(sessionID, isDirectory: true).appendingPathComponent("chat_history.jsonl") }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        return matches.count == 1 ? matches.first : nil
     }
 
     /// Gemini keeps `<home>/.gemini/tmp/<project>/chats/session-<time>-<first 8 of id>.jsonl`; its first line

@@ -94,6 +94,29 @@ enum UnplannedTurnProbe {
                 return type == "USER_INPUT" || type == "GENERIC" ? .cutOff : .unknown
             }
             return .unknown
+        case "grok":
+            // Grok Build's chat_history.jsonl (one record per message, reasoning records between). The newest
+            // record that is not reasoning or a synthetic system reminder decides: an assistant message with text
+            // and no tool call is the finished answer; a real user message, a tool call or a tool result means work
+            // was cut off. Anything else proves nothing, so it is unknown and nothing is resent.
+            for line in lines.reversed() {
+                guard let o = object(line), let type = o["type"] as? String else { continue }
+                switch type {
+                case "reasoning", "system": continue
+                case "user":
+                    if o["synthetic_reason"] is String { continue }
+                    return .cutOff
+                case "tool_result": return .cutOff
+                case "assistant":
+                    let calls = o["tool_calls"]
+                    let hasCalls = (calls as? [Any]).map { !$0.isEmpty } ?? ((calls as? String).map { !$0.isEmpty && $0 != "[]" } ?? false)
+                    if hasCalls { return .cutOff }
+                    let text = (o["content"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    return text.isEmpty ? .unknown : .finished
+                default: continue
+                }
+            }
+            return .unknown
         case "gemini":
             // Gemini CLI's saved session (~/.gemini/tmp/<project>/chats/session-*.jsonl): one record per message,
             // plus $set bookkeeping. A model message with text and no tool call is the finished answer; a user
@@ -156,9 +179,9 @@ enum UnplannedTurnLocator {
                       environment: [String: String]) -> UnplannedTurnState {
         let url: URL?
         switch agent {
-        // Grok keeps no transcript Commandem reads: a lane that reached this check was interrupted, so treat it
-        // as cut off. The owner's Stop and approval marks still win in UnplannedResumePolicy.decide.
-        case "grok": return .cutOff
+        // Grok: <GROK_HOME or ~/.grok>/sessions/<encoded cwd>/<id>/chat_history.jsonl. No transcript, no verdict:
+        // a lane without end-event evidence is unknown, never assumed cut off (that looped, 2026-12-08).
+        case "grok": url = StuckTurnLocator.grokTranscript(sessionID: session, home: home, environment: environment)
         case "claude": url = StuckTurnLocator.claudeTranscript(sessionID: session, home: home)
         case "antigravity": url = StuckTurnLocator.antigravityTranscript(sessionID: session, home: home)
         case "gemini": url = StuckTurnLocator.geminiSession(sessionID: session, home: home)
