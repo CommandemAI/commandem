@@ -28,6 +28,8 @@ func TestGrokSandboxProfileWritesLockFiles(t *testing.T) {
 		mailbox,
 		filepath.Join(state, "squadrons"),
 		filepath.Join(state, "slots"),
+		filepath.Join(state, "workbench-reservations"),
+		filepath.Join(state, "workbenches"),
 	}
 	benches := filepath.Join(root, "Code", "worktrees")
 	for _, dir := range append(coordination, benches) {
