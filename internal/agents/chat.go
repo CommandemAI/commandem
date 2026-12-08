@@ -2271,6 +2271,14 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 	// So: skip the peek entirely for a fresh session, and bound it with a
 	// read deadline when resuming.
 	discloseClaudeSandbox := func() {
+		if opts.Autonomy == AutonomyFull && gate != nil {
+			// Custom auto: say what it lifts at spawn (blocker 5).
+			profile := sandbox.NoSandbox
+			if _, confined := sandbox.ApprovedSpawnRoots(ctx); confined {
+				profile = "seatbelt"
+			}
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: sandbox.SpawnDisclosure{Profile: profile}.CustomAutoNotice(customAutoLifted())})
+		}
 		if roots, confined := sandbox.ApprovedSpawnRoots(ctx); confined {
 			mode := opts.Mode
 			if mode == "" {

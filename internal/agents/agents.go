@@ -1951,3 +1951,15 @@ func claudeRateLimitRefusal(ev ChatEvent) string {
 	}
 	return msg
 }
+
+// customAutoLifted names the outward tools Custom auto runs without a card:
+// the liftable (non-floor) entries of the risky-tool list.
+func customAutoLifted() []string {
+	var out []string
+	for _, entry := range agentpolicy.RiskyToolDenylist {
+		if !agentpolicy.ProtectedFloor[entry] {
+			out = append(out, agentpolicy.FriendlyName(entry))
+		}
+	}
+	return out
+}
