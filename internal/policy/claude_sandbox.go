@@ -144,7 +144,7 @@ func SnapshotClaudeSandbox(workingDir string) ClaudeSandbox {
 	for _, m := range byKey {
 		matches = append(matches, m)
 	}
-	sort.Slice(matches, func(i, j int) bool {
+	sort.SliceStable(matches, func(i, j int) bool {
 		if len(matches[i].key) != len(matches[j].key) {
 			return len(matches[i].key) < len(matches[j].key)
 		}
