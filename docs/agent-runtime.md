@@ -493,3 +493,22 @@ that deletes the home folder, an encoded path or a program that writes the file
 for the agent is not seen (the corpus records these as the `script` class). The
 sandbox (`autopilot --sandbox` or an engine's native sandbox) is the boundary.
 The labeled corpus is `internal/agentpolicy/testdata/floorclasses_corpus.tsv`.
+
+## Publishing matcher (YO-2)
+
+`agentpolicy.PublishingMatch(tool, command, candidates...)`
+(`internal/agentpolicy/publishing.go`) names a call that publishes a package
+(`package_publish`), makes a repository public (`repo_visibility`) or deploys to
+a public place (`public_deploy`). It runs on every shell segment and through
+wrappers (`env`, `sudo`, `xargs`, `sh -c`, `eval`, `npx`, `pnpm dlx`, `uvx`,
+`poetry run`, `bundle exec`, `python -m twine`), absolute paths, `&&` chains and
+interpreter code that embeds a shell string. It is lexical, by name, best
+effort: a deploy done by a script (`make release`, `./deploy.sh`) is not seen,
+and an owner who needs certainty keeps a Deny rule, which no mode overrides.
+`--dry-run` counts as publishing by default (`PublishingDryRunIsPublishing`,
+pending the owner's agreement). A `git push` to a remote in
+`PublishingOptions.PublicMirrors` (empty by default) is a visibility change.
+Deploy-shaped cloud verbs (`aws s3 cp` to `s3://`, `gcloud run deploy`, `az
+webapp deploy`) count unless `ExcludeCloudDeploys`. The labeled corpus is
+`internal/agentpolicy/testdata/publishing_corpus.tsv`; nothing consumes the
+matcher yet (YO-4 wires it).
