@@ -1706,6 +1706,10 @@ final class CommandemChat {
     /// The settings the next restart of this chat launches with (test seam).
     var startArgsForRestart: StartArgs? { lastStartArgs }
 
+    // Captured at successful launch or transport adoption. Reading the meter
+    // does not inspect the ledger or preferences on the render path.
+    private(set) var composerProcessAccount: (project: String, agent: String, account: String)?
+
     var startedAccount: (agent: String, account: String)? {
         lastStartArgs.map { ($0.agent, $0.account.isEmpty ? "default" : $0.account) }
     }
@@ -1967,7 +1971,7 @@ final class CommandemChat {
         // checks this child before registration; it is not a liveness claim.
         attachLaneLedger(ChatProcessLedger.bind(
             pid: p.processIdentifier, project: project, agent: agent, preferenceKey: preferenceKey,
-            address: address, account: startedAccount?.account, initialMetadata: initial,
+            address: address, account: composerProcessAccount?.account ?? startedAccount?.account, initialMetadata: initial,
             staffLaunch: staffLaunch,
             stillCurrent: { [p] in p.isRunning }), ephemeral: ephemeral)
         // ChatLaneLifecycle's OWN tracked transportDir/generation start nil
@@ -3429,6 +3433,8 @@ final class CommandemChat {
             usesEphemeralRetention: privacyMode.usesEphemeralRetention)
         p.environment = env
 
+        let launchedAccount = ComposerMeterAccount.processAccount(arguments: p.arguments ?? [])
+
         // Mission m-60289f3a (chat-survive-app-recovery), default OFF
         // (ChatTransportPrefs.enabled): spawn a SEPARATE, long-lived HOST
         // process (unchanged `commandem chat --transport unix-v1` -- the
@@ -3500,6 +3506,7 @@ final class CommandemChat {
         // preferenceKey carries the exact pane/tab namespace so a reconciled
         // orphan can be attributed to the one tab it belonged to (session-
         // restore reliability, 2026-10-12) -- not just "this project".
+        composerProcessAccount = (project, isClaude ? "claude" : agent, launchedAccount)
         bindLaneLedger(process: p, project: project, agent: agent,
                        address: laneAddress, ephemeral: privacyMode.usesEphemeralRetention, mode: mode)
         process = p
@@ -3591,7 +3598,7 @@ final class CommandemChat {
     /// own "already live" guard.
     func adoptTransportProcess(_ p: Process, inPipe: Pipe, outPipe: Pipe, leftover: Data = Data(),
                                project: String, agent: String, transportDir: String,
-                               transportGeneration: UInt64, commandemPath: String?) {
+                               transportGeneration: UInt64, commandemPath: String?, ledgerAccount: String? = nil) {
         guard process == nil, p.isRunning else { return }
         beginRecoveryStream(project: project, privacyMode: .standard)
         retireSavedHistory()
@@ -3604,8 +3611,14 @@ final class CommandemChat {
         // The adopted process runs on the tab's saved account. Recording
         // "default" made a later restart omit --account, so the provider used
         // another home and could not find the conversation (2026-12-06).
-        let adoptedAccount = AgentAccountPrefs.supports(agent)
-            ? AgentAccountPrefs.account(agent: agent, for: project, preferenceKey: preferenceKey) : "default"
+        let runtimeAccount = ComposerMeterAccount.processAccount(
+            ledgerAccount: ledgerAccount, arguments: p.arguments ?? [])
+        composerProcessAccount = (project, agent, runtimeAccount)
+        let hasAccountEvidence = ledgerAccount?.isEmpty == false || (p.arguments ?? []).contains {
+            $0 == "--account" || $0.hasPrefix("--account=")
+        }
+        let adoptedAccount = hasAccountEvidence || !AgentAccountPrefs.supports(agent) ? runtimeAccount
+            : AgentAccountPrefs.account(agent: agent, for: project, preferenceKey: preferenceKey)
         // Mode, model and effort come from the same saved tab settings, so a
         // restart of an adopted chat does not fall back to defaults.
         let pk = preferenceKey ?? project
@@ -3623,7 +3636,7 @@ final class CommandemChat {
         initial.autonomy = Self.ledgerAutonomy(mode: adoptedMode, agent: agent)
         attachLaneLedger(ChatProcessLedger.bind(
             pid: p.processIdentifier, project: project, agent: agent, preferenceKey: preferenceKey,
-            address: agent + "@" + announceLaneID, initialMetadata: initial,
+            address: agent + "@" + announceLaneID, account: runtimeAccount, initialMetadata: initial,
             stillCurrent: { [p] in p.isRunning }), ephemeral: false)
         // See bindLaneLedger's matching call: ChatLaneLifecycle's own tracked
         // fields start nil regardless of `initial` above, so the first
