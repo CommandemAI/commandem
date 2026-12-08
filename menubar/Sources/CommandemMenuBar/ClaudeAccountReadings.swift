@@ -32,7 +32,7 @@ final class ClaudeAccountReadings {
         switch (capturedAt(current), capturedAt(incoming)) {
         case let (c?, i?): return i >= c ? incoming : current
         case (nil, _?): return incoming
-        case (_?, nil): return current
+        case (_?, nil): return incoming
         case (nil, nil): return incoming
         }
     }
