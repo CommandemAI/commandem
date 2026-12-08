@@ -23,6 +23,7 @@ func siteLaunchReviewedHTMLFiles() []string {
 		"guide-conversations.html",
 		"guide-first-project.html",
 		"guide-handoff.html",
+		"guide-modes.html",
 		"guide-saved-views.html",
 		"guide-verified-run.html",
 		"index.html",
@@ -120,6 +121,7 @@ guide-collaboration.html
 guide-conversations.html
 guide-first-project.html
 guide-handoff.html
+guide-modes.html
 guide-saved-views.html
 guide-verified-run.html
 index.html
