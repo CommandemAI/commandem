@@ -893,8 +893,8 @@ enum ChatLiveSessionPrefs {
 
     static func set(_ id: String, for project: String, agent: String = "claude",
                     preferenceKey: String? = nil) {
-        TestPrefsOverride.defaults.set(id,
-            forKey: key(project, agent: agent, preferenceKey: preferenceKey))
+        let storageKey = key(project, agent: agent, preferenceKey: preferenceKey)
+        TestPrefsOverride.defaults.set(id, forKey: storageKey)
     }
 
     static func clear(for project: String, agent: String = "claude",
