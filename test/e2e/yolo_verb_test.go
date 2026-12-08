@@ -34,7 +34,7 @@ func TestYOLOVerb(t *testing.T) {
 		}
 	}
 	out, _, code = c.run("yolo", "on", "--json")
-	if code != 0 || !strings.Contains(out, "commandem://yolo") {
-		t.Fatalf("yolo on must point at the app: exit=%d out=%q", code, out)
+	if code != 0 || !strings.Contains(out, `"confirm_in_app"`) || !strings.Contains(out, "Access menu") {
+		t.Fatalf("yolo on must say where to turn it on in the app: exit=%d out=%q", code, out)
 	}
 }
