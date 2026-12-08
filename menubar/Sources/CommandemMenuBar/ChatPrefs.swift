@@ -82,6 +82,10 @@ enum ChatModePrefs {
     // stored "dontAsk" gracefully falls back to "default"). The CLI's
     // `--mode` still accepts every valid claude mode for power users.
     static let all = ["plan", "default", "acceptEdits", "auto", "bypassPermissions"]
+    /// Modes removed from the picker (legacy_only in contract/agent_modes.json).
+    /// A tab still stored in one shows "Legacy"; the stored value is kept.
+    static let legacyModes: Set<String> = ["dontAsk"]
+    static let legacyLabel = "Legacy"
     static let defaultKey = "commandem.defaultChatMode"
     private static func legacyKey(_ p: String) -> String { "commandem.chatMode.\(p)" }
     private static func key(_ p: String, _ agent: String) -> NumberedChatPreferenceKey {
@@ -111,6 +115,7 @@ enum ChatModePrefs {
     }
 
     static func providerLabel(_ mode: String, agent: String) -> String {
+        if legacyModes.contains(mode) { return legacyLabel }
         let effectiveMode = effective(mode, agent: agent)
         if agent == "gemini" {
             switch effectiveMode {
@@ -136,6 +141,7 @@ enum ChatModePrefs {
         }
     }
     static func badgeLabel(_ mode: String, agent: String) -> String {
+        if legacyModes.contains(mode) { return legacyLabel }
         switch effective(mode, agent: agent) {
         case "plan": return "Plan"
         case "acceptEdits": return "Edits"
@@ -183,7 +189,7 @@ enum ChatModePrefs {
         case "default": return "Ask each"
         case "acceptEdits": return "Auto-edit"
         case "auto", "bypassPermissions": return providerLabel(m, agent: "claude")
-        case "dontAsk": return "Don't-ask"
+        case _ where legacyModes.contains(m): return legacyLabel
         default: return m
         }
     }

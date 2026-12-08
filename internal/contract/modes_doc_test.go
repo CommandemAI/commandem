@@ -1,7 +1,9 @@
 package contract_test
 
 import (
+	"html"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -14,6 +16,7 @@ import (
 // COMMANDEM_UPDATE_GOLDEN=1 go test ./internal/contract/ -run TestModesDocAgentTable
 
 const (
+	modesSitePath = "../../gallery/guide-modes.html"
 	modesDocPath  = "../../docs/modes.md"
 	modesDocBegin = "<!-- BEGIN GENERATED agent table: edit contract/agent_modes.json, not this table -->"
 	modesDocEnd   = "<!-- END GENERATED agent table -->"
@@ -44,7 +47,9 @@ var modesDocReasons = map[string]string{
 	"edits_option_unsupported":     "not offered: the agent has no edits-only setting",
 }
 
-func renderModesDocTable(t *testing.T) string {
+// modesDocCells is the table as plain cells: Markdown inline code in
+// backticks and a "**Default.** " lead, before any page formatting.
+func modesDocCells(t *testing.T) [][]string {
 	t.Helper()
 	table, err := contract.ChatAgentModes()
 	if err != nil {
@@ -55,22 +60,13 @@ func renderModesDocTable(t *testing.T) string {
 	}
 	readContract(t, "../../contract/vocab.json", &vocab)
 
-	var b strings.Builder
-	b.WriteString("| Agent |")
-	for _, c := range modesDocColumns {
-		b.WriteString(" " + c.name + " |")
-	}
-	b.WriteString("\n|---|")
-	for range modesDocColumns {
-		b.WriteString("---|")
-	}
-	b.WriteString("\n")
+	var rows [][]string
 	for _, a := range modesDocAgents {
 		row, ok := table.Agents[a.id]
 		if !ok {
 			t.Fatalf("MODES_DOC_AGENT_MISSING: %s not in agent_modes.json", a.id)
 		}
-		b.WriteString("| " + a.name + " |")
+		cells := []string{a.name}
 		for _, c := range modesDocColumns {
 			var cell string
 			if reason, off := row.Unavailable[c.id]; off {
@@ -96,6 +92,28 @@ func renderModesDocTable(t *testing.T) string {
 					cell = "**Default.** " + cell
 				}
 			}
+			cells = append(cells, cell)
+		}
+		rows = append(rows, cells)
+	}
+	return rows
+}
+
+func renderModesDocTable(t *testing.T) string {
+	t.Helper()
+	var b strings.Builder
+	b.WriteString("| Agent |")
+	for _, c := range modesDocColumns {
+		b.WriteString(" " + c.name + " |")
+	}
+	b.WriteString("\n|---|")
+	for range modesDocColumns {
+		b.WriteString("---|")
+	}
+	b.WriteString("\n")
+	for _, cells := range modesDocCells(t) {
+		b.WriteString("|")
+		for _, cell := range cells {
 			b.WriteString(" " + strings.ReplaceAll(cell, "|", "\\|") + " |")
 		}
 		b.WriteString("\n")
@@ -103,8 +121,45 @@ func renderModesDocTable(t *testing.T) string {
 	return b.String()
 }
 
+var modesDocCode = regexp.MustCompile("`([^`]*)`")
+
+// renderModesSiteTable is the same table as HTML for the site page.
+func renderModesSiteTable(t *testing.T) string {
+	t.Helper()
+	inline := func(cell string) string {
+		cell = html.EscapeString(cell)
+		cell = modesDocCode.ReplaceAllString(cell, "<code>$1</code>")
+		return strings.Replace(cell, "**Default.**", "<strong>Default.</strong>", 1)
+	}
+	var b strings.Builder
+	b.WriteString("<table><thead><tr><th>Agent</th>")
+	for _, c := range modesDocColumns {
+		b.WriteString("<th>" + html.EscapeString(c.name) + "</th>")
+	}
+	b.WriteString("</tr></thead><tbody>\n")
+	for _, cells := range modesDocCells(t) {
+		b.WriteString("<tr><th>" + html.EscapeString(cells[0]) + "</th>")
+		for _, cell := range cells[1:] {
+			b.WriteString("<td>" + inline(cell) + "</td>")
+		}
+		b.WriteString("</tr>\n")
+	}
+	b.WriteString("</tbody></table>\n")
+	return b.String()
+}
+
 func TestModesDocAgentTable(t *testing.T) {
-	want := renderModesDocTable(t)
+	checkModesGenerated(t, modesDocPath, renderModesDocTable(t))
+}
+
+// The site copy of the Modes page carries the same table, generated the
+// same way, so the site cannot drift from the picker either.
+func TestModesSiteAgentTable(t *testing.T) {
+	checkModesGenerated(t, modesSitePath, renderModesSiteTable(t))
+}
+
+func checkModesGenerated(t *testing.T, modesDocPath, want string) {
+	t.Helper()
 	data, err := os.ReadFile(modesDocPath)
 	if err != nil {
 		t.Fatalf("MODES_DOC_MISSING: %v", err)
@@ -125,7 +180,7 @@ func TestModesDocAgentTable(t *testing.T) {
 		}
 		return
 	}
-	t.Fatalf("MODES_DOC_DRIFT: docs/modes.md agent table differs from contract/agent_modes.json.\nwant:\n%s\ngot:\n%s", want, got)
+	t.Fatalf("MODES_DOC_DRIFT: %s agent table differs from contract/agent_modes.json.\nwant:\n%s\ngot:\n%s", modesDocPath, want, got)
 }
 
 // No em-dashes in the page (owner rule for user-facing text).
