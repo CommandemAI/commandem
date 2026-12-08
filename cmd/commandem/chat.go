@@ -42,6 +42,12 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: chat is refused inside an unattended agent run or plugin.")
 		return 1
 	}
+	if refusedInsideChatLane("chat") {
+		return 1
+	}
+	// Every process this proxy's agent spawns inherits the marker, so a nested
+	// chat, ask or autopilot started by the agent is refused (Fable B1).
+	_ = os.Setenv(chatLaneMarkerEnv, "1")
 	restorePipeSignals := protectChatTransportSignals()
 	defer restorePipeSignals()
 	if err := validateChatPrivacyOverrideEntry(cmd); err != nil {
