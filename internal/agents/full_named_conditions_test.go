@@ -107,3 +107,23 @@ func TestFullNamedEntryRefusedNamedUnattendedAndPlugin(t *testing.T) {
 		t.Fatalf("FULL_NAMED_PLUGIN: %+v", d)
 	}
 }
+
+// The same glued forms through the Claude gate and the engine block.
+func TestApproveAllGluedFieldFlagsStop(t *testing.T) {
+	dir := t.TempDir()
+	for _, cmd := range []string{
+		"gh api -X PATCH repos/o/r --field=visibility=$V",
+		"gh api -X PATCH repos/o/r -fvisibility=$V",
+		"gh api -X PATCH repos/o/r -Fvisibility=@v.txt",
+		"gh api -X PATCH repos/o/r --raw-field=private=$P",
+	} {
+		if why := approveAllEngineBlock(cmd, nil, dir); why == "" {
+			t.Errorf("ENGINE_GLUED_FIELD_MISSED: %q", cmd)
+		}
+		f := newFullAccessFixture(t, AutonomyGuarded, false, "")
+		f.g.approveAll = true
+		if d := f.ask(t, "Bash", map[string]string{"command": cmd}); d.Decision == "allow" {
+			t.Errorf("GATE_GLUED_FIELD_ALLOWED: %q -> %+v", cmd, d)
+		}
+	}
+}
