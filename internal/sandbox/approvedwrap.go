@@ -34,6 +34,15 @@ func WrapWithApprovedRoots(name string, args, baseline, approved, protected []st
 // WrapWithApprovedPaths also permits exact files, including lock files that
 // are created and renamed by Git and the roadmap store.
 func WrapWithApprovedPaths(name string, args, baseline, approved, files, protected []string, loopbackOnly bool, privateReads ...string) (string, []string, error) {
+	return WrapWithApprovedEntries(name, args, baseline, approved, files, protected, nil, loopbackOnly, privateReads...)
+}
+
+// WrapWithApprovedEntries is WrapWithApprovedPaths plus protected ENTRIES:
+// exact paths whose own directory entry may not be created, renamed, replaced
+// or removed, even when that path is a directory whose contents stay writable
+// (a repository's .git directory: moving it aside and putting a .git file in
+// its place would redirect git's config and hooks).
+func WrapWithApprovedEntries(name string, args, baseline, approved, files, protected, entries []string, loopbackOnly bool, privateReads ...string) (string, []string, error) {
 	if !Available() {
 		return "", nil, errors.New("requested sandbox is unavailable; refusing to start without confinement")
 	}
@@ -62,5 +71,13 @@ func WrapWithApprovedPaths(name string, args, baseline, approved, files, protect
 		fmt.Fprintf(&profile, `(allow file-write* (literal %q))`, file)
 	}
 	confined := augmentProfileWithProtectedPaths(profile.String(), protected)
+	var entryRules strings.Builder
+	for _, entry := range entries {
+		if filepath.Clean(entry) != entry || !filepath.IsAbs(entry) {
+			return "", nil, errors.New("protected entry must be a canonical absolute path")
+		}
+		fmt.Fprintf(&entryRules, `(deny file-write* (literal %q))`, entry)
+	}
+	confined += entryRules.String()
 	return sandboxExecPath, append([]string{"-p", denyAgentReads(confined, privateReads), name}, args...), nil
 }
