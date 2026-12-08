@@ -995,6 +995,8 @@ func TestGrokACPFailureNamesItsCause(t *testing.T) {
 		{"disconnect", fmt.Errorf("Grok Build ACP disconnected before turn completion: %w", errors.New(grokSyntheticDiagnostic)), "disconnected"},
 		{"timeout", fmt.Errorf("Grok Build ACP session/load timed out"), "timeout"},
 		{"malformed", fmt.Errorf("Grok Build ACP returned a malformed prompt result"), "malformed_result"},
+		{"sandbox config", fmt.Errorf("Grok Build sandbox configuration has a conflicting commandem-workspace profile"), "sandbox_config"},
+		{"sandbox root", fmt.Errorf("Grok Build sandbox root is not an approved coordination directory"), "sandbox_config"},
 		{"unknown", errors.New(grokSyntheticDiagnostic), "unclassified"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
