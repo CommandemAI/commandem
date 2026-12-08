@@ -341,3 +341,40 @@ func TestSameAccountGroupsIgnoresDefaultAliasingAManagedHome(t *testing.T) {
 		t.Fatalf("control: a real duplicate must still group: %+v", groups)
 	}
 }
+
+// writeAntigravityAccount writes the non-secret account record the Gemini-family
+// CLIs keep beside their home (.gemini/google_accounts.json). Tokens live in a
+// keychain Commandem never reads, so this is the only identifier available.
+func writeAntigravityAccount(t *testing.T, home, email string) {
+	t.Helper()
+	dir := filepath.Join(home, ".gemini")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(map[string]any{"active": email, "old": []string{}})
+	if err := os.WriteFile(filepath.Join(dir, "google_accounts.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFingerprintAntigravityGroupsSameSignIn(t *testing.T) {
+	a, b, c := t.TempDir(), t.TempDir(), t.TempDir()
+	writeAntigravityAccount(t, a, "Owner@Example.invalid")
+	writeAntigravityAccount(t, b, "owner@example.invalid")
+	writeAntigravityAccount(t, c, "other@example.invalid")
+	fa, okA := Fingerprint("antigravity", a)
+	fb, okB := Fingerprint("antigravity", b)
+	fc, okC := Fingerprint("antigravity", c)
+	if !okA || !okB || !okC {
+		t.Fatalf("antigravity fingerprint unavailable: %v %v %v", okA, okB, okC)
+	}
+	if fa != fb || fa == fc {
+		t.Fatalf("same sign-in must match and a different one must not: %s %s %s", fa, fb, fc)
+	}
+	if strings.Contains(fa, "example") {
+		t.Fatalf("fingerprint leaks the identifier: %s", fa)
+	}
+	if _, ok := Fingerprint("antigravity", t.TempDir()); ok {
+		t.Fatal("a home with no account record must be unknown, never grouped")
+	}
+}

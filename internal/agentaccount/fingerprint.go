@@ -50,12 +50,33 @@ func Fingerprint(agent, home string) (string, bool) {
 		id = codexAccountID(filepath.Join(home, "auth.json"))
 	case "claude":
 		id = claudeAccountUUID(home)
+	case "antigravity":
+		id = antigravityAccountID(home)
 	}
 	if id == "" {
 		return "", false
 	}
 	sum := sha256.Sum256([]byte("commandem/account-fingerprint/v1\x00" + agent + "\x00" + id))
 	return hex.EncodeToString(sum[:])[:fingerprintLen], true
+}
+
+// antigravityAccountID reads only the active account name from the home's
+// .gemini/google_accounts.json. Antigravity keeps its tokens in a keychain that
+// Commandem never reads, so this record is the one non-secret sign-in
+// identifier. Unverified against every agy release: when the file is absent or
+// has no active entry the account is unknown and never grouped.
+func antigravityAccountID(home string) string {
+	raw, err := os.ReadFile(filepath.Join(home, ".gemini", "google_accounts.json"))
+	if err != nil {
+		return ""
+	}
+	var file struct {
+		Active string `json:"active"`
+	}
+	if json.Unmarshal(raw, &file) != nil {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(file.Active))
 }
 
 // claudeAccountUUID reads only oauthAccount.accountUuid from a Claude config
