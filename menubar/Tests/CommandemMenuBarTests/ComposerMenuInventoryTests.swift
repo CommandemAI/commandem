@@ -76,6 +76,12 @@ final class ComposerMenuInventoryTests: XCTestCase {
     static let expected: [String: [String]] = baseline.reduce(into: [:]) { result, entry in
         var leaves = entry.value + (vocabLeaves[entry.key] ?? [])
         if entry.key == "gemini" { leaves += ["Auto Edit", "Default"] }
+        // 7065c79bf: modes the contract does not offer render as disabled
+        // "<mode> unavailable" rows, not actions, so they are not leaves.
+        for mode in ChatModePrefs.contractUnavailable[entry.key]?.keys.sorted() ?? [] {
+            let label = ChatModePrefs.providerLabel(mode, agent: entry.key)
+            leaves.removeAll { $0 == label }
+        }
         result[entry.key] = Array(Set(leaves)).sorted()
     }
 
