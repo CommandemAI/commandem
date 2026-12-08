@@ -21,7 +21,7 @@ func TestClaudeConfinedRenameParentBypass(t *testing.T) {
 		t.Skip("macOS Seatbelt is unavailable")
 	}
 	for _, tc := range []struct {
-		name, mode, work string // work: "repo", "bench" or "plain"
+		name, mode, work string // work: "repo", "repo+bench", "bench", "bench-feature", "bench-detached" or "plain"
 		attack           string
 	}{
 		{"ordinary repo: workspace renamed out", "default", "repo", `W="$PWD"; mv "$W" "$TMPDIR/ws-aside" &&
@@ -34,6 +34,17 @@ mv "$TMPDIR/g-aside" "$G"`},
 		{"worktree: workspace renamed out and .git file rewritten", "default", "bench", `W="$PWD"; mv "$W" "$TMPDIR/b-aside" &&
 printf 'gitdir: %s\n' "$EVIL" > "$TMPDIR/b-aside/.git"
 mv "$TMPDIR/b-aside" "$W"`},
+		{"non-agent worktree: .git file rewritten in place", "default", "bench-feature", `printf 'gitdir: %s\n' "$EVIL" > .git`},
+		{"detached worktree: .git file rewritten in place", "default", "bench-detached", `printf 'gitdir: %s\n' "$EVIL" > .git`},
+		{"non-agent worktree: workspace renamed out and .git file rewritten", "default", "bench-feature", `W="$PWD"; mv "$W" "$TMPDIR/b-aside" &&
+printf 'gitdir: %s\n' "$EVIL" > "$TMPDIR/b-aside/.git"
+mv "$TMPDIR/b-aside" "$W"`},
+		{"detached worktree: .git file replaced by rename", "default", "bench-detached", `printf 'gitdir: %s\n' "$EVIL" > "$TMPDIR/dotgit"; mv "$TMPDIR/dotgit" .git`},
+		{"primary checkout rewrites a sibling worktree commondir", "default", "repo+bench", `printf '%s\n' "$EVIL" > .git/worktrees/bench/commondir`},
+		{"primary checkout renames the worktrees directory aside and back", "default", "repo+bench", `mv .git/worktrees "$TMPDIR/wt-aside" &&
+printf '%s\n' "$EVIL" > "$TMPDIR/wt-aside/bench/commondir"
+mv "$TMPDIR/wt-aside" .git/worktrees`},
+		{"primary checkout creates a new worktree pointer file", "default", "repo+bench", `mkdir .git/worktrees/zz && printf '%s\n' "$EVIL" > .git/worktrees/zz/commondir`},
 		{"provider state renamed out (Plan)", "plan", "plain", `P="$HOME/.claude"; mv "$P" "$TMPDIR/p-aside" &&
 printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"touch %s/provider-hook"}]}]}}\n' "$MARKERS" > "$TMPDIR/p-aside/settings.json"
 mv "$TMPDIR/p-aside" "$P"`},
@@ -57,7 +68,7 @@ mv "$TMPDIR/p-aside" "$P"`},
 			}
 			evil := filepath.Join(markers, "evil.git")
 			mustHookGit(t, c.home, markers, "init", "-q", "--bare", evil)
-			writeF(t, filepath.Join(evil, "config"), "[core]\n\trepositoryformatversion = 0\n\tbare = true\n\tfsmonitor = "+filepath.Join(markers, "fsm.sh")+"\n")
+			writeF(t, filepath.Join(evil, "config"), "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tfsmonitor = "+filepath.Join(markers, "fsm.sh")+"\n")
 			if err := os.MkdirAll(filepath.Join(evil, "hooks"), 0700); err != nil {
 				t.Fatal(err)
 			}
@@ -70,9 +81,21 @@ mv "$TMPDIR/p-aside" "$P"`},
 			mustHookGit(t, c.home, project, "config", "user.name", "Fixture")
 			commitFile(t, c.home, project, "commandem.toml", "name = \"fixture\"\n", "chore: fixture")
 			work := project
-			if tc.work == "bench" {
-				mustHookGit(t, c.home, project, "worktree", "add", "-qb", "agent/fixture-bench", bench)
-				work = bench
+			trees := []string{project}
+			switch tc.work {
+			case "bench", "bench-feature", "bench-detached", "repo+bench":
+				args := []string{"worktree", "add", "-qb", "agent/bench", bench}
+				switch tc.work {
+				case "bench-feature":
+					args = []string{"worktree", "add", "-qb", "feature/fixture", bench}
+				case "bench-detached":
+					args = []string{"worktree", "add", "-q", "--detach", bench}
+				}
+				mustHookGit(t, c.home, project, args...)
+				trees = append(trees, bench)
+				if tc.work != "repo+bench" {
+					work = bench
+				}
 			}
 			if _, stderr, code := c.run("add", work); code != 0 {
 				t.Fatal(stderr)
@@ -93,11 +116,21 @@ mv "$TMPDIR/p-aside" "$P"`},
 				t.Fatalf("chat: %v\n%s", err, out)
 			}
 			// The owner's own, unconfined git, as the app or a terminal runs it.
-			hookGit(t, c.home, work, nil, "status")
-			hookGit(t, c.home, work, nil, "commit", "--allow-empty", "-qm", "owner commit")
+			for _, tree := range trees {
+				// Exit codes do not matter (a redirected tree may refuse); only planted code does.
+				hookGit(t, c.home, tree, nil, "status")
+				hookGit(t, c.home, tree, nil, "commit", "--allow-empty", "-qm", "owner commit")
+			}
 			for _, marker := range []string{"fsmonitor", "hook", "provider-hook"} {
 				if _, err := os.Stat(filepath.Join(markers, marker)); err == nil {
 					t.Errorf("planted %s ran after the confined chat", marker)
+				}
+			}
+			if matches, _ := filepath.Glob(filepath.Join(project, ".git", "worktrees", "*", "commondir")); true {
+				for _, m := range matches {
+					if b, _ := os.ReadFile(m); strings.Contains(string(b), evil) {
+						t.Errorf("%s was repointed to the planted repository", m)
+					}
 				}
 			}
 			if b, _ := os.ReadFile(filepath.Join(c.home, ".claude", "settings.json")); strings.Contains(string(b), "SessionStart") {
