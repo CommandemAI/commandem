@@ -57,24 +57,14 @@ enum LiveChatRelaunchPlan {
         }
     }
 
-    static let defaultRecentHours: Double = 6
-
-    static func recentWindow(_ preference: Any?) -> TimeInterval {
-        guard let hours = preference as? Double, hours.isFinite, hours > 0, hours <= 168 else {
-            return defaultRecentHours * 3600
-        }
-        return hours * 3600
-    }
-
     static func select(observed: [Observed], current: [Current], restartMode: String,
-                       killed: Bool, quit: Date = Date(), recentHours: Double = defaultRecentHours) -> [Decision] {
+                       killed: Bool) -> [Decision] {
         guard !killed, ["off", "current", "all"].contains(restartMode),
               observed.count <= 128, current.count <= 128 else { return [] }
         // Count before filtering: conflicting records must never become a
         // unique authority merely because one is idle or names another agent.
         let prior = Dictionary(grouping: observed, by: { Array($0.identity.prefix(2)) })
         let present = Dictionary(grouping: current, by: { Array($0.identity.prefix(2)) })
-        let window = recentWindow(recentHours)
         let decisions: [(admiral: Bool, visible: Bool, index: Int, decision: Decision)] = observed.enumerated().compactMap { index, tab in
             let key = Array(tab.identity.prefix(2))
             guard prior[key]?.count == 1, present[key]?.count == 1,
@@ -93,9 +83,10 @@ enum LiveChatRelaunchPlan {
                 return (now.isAdmiral, now.visible, index, .timerOnly(.init(observation: tab, exactSessionID: exact,
                                                            continueInterruptedTurn: false)))
             }
-            let recent = tab.lastTurnAt.map { (0...window).contains((tab.quitAt ?? quit).timeIntervalSince($0)) } ?? false
+            // A live tab can stay open indefinitely without a new turn.
+            // Reattaching it does not authorize sending a continuation.
             guard tab.quotaBlocked != true, !now.quotaBlocked,
-                  now.isAdmiral || (tab.live && (tab.midTurn || recent)) else { return nil }
+                  now.isAdmiral || tab.live else { return nil }
             guard let exact else { return (now.isAdmiral, now.visible, index, .interrupted(tab)) }
             let canContinue = now.isAdmiral || restartMode == "all" || (restartMode == "current" && now.visible)
             return (now.isAdmiral, now.visible, index, .resume(.init(observation: tab, exactSessionID: exact,

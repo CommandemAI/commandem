@@ -85,12 +85,20 @@ final class LiveChatRelaunchPlanTests: XCTestCase {
         }
     }
 
-    func testCompatibleIdleRecordWithoutTurnTimeStaysLazy() {
-        let tab = observed(recent: false)
-        var hidden = current()
-        hidden.visible = false
-        XCTAssertTrue(LiveChatRelaunchPlan.select(observed: [tab], current: [hidden],
-            restartMode: "all", killed: false).isEmpty)
+    func testPreviouslyLiveOffscreenTabsReattachEvenWithoutRecentTurnTime() {
+        let tabs = (0..<8).map { index in
+            observed("Harbor\u{1}tab:\(index)", sid: "exact-\(index)", recent: index < 4)
+        }
+        let openTabs = tabs.enumerated().map { index, tab in
+            var value = current(tab.namespace)
+            value.visible = index == 5
+            return value
+        }
+        let decisions = LiveChatRelaunchPlan.select(observed: tabs, current: openTabs,
+            restartMode: "all", killed: false)
+        XCTAssertEqual(decisions, ([tabs[5]] + tabs.enumerated().compactMap { index, tab in
+            index == 5 ? nil : tab
+        }).map { .resume(.init(observation: $0, exactSessionID: $0.sessionID!, continueInterruptedTurn: false)) })
     }
 
     func testPrivacyStopKillQuotaAccountAndAmbiguityRefuse() {
