@@ -42,6 +42,8 @@ struct DraggableSplit<First: View, Second: View>: View {
     // primary pane at the same tree position, so no teardown, no flash.
     var collapsed: Bool = false
     var horizontalMinimums: (first: CGFloat, second: CGFloat)? = nil
+    // Per-window maximize state (PaneMaximize.swift). Nil keeps the plain split.
+    var layout: PaneLayoutModel? = nil
     @ViewBuilder var first: () -> First
     @ViewBuilder var second: () -> Second
 
@@ -57,7 +59,11 @@ struct DraggableSplit<First: View, Second: View>: View {
             let dividerThickness = single ? 0 : splitDivider
             let available = max(0, total - dividerThickness)
             let f = min(max(fraction, minFraction), 1 - minFraction)
-            let firstSize: CGFloat = if single {
+            let maxSlot: PaneSlot? = single ? nil : layout?.state.maximized
+            let foldedSlot = maxSlot?.other
+            let firstSize: CGFloat = if let maxSlot {
+                PaneSplitGeometry.maximizedFirstSize(available: available, maximized: maxSlot)
+            } else if single {
                 available
             } else if let minima {
                 min(max(available * f, minima.first), available - minima.second)
@@ -77,9 +83,11 @@ struct DraggableSplit<First: View, Second: View>: View {
                     NSCursor.pop()
                 }
             }
+            .onTapGesture(count: 2) { layout?.dividerDoubleClick() }
             .gesture(
                 DragGesture(minimumDistance: 1)
                     .onChanged { v in
+                        guard maxSlot == nil else { return }
                         if dragBase == nil { dragBase = available > 0 ? firstSize / available : f }
                         let move = axis == .horizontal ? v.translation.width : v.translation.height
                         let delta = Double(move) / Double(max(total, 1))
@@ -98,11 +106,15 @@ struct DraggableSplit<First: View, Second: View>: View {
                     // flight.
                     Color.clear.frame(width: 0, height: 0)
                         .background(LayoutBeaconProbe(sub: .split))
-                    first().frame(width: firstSize).frame(maxHeight: .infinity)
+                    first().modifier(PaneSlotChrome(slot: .first, layout: layout, single: single,
+                                                    folded: foldedSlot == .first, vertical: false))
+                        .frame(width: firstSize).frame(maxHeight: .infinity)
                     divider.frame(width: dividerThickness)
                     second()
                         .environment(\.splitPaneHidden, !collapsed && hiddenForWidth)
                         .accessibilityHidden(!collapsed && hiddenForWidth)
+                        .modifier(PaneSlotChrome(slot: .second, layout: layout, single: single,
+                                                 folded: foldedSlot == .second, vertical: false))
                         .frame(width: secondSize).frame(maxHeight: .infinity)
                 }
 #if DEBUG
@@ -115,9 +127,13 @@ struct DraggableSplit<First: View, Second: View>: View {
 #endif
             } else {
                 VStack(spacing: 0) {
-                    first().frame(height: firstSize).frame(maxWidth: .infinity)
+                    first().modifier(PaneSlotChrome(slot: .first, layout: layout, single: single,
+                                                    folded: foldedSlot == .first, vertical: true))
+                        .frame(height: firstSize).frame(maxWidth: .infinity)
                     divider.frame(height: dividerThickness)
                     second().environment(\.splitPaneHidden, false)
+                        .modifier(PaneSlotChrome(slot: .second, layout: layout, single: single,
+                                                 folded: foldedSlot == .second, vertical: true))
                         .frame(height: secondSize).frame(maxWidth: .infinity)
                 }
             }
