@@ -991,7 +991,7 @@ enum Snapshot {
                     mode: .constant("default"), chatModel: .constant("opus"),
                     chatEffort: .constant("high"), chatAgent: .constant("claude"),
                     chatWorkbench: .constant(false), pick: .constant(.fresh),
-                    reloadNonce: .constant(0), findRequest: .constant(0), usage: report)
+                    reloadNonce: .constant(0), findRequest: .constant(0), usageLocal: report)
                     .composerBox
                     .defaultAppStorage(defaults)
                     .preferredColorScheme(scheme)

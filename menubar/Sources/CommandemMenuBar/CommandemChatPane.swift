@@ -483,7 +483,17 @@ struct ChatPaneView: View {
     // Profile's history across registered projects) backing the quota chips.
     // Refreshed on identity changes and whenever that live chat reports a
     // rate-limit event.
-    @State var usage: CommandemUsage.Report?
+    @State var usageLocal: CommandemUsage.Report?
+    /// Every chat on one Account shows the same freshest reading: panes offer
+    /// each report they fetch to the shared store and read it back, so an idle
+    /// tab never keeps an older capture than its sibling. Memory-only read.
+    var usage: CommandemUsage.Report? {
+        get { ClaudeAccountReadings.shared.freshest(account: meterAccount, local: usageLocal) }
+        nonmutating set {
+            usageLocal = newValue
+            if let r = newValue { ClaudeAccountReadings.shared.offer(account: meterAccount, report: r) }
+        }
+    }
     /// Bumped when the default account changes so the meter re-resolves (see `meterAccount`).
     @State var meterNonce = 0
     /// The account the usage meter shows: the selected default, not this tab's pinned account.
