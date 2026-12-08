@@ -65,7 +65,16 @@ func laneReadDenials(home, own string) []string {
 	denials := terminalSandboxReadDenials()
 	if home != "" {
 		denials = append(denials, filepath.Join(home, ".ssh"), filepath.Join(home, ".codex", "auth.json"),
-			filepath.Join(home, ".aws", "credentials"), filepath.Join(home, ".config", "gh", "hosts.yml"))
+			filepath.Join(home, ".aws", "credentials"), filepath.Join(home, ".config", "gh", "hosts.yml"),
+			// Credentials that claude itself never reads. Not listed on purpose:
+			// the login keychain, ~/.claude/.credentials.json and
+			// ~/.gemini/oauth_creds.json, because claude (or a sibling agent) reads
+			// its own sign-in there and denying them could break it; that could not
+			// be verified without a real sign-in.
+			filepath.Join(home, ".netrc"), filepath.Join(home, ".git-credentials"), filepath.Join(home, ".npmrc"),
+			filepath.Join(home, ".gnupg", "private-keys-v1.d"), filepath.Join(home, ".aws", "sso", "cache"),
+			filepath.Join(home, ".aws", "config"), filepath.Join(home, ".config", "gcloud"),
+			filepath.Join(home, ".kube", "config"), filepath.Join(home, ".docker", "config.json"))
 	}
 	if root := support.Dir(); root != "" {
 		denials = append(denials, filepath.Join(root, "agent-accounts.toml"))

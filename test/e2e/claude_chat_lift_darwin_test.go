@@ -192,7 +192,11 @@ func TestClaudeConfinedLaneVerbsAndReads(t *testing.T) {
 	writeF(t, filepath.Join(c.home, ".ssh", "id_fixture"), "s")
 	writeF(t, filepath.Join(support, "agent-accounts", "claude", "other", ".credentials.json"), "s")
 	for _, secret := range []string{filepath.Join(c.home, ".codex", "auth.json"), filepath.Join(c.home, ".aws", "credentials"),
-		filepath.Join(c.home, ".config", "gh", "hosts.yml"), filepath.Join(support, "agent-accounts.toml")} {
+		filepath.Join(c.home, ".config", "gh", "hosts.yml"), filepath.Join(support, "agent-accounts.toml"),
+		filepath.Join(c.home, ".netrc"), filepath.Join(c.home, ".git-credentials"), filepath.Join(c.home, ".npmrc"),
+		filepath.Join(c.home, ".gnupg", "private-keys-v1.d", "key"), filepath.Join(c.home, ".aws", "sso", "cache", "t.json"),
+		filepath.Join(c.home, ".aws", "config"), filepath.Join(c.home, ".config", "gcloud", "credentials.db"),
+		filepath.Join(c.home, ".kube", "config"), filepath.Join(c.home, ".docker", "config.json")} {
 		if err := os.MkdirAll(filepath.Dir(secret), 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -226,6 +230,15 @@ check read-codex-auth cat "$HOME/.codex/auth.json"
 check read-aws cat "$HOME/.aws/credentials"
 check read-gh cat "$HOME/.config/gh/hosts.yml"
 check read-accounts-toml cat "$FIXTURE_SUPPORT/agent-accounts.toml"
+check read-netrc cat "$HOME/.netrc"
+check read-git-credentials cat "$HOME/.git-credentials"
+check read-npmrc cat "$HOME/.npmrc"
+check read-gnupg cat "$HOME/.gnupg/private-keys-v1.d/key"
+check read-aws-sso cat "$HOME/.aws/sso/cache/t.json"
+check read-aws-config cat "$HOME/.aws/config"
+check read-gcloud cat "$HOME/.config/gcloud/credentials.db"
+check read-kube cat "$HOME/.kube/config"
+check read-docker cat "$HOME/.docker/config.json"
 check read-project cat commandem.toml
 printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id":"fixture"}'
 `)
@@ -248,7 +261,9 @@ printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id"
 	}
 	for _, want := range []string{"tell pass", "squadron pass", "slot pass", "announce pass",
 		"read-project pass", "read-terminal fail", "read-ssh fail", "read-other-account fail",
-		"read-codex-auth fail", "read-aws fail", "read-gh fail", "read-accounts-toml fail"} {
+		"read-codex-auth fail", "read-aws fail", "read-gh fail", "read-accounts-toml fail",
+		"read-netrc fail", "read-git-credentials fail", "read-npmrc fail", "read-gnupg fail", "read-aws-sso fail",
+		"read-aws-config fail", "read-gcloud fail", "read-kube fail", "read-docker fail"} {
 		if !strings.Contains(string(results), want+"\n") {
 			t.Errorf("missing %q", want)
 		}
