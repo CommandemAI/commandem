@@ -149,6 +149,7 @@ Agent runtime:
   swarm                  Inspect and control a bounded squadron of worker runs.
   tell                   Post a note to another project on the message board (pull-based; never triggers a run).
   transition             Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a request boundary, offer a reviewed quota handback, or record delivered-bridge outcome and relationship feedback.
+  yolo                   YOLO for Custom auto tabs: status, off (ends every grant), on (says where to turn it on in the app; refused inside an agent run or plugin).
 
 Registry & hygiene:
   acp                    Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes; serve runs Commandem as an ACP agent over stdio for editors (--dry-run prints the session plan); prefs reads or sets the saved editor answers. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).
