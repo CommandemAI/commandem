@@ -241,6 +241,7 @@ func Targets(supportDir, manifest string) []Target {
 		{"policy_audit.jsonl", s("policy_audit.jsonl"), AppendOnly},
 		{"posture_flags.jsonl", s("posture_flags.jsonl"), AppendOnly},
 		{ownerEditsName, s(ownerEditsName), AppendOnly},
+		{"yolo_grants.json", s("yolo_grants.json"), File},
 		{"approvals", s("approvals"), Dir},
 		{"policy_cache", s("policy_cache"), Dir},
 	}
