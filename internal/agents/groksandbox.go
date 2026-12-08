@@ -63,26 +63,77 @@ func prepareGrokSandboxProfile(home, name string, dirs []string) error {
 	if _, err := toml.Decode(encoded.String(), &expected); err != nil {
 		return fmt.Errorf("Grok Build cannot validate its sandbox profile")
 	}
-	if current, ok := existing.Profiles[name]; ok {
-		if !reflect.DeepEqual(current, expected.Profiles[name]) {
-			return fmt.Errorf("Grok Build sandbox configuration has a conflicting %s profile", name)
-		}
-		return nil
-	}
-	// A second explicit [profiles] table would make existing TOML invalid.
-	// Write just the nested table after the existing definitions.
 	header := "[profiles." + name + "]"
 	offset := strings.Index(encoded.String(), header)
 	if offset < 0 {
 		return fmt.Errorf("Grok Build cannot locate its encoded sandbox profile")
 	}
-	original = append(original, '\n', '\n')
-	original = append(original, encoded.Bytes()[offset:]...)
-	if _, err := toml.Decode(string(original), &existing); err != nil {
+	block := encoded.Bytes()[offset:]
+	if current, ok := existing.Profiles[name]; ok {
+		if reflect.DeepEqual(current, expected.Profiles[name]) {
+			return nil
+		}
+		// Commandem owns its commandem-* profiles. When its root list changes
+		// (75b37e2bc added two stores), replace exactly that table; a profile
+		// it cannot find as its own table is refused, as before.
+		replaced, found := replaceTOMLTable(original, header, block)
+		if !found {
+			return fmt.Errorf("Grok Build sandbox configuration has a conflicting %s profile", name)
+		}
+		original = replaced
+	} else {
+		// A second explicit [profiles] table would make existing TOML invalid.
+		// Write just the nested table after the existing definitions.
+		original = append(original, '\n', '\n')
+		original = append(original, block...)
+	}
+	var check struct{ Profiles map[string]map[string]any }
+	if _, err := toml.Decode(string(original), &check); err != nil || !reflect.DeepEqual(check.Profiles[name], expected.Profiles[name]) {
 		return fmt.Errorf("Grok Build cannot add its sandbox profile to the existing configuration")
 	}
 	if err := store.WriteAtomic(path, original, 0600); err != nil {
 		return fmt.Errorf("Grok Build cannot save its sandbox configuration")
 	}
 	return nil
+}
+
+// replaceTOMLTable swaps the standard table that starts at a line equal to
+// header (up to the next table header or end of file) for block. It reports
+// false when the header is not present as its own line.
+func replaceTOMLTable(doc []byte, header string, block []byte) ([]byte, bool) {
+	lines := strings.SplitAfter(string(doc), "\n")
+	start := -1
+	for i, line := range lines {
+		if strings.TrimSpace(line) == header {
+			if start >= 0 {
+				return nil, false // defined twice: not a table Commandem wrote
+			}
+			start = i
+		}
+	}
+	if start < 0 {
+		return nil, false
+	}
+	end := len(lines)
+	for i := start + 1; i < len(lines); i++ {
+		if strings.HasPrefix(strings.TrimSpace(lines[i]), "[") {
+			end = i
+			break
+		}
+	}
+	var out strings.Builder
+	for _, line := range lines[:start] {
+		out.WriteString(line)
+	}
+	out.Write(block)
+	if end < len(lines) {
+		if !strings.HasSuffix(string(block), "\n") {
+			out.WriteString("\n")
+		}
+		out.WriteString("\n")
+		for _, line := range lines[end:] {
+			out.WriteString(line)
+		}
+	}
+	return []byte(out.String()), true
 }
