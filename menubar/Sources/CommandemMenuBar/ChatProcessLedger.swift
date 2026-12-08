@@ -79,6 +79,12 @@ enum ChatProcessLedger {
         // observational: absent until the Go side records it, and never
         // guessed here.
         var model: String? = nil
+        // XP-1: the chat's current permission mode and autonomy tier, so the
+        // server's GET /api/chat/state reports the real state rather than a
+        // client's memory. Additive; an older ledger row decodes with both nil
+        // and the Go reader then reports the state as unavailable.
+        var mode: String? = nil
+        var autonomy: String? = nil
 
         // Match exactly the immutable receipt fields that existed before lane
         // metadata. State/session/preview changes cannot change cleanup authority.
@@ -91,7 +97,7 @@ enum ChatProcessLedger {
 
         enum CodingKeys: String, CodingKey, CaseIterable {
             case pid, lstart, project, agent, ownerPid, ownerLstart, preferenceKey
-            case address, state, preview, account, model
+            case address, state, preview, account, model, mode, autonomy
             case sessionID = "session_id"
             case lastTurnEnd = "last_turn_end"
             case transportDir = "transport_dir"
@@ -218,10 +224,14 @@ enum ChatProcessLedger {
         // for the same pid, and a later reader keying off `pid` alone could
         // find the WRONG one. Mirrors append()'s own pid-dedup discipline.
         entries.removeAll { $0.pid == newPID }
-        entries.append(Entry(pid: newPID, lstart: start, project: old.project, agent: old.agent,
+        var replacement = Entry(pid: newPID, lstart: start, project: old.project, agent: old.agent,
                              ownerPid: me, ownerLstart: realLstart(me), preferenceKey: old.preferenceKey,
                              transportDir: transportDir, transportGeneration: generation,
-                             account: old.account))
+                             account: old.account)
+        // XP-1: the adopted proxy keeps the mode it was launched with.
+        replacement.mode = old.mode
+        replacement.autonomy = old.autonomy
+        entries.append(replacement)
         save(entries)
         lock.unlock()
     }
@@ -253,6 +263,9 @@ enum ChatProcessLedger {
         // The model the provider's init event reported. Carried and replaced
         // like sessionID; nil until an init event names one.
         var model: String? = nil
+        // XP-1 mode state; replaced like model, carried by the lifecycle.
+        var mode: String? = nil
+        var autonomy: String? = nil
     }
 
     private static let writerQueue = DispatchQueue(label: "commandem.chat-lane-ledger", qos: .utility)
@@ -445,6 +458,8 @@ enum ChatProcessLedger {
             updated.transportDir = metadata.transportDir
             updated.transportGeneration = metadata.transportGeneration
             updated.model = metadata.model
+            updated.mode = metadata.mode
+            updated.autonomy = metadata.autonomy
             if registration {
                 entries.removeAll { $0.pid == original.pid }
                 entries.append(updated)

@@ -23,6 +23,8 @@ final class ChatLaneLifecycle {
     // already uses) so an ordinary turn-boundary event never wipes it.
     private var transportDir: String?
     private var model: String?
+    private var mode: String?
+    private var autonomy: String?
     private var transportGeneration: UInt64?
     private var published = ChatLaneLifecycle.initialMetadata
 
@@ -74,6 +76,17 @@ final class ChatLaneLifecycle {
         publishIfChanged()
     }
 
+    /// XP-1: the chat's permission mode and autonomy tier. Called at spawn and
+    /// at adoption; an unchanged pair publishes nothing. Empty mode clears.
+    func observedMode(_ newMode: String?, autonomy newAutonomy: String?) {
+        let m = newMode?.isEmpty == false ? newMode : nil
+        let a = newAutonomy?.isEmpty == false ? newAutonomy : nil
+        guard m != mode || a != autonomy else { return }
+        mode = m
+        autonomy = a
+        publishIfChanged()
+    }
+
     /// Called once right after a transport-capable spawn (dir known, generation
     /// 0 or whatever the host reported for the first attach) and again every
     /// time the bridge's own "attached"/"ready"/"offset" control line reports
@@ -119,7 +132,7 @@ final class ChatLaneLifecycle {
             sessionID: sessionID, state: state?.rawValue,
             lastTurnEnd: lastTurnEnd, preview: preview,
             transportDir: transportDir, transportGeneration: transportGeneration,
-            model: model)
+            model: model, mode: mode, autonomy: autonomy)
         guard metadata != published else { return }
         published = metadata
         publish(metadata)
