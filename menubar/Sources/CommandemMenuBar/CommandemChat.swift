@@ -943,6 +943,8 @@ final class CommandemChat {
     /// The owner pressed Stop during this turn: a limit that ends it is not an
     /// interrupted reply to resume.
     @ObservationIgnored private var ownerInterruptedTurn = false
+    /// YOLO is on for this tab (ChatYOLO.swift); the gate is the authority.
+    var yoloActive = false
     // Mirrors nudge.go's defaultNudge: continue, and if blocked, ASK concisely
     // rather than guess -- so the agent stops the loop by asking when it needs
     // a real decision, the graceful stop for an interactive session.
@@ -5045,6 +5047,7 @@ final class CommandemChat {
         try? stdin?.close()
         stdin = nil
         process = nil
+        yoloActive = false // YOLO never survives a chat process
     }
 
     func send(_ text: String, images: [String] = [], auto: Bool = false, wire: String? = nil,
@@ -5553,6 +5556,16 @@ final class CommandemChat {
     // current turn WITHOUT killing + respawning the session. The terminal
     // event that follows (result/error) clears `busy` the usual way; the
     // session stays alive and resumable. A no-op if nothing is running.
+    /// Writes one control line on the proxy's stdin, off main like interrupt().
+    /// Returns false when no live process can take it.
+    @discardableResult
+    func writeControlLine(_ line: Data) -> Bool {
+        guard let stdin, process?.isRunning == true else { return false }
+        let fh = stdin
+        stdinQueue.async { try? fh.write(contentsOf: line) }
+        return true
+    }
+
     func interrupt() {
         ownerInterruptedTurn = true
         if let key = unsentStorageKey { ChatTurnGuardPrefs.set(.stopped, for: key) } // the owner stopped this turn on purpose
@@ -5825,6 +5838,7 @@ final class CommandemChat {
         stdin = nil
         process?.terminate()
         process = nil
+        yoloActive = false // YOLO never survives a chat process
         connected = false
         incognitoActive = false
         loading = false
@@ -8650,6 +8664,7 @@ final class CommandemChat {
             // The proxy's drift alarm used to arrive as "error", which ended
             // the turn locally while claude was still working.
             if let t = ev.text ?? ev.message, !t.isEmpty {
+                noteYOLONotice(t)
                 noticeOccurrence = ChatNoticeOccurrence(text: t, category: ev.noticeCategory)
             }
         case "ratelimit":
