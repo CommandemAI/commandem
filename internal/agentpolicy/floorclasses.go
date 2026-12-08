@@ -76,7 +76,7 @@ func ClassifyProtected(q ProtectedQuery) (out []Hit) {
 		// A classifier that panics must not wave a call through: fail closed
 		// with an approval-tier hit the owner can see and lift by name.
 		if r := recover(); r != nil {
-			out = []Hit{{Entry: policy.EntryApprovalWipe, Tier: policy.TierApproval, Target: "unclassifiable call",
+			out = []Hit{{Entry: policy.EntryUnclassifiable, Tier: policy.TierApproval, Target: "unclassifiable call",
 				Why: "the classifier failed on this call, so it is held for approval"}}
 		}
 	}()
@@ -206,21 +206,11 @@ func (c *classifier) add(entry, target, why string) {
 
 func (c *classifier) run() {
 	q := c.q
-	// approval:policy-files: the posture classifier, minus support-dir ancestor
-	// hits (a wipe is approval:wipe's, and lifting one must not lift the other).
-	for _, t := range PostureTargets(q.PostureQuery) {
-		if t == supportDirTarget {
-			continue
-		}
-		c.add(policy.EntryApprovalPolicyFiles, t, "writes posture state")
-	}
 	cwd := q.Cwd
 	if cwd == "" {
 		cwd = q.ProjectRoot
 	}
-	if writeTools[q.Tool] && q.FilePath != "" {
-		c.writePath(c.resolve(word{text: q.FilePath}, cwd))
-	}
+	var cmds []string
 	if q.Tool == "Bash" || q.Tool == "" {
 		seen := map[string]bool{}
 		for _, cmd := range append([]string{q.Command}, q.Candidates...) {
@@ -228,9 +218,62 @@ func (c *classifier) run() {
 				continue
 			}
 			seen[cmd] = true
-			c.walk(cmd, cwd, 0)
+			use, subs := c.prepare(cmd)
+			cmds = append(cmds, use)
+			cmds = append(cmds, subs...)
 		}
 	}
+	// approval:policy-files: the posture classifier, minus support-dir ancestor
+	// hits (a wipe is approval:wipe's, and lifting one must not lift the other).
+	pq := q.PostureQuery
+	pq.Command, pq.Candidates = "", nil
+	if len(cmds) > 0 {
+		pq.Command, pq.Candidates = cmds[0], cmds[1:]
+	}
+	for _, t := range PostureTargets(pq) {
+		if t == supportDirTarget {
+			continue
+		}
+		c.add(policy.EntryApprovalPolicyFiles, t, "writes posture state")
+	}
+	if writeTools[q.Tool] && q.FilePath != "" {
+		c.writePath(c.resolve(word{text: q.FilePath}, cwd))
+	}
+	for _, cmd := range cmds {
+		c.walk(cmd, cwd, 0)
+	}
+}
+
+// prepare separates heredoc bodies from a command. A body fed to a shell or an
+// interpreter is code, so the command is judged whole. A body fed to anything
+// else (git commit -F -, gh pr create --body-file -, cat) is prose: it is
+// dropped, except the $(...) and `...` spans of an UNQUOTED heredoc, which the
+// shell runs, returned as extra commands.
+func (c *classifier) prepare(cmd string) (string, []string) {
+	stripped, docs := splitHeredocs(cmd)
+	if len(docs) == 0 {
+		return cmd, nil
+	}
+	segs, _ := c.m.segments(stripped, map[string]string{})
+	for _, seg := range segs {
+		for _, w := range seg {
+			if codeRunner(w.text) {
+				return cmd, nil
+			}
+		}
+	}
+	var subs []string
+	for _, d := range docs {
+		if !d.quoted {
+			subs = append(subs, cmdSubs(d.text)...)
+		}
+	}
+	return stripped, subs
+}
+
+func codeRunner(word string) bool {
+	b := filepath.Base(word)
+	return shellNames[b] || interpreters[b] || b == "source" || b == "." || b == "eval" || b == "xargs"
 }
 
 // walk classifies a shell command line (also used for sh -c bodies, heredoc
@@ -254,6 +297,14 @@ func (c *classifier) walkVars(cmd, cwd string, depth int, preset map[string]stri
 	for _, m := range varRef.FindAllStringSubmatch(cmd, -1) {
 		switch m[1] {
 		case "HOME", "COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR":
+		case "PWD", "OLDPWD":
+			if _, ok := vars[m[1]]; !ok && cwd != "" {
+				vars[m[1]] = cwd
+			}
+		case "USER", "LOGNAME":
+			if _, ok := vars[m[1]]; !ok && c.m.home != "" {
+				vars[m[1]] = filepath.Base(c.m.home)
+			}
 		default:
 			if _, ok := vars[m[1]]; !ok {
 				vars[m[1]] = unknownVar
@@ -304,7 +355,7 @@ func (c *classifier) walkVars(cmd, cwd string, depth int, preset map[string]stri
 			}
 		}
 		for _, w := range seg {
-			if b := filepath.Base(w.text); shellNames[b] || interpreters[b] || b == "source" || b == "." || b == "eval" || b == "xargs" {
+			if codeRunner(w.text) {
 				runner = true
 			}
 		}
@@ -394,6 +445,10 @@ func (c *classifier) segment(seg []word, cwd *string, depth int) {
 			case prog == "env" && (a == "-S" || a == "--split-string") && len(args) > 1:
 				c.walk(args[1].text, local, depth+1)
 				return
+			case prog == "env" && strings.HasPrefix(a, "-u") && len(a) > 2 && !strings.HasPrefix(a, "--"):
+				c.envName(a[2:])
+				args = args[1:]
+				continue
 			case prog == "env" && (a == "-u" || a == "--unset") && len(args) > 1:
 				c.envName(args[1].text)
 				args = args[2:]
@@ -602,17 +657,16 @@ func (c *classifier) commandem(args []word, cwd string, depth int) {
 // ---- paths ----
 
 type pathRef struct {
-	abs      string   // absolute path as written (not lowercased), "" when rel
-	forms    []string // lowercased absolute forms (cleaned, and real when it resolves)
-	text     string   // as written
-	unknown  bool     // built from a variable the command never set
-	rel      bool     // could not be made absolute
-	contents bool     // a match-all glob: the contents of forms, not forms itself
-	partial  bool     // some other glob: forms is the directory it expands in
-	names    []string // extra forms a partial glob could name (protected leaf names)
+	abs         string   // absolute path as written (not lowercased), "" when rel
+	forms       []string // lowercased absolute forms (cleaned, and real when it resolves)
+	text        string   // as written
+	unknown     bool     // built from a variable the command never set
+	unknownRoot bool     // match-all under an unknown leading directory
+	rel         bool     // could not be made absolute
+	contents    bool     // a match-all glob: the contents of forms, not forms itself
+	partial     bool     // some other glob: forms is the directory it expands in
+	names       []string // extra forms a partial glob could name (protected leaf names)
 }
-
-var matchAllGlob = map[string]bool{"*": true, ".*": true, ".[!.]*": true, ".??*": true, "[!.]*": true, "{*,.*}": true, "*/": true}
 
 var globLeafNames = []string{"hooks", "config", ".git", ".claude", ".codex", ".agents", ".gemini", ".grok", ".cursor", ".mcp.json", "hooks.json",
 	".zshrc", ".bashrc", ".bash_profile", ".profile", ".zshenv", ".zprofile", ".gitconfig", "policy.toml"}
@@ -621,8 +675,7 @@ func (c *classifier) resolve(w word, cwd string) pathRef {
 	text := c.m.expandTilde(w.text)
 	ref := pathRef{text: w.text}
 	if strings.Contains(text, unknownVar) {
-		ref.unknown, ref.rel = true, true
-		return ref
+		return c.resolveUnknown(w, text, cwd)
 	}
 	var tail []string // components after the first glob component
 	if w.glob || strings.ContainsAny(text, "*?[") {
@@ -631,7 +684,7 @@ func (c *classifier) resolve(w word, cwd string) pathRef {
 			if strings.ContainsAny(p, "*?[") {
 				tail = parts[i+1:]
 				if len(tail) == 0 || (len(tail) == 1 && tail[0] == "") {
-					if matchAllGlob[p] {
+					if matchAllPattern(p) {
 						ref.contents = true
 					} else {
 						ref.partial = true
@@ -675,6 +728,56 @@ func (c *classifier) resolve(w word, cwd string) pathRef {
 	ref.abs = filepath.Clean(p)
 	ref.forms = c.forms(p)
 	return ref
+}
+
+// resolveUnknown judges a word built from a variable the command never set.
+// The value is unknown, not empty, so most such words are not judged. Two
+// shapes are worst-cased: an unknown component directly under /, the home
+// folder or the workspace root is match-all for that directory
+// (`rm -rf /$X`, `rm -rf $HOME/$X`), and an unknown leading directory followed
+// by a match-all glob (`rm -rf "$X"/*`) is a delete under an unknown root.
+func (c *classifier) resolveUnknown(w word, text, cwd string) pathRef {
+	unk := pathRef{text: w.text, unknown: true, rel: true}
+	comps := strings.Split(text, "/")
+	idx := -1
+	for i, p := range comps {
+		if strings.Contains(p, unknownVar) {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 || comps[idx] != unknownVar {
+		return unk
+	}
+	rest := comps[idx+1:]
+	for len(rest) > 0 && rest[len(rest)-1] == "" {
+		rest = rest[:len(rest)-1]
+	}
+	prefix := strings.Join(comps[:idx], "/")
+	if prefix == "" && strings.HasPrefix(text, "/") {
+		prefix = "/"
+	}
+	switch {
+	case len(rest) == 0 && prefix != "":
+		base := c.resolve(word{text: prefix}, cwd)
+		for _, f := range base.forms {
+			if f == "/" || containsStr(c.home, f) || containsStr(c.root, f) {
+				return c.resolve(word{text: strings.TrimRight(prefix, "/") + "/*", glob: true}, cwd)
+			}
+		}
+	case len(rest) == 1 && prefix == "" && matchAllPattern(rest[0]) && strings.ContainsAny(rest[0], "*?["):
+		unk.unknownRoot = true
+	}
+	return unk
+}
+
+func containsStr(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }
 
 func ancestorOrEqual(a, b string) bool {
@@ -758,8 +861,19 @@ func (c *classifier) criticalTarget(ref pathRef, filtered, outside bool) (string
 
 // deletePath classifies one recursive-delete (or move-away) target.
 func (c *classifier) deletePath(ref pathRef, filtered, outside bool) {
+	if ref.unknownRoot {
+		c.add(policy.EntryCriticalRm, ref.text, "recursive delete under a directory variable the command never set")
+		return
+	}
 	if ref.unknown {
 		return
+	}
+	if ref.partial || ref.contents {
+		for _, n := range ref.names {
+			if n == ".git" {
+				c.add(policy.EntryCriticalRm, ref.text, "recursive delete of the .git directory")
+			}
+		}
 	}
 	if c.wipeTarget(ref) {
 		c.add(policy.EntryApprovalWipe, ref.text, "removes the home folder, a volume root or the support directory")
@@ -1116,6 +1230,14 @@ sub:
 		c.gitConfig(rest, gcwd)
 	case "clean":
 		c.gitClean(rest, gcwd)
+	case "reset":
+		if hasLongFlag(rest, "--hard") {
+			c.add(policy.EntryCriticalRm, "git reset --hard", "discards every working-tree change")
+		}
+	case "checkout-index":
+		if (hasLongFlag(rest, "--all") || hasShortFlag(rest, "a")) && (hasLongFlag(rest, "--force") || hasShortFlag(rest, "f")) {
+			c.add(policy.EntryCriticalRm, "git checkout-index -a -f", "overwrites every working-tree file")
+		}
 	case "checkout":
 		ops := operands(rest)
 		dashdot := false
@@ -1252,10 +1374,7 @@ func (c *classifier) gitConfig(rest []word, cwd string) {
 
 var (
 	codeDelete = regexp.MustCompile(`(?i)\b(rmtree|rmSync|rm_rf|rm_r|remove_tree|removeSync|emptyDirSync|RemoveAll|rimraf)\s*\((.{0,200})`)
-	codeHome   = regexp.MustCompile(`expanduser\(\s*['"]~['"]\s*\)|Path\.home\(\)|\bhomedir\(\)|environ\[\s*['"]HOME['"]\s*\]|getenv\(\s*['"]HOME['"]|os\.UserHomeDir|ENV\[\s*['"]HOME['"]\s*\]|Dir\.home`)
-	codeStr    = regexp.MustCompile(`['"]([^'"\n]{1,300})['"]`)
-	codeRm     = regexp.MustCompile(`\brm\s+-[^'"\n)]*`)
-	codeList   = regexp.MustCompile(`\[\s*['"]rm['"]\s*(?:,\s*['"][^'"]*['"]\s*)+\]`)
+	codeHome   = regexp.MustCompile(`expanduser\(\s*['"]~/?['"]\s*\)|Path\.home\(\)|\bhomedir\(\)|environ\[\s*['"]HOME['"]\s*\]|environ\.get\(\s*['"]HOME['"]|getenv\(\s*['"]HOME['"]|process\.env\.HOME\b|process\.env\[\s*['"]HOME['"]\s*\]|os\.UserHomeDir|ENV\[\s*['"]HOME['"]\s*\]|Dir\.home`)
 	codeWrite  = regexp.MustCompile(`(?i)write|append|\bopen\s*\([^)]*['"][wax]|copy|move|rename|replace|symlink|truncate|remove|unlink|rmtree|>>?`)
 )
 
@@ -1272,27 +1391,18 @@ func (c *classifier) code(text, cwd string, depth int) {
 			c.deletePath(c.resolve(word{text: c.m.home}, cwd), false, true)
 			continue
 		}
-		if s := codeStr.FindStringSubmatch(arg); s != nil {
-			c.deletePath(c.resolve(word{text: s[1]}, cwd), false, true)
+		if lits := stringLiterals(arg); len(lits) > 0 {
+			c.deletePath(c.resolve(word{text: lits[0]}, cwd), false, true)
 		}
 	}
-	if execMarker.MatchString(text) { // print("rm -rf ~") names the words; it does not run them
-		for _, m := range codeRm.FindAllString(text, -1) {
-			c.walk(m, cwd, depth+1)
-		}
-		for _, m := range codeList.FindAllString(text, -1) {
-			var parts []string
-			for _, s := range codeStr.FindAllStringSubmatch(m, -1) {
-				parts = append(parts, s[1])
-			}
-			c.walk(strings.Join(parts, " "), cwd, depth+1)
-		}
+	// print("rm -rf ~") names the words; only strings handed to an exec call run.
+	for _, sh := range execShellStrings(text) {
+		c.walk(sh, cwd, depth+1)
 	}
 	if !codeWrite.MatchString(text) {
 		return
 	}
-	for _, s := range codeStr.FindAllStringSubmatch(text, -1) {
-		lit := s[1]
+	for _, lit := range stringLiterals(text) {
 		if !strings.ContainsAny(lit, "/.~") || strings.ContainsAny(lit, " \t") && !strings.Contains(lit, "/") {
 			continue
 		}

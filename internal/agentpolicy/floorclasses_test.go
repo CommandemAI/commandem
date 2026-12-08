@@ -378,8 +378,16 @@ func TestClassifyFailsClosed(t *testing.T) {
 	defer func() { classifyHook = nil }()
 	classifyHook = func() { panic("boom") }
 	hits := ClassifyProtected(fxQuery("Bash", "ls", ""))
-	if len(hits) == 0 || hits[0].Tier != policy.TierApproval {
-		t.Fatalf("a panic must fail closed with an approval hit, got %+v", hits)
+	if len(hits) == 0 || hits[0].Tier != policy.TierApproval || hits[0].Entry != policy.EntryUnclassifiable {
+		t.Fatalf("a panic must fail closed with an unliftable approval hit, got %+v", hits)
+	}
+	// No unsafe_allow lifts it, by its own name or any other.
+	eff := policy.EffectiveMerge(policy.Policy{UnsafeAllow: []string{"approval:unclassifiable", "approval:wipe", "critical-rm", "protected-paths", "approval:policy-files", "approval:gate-config"}}, policy.Policy{})
+	if un := UnliftedHits(eff, hits); len(un) != 1 {
+		t.Fatalf("the fail-closed hit was lifted: %+v", un)
+	}
+	if v, _ := NamedVerdict(eff, fxQuery("Bash", "ls", "")); v != "ask" {
+		t.Fatalf("verdict = %q, want ask", v)
 	}
 }
 

@@ -25,6 +25,12 @@ const (
 	EntryApprovalPolicyFiles = "approval:policy-files"
 	EntryApprovalGateConfig  = "approval:gate-config"
 
+	// EntryUnclassifiable is the fail-closed hit of a classifier that could not
+	// judge a call. It is deliberately NOT in NamedEntries: no unsafe_allow
+	// lifts it (NamedEntryName does not know it), it cards every time, and it
+	// is not part of the wire vocabulary lists.
+	EntryUnclassifiable = "approval:unclassifiable"
+
 	TierFloor    = "floor"
 	TierApproval = "approval"
 )
