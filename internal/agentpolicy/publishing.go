@@ -777,7 +777,12 @@ func (p *publisher) gh(pos, args []string) {
 		joined := strings.ToLower(normalizeJSON.Replace(strings.Join(args, " ")))
 		for _, a := range args { // a value read from a file or left empty by an unset variable
 			la := strings.ToLower(a)
-			if la == "visibility=" || la == "private=" || strings.HasPrefix(la, "visibility=@") || strings.HasPrefix(la, "private=@") {
+			vis, isVis := strings.CutPrefix(la, "visibility=")
+			priv, isPriv := strings.CutPrefix(la, "private=")
+			// Any value that is not a plain literal (a variable, a command
+			// substitution, a file) is one Commandem cannot read (Fable 67.75 D).
+			if (isVis && vis != "private" && vis != "public" && vis != "internal") ||
+				(isPriv && priv != "true" && priv != "false") {
 				p.add(PublishRepoVis, "gh api (visibility from a file or variable)", "sets a repository's visibility from a value Commandem cannot read")
 			}
 		}

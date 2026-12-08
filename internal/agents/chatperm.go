@@ -569,7 +569,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// Full auto-allow exit: it goes on to the owner like `policy test` says
 	// (Fable pass 67.75, finding 1).
 	namedNote := ""
-	if g.fullOrdinaryAuto && (p.ToolName == "Bash" || namedWriteTools[p.ToolName]) {
+	if (g.fullOrdinaryAuto || g.approveAll) && (p.ToolName == "Bash" || namedWriteTools[p.ToolName]) {
 		namedNote = fullNamedStop(currentPolicy, g.workingDir, p.ToolName, toolFilePath(p.ToolName, p.ToolInput),
 			bashCommand(p.ToolName, p.ToolInput), len(postureFiles) > 0)
 	}

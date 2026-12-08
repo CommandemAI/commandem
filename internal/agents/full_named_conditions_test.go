@@ -63,3 +63,47 @@ func TestFullGitResetPrefixLiftDoesNotCoverResetHard(t *testing.T) {
 		t.Fatalf("FULL_PREFIX_LIFT_COVERED_NAMED: %+v", got)
 	}
 }
+
+// Fable re-review (A): approve-all outside Custom auto keeps named entries.
+func TestApproveAllGuardedKeepsNamedEntries(t *testing.T) {
+	for _, cmd := range []string{"vercel deploy --prod", "find ~ -delete", "gh api -X PATCH repos/o/r -f visibility=public"} {
+		t.Run(cmd, func(t *testing.T) {
+			f := newFullAccessFixture(t, AutonomyGuarded, false, "")
+			f.g.approveAll = true
+			if d := f.ask(t, "Bash", map[string]string{"command": cmd}); d.Decision == "allow" {
+				t.Fatalf("APPROVE_ALL_GUARDED_SKIPPED_NAMED: %q -> %+v", cmd, d)
+			}
+		})
+	}
+}
+
+// (B) The engine approve-all block names the same entries.
+func TestApproveAllEngineBlockNamesProtected(t *testing.T) {
+	dir := t.TempDir()
+	for _, cmd := range []string{"vercel deploy --prod", "find ~ -delete", "gh api -X PATCH repos/o/r -f visibility=public", "mv ~ /tmp/gone"} {
+		if why := approveAllEngineBlock(cmd, nil, dir); why == "" {
+			t.Errorf("ENGINE_APPROVE_ALL_MISSED: %q", cmd)
+		}
+	}
+	home, _ := os.UserHomeDir()
+	if why := approveAllEngineBlock("", []string{filepath.Join(home, ".zshrc")}, dir); why == "" {
+		t.Error("ENGINE_APPROVE_ALL_MISSED_PATH: ~/.zshrc")
+	}
+	if why := approveAllEngineBlock("go test ./...", nil, dir); why != "" {
+		t.Errorf("ENGINE_APPROVE_ALL_OVERBLOCKED: %q", why)
+	}
+}
+
+// (E) No owner can answer: unattended and plugin refuse, naming the entry.
+func TestFullNamedEntryRefusedNamedUnattendedAndPlugin(t *testing.T) {
+	f := newFullAccessFixture(t, AutonomyFull, true, "")
+	f.g.approvalPosture.unattended = true
+	if d := f.ask(t, "Bash", map[string]string{"command": "rm -rf ~"}); d.Decision != "deny" || strings.HasPrefix(d.Reason, "CARD:") || !strings.Contains(d.Reason, "approval:wipe") {
+		t.Fatalf("FULL_NAMED_UNATTENDED: %+v", d)
+	}
+	f2 := newFullAccessFixture(t, AutonomyFull, true, "")
+	t.Setenv("COMMANDEM_PLUGIN", "1")
+	if d := f2.ask(t, "Bash", map[string]string{"command": "rm -rf ~"}); d.Decision != "deny" || strings.HasPrefix(d.Reason, "CARD:") || !strings.Contains(d.Reason, "approval:wipe") {
+		t.Fatalf("FULL_NAMED_PLUGIN: %+v", d)
+	}
+}
