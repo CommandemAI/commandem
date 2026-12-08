@@ -154,14 +154,28 @@ final class LiveChatRelaunchRecovery {
     /// The helper failed after a relaunch stopped this launch's chats: allow one more recovery pass over the
     /// records retained for them, through the same exact-session reattach path as a relaunch.
     func recoverAfterFailedRelaunch() {
-        guard let model = lastModel, !LiveSoak.enabled, !SeededDemoWorkspace.active else { return }
+        guard frozen, let model = lastModel, !LiveSoak.enabled, !SeededDemoWorkspace.active else { return }
+        if let recoveryTask {
+            Task {
+                await recoveryTask.value
+                recoverAfterFailedRelaunch()
+            }
+            return
+        }
+        // The journal owns the frozen records. New chats will report their
+        // own observations without duplicating the drained chat objects.
+        observedTabs.removeAll()
         frozen = false; cancelled = false; attempted = false
         note("CHAT-RELAUNCH reason=helper_failed_reopening_stopped_chats")
-        resume(model: model)
+        resume(model: model, reopeningFailedRelaunch: true)
     }
 
     func resume(model: CommandemModel) {
         lastModel = model
+        resume(model: model, reopeningFailedRelaunch: false)
+    }
+
+    private func resume(model: CommandemModel, reopeningFailedRelaunch: Bool) {
         guard !attempted, !cancelled, !frozen, !LiveSoak.enabled, !SeededDemoWorkspace.active,
               let path = model.commandemPath, !model.projects.isEmpty else { return }
         attempted = true
@@ -172,7 +186,11 @@ final class LiveChatRelaunchRecovery {
                 launchInventoryComplete = true
                 publishLaunchReportIfReady()
             }
-            let saved = await journal.take()
+            let saved = if reopeningFailedRelaunch {
+                await journal.takeForFailedRelaunch()
+            } else {
+                await journal.take()
+            }
             guard !Task.isCancelled, !cancelled, !frozen, model.commandemPath == path, !KillSentinel.active else {
                 note("CHAT-RELAUNCH-SKIP reason=startup_cancelled_or_gated"); return
             }
@@ -184,7 +202,8 @@ final class LiveChatRelaunchRecovery {
             startUnjournaledAdmiral(previous: previous, model: model, path: path)
             let registry = ChatRegistry.shared
             let visible = ChatStartupHistory.visible(projects: Set(model.projects.map(\.name)))
-            await registry.waitForStartupHistoryBeforeAutomaticStart(model: model)
+            await registry.waitForStartupHistoryBeforeAutomaticStart(model: model,
+                reopeningDrainedChats: reopeningFailedRelaunch)
             guard !Task.isCancelled, model.commandemPath == path, !KillSentinel.active else {
                 note("CHAT-RELAUNCH-SKIP reason=history_wait_cancelled_or_gated"); return
             }
@@ -263,9 +282,7 @@ final class LiveChatRelaunchRecovery {
             guard !Task.isCancelled, !cancelled, !frozen else { return }
             let decisions = LiveChatRelaunchPlan.select(observed: previous, current: current,
                 restartMode: RelaunchResumePrefs.enabled(TestPrefsOverride.defaults) ? "all" : "off",
-                killed: KillSentinel.active, quit: journal.previousRecordedAt ?? Date(),
-                recentHours: LiveChatRelaunchPlan.recentWindow(
-                    TestPrefsOverride.defaults.object(forKey: "commandem.chatRelaunchRecentHours")) / 3600)
+                killed: KillSentinel.active)
             if !previous.isEmpty && decisions.isEmpty {
                 note("CHAT-RELAUNCH-SKIP reason=no_eligible_tab")
             }
