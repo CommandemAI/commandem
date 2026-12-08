@@ -645,7 +645,7 @@ var commandemPostureVerbs = []postureVerb{
 	// the chat flags are refused for a resolved lane, but both are the switch an
 	// agent must never reach, so a call naming them cards in every mode. `yolo
 	// off` and `yolo status` only tighten or read and are not listed.
-	{path: "yolo", subWrite: []string{"on"}},
+	{path: "yolo", subWrite: []string{"on", "publish"}, anySub: true},
 	{path: "chat", writeFlags: []string{"--yolo-grant", "--yolo-expires", "--yolo-presence", "--yolo-publish-expires"}},
 }
 
@@ -653,6 +653,10 @@ type postureVerb struct {
 	path       string
 	subWrite   []string
 	writeFlags []string
+	// anySub matches a write sub-verb at any plain position after the path,
+	// not only the first, so `yolo --scope fleet on` (flag values are plain
+	// words) is seen. Used where the verb takes flags before its sub-verb.
+	anySub bool
 }
 
 // PostureVerbPaths lists the verb families the table covers (for the lockstep
@@ -684,9 +688,15 @@ func CommandemPostureVerb(args []string) string {
 			continue
 		}
 		if len(plain) > 1 {
-			for _, s := range v.subWrite {
-				if plain[1] == s {
-					return "commandem " + v.path + " " + s
+			rest := plain[1:2]
+			if v.anySub {
+				rest = plain[1:]
+			}
+			for _, w := range rest {
+				for _, s := range v.subWrite {
+					if w == s {
+						return "commandem " + v.path + " " + s
+					}
 				}
 			}
 		}

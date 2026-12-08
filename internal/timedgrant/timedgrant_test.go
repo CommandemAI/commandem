@@ -216,3 +216,71 @@ func TestRecordShapeMatchesThePlan(t *testing.T) {
 		t.Errorf("publishing must default to off: %v", pub)
 	}
 }
+
+// Mutant killers (security review of YO-1): each test below fails against a
+// specific plausible bug in timedgrant.go.
+
+func TestPublishingEndsAtItsOwnDeadlineWhileGrantIsLive(t *testing.T) {
+	g := Grant{ID: "y-7", Scope: ScopeTab, CreatedAt: t0, // no grant expiry: live until ended
+		Publishing: Publishing{On: true, ExpiresAt: ptr(t0.Add(time.Hour)), ConfirmedAt: ptr(t0)}}
+	if !g.PublishingActive(t0.Add(59*time.Minute), time.Time{}) {
+		t.Fatal("publishing must be active before its own deadline")
+	}
+	if g.PublishingActive(t0.Add(time.Hour), time.Time{}) {
+		t.Fatal("publishing must end at its own deadline")
+	}
+	if g.PublishingActive(t0.Add(2*time.Hour), time.Time{}) {
+		t.Fatal("publishing must stay off past its own deadline while the grant is live")
+	}
+}
+
+func TestBeatBoundaryIsExactlyBeatWindow(t *testing.T) {
+	g := Grant{ID: "y-8", Scope: ScopeTab, CreatedAt: t0, UntilILeave: true}
+	beat := t0.Add(time.Minute)
+	if ok, _ := g.Status(beat.Add(BeatWindow-time.Nanosecond), beat); !ok {
+		t.Fatal("just inside the beat window must be active")
+	}
+	ok, why := g.Status(beat.Add(BeatWindow), beat)
+	if ok || why != EndOwnerLeft {
+		t.Fatalf("exactly last beat + %v must be ended (%q), got active=%v reason=%q", BeatWindow, EndOwnerLeft, ok, why)
+	}
+}
+
+func TestNewerSchemaRefusedAtVersionTwo(t *testing.T) {
+	s, p := newStore(t, t0)
+	newer := []byte(`{"v": 2, "grants": []}`)
+	if err := os.WriteFile(p, newer, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Add(Grant{ID: "y-1", Scope: ScopeTab, CreatedAt: t0}); !errors.Is(err, ErrNewerSchema) {
+		t.Fatalf("Add at v=2 = %v, want ErrNewerSchema", err)
+	}
+	if got, _ := os.ReadFile(p); string(got) != string(newer) {
+		t.Fatalf("a v=2 file was rewritten: %s", got)
+	}
+}
+
+func TestEndAllRefusesAnUnknownReasonAndWritesNothing(t *testing.T) {
+	s, p := newStore(t, t0)
+	if err := s.Add(Grant{ID: "y-1", Scope: ScopeTab, CreatedAt: t0}); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(p)
+	if err := s.EndAll("because"); err == nil {
+		t.Fatal("EndAll must refuse an unknown reason")
+	}
+	if after, _ := os.ReadFile(p); string(after) != string(before) {
+		t.Fatalf("a refused EndAll changed the record:\n%s", after)
+	}
+}
+
+func TestEndedRecordWithEmptyReasonIsNeverActive(t *testing.T) {
+	g := Grant{ID: "y-9", Scope: ScopeTab, CreatedAt: t0, EndedAt: ptr(t0.Add(time.Minute))}
+	ok, why := g.Status(t0.Add(time.Second), time.Time{})
+	if ok {
+		t.Fatal("an ended record with an empty reason must read as off")
+	}
+	if why == "" {
+		t.Fatal("an ended record must still name a reason")
+	}
+}
