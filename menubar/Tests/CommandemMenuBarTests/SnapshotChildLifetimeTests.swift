@@ -117,4 +117,30 @@ final class SnapshotChildLifetimeTests: XCTestCase {
         XCTAssertTrue(result.rendererOutputTail.contains("renderer-said-out"), result.rendererOutputTail)
         XCTAssertTrue(result.rendererOutputTail.contains("renderer-said-err"), result.rendererOutputTail)
     }
+
+    /// Guest 2026-12-08: the loaded framework sat under the Xcode share while
+    /// xcode-select named the /Applications symlink; children got the share
+    /// path and the python3 shim refused it. Same directory: selected spelling.
+    func testDeveloperDirectoryPrefersTheSelectedSpellingOfTheSameXcode() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("devdir-" + UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let share = root.appendingPathComponent("My Shared Files/xcode")
+        try fm.createDirectory(at: share.appendingPathComponent("Contents/Developer/Library/Frameworks/XCTest.framework"),
+                               withIntermediateDirectories: true)
+        let app = root.appendingPathComponent("Xcode.app")
+        try fm.createSymbolicLink(at: app, withDestinationURL: share)
+        let link = root.appendingPathComponent("xcode_select_link")
+        try fm.createSymbolicLink(atPath: link.path, withDestinationPath: app.path + "/Contents/Developer")
+        let framework = share.path + "/Contents/Developer/Library/Frameworks/XCTest.framework"
+        XCTAssertEqual(SnapshotChildLifetime.developerDirectory(loadedFramework: framework, selectedLink: link.path),
+                       app.path + "/Contents/Developer")
+        // A different selected Xcode is not substituted.
+        let other = root.appendingPathComponent("Other.app/Contents/Developer")
+        try fm.createDirectory(at: other, withIntermediateDirectories: true)
+        let otherLink = root.appendingPathComponent("other_link")
+        try fm.createSymbolicLink(atPath: otherLink.path, withDestinationPath: other.path)
+        XCTAssertEqual(SnapshotChildLifetime.developerDirectory(loadedFramework: framework, selectedLink: otherLink.path),
+                       share.path + "/Contents/Developer")
+    }
 }

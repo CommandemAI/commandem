@@ -70,6 +70,7 @@ final class AgentCopyGuardTests: XCTestCase {
         ("ProviderAccountView.swift", "Claude subscription"), // The sign-in choice (subscription or API credits) is offered only for Claude (offersConsoleSignIn); it names the actual Claude plan type next to "API credits (Console)".
         ("ProviderAccountView.swift", "Uses a claude.ai Pro or Max plan. Usage counts against the plan's limits."), // The note under that Claude-only choice; it names the actual claude.ai plans.
         ("Snapshot.swift", "26k-claude-account-billing-<interpolation>"), // Snapshot file names for the Claude account billing fixture, not display copy.
+        ("Snapshot.swift", "claude-yolo-access-menu-<interpolation>"), // Snapshot file names for the Claude YOLO Access menu fixture (m-9f0d252a), not display copy.
         ("ProviderQuotaPresentation.swift", "Claude"), // ClaudeQuotaPresentation.help's provider name, factored out of ChatComposerViews.swift so the composer popover and the status-strip hover tooltip share one Claude-quota formatter.
         ("SaturatePanel.swift", "Turn your unused weekly Claude allowance"), // Saturate sizes work against Claude weekly subscription headroom.
         ("SettingsWindow.swift", "Claude Desktop"), // The specific third-party MCP client, not a coding-agent label.
