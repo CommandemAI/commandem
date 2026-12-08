@@ -425,6 +425,30 @@ final class AccountLimitSwitchChatTests: XCTestCase {
         chat.messages.filter { $0.role == "user" && $0.text.hasPrefix(text) }.count
     }
 
+    func testComposerMeterFollowsExplicitAccountSwitchAtProcessStart() async throws {
+        let rows = [
+            Fx.row("claude", "default", pct: 24, state: "ok", window: "7d"),
+            Fx.row("claude", "share", pct: 79, state: "ok", window: "7d"),
+        ]
+        let (chat, _) = try await start(accounts: ["default", "share"], limited: [], rows: rows, auto: false)
+        AgentAccountPrefs.setGlobal("share", agent: "claude")
+        let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults),
+                                   synchronizeManifestPreferences: false)
+        let pane = ChatPaneView(project: "synthetic-switch-project", model: model, chat: chat,
+            mode: .constant("default"), chatModel: .constant("default"), chatEffort: .constant("default"),
+            chatAgent: .constant("claude"), chatWorkbench: .constant(false), pick: .constant(.fresh),
+            reloadNonce: .constant(0), findRequest: .constant(0))
+        func percentage() -> Double? {
+            ComposerMeterAccount.weeklyRow(rows: rows, provider: "claude", account: pane.meterAccount)?.used_pct
+        }
+        XCTAssertEqual(percentage(), 24)
+        chat.handleAccountSwitchRequest(account: "share", reason: "fixture switch", force: false)
+        try await waitFor("replacement process meter account") {
+            chat.isRunning && percentage() == 79 && self.lines("accounts.log") == ["default", "share"]
+        }
+        XCTAssertEqual(lines("accounts.log"), ["default", "share"])
+    }
+
     func testAutomaticSwitchMovesOnceResendsOnceAndSaysSo() async throws {
         let (chat, recorder) = try await start(accounts: ["default", "work"], limited: ["default"],
             rows: [atLimit("claude", "default"), fine("claude", "work")])
