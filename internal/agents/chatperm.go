@@ -126,6 +126,8 @@ type pendingAnswer struct {
 
 // permGate is the proxy-side permission rendezvous.
 type permGate struct {
+	// yolo is the owner's YOLO grant, armed in memory only (yolo.go).
+	yolo                 *yoloState
 	approvalPosture      sharedApprovalPosture
 	approvalPostureBound bool // constructed once, never supplied by a record or hook
 
@@ -562,6 +564,17 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	if repairReason != "" && (os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "") {
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 		writeDecision(conn, permDecision{Decision: "deny", Reason: repairReason})
+		return
+	}
+	if done, d, entry := g.yoloDecide(p.ToolName, bashCommand(p.ToolName, p.ToolInput),
+		toolFilePath(p.ToolName, p.ToolInput), currentPolicy, sourceErr, repairReason); done {
+		if d.Decision == "allow" {
+			g.audit(entry)
+			recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
+		} else {
+			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+		}
+		writeDecision(conn, d)
 		return
 	}
 	_, unliftedFloor := sharedUnliftedFloorMatch(currentPolicy, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
