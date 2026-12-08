@@ -955,6 +955,21 @@ func (m matcher) segments(cmd string, vars map[string]string) ([][]word, []strin
 			}
 			flush()
 			if c == '>' {
+				// A file-descriptor duplication (2>&1, >&2, 1>&-) writes no
+				// file: swallow it whole. Without this the fd number read as
+				// a file named "1" in the working directory, so every
+				// `cmd 2>&1` run in a workbench under ~/Code asked as a wipe
+				// (2026-12-08).
+				if j := i + 1; j < len(rs) && rs[j] == '&' {
+					k := j + 1
+					for k < len(rs) && (rs[k] >= '0' && rs[k] <= '9' || rs[k] == '-') {
+						k++
+					}
+					if k > j+1 && (k == len(rs) || strings.ContainsRune(" \t\n;&|)`", rs[k])) {
+						i = k - 1
+						continue
+					}
+				}
 				for i+1 < len(rs) && (rs[i+1] == '>' || rs[i+1] == '&' || rs[i+1] == '|') {
 					i++
 				}
