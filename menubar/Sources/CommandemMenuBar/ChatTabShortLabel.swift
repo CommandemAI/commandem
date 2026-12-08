@@ -83,7 +83,9 @@ enum ChatTabShortLabel {
                     let family = brandFamily(agent: input.agent, agentLabel: normalize(input.agentLabel), model: model) {
                 normalizedAgent = family
             }
-            else { normalizedAgent = normalize(input.agentLabel) }
+            // The brand without its setup tail ("Grok Build (experimental)" ->
+            // "Grok"); the full label stays in Settings, the picker and the hover.
+            else { normalizedAgent = shortBrand(agent: input.agent, label: normalize(input.agentLabel)) }
             bases.append(legacyCaption(normalizedAgent.isEmpty ? "Chat" : normalizedAgent, isFile: false))
         }
         let customCounts = Dictionary(custom.compactMap { $0 }.map { ($0, 1) }, uniquingKeysWith: +)
