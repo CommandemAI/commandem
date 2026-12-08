@@ -56,7 +56,7 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSCameraUsageDescription: Commandem uses the camera only to scan a one-time pairing code from your Mac.
-        NSFaceIDUsageDescription: Commandem uses Face ID to confirm it is you before agents get Full access or an approval is remembered.
+        NSFaceIDUsageDescription: Commandem uses Face ID to confirm it is you before agents get Custom auto or an approval is remembered.
         NSLocalNetworkUsageDescription: Commandem connects to your Commandem server on your Mac to show project status and send commands.
         CFBundleURLTypes:
           - CFBundleURLName: ai.commandem.pair

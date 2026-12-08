@@ -52,7 +52,7 @@ func grokACPAdmission(opts ChatOpts) error {
 		return fmt.Errorf("Grok Build permission overrides are not qualified")
 	}
 	if grokWatchedMode(opts) == "" {
-		return fmt.Errorf("Grok Build supports Ask and watched Full auto; native modes that can bypass the ACP approval gate are unavailable")
+		return fmt.Errorf("Grok Build supports Ask and watched Custom auto; native modes that can bypass the ACP approval gate are unavailable")
 	}
 	if opts.Effort != "" {
 		return fmt.Errorf("Grok Build explicit effort is unavailable until this ACP route verifies the provider setting; use default effort")
@@ -77,7 +77,7 @@ func grokWatchedMode(opts ChatOpts) string {
 	case (opts.Mode == "" || opts.Mode == "default") && opts.Autonomy == AutonomyStandard:
 		return "Ask"
 	case codexFullAuto(opts):
-		return "Full auto"
+		return "Custom auto"
 	default:
 		return ""
 	}

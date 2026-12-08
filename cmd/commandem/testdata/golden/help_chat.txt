@@ -11,7 +11,7 @@ Flags:
       --approve                          Enable interactive Allow/Deny PreToolUse approval prompts.
       --approve-all                      With --approve: approve every card for THIS session except the protected set (hard floor, going public, posture or permission writes, hook changes, destructive commands). Off by default; never carried to a new session; refused for agent runs and plugins.
       --authorize-project-privacy        Explicit owner session start: freeze the exact project's configured Privacy overrides (local stdio only; never unattended or remote).
-      --autonomy string                  Full-auto (bypassPermissions) contract: guarded (reversible auto, outward prompts) | guarded-web (+ web reads auto) | full (true full auto, nothing walled). Empty = standard floor.
+      --autonomy string                  Custom auto (bypassPermissions) contract: guarded (reversible auto, outward prompts) | guarded-web (+ web reads auto) | full (nothing walled). Empty = standard floor.
       --effort string                    Claude effort (low|medium|high; empty = default).
       --fork                             With --resume: branch into a NEW session (leaves the original).
   -h, --help                             help for chat

@@ -57,7 +57,7 @@ enum MobileAccessMode {
         case acceptEdits: return "Accept edits"
         case plan: return "Plan"
         case auto: return "Auto"
-        case full: return "Full access"
+        case full: return "Custom auto"
         default: return agent == "antigravity" ? "Default" : "Ask"
         }
     }
@@ -164,7 +164,7 @@ struct DeviceOwnerAuthenticator: MobileOwnerAuthenticating {
     }
 }
 
-/// The Security preference "Require Face ID for Full access and remembered
+/// The Security preference "Require Face ID for Custom auto and remembered
 /// approvals". Off unless the owner turns it on (owner decision 2026-11-24).
 enum MobileSecurityPrefs {
     static let requireOwnerCheckKey = "commandem.mobile.requireOwnerCheck"
@@ -181,7 +181,7 @@ enum MobileSecurityPrefs {
     }
 
     static func toggleTitle(_ kind: CheckKind) -> String {
-        "Require \(checkName(kind)) for Full access and remembered approvals"
+        "Require \(checkName(kind)) for Custom auto and remembered approvals"
     }
 
     static let toggleFooter = "When on, one check unlocks this app session. It locks again after 10 minutes in the background, when the phone locks, or when the app restarts."

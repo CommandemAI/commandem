@@ -1482,7 +1482,7 @@ func subcommands() []*cobra.Command {
 				fs.String("privacy-override-client", "", "Checked per-use Privacy disclosure contract; requires --authorize-project-privacy and chat-v1.")
 				fs.Bool("privacy-ack", false, "Acknowledge one reviewable Privacy gate finding when this chat runs at a terminal (one refused request; never honored for the app, a pipe, a web request or an unattended run).")
 				fs.Bool("incognito", false, "Start a fresh no-retention chat and purge Commandem-owned conversational artifacts on exit (supported providers only).")
-				fs.String("autonomy", "", "Full-auto (bypassPermissions) contract: guarded (reversible auto, outward prompts) | guarded-web (+ web reads auto) | full (true full auto, nothing walled). Empty = standard floor.")
+				fs.String("autonomy", "", "Custom auto (bypassPermissions) contract: guarded (reversible auto, outward prompts) | guarded-web (+ web reads auto) | full (nothing walled). Empty = standard floor.")
 				fs.Bool("no-seed", false, "Send only what you type: suppress the invisible carried-context seeds (compaction re-seed + oversize continuation). Use with --resume '' to bisect a Usage-Policy refusal.")
 				fs.Bool("workbench", false, "Run this chat in the selected agent's isolated workbench.")
 				registerChatTransportFlags(fs)

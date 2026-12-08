@@ -2175,12 +2175,12 @@ func (g *permGate) evidence() *agentpolicy.PostureEvidence {
 // change is not allowed. The refusal leaves a compensating deny row, so no
 // allow row ever stands for a refused call.
 func (g *permGate) recordPostureAllow(id, project, provider, session string, p hookPayload, files []string, reason string, owner bool) (string, bool) {
-	note := "Full access: this call changes " + strings.Join(files, ", ") +
+	note := "Custom auto: this call changes " + strings.Join(files, ", ") +
 		", which controls what agents may do; allowed and flagged for the owner"
 	if owner || !g.fullAccess() {
 		note = "owner approved a change to " + strings.Join(files, ", ")
 	}
-	if reason != "" && !strings.HasPrefix(reason, "Full access") {
+	if reason != "" && !strings.HasPrefix(reason, "Custom auto") {
 		note += " (" + reason + ")"
 	}
 	line, err := auditLine(g.postureEntry(id, project, provider, p, "allow", note, owner))

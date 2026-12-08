@@ -85,9 +85,9 @@ enum AgentAutonomyChoice: String, CaseIterable, Identifiable {
         guard mapping(for: agent) == nil else { return nil }
         switch agent {
         case "antigravity":
-            return "Antigravity has no guarded tier, so this choice does not change it. It keeps its current mode, Full access unless you chose another in its settings."
+            return "Antigravity has no guarded tier, so this choice does not change it. It keeps its current mode, the native bypass mode unless you chose another in its settings."
         case "grok":
-            return "Grok Build has no guarded tier, so this choice does not change it. Pick Full access or Ask for everything."
+            return "Grok Build has no guarded tier, so this choice does not change it. Pick Custom auto or Ask for everything."
         default:
             return "\(ChatAgentPrefs.label(agent)) cannot apply this choice, so it keeps its own permission settings."
         }

@@ -26,7 +26,7 @@ enum ProviderPermissionDisclosure {
         case "acceptEdits":
             return "With approvals armed: inside-workspace edits apply automatically; approval cards for other guarded calls"
         case "bypassPermissions":
-            return "Full access auto-approves ordinary calls; approval cards for guarded exceptions when armed"
+            return "Custom auto approves ordinary calls; approval cards for guarded exceptions when armed"
         default:
             return "Commandem approval cards and eligible shared project grants when approvals are armed"
         }
@@ -44,7 +44,7 @@ enum ProviderPermissionDisclosure {
         case "acceptEdits":
             return gate + "Resolved mapped edits inside the workspace apply automatically. Outside, missing or unresolvable edit targets require a one-call decision. Commands and other tools require approval unless an eligible shared grant applies." + boundary + "Without approvals, Antigravity uses native Accept edits: edits may apply automatically, and headless calls needing approval are denied."
         case "bypassPermissions":
-            return gate + "Full access ordinary calls auto-approve, including unknown non-floor tools." + boundary + "Without approvals, native Full access auto-approves every tool and disables the terminal sandbox; Commandem cards, grants and this hook guard are unavailable."
+            return gate + "Custom auto approves ordinary calls, including unknown non-floor tools." + boundary + "Without approvals, the native bypass mode auto-approves every tool and disables the terminal sandbox; Commandem cards, grants and this hook guard are unavailable."
         default:
             return gate + "Default asks about writes, commands and other tools unless an eligible shared grant applies. Unknown tools cannot reuse or save a grant." + boundary + "Without approvals, native permissions and the terminal sandbox apply; headless calls needing approval are denied and Commandem cards and grants are unavailable."
         }

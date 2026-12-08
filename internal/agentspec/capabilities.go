@@ -83,11 +83,11 @@ func antigravityCapabilities() ProviderCapabilities {
 			{ID: "acceptEdits", Label: "Edits", Status: CapabilitySupported, Vendor: "Native `--sandbox --mode accept-edits`.", Adapter: "Commandem runs under macOS seatbelt confinement."},
 			{ID: "auto", Label: "Auto", Status: CapabilityUnsupported, Vendor: "Native auto is not an OS boundary.", Adapter: "Commandem refuses native `auto` on Antigravity."},
 			{ID: "plan", Label: "Plan", Status: CapabilitySupported, Vendor: "Native `--mode plan` is inert with slash commands disabled.", Adapter: "Commandem enforces read-only Plan via its PreToolUse gate plus macOS seatbelt confinement."},
-			{ID: "bypassPermissions", Label: "Full access", Status: CapabilitySupported, Vendor: "Native `--dangerously-skip-permissions`.", Adapter: "Commandem keeps interactive Full access confined under macOS seatbelt (own workbench/project, announce/announce_acks/squadrons/slots, provider state, temp; fail closed)."},
+			{ID: "bypassPermissions", Label: "Native bypass", Status: CapabilitySupported, Vendor: "Native `--dangerously-skip-permissions`.", Adapter: "Commandem keeps interactive native bypass confined under macOS seatbelt (own workbench/project, announce/announce_acks/squadrons/slots, provider state, temp; fail closed)."},
 			{ID: "yolo", Label: "YOLO (unconfined)", Status: CapabilityConditional, Vendor: "Native `--dangerously-skip-permissions` without OS sandbox.", Adapter: "Allowed only via the explicit two-key owner switch on a watched interactive turn with an independent gate; refused under COMMANDEM_AGENT_RUN or COMMANDEM_PLUGIN."},
 		},
 		Options: []Capability{
-			{ID: "sandbox", Label: "Sandbox profile", Status: CapabilitySupported, Vendor: "Native `--sandbox` plus Commandem macOS seatbelt (`sandbox-exec`).", Adapter: "Commandem enforces seatbelt confinement on unattended and interactive Full access turns and emits the shared SpawnDisclosure notice."},
+			{ID: "sandbox", Label: "Sandbox profile", Status: CapabilitySupported, Vendor: "Native `--sandbox` plus Commandem macOS seatbelt (`sandbox-exec`).", Adapter: "Commandem enforces seatbelt confinement on unattended and interactive native bypass turns and emits the shared SpawnDisclosure notice."},
 			{ID: "writable-roots", Label: "Writable roots", Status: CapabilitySupported, Vendor: "Seatbelt profile roots.", Adapter: "Own workbench/project, minimal Commandem store subpaths (announce, announce_acks, announce_named, squadrons, slots), provider state, and per-turn temp scratch; support root, policy, and sibling workbenches stay read-only."},
 			{ID: "model", Label: "Models", Status: CapabilityConditional, Vendor: "CLI `--model <MODEL>`.", Adapter: "Passed when explicitly selected; omitted for default."},
 			{ID: "effort", Label: "Reasoning effort", Status: CapabilityConditional, Vendor: "CLI `--effort <EFFORT>`.", Adapter: "Passed when explicitly selected; omitted for default."},
@@ -108,7 +108,7 @@ func grokCapabilities() ProviderCapabilities {
 			{ID: "auto", Label: "Auto", Status: CapabilityUnsupported, Vendor: "Root help: `--permission-mode auto`.", Adapter: "Commandem refuses Auto on this route."},
 			{ID: "plan", Label: "Plan", Status: CapabilityUnsupported, Vendor: "Root help: `--permission-mode plan`.", Adapter: "Commandem refuses Plan on this route."},
 			{ID: "dontAsk", Label: "Don't ask", Status: CapabilityUnsupported, Vendor: "Root help: `--permission-mode dontAsk`.", Adapter: "Commandem has no matching Grok choice."},
-			{ID: "bypassPermissions", Label: "Full auto (Full access)", Status: CapabilitySupported, Vendor: "Root help also lists native `--permission-mode bypassPermissions`.", Adapter: "Commandem auto-allows ordinary operations that reach its approval gate. Owner rules and the deny floor still apply to delivered requests. The native mode flag stays unset."},
+			{ID: "bypassPermissions", Label: "Custom auto (native bypass)", Status: CapabilitySupported, Vendor: "Root help also lists native `--permission-mode bypassPermissions`.", Adapter: "Commandem auto-allows ordinary operations that reach its approval gate. Owner rules and the deny floor still apply to delivered requests. The native mode flag stays unset."},
 			{ID: "yolo", Label: "YOLO", Status: CapabilityUnsupported, Vendor: "Native bypass is advertised as `--permission-mode bypassPermissions` at the root, and `agent --always-approve` is also advertised.", Adapter: "Commandem does not offer a separate Grok choice that lifts its approval gate."},
 		},
 		Options: []Capability{
