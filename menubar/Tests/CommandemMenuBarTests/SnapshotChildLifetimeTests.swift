@@ -100,4 +100,21 @@ final class SnapshotChildLifetimeTests: XCTestCase {
             XCTFail("Finite fake watchdog did not close; retain UNKNOWN result")
         }
     }
+
+    // Guest batch 2026-12-08 rendered no PNGs and the log held no renderer
+    // output at all. The renderer's own stdout and stderr must reach the test.
+    func testRendererOutputTailReachesTheTest() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("snapshot-child-output-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let executable = root.appendingPathComponent("talking-renderer")
+        try Data("#!/bin/sh\necho renderer-said-out\necho renderer-said-err >&2\nexit 0\n".utf8).write(to: executable)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        let result = try SnapshotChildLifetime.run(executable: executable,
+            environment: ["PATH": "/usr/bin:/bin", "HOME": root.path], repository: repository(),
+            receiptURL: root.appendingPathComponent("receipt.json"), timeout: 5,
+            outputURL: root.appendingPathComponent("renderer.log"))
+        XCTAssertTrue(result.rendererOutputTail.contains("renderer-said-out"), result.rendererOutputTail)
+        XCTAssertTrue(result.rendererOutputTail.contains("renderer-said-err"), result.rendererOutputTail)
+    }
 }
