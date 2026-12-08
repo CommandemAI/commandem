@@ -1146,6 +1146,26 @@ enum Snapshot {
     }
 
     /// The YOLO row in a Claude Custom auto chat's Access menu, on (m-9f0d252a).
+    /// The Access menu of a chat still set to a removed mode (Don't ask): the
+    /// header says Legacy and no current mode is ticked.
+    static func renderLegacyAccessMenuSample(into dir: String) {
+        let rows = ComposerProviderPill.accessMenuItems(agent: "claude", mode: .constant("dontAsk"), chat: nil)
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("legacy-access-menu-\(suffix)", into: dir, size: CGSize(width: 352, height: 260)) {
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(rows.indices, id: \.self) { index in
+                        let row = rows[index]
+                        Text((row.checked ? "\u{2713} " : "   ") + row.title)
+                            .font(row.isHeader ? .headline : .body)
+                            .foregroundStyle(row.disabled ? Color.secondary : Color.primary)
+                    }
+                }
+                .frame(width: 320, alignment: .leading)
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     static func renderClaudeYOLOAccessMenuSample(into dir: String) {
         let chat = CommandemChat()
         chat.yoloActive = true
@@ -3226,6 +3246,7 @@ enum Snapshot {
         renderComposerAccessSamples(into: dir)
         renderGeminiAccessMenuSample(into: dir)
         renderClaudeYOLOAccessMenuSample(into: dir)
+        renderLegacyAccessMenuSample(into: dir)
         renderComposerMetricClaritySamples(into: dir)
         renderComposerRefinementSamples(into: dir)
         renderPrivacyRefusalSamples(into: dir)

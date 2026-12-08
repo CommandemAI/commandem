@@ -409,7 +409,9 @@ struct ComposerProviderPill: View {
         let fallback = mode?.wrappedValue ?? ChatModePrefs.globalMode(for: agent)
         let effective = chat?.effectiveAccessMode(fallback: fallback, agent: agent)
             ?? ChatModePrefs.effective(fallback, agent: agent)
-        let currentLabel = ChatModePrefs.providerLabel(effective, agent: agent)
+        // A removed mode is Legacy: name it and tick no current row.
+        let legacy = ChatModePrefs.legacyModes.contains(fallback) || ChatModePrefs.legacyModes.contains(effective)
+        let currentLabel = legacy ? ChatModePrefs.legacyLabel : ChatModePrefs.providerLabel(effective, agent: agent)
         var items: [DeferredMenu.Item] = [
             .init(title: "Access: \(currentLabel)", isHeader: true),
         ]
@@ -422,7 +424,7 @@ struct ComposerProviderPill: View {
             let label = ChatModePrefs.providerLabel(m, agent: agent)
             items.append(.init(
                 title: label,
-                checked: m == effective,
+                checked: !legacy && m == effective,
                 action: {
                     if let chat {
                         _ = chat.requestAccessModeSwitch(
