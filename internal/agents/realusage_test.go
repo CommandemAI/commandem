@@ -101,8 +101,10 @@ func TestRateLimitEventWithoutUnifiedWindowsWritesNothing(t *testing.T) {
 
 func TestHarvestRealUsageRejectsCategoricalEventWithoutFreshCache(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("COMMANDEM_CHAT_APPROVE_ALL", "fixture")
 	fake := filepath.Join(t.TempDir(), "claude")
 	script := "#!/bin/sh\n" +
+		"if [ -n \"${COMMANDEM_CHAT_APPROVE_ALL:-}\" ]; then exit 97; fi\n" +
 		"printf '%s\\n' '{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"allowed\",\"resetsAt\":4102444800,\"rateLimitType\":\"seven_day\"}}'\n"
 	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
 		t.Fatal(err)

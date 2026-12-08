@@ -35,6 +35,8 @@ func childCredentialsBound(ctx context.Context) bool {
 }
 
 func prepareProviderChild(ctx context.Context, cmd *exec.Cmd, agent string, unattended bool) {
+	defer func() { cmd.Env = childenv.WithoutChatLauncherControls(cmd.Environ()) }()
+
 	cmd.Env = childenv.WithCommandemPath(cmd.Environ())
 	binding, ok := ctx.Value(childCredentialKey{}).(childCredentialBinding)
 	if !ok {

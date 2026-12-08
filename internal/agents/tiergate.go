@@ -157,11 +157,14 @@ func EnsureWorkerSubagent(dir string, worker roles.Binding) (bool, error) {
 	return true, closeErr
 }
 
+// TierSessionModelEnv conveys the selected model to the tier enforcement hook.
+const TierSessionModelEnv = "COMMANDEM_TIER_SESSION_MODEL"
+
 // TierSpawn returns child environment and an independent PreToolUse hook. An
 // allowed tier decision emits no permission override, preserving native gates.
 func TierSpawn(dir, model string) ([]string, string, error) {
 	cfg := LoadTierConfig(dir)
-	env := []string{"COMMANDEM_CHAT_MODEL=" + model, "CLAUDE_CODE_SUBAGENT_MODEL=" + cfg.Worker.Model, "COMMANDEM_TIER_PROJECT=" + dir}
+	env := []string{TierSessionModelEnv + "=" + model, "CLAUDE_CODE_SUBAGENT_MODEL=" + cfg.Worker.Model, "COMMANDEM_TIER_PROJECT=" + dir}
 	if cfg.Mode != "delegate" && cfg.ReadCap <= 0 {
 		return env, "", nil
 	}

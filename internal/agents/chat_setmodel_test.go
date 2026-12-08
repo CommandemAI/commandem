@@ -99,7 +99,7 @@ func TestLiveModelSwitchUnavailableWhenTierHookArmed(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ok, _ := liveModelSwitchAvailability(capped); ok {
-		t.Fatal("an armed read-cap hook binds COMMANDEM_CHAT_MODEL at spawn; live switch must be refused")
+		t.Fatal("an armed read-cap hook binds COMMANDEM_TIER_SESSION_MODEL at spawn; live switch must be refused")
 	}
 	if caps := claudeChatCapabilities(false); strings.Contains(strings.Join(caps, ","), "set_model") {
 		t.Fatalf("set_model advertised while unavailable: %v", caps)
