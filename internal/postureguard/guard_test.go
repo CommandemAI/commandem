@@ -290,3 +290,31 @@ func TestOwnerEditRefusedFromAChatDescendant(t *testing.T) {
 		t.Fatalf("a chat descendant's verb must be blamed on the call: %v", out)
 	}
 }
+
+// Package YO-1: the YOLO grant record is guarded like the other posture files.
+func TestTargetsGuardTheYOLORecord(t *testing.T) {
+	sup, g, _ := setup(t)
+	_ = g
+	var found bool
+	for _, tg := range Targets(sup, "") {
+		if tg.Name == "yolo_grants.json" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("Targets lacks yolo_grants.json")
+	}
+	rec := filepath.Join(sup, "yolo_grants.json")
+	if err := os.WriteFile(rec, []byte(`{"v":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var flags []Flag
+	gd := New(Targets(sup, ""), filepath.Join(sup, "posture_flags.jsonl"), func(f Flag) { flags = append(flags, f) })
+	gd.Allowed(Call{ID: "c", Agent: "claude", Tool: "Bash", Preview: "x"})
+	if err := os.WriteFile(rec, []byte(`{"v":1,"grants":[{"id":"y"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out := gd.Check(); len(out) == 0 {
+		t.Fatalf("an edit to yolo_grants.json raised no flag")
+	}
+}
