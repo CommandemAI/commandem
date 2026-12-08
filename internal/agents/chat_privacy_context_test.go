@@ -235,3 +235,46 @@ func TestPrivacyContextNilAndDisabledStillCheckText(t *testing.T) {
 		}
 	}
 }
+
+// Drive the same input and SDK write pipeline as an admitted Claude chat.
+func TestAdmittedChatTurnFromAgentIsLoggedOrRefused(t *testing.T) {
+	for _, marker := range []string{"COMMANDEM_AGENT_RUN", "COMMANDEM_PLUGIN"} {
+		t.Run(marker, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("COMMANDEM_HOME", home)
+			t.Setenv("COMMANDEM_AGENT_RUN", "")
+			t.Setenv("COMMANDEM_PLUGIN", "")
+			t.Setenv(marker, "1")
+			opts := ChatOpts{Project: "privacy-fixture", WorkingDir: t.TempDir(), Mode: "default"}
+			turn := userTurn{ID: "agent-turn", PrivacyMessageID: "agent-turn", Authorship: "owner_composed", Text: "Email fixture.privacy@gmail.com"}
+			got, events := privacyContextSend(t, opts, turn, &reseedHolder{})
+			sum := sha256.Sum256([]byte(turn.Text))
+			if len(got) != 1 || got[0] != hex.EncodeToString(sum[:]) {
+				t.Fatal("log-only turn must reach SDK stdin")
+			}
+			var label *ChatPrivacyLabel
+			for _, event := range events {
+				if event.PrivacyLabel != nil {
+					label = event.PrivacyLabel
+				}
+			}
+			if label == nil || label.Authorship != "agent" || label.RuleID != "log_only_default" {
+				t.Fatalf("want agent log-only label, got %+v", label)
+			}
+
+			if err := os.WriteFile(filepath.Join(home, "settings.toml"), []byte("privacy_other_messages = \"ask\"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got, events = privacyContextSend(t, opts, turn, &reseedHolder{})
+			if len(got) != 0 {
+				t.Fatal("Ask must refuse before SDK stdin")
+			}
+			for _, event := range events {
+				if event.Privacy != nil && !event.Privacy.Ackable && event.UserMessageID == turn.ID {
+					return
+				}
+			}
+			t.Fatalf("expected a correlated, non-ackable privacy refusal: %+v", events)
+		})
+	}
+}
