@@ -45,6 +45,11 @@ const (
 	CausePolicyReset   = "policy_reset"   // policy reset verb
 	CauseApprovalList  = "approval_list"  // a call on the approval list
 
+	// Added by package YO-1.
+	CauseYOLO           = "yolo"            // allowed under the YOLO toggle
+	CauseYOLOPublishing = "yolo_publishing" // allowed under the publishing opt-in
+	CausePublishing     = "publishing"      // publishing or going public, refused or asked
+
 	ResolutionAuto            = "auto"
 	ResolutionOwnerDecision   = "owner_decision"
 	ResolutionTimeout         = "timeout"
@@ -71,6 +76,7 @@ func AllApprovalCauses() []string {
 		CauseWorkspaceMismatch, CauseOwnerGone, CauseUnknown,
 		CauseOutwardTool, CauseFloorLift, CauseApproveAll, CauseCrossWorktree,
 		CauseWriteWindow, CausePolicyReset, CauseApprovalList,
+		CauseYOLO, CauseYOLOPublishing, CausePublishing,
 	}
 }
 
