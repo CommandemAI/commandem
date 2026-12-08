@@ -1,0 +1,252 @@
+package agents
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/agentpolicy"
+	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/timedgrant"
+)
+
+// YOLO in the chat process (Mission m-9f0d252a, plan YO-3/YO-5).
+//
+// Authority is memory only: a gate is in YOLO because a grant was armed in
+// this process from the owner's channel (spawn arguments or a stdin control
+// line), never because of a file. The record in yolo_grants.json can only
+// tighten: a missing, ended or unreadable record turns a live grant off.
+// Expiry is checked from the in-memory deadline on every decision, and when
+// a grant ends the gate is simply back on its own Custom auto path.
+
+type yoloState struct {
+	mu       sync.Mutex
+	store    *timedgrant.Store
+	now      func() time.Time
+	grant    *timedgrant.Grant
+	lastBeat time.Time
+}
+
+func newYOLOState(st *timedgrant.Store, now func() time.Time) *yoloState {
+	if now == nil {
+		now = time.Now
+	}
+	return &yoloState{store: st, now: now}
+}
+
+// yoloAdmitted mirrors approveAllAdmitted: an interactive Custom auto tab
+// with a live owner, never an unattended run, an agent run or a plugin.
+func yoloAdmitted(opts ChatOpts) bool {
+	if !opts.InteractiveApproval || opts.Unattended || opts.Autonomy != AutonomyFull {
+		return false
+	}
+	return strings.TrimSpace(os.Getenv("COMMANDEM_AGENT_RUN")) == "" &&
+		strings.TrimSpace(os.Getenv("COMMANDEM_PLUGIN")) == ""
+}
+
+// arm turns a grant on in memory. The caller has already checked admission.
+func (y *yoloState) arm(g timedgrant.Grant) error {
+	if g.ID == "" {
+		return errors.New("YOLO grant needs an id")
+	}
+	y.mu.Lock()
+	defer y.mu.Unlock()
+	y.grant, y.lastBeat = &g, y.now()
+	return nil
+}
+
+// beat records the owner's presence for an until-I-leave grant.
+func (y *yoloState) beat() {
+	y.mu.Lock()
+	y.lastBeat = y.now()
+	y.mu.Unlock()
+}
+
+// off ends the grant now, in memory and in the record.
+func (y *yoloState) off(reason string) {
+	y.mu.Lock()
+	g := y.grant
+	y.grant = nil
+	y.mu.Unlock()
+	if g != nil && y.store != nil {
+		_ = y.store.End(g.ID, reason)
+	}
+}
+
+// check reports whether YOLO is live now and whether the publishing opt-in
+// is. ended is non-empty exactly once, on the call that found it over.
+func (y *yoloState) check() (live, publishing bool, ended string) {
+	y.mu.Lock()
+	defer y.mu.Unlock()
+	if y.grant == nil {
+		return false, false, ""
+	}
+	now := y.now()
+	active, reason := y.grant.Status(now, y.lastBeat)
+	if active && y.store != nil {
+		rec, ok := y.record(y.grant.ID)
+		switch {
+		case !ok:
+			active, reason = false, timedgrant.EndOwnerOff
+		case rec.EndedAt != nil:
+			active, reason = false, rec.EndReason
+		}
+	}
+	if !active {
+		if reason == "" {
+			reason = timedgrant.EndOwnerOff
+		}
+		id := y.grant.ID
+		y.grant = nil
+		if y.store != nil {
+			_ = y.store.End(id, reason)
+		}
+		return false, false, reason
+	}
+	return true, y.grant.PublishingActive(now, y.lastBeat), ""
+}
+
+func (y *yoloState) record(id string) (timedgrant.Grant, bool) {
+	doc, err := y.store.Load()
+	if err != nil {
+		return timedgrant.Grant{}, false
+	}
+	for _, g := range doc.Grants {
+		if g.ID == id {
+			return g, true
+		}
+	}
+	return timedgrant.Grant{}, false
+}
+
+// yoloEndNotice is the transcript line when a grant ends.
+func yoloEndNotice(reason string) string {
+	return strings.ReplaceAll(agentpolicy.YOLOLabels()["notice_end"], "{reason}", reason)
+}
+
+// yoloLine is the app's control line on the chat process's stdin, the same
+// owner channel approval decisions use. The approval socket never carries it.
+type yoloLine struct {
+	Type  string           `json:"type"` // "yolo"
+	Op    string           `json:"op"`   // "on" | "off" | "beat"
+	Grant timedgrant.Grant `json:"grant"`
+}
+
+// handleYOLOLine applies one control line. It returns false when line is not
+// a YOLO line. "on" needs admission and a matching record (the record cannot
+// grant, but a missing one means the owner's grant was not written).
+func handleYOLOLine(line []byte, opts ChatOpts, gate *permGate, emit func(ChatEvent)) bool {
+	var l yoloLine
+	if json.Unmarshal(line, &l) != nil || l.Type != "yolo" {
+		return false
+	}
+	if gate == nil || gate.yolo == nil {
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "YOLO is not available in this chat: it needs Custom auto with the approval gate."})
+		return true
+	}
+	switch l.Op {
+	case "on":
+		if !yoloAdmitted(opts) {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "YOLO refused: it needs an interactive Custom auto tab, and an agent run or plugin can never turn it on."})
+			return true
+		}
+		// The owner's line is the authority; the record it leaves is what other
+		// surfaces read, and removing or ending it turns this gate off.
+		g := l.Grant
+		g.Project, g.Conversation = opts.Project, opts.approvalConversation
+		if g.Scope == "" {
+			g.Scope = timedgrant.ScopeTab
+		}
+		if g.CreatedAt.IsZero() {
+			g.CreatedAt = time.Now().UTC()
+		}
+		g.EndedAt, g.EndReason = nil, ""
+		if err := gate.yolo.store.Add(g); err != nil {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "YOLO refused: the grant record could not be written: " + err.Error()})
+			return true
+		}
+		if err := gate.yolo.arm(g); err != nil {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "YOLO refused: " + err.Error()})
+			return true
+		}
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: yoloStartNotice(l.Grant)})
+	case "off":
+		gate.yolo.off(timedgrant.EndOwnerOff)
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: yoloEndNotice(timedgrant.EndOwnerOff)})
+	case "beat":
+		gate.yolo.beat()
+	}
+	return true
+}
+
+func yoloStartNotice(g timedgrant.Grant) string {
+	until := "you turn it off"
+	switch {
+	case g.UntilILeave:
+		until = "you leave"
+	case g.ExpiresAt != nil:
+		until = g.ExpiresAt.Local().Format("3:04 PM")
+	}
+	return strings.ReplaceAll(agentpolicy.YOLOLabels()["notice_start"], "{time}", until)
+}
+
+// yoloDecide runs before the gate's floor and ask logic while a grant is
+// live. It returns true when it wrote the decision. A card verdict returns
+// false: the call goes on to the gate's own approval-list card.
+func (g *permGate) yoloDecide(tool, command, filePath string, eff policy.Effective, sourceErr error) (handled bool, d permDecision, entry auditEntry) {
+	if g.yolo == nil {
+		return false, d, entry
+	}
+	live, publishing, ended := g.yolo.check()
+	if ended != "" {
+		g.emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: yoloEndNotice(ended)})
+	}
+	if !live {
+		return false, d, entry
+	}
+	if sourceErr != nil {
+		g.yolo.off(timedgrant.EndPolicyUnreadable)
+		g.emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: yoloEndNotice(timedgrant.EndPolicyUnreadable)})
+		return false, d, entry
+	}
+	home, _ := os.UserHomeDir()
+	q := agentpolicy.ProtectedQuery{
+		PostureQuery: agentpolicy.PostureQuery{SupportDir: support.Dir(), Home: home, Cwd: g.workingDir,
+			Tool: tool, FilePath: filePath, Command: command},
+		ProjectRoot: g.workingDir,
+	}
+	in := agentpolicy.YOLOInput{
+		Hits:            agentpolicy.ClassifyProtected(q),
+		PublishingOptIn: publishing,
+		Lifted:          eff.NamedLifted,
+	}
+	if tool == "Bash" {
+		in.Publishing = agentpolicy.PublishingMatch("Bash", command)
+	}
+	_, in.OwnerAsk = policyAskMatch(eff, tool, command)
+	r := agentpolicy.YOLODecision(in)
+	switch r.Verdict {
+	case agentpolicy.YOLOAllow:
+		entry = auditEntry{TS: time.Now().UTC().Format(time.RFC3339), Project: g.project, Tool: tool, Preview: command,
+			Kind: "gate", Decision: "allow", Reason: "YOLO", Cause: r.Cause,
+			Causes: append([]string{r.Cause}, r.Past...), Decider: "yolo"}
+		return true, permDecision{Decision: "allow", Reason: "YOLO: allowed and logged"}, entry
+	case agentpolicy.YOLORefuse:
+		return true, permDecision{Decision: "deny", Reason: agentpolicy.YOLOLabels()["refusal_publishing"] + " (publishing: " + r.Rule + ")"}, entry
+	}
+	return false, d, entry
+}
+
+// newChatYOLOState is the YOLO state a chat's gate starts with: off, and only
+// for a tab where YOLO could ever be admitted (an interactive Custom auto tab).
+func newChatYOLOState(opts ChatOpts, supportDir string) *yoloState {
+	if opts.Mode != "bypassPermissions" || !yoloAdmitted(opts) {
+		return nil
+	}
+	return newYOLOState(timedgrant.NewStore(filepath.Join(supportDir, "yolo_grants.json"), nil), nil)
+}
