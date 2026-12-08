@@ -325,7 +325,7 @@ func FromView(v squadron.View, lanes []chatlanes.Entry, processMatches func(int,
 			ID: m.ID, Agent: m.Agent, Account: m.Account, Live: m.Live() && !m.Dismissed,
 			Status: string(m.Status), Staleness: string(m.Staleness), SilentSeconds: m.SilentSeconds,
 			WaitingBuildSlot: m.Status == squadron.StatusWaitingBuildSlot, Claims: claims[m.ID],
-			NeverBeat: m.NeverBeat(),
+			NeverBeat: m.NeverBeat(), SubAgent: m.InProcess || m.SubagentKey != "",
 		}
 		if m.Status == squadron.StatusBlocked {
 			am.BlockedSince = statusSince(v.Events, m.ID, squadron.StatusBlocked)
