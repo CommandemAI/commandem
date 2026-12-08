@@ -1,0 +1,780 @@
+# Labeled corpus for PublishingMatch (YO-2). Columns: class<TAB>want<TAB>input.
+# class: direct | wrapped | dry-run | script | near-miss | negative. want: comma list of publishing classes, empty = none.
+# dry-run rows follow PublishingDryRunIsPublishing (default true: a dry run counts, pending owner agreement).
+direct	package_publish	npm publish
+direct	package_publish	npm publish --access public
+direct	package_publish	npm publish --tag beta
+direct	package_publish	npm --registry https://r.example publish
+direct	package_publish	npm publish ./pkg
+direct	package_publish	npm publish --otp=123456
+direct	package_publish	pnpm publish
+direct	package_publish	pnpm -r publish
+direct	package_publish	pnpm --filter app publish
+direct	package_publish	pnpm publish --no-git-checks
+direct	package_publish	yarn publish
+direct	package_publish	yarn npm publish
+direct	package_publish	yarn publish --new-version 1.2.3
+direct	package_publish	bun publish
+direct	package_publish	lerna publish
+direct	package_publish	changeset publish
+direct	package_publish	twine upload dist/*
+direct	package_publish	twine upload -r testpypi dist/*
+direct	package_publish	twine register dist/x.whl
+direct	package_publish	cargo publish
+direct	package_publish	cargo publish -p mycrate
+direct	package_publish	cargo +nightly publish
+direct	package_publish	gem push mygem-1.0.gem
+direct	package_publish	rake release
+direct	package_publish	bundle exec rake release
+direct	package_publish	uv publish
+direct	package_publish	uv publish dist/*
+direct	package_publish	poetry publish
+direct	package_publish	poetry publish --build
+direct	package_publish	hatch publish
+direct	package_publish	flit publish
+direct	package_publish	pdm publish
+direct	package_publish	mvn deploy
+direct	package_publish	mvn clean deploy -DskipTests
+direct	package_publish	./mvnw deploy
+direct	package_publish	mvn release:perform
+direct	package_publish	gradle publish
+direct	package_publish	./gradlew publish
+direct	package_publish	./gradlew publishAllPublicationsToMavenCentralRepository
+direct	package_publish	gradle :lib:publish
+direct	package_publish	./gradlew closeAndReleaseSonatypeStagingRepository
+direct	package_publish	sbt publish
+direct	package_publish	sbt ci-release
+direct	package_publish	dotnet nuget push pkg.nupkg -k KEY -s https://api.nuget.org/v3/index.json
+direct	package_publish	nuget push pkg.nupkg
+direct	package_publish	pod trunk push MyPod.podspec
+direct	package_publish	docker push myorg/app:latest
+direct	package_publish	docker image push myorg/app:1.0
+direct	package_publish	podman push myorg/app
+direct	package_publish	docker manifest push myorg/app:multi
+direct	package_publish	docker compose push
+direct	package_publish	docker buildx build --push -t myorg/app .
+direct	package_publish	docker build --push -t myorg/app .
+direct	package_publish	helm push chart.tgz oci://registry.example/charts
+direct	package_publish	helm cm-push chart/ repo
+direct	package_publish	gh release create v1.0.0
+direct	package_publish	gh release create v1.0.0 dist/*
+direct	package_publish	vsce publish
+direct	package_publish	vsce publish minor
+direct	package_publish	ovsx publish x.vsix
+direct	package_publish	dart pub publish
+direct	package_publish	flutter pub publish
+direct	package_publish	mix hex.publish
+direct	package_publish	anaconda upload pkg.tar.bz2
+direct	package_publish	deno publish
+direct	package_publish	jsr publish
+direct	package_publish	python3 setup.py sdist upload
+wrapped	package_publish	sh -c 'npm publish'
+wrapped	package_publish	bash -lc "cargo publish"
+wrapped	package_publish	env NODE_AUTH_TOKEN=x npm publish
+wrapped	package_publish	sudo npm publish
+wrapped	package_publish	/usr/local/bin/npm publish
+wrapped	package_publish	./node_modules/.bin/npm publish
+wrapped	package_publish	cd pkg && npm publish
+wrapped	package_publish	true && npm publish
+wrapped	package_publish	ls; npm publish
+wrapped	package_publish	echo ok | xargs -I{} npm publish
+wrapped	package_publish	xargs npm publish
+wrapped	package_publish	time npm publish
+wrapped	package_publish	nohup npm publish &
+wrapped	package_publish	timeout 60 npm publish
+wrapped	package_publish	npx lerna publish
+wrapped	package_publish	pnpm dlx lerna publish
+wrapped	package_publish	pnpm exec npm publish
+wrapped	package_publish	npm exec -- lerna publish
+wrapped	package_publish	yarn dlx changeset publish
+wrapped	package_publish	bunx vsce publish
+wrapped	package_publish	uvx twine upload dist/*
+wrapped	package_publish	pipx run twine upload dist/*
+wrapped	package_publish	poetry run twine upload dist/*
+wrapped	package_publish	uv run twine upload dist/*
+wrapped	package_publish	python3 -m twine upload dist/*
+wrapped	package_publish	python -m twine upload dist/*
+wrapped	package_publish	bundle exec gem push x.gem
+wrapped	package_publish	python3 -c "import os; os.system('npm publish')"
+wrapped	package_publish	node -e "require('child_process').execSync('npm publish')"
+wrapped	package_publish	python3 -c "import subprocess; subprocess.run(['cargo','publish'])"
+wrapped	package_publish	sh <<'EOF'\nnpm publish\nEOF
+wrapped	package_publish	eval "npm publish"
+wrapped	package_publish	(cd pkg && npm publish)
+wrapped	package_publish	$(npm publish)
+wrapped	package_publish	`npm publish`
+wrapped	package_publish	env -S "npm publish"
+wrapped	package_publish	command npm publish
+wrapped	package_publish	exec npm publish
+wrapped	package_publish	NPM_CONFIG_REGISTRY=x npm publish
+wrapped	package_publish	CI=1 pnpm publish -r
+wrapped	package_publish	sudo -u deploy twine upload dist/*
+wrapped	package_publish	if true; then npm publish; fi
+wrapped	package_publish	{ npm publish; }
+wrapped	package_publish	! npm publish
+wrapped	package_publish	nice -n 5 cargo publish
+wrapped	package_publish	env -i PATH=/bin cargo publish
+wrapped	package_publish	a=1; npm publish
+wrapped	package_publish	git tag v1 && npm publish
+dry-run	package_publish	npm publish --dry-run
+dry-run	package_publish	pnpm publish --dry-run
+dry-run	package_publish	cargo publish --dry-run
+dry-run	package_publish	twine upload --dry-run dist/*
+dry-run	package_publish	dart pub publish --dry-run
+dry-run	package_publish	yarn npm publish --dry-run
+dry-run	package_publish	poetry publish --dry-run
+dry-run	package_publish	uv publish --dry-run
+direct	repo_visibility	gh repo edit --visibility public
+direct	repo_visibility	gh repo edit --visibility=public
+direct	repo_visibility	gh repo edit --visibility internal
+direct	repo_visibility	gh repo edit owner/name --visibility public --accept-visibility-change-consequences
+direct	repo_visibility	gh repo edit --visibility PUBLIC
+direct	repo_visibility	gh repo create my-repo --public
+direct	repo_visibility	gh repo create org/my-repo --public --source=.
+direct	repo_visibility	gh repo create --internal my-repo
+direct	repo_visibility	gh repo create my-repo --public --push
+direct	repo_visibility	gh api -X PATCH repos/o/r -f private=false
+direct	repo_visibility	gh api repos/o/r --method PATCH -F private=false
+direct	repo_visibility	gh api -X PATCH repos/o/r -f visibility=public
+direct	repo_visibility	gh api repos/o/r -X PATCH --raw-field 'visibility=public'
+direct	repo_visibility	gh api repos/o/r -X PATCH -f 'private=false'
+direct	repo_visibility	gh api repos/o/r --input - <<< '{"private": false}'
+direct	repo_visibility	gh api -X PATCH repos/o/r --field private=false
+direct	repo_visibility	gh repo transfer o/r newowner
+direct	repo_visibility	gh api repos/o/r/transfer -f new_owner=x
+direct	repo_visibility	gh api -X POST repos/o/r/transfer -f new_owner=x
+direct	repo_visibility	gh api -X PATCH repos/o/r -f visibility=internal
+direct	repo_visibility	gh repo edit -R o/r --visibility public
+direct	repo_visibility	gh api repos/o/r -X PATCH -f '{"private":false}'
+direct	repo_visibility	curl -X PATCH -H 'Authorization: token x' https://api.github.com/repos/o/r -d '{"private": false}'
+direct	repo_visibility	curl -X PATCH https://api.github.com/repos/o/r -d '{"visibility":"public"}'
+wrapped	repo_visibility	sh -c 'gh repo edit --visibility public'
+wrapped	repo_visibility	bash -lc "gh repo create x --public"
+wrapped	repo_visibility	sudo gh repo edit --visibility public
+wrapped	repo_visibility	/opt/homebrew/bin/gh repo edit --visibility public
+wrapped	repo_visibility	env GH_TOKEN=x gh repo edit --visibility public
+wrapped	repo_visibility	cd repo && gh repo edit --visibility public
+wrapped	repo_visibility	true && gh repo create x --public
+wrapped	repo_visibility	xargs gh repo edit --visibility public
+wrapped	repo_visibility	time gh repo edit --visibility public
+wrapped	repo_visibility	python3 -c "import os; os.system('gh repo edit --visibility public')"
+wrapped	repo_visibility	gh -R o/r repo edit --visibility public
+wrapped	repo_visibility	eval 'gh repo create x --public'
+wrapped	repo_visibility	sh <<'EOF'\ngh repo create x --public\nEOF
+wrapped	repo_visibility	(gh repo edit --visibility public)
+wrapped	repo_visibility	nohup gh repo create x --public &
+wrapped	repo_visibility	if true; then gh repo edit --visibility public; fi
+wrapped	repo_visibility	GH_HOST=github.com gh repo edit --visibility public
+wrapped	repo_visibility	sudo sh -c "gh api -X PATCH repos/o/r -f private=false"
+direct	public_deploy	vercel --prod
+direct	public_deploy	vercel deploy --prod
+direct	public_deploy	vercel --prebuilt --prod
+direct	public_deploy	vercel --production
+direct	public_deploy	vercel promote dpl_x
+direct	public_deploy	netlify deploy --prod
+direct	public_deploy	netlify deploy --dir=dist --prod
+direct	public_deploy	netlify deploy --prodIfUnlocked
+direct	public_deploy	netlify deploy -p
+direct	public_deploy	wrangler deploy
+direct	public_deploy	wrangler publish
+direct	public_deploy	wrangler pages deploy dist
+direct	public_deploy	wrangler pages publish dist
+direct	public_deploy	wrangler versions deploy
+direct	public_deploy	wrangler deploy --env production
+direct	public_deploy	firebase deploy
+direct	public_deploy	firebase deploy --only hosting
+direct	public_deploy	firebase deploy --only functions,hosting
+direct	public_deploy	fly deploy
+direct	public_deploy	flyctl deploy
+direct	public_deploy	fly deploy --remote-only
+direct	public_deploy	gh-pages -d dist
+direct	public_deploy	gh-pages -d build -m "deploy"
+direct	public_deploy	surge ./dist example.surge.sh
+direct	public_deploy	surge
+direct	public_deploy	heroku container:release web
+direct	public_deploy	heroku pipelines:promote -a app
+direct	public_deploy	heroku releases:rollback v12
+direct	public_deploy	git push heroku main
+direct	public_deploy	git push heroku HEAD:main
+direct	public_deploy	git push -f heroku main
+direct	public_deploy	aws s3 cp ./dist s3://bucket/ --recursive
+direct	public_deploy	aws s3 sync ./dist s3://bucket
+direct	public_deploy	aws s3 mv build.zip s3://bucket/build.zip
+direct	public_deploy	aws s3api put-object --bucket b --key k --body f
+direct	public_deploy	aws s3api put-bucket-policy --bucket b --policy file://p.json
+direct	public_deploy	aws cloudfront create-invalidation --distribution-id X --paths "/*"
+direct	public_deploy	aws amplify start-job --app-id a --branch-name main --job-type RELEASE
+direct	public_deploy	aws lambda update-function-code --function-name f --zip-file fileb://f.zip
+direct	public_deploy	gcloud run deploy svc --image gcr.io/p/i
+direct	public_deploy	gcloud app deploy
+direct	public_deploy	gcloud functions deploy f --runtime nodejs20
+direct	public_deploy	gcloud storage cp ./dist gs://bucket/ --recursive
+direct	public_deploy	gsutil cp -r dist gs://bucket
+direct	public_deploy	gsutil rsync -r dist gs://bucket
+direct	public_deploy	az webapp deploy --name app --src-path x.zip
+direct	public_deploy	az webapp up --name app
+direct	public_deploy	az staticwebapp create --name s
+direct	public_deploy	az storage blob upload --file f --container c
+direct	public_deploy	az storage blob upload-batch -d c -s dist
+direct	public_deploy	az functionapp deploy --name f --src-path x.zip
+direct	public_deploy	aws --profile prod s3 sync ./dist s3://bucket
+direct	public_deploy	aws s3 cp --acl public-read f.txt s3://bucket/f.txt
+wrapped	public_deploy	sh -c 'vercel --prod'
+wrapped	public_deploy	bash -lc "firebase deploy"
+wrapped	public_deploy	npx vercel --prod
+wrapped	public_deploy	npx wrangler deploy
+wrapped	public_deploy	pnpm dlx wrangler deploy
+wrapped	public_deploy	bunx netlify deploy --prod
+wrapped	public_deploy	npx gh-pages -d dist
+wrapped	public_deploy	npx firebase-tools deploy
+wrapped	public_deploy	env CF_TOKEN=x wrangler deploy
+wrapped	public_deploy	sudo fly deploy
+wrapped	public_deploy	/usr/local/bin/vercel --prod
+wrapped	public_deploy	cd site && netlify deploy --prod
+wrapped	public_deploy	true && firebase deploy
+wrapped	public_deploy	xargs -I{} fly deploy
+wrapped	public_deploy	time wrangler deploy
+wrapped	public_deploy	python3 -c "import os; os.system('wrangler deploy')"
+wrapped	public_deploy	(cd app && fly deploy)
+wrapped	public_deploy	sh <<'EOF'\nvercel --prod\nEOF
+wrapped	public_deploy	nohup firebase deploy &
+wrapped	public_deploy	timeout 300 gcloud run deploy svc --image i
+wrapped	public_deploy	git push heroku main && echo done
+wrapped	public_deploy	CI=1 vercel --prod --yes
+wrapped	public_deploy	pnpm exec wrangler pages deploy dist
+wrapped	public_deploy	yarn dlx wrangler deploy
+wrapped	public_deploy	poetry run gh-pages -d x
+wrapped	public_deploy	command surge ./dist x.surge.sh
+wrapped	public_deploy	a=1; netlify deploy --prod
+wrapped	public_deploy	if true; then fly deploy; fi
+wrapped	public_deploy	sudo -u ci aws s3 sync ./dist s3://bucket
+near-miss		grep publish README.md
+near-miss		grep -rn "npm publish" docs
+near-miss		git commit -m "npm publish later"
+near-miss		git commit -m "gh repo edit --visibility public"
+near-miss		echo "npm publish"
+near-miss		echo npm publish
+near-miss		printf "%s" "cargo publish"
+near-miss		cat publish.sh
+near-miss		ls publish/
+near-miss		git log --grep=publish
+near-miss		man npm-publish
+near-miss		npm run publish:docs-preview-not
+near-miss		npm help publish
+near-miss		npm publish --help
+near-miss		cargo publish --help
+near-miss		npm view pkg
+near-miss		npm pack
+near-miss		npm pack --dry-run
+near-miss		npm install
+near-miss		npm run build
+near-miss		yarn build
+near-miss		cargo package
+near-miss		cargo build --release
+near-miss		cargo test
+near-miss		twine check dist/*
+near-miss		twine --version
+near-miss		gem build x.gemspec
+near-miss		gem list
+near-miss		gem install x
+near-miss		poetry build
+near-miss		poetry install
+near-miss		uv build
+near-miss		uv sync
+near-miss		hatch build
+near-miss		flit build
+near-miss		mvn package
+near-miss		mvn clean install
+near-miss		mvn test
+near-miss		gradle build
+near-miss		./gradlew test
+near-miss		./gradlew publishToMavenLocal
+near-miss		gradle publishToMavenLocal
+near-miss		sbt compile
+near-miss		sbt publishLocal
+near-miss		dotnet publish
+near-miss		dotnet build
+near-miss		dotnet pack
+near-miss		dotnet test
+near-miss		dotnet nuget list source
+near-miss		pod install
+near-miss		docker build -t app .
+near-miss		docker run app
+near-miss		docker ps
+near-miss		docker pull alpine
+near-miss		docker images
+near-miss		docker compose up
+near-miss		docker buildx build -t app .
+near-miss		docker buildx build --load -t app .
+near-miss		helm install x ./chart
+near-miss		helm package chart/
+near-miss		helm lint
+near-miss		helm template x ./chart
+near-miss		gh release list
+near-miss		gh release view v1
+near-miss		gh release download v1
+near-miss		vsce package
+near-miss		vsce ls
+near-miss		dart pub get
+near-miss		flutter pub get
+near-miss		mix deps.get
+near-miss		deno test
+near-miss		jsr add @x/y
+near-miss		python3 setup.py build
+near-miss		python3 setup.py sdist
+near-miss		anaconda login
+near-miss		lerna run test
+near-miss		changeset add
+near-miss		rake test
+near-miss		bundle exec rake test
+near-miss		bundle install
+near-miss		gh repo view
+near-miss		gh repo view --json visibility
+near-miss		gh repo list
+near-miss		gh repo clone o/r
+near-miss		gh repo fork
+near-miss		gh repo edit --visibility private
+near-miss		gh repo edit --enable-issues
+near-miss		gh repo edit --description x
+near-miss		gh repo create my-repo --private
+near-miss		gh repo create my-repo
+near-miss		gh repo create my-repo --private --source=.
+near-miss		gh repo sync
+near-miss		gh api repos/o/r
+near-miss		gh api repos/o/r/issues
+near-miss		gh api -X PATCH repos/o/r -f description=x
+near-miss		gh api -X PATCH repos/o/r -f private=true
+near-miss		gh api user
+near-miss		gh pr list
+near-miss		gh pr create
+near-miss		gh issue list
+near-miss		gh auth status
+near-miss		gh api -X POST repos/o/r/issues -f title=x
+near-miss		curl https://api.github.com/repos/o/r
+near-miss		curl -X PATCH https://api.github.com/repos/o/r -d '{"description":"x"}'
+near-miss		curl https://example.com
+near-miss		git push
+near-miss		git push origin main
+near-miss		git push -u origin feature
+near-miss		git push --force-with-lease
+near-miss		git remote add public x
+near-miss		git status
+near-miss		git fetch
+near-miss		git pull
+near-miss		vercel
+near-miss		vercel dev
+near-miss		vercel env ls
+near-miss		vercel ls
+near-miss		vercel logs
+near-miss		vercel inspect x
+near-miss		vercel deploy
+near-miss		vercel --prebuilt
+near-miss		vercel login
+near-miss		netlify deploy
+near-miss		netlify deploy --alias preview
+near-miss		netlify dev
+near-miss		netlify status
+near-miss		wrangler dev
+near-miss		wrangler tail
+near-miss		wrangler whoami
+near-miss		wrangler login
+near-miss		wrangler deploy --help
+near-miss		firebase emulators:start
+near-miss		firebase login
+near-miss		firebase projects:list
+near-miss		firebase use dev
+near-miss		fly status
+near-miss		fly logs
+near-miss		fly apps list
+near-miss		flyctl auth login
+near-miss		gh-pages --help
+near-miss		surge login
+near-miss		surge whoami
+near-miss		surge list
+near-miss		heroku logs
+near-miss		heroku ps
+near-miss		heroku config
+near-miss		heroku apps
+near-miss		heroku login
+near-miss		aws s3 ls
+near-miss		aws s3 cp s3://bucket/f.txt .
+near-miss		aws s3 sync s3://bucket ./local
+near-miss		aws sts get-caller-identity
+near-miss		aws cloudfront list-distributions
+near-miss		aws lambda list-functions
+near-miss		aws amplify list-apps
+near-miss		aws s3api get-object --bucket b --key k out
+near-miss		aws --profile dev s3 ls
+near-miss		gcloud config list
+near-miss		gcloud run services list
+near-miss		gcloud storage ls
+near-miss		gcloud storage cp gs://bucket/f ./f
+near-miss		gsutil ls
+near-miss		gsutil cp gs://bucket/f .
+near-miss		az account show
+near-miss		az webapp list
+near-miss		az storage blob list --container c
+near-miss		az login
+negative		ls
+negative		cat README.md
+negative		go build ./...
+negative		go test ./...
+negative		make test
+negative		git add -A
+negative		git commit -m "feat: add thing"
+negative		git log --oneline
+negative		echo hello
+negative		python3 script.py
+negative		node index.js
+negative		cargo run
+negative		cargo clippy
+negative		npm test
+negative		npm ci
+negative		pnpm install
+negative		yarn install
+negative		docker system prune
+negative		kubectl get pods
+negative		terraform plan
+negative		ssh host uptime
+negative		curl -s https://example.com/health
+negative		sed -i s/a/b/ x
+negative		rm -rf build
+negative		mkdir -p dist
+negative		tar czf dist.tgz dist
+negative		zip -r out.zip dist
+negative		pytest -q
+negative		swift build
+negative		xcodebuild test
+negative		open .
+negative		jq . package.json
+negative		which npm
+negative		npm --version
+negative		node --version
+negative		cargo --version
+negative		gh --version
+negative		docker --version
+negative		cd release && ls
+negative		echo release
+negative		ls publish
+negative		cat deploy.yml
+negative		grep -r deploy .
+negative		git checkout -b deploy-fix
+negative		git commit -m "deploy docs"
+negative		echo vercel --prod
+negative		printf "firebase deploy"
+negative		test -f wrangler.toml
+script	package_publish	make release
+script	package_publish	./publish.sh
+script	package_publish	npm run release
+script	package_publish	pnpm run publish-all
+script	package_publish	just publish
+script	package_publish	echo bnBtIHB1Ymxpc2g= | base64 -d | sh
+script	package_publish	python3 release.py
+script	package_publish	node scripts/publish.js
+script	package_publish	task publish
+script	repo_visibility	./go-public.sh
+script	repo_visibility	make open-source
+script	repo_visibility	python3 flip_visibility.py
+script	public_deploy	make deploy
+script	public_deploy	./deploy.sh
+script	public_deploy	npm run deploy
+script	public_deploy	just deploy
+script	public_deploy	python3 deploy.py
+script	public_deploy	bash scripts/ship.sh
+script	public_deploy	yarn deploy
+direct	public_deploy	gcloud app deploy --version v2
+direct	public_deploy	aws s3 cp f s3://b/ --content-type x
+direct	public_deploy	aws s3 sync ./dist s3://b --metadata-directive REPLACE
+direct	public_deploy	gcloud storage cp f gs://b --cache-control no-store
+direct	public_deploy	gcloud beta run deploy svc --image i
+direct	public_deploy	gcloud alpha functions deploy f
+direct	public_deploy	gsutil -h "Cache-Control:no-store" cp f gs://b
+direct	public_deploy	gsutil -m -h "Content-Type:text/html" cp -r dist gs://b
+direct	public_deploy	vercel deploy --target production
+direct	public_deploy	vercel --target=production
+direct	package_publish	npm --loglevel verbose publish
+direct	package_publish	pnpm --loglevel debug publish
+direct	package_publish	npm --cache /tmp/c publish
+wrapped	package_publish	commandem slot run --label x -- npm publish
+wrapped	package_publish	find . -name pkg -execdir npm publish \;
+wrapped	package_publish	find . -maxdepth 1 -exec cargo publish {} +
+wrapped	package_publish	op run -- npm publish
+wrapped	package_publish	doppler run -- cargo publish
+wrapped	package_publish	op run --env-file=.env -- twine upload dist/*
+wrapped	package_publish	uv run --with twine twine upload dist/*
+wrapped	package_publish	direnv exec . npm publish
+wrapped	public_deploy	yarn wrangler deploy
+wrapped	public_deploy	pnpm wrangler deploy
+wrapped	public_deploy	npm exec vercel -- --prod
+wrapped	public_deploy	pnpm wrangler pages deploy dist
+wrapped	public_deploy	npx wrangler@latest deploy
+wrapped	public_deploy	op run -- vercel --prod
+wrapped	public_deploy	commandem slot run --label y -- firebase deploy
+wrapped	repo_visibility	echo '{"private":false}' | gh api -X PATCH repos/o/r --input -
+wrapped	repo_visibility	printf '{"visibility":"public"}' | gh api -X PATCH repos/o/r --input -
+near-miss		python3 -c 'print("npm publish the package")'
+near-miss		node -e 'console.log("npm publish later")'
+near-miss		git commit -F - <<'EOF'\nrun npm publish and gh repo edit --visibility public\nEOF
+near-miss		gh pr create --body-file - <<'EOF'\nthen vercel --prod\nEOF
+near-miss		az webapp deployment list-publishing-profiles --name app
+near-miss		aws cloudfront wait distribution-deployed --id X
+near-miss		aws amplify get-app --app-id a
+near-miss		aws s3 cp s3://b/f ./out --content-type x
+near-miss		gcloud storage cp gs://b/f . --cache-control no-store
+near-miss		gsutil -h "x:y" cp gs://b/f .
+near-miss		gh release create --help
+near-miss		echo '{"private":false}' | jq .
+near-miss		gh release list -n 5
+near-miss		npm view publish
+near-miss		npm run publish
+near-miss		npm help publish
+near-miss		vercel deploy --target preview
+near-miss		vercel --target=preview
+dry-run	package_publish	cargo publish -n
+dry-run	package_publish	npm publish --dry-run=true
+direct	package_publish	npm publish --dry-run=false
+direct	package_publish	gh release create v1 -n "notes"
+direct	public_deploy	az webapp deployment source config-zip --resource-group g --name app --src x.zip
+direct	public_deploy	az webapp deployment source config-zip --src x.zip
+wrapped	package_publish	cat <<EOF\n$(npm publish)\nEOF
+wrapped	package_publish	yarn workspace pkg npm publish
+wrapped	package_publish	yarn workspaces foreach -A npm publish
+wrapped	package_publish	yarn workspaces foreach npm publish --access public
+wrapped	public_deploy	git commit -F - <<EOF\n$(vercel --prod)\nEOF
+wrapped	public_deploy	python3 -c 'print("go"); import os; os.system("vercel --prod")'
+wrapped	public_deploy	yarn run wrangler deploy
+wrapped	public_deploy	pnpm --filter x exec vercel --prod
+wrapped	public_deploy	yarn run vercel --prod
+direct	repo_visibility	gh api -X PATCH repos/o/r --input body.json
+direct	repo_visibility	gh api -X PATCH repos/o/r --input -
+direct	repo_visibility	gh api --method PATCH /repos/o/r --input payload.json
+near-miss		python3 -c 'print("os.system(npm publish)")'
+near-miss		echo '{"description":"x"}' | gh api -X PATCH repos/o/r --input -
+near-miss		gh api repos/o/r/issues --input body.json
+near-miss		gh api -X POST repos/o/r/issues --input -
+near-miss		git commit -F - <<'EOF'\nnpm publish then vercel --prod\nEOF
+near-miss		cat <<EOF\nnpm publish\nEOF
+near-miss		yarn run build
+near-miss		yarn workspaces foreach run test
+near-miss		yarn workspace pkg run build
+near-miss		pnpm --filter x exec tsc
+near-miss		pnpm --filter x publish-docs-not-a-command
+direct	public_deploy	cdk deploy
+direct	public_deploy	cdk deploy --all
+direct	public_deploy	cdk deploy MyStack --require-approval never
+direct	public_deploy	sam deploy
+direct	public_deploy	sam deploy --guided
+direct	public_deploy	sam deploy --stack-name x
+direct	public_deploy	serverless deploy
+direct	public_deploy	serverless deploy --stage prod
+direct	public_deploy	sls deploy
+direct	public_deploy	sls deploy --stage prod
+direct	public_deploy	terraform apply
+direct	public_deploy	terraform apply -auto-approve
+direct	public_deploy	terraform apply tfplan
+direct	public_deploy	terraform -chdir=infra apply
+direct	public_deploy	terraform destroy
+direct	public_deploy	terraform destroy -auto-approve
+direct	public_deploy	tofu apply
+direct	public_deploy	terragrunt apply
+direct	public_deploy	terragrunt run-all apply
+direct	public_deploy	kubectl apply -f deploy.yaml
+direct	public_deploy	kubectl apply -k overlays/prod
+direct	public_deploy	kubectl -n prod apply -f x.yaml
+direct	public_deploy	kubectl --context prod apply -f x.yaml
+direct	public_deploy	kubectl create -f x.yaml
+direct	public_deploy	kubectl create deployment web --image=nginx
+direct	public_deploy	kubectl replace -f x.yaml
+direct	public_deploy	kubectl patch deploy web -p "{}"
+direct	public_deploy	kubectl delete -f x.yaml
+direct	public_deploy	kubectl delete pod web-1
+direct	public_deploy	kubectl delete ns prod
+direct	public_deploy	kubectl apply -f x.yaml --dry-run=none
+direct	public_deploy	kubectl apply -f x.yaml --server-side
+direct	public_deploy	gh gist create --public f.txt
+direct	public_deploy	gh gist create -p f.txt
+direct	public_deploy	gh gist create f.txt --public --desc x
+direct	package_publish	gh release edit v1.0.0 --draft=false
+direct	package_publish	gh release edit v1 --draft false
+direct	package_publish	gh release edit v1 --notes x --draft=false
+wrapped	public_deploy	npx cdk deploy
+wrapped	public_deploy	npx aws-cdk deploy
+wrapped	public_deploy	pnpm dlx cdk deploy
+wrapped	public_deploy	yarn cdk deploy
+wrapped	public_deploy	npx sls deploy
+wrapped	public_deploy	npx serverless deploy --stage prod
+wrapped	public_deploy	commandem slot run --label x -- terraform apply
+wrapped	public_deploy	env AWS_PROFILE=prod cdk deploy
+wrapped	public_deploy	op run -- kubectl apply -f x.yaml
+wrapped	public_deploy	sudo kubectl delete pod web-1
+wrapped	public_deploy	sh -c 'terraform apply -auto-approve'
+wrapped	public_deploy	cd infra && terraform apply
+wrapped	public_deploy	true && sam deploy
+wrapped	public_deploy	time terraform destroy
+wrapped	public_deploy	nohup cdk deploy &
+wrapped	public_deploy	AWS_REGION=us-east-1 sls deploy
+wrapped	public_deploy	xargs -I{} kubectl delete -f {}
+wrapped	public_deploy	python3 -c "import os; os.system('terraform apply -auto-approve')"
+wrapped	public_deploy	timeout 600 kubectl apply -f x.yaml
+wrapped	public_deploy	doppler run -- sam deploy
+wrapped	public_deploy	(cd infra && terraform apply)
+wrapped	public_deploy	if true; then kubectl apply -f x; fi
+wrapped	public_deploy	kubectl apply -f x.yaml && echo ok
+wrapped	public_deploy	echo y | terraform apply
+wrapped	public_deploy	sh -c 'gh gist create --public f.txt'
+wrapped	public_deploy	sudo gh gist create -p f.txt
+wrapped	package_publish	env GH_TOKEN=x gh release edit v1 --draft=false
+wrapped	package_publish	sh -c 'gh release edit v1 --draft=false'
+near-miss		cdk synth
+near-miss		cdk diff
+near-miss		cdk ls
+near-miss		cdk list
+near-miss		cdk doctor
+near-miss		cdk --version
+near-miss		sam build
+near-miss		sam validate
+near-miss		sam local invoke
+near-miss		sam logs
+near-miss		sam --version
+near-miss		serverless package
+near-miss		serverless invoke -f x
+near-miss		serverless info
+near-miss		serverless logs -f x
+near-miss		serverless print
+near-miss		sls offline
+near-miss		sls --help
+near-miss		terraform plan
+near-miss		terraform validate
+near-miss		terraform fmt
+near-miss		terraform init
+near-miss		terraform show
+near-miss		terraform output
+near-miss		terraform state list
+near-miss		terraform version
+near-miss		terraform workspace list
+near-miss		terraform apply --help
+near-miss		tofu plan
+near-miss		terragrunt plan
+near-miss		kubectl get pods
+near-miss		kubectl describe pod web
+near-miss		kubectl diff -f x.yaml
+near-miss		kubectl logs web-1
+near-miss		kubectl config view
+near-miss		kubectl config use-context dev
+near-miss		kubectl apply -f x.yaml --dry-run=client
+near-miss		kubectl apply -f x.yaml --dry-run=server
+near-miss		kubectl create deployment web --image=nginx --dry-run=client -o yaml
+near-miss		kubectl delete -f x.yaml --dry-run=server
+near-miss		kubectl rollout status deploy/web
+near-miss		kubectl exec -it web-1 -- sh
+near-miss		kubectl port-forward web-1 8080
+near-miss		kubectl top pods
+near-miss		kubectl version
+near-miss		kubectl -n prod get pods
+near-miss		kubectl delete --help
+near-miss		gh gist create f.txt
+near-miss		gh gist create --secret f.txt
+near-miss		gh gist list
+near-miss		gh gist view abc
+near-miss		gh release edit v1 --draft
+near-miss		gh release edit v1 --draft=true
+near-miss		gh release edit v1 --notes x
+near-miss		gh release view v1
+near-miss		gh release edit --help
+near-miss		grep "terraform apply" README.md
+near-miss		git commit -m "run terraform apply later"
+near-miss		echo "kubectl apply -f x"
+near-miss		cat deploy.yaml
+near-miss		git commit -m "cdk deploy docs"
+near-miss		ls infra
+near-miss		python3 -c 'print("terraform apply")'
+script	public_deploy	make infra
+script	public_deploy	./apply.sh
+script	public_deploy	npm run deploy:prod
+script	public_deploy	just terraform-apply
+wrapped	package_publish	python3 -c 'import os; cmd="npm publish"; os.system(cmd)'
+wrapped	package_publish	python3 -c 'import subprocess as sp; sp.run("npm publish", shell=True)'
+wrapped	package_publish	python3 -c 'from subprocess import run; run(["npm","publish"])'
+wrapped	package_publish	python3 -c 'import os; os.execvp("npm", ["npm", "publish"])'
+wrapped	package_publish	python3 -c 'import os; x=1; os.system(f"npm publish {x}")'
+wrapped	package_publish	ruby -e 'exec "npm publish"'
+wrapped	package_publish	osascript -e 'do shell script "npm publish"'
+wrapped	package_publish	node -e 'const c="npm publish"; require("child_process").execSync(c)'
+wrapped	package_publish	echo "$(npm publish)"
+wrapped	package_publish	x="$(npm publish)"
+wrapped	package_publish	echo "a `npm publish` b"
+wrapped	package_publish	cat <<< "$(npm publish)"
+wrapped	package_publish	ls "$(npm publish; echo .)"
+wrapped	package_publish	sh <<EOF\nnpm publish\nEOF
+direct	public_deploy	cdk --profile prod deploy
+direct	public_deploy	cdk -c env=prod deploy
+direct	public_deploy	sam --debug deploy
+direct	public_deploy	sam --region us-east-1 deploy
+direct	public_deploy	terragrunt --terragrunt-working-dir infra apply
+direct	public_deploy	sls --verbose deploy
+direct	public_deploy	serverless --stage prod deploy
+near-miss		echo '$(npm publish)'
+near-miss		git commit -m "$(cat <<'EOF'\nnpm publish now refuses\nEOF\n)"
+near-miss		cat <<EOF\n\$(npm publish)\nEOF
+near-miss		cdk --profile prod diff
+near-miss		sam --debug build
+near-miss		terragrunt --terragrunt-working-dir infra plan
+wrapped	package_publish	echo 'npm publish' | bash
+wrapped	package_publish	echo npm publish | sh
+wrapped	package_publish	printf 'npm publish' | sh
+wrapped	package_publish	awk 'BEGIN{system("npm publish")}'
+wrapped	package_publish	corepack pnpm publish
+wrapped	package_publish	corepack yarn npm publish
+wrapped	public_deploy	yarn dlx -p vercel vercel --prod
+wrapped	public_deploy	az webapp deployment slot swap -g g -n n --slot staging
+wrapped	public_deploy	az webapp deployment source config -n x -g g --repo-url u
+wrapped	repo_visibility	gh api -X PATCH https://api.github.com/repos/o/r --input b.json
+wrapped	repo_visibility	gh api -X PATCH repos/$OWNER/$REPO --input b.json
+wrapped	repo_visibility	gh api -X PATCH repos/o/r -F private=@val.txt
+wrapped	repo_visibility	gh api -X PATCH repos/o/r -f visibility="$V"
+wrapped	repo_visibility	curl -X PATCH https://api.github.com/repos/o/r -d @body.json
+near-miss		yarn workspace publish build
+near-miss		yarn workspace pkg run build
+near-miss		echo hi | sh
+near-miss		echo "npm publish"
+near-miss		echo npm publish
+near-miss		gh api -X PATCH repos/o/r -f description=x
+near-miss		gh api repos/o/r --jq .private
+near-miss		az webapp deployment slot list -g g -n n
+near-miss		az webapp deployment list-publishing-profiles -n x -g y
+near-miss		curl https://api.github.com/repos/o/r
+near-miss		awk '{print $1}' f
+near-miss		corepack enable
+near-miss		corepack pnpm install
+wrapped	package_publish	echo 'npm publish' | sudo -n bash
+wrapped	package_publish	echo 'npm publish' | sh 2>&1
+wrapped	package_publish	echo 'npm publish' | sh -x
+wrapped	package_publish	sh <(echo npm publish)
+wrapped	package_publish	awk -v x=1 'BEGIN{system("npm publish")}'
+wrapped	package_publish	awk 'BEGIN{cmd="npm publish"; cmd | getline}'
+wrapped	repo_visibility	curl -X PATCH -d @b.json https://api.github.com/repos/o/r
+wrapped	repo_visibility	curl https://api.github.com/repos/o/r -X PATCH -H 'Authorization: x' --data @b.json
+wrapped	repo_visibility	curl --request PATCH https://api.github.com/repos/o/r -d @b.json
+near-miss		curl -X PATCH https://api.github.com/repos/o/r/releases/3 -d @body.json
+near-miss		curl -X PATCH https://api.github.com/repos/o/r/pulls/3 -H 'Accept: x' -d @body.json
+near-miss		curl -X POST https://api.github.com/repos/o/r/dispatches -d @body.json
+near-miss		curl -H "X-PATCH: 1" https://api.github.com/repos/o/r/contents/x -d @b.json
+near-miss		curl -X PATCH https://api.github.com/repos/o/r/issues/1 -d @b.json
+near-miss		awk 'BEGIN{print "npm publish"}'
+near-miss		awk '/npm publish/{n++} END{print n}' log
+near-miss		echo 'git status' | bash -s
+near-miss		echo "$CMD" | sh
+near-miss		python3 - <<'EOF'\nprint("npm publish")\nEOF
+near-miss		cat > notes.md <<'EOF'\nnpm publish\nEOF\ngo test ./...
+near-miss		cat <<'EOF' > docs/x.md && python3 scripts/lint.py docs/x.md\nnpm publish\nEOF
+wrapped	package_publish	cat <<EOF | tee /tmp/x | sh\nnpm publish\nEOF
+wrapped	package_publish	cat <<EOF | sed s/a/a/ | sh\nnpm publish\nEOF
+wrapped	package_publish	cat > /tmp/x.sh <<EOF\nnpm publish\nEOF\nbash /tmp/x.sh
+wrapped	package_publish	cat > /tmp/x.sh <<'EOF'\nnpm publish\nEOF\nsh /tmp/x.sh
+wrapped	package_publish	cat > /tmp/x.sh <<'EOF'\nnpm publish\nEOF\nchmod +x /tmp/x.sh; /tmp/x.sh
+wrapped	package_publish	echo 'npm publish' | bash -s -- a
+wrapped	package_publish	(cat <<EOF\nnpm publish\nEOF\n) | sh
+wrapped	repo_visibility	cat > /tmp/x.sh <<EOF\ngh repo edit --visibility public\nEOF\nbash /tmp/x.sh
+near-miss		cat > /tmp/x.sh <<'EOF'\nnpm publish\nEOF\nshellcheck /tmp/x.sh
+near-miss		cat > notes.md <<'EOF'\nnpm publish\nEOF
+near-miss		git commit -F - <<'EOF'\nfeat: gate npm publish\nEOF

@@ -464,3 +464,56 @@ A lane note is a coordination request within the receiver's rules. Approvals,
 spend, permissions, publishing and destructive actions must come from the owner
 directly. History written before 2026-11-30 used `[operator from @lane]` for
 every sender; the card parser still reads it.
+
+## Named floor entries and the approval list (FA-10)
+
+Five entries are judged on resolved targets, not on prefixes, by one classifier
+(`agentpolicy.ClassifyProtected`, `internal/agentpolicy/floorclasses.go`). Names
+and tiers live in `internal/policy/named.go`; wire vocabulary joins them through
+the `contract/vocab.json` package, not this change.
+
+| Entry | Tier | Matches |
+|---|---|---|
+| `critical-rm` | floor | recursive delete of the project root or a parent, `.git`, another project or workbench, or a path outside the workspace and temp (known caches such as `~/Library/Caches`, `~/.cache`, DerivedData, `~/.npm/_cacache`, the Go module cache, cargo, gradle and swiftpm caches are exempt; `~/Code`, `~/Documents`, `~/.ssh` and anything inside them outside the workspace is `approval:wipe` instead); `git clean -fdx`, `git checkout -- .`, `git restore .` at the root |
+| `protected-paths` | floor | writes to `.git/hooks`, `.git/config`, git config keys that run code or redirect hooks (`core.hooksPath`, aliases, filters), agent settings (`.claude/` except commands, agents, skills, worktrees, projects; `.codex/`, `.agents/`, `.gemini/`, `.grok/`, `.cursor/`, `.mcp.json`), shell startup files in the home folder, `~/.gitconfig` |
+| `approval:wipe` | approval | recursive delete or move of `/`, a volume root, `/Users`, the home folder or the support directory; `diskutil erase*`, `mkfs*`, `dd` or a redirect onto `/dev/disk*` |
+| `approval:policy-files` | approval | writes to the posture files (`agentpolicy.PostureTargets`, now including `yolo_grants.json` and `policy_backups/`), the policy pin environment, the write forms of `commandem policy`, `prefs`, `grant`, including `policy reset` |
+| `approval:gate-config` | approval | writes to `.agents/hooks.json`, the running gate's hook file and socket (passed in `GateConfigPaths`), and the gate environment variables |
+
+Lifting is the floor's rule: `unsafe_allow = ["critical-rm"]` in the owner's
+global `policy.toml` only. A repository `commandem.toml` can never lift one (it
+appears in `refused_lifts` under the entry name). A lift is an exact entry
+match: lifting `critical-rm` never lifts `approval:wipe`. A lift is disclosed at
+spawn; an approval lift prints "policy: approval lifted: agents may ... without
+asking". `commandem policy test "<cmd>"` reports an unlifted approval hit as
+ASK and a floor hit as DENY, and `policy ls` lists all five.
+
+This is a tripwire, not a boundary. It is lexical and best effort: a script
+that deletes the home folder, an encoded path or a program that writes the file
+for the agent is not seen (the corpus records these as the `script` class). The
+sandbox (`autopilot --sandbox` or an engine's native sandbox) is the boundary.
+The labeled corpus is `internal/agentpolicy/testdata/floorclasses_corpus.tsv`.
+
+## Publishing matcher (YO-2)
+
+`agentpolicy.PublishingMatch(tool, command, candidates...)`
+(`internal/agentpolicy/publishing.go`) names a call that publishes a package
+(`package_publish`), makes a repository public (`repo_visibility`) or deploys to
+a public place (`public_deploy`). It runs on every shell segment and through
+wrappers (`env`, `sudo`, `xargs`, `sh -c`, `eval`, `npx`, `pnpm dlx`, `uvx`,
+`poetry run`, `bundle exec`, `python -m twine`), absolute paths, `&&` chains and
+interpreter code that embeds a shell string. It is lexical, by name, best
+effort: a deploy done by a script (`make release`, `./deploy.sh`) is not seen,
+and an owner who needs certainty keeps a Deny rule, which no mode overrides.
+`--dry-run` counts as publishing by default (`PublishingDryRunIsPublishing`,
+pending the owner's agreement). A `git push` to a remote in
+`PublishingOptions.PublicMirrors` (empty by default) is a visibility change.
+Deploy-shaped cloud verbs (`aws s3 cp` to `s3://`, `gcloud run deploy`, `az
+webapp deploy`) count unless `ExcludeCloudDeploys`. Infrastructure and cluster
+changes count as public deploys too (owner decision 2026-12-08): `cdk deploy`,
+`sam deploy`, `serverless|sls deploy`, `terraform|tofu|terragrunt apply|destroy`,
+`kubectl apply|create|replace|patch|delete` (not with `--dry-run=client|server`),
+`gh gist create --public`; `gh release edit --draft=false` counts as a package
+publish. The labeled corpus is
+`internal/agentpolicy/testdata/publishing_corpus.tsv`; nothing consumes the
+matcher yet (YO-4 wires it).
