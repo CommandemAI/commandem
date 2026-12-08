@@ -64,6 +64,15 @@ func WorktreePointerPattern(common string) (string, error) {
 // WrapWithApprovedPatterns is WrapWithApprovedEntries plus regex denials for
 // writes (patterns are built by helpers such as WorktreePointerPattern).
 func WrapWithApprovedPatterns(name string, args, baseline, approved, files, protected, entries, patterns []string, loopbackOnly bool, privateReads ...string) (string, []string, error) {
+	return WrapWithApprovedSockets(name, args, baseline, approved, files, protected, entries, patterns, nil, loopbackOnly, privateReads...)
+}
+
+// WrapWithApprovedSockets is WrapWithApprovedPatterns plus exact unix socket
+// paths the confined process may still connect to under a network wall (the
+// chat's own approval gate: without it the PreToolUse hook cannot reach the
+// gate and every tool call is denied). Only those literal paths are opened;
+// other unix sockets (ssh-agent, docker) stay refused.
+func WrapWithApprovedSockets(name string, args, baseline, approved, files, protected, entries, patterns, sockets []string, loopbackOnly bool, privateReads ...string) (string, []string, error) {
 	if !Available() {
 		return "", nil, errors.New("requested sandbox is unavailable; refusing to start without confinement")
 	}
@@ -105,6 +114,12 @@ func WrapWithApprovedPatterns(name string, args, baseline, approved, files, prot
 			return "", nil, errors.New("protected pattern must not contain a quote")
 		}
 		confined += `(deny file-write* (regex #"` + pattern + `"))`
+	}
+	for _, sock := range sockets {
+		if !filepath.IsAbs(sock) || filepath.Clean(sock) != sock || strings.ContainsAny(sock, "\"\\") {
+			return "", nil, errors.New("allowed socket must be a clean absolute path")
+		}
+		confined += fmt.Sprintf(`(allow network-outbound (remote unix-socket (path-literal %q)))`, sock)
 	}
 	return sandboxExecPath, append([]string{"-p", denyAgentReads(confined, privateReads), name}, args...), nil
 }

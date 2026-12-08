@@ -1777,7 +1777,17 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 			if launcherConfined {
 				entries, patterns = profile.entries, profile.patterns
 			}
-			name, argv, wrapErr = sandbox.WrapWithApprovedPatterns(name, argv, nil, writableRoots, files, protected, entries, patterns, loopbackOnly, reads...)
+			// The approval hook runs inside the sandbox and must reach this
+			// chat's own gate socket; nothing else is opened.
+			var sockets []string
+			if loopbackOnly {
+				for _, m := range gateSockPattern.FindAllStringSubmatch(settingsJSON, -1) {
+					if real, err := filepath.EvalSymlinks(m[1]); err == nil {
+						sockets = append(sockets, real)
+					}
+				}
+			}
+			name, argv, wrapErr = sandbox.WrapWithApprovedSockets(name, argv, nil, writableRoots, files, protected, entries, patterns, sockets, loopbackOnly, reads...)
 			if wrapErr != nil {
 				return nil, nil, nil, false, fmt.Errorf("chat: Claude write confinement: %w", wrapErr)
 			}
