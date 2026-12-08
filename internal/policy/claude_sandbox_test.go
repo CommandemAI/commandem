@@ -103,3 +103,41 @@ func TestClaudeSandboxNestedProjectsAreDeterministic(t *testing.T) {
 		}
 	}
 }
+
+// Two keys that canonicalize to one path (a symlink spelling and a trailing
+// slash) must not be ordered by map order: they disagree here, so the lookup
+// is refused, stays confined, and gives the same answer every time.
+func TestClaudeSandboxDuplicateCanonicalKeysAreRefused(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	real := filepath.Join(root, "real")
+	link := filepath.Join(root, "link")
+	if err := os.MkdirAll(real, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	body := "[claude_sandbox.projects.\"" + link + "\"]\nmode = \"off\"\n" +
+		"[claude_sandbox.projects.\"" + real + "/\"]\nmode = \"on\"\nnetwork = \"open\"\n"
+	if err := os.WriteFile(GlobalPath(), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 300; i++ {
+		got := SnapshotClaudeSandbox(real)
+		if got.Lifted() || got.Network != "off" || got.Mode != "on" || !strings.Contains(got.Note, "conflicting") {
+			t.Fatalf("lookup %d: want confined with a conflict note, got %+v", i, got)
+		}
+	}
+	// Identical duplicates are not a conflict and apply once.
+	body = "[claude_sandbox.projects.\"" + link + "\"]\nnetwork = \"allowlist\"\nallow_hosts = [\"a.example\"]\n" +
+		"[claude_sandbox.projects.\"" + real + "\"]\nnetwork = \"allowlist\"\nallow_hosts = [\"a.example\"]\n"
+	if err := os.WriteFile(GlobalPath(), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 300; i++ {
+		if got := SnapshotClaudeSandbox(real); got.Network != "allowlist" || strings.Join(got.AllowHosts, ",") != "a.example" || got.Note != "" {
+			t.Fatalf("lookup %d: identical duplicates should apply once, got %+v", i, got)
+		}
+	}
+}
