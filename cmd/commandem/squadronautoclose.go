@@ -140,7 +140,11 @@ func (b *squadronBudget) Done() {
 func squadronCloseView(s *squadron.Squadron, now time.Time, d squadron.Deps) squadron.View {
 	budget := newSquadronBudget(len(s.Members))
 	defer budget.Done()
-	probe := sync.OnceValue(func() squadron.AutoCloseProbe { return squadronCloseProbe(budget.Context(), s, now) })
+	return deriveSquadronCloseView(s, now, d, budget.Context)
+}
+
+func deriveSquadronCloseView(s *squadron.Squadron, now time.Time, d squadron.Deps, contextForProbe func() context.Context) squadron.View {
+	probe := sync.OnceValue(func() squadron.AutoCloseProbe { return squadronCloseProbe(contextForProbe(), s, now) })
 	d.AutoClose = func(m squadron.Member) string { return probe().Reason(m) }
 	return squadron.Derive(s, now, d)
 }

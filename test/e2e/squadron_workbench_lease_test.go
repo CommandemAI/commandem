@@ -25,6 +25,10 @@ type squadronWorkbenchFixture struct {
 func newSquadronWorkbenchFixture(t *testing.T) squadronWorkbenchFixture {
 	t.Helper()
 	f, wt := newWorkbenchListFixture(t)
+	// The child CLI already receives f.state, but this test process writes
+	// lease fixtures through store.WriteAtomic too. Its state-sync lookup
+	// must see the same private root even when invoked with raw go test.
+	t.Setenv("COMMANDEM_SUPPORT_DIR", f.state)
 	pid := os.Getpid()
 	birth := workbench.ProcessStart(pid)
 	if birth == "" {
