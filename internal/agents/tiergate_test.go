@@ -111,7 +111,7 @@ func TestTierGateSpawnAndReadWarning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(strings.Join(env, "\n"), "COMMANDEM_CHAT_MODEL=opus") || !strings.Contains(strings.Join(env, "\n"), "CLAUDE_CODE_SUBAGENT_MODEL=sonnet") || !strings.Contains(hook, "--tier-only") {
+	if !strings.Contains(strings.Join(env, "\n"), "COMMANDEM_TIER_SESSION_MODEL=opus") || !strings.Contains(strings.Join(env, "\n"), "CLAUDE_CODE_SUBAGENT_MODEL=sonnet") || !strings.Contains(hook, "--tier-only") {
 		t.Fatalf("%v %s", env, hook)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "f"), []byte("a\nb\nc\n"), 0600); err != nil {

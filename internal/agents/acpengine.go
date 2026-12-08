@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/childenv"
 	"github.com/CommandemAI/commandem/internal/interactionevents"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/safegit"
@@ -407,6 +408,8 @@ func openACPPeer(ctx context.Context, cfg acpConfig, opts ChatOpts, liveTurn boo
 			// A project credential route must not replace the selected login.
 			cmd.Env = copilotAccountEnv(cmd.Env, opts.AgentHome, secret)
 		}
+	} else {
+		cmd.Env = childenv.WithoutChatLauncherControls(cmd.Environ())
 	}
 	if err = startReapedProcess(ctx, cmd); err != nil {
 		_ = stdin.Close()
