@@ -37,6 +37,10 @@ enum ChatTabWidthPlan {
     /// hovered tab.
     static let captionMinWidth: CGFloat = chipChromeWidth + 20
 
+    /// Widest a tab grows, as in a browser: a lone tab stops here instead of
+    /// stretching across the strip.
+    static let maxTabWidth: CGFloat = 200
+
     /// Per-chip minimum width. Below this, tabs overflow (scroll and the
     /// tab-search list) instead of shrinking further.
     static let defaultMinWidth: CGFloat = iconOnlyWidth
@@ -68,16 +72,6 @@ enum ChatTabWidthPlan {
         let availableWidth = max(0, availableWidth)
         let totalSpacing = spacing * CGFloat(max(0, n - 1))
         let floors = (0..<n).map { $0 == selectedIndex ? max(minWidth, selectedMinWidth) : minWidth }
-        // Short titles can measure below the readable minimum. Use that
-        // minimum as their target too, so the fit/compress totals account
-        // for the same widths that will actually be allocated.
-        let targetWidths = zip(naturalWidths, floors).map { natural, floor in max(natural, floor) }
-        let naturalTotal = targetWidths.reduce(0, +) + totalSpacing
-
-        // Fits: every chip at its natural width or readable minimum.
-        if naturalTotal <= availableWidth {
-            return Result(widths: targetWidths, overflowing: false)
-        }
 
         let floorTotal = floors.reduce(0, +) + totalSpacing
         // Overflow: even every chip at its floor doesn't fit -- the strip
@@ -90,22 +84,24 @@ enum ChatTabWidthPlan {
         // Exactly the floors: nothing to distribute (and no float drift).
         if floorTotal >= availableWidth { return Result(widths: floors, overflowing: false) }
 
-        // Compress by water-filling: one shared ceiling L caps every chip
-        // (width = clamp(L, floor, target)), so chips already narrower than L
-        // keep their natural width and only the longer chips shrink. The
-        // previous shared-ratio shrink pushed a short caption ("Codex") under
-        // `captionMinWidth` to icon-only while long siblings stayed wide.
+        // Browser model (owner report 2026-12-08: chip widths looked random):
+        // every tab shares ONE width, min(maxTabWidth, available / n), and
+        // long titles truncate inside it. Natural title widths no longer
+        // matter. Only the selected tab may sit wider than the shared level,
+        // when its icon-plus-close floor exceeds it, so total(level) uses
+        // max(floor, level) and the level is the largest one that fits.
         let budget = availableWidth - totalSpacing
         func total(_ level: CGFloat) -> CGFloat {
-            zip(targetWidths, floors).reduce(0) { $0 + min($1.0, max($1.1, level)) }
+            floors.reduce(0) { $0 + max($1, level) }
         }
         var lo: CGFloat = 0
-        var hi: CGFloat = targetWidths.max() ?? 0
-        for _ in 0..<60 {
-            let mid = (lo + hi) / 2
-            if total(mid) > budget { hi = mid } else { lo = mid }
+        var hi: CGFloat = maxTabWidth
+        if total(hi) <= budget { lo = hi } else {
+            for _ in 0..<60 {
+                let mid = (lo + hi) / 2
+                if total(mid) > budget { hi = mid } else { lo = mid }
+            }
         }
-        let widths = zip(targetWidths, floors).map { min($0, max($1, lo)) }
-        return Result(widths: widths, overflowing: false)
+        return Result(widths: floors.map { max($0, lo) }, overflowing: false)
     }
 }
