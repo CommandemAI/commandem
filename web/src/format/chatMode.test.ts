@@ -50,11 +50,11 @@ test("a mode the agent cannot honor is never sent: it falls back to Ask, not wid
 });
 
 test("each agent is offered exactly its modes, with the Mac's labels", () => {
-  assert.deepEqual(modesFor("claude").map((m) => modeLabel(m, "claude")), ["Plan", "Ask", "Accept edits", "Auto", "Full"]);
+  assert.deepEqual(modesFor("claude").map((m) => modeLabel(m, "claude")), ["Plan", "Ask", "Accept edits", "Auto", "Custom auto"]);
   assert.deepEqual(modesFor("codex"), ["plan", "default", "acceptEdits", "auto", "bypassPermissions"]);
   assert.deepEqual(modesFor("gemini"), ["plan", "default", "acceptEdits", "bypassPermissions"]);
   assert.deepEqual(modesFor("grok"), ["default", "bypassPermissions"]);
-  assert.deepEqual(modesFor("antigravity").map((m) => modeLabel(m, "antigravity")), ["Default", "Accept edits", "Plan", "Full"]);
+  assert.deepEqual(modesFor("antigravity").map((m) => modeLabel(m, "antigravity")), ["Default", "Accept edits", "Plan", "Custom auto"]);
   assert.match(unavailableReason("plan", "gemini") ?? "", /Plan is unavailable for Gemini/);
   assert.match(unavailableReason("plan", "copilot") ?? "", /Plan is unavailable for Copilot/);
   assert.equal(unavailableReason("plan", "claude"), null);
@@ -91,7 +91,7 @@ test("the confirmation setting is off by default, and only an explicit choice tu
   store.setItem("commandem_confirm_full_access_v1", "true"); // not the stored form: stays off
   assert.equal(loadConfirmFull(store), false);
   const html = renderToStaticMarkup(React.createElement(FullAccessConfirmSetting));
-  assert.match(html, /Confirm before switching to Full access/);
+  assert.match(html, /Confirm before switching to Custom auto/);
   assert.doesNotMatch(html, /checked=""/);
 });
 

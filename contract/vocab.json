@@ -95,11 +95,11 @@
     "bypassPermissions"
   ],
   "chat_mode_display_labels": {
-    "guarded_auto": "Guarded auto",
-    "full_auto": "Full auto",
+    "guarded_auto": "Custom auto (guarded)",
+    "full_auto": "Custom auto",
     "gemini_yolo": "YOLO",
     "claude_auto": "Auto (Claude decides)",
-    "antigravity_full_auto_preview": "Full auto (Preview)"
+    "antigravity_full_auto_preview": "Custom auto (Preview)"
   },
   "custom_auto_spawn_notice": "Custom auto lifts approval cards for ordinary work. These outward tools run and are logged: {lifted}. Your Deny rules, the approval list (erasing your home folder or a disk, Commandem's own permission files) and publishing or going public still stop. Sandbox: {sandbox}.",
   "chat_restart": {

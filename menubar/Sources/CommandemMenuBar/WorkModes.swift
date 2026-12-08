@@ -890,7 +890,7 @@ struct WorkModesSettingsView: View {
                     Text("Regulated").tag("regulated"); Text("Balanced").tag("balanced")
                     Text("Open-source maintainer").tag("oss"); Text("Solo / trusted").tag("solo")
                 }
-                Picker("Full-auto behavior", selection: $draft.autonomy) {
+                Picker("Custom auto behavior", selection: $draft.autonomy) {
                     Text("Standard").tag("standard"); Text("Guarded").tag("guarded"); Text("Full").tag("full")
                 }
                 Toggle("Arm elevated commands", isOn: $draft.allowElevated)
