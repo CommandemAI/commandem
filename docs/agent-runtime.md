@@ -509,6 +509,11 @@ and an owner who needs certainty keeps a Deny rule, which no mode overrides.
 pending the owner's agreement). A `git push` to a remote in
 `PublishingOptions.PublicMirrors` (empty by default) is a visibility change.
 Deploy-shaped cloud verbs (`aws s3 cp` to `s3://`, `gcloud run deploy`, `az
-webapp deploy`) count unless `ExcludeCloudDeploys`. The labeled corpus is
+webapp deploy`) count unless `ExcludeCloudDeploys`. Infrastructure and cluster
+changes count as public deploys too (owner decision 2026-12-08): `cdk deploy`,
+`sam deploy`, `serverless|sls deploy`, `terraform|tofu|terragrunt apply|destroy`,
+`kubectl apply|create|replace|patch|delete` (not with `--dry-run=client|server`),
+`gh gist create --public`; `gh release edit --draft=false` counts as a package
+publish. The labeled corpus is
 `internal/agentpolicy/testdata/publishing_corpus.tsv`; nothing consumes the
 matcher yet (YO-4 wires it).

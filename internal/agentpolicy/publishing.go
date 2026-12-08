@@ -172,6 +172,7 @@ func init() {
 	publishValueFlags["az"] = map[string]bool{"--subscription": true, "-g": true, "--resource-group": true, "-n": true, "--name": true, "--output": true, "-o": true}
 	publishValueFlags["cargo"] = map[string]bool{"--registry": true, "--token": true, "-p": true, "--package": true, "--manifest-path": true}
 	publishValueFlags["twine"] = map[string]bool{"-r": true, "--repository": true, "--repository-url": true, "-u": true, "--username": true, "-p": true, "--password": true}
+	publishValueFlags["kubectl"] = map[string]bool{"-n": true, "--namespace": true, "--context": true, "--cluster": true, "--user": true, "--kubeconfig": true, "-s": true, "--server": true}
 	publishValueFlags["helm"] = map[string]bool{"--namespace": true, "-n": true, "--kube-context": true}
 }
 
@@ -181,7 +182,7 @@ var npmKnownCommands = map[string]bool{"run": true, "run-script": true, "help": 
 
 // runnableBins are tools `pnpm <bin>` or `yarn <bin>` run straight from node_modules.
 var runnableBins = map[string]bool{"wrangler": true, "vercel": true, "netlify": true, "firebase": true, "fly": true, "flyctl": true, "gh-pages": true,
-	"surge": true, "lerna": true, "changeset": true, "vsce": true, "ovsx": true, "twine": true, "firebase-tools": true}
+	"surge": true, "cdk": true, "aws-cdk": true, "serverless": true, "sls": true, "lerna": true, "changeset": true, "vsce": true, "ovsx": true, "twine": true, "firebase-tools": true}
 
 var envRunners = map[string]bool{"op": true, "doppler": true, "infisical": true, "aws-vault": true, "dotenvx": true, "sops": true, "dotenv": true}
 
@@ -428,8 +429,15 @@ func (p *publisher) segment(words []string, depth int) {
 	if i := strings.Index(prog, "@"); i > 0 {
 		prog = prog[:i]
 	}
-	if prog == "firebase-tools" {
+	switch prog {
+	case "firebase-tools":
 		prog = "firebase"
+	case "aws-cdk":
+		prog = "cdk"
+	case "tofu", "terragrunt":
+		prog = "terraform"
+	case "sls":
+		prog = "serverless"
 	}
 	switch {
 	case shellNames[prog]:
@@ -579,6 +587,25 @@ func (p *publisher) segment(words []string, depth int) {
 		if first == "push" || first == "cm-push" {
 			p.add(PublishPackage, "helm "+first, "pushes a chart")
 		}
+	case "cdk", "sam", "serverless":
+		if first == "deploy" {
+			p.add(PublishPublicSite, prog+" deploy", "deploys infrastructure or an application")
+		}
+	case "terraform":
+		verb := first
+		if (first == "run-all" || first == "run") && len(pos) > 1 { // terragrunt run-all apply
+			verb = pos[1]
+		}
+		if (verb == "apply" || verb == "destroy") && !hasFlag(args, "-help", "--help") {
+			p.add(PublishPublicSite, "terraform "+verb, "changes live infrastructure")
+		}
+	case "kubectl":
+		switch first {
+		case "apply", "create", "replace", "patch", "delete":
+			if !kubectlDryRun(args) {
+				p.add(PublishPublicSite, "kubectl "+first, "changes a live cluster")
+			}
+		}
 	case "docker", "podman", "nerdctl":
 		p.docker(prog, pos, args)
 	case "gh":
@@ -603,6 +630,16 @@ func (p *publisher) segment(words []string, depth int) {
 			}
 		}
 	}
+}
+
+// kubectlDryRun reports --dry-run, --dry-run=client or =server (not =none).
+func kubectlDryRun(args []string) bool {
+	for _, a := range args {
+		if a == "--dry-run" || a == "--dry-run=client" || a == "--dry-run=server" || a == "--dry-run=true" {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *publisher) docker(prog string, pos, args []string) {
@@ -658,6 +695,13 @@ func (p *publisher) gh(pos, args []string) {
 	case "release":
 		if len(pos) > 1 && pos[1] == "create" && !p.skipDryRun(args) {
 			p.add(PublishPackage, "gh release create", "publishes a release")
+		}
+		if len(pos) > 1 && pos[1] == "edit" && strings.EqualFold(flagValue(args, "--draft"), "false") {
+			p.add(PublishPackage, "gh release edit --draft=false", "publishes a draft release")
+		}
+	case "gist":
+		if len(pos) > 1 && pos[1] == "create" && (hasFlag(args, "--public") || hasShortFlagWord(args, "-p")) {
+			p.add(PublishPublicSite, "gh gist create --public", "publishes a public gist")
 		}
 	case "api":
 		p.apiCall = true
@@ -787,6 +831,15 @@ func (p *publisher) deploy(prog string, pos, args []string) {
 			p.add(PublishPublicSite, "heroku "+first, "releases to Heroku")
 		}
 	}
+}
+
+func hasShortFlagWord(args []string, f string) bool {
+	for _, a := range args {
+		if a == f {
+			return true
+		}
+	}
+	return false
 }
 
 func lastPositional(pos []string) string {
