@@ -372,7 +372,13 @@ func readClaudeHistoryPageAt(home, workingDir, id string, request HistoryPageReq
 // task notifications, system reminders) rather than something the user typed.
 func isInjectedUserText(text string) bool {
 	t := strings.TrimLeft(text, " \t\r\n")
-	return strings.HasPrefix(t, "<task-notification>") || strings.HasPrefix(t, "<system-reminder>")
+	if strings.HasPrefix(t, "<task-notification>") || strings.HasPrefix(t, "<system-reminder>") {
+		return true
+	}
+	// Slash-command plumbing (the /compact "Compacted" output, the command
+	// name/message/args wrappers, the local-command caveat) is stored as user
+	// records but is not owner text.
+	return IsInjectedUserText(t)
 }
 
 func previewClaudeHistory(text string, budget int) (string, bool) {
