@@ -29,6 +29,9 @@ type AgentModeAvailability struct {
 	Available   []string          `json:"available"`
 	Unavailable map[string]string `json:"unavailable"`
 	LabelKeys   map[string]string `json:"label_keys,omitempty"`
+	// Native says, per offered mode, which setting of the agent's own CLI the
+	// mode starts and what Commandem adds around it. docs/modes.md renders it.
+	Native map[string]string `json:"native,omitempty"`
 }
 
 // ChatAgentModes loads a fresh value from the embedded picker contract.
