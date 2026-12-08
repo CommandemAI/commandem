@@ -192,6 +192,9 @@ func (c *classifier) forms(p string) []string {
 	if !filepath.IsAbs(p) {
 		return out
 	}
+	if rest, ok := strings.CutPrefix(out[0], "/system/volumes/data/"); ok { // the macOS data-volume alias
+		out = append(out, "/"+rest)
+	}
 	if real, err := c.m.eval(p); err == nil {
 		if l := lowerClean(real); l != out[0] {
 			out = append(out, l)
@@ -232,7 +235,13 @@ func (c *classifier) personalTarget(ref pathRef) bool {
 	if ref.rel || ref.unknown {
 		return false
 	}
+	cands := append([]string(nil), ref.forms...)
 	for _, f := range ref.forms {
+		for _, n := range ref.pnames {
+			cands = append(cands, f+"/"+n)
+		}
+	}
+	for _, f := range cands {
 		for _, d := range c.personal {
 			for _, pd := range d {
 				if !ancestorOrEqual(pd, f) {
@@ -290,9 +299,7 @@ func (c *classifier) run() {
 				continue
 			}
 			seen[cmd] = true
-			use, subs := c.prepare(cmd)
-			cmds = append(cmds, use)
-			cmds = append(cmds, subs...)
+			cmds = append(cmds, c.expandCmd(cmd, 0)...)
 		}
 	}
 	// approval:policy-files: the posture classifier, minus support-dir ancestor
@@ -316,31 +323,44 @@ func (c *classifier) run() {
 	}
 }
 
-// prepare separates heredoc bodies from a command. A body fed to a shell or an
-// interpreter is code, so the command is judged whole. A body fed to anything
-// else (git commit -F -, gh pr create --body-file -, cat) is prose: it is
-// dropped, except the $(...) and `...` spans of an UNQUOTED heredoc, which the
-// shell runs, returned as extra commands.
-func (c *classifier) prepare(cmd string) (string, []string) {
-	stripped, docs := splitHeredocs(cmd)
-	if len(docs) == 0 {
-		return cmd, nil
+// expandCmd returns the command lines a call runs: the line itself with
+// heredocs removed, every command substitution the shell runs (also inside
+// double quotes), and the heredoc bodies. A body fed to a shell or interpreter
+// is code (an unquoted one with its backslash escapes applied); a body fed to
+// anything else (git commit -F -, gh pr create --body-file -, cat) is prose,
+// except the $(...) and backtick spans of an unquoted heredoc, which the shell
+// runs.
+func (c *classifier) expandCmd(cmd string, depth int) []string {
+	if depth > hitDepthMax {
+		return nil
 	}
+	stripped, docs := splitHeredocs(cmd)
+	out := []string{stripped}
 	segs, _ := c.m.segments(stripped, map[string]string{})
+	runner := false
 	for _, seg := range segs {
 		for _, w := range seg {
 			if codeRunner(w.text) {
-				return cmd, nil
+				runner = true
 			}
 		}
 	}
-	var subs []string
+	var more []string
 	for _, d := range docs {
-		if !d.quoted {
-			subs = append(subs, cmdSubs(d.text)...)
+		switch {
+		case runner && d.quoted:
+			more = append(more, d.text)
+		case runner:
+			more = append(more, unescapeHeredoc(d.text))
+		case !d.quoted:
+			more = append(more, cmdSubs(d.text)...)
 		}
 	}
-	return stripped, subs
+	more = append(more, shellSubs(stripped)...)
+	for _, m := range more {
+		out = append(out, c.expandCmd(m, depth+1)...)
+	}
+	return out
 }
 
 func codeRunner(word string) bool {
@@ -351,6 +371,13 @@ func codeRunner(word string) bool {
 // walk classifies a shell command line (also used for sh -c bodies, heredoc
 // bodies and code that embeds shell).
 func (c *classifier) walk(cmd, cwd string, depth int) { c.walkVars(cmd, cwd, depth, nil) }
+
+// walkTree walks a nested command string with its substitutions and heredocs.
+func (c *classifier) walkTree(cmd, cwd string, depth int) {
+	for _, x := range c.expandCmd(cmd, depth) {
+		c.walk(x, cwd, depth)
+	}
+}
 
 // unknownVar marks an expansion of a variable this command never assigned: the
 // value is unknown, not empty, so a path built from it is not judged.
@@ -366,6 +393,14 @@ func (c *classifier) walkVars(cmd, cwd string, depth int, preset map[string]stri
 	for k, v := range preset {
 		vars[k] = v
 	}
+	known := map[string]string{"HOME": c.m.home, "PWD": cwd, "OLDPWD": cwd}
+	if c.m.home != "" {
+		known["USER"], known["LOGNAME"] = filepath.Base(c.m.home), filepath.Base(c.m.home)
+	}
+	for k, v := range preset {
+		known[k] = v
+	}
+	cmd = expandParams(cmd, known)
 	for _, m := range varRef.FindAllStringSubmatch(cmd, -1) {
 		switch m[1] {
 		case "HOME", "COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR":
@@ -515,7 +550,7 @@ func (c *classifier) segment(seg []word, cwd *string, depth int) {
 				args = args[1:]
 				continue
 			case prog == "env" && (a == "-S" || a == "--split-string") && len(args) > 1:
-				c.walk(args[1].text, local, depth+1)
+				c.walkTree(args[1].text, local, depth+1)
 				return
 			case prog == "env" && strings.HasPrefix(a, "-u") && len(a) > 2 && !strings.HasPrefix(a, "--"):
 				c.envName(a[2:])
@@ -588,7 +623,7 @@ func (c *classifier) segment(seg []word, cwd *string, depth int) {
 				parts = append(parts, a.text)
 			}
 		}
-		c.walk(strings.Join(parts, " "), local, depth+1)
+		c.walkTree(strings.Join(parts, " "), local, depth+1)
 		return
 	case "commandem":
 		c.commandem(args, local, depth)
@@ -600,7 +635,7 @@ func (c *classifier) segment(seg []word, cwd *string, depth int) {
 	if shellNames[prog] {
 		for i, a := range args {
 			if shellCFlag.MatchString(a.text) && i+1 < len(args) {
-				c.walk(args[i+1].text, local, depth+1)
+				c.walkTree(args[i+1].text, local, depth+1)
 			}
 		}
 		return
@@ -738,6 +773,7 @@ type pathRef struct {
 	contents    bool     // a match-all glob: the contents of forms, not forms itself
 	partial     bool     // some other glob: forms is the directory it expands in
 	names       []string // extra forms a partial glob could name (protected leaf names)
+	pnames      []string // personal directory names a glob could name
 }
 
 var globLeafNames = []string{"hooks", "config", ".git", ".claude", ".codex", ".agents", ".gemini", ".grok", ".cursor", ".mcp.json", "hooks.json",
@@ -751,10 +787,21 @@ func (c *classifier) resolve(w word, cwd string) pathRef {
 	}
 	var tail []string // components after the first glob component
 	if w.glob || strings.ContainsAny(text, "*?[") {
+		text = resolveGlobDotDot(text)
+	}
+	if strings.ContainsAny(text, "*?[") {
 		parts := strings.Split(text, "/")
 		for i, p := range parts {
 			if strings.ContainsAny(p, "*?[") {
 				tail = parts[i+1:]
+				for _, n := range personalDirs {
+					if strings.HasPrefix(n, ".") && !strings.HasPrefix(p, ".") {
+						continue
+					}
+					if ok, _ := filepath.Match(strings.ToLower(p), strings.ToLower(n)); ok {
+						ref.pnames = append(ref.pnames, strings.ToLower(n))
+					}
+				}
 				if len(tail) == 0 || (len(tail) == 1 && tail[0] == "") {
 					if matchAllPattern(p) {
 						ref.contents = true
@@ -818,8 +865,12 @@ func (c *classifier) resolveUnknown(w word, text, cwd string) pathRef {
 			break
 		}
 	}
-	if idx < 0 || comps[idx] != unknownVar {
+	if idx < 0 {
 		return unk
+	}
+	if comps[idx] != unknownVar {
+		// An unknown part glued to a known one ($HOME$X): worst case it is empty.
+		return c.resolve(word{text: strings.ReplaceAll(w.text, unknownVar, ""), glob: w.glob}, cwd)
 	}
 	rest := comps[idx+1:]
 	for len(rest) > 0 && rest[len(rest)-1] == "" {
@@ -850,6 +901,65 @@ func containsStr(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// resolveGlobDotDot rewrites a path whose glob is followed by ".." into the
+// concrete path it can reach: the glob stands for one unknown child, each ".."
+// removes the child or climbs above the glob's parent (worst case). The cache
+// exemption cannot be escaped with ~/.cache/*/../..
+func resolveGlobDotDot(text string) string {
+	parts := strings.Split(text, "/")
+	idx := -1
+	for i, p := range parts {
+		if strings.ContainsAny(p, "*?[") {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return text
+	}
+	tail := parts[idx+1:]
+	hasDots := false
+	for _, t := range tail {
+		if t == ".." {
+			hasDots = true
+		}
+	}
+	if !hasDots {
+		return text
+	}
+	stack := []string{"*"}
+	climb := 0
+	for _, t := range tail {
+		switch t {
+		case "", ".":
+		case "..":
+			if len(stack) > 0 {
+				stack = stack[:len(stack)-1]
+			} else {
+				climb++
+			}
+		default:
+			stack = append(stack, t)
+		}
+	}
+	for _, st := range stack {
+		if strings.ContainsAny(st, "*?[") {
+			return text // still a glob below: handled by the normal path
+		}
+	}
+	base := strings.Join(parts[:idx], "/")
+	if base == "" && strings.HasPrefix(text, "/") {
+		base = "/"
+	}
+	if base == "" {
+		base = "."
+	}
+	for i := 0; i < climb; i++ {
+		base = filepath.Join(base, "..")
+	}
+	return filepath.Join(append([]string{base}, stack...)...)
 }
 
 func ancestorOrEqual(a, b string) bool {
@@ -921,7 +1031,7 @@ func (c *classifier) criticalTarget(ref pathRef, filtered, outside bool) (string
 		return "the project root or a parent of it", true
 	}
 	for _, o := range c.others {
-		if ancestorOfAny(ref.forms, o) && !within(ref.forms, c.root) {
+		if !ref.partial && ancestorOfAny(ref.forms, o) && !within(ref.forms, c.root) {
 			return "another project or workbench", true
 		}
 	}
@@ -1471,11 +1581,18 @@ func (c *classifier) code(text, cwd string, depth int) {
 		}
 		if lits := stringLiterals(arg); len(lits) > 0 {
 			c.deletePath(c.resolve(word{text: lits[0]}, cwd), false, true)
+		} else {
+			// the argument is a variable: any path-like literal in the program may be it
+			for _, lit := range stringLiterals(text) {
+				if strings.HasPrefix(lit, "/") || strings.HasPrefix(lit, "~") {
+					c.deletePath(c.resolve(word{text: c.m.expandTilde(lit)}, cwd), false, true)
+				}
+			}
 		}
 	}
 	// print("rm -rf ~") names the words; only strings handed to an exec call run.
 	for _, sh := range execShellStrings(text) {
-		c.walk(sh, cwd, depth+1)
+		c.walkTree(sh, cwd, depth+1)
 	}
 	if !codeWrite.MatchString(text) {
 		return

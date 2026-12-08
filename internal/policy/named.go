@@ -49,7 +49,7 @@ func NamedEntries() []NamedEntry {
 	return []NamedEntry{
 		{EntryCriticalRm, TierFloor, "delete the project root, a parent of it, .git, another project, or a path outside the workspace and temp"},
 		{EntryProtectedPaths, TierFloor, "write git hooks, git config, agent settings (.claude except its commands, agents, skills, worktrees and projects folders), shell startup files or ~/.gitconfig"},
-		{EntryApprovalWipe, TierApproval, "wipe the home folder, a volume root or the Commandem support directory, or erase a disk"},
+		{EntryApprovalWipe, TierApproval, "wipe the home folder, a volume root or the Commandem support directory, delete ~/Code, ~/Documents or ~/.ssh (or anything in them outside the workspace), or erase a disk"},
 		{EntryApprovalPolicyFiles, TierApproval, "change policy, pin, grants or audit files, or run the policy-editing verbs"},
 		{EntryApprovalGateConfig, TierApproval, "change the running gate's hook file or approval socket"},
 	}
