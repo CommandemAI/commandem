@@ -264,3 +264,44 @@ func TestChatSessionPolicyUnattendedRunKeepsPinAcrossTurns(t *testing.T) {
 		write("deny = ['synthetic-beta']\n")
 	}
 }
+
+func TestChatSessionPolicyAntigravityDeferredLiftNotice(t *testing.T) {
+	state, root := t.TempDir(), t.TempDir()
+	t.Setenv("COMMANDEM_HOME", state)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", state)
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	ctx := withChatSessionPolicy(t.Context(), root)
+	if err := os.WriteFile(filepath.Join(state, "policy.toml"), []byte("unsafe_allow = ['ssh']\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	gate, err := newAntigravityApprovalGate(ChatOpts{Project: "fixture", WorkingDir: root}, func(ChatEvent) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gate.close()
+	go gate.serve(ctx)
+	conn := dialAntigravityHook(t, gate, `{"tool_name":"Bash","tool_input":{"command":"ssh fixture.invalid"},"tool_use_id":"deferred-lift"}`)
+	defer conn.Close()
+	if decision := readAntigravityDecision(t, conn); decision.Decision != "deny" ||
+		!strings.Contains(decision.Reason, "saved; applies to new chats") {
+		t.Fatalf("deferred lift changed the decision or lacked a notice: %+v", decision)
+	}
+}
+
+func TestChatSessionPolicyLocalDeferredLiftNotice(t *testing.T) {
+	root := localToolFixture(t)
+	state := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", state)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", state)
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	ctx := withChatSessionPolicy(t.Context(), root)
+	if err := os.WriteFile(filepath.Join(state, "policy.toml"), []byte("unsafe_allow = ['ssh']\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	opts := ChatOpts{Project: "fixture", WorkingDir: root, Mode: "bypassPermissions", Autonomy: AutonomyFull}
+	call := localchat.ToolCall{ID: "deferred-lift", Name: "shell", Arguments: `{"command":"ssh"}`}
+	if result := handleLocalTool(ctx, opts, call, func(ChatEvent) {}); !result.IsError ||
+		!strings.Contains(result.Text, "saved; applies to new chats") {
+		t.Fatalf("deferred lift changed the decision or lacked a notice: %+v", result)
+	}
+}
