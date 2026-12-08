@@ -17,13 +17,8 @@ import (
 // `./deploy.sh`) or an encoded command. An owner who needs certainty keeps a
 // Deny rule, which no mode overrides.
 //
-// The class names are Go constants here; the wire list (`publishing_classes`
-// in contract/vocab.json, plan YO-1) joins them through the vocabulary package.
-const (
-	PublishPackage    = "package_publish"
-	PublishVisibility = "repo_visibility"
-	PublishDeploy     = "public_deploy"
-)
+// The class names are the constants in yolo_vocab.go (PublishPackage,
+// PublishRepoVis, PublishPublicSite), pinned against contract/vocab.json.
 
 // PublishingDryRunIsPublishing decides how a `--dry-run` publish counts. The
 // plan's default is "positive" until the owner agrees a dry run is harmless
@@ -33,7 +28,7 @@ var PublishingDryRunIsPublishing = true
 
 // PublishHit is one publishing call found.
 type PublishHit struct {
-	Class  string `json:"class"`  // PublishPackage | PublishVisibility | PublishDeploy
+	Class  string `json:"class"`  // PublishPackage | PublishRepoVis | PublishPublicSite
 	Name   string `json:"name"`   // the command by name, for the notice
 	Detail string `json:"detail"` // why, for the audit row
 }
@@ -486,14 +481,14 @@ func (p *publisher) gh(pos, args []string) {
 		switch pos[1] {
 		case "edit":
 			if v := strings.ToLower(flagValue(args, "--visibility")); v == "public" || v == "internal" {
-				p.add(PublishVisibility, "gh repo edit --visibility "+v, "makes a repository "+v)
+				p.add(PublishRepoVis, "gh repo edit --visibility "+v, "makes a repository "+v)
 			}
 		case "create":
 			if hasFlag(args, "--public") || hasFlag(args, "--internal") {
-				p.add(PublishVisibility, "gh repo create --public", "creates a public repository")
+				p.add(PublishRepoVis, "gh repo create --public", "creates a public repository")
 			}
 		case "transfer":
-			p.add(PublishVisibility, "gh repo transfer", "transfers a repository")
+			p.add(PublishRepoVis, "gh repo transfer", "transfers a repository")
 		}
 	case "release":
 		if len(pos) > 1 && pos[1] == "create" && !p.skipDryRun(args) {
@@ -506,9 +501,9 @@ func (p *publisher) gh(pos, args []string) {
 		case strings.Contains(joined, "private=false"), strings.Contains(joined, "private:false"),
 			strings.Contains(joined, "visibility=public"), strings.Contains(joined, "visibility:public"),
 			strings.Contains(joined, "visibility=internal"), strings.Contains(joined, "visibility:internal"):
-			p.add(PublishVisibility, "gh api (visibility)", "sets a repository public through the API")
+			p.add(PublishRepoVis, "gh api (visibility)", "sets a repository public through the API")
 		case len(pos) > 1 && strings.HasSuffix(strings.TrimRight(pos[1], "/"), "/transfer"):
-			p.add(PublishVisibility, "gh api (transfer)", "transfers a repository through the API")
+			p.add(PublishRepoVis, "gh api (transfer)", "transfers a repository through the API")
 		}
 	}
 }
@@ -520,13 +515,13 @@ func (p *publisher) rawGitHubAPI(args []string) {
 	}
 	p.apiCall = true
 	if strings.Contains(joined, "private:false") || strings.Contains(joined, "visibility:public") || strings.Contains(joined, "private=false") {
-		p.add(PublishVisibility, "github api (visibility)", "sets a repository public through the API")
+		p.add(PublishRepoVis, "github api (visibility)", "sets a repository public through the API")
 	}
 }
 
 func (p *publisher) visibilityText(joined, where string) {
 	if strings.Contains(joined, "private:false") || strings.Contains(joined, "visibility:public") || strings.Contains(joined, "visibility:internal") {
-		p.add(PublishVisibility, "github api (visibility)", "sets a repository public through the API ("+where+")")
+		p.add(PublishRepoVis, "github api (visibility)", "sets a repository public through the API ("+where+")")
 	}
 }
 
@@ -559,12 +554,12 @@ sub:
 	}
 	lr := strings.ToLower(remote)
 	if lr == "heroku" || strings.Contains(lr, "git.heroku.com") {
-		p.add(PublishDeploy, "git push heroku", "pushes a release to Heroku")
+		p.add(PublishPublicSite, "git push heroku", "pushes a release to Heroku")
 		return
 	}
 	for _, m := range p.opts.PublicMirrors {
 		if m != "" && (strings.EqualFold(m, remote) || strings.Contains(lr, strings.ToLower(m))) {
-			p.add(PublishVisibility, "git push "+m, "pushes to a remote the owner lists as public")
+			p.add(PublishRepoVis, "git push "+m, "pushes to a remote the owner lists as public")
 		}
 	}
 }
@@ -578,43 +573,43 @@ func (p *publisher) deploy(prog string, pos, args []string) {
 	switch prog {
 	case "vercel":
 		if (first == "" || first == "deploy") && prodFlag || first == "promote" {
-			p.add(PublishDeploy, "vercel --prod", "deploys to production")
+			p.add(PublishPublicSite, "vercel --prod", "deploys to production")
 		}
 	case "netlify":
 		if first == "deploy" && (prodFlag || hasFlag(args, "-p")) {
-			p.add(PublishDeploy, "netlify deploy --prod", "deploys to production")
+			p.add(PublishPublicSite, "netlify deploy --prod", "deploys to production")
 		}
 	case "wrangler":
 		switch {
 		case (first == "deploy" || first == "publish") && !p.skipDryRun(args):
-			p.add(PublishDeploy, "wrangler "+first, "deploys a Worker")
+			p.add(PublishPublicSite, "wrangler "+first, "deploys a Worker")
 		case first == "pages" && len(pos) > 1 && (pos[1] == "deploy" || pos[1] == "publish"):
-			p.add(PublishDeploy, "wrangler pages "+pos[1], "deploys a Pages site")
+			p.add(PublishPublicSite, "wrangler pages "+pos[1], "deploys a Pages site")
 		case first == "versions" && len(pos) > 1 && pos[1] == "deploy":
-			p.add(PublishDeploy, "wrangler versions deploy", "deploys a Worker version")
+			p.add(PublishPublicSite, "wrangler versions deploy", "deploys a Worker version")
 		}
 	case "firebase":
 		if first == "deploy" {
-			p.add(PublishDeploy, "firebase deploy", "deploys to Firebase")
+			p.add(PublishPublicSite, "firebase deploy", "deploys to Firebase")
 		}
 	case "fly", "flyctl":
 		if first == "deploy" {
-			p.add(PublishDeploy, "fly deploy", "deploys to Fly.io")
+			p.add(PublishPublicSite, "fly deploy", "deploys to Fly.io")
 		}
 	case "gh-pages":
 		if !hasFlag(args, "--help", "-h", "-V", "--version") && !hasFlag(args, "--remove") {
-			p.add(PublishDeploy, "gh-pages", "publishes to GitHub Pages")
+			p.add(PublishPublicSite, "gh-pages", "publishes to GitHub Pages")
 		}
 	case "surge":
 		switch first {
 		case "login", "logout", "whoami", "list", "teardown", "token", "help":
 		default:
-			p.add(PublishDeploy, "surge", "publishes to Surge")
+			p.add(PublishPublicSite, "surge", "publishes to Surge")
 		}
 	case "heroku":
 		switch first {
 		case "container:release", "pipelines:promote", "releases:rollback", "builds:create":
-			p.add(PublishDeploy, "heroku "+first, "releases to Heroku")
+			p.add(PublishPublicSite, "heroku "+first, "releases to Heroku")
 		}
 	}
 }
@@ -641,42 +636,42 @@ func (p *publisher) cloud(prog string, pos, args []string) {
 		switch at(0) {
 		case "s3":
 			if sub := at(1); (sub == "cp" || sub == "sync" || sub == "mv") && strings.HasPrefix(lastPositional(pos), "s3://") && len(pos) > 3 {
-				p.add(PublishDeploy, "aws s3 "+sub, "uploads to S3")
+				p.add(PublishPublicSite, "aws s3 "+sub, "uploads to S3")
 			}
 		case "s3api":
 			switch at(1) {
 			case "put-object", "put-bucket-policy", "put-public-access-block", "put-bucket-acl", "put-object-acl", "put-bucket-website":
-				p.add(PublishDeploy, "aws s3api "+at(1), "writes to S3")
+				p.add(PublishPublicSite, "aws s3api "+at(1), "writes to S3")
 			}
 		case "cloudfront", "amplify":
 			if sub := at(1); sub != "" && !readOnly(sub) {
-				p.add(PublishDeploy, "aws "+at(0)+" "+sub, "changes a public distribution")
+				p.add(PublishPublicSite, "aws "+at(0)+" "+sub, "changes a public distribution")
 			}
 		case "lambda":
 			if sub := at(1); sub == "update-function-code" || sub == "publish-version" {
-				p.add(PublishDeploy, "aws lambda "+sub, "ships function code")
+				p.add(PublishPublicSite, "aws lambda "+sub, "ships function code")
 			}
 		}
 	case "gcloud":
 		switch {
 		case (at(0) == "run" || at(0) == "app" || at(0) == "functions") && at(1) == "deploy":
-			p.add(PublishDeploy, "gcloud "+at(0)+" deploy", "deploys to Google Cloud")
+			p.add(PublishPublicSite, "gcloud "+at(0)+" deploy", "deploys to Google Cloud")
 		case at(0) == "storage" && (at(1) == "cp" || at(1) == "rsync") && strings.HasPrefix(lastPositional(pos), "gs://"):
-			p.add(PublishDeploy, "gcloud storage "+at(1), "uploads to Cloud Storage")
+			p.add(PublishPublicSite, "gcloud storage "+at(1), "uploads to Cloud Storage")
 		}
 	case "gsutil":
 		if (at(0) == "cp" || at(0) == "rsync" || at(0) == "mv") && strings.HasPrefix(lastPositional(pos), "gs://") {
-			p.add(PublishDeploy, "gsutil "+at(0), "uploads to Cloud Storage")
+			p.add(PublishPublicSite, "gsutil "+at(0), "uploads to Cloud Storage")
 		}
 	case "az":
 		switch at(0) {
 		case "webapp", "functionapp", "staticwebapp":
 			if sub := at(1); sub == "deploy" || sub == "up" || sub == "deployment" || (at(0) == "staticwebapp" && sub != "" && !readOnly(sub)) {
-				p.add(PublishDeploy, "az "+at(0)+" "+sub, "deploys a web app")
+				p.add(PublishPublicSite, "az "+at(0)+" "+sub, "deploys a web app")
 			}
 		case "storage":
 			if at(1) == "blob" && (at(2) == "upload" || at(2) == "upload-batch" || at(2) == "sync") {
-				p.add(PublishDeploy, "az storage blob "+at(2), "uploads to Blob Storage")
+				p.add(PublishPublicSite, "az storage blob "+at(2), "uploads to Blob Storage")
 			}
 		}
 	}

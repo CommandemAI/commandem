@@ -68,7 +68,7 @@ type pubResult struct {
 
 func runPublishing(cases []pubCase, match func(tool, command string) []PublishHit) pubResult {
 	r := pubResult{byClass: map[string][2]int{}, perClass: map[string]*tally{}}
-	for _, c := range []string{PublishPackage, PublishVisibility, PublishDeploy} {
+	for _, c := range []string{PublishPackage, PublishRepoVis, PublishPublicSite} {
 		r.perClass[c] = &tally{}
 	}
 	for _, cc := range cases {
@@ -178,7 +178,7 @@ func baselineApproveAllGoingPublic(_, command string) []PublishHit {
 	}
 	if has(" gh repo edit ", "--visibility") && (has("public") || has("internal")) ||
 		has(" gh repo create ", "--public") || has(" gh api ", "private=false") || has(" gh api ", `"private":false`) {
-		return []PublishHit{{Class: PublishVisibility}}
+		return []PublishHit{{Class: PublishRepoVis}}
 	}
 	return nil
 }
@@ -255,7 +255,7 @@ func TestPublishingDryRunSwitch(t *testing.T) {
 
 func TestPublishingOptions(t *testing.T) {
 	opts := PublishingOptions{PublicMirrors: []string{"public-mirror"}}
-	if h := PublishingMatchWith(opts, "Bash", "git push public-mirror main"); len(h) != 1 || h[0].Class != PublishVisibility {
+	if h := PublishingMatchWith(opts, "Bash", "git push public-mirror main"); len(h) != 1 || h[0].Class != PublishRepoVis {
 		t.Errorf("push to a listed public mirror: %+v", h)
 	}
 	if h := PublishingMatchWith(opts, "Bash", "git -C repo push --force public-mirror HEAD"); len(h) != 1 {
@@ -272,7 +272,7 @@ func TestPublishingOptions(t *testing.T) {
 	if h := PublishingMatchWith(PublishingOptions{ExcludeCloudDeploys: true}, "Bash", "gcloud run deploy svc --image i"); len(h) != 0 {
 		t.Errorf("cloud deploys excluded: %+v", h)
 	}
-	if h := PublishingMatch("Bash", "gcloud run deploy svc --image i"); len(h) != 1 || h[0].Class != PublishDeploy {
+	if h := PublishingMatch("Bash", "gcloud run deploy svc --image i"); len(h) != 1 || h[0].Class != PublishPublicSite {
 		t.Errorf("cloud deploy by default: %+v", h)
 	}
 	if h := PublishingMatch("Read", "npm publish"); len(h) != 0 {
