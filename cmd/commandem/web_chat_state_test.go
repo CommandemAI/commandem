@@ -6,13 +6,12 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"testing"
 
 	"github.com/CommandemAI/commandem/internal/contract"
-
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/workbench"
-	"testing"
 )
 
 func TestWebChatModeContracts(t *testing.T) {
@@ -49,8 +48,8 @@ func TestWebChatModeContracts(t *testing.T) {
 				continue
 			}
 			for i, row := range provider.Modes {
-				if row.ID != table.Modes[i].ID || row.Default != (row.ID == spec.Default) ||
-					row.Available != slices.Contains(spec.Available, row.ID) || row.Reason != spec.Unavailable[row.ID] {
+				if row.ID != table.Modes[i].ID || row.Default != (row.ID == "default") ||
+					row.Available != (row.ID != "bypassPermissions" && slices.Contains(spec.Available, row.ID)) || row.Reason != spec.Unavailable[row.ID] {
 					t.Errorf("provider %s mode %d = %+v", provider.ID, i, row)
 				}
 			}
@@ -91,5 +90,30 @@ func TestWebChatStateUsesObservedLauncherMode(t *testing.T) {
 	w = webReq(t, s, http.MethodGet, path, "test-web-token", "")
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("stale state = %d %s, want 404", w.Code, w.Body.String())
+	}
+}
+
+func TestWebChatModeOptionsReflectRemoteAdmission(t *testing.T) {
+	table, err := contract.ChatAgentModes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, provider := range []string{"codex", "claude", "api:custom", "acp:custom"} {
+		t.Run(provider, func(t *testing.T) {
+			options := webChatProviderModes(table, provider)
+			foundAsk := false
+			for _, option := range options {
+				if option.ID == "default" && option.Available {
+					foundAsk = true
+				}
+				_, status := remoteChatAutonomy(contract.ChatTurnRequest{Mode: option.ID}, provider)
+				if option.Available != (status == 0) {
+					t.Errorf("mode %q available = %t, admission status = %d", option.ID, option.Available, status)
+				}
+			}
+			if !foundAsk {
+				t.Error("Ask is missing from available modes")
+			}
+		})
 	}
 }
