@@ -84,3 +84,19 @@ func (d SpawnDisclosure) Notice() string {
 	return fmt.Sprintf("Provider launch selected mode %q, sandbox %q, writable roots %s, and approval gate %q.",
 		d.Mode, d.Profile, roots, d.ApprovalGate)
 }
+
+// CustomAutoNoticeText is the Custom auto spawn notice, pinned against
+// contract/vocab.json custom_auto_spawn_notice. {lifted} and {sandbox} are
+// replaced at spawn.
+const CustomAutoNoticeText = "Custom auto lifts approval cards for ordinary work. These outward tools run and are logged: {lifted}. Your Deny rules, the approval list (erasing your home folder or a disk, Commandem's own permission files) and publishing or going public still stop. Sandbox: {sandbox}."
+
+// CustomAutoNotice is the Notice variant for a Custom auto (bypassPermissions
+// with the gate) spawn: what the mode lifts, what still stops, and the actual
+// sandbox (NONE when the launch is not confined). Blocker 5, Mission m-625f8d30.
+func (d SpawnDisclosure) CustomAutoNotice(lifted []string) string {
+	l := "none"
+	if len(lifted) != 0 {
+		l = strings.Join(lifted, ", ")
+	}
+	return strings.NewReplacer("{lifted}", l, "{sandbox}", labelOrNone(d.Profile)).Replace(CustomAutoNoticeText)
+}
