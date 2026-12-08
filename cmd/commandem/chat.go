@@ -284,6 +284,14 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 				agentName)
 			return 2
 		}
+		// Full autonomy lifts the floor for Codex and Antigravity, so it needs a
+		// live owner: refuse without --approve, and refuse outright inside an
+		// unattended agent run or a plugin (release blocker 6).
+		if msg := fullAutonomyRefusal(agentName, mode, autonomy, approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1",
+			os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1"); msg != "" {
+			fmt.Fprintln(os.Stderr, "commandem: "+msg)
+			return 1
+		}
 		// Grok Build has exactly one qualified posture (default mode, standard
 		// autonomy, no elevation/override). chat's own fallbacks (bypass mode,
 		// guarded autonomy) and the desktop's COMMANDEM_CHAT_* env are not an
@@ -610,4 +618,21 @@ func localApproveMode(modeFlagSet bool, prefMode string, approve bool, mode stri
 // client is attached. Guarded bypass is never kept (it stays unsupported).
 func keepExplicitFull(modeChanged bool, mode string, approving bool) bool {
 	return modeChanged && mode == "bypassPermissions" && approving
+}
+
+// fullAutonomyRefusal returns the refusal text when a Codex or Antigravity
+// chat asks for Full autonomy (bypassPermissions plus the full tier) without a
+// live approving owner, or from an unattended run. Empty means allowed.
+func fullAutonomyRefusal(agent, mode, autonomy string, approving, unattended bool) string {
+	if (agent != "codex" && agent != "antigravity") || mode != "bypassPermissions" ||
+		agents.ParseAutonomyTier(autonomy) != agents.AutonomyFull {
+		return ""
+	}
+	if unattended {
+		return "chat --agent " + agent + " Full autonomy is refused inside an unattended agent run or a plugin."
+	}
+	if !approving {
+		return "chat --agent " + agent + " Full autonomy requires --approve (a live owner)."
+	}
+	return ""
 }
