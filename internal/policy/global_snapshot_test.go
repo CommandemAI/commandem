@@ -118,3 +118,21 @@ func TestSnapshotTakenOnAnInvalidFileStaysFailedAfterRepair(t *testing.T) {
 		t.Fatalf("the later file's lift must not apply: %v", got.UnsafeAllow)
 	}
 }
+
+func TestSnapshotHonorsEarlierRunAuthorization(t *testing.T) {
+	snapshotEnv(t)
+	writeGlobal(t, "deny = ['fixture-old']\n")
+	PinGlobal()
+	t.Cleanup(UnpinGlobal)
+
+	// The process was authorized earlier than this local session snapshot.
+	writeGlobal(t, "deny = ['fixture-new']\nunsafe_allow = ['ssh']\n")
+	session := SnapshotGlobal()
+	effective := EffectiveMerge(session.Load(), Policy{})
+	if len(effective.Lifts) != 0 || len(effective.RefusedLifts) != 1 {
+		t.Fatalf("snapshot weakened earlier run authorization: lifts=%v refused=%v", effective.Lifts, effective.RefusedLifts)
+	}
+	if verdict, _ := effective.Test("fixture-new"); verdict != "deny" {
+		t.Fatalf("snapshot discarded tightening: %s", verdict)
+	}
+}
