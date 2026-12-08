@@ -102,3 +102,51 @@ func TestClaudeSandboxSpawnNoticesLauncherConfined(t *testing.T) {
 		t.Fatalf("an unconfined launch with no lift has nothing to disclose: %q", got)
 	}
 }
+
+// An owner lift whose audit row cannot be written is refused, not honored:
+// the chat does not start and carries no lifted profile.
+func TestPrepareClaudeChatSandboxRefusesLiftWithoutAuditRow(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the Claude chat sandbox is macOS-only")
+	}
+	support, _ := filepath.EvalSymlinks(t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_SUPPORT_DIR", support)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	if err := os.WriteFile(policy.GlobalPath(), []byte("[claude_sandbox]\nmode = \"off\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	work, _ := filepath.EvalSymlinks(t.TempDir())
+
+	// Control: with a writable audit log the lift is honored and audited.
+	ctx, cleanup, err := PrepareClaudeChatSandbox(t.Context(), ChatOpts{WorkingDir: work, Mode: "default"})
+	if err != nil {
+		t.Fatalf("control: the lift should be honored with a writable audit log: %v", err)
+	}
+	cleanup()
+	if p, ok := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox); !ok || !p.lifted {
+		t.Fatal("control: expected a lifted profile")
+	}
+
+	// A directory where the audit log should be makes the append fail.
+	audit := filepath.Join(support, "policy_audit.jsonl")
+	if err := os.Remove(audit); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(audit, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cleanup, err = PrepareClaudeChatSandbox(t.Context(), ChatOpts{WorkingDir: work, Mode: "default"})
+	if err == nil {
+		if cleanup != nil {
+			cleanup()
+		}
+		t.Fatal("a lift with no audit row must be refused")
+	}
+	if !strings.Contains(err.Error(), "audit") {
+		t.Fatalf("the refusal should name the audit row: %v", err)
+	}
+	if _, ok := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox); ok {
+		t.Fatal("a refused lift must not carry a sandbox profile")
+	}
+}
