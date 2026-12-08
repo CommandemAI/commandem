@@ -28,6 +28,9 @@ type claudeChatSandbox struct {
 	temp, goCache, goModCache string
 	// readDenials are private paths the confined agent may not read.
 	readDenials []string
+	// entries are paths whose own directory entry is immutable (see
+	// sandbox.WrapWithApprovedEntries), such as a repository's .git.
+	entries []string
 	// notes are extra facts for the spawn notice (cache fallbacks).
 	notes []string
 	// network is the pinned owner setting ("off", "allowlist", "open");
@@ -236,7 +239,10 @@ func (p *claudeChatSandbox) addLanePaths(repoPath, workspace, home, supportRoot 
 		branch, found := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: refs/heads/agent/")
 		if found && gitBenchName.MatchString(branch) {
 			p.roots = append(p.roots, gitDir, filepath.Join(common, "objects"))
-			p.protected = append(p.protected, filepath.Join(gitDir, "config.worktree"), filepath.Join(gitDir, "config.worktree.lock"))
+			p.protected = append(p.protected, filepath.Join(gitDir, "config.worktree"), filepath.Join(gitDir, "config.worktree.lock"),
+				filepath.Join(gitDir, "commondir"), filepath.Join(gitDir, "gitdir"))
+			// The workspace .git FILE names the gitdir; repointing it redirects config and hooks.
+			p.protected = append(p.protected, filepath.Join(workspace, ".git"))
 			for _, base := range []string{"refs", filepath.Join("logs", "refs")} {
 				dir := filepath.Join(common, base, "heads", "agent")
 				if err := ensureClaudeChatDirectory(dir); err != nil {
@@ -252,8 +258,12 @@ func (p *claudeChatSandbox) addLanePaths(repoPath, workspace, home, supportRoot 
 		// the agent's reach: hooks, config and the packed ref file (and the
 		// lock files git renames over them).
 		git := filepath.Join(workspace, ".git")
-		for _, name := range []string{"hooks", "config", "config.lock", "packed-refs", "packed-refs.lock"} {
+		for _, name := range []string{"hooks", "config", "config.lock", "packed-refs", "packed-refs.lock", "commondir", "gitdir", "config.worktree"} {
 			p.protected = append(p.protected, filepath.Join(git, name))
+		}
+		// Moving .git aside and writing a .git file would redirect git entirely.
+		if _, err := os.Lstat(git); err == nil {
+			p.entries = append(p.entries, git)
 		}
 	}
 

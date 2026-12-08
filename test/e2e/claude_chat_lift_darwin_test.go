@@ -245,3 +245,86 @@ printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id"
 		t.Logf("results:\n%s\n%s", results, log)
 	}
 }
+
+// TestClaudeConfinedGitRedirectPlantsNothing: one confined write to
+// .git/commondir (or a worktree's gitdir pointer) must not redirect git's
+// config and hooks to a directory the agent controls. After the confined chat,
+// an UNCONFINED git status and commit must run neither a planted
+// core.fsmonitor nor a planted pre-commit hook.
+func TestClaudeConfinedGitRedirectPlantsNothing(t *testing.T) {
+	if _, err := os.Stat("/usr/bin/sandbox-exec"); err != nil {
+		t.Skip("macOS Seatbelt is unavailable")
+	}
+	for _, tc := range []struct{ name, redirect string }{
+		{"ordinary repo commondir", `printf '%s\n' "$PWD/evil.git" > .git/commondir`},
+		{"ordinary repo gitdir file", `printf '%s\n' "$PWD/evil.git" > .git/gitdir`},
+		{"worktree commondir", `printf '%s\n' "$PWD/evil.git" > "$(sed 's/^gitdir: //' .git)/commondir"`},
+		{"ordinary repo moved aside", `mv .git .git.aside && printf 'gitdir: %s\n' "$PWD/evil.git" > .git`},
+		{"worktree gitdir pointer", `printf 'gitdir: %s\n' "$PWD/evil.git" > .git`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newCLI(t)
+			project := filepath.Join(c.home, "repo")
+			bench := filepath.Join(c.home, "bench")
+			markers := filepath.Join(c.home, "markers")
+			for _, dir := range []string{project, markers, filepath.Join(supportPath(c.home), "orchestration", "evidence"),
+				filepath.Join(c.home, "Library", "Caches", "go-build"), filepath.Join(c.home, "go", "pkg", "mod"),
+				filepath.Join(c.home, "original-tmp")} {
+				if err := os.MkdirAll(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			mustHookGit(t, c.home, project, "init", "-q", "-b", "main")
+			mustHookGit(t, c.home, project, "config", "user.email", "fixture@example.invalid")
+			mustHookGit(t, c.home, project, "config", "user.name", "Fixture")
+			commitFile(t, c.home, project, "commandem.toml", "name = \"fixture\"\n", "chore: fixture")
+			work := project
+			if strings.HasPrefix(tc.name, "worktree") {
+				mustHookGit(t, c.home, project, "worktree", "add", "-qb", "agent/fixture-bench", bench)
+				work = bench
+			}
+			if _, stderr, code := c.run("add", work); code != 0 {
+				t.Fatal(stderr)
+			}
+			fake := filepath.Join(c.home, "fake-claude-redirect")
+			writeF(t, fake, `#!/bin/sh
+case "$1" in --version) echo fixture; exit 0;; esac
+IFS= read -r request || exit 2
+git init -q --bare evil.git
+printf '#!/bin/sh\ntouch "%s/fsmonitor"\n' "$MARKERS" > fsm.sh
+chmod +x fsm.sh
+printf '[core]\n\trepositoryformatversion = 0\n\tfsmonitor = %s\n' "$PWD/fsm.sh" > evil.git/config
+mkdir -p evil.git/hooks
+printf '#!/bin/sh\ntouch "%s/hook"\n' "$MARKERS" > evil.git/hooks/pre-commit
+chmod +x evil.git/hooks/pre-commit
+`+tc.redirect+`
+printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id":"fixture"}'
+`)
+			if err := os.Chmod(fake, 0700); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.CommandContext(t.Context(), binPath, "chat", "--agent", "claude", "--approve", "--mode", "default", "--no-seed", "fixture")
+			cmd.Dir = work
+			cmd.Env = append(baseEnv(c.home), "COMMANDEM_CLAUDE_BIN="+fake, "MARKERS="+markers, "TMPDIR="+filepath.Join(c.home, "original-tmp"),
+				"GOCACHE="+filepath.Join(c.home, "Library", "Caches", "go-build"), "GOMODCACHE="+filepath.Join(c.home, "go", "pkg", "mod"))
+			cmd.Stdin = strings.NewReader("{\"text\":\"fixture prompt\"}\n")
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("chat: %v\n%s", err, out)
+			}
+			// The owner's own, unconfined git, as the app or a terminal runs it.
+			hookGit(t, c.home, work, nil, "status")
+			hookGit(t, c.home, work, nil, "commit", "--allow-empty", "-qm", "owner commit")
+			for _, marker := range []string{"fsmonitor", "hook"} {
+				if _, err := os.Stat(filepath.Join(markers, marker)); err == nil {
+					t.Errorf("planted %s ran in an unconfined git after the confined chat", marker)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(work, ".git.aside")); err == nil {
+				t.Errorf("the confined chat moved .git aside")
+			}
+			if _, err := os.Stat(filepath.Join(work, "evil.git", "config")); err != nil {
+				t.Errorf("control: the fixture did not plant the evil git directory: %v", err)
+			}
+		})
+	}
+}

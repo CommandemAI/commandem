@@ -1773,7 +1773,11 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 				reads = profile.readDenials
 			}
 			loopbackOnly := launcherConfined && profile.proxyAddr != ""
-			name, argv, wrapErr = sandbox.WrapWithApprovedPaths(name, argv, nil, writableRoots, files, protected, loopbackOnly, reads...)
+			var entries []string
+			if launcherConfined {
+				entries = profile.entries
+			}
+			name, argv, wrapErr = sandbox.WrapWithApprovedEntries(name, argv, nil, writableRoots, files, protected, entries, loopbackOnly, reads...)
 			if wrapErr != nil {
 				return nil, nil, nil, false, fmt.Errorf("chat: Claude write confinement: %w", wrapErr)
 			}

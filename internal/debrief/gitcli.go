@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/CommandemAI/commandem/internal/gitro"
 	"os"
 	"os/exec"
 	"strconv"
@@ -26,6 +27,7 @@ func (g GitCLI) run(args ...string) (string, int, error) {
 		}
 	}
 	cmd.Env = append(env, "GIT_OPTIONAL_LOCKS=0")
+	gitro.Apply(cmd) // observer: no repository fsmonitor or hooks
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
