@@ -668,11 +668,11 @@ struct SettingsWindowView: View {
                 Text("The strongest chat hatch: with the approval gate live, EVERY floor command, including the hard floor (ssh, scp, rsync, nc, aws/gcloud/az, npm/cargo/gem publish, git reset/rebase/filter), PROMPTS you Allow/Deny per call instead of being walled, and each approval is logged. Your standing \u{201C}never\u{201D} policy rules still win. UNATTENDED agents are never affected. Leave off unless you routinely run these from chat.")
                     .font(.caption).foregroundStyle(allowOverride ? .orange : .secondary)
 
-                Picker("Guarded auto behavior", selection: $chatAutonomy) {
+                Picker("Custom auto behavior", selection: $chatAutonomy) {
                     Text("Standard · Block outward actions").tag("standard")
                     Text("Guarded · Ask before outward actions").tag("guarded")
                     Text("Guarded + web reads auto").tag("guarded-web")
-                    Text("True full auto · Nothing blocked").tag("full")
+                    Text("Custom auto · Nothing blocked").tag("full")
                 }
                 Text(autonomyBlurb(chatAutonomy))
                     .font(.caption).foregroundStyle(chatAutonomy == "full" ? .orange : .secondary)
@@ -1450,9 +1450,9 @@ struct SettingsWindowView: View {
                 ForEach(AgentAutonomyChoice.allCases) { Text($0.title).tag($0.rawValue) }
                 if current == nil { Text("Custom").tag("custom") }
             }
-            Text(current?.detail ?? "Custom: your mode and Guarded auto behavior settings do not match one of the three choices.")
+            Text(current?.detail ?? "Custom: your mode and Custom auto behavior settings do not match one of the three choices.")
                 .font(.caption).foregroundStyle(.secondary)
-            Text("Applies to new chats of \(ChatAgentPrefs.label("claude")) only. Other agents keep their own settings, or the shared Guarded auto behavior above.")
+            Text("Applies to new chats of \(ChatAgentPrefs.label("claude")) only. Other agents keep their own settings, or the shared Custom auto behavior above.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -1460,13 +1460,13 @@ struct SettingsWindowView: View {
     private func autonomyBlurb(_ tier: String) -> String {
         switch tier {
         case "guarded":
-            return "In Guarded auto: edits, commits, and local commands run without prompts, but outward actions (git push, gh, curl, wget, WebFetch) PROMPT you. Irreversible tools (history rewrite, ssh/scp/rsync, publishers, cloud CLIs) stay blocked."
+            return "In Custom auto (Guarded): edits, commits, and local commands run without prompts, but outward actions (git push, gh, curl, wget, WebFetch) PROMPT you. Irreversible tools (history rewrite, ssh/scp/rsync, publishers, cloud CLIs) stay blocked."
         case "guarded-web":
             return "Like Guarded, but web reads (curl, wget, WebFetch) also run without prompts. Only mutating outward actions (git push, gh) prompt. Irreversible tools stay blocked."
         case "full":
-            return "TRUE FULL AUTO: every action is auto-approved, including irreversible ones (push, publish, history rewrite, cloud CLIs). Nothing is blocked and nothing prompts. Use only where you fully trust the work; each irreversible action is still logged."
+            return "Custom auto (Full): every action is auto-approved, including irreversible ones (push, publish, history rewrite, cloud CLIs). Nothing is blocked and nothing prompts. Use only where you fully trust the work; each irreversible action is still logged."
         default:
-            return "Standard: in Guarded auto, outward/irreversible tools are silently BLOCKED (no prompt). The most conservative tier. Switch to Guarded to be prompted instead of walled."
+            return "Standard: in Custom auto, outward/irreversible tools are silently BLOCKED (no prompt). The most conservative tier. Switch to Guarded to be prompted instead of walled."
         }
     }
 
