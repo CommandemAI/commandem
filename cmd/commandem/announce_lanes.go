@@ -214,6 +214,24 @@ func markLaneLiveness(lanes []chatlanes.Entry) int {
 	return dead
 }
 
+// announceLaneProject reports a known project for a currently live exact lane.
+// An unavailable ledger or unknown address leaves final routing to the watcher.
+func announceLaneProject(address string) string {
+	snapshot, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+	if err != nil {
+		return ""
+	}
+	for _, lane := range snapshot.Lanes {
+		if lane.Address == nil || normalizeAnnounceAddress(*lane.Address) != address || lane.Project == nil || *lane.Project == "" {
+			continue
+		}
+		if live := laneIsAlive(lane); live != nil && *live {
+			return *lane.Project
+		}
+	}
+	return ""
+}
+
 func showAnnounceLanes(jsonOut bool) int {
 	snapshot, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
 	if err != nil {

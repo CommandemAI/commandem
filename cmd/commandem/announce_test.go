@@ -324,3 +324,35 @@ func TestAnnounceInheritsCustomAPIProviderAddress(t *testing.T) {
 		t.Fatalf("API address = %v, %v", recs, err)
 	}
 }
+
+func TestAnnounceRefusesExactLaneInAnotherProject(t *testing.T) {
+	f := namedBaselineFixture(t)
+	namedBaselineLedger(t, f, namedBaselineAddressA)
+	registerForTest(t, "other-project", t.TempDir())
+
+	result := chatLanesRun(t, false, "announce", "--to", namedBaselineAddressA, "--yes", "--json", "other-project", "synthetic note")
+	if result.code != 2 || result.stdout != "" || !strings.Contains(result.stderr, namedBaselineProject) {
+		t.Fatalf("wanted a refusal naming the lane project, got %+v", result)
+	}
+	recs, err := announce.List()
+	if err != nil || len(recs) != 0 {
+		t.Fatalf("wrong-project send staged notes: %v, %v", recs, err)
+	}
+	result = chatLanesRun(t, false, "announce", "--to", namedBaselineAddressA, "--yes", "--json", namedBaselineProject, "synthetic note")
+	if result.code != 0 {
+		t.Fatalf("same-project route was refused: %+v", result)
+	}
+}
+
+func TestAnnounceMisformattedExactLaneShowsToHint(t *testing.T) {
+	namedBaselineFixture(t)
+	for _, args := range [][]string{
+		{"announce", "--to", "@" + namedBaselineAddressA, "--yes", namedBaselineProject, "note"},
+		{"announce", "--yes", "@" + namedBaselineAddressA, "note"},
+	} {
+		result := chatLanesRun(t, false, args...)
+		if result.code != 2 || !strings.Contains(result.stderr, "--to "+namedBaselineAddressA) {
+			t.Errorf("wanted exact --to syntax for %v, got %+v", args, result)
+		}
+	}
+}
