@@ -3,6 +3,7 @@ package policy
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -107,15 +108,31 @@ func SnapshotClaudeSandbox(workingDir string) ClaudeSandbox {
 	apply(f.ClaudeSandbox.Mode, "global")
 	applyNetwork(claudeSandboxEntry{Network: f.ClaudeSandbox.Network, AllowHosts: f.ClaudeSandbox.AllowHosts})
 	dir := canonicalPath(workingDir)
-	best := ""
+	// Matching project entries apply from the shortest path to the longest, so
+	// the longest wins on a conflict, a child that leaves a key unset inherits
+	// it from its parent, and allow_hosts accumulate in path order. Never in
+	// map order.
+	type match struct {
+		key, path string
+		entry     claudeSandboxEntry
+	}
+	var matches []match
 	for path, entry := range f.ClaudeSandbox.Projects {
 		key := canonicalPath(path)
-		if key == "" || dir == "" || !pathWithin(key, dir) || len(key) < len(best) {
+		if key == "" || dir == "" || !pathWithin(key, dir) {
 			continue
 		}
-		best = key
-		apply(entry.Mode, "project "+path)
-		applyNetwork(entry)
+		matches = append(matches, match{key, path, entry})
+	}
+	sort.Slice(matches, func(i, j int) bool {
+		if len(matches[i].key) != len(matches[j].key) {
+			return len(matches[i].key) < len(matches[j].key)
+		}
+		return matches[i].key < matches[j].key
+	})
+	for _, m := range matches {
+		apply(m.entry.Mode, "project "+m.path)
+		applyNetwork(m.entry)
 	}
 	return out
 }
