@@ -1914,6 +1914,8 @@ struct ChatPaneView: View {
             })
         case .actionFailure:
             ChatDockErrorRow(item: item, rawError: nil, onAction: { chat.actionFailure = nil })
+        case .terminalHandoff:
+            ChatDockErrorRow(item: item, rawError: nil, onAction: { chat.resumeFromTerminal() })
         case .planReady:
             if let plan = chat.pendingPlan { planCard(plan) }
         case .flaggedRefusal, .restoredUnsent, .interrupted, .peerNote:

@@ -1877,11 +1877,13 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
 
     /// "Open in Terminal": the tab's project folder (identity slot 3), chat tabs only.
     private func contextOpenInTerminalAction(in bar: ChatTabBarView) -> (() -> Void)? {
-        guard item.filePath == nil, let identity = bar.tabNameIdentity?(item.id),
-              identity.count >= 4, identity[2].first == 1,
-              let path = String(data: identity[3], encoding: .utf8),
-              let folder = ChatTabContextMenu.terminalFolder(path: path) else { return nil }
-        return { ChatTabContextMenu.openInTerminal(folder: folder) }
+        guard item.filePath == nil, let identity = bar.tabNameIdentity?(item.id), identity.count >= 2
+        else { return nil }
+        let project = String(decoding: identity[0], as: UTF8.self)
+        let namespace = String(decoding: identity[1], as: UTF8.self)
+        guard let folder = ChatTabContextMenu.terminalFolder(path: ChatTerminalHandoff.folders[project])
+        else { return nil }
+        return { ChatTerminalHandoff.openInTerminal(project: project, namespace: namespace, folder: folder) }
     }
 
     private func contextCopyNameAction(in bar: ChatTabBarView) -> (() -> Void)? {

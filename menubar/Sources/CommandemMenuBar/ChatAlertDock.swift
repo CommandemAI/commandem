@@ -12,7 +12,7 @@ struct ChatAlertDockLeaf<Content: View>: View {
 
     /// Sources this dock carries; the top notice row carries none of them.
     static var carried: Set<ChatDockSource> {
-        [.planReady, .actionFailure, .signIn, .flaggedRefusal, .restoredUnsent, .interrupted, .peerNote, .limitResume, .quotaHold, .modelLimit, .capacity, .reconnect, .launchFailure, .lastError]
+        [.terminalHandoff, .planReady, .actionFailure, .signIn, .flaggedRefusal, .restoredUnsent, .interrupted, .peerNote, .limitResume, .quotaHold, .modelLimit, .capacity, .reconnect, .launchFailure, .lastError]
     }
 
     @MainActor static func input(chat: CommandemChat, agent: String, now: Date) -> ChatDockInput {
@@ -40,6 +40,7 @@ struct ChatAlertDockLeaf<Content: View>: View {
         input.restoredUnsentCount = chat.restoredUnsent.count
         input.interrupted = chat.interruptedNotice
         input.peerNote = chat.pendingAnnounceNote != nil
+        input.terminalHandoffSession = chat.terminalHandoffSession
         input.reconnectReason = chat.reconnectStatus?.reason
         input.lastError = chat.lastError
         input.errorClass = chat.lastErrorClass
@@ -78,8 +79,9 @@ struct ChatDockErrorRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
             HStack(alignment: .top, spacing: Space.sm) {
-                Image(systemName: item.cls == .connection ? "bolt.horizontal.circle" : "exclamationmark.triangle")
-                    .foregroundStyle(.red)
+                Image(systemName: item.source == .terminalHandoff ? "terminal"
+                      : item.cls == .connection ? "bolt.horizontal.circle" : "exclamationmark.triangle")
+                    .foregroundStyle(item.source == .terminalHandoff ? Color.secondary : Color.red)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title).font(.caption.weight(.semibold)).lineLimit(1)
@@ -110,7 +112,7 @@ struct ChatDockErrorRow: View {
             }
         }
         .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
-        .background(Color.red.opacity(0.08))
+        .background((item.source == .terminalHandoff ? Color.gray : Color.red).opacity(0.08))
         .overlay(alignment: .top) { Divider() }
         .accessibilityElement(children: .contain)
     }

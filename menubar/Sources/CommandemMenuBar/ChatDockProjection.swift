@@ -10,11 +10,11 @@ enum ChatDockClass: String, Equatable {
 /// Where an item came from. Each source yields at most one item.
 enum ChatDockSource: String, Equatable {
     case planReady, signIn, actionFailure, limitResume, quotaHold, modelLimit, capacity, reconnect, launchFailure, lastError
-    case flaggedRefusal, restoredUnsent, interrupted, peerNote
+    case flaggedRefusal, restoredUnsent, interrupted, peerNote, terminalHandoff
 }
 
 struct ChatDockAction: Equatable {
-    enum Kind: Equatable { case approve, signIn, dismiss, review, cancelResume, openUsage, switchAccount(String), resolveModelLimit, retry, retryNow }
+    enum Kind: Equatable { case approve, signIn, dismiss, review, cancelResume, openUsage, switchAccount(String), resolveModelLimit, retry, retryNow, resumeFromTerminal }
     var kind: Kind
     var title: String
 }
@@ -48,6 +48,8 @@ struct ChatDockInput: Equatable {
     var restoredUnsentCount = 0
     var interrupted = false
     var peerNote = false
+    /// The session this tab paused for Terminal; non-nil shows "Continuing in Terminal".
+    var terminalHandoffSession: String?
     var agent: String = "claude"
 }
 
@@ -58,6 +60,11 @@ enum ChatDockProjection {
     /// yields one item.
     static func items(_ input: ChatDockInput) -> [ChatDockItem] {
         var out: [ChatDockItem] = []
+        if let session = input.terminalHandoffSession {
+            out.append(.init(source: .terminalHandoff, cls: .recovery, title: ChatTerminalHandoff.title,
+                             message: ChatTerminalHandoff.message(session: session),
+                             action: .init(kind: .resumeFromTerminal, title: "Resume")))
+        }
         if input.planReady {
             out.append(.init(source: .planReady, cls: .approval, title: "Plan ready",
                              message: "Approve it to switch to editing and send the plan.",
