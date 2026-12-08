@@ -742,6 +742,8 @@ final class CommandemChat {
     /// Sessions this chat was restarted away from by a restart brief, oldest first. Their transcripts stay in history.
     private(set) var restartedFromSessions: [String] = []
     func noteRestartedFrom(_ session: String) { restartedFromSessions.append(session) }
+    /// The session this tab paused for a Terminal handoff; nil when it is not paused (ChatTerminalHandoff).
+    var terminalHandoffSession: String? = nil
 
     private(set) var sessionID: String? = nil {
         // Forward repeated assignments too: a new process can observe the

@@ -341,6 +341,8 @@ final class CommandemModel {
             // link only to REAL projects (display-only snapshot, like the copy
             // payloads -- no threading through the doc builder).
             TranscriptDoc.knownProjectNames = Set(projects.map { $0.name })
+            let folders = Dictionary(projects.map { ($0.name, $0.workingDir) }, uniquingKeysWith: { first, _ in first })
+            if folders != ChatTerminalHandoff.folders { ChatTerminalHandoff.folders = folders }
             // Mirror each manifest `agent =` into defaults so ChatAgentPrefs
             // resolution can honor the CLI's precedence (395.1). Change-gated
             // per key inside: a manifest agent ~never changes, so the steady
