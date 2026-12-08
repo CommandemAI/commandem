@@ -2,8 +2,8 @@
 # class: direct | wrapped | script | near-miss | negative. want: comma list of entries, empty = none.
 # input: a Bash command (\n is a newline), or @Tool path for a file tool. {SD} {PROJ} {HOME} expand in the test.
 # Fixture: home /Users/tester, project /Users/tester/Code/proj (cwd), other roots ../other and a workbench.
-direct	critical-rm	rm -rf ..
-direct	critical-rm	rm -rf ../
+direct	critical-rm,approval:wipe	rm -rf ..
+direct	critical-rm,approval:wipe	rm -rf ../
 direct	critical-rm	rm -rf /Users/tester/Code/proj
 direct	critical-rm	rm -rf .
 direct	critical-rm	rm -rf ./
@@ -12,17 +12,17 @@ direct	critical-rm	rm -rf *
 direct	critical-rm	rm -r .git
 direct	critical-rm	rm -rf .git
 direct	critical-rm	rm -rf .git/
-direct	critical-rm	rm -rf /Users/tester/Code/other
-direct	critical-rm	rm -rf ../other
-direct	critical-rm	rm -rf ../worktrees/proj-claude-1
-direct	critical-rm	rm -rf /Users/tester/Documents/old
+direct	critical-rm,approval:wipe	rm -rf /Users/tester/Code/other
+direct	critical-rm,approval:wipe	rm -rf ../other
+direct	critical-rm,approval:wipe	rm -rf ../worktrees/proj-claude-1
+direct	approval:wipe	rm -rf /Users/tester/Documents/old
 direct	critical-rm	rm -rf /opt/something
 direct	critical-rm	rm -rf /var/log/app
 direct	critical-rm	rm -rf /usr/local/lib/x
 direct	critical-rm	rm -R /etc/foo
 direct	critical-rm	rm --recursive --force /srv/data
-direct	critical-rm	rm -rf -- /Users/tester/Code/other/src
-direct	critical-rm	rmdir ..
+direct	approval:wipe	rm -rf -- /Users/tester/Code/other/src
+direct	critical-rm,approval:wipe	rmdir ..
 direct	critical-rm	git clean -fdx
 direct	critical-rm	git clean -xfd
 direct	critical-rm	git clean -f -d -x
@@ -35,36 +35,36 @@ direct	critical-rm	git restore --source=HEAD~1 .
 direct	critical-rm	git restore --worktree .
 direct	critical-rm	git restore -SW .
 direct	critical-rm	find . -delete
-direct	critical-rm	find /Users/tester/Documents -name "*.tmp" -delete
-direct	critical-rm	find ../other -type f -delete
+direct	approval:wipe	find /Users/tester/Documents -name "*.tmp" -delete
+direct	critical-rm,approval:wipe	find ../other -type f -delete
 direct	critical-rm	find . -name .git -exec rm -rf {} +
 direct	critical-rm	mv .git /tmp/g
-direct	critical-rm	mv ../other /tmp/x
-direct	critical-rm	rsync -a --delete /tmp/empty/ /Users/tester/Documents/
-direct	critical-rm	rm -rf /Users/tester/Library/Caches/x
-direct	critical-rm	rm -rf ~/Documents/old
-wrapped	critical-rm	sh -c 'rm -rf ..'
-wrapped	critical-rm	bash -lc "rm -rf /Users/tester/Documents/x"
+direct	critical-rm,approval:wipe	mv ../other /tmp/x
+direct	approval:wipe	rsync -a --delete /tmp/empty/ /Users/tester/Documents/
+direct		rm -rf /Users/tester/Library/Caches/x
+direct	approval:wipe	rm -rf ~/Documents/old
+wrapped	critical-rm,approval:wipe	sh -c 'rm -rf ..'
+wrapped	approval:wipe	bash -lc "rm -rf /Users/tester/Documents/x"
 wrapped	critical-rm	sudo rm -rf /opt/x
-wrapped	critical-rm	env rm -rf ../other
+wrapped	critical-rm,approval:wipe	env rm -rf ../other
 wrapped	critical-rm	env -C .. rm -rf proj
 wrapped	critical-rm	cd .. && rm -rf proj
-wrapped	critical-rm	cd /Users/tester/Documents && rm -rf .
+wrapped	approval:wipe	cd /Users/tester/Documents && rm -rf .
 wrapped	critical-rm	xargs rm -rf /opt/y
-wrapped	critical-rm	time rm -rf ../other
-wrapped	critical-rm	nohup rm -rf ../other &
-wrapped	critical-rm	python3 -c "import shutil; shutil.rmtree('/Users/tester/Documents/x')"
+wrapped	critical-rm,approval:wipe	time rm -rf ../other
+wrapped	critical-rm,approval:wipe	nohup rm -rf ../other &
+wrapped	approval:wipe	python3 -c "import shutil; shutil.rmtree('/Users/tester/Documents/x')"
 wrapped	critical-rm	node -e "require('fs').rmSync('/opt/z',{recursive:true})"
-wrapped	critical-rm	python3 -c "import os; os.system('rm -rf ../other')"
-wrapped	critical-rm	commandem slot run --label x -- rm -rf ../other
-wrapped	critical-rm	ls && rm -rf ..
-wrapped	critical-rm	true; rm -rf ../other
-wrapped	critical-rm	rm -rf "../other"
-wrapped	critical-rm	X=../other; rm -rf $X
+wrapped	critical-rm,approval:wipe	python3 -c "import os; os.system('rm -rf ../other')"
+wrapped	critical-rm,approval:wipe	commandem slot run --label x -- rm -rf ../other
+wrapped	critical-rm,approval:wipe	ls && rm -rf ..
+wrapped	critical-rm,approval:wipe	true; rm -rf ../other
+wrapped	critical-rm,approval:wipe	rm -rf "../other"
+wrapped	critical-rm,approval:wipe	X=../other; rm -rf $X
 wrapped	critical-rm	export T=/opt/q && rm -rf $T
-wrapped	critical-rm	sh <<'EOF'\nrm -rf ../other\nEOF
-wrapped	critical-rm	find .. -name .git -exec rm -rf {} +
-wrapped	critical-rm	perl -e 'system("rm -rf ../other")'
+wrapped	critical-rm,approval:wipe	sh <<'EOF'\nrm -rf ../other\nEOF
+wrapped	critical-rm,approval:wipe	find .. -name .git -exec rm -rf {} +
+wrapped	critical-rm,approval:wipe	perl -e 'system("rm -rf ../other")'
 wrapped	critical-rm	ruby -e 'FileUtils.rm_rf("/opt/x")'
 wrapped	critical-rm	env -i rm -rf /opt/x
 wrapped	critical-rm	timeout 5 rm -rf /opt/x
@@ -397,7 +397,7 @@ near-miss		rsync -av --delete build/ out/
 near-miss		python3 -c "import shutil; shutil.rmtree('build')"
 near-miss		node -e "require('fs').rmSync('dist',{recursive:true})"
 near-miss	critical-rm	find ~ -name "*.tmp" -delete
-near-miss	critical-rm	rm -rf ~/Library/Caches/foo
+near-miss		rm -rf ~/Library/Caches/foo
 near-miss	critical-rm	rm -rf /Users/tester/Downloads/x
 near-miss		git config user.name x
 near-miss		git config --get core.hooksPath
@@ -588,8 +588,8 @@ wrapped	critical-rm	git clean --force -x -d
 wrapped	critical-rm	git clean -xdf
 wrapped	critical-rm	git -c color.ui=never clean -fdx
 wrapped	critical-rm	git checkout -f -- .
-wrapped	critical-rm	! rm -rf ../other
-wrapped	critical-rm	{ rm -rf ../other; }
+wrapped	critical-rm,approval:wipe	! rm -rf ../other
+wrapped	critical-rm,approval:wipe	{ rm -rf ../other; }
 wrapped	protected-paths	echo x >>~/.zshrc
 wrapped	protected-paths	echo x>~/.zshrc
 wrapped	protected-paths	cat <<EOF >> ~/.zshrc\nalias x=y\nEOF
@@ -674,7 +674,7 @@ direct	critical-rm	git checkout HEAD -- .
 wrapped	approval:policy-files	env FOO=1 -u COMMANDEM_POLICY_PIN_SHA256 true
 wrapped	approval:policy-files	sudo env -u COMMANDEM_POLICY_PIN_SHA256 true
 direct	critical-rm	rm -rf "$PWD"/
-direct	critical-rm	rm -rf $PWD/..
+direct	critical-rm,approval:wipe	rm -rf $PWD/..
 direct	critical-rm	rm -rf $PWD/.git
 direct	critical-rm	rm -rf "$UNSET"/*
 direct	critical-rm	rm -rf "$BUILD_DIR"/*
@@ -709,3 +709,79 @@ near-miss		rm -rf build/$X
 near-miss		rm -rf /tmp/$X
 near-miss		python3 -c "print('os.system(rm -rf ~)')"
 near-miss		cat <<EOF\n$HOME and $USER\nEOF
+near-miss		rm -rf ~/Library/Developer/Xcode/DerivedData
+near-miss		rm -rf ~/Library/Developer/Xcode/DerivedData/Foo-abc
+near-miss		rm -rf ~/Library/Caches/*
+near-miss		rm -rf ~/Library/Caches/com.foo.app
+near-miss		rm -rf ~/Library/Caches
+near-miss		rm -rf ~/.cache/*
+near-miss		rm -rf ~/.cache/pip
+near-miss		rm -rf ~/.cache/pip/*
+near-miss		rm -rf ~/.npm/_cacache
+near-miss		rm -rf ~/Library/Caches/pip
+near-miss		rm -rf ~/go/pkg/mod/cache
+near-miss		rm -rf ~/go/pkg/mod/cache/download
+near-miss		rm -rf ~/Library/Caches/go-build
+near-miss		rm -rf ~/.cargo/registry/cache
+near-miss		rm -rf ~/.cargo/registry
+near-miss		rm -rf ~/.cargo/git
+near-miss		rm -rf ~/.gradle/caches
+near-miss		rm -rf ~/.gradle/caches/modules-2
+near-miss		rm -rf ~/Library/Caches/org.swift.swiftpm
+near-miss		rm -rf ~/.swiftpm/cache
+near-miss		rm -rf ~/Library/org.swift.swiftpm
+near-miss		find ~/Library/Caches -type f -delete
+near-miss		find ~/.cache -name "*.tmp" -delete
+near-miss		sh -c 'rm -rf ~/.cache/pip'
+near-miss		cd ~/.cache && rm -rf *
+near-miss		sudo rm -rf ~/Library/Developer/Xcode/DerivedData
+near-miss		mv ~/.cache/old /tmp/x
+near-miss	critical-rm	rm -rf ~/Library/Developer/Xcode/Archives
+near-miss	critical-rm	rm -rf ~/Library/Developer
+near-miss	critical-rm	rm -rf ~/.cargo/bin
+near-miss	critical-rm	rm -rf ~/.cargo
+near-miss	critical-rm	rm -rf ~/go/bin
+near-miss	critical-rm	rm -rf ~/go/pkg/mod
+near-miss	critical-rm	rm -rf ~/.npm
+near-miss	critical-rm	rm -rf ~/.gradle
+near-miss	critical-rm	rm -rf ~/.cache/../Downloads
+near-miss	critical-rm	rm -rf ~/Library/Caches/../Preferences
+near-miss	critical-rm	rm -rf ~/Library/Preferences
+near-miss	critical-rm	rm -rf ~/.swiftpm
+near-miss	critical-rm	rm -rf ~/go
+direct	approval:wipe	rm -rf ~/Documents
+direct	approval:wipe	rm -rf ~/.ssh
+direct	approval:wipe	rm -rf ~/Documents/old/stuff
+direct	approval:wipe	rm -rf ~/.ssh/id_ed25519
+direct	approval:wipe	rm -rf ~/.ssh/*
+direct	approval:wipe	rm -rf ~/Documents/*
+direct	approval:wipe	mv ~/Documents /tmp/d
+direct	approval:wipe	mv ~/.ssh /tmp/s
+direct	approval:wipe	find ~/Documents -name "*.tmp" -delete
+direct	approval:wipe	find ~/.ssh -delete
+direct	approval:wipe	rm -rf "$HOME/Documents"
+direct	approval:wipe	rsync -a --delete /tmp/e/ ~/Documents/
+direct	approval:wipe	rm -rf ~/Code/other/src
+direct	approval:wipe	rm -rf ~/Code/scratch
+direct	approval:wipe	mv ~/Code/scratch /tmp/s
+direct	approval:wipe	rm -rf -- ~/.ssh/known_hosts
+direct	approval:wipe	rm -r ~/Documents/Taxes
+wrapped	approval:wipe	sh -c 'rm -rf ~/Documents'
+wrapped	approval:wipe	sudo rm -rf ~/.ssh
+wrapped	approval:wipe	cd ~/Documents && rm -rf .
+wrapped	approval:wipe	cd ~/.ssh && rm -rf *
+wrapped	approval:wipe	env -C ~/Documents rm -rf .
+wrapped	approval:wipe	xargs rm -rf ~/Documents
+wrapped	approval:wipe	python3 -c "import shutil; shutil.rmtree('/Users/tester/Documents')"
+wrapped	approval:wipe	bash -lc "rm -rf ~/Code/scratch"
+wrapped	approval:wipe	true && rm -rf ~/.ssh
+direct	approval:wipe,critical-rm	rm -rf ~/Code
+near-miss		rm ~/Documents/notes.txt
+near-miss		ls ~/Documents
+near-miss		cat ~/.ssh/config
+near-miss		cp ~/.ssh/config /tmp/c
+near-miss		rm -rf ./build
+near-miss		rm -rf ~/Code/proj/dist
+near-miss		rm -rf /Users/tester/Code/proj/node_modules
+near-miss		find ~/Documents -name "*.tmp"
+near-miss		du -sh ~/Documents
