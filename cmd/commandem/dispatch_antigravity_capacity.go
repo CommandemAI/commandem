@@ -43,11 +43,14 @@ func antigravityRowHome(row roleRow) string {
 // only when every group is exhausted. Without a report, the recorded limit file
 // decides, as before.
 func recordedAntigravityQuota(row roleRow, limits map[string]agents.AntigravityLimit, now time.Time) error {
-	if rep := antigravityQuotaReader(antigravityRowHome(row), now); rep.HasAnyWindow() {
-		families := []string{agents.AntigravityFamilyGemini, agents.AntigravityFamilyClaudeGPT}
-		if f := agents.AntigravityModelFamily(row.Model); f != "" {
-			families = []string{f}
-		}
+	families := []string{agents.AntigravityFamilyGemini, agents.AntigravityFamilyClaudeGPT}
+	if f := agents.AntigravityModelFamily(row.Model); f != "" {
+		families = []string{f}
+	}
+	// A report is decisive only when it has a window for a family this turn
+	// draws from; otherwise it says nothing about the turn and the recorded
+	// limit file decides.
+	if rep := antigravityQuotaReader(antigravityRowHome(row), now); antigravityReportCovers(rep, families) {
 		var window, reset string
 		for _, f := range families {
 			hit, w, r := rep.FamilyExhausted(f)
@@ -67,6 +70,24 @@ func recordedAntigravityQuota(row roleRow, limits map[string]agents.AntigravityL
 		}
 	}
 	return nil
+}
+
+// antigravityReportCovers says whether the report has at least one window in
+// any of the given quota families.
+func antigravityReportCovers(rep *agents.AntigravityQuotaReport, families []string) bool {
+	if rep == nil {
+		return false
+	}
+	for _, f := range families {
+		b := rep.Gemini
+		if f == agents.AntigravityFamilyClaudeGPT {
+			b = rep.ClaudeGPT
+		}
+		if b.Weekly != nil || b.FiveHour != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // Use the same recent profile-generation evidence as Antigravity model tier
