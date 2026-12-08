@@ -36,7 +36,7 @@ func mutateNameDirectory(change func([]NameBinding) ([]NameBinding, NameBinding,
 		return NameBinding{}, ErrNameLimit
 	}
 	sort.Slice(next, func(i, j int) bool { return next[i].Name < next[j].Name })
-	data, err := json.MarshalIndent(nameRegistry{NamedSchemaVersion, next}, "", "  ")
+	data, err := json.MarshalIndent(nameRegistry{nameRegistrySchemaVersion, next}, "", "  ")
 	if err != nil {
 		return NameBinding{}, err
 	}
@@ -126,7 +126,7 @@ func EnsureName(project, agent, key string) (NameBinding, error) {
 				bs = ReclaimForAllocation(bs, in, MaxNames-1)
 			}
 		}
-		b := NameBinding{Name: uniqueName(bs, base), Project: project, PreferenceKey: key, CreatedAt: time.Now().UTC(), Origin: "auto"}
+		b := NameBinding{Name: uniqueName(bs, base), Project: project, PreferenceKey: key, LaneKey: key, CreatedAt: time.Now().UTC(), Origin: "auto"}
 		return append(bs, b), b, nil
 	})
 }

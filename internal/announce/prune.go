@@ -190,7 +190,7 @@ func PruneNames(in ReclaimInput, apply bool) ([]PruneGroup, int, error) {
 			kept = append(kept, b)
 		}
 	}
-	data, err := json.MarshalIndent(nameRegistry{NamedSchemaVersion, kept}, "", "  ")
+	data, err := json.MarshalIndent(nameRegistry{nameRegistrySchemaVersion, kept}, "", "  ")
 	if err != nil {
 		return nil, 0, err
 	}

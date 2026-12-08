@@ -46,7 +46,7 @@ func TestAnnounceCarriesSenderRole(t *testing.T) {
 	lane := func(pid int, address, key string) map[string]any {
 		return map[string]any{"pid": pid, "lstart": "Sun Oct 25 00:00:00 2026", "project": project, "agent": "codex", "preferenceKey": key, "address": address, "state": "idle"}
 	}
-	ledger(lane(8101, sender, senderKey), lane(8102, target, targetKey))
+	ledger(lane(8101, sender, senderKey), liveNamedFixtureRow(t, project, targetKey, target))
 	run(nil, "announce", "name", "set", "sender-tab", sender, "--json")
 	run(nil, "announce", "name", "set", "target-tab", target, "--json")
 

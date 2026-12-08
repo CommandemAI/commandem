@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/announce"
@@ -83,6 +85,7 @@ func squadronFlushReports(id string, now time.Time, deps squadron.Deps) (sent bo
 	st := squadron.Open()
 	var pending *squadron.PendingReport
 	var stage bool
+	var routeErr error
 	err = st.Update(id, func(cur *squadron.Squadron) error {
 		// A claim the app skipped is released, not kept forever: nothing was
 		// delivered, and its events were never recorded, so they re-queue with
@@ -106,8 +109,12 @@ func squadronFlushReports(id string, now time.Time, deps squadron.Deps) (sent bo
 			return keep()
 		}
 		address, _, why := squadronLeadAddress(cur)
-		if why != "" || !announce.ValidLaneAddress(address) {
+		if why != "" {
+			routeErr = fmt.Errorf("coordinator route: %s", why)
 			return keep()
+		}
+		if !announce.ValidLaneAddress(address) {
+			return fmt.Errorf("coordinator route returned an invalid address")
 		}
 		var err error
 		pending, err = cur.PrepareReport(items, address, now)
@@ -115,7 +122,7 @@ func squadronFlushReports(id string, now time.Time, deps squadron.Deps) (sent bo
 		return err
 	})
 	if err != nil || pending == nil {
-		return false, err
+		return false, errors.Join(err, routeErr)
 	}
 	if stage {
 		if err := squadronReportSend(*pending); err != nil {

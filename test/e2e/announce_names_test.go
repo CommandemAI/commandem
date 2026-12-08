@@ -4,12 +4,37 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
+
+func liveNamedFixtureRow(t *testing.T, project, key, address string) map[string]any {
+	t.Helper()
+	pid := os.Getpid()
+	ps := exec.Command("/bin/ps", "-p", strconv.Itoa(pid), "-o", "lstart=")
+	ps.Env = []string{"LC_ALL=C"}
+	birth, err := ps.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]any{"pid": pid, "lstart": strings.TrimSpace(string(birth)),
+		"project": project, "agent": "codex", "preferenceKey": key, "address": address, "state": "idle"}
+}
+
+func writeLiveNamedFixture(t *testing.T, support, project, key, address string) {
+	t.Helper()
+	rows := []map[string]any{liveNamedFixtureRow(t, project, key, address)}
+	raw, err := json.Marshal(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	announceLanesBinaryWrite(t, filepath.Join(support, "chat_processes.json"), string(raw))
+}
 
 // This exercises real CLI processes and private files. Replacing a synthetic
 // ledger witnesses stable tab projection, not actual App restart or delivery.
@@ -44,7 +69,7 @@ func TestAnnounceNamedLifecycleRealBinary(t *testing.T) {
 		t.Helper()
 		rows := []map[string]any{}
 		if address != "" {
-			rows = append(rows, map[string]any{"pid": 8101, "lstart": "Sun Oct 25 00:00:00 2026", "project": project, "agent": "codex", "preferenceKey": preference, "address": address, "state": "idle"})
+			rows = append(rows, liveNamedFixtureRow(t, project, preference, address))
 		}
 		raw, err := json.Marshal(rows)
 		if err != nil {
@@ -60,6 +85,10 @@ func TestAnnounceNamedLifecycleRealBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	ledger("", "")
+	if _, stderr, code := c.runEnv(env, "announce", "--to", "@alpha", "--from", "claude", "--yes", "--json", project, message); code != 1 || !strings.Contains(stderr, "offline or ambiguous") {
+		t.Fatalf("offline send: exit=%d stderr=%q", code, stderr)
+	}
+	ledger(addressB, key)
 	var staged struct {
 		Staged int      `json:"staged"`
 		IDs    []string `json:"ids"`

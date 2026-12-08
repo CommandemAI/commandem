@@ -10,6 +10,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/laneid"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/workbenchlane"
@@ -318,7 +319,19 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, 
 			return rc
 		}
 	}
-	stored, err := announce.StageNamed(name, record, now)
+	// This is an immediate send. Prove the durable lane still has one
+	// live receiver after confirmation; the queue keeps only the exact
+	// tab identity so an address reused after staging cannot claim it.
+	lane, live := laneid.ResolveLiveLaneKey(binding.LaneKey)
+	if !live {
+		fmt.Fprintf(os.Stderr, "commandem: @%s lane key %q is offline or ambiguous; no note was stored.\n", name, binding.LaneKey)
+		return 1
+	}
+	if lane.Project == nil || *lane.Project != binding.Project || lane.PreferenceKey == nil || *lane.PreferenceKey != binding.PreferenceKey {
+		fmt.Fprintf(os.Stderr, "commandem: @%s lane key %q does not match its registered project and tab; no note was stored.\n", name, binding.LaneKey)
+		return 1
+	}
+	stored, err := announce.StageNamedPinned(binding, record, now)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: store named note: %v\n", err)
 		return 1
@@ -330,7 +343,7 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, 
 	// than reporting it indistinguishably from a fresh store.
 	deduped := idempotencyKey != "" && stored.ID != record.ID
 	if jsonOut {
-		return emitJSON(bounce.attach(withOptionalOwner(withOptionalRole(map[string]any{"message": message, "projects": []string{stored.Project}, "draft": false, "staged": 1, "ids": []string{stored.ID}, "to": to, "from": from, "from_project": fromProject, "options": options, "name": stored.Name, "outcome": stored.Outcome, "expires_at": stored.ExpiresAt, "idempotent_replay": deduped}, "role", role), fromOwner)))
+		return emitJSON(bounce.attach(withOptionalOwner(withOptionalRole(map[string]any{"message": message, "projects": []string{stored.Project}, "draft": false, "staged": 1, "ids": []string{stored.ID}, "to": to, "from": from, "from_project": fromProject, "options": options, "name": stored.Name, "outcome": stored.Outcome, "expires_at": stored.ExpiresAt, "idempotent_replay": deduped, "live_address": *lane.Address}, "role", role), fromOwner)))
 	}
 	if deduped {
 		fmt.Printf("Note %s for @%s, project %q was already staged under idempotency key %q; not creating a second one.\n", stored.ID, stored.Name, stored.Project, idempotencyKey)
