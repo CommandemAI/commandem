@@ -47,14 +47,18 @@ final class SnapshotTests: XCTestCase {
             receiptURL: URL(fileURLWithPath: dir).appendingPathComponent("renderer-lifetime.json"),
             // The cohort renders ~950 PNGs. Measured alone on 2026-11-18 it took 642 s at load 9-25,
             // over the old 600 s budget, so it timed out in two consecutive full runs.
-            timeout: 1500)
+            timeout: 1500,
+            // Guest batch 2026-12-08 produced no PNGs and no renderer output to
+            // say why. Keep the renderer's own words for every failure below.
+            outputURL: URL(fileURLWithPath: dir).appendingPathComponent("renderer.log"))
+        let said = result.rendererOutputTail.isEmpty ? "(renderer wrote nothing)" : result.rendererOutputTail
         XCTAssertTrue(result.receipt.renderer_reaped, "Actual renderer wait must close before assertions")
         XCTAssertTrue(result.receipt.guardian_reaped, "Owned group identity must retire after final signals")
         XCTAssertTrue(result.receipt.owned_group_absent, "An exited renderer leader alone is insufficient")
         XCTAssertEqual(result.receipt.cleanup_status, "closed", "Unknown cleanup fails the cohort")
-        XCTAssertEqual(result.receipt.outcome, "child_exit", "Renderer must finish within its owned 1500-second deadline")
+        XCTAssertEqual(result.receipt.outcome, "child_exit", "Renderer must finish within its owned 1500-second deadline. Renderer output tail:\n\(said)")
         XCTAssertEqual(result.watchdogStatus, 0, "Snapshot child failed: \(result.receipt.outcome)")
-        XCTAssertEqual(result.receipt.renderer_returncode, 0, "Snapshot renderer must exit zero")
+        XCTAssertEqual(result.receipt.renderer_returncode, 0, "Snapshot renderer must exit zero. Renderer output tail:\n\(said)")
         guard result.watchdogStatus == 0 else { return }
 
         // Snapshot.renderAll's shot() list, minus the composite
@@ -335,6 +339,10 @@ final class SnapshotTests: XCTestCase {
         // Sidebar footer per look, state and scheme, plus the menu model as a list.
         expected += ProfileFooterSnapshotCatalog.names()
 #endif
+        let missing = expected.filter { !FileManager.default.fileExists(atPath: (dir as NSString).appendingPathComponent($0)) }
+        if !missing.isEmpty {
+            XCTFail("\(missing.count) of \(expected.count) snapshots missing. Renderer output tail:\n\(said)")
+        }
         for name in expected {
             let path = (dir as NSString).appendingPathComponent(name)
             XCTAssertTrue(FileManager.default.fileExists(atPath: path),
