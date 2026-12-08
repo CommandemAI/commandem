@@ -41,6 +41,34 @@
               "array",
               "null"
             ]
+          },
+          "modes": {
+            "items": {
+              "properties": {
+                "available": {
+                  "type": "boolean"
+                },
+                "default": {
+                  "type": "boolean"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "label_key": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "available",
+                "default",
+                "id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           }
         },
         "required": [

@@ -792,6 +792,11 @@ func claudeEffortAllowlist(catalog claude.ModelCatalog) map[string]bool {
 }
 
 func (s *webServer) handleChatOptions(w http.ResponseWriter, r *http.Request) {
+	modeTable, err := contract.ChatAgentModes()
+	if err != nil {
+		http.Error(w, `{"error":"chat mode catalog unavailable"}`, http.StatusServiceUnavailable)
+		return
+	}
 	codexCatalog, _ := codexsrc.Models()
 	claudeCatalog, _ := claude.Models()
 	claudeModelNames, claudeEffortNames, claudeEffortsByModel := claudeModelsForOptions(claudeCatalog)
@@ -822,6 +827,7 @@ func (s *webServer) handleChatOptions(w http.ResponseWriter, r *http.Request) {
 			EffortsByModel: byModel,
 			DefaultModel:   defaultModel, DefaultEffort: defaultEffort,
 			IsDefault: id == defaultProvider,
+			Modes:     webChatProviderModes(modeTable, id),
 		}
 	}
 	writeJSON(w, contract.ChatOptionsResponse{Providers: []webChatProviderOption{
@@ -1422,7 +1428,12 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.Mode != "" && !agents.ValidModes[req.Mode] {
-		http.Error(w, `{"error":"unsupported permission mode"}`, http.StatusBadRequest)
+		writeRemoteChatModeRefusal(w, req.Mode, http.StatusBadRequest)
+		return
+	}
+	autonomy, status := remoteChatAutonomy(req, agentName)
+	if status != 0 {
+		writeRemoteChatModeRefusal(w, req.Mode, status)
 		return
 	}
 	effort := strings.TrimSpace(req.Effort)
@@ -1451,6 +1462,11 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 	// quota. A duplicate key within the TTL is a no-op 409, not a re-run.
 	if k := strings.TrimSpace(req.IdempotencyKey); k != "" && !s.idem.claim(k) {
 		http.Error(w, `{"error":"duplicate turn (idempotency key already in flight)"}`, http.StatusConflict)
+		return
+	}
+
+	if err := s.recordRemoteChatPosture(r, p.Name, agentName, req.Mode, autonomy); err != nil {
+		webReadFailure(w, http.StatusInternalServerError, "record remote chat posture", err)
 		return
 	}
 
@@ -1484,6 +1500,7 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		Project:    p.Name,
 		WorkingDir: p.WorkingDir,
 		Mode:       req.Mode,
+		Autonomy:   autonomy,
 		ResumeID:   req.Resume,
 		Model:      req.Model,
 		Effort:     req.Effort,
