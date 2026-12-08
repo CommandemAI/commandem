@@ -68,7 +68,7 @@ export function modeLabel(mode: string, agent: string): string {
     case "auto":
       return "Auto";
     case "bypassPermissions":
-      return "Full";
+      return "Custom auto";
     default:
       return agent === "antigravity" ? "Default" : "Ask";
   }
@@ -111,10 +111,10 @@ export function accessCaption(agent: string, mode: string): string | null {
 
 /** What the confirmation says before Full, when the owner asked for one. */
 export const FULL_CONFIRM_MESSAGE =
-  "Switch this chat to Full access? Agents on your Mac will run commands and change files without asking.";
+  "Switch this chat to Custom auto? Agents on your Mac will run commands and change files without asking.";
 
 /** Decides a picker change. Full is the only choice that can need a fresh
- * confirmation, and only when the "Confirm before switching to Full access"
+ * confirmation, and only when the "Confirm before switching to Custom auto"
  * setting is on (off by default, owner decision 2026-11-24). A declined or
  * unavailable choice leaves the current mode exactly as it was. */
 export function resolveModeChange(

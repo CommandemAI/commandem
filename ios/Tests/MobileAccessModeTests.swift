@@ -57,7 +57,7 @@ final class MobileAccessModeTests: XCTestCase {
 
     func testLabelsRepeatTheMacWords() {
         XCTAssertEqual(MobileAccessMode.offered.map { MobileAccessMode.label($0, agent: "claude") },
-                       ["Plan", "Ask", "Accept edits", "Auto", "Full access"])
+                       ["Plan", "Ask", "Accept edits", "Auto", "Custom auto"])
         XCTAssertEqual(MobileAccessMode.label("default", agent: "antigravity"), "Default")
         XCTAssertEqual(MobileAccessMode.modes(for: "antigravity"), ["default", "acceptEdits", "plan", "bypassPermissions"])
         XCTAssertEqual(MobileAccessMode.modes(for: "grok"), ["default", "bypassPermissions"])
@@ -234,9 +234,9 @@ final class MobileAccessModeTests: XCTestCase {
     }
 
     func testToggleWordingFollowsTheDevice() {
-        XCTAssertEqual(MobileSecurityPrefs.toggleTitle(.faceID), "Require Face ID for Full access and remembered approvals")
-        XCTAssertEqual(MobileSecurityPrefs.toggleTitle(.touchID), "Require Touch ID for Full access and remembered approvals")
-        XCTAssertEqual(MobileSecurityPrefs.toggleTitle(.passcode), "Require passcode for Full access and remembered approvals")
+        XCTAssertEqual(MobileSecurityPrefs.toggleTitle(.faceID), "Require Face ID for Custom auto and remembered approvals")
+        XCTAssertEqual(MobileSecurityPrefs.toggleTitle(.touchID), "Require Touch ID for Custom auto and remembered approvals")
+        XCTAssertEqual(MobileSecurityPrefs.toggleTitle(.passcode), "Require passcode for Custom auto and remembered approvals")
     }
 
     // MARK: Full behind the check (preference on)

@@ -441,7 +441,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			case agents.AntigravityApprovalEnabled(agents.ChatOpts{InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1", Mode: mode}):
 				posture = "Antigravity with native permissions fully delegated to Commandem (--dangerously-skip-permissions) behind a Commandem-installed PreToolUse hook; live approval cards and shared project grants apply (the hard guardrail floor is never lifted here)"
 			case mode == "bypassPermissions":
-				posture = "native Antigravity Full access (--dangerously-skip-permissions; every tool auto-approved and terminal sandbox disabled)"
+				posture = "native Antigravity bypass mode (--dangerously-skip-permissions; every tool auto-approved and terminal sandbox disabled)"
 			default:
 				posture = "native Antigravity permissions with terminal sandbox enabled; headless approval requests are denied; the sandbox and auto-deny block writes"
 			}

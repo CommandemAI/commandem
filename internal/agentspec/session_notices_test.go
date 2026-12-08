@@ -12,8 +12,8 @@ func expectedAntigravitySessionNotices() SessionNotices {
 		NativePermissions: "Antigravity uses native permissions with the terminal sandbox enabled; Commandem approval cards are unavailable.",
 		HookDelegated:     "Antigravity approvals are handled by Commandem via .agents/hooks.json (best effort by name, not an OS boundary).",
 		PlanGated:         "Antigravity Plan is read-only via Commandem's PreToolUse gate with the terminal sandbox enabled.",
-		NativeFullAccess:  "Antigravity Full access auto-approves all tools and disables the terminal sandbox; approval cards are unavailable.",
-		FullAutoPreview:   "Antigravity Full auto (Preview): OS sandbox on, Commandem approval gate on, guardrail floor enforced.",
+		NativeFullAccess:  "Antigravity native bypass mode auto-approves all tools and disables the terminal sandbox; approval cards are unavailable.",
+		FullAutoPreview:   "Antigravity Custom auto (Preview): OS sandbox on, Commandem approval gate on, guardrail floor enforced.",
 	}
 }
 
