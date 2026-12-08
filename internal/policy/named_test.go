@@ -58,3 +58,25 @@ func TestNamedDisclosure(t *testing.T) {
 		t.Errorf("floor lift line missing:\n%s", text)
 	}
 }
+
+// A global named lift that the session pin refused (the file changed after
+// authorization) must stay refused: honored, it would let an agent write a
+// lift mid-session and have it count.
+func TestPinRefusedGlobalNamedLiftIsNotHonored(t *testing.T) {
+	eff := effective(Policy{refusedUnsafeAllow: []string{"approval:wipe", "critical-rm"}}, Policy{})
+	for _, n := range []string{"approval:wipe", "critical-rm"} {
+		if eff.NamedLifted(n) {
+			t.Errorf("pin-refused lift of %s was honored", n)
+		}
+	}
+	refused := map[string]string{}
+	for _, r := range eff.RefusedLifts {
+		refused[r.Entry] = r.Source
+	}
+	if refused["approval:wipe"] != "global" || refused["critical-rm"] != "global" {
+		t.Fatalf("refused lifts not reported by entry name: %+v", eff.RefusedLifts)
+	}
+	if text := strings.Join(eff.DisclosureLines(), "\n"); !strings.Contains(text, "IGNORED") {
+		t.Errorf("refusal not disclosed:\n%s", text)
+	}
+}

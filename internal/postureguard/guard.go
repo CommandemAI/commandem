@@ -244,6 +244,7 @@ func Targets(supportDir, manifest string) []Target {
 		{"yolo_grants.json", s("yolo_grants.json"), File},
 		{"approvals", s("approvals"), Dir},
 		{"policy_cache", s("policy_cache"), Dir},
+		{"policy_backups", s("policy_backups"), Dir},
 	}
 	if manifest != "" {
 		ts = append(ts, Target{"commandem.toml[policy]", manifest, PolicyTable})
