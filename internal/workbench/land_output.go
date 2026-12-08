@@ -13,7 +13,7 @@ import (
 // review runs for actual landed commits, with pre- and post-rebase Git pins.
 // beforePush rechecks the write gate after local merge hooks have finished.
 func LandAndReport(w io.Writer, project, repo, agent string, push bool, afterLocal func(), remove func(*State) error, review func(State, LandingRefs, LandingRefs, error), beforePush func() error) error {
-	state, err := LookupRequired(repo, agent)
+	state, err := lookupSlotOrRequired(repo, project, agent)
 	if err != nil {
 		return err
 	}
@@ -68,7 +68,7 @@ func LandAndReport(w io.Writer, project, repo, agent string, push bool, afterLoc
 	if remove == nil {
 		return nil
 	}
-	fresh, err := LookupRequired(repo, agent)
+	fresh, err := lookupSlotOrRequired(repo, project, agent)
 	if err != nil {
 		return err
 	}
