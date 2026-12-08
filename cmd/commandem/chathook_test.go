@@ -325,7 +325,7 @@ func TestChatHookOwnerlessPosture(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", dir)
 	t.Setenv("COMMANDEM_SUPPORT_DIR", dir)
 	for _, tc := range []struct{ posture, tool, command, decision string }{
-		{"bypass", "Bash", "git status", "allow"},
+		{"bypass", "Bash", "git status", "deny"},
 		{"default", "Edit", "", "deny"},
 		{"default", "Bash", "git status", "deny"},
 		{"", "Bash", "git status", "deny"},
