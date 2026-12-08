@@ -7225,18 +7225,6 @@ struct ProjectDetailView: View {
         .environment(\.renderContext, renderContext.inPane("detail:\(state.tab.rawValue)"))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("combined.project.detail." + ChatRegistry.storageKey(for: project.name, secondary: secondaryChat))
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if chatRegistry != nil {
-                DesktopGesturePad(paneKey: state.prefKey, project: project.name, secondary: secondaryChat,
-                    identity: state.prefKey, available: gestureAvailable, perform: performGesture,
-                    originIdentity: {
-                        let tabs = ChatTabStore.state(for: state.prefKey)
-                        return state.tab.rawValue + "|" + tabs.ids.map(String.init).joined(separator: ",") + "|" + String(tabs.selected)
-                            + "|" + selectedChatState.chatAgent + "|" + String(describing: selectedChatState.chatPick)
-                            + "|" + (tabBarChat.sessionID ?? "")
-                    }).frame(height: 26)
-            }
-        }
         .background {
             if chatRegistry != nil {
                 DesktopMiddleGestureRegion(paneKey: state.prefKey, project: project.name,
