@@ -265,6 +265,10 @@ final class ProviderAccountViewCheckIsolationTests: XCTestCase {
         guard !FileManager.default.fileExists(atPath: absentCLI) else { throw invalid("synthetic CLI unexpectedly exists") }
         let before = defaults.persistentDomain(forName: suite) ?? [:]
         let pending = Pending()
+        // The controls scroll since 03f5c3c64, and this walk cannot see ids inside
+        // a hosting scroll view. Isolation, not scrolling, is under test here.
+        ProviderAccountView.scrollsContent = false
+        defer { ProviderAccountView.scrollsContent = true }
         let view = ProviderAccountView(provider: "claude", account: "work.A", commandemPath: absentCLI,
             checkRunner: { path, arguments in await pending.response(path, arguments) })
         // Publish the real SwiftUI AX providers in this in-process fixture.
