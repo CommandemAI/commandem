@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -20,6 +21,10 @@ import (
 )
 
 type claudeChatSandboxKey struct{}
+
+// gateSockPattern finds the approval gate socket the PreToolUse hook command
+// dials (`__chat-permission-hook --sock '<path>'`).
+var gateSockPattern = regexp.MustCompile(`--sock '([^'\\]+)'`)
 
 // claudeSandboxAvailable is the backend probe; tests replace it to prove the
 // launcher refuses to start rather than run unconfined.
@@ -430,6 +435,10 @@ func (p *claudeChatSandbox) addGitGuards(workspace string) error {
 		if found && gitBenchName.MatchString(branch) {
 			p.roots = append(p.roots, gitDir, filepath.Join(common, "objects"))
 			p.protected = append(p.protected, filepath.Join(gitDir, "config.worktree"), filepath.Join(gitDir, "config.worktree.lock"))
+			// git takes packed-refs.lock to read a consistent ref snapshot when
+			// it commits. Only the lock is granted; packed-refs itself stays
+			// unwritable, so a rename of the lock over it is refused.
+			p.files = append(p.files, filepath.Join(common, "packed-refs.lock"))
 			for _, base := range []string{"refs", filepath.Join("logs", "refs")} {
 				dir := filepath.Join(common, base, "heads", "agent")
 				if err := ensureClaudeChatDirectory(dir); err != nil {
