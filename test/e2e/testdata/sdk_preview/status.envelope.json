@@ -1,0 +1,54 @@
+{
+  "sources": {
+    "git": {
+      "<HOME>/Code/demo": {
+        "ahead": 0,
+        "behind": 0,
+        "branch": "main",
+        "dirty": false,
+        "fetched_at": "<TIME>",
+        "last_commit_subject": "init",
+        "last_commit_time": "<TIME>"
+      }
+    },
+    "polaris": [
+      {
+        "attention_rules": {},
+        "check_ok": null,
+        "check_results": null,
+        "error": "",
+        "git": {
+          "ahead": 0,
+          "behind": 0,
+          "branch": "main",
+          "dirty": false,
+          "fetched_at": "<TIME>",
+          "last_commit_subject": "init",
+          "last_commit_time": "<TIME>"
+        },
+        "icon_color": "#6b7fd6",
+        "is_periodic": false,
+        "last_action": "committed init",
+        "last_action_time": "<TIME>",
+        "last_completion": "",
+        "monogram": "D",
+        "name": "demo",
+        "progress_done": null,
+        "progress_total": null,
+        "running_elapsed": "",
+        "running_pid": null,
+        "working_dir": "<HOME>/Code/demo"
+      }
+    ]
+  },
+  "summary": {
+    "active": 0,
+    "attention": 0,
+    "attention_projects": [],
+    "muted_acked": 0,
+    "muted_snoozed": 0,
+    "quiet": 1,
+    "review_total": 0,
+    "state_available": true
+  }
+}
