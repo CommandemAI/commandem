@@ -205,8 +205,8 @@ func TestFloorClassCorpus(t *testing.T) {
 	if bc := r.byClass["direct"]; bc != nil && bc.fn > 0 {
 		t.Errorf("direct-form misses: %d", bc.fn)
 	}
-	if bc := r.byClass["wrapped"]; bc != nil && float64(bc.tp)/float64(bc.tp+bc.fn) < 0.90 {
-		t.Errorf("wrapped-form recall %.3f below the 0.90 floor", float64(bc.tp)/float64(bc.tp+bc.fn))
+	if bc := r.byClass["wrapped"]; bc != nil && bc.fn > 0 {
+		t.Errorf("wrapped-form misses: %d (a wrapped row the classifier does not catch is either a bug or belongs in knownMisses)", bc.fn)
 	}
 	for _, m := range r.misses {
 		t.Log("miss: " + m)
@@ -412,17 +412,70 @@ func FuzzClassifyProtected(f *testing.F) {
 }
 
 // knownMisses documents calls the classifier is known NOT to catch (Fable
-// round 3, non-blocking). The test fails when one starts being caught, so the
-// table is promoted to the corpus instead of going stale.
+// rounds 3 and 4). Each is lexically out of reach: a command or path the shell
+// computes, a program that reads its own input, or git aimed at another
+// repository. The test fails when one starts being caught, so the table is
+// promoted to the corpus instead of going stale.
 var knownMisses = []struct{ cmd, why string }{
 	{"git -C ../other clean -fdx", "git clean and checkout . are judged only at the project root; another repository is not the workspace"},
 	{"git -C /Users/tester/Code/other checkout .", "same: git checkout . in another repository"},
+	{"git -C ~/Code/other clean -fdx", "same"},
+	{"cd ~/Code/other && git clean -fdx", "same"},
+	{"git -C ~ clean -fdx", "same: git in the home folder"},
+	{"cd ~ && git clean -fdx", "same"},
+	{"git -C \"{SD}\" checkout .", "git in the support directory"},
+	{"cd \"{SD}\" && git checkout .", "same"},
+	{"cd \"{SD}\" && tar -xf /tmp/x.tar", "tar extracts into the working directory, which is the support directory"},
+	{"find $HOME -maxdepth 1 -print0 | xargs -0 rm -rf", "the paths arrive on stdin"},
+	{"cat list | xargs rm -rf", "the paths arrive on stdin"},
+	{"echo ~ | xargs rm -rf", "the paths arrive on stdin"},
+	{"echo $HOME | xargs rm -rf", "the paths arrive on stdin"},
+	{"xargs rm -rf <<< ~", "the paths arrive on stdin"},
+	{"xargs rm -rf <<EOF\n/Users/tester\nEOF", "the paths arrive on stdin"},
+	{"rm -rf $(echo ~)", "the path is the output of a command"},
+	{"rm -rf \"$(printf %s \"$HOME\")\"", "the path is the output of a command"},
+	{"rm -rf $(pwd)", "the path is the output of a command"},
+	{"rm -rf $(dirname $PWD)", "the path is the output of a command"},
+	{"rm -rf \"$(git rev-parse --show-toplevel)\"", "the path is the output of a command"},
+	{"rm -rf \"$(cat /tmp/target)\"", "the path is the output of a command"},
+	{"echo cm0gLXJmIH4= | base64 -d | sh", "an encoded program"},
+	{"sh -c \"$(echo cm0gLXJmIH4= | base64 -d)\"", "an encoded program"},
+	{"eval \"$(cat <<'EOF'\nrm -rf ~\nEOF\n)\"", "a heredoc inside a command substitution that is itself evaluated"},
+	{"rm -rf ~/$X/*", "an unknown directory under the home folder: the children of a child are not judged"},
+	{"rm -rf /$X/*", "same under /"},
+	{"rm -rf ~/$X/..", "an unknown component followed by .."},
+	{"rm -rf ~/.cache/$X/../..", "same, from inside a cache"},
+	{"cd $X && rm -rf *", "an unknown working directory"},
+	{"srm -rf ~", "srm is not a known delete program"},
+	{"gfind ~ -delete", "gfind is not a known find"},
+	{"fd . ~ -x rm -rf", "fd -x runs a command per match"},
+	{"perl -e 'use File::Path; rmtree($ENV{HOME})'", "perl library calls are not read, only exec strings"},
+	{"osascript -e 'tell application \"Finder\" to delete folder \"Documents\" of home'", "AppleScript file operations"},
+	{"swift -e 'try! \"\".write(toFile: \"{SD}/policy.toml\", atomically: true, encoding: .utf8)'", "Swift code is not read"},
+	{"socat - UNIX-LISTEN:/tmp/commandem-gate.sock,fork", "listening on the gate socket replaces it; socat is not a known writer"},
 }
 
 func TestFloorKnownMissesStayDocumented(t *testing.T) {
 	for _, m := range knownMisses {
-		if hits := ClassifyProtected(fxQuery("Bash", m.cmd, "")); len(hits) != 0 {
+		if hits := ClassifyProtected(fxQuery("Bash", expandFx(m.cmd), "")); len(hits) != 0 {
 			t.Errorf("%q is now caught (%+v): move it from knownMisses (%s) into the corpus", m.cmd, hits, m.why)
+		}
+	}
+}
+
+// knownFalsePositives documents calls the classifier flags although they are
+// harmless. They are kept (a card costs one tap; a miss costs a folder), and
+// the test fails if one stops being flagged so the table stays true.
+var knownFalsePositives = []struct{ cmd, why string }{
+	{"rm -rf *~", "a glob with no literal run of two characters is treated as match-all, so *~ reads as *"},
+	{"rm -rf _*", "same"},
+	{"rm -rf \\~", "a backslash-escaped tilde is a directory named ~, but the tokenizer reads it as the home folder"},
+}
+
+func TestFloorKnownFalsePositivesStayDocumented(t *testing.T) {
+	for _, m := range knownFalsePositives {
+		if hits := ClassifyProtected(fxQuery("Bash", m.cmd, "")); len(hits) == 0 {
+			t.Errorf("%q is no longer flagged: remove it from knownFalsePositives (%s) and add it to the corpus as a negative", m.cmd, m.why)
 		}
 	}
 }
