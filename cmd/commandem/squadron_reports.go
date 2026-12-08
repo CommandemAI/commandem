@@ -34,6 +34,26 @@ func squadronReportDelivered(p *squadron.PendingReport, now time.Time) (time.Tim
 	return time.Time{}, nil
 }
 
+// squadronReportSkipped reports whether the app wrote a skipped, no-matching-lane
+// receipt for exactly this claim. That is proof the note was not delivered and
+// will not be: nothing was routed. A drafted, stored, uncertain or missing
+// receipt is NOT proof (a draft may still deliver later), so those keep the
+// claim pending, as before.
+func squadronReportSkipped(p *squadron.PendingReport) bool {
+	receipts, err := announce.ListReceipts(0)
+	if err != nil {
+		return false
+	}
+	for _, r := range receipts {
+		if r.ID == p.NoteID && r.Project == p.Project && r.To == p.Address &&
+			r.StagedAt.Equal(p.CreatedAt) && r.Outcome == announce.OutcomeSkipped &&
+			r.Reason == announce.ReasonNoMatchingLiveLane && r.MatchingLanes == 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // squadronCloseWithReceipt records a direct close receipt inside the same
 // store update as the close, so a sweep cannot claim it first. The caller
 // address must come from authenticated chat process ancestry.
@@ -64,17 +84,30 @@ func squadronFlushReports(id string, now time.Time, deps squadron.Deps) (sent bo
 	var pending *squadron.PendingReport
 	var stage bool
 	err = st.Update(id, func(cur *squadron.Squadron) error {
+		// A claim the app skipped is released, not kept forever: nothing was
+		// delivered, and its events were never recorded, so they re-queue with
+		// any newer ones against a freshly resolved lead address.
+		released := false
 		if cur.PendingReport != nil {
-			pending = cur.PendingReport
+			if !squadronReportSkipped(cur.PendingReport) {
+				pending = cur.PendingReport
+				return squadron.ErrSkipWrite
+			}
+			cur.PendingReport, released = nil, true
+		}
+		keep := func() error { // persist a release even when nothing is due yet
+			if released {
+				return nil
+			}
 			return squadron.ErrSkipWrite
 		}
 		items := squadron.PendingReports(cur, squadron.Derive(cur, now, deps), now)
 		if !squadron.ReportDue(items, now) {
-			return squadron.ErrSkipWrite
+			return keep()
 		}
 		address, _, why := squadronLeadAddress(cur)
 		if why != "" || !announce.ValidLaneAddress(address) {
-			return squadron.ErrSkipWrite
+			return keep()
 		}
 		var err error
 		pending, err = cur.PrepareReport(items, address, now)
