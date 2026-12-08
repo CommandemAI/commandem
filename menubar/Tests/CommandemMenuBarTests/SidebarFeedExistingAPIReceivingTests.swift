@@ -182,10 +182,9 @@ final class SidebarFeedExistingAPIReceivingTests: XCTestCase {
         }
         // Match ChatReconnectCheckpointStoreTests' loaded-framework lookup.
         let framework = Bundle(for: XCTestCase.self).bundleURL.path
-        guard let marker = framework.range(of: "/Contents/Developer/") else {
+        guard let developer = SnapshotChildLifetime.developerDirectory(loadedFramework: framework) else {
             throw Self.invalid("matching loaded XCTest developer directory missing")
         }
-        let developer = String(framework[..<marker.lowerBound]) + "/Contents/Developer"
         let xctest = developer + "/usr/bin/xctest"
         guard FileManager.default.isExecutableFile(atPath: xctest) else {
             throw Self.invalid("matching loaded XCTest launcher missing")

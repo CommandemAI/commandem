@@ -162,7 +162,7 @@ final class CommandemChatTests: XCTestCase {
         """)
         let reset = try XCTUnwrap(c.cacheContinuity)
         XCTAssertEqual(reset.reason, "profile_switch")
-        XCTAssertEqual(reset.shortLabel, "cache reset · Profile")
+        XCTAssertEqual(reset.shortLabel, "cache reset · Account")
         XCTAssertTrue(reset.explanation.contains("did not observe"),
                       "copy must not upgrade a detected boundary into a cache-miss claim")
 

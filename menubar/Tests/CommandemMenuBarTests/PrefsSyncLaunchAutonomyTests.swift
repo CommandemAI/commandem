@@ -8,7 +8,7 @@ import XCTest
 final class PrefsSyncLaunchAutonomyTests: XCTestCase {
     private func withDefaults(_ body: (UserDefaults) throws -> Void) throws {
         let suite = "launch-autonomy-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         try body(defaults)
     }
@@ -53,7 +53,7 @@ final class PrefsSyncLaunchAutonomyTests: XCTestCase {
     /// domain is never touched.
     func testLaunchEntryAdoptsTheFetchedAutonomyIntoTheSuite() async throws {
         let suite = "launch-entry-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let sync = PrefsSync()
         sync.defaults = defaults
@@ -71,7 +71,7 @@ final class PrefsSyncLaunchAutonomyTests: XCTestCase {
 
     func testLaunchEntryKeepsAnExplicitAppChoice() async throws {
         let suite = "launch-entry-keep-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set("full", forKey: ChatAutonomyPrefs.key)
         let sync = PrefsSync()

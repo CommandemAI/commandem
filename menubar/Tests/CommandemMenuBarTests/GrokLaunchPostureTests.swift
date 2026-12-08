@@ -60,7 +60,7 @@ final class GrokLaunchPostureTests: XCTestCase {
         XCTAssertFalse(text.contains("terminal dispatch only"))
         XCTAssertFalse(text.contains("no model catalog"), "a model list is read from Grok now")
         XCTAssertTrue(text.contains("model"))
-        XCTAssertTrue(text.contains("account profiles"))
+        XCTAssertTrue(text.contains("named accounts"))
         XCTAssertTrue(text.contains("not verified"))
     }
 
