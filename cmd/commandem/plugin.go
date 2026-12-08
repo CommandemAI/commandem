@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"github.com/BurntSushi/toml"
 	"github.com/CommandemAI/commandem/internal/fleet"
+	"github.com/CommandemAI/commandem/internal/pluginrun"
 	"github.com/CommandemAI/commandem/internal/recipehub"
 	"io"
 	"os"
@@ -13,6 +15,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -109,6 +112,9 @@ func hasPluginPrefix(base string) bool {
 func pluginContractEnv() []string {
 	return []string{
 		"COMMANDEM_PLUGIN=1",
+		// API generation marker (additive): lets an SDK-aware plugin detect
+		// the contract it was started under.
+		"COMMANDEM_PLUGIN_API=1",
 		"COMMANDEM_SUPPORT_DIR=" + support.Dir(),
 		"COMMANDEM_REGISTRY_DIR=" + support.Path("projects"),
 		"COMMANDEM_BIN=" + selfPath(),
@@ -493,6 +499,15 @@ func installedManifest(name string) *recipehub.PluginManifest {
 // lost-lockfile refusal, agent-run refusal, sha re-verify, minimal env,
 // fail-closed deny-network sandbox.
 func runPlugin(path string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return runPluginTimeout(path, args, stdin, stdout, stderr, 0)
+}
+
+func pluginHealthPath() string { return support.Path("plugin-health.json") }
+
+// runPluginTimeout is runPlugin with an explicit per-invocation timeout
+// (0 = resolve from env, saved setting, default). Containment itself (process
+// group kill, failure streak) lives in internal/pluginrun.
+func runPluginTimeout(path string, args []string, stdin io.Reader, stdout, stderr io.Writer, timeoutFlag time.Duration) int {
 	name := stripPluginPrefix(filepath.Base(path))
 	lock := loadPluginLock()
 	entry, managed := lock.Plugins[name]
@@ -506,6 +521,11 @@ func runPlugin(path string, args []string, stdin io.Reader, stdout, stderr io.Wr
 			fmt.Fprintf(stderr, "commandem: %q was marketplace-installed but its lockfile entry is missing (corrupt/lost lockfile); refusing to run it unhardened. Reinstall it or remove it.\n", name)
 			return 1
 		}
+	}
+
+	if why, off := pluginrun.DisabledReason(pluginHealthPath(), name); off {
+		fmt.Fprintf(stderr, "commandem: plugin %q is disabled: %s\n", name, why)
+		return 1
 	}
 
 	cmdPath := path
@@ -550,13 +570,15 @@ func runPlugin(path string, args []string, stdin io.Reader, stdout, stderr io.Wr
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	cmd.Env = env
-	if err := cmd.Run(); err != nil {
-		if exitErr, ok := err.(*exec.ExitError); ok {
-			return exitErr.ExitCode()
-		}
-		return 1
+	timeout := pluginrun.ResolveTimeout(timeoutFlag, pluginrun.Load(pluginHealthPath()))
+	res := pluginrun.Run(context.Background(), cmd, timeout)
+	if err := pluginrun.Record(pluginHealthPath(), name, res.Failed(), res.Reason); err != nil {
+		fmt.Fprintf(stderr, "commandem: cannot save plugin health for %q: %v\n", name, err)
 	}
-	return 0
+	if res.TimedOut {
+		fmt.Fprintf(stderr, "commandem: plugin %q %s.\n", name, res.Reason)
+	}
+	return res.ExitCode
 }
 
 // selfPath returns the path to the currently running commandem binary.
@@ -683,6 +705,9 @@ func pluginOwnerEffect(verb string, args []string) bool {
 		return contains("add", "rm", "remove")
 	case "plugins", "skills":
 		if verb == "plugins" && watermarkHookMutationArgs(args) {
+			return true
+		}
+		if verb == "plugins" && len(args) > 0 && (args[0] == "enable" || args[0] == "timeout") {
 			return true
 		}
 		return contains("install", "uninstall", "update")

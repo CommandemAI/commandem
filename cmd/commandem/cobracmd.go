@@ -117,7 +117,7 @@ func newRootCmd() *cobra.Command {
 	// Shell completion (hidden -- plumbing, not a user-browsed verb).
 	root.AddCommand(completionCmd())
 	// Plugin management.
-	root.AddCommand(leafCobra("plugins [search|show|official|install|remove|publish|init|verify] ...",
+	root.AddCommand(leafCobra("plugins [search|show|official|install|remove|publish|init|verify|run|enable|timeout] ...",
 		"List installed plugins, or browse/install/publish community plugins via a registry.",
 		func(fs *pflag.FlagSet) {
 			fs.Bool("json", false, "Emit machine-readable JSON (list/search/show/official).")
@@ -128,6 +128,7 @@ func newRootCmd() *cobra.Command {
 			fs.Bool("yes", false, "With install: skip the confirmation prompt (refused when capabilities expand).")
 			fs.Bool("app-confirmed", false, "With hook bind/mode clean: the caller is the app after its own confirmation. Best effort; a same-user process could pass it.")
 			fs.Bool("accept-capabilities", false, "With install/update: explicitly accept a capability EXPANSION.")
+			fs.Duration("timeout", 0, "With run: kill the plugin's process group after this long (default: saved setting, else 10m).")
 			fs.String("version", "", "With install: pin the version to install (refuse anything else).")
 			fs.String("expect-sha", "", "With install: pin the reviewed sha256 (refuse a different build).")
 		}, cmdPluginsCobra))
