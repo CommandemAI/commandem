@@ -53,22 +53,43 @@ func LoadNote() string {
 }
 
 func RunningCwdsChecked(ctx context.Context) ([]string, error) {
+	return runningCwdsChecked(ctx, CwdInventoryTimeout)
+}
+
+// WaitForRunningCwds is the foreground take path. It waits for lsof to
+// finish or for the caller to cancel. A slow, unfinished snapshot never
+// counts as an empty inventory.
+func WaitForRunningCwds(ctx context.Context) ([]string, error) {
+	return runningCwdsChecked(ctx, 0)
+}
+
+func runningCwdsChecked(ctx context.Context, limit time.Duration) ([]string, error) {
 	lsof, err := lsofPath()
 	if err != nil {
 		return nil, fmt.Errorf("process cwd inventory requires lsof: %w", err)
 	}
-	cctx, cancel := context.WithTimeout(ctx, CwdInventoryTimeout)
-	defer cancel()
+	cctx := ctx
+	if limit > 0 {
+		var cancel context.CancelFunc
+		cctx, cancel = context.WithTimeout(ctx, limit)
+		defer cancel()
+	}
 	started := time.Now()
 	out, err := exec.CommandContext(cctx, lsof, "-d", "cwd").Output()
 	if err != nil {
 		elapsed := time.Since(started).Round(time.Millisecond)
+		if limit == 0 {
+			if ctx.Err() != nil {
+				return nil, fmt.Errorf("process cwd inventory canceled after %s: %w", elapsed, ctx.Err())
+			}
+			return nil, fmt.Errorf("read process cwd inventory: %w (lsof ran %s%s)", err, elapsed, LoadNote())
+		}
 		if errors.Is(cctx.Err(), context.DeadlineExceeded) {
-			return nil, fmt.Errorf("process cwd inventory timed out after %s (limit %s, command %s -d cwd%s); the host is busy, nothing was changed, retry shortly", elapsed, CwdInventoryTimeout, lsof, LoadNote())
+			return nil, fmt.Errorf("process cwd inventory timed out after %s (limit %s, command %s -d cwd%s); the host is busy, nothing was changed, retry shortly", elapsed, limit, lsof, LoadNote())
 		}
 		// Name the cause: a kill from the caller's own context, or lsof itself
 		// failing, after how long, so a flake does not read as a bare "signal: killed".
-		return nil, fmt.Errorf("read process cwd inventory: %w (lsof ran %s of a %s limit%s; caller context: %v)", err, elapsed, CwdInventoryTimeout, LoadNote(), ctx.Err())
+		return nil, fmt.Errorf("read process cwd inventory: %w (lsof ran %s of a %s limit%s; caller context: %v)", err, elapsed, limit, LoadNote(), ctx.Err())
 	}
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	if len(lines) == 0 || !strings.HasPrefix(lines[0], "COMMAND") || !strings.HasSuffix(strings.TrimSpace(lines[0]), "NAME") {

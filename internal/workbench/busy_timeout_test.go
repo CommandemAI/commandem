@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,5 +36,24 @@ func TestRunningCwdsCheckedNamesATimeout(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q lacks %q", err, want)
 		}
+	}
+}
+
+func TestWaitForRunningCwdsRefusesCanceledInventory(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "invoked")
+	if err := os.WriteFile(filepath.Join(dir, "lsof"), []byte("#!/bin/sh\n/usr/bin/touch \"$FIXTURE_MARKER\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("FIXTURE_MARKER", marker)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	dirs, err := WaitForRunningCwds(ctx)
+	if !errors.Is(err, context.Canceled) || dirs != nil {
+		t.Fatalf("canceled inventory must stay unknown: dirs=%v err=%v", dirs, err)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("canceled inventory started lsof: %v", err)
 	}
 }
