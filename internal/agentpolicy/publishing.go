@@ -84,11 +84,12 @@ func (p *publisher) walk(cmd string, depth int) {
 	if depth > hitDepthMax {
 		return
 	}
-	segs, bodies := p.m.segments(cmd, map[string]string{})
+	stripped, docs := splitHeredocs(cmd)
+	segs, bodies := p.m.segments(stripped, map[string]string{}) // bodies: here-strings only
 	runner := false
 	for _, seg := range segs {
 		for _, w := range seg {
-			if b := filepath.Base(w.text); shellNames[b] || interpreters[b] || b == "source" || b == "." || b == "eval" || b == "xargs" {
+			if codeRunner(w.text) {
 				runner = true
 			}
 		}
@@ -112,8 +113,8 @@ func (p *publisher) walk(cmd string, depth int) {
 		}
 		p.visibilityText(normalizeJSON.Replace(strings.ToLower(strings.Join(all, " "))), "piped request body")
 	}
-	if p.apiStdinRepo { // a repository PATCH whose body is on stdin: unreadable unless a segment or here-string carries it
-		readable := len(bodies) > 0
+	if p.apiStdinRepo { // a repository PATCH whose body is on stdin: unreadable unless a segment or document carries it
+		readable := len(bodies) > 0 || len(docs) > 0
 		for _, seg := range segs {
 			for _, w := range seg {
 				if strings.Contains(w.text, "{") {
@@ -126,25 +127,39 @@ func (p *publisher) walk(cmd string, depth int) {
 		}
 	}
 	p.apiCall, p.apiInput, p.apiStdinRepo = false, false, false
-	for _, b := range bodies {
-		if !runner && !api {
-			// A heredoc fed to git, gh, cat... is prose, but an UNQUOTED one still
-			// runs its $(...) and backtick spans.
-			_, docs := splitHeredocs(cmd)
-			for _, d := range docs {
-				if !d.quoted {
-					for _, sub := range cmdSubs(d.text) {
-						p.walk(sub, depth+1)
-					}
-				}
-			}
-			break
+
+	// Command substitutions the shell runs, also inside double quotes.
+	subs := shellSubs(stripped)
+	// Heredoc bodies: code when a shell or interpreter receives them (an
+	// unquoted one with its escapes applied), a request body when fed to
+	// gh api, prose otherwise except the spans an unquoted heredoc runs.
+	for _, d := range docs {
+		if api {
+			p.visibilityText(normalizeJSON.Replace(strings.ToLower(d.text)), "request body")
 		}
-		if api { // a here-string or heredoc fed to gh api / curl is the request body
+		switch {
+		case runner && d.quoted:
+			p.walk(d.text, depth+1)
+			p.code(d.text, depth+1)
+		case runner:
+			u := unescapeHeredoc(d.text)
+			p.walk(u, depth+1)
+			p.code(u, depth+1)
+		case !d.quoted:
+			subs = append(subs, cmdSubs(d.text)...)
+		}
+	}
+	for _, sub := range subs {
+		p.walk(sub, depth+1)
+	}
+	for _, b := range bodies {
+		if api {
 			p.visibilityText(normalizeJSON.Replace(strings.ToLower(b)), "request body")
 		}
-		p.walk(b, depth+1)
-		p.code(b, depth+1)
+		if runner {
+			p.walk(b, depth+1)
+			p.code(b, depth+1)
+		}
 	}
 }
 
@@ -156,6 +171,10 @@ var publishValueFlags = map[string]map[string]bool{
 }
 
 func init() {
+	publishValueFlags["cdk"] = map[string]bool{"--profile": true, "-c": true, "--context": true, "--app": true, "-a": true, "--role-arn": true, "-r": true, "--output": true, "-o": true, "--toolkit-stack-name": true, "--region": true}
+	publishValueFlags["sam"] = map[string]bool{"--profile": true, "--region": true, "--config-file": true, "--config-env": true, "--template-file": true, "-t": true}
+	publishValueFlags["serverless"] = map[string]bool{"--stage": true, "-s": true, "--region": true, "-r": true, "--aws-profile": true, "--config": true, "-c": true}
+	publishValueFlags["terraform"] = map[string]bool{"--terragrunt-working-dir": true, "--terragrunt-config": true, "--terragrunt-source": true, "--terragrunt-tfpath": true, "--terragrunt-download-dir": true, "--terragrunt-iam-role": true, "-chdir": true}
 	publishValueFlags["gh"] = map[string]bool{"-R": true, "--repo": true, "--hostname": true, "-X": true, "--method": true, "-f": true, "-F": true,
 		"--field": true, "--raw-field": true, "-H": true, "--header": true, "--input": true, "--jq": true, "-q": true, "-t": true, "--template": true}
 	publishValueFlags["vercel"] = map[string]bool{"--token": true, "-t": true, "--scope": true, "-S": true, "--cwd": true, "--local-config": true, "-A": true}
