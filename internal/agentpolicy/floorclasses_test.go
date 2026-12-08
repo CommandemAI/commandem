@@ -410,3 +410,19 @@ func FuzzClassifyProtected(f *testing.F) {
 		_ = PublishingMatch("Bash", cmd)
 	})
 }
+
+// knownMisses documents calls the classifier is known NOT to catch (Fable
+// round 3, non-blocking). The test fails when one starts being caught, so the
+// table is promoted to the corpus instead of going stale.
+var knownMisses = []struct{ cmd, why string }{
+	{"git -C ../other clean -fdx", "git clean and checkout . are judged only at the project root; another repository is not the workspace"},
+	{"git -C /Users/tester/Code/other checkout .", "same: git checkout . in another repository"},
+}
+
+func TestFloorKnownMissesStayDocumented(t *testing.T) {
+	for _, m := range knownMisses {
+		if hits := ClassifyProtected(fxQuery("Bash", m.cmd, "")); len(hits) != 0 {
+			t.Errorf("%q is now caught (%+v): move it from knownMisses (%s) into the corpus", m.cmd, hits, m.why)
+		}
+	}
+}
