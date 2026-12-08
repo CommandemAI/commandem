@@ -24,11 +24,12 @@ type museRun struct {
 }
 
 type museRunSpec struct {
-	chatInput string
-	ownedStop bool
-	scenario  string
-	opts      func(*ChatOpts)
-	resume    string
+	chatInput     string
+	ownedStop     bool
+	scenario      string
+	opts          func(*ChatOpts)
+	policyContext func(context.Context, string) context.Context
+	resume        string
 	// decide is the human's answer to a card; nil means "deny".
 	decide func(ChatEvent) decisionLine
 	cancel func(ChatEvent) bool
@@ -130,6 +131,9 @@ func runMuseFixture(t *testing.T, spec museRunSpec) museRun {
 	project := filepath.Join(root, "project")
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
+	if spec.policyContext != nil {
+		ctx = spec.policyContext(ctx, project)
+	}
 	decisions := make(chan decisionLine, 4)
 	opts := ChatOpts{Project: "muse-test", WorkingDir: project, InteractiveApproval: true, approvalDecisions: decisions, Autonomy: AutonomyStandard, approvalConversation: "muse-test-conversation"}
 	if spec.opts != nil {

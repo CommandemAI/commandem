@@ -915,7 +915,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "This " + cfg.display + " request has no precise cross-provider grant shape. It was denied; retry with Allow once."})
 				} else if grantsRestricted(p.actions) && d.Scope != "session" {
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "A standing allowance of a guardrail command is a disclosed policy lift, not a grant: use `commandem policy add unsafe_allow ...`. Request denied; retry with Allow once."})
-				} else if sharedDenied(opts.WorkingDir, p.actions) {
+				} else if sharedPolicyDenied(effectiveChatSessionPolicy(ctx, opts.WorkingDir), p.actions) {
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Request denied by an explicit project/global policy rule."})
 				} else {
 					actions := generalizeCommandActions(p.actions, d.Pattern)
@@ -1004,7 +1004,8 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			approvalID := cfg.provider + "-" + interactionevents.NewID()
 			evidence := newApprovalEvidence(approvalID, opts.Project, sid, cfg.provider, opts.Account, card.Tool, opts.Incognito)
 			recordApproval(evidence, "requested", "", "provider", "", "provider")
-			if reason := sharedNamedToolDenyReason(opts.WorkingDir, card.Tool); reason != "" {
+			eff := effectiveChatSessionPolicy(ctx, opts.WorkingDir)
+			if reason := sharedPolicyNamedToolDenyReason(eff, card.Tool); reason != "" {
 				optionID := acpOption(permission, "reject_once", "reject_always")
 				p := acpPending{request: msg, options: permission}
 				if err := replyPermission(p, optionID, optionID == ""); err != nil {
@@ -1015,7 +1016,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ToolCallID, Text: "Permission denied: " + reason, ToolError: true, FailureKind: classifyToolFailure("Permission denied: "+reason, nil)})
 				continue
 			}
-			if len(actions) > 0 && sharedDenied(opts.WorkingDir, actions) {
+			if len(actions) > 0 && sharedPolicyDenied(eff, actions) {
 				optionID := acpOption(permission, "reject_once", "reject_always")
 				p := acpPending{request: msg, options: permission}
 				if err := replyPermission(p, optionID, optionID == ""); err != nil {
@@ -1030,7 +1031,6 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			watchedFull := (custom || cfg.provider == "grok") && codexFullAuto(opts)
 			unliftedFloor := false
 			if watchedFull {
-				effective := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(opts.WorkingDir))
 				cmdText := acpCommandText(call)
 				// A read-only python3 heredoc arrives wrapped as Execute `...`,
 				// which hides the heredoc terminator from the candidate
@@ -1046,22 +1046,22 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 					// its text checked against the floor.
 					floorTool = "Bash"
 				}
-				_, unliftedFloor = sharedUnliftedFloorMatch(effective, floorTool, cmdText)
+				_, unliftedFloor = sharedUnliftedFloorMatch(eff, floorTool, cmdText)
 				if !unliftedFloor && !pyReadOnly && cmdText != call.Title {
 					// The display title is judged as before; the descriptor's
 					// own command only ever adds scrutiny.
-					_, unliftedFloor = sharedUnliftedFloorMatch(effective, floorTool, call.Title)
+					_, unliftedFloor = sharedUnliftedFloorMatch(eff, floorTool, call.Title)
 				}
 				// Watched peers keep workspace confinement and explicit policy.
-				sourceErr := effective.ApprovalSourceError()
+				sourceErr := eff.ApprovalSourceError()
 				ordinaryCommand := card.Tool == "Bash" && (len(actions) > 0 || pyReadOnly) &&
-					ordinaryFullCommandAllowed(effective, cmdText)
+					ordinaryFullCommandAllowed(eff, cmdText)
 				ordinary := ordinaryCommand
-				if card.Tool == "Bash" && len(actions) > 0 && fullOutwardAllowed(effective, cmdText) {
+				if card.Tool == "Bash" && len(actions) > 0 && fullOutwardAllowed(eff, cmdText) {
 					// git push / gh / curl / wget and owner-lifted entries.
 					ordinary = true
 				}
-				if card.Tool == "Bash" && (agyMayReachProtected(cmdText, false) || fullAutoScreen(effective, cmdText) != "") {
+				if card.Tool == "Bash" && (agyMayReachProtected(cmdText, false) || fullAutoScreen(eff, cmdText) != "") {
 					// A glob or expansion beside a protected path (hooks,
 					// .agents) is never ordinary, even when it parses.
 					ordinary = false
@@ -1074,9 +1074,9 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				if custom {
 					guarded := opts
 					guarded.Autonomy = AutonomyGuarded
-					ordinary = ordinary || codexGuardedAllows(guarded, card.Tool, cmdText, actions, false)
+					ordinary = ordinary || codexGuardedAllowsWithPolicy(eff, guarded, card.Tool, cmdText, actions, false)
 				}
-				card.PolicyAskNote, card.PolicyAsk = policyAskMatch(effective, card.Tool, cmdText)
+				card.PolicyAskNote, card.PolicyAsk = policyAskMatch(eff, card.Tool, cmdText)
 				if card.PolicyAsk {
 					card.approvalPolicyCause = CauseAskRule
 				}
@@ -1087,8 +1087,8 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				// WebFetch is a named policy action. The Deny path above
 				// already handles it, and an explicit Ask still gets a card.
 				fetchAllowed := false
-				if card.Tool == "WebFetch" && effective.ApprovalSourceError() == nil {
-					verdict, _ := explicitPolicyView(effective).Test("WebFetch")
+				if card.Tool == "WebFetch" && eff.ApprovalSourceError() == nil {
+					verdict, _ := explicitPolicyView(eff).Test("WebFetch")
 					fetchAllowed = verdict == "allow"
 				}
 				// Full auto never stops on classifier uncertainty (owner rule:
@@ -1099,11 +1099,11 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				uncertainCause := ""
 				if !ordinary && !unliftedFloor && !card.PolicyAsk && sourceErr == nil && !fetchAllowed {
 					switch {
-					case card.Tool == "Bash" && len(actions) == 0 && !agyMayReachProtected(cmdText, true) && fullAutoScreen(effective, cmdText) == "" &&
-						(ordinaryFullCommandAllowed(effective, cmdText) || fullOutwardAllowed(effective, cmdText)):
+					case card.Tool == "Bash" && len(actions) == 0 && !agyMayReachProtected(cmdText, true) && fullAutoScreen(eff, cmdText) == "" &&
+						(ordinaryFullCommandAllowed(eff, cmdText) || fullOutwardAllowed(eff, cmdText)):
 						uncertainCause = CauseUnclassifiableShell
 					case card.Tool != "Bash" && card.Tool != "Edit" && card.Tool != "WebFetch" && !acpKnownKinds[call.Kind] &&
-						!agyMayReachProtected(call.Title, true) && fullAutoScreen(effective, call.Title) == "":
+						!agyMayReachProtected(call.Title, true) && fullAutoScreen(eff, call.Title) == "":
 						uncertainCause = CauseUnknownTool
 					}
 				}
@@ -1132,7 +1132,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				return sid, fmt.Errorf("shared permissions: %w", grantErr)
 			}
 			if !unliftedFloor && !card.PolicyAsk && (grantMatch.allowed || (grantMatch.inactiveReason == "" &&
-				(legacySharedCommandAllowed(opts.WorkingDir, actions) || !watchedFull && codexGuardedAllows(opts, card.Tool, call.Title, actions, false)))) {
+				(legacyCommandAllowedByPolicy(eff, actions) || !watchedFull && codexGuardedAllowsWithPolicy(eff, opts, card.Tool, call.Title, actions, false)))) {
 				optionID := acpOption(permission, "allow_once", "allow_always")
 				if optionID == "" {
 					return sid, fmt.Errorf("%s offered no supported allow option", cfg.display)
@@ -1141,7 +1141,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				if err := replyPermission(p, optionID, false); err != nil {
 					return sid, err
 				}
-				if grantMatch.allowed || legacySharedCommandAllowed(opts.WorkingDir, actions) {
+				if grantMatch.allowed || legacyCommandAllowedByPolicy(eff, actions) {
 					recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
 				} else {
 					recordApproval(evidence, "resolved", "allow", "policy", "", "policy")

@@ -301,7 +301,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	if persona.ApprovalPolicy != "" {
 		approvalPolicy = persona.ApprovalPolicy
 	}
-	if approvalPolicy == "on-request" && codexNeedsCommandApproval(policy.EffectiveFor(opts.WorkingDir)) {
+	if approvalPolicy == "on-request" && codexNeedsCommandApproval(effectiveChatSessionPolicy(ctx, opts.WorkingDir)) {
 		approvalPolicy = "untrusted"
 	}
 	params := map[string]any{"cwd": opts.WorkingDir, "approvalPolicy": approvalPolicy, "approvalsReviewer": "user", "sandbox": threadSandbox}
@@ -785,10 +785,11 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 						for _, c := range codexDenyCandidates(p.Command) {
 							childDeny = append(childDeny, policy.GrantAction{Kind: "command", Resource: c})
 						}
-						if p.Command == "" || sharedDenied(opts.WorkingDir, childDeny) {
+						eff := effectiveChatSessionPolicy(ctx, opts.WorkingDir)
+						if p.Command == "" || sharedPolicyDenied(eff, childDeny) {
 							decision = "decline"
 							text = "Denied a sub-agent command by your policy"
-						} else if askNote, isAsk := policyAskMatch(policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(opts.WorkingDir)), "Bash", p.Command); isAsk {
+						} else if askNote, isAsk := policyAskMatch(eff, "Bash", p.Command); isAsk {
 							childAskNote = askNote
 						}
 					} else if msg.Method != "item/fileChange/requestApproval" {
@@ -893,7 +894,8 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			// requires a one-time approval"), and a scoping failure must
 			// never silently skip the deny check.
 			denyActions := append(append([]policy.GrantAction{}, actions...), policy.GrantAction{Kind: "command", Resource: p.Command})
-			if sharedDenied(opts.WorkingDir, denyActions) {
+			eff := effectiveChatSessionPolicy(ctx, opts.WorkingDir)
+			if sharedPolicyDenied(eff, denyActions) {
 				if err := reply(msg.ID, "decline"); err != nil {
 					return sid, err
 				}
@@ -905,7 +907,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			if grantErr != nil {
 				return sid, fmt.Errorf("shared permissions: %w", grantErr)
 			}
-			if grantMatch.allowed || (grantMatch.inactiveReason == "" && legacySharedCommandAllowed(opts.WorkingDir, actions)) {
+			if grantMatch.allowed || (grantMatch.inactiveReason == "" && legacyCommandAllowedByPolicy(eff, actions)) {
 				if err := reply(msg.ID, "accept"); err != nil {
 					return sid, err
 				}
@@ -966,7 +968,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			nativeExpansion := p.GrantRoot != "" || p.EnvironmentID != "" ||
 				(len(p.NetworkApprovalContext) > 0 && string(p.NetworkApprovalContext) != "null") ||
 				(len(p.ProposedNetworkPolicyAmendments) > 0 && string(p.ProposedNetworkPolicyAmendments) != "null" && string(p.ProposedNetworkPolicyAmendments) != "[]")
-			if grantMatch.inactiveReason == "" && childAskNote == "" && codexGuardedAllows(opts, card.Tool, p.Command, actions, nativeExpansion) {
+			if grantMatch.inactiveReason == "" && childAskNote == "" && codexGuardedAllowsWithPolicy(eff, opts, card.Tool, p.Command, actions, nativeExpansion) {
 				if err := reply(msg.ID, "accept"); err != nil {
 					return sid, err
 				}
