@@ -220,7 +220,7 @@ var verbGroupID = map[string]string{
 	"vscode": "registry", "roadmap": "registry", "merge-driver": "registry", "manifest": "registry",
 	"redact": "registry", "store": "registry", "support": "registry",
 	// Channels & servers
-	"control": "channels", "web": "channels", "node": "channels", "pair": "channels", "link": "channels", "webhook": "channels", "slack": "channels",
+	"control": "channels", "web": "channels", "node": "channels", "pair": "channels", "link": "channels", "yolo": "agent", "webhook": "channels", "slack": "channels",
 	"notify": "channels", "triggers": "channels", "automations": "channels", "sync": "channels", "sync-state": "channels", "mcp": "channels",
 	"plugins": "channels", "org": "channels",
 	// Self-management
@@ -1936,6 +1936,10 @@ func subcommands() []*cobra.Command {
 				fs.String("scope", "", "Device scope: read (status only) or dispatch (also mutating actions, capped by the server's --allow-dispatch). Default read.")
 				fs.Bool("web", false, "Encode an https://<url>/pair?c=<code> QR for the web client instead of the iOS app's commandem:// deep link; any phone camera can scan it.")
 			}, cmdPair),
+		leafCobra("yolo", "YOLO for Custom auto tabs: status, off (ends every grant), on (opens the app's confirmation; refused inside an agent run or plugin).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit the machine-readable object.")
+			}, cmdYOLO),
 		leafCobra("link", "Link a phone signed in to your Commandem account with one click on this Mac: status, pending requests, allow or deny, and the local setting.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the machine-readable object.")
