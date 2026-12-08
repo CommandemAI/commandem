@@ -94,12 +94,12 @@ func geminiFullWallPolicy(eff policy.Effective) string {
 	return b.String()
 }
 
-// geminiFullWallArgs writes the policy file for a Full launch in workingDir
+// geminiFullWallArgs writes the policy file for a Full launch using the session policy
 // and returns the --policy arguments, or nil when nothing is walled or the
 // file cannot be written (the caller then keeps the plain --yolo launch and
 // the failure is visible through the missing flag in tests).
-func geminiFullWallArgs(workingDir string) []string {
-	text := geminiFullWallPolicy(policy.EffectiveFor(workingDir))
+func geminiFullWallArgs(eff policy.Effective) []string {
+	text := geminiFullWallPolicy(eff)
 	if text == "" {
 		return nil
 	}

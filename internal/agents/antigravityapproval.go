@@ -395,7 +395,8 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		// claude's chat (--allow-override) which has an explicit, logged,
 		// per-call human arm. Deny outright, no card -- there is nothing a
 		// card could offer that this gate would honor.
-		reason := "commandem: hard-guardrail command; Antigravity approvals have no override arm"
+		reason := firstNonEmpty(deferredFloorLiftNotice(eff, p.ToolName, cmd),
+			"commandem: hard-guardrail command; Antigravity approvals have no override arm")
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 		g.respond(conn, journalRow{ID: id, Tool: p.ToolName, Preview: cmd, Kind: "override", Decision: "deny", Reason: reason,
 			Cause: CauseHardFloor, Resolution: ResolutionAuto, Eval: time.Since(t0)})

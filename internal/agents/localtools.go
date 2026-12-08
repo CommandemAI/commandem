@@ -192,7 +192,9 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 	fullAuto := opts.Mode == "bypassPermissions" && opts.Autonomy == AutonomyFull
 	if isFloor && !opts.AllowOverride {
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
-		return localchat.ToolResult{Text: "Permission denied: this command is on Commandem's hard guardrail. Arm one-time overrides to ask for it.", IsError: true}
+		reason := firstNonEmpty(deferredFloorLiftNotice(eff, op.card.Tool, op.command),
+			"Permission denied: this command is on Commandem's hard guardrail. Arm one-time overrides to ask for it.")
+		return localchat.ToolResult{Text: reason, IsError: true}
 	}
 	if isElevated && !fullAuto && !opts.AllowElevated && !opts.Autonomy.isBypassTier() {
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
