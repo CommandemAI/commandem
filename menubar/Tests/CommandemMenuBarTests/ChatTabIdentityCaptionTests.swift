@@ -1,59 +1,75 @@
 import XCTest
 @testable import CommandemMenuBar
 
-/// Owner feedback 2026-12-07: a tab captioned "tab 33" says nothing. A lane's
-/// tab shows its role and @name, shortens to the @name or role alone when
-/// cramped, and keeps the full role and @name in the tooltip and AX label.
+/// Owner feedback 2026-12-07: a tab captioned "tab 33" says nothing. Owner
+/// decision 2026-12-08: the caption shows the lane's WORKING role (Admiral,
+/// Coordinator, ...) and @name; the persona role (Orchestrator, Reviewer) is a
+/// different thing and appears only in the tooltip as "Persona: ...".
 final class ChatTabIdentityCaptionTests: XCTestCase {
-    private func item(role: String? = nil, handle: String? = nil, custom: Bool = false,
-                      file: Bool = false) -> ChatTabStrip.Item {
+    private func item(role: String? = nil, lane: OperationalLaneRole? = nil, handle: String? = nil,
+                      custom: Bool = false, file: Bool = false) -> ChatTabStrip.Item {
         var item = ChatTabStrip.items(
             ids: [0, 1], agent: { _ in "claude" }, busy: { _ in false },
             modelLabel: { _ in "claude-opus-5-5" },
             name: { $0 == 0 && custom ? .custom("My caption") : .automatic },
-            roleID: { _ in role }, handle: { _ in handle })[0]
+            roleID: { _ in role }, laneRole: { _ in lane }, handle: { _ in handle })[0]
         if file { item.filePath = "docs/a.md" }
         return item
     }
 
+    private func id(_ w: OperationalLaneRole?, _ p: String?, _ h: String?) -> ChatTabShortLabel.Identity? {
+        ChatTabShortLabel.identity(workingRole: w, personaTitle: p, handle: h)
+    }
+
     func testIdentityBuilderCases() {
-        XCTAssertEqual(ChatTabShortLabel.identity(roleTitle: "Orchestrator", handle: "commandem-coord")?.full,
-                       "Orchestrator @commandem-coord")
-        XCTAssertEqual(ChatTabShortLabel.identity(roleTitle: nil, handle: "commandem-coord")?.full, "@commandem-coord")
-        XCTAssertEqual(ChatTabShortLabel.identity(roleTitle: "Reviewer", handle: nil)?.full, "Reviewer")
-        XCTAssertEqual(ChatTabShortLabel.identity(roleTitle: "Reviewer", handle: "@rev")?.full, "Reviewer @rev",
-                       "a leading @ is never doubled")
-        XCTAssertNil(ChatTabShortLabel.identity(roleTitle: nil, handle: nil))
-        XCTAssertNil(ChatTabShortLabel.identity(roleTitle: "  ", handle: ""))
+        XCTAssertEqual(id(.coordinator, "Orchestrator", "commandem-coord")?.caption, "Coordinator @commandem-coord")
+        XCTAssertEqual(id(.coordinator, "Orchestrator", "commandem-coord")?.detail,
+                       "Coordinator @commandem-coord\nPersona: Orchestrator")
+        XCTAssertEqual(id(nil, nil, "commandem-coord")?.caption, "@commandem-coord")
+        XCTAssertEqual(id(.admiral, nil, "@adm")?.caption, "Admiral @adm", "a leading @ is never doubled")
+        XCTAssertNil(id(nil, "Reviewer", nil)?.caption, "a persona alone never becomes the caption")
+        XCTAssertEqual(id(nil, "Reviewer", nil)?.detail, "Persona: Reviewer")
+        XCTAssertNil(id(nil, nil, nil))
+        XCTAssertNil(id(nil, "  ", ""))
+    }
+
+    func testEveryWorkingRoleHasATitle() {
+        for role in OperationalLaneRole.allCases { XCTAssertFalse(role.title.isEmpty) }
+        XCTAssertEqual(OperationalLaneRole.squadronLead.title, "Squadron lead")
+    }
+
+    @MainActor func testLaneRoleDecision() {
+        XCTAssertEqual(AdmiralTab.laneRole(namespace: "P", personaRole: "orchestrator"), .coordinator)
+        XCTAssertNil(AdmiralTab.laneRole(namespace: "P", personaRole: "reviewer"))
+        XCTAssertNil(AdmiralTab.laneRole(namespace: "P", personaRole: nil))
     }
 
     func testCompactIsHandleThenRoleAndCaptionIsCapped() throws {
-        let both = try XCTUnwrap(ChatTabShortLabel.identity(roleTitle: "Orchestrator", handle: "commandem-coord"))
-        XCTAssertEqual(both.compact, "@commandem-coord")
-        XCTAssertEqual(try XCTUnwrap(ChatTabShortLabel.identity(roleTitle: "Tester", handle: nil)).compact, "Tester")
-        let long = try XCTUnwrap(ChatTabShortLabel.identity(roleTitle: "Researcher", handle: String(repeating: "a", count: 48)))
-        XCTAssertLessThanOrEqual(long.caption.count, 40)
-        XCTAssertLessThanOrEqual(long.compact.count, 28)
-        XCTAssertTrue(long.full.hasSuffix(String(repeating: "a", count: 48)), "the tooltip form is never cut")
+        XCTAssertEqual(try XCTUnwrap(id(.coordinator, nil, "commandem-coord")).compact, "@commandem-coord")
+        XCTAssertEqual(try XCTUnwrap(id(.testLane, nil, nil)).compact, "Test lane")
+        let long = try XCTUnwrap(id(.squadronLead, "Researcher", String(repeating: "a", count: 48)))
+        XCTAssertLessThanOrEqual(long.caption?.count ?? 0, 40)
+        XCTAssertLessThanOrEqual(long.compact?.count ?? 0, 28)
+        XCTAssertTrue(long.detail.contains(String(repeating: "a", count: 48)), "the tooltip form is never cut")
     }
 
-    func testRoleAndHandleCaptionTooltipAndAccessibility() {
-        let i = item(role: "orchestrator", handle: "commandem-coord")
-        XCTAssertEqual(i.displayTitle, "Orchestrator @commandem-coord")
+    func testWorkingRoleCaptionPersonaInTooltip() {
+        let i = item(role: "orchestrator", lane: .coordinator, handle: "commandem-coord")
+        XCTAssertEqual(i.displayTitle, "Coordinator @commandem-coord")
         XCTAssertEqual(i.narrowTitle, "@commandem-coord")
         XCTAssertEqual(i.brandTitle, "Claude Opus")
-        XCTAssertTrue(i.helpText.hasPrefix("Orchestrator @commandem-coord\n"))
-        XCTAssertTrue(i.accessibilityText.hasPrefix("Orchestrator @commandem-coord\n"))
+        XCTAssertTrue(i.helpText.hasPrefix("Coordinator @commandem-coord\nPersona: Orchestrator\n"))
+        XCTAssertTrue(i.accessibilityText.hasPrefix("Coordinator @commandem-coord\nPersona: Orchestrator\n"))
+        XCTAssertFalse(i.displayTitle.contains("Orchestrator"))
     }
 
-    func testHandleOnlyAndRoleOnly() {
+    func testHandleOnlyAndPersonaOnly() {
         let named = item(handle: "side")
         XCTAssertEqual(named.displayTitle, "@side")
         XCTAssertEqual(named.narrowTitle, "@side")
         let roled = item(role: "reviewer")
-        XCTAssertEqual(roled.displayTitle, "Reviewer")
-        XCTAssertEqual(roled.narrowTitle, "Reviewer")
-        XCTAssertEqual(roled.brandTitle, "Claude Opus")
+        XCTAssertEqual(roled.displayTitle, "Claude Opus", "persona alone keeps the old caption")
+        XCTAssertTrue(roled.helpText.hasPrefix("Persona: Reviewer\n"))
     }
 
     func testNeitherFallsBackAsBefore() {
@@ -65,16 +81,16 @@ final class ChatTabIdentityCaptionTests: XCTestCase {
     }
 
     func testCrampedWidthsNeverExceedTheirBudgets() {
-        let i = item(role: "researcher", handle: String(repeating: "x", count: 40))
+        let i = item(role: "researcher", lane: .worker, handle: String(repeating: "x", count: 40))
         XCTAssertLessThanOrEqual(i.displayTitle.count, 40)
         XCTAssertLessThanOrEqual(i.narrowTitle?.count ?? 0, 28)
-        XCTAssertTrue(i.helpText.hasPrefix("Researcher @" + String(repeating: "x", count: 40)))
+        XCTAssertTrue(i.helpText.hasPrefix("Worker @" + String(repeating: "x", count: 40) + "\nPersona: Researcher"))
     }
 
     func testOwnerCaptionKeepsItsTextButTooltipNamesTheLane() {
-        let i = item(role: "developer", handle: "build-1", custom: true)
+        let i = item(role: "developer", lane: .side, handle: "build-1", custom: true)
         XCTAssertEqual(i.displayTitle, "My caption")
-        XCTAssertTrue(i.helpText.hasPrefix("Developer @build-1\n"))
+        XCTAssertTrue(i.helpText.hasPrefix("Side @build-1\nPersona: Developer\n"))
     }
 
     func testFileTabIsUnaffected() {

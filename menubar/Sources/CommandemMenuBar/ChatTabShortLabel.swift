@@ -1,5 +1,21 @@
 /// Pure caption presentation. Inputs carry explicit automatic/custom provenance.
 /// No preferences, I/O, model lookup, mutation of inputs, or persistent counters.
+extension OperationalLaneRole {
+    /// The label for a working role; a switch over the enum, never string literals
+    /// of the vocabulary values.
+    var title: String {
+        switch self {
+        case .admiral: return "Admiral"
+        case .coordinator: return "Coordinator"
+        case .side: return "Side"
+        case .planner: return "Planner"
+        case .squadronLead: return "Squadron lead"
+        case .worker: return "Worker"
+        case .testLane: return "Test lane"
+        }
+    }
+}
+
 enum ChatTabShortLabel {
     enum Name: Equatable { case automatic; case custom(String) }
     struct Input: Equatable {
@@ -55,28 +71,39 @@ enum ChatTabShortLabel {
         }
     }
 
-    /// A lane's identity as a tab caption: "Coordinator @commandem-coord".
-    /// `caption` is the full form under a 40-character budget, `compact` the
-    /// @name alone (or the role when there is no @name) under 28. `full` is
-    /// uncapped for the tooltip and accessibility label. Pure: callers pass
-    /// data already in memory (owner feedback 2026-12-07: "tab 33" said nothing).
+    /// A lane's identity as a tab caption: its WORKING role and @name, e.g.
+    /// "Coordinator @commandem-coord". The persona role (an agent definition's
+    /// Orchestrator, Reviewer) is a different thing and appears only in the
+    /// tooltip and accessibility label, labeled "Persona: ...", so the two
+    /// kinds of role are never confused. `caption` is nil when the lane has
+    /// neither a working role nor an @name (the old caption stays). Pure:
+    /// callers pass data already in memory.
     struct Identity: Equatable {
-        let full: String
-        let caption: String
-        let compact: String
+        /// Working role and @name under a 40-character budget.
+        let caption: String?
+        /// The @name alone (or the working role) under 28, for a cramped chip.
+        let compact: String?
+        /// The tooltip and accessibility lead, uncapped: "Coordinator @name"
+        /// then "Persona: Orchestrator".
+        let detail: String
     }
 
-    static func identity(roleTitle: String?, handle: String?) -> Identity? {
-        let role = roleTitle.map(normalize) ?? ""
+    static func identity(workingRole: OperationalLaneRole?, personaTitle: String?, handle: String?) -> Identity? {
+        let working = workingRole?.title ?? ""
+        let persona = personaTitle.map(normalize) ?? ""
         var name = handle.map(normalize) ?? ""
         if name.hasPrefix("@") { name.removeFirst() }
         let at = name.isEmpty ? "" : "@" + name
-        guard !role.isEmpty || !at.isEmpty else { return nil }
         func cap(_ text: String, _ limit: Int) -> String {
             text.count <= limit ? text : String(text.prefix(limit - 1)) + "\u{2026}"
         }
-        let full = [role, at].filter { !$0.isEmpty }.joined(separator: " ")
-        return Identity(full: full, caption: cap(full, 40), compact: cap(at.isEmpty ? role : at, 28))
+        let head = [working, at].filter { !$0.isEmpty }.joined(separator: " ")
+        let lines = [head, persona.isEmpty ? "" : "Persona: " + persona].filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return nil }
+        let compact = at.isEmpty ? working : at
+        return Identity(caption: head.isEmpty ? nil : cap(head, 40),
+                        compact: compact.isEmpty ? nil : cap(compact, 28),
+                        detail: lines.joined(separator: "\n"))
     }
 
     static func labels(for inputs: [Input]) -> [Label] { resolution(for: inputs).labels }

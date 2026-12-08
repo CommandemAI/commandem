@@ -58,15 +58,21 @@ enum AdmiralTab {
     /// exports `coordinator`. Every other chat gets none.
     static func exportLaneRole(into env: inout [String: String], namespace: String) {
         env.removeValue(forKey: laneRoleEnvKey)
-        if isTab(namespace: namespace) {
-            env[laneRoleEnvKey] = OperationalLaneRole.admiral.rawValue
-            return
-        }
         // `namespace` is the resolved preference key, or the project when the
         // pane has none: the same string ChatTabRolePrefs stores under.
-        if ChatTabRolePrefs.role(project: namespace, preferenceKey: "") == "orchestrator" {
-            env[laneRoleEnvKey] = OperationalLaneRole.coordinator.rawValue
+        if let role = laneRole(namespace: namespace,
+                               personaRole: ChatTabRolePrefs.role(project: namespace, preferenceKey: "")) {
+            env[laneRoleEnvKey] = role.rawValue
         }
+    }
+
+    /// The working role this app knows for a tab, the same decision
+    /// `exportLaneRole` sends to the chat process: admiral for the Admiral
+    /// tab, coordinator for an orchestrator persona, else none. A side lane,
+    /// squadron lead, worker or test lane is not known to the app. Pure.
+    static func laneRole(namespace: String, personaRole: String?) -> OperationalLaneRole? {
+        if isTab(namespace: namespace) { return .admiral }
+        return personaRole == "orchestrator" ? .coordinator : nil
     }
 
     /// The text to send for `text` typed in `namespace`: in the Admiral tab a

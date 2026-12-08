@@ -128,22 +128,27 @@ struct ChatTabStrip: View {
         /// from the cache when the registry answers after the items were built.
         var nameKey: ChatTabHandleCache.Key? = nil
 
-        /// Role and @name, e.g. "Coordinator @commandem-coord". Nil for a file
-        /// tab or a lane with neither.
+        /// The lane's working role (Admiral, Coordinator, ...), distinct from
+        /// the persona `roleID`. Nil when the app does not know one.
+        var laneRole: OperationalLaneRole? = nil
+
+        /// Working role and @name for the caption, persona for the tooltip.
+        /// Nil for a file tab or a lane with none of the three.
         var identity: ChatTabShortLabel.Identity? {
             guard filePath == nil else { return nil }
-            return ChatTabShortLabel.identity(roleTitle: OperatorNoteRoles.role(roleID)?.title, handle: handle)
+            return ChatTabShortLabel.identity(workingRole: laneRole,
+                                              personaTitle: OperatorNoteRoles.role(roleID)?.title, handle: handle)
         }
 
-        /// What an owner-named or role-less chip shows. An owner's own caption
-        /// outranks the role and @name; those stay in the tooltip.
-        private var showsIdentity: Bool { identity != nil && !customCaption }
+        /// What an owner-named or identity-less chip shows. An owner's own
+        /// caption outranks the working role and @name; those stay in the tooltip.
+        private var showsIdentity: Bool { identity?.caption != nil && !customCaption }
 
         /// Captions and detail have different budgets. Keep the full title for
         /// hover/accessibility, but never let one prompt or filename own the strip.
         var displayTitle: String {
             if filePath != nil { return ChatTabShortLabel.legacyCaption(title, isFile: true) }
-            if showsIdentity, let identity { return identity.caption }
+            if showsIdentity, let caption = identity?.caption { return caption }
             return shortTitle ?? ChatTabShortLabel.legacyCaption(title)
         }
 
@@ -160,7 +165,7 @@ struct ChatTabStrip: View {
         /// role and @name always lead when the lane has them.
         var helpText: String {
             guard filePath == nil else { return baseHelpText }
-            if let identity { return identity.full + "\n" + baseHelpText }
+            if let identity { return identity.detail + "\n" + baseHelpText }
             guard familyTitle != nil else { return baseHelpText }
             return displayTitle + "\n" + baseHelpText
         }
@@ -334,6 +339,7 @@ struct ChatTabStrip: View {
                       label: (Int, String) -> String = { _, fallback in fallback },
                       name: ((Int) -> ChatTabShortLabel.Name)? = nil,
                       roleID: (Int) -> String? = { _ in nil },
+                      laneRole: (Int) -> OperationalLaneRole? = { _ in nil },
                       handle: (Int) -> String? = { _ in nil },
                       nameKey: (Int) -> ChatTabHandleCache.Key? = { _ in nil },
                       needsYou: (Int) -> Bool = { _ in false },
@@ -367,7 +373,7 @@ struct ChatTabStrip: View {
                         customCaption: { if case .custom? = explicitName { return true }; return false }(), roleID: roleID(id),
                         localModelDetail: local?.tooltip, needsYou: needsYou(id),
                         failed: failed(id), lastActive: lastActive(id),
-                        handle: handle(id), nameKey: nameKey(id))
+                        handle: handle(id), nameKey: nameKey(id), laneRole: laneRole(id))
         }
         let chatIndices = items.indices.filter { items[$0].filePath == nil }
         let labels = ChatTabShortLabel.labels(for: chatIndices.map { index in
