@@ -176,3 +176,31 @@ func ownerProcess(t *testing.T) {
 	postureguard.OwnerEditRefusal = func() string { return "" }
 	t.Cleanup(func() { postureguard.OwnerEditRefusal = old })
 }
+
+func TestPinRepairDeferredLiftNamesOnlyMatchingSavedRule(t *testing.T) {
+	fixture, _ := pinRepairFixture(t, false)
+	fixture.gate.allowOverride = false
+	pinRepairWrite(t, fixture, "unsafe_allow = ['ssh']\n")
+
+	for _, test := range []struct {
+		name, command string
+		deferred      bool
+	}{
+		{name: "matching", command: "ssh fixture.invalid", deferred: true},
+		{name: "different rule", command: "scp fixture.invalid"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			decision := bR4Observe(t, fixture.gate.sock, fixture.cards,
+				bR4Hook(fixture.root, test.command, false), 0, func(ChatEvent) {})
+			if decision.Decision != "deny" {
+				t.Fatalf("saved lift changed the running chat decision: %+v", decision)
+			}
+			if got := strings.Contains(decision.Reason, "saved; applies to new chats"); got != test.deferred {
+				t.Fatalf("notice for %s = %q; deferred = %t", test.name, decision.Reason, test.deferred)
+			}
+			if test.deferred && strings.Contains(decision.Reason, "overrides not armed") {
+				t.Fatalf("deferred lift still reports unarmed overrides: %q", decision.Reason)
+			}
+		})
+	}
+}

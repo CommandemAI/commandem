@@ -830,7 +830,8 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			// this entry" are indistinguishable after the fact. That ambiguity
 			// cost a full session. An allow is audited (above); a deny is the
 			// half you actually need when something is mysteriously blocked.
-			reason := floorDenyReason(currentPolicy)
+			reason := firstNonEmpty(deferredFloorLiftNotice(currentPolicy, p.ToolName,
+				bashCommand(p.ToolName, p.ToolInput)), floorDenyReason(currentPolicy))
 			if inactiveGrantReason != "" {
 				reason = inactiveGrantReason + "; " + reason
 			}
