@@ -178,6 +178,7 @@ actor ChatTabNameReader {
         let directory = await task.value
         if flights[key]?.id == id {
             flights[key] = nil
+            publishHandles(directory)
             // Failure replaces success. No stale names survive an unreadable
             // or refused refresh, including an explicit Copy demand.
             cache[key] = Cached(directory: directory, completedAt: clock())
@@ -186,6 +187,19 @@ actor ChatTabNameReader {
             }
         }
         return directory
+    }
+
+    /// Mirrors a completed read into the in-memory cache the tab captions use.
+    private func publishHandles(_ directory: Directory) {
+        guard case .available(let bindings) = directory else {
+            ChatTabHandleCache.shared.replace(with: [:])
+            return
+        }
+        var next: [ChatTabHandleCache.Key: String] = [:]
+        for binding in bindings where binding.aliasFor == nil || binding.aliasFor == "" {
+            next[.init(project: binding.project, preferenceKey: binding.preferenceKey)] = binding.name
+        }
+        ChatTabHandleCache.shared.replace(with: next)
     }
 
     /// Asks Go to rename a provider-named tab after its agent changed. Go owns
@@ -230,6 +244,7 @@ actor ChatTabNameReader {
               Data(binding.preferenceKey.utf8) == Data(target.preferenceKey.utf8),
               Self.validNamespace(binding) else { return .unavailable }
         limitRefused.remove(tab)
+        ChatTabHandleCache.shared.set(binding.name, for: .init(project: binding.project, preferenceKey: binding.preferenceKey))
         invalidate(commandemPath: target.commandemPath)
         return .available([binding.name])
     }
