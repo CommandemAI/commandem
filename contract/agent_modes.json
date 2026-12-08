@@ -46,6 +46,12 @@
       "unavailable": {
         "dontAsk": "legacy_only",
         "auto": "verification_pending"
+      },
+      "native": {
+        "plan": "`--permission-mode plan`.",
+        "default": "`--permission-mode default`, with the Commandem approval hook deciding each tool call.",
+        "acceptEdits": "`--permission-mode acceptEdits`; shell commands still go to the Commandem hook.",
+        "bypassPermissions": "`--permission-mode bypassPermissions` behind the Commandem hook and a `--disallowedTools` wall built from your Deny rules and the floor."
       }
     },
     "codex": {
@@ -59,6 +65,11 @@
         "dontAsk": "legacy_only",
         "auto": "verification_pending",
         "acceptEdits": "edits_still_require_approval"
+      },
+      "native": {
+        "plan": "`read-only` sandbox.",
+        "default": "`workspace-write` sandbox with approval policy `on-request`; Commandem answers each request.",
+        "bypassPermissions": "`danger-full-access` sandbox with approval policy `untrusted`, so commands still reach Commandem, which allows them without a card unless a rule says otherwise."
       }
     },
     "gemini": {
@@ -72,6 +83,14 @@
         "dontAsk": "legacy_only",
         "auto": "no_native_judge",
         "plan": "read_only_not_enforced"
+      },
+      "native": {
+        "default": "`--approval-mode default` over ACP; Commandem answers each request.",
+        "acceptEdits": "`--approval-mode auto_edit` over ACP; shell and outward requests come to Commandem.",
+        "bypassPermissions": "Gemini's own bypass, `--yolo`, with your Deny rules and the floor passed as a native wall."
+      },
+      "label_keys": {
+        "bypassPermissions": "gemini_yolo"
       }
     },
     "antigravity": {
@@ -88,6 +107,12 @@
       },
       "label_keys": {
         "bypassPermissions": "antigravity_full_auto_preview"
+      },
+      "native": {
+        "plan": "`--sandbox`; Antigravity's own plan mode is inert headless, so the Commandem gate refuses every change.",
+        "default": "`--sandbox` (macOS sandbox).",
+        "acceptEdits": "`--sandbox --mode accept-edits`.",
+        "bypassPermissions": "`--dangerously-skip-permissions`, kept inside a Commandem macOS sandbox profile, with the Commandem gate and the floor still on."
       }
     },
     "goose": {
@@ -127,6 +152,10 @@
         "auto": "verification_pending",
         "plan": "read_only_not_enforced",
         "acceptEdits": "edits_option_unsupported"
+      },
+      "native": {
+        "default": "Grok's mode flag left unset, `--sandbox workspace`; Commandem answers each ACP request.",
+        "bypassPermissions": "Grok's mode flag left unset, `--sandbox workspace`; Commandem allows ordinary ACP requests without a card, and your rules and the floor still apply."
       }
     },
     "muse": {
