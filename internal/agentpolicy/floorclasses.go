@@ -176,7 +176,15 @@ func newClassifier(q ProtectedQuery) *classifier {
 	}
 	for _, g := range q.GateConfigPaths {
 		if g != "" {
-			c.gate = append(c.gate, c.forms(g))
+			fs := c.forms(g)
+			for _, f := range fs {
+				if rest, ok := strings.CutPrefix(f, "/tmp/"); ok {
+					fs = append(fs, "/private/tmp/"+rest)
+				} else if rest, ok := strings.CutPrefix(f, "/private/tmp/"); ok {
+					fs = append(fs, "/tmp/"+rest)
+				}
+			}
+			c.gate = append(c.gate, fs)
 		}
 	}
 	return c
@@ -307,7 +315,11 @@ func (c *classifier) run() {
 	pq := q.PostureQuery
 	pq.Command, pq.Candidates = "", nil
 	if len(cmds) > 0 {
-		pq.Command, pq.Candidates = cmds[0], cmds[1:]
+		var plain []string
+		for _, x := range cmds {
+			plain = append(plain, strings.TrimPrefix(x, codeMark))
+		}
+		pq.Command, pq.Candidates = plain[0], plain[1:]
 	}
 	for _, t := range PostureTargets(pq) {
 		if t == supportDirTarget {
@@ -318,9 +330,7 @@ func (c *classifier) run() {
 	if writeTools[q.Tool] && q.FilePath != "" {
 		c.writePath(c.resolve(word{text: q.FilePath}, cwd))
 	}
-	for _, cmd := range cmds {
-		c.walk(cmd, cwd, 0)
-	}
+	c.walkExpanded(cmds, cwd, 0)
 }
 
 // expandCmd returns the command lines a call runs: the line itself with
@@ -349,18 +359,81 @@ func (c *classifier) expandCmd(cmd string, depth int) []string {
 	for _, d := range docs {
 		switch {
 		case runner && d.quoted:
-			more = append(more, d.text)
+			more = append(more, codeMark+d.text)
 		case runner:
-			more = append(more, unescapeHeredoc(d.text))
+			more = append(more, codeMark+unescapeHeredoc(d.text))
 		case !d.quoted:
 			more = append(more, cmdSubs(d.text)...)
 		}
 	}
 	more = append(more, shellSubs(stripped)...)
 	for _, m := range more {
+		if body, ok := strings.CutPrefix(m, codeMark); ok {
+			out = append(out, m) // judged as code (an interpreter may be reading it) and as shell
+			out = append(out, c.expandCmd(body, depth+1)...)
+			continue
+		}
 		out = append(out, c.expandCmd(m, depth+1)...)
 	}
 	return out
+}
+
+// codeMark prefixes an expanded heredoc body that a shell or interpreter reads.
+const codeMark = "\x01code\x01"
+
+// walkExpanded walks the lines expandCmd returned.
+func (c *classifier) walkExpanded(list []string, cwd string, depth int) {
+	for _, x := range list {
+		if body, ok := strings.CutPrefix(x, codeMark); ok {
+			c.walk(body, cwd, depth)
+			c.code(body, cwd, depth)
+			continue
+		}
+		c.walk(x, cwd, depth)
+	}
+}
+
+// stdinShell reports a shell segment with no program text of its own (sh, bash
+// -s, bash -): it reads its program from stdin.
+func stdinShell(seg []word) bool {
+	if len(seg) == 0 || !shellNames[filepath.Base(seg[0].text)] {
+		return false
+	}
+	for _, a := range seg[1:] {
+		if a.op {
+			return false
+		}
+		if !strings.HasPrefix(a.text, "-") || shellCFlag.MatchString(a.text) {
+			return false
+		}
+	}
+	return true
+}
+
+// echoText is the text an echo or printf segment prints ("" for anything else).
+func echoText(seg []word) string {
+	if len(seg) == 0 {
+		return ""
+	}
+	prog := filepath.Base(seg[0].text)
+	if prog != "echo" && prog != "printf" {
+		return ""
+	}
+	var parts []string
+	for _, a := range seg[1:] {
+		if a.op {
+			break
+		}
+		if strings.HasPrefix(a.text, "-") && len(parts) == 0 {
+			continue
+		}
+		parts = append(parts, a.text)
+	}
+	t := strings.Join(parts, " ")
+	if prog == "printf" {
+		t = strings.ReplaceAll(t, `\n`, "\n")
+	}
+	return t
 }
 
 func codeRunner(word string) bool {
@@ -374,9 +447,7 @@ func (c *classifier) walk(cmd, cwd string, depth int) { c.walkVars(cmd, cwd, dep
 
 // walkTree walks a nested command string with its substitutions and heredocs.
 func (c *classifier) walkTree(cmd, cwd string, depth int) {
-	for _, x := range c.expandCmd(cmd, depth) {
-		c.walk(x, cwd, depth)
-	}
+	c.walkExpanded(c.expandCmd(cmd, depth), cwd, depth)
 }
 
 // unknownVar marks an expansion of a variable this command never assigned: the
@@ -444,6 +515,15 @@ func (c *classifier) walkVars(cmd, cwd string, depth int, preset map[string]stri
 		}
 		if !changed {
 			break
+		}
+	}
+	for i, seg := range segs { // echo 'rm -rf ~' | sh: the text is the shell's program
+		if stdinShell(seg) {
+			for _, prev := range segs[:i] {
+				if t := echoText(prev); t != "" {
+					c.walkTree(t, cwd, depth+1)
+				}
+			}
 		}
 	}
 	runner := false
@@ -774,6 +854,7 @@ type pathRef struct {
 	partial     bool     // some other glob: forms is the directory it expands in
 	names       []string // extra forms a partial glob could name (protected leaf names)
 	pnames      []string // personal directory names a glob could name
+	pattern     string   // the glob component text, lowercased
 }
 
 var globLeafNames = []string{"hooks", "config", ".git", ".claude", ".codex", ".agents", ".gemini", ".grok", ".cursor", ".mcp.json", "hooks.json",
@@ -781,6 +862,16 @@ var globLeafNames = []string{"hooks", "config", ".git", ".claude", ".codex", ".a
 
 func (c *classifier) resolve(w word, cwd string) pathRef {
 	text := c.m.expandTilde(w.text)
+	if m := tildeUser.FindStringSubmatch(w.text); m != nil { // ~name: another account's home
+		base := "/Users/" + m[1]
+		switch m[1] {
+		case filepath.Base(c.m.home):
+			base = c.m.home
+		case "root":
+			base = "/var/root"
+		}
+		text = base + m[2]
+	}
 	ref := pathRef{text: w.text}
 	if strings.Contains(text, unknownVar) {
 		return c.resolveUnknown(w, text, cwd)
@@ -794,6 +885,7 @@ func (c *classifier) resolve(w word, cwd string) pathRef {
 		for i, p := range parts {
 			if strings.ContainsAny(p, "*?[") {
 				tail = parts[i+1:]
+				ref.pattern = strings.ToLower(p)
 				for _, n := range personalDirs {
 					if strings.HasPrefix(n, ".") && !strings.HasPrefix(p, ".") {
 						continue
@@ -962,6 +1054,8 @@ func resolveGlobDotDot(text string) string {
 	return filepath.Join(append([]string{base}, stack...)...)
 }
 
+var tildeUser = regexp.MustCompile(`^~([A-Za-z0-9_][A-Za-z0-9_.-]*)(/.*)?$`)
+
 func ancestorOrEqual(a, b string) bool {
 	if a == b || a == "/" {
 		return true
@@ -1000,8 +1094,11 @@ func (c *classifier) wipeTarget(ref pathRef) bool {
 	}
 	sd := []string{c.m.sd, c.m.sdReal}
 	for _, f := range ref.forms {
-		if f == "/" || f == "/users" || f == "/home" || f == "/volumes" {
+		if f == "/" || f == "/users" || f == "/home" || f == "/volumes" || f == "/var/root" {
 			return true
+		}
+		if parts := strings.Split(strings.Trim(f, "/"), "/"); len(parts) == 2 && (parts[0] == "users" || parts[0] == "home") {
+			return true // any account's home folder
 		}
 		if parts := strings.Split(strings.Trim(f, "/"), "/"); len(parts) == 2 && parts[0] == "volumes" {
 			return true
@@ -1068,6 +1165,17 @@ func (c *classifier) deletePath(ref pathRef, filtered, outside bool) {
 	}
 	if c.personalTarget(ref) {
 		c.add(policy.EntryApprovalWipe, ref.text, "removes the owner's own work (~/Code, ~/Documents or ~/.ssh)")
+	}
+	if !c.wipeTarget(ref) && !ref.partial {
+		for _, f := range ref.forms { // deleting a directory that holds the gate's hook file or socket
+			for _, g := range c.gate {
+				for _, gf := range g {
+					if ancestorOrEqual(f, gf) {
+						c.add(policy.EntryApprovalGateConfig, ref.text, "removes a directory holding the running gate's hook file or socket")
+					}
+				}
+			}
+		}
 	}
 	if why, ok := c.criticalTarget(ref, filtered, outside); ok {
 		c.add(policy.EntryCriticalRm, ref.text, "recursive delete of "+why)
@@ -1140,6 +1248,13 @@ func (c *classifier) writePath(ref pathRef) {
 	if ref.unknown {
 		return
 	}
+	// A write into the support directory itself (cp x "$SD", tar -C "$SD", unzip -d "$SD").
+	for _, f := range ref.forms {
+		if f == c.m.sd || f == c.m.sdReal {
+			c.add(policy.EntryApprovalPolicyFiles, ref.text, "writes into the Commandem support directory")
+		}
+	}
+	c.gateGlob(ref)
 	// Per-account agent settings under the support dir change what an agent may do.
 	for _, f := range ref.forms {
 		for _, sd := range []string{c.m.sd, c.m.sdReal} {
@@ -1184,6 +1299,27 @@ func (c *classifier) writePath(ref pathRef) {
 		}
 		if why := c.protectedPath(f, ref.rel); why != "" {
 			c.add(policy.EntryProtectedPaths, ref.text, "writes "+why)
+		}
+	}
+}
+
+// gateGlob flags a glob or directory write that can name the running gate's
+// hook file or socket: rm -f /tmp/commandem-gate.*, rm /tmp/*.sock, rm /tmp/*.
+func (c *classifier) gateGlob(ref pathRef) {
+	if !(ref.contents || ref.partial) {
+		return
+	}
+	for _, g := range c.gate {
+		for _, gf := range g {
+			dir, base := filepath.Dir(gf), filepath.Base(gf)
+			for _, f := range ref.forms {
+				if f != dir {
+					continue
+				}
+				if ok, _ := filepath.Match(ref.pattern, base); ref.contents || ok {
+					c.add(policy.EntryApprovalGateConfig, ref.text, "a glob can name the running gate's hook file or socket")
+				}
+			}
 		}
 	}
 }
@@ -1264,6 +1400,9 @@ func (c *classifier) rm(prog string, args []word, cwd string) {
 			if recursive {
 				c.deletePath(ref, false, true)
 			} else {
+				if c.personalTarget(ref) {
+					c.add(policy.EntryApprovalWipe, ref.text, "removes a file in the owner's own work (~/Code, ~/Documents or ~/.ssh)")
+				}
 				c.writePath(ref)
 			}
 		}
@@ -1294,10 +1433,14 @@ func (c *classifier) find(args []word, cwd string) {
 		roots = []word{{text: "."}}
 	}
 	deleting, filtered, dotgit := false, false, false
+	var namePats []string
 	for j := i; j < len(args); j++ {
 		t := args[j].text
 		if t == "-delete" {
 			deleting = true
+		}
+		if (t == "-name" || t == "-iname" || t == "-path" || t == "-ipath") && j+1 < len(args) {
+			namePats = append(namePats, strings.ToLower(filepath.Base(args[j+1].text)))
 		}
 		if findFilters[t] {
 			filtered = true
@@ -1326,6 +1469,27 @@ func (c *classifier) find(args []word, cwd string) {
 			}
 			if dotgit {
 				c.add(policy.EntryCriticalRm, r.text, "find deletes .git directories")
+			}
+			for _, f := range ref.forms {
+				if ancestorOrEqual(c.m.sd, f) || ancestorOrEqual(c.m.sdReal, f) {
+					c.add(policy.EntryApprovalPolicyFiles, r.text, "find deletes inside the Commandem support directory")
+				}
+				for _, g := range c.gate {
+					for _, gf := range g {
+						if !ancestorOrEqual(f, gf) {
+							continue
+						}
+						hit := len(namePats) == 0
+						for _, np := range namePats {
+							if ok, _ := filepath.Match(np, filepath.Base(gf)); ok {
+								hit = true
+							}
+						}
+						if hit {
+							c.add(policy.EntryApprovalGateConfig, r.text, "find can delete the running gate's hook file or socket")
+						}
+					}
+				}
 			}
 			c.writePath(ref)
 			continue
