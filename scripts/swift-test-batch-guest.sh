@@ -31,8 +31,38 @@ if [ -z "$xctest" ] || ! /usr/bin/python3 -c 'print(1)' > /dev/null 2>&1; then
 fi
 X="/Applications/Xcode.app/Contents/Developer"
 fw="$X/Platforms/MacOSX.platform/Developer/Library/Frameworks:$X/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks"
-cp -R "$tests"/*.xctest "$dbg/" 2>/dev/null
-cp -R "$tests/menubar/." "$repo/menubar/" 2>/dev/null
+if ! cp -R "$tests"/*.xctest "$dbg/" || ! cp -R "$tests/repo-fixtures/." "$repo/"; then
+  echo "swift-test-batch-vm: HARNESS FAIL: could not install staged repository fixtures" | tee "$sum"
+  exit 70
+fi
+# The already-built test bundle embeds the host checkout's absolute paths.
+# Alias that checkout to the staged tree inside the disposable guest only.
+host_repo="$(cat "$tests/host-repo-path")"
+if [ "$host_repo" != "$repo" ]; then
+  case "$host_repo" in
+    /Users/*/*/*) ;;
+    *) echo "swift-test-batch-vm: HARNESS FAIL: invalid host checkout path" | tee "$sum"; exit 70 ;;
+  esac
+  case "$host_repo/" in
+    */../*|*/./*|*//*) echo "swift-test-batch-vm: HARNESS FAIL: noncanonical host checkout path" | tee "$sum"; exit 70 ;;
+  esac
+  # Refuse existing guest paths and symlinked parents, including dangling links.
+  # A previous interrupted batch may have left this exact alias behind.
+  parent="$(dirname "$host_repo")"
+  ancestor="$parent"
+  while [ ! -e "$ancestor" ] && [ ! -L "$ancestor" ]; do ancestor="$(dirname "$ancestor")"; done
+  if [ "$(cd -P "$ancestor" && pwd -P)" != "$ancestor" ] ||
+     { [ "$(readlink "$host_repo")" != "$repo" ] &&
+       { [ -e "$host_repo" ] || [ -L "$host_repo" ] ||
+         ! sudo -n mkdir -p "$parent" || ! sudo -n ln -sh "$repo" "$host_repo"; }; }; then
+    echo "swift-test-batch-vm: HARNESS FAIL: could not alias the host checkout to staged fixtures" | tee "$sum"
+    exit 70
+  fi
+  cleanup_checkout_alias() {
+    if [ "$(readlink "$host_repo")" = "$repo" ]; then sudo -n rm -- "$host_repo"; fi
+  }
+  trap cleanup_checkout_alias EXIT
+fi
 bundle="$(ls -d "$dbg"/*.xctest | head -1)"
 # The ordinary cohort hangs in XCTWaiter without a flushed "started." line.
 # The bundle principal writes the current test name as current.txt. swiftpm.sh
