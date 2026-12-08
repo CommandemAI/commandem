@@ -32,8 +32,8 @@ import (
 // substitution is the existing explicit COMMANDEM_CLAUDE_BIN seam. The shim
 // execs this binary's local stream-json fixture; it makes no provider call.
 // A/B are real default-authenticated kernel peers, not synthetic liveness.
-const bridgeFixtureRoleEnv = "COMMANDEM_CHAT_TRANSPORT_FIXTURE_ROLE"
-const bridgeFixtureRootEnv = "COMMANDEM_CHAT_TRANSPORT_FIXTURE_ROOT"
+const bridgeFixtureRoleEnv = "COMMANDEM_TEST_CHAT_TRANSPORT_ROLE"
+const bridgeFixtureRootEnv = "COMMANDEM_TEST_CHAT_TRANSPORT_ROOT"
 const bridgeFixtureNonce = "held-original-turn-7a303804"
 
 type bridgeProcessReceipt struct {
@@ -235,15 +235,15 @@ func bridgeRoleHost(ctx context.Context, root string) error {
 		diagnostic.Warnf("local bridge fixture: diagnostic after sole app reader exited")
 		_ = bridgeWriteReceipt(root, "diagnostic-after.json", diagnosticIdentity)
 	}()
-	args := []string{"chat", "--mode=plan", "--no-seed", "--account=default", "--agent=" + os.Getenv("COMMANDEM_CHAT_TRANSPORT_FIXTURE_AGENT")}
-	if os.Getenv("COMMANDEM_CHAT_TRANSPORT_FIXTURE_APPROVE") == "1" {
+	args := []string{"chat", "--mode=plan", "--no-seed", "--account=default", "--agent=" + os.Getenv("COMMANDEM_TEST_CHAT_TRANSPORT_AGENT")}
+	if os.Getenv("COMMANDEM_TEST_CHAT_TRANSPORT_APPROVE") == "1" {
 		// t-5158b9d9's pending-approval fixture: "plan" mode never arms the
 		// interactive gate (chat.go only installs it for default/acceptEdits,
 		// or bypassPermissions with power/override). "default" + "--approve"
 		// is the real CLI path the desktop uses for a watched session.
-		args = []string{"chat", "--mode=default", "--approve", "--no-seed", "--account=default", "--agent=" + os.Getenv("COMMANDEM_CHAT_TRANSPORT_FIXTURE_AGENT")}
+		args = []string{"chat", "--mode=default", "--approve", "--no-seed", "--account=default", "--agent=" + os.Getenv("COMMANDEM_TEST_CHAT_TRANSPORT_AGENT")}
 	}
-	if os.Getenv("COMMANDEM_CHAT_TRANSPORT_FIXTURE_MODE") == chatTransportMode {
+	if os.Getenv("COMMANDEM_TEST_CHAT_TRANSPORT_MODE") == chatTransportMode {
 		args = append(args, "--transport=unix-v1", "--transport-dir="+filepath.Join(root, "transport"), "--transport-tab=fixture-tab")
 	}
 	// Explicit --agent= reaches empty selection despite Cobra's Claude default.
@@ -272,10 +272,10 @@ func bridgeRoleHost(ctx context.Context, root string) error {
 		identity.AgentFlagChanged = parsed.Flags().Changed("agent")
 		identity.ConfigAgent = configs[0].Agent
 		identity.PreferencesAgent = preferences.Agent
-		if !identity.AgentFlagChanged || flag != os.Getenv("COMMANDEM_CHAT_TRANSPORT_FIXTURE_AGENT") || identity.ConfigAgent != "" || identity.PreferencesAgent != "" {
+		if !identity.AgentFlagChanged || flag != os.Getenv("COMMANDEM_TEST_CHAT_TRANSPORT_AGENT") || identity.ConfigAgent != "" || identity.PreferencesAgent != "" {
 			return errors.New("actual parsed provider-selection treatment differs")
 		}
-		if os.Getenv("COMMANDEM_CHAT_TRANSPORT_FIXTURE_MODE") == chatTransportMode {
+		if os.Getenv("COMMANDEM_TEST_CHAT_TRANSPORT_MODE") == chatTransportMode {
 			profile, err := agentaccount.Resolve("claude", "default")
 			if err != nil {
 				return err
@@ -690,7 +690,7 @@ func bridgeRoleSDK(ctx context.Context, root string) (returned error) {
 func bridgeRoleDiagnostic(ctx context.Context, root string) error {
 	// Keep one deliberate unprotected control to prove the harness really
 	// dropped its sole reader. Both production transport modes are protected.
-	if os.Getenv("COMMANDEM_CHAT_TRANSPORT_FIXTURE_MODE") != "unprotected" {
+	if os.Getenv("COMMANDEM_TEST_CHAT_TRANSPORT_MODE") != "unprotected" {
 		cleanup := protectChatTransportSignals()
 		defer cleanup()
 	}
@@ -776,9 +776,9 @@ func (f *bridgeProcessFixture) start(role string, extra []*os.File, stdin, stdou
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	approveEnv := "COMMANDEM_CHAT_TRANSPORT_FIXTURE_APPROVE=0"
+	approveEnv := "COMMANDEM_TEST_CHAT_TRANSPORT_APPROVE=0"
 	if f.approve {
-		approveEnv = "COMMANDEM_CHAT_TRANSPORT_FIXTURE_APPROVE=1"
+		approveEnv = "COMMANDEM_TEST_CHAT_TRANSPORT_APPROVE=1"
 	}
 	command := exec.Command(executable)
 	command.Dir = filepath.Join(f.root, "project")
@@ -786,7 +786,7 @@ func (f *bridgeProcessFixture) start(role string, extra []*os.File, stdin, stdou
 		"TMPDIR=" + filepath.Join(f.root, "tmp"), "COMMANDEM_HOME=" + filepath.Join(f.root, "support", "commandem"),
 		"COMMANDEM_SUPPORT_DIR=" + filepath.Join(f.root, "support", "commandem"),
 		bridgeFixtureRoleEnv + "=" + role, bridgeFixtureRootEnv + "=" + f.root,
-		"COMMANDEM_CHAT_TRANSPORT_FIXTURE_MODE=" + f.mode, "COMMANDEM_CHAT_TRANSPORT_FIXTURE_AGENT=" + f.agent, "COMMANDEM_CLAUDE_BIN=" + filepath.Join(f.root, "sdk-shim"),
+		"COMMANDEM_TEST_CHAT_TRANSPORT_MODE=" + f.mode, "COMMANDEM_TEST_CHAT_TRANSPORT_AGENT=" + f.agent, "COMMANDEM_CLAUDE_BIN=" + filepath.Join(f.root, "sdk-shim"),
 		approveEnv, "COMMANDEM_CHAT_PERMGATE_SOCK_FILE=" + f.permGateSockFile(),
 		"COMMANDEM_PRIVACY_MODE=standard", "COMMANDEM_LOG_LEVEL=warn", "COMMANDEM_CHAT_RECONNECT_MAX_ATTEMPTS=1", "COMMANDEM_CHAT_RECONNECT_PROBE=0"}
 	command.ExtraFiles = extra
