@@ -168,7 +168,10 @@ final class ChatNoticeBannerTests: XCTestCase {
         try png.write(to: destination, options: .atomic)
     }
 
-    func testMountedDismissButtonClearsNoticeAndFutureNoticeAppears() throws {
+    func testMountedDismissButtonClearsNoticeAndFutureNoticeAppears() async throws {
+        if ProcessInfo.processInfo.environment["COMMANDEM_IN_VM"] == "1" {
+            try await OCRWarmupFixture.prepare()
+        }
         _ = NSApplication.shared
         let driver = Driver()
         driver.chat.notice = "Synthetic notice for this test."
