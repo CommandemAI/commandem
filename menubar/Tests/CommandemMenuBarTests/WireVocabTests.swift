@@ -55,6 +55,9 @@ final class WireVocabTests: XCTestCase {
         let swarm_statuses: [String]
         let approval_causes: [String]
         let approval_resolutions: [String]
+        let default_floor_rules: [String]
+        let approval_list: [String]
+        let approval_list_labels: [String: String]
         let swarm_verdicts: [String]
         let swarm_worker_states: [String]
         let swarm_origins: [String]
@@ -289,6 +292,10 @@ extension WireVocabTests {
         let v = try loadFixtureForExtension()
         assertSetForExtension("approval_causes", ApprovalCauseVocab.allCases.map(\.rawValue), v.approval_causes)
         assertSetForExtension("approval_resolutions", ApprovalResolutionVocab.allCases.map(\.rawValue), v.approval_resolutions)
+        assertSetForExtension("default_floor_rules", DefaultFloorRuleVocab.allCases.map(\.rawValue), v.default_floor_rules)
+        assertSetForExtension("approval_list", ApprovalListVocab.allCases.map(\.rawValue), v.approval_list)
+        XCTAssertEqual(Set(v.approval_list_labels.keys), Set(v.approval_list), "approval_list_labels must label every entry")
+        XCTAssertFalse(v.approval_list_labels.values.contains { $0.isEmpty || $0.contains("\u{2014}") })
         assertSetForExtension("swarm_statuses", SwarmStatusVocab.allCases.map(\.rawValue), v.swarm_statuses)
         assertSetForExtension("swarm_verdicts", SwarmVerdictVocab.allCases.map(\.rawValue), v.swarm_verdicts)
         assertSetForExtension("swarm_worker_states", SwarmWorkerStateVocab.allCases.map(\.rawValue), v.swarm_worker_states)
