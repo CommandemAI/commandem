@@ -19,6 +19,8 @@ package egressproxy
 
 import (
 	"bufio"
+	"crypto/subtle"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"net"
@@ -37,6 +39,7 @@ type Proxy struct {
 	wg       sync.WaitGroup
 	closed   atomic.Bool
 	dialer   net.Dialer
+	cred     string            // required Basic proxy credential, or ""
 	onDeny   func(host string) // optional hook (logging); nil = default stderr-free
 	upstream func(network, addr string) (net.Conn, error)
 }
@@ -49,6 +52,22 @@ func New(allowHosts []string) (*Proxy, error) { return NewWithDenyHook(allowHost
 // NewWithDenyHook is New plus a callback run (on the connection's goroutine)
 // with the host of every refused request, so a refusal can be audited.
 func NewWithDenyHook(allowHosts []string, onDeny func(host string)) (*Proxy, error) {
+	return NewWithOptions(Options{Allow: allowHosts, OnDeny: onDeny})
+}
+
+// Options configures NewWithOptions.
+type Options struct {
+	Allow  []string
+	OnDeny func(host string)
+	// Credential, when set, is a per-proxy secret every client must present as
+	// Basic proxy credentials (user "commandem"). A request without it gets 407
+	// and is never tunnelled, whatever host it names.
+	Credential string
+}
+
+// NewWithOptions is New with a deny hook and an optional client credential.
+func NewWithOptions(o Options) (*Proxy, error) {
+	allowHosts, onDeny := o.Allow, o.OnDeny
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, fmt.Errorf("egress proxy listen: %w", err)
@@ -58,6 +77,7 @@ func NewWithDenyHook(allowHosts []string, onDeny func(host string)) (*Proxy, err
 		allow:  normalizeHosts(allowHosts),
 		dialer: net.Dialer{Timeout: 10 * time.Second},
 		onDeny: onDeny,
+		cred:   o.Credential,
 	}
 	p.upstream = func(network, addr string) (net.Conn, error) { return p.dialer.Dial(network, addr) }
 	p.wg.Add(1)
@@ -128,16 +148,30 @@ func (p *Proxy) handle(client net.Conn) {
 // handleConnect tunnels an HTTPS CONNECT to an allowed host, else 403s.
 func (p *Proxy) handleConnect(client net.Conn, br *bufio.Reader, target string) {
 	host := hostOnly(target)
-	if !p.allowed(host) {
-		p.refuse(client, host)
-		return
-	}
-	// Drain the rest of the CONNECT request headers.
+	// Read the CONNECT request headers, looking for the proxy credential.
+	authorized := p.cred == ""
+	want := "Basic " + base64.StdEncoding.EncodeToString([]byte("commandem:"+p.cred))
 	for {
 		l, err := br.ReadString('\n')
 		if err != nil || strings.TrimSpace(l) == "" {
 			break
 		}
+		if name, value, ok := strings.Cut(l, ":"); ok && strings.EqualFold(strings.TrimSpace(name), "Proxy-Authorization") &&
+			subtle.ConstantTimeCompare([]byte(strings.TrimSpace(value)), []byte(want)) == 1 {
+			authorized = true
+		}
+	}
+	if !authorized {
+		p.denied.Add(1)
+		if p.onDeny != nil {
+			p.onDeny("unauthenticated:" + host)
+		}
+		_, _ = client.Write([]byte("HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"commandem\"\r\nContent-Length: 0\r\n\r\n"))
+		return
+	}
+	if !p.allowed(host) {
+		p.refuse(client, host)
+		return
 	}
 	upstream, err := p.upstream("tcp", ensurePort(target, "443"))
 	if err != nil {
