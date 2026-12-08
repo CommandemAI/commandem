@@ -223,6 +223,7 @@ func TestGoVocabMatchesContract(t *testing.T) {
 		stream.EventHello, stream.EventSnapshot, stream.EventAttentionEnter,
 		stream.EventAttentionLeave, stream.EventApprovals, stream.EventMonitorSnapshot,
 		stream.EventMonitorDelta, stream.EventDeployFailed, stream.EventError,
+		stream.EventYOLO,
 	}, v.StreamEvents)
 }
 

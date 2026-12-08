@@ -67,6 +67,7 @@ const (
 	EventMonitorDelta    = "monitor_delta"
 	EventDeployFailed    = "deploy_failed"
 	EventError           = "error"
+	EventYOLO            = "yolo" // a YOLO grant changed state (package YO-1)
 )
 
 // Encoder serializes events to the underlying writer. One Encoder per
