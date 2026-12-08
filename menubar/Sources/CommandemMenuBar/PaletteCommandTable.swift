@@ -62,6 +62,7 @@ enum PaletteTable {
         PaletteRow(title: "Keyboard shortcuts", command: "shortcuts"),
         PaletteRow(title: "Toggle current / condensed sidebar", command: "sidebar:toggle"),
         PaletteRow(title: "Toggle second pane", command: "toggleSecondPane"),
+        PaletteRow(title: "Maximize or restore the focused pane", command: "pane:toggleMaximize"),
     ]
 
     /// Work panes with no palette row of their own, each with the reason.

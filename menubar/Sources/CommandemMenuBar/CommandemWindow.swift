@@ -223,6 +223,8 @@ struct CommandemWindowView: View {
     // every defaults write; WindowPreferences compares first and publishes only
     // the key that actually changed.
     @State private var windowPreferences = WindowPreferences()
+    // Pane maximize state; writes are debounced inside the model, never per toggle.
+    @State private var paneLayout = PaneLayoutModel()
     /// This window's own NSWindow, so a one-shot window command runs only in
     /// the window the user is working in (WindowCommandRoute).
     @State private var windowHandle = WindowHandle()
@@ -1380,6 +1382,16 @@ struct CommandemWindowView: View {
     // One show/hide contract for the title bar and Cmd-\\: any visible
     // second pane closes completely; an empty slot opens the current project's
     // normal detail pane, including its independent toolbar and tab memory.
+    /// Cmd-Shift-Return: the pane holding focus (else the last one hovered).
+    private func togglePaneMaximize() {
+        if let window = windowHandle.window,
+           let marker = FindShortcutController.shared.activePaneMarker(in: window),
+           let slot = PaneSlot(markerID: marker.paneID) {
+            paneLayout.focused = slot
+        }
+        paneLayout.toggleShortcut()
+    }
+
     private func toggleSecondPane() {
         if secondPaneShowing {
             hideSecondPane()
@@ -1872,7 +1884,8 @@ struct CommandemWindowView: View {
                        // re-splitting the window (see LaunchPaneReservation).
                        collapsed: secondaryContent == nil && companion == nil
                                   && !launchReserveSecondPane,
-                       horizontalMinimums: projectSplitMinimums) {
+                       horizontalMinimums: projectSplitMinimums,
+                       layout: paneLayout) {
             // Each pane renders behind its OWN IsolatedHost: the structural
             // freeze fix. Every freeze capture ended in one NSHostingView
             // layout pass spanning sidebar + detail + composer + chrome, so a
@@ -4580,6 +4593,7 @@ struct CommandemWindowView: View {
             case "clickwindowPaletteClose" where ClickWindowCapture.active:
                 showPalette = false
             case "toggleSecondPane": toggleSecondPane()
+            case "pane:toggleMaximize": togglePaneMaximize()
             case "newChatTab": addNewChatTab()
             case "chatTab:close": CloseTabShortcut.performCurrent()
             case "chatTab:undoClose": CloseTabShortcut.undoCurrent()
