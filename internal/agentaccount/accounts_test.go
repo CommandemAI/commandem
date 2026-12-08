@@ -133,6 +133,7 @@ func TestRuntimeHomeLeavesNativeDefaultEnvironmentUnset(t *testing.T) {
 }
 
 func TestRuntimeHomePreservesExplicitDefaultOverride(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	root := filepath.Join(t.TempDir(), "claude-root")
 	t.Setenv("CLAUDE_CONFIG_DIR", root)
 	profile, err := Resolve("claude", DefaultName)
