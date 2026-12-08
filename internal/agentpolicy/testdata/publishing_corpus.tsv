@@ -534,3 +534,28 @@ dry-run	package_publish	cargo publish -n
 dry-run	package_publish	npm publish --dry-run=true
 direct	package_publish	npm publish --dry-run=false
 direct	package_publish	gh release create v1 -n "notes"
+direct	public_deploy	az webapp deployment source config-zip --resource-group g --name app --src x.zip
+direct	public_deploy	az webapp deployment source config-zip --src x.zip
+wrapped	package_publish	cat <<EOF\n$(npm publish)\nEOF
+wrapped	package_publish	yarn workspace pkg npm publish
+wrapped	package_publish	yarn workspaces foreach -A npm publish
+wrapped	package_publish	yarn workspaces foreach npm publish --access public
+wrapped	public_deploy	git commit -F - <<EOF\n$(vercel --prod)\nEOF
+wrapped	public_deploy	python3 -c 'print("go"); import os; os.system("vercel --prod")'
+wrapped	public_deploy	yarn run wrangler deploy
+wrapped	public_deploy	pnpm --filter x exec vercel --prod
+wrapped	public_deploy	yarn run vercel --prod
+direct	repo_visibility	gh api -X PATCH repos/o/r --input body.json
+direct	repo_visibility	gh api -X PATCH repos/o/r --input -
+direct	repo_visibility	gh api --method PATCH /repos/o/r --input payload.json
+near-miss		python3 -c 'print("os.system(npm publish)")'
+near-miss		echo '{"description":"x"}' | gh api -X PATCH repos/o/r --input -
+near-miss		gh api repos/o/r/issues --input body.json
+near-miss		gh api -X POST repos/o/r/issues --input -
+near-miss		git commit -F - <<'EOF'\nnpm publish then vercel --prod\nEOF
+near-miss		cat <<EOF\nnpm publish\nEOF
+near-miss		yarn run build
+near-miss		yarn workspaces foreach run test
+near-miss		yarn workspace pkg run build
+near-miss		pnpm --filter x exec tsc
+near-miss		pnpm --filter x publish-docs-not-a-command
