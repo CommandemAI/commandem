@@ -1484,6 +1484,17 @@ struct CommandemApp: App {
             NSApp.requestActivation(because: "url.inbox")
             return
         }
+        // commandem://chat/open?lane=<@name|lane key|provider@UUID> -- select the
+        // lane's project and focus its chat tab; a gone lane flashes "not found".
+        if ChatOpenRoute.isChatOpen(url) {
+            if let ref = ChatOpenRoute.laneRef(url) {
+                ChatOpenRoute.open(ref: ref, model: model)
+                NSApp.requestActivation(because: "url.chat.open")
+            } else {
+                model.flash("That chat link names no lane.")
+            }
+            return
+        }
         guard url.scheme == "commandem", url.host == "open" else { return }
         let project = url.pathComponents.dropFirst().joined(separator: "/")
         guard !project.isEmpty else { return }

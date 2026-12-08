@@ -103,11 +103,12 @@ enum ChatTabRouting {
 
     /// Selects the exact chat tab of `project` when `preferenceKey` still names
     /// one of its open chat tabs; always lands on the project's chat otherwise.
-    @MainActor
-    static func open(project: String, preferenceKey: String?, model: CommandemModel?) {
-        guard let model else { return }
+    /// Returns whether the exact tab was found and selected.
+    @MainActor @discardableResult
+    static func open(project: String, preferenceKey: String?, model: CommandemModel?) -> Bool {
+        guard let model else { return false }
         NotificationRouteApplier.apply(ApprovalAttention.chatRoute(project: project), model: model)
-        guard model.projects.contains(where: { $0.name == project }) else { return }
+        guard model.projects.contains(where: { $0.name == project }) else { return false }
         let pane = ChatRegistry.shared.viewState(for: project).prefKey
         let state = ChatTabStore.state(for: pane)
         let spaces = state.ids.filter { id in !(state.fileTabs ?? []).contains { $0.id == id } }.map {
@@ -115,7 +116,9 @@ enum ChatTabRouting {
         }
         if let id = localTabID(preferenceKey: preferenceKey, namespaces: spaces) {
             ChatTabStore.select(id, in: pane)
+            return true
         }
+        return false
     }
 }
 

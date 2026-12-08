@@ -28,6 +28,7 @@ final class WindowFocusEvidenceTests: XCTestCase {
     func testRoutesCannotLogURLPayloadsWindowCommandsOrNotificationReferences() throws {
         let cases = [
             ("commandem://open/PRIVATE?value=PRIVATE#PRIVATE", "url.open"),
+            ("commandem://chat/open?lane=PRIVATE", "url.chat.open"),
             ("commandem://PRIVATE/PRIVATE?kind=PRIVATE", "url.commandem.other"),
             ("commandem-chat://copyblock/PRIVATE", "url.chat.copyblock"),
             ("commandem://diagnostics/capture-window?secret=PRIVATE", "url.diagnostics.capture-window"),
