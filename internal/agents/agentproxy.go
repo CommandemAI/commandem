@@ -1260,7 +1260,7 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 		if base == nil {
 			base = os.Environ()
 		}
-		cmd.Env = append(base, "COMMANDEM_AGENT_RUN=1", policy.PinnedEnvironment(), policy.PinnedProjectEnvironment())
+		cmd.Env = append(base, "COMMANDEM_AGENT_RUN=1", policy.PinnedEnvironment())
 	}
 	cmd.Env = childenv.WithoutServerTokens(cmd.Environ())
 	if agent.Name() == "gemini" {
@@ -1912,7 +1912,11 @@ func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mo
 		args = append(args, "--yolo")
 		// Full keeps the protected floor entries walled natively unless the
 		// owner lifted them (geminifullwall.go).
-		args = append(args, geminiFullWallArgs(effectiveChatSessionPolicy(ctx, workingDir))...)
+		eff := effectiveChatSessionPolicy(ctx, workingDir)
+		for _, line := range geminiFullDisclosure(eff) {
+			fmt.Fprintln(os.Stderr, line)
+		}
+		args = append(args, geminiFullWallArgs(eff)...)
 	default:
 		args = append(args, "-s", "--approval-mode", "yolo")
 		worktree.MarkConfined(workingDir) // gemini -s sandbox: capture git runs confined too
