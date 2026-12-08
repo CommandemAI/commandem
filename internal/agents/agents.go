@@ -1761,7 +1761,7 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 	// DISCLOSURE (the invariant that replaced floor immutability -- see
 	// internal/policy): any config-lifted floor entry is named on stderr at
 	// every spawn, and never silently.
-	eff := policy.EffectiveFor(workingDir)
+	eff := effectiveChatSessionPolicy(ctx, workingDir)
 	if err := eff.ReadError(); err != nil {
 		return "", "", 0, err
 	}
