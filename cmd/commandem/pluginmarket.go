@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/CommandemAI/commandem/internal/pluginrun"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -137,6 +138,12 @@ func cmdPluginsCobra(cmd *cobra.Command, args []string) int {
 		return pluginsWatermarkHook(cmd, rest)
 	case "list", "ls":
 		return pluginsList(cmd)
+	case "run":
+		return pluginsRun(cmd, rest)
+	case "enable":
+		return pluginsEnable(rest)
+	case "timeout":
+		return pluginsTimeout(rest)
 	case "search":
 		return pluginsSearch(cmd, rest)
 	case "show":
@@ -165,6 +172,7 @@ func cmdPluginsCobra(cmd *cobra.Command, args []string) int {
 func pluginsList(cmd *cobra.Command) int {
 	names := listPlugins()
 	lock := loadPluginLock()
+	health := pluginrun.Load(pluginHealthPath())
 	if onlyFeatured, _ := cmd.Flags().GetBool("featured"); onlyFeatured {
 		return pluginsListFeatured(cmd, names, lock)
 	}
@@ -177,11 +185,17 @@ func pluginsList(cmd *cobra.Command) int {
 			// Shadowed: a built-in verb has this name, so the plugin can
 			// never dispatch (the built-in wins).
 			Shadowed bool `json:"shadowed,omitempty"`
+			// Containment (additive): failure streak and disabled state.
+			Disabled            bool   `json:"disabled,omitempty"`
+			DisabledReason      string `json:"disabled_reason,omitempty"`
+			ConsecutiveFailures int    `json:"consecutive_failures,omitempty"`
 		}
 		rows := make([]row, 0, len(names))
 		for _, n := range names {
 			e, ok := lock.Plugins[n]
-			rows = append(rows, row{Name: n, Managed: ok, Version: e.Version, SHA256: e.SHA256, Shadowed: verbShadowed(n)})
+			h := health.Plugins[n]
+			rows = append(rows, row{Name: n, Managed: ok, Version: e.Version, SHA256: e.SHA256, Shadowed: verbShadowed(n),
+				Disabled: h.Disabled, DisabledReason: h.DisabledReason, ConsecutiveFailures: h.ConsecutiveFailures})
 		}
 		return emitJSON(map[string]any{"dir": pluginDir(), "plugins": rows, "count": len(rows)})
 	}
@@ -196,6 +210,10 @@ func pluginsList(cmd *cobra.Command) int {
 			fmt.Printf("  commandem %-20s %-9s never runs: a built-in verb has this name; rename the file\n", n, "")
 			continue
 		}
+		if h := health.Plugins[n]; h.Disabled {
+			fmt.Printf("  commandem %-20s %-9s DISABLED: %s\n", n, "", h.DisabledReason)
+			continue
+		}
 		if e, ok := lock.Plugins[n]; ok {
 			fmt.Printf("  commandem %-20s v%-8s marketplace (by %s)\n", n, e.Version, orDash(e.Submitter))
 		} else {
@@ -203,6 +221,64 @@ func pluginsList(cmd *cobra.Command) int {
 		}
 	}
 	fmt.Printf("\n%d plugin(s) installed.\n", len(names))
+	return 0
+}
+
+// pluginsRun: `plugins run <name> [args...]` with --timeout (flag layer of the
+// per-invocation timeout; plain `commandem <name>` uses env/saved/default).
+func pluginsRun(cmd *cobra.Command, args []string) int {
+	if len(args) == 0 || !validPluginName(args[0]) {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem plugins run <name> [--timeout 30s] [-- args...]")
+		return 2
+	}
+	path := findPlugin(args[0])
+	if path == "" {
+		fmt.Fprintf(os.Stderr, "commandem: plugin %q is not installed\n", args[0])
+		return 1
+	}
+	d, _ := cmd.Flags().GetDuration("timeout")
+	return runPluginTimeout(path, args[1:], os.Stdin, os.Stdout, os.Stderr, d)
+}
+
+func pluginsEnable(args []string) int {
+	if len(args) != 1 || !validPluginName(args[0]) {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem plugins enable <name>")
+		return 2
+	}
+	changed, err := pluginrun.Enable(pluginHealthPath(), args[0])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if changed {
+		fmt.Printf("commandem: plugin %q re-enabled; failure streak cleared.\n", args[0])
+	} else {
+		fmt.Printf("commandem: plugin %q was not disabled.\n", args[0])
+	}
+	return 0
+}
+
+// pluginsTimeout shows or saves the default per-invocation plugin timeout.
+func pluginsTimeout(args []string) int {
+	path := pluginHealthPath()
+	if len(args) == 0 {
+		cur := pluginrun.ResolveTimeout(0, pluginrun.Load(path))
+		fmt.Printf("commandem: plugin timeout %s (flag > COMMANDEM_PLUGIN_TIMEOUT > saved > %s default)\n", cur, pluginrun.DefaultTimeout)
+		return 0
+	}
+	var d time.Duration
+	if args[0] != "reset" {
+		var err error
+		if d, err = time.ParseDuration(args[0]); err != nil || d < time.Second {
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem plugins timeout [<duration >= 1s>|reset]")
+			return 2
+		}
+	}
+	if err := pluginrun.SetTimeout(path, d); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	fmt.Printf("commandem: saved plugin timeout %s\n", pluginrun.ResolveTimeout(0, pluginrun.Load(path)))
 	return 0
 }
 

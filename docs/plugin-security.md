@@ -40,6 +40,31 @@ work only because startup copies each `POLARIS_X` to `COMMANDEM_X` when the
 canonical name is unset (`AliasCommandemEnv` in `internal/support/dotenv.go`;
 an explicit `COMMANDEM_*` wins). New scripts should use the canonical names.
 
+## Invocation timeout and recovery
+
+Each plugin invocation has a 10-minute default timeout on both CLI and MCP.
+Use `commandem plugins timeout <duration>` to save a different default.
+`COMMANDEM_PLUGIN_TIMEOUT` overrides the saved value, and
+`commandem plugins run <name> --timeout <duration>` overrides both for one call.
+MCP uses the resolved default to bound an in-flight call.
+
+A timeout sends TERM and then KILL to the process group on POSIX. That
+reaches descendants that remain in the group. Detached descendants can
+outlive the invocation. On Windows, timeout cleanup terminates the plugin
+process itself.
+
+Consecutive unsuccessful exits, start failures, and timeouts count toward
+the failure limit. A successful invocation resets the streak. After five
+consecutive failures, Commandem disables the plugin and displays the reason
+in `commandem plugins ls`, including its JSON output.
+`COMMANDEM_PLUGIN_MAX_FAILURES` changes the threshold.
+Use `commandem plugins enable <name>` after addressing the failure.
+
+The plugin contract includes `COMMANDEM_PLUGIN=1`,
+`COMMANDEM_PLUGIN_API=1`, `COMMANDEM_SUPPORT_DIR`,
+`COMMANDEM_REGISTRY_DIR`, and `COMMANDEM_BIN`. The API marker is additive
+and identifies the current invocation contract.
+
 ## Install-time UX contract
 
 `commandem plugins install <name>` (and the app's review sheet) always shows: the
