@@ -1,7 +1,6 @@
 package rules
 
 import (
-	"strings"
 	"testing"
 	"time"
 )
@@ -39,55 +38,65 @@ func TestAdmiralQuietForSilentMemberThatDidBeat(t *testing.T) {
 	}
 }
 
-func TestAdmiralOneWakePerReportBatch(t *testing.T) {
-	snapshot := admSq(func(q *AdmSquadron) {
-		q.RecentReports = []AdmReport{{ID: "r1", At: admNow.Add(-time.Minute), Summary: "2 update(s): m1 is done"}}
-	})
-	if got := admFires(snapshot, "T19"); len(got) != 1 {
-		t.Fatalf("one batch, one wake: got %d", len(got))
+// T19 no longer wakes: 41 of 100 wake records in one 24h history were done
+// receipts the lead already held. The classifier stays for a future brief path.
+func TestAdmiralReceiptsNeverWake(t *testing.T) {
+	for _, r := range []AdmReport{
+		{ID: "r1", At: admNow.Add(-time.Minute), Summary: "1 update(s): m1 is done"},
+		{ID: "r2", At: admNow.Add(-time.Minute), Summary: "1 update(s): squadron closed: 2 member(s), 1 done"},
+	} {
+		for _, open := range []bool{true, false} {
+			snap := admSq(func(q *AdmSquadron) { q.Open = open; q.RecentReports = []AdmReport{r} })
+			if got := admFires(snap, "T19"); len(got) != 0 {
+				t.Fatalf("receipt %s (open=%v) must not wake: %+v", r.ID, open, got)
+			}
+		}
 	}
-	old := admSq(func(q *AdmSquadron) {
-		q.RecentReports = []AdmReport{{ID: "r1", At: admNow.Add(-3 * time.Hour)}}
-	})
-	if got := admFires(old, "T19"); len(got) != 0 {
-		t.Fatalf("an old batch no longer wakes: %d", len(got))
-	}
-	closed := admSq(func(q *AdmSquadron) {
-		q.Open = false
-		q.RecentReports = []AdmReport{{ID: "r2", At: admNow.Add(-time.Minute), Summary: "1 update(s): squadron closed: 2 member(s), 1 done, 0 stale, 1 stopped"}}
-	})
-	if got := admFires(closed, "T19"); len(got) != 1 {
-		t.Fatalf("a close receipt wakes even though the board is closed: %d", len(got))
+	if !admReportWakes(AdmReport{Summary: "m1 is done"}) || admReportWakes(AdmReport{Summary: "m1 is stale, silent 16m"}) {
+		t.Fatalf("classifier must still tell done lines from stale lines")
 	}
 }
 
-// 67 of 97 T19 wakes in one 24h history were stale-only batches; T3 owns stale
-// members, so a batch wakes only when it holds a done or closed line.
-func TestAdmiralReportWakeNeedsADoneOrClosedLine(t *testing.T) {
-	fire := func(r AdmReport) []AdmiralEscalation {
-		r.At = admNow.Add(-time.Minute)
-		return admFires(admSq(func(q *AdmSquadron) { q.RecentReports = []AdmReport{r} }), "T19")
+// Lookout noise 2026-12-08: of 100 wake records in 24h, 41 were T19 receipts
+// (the lead already has them) and 16 were T3 never-beat wakes, nearly all for
+// in-process sub-agents of a lead that was busy. Neither wakes the Admiral now.
+func admNoiseFixture() AdmiralSnapshot {
+	return admSq(func(q *AdmSquadron) {
+		q.Coordinator = "lead"
+		q.CoordinatorSilentSeconds = 60
+		q.RecentReports = []AdmReport{
+			{ID: "r1", At: admNow.Add(-time.Minute), Summary: "1 update(s): w1 is done", Lines: []string{"w1 is done"}},
+			{ID: "r2", At: admNow.Add(-2 * time.Minute), Summary: "1 update(s): w2 is done", Lines: []string{"w2 is done"}},
+		}
+		q.Members = []AdmMember{
+			{ID: "lead", Live: true, Status: "running", Staleness: "fresh"},
+			{ID: "w1", Live: true, Status: "running", Staleness: "stale", NeverBeat: true, SubAgent: true, SilentSeconds: 50 * 60},
+			{ID: "w2", Live: true, Status: "running", Staleness: "stale", NeverBeat: true, SubAgent: true, SilentSeconds: 30 * 60},
+		}
+	})
+}
+
+func TestAdmiralDropsDoneReceiptsAndBusyLeadSubagents(t *testing.T) {
+	out := EvaluateAdmiral(admNoiseFixture())
+	if len(out) != 0 {
+		t.Fatalf("done receipts and busy-lead sub-agents must not wake the Admiral: %+v", out)
 	}
-	staleOnly := AdmReport{ID: "s", Summary: "2 update(s): ec2-go joined 21m0s ago and never beat (EC2 Go test runner)",
-		Lines: []string{"ec2-go joined 21m0s ago and never beat", "beta-docs is stale, silent 16m"}}
-	if got := fire(staleOnly); len(got) != 0 {
-		t.Fatalf("a stale-only batch must not wake: %+v", got)
+}
+
+func TestAdmiralStillWakesWhenLeadAndSubagentAreSilent(t *testing.T) {
+	snap := admNoiseFixture()
+	q := &snap.Squadrons[0]
+	q.RecentReports = nil
+	q.CoordinatorSilentSeconds = 60 * 60
+	got := admFires(snap, "T3")
+	if len(got) != 2 {
+		t.Fatalf("a silent lead with silent sub-agents (50m, 30m) must still wake; got %d: %+v", len(got), got)
 	}
-	staleSummaryOnly := AdmReport{ID: "s2", Summary: "1 update(s): beta-docs is stale, silent 16m"}
-	if got := fire(staleSummaryOnly); len(got) != 0 {
-		t.Fatalf("a stale-only summary must not wake: %+v", got)
-	}
-	done := AdmReport{ID: "d", Summary: "1 update(s): ec2-go is done (runner found)", Lines: []string{"ec2-go is done (runner found)"}}
-	if got := fire(done); len(got) != 1 {
-		t.Fatalf("a done batch wakes once: %d", len(got))
-	}
-	mixed := AdmReport{ID: "m", Summary: "2 update(s): beta-docs is stale, silent 16m",
-		Lines: []string{"beta-docs is stale, silent 16m", "ec2-go is done (runner found)"}}
-	got := fire(mixed)
-	if len(got) != 1 {
-		t.Fatalf("a mixed batch wakes once: %d", len(got))
-	}
-	if !strings.Contains(got[0].Evidence, "beta-docs is stale, silent 16m") || !strings.Contains(got[0].Evidence, "ec2-go is done") {
-		t.Fatalf("the wake must carry the stale line as context: %q", got[0].Evidence)
+	// A manual member of a busy lead keeps the old clock.
+	snap = admNoiseFixture()
+	snap.Squadrons[0].Members[1].SubAgent = false
+	snap.Squadrons[0].Members[2].SubAgent = true
+	if got := admFires(snap, "T3"); len(got) != 1 {
+		t.Fatalf("a named (non sub-agent) never-beat member still wakes at twice the threshold: %d", len(got))
 	}
 }
