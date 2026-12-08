@@ -119,6 +119,9 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		from = os.Getenv("COMMANDEM_CHAT_AGENT")
 	}
 	to, from = normalizeAnnounceAddress(to), normalizeAnnounceAddress(from)
+	if addr := strings.TrimPrefix(to, "@"); addr != to && announce.ValidLaneAddress(addr) {
+		return announceRefuse(cmd, "invalid_address", fmt.Sprintf("exact lane addresses use --to %s without a leading @", addr), to, from)
+	}
 	if cmd.Flags().Changed("command") {
 		return cmdAnnounceCommand(cmd, args, to, from)
 	}
@@ -222,6 +225,10 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 		pattern = args[0]
+		addr := normalizeAnnounceAddress(strings.TrimPrefix(pattern, "@"))
+		if to == "" && strings.HasPrefix(pattern, "@") && announce.ValidLaneAddress(addr) {
+			return announceRefuse(cmd, "invalid_address", fmt.Sprintf("use --to %s followed by its project and message", addr), pattern, from)
+		}
 		msgArgs = args[1:]
 	}
 	message := strings.TrimSpace(strings.Join(msgArgs, " "))
@@ -245,6 +252,15 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	sort.Slice(projects, func(i, j int) bool { return projects[i].Name < projects[j].Name })
+	if announce.ValidLaneAddress(to) {
+		if project := announceLaneProject(to); project != "" {
+			for _, selected := range projects {
+				if selected.Name != project {
+					return announceRefuse(cmd, "lane_project_mismatch", fmt.Sprintf("lane %s belongs to project %q, not %q", to, project, selected.Name), to, from)
+				}
+			}
+		}
+	}
 	var missionRef string
 	if missionRaw != "" {
 		if len(projects) != 1 || pattern != projects[0].Name {
@@ -588,6 +604,9 @@ func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool, archived 
 			}
 			for _, receiver := range status.Receivers {
 				fmt.Printf("    %s: %s; last stage: %s\n", receiver.Lane, receiver.Label, receiver.LastStage)
+				if receiver.Status == "routing_unobserved" {
+					fmt.Println("    The selected lane entered asynchronous session routing. The session routing continued without a write observer, so provider acceptance is unknown.")
+				}
 			}
 			if status.Incomplete {
 				if status.OverflowCount > 0 {

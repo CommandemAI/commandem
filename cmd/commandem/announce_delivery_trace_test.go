@@ -94,6 +94,9 @@ func TestAnnounceHistoryTraceIsAdditiveAndNeverTurnsBytesIntoAcceptance(t *testi
 			if !strings.Contains(text, label) || !strings.Contains(text, "last stage:") {
 				t.Fatalf("named state or exact stage missing: %s", text)
 			}
+			if kind == "routed" && !strings.Contains(text, "session routing continued without a write observer") {
+				t.Fatalf("routing handoff explanation missing: %s", text)
+			}
 			if kind != "ack" && strings.Contains(text, "accepted by agent") {
 				t.Fatalf("byte/routing evidence became acceptance: %s", text)
 			}
