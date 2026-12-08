@@ -10,7 +10,7 @@ if [ -z "$PROJECT" ]; then
     echo "Usage: commandem pr-create <project> [title]"
     exit 2
 fi
-WORKING_DIR=$($COMMANDEM_BIN projects --json | jq -r ".[] | select(.name==\"$PROJECT\") | .working_dir")
+WORKING_DIR=$($COMMANDEM_BIN projects --json | jq -r --arg p "$PROJECT" ".projects[] | select(.Name==\$p) | .WorkingDir")
 if [ -z "$WORKING_DIR" ]; then
     echo "commandem-pr-create: project '$PROJECT' not found"
     exit 1
