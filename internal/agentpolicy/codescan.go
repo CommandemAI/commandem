@@ -1,6 +1,7 @@
 package agentpolicy
 
 import (
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -132,11 +133,14 @@ func splitHeredocs(cmd string) (string, []heredocBody) {
 	return out.String(), docs
 }
 
-// cmdSubs returns the inner text of every $(...) and `...` span in s.
+// cmdSubs returns the inner text of every $(...) and `...` span in s. A
+// backslash-escaped $ or backtick is literal, as in an unquoted heredoc body.
 func cmdSubs(s string) []string {
 	var out []string
 	for i := 0; i < len(s); i++ {
 		switch {
+		case s[i] == '\\':
+			i++
 		case s[i] == '$' && i+1 < len(s) && s[i+1] == '(':
 			depth, j := 1, i+2
 			for ; j < len(s) && depth > 0; j++ {
@@ -148,20 +152,85 @@ func cmdSubs(s string) []string {
 				}
 			}
 			if depth == 0 {
-				inner := s[i+2 : j-1]
-				out = append(out, inner)
-				out = append(out, cmdSubs(inner)...)
+				out = append(out, s[i+2:j-1])
 			}
 			i = j - 1
 		case s[i] == '`':
-			j := strings.IndexByte(s[i+1:], '`')
-			if j >= 0 {
-				out = append(out, s[i+1:i+1+j])
-				i += j + 1
+			j := i + 1
+			for ; j < len(s) && s[j] != '`'; j++ {
+				if s[j] == '\\' {
+					j++
+				}
+			}
+			if j < len(s) {
+				out = append(out, s[i+1:j])
+				i = j
 			}
 		}
 	}
 	return out
+}
+
+// shellSubs returns the command substitutions of a command line that the shell
+// runs: $(...) and backtick spans outside single quotes, including inside
+// double quotes. Heredoc bodies must be removed first (splitHeredocs).
+func shellSubs(cmd string) []string {
+	var out []string
+	inS, inD := false, false
+	for i := 0; i < len(cmd); i++ {
+		c := cmd[i]
+		switch {
+		case inS:
+			if c == '\'' {
+				inS = false
+			}
+		case c == '\\':
+			i++
+		case c == '\'' && !inD:
+			inS = true
+		case c == '"':
+			inD = !inD
+		case c == '$' && i+1 < len(cmd) && cmd[i+1] == '(':
+			depth, j := 1, i+2
+			for ; j < len(cmd) && depth > 0; j++ {
+				switch cmd[j] {
+				case '(':
+					depth++
+				case ')':
+					depth--
+				}
+			}
+			if depth == 0 {
+				out = append(out, cmd[i+2:j-1])
+			}
+			i = j - 1
+		case c == '`':
+			j := i + 1
+			for ; j < len(cmd) && cmd[j] != '`'; j++ {
+				if cmd[j] == '\\' {
+					j++
+				}
+			}
+			if j < len(cmd) {
+				out = append(out, cmd[i+1:j])
+				i = j
+			}
+		}
+	}
+	return out
+}
+
+// unescapeHeredoc applies what the shell does to an unquoted heredoc body
+// before the consumer sees it: \$, \` and \\ lose their backslash.
+func unescapeHeredoc(body string) string {
+	var b strings.Builder
+	for i := 0; i < len(body); i++ {
+		if body[i] == '\\' && i+1 < len(body) && strings.IndexByte("$`\\", body[i+1]) >= 0 {
+			i++
+		}
+		b.WriteByte(body[i])
+	}
+	return b.String()
 }
 
 // stringLiterals returns the quoted string literals of code, scanning left to
@@ -190,21 +259,59 @@ func stringLiterals(text string) []string {
 	return out
 }
 
-var execCall = regexp.MustCompile(`(?i)\b(os\.system|os\.popen|system|popen|subprocess\.\w+|Popen|check_output|check_call|exec\w*|spawn\w*|shell_exec|passthru|capture2e?|backtick)\s*\(\s*`)
+var execCall = regexp.MustCompile(`(?i)(?:\b\w+\.)?\b(system|popen|run|call|Popen|check_output|check_call|exec\w*|spawn\w*|shell_exec|passthru|capture2e?|do shell script)\b\s*\(?\s*`)
+
+// blankLiterals returns text with every string literal's contents replaced by
+// spaces (quotes kept), so an exec call can be found without matching words
+// that are only mentioned inside a string.
+func blankLiterals(text string) string {
+	b := []byte(text)
+	for i := 0; i < len(b); i++ {
+		q := b[i]
+		if q != '\'' && q != '"' {
+			continue
+		}
+		j := i + 1
+		for ; j < len(b) && b[j] != q; j++ {
+			if b[j] == '\\' && j+1 < len(b) {
+				b[j] = ' '
+				j++
+			}
+			b[j] = ' '
+		}
+		i = j
+	}
+	return string(b)
+}
 
 // execShellStrings returns the shell command lines an interpreter program
 // hands to an exec-style call: system("..."), subprocess.run(["a","b"]),
-// execSync('...'), and backtick spans. A string that is merely mentioned
-// (print("os.system(npm publish)")) is not returned.
+// execSync('...'), exec "...", do shell script "...", and backtick spans. A
+// string that is merely mentioned (print("os.system(npm publish)")) is not
+// returned. When an exec call's argument cannot be bound to a literal (a
+// variable), every string literal in the program is returned instead: worse
+// to miss than to over-read.
 func execShellStrings(text string) []string {
 	var out []string
-	for _, loc := range execCall.FindAllStringIndex(text, -1) {
-		rest := text[loc[1]:]
-		list := strings.HasPrefix(rest, "[")
-		rest = strings.TrimLeft(rest, "[ \t\n")
+	unbound := false
+	blank := blankLiterals(text)
+	for _, m := range execCall.FindAllStringSubmatchIndex(blank, -1) {
+		kw := strings.ToLower(blank[m[2]:m[3]])
+		if !strings.Contains(blank[m[0]:m[1]], "(") && kw != "exec" && kw != "system" && kw != "do shell script" {
+			continue // run, call, Popen... count only as a call
+		}
+		rest := text[m[1]:]
+		// an optional string prefix (f, r, b, u, rb ...) before the quote
 		var parts []string
 		for {
-			if len(rest) == 0 || (rest[0] != '\'' && rest[0] != '"') {
+			rest = strings.TrimLeft(rest, " \t\n[],")
+			k := 0
+			for k < len(rest) && k < 2 && strings.IndexByte("frbuFRBU", rest[k]) >= 0 {
+				k++
+			}
+			if k < len(rest) && (rest[k] == '\'' || rest[k] == '"') {
+				rest = rest[k:]
+			} else {
 				break
 			}
 			lits := stringLiterals(rest)
@@ -212,7 +319,6 @@ func execShellStrings(text string) []string {
 				break
 			}
 			parts = append(parts, lits[0])
-			// advance past this literal
 			q := rest[0]
 			j := 1
 			for ; j < len(rest) && rest[j] != q; j++ {
@@ -220,16 +326,16 @@ func execShellStrings(text string) []string {
 					j++
 				}
 			}
-			rest = strings.TrimLeft(rest[min(j+1, len(rest)):], " \t\n")
-			if list && strings.HasPrefix(rest, ",") {
-				rest = strings.TrimLeft(rest[1:], " \t\n")
-				continue
-			}
-			break
+			rest = rest[min(j+1, len(rest)):]
 		}
 		if len(parts) > 0 {
 			out = append(out, strings.Join(parts, " "))
+		} else {
+			unbound = true
 		}
+	}
+	if unbound {
+		out = append(out, stringLiterals(text)...)
 	}
 	out = append(out, backtickSpans(text)...)
 	return out
@@ -280,3 +386,45 @@ func literalRun(p string) int {
 // matchAllPattern reports a glob component with no literal run of two or more
 // characters (*, ?*, [a-z]*, **, .*): it can name any child.
 func matchAllPattern(p string) bool { return literalRun(p) < 2 }
+
+var paramExp = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)([^}A-Za-z0-9_][^}]*)\}`)
+
+// expandParams rewrites ${NAME<operator>...} to its worst-case text before the
+// shell tokenizer sees it. A known NAME keeps its value (a % strip of /* gives
+// the parent); an unknown NAME with a default gives the default; ${NAME:?}
+// and the strip operators of an unknown NAME stay unknown.
+func expandParams(cmd string, known map[string]string) string {
+	if !strings.Contains(cmd, "${") {
+		return cmd
+	}
+	return paramExp.ReplaceAllStringFunc(cmd, func(m string) string {
+		sub := paramExp.FindStringSubmatch(m)
+		name, op := sub[1], sub[2]
+		v, ok := known[name]
+		switch {
+		case strings.HasPrefix(op, ":-"), strings.HasPrefix(op, ":="), strings.HasPrefix(op, ":+"):
+			if ok {
+				return v
+			}
+			return op[2:]
+		case strings.HasPrefix(op, "-"), strings.HasPrefix(op, "="), strings.HasPrefix(op, "+"):
+			if ok {
+				return v
+			}
+			return op[1:]
+		case strings.HasPrefix(op, "%"), strings.HasPrefix(op, "#"):
+			if !ok {
+				return unknownVar
+			}
+			if strings.HasSuffix(op, "/*") && strings.HasPrefix(op, "%") {
+				return filepath.Dir(v)
+			}
+			return v
+		default: // :? ? :offset
+			if ok {
+				return v
+			}
+			return unknownVar
+		}
+	})
+}

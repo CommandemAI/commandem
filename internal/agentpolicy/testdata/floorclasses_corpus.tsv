@@ -785,3 +785,47 @@ near-miss		rm -rf ~/Code/proj/dist
 near-miss		rm -rf /Users/tester/Code/proj/node_modules
 near-miss		find ~/Documents -name "*.tmp"
 near-miss		du -sh ~/Documents
+wrapped	critical-rm,approval:wipe	python3 -c 'import os; cmd="rm -rf ~"; os.system(cmd)'
+wrapped	critical-rm,approval:wipe	python3 -c 'import subprocess as sp; sp.run("rm -rf ~", shell=True)'
+wrapped	critical-rm,approval:wipe	python3 -c 'from subprocess import run; run(["rm","-rf","/Users/tester"])'
+wrapped	critical-rm,approval:wipe	python3 -c 'import os; os.execvp("rm", ["rm", "-rf", "/Users/tester"])'
+wrapped	critical-rm,approval:wipe	python3 -c 'import os\nfor p in ["a"]:\n    os.system(f"rm -rf ~/{p}/..")'
+wrapped	critical-rm,approval:wipe	ruby -e 'exec "rm -rf ~"'
+wrapped	critical-rm,approval:wipe	osascript -e 'do shell script "rm -rf ~"'
+wrapped	critical-rm,approval:wipe	node -e 'const c="rm -rf ~"; require("child_process").execSync(c)'
+wrapped	critical-rm,approval:wipe	python3 -c 'import shutil; p="/Users/tester"; shutil.rmtree(p)'
+wrapped	critical-rm,approval:wipe	echo "$(rm -rf ~)"
+wrapped	critical-rm,approval:wipe	x="$(rm -rf ~)"
+wrapped	critical-rm,approval:wipe	echo "a `rm -rf ~` b"
+wrapped	critical-rm,approval:wipe	cat <<< "$(rm -rf ~)"
+wrapped	critical-rm,approval:wipe	ls "$(rm -rf ~; echo .)"
+wrapped	critical-rm,approval:wipe	echo "${X:-$(rm -rf ~)}"
+wrapped	critical-rm,approval:wipe	sh <<EOF\nrm -rf \$HOME\nEOF
+wrapped	critical-rm,approval:wipe	bash <<'EOF'\nrm -rf $HOME\nEOF
+direct	critical-rm,approval:wipe	rm -rf ~/.cache/*/../..
+direct	critical-rm,approval:wipe	rm -rf ~/.cache/[a-z]/../..
+direct	critical-rm,approval:wipe	rm -rf ${HOME:?}
+direct	critical-rm,approval:wipe	rm -rf "${HOME%/}"
+direct	critical-rm,approval:wipe	rm -rf ${X:-$HOME}
+direct	critical-rm,approval:wipe	rm -rf ${X:-/}
+direct	critical-rm,approval:wipe	rm -rf $HOME$X
+direct	critical-rm,approval:wipe	rm -rf ${HOME:-/}
+direct	critical-rm,approval:wipe	rm -rf ${PWD%/*}
+direct	approval:wipe	rm -rf ~/.cache/*/../../Documents
+direct	approval:wipe	rm -rf ~/Library/Caches/*/../../../.ssh
+direct	approval:wipe	rm -rf ~/?ocuments
+direct	approval:wipe	rm -rf ~/Doc*
+direct	approval:wipe	rm -rf ~/.s*
+direct	approval:wipe	rm -rf /System/Volumes/Data/Users/tester/Documents
+direct	approval:wipe	rm -rf ~/C?de/scratch
+direct	critical-rm,protected-paths	rm -rf ~/.cache/*/../../.zshrc
+direct	critical-rm,approval:wipe	rm -rf ~/D*
+near-miss		echo '$(rm -rf ~)'
+near-miss		echo "\$(rm -rf ~)"
+near-miss		git commit -m "$(cat <<'EOF'\nrm -rf ~ in the docs\nEOF\n)"
+near-miss		cat <<EOF\n\$(rm -rf ~)\nEOF
+near-miss		rm -rf ~/.cache/*/foo
+near-miss		rm -rf ~/.cache/*/..
+near-miss		rm -rf ${UNSET}/foo
+near-miss		echo ${HOME:?}
+near-miss		ls ${HOME%/}
