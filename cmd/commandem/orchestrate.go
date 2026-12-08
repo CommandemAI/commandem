@@ -572,6 +572,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			FirstTask: st.Task, FirstPrompt: workerGoal, Sequence: &contextSeq,
 		})
 		runCtx := withProjectChildCredentials(agents.WithRun(ctx, rec.RunID, rec.Privacy), cfg, true, nil)
+		runCtx = agents.WithRunSessionPolicy(runCtx, w.Dir)
 		out := autopilot.Run(runCtx, autopilot.Config{
 			Goal: workerGoal, MaxTurns: maxTurns, MaxBudgetUSD: maxBudget,
 		}, turn, hooks)
@@ -1670,6 +1671,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				FirstTask: st.Task, FirstPrompt: workerGoal, Sequence: &contextSeq,
 			})
 			runCtx := withProjectChildCredentials(withRunBudget(ctx, rec), &p, true, nil)
+			runCtx = agents.WithRunSessionPolicy(runCtx, w.Dir)
 			out := autopilot.Run(runCtx, autopilot.Config{
 				Goal: workerGoal, MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
 			}, turn, hooks)

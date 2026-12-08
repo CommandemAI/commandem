@@ -843,6 +843,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	} else if useWorktree && resumeInPlace {
 		logf("run %s: resuming queued %s session in its owning project path", run.RunID, binding.Agent)
 	}
+	ctx = agents.WithRunSessionPolicy(ctx, runDir)
 	logf("run %s: planning %q for %s", run.RunID, shorten(run.Task, 50), cfg.Name)
 
 	discloseRole(binding, "plan")
