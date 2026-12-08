@@ -195,6 +195,7 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 			return ctx, nil, err
 		}
 	}
+	prepared.addRenameGuards()
 	if err := sandbox.ValidateApprovedRoots(prepared.roots); err != nil {
 		cleanup()
 		return ctx, nil, err
@@ -382,5 +383,38 @@ func ensureClaudeChatDirectory(path string) error {
 func auditSandbox(e auditEntry) {
 	if err := appendAuditStrict(e); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: warning: could not write the policy audit row for %s: %v\n", e.Reason, err)
+	}
+}
+
+// addRenameGuards makes every writable root that holds a protected path, and
+// every existing directory between that root and the protected path, immune to
+// rename and unlink. Seatbelt denials are path based: without this, moving the
+// root (or an intermediate directory) aside lets the agent edit the protected
+// file at its new path and then move everything back.
+func (p *claudeChatSandbox) addRenameGuards() {
+	seen := map[string]bool{}
+	for _, entry := range p.entries {
+		seen[entry] = true
+	}
+	guard := func(dir string) {
+		if info, err := os.Lstat(dir); err == nil && info.IsDir() && !seen[dir] {
+			seen[dir] = true
+			p.entries = append(p.entries, dir)
+		}
+	}
+	protected := append(append([]string(nil), p.protected...), p.files...)
+	for _, root := range p.roots {
+		for _, path := range protected {
+			rel, err := filepath.Rel(root, path)
+			if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				continue
+			}
+			for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+				guard(dir)
+				if dir == root || dir == filepath.Dir(dir) {
+					break
+				}
+			}
+		}
 	}
 }

@@ -124,7 +124,7 @@ func TestClaudeConfinedLaneWorkflow(t *testing.T) {
 	const script = `#!/bin/sh
 case "$1" in --version) echo fixture; exit 0;; esac
 IFS= read -r request || exit 2
-export COMMANDEM_SLOT_MAX_LOAD=off COMMANDEM_SLOT_MAX_WAIT=30s
+export COMMANDEM_SLOT_MAX_LOAD=off COMMANDEM_SHIM_BYPASS=1
 check() {
     label="$1"; shift
     if "$@" >> lane-probe.log 2>&1; then
