@@ -11,7 +11,13 @@ import (
 	"testing"
 
 	"github.com/CommandemAI/commandem/internal/agentinstall"
+	"github.com/CommandemAI/commandem/internal/antigravitybin"
+	"github.com/CommandemAI/commandem/internal/claudebin"
 	"github.com/CommandemAI/commandem/internal/clitracking"
+	"github.com/CommandemAI/commandem/internal/codexbin"
+	"github.com/CommandemAI/commandem/internal/geminibin"
+	"github.com/CommandemAI/commandem/internal/grokbin"
+	"github.com/CommandemAI/commandem/internal/musebin"
 )
 
 // The e2e harness must never run an agent CLI the owner has installed: version
@@ -168,13 +174,16 @@ func TestHarnessPinsFakeAgentCLIs(t *testing.T) {
 		t.Skip("the hermetic PATH is unix only")
 	}
 	// Keep this independent of hermeticAgentPins so a missing entry fails.
-	required := []struct{ env, binary string }{
-		{"COMMANDEM_CLAUDE_BIN", "claude"},
-		{"COMMANDEM_CODEX_BIN", "codex"},
-		{"COMMANDEM_GEMINI_BIN", "gemini"},
-		{"COMMANDEM_ANTIGRAVITY_BIN", "agy"},
-		{"COMMANDEM_GROK_BIN", "grok"},
-		{"COMMANDEM_MUSE_BIN", "muse"},
+	required := []struct {
+		env, binary string
+		resolve     func() string
+	}{
+		{"COMMANDEM_CLAUDE_BIN", "claude", claudebin.Path},
+		{"COMMANDEM_CODEX_BIN", "codex", codexbin.Path},
+		{"COMMANDEM_GEMINI_BIN", "gemini", geminibin.Path},
+		{"COMMANDEM_ANTIGRAVITY_BIN", "agy", antigravitybin.Path},
+		{"COMMANDEM_GROK_BIN", "grok", grokbin.Path},
+		{"COMMANDEM_MUSE_BIN", "muse", musebin.Path},
 	}
 	const hostBinEnv = "COMMANDEM_E2E_CANARY_HOST_BIN"
 	hostBin := os.Getenv(hostBinEnv)
@@ -207,6 +216,11 @@ func TestHarnessPinsFakeAgentCLIs(t *testing.T) {
 	for _, agent := range required {
 		t.Run(agent.binary, func(t *testing.T) {
 			want := filepath.Join(hermeticShimDir, agent.binary)
+			// Direct resolver calls and subprocesses using os.Environ do not
+			// pass through baseEnv. Enforce the boundary on that path too.
+			if got := agent.resolve(); got != want {
+				t.Errorf("inherited %s resolves to %q, want fake %q", agent.binary, got, want)
+			}
 			if got := envValue(env, agent.env); got != want {
 				t.Errorf("%s = %q, want fake %q", agent.env, got, want)
 			}

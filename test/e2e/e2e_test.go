@@ -139,9 +139,17 @@ func TestMain(m *testing.M) {
 			os.Exit(1)
 		}
 		hermeticShimDir = shim
-		// Tests that build their own env from os.Getenv("PATH") inherit the
-		// hermetic PATH too; the build above already used the real one.
-		os.Setenv("PATH", hermeticPATH())
+		// Absolute provider pins must also reach direct resolver calls and
+		// subprocesses that inherit the test process environment.
+		hermeticEnv := appendHermeticAgentPins([]string{"PATH=" + hermeticPATH()})
+		for _, entry := range hermeticEnv {
+			key, value, _ := strings.Cut(entry, "=")
+			if err := os.Setenv(key, value); err != nil {
+				fmt.Fprintln(os.Stderr, "e2e: install hermetic agent environment:", err)
+				os.RemoveAll(dir)
+				os.Exit(1)
+			}
+		}
 	}
 	// Opt-in site browser roots share one process-wide mock-keychain
 	// Chrome launcher; see installSiteBrowserChrome.
