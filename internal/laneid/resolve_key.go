@@ -51,6 +51,10 @@ func ResolveKey(key string, lanes []chatlanes.Entry, processMatches func(int, st
 	return lane, true
 }
 
+// psBinary is the system process lister; tests point it at a missing path to
+// stand in for a sandbox that denies /bin/ps.
+var psBinary = "/bin/ps"
+
 // ResolveLiveLaneKey resolves from the local chat ledger and a bounded system
 // process snapshot. Address and session can change while the lane key stays
 // constant. A linked workbench can own a lane on the project's squadron.
@@ -62,15 +66,20 @@ func ResolveLiveLaneKey(key string) (chatlanes.Entry, bool) {
 	if err != nil || len(snapshot.Lanes) == 0 {
 		return chatlanes.Entry{}, false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "/bin/ps", "-axo", "pid=,stat=,lstart=")
-	cmd.Env = []string{"LC_ALL=C"}
-	raw, err := cmd.Output()
-	if err != nil {
-		return chatlanes.Entry{}, false
+	// The kernel table needs no subprocess, so a lane whose sandbox denies
+	// /bin/ps still resolves its own key. ps stays the fallback.
+	births := darwinLiveBirths()
+	if len(births) == 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, psBinary, "-axo", "pid=,stat=,lstart=")
+		cmd.Env = []string{"LC_ALL=C"}
+		raw, err := cmd.Output()
+		if err != nil {
+			return chatlanes.Entry{}, false
+		}
+		births = liveProcessBirths(string(raw))
 	}
-	births := liveProcessBirths(string(raw))
 	return ResolveKey(key, snapshot.Lanes, func(pid int, birth string) bool {
 		return births[pid] != "" && births[pid] == strings.Join(strings.Fields(birth), " ")
 	})
