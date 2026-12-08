@@ -59,12 +59,16 @@ func laneStoreGrantList() (laneStoreGrants, error) {
 
 // laneReadDenials are the private paths a sandboxed lane agent must not read:
 // the terminal-session records Antigravity already hides, the owner's ssh
-// keys, and every OTHER managed account home (its credentials). own is the
+// keys and cloud/CLI credentials (codex, aws, gh), and every OTHER managed account home (its credentials). own is the
 // agent's own provider home, which stays readable.
 func laneReadDenials(home, own string) []string {
 	denials := terminalSandboxReadDenials()
 	if home != "" {
-		denials = append(denials, filepath.Join(home, ".ssh"))
+		denials = append(denials, filepath.Join(home, ".ssh"), filepath.Join(home, ".codex", "auth.json"),
+			filepath.Join(home, ".aws", "credentials"), filepath.Join(home, ".config", "gh", "hosts.yml"))
+	}
+	if root := support.Dir(); root != "" {
+		denials = append(denials, filepath.Join(root, "agent-accounts.toml"))
 	}
 	accounts := support.Path("agent-accounts")
 	providers, _ := os.ReadDir(accounts)

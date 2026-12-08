@@ -2334,7 +2334,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 			disclosure := claudeSandboxDisclosure(mode, roots, gate != nil)
 			text := disclosure.Notice() + " Network egress is not confined by this profile."
 			if profile, ok := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox); ok {
-				text = disclosure.Notice() + " " + claudeChatNetworkNotice(profile)
+				text = disclosure.Notice() + " " + claudeChatNetworkNotice(profile) + " " + claudeChatScopeNotice(profile)
 				if len(profile.notes) > 0 {
 					text += " Go caches: " + strings.Join(profile.notes, "; ") + "."
 				}

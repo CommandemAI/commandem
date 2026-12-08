@@ -69,10 +69,23 @@ func claudeChatNetworkNotice(p claudeChatSandbox) string {
 		return "Network egress is not confined by this profile (owner network=open)."
 	case "allowlist":
 		return "Network: model API hosts plus the owner allow list (" + strings.Join(p.allowHosts, ", ") +
-			") through a per-chat proxy; other outbound connections are refused. Loopback ports stay reachable, DNS uses the system resolver, ssh and tools that ignore HTTPS_PROXY fail."
+			") through a per-chat authenticated proxy; direct outbound connections to other hosts are refused by the sandbox. Loopback ports stay reachable; ssh and tools that ignore HTTPS_PROXY fail."
 	}
-	return "Network: only the model API hosts, through a per-chat proxy; other outbound connections are refused. " +
-		"Loopback ports stay reachable, DNS uses the system resolver, ssh and tools that ignore HTTPS_PROXY fail."
+	return "Network: only the model API hosts, through a per-chat authenticated proxy; direct outbound connections to other hosts are refused by the sandbox. " +
+		"Loopback ports stay reachable; ssh and tools that ignore HTTPS_PROXY fail."
+}
+
+// claudeChatScopeNotice lists what the profile hides and protects, so the
+// disclosure states the read scope and protected paths and not only the roots.
+func claudeChatScopeNotice(p claudeChatSandbox) string {
+	text := "Reads are otherwise open."
+	if len(p.readDenials) > 0 {
+		text += " Read denied: " + strings.Join(p.readDenials, ", ") + "."
+	}
+	if len(p.protected)+len(p.entries) > 0 {
+		text += " Write-protected inside writable roots: " + strings.Join(append(append([]string(nil), p.protected...), p.entries...), ", ") + "."
+	}
+	return text
 }
 
 // claudeChatLiftNotice is the spawn notice for an owner-lifted sandbox.
@@ -170,7 +183,7 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 		return ctx, nil, errors.New("Claude Plan requires scratch outside the workspace")
 	}
 	prepared := claudeChatSandbox{roots: []string{profile, resolved}, temp: resolved, setting: setting, network: setting.Network}
-	for _, name := range []string{"settings.json", "settings.local.json", "hooks"} {
+	for _, name := range []string{"settings.json", "settings.local.json", "hooks", "scripts", "CLAUDE.md", "agents", ".claude.json"} {
 		prepared.protected = append(prepared.protected, filepath.Join(profile, name))
 	}
 	// Read denials apply in every mode, Plan included.
