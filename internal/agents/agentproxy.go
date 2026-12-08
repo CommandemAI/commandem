@@ -1260,7 +1260,7 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 		if base == nil {
 			base = os.Environ()
 		}
-		cmd.Env = append(base, "COMMANDEM_AGENT_RUN=1", policy.PinnedEnvironment())
+		cmd.Env = append(base, "COMMANDEM_AGENT_RUN=1", policy.PinnedEnvironment(), policy.PinnedProjectEnvironment())
 	}
 	cmd.Env = childenv.WithoutServerTokens(cmd.Environ())
 	if agent.Name() == "gemini" {
