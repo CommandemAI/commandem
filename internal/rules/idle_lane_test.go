@@ -214,6 +214,9 @@ func TestReadyWorkForSkipsExplicitTextGates(t *testing.T) {
 		{title: "AFTER THE BETA SHIPS (trigger: the 1.0.0-beta.1 release is published): revert the fast-path rules"},
 		{title: "Revert the fast-path rules (trigger: the beta release is published)"},
 		{title: "Document the trigger (button) styles", ready: true},
+		{title: "Before going public: full history rewrite on a private copy with a scrub manifest"},
+		{title: "Scrub the history (before going public)"},
+		{title: "Check the README reads well before going public next month", ready: true},
 	} {
 		t.Run(tc.title, func(t *testing.T) {
 			missions := []registry.Mission{{Status: "now", Tasks: []registry.MissionTask{

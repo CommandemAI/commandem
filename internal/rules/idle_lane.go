@@ -172,12 +172,14 @@ func IdleLaneTriggers(now time.Time, minutes int, lanes []AdmIdleLane, work []Ad
 // complete gate clauses so ordinary mentions of approval or owners stay ready.
 // A "(trigger: ...)" clause names an event the task waits on; an idle wake
 // ranked "AFTER THE BETA SHIPS (trigger: ...)" as ready because "(" did not
-// end a gate clause (2026-12-09).
+// end a gate clause (2026-12-09). A clause-leading "before going public"
+// waits on the owner's go-public approval (Lookout wake #446).
 const idleGateEnd = `[ \t]*(?:$|[,;:().!?—–])`
 
 var idleTaskDeferral = regexp.MustCompile(
 	`(?i)\b(?:(?:after|when)[ \t]+[^,;:().!?—–\r\n]{1,80}?[ \t]+ships|when[ \t]+approved|after[ \t]+(?:authorization|(?:co-author[ \t]+)?sign-off))` + idleGateEnd +
 		`|\([ \t]*trigger[ \t]*:` +
+		`|(?:^|[.!?;:(—–])[ \t]*before[ \t]+going[ \t]+public` + idleGateEnd +
 		`|(?:^|[.!?;:(—–])[ \t]*needs[ \t]+owner(?:[ \t]+(?:approval|decision|sign[ -]?off))?` + idleGateEnd,
 )
 
