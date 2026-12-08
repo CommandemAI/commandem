@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -220,5 +221,22 @@ func TestApprovalProvenancePublishedForEngineAndMCP(t *testing.T) {
 		if n := strings.Count(string(raw), `"id":"`+id+`"`); n != 1 {
 			t.Errorf("presented audit rows for %s = %d, want 1", id, n)
 		}
+	}
+}
+
+// A presented card's journal row carries its reason in the reason column, not
+// only in approval_reason (2026-12-08: every ask row read as unexplained).
+func TestPresentedApprovalRowRecordsReason(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", state)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", state)
+	card := approvalCard(ChatEvent{ConfirmID: "c1", Tool: "Bash"}, approvalSourceGate, "protected entry approval:wipe")
+	journalPresentedApproval(card, journalRow{Project: "p", Kind: "ask", Preview: "x"})
+	b, err := os.ReadFile(filepath.Join(state, "policy_audit.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"reason":"protected entry approval:wipe"`) {
+		t.Fatalf("ASK_ROW_REASON_EMPTY: %s", b)
 	}
 }
