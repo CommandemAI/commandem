@@ -66,7 +66,7 @@ func runNightly(t *testing.T, work string, env []string) (string, int) {
 }
 
 const swiftMakefile = "test:\n\t@echo ok\n" +
-	"swift-test-full:\n\t@touch swift-ran\n" +
+	"swift-test-batch-vm:\n\t@touch swift-ran\n" +
 	"\t@if [ \"$$COMMANDEM_PLANT_TEST_FAILURE\" = 1 ]; then echo \"Test Case '-[PlantedFailureControlTests testPlantedFailureOnlyWhenRequested]' failed (0.1 seconds).\"; exit 1; fi\n"
 
 // (1) The nightly runs the Swift cohort, a planted Swift failure goes red and
