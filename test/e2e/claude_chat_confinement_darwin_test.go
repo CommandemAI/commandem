@@ -72,7 +72,7 @@ printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id"
 				t.Fatalf("chat failed: %v\n%s", err, out)
 			}
 			if !strings.Contains(string(out), "seatbelt-write-confined") ||
-				!strings.Contains(string(out), "Network egress is not confined") ||
+				!strings.Contains(string(out), "Network: only the model API") ||
 				!strings.Contains(string(out), `"session_id":"fixture"`) {
 				t.Errorf("chat did not disclose write confinement and network scope, or the fixture did not complete: %s", out)
 			}
