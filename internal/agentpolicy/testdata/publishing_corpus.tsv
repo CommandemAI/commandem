@@ -559,3 +559,136 @@ near-miss		yarn workspaces foreach run test
 near-miss		yarn workspace pkg run build
 near-miss		pnpm --filter x exec tsc
 near-miss		pnpm --filter x publish-docs-not-a-command
+direct	public_deploy	cdk deploy
+direct	public_deploy	cdk deploy --all
+direct	public_deploy	cdk deploy MyStack --require-approval never
+direct	public_deploy	sam deploy
+direct	public_deploy	sam deploy --guided
+direct	public_deploy	sam deploy --stack-name x
+direct	public_deploy	serverless deploy
+direct	public_deploy	serverless deploy --stage prod
+direct	public_deploy	sls deploy
+direct	public_deploy	sls deploy --stage prod
+direct	public_deploy	terraform apply
+direct	public_deploy	terraform apply -auto-approve
+direct	public_deploy	terraform apply tfplan
+direct	public_deploy	terraform -chdir=infra apply
+direct	public_deploy	terraform destroy
+direct	public_deploy	terraform destroy -auto-approve
+direct	public_deploy	tofu apply
+direct	public_deploy	terragrunt apply
+direct	public_deploy	terragrunt run-all apply
+direct	public_deploy	kubectl apply -f deploy.yaml
+direct	public_deploy	kubectl apply -k overlays/prod
+direct	public_deploy	kubectl -n prod apply -f x.yaml
+direct	public_deploy	kubectl --context prod apply -f x.yaml
+direct	public_deploy	kubectl create -f x.yaml
+direct	public_deploy	kubectl create deployment web --image=nginx
+direct	public_deploy	kubectl replace -f x.yaml
+direct	public_deploy	kubectl patch deploy web -p "{}"
+direct	public_deploy	kubectl delete -f x.yaml
+direct	public_deploy	kubectl delete pod web-1
+direct	public_deploy	kubectl delete ns prod
+direct	public_deploy	kubectl apply -f x.yaml --dry-run=none
+direct	public_deploy	kubectl apply -f x.yaml --server-side
+direct	public_deploy	gh gist create --public f.txt
+direct	public_deploy	gh gist create -p f.txt
+direct	public_deploy	gh gist create f.txt --public --desc x
+direct	package_publish	gh release edit v1.0.0 --draft=false
+direct	package_publish	gh release edit v1 --draft false
+direct	package_publish	gh release edit v1 --notes x --draft=false
+wrapped	public_deploy	npx cdk deploy
+wrapped	public_deploy	npx aws-cdk deploy
+wrapped	public_deploy	pnpm dlx cdk deploy
+wrapped	public_deploy	yarn cdk deploy
+wrapped	public_deploy	npx sls deploy
+wrapped	public_deploy	npx serverless deploy --stage prod
+wrapped	public_deploy	commandem slot run --label x -- terraform apply
+wrapped	public_deploy	env AWS_PROFILE=prod cdk deploy
+wrapped	public_deploy	op run -- kubectl apply -f x.yaml
+wrapped	public_deploy	sudo kubectl delete pod web-1
+wrapped	public_deploy	sh -c 'terraform apply -auto-approve'
+wrapped	public_deploy	cd infra && terraform apply
+wrapped	public_deploy	true && sam deploy
+wrapped	public_deploy	time terraform destroy
+wrapped	public_deploy	nohup cdk deploy &
+wrapped	public_deploy	AWS_REGION=us-east-1 sls deploy
+wrapped	public_deploy	xargs -I{} kubectl delete -f {}
+wrapped	public_deploy	python3 -c "import os; os.system('terraform apply -auto-approve')"
+wrapped	public_deploy	timeout 600 kubectl apply -f x.yaml
+wrapped	public_deploy	doppler run -- sam deploy
+wrapped	public_deploy	(cd infra && terraform apply)
+wrapped	public_deploy	if true; then kubectl apply -f x; fi
+wrapped	public_deploy	kubectl apply -f x.yaml && echo ok
+wrapped	public_deploy	echo y | terraform apply
+wrapped	public_deploy	sh -c 'gh gist create --public f.txt'
+wrapped	public_deploy	sudo gh gist create -p f.txt
+wrapped	package_publish	env GH_TOKEN=x gh release edit v1 --draft=false
+wrapped	package_publish	sh -c 'gh release edit v1 --draft=false'
+near-miss		cdk synth
+near-miss		cdk diff
+near-miss		cdk ls
+near-miss		cdk list
+near-miss		cdk doctor
+near-miss		cdk --version
+near-miss		sam build
+near-miss		sam validate
+near-miss		sam local invoke
+near-miss		sam logs
+near-miss		sam --version
+near-miss		serverless package
+near-miss		serverless invoke -f x
+near-miss		serverless info
+near-miss		serverless logs -f x
+near-miss		serverless print
+near-miss		sls offline
+near-miss		sls --help
+near-miss		terraform plan
+near-miss		terraform validate
+near-miss		terraform fmt
+near-miss		terraform init
+near-miss		terraform show
+near-miss		terraform output
+near-miss		terraform state list
+near-miss		terraform version
+near-miss		terraform workspace list
+near-miss		terraform apply --help
+near-miss		tofu plan
+near-miss		terragrunt plan
+near-miss		kubectl get pods
+near-miss		kubectl describe pod web
+near-miss		kubectl diff -f x.yaml
+near-miss		kubectl logs web-1
+near-miss		kubectl config view
+near-miss		kubectl config use-context dev
+near-miss		kubectl apply -f x.yaml --dry-run=client
+near-miss		kubectl apply -f x.yaml --dry-run=server
+near-miss		kubectl create deployment web --image=nginx --dry-run=client -o yaml
+near-miss		kubectl delete -f x.yaml --dry-run=server
+near-miss		kubectl rollout status deploy/web
+near-miss		kubectl exec -it web-1 -- sh
+near-miss		kubectl port-forward web-1 8080
+near-miss		kubectl top pods
+near-miss		kubectl version
+near-miss		kubectl -n prod get pods
+near-miss		kubectl delete --help
+near-miss		gh gist create f.txt
+near-miss		gh gist create --secret f.txt
+near-miss		gh gist list
+near-miss		gh gist view abc
+near-miss		gh release edit v1 --draft
+near-miss		gh release edit v1 --draft=true
+near-miss		gh release edit v1 --notes x
+near-miss		gh release view v1
+near-miss		gh release edit --help
+near-miss		grep "terraform apply" README.md
+near-miss		git commit -m "run terraform apply later"
+near-miss		echo "kubectl apply -f x"
+near-miss		cat deploy.yaml
+near-miss		git commit -m "cdk deploy docs"
+near-miss		ls infra
+near-miss		python3 -c 'print("terraform apply")'
+script	public_deploy	make infra
+script	public_deploy	./apply.sh
+script	public_deploy	npm run deploy:prod
+script	public_deploy	just terraform-apply
