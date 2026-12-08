@@ -58,7 +58,8 @@ final class AntigravityAccountProfilesTests: XCTestCase {
 
     func testCaveatIsShownForAntigravityOnlyAndHasNoEmDash() throws {
         let text = try XCTUnwrap(ProviderAccountView.addCaveat("antigravity"))
-        XCTAssertEqual(text, "Sign-in separation between Antigravity profiles is unverified.")
+        // The caveat follows the Accounts vocabulary used by the picker.
+        XCTAssertEqual(text, "Sign-in separation between Antigravity accounts is unverified.")
         XCTAssertFalse(text.contains("\u{2014}"))
         for other in ["claude", "codex", "gemini"] { XCTAssertNil(ProviderAccountView.addCaveat(other)) }
     }

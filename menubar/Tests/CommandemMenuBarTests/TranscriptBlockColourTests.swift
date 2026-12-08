@@ -245,12 +245,14 @@ final class TranscriptBlockColourTests: XCTestCase {
         let text = doc(twoColumn, style())
         let cells = TableBlocks.cells(text)
         XCTAssertGreaterThanOrEqual(TableBlocks.fillAlphaByRow(text).count, 2, "a header band and a zebra band")
-        // Every cell of a row carries the same fill, and the table spans its whole container.
+        // Every cell of a row carries the same fill, and native blocks size each column independently.
         for row in Set(cells.map(\.startingRow)) {
-            XCTAssertEqual(Set(cells.filter { $0.startingRow == row }.map { $0.backgroundColor?.alphaComponent ?? 0 }).count, 1)
+            let rowCells = cells.filter { $0.startingRow == row }
+            XCTAssertEqual(Set(rowCells.map(\.startingColumn)), [0, 1])
+            XCTAssertEqual(Set(rowCells.map { $0.backgroundColor?.alphaComponent ?? 0 }).count, 1)
         }
-        XCTAssertEqual(cells.first?.table.contentWidthValueType, .percentageValueType)
-        XCTAssertEqual(cells.first?.table.contentWidth ?? 0, 100)
+        XCTAssertEqual(cells.first?.table.numberOfColumns, 2)
+        XCTAssertEqual(cells.first?.table.contentWidth, 0, "AppKit sizes the table inside its margins")
         // A short row draws as wide as the table, a long one is never cut, nothing passes the container.
         XCTAssertEqual(BubbleLayoutManager.bandWidth(text: 60, span: 500, room: 700), 512)
         XCTAssertEqual(BubbleLayoutManager.bandWidth(text: 530, span: 500, room: 700), 530)
