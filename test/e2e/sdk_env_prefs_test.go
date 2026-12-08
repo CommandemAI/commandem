@@ -16,7 +16,7 @@ func TestSDKRegistryPrefsPersistAndRejectAgentWrites(t *testing.T) {
 			if _, errs, code := c.run("prefs", tc.key, tc.value); code != 0 {
 				t.Fatalf("set: exit %d: %s", code, errs)
 			}
-			for _, marker := range []string{"COMMANDEM_AGENT_RUN=1", "COMMANDEM_PLUGIN=1"} {
+			for _, marker := range []string{"COMMANDEM_AGENT_RUN=1", "COMMANDEM_PLUGIN=1", "COMMANDEM_CHAT_ADDRESS=lane-x", "COMMANDEM_CHAT_ROLE=worker"} {
 				if _, errs, code := c.runEnv([]string{marker}, "prefs", tc.key, "https://changed.example.test"); code == 0 || !strings.Contains(errs, "refused") {
 					t.Fatalf("restricted write: exit %d: %s", code, errs)
 				}
