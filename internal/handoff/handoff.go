@@ -29,6 +29,7 @@ package handoff
 
 import (
 	"fmt"
+	"github.com/CommandemAI/commandem/internal/gitro"
 	"os/exec"
 	"strings"
 	"time"
@@ -434,7 +435,7 @@ func gitCommits(workingDir string, n int) ([]Commit, error) {
 // unstaged) against HEAD, in `git diff --stat` form -- the "relevant files"
 // Paseo's template names, auto-populated instead of hand-typed.
 func gitDiffStat(workingDir string) (string, error) {
-	cmd := exec.Command("git", "-C", workingDir, "diff", "HEAD", "--stat")
+	cmd := gitro.Apply(exec.Command("git", "-C", workingDir, "diff", "HEAD", "--stat"))
 	out, err := cmd.Output()
 	if err != nil {
 		return "", err
