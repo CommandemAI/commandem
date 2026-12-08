@@ -319,6 +319,42 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
             XCTAssertTrue(f.calls("turns").isEmpty, "restart mode Off reattaches without spending a turn")
         }
     }
+    func testFailedRelaunchReopensEveryDrainedTabAfterTheLaunchJournalWasConsumed() async throws {
+        try await fixture(tabs: 6) { f in
+            let secondary = ChatRegistry.storageKey(for: f.project, secondary: true)
+            XCTAssertTrue(ChatTabStore.move(5, from: f.project, to: secondary, before: nil))
+            ChatTabStore.reloadForTesting()
+            XCTAssertEqual(ChatTabStore.currentOwner(of: f.keys[5]), secondary)
+
+            f.seed(f.keys.indices.map { f.observed($0) })
+            var trace: [String] = []
+            let journal = LiveChatRelaunchJournal(directory: f.directory, issue: { trace.append($0) })
+            let recovery = LiveChatRelaunchRecovery(journal: journal, trace: { trace.append($0) })
+            recovery.prepare()
+            LiveChatRelaunchRecovery.active = recovery
+            recovery.resume(model: f.model)
+            await recovery.waitForCompletion()
+            XCTAssertEqual(f.calls().count, f.keys.count, "The first launch must consume and restore the full frame")
+            guard f.calls().count == f.keys.count else { return }
+
+            await withCheckedContinuation { continuation in
+                ChatRegistry.shared.stopAllForQuit(boundSeconds: 2, forRelaunch: true) {
+                    continuation.resume()
+                }
+            }
+            recovery.recoverAfterFailedRelaunch()
+            recovery.recoverAfterFailedRelaunch()
+            await recovery.waitForCompletion()
+
+            let sessions = f.calls().compactMap { $0["sid"] as? String }
+            let starts = Dictionary(grouping: sessions, by: { $0 }).mapValues(\.count)
+            XCTAssertEqual(starts, Dictionary(uniqueKeysWithValues: f.keys.indices.map {
+                ("owned-relaunch-\($0)", 2)
+            }), "A failed helper must reopen each drained tab from this quit frame.\n" + trace.joined(separator: "\n"))
+            XCTAssertTrue(f.calls("turns").isEmpty, "Reattaching idle chats must not send new turns")
+        }
+    }
+
     func testRelaunchThenQuitPreservesActiveTabsAndBootstrapsAdmiralFirst() async throws {
         try await fixture(tabs: 2) { f in
             f.defaults.set(f.keys[1], forKey: AdmiralTab.namespaceKey)

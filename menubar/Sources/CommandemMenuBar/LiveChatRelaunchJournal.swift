@@ -14,7 +14,6 @@ final class LiveChatRelaunchJournal {
     private var previous: [Tab]?
     private var taken = false
     private var readReason: String?
-    private(set) var previousRecordedAt: Date?
     private var working = false
     private var live: [Tab] = []
     private var retained: [Tab] = []
@@ -46,7 +45,6 @@ final class LiveChatRelaunchJournal {
                 switch result {
                 case .valid(let frame):
                     value = frame.tabs
-                    previousRecordedAt = frame.recordedAt
                     if !frame.tabs.isEmpty {
                         retainedRecordedAt = min(retainedRecordedAt ?? frame.recordedAt, frame.recordedAt)
                     } else { readReason = "empty" }
@@ -83,6 +81,23 @@ final class LiveChatRelaunchJournal {
         let reason = readReason ?? (previous == nil ? "refused" : (previous?.isEmpty == true ? "empty" : nil))
         emit("taken=\(previous?.count ?? 0)" + (reason.map { " reason=" + $0 } ?? ""))
         return previous
+    }
+
+    /// A failed relaunch leaves this process alive after its current chats
+    /// drained. Keep their frozen records pending until recovery disposes of
+    /// each one, just as a cold start does with records read from disk.
+    func takeForFailedRelaunch() async -> [Tab]? {
+        prepare()
+        await loading?.value
+        guard previous != nil else { return nil }
+        let tabs = snapshotTabs()
+        guard tabs.count <= 128 else { return nil }
+        taken = true
+        retained = tabs
+        if !tabs.isEmpty && retainedRecordedAt == nil { retainedRecordedAt = Date() }
+        live = []
+        emit("taken=\(tabs.count) source=failed_relaunch")
+        return tabs
     }
 
     func claimContinuation(_ tab: Tab) async -> Bool {
@@ -136,15 +151,19 @@ final class LiveChatRelaunchJournal {
         if let issue { issue(fields) }
         else { Task.detached(priority: .utility) { ChatTrace.note("CHAT-RELAUNCH-JOURNAL " + fields) } }
     }
-    private func flush() {
-        guard initialized, previous != nil, !working, pending else { return }
-        pending = false
+    private func snapshotTabs() -> [Tab] {
         // Pending startup records win over incomplete spawn observations. Only
         // explicit disposition removes them, never an unrelated live snapshot.
-        let tabs = (retained + live.filter { tab in !retained.contains { $0.identity == tab.identity } }).sorted {
+        (retained + live.filter { tab in !retained.contains { $0.identity == tab.identity } }).sorted {
             $0.identity.map { $0.base64EncodedString() }.joined(separator: "/")
                 < $1.identity.map { $0.base64EncodedString() }.joined(separator: "/")
         }
+    }
+
+    private func flush() {
+        guard initialized, previous != nil, !working, pending else { return }
+        pending = false
+        let tabs = snapshotTabs()
         if lastWrite, persisted == tabs { finishQuit(true); return }
         guard tabs.count <= 128 else { lastWrite = false; report("snapshot_capacity_refused"); finishQuit(false); return }
         working = true
