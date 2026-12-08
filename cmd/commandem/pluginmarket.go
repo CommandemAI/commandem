@@ -174,11 +174,14 @@ func pluginsList(cmd *cobra.Command) int {
 			Managed bool   `json:"managed"`
 			Version string `json:"version,omitempty"`
 			SHA256  string `json:"sha256,omitempty"`
+			// Shadowed: a built-in verb has this name, so the plugin can
+			// never dispatch (the built-in wins).
+			Shadowed bool `json:"shadowed,omitempty"`
 		}
 		rows := make([]row, 0, len(names))
 		for _, n := range names {
 			e, ok := lock.Plugins[n]
-			rows = append(rows, row{Name: n, Managed: ok, Version: e.Version, SHA256: e.SHA256})
+			rows = append(rows, row{Name: n, Managed: ok, Version: e.Version, SHA256: e.SHA256, Shadowed: verbShadowed(n)})
 		}
 		return emitJSON(map[string]any{"dir": pluginDir(), "plugins": rows, "count": len(rows)})
 	}
@@ -189,6 +192,10 @@ func pluginsList(cmd *cobra.Command) int {
 	}
 	fmt.Printf("commandem: plugins (%s)\n\n", pluginDir())
 	for _, n := range names {
+		if verbShadowed(n) {
+			fmt.Printf("  commandem %-20s %-9s never runs: a built-in verb has this name; rename the file\n", n, "")
+			continue
+		}
 		if e, ok := lock.Plugins[n]; ok {
 			fmt.Printf("  commandem %-20s v%-8s marketplace (by %s)\n", n, e.Version, orDash(e.Submitter))
 		} else {
