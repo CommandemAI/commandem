@@ -19,10 +19,11 @@ import (
 )
 
 const (
-	NamedSchemaVersion    = 1
-	MaxNames              = 128
-	MaxPreferenceKeyBytes = 4096
-	maxNamesBytes         = 1 << 20
+	NamedSchemaVersion        = 1
+	nameRegistrySchemaVersion = 2
+	MaxNames                  = 128
+	MaxPreferenceKeyBytes     = 4096
+	maxNamesBytes             = 1 << 20
 )
 
 var laneNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,47}$`)
@@ -155,6 +156,7 @@ type NameBinding struct {
 	AliasFor      string    `json:"alias_for,omitempty"`
 	Project       string    `json:"project"`
 	PreferenceKey string    `json:"preference_key"`
+	LaneKey       string    `json:"lane_key,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
 	// Origin is "auto" when `announce name ensure` allocated the name. Absent
 	// (every older file, every hand-set or renamed name) is never read as
@@ -183,7 +185,8 @@ func validPreferenceKey(project, key string) bool {
 }
 
 func validBinding(b NameBinding) bool {
-	return ValidName(b.Name) && validPreferenceKey(b.Project, b.PreferenceKey) && !b.CreatedAt.IsZero()
+	return ValidName(b.Name) && validPreferenceKey(b.Project, b.PreferenceKey) &&
+		(b.LaneKey == "" || b.LaneKey == b.PreferenceKey) && !b.CreatedAt.IsZero()
 }
 
 // SetName creates a name or returns its unchanged existing exact binding.
@@ -205,6 +208,9 @@ func RebindName(b NameBinding) (NameBinding, error) {
 }
 
 func setNameWithTrace(b NameBinding, trace *mailboxLockTrace, rebind bool) (NameBinding, error) {
+	if b.LaneKey == "" {
+		b.LaneKey = b.PreferenceKey
+	}
 	if b.CreatedAt.IsZero() {
 		b.CreatedAt = time.Now().UTC()
 	}
@@ -242,7 +248,7 @@ func setNameWithTrace(b NameBinding, trace *mailboxLockTrace, rebind bool) (Name
 	}
 	bindings = append(bindings, b)
 	sort.Slice(bindings, func(i, j int) bool { return bindings[i].Name < bindings[j].Name })
-	data, err := json.MarshalIndent(nameRegistry{NamedSchemaVersion, bindings}, "", "  ")
+	data, err := json.MarshalIndent(nameRegistry{nameRegistrySchemaVersion, bindings}, "", "  ")
 	if err != nil {
 		return NameBinding{}, err
 	}
@@ -290,11 +296,19 @@ func readNames(path string) ([]NameBinding, error) {
 		return nil, err
 	}
 	var registry nameRegistry
-	if json.Unmarshal(data, &registry) != nil || registry.SchemaVersion != NamedSchemaVersion || registry.Bindings == nil || len(registry.Bindings) > MaxNames {
+	if json.Unmarshal(data, &registry) != nil ||
+		(registry.SchemaVersion != NamedSchemaVersion && registry.SchemaVersion != nameRegistrySchemaVersion) ||
+		registry.Bindings == nil || len(registry.Bindings) > MaxNames {
 		return nil, errors.New("announce: invalid lane name registry")
 	}
 	seen := make(map[string]bool)
-	for _, b := range registry.Bindings {
+	for i, b := range registry.Bindings {
+		// The v1 registry already stored an authoritative tab key. No
+		// session address or live process can change that binding.
+		if b.LaneKey == "" {
+			b.LaneKey = b.PreferenceKey
+			registry.Bindings[i] = b
+		}
 		if !validBinding(b) || seen[b.Name] {
 			return nil, errors.New("announce: invalid or duplicate lane name binding")
 		}

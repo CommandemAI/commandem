@@ -11,6 +11,7 @@ func TestStageNamedPinnedRejectsReboundRawKey(t *testing.T) {
 	expected := bindFixture(t, "planner")
 	current := expected
 	current.PreferenceKey = "Fixture\x01secondary\x01tab:work"
+	current.LaneKey = current.PreferenceKey
 	if _, err := RebindName(current); err != nil {
 		t.Fatal(err)
 	}

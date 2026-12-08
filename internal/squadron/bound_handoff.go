@@ -108,4 +108,7 @@ func (s *Squadron) setVerifiedLane(memberID, key string) {
 		s.TrustedMemberLanes = make(map[string]string)
 	}
 	s.TrustedMemberLanes[memberID] = key
+	if member := s.Member(memberID); member != nil {
+		member.LaneKey = key
+	}
 }

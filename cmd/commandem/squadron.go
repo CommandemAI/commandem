@@ -70,8 +70,9 @@ func cmdSquadron(cmd *cobra.Command, args []string) int {
 	if cmd.Flags().Changed("ready") && action != "beat" {
 		return squadronUsage("--ready requires squadron beat.")
 	}
-	if action != "bind" && (cmd.Flags().Changed("confirm") || cmd.Flags().Changed("lane-key")) {
-		return squadronUsage("--confirm and --lane-key require squadron bind.")
+	if (action != "bind" && cmd.Flags().Changed("confirm")) ||
+		(action != "bind" && action != "join" && cmd.Flags().Changed("lane-key")) {
+		return squadronUsage("--confirm requires squadron bind; --lane-key requires squadron bind or join.")
 	}
 	switch action {
 	case "new":
@@ -331,7 +332,7 @@ func squadronDepsFor(brief bool) squadron.Deps {
 		},
 		ClaimInventoryKnown: func(m squadron.Member) bool {
 			hasDir := m.WorkbenchDir != ""
-			hasSession := m.SessionID != "" || m.ChatAddress != ""
+			hasSession := m.LaneKey != "" || m.SessionID != "" || m.ChatAddress != ""
 			if hasDir {
 				readCwds()
 			}
@@ -389,7 +390,8 @@ func squadronDepsFor(brief bool) squadron.Deps {
 }
 
 func squadronView(sq *squadron.Squadron) squadron.View {
-	return squadron.Derive(sq, time.Now(), squadronDeps())
+	squadronMigrateLaneKeys(sq)
+	return squadronLaneView(squadron.Derive(sq, time.Now(), squadronDeps()))
 }
 
 // squadronShowView is the `show` view: squadronView plus the per-member
@@ -400,7 +402,8 @@ func squadronShowView(ctx context.Context, sq *squadron.Squadron) squadron.View 
 	d.Workspace = true
 	d.Build = squadronBuildProbe()
 	d.WorkbenchState = squadronWorkspaceLeaseState(sq.Project, now)
-	return deriveSquadronCloseView(sq, now, d, func() context.Context { return ctx })
+	squadronMigrateLaneKeys(sq)
+	return squadronLaneView(deriveSquadronCloseView(sq, now, d, func() context.Context { return ctx }))
 }
 
 // squadronBuildProbe reads the build slots once and reports a running job whose
@@ -436,11 +439,12 @@ func squadronUpdate(id string, mutate func(*squadron.Squadron) error) error {
 	tab := strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_PREFERENCE_KEY"))
 	return squadron.Open().Update(id, func(s *squadron.Squadron) error {
 		prior := s.OriginChatTab
+		migrated := squadronMigrateLaneKeys(s)
 		if address != "" && tab != "" {
 			_ = s.UpgradeOrigin(address, tab)
 		}
 		err := mutate(s)
-		if s.OriginChatTab != prior && errors.Is(err, squadron.ErrSkipWrite) {
+		if (migrated || s.OriginChatTab != prior) && errors.Is(err, squadron.ErrSkipWrite) {
 			return nil
 		}
 		return err
@@ -499,7 +503,18 @@ func squadronNew(cmd *cobra.Command, rest []string) int {
 			ci.ChatAddress = chatAddress
 		}
 		ci.SessionID = squadronCallerSession(ci.ChatAddress)
-		if _, err := sq.Join(ci, now); err != nil {
+		ci.LaneKey = verifiedSquadronLaneKey()
+		if ci.LaneKey != "" {
+			if _, err := squadronResolveProjectLane(sq.Project, ci.LaneKey); err != nil {
+				return squadronErr(err)
+			}
+			if _, err := sq.JoinWithVerifiedLane(ci, ci.LaneKey, now); err != nil {
+				return squadronErr(err)
+			}
+			if err := sq.BindCoordinator(ci.ID, ci.LaneKey, now); err != nil {
+				return squadronErr(err)
+			}
+		} else if _, err := sq.Join(ci, now); err != nil {
 			return squadronErr(err)
 		}
 	}
@@ -679,7 +694,14 @@ func squadronJoin(cmd *cobra.Command, rest []string) int {
 	var warns []squadron.ClaimWarning
 	err := squadronUpdate(sq.ID, func(s *squadron.Squadron) error {
 		var err error
-		warns, err = joinSquadronMember(s, in, time.Now(), verifiedSquadronLaneKey)
+		if err := squadronJoinLane(cmd, s, &in); err != nil {
+			return err
+		}
+		observe := verifiedSquadronLaneKey
+		if cmd.Flags().Changed("lane-key") {
+			observe = func() string { return in.LaneKey }
+		}
+		warns, err = joinSquadronMember(s, in, time.Now(), observe)
 		return err
 	})
 	if err != nil {
@@ -829,6 +851,9 @@ func squadronBeat(cmd *cobra.Command, rest []string) int {
 		}()
 		if autoJoin && s.Member(member) == nil && !s.Closed() {
 			ji := squadronJoinFromFlags(cmd, member)
+			if err := squadronJoinLane(cmd, s, &ji); err != nil {
+				return err
+			}
 			if in.Task != nil {
 				ji.Task = *in.Task
 			}
@@ -844,6 +869,16 @@ func squadronBeat(cmd *cobra.Command, rest []string) int {
 			if current == nil || current.WorkbenchDir != dir {
 				return fmt.Errorf("squadron member's workbench changed before READY could be saved")
 			}
+		}
+		if m := s.Member(member); m != nil && m.LaneKey != "" {
+			if caller := verifiedSquadronLaneKey(); caller != m.LaneKey {
+				return fmt.Errorf("member %q can only beat from lane key %q", member, m.LaneKey)
+			}
+			lane, err := squadronResolveProjectLane(s.Project, m.LaneKey)
+			if err != nil {
+				return err
+			}
+			in.ChatAddress, in.SessionID = lane.Address, lane.SessionID
 		}
 		changed, w, err := s.Beat(in, now)
 		warns = w
@@ -1512,24 +1547,27 @@ func squadronSendStopNote(sq *squadron.Squadron, member string) string {
 	return "delivered to the coordinator at " + address
 }
 
-// squadronLeadAddress resolves the lead lane's chat address. A bound
-// coordinator must have one verified live lane; otherwise the member's recorded
-// address stands. why is non-empty (a "recorded only" line) when none resolves.
+// squadronLeadAddress resolves a durable key on every delivery. Address
+// attributes from earlier sessions never authorize a destination.
 func squadronLeadAddress(current *squadron.Squadron) (address string, bound bool, why string) {
 	bound = current.CoordinatorBinding != nil
-	if bound {
-		lane, ok := laneid.ResolveLiveLaneKey(current.VerifiedCoordinatorLaneKey())
-		if !ok {
-			return "", bound, "recorded in the squadron only; the bound coordinator has no unique verified live address, so it was not delivered"
+	key := current.VerifiedCoordinatorLaneKey()
+	if !bound {
+		if coord := current.Member(current.CurrentCoordinator()); coord != nil {
+			key = coord.LaneKey
+			if key == "" {
+				key = squadronLegacyLaneKey(squadronLedgerLanes(), *coord, current.Project)
+			}
 		}
-		address = *lane.Address
-	} else if coord := current.Member(current.CurrentCoordinator()); coord != nil {
-		address = coord.ChatAddress
 	}
-	if address == "" {
-		return "", bound, "recorded in the squadron only; the coordinator has no chat address recorded, so it was not delivered"
+	if key == "" {
+		return "", bound, "recorded in the squadron only; the coordinator lane key is unresolved"
 	}
-	return address, bound, ""
+	lane, err := squadronResolveProjectLane(current.Project, key)
+	if err != nil {
+		return "", bound, "recorded in the squadron only; " + err.Error()
+	}
+	return *lane.Address, true, ""
 }
 
 // squadronKillTree ends pid and its descendants, leaf first, SIGTERM then
@@ -1684,6 +1722,19 @@ func squadronJoinOnTake(baseName string, r takeResult) squadronEnrollment {
 // row counts only when its pid is alive and, when the ledger recorded a start
 // time, that start time still matches (pid reuse).
 func squadronSessionProcess(lanes []chatlanes.Entry, m squadron.Member, alive func(int) bool, lstart func(int) string) (int, bool) {
+	if m.LaneKey == "" {
+		m.LaneKey = squadronLegacyLaneKey(lanes, m, "")
+	}
+	if m.LaneKey != "" {
+		lane, ok := laneid.ResolveKey(m.LaneKey, lanes, func(pid int, birth string) bool {
+			return alive(pid) && strings.Join(strings.Fields(lstart(pid)), " ") == strings.Join(strings.Fields(birth), " ")
+		})
+		if !ok {
+			return 0, false
+		}
+		return int(*lane.PID), true
+	}
+
 	for _, e := range lanes {
 		match := (m.SessionID != "" && e.SessionID != nil && *e.SessionID == m.SessionID) ||
 			(m.ChatAddress != "" && e.Address != nil && *e.Address == m.ChatAddress) ||

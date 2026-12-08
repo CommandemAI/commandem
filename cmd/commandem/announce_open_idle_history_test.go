@@ -15,9 +15,10 @@ import (
 // a note; the exact private store tree is checked even on assertion failure.
 func TestAnnounceHistoryExplainsStoredNoteWaitingForOpenTabStart(t *testing.T) {
 	f := namedBaselineFixture(t)
-	namedBaselineLedger(t, f, "")
+	namedBaselineLedger(t, f, namedBaselineAddressA)
 	const body = "SYNTHETIC_IDLE_WAIT_BODY_NOT_FOR_HISTORY"
 	id := namedBaselineStage(t, body)
+	namedBaselineLedger(t, f, "")
 	payload := map[string]any{"schema_version": 1, "owner_pid": 4201, "owner_lstart": "fixture-owner-birth", "observed_at": time.Now().UTC().Format(time.RFC3339Nano), "tabs": []map[string]any{{"project": namedBaselineProject, "preference_key": namedBaselineKey, "agent": "codex", "chat_started": false}}}
 	raw, err := json.Marshal(payload)
 	if err != nil {
@@ -67,8 +68,9 @@ func TestAnnounceHistoryExplainsStoredNoteWaitingForOpenTabStart(t *testing.T) {
 
 func TestAnnounceHistoryDoesNotClaimNameOnlyTabIsOpen(t *testing.T) {
 	f := namedBaselineFixture(t)
-	namedBaselineLedger(t, f, "")
+	namedBaselineLedger(t, f, namedBaselineAddressA)
 	_ = namedBaselineStage(t, "SYNTHETIC_CLOSED_NAME_NOTE")
+	namedBaselineLedger(t, f, "")
 	before := chatLanesTree(t, f.home)
 	defer chatLanesTreeUnchanged(t, f.home, before)
 	result := namedCLIRequireSuccess(t, false, "announce", "--history", "--json")
