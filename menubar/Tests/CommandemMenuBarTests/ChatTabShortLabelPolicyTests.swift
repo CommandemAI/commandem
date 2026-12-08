@@ -133,4 +133,15 @@ final class ChatTabShortLabelPolicyTests: XCTestCase {
         XCTAssertEqual(result.metrics.modelUTF16UnitsInspected, 129 * 2)
         XCTAssertEqual(result.metrics.tokenVisits, 0)
     }
+
+    /// Trigger: owner screenshot 2026-12-07 -- a Grok tab read "Grok Build
+    /// (experim...". The no-model fallback used the raw agent label, whose
+    /// "(experimental)" tail belongs to Settings and the picker, not the tab.
+    func testGrokWithoutModelCaptionsAsBrandOnly() {
+        let result = ChatTabShortLabel.labels(for: [
+            .init(id: 1, agent: "grok", agentLabel: "Grok Build (experimental)"),
+            .init(id: 2, agent: "grok", agentLabel: "Grok Build (experimental)", modelLabel: "default")
+        ])
+        XCTAssertEqual(result.map(\.caption), ["Grok", "Grok 2"])
+    }
 }
