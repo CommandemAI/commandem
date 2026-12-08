@@ -462,6 +462,12 @@ struct ComposerProviderPill: View {
                 items.append(row)
             }
         }
+        // YOLO is a toggle on Claude's Custom auto, never a mode (m-9f0d252a).
+        if agent == "claude", effective == "bypassPermissions", let chat {
+            items.append(.separator)
+            items.append(.init(title: ChatYOLO.labels["toggle"] ?? "", checked: chat.yoloActive,
+                               action: { chat.toggleYOLO() }))
+        }
         return items
     }
 

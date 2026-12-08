@@ -89,3 +89,16 @@ func TestYOLOGuardStateOnlyForCustomAuto(t *testing.T) {
 		t.Fatal("a Custom auto tab needs a YOLO state")
 	}
 }
+
+// The exact line shape the app sends (ChatYOLO.line, sorted keys, ISO 8601).
+func TestYOLOGuardParsesTheAppLine(t *testing.T) {
+	f := newFullAccessFixture(t, AutonomyFull, true, "")
+	f.g.yolo = newYOLOState(timedgrant.NewStore(filepath.Join(f.state, "yolo_grants.json"), nil), nil)
+	exp := time.Now().Add(time.Hour).UTC().Format("2006-01-02T15:04:05Z")
+	line := `{"grant":{"created_at":"2026-12-08T12:00:00Z","expires_at":"` + exp + `","id":"yolo-app","scope":"tab"},"op":"on","type":"yolo"}`
+	var notices []string
+	handleYOLOLine([]byte(line), customAutoOpts(), f.g, func(e ChatEvent) { notices = append(notices, e.Text) })
+	if d := f.ask(t, "Bash", map[string]string{"command": "ssh -V"}); d.Decision != "allow" {
+		t.Fatalf("YOLO_APP_LINE_NOT_ARMED: %+v %v", d, notices)
+	}
+}
