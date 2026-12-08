@@ -170,10 +170,14 @@ func IdleLaneTriggers(now time.Time, minutes int, lanes []AdmIdleLane, work []Ad
 
 // Some roadmap titles spell out a release or owner prerequisite. Match
 // complete gate clauses so ordinary mentions of approval or owners stay ready.
-const idleGateEnd = `[ \t]*(?:$|[,;:).!?—–])`
+// A "(trigger: ...)" clause names an event the task waits on; an idle wake
+// ranked "AFTER THE BETA SHIPS (trigger: ...)" as ready because "(" did not
+// end a gate clause (2026-12-09).
+const idleGateEnd = `[ \t]*(?:$|[,;:().!?—–])`
 
 var idleTaskDeferral = regexp.MustCompile(
 	`(?i)\b(?:(?:after|when)[ \t]+[^,;:().!?—–\r\n]{1,80}?[ \t]+ships|when[ \t]+approved|after[ \t]+(?:authorization|(?:co-author[ \t]+)?sign-off))` + idleGateEnd +
+		`|\([ \t]*trigger[ \t]*:` +
 		`|(?:^|[.!?;:(—–])[ \t]*needs[ \t]+owner(?:[ \t]+(?:approval|decision|sign[ -]?off))?` + idleGateEnd,
 )
 
