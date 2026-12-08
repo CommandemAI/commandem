@@ -177,7 +177,7 @@ func handleYOLOLine(line []byte, opts ChatOpts, gate *permGate, emit func(ChatEv
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "YOLO refused: " + err.Error()})
 			return true
 		}
-		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: yoloStartNotice(l.Grant)})
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: yoloStartNotice(g)})
 	case "off":
 		gate.yolo.off(timedgrant.EndOwnerOff)
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: yoloEndNotice(timedgrant.EndOwnerOff)})
@@ -201,7 +201,7 @@ func yoloStartNotice(g timedgrant.Grant) string {
 // yoloDecide runs before the gate's floor and ask logic while a grant is
 // live. It returns true when it wrote the decision. A card verdict returns
 // false: the call goes on to the gate's own approval-list card.
-func (g *permGate) yoloDecide(tool, command, filePath string, eff policy.Effective, sourceErr error, repairReason string) (handled bool, d permDecision, entry auditEntry) {
+func (g *permGate) yoloDecide(tool, command, filePath string, eff policy.Effective, sourceErr error, repairReason string, actions ...policy.GrantAction) (handled bool, d permDecision, entry auditEntry) {
 	if g.yolo == nil {
 		return false, d, entry
 	}
@@ -234,9 +234,19 @@ func (g *permGate) yoloDecide(tool, command, filePath string, eff policy.Effecti
 	_, in.OwnerAsk = policyAskMatch(eff, tool, command)
 	// An owner Deny beats YOLO on its own, not only because an earlier gate
 	// step refused it: the session's rules and the live policy both count.
-	if command != "" {
-		in.OwnerDenied = explicitCommandDenied(eff, command) ||
-			(g.workingDir != "" && sharedDenied(g.workingDir, []policy.GrantAction{{Kind: "command", Resource: command}}))
+	// actions are the gate's own (sharedActions): WebFetch and file targets
+	// count, not only a raw Bash command.
+	all := append([]policy.GrantAction(nil), actions...)
+	query := command
+	if tool == "WebFetch" {
+		query = "WebFetch" // the gate's own policy query for this tool
+	}
+	if query != "" {
+		in.OwnerDenied = explicitCommandDenied(eff, query)
+		all = append(all, policy.GrantAction{Kind: "command", Resource: query})
+	}
+	if !in.OwnerDenied && g.workingDir != "" && len(all) > 0 {
+		in.OwnerDenied = sharedDenied(g.workingDir, all)
 	}
 	if repairReason != "" {
 		return false, d, entry // a policy repair goes to the owner as usual
@@ -264,4 +274,12 @@ func newChatYOLOState(opts ChatOpts, supportDir string) *yoloState {
 		return nil
 	}
 	return newYOLOState(timedgrant.NewStore(filepath.Join(supportDir, "yolo_grants.json"), nil), nil)
+}
+
+// endChat ends this chat's grant when the chat process exits, so its record
+// never reads as live after the tab is gone.
+func (y *yoloState) endChat() {
+	if y != nil {
+		y.off(timedgrant.EndChatEnded)
+	}
 }

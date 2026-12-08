@@ -1145,6 +1145,27 @@ enum Snapshot {
         }
     }
 
+    /// The YOLO row in a Claude Custom auto chat's Access menu, on (m-9f0d252a).
+    static func renderClaudeYOLOAccessMenuSample(into dir: String) {
+        let chat = CommandemChat()
+        chat.yoloActive = true
+        let rows = ComposerProviderPill.accessMenuItems(agent: "claude", mode: .constant("bypassPermissions"), chat: chat)
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("claude-yolo-access-menu-\(suffix)", into: dir, size: CGSize(width: 352, height: 300)) {
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(rows.indices, id: \.self) { index in
+                        let row = rows[index]
+                        Text((row.checked ? "\u{2713} " : "   ") + row.title)
+                            .font(row.isHeader ? .headline : .body)
+                            .foregroundStyle(row.disabled ? Color.secondary : Color.primary)
+                    }
+                }
+                .frame(width: 320, alignment: .leading)
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     static func renderComposerV2Samples(into dir: String) {
         // The real session-event seam persists picks. Keep those fixture-only
         // writes in an explicitly private suite, never the owner's defaults.
@@ -3204,6 +3225,7 @@ enum Snapshot {
         renderComposerV2Samples(into: dir)
         renderComposerAccessSamples(into: dir)
         renderGeminiAccessMenuSample(into: dir)
+        renderClaudeYOLOAccessMenuSample(into: dir)
         renderComposerMetricClaritySamples(into: dir)
         renderComposerRefinementSamples(into: dir)
         renderPrivacyRefusalSamples(into: dir)
