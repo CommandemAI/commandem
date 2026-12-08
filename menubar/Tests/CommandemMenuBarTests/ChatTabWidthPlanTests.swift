@@ -194,4 +194,22 @@ extension ChatTabWidthPlanTests {
                                                availableWidth: available - 1, spacing: spacing)
         XCTAssertTrue(tooNarrow.overflowing, "scrolling starts only when even icon-only tabs do not fit")
     }
+
+    /// Trigger: owner screenshot 2026-12-07 -- a Codex tab showed its icon
+    /// only while a Grok tab beside it kept a long caption. Mechanism: the
+    /// compress step shrank every chip's slack by one shared ratio, so a short
+    /// natural width (Codex, about 85) fell under `captionMinWidth` while long
+    /// chips stayed wide. A chip that fits its caption must keep it while any
+    /// other chip is still wider than it.
+    func testShortCaptionKeepsItsCaptionWhileLongerChipsShrink() {
+        let natural: [CGFloat] = [85, 230, 230]
+        let available: CGFloat = 85 + 160 + 160 + spacing * 2
+        let result = ChatTabWidthPlan.plan(naturalWidths: natural, selectedIndex: nil,
+                                            availableWidth: available, spacing: spacing)
+        XCTAssertFalse(result.overflowing)
+        XCTAssertGreaterThanOrEqual(result.widths[0], ChatTabWidthPlan.captionMinWidth,
+                                    "the short chip must not drop to icon-only while longer chips stay wide")
+        XCTAssertEqual(result.widths[0], 85, accuracy: 0.01)
+        XCTAssertEqual(result.widths.reduce(0, +) + spacing * 2, available, accuracy: 0.01)
+    }
 }
