@@ -54,6 +54,19 @@ func LookupRequired(repo, agent string) (*State, error) {
 	return state, nil
 }
 
+// lookupSlotOrRequired is LookupRequired that also resolves a reused pool slot
+// by its folder, so land finds what `workbench ls` lists.
+func lookupSlotOrRequired(repo, baseProject, agent string) (*State, error) {
+	state, err := LookupSlot(repo, baseProject, agent)
+	if err != nil {
+		return nil, err
+	}
+	if state == nil {
+		return nil, fmt.Errorf("no workbench for %q; create it with `commandem workbench new %s`.", agent, agent)
+	}
+	return state, nil
+}
+
 // LookupSlot resolves a pool slot ("claude-5") by its folder under DirFor's
 // layout when no worktree sits on the slot's own agent/<slot> branch: a
 // reused slot works on a task branch (agent/claude-5-error-leak-sweep-2), so
