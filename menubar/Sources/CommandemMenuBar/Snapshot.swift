@@ -2958,6 +2958,12 @@ enum Snapshot {
             renderChatTabSearchSamples(into: dir)
             return
         }
+        // COMMANDEM_SNAPSHOT_ONLY=chat-tab-identity: the role and @name captions.
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "chat-tab-identity" {
+            setenv("COMMANDEM_SNAPSHOT_ONLY", "chat-tabs-role-handle", 1)
+            renderChatTabSearchSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "chat-tab-captions" {
             setenv("COMMANDEM_SNAPSHOT_ONLY", "chat-tabs-brand-family", 1)
             renderChatTabSearchSamples(into: dir)

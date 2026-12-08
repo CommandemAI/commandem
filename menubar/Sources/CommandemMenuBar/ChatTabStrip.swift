@@ -121,18 +121,47 @@ struct ChatTabStrip: View {
         /// for brand plus family shows (owner decision 2026-11-27). Nil for a
         /// custom caption, a file tab and a caption of one word.
         var familyTitle: String? = nil
+        /// The lane's permanent @name (without "@"), read from the in-memory
+        /// name cache; nil until the registry has answered. Never fetched here.
+        var handle: String? = nil
+        /// The tab's project and preference key, so the strip can fill `handle`
+        /// from the cache when the registry answers after the items were built.
+        var nameKey: ChatTabHandleCache.Key? = nil
+
+        /// Role and @name, e.g. "Coordinator @commandem-coord". Nil for a file
+        /// tab or a lane with neither.
+        var identity: ChatTabShortLabel.Identity? {
+            guard filePath == nil else { return nil }
+            return ChatTabShortLabel.identity(roleTitle: OperatorNoteRoles.role(roleID)?.title, handle: handle)
+        }
+
+        /// What an owner-named or role-less chip shows. An owner's own caption
+        /// outranks the role and @name; those stay in the tooltip.
+        private var showsIdentity: Bool { identity != nil && !customCaption }
 
         /// Captions and detail have different budgets. Keep the full title for
         /// hover/accessibility, but never let one prompt or filename own the strip.
         var displayTitle: String {
             if filePath != nil { return ChatTabShortLabel.legacyCaption(title, isFile: true) }
+            if showsIdentity, let identity { return identity.caption }
             return shortTitle ?? ChatTabShortLabel.legacyCaption(title)
         }
 
-        /// The hover text. When the chip may show the family alone, the full
-        /// caption leads it, so nothing is lost by the shortening.
+        /// The narrower caption a cramped chip falls back to: the @name or the
+        /// role alone for an identified lane, else the family alone.
+        var narrowTitle: String? { showsIdentity ? identity?.compact : familyTitle }
+
+        /// The last resort before the icon alone: the brand caption, for a chip
+        /// whose full text is the role and @name.
+        var brandTitle: String? { showsIdentity ? (shortTitle ?? ChatTabShortLabel.legacyCaption(title)) : nil }
+
+        /// The hover text. When the chip may show a shorter caption, the full
+        /// caption leads it, so nothing is lost by the shortening; the full
+        /// role and @name always lead when the lane has them.
         var helpText: String {
-            guard familyTitle != nil, filePath == nil else { return baseHelpText }
+            guard filePath == nil else { return baseHelpText }
+            if let identity { return identity.full + "\n" + baseHelpText }
+            guard familyTitle != nil else { return baseHelpText }
             return displayTitle + "\n" + baseHelpText
         }
 
@@ -163,6 +192,8 @@ struct ChatTabStrip: View {
     }
 
     let items: [Item]
+    /// Fills a handle that arrived after the items were built; a dictionary read.
+    @ObservedObject private var handles = ChatTabHandleCache.shared
     let selected: Int
     let onSelect: (Int) -> Void
     let onClose: (Int) -> Void
@@ -267,7 +298,7 @@ struct ChatTabStrip: View {
     /// drag (a strict improvement over the old `dropTargetID` design).
     var body: some View {
         let _ = RenderWatch.tick("ChatTabStrip", context: renderContext)
-        ChatTabBarHost(items: items, selected: selected, paneKey: paneKey,
+        ChatTabBarHost(items: resolvedItems, selected: selected, paneKey: paneKey,
                        onSelect: onSelect, onClose: onClose, onAdd: onAdd,
                        closable: closable, onMove: onMove,
                        onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
@@ -275,6 +306,16 @@ struct ChatTabStrip: View {
                        tabNameLookup: tabNameLookup, tabNameIdentity: tabNameIdentity,
                                  nameCopyFeedback: nameCopyFeedback)
             .background { OpenChatTabNameRegistration(targets: openTabNames, register: registerTabName) }
+    }
+
+    /// Items with any missing @name taken from the in-memory cache.
+    private var resolvedItems: [Item] {
+        items.map { item in
+            guard item.handle == nil, let key = item.nameKey, let name = handles.handle(for: key) else { return item }
+            var copy = item
+            copy.handle = name
+            return copy
+        }
     }
 
     /// A chat tab titles itself by its OWN agent (owner, 2026-10-06: "change
@@ -293,6 +334,8 @@ struct ChatTabStrip: View {
                       label: (Int, String) -> String = { _, fallback in fallback },
                       name: ((Int) -> ChatTabShortLabel.Name)? = nil,
                       roleID: (Int) -> String? = { _ in nil },
+                      handle: (Int) -> String? = { _ in nil },
+                      nameKey: (Int) -> ChatTabHandleCache.Key? = { _ in nil },
                       needsYou: (Int) -> Bool = { _ in false },
                       failed: (Int) -> Bool = { _ in false },
                       lastActive: (Int) -> Date? = { _ in nil }) -> [Item] {
@@ -323,7 +366,8 @@ struct ChatTabStrip: View {
                         modelLabel: local == nil ? model : local?.model, effort: effort(id), personaDetail: personaDetail(id),
                         customCaption: { if case .custom? = explicitName { return true }; return false }(), roleID: roleID(id),
                         localModelDetail: local?.tooltip, needsYou: needsYou(id),
-                        failed: failed(id), lastActive: lastActive(id))
+                        failed: failed(id), lastActive: lastActive(id),
+                        handle: handle(id), nameKey: nameKey(id))
         }
         let chatIndices = items.indices.filter { items[$0].filePath == nil }
         let labels = ChatTabShortLabel.labels(for: chatIndices.map { index in

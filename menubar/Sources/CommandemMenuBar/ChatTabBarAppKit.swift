@@ -1078,6 +1078,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     /// Brand plus family, and the family alone for a chip too narrow for it.
     private var fullCaption = ""
     private var familyCaption: String?
+    private var brandCaption: String?
     private var selectedForAppearance = false
     /// Icon-only presentation (width below `ChatTabWidthPlan.captionMinWidth`):
     /// caption hidden, its constraints off, icon centered, close button only
@@ -1187,7 +1188,12 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         let wasNarrow = narrow
         if wasActive { exactWidthConstraint.isActive = false }
         if wasNarrow { setNarrow(false) }
+        // A chip already shortened by layout() must still report the width of
+        // its full caption, or it could never grow back to show it.
+        let shown = titleField.stringValue
+        if !titleField.isHidden, shown != fullCaption { titleField.stringValue = fullCaption }
         let width = fittingSize.width
+        if titleField.stringValue != shown { titleField.stringValue = shown }
         if wasNarrow { setNarrow(true) }
         if wasActive { exactWidthConstraint.isActive = true }
         return width
@@ -1362,7 +1368,8 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             ])
         }
         fullCaption = ChatTargetCaption.nativeLabel(item.displayTitle)
-        familyCaption = item.familyTitle.map { ChatTargetCaption.nativeLabel($0) }
+        familyCaption = item.narrowTitle.map { ChatTargetCaption.nativeLabel($0) }
+        brandCaption = item.brandTitle.map { ChatTargetCaption.nativeLabel($0) }
         titleField.stringValue = fullCaption
         titleField.font = .systemFont(ofSize: 12)
         titleField.textColor = .labelColor
@@ -1478,7 +1485,14 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         let available = bounds.width - ChatTabWidthPlan.chipChromeWidth
         let font = titleField.font ?? .systemFont(ofSize: 12)
         let fullWidth = (fullCaption as NSString).size(withAttributes: [.font: font]).width
-        let wanted = fullWidth > available + 0.5 ? family : fullCaption
+        var wanted = fullCaption
+        if fullWidth > available + 0.5 {
+            wanted = family
+            // A role and @name chip whose @name alone still overflows falls
+            // back to the brand caption.
+            if let brand = brandCaption,
+               (family as NSString).size(withAttributes: [.font: font]).width > available + 0.5 { wanted = brand }
+        }
         if titleField.stringValue != wanted { titleField.stringValue = wanted }
     }
 
@@ -1502,7 +1516,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             let anchor = window.convertPoint(toScreen: self.convert(NSPoint(x: self.bounds.midX,
                                                                            y: self.bounds.minY), to: nil))
             // The caption the strip may have shortened leads the card.
-            let shown = snapshot.withCaption(self.item.familyTitle != nil ? self.item.displayTitle : nil)
+            let shown = snapshot.withCaption(self.item.narrowTitle != nil ? self.item.displayTitle : nil)
             ChatTabHoverCardController.shared.show(shown, owner: self.hoverOwner, near: anchor)
         }
     }

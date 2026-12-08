@@ -6788,6 +6788,8 @@ struct ProjectDetailView: View {
         label: { id, _ in ChatAgentPrefs.label(agentFor(id)) },
         name: { id in ChatTabCaptionPrefs.name(for: chatNamespace(id)) },
         roleID: { id in ChatTabRolePrefs.role(project: project.name, preferenceKey: chatNamespace(id)) },
+        handle: { id in ChatTabHandleCache.shared.handle(for: .init(project: project.name, preferenceKey: chatNamespace(id))) },
+        nameKey: { id in .init(project: project.name, preferenceKey: chatNamespace(id)) },
         needsYou: chatTabNeedsYou, failed: chatTabFailed, lastActive: chatTabLastActive)
     }
 

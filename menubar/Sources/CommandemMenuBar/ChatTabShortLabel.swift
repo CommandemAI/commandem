@@ -55,6 +55,30 @@ enum ChatTabShortLabel {
         }
     }
 
+    /// A lane's identity as a tab caption: "Coordinator @commandem-coord".
+    /// `caption` is the full form under a 40-character budget, `compact` the
+    /// @name alone (or the role when there is no @name) under 28. `full` is
+    /// uncapped for the tooltip and accessibility label. Pure: callers pass
+    /// data already in memory (owner feedback 2026-12-07: "tab 33" said nothing).
+    struct Identity: Equatable {
+        let full: String
+        let caption: String
+        let compact: String
+    }
+
+    static func identity(roleTitle: String?, handle: String?) -> Identity? {
+        let role = roleTitle.map(normalize) ?? ""
+        var name = handle.map(normalize) ?? ""
+        if name.hasPrefix("@") { name.removeFirst() }
+        let at = name.isEmpty ? "" : "@" + name
+        guard !role.isEmpty || !at.isEmpty else { return nil }
+        func cap(_ text: String, _ limit: Int) -> String {
+            text.count <= limit ? text : String(text.prefix(limit - 1)) + "\u{2026}"
+        }
+        let full = [role, at].filter { !$0.isEmpty }.joined(separator: " ")
+        return Identity(full: full, caption: cap(full, 40), compact: cap(at.isEmpty ? role : at, 28))
+    }
+
     static func labels(for inputs: [Input]) -> [Label] { resolution(for: inputs).labels }
 
     /// Work counters observe this exact production resolver; future tests may

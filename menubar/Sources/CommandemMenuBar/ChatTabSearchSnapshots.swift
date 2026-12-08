@@ -9,6 +9,8 @@ enum ChatTabSearchSnapshotCatalog {
         ["midnight", "light"].flatMap { scheme in ["980", "520"].map { "\(kind)-\(scheme)-\($0).png" } }
     } + ["midnight", "light"].map { "chat-tabs-brand-family-\($0)-1200.png" }
         + ["midnight", "light"].map { "chat-tabs-brand-family-cramped-\($0)-520.png" }
+        + ["midnight", "light"].map { "chat-tabs-role-handle-\($0)-1200.png" }
+        + ["midnight", "light"].map { "chat-tabs-role-handle-cramped-\($0)-520.png" }
         + ["midnight", "light"].map { "chat-tabs-pinned-search-\($0)-520.png" }
         + ["midnight", "light"].map { "chat-tabs-30-icon-only-\($0)-980.png" }
         + ["midnight", "light"].map { "chat-tabs-30-mid-selected-\($0)-520.png" }
@@ -42,6 +44,16 @@ enum ChatTabSearchSnapshotCatalog {
                                         ("acp:copilot", "claude-haiku-4-5")]
         return ChatTabStrip.items(ids: Array(rows.indices), agent: { rows[$0].0 }, busy: { $0 == 1 },
                                   modelLabel: { rows[$0].1 }, name: { _ in .automatic })
+    }
+
+    /// Lanes captioned by role and @name: both, @name only, role only, neither.
+    static func roleHandleItems() -> [ChatTabStrip.Item] {
+        let rows: [(String?, String?)] = [("orchestrator", "commandem-coord"), (nil, "commandem-side"),
+                                          ("reviewer", nil), (nil, nil), ("developer", "commandem-claude-18")]
+        return ChatTabStrip.items(ids: Array(rows.indices), agent: { $0 == 2 ? "codex" : "claude" }, busy: { $0 == 1 },
+                                  modelLabel: { $0 == 2 ? "gpt-5.1-codex" : "claude-opus-5-5" },
+                                  name: { _ in .automatic },
+                                  roleID: { rows[$0].0 }, handle: { rows[$0].1 })
     }
 
     /// Thirty tabs: far past what readable captions allow, so the strip shows
@@ -116,7 +128,17 @@ extension Snapshot {
                                                onSelect: { _ in }, onClose: { _ in }, onAdd: {}))
                         }
                     }
+                    if width == 520 {
+                        shot("chat-tabs-role-handle-cramped-\(scheme)-520", into: dir, size: CGSize(width: 520, height: 64)) {
+                            frame(ChatTabStrip(items: ChatTabSearchSnapshotCatalog.roleHandleItems(), selected: 0,
+                                               onSelect: { _ in }, onClose: { _ in }, onAdd: {}))
+                        }
+                    }
                     if width == 980 {
+                        shot("chat-tabs-role-handle-\(scheme)-1200", into: dir, size: CGSize(width: 1200, height: 64)) {
+                            frame(ChatTabStrip(items: ChatTabSearchSnapshotCatalog.roleHandleItems(), selected: 0,
+                                               onSelect: { _ in }, onClose: { _ in }, onAdd: {}))
+                        }
                         shot("chat-tabs-brand-family-\(scheme)-1200", into: dir, size: CGSize(width: 1200, height: 64)) {
                             frame(ChatTabStrip(items: ChatTabSearchSnapshotCatalog.brandFamilyItems(), selected: 0,
                                                onSelect: { _ in }, onClose: { _ in }, onAdd: {}))
