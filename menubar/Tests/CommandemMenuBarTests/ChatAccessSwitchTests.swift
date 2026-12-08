@@ -211,7 +211,10 @@ final class ChatAccessSwitchTests: XCTestCase {
 
     func testClaudeAutoUsesDecisionLabelInPickerAndBadge() {
         let items = ComposerProviderPill.accessMenuItems(agent: "claude", mode: .constant("auto"), chat: nil)
-        XCTAssertTrue(items.contains { $0.title == "Auto (Claude decides)" && $0.checked && $0.action != nil })
+        // A stored Auto still names itself in the header, but the contract keeps
+        // Auto unverified for Claude, so its row is disabled, not selectable.
+        XCTAssertEqual(items.first?.title, "Access: Auto (Claude decides)")
+        XCTAssertTrue(items.contains { $0.title == "Auto (Claude decides) unavailable" && $0.disabled && $0.action == nil })
         XCTAssertEqual(ChatModePrefs.badgeLabel("auto", agent: "claude"), "Auto (Claude decides)")
     }
 
