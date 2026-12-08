@@ -41,6 +41,7 @@ final class WindowPreferences {
         "commandem.lastSelection", "commandem.lastSecondary", "commandem.roadmapCompanionHidden",
         "commandem.companionExpected", "commandem.sidebarCollapsed", "commandem.paneSplit",
         "commandem.paneSplitVertical", "commandem.focusGroup", "commandem.lastProject",
+        PaneLayoutPersistence.defaultsKey,
     ]
 
     init(defaults: UserDefaults = .standard, observe: Bool = true) {

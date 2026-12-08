@@ -769,6 +769,33 @@ enum Snapshot {
     }
 
     /// The Edit workspace sheet: pre-checked members and the current name.
+    /// Normal split, first pane maximized, second pane maximized: each folds the
+    /// other to the thin restore strip (light and dark).
+    static func renderPaneMaximizeSamples(into dir: String) {
+        func pane(_ title: String, _ color: Color) -> some View {
+            ZStack { color.opacity(0.25); Text(title).font(.title3) }
+        }
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            withAppearancePref(dark: dark) {
+                for (name, state) in [("normal", PaneLayoutState()),
+                                      ("first", PaneLayoutState(maximized: .first)),
+                                      ("second", PaneLayoutState(maximized: .second))] {
+                    let defaults = ScratchDefaults(suiteName: "pane-max-shot-" + UUID().uuidString)!
+                    defaults.set(state.raw, forKey: PaneLayoutPersistence.defaultsKey)
+                    let layout = PaneLayoutModel(defaults: defaults, observeQuit: false)
+                    shot("pane-maximize-\(name)-\(suffix)", into: dir, size: CGSize(width: 640, height: 280)) {
+                        DraggableSplit(fraction: .constant(0.5), layout: layout) {
+                            pane("Chat", .blue)
+                        } second: {
+                            pane("Roadmap", .green)
+                        }
+                        .preferredColorScheme(dark ? .dark : .light)
+                    }
+                }
+            }
+        }
+    }
+
     static func renderEditWorkspaceSheet(into dir: String) {
         let ws = WorkspaceInfo(name: "client-x", projects: ["alpha-api", "mobile-app", "site"], smartgroup: nil)
         shot("00z-edit-workspace-sheet", into: dir, size: CGSize(width: 380, height: 360)) {
@@ -3225,6 +3252,7 @@ enum Snapshot {
             vertical: false, fraction: 0.55, followsSelection: true)
         renderSavedViewPanel(saved, into: dir)
         renderEditWorkspaceSheet(into: dir)
+        renderPaneMaximizeSamples(into: dir)
         let attn = m.attentionProjects.first
             ?? m.projects.first ?? CommandemProject(
                 name: "Demo", workingDir: "/tmp/demo", isPeriodic: true,

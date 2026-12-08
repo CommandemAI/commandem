@@ -252,6 +252,10 @@ struct KBCommandAction: Identifiable, Equatable {
               KeyBinding(key: "b", cmd: true)),
         .init("toggleSecondPane", "Toggle second pane", "toggleSecondPane",
               KeyBinding(key: "\\", cmd: true)),
+        // Maximize / restore the focused pane (owner, 2026-12-08). Cmd-Shift-Return
+        // is free (checked against every default and hard-coded shortcut).
+        .init("togglePaneMaximize", "Maximize or restore the focused pane", "pane:toggleMaximize",
+              KeyBinding(key: "return", cmd: true, shift: true)),
         .init("quickOpenFiles", "Quick Open project files", "quickOpen",
               KeyBinding(key: "o", cmd: true, shift: true)),
         .init("previousTab", "Previous detail tab", "tab:cyclePrev",
