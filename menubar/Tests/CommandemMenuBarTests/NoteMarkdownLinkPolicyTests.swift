@@ -121,18 +121,35 @@ final class NoteMarkdownLinkPolicyTests: XCTestCase {
         | docs/[testing.md](file:///etc/hosts) | docs/testing.md |
         """
         for text in drawn(body) {
-            XCTAssertNil(link("README.md", in: text), "an authored table-header label is not a bare file reference")
-            for (row, bare) in [("docs/testing.md\tREADME.md", "README.md"),
-                                ("docs/testing.md\tdocs/testing.md", "docs/testing.md")] {
-                let range = (text.string as NSString).range(of: row)
-                XCTAssertNotEqual(range.location, NSNotFound, "the real table row must be drawn: " + row)
-                guard range.location != NSNotFound else { continue }
-                XCTAssertNil(text.attribute(.link, at: range.location, effectiveRange: nil),
-                             "table flattening must not erase authored-link provenance")
-                let bareStart = range.location + (row as NSString).length - (bare as NSString).length
-                let target = try XCTUnwrap(text.attribute(.link, at: bareStart, effectiveRange: nil) as? URL)
+            // Native tables emit separate paragraph blocks for each cell.
+            let whole = NSRange(location: 0, length: text.length)
+            func cell(row: Int, column: Int) throws -> NSAttributedString {
+                var cellRange: NSRange?
+                text.enumerateAttribute(.paragraphStyle, in: whole) { value, range, stop in
+                    let block = (value as? NSParagraphStyle)?.textBlocks.first as? NSTextTableBlock
+                    if block?.startingRow == row, block?.startingColumn == column {
+                        cellRange = range
+                        stop.pointee = true
+                    }
+                }
+                let range = try XCTUnwrap(cellRange, "missing table cell at row \(row), column \(column)")
+                return text.attributedSubstring(from: range)
+            }
+            for (row, expected) in ["README.md", "docs/testing.md", "docs/testing.md"].enumerated() {
+                let authored = try cell(row: row, column: 0)
+                XCTAssertEqual(authored.string, expected + "\n")
+                authored.enumerateAttribute(.link, in: NSRange(location: 0, length: authored.length)) { value, _, _ in
+                    XCTAssertNil(value, "authored cell \(row) must preserve the rejected link's provenance")
+                }
+            }
+            for (row, expected) in [(1, "README.md"), (2, "docs/testing.md")] {
+                let bare = try cell(row: row, column: 1)
+                XCTAssertEqual(bare.string, expected + "\n")
+                let target = try XCTUnwrap(bare.attribute(.link, at: 0, effectiveRange: nil) as? URL)
                 XCTAssertEqual(target.scheme, "commandem-chat")
-                XCTAssertEqual(target.host, "fileref", "ordinary bare references in the adjacent cell still work")
+                XCTAssertEqual(target.host, "fileref")
+                let index = Int(target.pathComponents.filter { $0 != "/" }.first ?? "")
+                XCTAssertEqual(index.flatMap(TranscriptDoc.copyPayload), expected)
             }
         }
     }

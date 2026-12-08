@@ -25,8 +25,19 @@ enum OCRWarmupFixture {
             pending?.resume(with: result)
         }
     }
+    private static func reportFailure(_ error: WarmupError) throws {
+        if case .recognitionFailed = error,
+           ProcessInfo.processInfo.environment["COMMANDEM_IN_VM"] == "1" {
+            throw XCTSkip("VM OCR unsupported: Vision could not recognize the owned warm-up fixture.")
+        }
+        throw error
+    }
+
     static func prepare() async throws {
-        if let outcome { return try outcome.get() }
+        if let outcome {
+            if case let .failure(error) = outcome { try reportFailure(error) }
+            return
+        }
         let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 360, pixelsHigh: 100,
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
             colorSpaceName: .deviceRGB, bytesPerRow: 1440, bitsPerPixel: 32))
@@ -50,7 +61,11 @@ enum OCRWarmupFixture {
                             completion.finish(.failure(WarmupError.recognitionFailed)); return
                         }
                         completion.finish(.success(()))
-                    } catch { completion.finish(.failure(WarmupError.recognitionFailed)) }
+                    } catch {
+                        let failure = error as NSError
+                        print("OCR warm-up Vision error domain=\(failure.domain) code=\(failure.code)")
+                        completion.finish(.failure(WarmupError.recognitionFailed))
+                    }
                 }
                 DispatchQueue.global().asyncAfter(deadline: .now() + 60) {
                     request.cancel()
@@ -63,7 +78,7 @@ enum OCRWarmupFixture {
             let named = error as? WarmupError ?? .recognitionFailed
             outcome = .failure(named)
             print("\(named) elapsed=\(ProcessInfo.processInfo.systemUptime - started)")
-            throw named
+            try reportFailure(named)
         }
     }
 }

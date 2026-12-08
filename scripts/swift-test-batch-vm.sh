@@ -51,7 +51,7 @@ echo "commandem: swift-test-batch-vm: classes ordinary=$(wc -l < "$work/tests/or
 # Copy the current tracked files only, with the same repository-relative layout.
 if ! cp -R "$bundle" "$work/tests/" ||
    ! printf '%s\n' "$repo" > "$work/tests/host-repo-path" ||
-   ! (cd "$repo" && git ls-files -z -- contract testdata test/fixtures cmd internal docs Makefile \
+   ! (cd "$repo" && git ls-files -z -- contract testdata test/fixtures cmd internal docs ios/Sources gallery Makefile \
        menubar/Sources menubar/Tests menubar/Package.swift menubar/Resources |
        tar -cf - --null -T - | tar -xf - -C "$work/tests/repo-fixtures"); then
   echo "commandem: swift-test-batch-vm FAILED: could not stage the test bundle and repository fixtures" >&2
