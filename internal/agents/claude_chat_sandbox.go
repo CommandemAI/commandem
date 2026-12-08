@@ -20,6 +20,8 @@ type claudeChatSandboxKey struct{}
 type claudeChatSandbox struct {
 	roots, files, protected   []string
 	temp, goCache, goModCache string
+	// readDenials are private paths the confined agent may not read.
+	readDenials []string
 	// lifted: the owner turned the sandbox off (global policy.toml, pinned
 	// when the chat spawned). The launch is unconfined and says so.
 	lifted  bool
@@ -112,6 +114,7 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 	prepared := claudeChatSandbox{roots: []string{profile, resolved}, temp: resolved, setting: setting}
 	if opts.Mode != "plan" {
 		prepared.roots = append(prepared.roots, workspace)
+		prepared.readDenials = laneReadDenials(home, profile)
 		if err := prepared.addLanePaths(opts.WorkingDir, workspace, home, supportRoot); err != nil {
 			cleanup()
 			return ctx, nil, err
@@ -140,6 +143,12 @@ func (p *claudeChatSandbox) addLanePaths(repoPath, workspace, home, supportRoot 
 	}
 	p.roots = append(p.roots, evidence)
 	p.files = append(p.files, filepath.Join(lockDir, filepath.Base(lock))+".lck")
+	stores, err := laneStoreGrantList()
+	if err != nil {
+		return err
+	}
+	p.roots = append(p.roots, stores.Dirs...)
+	p.files = append(p.files, stores.Files...)
 
 	if gitDir, common, ok := linkedWorktree(workspace); ok {
 		head, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))

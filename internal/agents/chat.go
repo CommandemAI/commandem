@@ -1768,7 +1768,11 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 				protected = append(protected, profile.protected...)
 			}
 			var wrapErr error
-			name, argv, wrapErr = sandbox.WrapWithApprovedPaths(name, argv, nil, writableRoots, files, protected, false)
+			var reads []string
+			if launcherConfined {
+				reads = profile.readDenials
+			}
+			name, argv, wrapErr = sandbox.WrapWithApprovedPaths(name, argv, nil, writableRoots, files, protected, false, reads...)
 			if wrapErr != nil {
 				return nil, nil, nil, false, fmt.Errorf("chat: Claude write confinement: %w", wrapErr)
 			}
