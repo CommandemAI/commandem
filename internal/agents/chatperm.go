@@ -193,6 +193,18 @@ type permGate struct {
 	// session (policy.LoadGlobalPinned). Mission m-9f0d252a.
 	globalPin policy.GlobalSnapshot
 
+	// projectPin is the project commandem.toml [policy] as it stood when this
+	// session spawned (bindWorkingDir). The agent can write that file, so
+	// DELETING a deny or ask rule there must not loosen this session; the pin
+	// keeps every start-time deny/ask. (An added allow is already inert:
+	// policy.effective ignores repository allow.) Taking it at spawn matters
+	// because in Full/bypass tiers only Bash is gated, so "Edit the file, then
+	// Bash" would otherwise reach its first gated decision on an already loosened
+	// file. pinnedProject takes it lazily only for a gate nobody bound.
+	// projectPinMu guards it. Mission m-9f0d252a.
+	projectPinMu sync.Mutex
+	projectPin   policy.ProjectSnapshot
+
 	// policyWritten is set once this session made a gate_control posture call
 	// touching policy.toml (guarded by mu); it ends the pin-only repair card.
 	policyWritten bool
@@ -478,7 +490,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	}
 	// A source can become unreadable after this chat starts. Check before
 	// consuming any grant, including file actions and session permissions.
-	currentPolicy := policy.EffectiveMerge(g.globalPin.Load(), policy.LoadProject(g.workingDir))
+	currentPolicy := policy.EffectiveMerge(g.globalPin.Load(), g.pinnedProject().Load())
 	sourceErr := currentPolicy.ApprovalSourceError()
 	loadedPolicies := []policy.Effective{currentPolicy}
 	if sourceErr != nil {
@@ -2220,6 +2232,26 @@ func makePermGateDir() (string, error) {
 		return "", fmt.Errorf("perm gate: tempdir: %w", err)
 	}
 	return dir, nil
+}
+
+// bindWorkingDir sets the gate's project directory and pins that project's
+// policy at the same moment (session spawn).
+func (g *permGate) bindWorkingDir(dir string) {
+	g.workingDir = dir
+	g.projectPinMu.Lock()
+	g.projectPin = policy.SnapshotProject(dir)
+	g.projectPinMu.Unlock()
+}
+
+// pinnedProject returns this session's project policy snapshot, taking it on
+// first use only when bindWorkingDir never ran (or the directory changed).
+func (g *permGate) pinnedProject() policy.ProjectSnapshot {
+	g.projectPinMu.Lock()
+	defer g.projectPinMu.Unlock()
+	if !g.projectPin.Valid() || g.projectPin.Dir() != g.workingDir {
+		g.projectPin = policy.SnapshotProject(g.workingDir)
+	}
+	return g.projectPin
 }
 
 // livePolicy is the current global and project policy with no session pin.

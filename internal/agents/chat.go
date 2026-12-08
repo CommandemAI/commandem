@@ -2173,7 +2173,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 			return failClosedNoGate(emit, err.Error())
 		} else {
 			gate = g
-			g.workingDir = opts.WorkingDir
+			g.bindWorkingDir(opts.WorkingDir)
 			g.conversation = opts.approvalConversation
 			g.provider, g.account, g.session = "claude", opts.Account, opts.ResumeID
 			g.fullOrdinaryAuto = opts.Mode == "bypassPermissions" && opts.Autonomy == AutonomyFull
@@ -2229,7 +2229,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 			g.tier = opts.Autonomy
 			g.policy = eff
 			gate = g
-			g.workingDir = opts.WorkingDir
+			g.bindWorkingDir(opts.WorkingDir)
 			g.conversation = opts.approvalConversation
 			g.provider, g.account, g.session = "claude", opts.Account, opts.ResumeID
 			g.autoApproveDefault = opts.Mode == "acceptEdits" ||

@@ -463,6 +463,62 @@ func (s GlobalSnapshot) Load() Policy {
 	return out
 }
 
+// ProjectSnapshot is the project's commandem.toml [policy] as one chat
+// session found it at spawn. The repository file is writable by the agent
+// itself, so without a pin it could DELETE a deny or ask rule mid-session and
+// loosen its own next call. (An allow it adds is already inert: effective()
+// ignores repository allow.) Load follows GlobalSnapshot.Load (deny and ask are
+// the union of start and now, allow and unsafe_allow the intersection) with
+// three differences: there is no start/now digest shortcut (the union and
+// intersection are idempotent on an unchanged file); there is no floor_mode
+// handling (retired, and a repository can never lift the floor); and a
+// current read error returns the current file as is (the live error already
+// fails the decision closed). A policy unreadable at start stays failed for
+// the session, as for the global pin. Because repository allow is inert, the
+// allow/unsafe_allow intersections currently change no decision; they are kept
+// so the pin stays correct if repository allow ever gains authority.
+// Mission m-9f0d252a.
+type ProjectSnapshot struct {
+	dir string
+	pol Policy
+	ok  bool
+}
+
+// SnapshotProject captures workingDir's project policy now.
+func SnapshotProject(workingDir string) ProjectSnapshot {
+	return ProjectSnapshot{dir: workingDir, pol: LoadProject(workingDir), ok: true}
+}
+
+// Dir is the project directory this snapshot was taken for.
+func (s ProjectSnapshot) Dir() string { return s.dir }
+
+// Valid reports whether a snapshot was taken.
+func (s ProjectSnapshot) Valid() bool { return s.ok }
+
+// Load is the project policy for one decision in the session that took the
+// snapshot.
+func (s ProjectSnapshot) Load() Policy {
+	cur := LoadProject(s.dir)
+	if !s.ok {
+		return cur
+	}
+	if s.pol.readErr != nil {
+		cur.readErr = fmt.Errorf("the project policy was unreadable when this chat started (%v); repair it, then start a new chat", s.pol.readErr)
+		cur.Allow, cur.refusedUnsafeAllow, cur.UnsafeAllow = nil, cur.UnsafeAllow, nil
+		return cur
+	}
+	if cur.readErr != nil {
+		return cur
+	}
+	out := cur
+	out.Deny = unionEntries(s.pol.Deny, cur.Deny)
+	out.Ask = unionEntries(s.pol.Ask, cur.Ask)
+	out.Allow = intersectEntries(s.pol.Allow, cur.Allow)
+	out.UnsafeAllow = intersectEntries(s.pol.UnsafeAllow, cur.UnsafeAllow)
+	out.refusedUnsafeAllow = subtractEntries(cur.UnsafeAllow, out.UnsafeAllow)
+	return out
+}
+
 func entrySet(list []string) map[string]bool {
 	m := make(map[string]bool, len(list))
 	for _, e := range list {
