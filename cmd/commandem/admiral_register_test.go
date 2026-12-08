@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,13 +16,14 @@ const (
 
 func admiralRegLedger(t *testing.T, f chatLanesFixture) {
 	t.Helper()
-	row := func(addr, key string, pid int) map[string]any {
-		return map[string]any{"pid": pid, "lstart": "Sun Oct 25 00:00:00 2026", "project": namedBaselineProject,
+	row := func(addr, key string, pid int, birth string) map[string]any {
+		return map[string]any{"pid": pid, "lstart": birth, "project": namedBaselineProject,
 			"agent": "claude", "preferenceKey": key, "address": addr, "state": "idle"}
 	}
 	raw, _ := json.Marshal([]map[string]any{
-		row(admiralRegAddr, admiralRegKey, 4201),
-		row(admiralOtherAdr, namedBaselineProject+"\x01tab-two", 4202),
+		// Immediate named delivery requires genuine process birth evidence.
+		row(admiralRegAddr, admiralRegKey, os.Getpid(), namedBaselineBirth(t, os.Getpid())),
+		row(admiralOtherAdr, namedBaselineProject+"\x01tab-two", 4202, "Sun Oct 25 00:00:00 2026"),
 	})
 	chatLanesWrite(t, f.ledger, raw)
 }
@@ -58,10 +60,12 @@ func TestAnnounceToAdmiralNameReachesTheAdmiralChat(t *testing.T) {
 		t.Fatalf("announce --to @admiral: %d %s", r.code, r.stderr)
 	}
 	var out struct {
-		Name string   `json:"name"`
-		IDs  []string `json:"ids"`
+		Name        string   `json:"name"`
+		IDs         []string `json:"ids"`
+		LiveAddress string   `json:"live_address"`
 	}
-	if err := json.Unmarshal([]byte(r.stdout), &out); err != nil || out.Name != "admiral" || len(out.IDs) != 1 {
+	if err := json.Unmarshal([]byte(r.stdout), &out); err != nil || out.Name != "admiral" ||
+		len(out.IDs) != 1 || out.LiveAddress != admiralRegAddr {
 		t.Fatalf("announce output: %v %s", err, r.stdout)
 	}
 }
