@@ -48,4 +48,25 @@ public sealed record ChatProviderOption
 
     [JsonPropertyName("is_default")]
     public bool? IsDefault { get; init; }
+
+    [JsonPropertyName("modes")]
+    public List<ChatProviderMode>? Modes { get; init; }
+}
+
+public sealed record ChatProviderMode
+{
+    [JsonPropertyName("id")]
+    public string Id { get; init; } = "";
+
+    [JsonPropertyName("label_key")]
+    public string? LabelKey { get; init; }
+
+    [JsonPropertyName("available")]
+    public bool Available { get; init; }
+
+    [JsonPropertyName("default")]
+    public bool Default { get; init; }
+
+    [JsonPropertyName("reason")]
+    public string? Reason { get; init; }
 }
