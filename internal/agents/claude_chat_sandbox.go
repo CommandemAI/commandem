@@ -166,9 +166,10 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 	for _, name := range []string{"settings.json", "settings.local.json", "hooks"} {
 		prepared.protected = append(prepared.protected, filepath.Join(profile, name))
 	}
+	// Read denials apply in every mode, Plan included.
+	prepared.readDenials = laneReadDenials(home, profile)
 	if opts.Mode != "plan" {
 		prepared.roots = append(prepared.roots, workspace)
-		prepared.readDenials = laneReadDenials(home, profile)
 		if err := prepared.addLanePaths(opts.WorkingDir, workspace, home, supportRoot); err != nil {
 			cleanup()
 			return ctx, nil, err
