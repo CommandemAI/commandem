@@ -9,10 +9,12 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/CommandemAI/commandem/internal/activity"
 	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agentpolicy"
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/brief"
@@ -300,6 +302,39 @@ func TestApprovalJournalVocabMatchesContract(t *testing.T) {
 	}
 	assertSetEqual(t, "approval_causes", agents.AllApprovalCauses(), v.Causes)
 	assertSetEqual(t, "approval_resolutions", agents.AllApprovalResolutions(), v.Resolutions)
+}
+
+// TestProtectedEntryVocabMatchesContract pins the named default-floor entries,
+// the approval list and its card labels (internal/agentpolicy/protected_vocab.go)
+// against contract/vocab.json (package FA-2). The Swift side asserts the same
+// keys in WireVocabTests.
+func TestProtectedEntryVocabMatchesContract(t *testing.T) {
+	var v struct {
+		FloorRules []string          `json:"default_floor_rules"`
+		List       []string          `json:"approval_list"`
+		Labels     map[string]string `json:"approval_list_labels"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	assertSetEqual(t, "default_floor_rules", agentpolicy.DefaultFloorRules(), v.FloorRules)
+	assertSetEqual(t, "approval_list", agentpolicy.ApprovalListEntries(), v.List)
+	want := agentpolicy.ApprovalListLabels()
+	if len(v.Labels) != len(want) {
+		t.Errorf("approval_list_labels: %d fixture labels vs %d Go labels", len(v.Labels), len(want))
+	}
+	for k, w := range want {
+		if v.Labels[k] != w {
+			t.Errorf("approval_list_labels[%q] = %q, want %q", k, v.Labels[k], w)
+		}
+		if strings.Contains(w, "\u2014") || strings.Contains(w, "\u2013") {
+			t.Errorf("approval_list_labels[%q] has a dash character", k)
+		}
+	}
 }
 
 // TestSuggestionActionKindsMatchContract pins internal/rules'
