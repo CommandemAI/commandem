@@ -741,6 +741,9 @@ func (p *publisher) gh(pos, args []string) {
 		case "edit":
 			if v := strings.ToLower(flagValue(args, "--visibility")); v == "public" || v == "internal" {
 				p.add(PublishRepoVis, "gh repo edit --visibility "+v, "makes a repository "+v)
+			} else if v != "private" && hasFlag(args, "--visibility") {
+				// A value Commandem cannot read is treated as public (Fable 67.75).
+				p.add(PublishRepoVis, "gh repo edit --visibility (from a variable)", "sets a repository's visibility from a value Commandem cannot read")
 			}
 		case "create":
 			if hasFlag(args, "--public") || hasFlag(args, "--internal") {

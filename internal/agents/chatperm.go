@@ -569,8 +569,9 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// Full auto-allow exit: it goes on to the owner like `policy test` says
 	// (Fable pass 67.75, finding 1).
 	namedNote := ""
-	if g.fullOrdinaryAuto && p.ToolName == "Bash" {
-		namedNote = fullNamedStop(currentPolicy, g.workingDir, policyQuery, len(postureFiles) > 0)
+	if g.fullOrdinaryAuto && (p.ToolName == "Bash" || namedWriteTools[p.ToolName]) {
+		namedNote = fullNamedStop(currentPolicy, g.workingDir, p.ToolName, toolFilePath(p.ToolName, p.ToolInput),
+			bashCommand(p.ToolName, p.ToolInput), len(postureFiles) > 0)
 	}
 	namedStop := namedNote != ""
 	// The ordinary Full path does not need a saved grant. Respect every
@@ -678,6 +679,12 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	if namedStop && !isPolicyAsk {
 		askNote, isPolicyAsk = namedNote, true
 	}
+	if namedStop && (g.approvalPosture.unattended || os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "") {
+		// No owner can answer here: refuse, and name the entry.
+		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+		writeDecision(conn, permDecision{Decision: "deny", Reason: "Needs the owner's approval, and no owner can answer in this run: " + namedNote})
+		return
+	}
 	if repairReason != "" {
 		askNote, isPolicyAsk = repairReason, true
 	}
@@ -757,7 +764,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// set keeps its card or refusal: the hard floor (also an unlifted one),
 	// posture and permission files, going public, hook changes, destructive
 	// commands, and any integrity problem with the approval source. Audited.
-	if g.approveAll && !unliftedFloor && len(postureFiles) == 0 && sourceErr == nil &&
+	if g.approveAll && !unliftedFloor && !namedStop && len(postureFiles) == 0 && sourceErr == nil &&
 		repairReason == "" && inactiveGrantReason == "" {
 		cmd := bashCommand(p.ToolName, p.ToolInput)
 		_, isFlr := MatchFloorTool(p.ToolName, cmd)
@@ -1863,11 +1870,11 @@ func explicitPolicyView(eff policy.Effective) policy.Effective {
 // postureHandled skips approval:policy-files alone: Full allows a posture-file
 // edit and journals it for the Bridge (Mission m-f3cedb8a), and that path
 // already caught this call. Any other entry in the same command still stops.
-func fullNamedStop(eff policy.Effective, workingDir, command string, postureHandled bool) string {
+func fullNamedStop(eff policy.Effective, workingDir, tool, filePath, command string, postureHandled bool) string {
 	home, _ := os.UserHomeDir()
 	q := agentpolicy.ProtectedQuery{
 		PostureQuery: agentpolicy.PostureQuery{
-			SupportDir: support.Dir(), Home: home, Cwd: workingDir, Tool: "Bash", Command: command,
+			SupportDir: support.Dir(), Home: home, Cwd: workingDir, Tool: tool, FilePath: filePath, Command: command,
 		},
 		ProjectRoot: workingDir,
 	}
@@ -1877,11 +1884,17 @@ func fullNamedStop(eff policy.Effective, workingDir, command string, postureHand
 		}
 		return "protected entry " + h.Entry + " (see `commandem policy ls`)"
 	}
+	if tool != "Bash" {
+		return ""
+	}
 	if hits := agentpolicy.PublishingMatch("Bash", command); len(hits) > 0 {
 		return "going public: " + hits[0].Name
 	}
 	return ""
 }
+
+// namedWriteTools are the file tools the named-entry classifier checks.
+var namedWriteTools = map[string]bool{"Write": true, "Edit": true, "MultiEdit": true, "NotebookEdit": true}
 
 func ordinaryFullCommandAllowed(eff policy.Effective, command string) bool {
 	if strings.TrimSpace(command) == "" || sharedCommandRestriction(command) != "" {
