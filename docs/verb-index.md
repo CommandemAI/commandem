@@ -1857,7 +1857,7 @@ section above or in `commandem <verb> -h`.
   directives.md is skipped, and `brief` and `onboard --preview` print a
   `module "<id>" skipped` note. Personas bundle only the original four
   modules and leave bundled ones alone; `persona` (alias `guardrails`)
-  GUARDRAILS, the security personas (shown in the app as e.g. "Guardrails:
+  GUARDRAILS, the named security postures (shown in the app as e.g. "Guardrails:
   Balanced"; distinct from an AGENT persona, the per-tab definition below) --
   named postures bundling the directive modules + the
   policy floor + the autonomy tier into one "security level" (built-ins:
