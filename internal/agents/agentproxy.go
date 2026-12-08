@@ -270,6 +270,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		return ErrGeminiPlanUnavailable
 	}
 	ctx = WithPrivacy(ctx, ChatPrivacy(opts)) // exported to every provider child (applyRunID)
+	ctx = withChatSessionPolicy(ctx, opts.WorkingDir)
 	_, customACP := agent.(*acpCustomAgent)
 	switch agent.(type) {
 	case *acpCustomAgent, grokTurnAgent:
@@ -280,7 +281,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		opts.musePeerOwner = &musePeerOwner{ctx: ctx}
 		defer opts.musePeerOwner.close()
 	}
-	if err := policy.EffectiveFor(opts.WorkingDir).ReadError(); err != nil {
+	if err := effectiveChatSessionPolicy(ctx, opts.WorkingDir).ReadError(); err != nil {
 		return err
 	}
 	opts, out = preparePrivacyOverrideOutput(opts, out)
@@ -1087,7 +1088,7 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 	if agent.Name() == "gemini" && opts.Mode == "plan" {
 		return "", ErrGeminiPlanUnavailable
 	}
-	if err := policy.EffectiveFor(opts.WorkingDir).ReadError(); err != nil {
+	if err := effectiveChatSessionPolicy(ctx, opts.WorkingDir).ReadError(); err != nil {
 		return "", err
 	}
 	releaseMaintenance, maintenanceErr := cliupdate.BeginAgentUse(agent.Name())

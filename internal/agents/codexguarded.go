@@ -19,6 +19,10 @@ import (
 // capability on either transport, so this fix's trigger -- Mission 753/663's
 // codex steering gap -- does not apply to it; left as a known, recorded gap).
 func codexGuardedAllows(opts ChatOpts, tool, command string, actions []policy.GrantAction, expanded bool) bool {
+	return codexGuardedAllowsWithPolicy(policy.EffectiveFor(opts.WorkingDir), opts, tool, command, actions, expanded)
+}
+
+func codexGuardedAllowsWithPolicy(eff policy.Effective, opts ChatOpts, tool, command string, actions []policy.GrantAction, expanded bool) bool {
 	// fullAuto mirrors localtools.go's identical AutonomyFull fast path:
 	// "Everything auto-approves, including the hard floor... No gate is
 	// installed" (autonomy.go). Added 2026-10-13 alongside CodexApprovalEnabled
@@ -44,11 +48,10 @@ func codexGuardedAllows(opts ChatOpts, tool, command string, actions []policy.Gr
 	if !fullAuto && len(actions) == 0 {
 		return false
 	}
-	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(opts.WorkingDir))
 	if _, ask := policyAskMatch(eff, tool, command); ask {
 		return false
 	}
-	if sharedDenied(opts.WorkingDir, actions) {
+	if sharedPolicyDenied(eff, actions) {
 		return false
 	}
 	if fullAuto {
