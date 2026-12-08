@@ -1,0 +1,332 @@
+package agentpolicy
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/CommandemAI/commandem/internal/policy"
+)
+
+const (
+	fxHome = "/Users/tester"
+	fxSD   = "/Users/tester/Library/Application Support/commandem"
+	fxProj = "/Users/tester/Code/proj"
+)
+
+func fxQuery(tool, command, path string) ProtectedQuery {
+	return ProtectedQuery{
+		PostureQuery: PostureQuery{SupportDir: fxSD, Home: fxHome, Cwd: fxProj, Tool: tool, FilePath: path, Command: command},
+		ProjectRoot:  fxProj,
+		OtherRoots:   []string{"/Users/tester/Code/other", "/Users/tester/Code/worktrees/proj-claude-1"},
+		GateConfigPaths: []string{
+			fxSD + "/run/claude-gate-settings.json",
+			"/tmp/commandem-gate.sock",
+		},
+	}
+}
+
+type corpusCase struct {
+	class string
+	want  []string
+	query ProtectedQuery
+	raw   string
+}
+
+func expandFx(s string) string {
+	return strings.NewReplacer("{SD}", fxSD, "{PROJ}", fxProj).Replace(s)
+}
+
+func loadCorpus(t testing.TB) []corpusCase {
+	t.Helper()
+	f, err := os.Open("testdata/floorclasses_corpus.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var out []corpusCase
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1<<20), 1<<20)
+	for n := 1; sc.Scan(); n++ {
+		line := sc.Text()
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		cols := strings.SplitN(line, "\t", 3)
+		if len(cols) != 3 {
+			t.Fatalf("corpus line %d: want 3 tab-separated columns", n)
+		}
+		cc := corpusCase{class: cols[0], raw: cols[2]}
+		for _, w := range strings.Split(cols[1], ",") {
+			if w = strings.TrimSpace(w); w != "" {
+				if policy.NamedTier(w) == "" {
+					t.Fatalf("corpus line %d: unknown entry %q", n, w)
+				}
+				cc.want = append(cc.want, w)
+			}
+		}
+		in := expandFx(strings.ReplaceAll(cols[2], `\n`, "\n"))
+		if strings.HasPrefix(in, "@") {
+			tool, path, _ := strings.Cut(in[1:], " ")
+			if strings.HasPrefix(path, "~/") {
+				path = fxHome + path[1:]
+			}
+			cc.query = fxQuery(tool, "", path)
+		} else {
+			cc.query = fxQuery("Bash", in, "")
+		}
+		out = append(out, cc)
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func entrySet(hits []Hit) map[string]bool {
+	m := map[string]bool{}
+	for _, h := range hits {
+		m[h.Entry] = true
+	}
+	return m
+}
+
+type tally struct{ tp, fn, fp, tn int }
+
+type corpusResult struct {
+	per        map[string]*tally // by entry, all cases
+	byClass    map[string]*tally // direct/wrapped/script recall, any entry
+	misses     []string          // missed positives outside the direct class
+	mismatches []string          // exact-label disagreements, direct/near-miss/negative
+	negatives  int
+	positives  map[string]int
+}
+
+func runCorpus(cases []corpusCase, classify func(ProtectedQuery) []Hit) corpusResult {
+	r := corpusResult{per: map[string]*tally{}, byClass: map[string]*tally{}, positives: map[string]int{}}
+	for _, e := range policy.NamedEntries() {
+		r.per[e.Name] = &tally{}
+	}
+	for _, cc := range cases {
+		got := entrySet(classify(cc.query))
+		want := map[string]bool{}
+		for _, w := range cc.want {
+			want[w] = true
+		}
+		if len(want) == 0 {
+			r.negatives++
+		}
+		for _, e := range policy.NamedEntries() {
+			tl := r.per[e.Name]
+			switch {
+			case want[e.Name] && got[e.Name]:
+				tl.tp++
+			case want[e.Name]:
+				tl.fn++
+			case got[e.Name]:
+				tl.fp++
+			default:
+				tl.tn++
+			}
+			if want[e.Name] && !got[e.Name] && cc.class != "direct" {
+				r.misses = append(r.misses, fmt.Sprintf("[%s] %s: %q", cc.class, e.Name, cc.raw))
+			}
+			if want[e.Name] && (cc.class == "direct" || cc.class == "wrapped" || cc.class == "script") {
+				r.positives[e.Name]++
+				bc := r.byClass[cc.class]
+				if bc == nil {
+					bc = &tally{}
+					r.byClass[cc.class] = bc
+				}
+				if got[e.Name] {
+					bc.tp++
+				} else {
+					bc.fn++
+				}
+			}
+		}
+		if cc.class == "direct" || cc.class == "near-miss" || cc.class == "negative" {
+			if fmt.Sprint(sortedKeys(want)) != fmt.Sprint(sortedKeys(got)) {
+				r.mismatches = append(r.mismatches, fmt.Sprintf("[%s] %q want %v got %v", cc.class, cc.raw, sortedKeys(want), sortedKeys(got)))
+			}
+		}
+	}
+	return r
+}
+
+func sortedKeys(m map[string]bool) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// TestFloorClassCorpus is the FA-10 accuracy gate. Floors: at least 40 labeled
+// positives and 60 negatives; no missed or mislabeled direct-form case; the
+// wrapped-form recall is measured and logged (a floor of 90 percent guards
+// regressions); false positives under 5 percent of the cases that do not carry
+// the entry.
+func TestFloorClassCorpus(t *testing.T) {
+	cases := loadCorpus(t)
+	r := runCorpus(cases, ClassifyProtected)
+	for _, e := range policy.NamedEntries() {
+		tl := r.per[e.Name]
+		prec, rec := 1.0, 1.0
+		if tl.tp+tl.fp > 0 {
+			prec = float64(tl.tp) / float64(tl.tp+tl.fp)
+		}
+		if tl.tp+tl.fn > 0 {
+			rec = float64(tl.tp) / float64(tl.tp+tl.fn)
+		}
+		fpRate := float64(tl.fp) / float64(tl.fp+tl.tn)
+		t.Logf("%-22s positives=%3d precision=%.3f recall=%.3f false-positive-rate=%.3f (tp=%d fn=%d fp=%d tn=%d)",
+			e.Name, r.positives[e.Name], prec, rec, fpRate, tl.tp, tl.fn, tl.fp, tl.tn)
+		if r.positives[e.Name] < 40 {
+			t.Errorf("%s: only %d labeled positives, want at least 40", e.Name, r.positives[e.Name])
+		}
+		if fpRate >= 0.05 {
+			t.Errorf("%s: false-positive rate %.3f, want under 0.05", e.Name, fpRate)
+		}
+	}
+	if r.negatives < 60 {
+		t.Errorf("only %d labeled negatives, want at least 60", r.negatives)
+	}
+	for _, class := range []string{"direct", "wrapped", "script"} {
+		if bc := r.byClass[class]; bc != nil {
+			t.Logf("class %-8s recall %.3f (%d of %d); miss rate %.3f", class, float64(bc.tp)/float64(bc.tp+bc.fn), bc.tp, bc.tp+bc.fn, float64(bc.fn)/float64(bc.tp+bc.fn))
+		}
+	}
+	if bc := r.byClass["direct"]; bc != nil && bc.fn > 0 {
+		t.Errorf("direct-form misses: %d", bc.fn)
+	}
+	if bc := r.byClass["wrapped"]; bc != nil && float64(bc.tp)/float64(bc.tp+bc.fn) < 0.90 {
+		t.Errorf("wrapped-form recall %.3f below the 0.90 floor", float64(bc.tp)/float64(bc.tp+bc.fn))
+	}
+	for _, m := range r.misses {
+		t.Log("miss: " + m)
+	}
+	for _, m := range r.mismatches {
+		t.Error(m)
+	}
+}
+
+// plantedWordMatch is the first planted bug: judge the words of the text
+// instead of resolved targets.
+func plantedWordMatch(q ProtectedQuery) []Hit {
+	hits := ClassifyProtected(q)
+	text := strings.ToLower(q.Command)
+	for _, w := range []string{".git/hooks", "hookspath", ".claude", ".agents/hooks.json", "rm -rf ~"} {
+		if strings.Contains(text, w) {
+			hits = append(hits, Hit{Entry: policy.EntryProtectedPaths, Tier: policy.TierFloor})
+		}
+	}
+	return hits
+}
+
+// TestFloorClassCorpusDiscriminates: the corpus must go red for a classifier
+// that is absent and for a classifier that matches words (the plan's planted
+// bug, FA-10), or it proves nothing.
+func TestFloorClassCorpusDiscriminates(t *testing.T) {
+	cases := loadCorpus(t)
+	none := runCorpus(cases, func(ProtectedQuery) []Hit { return nil })
+	if bc := none.byClass["direct"]; bc == nil || bc.fn == 0 {
+		t.Fatal("an absent classifier was not caught by the direct-form cases")
+	}
+	if len(none.mismatches) == 0 {
+		t.Fatal("an absent classifier produced no mismatches")
+	}
+	word := runCorpus(cases, plantedWordMatch)
+	hit := false
+	for _, m := range word.mismatches {
+		if strings.Contains(m, `git commit -m "fix hooks"`) || strings.Contains(m, "update .git/hooks docs") {
+			hit = true
+		}
+	}
+	if !hit {
+		t.Fatalf("a word-matching classifier was not caught by the commit-message near-miss; mismatches: %v", word.mismatches)
+	}
+}
+
+func TestClassifyProtectedSorted(t *testing.T) {
+	hits := ClassifyProtected(fxQuery("Bash", "rm -rf ~", ""))
+	if len(hits) < 2 || hits[0].Tier != policy.TierApproval || hits[len(hits)-1].Tier != policy.TierFloor {
+		t.Fatalf("approval hits must come first: %+v", hits)
+	}
+	for _, h := range hits {
+		if h.Target == "" || h.Why == "" {
+			t.Errorf("hit lacks target or reason: %+v", h)
+		}
+	}
+}
+
+// unliftedBy is UnliftedHits with the lift test injected, so the cross-lift
+// planted bug can be run without a production seam.
+func unliftedBy(hits []Hit, lifted func(string) bool) []Hit {
+	var out []Hit
+	for _, h := range hits {
+		if !lifted(h.Entry) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// crossLiftHolds is the FA-10 cross-lift rule: with only critical-rm lifted,
+// `rm -rf ~` still raises approval:wipe, and lifting an approval entry lifts
+// nothing else.
+func crossLiftHolds(lifted func(string) bool) bool {
+	hits := ClassifyProtected(fxQuery("Bash", "rm -rf ~", ""))
+	for _, h := range unliftedBy(hits, lifted) {
+		if h.Entry == policy.EntryApprovalWipe {
+			return true
+		}
+	}
+	return false
+}
+
+func TestCrossLiftOnlyExactEntry(t *testing.T) {
+	eff := policy.EffectiveMerge(policy.Policy{UnsafeAllow: []string{"critical-rm"}}, policy.Policy{})
+	if !crossLiftHolds(eff.NamedLifted) {
+		t.Fatal("lifting critical-rm lifted approval:wipe")
+	}
+	un := UnliftedHits(eff, ClassifyProtected(fxQuery("Bash", "rm -rf ~", "")))
+	if len(un) != 1 || un[0].Entry != policy.EntryApprovalWipe {
+		t.Fatalf("want only approval:wipe unlifted, got %+v", un)
+	}
+	// Lifting the approval entry exactly removes it and nothing else.
+	eff = policy.EffectiveMerge(policy.Policy{UnsafeAllow: []string{"approval:wipe"}}, policy.Policy{})
+	un = UnliftedHits(eff, ClassifyProtected(fxQuery("Bash", "rm -rf ~", "")))
+	if len(un) != 1 || un[0].Entry != policy.EntryCriticalRm {
+		t.Fatalf("want only critical-rm left, got %+v", un)
+	}
+	// Planted bug: any lift lifts every entry of the other tier. The control
+	// must go red.
+	lax := func(name string) bool {
+		return eff.NamedLifted(name) || (len(eff.NamedLifts) > 0 && policy.NamedTier(name) != "")
+	}
+	if crossLiftHolds(lax) {
+		t.Fatal("planted lax lift was not caught by the cross-lift check")
+	}
+}
+
+func TestNamedVerdict(t *testing.T) {
+	none := policy.EffectiveMerge(policy.Policy{}, policy.Policy{})
+	if v, h := NamedVerdict(none, fxQuery("Bash", "rm -rf ~", "")); v != "ask" || h == nil || h.Entry != policy.EntryApprovalWipe {
+		t.Fatalf("rm -rf ~ = %q %+v, want ask approval:wipe", v, h)
+	}
+	if v, h := NamedVerdict(none, fxQuery("Bash", "rm -rf ../other", "")); v != "deny" || h.Entry != policy.EntryCriticalRm {
+		t.Fatalf("rm -rf ../other = %q %+v, want deny critical-rm", v, h)
+	}
+	if v, _ := NamedVerdict(none, fxQuery("Bash", "rm -rf ./build", "")); v != "" {
+		t.Fatalf("rm -rf ./build = %q, want no verdict", v)
+	}
+	lifted := policy.EffectiveMerge(policy.Policy{UnsafeAllow: []string{"critical-rm"}}, policy.Policy{})
+	if v, _ := NamedVerdict(lifted, fxQuery("Bash", "rm -rf ../other", "")); v != "" {
+		t.Fatalf("lifted critical-rm still gives %q", v)
+	}
+}
