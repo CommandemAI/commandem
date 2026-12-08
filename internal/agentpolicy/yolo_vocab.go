@@ -47,9 +47,8 @@ func YOLOLabels() map[string]string {
 		"bridge_chip":             "YOLO on: {tabs} tabs, {time} left",
 		"bridge_turn_off":         "Turn off",
 		"notice_start":            "YOLO is on for this tab until {time}. The guardrail list is lifted except publishing and going public. A few catastrophic actions still ask first. Every call is logged.",
-		"notice_end":              "YOLO ended ({reason}). This tab is back to Full auto.",
+		"notice_end":              "YOLO ended ({reason}). This tab is back to Custom auto.",
 		"refusal_publishing":      "Blocked: publishing and going public stay off in YOLO. Turn on Include publishing and going public to allow it.",
-		"gemini_unavailable":      "YOLO is not available for Gemini: its Full auto runs without Commandem's gate, so calls could not be logged or ended on time.",
 		"receipt":                 "Ran under YOLO ({scope}, {expiry}). {count} calls allowed past the guardrail list.",
 	}
 }

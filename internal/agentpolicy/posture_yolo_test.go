@@ -27,6 +27,11 @@ func TestPostureYOLOSwitchesAreClassified(t *testing.T) {
 		{"chat yolo-expires", `commandem chat --yolo-expires 2026-12-08T12:00:00Z`, "commandem chat --yolo-expires"},
 		{"chat yolo-presence", `commandem chat --yolo-presence`, "commandem chat --yolo-presence"},
 		{"chat yolo-publish-expires", `commandem chat --yolo-publish-expires 2026-12-08T12:00:00Z`, "commandem chat --yolo-publish-expires"},
+		// Flags-first spellings: the write sub-verb is not the first plain word.
+		{"yolo flags first scope", `commandem yolo --scope fleet on`, "commandem yolo on"},
+		{"yolo flags first expires", `commandem yolo --expires 4h on`, "commandem yolo on"},
+		{"yolo publish on", `commandem yolo publish on`, "commandem yolo publish"},
+		{"yolo publish flags first", `commandem yolo --expires 1h publish on`, "commandem yolo publish"},
 		{"chat flag with equals", `commandem chat --yolo-grant=y-1`, "commandem chat --yolo-grant"},
 	} {
 		if got := e.bash(tc.cmd); !has(got, tc.want) {
@@ -59,4 +64,25 @@ func TestPostureFilesNameTheYOLORecord(t *testing.T) {
 		}
 	}
 	t.Fatalf("PostureFiles lacks yolo_grants.json: %v", PostureFiles)
+}
+
+// TestPostureYOLOKnownMisses records the spellings the lexical classifier does
+// NOT see today. It is a tripwire, not a boundary: the OS sandbox is the
+// boundary. Each entry is a documented miss; if one starts being caught the
+// test fails so the list is trimmed (the classifier improved). A miss here is
+// still not a way to turn YOLO on: the file is not authority, the chat flags
+// are refused for a resolved lane, and `yolo on` only opens the app's sheet.
+func TestPostureYOLOKnownMisses(t *testing.T) {
+	e := newPostureEnv(t)
+	for _, tc := range []struct{ name, cmd string }{
+		{"timeout wrapper", `timeout 5 commandem yolo on`},
+		{"eval", `eval "commandem yolo on"`},
+		{"xargs", `echo on | xargs commandem yolo`},
+		{"go run", `go run ./cmd/commandem yolo on`},
+		{"deep link through open", `open commandem://yolo/on`},
+	} {
+		if got := e.bash(tc.cmd); len(got) != 0 {
+			t.Errorf("known miss %s: %q is now caught (%v); remove it from the known-miss list", tc.name, tc.cmd, got)
+		}
+	}
 }
