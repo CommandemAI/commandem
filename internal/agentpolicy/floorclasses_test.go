@@ -2,6 +2,7 @@ package agentpolicy
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"os"
 	"sort"
@@ -329,4 +330,69 @@ func TestNamedVerdict(t *testing.T) {
 	if v, _ := NamedVerdict(lifted, fxQuery("Bash", "rm -rf ../other", "")); v != "" {
 		t.Fatalf("lifted critical-rm still gives %q", v)
 	}
+}
+
+// TestNamedEntriesMatchVocab: one source of truth. The names in
+// internal/policy/named.go equal contract/vocab.json default_floor_rules plus
+// approval_list (publishing joins in YO-4, so it is excluded here).
+func TestNamedEntriesMatchVocab(t *testing.T) {
+	b, err := os.ReadFile("../../contract/vocab.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Floor    []string `json:"default_floor_rules"`
+		Approval []string `json:"approval_list"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, n := range v.Floor {
+		if n != FloorPublishing {
+			want = append(want, n)
+		}
+	}
+	want = append(want, v.Approval...)
+	var got []string
+	for _, e := range policy.NamedEntries() {
+		got = append(got, e.Name)
+	}
+	sort.Strings(want)
+	sort.Strings(got)
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("NamedEntries %v != vocab %v", got, want)
+	}
+	for _, n := range v.Approval {
+		if policy.NamedTier(n) != policy.TierApproval {
+			t.Errorf("%s is not approval tier", n)
+		}
+	}
+}
+
+// TestClassifyFailsClosed: a panic inside the classifier returns an
+// approval-tier hit, never an empty result.
+func TestClassifyFailsClosed(t *testing.T) {
+	// classifyProtected panics on a nil-cwd-free trick is not available, so
+	// exercise the wrapper directly through a deliberately broken query.
+	defer func() { classifyHook = nil }()
+	classifyHook = func() { panic("boom") }
+	hits := ClassifyProtected(fxQuery("Bash", "ls", ""))
+	if len(hits) == 0 || hits[0].Tier != policy.TierApproval {
+		t.Fatalf("a panic must fail closed with an approval hit, got %+v", hits)
+	}
+}
+
+// FuzzClassifyProtected: the classifier must never panic on any command.
+func FuzzClassifyProtected(f *testing.F) {
+	for _, s := range []string{"env >", "sudo 2>", "time >", "xargs >", "exec >", "command >>", "env FOO=1 >", "sudo -u root >", "rm -rf ~", "git config set", "env -u", "for", "for x in", "find", "timeout"} {
+		f.Add(s)
+	}
+	for _, cc := range loadCorpus(f) {
+		f.Add(cc.raw)
+	}
+	f.Fuzz(func(t *testing.T, cmd string) {
+		_ = classifyProtected(fxQuery("Bash", cmd, ""))
+		_ = PublishingMatch("Bash", cmd)
+	})
 }

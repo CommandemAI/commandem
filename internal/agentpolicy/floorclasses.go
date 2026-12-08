@@ -71,7 +71,26 @@ const (
 
 // ClassifyProtected returns every named entry the call matches, approval tier
 // first, then by name. Empty means no named entry.
-func ClassifyProtected(q ProtectedQuery) []Hit {
+func ClassifyProtected(q ProtectedQuery) (out []Hit) {
+	defer func() {
+		// A classifier that panics must not wave a call through: fail closed
+		// with an approval-tier hit the owner can see and lift by name.
+		if r := recover(); r != nil {
+			out = []Hit{{Entry: policy.EntryApprovalWipe, Tier: policy.TierApproval, Target: "unclassifiable call",
+				Why: "the classifier failed on this call, so it is held for approval"}}
+		}
+	}()
+	return classifyProtected(q)
+}
+
+// classifyProtected is ClassifyProtected without the recover (the fuzz target).
+// classifyHook lets a test make the classifier panic.
+var classifyHook func()
+
+func classifyProtected(q ProtectedQuery) []Hit {
+	if classifyHook != nil {
+		classifyHook()
+	}
 	c := newClassifier(q)
 	c.run()
 	out := make([]Hit, 0, len(c.hits))
@@ -216,11 +235,31 @@ func (c *classifier) run() {
 
 // walk classifies a shell command line (also used for sh -c bodies, heredoc
 // bodies and code that embeds shell).
-func (c *classifier) walk(cmd, cwd string, depth int) {
+func (c *classifier) walk(cmd, cwd string, depth int) { c.walkVars(cmd, cwd, depth, nil) }
+
+// unknownVar marks an expansion of a variable this command never assigned: the
+// value is unknown, not empty, so a path built from it is not judged.
+const unknownVar = "\x00"
+
+var varRef = regexp.MustCompile(`\$\{?([A-Za-z_][A-Za-z0-9_]*)`)
+
+func (c *classifier) walkVars(cmd, cwd string, depth int, preset map[string]string) {
 	if depth > hitDepthMax {
 		return
 	}
 	vars := map[string]string{}
+	for k, v := range preset {
+		vars[k] = v
+	}
+	for _, m := range varRef.FindAllStringSubmatch(cmd, -1) {
+		switch m[1] {
+		case "HOME", "COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR":
+		default:
+			if _, ok := vars[m[1]]; !ok {
+				vars[m[1]] = unknownVar
+			}
+		}
+	}
 	var segs [][]word
 	var bodies []string
 	for pass := 0; pass < 3; pass++ {
@@ -249,8 +288,30 @@ func (c *classifier) walk(cmd, cwd string, depth int) {
 			break
 		}
 	}
+	runner := false
 	for _, seg := range segs {
+		// for NAME in a b c: judge the body once per value.
+		if len(seg) > 3 && seg[0].text == "for" && seg[2].text == "in" {
+			name := seg[1].text
+			if _, bound := preset[name]; !bound {
+				for _, v := range seg[3:] {
+					p2 := map[string]string{name: v.text}
+					for k, pv := range preset {
+						p2[k] = pv
+					}
+					c.walkVars(cmd, cwd, depth+1, p2)
+				}
+			}
+		}
+		for _, w := range seg {
+			if b := filepath.Base(w.text); shellNames[b] || interpreters[b] || b == "source" || b == "." || b == "eval" || b == "xargs" {
+				runner = true
+			}
+		}
 		c.segment(seg, &cwd, depth)
+	}
+	if !runner {
+		return // a heredoc fed to git, gh, cat... is prose, not code
 	}
 	for _, body := range bodies {
 		c.walk(body, cwd, depth+1)
@@ -299,6 +360,14 @@ func (c *classifier) segment(seg []word, cwd *string, depth int) {
 	if len(seg) == 0 {
 		return
 	}
+	// Redirection targets always count, whatever the program or wrapper.
+	for i, a := range seg {
+		if a.op && i+1 < len(seg) {
+			ref := c.resolve(seg[i+1], *cwd)
+			c.writePath(ref)
+			c.devicePath(ref)
+		}
+	}
 	prog := filepath.Base(seg[0].text)
 	args := seg[1:]
 	local := *cwd
@@ -316,7 +385,7 @@ func (c *classifier) segment(seg []word, cwd *string, depth int) {
 			a := args[0].text
 			switch {
 			case args[0].op:
-				args = args[2:]
+				args = args[min(2, len(args)):]
 				continue
 			case isAssign(args[0]):
 				c.envName(a)
@@ -325,9 +394,17 @@ func (c *classifier) segment(seg []word, cwd *string, depth int) {
 			case prog == "env" && (a == "-S" || a == "--split-string") && len(args) > 1:
 				c.walk(args[1].text, local, depth+1)
 				return
+			case prog == "env" && (a == "-u" || a == "--unset") && len(args) > 1:
+				c.envName(args[1].text)
+				args = args[2:]
+				continue
 			case prog == "env" && (a == "-C" || a == "--chdir") && len(args) > 1:
 				local = c.joinCwd(local, args[1].text)
 				args = args[2:]
+				continue
+			case prog == "env" && strings.HasPrefix(a, "--unset="):
+				c.envName(strings.TrimPrefix(a, "--unset="))
+				args = args[1:]
 				continue
 			case prog == "env" && strings.HasPrefix(a, "--chdir="):
 				local = c.joinCwd(local, strings.TrimPrefix(a, "--chdir="))
@@ -400,6 +477,12 @@ func (c *classifier) segment(seg []word, cwd *string, depth int) {
 			}
 		}
 		return
+	}
+	if prog == "awk" || prog == "gawk" || prog == "mawk" {
+		for _, a := range operands(args) {
+			c.code(a.text, local, depth)
+			break
+		}
 	}
 	if interpreters[prog] {
 		for i, a := range args {
@@ -522,6 +605,7 @@ type pathRef struct {
 	abs      string   // absolute path as written (not lowercased), "" when rel
 	forms    []string // lowercased absolute forms (cleaned, and real when it resolves)
 	text     string   // as written
+	unknown  bool     // built from a variable the command never set
 	rel      bool     // could not be made absolute
 	contents bool     // a match-all glob: the contents of forms, not forms itself
 	partial  bool     // some other glob: forms is the directory it expands in
@@ -536,6 +620,10 @@ var globLeafNames = []string{"hooks", "config", ".git", ".claude", ".codex", ".a
 func (c *classifier) resolve(w word, cwd string) pathRef {
 	text := c.m.expandTilde(w.text)
 	ref := pathRef{text: w.text}
+	if strings.Contains(text, unknownVar) {
+		ref.unknown, ref.rel = true, true
+		return ref
+	}
 	var tail []string // components after the first glob component
 	if w.glob || strings.ContainsAny(text, "*?[") {
 		parts := strings.Split(text, "/")
@@ -654,7 +742,7 @@ func (c *classifier) criticalTarget(ref pathRef, filtered, outside bool) (string
 			return "the .git directory", true
 		}
 	}
-	if !filtered && ancestorOfAny(ref.forms, c.root) {
+	if !filtered && !ref.partial && ancestorOfAny(ref.forms, c.root) {
 		return "the project root or a parent of it", true
 	}
 	for _, o := range c.others {
@@ -670,8 +758,17 @@ func (c *classifier) criticalTarget(ref pathRef, filtered, outside bool) (string
 
 // deletePath classifies one recursive-delete (or move-away) target.
 func (c *classifier) deletePath(ref pathRef, filtered, outside bool) {
+	if ref.unknown {
+		return
+	}
 	if c.wipeTarget(ref) {
 		c.add(policy.EntryApprovalWipe, ref.text, "removes the home folder, a volume root or the support directory")
+		for _, f := range ref.forms {
+			if f == c.m.sd || f == c.m.sdReal {
+				// Deleting the support directory deletes the policy files too.
+				c.add(policy.EntryApprovalPolicyFiles, ref.text, "removes the Commandem support directory")
+			}
+		}
 	}
 	if why, ok := c.criticalTarget(ref, filtered, outside); ok {
 		c.add(policy.EntryCriticalRm, ref.text, "recursive delete of "+why)
@@ -704,6 +801,8 @@ func (c *classifier) protectedPath(f string, rel bool) string {
 			return "the " + p + " directory"
 		case p == ".mcp.json":
 			return ".mcp.json"
+		case p == ".githooks" || p == "githooks" || p == ".husky":
+			return "the " + p + " hook directory"
 		}
 	}
 	base := comps[len(comps)-1]
@@ -739,6 +838,19 @@ func (c *classifier) gatePath(f string) bool {
 // writePath records protected-paths and gate-config hits for a path that is
 // written, deleted or moved.
 func (c *classifier) writePath(ref pathRef) {
+	if ref.unknown {
+		return
+	}
+	// Per-account agent settings under the support dir change what an agent may do.
+	for _, f := range ref.forms {
+		for _, sd := range []string{c.m.sd, c.m.sdReal} {
+			if strings.HasPrefix(f, sd+"/agent-accounts/") {
+				if b := filepath.Base(f); b == "settings.json" || b == "config.toml" {
+					c.add(policy.EntryApprovalPolicyFiles, ref.text, "writes an agent account's settings")
+				}
+			}
+		}
+	}
 	// Posture files, resolved against this call's own directory (env -C, cd).
 	if ref.abs != "" && !ref.partial {
 		target := ref.abs
@@ -779,6 +891,9 @@ func (c *classifier) writePath(ref pathRef) {
 
 // devicePath flags a write to a raw disk device.
 func (c *classifier) devicePath(ref pathRef) {
+	if ref.unknown {
+		return
+	}
 	for _, f := range ref.forms {
 		if strings.HasPrefix(f, "/dev/disk") || strings.HasPrefix(f, "/dev/rdisk") {
 			c.add(policy.EntryApprovalWipe, ref.text, "writes a raw disk device")
@@ -1013,7 +1128,13 @@ sub:
 				}
 			}
 		}
-		if (dashdot || len(ops) == 1 && ops[0].text == ".") && c.atRoot(gcwd) {
+		dotOp := false
+		for _, o := range ops {
+			if o.text == "." {
+				dotOp = true
+			}
+		}
+		if (dashdot || dotOp) && c.atRoot(gcwd) {
 			c.add(policy.EntryCriticalRm, "git checkout .", "discards every working-tree change at the project root")
 		}
 	case "restore":
@@ -1083,6 +1204,16 @@ func (c *classifier) gitConfig(rest []word, cwd string) {
 			flags = append(flags, t)
 		default:
 			pos = append(pos, t)
+		}
+	}
+	// git 2.46 subcommand forms: config set|unset|edit|get|list
+	if len(pos) > 0 {
+		switch pos[0] {
+		case "get", "list":
+			return
+		case "set", "unset", "edit", "remove-section", "rename-section":
+			flags = append(flags, map[string]string{"set": "--add", "unset": "--unset", "edit": "--edit"}[pos[0]])
+			pos = pos[1:]
 		}
 	}
 	has := func(n ...string) bool {

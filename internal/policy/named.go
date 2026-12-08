@@ -41,8 +41,8 @@ type NamedEntry struct {
 // NamedEntries lists every named entry, floor tier first.
 func NamedEntries() []NamedEntry {
 	return []NamedEntry{
-		{EntryCriticalRm, TierFloor, "delete or overwrite the project root, a parent of it, .git, another project, or a path outside the workspace and temp"},
-		{EntryProtectedPaths, TierFloor, "write git hooks, git config, agent settings, shell startup files or ~/.gitconfig"},
+		{EntryCriticalRm, TierFloor, "delete the project root, a parent of it, .git, another project, or a path outside the workspace and temp"},
+		{EntryProtectedPaths, TierFloor, "write git hooks, git config, agent settings (.claude except its commands, agents, skills, worktrees and projects folders), shell startup files or ~/.gitconfig"},
 		{EntryApprovalWipe, TierApproval, "wipe the home folder, a volume root or the Commandem support directory, or erase a disk"},
 		{EntryApprovalPolicyFiles, TierApproval, "change policy, pin, grants or audit files, or run the policy-editing verbs"},
 		{EntryApprovalGateConfig, TierApproval, "change the running gate's hook file or approval socket"},
@@ -101,5 +101,5 @@ func namedDisclosure(l Rule) string {
 	if NamedTier(l.Entry) == TierApproval {
 		return "policy: approval lifted: agents may " + NamedSummary(l.Entry) + " without asking (" + l.Entry + ", " + l.Source + " policy)"
 	}
-	return "policy: floor lifted: " + `"` + l.Entry + `"` + " is PERMITTED by unsafe_allow (" + l.Source + " policy)"
+	return "policy: floor lifted: " + `"` + l.Entry + `"` + " is PERMITTED by unsafe_allow (" + l.Source + " policy): agents may " + NamedSummary(l.Entry) + " without asking"
 }
