@@ -49,11 +49,16 @@ type NudgeEntry struct {
 	Reason  string    `json:"reason"`
 	OK      bool      `json:"ok"`
 	Error   string    `json:"error,omitempty"`
+	// Capped marks a lane that was due a nudge but was held back by the one-per-turn cap. Additive.
+	Capped bool `json:"capped,omitempty"`
 }
 
 type nudgeState struct {
 	SchemaVersion int                  `json:"schema_version"`
 	LastSent      map[string]time.Time `json:"last_sent"`
+	// Settled records, per lane, the idle time of the turn end that answered the nudge (additive). Absent means
+	// the nudge has not been answered yet.
+	Settled map[string]time.Time `json:"settled,omitempty"`
 }
 
 func (n *Nudger) now() time.Time {
@@ -64,7 +69,7 @@ func (n *Nudger) now() time.Time {
 }
 
 func (n *Nudger) loadState() (nudgeState, error) {
-	st := nudgeState{SchemaVersion: nudgeSchema, LastSent: map[string]time.Time{}}
+	st := nudgeState{SchemaVersion: nudgeSchema, LastSent: map[string]time.Time{}, Settled: map[string]time.Time{}}
 	raw, err := os.ReadFile(filepath.Join(n.Dir, nudgeStateFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return st, nil
@@ -84,7 +89,52 @@ func (n *Nudger) loadState() (nudgeState, error) {
 	if f.LastSent != nil {
 		st.LastSent = f.LastSent
 	}
+	if f.Settled != nil {
+		st.Settled = f.Settled
+	}
+	if f.Settled != nil {
+		st.Settled = f.Settled
+	}
 	return st, nil
+}
+
+type nudgeVerdict int
+
+const (
+	nudgeSend   nudgeVerdict = iota
+	nudgeHold                // rate-limited, or the nudge is still unanswered: nothing to do
+	nudgeCapNow              // the nudge was just answered: record the cap once
+)
+
+func laneLabel(l rules.AdmIdleLane) string {
+	if l.Name != "" {
+		return l.Name
+	}
+	return l.Key
+}
+
+// verdict applies the one-per-turn cap. Trigger 2026-12-08: a lane answered each nudge with a short complete
+// reply; that reply reset the idle clock and 15 minutes later the lane qualified again, six nudges in a row.
+// The turn end that answers a nudge belongs to the nudge: only a later turn end (the owner's or an agent's)
+// re-arms it. It may clear state for the lane when it re-arms.
+func (st *nudgeState) verdict(l rules.AdmIdleLane, now time.Time) nudgeVerdict {
+	last, sent := st.LastSent[l.Key]
+	if !sent {
+		return nudgeSend
+	}
+	if now.Sub(last) < NudgeEvery {
+		return nudgeHold
+	}
+	settled, answered := st.Settled[l.Key]
+	switch {
+	case !answered && l.IdleSince.After(last):
+		st.Settled[l.Key] = l.IdleSince
+		return nudgeCapNow
+	case answered && l.IdleSince.After(settled):
+		delete(st.Settled, l.Key)
+		return nudgeSend
+	}
+	return nudgeHold
 }
 
 // Run nudges every lane that is idle past the threshold with ready work and
@@ -115,13 +165,21 @@ func (n *Nudger) Run(lanes []rules.AdmIdleLane, work []rules.AdmReadyWork) ([]Nu
 			if !announce.ValidLaneAddress(l.Key) {
 				continue // a lane known only by session id has no address to reach
 			}
-			if last, ok := st.LastSent[l.Key]; ok && now.Sub(last) < NudgeEvery {
+			verdict := st.verdict(l, now)
+			if verdict != nudgeSend {
+				if verdict == nudgeCapNow {
+					changed = true
+					entry := NudgeEntry{
+						At: now.UTC(), Lane: laneLabel(l), Address: l.Key, Project: l.Project, Capped: true,
+						Reason: "nudge answered; no second nudge until a new turn",
+					}
+					if b, merr := json.Marshal(entry); merr == nil {
+						_ = store.AppendLineCapped(filepath.Join(n.Dir, nudgeLogFile), b, 0o600, nudgeLogLines)
+					}
+				}
 				continue
 			}
-			label := l.Name
-			if label == "" {
-				label = l.Key
-			}
+			label := laneLabel(l)
 			e := NudgeEntry{
 				At: now.UTC(), Lane: label, Address: l.Key, Project: l.Project,
 				Reason: fmt.Sprintf("idle %s with ready work in %s", now.Sub(l.IdleSince).Round(time.Minute), l.Project),
