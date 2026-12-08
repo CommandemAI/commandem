@@ -91,13 +91,12 @@ final class ChatTabCrampedCaptionTests: XCTestCase {
         return list.compactMap { container.bar.chipView(for: $0.id)?.titleStringForTesting }
     }
 
-    func testACrampedStripShowsTheFamilyAloneAndARoomyOneShowsBrandPlusFamily() {
-        // At the floor width "Claude Sonnet" and "Antigravity Flash" do not fit; the others do.
+    func testEqualWidthChipsKeepBrandAndFamilyAtBothFixtureWidths() {
+        // Equal widths leave room for these full captions even in the crowded strip.
         let cramped = titles(width: 520, count: 8)
         XCTAssertEqual(cramped.count, 8)
-        XCTAssertEqual(cramped[1], "Sonnet", "brand plus family does not fit: \(cramped)")
-        XCTAssertEqual(cramped[2], "Flash", "never an Antigravity cut to \"Antigravity...\": \(cramped)")
-        XCTAssertFalse(cramped.contains("Antigravity Flash"))
+        XCTAssertEqual(cramped[1], "Claude Sonnet")
+        XCTAssertEqual(cramped[2], "Antigravity Flash")
         let roomy = titles(width: 980, count: 3)
         XCTAssertEqual(roomy, ["Claude Opus", "Claude Sonnet", "Antigravity Flash"], "with room the full caption shows")
     }

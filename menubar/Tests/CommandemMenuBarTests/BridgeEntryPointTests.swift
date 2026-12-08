@@ -76,7 +76,12 @@ final class BridgeEntryPointTests: XCTestCase {
                       "coordinationCache: workbenchLaneCache))"] {
             XCTAssertTrue(bridgeRoute.contains(input), "Bridge entry is missing \(input)")
         }
-        XCTAssertTrue(w.contains("case .review: return AnyView(ReviewPaneView(model: model, paneHost: workPaneHost, previewInput: ClickWindowCapture.review))"))
+        // Live Review capture supplies both the queue and its matching diff.
+        let reviewEnd = try XCTUnwrap(w.range(of: "case .runner:", range: nextArm.upperBound..<w.endIndex))
+        let reviewRoute = w[nextArm.upperBound..<reviewEnd.lowerBound]
+        XCTAssertTrue(reviewRoute.contains("ReviewPaneView(model: model, paneHost: workPaneHost"))
+        XCTAssertTrue(reviewRoute.contains("previewInput: ClickWindowCapture.review,"))
+        XCTAssertTrue(reviewRoute.contains("previewDiff: ClickWindowCapture.reviewDiff ?? .loading"))
         let app = try source("CommandemApp.swift")
         XCTAssertTrue(app.contains(#"Button(ProductWorkspace.bridge.title + "…") { run("bridge") }"#))
         XCTAssertTrue(app.contains(#"Button(ProductWorkspace.review.title + "…") { run("review") }"#))

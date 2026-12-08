@@ -39,7 +39,8 @@ final class AgentSetupViewTests: XCTestCase {
     func testProviderLimitsAndOfficialLinksStaySeparate() throws {
         XCTAssertTrue(AgentSetupView.providerNote(provider: "gemini").contains("does not prove a working connection"))
         XCTAssertTrue(AgentSetupView.providerNote(provider: "api:fixture").contains("may spend provider quota"))
-        XCTAssertTrue(AgentSetupView.providerNote(provider: "antigravity").contains("does not use isolated CLI Profiles"))
+        // The provider note now uses Accounts, matching the setup picker.
+        XCTAssertTrue(AgentSetupView.providerNote(provider: "antigravity").contains("does not use isolated CLI Accounts"))
         for provider in ["local", "apple"] {
             XCTAssertTrue(AgentSetupView.providerNote(provider: provider).contains("Subscription sign-in is not used"))
             XCTAssertNil(AgentSetupView.installationURL(provider: provider))
