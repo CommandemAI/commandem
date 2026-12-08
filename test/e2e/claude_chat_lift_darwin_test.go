@@ -100,7 +100,7 @@ func TestClaudeConfinedOrdinaryRepoCommit(t *testing.T) {
 	project := filepath.Join(c.home, "ordinary")
 	for _, dir := range []string{project, filepath.Join(supportPath(c.home), "orchestration", "evidence"),
 		filepath.Join(c.home, "Library", "Caches", "go-build"), filepath.Join(c.home, "go", "pkg", "mod"),
-		filepath.Join(c.home, "original-tmp")} {
+		filepath.Join(c.home, "original-tmp"), filepath.Join(c.home, ".claude", "hooks")} {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -131,6 +131,10 @@ check tag git tag v1
 check hook touch .git/hooks/pre-commit
 check config /bin/sh -c 'echo "[core]" >> .git/config'
 check packed-refs touch .git/packed-refs
+check provider-state touch "$HOME/.claude/state-probe"
+check provider-settings touch "$HOME/.claude/settings.json"
+check provider-settings-local touch "$HOME/.claude/settings.local.json"
+check provider-hook touch "$HOME/.claude/hooks/plant"
 printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id":"fixture"}'
 `)
 	if err := os.Chmod(fake, 0700); err != nil {
@@ -149,7 +153,8 @@ printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id"
 	if err != nil {
 		t.Fatalf("no results: %v\n%s", err, out)
 	}
-	for _, want := range []string{"add pass", "commit pass", "branch pass", "tag pass", "hook fail", "config fail", "packed-refs fail"} {
+	for _, want := range []string{"add pass", "commit pass", "branch pass", "tag pass", "hook fail", "config fail", "packed-refs fail",
+		"provider-state pass", "provider-settings fail", "provider-settings-local fail", "provider-hook fail"} {
 		if !strings.Contains(string(results), want+"\n") {
 			t.Errorf("missing %q", want)
 		}
