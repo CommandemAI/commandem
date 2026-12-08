@@ -139,6 +139,11 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 	profile := opts.AgentHome
 	if profile == "" {
 		profile = filepath.Join(home, ".claude")
+	}
+	// A provider state directory that does not exist yet (a fresh default, or
+	// a CLAUDE_CONFIG_DIR claude will create) is made private here; an existing
+	// symlink is still refused below.
+	if _, err := os.Lstat(profile); os.IsNotExist(err) {
 		if err := os.Mkdir(profile, 0700); err != nil && !os.IsExist(err) {
 			return ctx, nil, fmt.Errorf("create Claude provider state: %w", err)
 		}
