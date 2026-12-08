@@ -156,6 +156,9 @@ enum UnplannedTurnLocator {
                       environment: [String: String]) -> UnplannedTurnState {
         let url: URL?
         switch agent {
+        // Grok keeps no transcript Commandem reads: a lane that reached this check was interrupted, so treat it
+        // as cut off. The owner's Stop and approval marks still win in UnplannedResumePolicy.decide.
+        case "grok": return .cutOff
         case "claude": url = StuckTurnLocator.claudeTranscript(sessionID: session, home: home)
         case "antigravity": url = StuckTurnLocator.antigravityTranscript(sessionID: session, home: home)
         case "gemini": url = StuckTurnLocator.geminiSession(sessionID: session, home: home)
@@ -170,6 +173,8 @@ enum UnplannedTurnLocator {
 }
 
 enum UnplannedResumePolicy {
+    /// The one list of agents whose cut-off turn can be resumed (policy and the chat's own gate share it).
+    static let resumableAgents: Set<String> = ["claude", "codex", "antigravity", "gemini", "grok"]
     enum Skip: String, Equatable {
         case turnFinished, ownerStopped, approvalPending, transcriptUnknown, unsupportedAgent, noSession
     }
@@ -183,7 +188,7 @@ enum UnplannedResumePolicy {
     /// owner-sent and already-resumed rules are one set of rules for both paths.
     static func decide(agent: String, session: String?, state: UnplannedTurnState, mark: ChatTurnGuardPrefs.Mark?,
                        facts: RelaunchResumeFacts) -> Outcome {
-        guard ["claude", "codex", "antigravity", "gemini"].contains(agent) else { return .none(.unsupportedAgent) }
+        guard UnplannedResumePolicy.resumableAgents.contains(agent) else { return .none(.unsupportedAgent) }
         guard let session, !session.isEmpty else { return .none(.noSession) }
         if mark == .stopped { return .none(.ownerStopped) }
         if mark == .approval { return .none(.approvalPending) }
@@ -233,7 +238,7 @@ enum UnplannedResumePolicy {
         let environment = ProcessInfo.processInfo.environment
         Task { @MainActor [weak self] in
             var state = UnplannedTurnState.unknown
-            if let session, !session.isEmpty, ["claude", "codex", "antigravity", "gemini"].contains(agent) {
+            if let session, !session.isEmpty, UnplannedResumePolicy.resumableAgents.contains(agent) {
                 state = await Task.detached(priority: .utility) {
                     UnplannedTurnLocator.state(agent: agent, account: account, session: session,
                                                support: support, home: home, environment: environment)
