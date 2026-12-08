@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "legacy_prefix_key": "custom_prefix",
+  "modes": [
+    {
+      "id": "plan",
+      "label_key": "plan",
+      "placement": "row"
+    },
+    {
+      "id": "default",
+      "label_key": "ask",
+      "placement": "row"
+    },
+    {
+      "id": "acceptEdits",
+      "label_key": "ask_edits_option",
+      "placement": "ask_option"
+    },
+    {
+      "id": "auto",
+      "label_key": "claude_auto",
+      "placement": "row"
+    },
+    {
+      "id": "bypassPermissions",
+      "label_key": "full_auto",
+      "placement": "row",
+      "autonomy": "full",
+      "owner_toggle_key": "yolo"
+    },
+    {
+      "id": "dontAsk",
+      "placement": "legacy"
+    }
+  ],
+  "agents": {
+    "claude": {
+      "default": "bypassPermissions",
+      "available": [
+        "plan",
+        "default",
+        "acceptEdits",
+        "bypassPermissions"
+      ],
+      "unavailable": {
+        "dontAsk": "legacy_only",
+        "auto": "verification_pending"
+      }
+    },
+    "codex": {
+      "default": "bypassPermissions",
+      "available": [
+        "plan",
+        "default",
+        "bypassPermissions"
+      ],
+      "unavailable": {
+        "dontAsk": "legacy_only",
+        "auto": "verification_pending",
+        "acceptEdits": "edits_still_require_approval"
+      }
+    },
+    "gemini": {
+      "default": "bypassPermissions",
+      "available": [
+        "default",
+        "acceptEdits",
+        "bypassPermissions"
+      ],
+      "unavailable": {
+        "dontAsk": "legacy_only",
+        "auto": "no_native_judge",
+        "plan": "read_only_not_enforced"
+      }
+    },
+    "antigravity": {
+      "default": "bypassPermissions",
+      "available": [
+        "plan",
+        "default",
+        "acceptEdits",
+        "bypassPermissions"
+      ],
+      "unavailable": {
+        "dontAsk": "legacy_only",
+        "auto": "verification_pending"
+      },
+      "label_keys": {
+        "bypassPermissions": "antigravity_full_auto_preview"
+      }
+    },
+    "goose": {
+      "default": "bypassPermissions",
+      "available": [
+        "default",
+        "bypassPermissions"
+      ],
+      "unavailable": {
+        "dontAsk": "legacy_only",
+        "auto": "no_native_judge",
+        "plan": "read_only_not_enforced",
+        "acceptEdits": "edits_option_unsupported"
+      }
+    },
+    "local": {
+      "default": "bypassPermissions",
+      "available": [
+        "plan",
+        "default",
+        "acceptEdits",
+        "bypassPermissions"
+      ],
+      "unavailable": {
+        "dontAsk": "legacy_only",
+        "auto": "no_native_judge"
+      }
+    },
+    "grok": {
+      "default": "bypassPermissions",
+      "available": [
+        "default",
+        "bypassPermissions"
+      ],
+      "unavailable": {
+        "dontAsk": "legacy_only",
+        "auto": "verification_pending",
+        "plan": "read_only_not_enforced",
+        "acceptEdits": "edits_option_unsupported"
+      }
+    },
+    "muse": {
+      "default": "bypassPermissions",
+      "available": [
+        "default",
+        "bypassPermissions"
+      ],
+      "unavailable": {
+        "dontAsk": "legacy_only",
+        "auto": "no_native_judge",
+        "plan": "read_only_not_enforced",
+        "acceptEdits": "edits_option_unsupported"
+      }
+    }
+  }
+}
