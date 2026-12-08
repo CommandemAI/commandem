@@ -693,6 +693,38 @@ enum ApprovalCauseVocab: String, CaseIterable {
     case writeWindow = "write_window"
     case policyReset = "policy_reset"
     case approvalList = "approval_list"
+    // Package YO-1: the YOLO toggle and the publishing opt-in.
+    case yolo
+    case yoloPublishing = "yolo_publishing"
+    case publishing
+}
+
+/// The YOLO toggle's closed vocabularies (package YO-1), mirrored from
+/// contract/vocab.json. YOLO is not a chat mode: `ChatModeVocab` is untouched.
+enum YOLOScopeVocab: String, CaseIterable { case tab, fleet }
+
+enum YOLOExpiryVocab: String, CaseIterable {
+    case oneHour = "1h"
+    case fourHours = "4h"
+    case untilILeave = "until_i_leave"
+    case none
+}
+
+enum YOLOEndReasonVocab: String, CaseIterable {
+    case expired
+    case ownerOff = "owner_off"
+    case ownerLeft = "owner_left"
+    case screenLocked = "screen_locked"
+    case appRestarted = "app_restarted"
+    case chatEnded = "chat_ended"
+    case policyUnreadable = "policy_unreadable"
+    case reset
+}
+
+enum PublishingClassVocab: String, CaseIterable {
+    case packagePublish = "package_publish"
+    case repoVisibility = "repo_visibility"
+    case publicDeploy = "public_deploy"
 }
 
 /// Named default-floor entries and the approval list (package FA-2), mirrored

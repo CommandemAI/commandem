@@ -29,6 +29,9 @@ var PostureFiles = []string{
 	"policy_audit.jsonl",
 	"posture_flags.jsonl",
 	"posture_owner_edits.jsonl",
+	// The YOLO grant record (package YO-1). A record, never authority, but a
+	// write to it from an agent's tool call is still a posture call.
+	"yolo_grants.json",
 }
 
 // PostureDirs are support-dir subdirectories whose contents are posture state.
@@ -638,6 +641,12 @@ var commandemPostureVerbs = []postureVerb{
 	{path: "grant", subWrite: []string{"add", "revoke", "rm", "remove"}},
 	{path: "grants", subWrite: []string{"add", "revoke", "rm", "remove"}, writeFlags: []string{"--revoke"}},
 	{path: "permissions", subWrite: []string{"add", "revoke", "rm", "remove"}},
+	// YOLO (package YO-1). `yolo on` only opens the app's confirmation sheet and
+	// the chat flags are refused for a resolved lane, but both are the switch an
+	// agent must never reach, so a call naming them cards in every mode. `yolo
+	// off` and `yolo status` only tighten or read and are not listed.
+	{path: "yolo", subWrite: []string{"on"}},
+	{path: "chat", writeFlags: []string{"--yolo-grant", "--yolo-expires", "--yolo-presence", "--yolo-publish-expires"}},
 }
 
 type postureVerb struct {

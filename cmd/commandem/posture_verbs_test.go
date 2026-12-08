@@ -18,7 +18,7 @@ import (
 // Positional sub-verbs (`policy add`, `roles set`) are not in the cobra tree;
 // they live in agentpolicy.commandemPostureVerbs and are pinned by
 // TestPostureClassifierCatchesRealSpellings. Only flags can be enumerated here.
-var postureVerbFamilies = []string{"policy", "prefs", "config", "roles", "limits", "link", "instructions", "grant", "grants"}
+var postureVerbFamilies = []string{"policy", "prefs", "config", "roles", "limits", "link", "instructions", "grant", "grants", "yolo"}
 
 var mutatingFlag = regexp.MustCompile(`^(set|unset|clear|reset|revoke|enable|disable|add|remove|rm|apply|restore|trust|untrust|allow|deny|approve|reject|floor|execute)([-_].*)?$`)
 

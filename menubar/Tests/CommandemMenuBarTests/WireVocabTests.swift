@@ -56,6 +56,11 @@ final class WireVocabTests: XCTestCase {
         let approval_causes: [String]
         let approval_resolutions: [String]
         let default_floor_rules: [String]
+        let yolo_scopes: [String]
+        let yolo_expiries: [String]
+        let yolo_end_reasons: [String]
+        let publishing_classes: [String]
+        let yolo_labels: [String: String]
         let approval_list: [String]
         let approval_list_labels: [String: String]
         let swarm_verdicts: [String]
@@ -293,6 +298,13 @@ extension WireVocabTests {
         assertSetForExtension("approval_causes", ApprovalCauseVocab.allCases.map(\.rawValue), v.approval_causes)
         assertSetForExtension("approval_resolutions", ApprovalResolutionVocab.allCases.map(\.rawValue), v.approval_resolutions)
         assertSetForExtension("default_floor_rules", DefaultFloorRuleVocab.allCases.map(\.rawValue), v.default_floor_rules)
+        assertSetForExtension("yolo_scopes", YOLOScopeVocab.allCases.map(\.rawValue), v.yolo_scopes)
+        assertSetForExtension("yolo_expiries", YOLOExpiryVocab.allCases.map(\.rawValue), v.yolo_expiries)
+        assertSetForExtension("yolo_end_reasons", YOLOEndReasonVocab.allCases.map(\.rawValue), v.yolo_end_reasons)
+        assertSetForExtension("publishing_classes", PublishingClassVocab.allCases.map(\.rawValue), v.publishing_classes)
+        XCTAssertFalse(v.yolo_labels.isEmpty)
+        XCTAssertFalse(v.yolo_labels.values.contains { $0.isEmpty || $0.contains("\u{2014}") })
+        XCTAssertFalse(v.chat_modes.contains { $0.lowercased() == "yolo" }, "YOLO is a toggle, not a chat mode")
         assertSetForExtension("approval_list", ApprovalListVocab.allCases.map(\.rawValue), v.approval_list)
         XCTAssertEqual(Set(v.approval_list_labels.keys), Set(v.approval_list), "approval_list_labels must label every entry")
         XCTAssertFalse(v.approval_list_labels.values.contains { $0.isEmpty || $0.contains("\u{2014}") })
