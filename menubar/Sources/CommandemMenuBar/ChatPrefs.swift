@@ -109,9 +109,37 @@ enum ChatModePrefs {
         }
         return mode
     }
+    /// Modes the picker lists but contract/agent_modes.json does not mark
+    /// available, keyed by agent, with the contract's reason code. Asserted
+    /// against the contract by ChatModeContractAvailabilityTests.
+    static let contractUnavailable: [String: [String: String]] = [
+        "claude": ["auto": "verification_pending"],
+        "codex": ["auto": "verification_pending", "acceptEdits": "edits_still_require_approval"],
+        "goose": ["auto": "no_native_judge", "plan": "read_only_not_enforced",
+                  "acceptEdits": "edits_option_unsupported"],
+        "gemini": ["plan": "read_only_not_enforced"],
+    ]
+
     static func unavailableReason(for mode: String, agent: String) -> String? {
-        guard agent == "gemini", mode == "plan" else { return nil }
-        return "Plan is unavailable for Gemini because its CLI did not reliably prevent writes and commands. Choose an agent that supports Plan."
+        guard let code = contractUnavailable[agent]?[mode] else { return nil }
+        if agent == "gemini", mode == "plan" {
+            return "Plan is unavailable for Gemini because its CLI did not reliably prevent writes and commands. Choose an agent that supports Plan."
+        }
+        let name = agent.prefix(1).uppercased() + agent.dropFirst()
+        // "Auto (Claude decides)" reads as "Auto" inside a sentence.
+        let label = providerLabel(mode, agent: agent).components(separatedBy: " (")[0]
+        switch code {
+        case "verification_pending":
+            return "\(label) is not offered for \(name) yet: its behavior is still being verified."
+        case "edits_still_require_approval":
+            return "\(label) is not offered for \(name): its CLI still asks to approve edits in that mode."
+        case "no_native_judge":
+            return "\(label) is not offered for \(name): it has no built-in judge to decide approvals."
+        case "read_only_not_enforced":
+            return "\(label) is not offered for \(name): its CLI does not reliably prevent writes and commands."
+        default:
+            return "\(label) is not offered for \(name): its CLI has no option for this mode."
+        }
     }
 
     static func providerLabel(_ mode: String, agent: String) -> String {
