@@ -6,7 +6,10 @@ import XCTest
 
 @MainActor
 final class MenuStreamErrorVisibilityTests: XCTestCase {
-    func testSourceErrorStaysVisibleWhileTransportIsConnected() throws {
+    func testSourceErrorStaysVisibleWhileTransportIsConnected() async throws {
+        if ProcessInfo.processInfo.environment["COMMANDEM_IN_VM"] == "1" {
+            try await OCRWarmupFixture.prepare()
+        }
         _ = NSApplication.shared
         let suite = "commandem-audit-menu-" + UUID().uuidString
         let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
