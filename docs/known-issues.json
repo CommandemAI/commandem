@@ -158,7 +158,7 @@
     },
     {
       "id": "KI-009",
-      "title": "In YOLO, Commandem's approval gate is absent for Gemini",
+      "title": "In YOLO, Gemini has no Commandem approval card and only shell rules are walled",
       "area": "agents/gemini",
       "kind": "limitation",
       "severity": "high",
@@ -168,8 +168,8 @@
       "platforms": [
         "macOS"
       ],
-      "symptom": "Your Ask and Deny rules are not applied, and Gemini runs another agent's command-line tool without asking.",
-      "workaround": "Use Gemini in YOLO only in a project where you would accept any command. Otherwise use Ask, or another agent.",
+      "symptom": "Your shell Deny rules and the floor are passed to Gemini as a native wall, and a shell Ask rule is refused (a headless turn cannot answer it). Deny and Ask rules for other tools (web, file, MCP) are not applied, and Gemini runs another agent's command-line tool without asking unless you keep that floor entry. The spawn notice names what is lifted, what still asks and what cannot be walled.",
+      "workaround": "Express the rule as a shell command rule, or use Ask, or another agent, for work that depends on non-shell rules.",
       "status": "open",
       "fix_ref": "not possible on Gemini CLI 0.66.0",
       "since": "2026-11-22",
