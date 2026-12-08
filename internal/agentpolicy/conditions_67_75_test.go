@@ -36,3 +36,12 @@ func TestUnresolvableVisibilityIsPublishing(t *testing.T) {
 		t.Errorf("PRIVATE_FLAGGED: %+v", hits)
 	}
 }
+
+// (D) gh api with a visibility value from a variable.
+func TestGhAPIVisibilityVariableIsPublishing(t *testing.T) {
+	for _, cmd := range []string{"gh api -X PATCH repos/o/r -f visibility=$V", `gh api -X PATCH repos/o/r -f "visibility=$(cat v)"`} {
+		if len(PublishingMatch("Bash", cmd)) == 0 {
+			t.Errorf("GH_API_VISIBILITY_VARIABLE_MISSED: %q", cmd)
+		}
+	}
+}
