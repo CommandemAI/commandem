@@ -15,8 +15,8 @@ final class ChatTabWidthPlanTests: XCTestCase {
 
     func testFitsWhenNaturalWidthsAlreadyFit() {
         let result = ChatTabWidthPlan.plan(naturalWidths: [160, 170, 150], selectedIndex: 0,
-                                            availableWidth: 600, spacing: spacing)
-        XCTAssertEqual(result.widths, [160, 170, 150])
+                                            availableWidth: 700, spacing: spacing)
+        XCTAssertEqual(result.widths, [200, 200, 200], "equal widths capped at maxTabWidth, not natural")
         XCTAssertFalse(result.overflowing)
     }
 
@@ -24,7 +24,7 @@ final class ChatTabWidthPlanTests: XCTestCase {
         // 3 chips, natural total = 160+170+150 + 2*spacing(6) = 492.
         let result = ChatTabWidthPlan.plan(naturalWidths: [160, 170, 150], selectedIndex: nil,
                                             availableWidth: 492, spacing: spacing)
-        XCTAssertEqual(result.widths, [160, 170, 150])
+        XCTAssertEqual(result.widths, [160, 160, 160])
         XCTAssertFalse(result.overflowing)
     }
 
@@ -50,8 +50,8 @@ final class ChatTabWidthPlanTests: XCTestCase {
 
     func testShortSelectedTitleGetsItsSelectedMinimumWhenSpaceIsAvailable() {
         let result = ChatTabWidthPlan.plan(naturalWidths: [20, 24], selectedIndex: 0,
-                                            availableWidth: 300, spacing: spacing)
-        XCTAssertEqual(result.widths, [ChatTabWidthPlan.defaultSelectedMinWidth, ChatTabWidthPlan.defaultMinWidth])
+                                            availableWidth: 500, spacing: spacing)
+        XCTAssertEqual(result.widths, [200, 200])
         XCTAssertFalse(result.overflowing)
     }
 
@@ -141,7 +141,7 @@ final class ChatTabWidthPlanTests: XCTestCase {
         XCTAssertLessThanOrEqual(result.widths.reduce(0, +) + totalSpacing, chipsAvailable + 0.01)
         // Never silently consumes the add button's reserved width even
         // though the full bar width would have let these fit uncompressed.
-        XCTAssertNotEqual(result.widths, natural)
+        XCTAssertLessThan(result.widths[1], 150)
     }
 
     func testEmptyInputIsNotOverflowing() {
@@ -154,7 +154,7 @@ final class ChatTabWidthPlanTests: XCTestCase {
     func testSingleChipNeverShrinksBelowItsOwnNaturalWidthWhenItFits() {
         let result = ChatTabWidthPlan.plan(naturalWidths: [160], selectedIndex: 0,
                                             availableWidth: 400, spacing: spacing)
-        XCTAssertEqual(result.widths, [160])
+        XCTAssertEqual(result.widths, [200], "a lone tab stops at maxTabWidth")
         XCTAssertFalse(result.overflowing)
     }
 
@@ -201,15 +201,27 @@ extension ChatTabWidthPlanTests {
     /// natural width (Codex, about 85) fell under `captionMinWidth` while long
     /// chips stayed wide. A chip that fits its caption must keep it while any
     /// other chip is still wider than it.
-    func testShortCaptionKeepsItsCaptionWhileLongerChipsShrink() {
+    func testShortAndLongTitlesGetTheSameWidth() {
+        // The browser model supersedes the 2026-12-07 water-filling fix: a
+        // short caption (Codex) and long ones (Grok) share one width, so it
+        // keeps its caption because every tab does, not because it is short.
         let natural: [CGFloat] = [85, 230, 230]
-        let available: CGFloat = 85 + 160 + 160 + spacing * 2
+        let available: CGFloat = 480 + spacing * 2
         let result = ChatTabWidthPlan.plan(naturalWidths: natural, selectedIndex: nil,
                                             availableWidth: available, spacing: spacing)
         XCTAssertFalse(result.overflowing)
-        XCTAssertGreaterThanOrEqual(result.widths[0], ChatTabWidthPlan.captionMinWidth,
-                                    "the short chip must not drop to icon-only while longer chips stay wide")
-        XCTAssertEqual(result.widths[0], 85, accuracy: 0.01)
-        XCTAssertEqual(result.widths.reduce(0, +) + spacing * 2, available, accuracy: 0.01)
+        XCTAssertEqual(result.widths, [160, 160, 160])
+        XCTAssertGreaterThanOrEqual(result.widths[0], ChatTabWidthPlan.captionMinWidth)
+    }
+
+    func testEveryUnselectedTabSharesOneWidthWhateverTheTitles() {
+        let natural: [CGFloat] = [40, 90, 130, 210, 300, 75]
+        for available: CGFloat in [260, 400, 700, 1500] {
+            let result = ChatTabWidthPlan.plan(naturalWidths: natural, selectedIndex: 3,
+                                                availableWidth: available, spacing: spacing)
+            let others = result.widths.enumerated().filter { $0.offset != 3 }.map { $0.element }
+            XCTAssertEqual(Set(others.map { ($0 * 100).rounded() }).count, 1, "available \(available): \(result.widths)")
+            XCTAssertLessThanOrEqual(others[0], ChatTabWidthPlan.maxTabWidth + 0.01)
+        }
     }
 }

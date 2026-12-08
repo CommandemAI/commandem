@@ -9991,6 +9991,18 @@ enum Snapshot {
         ThemeStore.verificationOverride = pillPriorTheme
         if let pillPriorStyle { HarnessPrefs.store.set(pillPriorStyle, forKey: ThemePrefs.toolbarStyleKey) }
         else { HarnessPrefs.store.removeObject(forKey: ThemePrefs.toolbarStyleKey) }
+        // 59p: even tab widths (owner report 2026-12-08). Short and long
+        // captions side by side must render as equal-width chips, like a browser.
+        let unevenItems: [ChatTabStrip.Item] = [
+            .init(id: 0, title: "Codex", agent: "codex", busy: false),
+            .init(id: 1, title: "Fix the sidebar scroll jump on resume", agent: "claude", busy: false),
+            .init(id: 2, title: "Notes", agent: "claude", busy: false),
+            .init(id: 3, title: "Gemini research on tab strips", agent: "gemini", busy: false),
+            .init(id: 4, title: "Grok", agent: "grok", busy: false),
+        ]
+        shot("59p-chat-tab-even-widths", into: dir, size: CGSize(width: 640, height: 48)) {
+            ChatTabRedesignSnapshot(items: unevenItems, iconsOnly: false, selectedIndex: 1)
+        }
         shot("59o-chat-tab-icons-only-mixed", into: dir, size: CGSize(width: 320, height: 48)) {
             ChatTabRedesignSnapshot(items: mixedItems, iconsOnly: true)
         }
