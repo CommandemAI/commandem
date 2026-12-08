@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -134,6 +135,15 @@ type Preferences struct {
 	// Empty means "commandem". Seeds COMMANDEM_CHAT_RESUME_PICK via ApplyEnv;
 	// an explicit env var still wins.
 	ChatResumePick string `json:"chat_resume_pick,omitempty" toml:"chat_resume_pick,omitempty"`
+	// RecipeRegistry, MCPRegistryURL and GitHubClientID persist three switches
+	// that used to be env-only (COMMANDEM_RECIPE_REGISTRY, COMMANDEM_MCP_REGISTRY_URL,
+	// COMMANDEM_GITHUB_CLIENT_ID): an env var is lost when the app relaunches.
+	// ApplyEnv seeds each from here when the env var is unset; an explicit env
+	// var still wins for one run. Empty means the built-in default.
+	RecipeRegistry    string `json:"recipe_registry,omitempty" toml:"recipe_registry,omitempty"`
+	MCPRegistryURL    string `json:"mcp_registry_url,omitempty" toml:"mcp_registry_url,omitempty"`
+	GitHubClientID    string `json:"github_client_id,omitempty" toml:"github_client_id,omitempty"`
+	PluginMaxFailures int    `json:"plugin_max_failures,omitempty" toml:"plugin_max_failures,omitempty"`
 	// AutoResumeAfterLimit controls resuming an interrupted chat after its
 	// limit reset has been confirmed. Nil inherits the built-in on default;
 	// a pointer preserves an explicit false through JSON and TOML round trips.
@@ -849,6 +859,17 @@ func validatePreferences(p Preferences) error {
 		p.ChatResumePick != "commandem" && p.ChatResumePick != "recent" {
 		return fmt.Errorf("invalid chat_resume_pick %q (want \"commandem\" or \"recent\")", p.ChatResumePick)
 	}
+	for key, raw := range map[string]string{"recipe_registry": p.RecipeRegistry, "mcp_registry_url": p.MCPRegistryURL} {
+		if err := ValidateRegistryURL(raw); err != nil {
+			return fmt.Errorf("invalid %s: %w", key, err)
+		}
+	}
+	if strings.ContainsAny(p.GitHubClientID, " \t\r\n") {
+		return fmt.Errorf("invalid github_client_id (no whitespace)")
+	}
+	if p.PluginMaxFailures < 0 {
+		return fmt.Errorf("plugin_max_failures must be positive, or zero to inherit the default")
+	}
 	if p.CarryOverMode != "" && !ValidCarryOverMode(p.CarryOverMode) {
 		return fmt.Errorf("invalid carry_over_mode %q (want %s)", p.CarryOverMode, strings.Join(CarryOverModes, "|"))
 	}
@@ -1080,6 +1101,10 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("promote_window_default", p.PromoteWindowDefault, cur.PromoteWindowDefault)
 	setStr("home_widgets", p.HomeWidgets, cur.HomeWidgets)
 	setStr("chat_resume_pick", p.ChatResumePick, cur.ChatResumePick)
+	setStr("recipe_registry", p.RecipeRegistry, cur.RecipeRegistry)
+	setStr("mcp_registry_url", p.MCPRegistryURL, cur.MCPRegistryURL)
+	setStr("github_client_id", p.GitHubClientID, cur.GitHubClientID)
+	setInt("plugin_max_failures", p.PluginMaxFailures, cur.PluginMaxFailures)
 	setStr("carry_over_mode", p.CarryOverMode, cur.CarryOverMode)
 	setInt("carry_over_limit", p.CarryOverLimit, cur.CarryOverLimit)
 	setInt("compact_boundary_tokens", p.CompactBoundaryTokens, cur.CompactBoundaryTokens)
@@ -1511,6 +1536,12 @@ func (p Preferences) ApplyEnv() {
 	setIfUnset("COMMANDEM_CHAT_AUTONOMY", p.Autonomy)
 	setIfUnset("COMMANDEM_FOCUS_WINDOW", p.FocusWindow)
 	setIfUnset("COMMANDEM_CHAT_RESUME_PICK", p.ChatResumePick)
+	setIfUnset("COMMANDEM_RECIPE_REGISTRY", p.RecipeRegistry)
+	setIfUnset("COMMANDEM_MCP_REGISTRY_URL", p.MCPRegistryURL)
+	setIfUnset("COMMANDEM_GITHUB_CLIENT_ID", p.GitHubClientID)
+	if p.PluginMaxFailures > 0 {
+		setIfUnset("COMMANDEM_PLUGIN_MAX_FAILURES", strconv.Itoa(p.PluginMaxFailures))
+	}
 	// Hand-edited out-of-range values must not become runtime overrides.
 	if p.MaxFanout >= 1 && p.MaxFanout <= MaxFanoutLimit {
 		setIfUnset("COMMANDEM_MAX_FANOUT", strconv.Itoa(p.MaxFanout))
@@ -1533,6 +1564,26 @@ func (p Preferences) ApplyEnv() {
 	if p.DevMode {
 		setIfUnset("COMMANDEM_DEV", "1")
 	}
+}
+
+// ValidateRegistryURL accepts empty (built-in default) or an absolute http(s)
+// URL with a host. Credentials in the URL are refused so a saved setting never
+// holds a secret.
+func ValidateRegistryURL(raw string) error {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return fmt.Errorf("want an absolute http(s) URL")
+	}
+	if u.User != nil {
+		return fmt.Errorf("the URL must not embed credentials")
+	}
+	if u.ForceQuery || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("the registry base URL must not contain a query or fragment")
+	}
+	return nil
 }
 
 // ValidateHomeWidgets keeps the CLI wire contract aligned with HomeLayout.
