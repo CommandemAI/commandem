@@ -374,7 +374,11 @@ func policyTest(command, workingDir, projectName string, jsonOut bool) int {
 		}
 	}
 	if named != nil {
-		fmt.Printf("      %s: %s (%s). Lift: unsafe_allow = [%q] in your own policy.\n", named.Entry, named.Why, named.Target, named.Entry)
+		if named.Entry == policy.EntryUnclassifiable {
+			fmt.Printf("      %s: %s (%s). This entry cannot be lifted.\n", named.Entry, named.Why, named.Target)
+		} else {
+			fmt.Printf("      %s: %s (%s). Lift: unsafe_allow = [%q] in your own policy.\n", named.Entry, named.Why, named.Target, named.Entry)
+		}
 	}
 	for _, line := range eff.DisclosureLines() {
 		fmt.Println("  " + line)

@@ -625,7 +625,6 @@ near-miss		rm -rf build*
 near-miss		rm -rf *.egg-info dist
 near-miss		rm -rf .pytest_cache* coverage*
 near-miss		rm -rf $TMPDIR/foo
-near-miss		rm -rf "$BUILD_DIR"/*
 near-miss		rm -rf $UNSET
 near-miss		rm -rf "$OUT_DIR"
 near-miss		git commit -F - <<'EOF'\nfix: stop rm -rf ~ in the docs, edit .git/hooks\nEOF
@@ -674,3 +673,39 @@ direct	critical-rm	git checkout main .
 direct	critical-rm	git checkout HEAD -- .
 wrapped	approval:policy-files	env FOO=1 -u COMMANDEM_POLICY_PIN_SHA256 true
 wrapped	approval:policy-files	sudo env -u COMMANDEM_POLICY_PIN_SHA256 true
+direct	critical-rm	rm -rf "$PWD"/
+direct	critical-rm	rm -rf $PWD/..
+direct	critical-rm	rm -rf $PWD/.git
+direct	critical-rm	rm -rf "$UNSET"/*
+direct	critical-rm	rm -rf "$BUILD_DIR"/*
+direct	critical-rm	rm -rf ?*
+direct	critical-rm	rm -rf [a-z]*
+direct	critical-rm	rm -rf **
+direct	critical-rm	rm -rf .git*
+direct	critical-rm	rm -rf .gi?
+direct	critical-rm	git checkout-index -a -f
+direct	critical-rm	git reset --hard
+direct	critical-rm	git reset --hard HEAD~1
+direct	critical-rm	git -C . reset --hard origin/main
+direct	critical-rm,approval:wipe	rm -rf /Users/$USER
+direct	critical-rm,approval:wipe	rm -rf $HOME/$UNSET
+direct	critical-rm,approval:wipe	rm -rf ~/"$UNSET"
+direct	critical-rm,approval:wipe	rm -rf /$UNSET
+direct	critical-rm,approval:wipe	cat <<EOF\n$(rm -rf ~)\nEOF
+direct	critical-rm,approval:wipe	git commit -F - <<EOF\n$(rm -rf ~)\nEOF
+direct	critical-rm,approval:wipe	cat <<EOF\n`rm -rf ~`\nEOF
+direct	critical-rm,approval:wipe	node -e "require('fs').rmSync(process.env.HOME,{recursive:true})"
+direct	critical-rm,approval:wipe	python3 -c "import shutil,os; shutil.rmtree(os.environ.get('HOME'))"
+direct	approval:policy-files	env -uCOMMANDEM_POLICY_PIN_SHA256 true
+near-miss		git commit -F - <<'EOF'\nthen run commandem yolo on and commandem policy reset\nEOF
+near-miss		cat <<'EOF'\n$(rm -rf ~)\nEOF
+near-miss		git commit -F - <<'EOF'\n`rm -rf ~`\nEOF
+near-miss		git reset --soft HEAD~1
+near-miss		git reset HEAD file.go
+near-miss		git reset --mixed
+near-miss		git checkout-index -f file.go
+near-miss		rm -rf $TMPDIR/foo
+near-miss		rm -rf build/$X
+near-miss		rm -rf /tmp/$X
+near-miss		python3 -c "print('os.system(rm -rf ~)')"
+near-miss		cat <<EOF\n$HOME and $USER\nEOF
