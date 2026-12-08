@@ -19,6 +19,11 @@ func journalPresentedApproval(card ChatEvent, j journalRow) ChatEvent {
 	j.ID, j.Tool = card.ConfirmID, card.Tool
 	j.Stage, j.Decision, j.Prompted = approvalStagePresented, "pending", true
 	j.ApprovalSource, j.ApprovalReason = card.ApprovalSource, card.ApprovalReason
+	if j.Reason == "" {
+		// The pending row's reason column must say why the card exists; it
+		// was empty, so a reader scanning reason saw an unexplained ask.
+		j.Reason = card.ApprovalReason
+	}
 	writeApprovalJournal(j)
 	card.approvalPresented = true
 	return card
