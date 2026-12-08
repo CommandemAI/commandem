@@ -92,17 +92,17 @@ Claude and GPT models
 func TestAntigravityUsageOptInViaSettingsToml(t *testing.T) {
 	sup := filepath.Join(t.TempDir(), "support")
 	t.Setenv("COMMANDEM_SUPPORT_DIR", sup)
-	if AntigravityUsageLookupEnabled() {
-		t.Fatal("AntigravityUsageLookupEnabled() = true by default, want false")
+	if !AntigravityUsageLookupEnabled() {
+		t.Fatal("AntigravityUsageLookupEnabled() = false by default, want true")
 	}
 	if err := os.MkdirAll(sup, 0700); err != nil {
 		t.Fatalf("mkdir support: %v", err)
 	}
-	if err := os.WriteFile(support.SettingsPath(), []byte("antigravity_usage_refresh = true\n"), 0600); err != nil {
+	if err := os.WriteFile(support.SettingsPath(), []byte("antigravity_usage_refresh = false\n"), 0600); err != nil {
 		t.Fatalf("write settings.toml: %v", err)
 	}
-	if !AntigravityUsageLookupEnabled() {
-		t.Fatal("AntigravityUsageLookupEnabled() = false after enabling antigravity_usage_refresh in settings.toml")
+	if AntigravityUsageLookupEnabled() {
+		t.Fatal("AntigravityUsageLookupEnabled() = true after antigravity_usage_refresh = false in settings.toml")
 	}
 }
 
@@ -134,5 +134,35 @@ func TestAntigravityUsageRateLimitAndBackoff(t *testing.T) {
 	}
 	if calls != 2 {
 		t.Fatalf("during backoff: calls = %d, want 2", calls)
+	}
+}
+
+// The real `agy usage` output (owner report, 2026-12-08): tab-separated,
+// "Remaining" percentages, "Five Hour" spelled out, a disabled window and an
+// epoch reset for an unused window.
+const agyUsageRealTable = "Gemini Models\tWeekly Limit Remaining\t0%\t2026-12-13T06:55:20Z\n" +
+	"Gemini Models\tFive Hour Limit Remaining\tdisabled\t\n" +
+	"Claude and GPT models\tWeekly Limit Remaining\t50%\t2026-12-13T12:39:25Z\n" +
+	"Claude and GPT models\tFive Hour Limit Remaining\t100%\t1970-01-01T00:00:00Z\n"
+
+func TestParseAntigravityUsage_RealTableEveryBucket(t *testing.T) {
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	rep := ParseAntigravityUsage(agyUsageRealTable, now)
+
+	gw := rep.Gemini.Weekly
+	if gw == nil || gw.UsedPct == nil || *gw.UsedPct != 100 || gw.RemainingPct == nil || *gw.RemainingPct != 0 || gw.ResetsAt != "2026-12-13T06:55:20Z" {
+		t.Fatalf("Gemini weekly = %+v, want 0%% remaining (100%% used), reset 2026-12-13T06:55:20Z", gw)
+	}
+	g5 := rep.Gemini.FiveHour
+	if g5 == nil || !g5.Disabled || g5.UsedPct != nil {
+		t.Fatalf("Gemini 5h = %+v, want a disabled window", g5)
+	}
+	cw := rep.ClaudeGPT.Weekly
+	if cw == nil || cw.UsedPct == nil || *cw.UsedPct != 50 || cw.RemainingPct == nil || *cw.RemainingPct != 50 || cw.ResetsAt != "2026-12-13T12:39:25Z" {
+		t.Fatalf("Claude/GPT weekly = %+v, want 50%% remaining", cw)
+	}
+	c5 := rep.ClaudeGPT.FiveHour
+	if c5 == nil || !c5.NotApplicable || c5.UsedPct != nil || c5.ResetsAt != "--" {
+		t.Fatalf("Claude/GPT 5h = %+v, want epoch reset as not applicable", c5)
 	}
 }

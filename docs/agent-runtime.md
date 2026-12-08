@@ -378,8 +378,8 @@ tracked separately). Items not yet merged onto `main` are marked **pending**.
   decisions to the durable approval journal (`policy_audit.jsonl`, denying the
   tool call if the journal write fails), and the chat proxy forwards Antigravity
   `step_update` tool attempts, calls, and results live (`d548ca625`).
-- **Opt-in `agy usage` quota parser (`6b0fa2f78`, `c95cd54e4`):** off by
-  default and enabled via `antigravity_usage_refresh = true` in `settings.toml`
+- **`agy usage` quota parser (`6b0fa2f78`, `c95cd54e4`):** on by
+  default (reads the tab-separated "Remaining" table, spends no tokens); off via `antigravity_usage_refresh = false` in `settings.toml`
   (shells out only to `agy usage`, never `cloudcode-pa` or credential
   extraction), guarded by a 2-minute per-account cooldown and exponential
   backoff (`1m` up to `30m`) on failure. Parses both Antigravity buckets,
