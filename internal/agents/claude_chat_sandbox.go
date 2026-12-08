@@ -17,11 +17,17 @@ import (
 
 type claudeChatSandboxKey struct{}
 
+// claudeSandboxAvailable is the backend probe; tests replace it to prove the
+// launcher refuses to start rather than run unconfined.
+var claudeSandboxAvailable = sandbox.Available
+
 type claudeChatSandbox struct {
 	roots, files, protected   []string
 	temp, goCache, goModCache string
 	// readDenials are private paths the confined agent may not read.
 	readDenials []string
+	// notes are extra facts for the spawn notice (cache fallbacks).
+	notes []string
 	// lifted: the owner turned the sandbox off (global policy.toml, pinned
 	// when the chat spawned). The launch is unconfined and says so.
 	lifted  bool
@@ -54,7 +60,7 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 		})
 		return context.WithValue(ctx, claudeChatSandboxKey{}, claudeChatSandbox{lifted: true, setting: setting}), func() {}, nil
 	}
-	if !sandbox.Available() {
+	if !claudeSandboxAvailable() {
 		return ctx, nil, errors.New("Claude chat requires macOS Seatbelt (sandbox-exec)")
 	}
 	workspace, err := filepath.EvalSymlinks(opts.WorkingDir)
@@ -181,16 +187,37 @@ func (p *claudeChatSandbox) addLanePaths(repoPath, workspace, home, supportRoot 
 
 	buildBase := filepath.Join(home, "Library", "Caches")
 	modBase := filepath.Join(home, "go", "pkg")
+	// A cache setting must never stop a chat from starting. A cache that is
+	// not under the standard cache base falls back to a private directory in
+	// this chat's scratch (already writable, removed with the chat); the
+	// shared cache stays unwritable, and the fallback is disclosed.
 	p.goCache, err = claudeChatCache("GOCACHE", buildBase, "go-build")
 	if err != nil {
-		return err
+		if p.goCache, err = p.privateCache("go-build", err); err != nil {
+			return err
+		}
+	} else {
+		p.roots = append(p.roots, p.goCache)
 	}
 	p.goModCache, err = claudeChatCache("GOMODCACHE", modBase, "mod")
 	if err != nil {
-		return err
+		if p.goModCache, err = p.privateCache("go-mod", err); err != nil {
+			return err
+		}
+	} else {
+		p.roots = append(p.roots, p.goModCache)
 	}
-	p.roots = append(p.roots, p.goCache, p.goModCache)
 	return nil
+}
+
+// privateCache makes a per-chat cache directory inside the scratch root.
+func (p *claudeChatSandbox) privateCache(leaf string, cause error) (string, error) {
+	dir := filepath.Join(p.temp, leaf)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("create private Claude chat cache: %w", err)
+	}
+	p.notes = append(p.notes, fmt.Sprintf("%s uses a private per-chat directory (%v)", leaf, cause))
+	return dir, nil
 }
 
 func claudeChatCache(key, base, leaf string) (string, error) {

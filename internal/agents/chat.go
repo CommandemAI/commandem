@@ -2319,7 +2319,11 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 				mode = "default"
 			}
 			disclosure := claudeSandboxDisclosure(mode, roots, gate != nil)
-			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: disclosure.Notice() + " Network egress is not confined by this profile."})
+			text := disclosure.Notice() + " Network egress is not confined by this profile."
+			if profile, ok := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox); ok && len(profile.notes) > 0 {
+				text += " Go caches: " + strings.Join(profile.notes, "; ") + "."
+			}
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text})
 		}
 	}
 	var stderr strings.Builder
