@@ -36,6 +36,10 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "__privacy-recovery" {
 		os.Exit(2)
 	}
+	// Tests that fake an agent run (COMMANDEM_AGENT_RUN=1) model a parent that
+	// pinned no project; a real run always passes this variable, and a child
+	// without it fails closed (Mission m-9f0d252a). Pin tests override it.
+	os.Setenv("COMMANDEM_PROJECT_POLICY_PINS", "v1")
 	os.Unsetenv("COMMANDEM_AGENT_RUN")
 	os.Unsetenv("COMMANDEM_DETACHED")
 	os.Unsetenv("COMMANDEM_PLUGIN")

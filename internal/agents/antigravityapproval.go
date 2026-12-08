@@ -963,7 +963,7 @@ func runAntigravityPlanTurn(ctx context.Context, opts ChatOpts, resumeID, text s
 	}
 	env = append(env, antigravityApprovalSockEnv+"="+gate.sock, antigravityPlanGateEnv+"=1")
 	if opts.Unattended {
-		env = append(env, "COMMANDEM_AGENT_RUN=1", policy.PinnedEnvironment())
+		env = append(env, "COMMANDEM_AGENT_RUN=1", policy.PinnedEnvironment(), policy.PinnedProjectEnvironment())
 	}
 	cmd.Env = childenv.WithoutServerTokens(withEnvVar(env, antigravityPlanFixtureRootEnv, ""))
 	sid, err := runAntigravityTurnCmd(turnCtx, opts, agent, cmd, resumeID, emitPlan)

@@ -1,6 +1,10 @@
 package policy
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 // Mission m-9f0d252a, task t-ed6f8fde: an authorized run (PinGlobal) also
 // pins each project's [policy] on first read, so a run that rewrites its own
@@ -72,5 +76,91 @@ func TestRePinKeepsProjectSnapshots(t *testing.T) {
 	PinGlobal()
 	if !hasRule(EffectiveFor(d).Deny, "rm") {
 		t.Fatal("a second PinGlobal in a live run must not drop the project pin")
+	}
+}
+
+func TestAgentRunChildFailsClosedOnChangedProjectPolicy(t *testing.T) {
+	d := projectDir(t, "deny = ['rm']\n")
+	PinGlobal()
+	PinProject(d)
+	kv := PinnedProjectEnvironment()
+	UnpinGlobal()
+	// Now act as the provider child: no in-process pin, inherited env.
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	t.Setenv(projectPinEnv, kv[len(projectPinEnv)+1:])
+	if err := EffectiveFor(d).ApprovalSourceError(); err != nil {
+		t.Fatalf("an unchanged project policy must verify in the child: %v", err)
+	}
+	writeProject(t, d, "deny = []\n")
+	if EffectiveFor(d).ApprovalSourceError() == nil {
+		t.Fatal("a child must refuse a project policy changed after the run started")
+	}
+}
+
+func TestAgentRunChildIgnoresUnrelatedManifestEdits(t *testing.T) {
+	d := projectDir(t, "deny = ['rm']\n")
+	PinGlobal()
+	PinProject(d)
+	kv := PinnedProjectEnvironment()
+	UnpinGlobal()
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	t.Setenv(projectPinEnv, kv[len(projectPinEnv)+1:])
+	if err := os.WriteFile(filepath.Join(d, "commandem.toml"), []byte("name = 'x'\n[policy]\ndeny = ['rm']\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := EffectiveFor(d).ApprovalSourceError(); err != nil {
+		t.Fatalf("a roadmap or name edit must not fail the child: %v", err)
+	}
+}
+
+// Fable pass on 5e22f8c57: a child with no project pin variable, or an
+// emptied one, must fail closed like the global pin, not read the file live.
+func TestAgentRunChildFailsClosedWithoutProjectPins(t *testing.T) {
+	d := projectDir(t, "deny = ['rm']\n")
+	UnpinGlobal()
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	os.Unsetenv(projectPinEnv)
+	if EffectiveFor(d).ApprovalSourceError() == nil {
+		t.Fatal("a stripped project pin variable must fail closed")
+	}
+	t.Setenv(projectPinEnv, "")
+	if EffectiveFor(d).ApprovalSourceError() == nil {
+		t.Fatal("an emptied project pin variable must fail closed")
+	}
+}
+
+// A child that authorizes its own run (PinGlobal) must still check the
+// digest its parent passed, as the global pin inherits the parent's sum.
+func TestAgentRunChildRePinChecksInheritedDigest(t *testing.T) {
+	d := projectDir(t, "deny = ['rm']\n")
+	PinGlobal()
+	PinProject(d)
+	kv := PinnedProjectEnvironment()
+	UnpinGlobal()
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	t.Setenv(projectPinEnv, kv[len(projectPinEnv)+1:])
+	writeProject(t, d, "deny = []\n")
+	PinGlobal()
+	t.Cleanup(UnpinGlobal)
+	if EffectiveFor(d).ApprovalSourceError() == nil {
+		t.Fatal("a child re-pin must not snapshot a policy changed after the parent started")
+	}
+}
+
+// A fan-out worker runs in a fresh worktree; it must inherit the rules the
+// run pinned for the primary checkout, not start a new pin from its copy.
+func TestPinProjectFromCarriesPrimaryRules(t *testing.T) {
+	primary := projectDir(t, "deny = ['rm']\nallow = ['go']\n")
+	wt := projectDir(t, "allow = ['go', 'curl']\n")
+	PinGlobal()
+	t.Cleanup(UnpinGlobal)
+	PinProject(primary)
+	PinProjectFrom(wt, primary)
+	eff := EffectiveFor(wt)
+	if !hasRule(eff.Deny, "rm") {
+		t.Fatalf("the worktree must keep the primary's pinned deny: %v", eff.Deny)
+	}
+	if hasRule(eff.Allow, "curl") {
+		t.Fatalf("the worktree must not add allows the primary lacked: %v", eff.Allow)
 	}
 }
