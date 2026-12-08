@@ -15,8 +15,11 @@ import (
 //
 //	[claude_sandbox]
 //	mode = "on"                       # "on" (default) | "off"
+//	network = "off"                   # "off" (default: model API only) | "allowlist" | "open"
+//	allow_hosts = ["github.com", ".npmjs.org"]   # extra hosts for network = "allowlist"
 //	[claude_sandbox.projects."/abs/path/to/project"]
 //	mode = "off"                      # a per-project override; the longest matching path wins
+//	network = "allowlist"             # a project may also set network and allow_hosts
 //
 // The value is a snapshot taken when the chat spawns (SnapshotClaudeSandbox),
 // like the global policy pin: a mid-chat edit changes nothing for that chat.
@@ -28,18 +31,28 @@ type ClaudeSandbox struct {
 	Source string
 	// Note carries a problem found while reading (never silent), or "".
 	Note string
+	// Network is "off" (the model API hosts only, through a per-chat proxy),
+	// "allowlist" (those plus AllowHosts) or "open" (egress not confined).
+	Network string
+	// AllowHosts are the owner's extra hosts; used only when Network is
+	// "allowlist". Entries are a host or a leading-dot suffix (".npmjs.org").
+	AllowHosts []string
 }
 
 // Lifted reports that the owner turned the sandbox off for this chat.
 func (s ClaudeSandbox) Lifted() bool { return s.Mode == "off" }
 
 type claudeSandboxTable struct {
-	Mode     string                        `toml:"mode"`
-	Projects map[string]claudeSandboxEntry `toml:"projects"`
+	Mode       string                        `toml:"mode"`
+	Network    string                        `toml:"network"`
+	AllowHosts []string                      `toml:"allow_hosts"`
+	Projects   map[string]claudeSandboxEntry `toml:"projects"`
 }
 
 type claudeSandboxEntry struct {
-	Mode string `toml:"mode"`
+	Mode       string   `toml:"mode"`
+	Network    string   `toml:"network"`
+	AllowHosts []string `toml:"allow_hosts"`
 }
 
 type claudeSandboxFile struct {
@@ -48,7 +61,7 @@ type claudeSandboxFile struct {
 
 // SnapshotClaudeSandbox reads the owner's setting for workingDir once.
 func SnapshotClaudeSandbox(workingDir string) ClaudeSandbox {
-	out := ClaudeSandbox{Mode: "on", Source: "default"}
+	out := ClaudeSandbox{Mode: "on", Source: "default", Network: "off"}
 	b, err := os.ReadFile(GlobalPath())
 	if err != nil {
 		if !os.IsNotExist(err) {
@@ -73,7 +86,26 @@ func SnapshotClaudeSandbox(workingDir string) ClaudeSandbox {
 			out.Note = "unrecognized claude_sandbox mode " + mode + "; the sandbox stays on"
 		}
 	}
+	applyNetwork := func(entry claudeSandboxEntry) {
+		switch n := strings.ToLower(strings.TrimSpace(entry.Network)); n {
+		case "":
+		case "off", "allowlist", "open":
+			out.Network = n
+		default:
+			out.Network = "off"
+			out.Note = "unrecognized claude_sandbox network " + entry.Network + "; the network stays off"
+		}
+		for _, host := range entry.AllowHosts {
+			host = strings.ToLower(strings.TrimSpace(host))
+			if host == "" || strings.ContainsAny(host, " /*:@") {
+				out.Note = "ignored invalid claude_sandbox allow_hosts entry " + host
+				continue
+			}
+			out.AllowHosts = append(out.AllowHosts, host)
+		}
+	}
 	apply(f.ClaudeSandbox.Mode, "global")
+	applyNetwork(claudeSandboxEntry{Network: f.ClaudeSandbox.Network, AllowHosts: f.ClaudeSandbox.AllowHosts})
 	dir := canonicalPath(workingDir)
 	best := ""
 	for path, entry := range f.ClaudeSandbox.Projects {
@@ -83,6 +115,7 @@ func SnapshotClaudeSandbox(workingDir string) ClaudeSandbox {
 		}
 		best = key
 		apply(entry.Mode, "project "+path)
+		applyNetwork(entry)
 	}
 	return out
 }
