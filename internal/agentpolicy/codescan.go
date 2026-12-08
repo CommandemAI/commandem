@@ -12,7 +12,9 @@ import (
 
 type heredocBody struct {
 	text   string
-	quoted bool // <<'EOF': the shell expands nothing in the body
+	quoted bool   // <<'EOF': the shell expands nothing in the body
+	before string // the command line up to the operator
+	after  string // the rest of that line, after the delimiter
 }
 
 // splitHeredocs removes heredoc operators and bodies from cmd and returns the
@@ -22,9 +24,10 @@ func splitHeredocs(cmd string) (string, []heredocBody) {
 	var out strings.Builder
 	var docs []heredocBody
 	type pend struct {
-		delim  string
-		quoted bool
-		dash   bool
+		delim         string
+		quoted        bool
+		dash          bool
+		before, after string
 	}
 	var pending []pend
 	inS, inD := false, false
@@ -93,8 +96,16 @@ func splitHeredocs(cmd string) (string, []heredocBody) {
 				d.WriteByte(cj)
 				j++
 			}
+			if j > len(cmd) {
+				j = len(cmd) // an unterminated quote ran off the end
+			}
 			if d.Len() > 0 {
-				pending = append(pending, pend{d.String(), quoted, dash})
+				ls := strings.LastIndexByte(cmd[:i], '\n') + 1
+				le := strings.IndexByte(cmd[j:], '\n')
+				if le < 0 {
+					le = len(cmd) - j
+				}
+				pending = append(pending, pend{d.String(), quoted, dash, cmd[ls:i], cmd[j : j+le]})
 				i = j
 				continue
 			}
@@ -122,7 +133,7 @@ func splitHeredocs(cmd string) (string, []heredocBody) {
 					body.WriteString(line)
 					body.WriteByte('\n')
 				}
-				docs = append(docs, heredocBody{body.String(), p.quoted})
+				docs = append(docs, heredocBody{body.String(), p.quoted, p.before, p.after})
 			}
 			pending = nil
 			continue
@@ -259,7 +270,7 @@ func stringLiterals(text string) []string {
 	return out
 }
 
-var execCall = regexp.MustCompile(`(?i)(?:\b\w+\.)?\b(system|popen|run|call|Popen|check_output|check_call|exec\w*|spawn\w*|shell_exec|passthru|capture2e?|do shell script)\b\s*\(?\s*`)
+var execCall = regexp.MustCompile(`(?i)(?:\b\w+\.)?\b(system|popen|run|call|Popen|check_output|check_call|exec\w*|spawn\w*|shell_exec|passthru|capture2e?|getline|do shell script)\b\s*\(?\s*`)
 
 // blankLiterals returns text with every string literal's contents replaced by
 // spaces (quotes kept), so an exec call can be found without matching words
@@ -297,7 +308,7 @@ func execShellStrings(text string) []string {
 	blank := blankLiterals(text)
 	for _, m := range execCall.FindAllStringSubmatchIndex(blank, -1) {
 		kw := strings.ToLower(blank[m[2]:m[3]])
-		if !strings.Contains(blank[m[0]:m[1]], "(") && kw != "exec" && kw != "system" && kw != "do shell script" {
+		if !strings.Contains(blank[m[0]:m[1]], "(") && kw != "exec" && kw != "system" && kw != "getline" && kw != "do shell script" {
 			continue // run, call, Popen... count only as a call
 		}
 		rest := text[m[1]:]
@@ -427,4 +438,230 @@ func expandParams(cmd string, known map[string]string) string {
 			return unknownVar
 		}
 	})
+}
+
+var interpreterName = regexp.MustCompile(`^(python[0-9.]*|pypy[0-9.]*|node|nodejs|deno|bun|tsx|ts-node|perl|ruby|php|lua|osascript|uv)$`)
+
+// isInterpreter reports a program that runs source code (python3.12, pypy3,
+// tsx and uv run - included).
+func isInterpreter(prog string) bool { return interpreterName.MatchString(prog) }
+
+// programReader reports a program that runs what it reads: a shell, an
+// interpreter, source, eval.
+func programReader(prog string) bool {
+	b := filepath.Base(prog)
+	return shellNames[b] || isInterpreter(b) || b == "source" || b == "." || b == "eval"
+}
+
+// peelSegment returns the words of a segment with redirections removed and
+// leading assignments and wrappers (sudo -u x, env A=1, nohup, exec, command,
+// time, nice, timeout) skipped.
+func peelSegment(seg []word) []word {
+	var w []word
+	for i := 0; i < len(seg); i++ {
+		if seg[i].op {
+			i++
+			continue
+		}
+		w = append(w, seg[i])
+	}
+	for n := 0; n < 8 && len(w) > 0; n++ {
+		if isAssign(w[0]) {
+			w = w[1:]
+			continue
+		}
+		prog := filepath.Base(w[0].text)
+		vf, ok := wrapperValueFlags[prog]
+		if !ok || prog == "xargs" {
+			break
+		}
+		a := w[1:]
+		for len(a) > 0 {
+			t := a[0].text
+			if isAssign(a[0]) {
+				a = a[1:]
+				continue
+			}
+			if strings.HasPrefix(t, "-") && t != "-" {
+				if vf[t] && len(a) > 1 {
+					a = a[2:]
+				} else {
+					a = a[1:]
+				}
+				continue
+			}
+			break
+		}
+		if prog == "timeout" && len(a) > 0 {
+			a = a[1:]
+		}
+		w = a
+	}
+	return w
+}
+
+// stdinShell reports a segment that is a shell reading its program from stdin:
+// sh, bash -s, bash -euo pipefail, sh /dev/stdin, sudo -n bash, env A=1 sh,
+// with any redirections.
+func stdinShell(seg []word) bool {
+	w := peelSegment(seg)
+	if len(w) == 0 || !shellNames[filepath.Base(w[0].text)] {
+		return false
+	}
+	args := w[1:]
+	for i := 0; i < len(args); i++ {
+		a := args[i].text
+		switch {
+		case (strings.HasPrefix(a, "-") || strings.HasPrefix(a, "+")) && strings.HasSuffix(a, "o") && !shellCFlag.MatchString(a):
+			i++ // -o NAME, -euo NAME
+		case a == "/dev/stdin" || a == "-" || a == "--":
+		case strings.HasPrefix(a, "-") || strings.HasPrefix(a, "+"):
+			if shellCFlag.MatchString(a) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// echoText is the text an echo, printf or yes segment prints ("" for anything
+// else), with the escapes echo -e and printf apply.
+func echoText(seg []word) string {
+	w := peelSegment(seg)
+	if len(w) == 0 {
+		return ""
+	}
+	prog := filepath.Base(w[0].text)
+	if prog != "echo" && prog != "printf" && prog != "yes" {
+		return ""
+	}
+	var parts []string
+	escapes := prog == "printf"
+	for _, a := range w[1:] {
+		if strings.HasPrefix(a.text, "-") && len(parts) == 0 && prog != "printf" {
+			if strings.Contains(a.text, "e") {
+				escapes = true
+			}
+			continue
+		}
+		parts = append(parts, a.text)
+	}
+	t := strings.Join(parts, " ")
+	if escapes {
+		t = strings.NewReplacer(`\n`, "\n", `\t`, "\t").Replace(t)
+	}
+	return t
+}
+
+var pipeAfter = regexp.MustCompile(`^\s*(?:\d*>>?\s*\S+\s*)*\|[^|]`)
+
+// docIsCode reports whether a heredoc body is read as a program: its consumer
+// is a shell or interpreter, or it is piped into one. A body redirected to a
+// file is data, unless a later command in the call runs that very file.
+func docIsCode(d heredocBody, segs func(string) [][]word) bool {
+	before := segs(d.before)
+	if len(before) == 0 {
+		return false
+	}
+	idx := len(before) - 1
+	all := segs(d.before + " " + d.after)
+	if idx >= len(all) {
+		return false
+	}
+	cs := all[idx]
+	if w := peelSegment(cs); len(w) > 0 && programReader(w[0].text) {
+		return true
+	}
+	target := ""
+	for i, w := range cs {
+		if w.op && i+1 < len(cs) {
+			target = cs[i+1].text
+		}
+	}
+	if target != "" {
+		for _, seg := range all[idx+1:] {
+			pw := peelSegment(seg)
+			if len(pw) == 0 || !programReader(pw[0].text) {
+				continue
+			}
+			for _, a := range pw[1:] { // the script the interpreter runs, not an argument to it
+				if strings.HasPrefix(a.text, "-") {
+					continue
+				}
+				if a.text == target {
+					return true
+				}
+				break
+			}
+		}
+		return false
+	}
+	if pipeAfter.MatchString(d.after) && idx+1 < len(all) {
+		pw := peelSegment(all[idx+1])
+		return len(pw) > 0 && programReader(pw[0].text)
+	}
+	return false
+}
+
+// procSubPrograms returns the text a shell reads through a process
+// substitution: sh <(echo 'rm -rf ~'), sh < <(...), source <(...), . <(...).
+// Each result is the substitution's command and the text an echo in it prints.
+func procSubPrograms(cmd string, segs func(string) [][]word) []string {
+	var out []string
+	for i := 0; i+1 < len(cmd); i++ {
+		if cmd[i] != '<' || cmd[i+1] != '(' {
+			continue
+		}
+		head := strings.TrimRight(cmd[:i], " \t<")
+		k := strings.LastIndexAny(head, ";&|(\n") + 1
+		hs := segs(head[k:])
+		if len(hs) == 0 {
+			continue
+		}
+		w := peelSegment(hs[len(hs)-1])
+		if len(w) == 0 || !programReader(w[0].text) {
+			continue
+		}
+		depth, j := 1, i+2
+		for ; j < len(cmd) && depth > 0; j++ {
+			switch cmd[j] {
+			case '(':
+				depth++
+			case ')':
+				depth--
+			}
+		}
+		if depth != 0 {
+			continue
+		}
+		inner := cmd[i+2 : j-1]
+		out = append(out, inner)
+		for _, seg := range segs(inner) {
+			if t := echoText(seg); t != "" {
+				out = append(out, t)
+			}
+		}
+		i = j - 1
+	}
+	return out
+}
+
+// awkProgram is the program text of an awk call, skipping -v X=Y, -F SEP and
+// other options; "" when the program is read from a file (-f).
+func awkProgram(args []string) string {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-f" || strings.HasPrefix(a, "-f"):
+			return ""
+		case a == "-v" || a == "-F" || a == "-e" && false:
+			i++
+		case strings.HasPrefix(a, "-"):
+		default:
+			return a
+		}
+	}
+	return ""
 }
