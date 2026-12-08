@@ -393,8 +393,17 @@ struct ProviderAccountView: View {
 #if DEBUG
     /// Snapshots raise this to show the whole sheet in one off-screen image.
     static var viewportCap: CGFloat = 560
+    /// In-process accessibility walks cannot see ids inside SwiftUI's hosting
+    /// scroll view, so the check-isolation test turns the wrapper off.
+    static var scrollsContent = true
 #else
     static let viewportCap: CGFloat = 560
+#endif
+
+#if DEBUG
+    private static var contentScrolls: Bool { scrollsContent }
+#else
+    private static let contentScrolls = true
 #endif
 
     @ViewBuilder
@@ -405,8 +414,10 @@ struct ProviderAccountView: View {
         // prompt review note). Antigravity keeps its fixed catalog height.
         if provider == "antigravity" {
             ScrollView { content() }.frame(height: 560)
-        } else {
+        } else if Self.contentScrolls {
             ScrollView { content() }.frame(maxHeight: Self.viewportCap)
+        } else {
+            content()
         }
     }
 
