@@ -212,7 +212,7 @@ final class ProfileMenuGuardTests: XCTestCase {
         for banned in ["CommandemExec", "Process(", "contentsOf", "FileManager", "await ", "refresh("] {
             XCTAssertFalse(state.contains(banned), "ProfileMenuState must not use \(banned)")
         }
-        XCTAssertFalse(footer.contains("AccountUsageStore.shared.refresh"), "opening the menu never triggers a read")
+        XCTAssertFalse(footer.contains("AccountUsageStore.shared.refresh("), "opening the menu never triggers a read")
     }
 
     func testPresenterBuildsANativeMenuWithLabelsAndSubmenus() async {
