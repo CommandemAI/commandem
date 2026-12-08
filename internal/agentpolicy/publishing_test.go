@@ -237,19 +237,20 @@ func TestPublishingCorpusDiscriminates(t *testing.T) {
 	}
 }
 
-func TestPublishingDryRunSwitch(t *testing.T) {
+func TestPublishingDryRunOption(t *testing.T) {
 	if len(PublishingMatch("Bash", "npm publish --dry-run")) == 0 {
 		t.Fatal("default: a dry run counts as publishing")
 	}
-	PublishingDryRunIsPublishing = false
-	defer func() { PublishingDryRunIsPublishing = true }()
-	for _, c := range []string{"npm publish --dry-run", "cargo publish --dry-run", "wrangler deploy --dry-run"} {
-		if h := PublishingMatch("Bash", c); len(h) != 0 {
-			t.Errorf("%q still counts with the switch off: %+v", c, h)
+	ignore := PublishingOptions{IgnoreDryRun: true}
+	for _, c := range []string{"npm publish --dry-run", "cargo publish --dry-run", "cargo publish -n", "wrangler deploy --dry-run", "npm publish --dry-run=true"} {
+		if h := PublishingMatchWith(ignore, "Bash", c); len(h) != 0 {
+			t.Errorf("%q still counts with IgnoreDryRun: %+v", c, h)
 		}
 	}
-	if len(PublishingMatch("Bash", "npm publish")) == 0 {
-		t.Error("a real publish stopped counting with the switch off")
+	for _, c := range []string{"npm publish", "npm publish --dry-run=false", "gh release create v1 -n notes", "gh release create v1 -n \"notes\""} {
+		if len(PublishingMatchWith(ignore, "Bash", c)) == 0 {
+			t.Errorf("%q stopped counting with IgnoreDryRun", c)
+		}
 	}
 }
 

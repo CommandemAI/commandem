@@ -482,3 +482,55 @@ script	public_deploy	just deploy
 script	public_deploy	python3 deploy.py
 script	public_deploy	bash scripts/ship.sh
 script	public_deploy	yarn deploy
+direct	public_deploy	gcloud app deploy --version v2
+direct	public_deploy	aws s3 cp f s3://b/ --content-type x
+direct	public_deploy	aws s3 sync ./dist s3://b --metadata-directive REPLACE
+direct	public_deploy	gcloud storage cp f gs://b --cache-control no-store
+direct	public_deploy	gcloud beta run deploy svc --image i
+direct	public_deploy	gcloud alpha functions deploy f
+direct	public_deploy	gsutil -h "Cache-Control:no-store" cp f gs://b
+direct	public_deploy	gsutil -m -h "Content-Type:text/html" cp -r dist gs://b
+direct	public_deploy	vercel deploy --target production
+direct	public_deploy	vercel --target=production
+direct	package_publish	npm --loglevel verbose publish
+direct	package_publish	pnpm --loglevel debug publish
+direct	package_publish	npm --cache /tmp/c publish
+wrapped	package_publish	commandem slot run --label x -- npm publish
+wrapped	package_publish	find . -name pkg -execdir npm publish \;
+wrapped	package_publish	find . -maxdepth 1 -exec cargo publish {} +
+wrapped	package_publish	op run -- npm publish
+wrapped	package_publish	doppler run -- cargo publish
+wrapped	package_publish	op run --env-file=.env -- twine upload dist/*
+wrapped	package_publish	uv run --with twine twine upload dist/*
+wrapped	package_publish	direnv exec . npm publish
+wrapped	public_deploy	yarn wrangler deploy
+wrapped	public_deploy	pnpm wrangler deploy
+wrapped	public_deploy	npm exec vercel -- --prod
+wrapped	public_deploy	pnpm wrangler pages deploy dist
+wrapped	public_deploy	npx wrangler@latest deploy
+wrapped	public_deploy	op run -- vercel --prod
+wrapped	public_deploy	commandem slot run --label y -- firebase deploy
+wrapped	repo_visibility	echo '{"private":false}' | gh api -X PATCH repos/o/r --input -
+wrapped	repo_visibility	printf '{"visibility":"public"}' | gh api -X PATCH repos/o/r --input -
+near-miss		python3 -c 'print("npm publish the package")'
+near-miss		node -e 'console.log("npm publish later")'
+near-miss		git commit -F - <<'EOF'\nrun npm publish and gh repo edit --visibility public\nEOF
+near-miss		gh pr create --body-file - <<'EOF'\nthen vercel --prod\nEOF
+near-miss		az webapp deployment list-publishing-profiles --name app
+near-miss		aws cloudfront wait distribution-deployed --id X
+near-miss		aws amplify get-app --app-id a
+near-miss		aws s3 cp s3://b/f ./out --content-type x
+near-miss		gcloud storage cp gs://b/f . --cache-control no-store
+near-miss		gsutil -h "x:y" cp gs://b/f .
+near-miss		gh release create --help
+near-miss		echo '{"private":false}' | jq .
+near-miss		gh release list -n 5
+near-miss		npm view publish
+near-miss		npm run publish
+near-miss		npm help publish
+near-miss		vercel deploy --target preview
+near-miss		vercel --target=preview
+dry-run	package_publish	cargo publish -n
+dry-run	package_publish	npm publish --dry-run=true
+direct	package_publish	npm publish --dry-run=false
+direct	package_publish	gh release create v1 -n "notes"
