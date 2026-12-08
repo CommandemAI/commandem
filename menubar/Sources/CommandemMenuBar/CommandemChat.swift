@@ -1944,7 +1944,7 @@ final class CommandemChat {
     @ObservationIgnored var pendingStaffLaunch: StaffLaunchContext?
 
     private func bindLaneLedger(process p: Process, project: String, agent: String,
-                                address: String, ephemeral: Bool) {
+                                address: String, ephemeral: Bool, mode: String) {
         let staffLaunch = pendingStaffLaunch.map { context in
             StaffLaunchAttachment(context: context, isCurrentGeneration: { [p] in p.isRunning })
         }
@@ -1958,6 +1958,8 @@ final class CommandemChat {
         // session's only valid first-attach value) until the real
         // "attached" control line updates it.
         if let transportDir { initial.transportDir = transportDir; initial.transportGeneration = 0 }
+        initial.mode = mode
+        initial.autonomy = Self.ledgerAutonomy(mode: mode, agent: agent)
         // Keep the exact launched child, not just a pid that could be reused
         // while birth lookup waits on the background ledger queue. Binding
         // checks this child before registration; it is not a liveness claim.
@@ -1972,6 +1974,20 @@ final class CommandemChat {
         // would publish a fresh Metadata with transportDir=nil under the
         // plain-replace semantics persist() uses, WIPING what was just set.
         if let transportDir { laneLifecycle?.observedTransport(dir: transportDir, generation: 0) }
+        recordLaneMode(mode: mode, agent: agent)
+    }
+
+    /// XP-1: publish the launched mode and tier into the ledger row. The tier
+    /// is the effective tier as resolved at launch/adoption. Publishing is off-main.
+    private func recordLaneMode(mode: String, agent: String) {
+        laneLifecycle?.observedMode(mode, autonomy: Self.ledgerAutonomy(mode: mode, agent: agent))
+    }
+
+    static func ledgerAutonomy(mode: String, agent: String) -> String? {
+        // The tier the Mac resolved for this agent (app defaults, per-agent
+        // override, default full), exactly what launch passes to the proxy.
+        // nil for agents that have no tier. Display-only; never authority.
+        launchAutonomy(agent: agent, defaults: TestPrefsOverride.defaults)
     }
     // Mission m-60289f3a: non-nil only for a transport-capable spawn/adopt
     // (see start()'s useTransport branch and adoptTransportProcess). Purely
@@ -3483,7 +3499,7 @@ final class CommandemChat {
         // orphan can be attributed to the one tab it belonged to (session-
         // restore reliability, 2026-10-12) -- not just "this project".
         bindLaneLedger(process: p, project: project, agent: agent,
-                       address: laneAddress, ephemeral: privacyMode.usesEphemeralRetention)
+                       address: laneAddress, ephemeral: privacyMode.usesEphemeralRetention, mode: mode)
         process = p
         watchAdmiralExit(p)
         LiveChatRelaunchRecovery.active?.observed(self)
@@ -3600,6 +3616,9 @@ final class CommandemChat {
         var initial = ChatLaneLifecycle.initialMetadata
         initial.transportDir = transportDir
         initial.transportGeneration = transportGeneration
+        let adoptedMode = ChatModePrefs.mode(for: project, agent: agent, preferenceKey: pk)
+        initial.mode = adoptedMode
+        initial.autonomy = Self.ledgerAutonomy(mode: adoptedMode, agent: agent)
         attachLaneLedger(ChatProcessLedger.bind(
             pid: p.processIdentifier, project: project, agent: agent, preferenceKey: preferenceKey,
             address: agent + "@" + announceLaneID, initialMetadata: initial,
@@ -3608,6 +3627,7 @@ final class CommandemChat {
         // fields start nil regardless of `initial` above, so the first
         // ordinary lifecycle event would otherwise wipe transportDir.
         laneLifecycle?.observedTransport(dir: transportDir, generation: transportGeneration)
+        recordLaneMode(mode: adoptedMode, agent: agent)
         process = p
         watchAdmiralExit(p)
         LiveChatRelaunchRecovery.active?.observed(self)
@@ -8831,6 +8851,13 @@ final class CommandemChat {
     // ids -> no re-diff, no flicker), else we replace with the fresh replay.
     // Either way the result is cached for the next open.
 #if DEBUG
+    /// XP-1: the real spawn-time bind (production ledger path, private test file).
+    func bindLaneLedgerForTesting(process p: Process, project: String, agent: String,
+                                  address: String, mode: String) {
+        bindLaneLedger(process: p, project: project, agent: agent, address: address,
+                       ephemeral: false, mode: mode)
+    }
+
     // Attach an explicitly private binding while driving the real busy and
     // NDJSON handle paths. No process, provider, rendering or owner ledger is
     // needed. Existing sessionID is deliberately not seeded into the binding.
