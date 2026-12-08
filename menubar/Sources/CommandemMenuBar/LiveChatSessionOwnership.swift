@@ -26,6 +26,9 @@ final class LiveChatSessionOwnership {
 
     static let shared = LiveChatSessionOwnership()
     private var reservations: [LiveChatSessionIdentity: Entry] = [:]
+    /// How many times reserve rebuilt the dictionary (a test hook: the rebuild
+    /// belongs to the case where an owner is gone, not to every call).
+    private(set) var pruneCount = 0
 
     func owner(of identity: LiveChatSessionIdentity) -> CommandemChat? {
         reservations[identity]?.chat
@@ -34,6 +37,7 @@ final class LiveChatSessionOwnership {
     /// Returns the competing owner, or reserves synchronously for this chat.
     func reserve(_ identity: LiveChatSessionIdentity, for chat: CommandemChat) -> CommandemChat? {
         if let owner = owner(of: identity), owner !== chat { return owner }
+        pruneCount += 1
         reservations = reservations.filter { $0.value.chat != nil }
         reservations[identity] = Entry(chat: chat)
         return nil
