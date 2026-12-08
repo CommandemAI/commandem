@@ -287,5 +287,61 @@ class SnapshotChildWatchdogControls(unittest.TestCase):
                     process.terminate(); process.wait(timeout=7)
 
 
+class SnapshotKnownKillEpermControls(unittest.TestCase):
+    """Guest log 2026-12-08: TERM sent, then KILL on the owned group got EPERM.
+    Once closure is proven that is a recorded known case, not a signal error;
+    with closure unproven it stays a signal error."""
+    def run_case(self, closed):
+        namespace = {"__name__": "snapshot_known_eperm", "__file__": str(SCRIPT)}
+        exec(compile(SCRIPT.read_text(), str(SCRIPT), "exec"), namespace)
+        class Pipe:
+            def close(self): pass
+        class Child:
+            def __init__(self, pid): self.pid, self.stdin = pid, Pipe()
+            def wait(self, timeout):
+                if not closed: raise subprocess.TimeoutExpired("c", timeout)
+                return 0
+        def send(group, kind):
+            if kind == signal.SIGKILL:
+                raise PermissionError(errno.EPERM, "Operation not permitted")
+        clock = [0.0]
+        return namespace["close_owned_group"](Child(92001), Child(92002), "child_exit", 1.0,
+            send_signal=send, census=lambda g: closed, now=lambda: clock[0],
+            sleep=lambda s: clock.__setitem__(0, clock[0] + s))
+
+    def testKillEpermAfterTermWithProvenClosureIsKnown(self):
+        facts = self.run_case(closed=True)
+        self.assertEqual(facts["cleanup_status"], "closed")
+        self.assertEqual(facts["signal_errors"], [])
+        self.assertEqual([r["phase"] for r in facts["known_signal_cases"]], ["owned_group_kill"])
+        self.assertEqual(facts["known_signal_cases"][0]["known_case"], "kill_eperm_after_term_closed")
+
+    def testKillEpermWithUnprovenClosureStaysAnError(self):
+        facts = self.run_case(closed=False)
+        self.assertEqual([r["phase"] for r in facts["signal_errors"]], ["owned_group_kill"])
+        self.assertEqual(facts.get("known_signal_cases", []), [])
+
+
+class SnapshotRendererOutputControls(unittest.TestCase):
+    """A guest run with no PNGs must say why: the renderer's stdout and
+    stderr land in a file the receipt names."""
+    def testRendererOutputIsKeptAndNamedInReceipt(self):
+        with tempfile.TemporaryDirectory(prefix="snapshot-child-output-") as raw:
+            receipt, log = Path(raw) / "receipt.json", Path(raw) / "renderer.log"
+            code = "import sys; print('to-stdout'); print('to-stderr', file=sys.stderr); raise SystemExit(3)"
+            # The lifetime pipe stays open until the renderer is done.
+            process = subprocess.Popen([sys.executable, "-I", str(SCRIPT), "--timeout", "5", "--receipt", str(receipt),
+                                        "--output", str(log), "--", sys.executable, "-I", "-c", code],
+                                       stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            status = process.wait(timeout=15)
+            process.stdin.close()
+            self.assertEqual(status, 3)
+            value = json.loads(receipt.read_text())
+            self.assertEqual(value["renderer_output"], str(log))
+            text = log.read_text()
+            self.assertIn("to-stdout", text)
+            self.assertIn("to-stderr", text)
+
+
 if __name__ == "__main__":
     unittest.main()
