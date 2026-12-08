@@ -152,8 +152,9 @@ Deny rules and the floor are passed to Gemini as a native wall.
 ## Legacy modes
 
 Modes that have been removed from the picker, such as Don't ask, are Legacy.
-The picker no longer offers them, and a tab saved in one opens in Ask. Pick a
-current mode to change it.
+The picker no longer offers them. A tab whose saved setting names one opens in
+your default mode for that agent. A chat still set to one shows Legacy in the picker,
+with no current mode ticked. Pick a current mode to change it.
 
 ## Antigravity's Custom auto (Preview)
 
