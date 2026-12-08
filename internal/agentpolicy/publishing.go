@@ -741,6 +741,9 @@ func (p *publisher) gh(pos, args []string) {
 		case "edit":
 			if v := strings.ToLower(flagValue(args, "--visibility")); v == "public" || v == "internal" {
 				p.add(PublishRepoVis, "gh repo edit --visibility "+v, "makes a repository "+v)
+			} else if v != "private" && hasFlag(args, "--visibility") {
+				// A value Commandem cannot read is treated as public (Fable 67.75).
+				p.add(PublishRepoVis, "gh repo edit --visibility (from a variable)", "sets a repository's visibility from a value Commandem cannot read")
 			}
 		case "create":
 			if hasFlag(args, "--public") || hasFlag(args, "--internal") {
@@ -774,7 +777,20 @@ func (p *publisher) gh(pos, args []string) {
 		joined := strings.ToLower(normalizeJSON.Replace(strings.Join(args, " ")))
 		for _, a := range args { // a value read from a file or left empty by an unset variable
 			la := strings.ToLower(a)
-			if la == "visibility=" || la == "private=" || strings.HasPrefix(la, "visibility=@") || strings.HasPrefix(la, "private=@") {
+			// A field flag glued to its value (--field=k=v, -fk=v, -Fk=@f)
+			// carries the same key (Fable on b020c87ad).
+			for _, pre := range []string{"--raw-field=", "--field=", "-f", "-F"} {
+				if rest, ok := strings.CutPrefix(a, pre); ok && strings.Contains(rest, "=") {
+					la = strings.ToLower(rest)
+					break
+				}
+			}
+			vis, isVis := strings.CutPrefix(la, "visibility=")
+			priv, isPriv := strings.CutPrefix(la, "private=")
+			// Any value that is not a plain literal (a variable, a command
+			// substitution, a file) is one Commandem cannot read (Fable 67.75 D).
+			if (isVis && vis != "private" && vis != "public" && vis != "internal") ||
+				(isPriv && priv != "true" && priv != "false") {
 				p.add(PublishRepoVis, "gh api (visibility from a file or variable)", "sets a repository's visibility from a value Commandem cannot read")
 			}
 		}
