@@ -10113,7 +10113,10 @@ final class ChatRegistry: ObservableObject {
 
     /// Production asynchronous barrier; task completion alone does not admit
     /// an individual page. Each visible target is checked through its scope.
-    func waitForStartupHistoryBeforeAutomaticStart(model: CommandemModel) async {
+    func waitForStartupHistoryBeforeAutomaticStart(model: CommandemModel, reopeningDrainedChats: Bool = false) async {
+        // A failed relaunch creates replacement chats after the registry was
+        // drained. The old chats' history admission cannot cover these objects.
+        if reopeningDrainedChats { didRestoreStartupHistory = false }
         restoreRetainedHistoryOnLaunch(model: model)
         await startupHistoryTask?.value
     }
