@@ -154,6 +154,11 @@ var knownPrefs = []struct {
 		Desc: "human hours available to Plan each week (1-168; unset keeps availability explicitly unknown)",
 	},
 	{
+		Key:   "agent_account_switch",
+		Desc:  "let an unattended agent run move a chat lane to another account with `chat switch-account` (default off; owner only; a plugin never can)",
+		Valid: []string{"true", "false"},
+	},
+	{
 		Key:   "power_mode",
 		Desc:  "auto-accept everything policy allows, in every chat mode (prompts only for ask-tier + gated sets)",
 		Valid: []string{"true", "false"},
@@ -386,7 +391,8 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 	// The privacy message rules are permission-shaped settings: an agent run
 	// or plugin may not change what the gate does with anyone's text.
 	privacyRuleKey := key == "privacy_owner_messages" || key == "privacy_other_messages"
-	compactKey := key == "compact_boundary_tokens" || key == "compact_ceiling_tokens" || key == "compact_idle_minutes"
+	compactKey := key == "compact_boundary_tokens" || key == "compact_ceiling_tokens" || key == "compact_idle_minutes" ||
+		key == "agent_account_switch" // owner-only: the same lane, agent-run and plugin refusal
 	if compactKey && len(rest) > 2 {
 		fmt.Fprintf(os.Stderr, "commandem: `prefs %s` is a global setting and takes no project.\n", key)
 		return 2
@@ -695,6 +701,11 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return ""
 	case "a2a_enabled":
 		if prefs.A2AEnabled {
+			return "true"
+		}
+		return ""
+	case "agent_account_switch":
+		if prefs.AgentAccountSwitch {
 			return "true"
 		}
 		return ""
@@ -1023,6 +1034,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.PlanHumanHoursWeek = n
 	case "a2a_enabled":
 		prefs.A2AEnabled = value == "true"
+	case "agent_account_switch":
+		prefs.AgentAccountSwitch = value == "true"
 	case "power_mode":
 		prefs.PowerMode = value == "true"
 	case "fresh_chat_context":
@@ -1234,6 +1247,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.PlanHumanHoursWeek = 0
 	case "a2a_enabled":
 		prefs.A2AEnabled = false
+	case "agent_account_switch":
+		prefs.AgentAccountSwitch = false
 	case "power_mode":
 		prefs.PowerMode = false
 	case "auto_resume_after_limit":

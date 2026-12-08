@@ -55,6 +55,12 @@ const CommandCompact = "compact"
 // re-reads settings and policy.
 const CommandReload = "reload"
 
+// CommandSwitchAccount moves one live chat lane to another account: the app
+// restarts its proxy on that account and resumes the session. Staged only by
+// `commandem chat switch-account` (it needs an account), so it is not in
+// Commands, which `announce --command` accepts.
+const CommandSwitchAccount = "switch-account"
+
 // Commands is the allowlist of Record.Command values. Anything else is refused.
 var Commands = []string{CommandCompact, CommandReload}
 
@@ -167,6 +173,9 @@ type Record struct {
 	// a running turn may be interrupted.
 	Reason string `json:"reason,omitempty"`
 	Force  bool   `json:"force,omitempty"`
+	// Account rides a switch-account command: the account the lane moves to
+	// (additive, omitted when empty).
+	Account string `json:"account,omitempty"`
 	// Options are suggested replies, shown on the note so the recipient can
 	// answer with one of them.
 	Options []string `json:"options,omitempty"`
