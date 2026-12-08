@@ -27,7 +27,7 @@ func YOLOLabels() map[string]string {
 		"toggle":                  "YOLO",
 		"toggle_caption":          "No approval cards, except a few catastrophic actions that always ask first. Lifts the guardrail list except publishing and going public. Every call is logged.",
 		"sheet_title":             "Turn on YOLO?",
-		"sheet_body":              "Agents will run blocked commands without asking, including other agent tools, history rewrites, remote shells, cloud tools, and changes to git hooks and agent settings. Your Deny rules still apply. Publishing and going public stay blocked. Erasing your home folder or a disk and changing Commandem's own permission files still ask you first. YOLO ends if Commandem restarts. Publishing checks are best effort: they read shell commands by name, so agent and MCP tools are not checked.",
+		"sheet_body":              "Agents will run blocked commands without asking, including other agent tools, history rewrites, remote shells, cloud tools, and changes to git hooks and agent settings. Your Deny rules still apply. Publishing and going public stay blocked when Commandem recognizes them. Erasing your home folder or a disk and changing Commandem's own permission files still ask you first. YOLO ends if Commandem restarts. Publishing checks are best effort: they read shell commands by name, so agent and MCP tools are not checked.",
 		"sheet_confirm":           "Turn on YOLO",
 		"sheet_cancel":            "Cancel",
 		"scope_tab":               "This tab",
