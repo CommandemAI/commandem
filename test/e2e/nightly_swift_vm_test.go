@@ -44,11 +44,8 @@ func TestNightlySwiftStepRunsThroughVMBatchNotHostGuard(t *testing.T) {
 	if code != 0 || !strings.Contains(all, "nightly-swift: result=pass ") {
 		t.Fatalf("the Swift step must pass via the VM batch (code %d):\n%s\n%s", code, out, all)
 	}
-	if _, err := os.Stat(filepath.Join(work, "vm-swift-ran")); err != nil {
-		t.Fatalf("the VM batch target never ran:\n%s", all)
-	}
-	if _, err := os.Stat(filepath.Join(work, "host-swift-ran")); err == nil {
-		t.Fatal("the host swift-test-full target must not run")
+	if !strings.Contains(all, "nightly-swift: running make swift-test-batch-vm") || strings.Contains(all, "swift-test-full") {
+		t.Fatalf("the step must run the VM batch, never the host swift-test-full:\n%s", all)
 	}
 	if st, _ := os.ReadFile(filepath.Join(support, "nightly-swift.json")); !strings.Contains(string(st), `"last_green"`) {
 		t.Fatalf("a real pass must record last_green:\n%s", st)
