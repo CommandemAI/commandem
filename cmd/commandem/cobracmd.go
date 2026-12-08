@@ -111,6 +111,9 @@ func newRootCmd() *cobra.Command {
 		if c.Name() == "projects" {
 			c.AddCommand(projectDashboardCommand())
 		}
+		if c.Name() == "chat" {
+			c.AddCommand(chatSwitchAccountCommand())
+		}
 		root.AddCommand(c)
 	}
 	root.AddCommand(landCommand())

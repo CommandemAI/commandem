@@ -211,6 +211,9 @@ type Preferences struct {
 	// your rules decide, presence never adds friction. Exported to
 	// COMMANDEM_POWER_MODE by ApplyEnv so app-spawned proxies honor it.
 	PowerMode bool `json:"power_mode,omitempty" toml:"power_mode,omitzero"`
+	// AgentAccountSwitch lets an unattended agent run use `chat
+	// switch-account` (owner setting; off by default). A plugin never can.
+	AgentAccountSwitch bool `json:"agent_account_switch,omitempty" toml:"agent_account_switch,omitzero"`
 
 	// A2AEnabled ARMS the governed agent-to-agent bus (COMMANDEM_A2A): staged
 	// peer messages are DELIVERED onto a recipient autopilot run's next turn
@@ -1156,6 +1159,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 		lines = tomledit.SetKey(lines, key, "true")
 	}
 	setBool("power_mode", p.PowerMode, cur.PowerMode)
+	setBool("agent_account_switch", p.AgentAccountSwitch, cur.AgentAccountSwitch)
 	setBool("a2a_enabled", p.A2AEnabled, cur.A2AEnabled)
 	setBool("chat_allow_override", p.ChatAllowOverride, cur.ChatAllowOverride)
 	setBool("stash_guard_disabled", p.StashGuardDisabled, cur.StashGuardDisabled)

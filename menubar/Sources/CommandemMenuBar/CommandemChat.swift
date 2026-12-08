@@ -6906,6 +6906,46 @@ final class CommandemChat {
         return true
     }
 
+    /// Applies `chat switch-account`: restart on the target account, resuming
+    /// the same session, and record the account as this tab's own so the pane
+    /// and a later relaunch keep it. Refused (and said) while a turn runs
+    /// unless forced, when already on it, or when the chat is not running.
+    func handleAccountSwitchRequest(account target: String, reason: String, force: Bool) {
+        let args = lastStartArgs
+        let current = (args?.account.isEmpty ?? true) ? "default" : args!.account
+        let decision = ChatAccountSwitchRequest.decide(running: args != nil && process != nil, busy: busy,
+                                                       force: force, current: current, target: target)
+        ChatTrace.note("ACCOUNT-SWITCH-REQUEST \(decision) from=\(current) to=\(target) force=\(force) reason=\(reason)")
+        guard decision == .switchAccount, let args else {
+            messages.append(ChatMessage(role: "system", text: ChatAccountSwitchRequest.refusal(
+                target: target, reason: reason, decision: decision)))
+            return
+        }
+        commitLive()
+        let sid = sessionID
+        let key = registryPreferenceKey.isEmpty ? args.project : registryPreferenceKey
+        ProfileDefaultAccountSwitch.commitExplicitAccount(target, agent: args.agent, project: args.project,
+                                                          preferenceKey: key)
+        accountFallbackApplied = AccountFallbackApplied(account: target)
+        accountReconciledBySwitch = target
+        stop()
+        let restartGeneration = generation
+        modelLimitRestartTask?.cancel()
+        modelLimitRestartTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000) // let the stopped process flush its session file
+            guard let self, !Task.isCancelled, self.generation == restartGeneration else { return }
+            self.start(commandemPath: args.commandemPath, project: args.project, mode: args.mode,
+                       resume: sid, model: args.model, effort: args.effort,
+                       agent: args.agent, account: target,
+                       workbench: args.workbench, noSeed: args.noSeed,
+                       privacyMode: args.privacyMode, expectedGeneration: restartGeneration)
+            self.messages.append(ChatMessage(role: "system", text: ChatAccountSwitchRequest.disclosure(
+                from: current, to: target, reason: reason, resumed: !(sid ?? "").isEmpty)))
+            await self.reconcileModelAfterAccountSwitch(agent: args.agent, model: args.model, account: target,
+                                                        commandemPath: args.commandemPath)
+        }
+    }
+
     @discardableResult
     func switchAccountAfterModelLimit(to targetAccount: String) -> Bool {
         commitLive()
