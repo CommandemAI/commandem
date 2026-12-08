@@ -33,6 +33,23 @@ func withQuotaFixtures(t *testing.T, byHome map[string]string, now time.Time) {
 	}
 }
 
+// A report that only covers Gemini says nothing about a Claude turn, so the
+// recorded limit file must still decide for that family.
+func TestAntigravityReportWithoutFamilyFallsThroughToLimitFile(t *testing.T) {
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	geminiOnly := "Gemini Models\tWeekly Limit Remaining\t60%\t2026-12-13T06:55:20Z\n"
+	withQuotaFixtures(t, map[string]string{"/h/a": geminiOnly}, now)
+	limits := map[string]agents.AntigravityLimit{"a": {ResetsAt: now.Add(time.Hour).Format(time.RFC3339)}}
+	claude := roleRow{Agent: "antigravity", Account: "a", accountHome: "/h/a", Model: "claude-sonnet-4"}
+	if err := recordedAntigravityQuota(claude, limits, now); err == nil {
+		t.Fatal("claude turn must be limited by the recorded limit when the report has no Claude window")
+	}
+	gemini := roleRow{Agent: "antigravity", Account: "a", accountHome: "/h/a", Model: "gemini-3-pro"}
+	if err := recordedAntigravityQuota(gemini, limits, now); err != nil {
+		t.Fatalf("a report covering Gemini stays decisive for a Gemini turn: %v", err)
+	}
+}
+
 func TestAntigravityQuotaIsPerModelGroup(t *testing.T) {
 	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	withQuotaFixtures(t, map[string]string{"/h/a": geminiZeroClaudeHalf}, now)
