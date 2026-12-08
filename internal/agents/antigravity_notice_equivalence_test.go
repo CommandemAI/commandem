@@ -34,8 +34,8 @@ func TestAntigravityNoticeExistingAPIEquivalence(t *testing.T) {
 	const native = "Antigravity uses native permissions with the terminal sandbox enabled; Commandem approval cards are unavailable."
 	const hook = "Antigravity approvals are handled by Commandem via .agents/hooks.json (best effort by name, not an OS boundary)."
 	const plan = "Antigravity Plan is read-only via Commandem's PreToolUse gate with the terminal sandbox enabled."
-	const full = "Antigravity Full access auto-approves all tools and disables the terminal sandbox; approval cards are unavailable."
-	const preview = "Antigravity Full auto (Preview): OS sandbox on, Commandem approval gate on, guardrail floor enforced."
+	const full = "Antigravity native bypass mode auto-approves all tools and disables the terminal sandbox; approval cards are unavailable."
+	const preview = "Antigravity Custom auto (Preview): OS sandbox on, Commandem approval gate on, guardrail floor enforced."
 	cases := []struct {
 		name     string
 		mode     string

@@ -1120,7 +1120,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 						writeApprovalJournal(journalRow{ID: approvalID, Agent: cfg.provider, Mode: opts.Mode, Project: opts.Project,
 							Tool: card.Tool, Preview: preview, Decision: "allow", Cause: uncertainCause, Causes: []string{uncertainCause, CauseModeFull},
 							Resolution: ResolutionAuto, Incognito: opts.Incognito})
-						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Full auto allowed a call the gate could not classify (" + uncertainCause + "); it is recorded in the audit log."})
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Custom auto allowed a call the gate could not classify (" + uncertainCause + "); it is recorded in the audit log."})
 					}
 					continue
 				}

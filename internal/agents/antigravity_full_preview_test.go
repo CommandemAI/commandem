@@ -9,7 +9,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/contract"
 )
 
-const antigravityFullPreviewNotice = "Antigravity Full auto (Preview): OS sandbox on, Commandem approval gate on, guardrail floor enforced."
+const antigravityFullPreviewNotice = "Antigravity Custom auto (Preview): OS sandbox on, Commandem approval gate on, guardrail floor enforced."
 
 // The Full-mode spawn disclosure says plainly that it is a preview and what
 // holds. Interactive Full must not fall through to the generic hook text, and
@@ -40,7 +40,7 @@ func TestAntigravityFullAutoPreviewLabelPinnedToSwift(t *testing.T) {
 	if !strings.Contains(antigravityFullPreviewNotice, contract.ChatModeLabelAntigravityFullAutoPreview) {
 		t.Error("notice does not name the shared Preview label")
 	}
-	if !strings.HasPrefix(antigravityFullPreviewNotice, "Antigravity Full auto (Preview):") {
+	if !strings.HasPrefix(antigravityFullPreviewNotice, "Antigravity Custom auto (Preview):") {
 		t.Error("notice and picker label drifted")
 	}
 }
