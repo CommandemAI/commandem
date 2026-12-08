@@ -17,8 +17,13 @@ type chatSessionPolicy struct {
 
 // WithRunSessionPolicy pins policy once before an unattended run opens a
 // provider. Every turn in the run must receive the resulting context.
+// The project snapshot is also registered with the run pin, so in-process
+// EffectiveFor readers share it from the start (Mission m-9f0d252a gap a).
 func WithRunSessionPolicy(ctx context.Context, root string) context.Context {
-	return withChatSessionPolicy(ctx, root)
+	return context.WithValue(ctx, chatSessionPolicyKey{}, chatSessionPolicy{
+		global:  policy.SnapshotGlobal(),
+		project: policy.PinProject(root),
+	})
 }
 
 // Pin at chat entry, before opening a provider peer or taking a turn.

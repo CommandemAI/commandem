@@ -1671,6 +1671,8 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				FirstTask: st.Task, FirstPrompt: workerGoal, Sequence: &contextSeq,
 			})
 			runCtx := withProjectChildCredentials(withRunBudget(ctx, rec), &p, true, nil)
+			// The worktree inherits the primary's pinned rules (Fable pass).
+			policy.PinProjectFrom(w.Dir, p.WorkingDir)
 			runCtx = agents.WithRunSessionPolicy(runCtx, w.Dir)
 			out := autopilot.Run(runCtx, autopilot.Config{
 				Goal: workerGoal, MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
@@ -1802,6 +1804,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		}
 	}
 
+	pinAssignmentPolicies(assignments)
 	var logMu sync.Mutex // serialize concurrent progress lines from the workers
 	results := orchestrate.Run(ctx, orchestrate.Config{Fanout: o.fanout}, subtasks, runOne, orchestrate.Hooks{
 		Log: func(msg string) {
@@ -2041,3 +2044,14 @@ func (o acrossRunOpts) explicitBudgetUSD() float64 {
 }
 
 var errOperationLaneTurns = errors.New("operation lane turn cap reached")
+
+// pinAssignmentPolicies takes every target project's policy snapshot before
+// any worker starts, so a running worker cannot rewrite a queued sibling's
+// manifest before that sibling pins (Mission m-9f0d252a, Fable gap a).
+func pinAssignmentPolicies(assignments []projectAssignment) {
+	for _, a := range assignments {
+		if a.proj.WorkingDir != "" {
+			policy.PinProject(a.proj.WorkingDir)
+		}
+	}
+}

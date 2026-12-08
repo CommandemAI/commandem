@@ -319,19 +319,82 @@ func pinnedProject(workingDir string) Policy {
 	pinned.Lock()
 	if !pinned.active {
 		pinned.Unlock()
+		if os.Getenv("COMMANDEM_AGENT_RUN") == "1" {
+			return childProjectPolicy(workingDir)
+		}
 		return LoadProject(workingDir)
 	}
+	s := pinProjectLocked(workingDir)
+	pinned.Unlock()
+	return s.Load()
+}
+
+// PinProject takes workingDir's project snapshot now and, inside an
+// authorized run (PinGlobal), registers it so every later EffectiveFor read
+// of that directory goes through it. Called at a run's start so a write
+// before the first read cannot win. An existing run snapshot is reused.
+func PinProject(workingDir string) ProjectSnapshot {
+	pinned.Lock()
+	defer pinned.Unlock()
+	if !pinned.active {
+		return SnapshotProject(workingDir)
+	}
+	return pinProjectLocked(workingDir)
+}
+
+// PinProjectFrom registers dir (a fan-out worker's fresh worktree) with the
+// rules the run pinned for from (its primary checkout), so the worker keeps
+// the primary's deny and ask rules and gains no allow the primary lacked.
+// Outside a run pin it is a no-op. The return value releases a newly
+// registered worktree pin when its caller's claim ends. Existing pins are
+// retained, and the key is resolved now because the worktree may be gone
+// by the time the caller releases the pin.
+func PinProjectFrom(dir, from string) func() {
+	pinned.Lock()
+	defer pinned.Unlock()
+	if !pinned.active || dir == "" {
+		return func() {}
+	}
+	// Use the primary baseline. A transient live read error must not
+	// become a later worktree's permanent starting state.
+	base := pinProjectLocked(from).pol
+	key := projectPinKey(dir)
+	_, alreadyPinned := pinned.projects[key]
+	own := pinProjectLocked(dir)
+	if base.readErr != nil {
+		own.pol.readErr = base.readErr
+	} else if own.pol.readErr == nil {
+		own.pol.Deny = unionEntries(base.Deny, own.pol.Deny)
+		own.pol.Ask = unionEntries(base.Ask, own.pol.Ask)
+		own.pol.Allow = intersectEntries(base.Allow, own.pol.Allow)
+		own.pol.UnsafeAllow = intersectEntries(base.UnsafeAllow, own.pol.UnsafeAllow)
+	}
+	pinned.projects[key] = own
+	if alreadyPinned {
+		return func() {}
+	}
+	return func() {
+		pinned.Lock()
+		defer pinned.Unlock()
+		delete(pinned.projects, key)
+	}
+}
+
+func pinProjectLocked(workingDir string) ProjectSnapshot {
 	key := projectPinKey(workingDir)
 	s, ok := pinned.projects[key]
 	if !ok {
 		s = SnapshotProject(workingDir)
+		if os.Getenv("COMMANDEM_AGENT_RUN") == "1" {
+			// A child re-pin starts from what its parent authorized.
+			s.pol = childProjectPolicy(workingDir)
+		}
 		if pinned.projects == nil {
 			pinned.projects = map[string]ProjectSnapshot{}
 		}
 		pinned.projects[key] = s
 	}
-	pinned.Unlock()
-	return s.Load()
+	return s
 }
 
 // projectPinKey names one project directory however it is spelled (trailing
@@ -559,7 +622,7 @@ func (s ProjectSnapshot) Load() Policy {
 		return cur
 	}
 	if s.pol.readErr != nil {
-		cur.readErr = fmt.Errorf("the project policy was unreadable when this chat started (%v); repair it, then start a new chat", s.pol.readErr)
+		cur.readErr = fmt.Errorf("the project policy was unreadable when this authorized session started (%v); repair it, then restart the runner or start a new session", s.pol.readErr)
 		cur.Allow, cur.refusedUnsafeAllow, cur.UnsafeAllow = nil, cur.UnsafeAllow, nil
 		return cur
 	}
@@ -1075,4 +1138,101 @@ func ExecForm(command string) string {
 		fields = append(fields[:1], fields[i:]...)
 	}
 	return strings.Join(fields, " ")
+}
+
+const projectPinEnv = "COMMANDEM_PROJECT_POLICY_PINS"
+
+// PinnedProjectEnvironment carries this run's project policy pins to a
+// provider child (Mission m-9f0d252a gap b). Like PinnedEnvironment it holds
+// digests only: hashed directory keys and hashed rule sets, never contents.
+func PinnedProjectEnvironment() string {
+	pinned.RLock()
+	var parts []string
+	for key, snap := range pinned.projects {
+		parts = append(parts, hashHex(key)+":"+projectRulesDigest(snap.pol))
+	}
+	pinned.RUnlock()
+	if len(parts) == 0 {
+		parts = inheritedProjectPins() // a nested child passes its own pins on
+	}
+	sort.Strings(parts)
+	// The marker makes an emptied variable distinguishable from a run that
+	// pinned no project, so a child can fail closed on the former.
+	return projectPinEnv + "=" + strings.Join(append([]string{projectPinMarker}, parts...), ",")
+}
+
+func hashHex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+// projectRulesDigest hashes only the [policy] rules, so a roadmap or name
+// edit elsewhere in commandem.toml does not fail a child closed.
+func projectRulesDigest(p Policy) string {
+	if p.readErr != nil {
+		return "unreadable"
+	}
+	var b strings.Builder
+	for _, list := range [][]string{p.Deny, p.Ask, p.Allow, p.UnsafeAllow} {
+		norm := make([]string, 0, len(list))
+		for _, e := range list {
+			norm = append(norm, NormalizeEntry(e))
+		}
+		sort.Strings(norm)
+		b.WriteString(strings.Join(norm, "\x00"))
+		b.WriteString("\x01")
+	}
+	return hashHex(b.String())
+}
+
+const projectPinMarker = "v1"
+
+// inheritedProjectPins is the parent's pin list and whether it was passed
+// intact (the variable present and carrying the marker).
+func inheritedProjectPins() []string {
+	pins, _ := inheritedProjectPinList()
+	return pins
+}
+
+func inheritedProjectPinList() (pins []string, intact bool) {
+	for _, part := range strings.Split(strings.TrimSpace(os.Getenv(projectPinEnv)), ",") {
+		switch {
+		case part == projectPinMarker:
+			intact = true
+		case part != "":
+			pins = append(pins, part)
+		}
+	}
+	return pins, intact
+}
+
+// childProjectPolicy is the project policy for a provider child of an
+// authorized run. A directory the run pinned must still carry the same
+// rules; otherwise the child keeps the current deny and ask rules, drops
+// allow, and reports an approval source error so unattended calls refuse.
+func childProjectPolicy(workingDir string) Policy {
+	cur := LoadProject(workingDir)
+	pins, intact := inheritedProjectPinList()
+	want := ""
+	prefix := hashHex(projectPinKey(workingDir)) + ":"
+	for _, part := range pins {
+		if strings.HasPrefix(part, prefix) {
+			want = strings.TrimPrefix(part, prefix)
+		}
+	}
+	var why error
+	switch {
+	case cur.readErr != nil:
+		return cur
+	case !intact:
+		why = fmt.Errorf("this run did not receive its project policy pin; start a new run")
+	case want == "" || projectRulesDigest(cur) == want:
+		return cur
+	default:
+		why = fmt.Errorf("the project policy in %s changed after this run started; start a new run to use it", projectPinKey(workingDir))
+	}
+	cur.readErr = why
+	cur.refusedUnsafeAllow = unionEntries(cur.refusedUnsafeAllow, cur.UnsafeAllow)
+	cur.Allow, cur.UnsafeAllow = nil, nil
+	return cur
 }

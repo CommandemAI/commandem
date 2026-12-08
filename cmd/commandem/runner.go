@@ -70,6 +70,13 @@ const runnerRunRetention = 7 * 24 * time.Hour
 var runCapsWarned bool
 
 func cmdRunner(cmd *cobra.Command, _ []string) int {
+	return cmdRunnerWithTurns(cmd, agents.Plan, agents.ExecuteTurn)
+}
+
+func cmdRunnerWithTurns(cmd *cobra.Command,
+	plan func(context.Context, string, string, string, string, int) (string, float64, error),
+	execute func(context.Context, string, string, string, string, string, int) (string, string, float64, error),
+) int {
 	// AUTHORIZATION PIN (release gate H2): freeze the owner's global policy as
 	// it stands NOW, so a run cannot rewrite policy.toml mid-flight and lift
 	// the hard floor on itself next turn. See policy.PinGlobal.
@@ -187,7 +194,22 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 		}
 	}
 
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// Pin all currently registered projects before the first claim. A
+	// previous claim must not be able to change a later project's baseline.
+	projects, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: cannot pin runner project policy: %v\n", err)
+		return 1
+	}
+	for _, project := range projects {
+		policy.PinProject(project.WorkingDir)
+	}
+
+	parent := cmd.Context()
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
 	logf := func(format string, a ...any) {
@@ -211,7 +233,7 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 			run.Account = accountName
 		}
 		return runnerExecuteClaimedWithTurns(ctx, store, run, logf, autoExec, useWorktree, globalVerify,
-			agents.Plan, agents.ExecuteTurn, limitSession)
+			plan, execute, limitSession)
 	})
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -623,6 +645,9 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		return false
 	}
 
+	// Capture primary policy before dispatch resolution can delay the first read.
+	policy.PinProject(cfg.WorkingDir)
+
 	// A run with its own cap (enqueue --max-budget-usd) charges every turn
 	// below -- plan, execute, ESCALATE, resumes -- to one persisted ledger.
 	ctx = withRunBudget(ctx, run)
@@ -839,6 +864,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		wt = w
 		run.StartCommit = w.Base() // actual worktree base at run start
 		runDir = w.Dir
+		releasePolicyPin := policy.PinProjectFrom(runDir, cfg.WorkingDir)
+		defer releasePolicyPin()
 		logf("run %s: isolated in %s (branch %s)", run.RunID, w.Dir, w.Branch)
 	} else if useWorktree && resumeInPlace {
 		logf("run %s: resuming queued %s session in its owning project path", run.RunID, binding.Agent)
