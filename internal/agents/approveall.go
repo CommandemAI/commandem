@@ -76,6 +76,9 @@ func approveAllEngineBlock(command string, paths []string, workingDir string) st
 			return "posture or permission file"
 		}
 	}
+	if why := approveAllNamedBlock(command, paths, workingDir); why != "" {
+		return why
+	}
 	for _, path := range paths {
 		if strings.TrimSpace(path) == "" {
 			return "unclassified file target"
@@ -86,6 +89,27 @@ func approveAllEngineBlock(command string, paths []string, workingDir string) st
 		in, _ := json.Marshal(map[string]string{"file_path": path})
 		if len(sharedPostureTargets(hookPayload{ToolName: "Edit", ToolInput: in}, workingDir)) > 0 {
 			return "posture or permission file"
+		}
+	}
+	return ""
+}
+
+// approveAllNamedBlock applies the named-entry and publishing classifiers
+// (the ones `commandem policy test` reports from) to an engine's approve-all
+// request, honoring the owner's exact named lifts (Fable 67.75 B).
+func approveAllNamedBlock(command string, paths []string, workingDir string) string {
+	eff := policyEffectiveFor(workingDir)
+	if command != "" {
+		if note := fullNamedStop(eff, workingDir, "Bash", "", command, false); note != "" {
+			return note
+		}
+	}
+	for _, path := range paths {
+		if strings.TrimSpace(path) == "" {
+			continue
+		}
+		if note := fullNamedStop(eff, workingDir, "Edit", path, "", false); note != "" {
+			return note
 		}
 	}
 	return ""
