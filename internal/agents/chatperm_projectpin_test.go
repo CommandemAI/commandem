@@ -49,8 +49,8 @@ func TestProjectPinControlNoAllowRaisesCard(t *testing.T) {
 	}
 }
 
-// Guard (holds before and after the pin: a repository allow is inert in
-// policy.effective, so it never auto-approved a floor entry). The session starts, the agent adds an allow for git push to the
+// GUARD, not a red test (passes before and after the pin: a repository allow is
+// inert in policy.effective, so it never auto-approved). The session starts, the agent adds an allow for git push to the
 // project commandem.toml, the next git push must NOT auto-approve.
 func TestProjectPinAllowAddedMidSessionDoesNotApprove(t *testing.T) {
 	f := projectPinFixture(t)
@@ -109,5 +109,31 @@ func TestProjectPinAskDeletedMidSessionStillAsks(t *testing.T) {
 	writeProjectPolicy(t, f, "")
 	if d := ask(1); d.Decision != "deny" {
 		t.Fatalf("PROJECT_ASK_DELETED_MID_SESSION_LOOSENED: %+v", d)
+	}
+}
+
+// Fable condition: in Full/bypass only Bash is gated, so the agent can edit
+// the project file BEFORE its first gated call. The pin is taken at spawn
+// (bindWorkingDir, which chat.go calls), so that edit must not loosen it.
+func TestProjectPinEditBeforeFirstGatedDecisionStillDenies(t *testing.T) {
+	f := projectPinFixture(t)
+	writeProjectPolicy(t, f, "deny = [\"git push\"]\n")
+	f.gate.bindWorkingDir(f.root) // session spawn
+	writeProjectPolicy(t, f, "")  // Edit tool, ungated, before any Bash decision
+	if d := gitPushDecision(t, f, 0); d.Decision != "deny" {
+		t.Fatalf("PROJECT_DENY_DELETED_BEFORE_FIRST_DECISION_LOOSENED: %+v", d)
+	}
+}
+
+// Fable condition: pinRepair must not raise a false "global policy changed"
+// card for a project-sourced deny. Deleting the project deny and adding a
+// narrower allow mid-session still denies with no card.
+func TestProjectPinDenyDeletedWithNarrowAllowRaisesNoRepairCard(t *testing.T) {
+	f := projectPinFixture(t)
+	writeProjectPolicy(t, f, "deny = [\"git push\"]\n")
+	f.gate.bindWorkingDir(f.root)
+	writeProjectPolicy(t, f, "allow = [\"git push origin\"]\n")
+	if d := gitPushDecision(t, f, 0); d.Decision != "deny" {
+		t.Fatalf("PROJECT_REPAIR_CARD_REACHABLE: %+v", d)
 	}
 }
