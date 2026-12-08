@@ -958,7 +958,7 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 			cards := 0
 			disclosed := false
 			for _, ev := range events {
-				disclosed = disclosed || ev.Event == "notice" && strings.Contains(ev.Text, "Mode: Full auto") &&
+				disclosed = disclosed || ev.Event == "notice" && strings.Contains(ev.Text, "Mode: Custom auto") &&
 					strings.Contains(ev.Text, "ACP approval gate")
 				if ev.Event == "confirm" {
 					cards++

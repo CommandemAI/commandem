@@ -1,6 +1,6 @@
 // Client-side memory for the chat Access picker: the mode chosen per chat,
 // the agent a listed session belongs to, and the opt-in "Confirm before
-// switching to Full access" setting. All best-effort localStorage; a browser
+// switching to Custom auto" setting. All best-effort localStorage; a browser
 // without storage simply starts every chat in Ask with the setting off.
 const MODES_KEY = "commandem_chat_modes_v1";
 const AGENTS_KEY = "commandem_chat_agents_v1";

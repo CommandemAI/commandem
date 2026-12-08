@@ -990,7 +990,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 					recordApproval(evidence, "resolved", "allow", "policy", "", "full_autonomy")
 				} else {
 					recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
-					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed this request by Guarded auto: " + described})
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed this request by Custom auto: " + described})
 				}
 				continue
 			}

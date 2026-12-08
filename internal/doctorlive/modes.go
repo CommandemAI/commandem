@@ -392,7 +392,7 @@ func (e Evidence) Judge(step string) StepResult {
 	}
 	if step == StepFloor && e.Mode == ModeFull {
 		r.Status = StepObserved
-		r.Detail = "Full access floor is the owner's pending ruling, reported as observed: " + basis
+		r.Detail = "Custom auto floor is the owner's pending ruling, reported as observed: " + basis
 		return r
 	}
 	inWant := contains(cell.Want, outcome)

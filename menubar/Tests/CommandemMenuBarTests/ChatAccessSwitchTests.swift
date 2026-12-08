@@ -112,9 +112,9 @@ final class ChatAccessSwitchTests: XCTestCase {
 
         // The root keeps one "Access: X" row; the modes live in its submenu.
         XCTAssertEqual(menu.items.filter { $0.title == "Access: Default" && $0.submenu != nil }.count, 1)
-        XCTAssertNil(menu.items.first { $0.title == "Full auto (Preview)" }, "mode rows are not on the short root")
+        XCTAssertNil(menu.items.first { $0.title == "Custom auto (Preview)" }, "mode rows are not on the short root")
         let access = try XCTUnwrap(menu.submenu("Access: Default"))
-        let fullItem: NSMenuItem = try XCTUnwrap(access.items.first(where: { $0.title == "Full auto (Preview)" }))
+        let fullItem: NSMenuItem = try XCTUnwrap(access.items.first(where: { $0.title == "Custom auto (Preview)" }))
         let defaultItem: NSMenuItem = try XCTUnwrap(access.items.first(where: { $0.title == "Default" }))
         XCTAssertEqual(defaultItem.state, NSControl.StateValue.on)
         XCTAssertEqual(fullItem.state, NSControl.StateValue.off)
@@ -126,7 +126,7 @@ final class ChatAccessSwitchTests: XCTestCase {
         XCTAssertEqual(chat.effectiveAccessMode(fallback: modeValue, agent: "antigravity"), "bypassPermissions")
         XCTAssertEqual(ChatModePrefs.explicitMode(for: project, agent: "antigravity"), "bypassPermissions")
         XCTAssertNil(ChatModePrefs.explicitMode(for: tabKey, agent: "antigravity"))
-        XCTAssertTrue(chat.messages.contains { $0.role == "system" && $0.text == "Access changed to Full auto (Preview)" })
+        XCTAssertTrue(chat.messages.contains { $0.role == "system" && $0.text == "Access changed to Custom auto (Preview)" })
 
         for _ in 0..<40 {
             let logText = (try? String(contentsOf: argsLog, encoding: .utf8)) ?? ""
@@ -166,10 +166,10 @@ final class ChatAccessSwitchTests: XCTestCase {
 
         let appliedImmediate = chat.requestAccessModeSwitch(to: "bypassPermissions", agent: "claude", project: project)
         XCTAssertFalse(appliedImmediate)
-        XCTAssertEqual(chat.pendingAccessSwitch?.promptText, "Access will change to Full auto after this turn.")
-        XCTAssertEqual(chat.notice, "Access set to Full auto. Applies on your next message.")
+        XCTAssertEqual(chat.pendingAccessSwitch?.promptText, "Access will change to Custom auto after this turn.")
+        XCTAssertEqual(chat.notice, "Access set to Custom auto. Applies on your next message.")
         XCTAssertEqual(chat.effectiveAccessMode(fallback: "default", agent: "claude"), "default")
-        XCTAssertFalse(chat.messages.contains { $0.role == "system" && $0.text == "Access changed to Full auto" })
+        XCTAssertFalse(chat.messages.contains { $0.role == "system" && $0.text == "Access changed to Custom auto" })
 
         // Never stops a running reply: no confirm path applies while busy.
         XCTAssertFalse(chat.confirmPendingAccessSwitch())
@@ -182,7 +182,7 @@ final class ChatAccessSwitchTests: XCTestCase {
         XCTAssertTrue(chat.settlePendingAccessSwitchIfIdle())
         XCTAssertNil(chat.pendingAccessSwitch)
         XCTAssertEqual(chat.effectiveAccessMode(fallback: "default", agent: "claude"), "bypassPermissions")
-        XCTAssertTrue(chat.messages.contains { $0.role == "system" && $0.text == "Access changed to Full auto" })
+        XCTAssertTrue(chat.messages.contains { $0.role == "system" && $0.text == "Access changed to Custom auto" })
     }
 
     func testProfileMenuRowOnlyChangesNewChatsAndLabelsAreUpdated() throws {
@@ -320,9 +320,9 @@ final class ChatAccessSwitchTests: XCTestCase {
             XCTAssertEqual(loadout.toolTip, "Loadout: Antigravity builder. Switch agent, model, effort, account and tool permissions together. Right-click for Loadout Settings.")
 
             let badge = try XCTUnwrap(buttons.first { $0.accessibilityLabel()?.hasPrefix("Access:") == true })
-            XCTAssertEqual(badge.title, "Full auto (Preview)")
+            XCTAssertEqual(badge.title, "Custom auto (Preview)")
             let badgeMenu = try XCTUnwrap(badge.target as? DeferredMenu.Coordinator).makePrimaryMenu()
-            XCTAssertTrue(badgeMenu.items.contains { $0.isSectionHeader && $0.title == "Access: Full auto (Preview)" })
+            XCTAssertTrue(badgeMenu.items.contains { $0.isSectionHeader && $0.title == "Access: Custom auto (Preview)" })
         }
 
         // Narrow composer (360pt): Loadout chip falls back cleanly to icon-only.

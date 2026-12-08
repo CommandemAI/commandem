@@ -4,7 +4,7 @@ import XCTest
 final class AntigravityFullPreviewTests: XCTestCase {
     func testFullIsLabeledPreview() {
         let preview = ChatModeDisplayLabel.antigravityFullAutoPreview.rawValue
-        XCTAssertEqual(preview, "Full auto (Preview)")
+        XCTAssertEqual(preview, "Custom auto (Preview)")
         XCTAssertEqual(ChatModePrefs.providerLabel("bypassPermissions", agent: "antigravity"), preview)
         XCTAssertEqual(ChatModePrefs.badgeLabel("bypassPermissions", agent: "antigravity"), preview)
     }

@@ -238,7 +238,7 @@ function PushSection(props: { api: ApiClient }): React.ReactElement {
   );
 }
 
-/** "Confirm before switching to Full access": an opt-in check on this
+/** "Confirm before switching to Custom auto": an opt-in check on this
  * browser, off by default (owner decision 2026-11-24). When on, the chat
  * Access picker asks before Full; when off, it switches without a dialog. */
 export function FullAccessConfirmSetting(): React.ReactElement {
@@ -255,7 +255,7 @@ export function FullAccessConfirmSetting(): React.ReactElement {
             setOn(e.target.checked);
           }}
         />
-        <span>Confirm before switching to Full access</span>
+        <span>Confirm before switching to Custom auto</span>
       </label>
       <p className="muted">
         Off unless you turn it on. In Full, agents on your Mac run commands and change files without asking. This

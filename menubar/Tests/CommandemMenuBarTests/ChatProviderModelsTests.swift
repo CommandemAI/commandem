@@ -98,7 +98,7 @@ final class ChatProviderModelsTests: XCTestCase {
         XCTAssertEqual(ChatModePrefs.modes(for: "local"), ["plan", "default", "acceptEdits", "bypassPermissions"])
         XCTAssertEqual(ChatModePrefs.effective("auto", agent: "local"), "default")
         XCTAssertEqual(ChatModePrefs.providerDescription("default", agent: "local"), "project reads are confined; edits and commands ask")
-        XCTAssertEqual(ChatModePrefs.providerLabel("bypassPermissions", agent: "antigravity"), "Full auto (Preview)")
+        XCTAssertEqual(ChatModePrefs.providerLabel("bypassPermissions", agent: "antigravity"), "Custom auto (Preview)")
         XCTAssertTrue(ChatModePrefs.providerDescription("bypassPermissions", agent: "antigravity").hasPrefix("Preview:"))
         XCTAssertEqual(ChatEffortPrefs.all(for: "antigravity"), ["default", "low", "medium", "high"])
         let args = CommandemChat.launchArguments(project: "test", mode: "bypassPermissions", resume: "agy-thread",
