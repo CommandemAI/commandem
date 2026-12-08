@@ -320,14 +320,20 @@ func TestNamedVerdict(t *testing.T) {
 	if v, h := NamedVerdict(none, fxQuery("Bash", "rm -rf ~", "")); v != "ask" || h == nil || h.Entry != policy.EntryApprovalWipe {
 		t.Fatalf("rm -rf ~ = %q %+v, want ask approval:wipe", v, h)
 	}
-	if v, h := NamedVerdict(none, fxQuery("Bash", "rm -rf ../other", "")); v != "deny" || h.Entry != policy.EntryCriticalRm {
-		t.Fatalf("rm -rf ../other = %q %+v, want deny critical-rm", v, h)
+	if v, h := NamedVerdict(none, fxQuery("Bash", "rm -rf /opt/something", "")); v != "deny" || h.Entry != policy.EntryCriticalRm {
+		t.Fatalf("rm -rf /opt/something = %q %+v, want deny critical-rm", v, h)
+	}
+	if v, h := NamedVerdict(none, fxQuery("Bash", "rm -rf ../other", "")); v != "ask" || h.Entry != policy.EntryApprovalWipe {
+		t.Fatalf("rm -rf ../other (inside ~/Code) = %q %+v, want ask approval:wipe", v, h)
+	}
+	if v, _ := NamedVerdict(none, fxQuery("Bash", "rm -rf ~/.cache/pip", "")); v != "" {
+		t.Fatalf("a known cache is not a hit, got %q", v)
 	}
 	if v, _ := NamedVerdict(none, fxQuery("Bash", "rm -rf ./build", "")); v != "" {
 		t.Fatalf("rm -rf ./build = %q, want no verdict", v)
 	}
 	lifted := policy.EffectiveMerge(policy.Policy{UnsafeAllow: []string{"critical-rm"}}, policy.Policy{})
-	if v, _ := NamedVerdict(lifted, fxQuery("Bash", "rm -rf ../other", "")); v != "" {
+	if v, _ := NamedVerdict(lifted, fxQuery("Bash", "rm -rf /opt/something", "")); v != "" {
 		t.Fatalf("lifted critical-rm still gives %q", v)
 	}
 }
