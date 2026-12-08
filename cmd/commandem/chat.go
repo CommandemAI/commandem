@@ -37,6 +37,11 @@ import (
 // tool/result, error on failure). Schema-versioned in the hello event,
 // the same discipline as `commandem stream`.
 func cmdChat(cmd *cobra.Command, args []string) int {
+	if os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("POLARIS_AGENT_RUN") != "" ||
+		os.Getenv("COMMANDEM_PLUGIN") != "" || os.Getenv("POLARIS_PLUGIN") != "" {
+		fmt.Fprintln(os.Stderr, "commandem: chat is refused inside an unattended agent run or plugin.")
+		return 1
+	}
 	restorePipeSignals := protectChatTransportSignals()
 	defer restorePipeSignals()
 	if err := validateChatPrivacyOverrideEntry(cmd); err != nil {

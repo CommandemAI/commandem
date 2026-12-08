@@ -16,7 +16,7 @@ func TestTierGateHookAuditAndManifest(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	dir := t.TempDir()
 	t.Setenv("COMMANDEM_TIER_PROJECT", dir)
-	t.Setenv("COMMANDEM_CHAT_MODEL", "opus")
+	t.Setenv(agents.TierSessionModelEnv, "opus")
 	prefs := support.Preferences{RolesEnforceEdits: "delegate", RolesReadCapLines: 250}
 	if err := support.SavePreferences(prefs); err != nil {
 		t.Fatal(err)

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/childenv"
 	"github.com/CommandemAI/commandem/internal/claudebin"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
@@ -247,7 +248,7 @@ func HarvestRealUsageForAccount(ctx context.Context, timeout time.Duration, acco
 		"--system-prompt", "Reply with one character.",
 	}
 	cmd := exec.CommandContext(ctx, claudebin.Path(), args...)
-	cmd.Env = claudebin.CleanEnvAt(agentHome)
+	cmd.Env = childenv.WithoutChatLauncherControls(claudebin.CleanEnvAt(agentHome))
 	cmd.Stdin = nil
 	out, err := cmd.Output()
 	if err != nil && len(out) == 0 {

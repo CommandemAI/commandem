@@ -33,7 +33,7 @@ import (
 //
 // LIMITS (stated, not implied): the proxy refuses (model_set_failed) while a
 // turn is in flight, and whenever the token-tiering PreToolUse hook is armed
-// -- that hook reads COMMANDEM_CHAT_MODEL, which is bound into the claude
+// -- that hook reads COMMANDEM_TIER_SESSION_MODEL, which is bound into the claude
 // process env at spawn and cannot follow a live switch. Effort is NOT
 // switched here: apply_flag_settings{effortLevel} acks success, but nothing
 // in claude's output proves it was applied, so an effort change keeps the
@@ -225,7 +225,7 @@ func (m *modelSwitcher) failPending(now time.Time, reason string) []ChatEvent {
 
 // liveModelSwitchAvailability reports whether a spawned claude process in
 // dir may switch models live. The token-tiering hook binds the spawn model
-// via COMMANDEM_CHAT_MODEL (cmd/commandem/chathook.go), so an armed hook
+// via COMMANDEM_TIER_SESSION_MODEL (cmd/commandem/chathook.go), so an armed hook
 // would keep judging edits by the OLD model after a switch.
 func liveModelSwitchAvailability(dir string) (bool, string) {
 	cfg := LoadTierConfig(dir)

@@ -80,7 +80,7 @@ func cmdChatPermissionHook(args []string) int {
 			dir, _ = os.Getwd()
 		}
 		cfg := agents.LoadTierConfig(dir)
-		model := os.Getenv("COMMANDEM_CHAT_MODEL")
+		model := os.Getenv(agents.TierSessionModelEnv)
 		if roles.ModelFamily(model) == "" {
 			model = agents.TranscriptModel(in.TranscriptPath)
 		}

@@ -415,6 +415,8 @@ func openMusePeer(ctx context.Context, opts ChatOpts, liveTurn bool) (*musePeer,
 	}
 	if liveTurn {
 		prepareProviderChild(ctx, cmd, museProvider, opts.Unattended)
+	} else {
+		cmd.Env = childenv.WithoutChatLauncherControls(cmd.Environ())
 	}
 	if err = startReapedProcess(procCtx, cmd); err != nil {
 		killProc()
