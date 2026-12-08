@@ -1725,6 +1725,9 @@ func checkHealthy(name string, force bool) error {
 // immediately with no approve step. Flags precede positionals
 // (stdlib flag): commandem ask --mode plan <pattern> <task...>
 func cmdAsk(cmd *cobra.Command, args []string) int {
+	if refusedInsideChatLane("ask") {
+		return 1
+	}
 	policy.PinGlobal()
 	defer policy.UnpinGlobal()
 	model, _ := cmd.Flags().GetString("model")
