@@ -247,6 +247,13 @@ func createWorkbench(base *registry.ProjectConfig, agent string) (dir, branch st
 	}); err != nil {
 		return dir, branch, fmt.Errorf("worktree created but registration failed: %w", err)
 	}
+	home, homeErr := os.UserHomeDir()
+	if homeErr == nil {
+		homeErr = workbench.RecordOwnWorkbench(support.Dir(), home, repo, dir)
+	}
+	if homeErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: workbench registered, but its write-policy identity could not be recorded: %v\n", homeErr)
+	}
 	cache.Invalidate()
 	return dir, branch, nil
 }
