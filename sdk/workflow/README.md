@@ -1,6 +1,6 @@
 # Commandem Workflow SDK for Go
 
-**PREVIEW.** Shipped with the 1.2.0 beta preview. The Go API may change before
+**PREVIEW.** Shipped with the 1.0.0-beta.1 preview. The Go API may change before
 SDK 1.0; the wire format (`schema_version` 1) only grows additively. Commandem
 Server, which this SDK talks to, is a loopback-only preview.
 

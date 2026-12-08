@@ -1,0 +1,27 @@
+#!/bin/bash
+# commandem-push-branch: push the current branch to origin
+# title: Push Branch to Origin
+# capabilities: network=true exec=git
+# Usage: commandem push-branch <project>
+#
+# Named push-branch because `deploy` is a built-in commandem verb; a plugin
+# with a built-in's name never dispatches.
+#
+# Uses COMMANDEM_BIN to resolve the project's working dir,
+# then runs git push in it.
+
+set -e
+PROJECT="$1"
+if [ -z "$PROJECT" ]; then
+    echo "Usage: commandem push-branch <project>"
+    exit 2
+fi
+WORKING_DIR=$($COMMANDEM_BIN projects --json | jq -r --arg p "$PROJECT" ".projects[] | select(.Name==\$p) | .WorkingDir")
+if [ -z "$WORKING_DIR" ]; then
+    echo "commandem-push-branch: project '$PROJECT' not found"
+    exit 1
+fi
+cd "$WORKING_DIR"
+echo "commandem-push-branch: pushing $(git branch --show-current) in $PROJECT..."
+git push origin "$(git branch --show-current)"
+echo "commandem-push-branch: done."

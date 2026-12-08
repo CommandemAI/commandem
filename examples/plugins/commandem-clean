@@ -3,7 +3,7 @@
 # title: Clean Build Artifacts
 # capabilities: network=false write_project=true exec=rm
 
-PROJECTS=$($COMMANDEM_BIN projects --json | jq -r '.[].working_dir')
+PROJECTS=$($COMMANDEM_BIN projects --json | jq -r '.projects[].WorkingDir')
 CLEANED=0
 for dir in $PROJECTS; do
     name=$(basename "$dir")
