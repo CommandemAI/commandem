@@ -145,19 +145,19 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 	approvalID := "local-" + interactionevents.NewID()
 	evidence := newApprovalEvidence(approvalID, opts.Project, sessionID, providerName, accountID, op.card.Tool, opts.Incognito)
 	recordApproval(evidence, "requested", "", "provider", "", "provider")
-	if sharedDenied(opts.WorkingDir, op.actions) {
+	eff := effectiveChatSessionPolicy(ctx, opts.WorkingDir)
+	if sharedPolicyDenied(eff, op.actions) {
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Local tool request denied by an explicit project/global policy rule."})
 		return localchat.ToolResult{Text: "Permission denied by project policy.", IsError: true}
 	}
-	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(opts.WorkingDir))
 	_, unliftedFloor := sharedUnliftedFloorMatch(eff, op.card.Tool, op.command)
 	grantMatch, err := sharedGrantsAllow(opts.Project, opts.approvalConversation, op.actions)
 	if err != nil {
 		recordApproval(evidence, "resolved", "other", "provider", "", "provider")
 		return localToolError("Shared permission store unreadable: ", err)
 	}
-	if !unliftedFloor && (grantMatch.allowed || (grantMatch.inactiveReason == "" && legacySharedCommandAllowed(opts.WorkingDir, op.actions))) {
+	if !unliftedFloor && (grantMatch.allowed || (grantMatch.inactiveReason == "" && legacyCommandAllowedByPolicy(eff, op.actions))) {
 		recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed by shared permission: " + sharedPattern(op.actions)})
 		return op.execute(ctx)
