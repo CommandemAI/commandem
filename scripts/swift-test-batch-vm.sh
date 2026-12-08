@@ -13,7 +13,7 @@
 # Knobs: BATCH_CLASSES=<ERE> (scope to matching classes), BATCH_COHORTS="ordinary relaunch snapshot" (default all),
 #        PLANT_TEST_FAILURE=1 (control: injects COMMANDEM_PLANT_TEST_FAILURE=1; the batch exits 1).
 set -uo pipefail
-here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/.." && pwd)"
+here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/.." && pwd -P)"
 vm="${COMMANDEM_TEST_VM:-${COMMANDEM_VM_NAME:-commandem-tahoe27-qa}}"
 . "$here/vm-gate-guard.sh"
 # Cleanup must be armed before acquisition: resume can wait after taking the VM lock.
@@ -42,16 +42,21 @@ bundle="$(ls -d "$dbg"/*.xctest 2>/dev/null | head -1)"
 # BATCH_CLASSES=<ERE>: keep only classes matching it (a scoped run; the full ordinary cohort is
 # not green in the guest yet, see docs/testing.md). Unset = every class.
 [ -n "${BATCH_CLASSES:-}" ] && { grep -E "$BATCH_CLASSES" "$work/all-classes.txt" > "$work/sel.txt"; mv "$work/sel.txt" "$work/all-classes.txt"; }
-mkdir -p "$work/tests/menubar"
+mkdir -p "$work/tests/repo-fixtures" || exit 70
 grep -Ev '\.SnapshotTests$' "$work/all-classes.txt" | grep -v 'LiveChatRelaunchRuntimeTests$' > "$work/tests/ordinary.txt"
 grep -E '\.SnapshotTests$' "$work/all-classes.txt" > "$work/tests/snapshot.txt"
 grep -E 'LiveChatRelaunchRuntimeTests$' "$work/all-classes.txt" > "$work/tests/relaunch.txt"
 echo "commandem: swift-test-batch-vm: classes ordinary=$(wc -l < "$work/tests/ordinary.txt" | tr -d ' ') relaunch=$(wc -l < "$work/tests/relaunch.txt" | tr -d ' ') snapshot=$(wc -l < "$work/tests/snapshot.txt" | tr -d ' ')"
-cp -R "$bundle" "$work/tests/"
-# Tests read sources and package files by path; give the guest the same relative layout.
-mkdir -p "$work/tests/menubar"
-cp -R "$repo/menubar/Sources" "$repo/menubar/Tests" "$repo/menubar/Package.swift" "$work/tests/menubar/" 2>/dev/null
-[ -d "$repo/menubar/Resources" ] && cp -R "$repo/menubar/Resources" "$work/tests/menubar/Resources"
+# xctest reads checked-in fixtures and source guards relative to #filePath.
+# Copy the current tracked files only, with the same repository-relative layout.
+if ! cp -R "$bundle" "$work/tests/" ||
+   ! printf '%s\n' "$repo" > "$work/tests/host-repo-path" ||
+   ! (cd "$repo" && git ls-files -z -- contract testdata test/fixtures cmd internal docs Makefile \
+       menubar/Sources menubar/Tests menubar/Package.swift menubar/Resources |
+       tar -cf - --null -T - | tar -xf - -C "$work/tests/repo-fixtures"); then
+  echo "commandem: swift-test-batch-vm FAILED: could not stage the test bundle and repository fixtures" >&2
+  exit 70
+fi
 envargs=(--env "BATCH_COHORTS=${BATCH_COHORTS:-ordinary relaunch snapshot}")
 [ "${PLANT_TEST_FAILURE:-}" = 1 ] && envargs+=(--env "COMMANDEM_PLANT_TEST_FAILURE=1")
 out="${BATCHVM_OUT:-$repo/menubar/.swift-batch-vm}"
