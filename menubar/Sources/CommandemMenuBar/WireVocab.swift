@@ -685,6 +685,29 @@ enum ApprovalCauseVocab: String, CaseIterable {
     case workspaceMismatch = "workspace_mismatch"
     case ownerGone = "owner_gone"
     case unknown
+    // Package FA-2: named by the Go journal so every writer is in the vocabulary.
+    case outwardTool = "outward_tool"
+    case floorLift = "floor_lift"
+    case approveAll = "approve_all"
+    case crossWorktree = "cross_worktree"
+    case writeWindow = "write_window"
+    case policyReset = "policy_reset"
+    case approvalList = "approval_list"
+}
+
+/// Named default-floor entries and the approval list (package FA-2), mirrored
+/// from contract/vocab.json `default_floor_rules`, `approval_list` and
+/// `approval_list_labels`. Card text comes from the vocab, never a literal.
+enum DefaultFloorRuleVocab: String, CaseIterable {
+    case criticalRM = "critical-rm"
+    case protectedPaths = "protected-paths"
+    case publishing
+}
+
+enum ApprovalListVocab: String, CaseIterable {
+    case wipe = "approval:wipe"
+    case policyFiles = "approval:policy-files"
+    case gateConfig = "approval:gate-config"
 }
 
 enum ApprovalResolutionVocab: String, CaseIterable {
