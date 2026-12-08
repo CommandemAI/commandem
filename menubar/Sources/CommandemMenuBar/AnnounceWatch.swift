@@ -298,12 +298,20 @@ enum AnnounceWatch {
     /// What reaches the chat for a record: a known command goes bare, an
     /// unknown command is never sent as text (nil), and a note is the composed
     /// operator-note text.
-    enum Wire: Equatable { case note(String), bare(String), reload(reason: String, force: Bool), none }
+    enum Wire: Equatable {
+        case note(String), bare(String), reload(reason: String, force: Bool)
+        case switchAccount(account: String, reason: String, force: Bool)
+        case none
+    }
     static func wire(for rec: AnnounceRecord, composed: String) -> Wire {
         guard let command = rec.command else { return .note(composed) }
         switch command {
         case "compact": return .bare("/compact")
         case "reload": return .reload(reason: rec.reason ?? "", force: rec.force ?? false)
+        case "switch-account":
+            let account = (rec.account ?? "").trimmingCharacters(in: .whitespaces)
+            return account.isEmpty ? .none
+                : .switchAccount(account: account, reason: rec.reason ?? "", force: rec.force ?? false)
         default: return .none
         }
     }
@@ -348,6 +356,8 @@ enum AnnounceWatch {
                               announceObservation: AnnounceDeliveryObservation(id: rec.id, lane: chat.announceAddress))
                 case .reload(let reason, let force):
                     chat.handleReloadRequest(ChatReloadRequest(reason: reason, force: force))
+                case .switchAccount(let account, let reason, let force):
+                    chat.handleAccountSwitchRequest(account: account, reason: reason, force: force)
                 case .none:
                     break
                 }
@@ -404,6 +414,8 @@ struct AnnounceRecord: Codable {
     // Reload only (additive): why, and whether a running turn may be interrupted.
     var reason: String? = nil
     var force: Bool? = nil
+    // switch-account only (additive): the account the lane moves to.
+    var account: String? = nil
 
     var createdDate: Date? {
         guard let s = created_at, !s.isEmpty else { return nil }
