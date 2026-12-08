@@ -455,7 +455,7 @@ func ConfirmRemoved(dir string) error {
 	return fmt.Errorf("workbench directory remains at %s after Git removal; registry retained; inspect the leftover before retrying", dir)
 }
 
-var slotNameRE = regexp.MustCompile(`^[a-z][a-z0-9]*-[0-9]+$`)
+var slotNameRE = regexp.MustCompile(`^[a-z][a-z0-9]*(-[0-9]+)+$`)
 
 // SlotForDir names the pool slot ("<prov>-<n>") a worktree directory is, by
 // its folder under DirFor's layout, or "" when it is not at a pool folder.
