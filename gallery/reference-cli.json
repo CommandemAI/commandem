@@ -1368,7 +1368,7 @@
     },
     {
       "name": "yolo",
-      "short": "YOLO for Custom auto tabs: status, off (ends every grant), on (opens the app's confirmation; refused inside an agent run or plugin).",
+      "short": "YOLO for Custom auto tabs: status, off (ends every grant), on (says where to turn it on in the app; refused inside an agent run or plugin).",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": false
