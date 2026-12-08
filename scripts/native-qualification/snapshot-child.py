@@ -8,6 +8,7 @@ direct child of this watchdog, in the guardian's group, so it can be reaped
 independently of the group's leader. No signal targets an unpinned group id.
 """
 import argparse
+import errno
 import json
 import os
 from pathlib import Path
@@ -104,11 +105,23 @@ def close_owned_group(guardian, renderer, outcome, grace, *, send_signal=os.kill
     closed = (facts["guardian_reaped"] and facts["owned_group_absent"]
               and (renderer is None or facts["renderer_reaped"]))
     facts["cleanup_status"] = "closed" if closed else "unknown_child_wait_or_group_presence"
-    facts["signal_errors"] = [row for row in facts["group_signals"] if not row["sent"]]
+    unsent = [row for row in facts["group_signals"] if not row["sent"]]
+    term_sent = any(row["sent"] and row["phase"] == "owned_group_term" for row in facts["group_signals"])
+    # Guest log 2026-12-08: KILL on the owned group returned EPERM after TERM
+    # was delivered. With every closure leg proven independently, that is a
+    # recorded known case; with closure unproven it stays a signal error.
+    known = []
+    if closed and term_sent:
+        for row in unsent:
+            if row["phase"] == "owned_group_kill" and row.get("errno") == errno.EPERM:
+                row["known_case"] = "kill_eperm_after_term_closed"
+                known.append(row)
+    facts["known_signal_cases"] = known
+    facts["signal_errors"] = [row for row in unsent if row not in known]
     return facts
 
 
-def own_child(command, seconds, lifetime_fd, receipt, *, grace=1.0):
+def own_child(command, seconds, lifetime_fd, receipt, *, grace=1.0, output=None):
     if not command or not 0.05 <= seconds <= 1800 or not 0.01 <= grace <= 5:
         raise ValueError("bounded child command and timeout required")
     interrupted = []
@@ -154,9 +167,16 @@ def own_child(command, seconds, lifetime_fd, receipt, *, grace=1.0):
                 outcome = "caller_pipe_closed"
             else:
                 owned_group = guardian.pid
-                renderer = subprocess.Popen(command, stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True,
-                    preexec_fn=lambda: os.setpgid(0, owned_group))
+                # The renderer's own words are kept when --output names a file,
+                # so a run with no PNGs says why instead of going silent.
+                sink = open(output, "ab") if output else subprocess.DEVNULL
+                try:
+                    renderer = subprocess.Popen(command, stdin=subprocess.DEVNULL,
+                        stdout=sink, stderr=subprocess.STDOUT if output else subprocess.DEVNULL, close_fds=True,
+                        preexec_fn=lambda: os.setpgid(0, owned_group))
+                finally:
+                    if output:
+                        sink.close()
                 while renderer.poll() is None:
                     left = seconds - (time.monotonic() - started)
                     if interrupted:
@@ -187,6 +207,7 @@ def own_child(command, seconds, lifetime_fd, receipt, *, grace=1.0):
               "renderer_process_group": guardian.pid if guardian is not None else 0,
               "ownership": "guardian PID retained unreaped until final group signal; read-only observation afterward",
               "launch_error": launch_error, "received_signals": interrupted,
+              "renderer_output": output,
               "timeout_seconds": seconds, "wall_seconds": time.monotonic() - started}
     result.update(cleanup)
     # Publish existence only after complete bytes are closed. A caller waiting
@@ -203,6 +224,8 @@ def own_child(command, seconds, lifetime_fd, receipt, *, grace=1.0):
         os.link(temporary_name, destination)  # Exclusive publication; never overwrite a prior receipt.
     finally:
         os.unlink(temporary_name)  # Exact temporary file created by this invocation only.
+    if cleanup.get("known_signal_cases"):
+        print("SNAPSHOT_CHILD_SIGNAL_KNOWN: " + json.dumps(cleanup["known_signal_cases"], sort_keys=True), file=sys.stderr)
     if cleanup.get("signal_errors"):
         print("SNAPSHOT_CHILD_SIGNAL_ERRORS: " + json.dumps(cleanup["signal_errors"], sort_keys=True), file=sys.stderr)
     if cleanup["cleanup_status"] not in ("closed", "closed_no_child_launched"):
@@ -220,10 +243,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--timeout", required=True, type=float)
     parser.add_argument("--receipt", required=True)
+    parser.add_argument("--output", default=None, help="file that keeps the renderer's stdout and stderr")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
-    return own_child(command, args.timeout, 0, args.receipt)
+    return own_child(command, args.timeout, 0, args.receipt, output=args.output)
 
 
 if __name__ == "__main__":
