@@ -44,6 +44,7 @@ enum WindowFocusEvidence {
             case "context": return .named("url.context")
             case "inbox": return .named("url.inbox")
             case "open": return .named("url.open")
+            case "chat": return .named("url.chat.open")
             default: return .named("url.commandem.other")
             }
         }

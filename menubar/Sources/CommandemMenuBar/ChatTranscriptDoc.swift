@@ -1273,6 +1273,7 @@ enum TranscriptDoc {
                 if !restrictNoteLinks {
                     linkRoadmapRefs(pr)   // bare #4 / mission 4 -> current project
                     linkMissionRefs(pr)   // <project>#4 -> that project (cross-project)
+                    ChatOpenRoute.linkify(pr) // commandem://chat/open?lane=... -> that lane's tab
                     linkBareMissionIDs(pr) // bare m-/t- ids -> their Mission, named
                     if chatRefLinks { linkChatRefs(pr) } // commits, branches, known @lanes -> hover cards
                 } else if noteRefLinks {
