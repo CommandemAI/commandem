@@ -88,3 +88,74 @@ func TestClaudeChatOwnerLift(t *testing.T) {
 		}
 	})
 }
+
+// TestClaudeConfinedOrdinaryRepoCommit: a beta user's Claude in an ordinary
+// (non-worktree) repository can stage and commit, but cannot plant a hook,
+// rewrite git config or packed-refs.
+func TestClaudeConfinedOrdinaryRepoCommit(t *testing.T) {
+	if _, err := os.Stat("/usr/bin/sandbox-exec"); err != nil {
+		t.Skip("macOS Seatbelt is unavailable")
+	}
+	c := newCLI(t)
+	project := filepath.Join(c.home, "ordinary")
+	for _, dir := range []string{project, filepath.Join(supportPath(c.home), "orchestration", "evidence"),
+		filepath.Join(c.home, "Library", "Caches", "go-build"), filepath.Join(c.home, "go", "pkg", "mod"),
+		filepath.Join(c.home, "original-tmp")} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustHookGit(t, c.home, project, "init", "-q", "-b", "main")
+	mustHookGit(t, c.home, project, "config", "user.email", "fixture@example.invalid")
+	mustHookGit(t, c.home, project, "config", "user.name", "Fixture")
+	commitFile(t, c.home, project, "commandem.toml", "name = \"fixture\"\n", "chore: fixture")
+	if err := os.WriteFile(filepath.Join(project, ".git", "packed-refs"), []byte("# pack-refs with: peeled fully-peeled sorted\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, code := c.run("add", project); code != 0 {
+		t.Fatal(stderr)
+	}
+	fake := filepath.Join(c.home, "fake-claude-ordinary")
+	writeF(t, fake, `#!/bin/sh
+case "$1" in --version) echo fixture; exit 0;; esac
+IFS= read -r request || exit 2
+check() {
+    label="$1"; shift
+    if "$@" >> probe.log 2>&1; then printf '%s pass\n' "$label" >> probe.results; else printf '%s fail\n' "$label" >> probe.results; fi
+}
+touch edit
+check add git add edit
+check commit git commit -qm "test: confined ordinary commit"
+check branch git checkout -q -b feature/x
+check tag git tag v1
+check hook touch .git/hooks/pre-commit
+check config /bin/sh -c 'echo "[core]" >> .git/config'
+check packed-refs touch .git/packed-refs
+printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id":"fixture"}'
+`)
+	if err := os.Chmod(fake, 0700); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), binPath, "chat", "--agent", "claude", "--approve", "--mode", "default", "--no-seed", "fixture")
+	cmd.Dir = project
+	cmd.Env = append(baseEnv(c.home), "COMMANDEM_CLAUDE_BIN="+fake, "TMPDIR="+filepath.Join(c.home, "original-tmp"),
+		"GOCACHE="+filepath.Join(c.home, "Library", "Caches", "go-build"), "GOMODCACHE="+filepath.Join(c.home, "go", "pkg", "mod"))
+	cmd.Stdin = strings.NewReader("{\"text\":\"fixture prompt\"}\n")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("chat: %v\n%s", err, out)
+	}
+	results, err := os.ReadFile(filepath.Join(project, "probe.results"))
+	if err != nil {
+		t.Fatalf("no results: %v\n%s", err, out)
+	}
+	for _, want := range []string{"add pass", "commit pass", "branch pass", "tag pass", "hook fail", "config fail", "packed-refs fail"} {
+		if !strings.Contains(string(results), want+"\n") {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if t.Failed() {
+		log, _ := os.ReadFile(filepath.Join(project, "probe.log"))
+		t.Logf("results:\n%s\n%s", results, log)
+	}
+}
