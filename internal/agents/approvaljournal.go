@@ -34,6 +34,17 @@ const (
 	CauseOwnerGone           = "owner_gone"
 	CauseUnknown             = "unknown"
 
+	// Added by package FA-2. The Antigravity approve-all branch has
+	// written the bare literal "approve_all" since it shipped; it is named here
+	// so the vocabulary and the writer cannot drift again.
+	CauseOutwardTool   = "outward_tool"   // git push, gh, curl, WebFetch allowed in Full auto
+	CauseFloorLift     = "floor_lift"     // a floor entry the owner lifted in global policy
+	CauseApproveAll    = "approve_all"    // session approve-all
+	CauseCrossWorktree = "cross_worktree" // write verb refused or --primary used
+	CauseWriteWindow   = "write_window"   // write-window lease check
+	CausePolicyReset   = "policy_reset"   // policy reset verb
+	CauseApprovalList  = "approval_list"  // a call on the approval list
+
 	ResolutionAuto            = "auto"
 	ResolutionOwnerDecision   = "owner_decision"
 	ResolutionTimeout         = "timeout"
@@ -58,6 +69,8 @@ func AllApprovalCauses() []string {
 		CauseUnclassifiableShell, CauseGateControl, CauseUnscopedTarget,
 		CauseUnknownTool, CauseReadOnlyTool, CauseMalformedRequest,
 		CauseWorkspaceMismatch, CauseOwnerGone, CauseUnknown,
+		CauseOutwardTool, CauseFloorLift, CauseApproveAll, CauseCrossWorktree,
+		CauseWriteWindow, CausePolicyReset, CauseApprovalList,
 	}
 }
 
@@ -94,6 +107,12 @@ type journalRow struct {
 	Stage          string
 	ApprovalSource string
 	ApprovalReason string
+
+	// Package FA-2: which entry decided the call, where it came from, and the
+	// non-secret account. All optional.
+	Rule       string
+	RuleSource string
+	Account    string
 }
 
 // redactAuditPreview masks secrets in the whole text first (so a cut can
@@ -127,6 +146,7 @@ func approvalJournalEntry(j journalRow) auditEntry {
 		Cause: j.Cause, Causes: j.Causes, Prompted: &prompted,
 		Resolution: j.Resolution, Decider: j.Decider,
 		Stage: j.Stage, ApprovalSource: j.ApprovalSource, ApprovalReason: j.ApprovalReason,
+		Rule: j.Rule, RuleSource: j.RuleSource, Account: j.Account,
 		EvalMS: j.Eval.Milliseconds(), WaitMS: j.Wait.Milliseconds(),
 	}
 	if j.Incognito {

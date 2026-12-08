@@ -799,6 +799,11 @@ func policyAudit(n int, jsonOut bool, project string, md bool, agent, by string)
 		Stage          string `json:"stage,omitempty"`
 		ApprovalSource string `json:"approval_source,omitempty"`
 		ApprovalReason string `json:"approval_reason,omitempty"`
+
+		// Package FA-2 (additive, optional).
+		Rule       string `json:"rule,omitempty"`
+		RuleSource string `json:"rule_source,omitempty"`
+		Account    string `json:"account,omitempty"`
 	}
 	// Parse ALL lines first, THEN filter by project, THEN tail -- so `--project`
 	// returns the last N for that project, not N-across-all-then-filtered.

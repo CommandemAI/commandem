@@ -1991,6 +1991,14 @@ type auditEntry struct {
 	Stage          string `json:"stage,omitempty"`
 	ApprovalSource string `json:"approval_source,omitempty"`
 	ApprovalReason string `json:"approval_reason,omitempty"`
+
+	// Package FA-2 (additive, all optional; an old row has none of them).
+	// Rule is the canonical entry that decided the call (Bash(ssh:*)) or a
+	// sub-check name (gate_control:mention). RuleSource is floor, global,
+	// project or gate. Account is the non-secret account name.
+	Rule       string `json:"rule,omitempty"`
+	RuleSource string `json:"rule_source,omitempty"`
+	Account    string `json:"account,omitempty"`
 }
 
 // postureTargets classifies one hook request against the posture files (the
