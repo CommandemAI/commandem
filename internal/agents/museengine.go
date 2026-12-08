@@ -885,7 +885,8 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 		if verdict.deny != "" {
 			return refuse(verdict.deny, "deny")
 		}
-		if reason := sharedNamedToolDenyReason(opts.WorkingDir, verdict.tool); reason != "" {
+		eff := effectiveChatSessionPolicy(ctx, opts.WorkingDir)
+		if reason := sharedPolicyNamedToolDenyReason(eff, verdict.tool); reason != "" {
 			return refuse(reason, "deny")
 		}
 		if verdict.allowRO {
@@ -895,11 +896,10 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 			recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 			return nil
 		}
-		if len(verdict.actions) > 0 && sharedDenied(opts.WorkingDir, verdict.actions) {
+		if len(verdict.actions) > 0 && sharedPolicyDenied(eff, verdict.actions) {
 			return refuse("an explicit project/global policy rule", "deny")
 		}
 		if codexFullAuto(opts) {
-			eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(opts.WorkingDir))
 			_, card.Floor = sharedUnliftedFloorMatch(eff, verdict.tool, verdict.preview)
 			card.PolicyAskNote, card.PolicyAsk = policyAskMatch(eff, verdict.tool, verdict.preview)
 			if card.PolicyAsk {
@@ -909,7 +909,7 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 			guarded.Autonomy = AutonomyGuarded
 			if a.Subject.Kind == "shell" && !card.Floor && !card.PolicyAsk && eff.ApprovalSourceError() == nil &&
 				museChoiceFor(a.Choices, true) != "" &&
-				(codexGuardedAllows(guarded, verdict.tool, verdict.preview, verdict.actions, false) ||
+				(codexGuardedAllowsWithPolicy(eff, guarded, verdict.tool, verdict.preview, verdict.actions, false) ||
 					len(verdict.actions) > 0 && ordinaryFullCommandAllowed(eff, verdict.preview)) {
 				if err := decide(a, true); err != nil {
 					return err
@@ -927,7 +927,7 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 			recordApproval(evidence, "resolved", "other", "provider", "", "provider")
 			return fmt.Errorf("shared permissions: %w", grantErr)
 		}
-		if !card.Floor && !card.PolicyAsk && (grantMatch.allowed || (grantMatch.inactiveReason == "" && legacySharedCommandAllowed(opts.WorkingDir, verdict.actions))) {
+		if !card.Floor && !card.PolicyAsk && (grantMatch.allowed || (grantMatch.inactiveReason == "" && legacyCommandAllowedByPolicy(eff, verdict.actions))) {
 			if err := decide(a, true); err != nil {
 				return err
 			}
@@ -1012,7 +1012,7 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "This Meta Muse request has no precise cross-provider grant shape. It was denied; retry with Allow once."})
 					case grantsRestricted(p.actions) && d.Scope != "session":
 						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "A standing allowance of a guardrail command is a disclosed policy lift, not a grant: use `commandem policy add unsafe_allow ...`. Request denied; retry with Allow once."})
-					case sharedDenied(opts.WorkingDir, p.actions):
+					case sharedPolicyDenied(effectiveChatSessionPolicy(ctx, opts.WorkingDir), p.actions):
 						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Request denied by an explicit project/global policy rule."})
 					default:
 						actions := generalizeCommandActions(p.actions, d.Pattern)
