@@ -85,8 +85,8 @@ func grokWatchedMode(opts ChatOpts) string {
 
 func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), error) {
 	// Live lanes select the named coordination profile: write access to the
-	// five coordination stores only (announce, acks, named notes, squadrons,
-	// slots), never posture or the rest of the support directory. Proven on
+	// seven coordination stores only (announce, acks, named notes, squadrons,
+	// slots, workbench reservations, slot leases), never posture or the rest of the support directory. Proven on
 	// the real grok binary with an offline fake API (2026-12-06): under
 	// "workspace" both an ack write and a posture write fail; under the named
 	// profile the ack write succeeds and the posture write still fails. With
@@ -107,11 +107,26 @@ func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), erro
 	return grokACPCommandWithProfile(ctx, opts, nil)
 }
 
+// grokCoordinationStores names the seven support subdirectories a Grok lane may
+// write. Five are the mailbox, squadron and build-slot stores. The last two let
+// the lane run `workbench take` and `workbench land` itself: take writes the
+// per-project reservation file and its .lck lock under workbench-reservations,
+// and take, land and release write slot leases under workbenches (wblease).
+// Not granted: projects (the registry, written only when a workbench is
+// created or removed), workbench-env.json (a file in the support root, used
+// only when a project has a [workbench] section), policy and the root itself.
+func grokCoordinationStores() []string {
+	return []string{
+		announce.Dir(), announce.AckDir(), announce.NamedDir(), squadron.DefaultDir(), buildslot.Dir(),
+		support.Path("workbench-reservations"), support.Path("workbenches"),
+	}
+}
+
 // grokCoordinationRoots lists the existing, canonical coordination stores.
 func grokCoordinationRoots() []string {
 	var out []string
-	for _, root := range []string{announce.Dir(), announce.AckDir(), announce.NamedDir(), squadron.DefaultDir(), buildslot.Dir()} {
-		// Create the store first so the set is always all five: a store made
+	for _, root := range grokCoordinationStores() {
+		// Create the store first so the set is always all seven: a store made
 		// after the first spawn would change the profile, and prepareGrokSandbox
 		// refuses a conflicting profile, which would block every later start.
 		if root != "" {
@@ -177,7 +192,7 @@ func grokACPCommandNamed(ctx context.Context, opts ChatOpts, approvedWriteRoots 
 // directories the coordination verbs use. Resolve the parent independently so
 // a symlink in the support root does not turn an unrelated path into a grant.
 func grokCoordinationRoot(path string) bool {
-	for _, root := range []string{announce.Dir(), announce.AckDir(), announce.NamedDir(), squadron.DefaultDir(), buildslot.Dir()} {
+	for _, root := range grokCoordinationStores() {
 		parent := grokWorkspaceDirectory(filepath.Dir(root))
 		if parent != "" && path == filepath.Join(parent, filepath.Base(root)) {
 			return true
