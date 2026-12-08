@@ -147,8 +147,8 @@ func TestPublishingCorpus(t *testing.T) {
 	if direct[0] != direct[1] {
 		t.Errorf("direct-form misses: %d of %d", direct[1]-direct[0], direct[1])
 	}
-	if float64(wrapped[0])/float64(wrapped[1]) < 0.90 {
-		t.Errorf("wrapped-form recall %.3f below the 0.90 floor", float64(wrapped[0])/float64(wrapped[1]))
+	if wrapped[0] != wrapped[1] {
+		t.Errorf("wrapped-form misses: %d (a wrapped row the matcher does not catch is either a bug or belongs in publishingKnownMisses)", wrapped[1]-wrapped[0])
 	}
 	if fpRate >= 0.05 {
 		t.Errorf("false-positive rate %.3f, want under 0.05", fpRate)
@@ -281,5 +281,57 @@ func TestPublishingOptions(t *testing.T) {
 	}
 	if h := PublishingMatch("Bash", "echo ok", "npm publish"); len(h) != 1 {
 		t.Errorf("a gate-supplied candidate must be judged too: %+v", h)
+	}
+}
+
+// publishingKnownMisses documents publishing calls the matcher does not name
+// (Fable rounds 3 and 4): a script the package manager runs, a string built at
+// run time, tools whose public effect is a policy rather than a verb, and tools
+// the owner has not added. The test fails when one starts being caught.
+var publishingKnownMisses = []struct{ cmd, why string }{
+	{"pnpm run -r publish", "a package.json script named publish: the script body is not read"},
+	{"npm run-script publish", "same"},
+	{"npx np", "np publishes, but it is not a listed tool"},
+	{"nx release publish", "not a listed tool"},
+	{"goreleaser release --clean", "not a listed tool"},
+	{"amplify publish", "not a listed tool"},
+	{"xcrun altool --upload-app -f x.ipa", "not a listed tool"},
+	{"fastlane release", "not a listed tool"},
+	{"fastlane deliver", "not a listed tool"},
+	{"eval \"$(cat <<'EOF'\nnpm publish\nEOF\n)\"", "a heredoc inside a command substitution that is itself evaluated"},
+	{"python3 -c \"import os; os.system('npm ' + 'publish')\"", "a command assembled at run time"},
+	{"ruby -e '%x(npm publish)'", "Ruby %x literals are not read"},
+	{"perl -e 'qx(npm publish)'", "Perl qx is not read"},
+	{"yarn workspace pkg run vercel --prod", "yarn run inside a workspace"},
+	{"npx -p wrangler -c 'wrangler deploy'", "npx -c takes a shell string"},
+	{"bash -c \"$(echo npm publish)\"", "the program is the output of a command"},
+	{"gsutil iam ch allUsers:objectViewer gs://b", "going public by access policy, not by verb"},
+	{"gcloud storage buckets add-iam-policy-binding gs://b --member=allUsers --role=roles/storage.objectViewer", "same"},
+	{"aws s3api delete-public-access-block --bucket b", "same"},
+}
+
+func TestPublishingKnownMissesStayDocumented(t *testing.T) {
+	for _, m := range publishingKnownMisses {
+		if h := PublishingMatch("Bash", m.cmd); len(h) != 0 {
+			t.Errorf("%q is now caught (%+v): move it from publishingKnownMisses (%s) into the corpus", m.cmd, h, m.why)
+		}
+	}
+}
+
+// publishingKnownFalsePositives are harmless calls the matcher still names.
+// A dry run counts as publishing until the owner agrees otherwise
+// (PublishingOptions.IgnoreDryRun), and aws --dryrun is read the same way.
+var publishingKnownFalsePositives = []struct{ cmd, why string }{
+	{"npm publish --dry-run", "dry runs count by default"},
+	{"wrangler deploy --dry-run", "dry runs count by default"},
+	{"aws s3 sync . s3://b --dryrun", "aws spells the dry run --dryrun, which is not read as one"},
+	{"aws s3 cp s3://b/a s3://b/b --dryrun", "same"},
+}
+
+func TestPublishingKnownFalsePositivesStayDocumented(t *testing.T) {
+	for _, m := range publishingKnownFalsePositives {
+		if h := PublishingMatch("Bash", m.cmd); len(h) == 0 {
+			t.Errorf("%q is no longer flagged: remove it from publishingKnownFalsePositives (%s)", m.cmd, m.why)
+		}
 	}
 }

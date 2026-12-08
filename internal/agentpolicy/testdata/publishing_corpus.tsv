@@ -719,3 +719,30 @@ near-miss		cat <<EOF\n\$(npm publish)\nEOF
 near-miss		cdk --profile prod diff
 near-miss		sam --debug build
 near-miss		terragrunt --terragrunt-working-dir infra plan
+wrapped	package_publish	echo 'npm publish' | bash
+wrapped	package_publish	echo npm publish | sh
+wrapped	package_publish	printf 'npm publish' | sh
+wrapped	package_publish	awk 'BEGIN{system("npm publish")}'
+wrapped	package_publish	corepack pnpm publish
+wrapped	package_publish	corepack yarn npm publish
+wrapped	public_deploy	yarn dlx -p vercel vercel --prod
+wrapped	public_deploy	az webapp deployment slot swap -g g -n n --slot staging
+wrapped	public_deploy	az webapp deployment source config -n x -g g --repo-url u
+wrapped	repo_visibility	gh api -X PATCH https://api.github.com/repos/o/r --input b.json
+wrapped	repo_visibility	gh api -X PATCH repos/$OWNER/$REPO --input b.json
+wrapped	repo_visibility	gh api -X PATCH repos/o/r -F private=@val.txt
+wrapped	repo_visibility	gh api -X PATCH repos/o/r -f visibility="$V"
+wrapped	repo_visibility	curl -X PATCH https://api.github.com/repos/o/r -d @body.json
+near-miss		yarn workspace publish build
+near-miss		yarn workspace pkg run build
+near-miss		echo hi | sh
+near-miss		echo "npm publish"
+near-miss		echo npm publish
+near-miss		gh api -X PATCH repos/o/r -f description=x
+near-miss		gh api repos/o/r --jq .private
+near-miss		az webapp deployment slot list -g g -n n
+near-miss		az webapp deployment list-publishing-profiles -n x -g y
+near-miss		curl https://api.github.com/repos/o/r
+near-miss		awk '{print $1}' f
+near-miss		corepack enable
+near-miss		corepack pnpm install
