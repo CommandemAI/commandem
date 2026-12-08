@@ -27,6 +27,13 @@ final class UnplannedResumeTests: XCTestCase {
         XCTAssertEqual(decide(.cutOff), .policy(.autoSend))
         XCTAssertEqual(decide(.cutOff, agent: "codex"), .policy(.autoSend))
     }
+    func testGrokCutOffTurnAutoContinues() {
+        XCTAssertEqual(decide(.cutOff, agent: "grok"), .policy(.autoSend))
+        XCTAssertEqual(decide(.cutOff, mark: .stopped, agent: "grok"), .none(.ownerStopped))
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("grok-" + UUID().uuidString)
+        XCTAssertEqual(UnplannedTurnLocator.state(agent: "grok", account: nil, session: "s1", support: tmp, home: tmp,
+                                                  environment: [:]), .cutOff)
+    }
     func testFinishedTurnIsNeverResent() {
         XCTAssertEqual(UnplannedTurnProbe.state(agent: "claude", lines: [human, toolUse, endTurn]), .finished)
         XCTAssertEqual(decide(.finished), .none(.turnFinished))
