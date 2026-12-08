@@ -245,6 +245,12 @@ func Payloads() []PayloadSpec {
 			Type:        reflect.TypeOf(ChatOptionsResponse{}),
 		},
 		{
+			ID:          "chat_state",
+			Title:       "commandem GET /api/chat/state v1",
+			Description: "Effective mode observed from the live chat launcher. Generated from internal/contract.ChatStateResponse; do not hand-edit.",
+			Type:        reflect.TypeOf(ChatStateResponse{}),
+		},
+		{
 			ID:          "acp_presets",
 			Title:       "commandem ACP presets v1",
 			Description: "Passive custom-ACP launch recipes, not built-in dispatch or native qualification. Generated from internal/contract.ACPPresetsResponse; do not hand-edit.",

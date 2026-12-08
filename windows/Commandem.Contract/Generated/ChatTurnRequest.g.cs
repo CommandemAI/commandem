@@ -34,6 +34,9 @@ public sealed record ChatTurnRequest
     [JsonPropertyName("mode")]
     public string Mode { get; init; } = "";
 
+    [JsonPropertyName("autonomy")]
+    public string? Autonomy { get; init; }
+
     [JsonPropertyName("model")]
     public string Model { get; init; } = "";
 

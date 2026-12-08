@@ -792,6 +792,11 @@ func claudeEffortAllowlist(catalog claude.ModelCatalog) map[string]bool {
 }
 
 func (s *webServer) handleChatOptions(w http.ResponseWriter, r *http.Request) {
+	modeTable, err := contract.ChatAgentModes()
+	if err != nil {
+		http.Error(w, `{"error":"chat mode catalog unavailable"}`, http.StatusServiceUnavailable)
+		return
+	}
 	codexCatalog, _ := codexsrc.Models()
 	claudeCatalog, _ := claude.Models()
 	claudeModelNames, claudeEffortNames, claudeEffortsByModel := claudeModelsForOptions(claudeCatalog)
@@ -822,6 +827,7 @@ func (s *webServer) handleChatOptions(w http.ResponseWriter, r *http.Request) {
 			EffortsByModel: byModel,
 			DefaultModel:   defaultModel, DefaultEffort: defaultEffort,
 			IsDefault: id == defaultProvider,
+			Modes:     webChatProviderModes(modeTable, id),
 		}
 	}
 	writeJSON(w, contract.ChatOptionsResponse{Providers: []webChatProviderOption{
@@ -1425,6 +1431,11 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"unsupported permission mode"}`, http.StatusBadRequest)
 		return
 	}
+	autonomy, status := remoteChatAutonomy(req, agentName)
+	if status != 0 {
+		http.Error(w, `{"error":"requested autonomy is unavailable for this chat"}`, status)
+		return
+	}
 	effort := strings.TrimSpace(req.Effort)
 	if effort != "" && effort != "default" {
 		var ok bool
@@ -1484,6 +1495,7 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		Project:    p.Name,
 		WorkingDir: p.WorkingDir,
 		Mode:       req.Mode,
+		Autonomy:   autonomy,
 		ResumeID:   req.Resume,
 		Model:      req.Model,
 		Effort:     req.Effort,

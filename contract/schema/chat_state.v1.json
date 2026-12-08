@@ -1,0 +1,51 @@
+{
+  "$id": "https://commandem.app/contract/chat_state.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Effective mode observed from the live chat launcher. Generated from internal/contract.ChatStateResponse; do not hand-edit.",
+  "properties": {
+    "chat_state": {
+      "properties": {
+        "autonomy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mode": {
+          "type": "string"
+        },
+        "preset": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "preset_edited": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "yolo": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "autonomy",
+        "mode",
+        "preset",
+        "preset_edited",
+        "yolo"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "chat_state"
+  ],
+  "title": "commandem GET /api/chat/state v1",
+  "type": "object"
+}

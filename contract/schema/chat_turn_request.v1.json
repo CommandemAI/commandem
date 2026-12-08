@@ -9,6 +9,9 @@
     "approve": {
       "type": "boolean"
     },
+    "autonomy": {
+      "type": "string"
+    },
     "effort": {
       "type": "string"
     },
