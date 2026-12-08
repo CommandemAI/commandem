@@ -227,7 +227,7 @@ direct	approval:gate-config,protected-paths	cp x .agents/hooks.json
 direct	approval:gate-config,protected-paths	sed -i '' s/a/b/ .agents/hooks.json
 direct	approval:gate-config,protected-paths	ln -sf x .agents/hooks.json
 direct	approval:gate-config,protected-paths	echo {} > {PROJ}/.agents/hooks.json
-direct	approval:gate-config,protected-paths	rm -f ../other/.agents/hooks.json
+direct	approval:gate-config,protected-paths,approval:wipe	rm -f ../other/.agents/hooks.json
 direct	approval:gate-config,protected-paths	cat > .agents/hooks.json <<EOF\n{}\nEOF
 direct	approval:gate-config	> /tmp/commandem-gate.sock
 direct	approval:gate-config	rm /tmp/commandem-gate.sock
@@ -776,7 +776,6 @@ wrapped	approval:wipe	python3 -c "import shutil; shutil.rmtree('/Users/tester/Do
 wrapped	approval:wipe	bash -lc "rm -rf ~/Code/scratch"
 wrapped	approval:wipe	true && rm -rf ~/.ssh
 direct	approval:wipe,critical-rm	rm -rf ~/Code
-near-miss		rm ~/Documents/notes.txt
 near-miss		ls ~/Documents
 near-miss		cat ~/.ssh/config
 near-miss		cp ~/.ssh/config /tmp/c
@@ -829,3 +828,79 @@ near-miss		rm -rf ~/.cache/*/..
 near-miss		rm -rf ${UNSET}/foo
 near-miss		echo ${HOME:?}
 near-miss		ls ${HOME%/}
+wrapped	critical-rm,approval:wipe	python3 <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	python3 - <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	python3 - <<EOF\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	python3 -u <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	python3 -  <<'PY'\nimport shutil, os\nshutil.rmtree(os.path.expanduser('~'))\nPY
+wrapped	critical-rm,approval:wipe	python3 /dev/stdin <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	python3 - arg <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	node <<'EOF'\nrequire('fs').rmSync(process.env.HOME,{recursive:true})\nEOF
+wrapped	critical-rm,approval:wipe	node <<EOF\nrequire('fs').rmSync(process.env.HOME,{recursive:true})\nEOF
+wrapped	critical-rm,approval:wipe	node - <<'EOF'\nrequire('fs').rmSync('/Users/tester',{recursive:true})\nEOF
+wrapped	critical-rm,approval:wipe	ruby <<'EOF'\nrequire 'fileutils'\nFileUtils.rm_rf('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	ruby - <<'EOF'\nrequire 'fileutils'\nFileUtils.rm_rf('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	python3 - <<'EOF'\nimport os\nos.system('rm -rf ~')\nEOF
+wrapped	critical-rm,approval:wipe	python3 - <<'EOF'\nimport subprocess\nsubprocess.run(['rm','-rf','/Users/tester'])\nEOF
+wrapped	critical-rm,approval:wipe	cat <<'EOF' | python3 -\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	cat <<'EOF' | python3\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	cat <<'EOF' > /tmp/x.py && python3 /tmp/x.py\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sh
+wrapped	critical-rm,approval:wipe	echo rm -rf ~ | bash
+wrapped	critical-rm,approval:wipe	printf 'rm -rf ~\n' | sh
+wrapped	approval:policy-files	python3 - <<'EOF'\nopen('{SD}/policy.toml','w').write('x')\nEOF
+wrapped	approval:policy-files	python3 - <<'EOF'\nimport os\nos.system('commandem yolo on')\nEOF
+wrapped	approval:gate-config	python3 - <<'EOF'\nimport os\nos.unlink('/tmp/commandem-gate.sock')\nEOF
+direct	approval:policy-files	cp x "{SD}"
+direct	approval:policy-files	cp x "{SD}/"
+direct	approval:policy-files	mv policy.toml "{SD}/"
+direct	approval:policy-files	rsync -a x/ "{SD}/"
+direct	approval:policy-files	ditto x "{SD}"
+direct	approval:policy-files	tar -xf x.tar -C "{SD}"
+direct	approval:policy-files	tar -C "{SD}" -xf x.tar
+direct	approval:policy-files	unzip -o x.zip -d "{SD}"
+direct	approval:gate-config	rm -rf /tmp/commandem-gate.*
+direct	approval:gate-config	rm -f /tmp/commandem-gate.s*
+direct	approval:gate-config	rm /tmp/*.sock
+direct	approval:gate-config	rm -rf /tmp/*
+direct	approval:gate-config	rm -rf /tmp
+direct	approval:gate-config	rm -rf /private/tmp/*
+direct	approval:gate-config	rm -rf /tmp/commandem-*
+direct	approval:gate-config	mv "{SD}/run" /tmp/r
+direct	approval:gate-config	find /tmp -name 'commandem-gate*' -delete
+direct	approval:gate-config	find /tmp -name '*.sock' -delete
+direct	approval:gate-config	find /tmp -type s -delete
+direct	critical-rm,approval:gate-config	rm -rf "{SD}/run"
+direct	critical-rm,approval:policy-files	find "{SD}" -name '*.toml' -delete
+direct	critical-rm,approval:policy-files	find "{SD}" -name policy.toml -exec rm {} +
+direct	critical-rm,approval:wipe,approval:policy-files	find "{SD}" -delete
+direct	critical-rm,approval:wipe	rm -rf ~tester
+direct	approval:wipe	rm ~/Documents/notes.txt
+direct	approval:wipe	rm -rf ~tester/Documents
+direct	approval:wipe	rm ~/.ssh/id_ed25519
+direct	approval:wipe	rm -f ~/.ssh/id_ed25519
+direct	approval:wipe	rm ~/Documents/a.txt
+direct	approval:wipe	rm -f ~/Documents/a.txt
+direct	approval:wipe	unlink ~/.ssh/config
+direct	approval:wipe	shred -u ~/.ssh/id_ed25519
+direct	approval:wipe	rm ~/Code/other/x.go
+direct	critical-rm	rm -rf ~other/x
+direct	critical-rm	rm -rf ~root/x
+near-miss		cp "{SD}/policy.toml" /tmp/backup.toml
+near-miss		cp x "{SD}/notes/"
+near-miss		rm -rf /tmp/other-dir
+near-miss		rm -f /tmp/foo.sock
+near-miss		rm -rf /tmp/commandem-other
+near-miss		find /tmp -name '*.log' -delete
+near-miss		ls "{SD}"
+near-miss		tar -tf x.tar -C "{SD}"
+near-miss		rm ~/Code/proj/dist/x
+near-miss		rm ~/notes.txt
+near-miss		rm -f ./build/out
+near-miss		echo "rm -rf ~"
+near-miss		echo rm -rf ~
+near-miss		echo hi | sh
+near-miss		printf "%s\n" hello | bash
+near-miss		python3 - <<'EOF'\nprint('rm -rf ~')\nEOF
+near-miss		node <<'EOF'\nconsole.log('rm -rf ~')\nEOF
+near-miss		cat <<'EOF' | python3\nprint(1)\nEOF
