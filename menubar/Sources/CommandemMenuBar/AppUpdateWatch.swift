@@ -266,17 +266,18 @@ enum AppUpdateWatch {
                                               others: [NSWindow], excluding: [NSWindow],
                                               isUsable: (NSWindow) -> Bool) -> NSWindow? {
         if let parent { return parent }
-        return [key, main].compactMap { $0 }.first { w in
+        return ([key, main].compactMap { $0 } + others).first { w in
             !excluding.contains { $0 === w } && isUsable(w)
         }
     }
 
     @MainActor private static func showRelaunchAlert(_ alert: NSAlert, parent: NSWindow?,
                                                     completion: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
-        let owner = parent ?? [NSApp.keyWindow, NSApp.mainWindow].compactMap { $0 }.first {
-            $0 !== alert.window && $0 !== retainedRelaunchRefusal?.window
-                && $0 !== runningRelaunchModal?.window && $0.isVisible
-        }
+        let excluded = [alert.window, retainedRelaunchRefusal?.window, runningRelaunchModal?.window]
+            .compactMap { $0 }
+        let owner = relaunchSheetOwner(parent: parent, key: NSApp.keyWindow, main: NSApp.mainWindow,
+                                       others: NSApp.windows, excluding: excluded,
+                                       isUsable: { $0.isVisible && !$0.isMiniaturized })
         if let window = owner {
             alert.beginSheetModal(for: window) { completion($0) }
         } else {

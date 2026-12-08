@@ -894,6 +894,8 @@ enum ChatLiveSessionPrefs {
     static func set(_ id: String, for project: String, agent: String = "claude",
                     preferenceKey: String? = nil) {
         let storageKey = key(project, agent: agent, preferenceKey: preferenceKey)
+        // An unchanged id is not rewritten: each write notifies every defaults observer.
+        if TestPrefsOverride.defaults.string(forKey: storageKey) == id { return }
         TestPrefsOverride.defaults.set(id, forKey: storageKey)
     }
 
