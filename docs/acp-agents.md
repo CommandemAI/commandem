@@ -363,8 +363,8 @@ still **pending** on `main`:
 - **Live tool steps and approval journal:** watched PreToolUse decisions write
   to the durable approval journal (`policy_audit.jsonl`), and the proxy
   forwards Antigravity tool steps live (**pending** on `main`).
-- **Opt-in `agy usage` lookup (**pending**, `c95cd54e4`):** gated by
-  `antigravity_usage_refresh = true` in `settings.toml` (off by default),
+- **`agy usage` lookup (**pending**, `c95cd54e4`):** on by default; turned off by
+  `antigravity_usage_refresh = false` in `settings.toml`,
   rate-limited with a 2-minute cooldown and exponential backoff (`1m` to `30m`).
   Models both `Gemini Models` and `Claude and GPT models` (`weekly` and `5h`
   windows each, with `source` and `as_of`), rendering unix epoch-0 resets as
