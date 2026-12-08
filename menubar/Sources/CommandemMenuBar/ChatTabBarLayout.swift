@@ -87,17 +87,25 @@ enum ChatTabWidthPlan {
             return Result(widths: floors, overflowing: true)
         }
 
-        // Compress: shrink each chip's own slack (natural - floor)
-        // proportionally to its share of total slack, so every chip stays
-        // >= its floor and the chips sum to exactly `availableWidth` --
-        // the "all tabs shrink evenly" behavior.
-        let totalSlack = zip(targetWidths, floors).reduce(CGFloat(0)) { $0 + ($1.0 - $1.1) }
-        guard totalSlack > 0 else { return Result(widths: floors, overflowing: false) }
-        let excess = naturalTotal - availableWidth
-        let shrinkRatio = min(1, excess / totalSlack)
-        let widths = zip(targetWidths, floors).map { target, floor in
-            target - (target - floor) * shrinkRatio
+        // Exactly the floors: nothing to distribute (and no float drift).
+        if floorTotal >= availableWidth { return Result(widths: floors, overflowing: false) }
+
+        // Compress by water-filling: one shared ceiling L caps every chip
+        // (width = clamp(L, floor, target)), so chips already narrower than L
+        // keep their natural width and only the longer chips shrink. The
+        // previous shared-ratio shrink pushed a short caption ("Codex") under
+        // `captionMinWidth` to icon-only while long siblings stayed wide.
+        let budget = availableWidth - totalSpacing
+        func total(_ level: CGFloat) -> CGFloat {
+            zip(targetWidths, floors).reduce(0) { $0 + min($1.0, max($1.1, level)) }
         }
+        var lo: CGFloat = 0
+        var hi: CGFloat = targetWidths.max() ?? 0
+        for _ in 0..<60 {
+            let mid = (lo + hi) / 2
+            if total(mid) > budget { hi = mid } else { lo = mid }
+        }
+        let widths = zip(targetWidths, floors).map { min($0, max($1, lo)) }
         return Result(widths: widths, overflowing: false)
     }
 }
