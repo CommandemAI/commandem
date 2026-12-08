@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/workbench"
 )
 
 // Default-floor entries and the approval list (Mission m-9f0d252a, plan FA-10,
@@ -841,20 +842,21 @@ func (c *classifier) commandem(args []word, cwd string, depth int) {
 // ---- paths ----
 
 type pathRef struct {
-	abs         string   // absolute path as written (not lowercased), "" when rel
-	forms       []string // lowercased absolute forms (cleaned, and real when it resolves)
-	text        string   // as written
-	unknown     bool     // built from a variable the command never set
-	unknownRoot bool     // match-all under an unknown leading directory
-	rel         bool     // could not be made absolute
-	contents    bool     // a match-all glob: the contents of forms, not forms itself
-	partial     bool     // some other glob: forms is the directory it expands in
-	names       []string // extra forms a partial glob could name (protected leaf names)
-	pnames      []string // personal directory names a glob could name
-	pattern     string   // the glob component text, lowercased
+	abs          string   // absolute path as written (not lowercased), "" when rel
+	writeOperand string   // literal write operand before path cleaning
+	forms        []string // lowercased absolute forms (cleaned, and real when it resolves)
+	text         string   // as written
+	unknown      bool     // built from a variable the command never set
+	unknownRoot  bool     // match-all under an unknown leading directory
+	rel          bool     // could not be made absolute
+	contents     bool     // a match-all glob: the contents of forms, not forms itself
+	partial      bool     // some other glob: forms is the directory it expands in
+	names        []string // extra forms a partial glob could name (protected leaf names)
+	pnames       []string // personal directory names a glob could name
+	pattern      string   // the glob component text, lowercased
 }
 
-var globLeafNames = []string{"hooks", "config", ".git", ".claude", ".codex", ".agents", ".gemini", ".grok", ".cursor", ".mcp.json", "hooks.json",
+var globLeafNames = []string{"hooks", "config", "worktrees", ".git", ".claude", ".codex", ".agents", ".gemini", ".grok", ".cursor", ".mcp.json", "hooks.json",
 	".zshrc", ".bashrc", ".bash_profile", ".profile", ".zshenv", ".zprofile", ".gitconfig", "policy.toml"}
 
 func (c *classifier) resolve(w word, cwd string) pathRef {
@@ -921,6 +923,12 @@ func (c *classifier) resolve(w word, cwd string) pathRef {
 		}
 	}
 	p := text
+	if filepath.IsAbs(p) {
+		ref.writeOperand = p
+	} else if filepath.IsAbs(cwd) {
+		// Preserve dot-dot and symlink components for the proof validator.
+		ref.writeOperand = cwd + string(filepath.Separator) + p
+	}
 	if !filepath.IsAbs(p) {
 		base := cwd
 		if base == "" {
@@ -1196,7 +1204,7 @@ func (c *classifier) protectedPath(f string, rel bool) string {
 	comps := strings.Split(strings.Trim(f, "/"), "/")
 	for i, p := range comps {
 		switch {
-		case p == ".git" && i+1 < len(comps) && (comps[i+1] == "hooks" || comps[i+1] == "config"):
+		case p == ".git" && i+1 < len(comps) && (comps[i+1] == "hooks" || comps[i+1] == "config" || comps[i+1] == "worktrees"):
 			return ".git/" + comps[i+1]
 		case agentDirs[p]:
 			if p == ".claude" && i+1 < len(comps) && claudeOpenDirs[comps[i+1]] {
@@ -1249,6 +1257,12 @@ func (c *classifier) writePath(ref pathRef) {
 	for _, f := range ref.forms {
 		if f == c.m.sd || f == c.m.sdReal {
 			c.add(policy.EntryApprovalPolicyFiles, ref.text, "writes into the Commandem support directory")
+		}
+		for _, sd := range []string{c.m.sd, c.m.sdReal} {
+			projects := filepath.Join(sd, "projects")
+			if f == projects || strings.HasPrefix(f, projects+"/own-workbench-") {
+				c.add(policy.EntryProtectedPaths, ref.text, "writes workbench identity state")
+			}
 		}
 	}
 	c.gateGlob(ref)
@@ -1325,9 +1339,19 @@ func (c *classifier) gateGlob(ref pathRef) {
 // owner's own work outside the workspace (> file, : > file, truncate, cp
 // /dev/null file).
 func (c *classifier) personalWrite(ref pathRef) {
-	if c.personalTarget(ref) {
-		c.add(policy.EntryApprovalWipe, ref.text, "truncates or overwrites a file in the owner's own work (~/Code, ~/Documents or ~/.ssh)")
+	if !c.personalTarget(ref) {
+		return
 	}
+	// The existing shell walker approximates expansion and directory changes.
+	// Limit the exemption to simple literal commands until a parser can
+	// certify those operations. A quoted heredoc body is not a path operand.
+	command, _ := splitHeredocs(c.q.Command)
+	if !strings.ContainsAny(command, "$`") && !strings.Contains(command, "..") &&
+		!ref.partial && !ref.contents && ref.writeOperand != "" &&
+		workbench.OwnWorkbenchWriteOK(c.q.SupportDir, c.m.home, c.q.ProjectRoot, ref.writeOperand) {
+		return
+	}
+	c.add(policy.EntryApprovalWipe, ref.text, "truncates or overwrites a file in the owner's own work (~/Code, ~/Documents or ~/.ssh)")
 }
 
 // devicePath flags a write to a raw disk device.
