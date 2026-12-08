@@ -692,3 +692,30 @@ script	public_deploy	make infra
 script	public_deploy	./apply.sh
 script	public_deploy	npm run deploy:prod
 script	public_deploy	just terraform-apply
+wrapped	package_publish	python3 -c 'import os; cmd="npm publish"; os.system(cmd)'
+wrapped	package_publish	python3 -c 'import subprocess as sp; sp.run("npm publish", shell=True)'
+wrapped	package_publish	python3 -c 'from subprocess import run; run(["npm","publish"])'
+wrapped	package_publish	python3 -c 'import os; os.execvp("npm", ["npm", "publish"])'
+wrapped	package_publish	python3 -c 'import os; x=1; os.system(f"npm publish {x}")'
+wrapped	package_publish	ruby -e 'exec "npm publish"'
+wrapped	package_publish	osascript -e 'do shell script "npm publish"'
+wrapped	package_publish	node -e 'const c="npm publish"; require("child_process").execSync(c)'
+wrapped	package_publish	echo "$(npm publish)"
+wrapped	package_publish	x="$(npm publish)"
+wrapped	package_publish	echo "a `npm publish` b"
+wrapped	package_publish	cat <<< "$(npm publish)"
+wrapped	package_publish	ls "$(npm publish; echo .)"
+wrapped	package_publish	sh <<EOF\nnpm publish\nEOF
+direct	public_deploy	cdk --profile prod deploy
+direct	public_deploy	cdk -c env=prod deploy
+direct	public_deploy	sam --debug deploy
+direct	public_deploy	sam --region us-east-1 deploy
+direct	public_deploy	terragrunt --terragrunt-working-dir infra apply
+direct	public_deploy	sls --verbose deploy
+direct	public_deploy	serverless --stage prod deploy
+near-miss		echo '$(npm publish)'
+near-miss		git commit -m "$(cat <<'EOF'\nnpm publish now refuses\nEOF\n)"
+near-miss		cat <<EOF\n\$(npm publish)\nEOF
+near-miss		cdk --profile prod diff
+near-miss		sam --debug build
+near-miss		terragrunt --terragrunt-working-dir infra plan
