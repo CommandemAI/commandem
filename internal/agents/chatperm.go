@@ -193,6 +193,15 @@ type permGate struct {
 	// session (policy.LoadGlobalPinned). Mission m-9f0d252a.
 	globalPin policy.GlobalSnapshot
 
+	// projectPin is the project commandem.toml [policy] as this session first
+	// decided a call. The agent can write that file, so a rule it adds
+	// mid-session must not take effect until a new session. It is taken lazily
+	// (workingDir is set after construction) at the first decision, which
+	// precedes any edit the agent makes through this gate. projectPinMu guards
+	// it. Mission m-9f0d252a.
+	projectPinMu sync.Mutex
+	projectPin   policy.ProjectSnapshot
+
 	// policyWritten is set once this session made a gate_control posture call
 	// touching policy.toml (guarded by mu); it ends the pin-only repair card.
 	policyWritten bool
@@ -478,7 +487,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	}
 	// A source can become unreadable after this chat starts. Check before
 	// consuming any grant, including file actions and session permissions.
-	currentPolicy := policy.EffectiveMerge(g.globalPin.Load(), policy.LoadProject(g.workingDir))
+	currentPolicy := policy.EffectiveMerge(g.globalPin.Load(), g.pinnedProject().Load())
 	sourceErr := currentPolicy.ApprovalSourceError()
 	loadedPolicies := []policy.Effective{currentPolicy}
 	if sourceErr != nil {
@@ -2220,6 +2229,17 @@ func makePermGateDir() (string, error) {
 		return "", fmt.Errorf("perm gate: tempdir: %w", err)
 	}
 	return dir, nil
+}
+
+// pinnedProject returns this session's project policy snapshot, taking it on
+// first use (or when the working directory changed).
+func (g *permGate) pinnedProject() policy.ProjectSnapshot {
+	g.projectPinMu.Lock()
+	defer g.projectPinMu.Unlock()
+	if !g.projectPin.Valid() || g.projectPin.Dir() != g.workingDir {
+		g.projectPin = policy.SnapshotProject(g.workingDir)
+	}
+	return g.projectPin
 }
 
 // livePolicy is the current global and project policy with no session pin.

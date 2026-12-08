@@ -463,6 +463,56 @@ func (s GlobalSnapshot) Load() Policy {
 	return out
 }
 
+// ProjectSnapshot is the project's commandem.toml [policy] as one chat
+// session found it at start. The repository file is writable by the agent
+// itself, so without a pin an allow rule it appended mid-session would
+// auto-approve its next call. It mirrors GlobalSnapshot.Load exactly: deny and
+// ask rules are the union of the start and the current file (an edit may
+// tighten this session at once, never loosen it), allow and unsafe_allow are
+// the intersection (an addition waits for the next session; a removal applies
+// at once), and a policy that was unreadable at start stays failed for the
+// whole session. Mission m-9f0d252a.
+type ProjectSnapshot struct {
+	dir string
+	pol Policy
+	ok  bool
+}
+
+// SnapshotProject captures workingDir's project policy now.
+func SnapshotProject(workingDir string) ProjectSnapshot {
+	return ProjectSnapshot{dir: workingDir, pol: LoadProject(workingDir), ok: true}
+}
+
+// Dir is the project directory this snapshot was taken for.
+func (s ProjectSnapshot) Dir() string { return s.dir }
+
+// Valid reports whether a snapshot was taken.
+func (s ProjectSnapshot) Valid() bool { return s.ok }
+
+// Load is the project policy for one decision in the session that took the
+// snapshot.
+func (s ProjectSnapshot) Load() Policy {
+	cur := LoadProject(s.dir)
+	if !s.ok {
+		return cur
+	}
+	if s.pol.readErr != nil {
+		cur.readErr = fmt.Errorf("the project policy was unreadable when this chat started (%v); repair it, then start a new chat", s.pol.readErr)
+		cur.Allow, cur.refusedUnsafeAllow, cur.UnsafeAllow = nil, cur.UnsafeAllow, nil
+		return cur
+	}
+	if cur.readErr != nil {
+		return cur
+	}
+	out := cur
+	out.Deny = unionEntries(s.pol.Deny, cur.Deny)
+	out.Ask = unionEntries(s.pol.Ask, cur.Ask)
+	out.Allow = intersectEntries(s.pol.Allow, cur.Allow)
+	out.UnsafeAllow = intersectEntries(s.pol.UnsafeAllow, cur.UnsafeAllow)
+	out.refusedUnsafeAllow = subtractEntries(cur.UnsafeAllow, out.UnsafeAllow)
+	return out
+}
+
 func entrySet(list []string) map[string]bool {
 	m := make(map[string]bool, len(list))
 	for _, e := range list {
