@@ -44,6 +44,9 @@ import (
 // doctrine hardest: explicit opt-in confirmation, always-on turn + budget
 // backstops, honors `commandem kill`, and logs every turn (no silent run).
 func cmdAutopilot(cmd *cobra.Command, args []string) int {
+	if refusedInsideChatLane("autopilot") {
+		return 1
+	}
 	originSignal, originErr := originSignalFlag(cmd)
 	if originErr != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", originErr)
