@@ -3,8 +3,9 @@
 #
 # The Swift half of the nightly (Mission m-e0a9666c "no false greens"). The
 # nightly used to run `make test` (Go only), so a Swift break could sit green
-# for days. This runs the ordinary Swift cohort (make swift-test-full: no app
-# launch; the relaunch cohort stays VM-only) and appends its OWN result line
+# for days. This runs the whole Swift batch in the Tart VM (make
+# swift-test-batch-vm; the host refuses swift-test-full because an xctest
+# process can go frontmost on the owner's desktop) and appends its OWN result line
 # to the nightly log:
 #
 #   nightly-swift: result=pass|fail|pass-by-memo|skipped sha=<sha> at=<utc>
@@ -21,7 +22,9 @@
 # command's status.
 #
 # COMMANDEM_NIGHTLY_SWIFT_CMD overrides the command (tests); the default is
-# `make swift-test-full`, queued through the Swift lock when it is installed.
+# `make swift-test-batch-vm`, waiting up to COMMANDEM_VM_GATE_WAIT (default
+# 1800 s) for the VM load gate. A VM gate refusal (exit 75) is a fail, never a
+# pass.
 set -uo pipefail
 checkout=${1:?usage: nightly-swift.sh <checkout> <log> <sha> [label]}
 log=${2:?}
@@ -77,9 +80,8 @@ fi
 if [[ -n "${COMMANDEM_NIGHTLY_SWIFT_CMD:-}" ]]; then
     read -r -a cmd <<< "$COMMANDEM_NIGHTLY_SWIFT_CMD"
 else
-    cmd=(make swift-test-full)
-    lock=$support/orchestration/swiftlock.sh
-    [[ -x "$lock" ]] && cmd=("$lock" "${cmd[@]}")
+    export COMMANDEM_VM_GATE_WAIT=${COMMANDEM_VM_GATE_WAIT:-1800}
+    cmd=(make swift-test-batch-vm)
 fi
 echo "nightly-swift: running ${cmd[*]}" >> "$log"
 status=0
