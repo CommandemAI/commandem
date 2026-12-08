@@ -45,3 +45,20 @@ func TestGhAPIVisibilityVariableIsPublishing(t *testing.T) {
 		}
 	}
 }
+
+// Fable on b020c87ad: glued field flags hid a non-literal visibility value.
+func TestGhAPIGluedFieldFlagsArePublishing(t *testing.T) {
+	for _, cmd := range []string{
+		"gh api -X PATCH repos/o/r --field=visibility=$V",
+		"gh api -X PATCH repos/o/r -fvisibility=$V",
+		"gh api -X PATCH repos/o/r -Fvisibility=@v.txt",
+		"gh api -X PATCH repos/o/r --raw-field=private=$P",
+	} {
+		if len(PublishingMatch("Bash", cmd)) == 0 {
+			t.Errorf("GH_API_GLUED_FIELD_MISSED: %q", cmd)
+		}
+	}
+	if hits := PublishingMatch("Bash", "gh api -X PATCH repos/o/r --field=visibility=private"); len(hits) != 0 {
+		t.Errorf("GH_API_GLUED_PRIVATE_FLAGGED: %+v", hits)
+	}
+}

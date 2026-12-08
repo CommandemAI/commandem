@@ -777,6 +777,14 @@ func (p *publisher) gh(pos, args []string) {
 		joined := strings.ToLower(normalizeJSON.Replace(strings.Join(args, " ")))
 		for _, a := range args { // a value read from a file or left empty by an unset variable
 			la := strings.ToLower(a)
+			// A field flag glued to its value (--field=k=v, -fk=v, -Fk=@f)
+			// carries the same key (Fable on b020c87ad).
+			for _, pre := range []string{"--raw-field=", "--field=", "-f", "-F"} {
+				if rest, ok := strings.CutPrefix(a, pre); ok && strings.Contains(rest, "=") {
+					la = strings.ToLower(rest)
+					break
+				}
+			}
 			vis, isVis := strings.CutPrefix(la, "visibility=")
 			priv, isPriv := strings.CutPrefix(la, "private=")
 			// Any value that is not a plain literal (a variable, a command
