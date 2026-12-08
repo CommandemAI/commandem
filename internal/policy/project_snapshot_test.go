@@ -61,7 +61,7 @@ func TestProjectSnapshotTakenOnInvalidFileStaysFailed(t *testing.T) {
 	s := SnapshotProject(d)
 	writeProject(t, d, "allow = ['make']\n")
 	got := s.Load()
-	if got.readErr == nil || !strings.Contains(got.readErr.Error(), "new chat") {
+	if got.readErr == nil || !strings.Contains(got.readErr.Error(), "start a new session") {
 		t.Fatalf("a session that started on an invalid project policy must stay failed, naming the fix: %v", got.readErr)
 	}
 	if hasEntry(got.Allow, "make") {
