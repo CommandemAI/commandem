@@ -893,6 +893,9 @@ func (e Effective) Test(command string) (string, Rule) {
 	if hb, ok := DetectHookBypass(command); ok && !e.hookBypassAllowed(cmd) {
 		return "deny", Rule{Entry: hb.Entry(), Tier: "deny", Source: "floor"}
 	}
+	if entry := NestedCommandemAgent(cmd); entry != "" && !e.NamedLifted(entry) {
+		return "deny", Rule{Entry: entry, Tier: "deny", Source: "floor"}
+	}
 	best := Rule{}
 	bestLen := -1
 	verdict := "allow"
@@ -1123,6 +1126,7 @@ func ExecForm(command string) string {
 	if i := strings.LastIndex(fields[0], "/"); i >= 0 && i+1 < len(fields[0]) {
 		fields[0] = fields[0][i+1:]
 	}
+	fields = agentLauncherForm(fields)
 	if strings.EqualFold(fields[0], "git") {
 		i := 1
 		for i < len(fields) && strings.HasPrefix(fields[i], "-") {
@@ -1138,6 +1142,75 @@ func ExecForm(command string) string {
 		fields = append(fields[:1], fields[i:]...)
 	}
 	return strings.Join(fields, " ")
+}
+
+// NestedCommandemAgent names the floor entry for a nested `commandem chat`,
+// `ask` or `autopilot` (Fable B1, 2026-12-08): each is a nested agent, and a
+// nested chat reads control lines such as a YOLO arm on its stdin. It is a
+// gate check, not a --disallowedTools entry, because Claude's native wall
+// matches plain prefixes and would also block `commandem chat
+// switch-account`, which ExecForm keeps apart. Liftable by name.
+func NestedCommandemAgent(command string) string {
+	fields := strings.Fields(ExecForm(command))
+	if len(fields) < 2 || !strings.EqualFold(fields[0], "commandem") {
+		return ""
+	}
+	switch v := strings.ToLower(fields[1]); v {
+	case "chat", "ask", "autopilot":
+		return "Bash(commandem " + v + ":*)"
+	}
+	return ""
+}
+
+// agentLauncherPackages maps the npm packages that launch an agent CLI to the
+// agent binary the floor names (Fable B1, 2026-12-08: `npx
+// @anthropic-ai/claude-code --dangerously-skip-permissions` passed under Full).
+var agentLauncherPackages = map[string]string{
+	"@anthropic-ai/claude-code": "claude",
+	"@openai/codex":             "codex",
+	"@google/gemini-cli":        "gemini",
+	"opencode-ai":               "opencode",
+}
+
+// agentLauncherForm rewrites an npx/bunx/pnpm dlx/yarn dlx launch of an agent
+// package to the agent binary, and keeps `commandem chat switch-account` (an
+// account move, not a nested chat) out of the `commandem chat` floor entry.
+func agentLauncherForm(fields []string) []string {
+	prog := strings.ToLower(fields[0])
+	if prog == "commandem" && len(fields) >= 3 && strings.EqualFold(fields[1], "chat") && strings.EqualFold(fields[2], "switch-account") {
+		return append([]string{"commandem", "chat-switch-account"}, fields[3:]...)
+	}
+	i := 1
+	switch {
+	case prog == "npx" || prog == "bunx":
+	case (prog == "pnpm" || prog == "yarn") && len(fields) > 1 && strings.EqualFold(fields[1], "dlx"):
+		i = 2
+	default:
+		return fields
+	}
+	for i < len(fields) && strings.HasPrefix(fields[i], "-") {
+		switch strings.ToLower(fields[i]) {
+		case "-p", "--package":
+			i += 2
+			continue
+		case "--":
+			i++
+			goto pkg
+		}
+		i++
+	}
+pkg:
+	if i >= len(fields) {
+		return fields
+	}
+	name := strings.ToLower(fields[i])
+	if at := strings.LastIndex(name, "@"); at > 0 {
+		name = name[:at] // a version suffix: @scope/pkg@1.2.3
+	}
+	if agent, ok := agentLauncherPackages[name]; ok {
+		return append([]string{agent}, fields[i+1:]...)
+	}
+	return fields
 }
 
 const projectPinEnv = "COMMANDEM_PROJECT_POLICY_PINS"
