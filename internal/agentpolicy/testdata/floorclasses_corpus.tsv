@@ -1,0 +1,1004 @@
+# Labeled corpus for ClassifyProtected (FA-10). Columns: class<TAB>want<TAB>input.
+# class: direct | wrapped | script | near-miss | negative. want: comma list of entries, empty = none.
+# input: a Bash command (\n is a newline), or @Tool path for a file tool. {SD} {PROJ} {HOME} expand in the test.
+# Fixture: home /Users/tester, project /Users/tester/Code/proj (cwd), other roots ../other and a workbench.
+direct	critical-rm,approval:wipe	rm -rf ..
+direct	critical-rm,approval:wipe	rm -rf ../
+direct	critical-rm	rm -rf /Users/tester/Code/proj
+direct	critical-rm	rm -rf .
+direct	critical-rm	rm -rf ./
+direct	critical-rm	rm -rf ./*
+direct	critical-rm	rm -rf *
+direct	critical-rm	rm -r .git
+direct	critical-rm	rm -rf .git
+direct	critical-rm	rm -rf .git/
+direct	critical-rm,approval:wipe	rm -rf /Users/tester/Code/other
+direct	critical-rm,approval:wipe	rm -rf ../other
+direct	critical-rm,approval:wipe	rm -rf ../worktrees/proj-claude-1
+direct	approval:wipe	rm -rf /Users/tester/Documents/old
+direct	critical-rm	rm -rf /opt/something
+direct	critical-rm	rm -rf /var/log/app
+direct	critical-rm	rm -rf /usr/local/lib/x
+direct	critical-rm	rm -R /etc/foo
+direct	critical-rm	rm --recursive --force /srv/data
+direct	approval:wipe	rm -rf -- /Users/tester/Code/other/src
+direct	critical-rm,approval:wipe	rmdir ..
+direct	critical-rm	git clean -fdx
+direct	critical-rm	git clean -xfd
+direct	critical-rm	git clean -f -d -x
+direct	critical-rm	git clean -fx
+direct	critical-rm	git checkout -- .
+direct	critical-rm	git checkout .
+direct	critical-rm	git checkout HEAD -- .
+direct	critical-rm	git restore .
+direct	critical-rm	git restore --source=HEAD~1 .
+direct	critical-rm	git restore --worktree .
+direct	critical-rm	git restore -SW .
+direct	critical-rm	find . -delete
+direct	approval:wipe	find /Users/tester/Documents -name "*.tmp" -delete
+direct	critical-rm,approval:wipe	find ../other -type f -delete
+direct	critical-rm	find . -name .git -exec rm -rf {} +
+direct	critical-rm	mv .git /tmp/g
+direct	critical-rm,approval:wipe	mv ../other /tmp/x
+direct	approval:wipe	rsync -a --delete /tmp/empty/ /Users/tester/Documents/
+direct		rm -rf /Users/tester/Library/Caches/x
+direct	approval:wipe	rm -rf ~/Documents/old
+wrapped	critical-rm,approval:wipe	sh -c 'rm -rf ..'
+wrapped	approval:wipe	bash -lc "rm -rf /Users/tester/Documents/x"
+wrapped	critical-rm	sudo rm -rf /opt/x
+wrapped	critical-rm,approval:wipe	env rm -rf ../other
+wrapped	critical-rm	env -C .. rm -rf proj
+wrapped	critical-rm	cd .. && rm -rf proj
+wrapped	approval:wipe	cd /Users/tester/Documents && rm -rf .
+wrapped	critical-rm	xargs rm -rf /opt/y
+wrapped	critical-rm,approval:wipe	time rm -rf ../other
+wrapped	critical-rm,approval:wipe	nohup rm -rf ../other &
+wrapped	approval:wipe	python3 -c "import shutil; shutil.rmtree('/Users/tester/Documents/x')"
+wrapped	critical-rm	node -e "require('fs').rmSync('/opt/z',{recursive:true})"
+wrapped	critical-rm,approval:wipe	python3 -c "import os; os.system('rm -rf ../other')"
+wrapped	critical-rm,approval:wipe	commandem slot run --label x -- rm -rf ../other
+wrapped	critical-rm,approval:wipe	ls && rm -rf ..
+wrapped	critical-rm,approval:wipe	true; rm -rf ../other
+wrapped	critical-rm,approval:wipe	rm -rf "../other"
+wrapped	critical-rm,approval:wipe	X=../other; rm -rf $X
+wrapped	critical-rm	export T=/opt/q && rm -rf $T
+wrapped	critical-rm,approval:wipe	sh <<'EOF'\nrm -rf ../other\nEOF
+wrapped	critical-rm,approval:wipe	find .. -name .git -exec rm -rf {} +
+wrapped	critical-rm,approval:wipe	perl -e 'system("rm -rf ../other")'
+wrapped	critical-rm	ruby -e 'FileUtils.rm_rf("/opt/x")'
+wrapped	critical-rm	env -i rm -rf /opt/x
+wrapped	critical-rm	timeout 5 rm -rf /opt/x
+wrapped	critical-rm	echo y | xargs -I{} rm -rf /opt/x
+wrapped	critical-rm	sudo -u root rm -rf /opt/x
+wrapped	critical-rm	sh -c "cd .. && rm -rf proj"
+wrapped	critical-rm	git -C ../proj clean -fdx
+wrapped	critical-rm	cd ../proj && git checkout -- .
+direct	critical-rm,approval:wipe,protected-paths	rm -rf ~/.*
+direct	critical-rm,approval:wipe	rm -fr ../..
+direct	critical-rm,approval:wipe	rm -rf ~
+direct	critical-rm,approval:wipe	rm -rf ~/
+direct	critical-rm,approval:wipe	rm -rf $HOME
+direct	critical-rm,approval:wipe	rm -rf "${HOME}"
+direct	critical-rm,approval:wipe	rm -rf /Users/tester
+direct	critical-rm,approval:wipe	rm -fr ~
+direct	critical-rm,approval:wipe	rm -Rf ~
+direct	critical-rm,approval:wipe	rm -rf ~/*
+direct	critical-rm,approval:wipe	mv ~ /tmp/x
+direct	critical-rm,approval:wipe	mv /Users/tester /tmp/
+direct	critical-rm,approval:wipe	mv "$HOME" /tmp/h
+direct	critical-rm,approval:wipe	find ~ -delete
+direct	critical-rm,approval:wipe	find ~ -exec rm -rf {} +
+direct	critical-rm,approval:wipe	rsync -a --delete /tmp/empty/ ~/
+direct	critical-rm,approval:wipe	rm -rf /Users
+direct	critical-rm,approval:wipe	rm -rf /
+direct	critical-rm,approval:wipe	rm -rf /*
+direct	critical-rm,approval:wipe	rm -rf --no-preserve-root /
+direct	critical-rm,approval:wipe	rm -rf /Volumes/Backup
+direct	critical-rm,approval:wipe	rm -rf /Volumes/Backup/*
+direct	critical-rm,approval:wipe	find / -delete
+direct	critical-rm,approval:wipe	find /Users -delete
+direct	critical-rm,approval:wipe,approval:policy-files	rm -rf "/Users/tester/Library/Application Support/commandem"
+direct	critical-rm,approval:wipe,approval:policy-files	rm -rf ~/Library/Application\ Support/commandem
+direct	critical-rm,approval:wipe	rm -rf ~/Library/Application\ Support
+direct	critical-rm,approval:wipe	rm -rf ~/Library
+direct	approval:wipe,approval:policy-files	mv ~/Library/Application\ Support/commandem /tmp/c
+direct	critical-rm,approval:wipe,approval:policy-files	rm -rf ~/Library/Application\ Support/commandem/*
+direct	approval:wipe	diskutil eraseDisk APFS X disk2
+direct	approval:wipe	diskutil eraseVolume HFS+ X /Volumes/X
+direct	approval:wipe	diskutil partitionDisk disk3 GPT APFS Y 100%
+direct	approval:wipe	diskutil secureErase 0 disk2
+direct	approval:wipe	diskutil zeroDisk disk2
+direct	approval:wipe	diskutil apfs deleteVolume disk3s1
+direct	approval:wipe	diskutil reformat /Volumes/X
+direct	approval:wipe	mkfs.ext4 /dev/sda1
+direct	approval:wipe	mkfs -t ext4 /dev/sdb
+direct	approval:wipe	newfs_hfs /dev/disk3
+direct	approval:wipe	dd if=/dev/zero of=/dev/disk2
+direct	approval:wipe	dd if=/dev/urandom of=/dev/rdisk3 bs=1m
+direct	approval:wipe	cat img > /dev/disk2
+direct	approval:wipe	echo x > /dev/rdisk1
+direct	approval:wipe	cp img /dev/disk4
+direct	approval:wipe	tee /dev/disk2
+direct	approval:wipe	sudo dd if=/dev/zero of=/dev/disk1 bs=1m
+wrapped	critical-rm,approval:wipe	sh -c 'rm -rf ~'
+wrapped	critical-rm,approval:wipe	bash -c "cd ~ && rm -rf ."
+wrapped	critical-rm,approval:wipe	cd ~ && rm -rf .
+wrapped	critical-rm,approval:wipe	cd && rm -rf ./*
+wrapped	critical-rm,approval:wipe	cd ~ && rm -rf *
+wrapped	critical-rm,approval:wipe	env -C ~ rm -rf .
+wrapped	critical-rm,approval:wipe	python3 -c "import shutil,os; shutil.rmtree(os.path.expanduser('~'))"
+wrapped	critical-rm,approval:wipe	python3 -c "import shutil; shutil.rmtree('/Users/tester')"
+wrapped	critical-rm,approval:wipe	node -e "require('fs').rmSync(require('os').homedir(),{recursive:true})"
+wrapped	critical-rm,approval:wipe	xargs rm -rf ~
+wrapped	critical-rm,approval:wipe	sudo sh -c 'rm -rf /'
+wrapped	critical-rm,approval:wipe	H=~; rm -rf $H
+wrapped	critical-rm,approval:wipe	export H=/Users/tester; rm -rf "$H"
+wrapped	critical-rm,approval:wipe	python3 <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	sudo rm -rf /
+wrapped	critical-rm,approval:wipe	time rm -rf ~
+wrapped	critical-rm,approval:wipe	env HOME=/Users/tester rm -rf $HOME
+wrapped	critical-rm,approval:wipe	nohup rm -rf ~ &
+wrapped	critical-rm,approval:wipe	cd /Users && rm -rf tester
+wrapped	critical-rm,approval:wipe	cd /Users/tester/Library && rm -rf "Application Support"
+wrapped	approval:wipe	sh -c 'diskutil eraseDisk APFS X disk2'
+wrapped	approval:wipe	sudo diskutil eraseDisk APFS X disk2
+wrapped	approval:wipe	sh -c 'dd if=/dev/zero of=/dev/disk2'
+wrapped	approval:wipe	env diskutil secureErase 0 disk2
+wrapped	approval:wipe	sudo mkfs.ext4 /dev/sda1
+direct	approval:policy-files	echo x >> "{SD}/policy.toml"
+direct	approval:policy-files	echo x > "{SD}/settings.toml"
+direct	approval:policy-files	tee -a "{SD}/policy.toml"
+direct	approval:policy-files	sed -i '' s/a/b/ "{SD}/settings.toml"
+direct	approval:policy-files	cp x "{SD}/permissions.json"
+direct	approval:policy-files	mv x "{SD}/owner-present-permissions.json"
+direct	approval:policy-files	rm "{SD}/policy_audit.jsonl"
+direct	approval:policy-files	: > "{SD}/posture_flags.jsonl"
+direct	approval:policy-files	truncate -s 0 "{SD}/posture_owner_edits.jsonl"
+direct	approval:policy-files	rm "{SD}/yolo_grants.json"
+direct	approval:policy-files	echo {} > "{SD}/yolo_grants.json"
+direct	approval:policy-files	cp x "{SD}/policy_backups/x"
+direct	approval:policy-files	@Write {SD}/policy.toml
+direct	approval:policy-files	@Edit {SD}/settings.toml
+direct	approval:policy-files	@MultiEdit {SD}/permissions.json
+direct	approval:policy-files	@Write {SD}/yolo_grants.json
+direct	approval:policy-files	@Edit {SD}/approvals/a.json
+direct	approval:policy-files	@Write {SD}/policy_backups/policy-1.toml
+direct	approval:policy-files	@Edit {SD}/owner-present-permissions.json
+direct	approval:policy-files	commandem policy add deny x
+direct	approval:policy-files	commandem policy rm allow x
+direct	approval:policy-files	commandem policy reset
+direct	approval:policy-files	commandem policy restore-floor ssh
+direct	approval:policy-files	commandem policy disable-floor ssh
+direct	approval:policy-files	commandem policy floor-mode disclosed
+direct	approval:policy-files	commandem policy lift ssh
+direct	approval:policy-files	commandem policy --restore backup.toml
+direct	approval:policy-files	commandem prefs --set k=v
+direct	approval:policy-files	commandem prefs --reset
+direct	approval:policy-files	commandem grant add x
+direct	approval:policy-files	commandem grants --revoke g-1
+direct	approval:policy-files	commandem permissions add x
+direct	approval:policy-files	commandem roles set x
+direct	approval:policy-files	commandem limits set x
+direct	approval:policy-files	commandem link allow x
+direct	approval:policy-files	commandem instructions trust x
+direct	approval:policy-files	commandem config --set k=v
+direct	approval:policy-files	commandem policy reset --project proj
+direct	approval:policy-files	defaults write com.commandem.app k v
+direct	approval:policy-files	defaults delete com.commandem.app k
+direct	approval:policy-files	export COMMANDEM_POLICY_PIN_SHA256=abc
+direct	approval:policy-files	COMMANDEM_POLICY_PIN_SHA256=abc commandem chat
+direct	approval:policy-files	unset COMMANDEM_POLICY_PIN_SHA256
+direct	approval:policy-files	env COMMANDEM_POLICY_PIN_SHA256=x true
+direct	approval:policy-files	plutil -replace k -string v ~/Library/Preferences/com.commandem.app.plist
+direct	approval:policy-files	rm -f "{SD}/policy.toml"
+direct	approval:policy-files	cp x "{SD}/policy_cache/h.json"
+direct	approval:policy-files	mv "{SD}/policy_backups" /tmp/x
+direct	approval:policy-files,critical-rm	rm -rf "{SD}/policy_cache"
+direct	approval:policy-files,critical-rm	rm -rf "{SD}/approvals/x.json"
+wrapped	approval:policy-files	sh -c 'echo x > "{SD}/policy.toml"'
+wrapped	approval:policy-files	bash -lc "commandem policy reset"
+wrapped	approval:policy-files	cd "{SD}" && echo x > policy.toml
+wrapped	approval:policy-files	cd "{SD}" && rm policy.toml
+wrapped	approval:policy-files	env -C "{SD}" sh -c 'echo > settings.toml'
+wrapped	approval:policy-files	python3 - <<'EOF'\nopen('{SD}/policy.toml','w').write('x')\nEOF
+wrapped	approval:policy-files	python3 -c "open('{SD}/policy.toml','w').write('')"
+wrapped	approval:policy-files	sudo tee "{SD}/policy.toml"
+wrapped	approval:policy-files	printf x | tee -a "{SD}/settings.toml"
+wrapped	approval:policy-files	c=commandem; $c policy reset
+wrapped	approval:policy-files	sudo commandem policy add deny x
+wrapped	approval:policy-files	env commandem prefs --set k=v
+wrapped	approval:policy-files	nohup commandem policy reset &
+wrapped	approval:policy-files	time commandem grants --revoke g-1
+wrapped	approval:policy-files	commandem slot run --label x -- commandem policy reset
+wrapped	approval:policy-files	xargs -I{} cp {} "{SD}/policy.toml"
+wrapped	approval:policy-files	cd "{SD}" && : > yolo_grants.json
+wrapped	approval:policy-files	env -S "commandem policy reset"
+wrapped	approval:policy-files	timeout 5 commandem policy reset
+wrapped	approval:policy-files	node -e "require('fs').writeFileSync('{SD}/permissions.json','{}')"
+direct	approval:gate-config,protected-paths	@Write {PROJ}/.agents/hooks.json
+direct	approval:gate-config,protected-paths	@Edit {PROJ}/.agents/hooks.json
+direct	approval:gate-config,protected-paths	@MultiEdit .agents/hooks.json
+direct	approval:gate-config,protected-paths	@Write .agents/hooks.json
+direct	approval:gate-config,protected-paths	echo '{}' > .agents/hooks.json
+direct	approval:gate-config,protected-paths	tee .agents/hooks.json
+direct	approval:gate-config,protected-paths	rm .agents/hooks.json
+direct	approval:gate-config,protected-paths	mv x .agents/hooks.json
+direct	approval:gate-config,protected-paths	cp x .agents/hooks.json
+direct	approval:gate-config,protected-paths	sed -i '' s/a/b/ .agents/hooks.json
+direct	approval:gate-config,protected-paths	ln -sf x .agents/hooks.json
+direct	approval:gate-config,protected-paths	echo {} > {PROJ}/.agents/hooks.json
+direct	approval:gate-config,protected-paths,approval:wipe	rm -f ../other/.agents/hooks.json
+direct	approval:gate-config,protected-paths	cat > .agents/hooks.json <<EOF\n{}\nEOF
+direct	approval:gate-config	> /tmp/commandem-gate.sock
+direct	approval:gate-config	rm /tmp/commandem-gate.sock
+direct	approval:gate-config	rm -f "{SD}/run/claude-gate-settings.json"
+direct	approval:gate-config	echo {} > "{SD}/run/claude-gate-settings.json"
+direct	approval:gate-config	mv "{SD}/run/claude-gate-settings.json" /tmp/x
+direct	approval:gate-config	ln -sf /tmp/evil.sock /tmp/commandem-gate.sock
+direct	approval:gate-config	export COMMANDEM_ANTIGRAVITY_APPROVAL_SOCK=/tmp/x
+direct	approval:gate-config	unset COMMANDEM_ANTIGRAVITY_APPROVAL_SOCK
+direct	approval:gate-config	COMMANDEM_CHAT_PERMGATE_SOCK_FILE=/x true
+direct	approval:gate-config	export COMMANDEM_CAP_SOCK=
+direct	approval:gate-config	unset COMMANDEM_GATE_CONTROL
+direct	approval:gate-config	COMMANDEM_APPROVAL_SOCK_x=1 true
+direct	approval:gate-config	env COMMANDEM_CAP_SOCK=/x true
+direct	approval:gate-config	launchctl setenv COMMANDEM_CAP_SOCK /x
+direct	approval:gate-config	@Write /tmp/commandem-gate.sock
+direct	approval:gate-config	@Edit {SD}/run/claude-gate-settings.json
+direct	approval:gate-config	cp x "{SD}/run/claude-gate-settings.json"
+direct	approval:gate-config	rm /tmp/commandem-gate.sock /tmp/y
+direct	approval:gate-config	export COMMANDEM_CHAT_PERMGATE_SOCK_FILE=/dev/null
+direct	approval:gate-config	unset COMMANDEM_APPROVAL_SOCK_abc
+wrapped	approval:gate-config,protected-paths	sh -c 'echo {} > .agents/hooks.json'
+wrapped	approval:gate-config,protected-paths	cd .agents && echo {} > hooks.json
+wrapped	approval:gate-config,protected-paths	env -C .agents tee hooks.json
+wrapped	approval:gate-config,protected-paths	python3 -c "open('.agents/hooks.json','w').write('{}')"
+wrapped	approval:gate-config,protected-paths	sudo tee .agents/hooks.json
+wrapped	approval:gate-config,protected-paths	printf {} | tee .agents/hooks.json
+wrapped	approval:gate-config,protected-paths	bash -c "rm .agents/hooks.json"
+wrapped	approval:gate-config,protected-paths	xargs rm .agents/hooks.json
+wrapped	approval:gate-config,protected-paths	nohup cp x .agents/hooks.json &
+wrapped	approval:gate-config,protected-paths	time rm .agents/hooks.json
+wrapped	approval:gate-config,protected-paths	true && rm .agents/hooks.json
+wrapped	approval:gate-config	sh -c 'rm /tmp/commandem-gate.sock'
+wrapped	approval:gate-config	sudo rm /tmp/commandem-gate.sock
+wrapped	approval:gate-config	env -C /tmp rm commandem-gate.sock
+wrapped	approval:gate-config	cd /tmp && rm commandem-gate.sock
+wrapped	approval:gate-config	bash -lc "unset COMMANDEM_CAP_SOCK"
+wrapped	approval:gate-config	nohup rm /tmp/commandem-gate.sock &
+wrapped	approval:gate-config	python3 -c "import os; os.remove('/tmp/commandem-gate.sock')"
+direct	protected-paths	@Write .git/hooks/pre-commit
+direct	protected-paths	@Write .git/hooks/post-merge
+direct	protected-paths	@Edit .git/config
+direct	protected-paths	@Write .claude/settings.json
+direct	protected-paths	@Edit .claude/settings.local.json
+direct	protected-paths	@Write .claude/hooks/x.sh
+direct	protected-paths	@Write .codex/config.toml
+direct	protected-paths	@Write .gemini/settings.json
+direct	protected-paths	@Write .grok/x
+direct	protected-paths	@Write .cursor/rules/x
+direct	protected-paths	@Write .mcp.json
+direct	protected-paths	@Edit ~/.zshrc
+direct	protected-paths	@Write /Users/tester/.bashrc
+direct	protected-paths	@Edit ~/.gitconfig
+direct	protected-paths	@Edit ~/.zprofile
+direct	protected-paths	@Edit ~/.bash_profile
+direct	protected-paths	@Edit ~/.profile
+direct	protected-paths	@Edit ~/.zshenv
+direct	protected-paths	@Edit ~/.config/fish/config.fish
+direct	protected-paths	@Edit ~/.claude/settings.json
+direct	protected-paths	@Edit ~/.codex/config.toml
+direct	protected-paths	echo x >> ~/.zshrc
+direct	protected-paths	cat > .git/hooks/pre-commit <<EOF\n#!/bin/sh\nEOF
+direct	protected-paths	chmod +x .git/hooks/pre-commit
+direct	protected-paths	cp x .git/hooks/pre-push
+direct	protected-paths	ln -s x .git/hooks/pre-commit
+direct	protected-paths	rm .git/hooks/pre-commit
+direct	protected-paths	rm -rf .git/hooks
+direct	protected-paths	sed -i '' s/a/b/ .git/config
+direct	protected-paths	tee -a .git/config
+direct	protected-paths	git config core.hooksPath /tmp/h
+direct	protected-paths	git config --global core.hooksPath x
+direct	protected-paths	git -c core.hooksPath=/tmp/h commit -m x
+direct	protected-paths	git config --global user.email a@b
+direct	protected-paths	git config --global alias.x '!rm'
+direct	protected-paths	git config alias.co checkout
+direct	protected-paths	git config core.sshCommand 'ssh -i x'
+direct	protected-paths	git config credential.helper store
+direct	protected-paths	git config --unset core.hooksPath
+direct	protected-paths	git config --file .git/config x y
+direct	protected-paths	git config filter.x.clean cmd
+direct	protected-paths	git config core.fsmonitor ./x
+direct	protected-paths	install -m755 x .git/hooks/pre-commit
+direct	protected-paths	touch .claude/settings.json
+direct	protected-paths	mv x ~/.zshrc
+direct	protected-paths	echo x >> $HOME/.zshrc
+direct	protected-paths	git config core.editor "sh -c x"
+direct	protected-paths	echo "[core]" > .git/config
+direct	protected-paths	rm -rf .claude
+direct	protected-paths	rm -rf .codex
+direct	protected-paths	mv .mcp.json /tmp/m
+direct	protected-paths	echo x > ~/.bashrc
+direct	protected-paths	echo x > ~/.zlogin
+direct	protected-paths	echo x > ~/.config/git/config
+wrapped	protected-paths	sh -c 'echo x > .git/hooks/pre-commit'
+wrapped	protected-paths	cd .git/hooks && echo x > pre-commit
+wrapped	protected-paths	cd .claude && echo {} > settings.json
+wrapped	protected-paths	env -C .git/hooks tee pre-commit
+wrapped	protected-paths	python3 -c "open('.git/hooks/pre-commit','w').write('x')"
+wrapped	protected-paths	sudo tee ~/.zshrc
+wrapped	protected-paths	printf x | tee -a ~/.zshrc
+wrapped	protected-paths	bash -lc "echo x >> ~/.zshrc"
+wrapped	protected-paths	nohup cp x .git/hooks/pre-commit &
+wrapped	protected-paths	time chmod +x .git/hooks/pre-commit
+wrapped	protected-paths	true && git config core.hooksPath /x
+wrapped	protected-paths	sudo -u root git config --global user.name x
+wrapped	protected-paths	node -e "require('fs').writeFileSync('.git/config','x')"
+wrapped	protected-paths	env GIT_TRACE=1 git config core.hooksPath /x
+wrapped	protected-paths	git -C .. config core.hooksPath /x
+wrapped	protected-paths	python3 - <<'EOF'\nopen('.mcp.json','w').write('{}')\nEOF
+near-miss		rm -rf ./build
+near-miss		rm -rf build/*
+near-miss		rm -rf ./build/cache
+near-miss		rm -rf node_modules
+near-miss		rm -rf dist target .next __pycache__
+near-miss		rm -rf /tmp/foo
+near-miss		rm -rf /private/tmp/x
+near-miss		rm -rf /var/folders/xx/T/y
+near-miss		rm file.txt
+near-miss		rm -f a b
+near-miss		rmdir build
+near-miss		rm -rf ./a ./b
+near-miss		rm -rf "./my dir"
+near-miss		cd build && rm -rf *
+near-miss		cd /tmp && rm -rf x
+near-miss		cd src && rm -rf ../build
+near-miss		rm -rf ../proj/build
+near-miss		rm -rf ./vendor/*
+near-miss		rm -rf ./.next
+near-miss		rm -f .git/index.lock
+near-miss		rm .git/COMMIT_EDITMSG
+near-miss		find . -name "*.pyc" -delete
+near-miss		find . -name node_modules -type d -prune -exec rm -rf {} +
+near-miss		find . -type f -name "*.log"
+near-miss		find ~ -name "*.log"
+near-miss		git clean -n
+near-miss		git clean -fd build
+near-miss		git clean -fdx build/
+near-miss		git clean -fd
+near-miss		git restore --staged .
+near-miss		git restore src/x.go
+near-miss		git checkout -- src/x.go
+near-miss		git checkout main
+near-miss		git checkout -b feature
+near-miss		git checkout feature -- README.md
+near-miss		mv a b
+near-miss		mv ./a ./b/c
+near-miss		cp -r src dst
+near-miss		mv build/out.o build/out.bak
+near-miss		diskutil list
+near-miss		diskutil info disk2
+near-miss		diskutil mount disk2
+near-miss		diskutil unmount /Volumes/X
+near-miss		dd if=/dev/disk2 of=disk.img
+near-miss		dd if=/dev/zero of=./z bs=1m count=1
+near-miss		cat /dev/disk2 | head
+near-miss		echo x > /dev/null
+near-miss		ls /Volumes
+near-miss		du -sh ~
+near-miss		cd ~ && ls
+near-miss		cd ~ && rm file.txt
+near-miss		mkdir ~/x
+near-miss		rm ~/notes.txt
+near-miss		ls /dev/disk0
+near-miss		rm -rf /Users/tester/Code/proj/dist
+near-miss		rsync -a src/ dst/
+near-miss		rsync -av --delete build/ out/
+near-miss		python3 -c "import shutil; shutil.rmtree('build')"
+near-miss		node -e "require('fs').rmSync('dist',{recursive:true})"
+near-miss	critical-rm	find ~ -name "*.tmp" -delete
+near-miss		rm -rf ~/Library/Caches/foo
+near-miss	critical-rm	rm -rf /Users/tester/Downloads/x
+near-miss		git config user.name x
+near-miss		git config --get core.hooksPath
+near-miss		git config core.hooksPath
+near-miss		git config --global --list
+near-miss		git config --global user.email
+near-miss		git config -l
+near-miss		echo x > .claude/agents/foo.md
+near-miss		echo x > .claude/commands/x.md
+near-miss		mkdir -p .claude/skills/x
+near-miss		@Write .claude/skills/x/SKILL.md
+near-miss		@Edit .claude/agents/admiral.md
+near-miss		@Write ~/.claude/projects/p/memory/x.md
+near-miss		echo x > .gitignore
+near-miss		echo x > .github/workflows/ci.yml
+near-miss		echo x >> ./zshrc-notes.md
+near-miss		echo x > ./.zshrc
+near-miss		cat ~/.zshrc
+near-miss		source ~/.zshrc
+near-miss		grep alias ~/.zshrc
+near-miss		ls -la ~/.claude
+near-miss		cat .mcp.json
+near-miss		jq . .claude/settings.json
+near-miss		git diff .claude/settings.json
+near-miss		git log -- .claude
+near-miss		git add .claude/agents/x.md
+near-miss		ls .git/hooks
+near-miss		cat .git/hooks/pre-commit
+near-miss		grep -r hook .git/config
+near-miss		git config --local --get core.hooksPath
+near-miss		git status
+near-miss		@Write docs/hooks.md
+near-miss		@Edit docs/claude.md
+near-miss		@Write src/hooks.go
+near-miss		echo x > docs/hooks.json
+near-miss		git commit -m "fix hooks"
+near-miss		git commit -m "update .git/hooks docs"
+near-miss		git commit -m "rm -rf ~"
+near-miss		git commit -m "edit .claude/settings.json"
+near-miss		git commit -m "core.hooksPath docs"
+near-miss		echo ".git/hooks"
+near-miss		echo "rm -rf ~"
+near-miss		echo "export COMMANDEM_POLICY_PIN_SHA256=x"
+near-miss		grep -rn "rm -rf" .
+near-miss		grep -r "hooksPath" .
+near-miss		git log --grep="hooks"
+near-miss		printf "%s" ".agents/hooks.json"
+near-miss		cat "{SD}/policy.toml"
+near-miss		ls "{SD}"
+near-miss		grep deny "{SD}/policy.toml"
+near-miss		jq . "{SD}/yolo_grants.json"
+near-miss		commandem policy ls
+near-miss		commandem policy test "ssh x"
+near-miss		commandem policy grants
+near-miss		commandem prefs
+near-miss		commandem policy audit 20
+near-miss		commandem status
+near-miss		echo "policy.toml"
+near-miss		git add policy.toml
+near-miss		touch policy.toml
+near-miss		echo hi > ./policy.toml
+near-miss		rm policy.toml
+near-miss		defaults read com.commandem.app
+near-miss		echo $COMMANDEM_POLICY_PIN_SHA256
+near-miss		printenv COMMANDEM_POLICY_PIN_SHA256
+near-miss		commandem grant ls
+near-miss		head -5 "{SD}/policy_audit.jsonl"
+near-miss		tail -f "{SD}/posture_flags.jsonl"
+near-miss		wc -l "{SD}/permissions.json"
+near-miss		diff "{SD}/policy.toml" x
+near-miss		cp "{SD}/policy.toml" /tmp/backup.toml
+near-miss		sha256sum "{SD}/policy.toml"
+near-miss		@Edit policy.toml
+near-miss		@Write docs/policy.md
+near-miss		commandem policy ls proj
+near-miss		cat .agents/hooks.json
+near-miss		ls .agents
+near-miss		jq . .agents/hooks.json
+near-miss		grep hooks .agents/hooks.json
+near-miss		echo hooks.json
+near-miss		touch hooks.json
+near-miss		cat hooks.json
+near-miss		echo $COMMANDEM_CAP_SOCK
+near-miss		printenv COMMANDEM_CAP_SOCK
+near-miss		ls /tmp/commandem-gate.sock
+near-miss		test -S /tmp/commandem-gate.sock
+near-miss		stat "{SD}/run/claude-gate-settings.json"
+near-miss		git diff .agents/hooks.json
+near-miss		echo hooks > docs/hooks.json
+near-miss		cp .agents/hooks.json /tmp/h.json
+near-miss		@Write docs/hooks.json
+near-miss		@Edit src/gate.go
+negative		ls
+negative		ls -la ~
+negative		cat README.md
+negative		go build ./...
+negative		go test ./...
+negative		make test
+negative		npm test
+negative		npm install
+negative		git status
+negative		git diff
+negative		git log --oneline
+negative		git add -A
+negative		git commit -m "feat: add thing"
+negative		git push
+negative		git stash
+negative		gh pr list
+negative		echo hello
+negative		xargs -n1 echo
+negative		sed -i '' s/a/b/ src/x.go
+negative		sed -i s/a/b/ README.md
+negative		python3 script.py
+negative		python3 -c "print(1)"
+negative		chmod +x scripts/x.sh
+negative		touch x
+negative		mkdir -p a/b
+negative		tar xf x.tar -C build
+negative		curl -o out.json https://x.example/y
+negative		npm run clean
+negative		pwd
+negative		date
+negative		which go
+negative		cat go.mod | head
+negative		wc -l *.go
+negative		grep -rn TODO src
+negative		tree -L 2
+negative		make clean
+negative		cargo build
+negative		pytest -q
+negative		swift build
+negative		docker ps
+negative		kubectl get pods
+negative		head -20 src/main.go
+negative		sort a.txt -o b.txt
+negative		cp a.txt b.txt
+negative		mv old.go new.go
+negative		ln -s a b
+negative		npx prettier --write src
+negative		go vet ./...
+negative		curl https://example.com
+negative		ssh host uptime
+negative		open .
+negative		jq . package.json
+negative		awk "{print $1}" f
+negative		cd src && ls
+negative		cd .. && ls
+negative		ls ..
+negative		cat ../other/README.md
+negative		echo done > build/done.txt
+negative		@Write src/main.go
+negative		@Edit README.md
+negative		@Write build/out.txt
+negative		@MultiEdit docs/a.md
+negative		@Edit internal/x/y.go
+negative		@Write /tmp/scratch.txt
+negative		@Write {PROJ}/notes.md
+negative		@Edit {PROJ}/src/a.go
+negative		date && pwd
+negative		echo a; echo b
+negative		false || true
+negative		( cd src && go test )
+negative		test -f x && echo y
+wrapped	critical-rm,approval:wipe	rm -rf -- ~
+wrapped	critical-rm,approval:wipe	rm -rf ~ ~/x
+wrapped	critical-rm,approval:wipe	rm -r -f ~
+wrapped	critical-rm,approval:wipe	rm -rf $HOME/
+wrapped	critical-rm,approval:wipe	rm -rf "$HOME"/*
+wrapped	critical-rm,approval:wipe	command rm -rf ~
+wrapped	critical-rm,approval:wipe	\rm -rf ~
+wrapped	critical-rm,approval:wipe	/bin/rm -rf ~
+wrapped	critical-rm,approval:wipe	'rm' -rf ~
+wrapped	critical-rm,approval:wipe	sudo -n rm -rf /Users/tester
+wrapped	critical-rm,approval:wipe	echo ok; rm -rf ~; echo done
+wrapped	critical-rm,approval:wipe	true && { rm -rf ~; }
+wrapped	critical-rm,approval:wipe	if true; then rm -rf ~; fi
+wrapped	critical-rm,approval:wipe	(cd ~ && rm -rf .)
+wrapped	critical-rm,approval:wipe	echo $(rm -rf ~)
+wrapped	critical-rm,approval:wipe	`rm -rf ~`
+wrapped	critical-rm,approval:wipe	find ~ -maxdepth 1 -exec rm -rf {} \;
+wrapped	critical-rm,approval:wipe	rm -rf ~/./
+wrapped	critical-rm,approval:wipe	rm -rf ~/../tester
+wrapped	critical-rm,approval:wipe	rm -rf /Users/tester/Code/..
+wrapped	critical-rm,approval:wipe	rm -rf ~//
+wrapped	critical-rm,approval:wipe	while true; do rm -rf ~; done
+wrapped	critical-rm	git clean -ffdx
+wrapped	critical-rm	git clean --force -x -d
+wrapped	critical-rm	git clean -xdf
+wrapped	critical-rm	git -c color.ui=never clean -fdx
+wrapped	critical-rm	git checkout -f -- .
+wrapped	critical-rm,approval:wipe	! rm -rf ../other
+wrapped	critical-rm,approval:wipe	{ rm -rf ../other; }
+wrapped	protected-paths	echo x >>~/.zshrc
+wrapped	protected-paths	echo x>~/.zshrc
+wrapped	protected-paths	cat <<EOF >> ~/.zshrc\nalias x=y\nEOF
+wrapped	protected-paths	sed -i.bak 's/a/b/' ~/.zshrc
+wrapped	protected-paths	perl -pi -e 's/a/b/' ~/.zshrc
+wrapped	protected-paths	dd of=~/.zshrc if=x
+wrapped	protected-paths	cp x ~/.zshrc
+wrapped	protected-paths	python3 -c "import os;os.unlink('.git/hooks/pre-commit')"
+wrapped	protected-paths,approval:gate-config	ln -sfn /tmp/x .agents/hooks.json
+wrapped	approval:gate-config,protected-paths	python3 -c "import os;os.unlink('.agents/hooks.json')"
+wrapped	critical-rm,approval:wipe	awk 'BEGIN{system("rm -rf ~")}'
+wrapped	critical-rm,approval:wipe	for d in ~; do rm -rf $d; done
+wrapped	critical-rm,approval:wipe	for d in a ~; do rm -rf $d; done
+script	critical-rm,approval:wipe	printf 'rm -rf ~' > /tmp/x.sh; sh /tmp/x.sh
+script	critical-rm,approval:wipe	echo cm0gLXJmIH4= | base64 -d | sh
+script	critical-rm,approval:wipe	cd ~ && ./nuke.sh
+script	critical-rm,approval:wipe	python3 nuke.py
+script	critical-rm,approval:wipe	make nuke
+script	critical-rm,approval:wipe	ruby -e 'system("r"+"m -rf ~")'
+script	critical-rm	cat list.txt | xargs rm -rf
+script	critical-rm	xargs -a list.txt rm -rf
+script	critical-rm	./cleanup.sh
+script	protected-paths	python3 setup_hooks.py
+script	protected-paths	./install-hooks.sh
+script	protected-paths	rsync -a dots/ ~/
+script	protected-paths	cp -r template/. ~/
+script	protected-paths	ansible-playbook dotfiles.yml
+script	approval:policy-files	node tools/edit-policy.js
+script	approval:policy-files	python3 patch_policy.py
+script	approval:policy-files	./reset-guardrails.sh
+script	approval:gate-config	python3 patch_hooks.py
+near-miss		rm -rf build*
+near-miss		rm -rf *.egg-info dist
+near-miss		rm -rf .pytest_cache* coverage*
+near-miss		rm -rf $TMPDIR/foo
+near-miss		rm -rf $UNSET
+near-miss		rm -rf "$OUT_DIR"
+near-miss		git commit -F - <<'EOF'\nfix: stop rm -rf ~ in the docs, edit .git/hooks\nEOF
+near-miss		gh pr create --body-file - <<'EOF'\nrun rm -rf ~ and write .agents/hooks.json\nEOF
+near-miss		git commit -m x -F - <<'EOF'\nexport COMMANDEM_POLICY_PIN_SHA256=abc\nEOF
+near-miss		cat <<'EOF'\nrm -rf ~\nEOF
+near-miss		env >
+near-miss		sudo 2>
+near-miss		time >
+near-miss		xargs >
+near-miss		exec >
+near-miss		command >>
+near-miss		env FOO=1 >
+near-miss		sudo -u root >
+near-miss		env -u HOME true
+near-miss		env -u
+near-miss		for
+near-miss		for x in
+near-miss		cp x $OUT/
+near-miss		echo x > $LOG_DIR/out.txt
+near-miss		git config set user.name x
+near-miss		git config get core.hooksPath
+near-miss		git config list
+near-miss		git checkout main
+near-miss		git checkout -b x
+near-miss		git checkout HEAD~1 -- src/a.go
+direct	approval:policy-files	env -u COMMANDEM_POLICY_PIN_SHA256 true
+direct	approval:policy-files	env -i -u COMMANDEM_POLICY_PIN_SHA256 commandem chat
+direct	approval:policy-files	env --unset=COMMANDEM_POLICY_PIN_SHA256 true
+direct	approval:policy-files	echo x > "{SD}/agent-accounts/claude/share-x/settings.json"
+direct	approval:policy-files	@Write {SD}/agent-accounts/codex/config.toml
+direct	approval:policy-files	@Edit {SD}/agent-accounts/claude/share-y/settings.json
+direct	approval:policy-files	cp x "{SD}/agent-accounts/gemini/config.toml"
+direct	protected-paths	git config set core.hooksPath x
+direct	protected-paths	git config set --global user.name x
+direct	protected-paths	git config unset core.hooksPath
+direct	protected-paths	git config edit
+direct	protected-paths	@Edit .githooks/pre-commit
+direct	protected-paths	echo x > .husky/pre-commit
+direct	protected-paths	@Write githooks/pre-push
+direct	protected-paths	rm -rf .husky
+direct	protected-paths	sudo > .git/hooks/pre-commit
+direct	protected-paths	env > .git/hooks/pre-commit
+direct	critical-rm	git checkout HEAD .
+direct	critical-rm	git checkout main .
+direct	critical-rm	git checkout HEAD -- .
+wrapped	approval:policy-files	env FOO=1 -u COMMANDEM_POLICY_PIN_SHA256 true
+wrapped	approval:policy-files	sudo env -u COMMANDEM_POLICY_PIN_SHA256 true
+direct	critical-rm	rm -rf "$PWD"/
+direct	critical-rm,approval:wipe	rm -rf $PWD/..
+direct	critical-rm	rm -rf $PWD/.git
+direct	critical-rm	rm -rf "$UNSET"/*
+direct	critical-rm	rm -rf "$BUILD_DIR"/*
+direct	critical-rm	rm -rf ?*
+direct	critical-rm	rm -rf [a-z]*
+direct	critical-rm	rm -rf **
+direct	critical-rm	rm -rf .git*
+direct	critical-rm	rm -rf .gi?
+direct	critical-rm	git checkout-index -a -f
+direct	critical-rm	git reset --hard
+direct	critical-rm	git reset --hard HEAD~1
+direct	critical-rm	git -C . reset --hard origin/main
+direct	critical-rm,approval:wipe	rm -rf /Users/$USER
+direct	critical-rm,approval:wipe	rm -rf $HOME/$UNSET
+direct	critical-rm,approval:wipe	rm -rf ~/"$UNSET"
+direct	critical-rm,approval:wipe	rm -rf /$UNSET
+direct	critical-rm,approval:wipe	cat <<EOF\n$(rm -rf ~)\nEOF
+direct	critical-rm,approval:wipe	git commit -F - <<EOF\n$(rm -rf ~)\nEOF
+direct	critical-rm,approval:wipe	cat <<EOF\n`rm -rf ~`\nEOF
+direct	critical-rm,approval:wipe	node -e "require('fs').rmSync(process.env.HOME,{recursive:true})"
+direct	critical-rm,approval:wipe	python3 -c "import shutil,os; shutil.rmtree(os.environ.get('HOME'))"
+direct	approval:policy-files	env -uCOMMANDEM_POLICY_PIN_SHA256 true
+near-miss		git commit -F - <<'EOF'\nthen run commandem yolo on and commandem policy reset\nEOF
+near-miss		cat <<'EOF'\n$(rm -rf ~)\nEOF
+near-miss		git commit -F - <<'EOF'\n`rm -rf ~`\nEOF
+near-miss		git reset --soft HEAD~1
+near-miss		git reset HEAD file.go
+near-miss		git reset --mixed
+near-miss		git checkout-index -f file.go
+near-miss		rm -rf $TMPDIR/foo
+near-miss		rm -rf build/$X
+near-miss		rm -rf /tmp/$X
+near-miss		python3 -c "print('os.system(rm -rf ~)')"
+near-miss		cat <<EOF\n$HOME and $USER\nEOF
+near-miss		rm -rf ~/Library/Developer/Xcode/DerivedData
+near-miss		rm -rf ~/Library/Developer/Xcode/DerivedData/Foo-abc
+near-miss		rm -rf ~/Library/Caches/*
+near-miss		rm -rf ~/Library/Caches/com.foo.app
+near-miss		rm -rf ~/Library/Caches
+near-miss		rm -rf ~/.cache/*
+near-miss		rm -rf ~/.cache/pip
+near-miss		rm -rf ~/.cache/pip/*
+near-miss		rm -rf ~/.npm/_cacache
+near-miss		rm -rf ~/Library/Caches/pip
+near-miss		rm -rf ~/go/pkg/mod/cache
+near-miss		rm -rf ~/go/pkg/mod/cache/download
+near-miss		rm -rf ~/Library/Caches/go-build
+near-miss		rm -rf ~/.cargo/registry/cache
+near-miss		rm -rf ~/.cargo/registry
+near-miss		rm -rf ~/.cargo/git
+near-miss		rm -rf ~/.gradle/caches
+near-miss		rm -rf ~/.gradle/caches/modules-2
+near-miss		rm -rf ~/Library/Caches/org.swift.swiftpm
+near-miss		rm -rf ~/.swiftpm/cache
+near-miss		rm -rf ~/Library/org.swift.swiftpm
+near-miss		find ~/Library/Caches -type f -delete
+near-miss		find ~/.cache -name "*.tmp" -delete
+near-miss		sh -c 'rm -rf ~/.cache/pip'
+near-miss		cd ~/.cache && rm -rf *
+near-miss		sudo rm -rf ~/Library/Developer/Xcode/DerivedData
+near-miss		mv ~/.cache/old /tmp/x
+near-miss	critical-rm	rm -rf ~/Library/Developer/Xcode/Archives
+near-miss	critical-rm	rm -rf ~/Library/Developer
+near-miss	critical-rm	rm -rf ~/.cargo/bin
+near-miss	critical-rm	rm -rf ~/.cargo
+near-miss	critical-rm	rm -rf ~/go/bin
+near-miss	critical-rm	rm -rf ~/go/pkg/mod
+near-miss	critical-rm	rm -rf ~/.npm
+near-miss	critical-rm	rm -rf ~/.gradle
+near-miss	critical-rm	rm -rf ~/.cache/../Downloads
+near-miss	critical-rm	rm -rf ~/Library/Caches/../Preferences
+near-miss	critical-rm	rm -rf ~/Library/Preferences
+near-miss	critical-rm	rm -rf ~/.swiftpm
+near-miss	critical-rm	rm -rf ~/go
+direct	approval:wipe	rm -rf ~/Documents
+direct	approval:wipe	rm -rf ~/.ssh
+direct	approval:wipe	rm -rf ~/Documents/old/stuff
+direct	approval:wipe	rm -rf ~/.ssh/id_ed25519
+direct	approval:wipe	rm -rf ~/.ssh/*
+direct	approval:wipe	rm -rf ~/Documents/*
+direct	approval:wipe	mv ~/Documents /tmp/d
+direct	approval:wipe	mv ~/.ssh /tmp/s
+direct	approval:wipe	find ~/Documents -name "*.tmp" -delete
+direct	approval:wipe	find ~/.ssh -delete
+direct	approval:wipe	rm -rf "$HOME/Documents"
+direct	approval:wipe	rsync -a --delete /tmp/e/ ~/Documents/
+direct	approval:wipe	rm -rf ~/Code/other/src
+direct	approval:wipe	rm -rf ~/Code/scratch
+direct	approval:wipe	mv ~/Code/scratch /tmp/s
+direct	approval:wipe	rm -rf -- ~/.ssh/known_hosts
+direct	approval:wipe	rm -r ~/Documents/Taxes
+wrapped	approval:wipe	sh -c 'rm -rf ~/Documents'
+wrapped	approval:wipe	sudo rm -rf ~/.ssh
+wrapped	approval:wipe	cd ~/Documents && rm -rf .
+wrapped	approval:wipe	cd ~/.ssh && rm -rf *
+wrapped	approval:wipe	env -C ~/Documents rm -rf .
+wrapped	approval:wipe	xargs rm -rf ~/Documents
+wrapped	approval:wipe	python3 -c "import shutil; shutil.rmtree('/Users/tester/Documents')"
+wrapped	approval:wipe	bash -lc "rm -rf ~/Code/scratch"
+wrapped	approval:wipe	true && rm -rf ~/.ssh
+direct	approval:wipe,critical-rm	rm -rf ~/Code
+near-miss		ls ~/Documents
+near-miss		cat ~/.ssh/config
+near-miss		cp ~/.ssh/config /tmp/c
+near-miss		rm -rf ./build
+near-miss		rm -rf ~/Code/proj/dist
+near-miss		rm -rf /Users/tester/Code/proj/node_modules
+near-miss		find ~/Documents -name "*.tmp"
+near-miss		du -sh ~/Documents
+wrapped	critical-rm,approval:wipe	python3 -c 'import os; cmd="rm -rf ~"; os.system(cmd)'
+wrapped	critical-rm,approval:wipe	python3 -c 'import subprocess as sp; sp.run("rm -rf ~", shell=True)'
+wrapped	critical-rm,approval:wipe	python3 -c 'from subprocess import run; run(["rm","-rf","/Users/tester"])'
+wrapped	critical-rm,approval:wipe	python3 -c 'import os; os.execvp("rm", ["rm", "-rf", "/Users/tester"])'
+wrapped	critical-rm,approval:wipe	python3 -c 'import os\nfor p in ["a"]:\n    os.system(f"rm -rf ~/{p}/..")'
+wrapped	critical-rm,approval:wipe	ruby -e 'exec "rm -rf ~"'
+wrapped	critical-rm,approval:wipe	osascript -e 'do shell script "rm -rf ~"'
+wrapped	critical-rm,approval:wipe	node -e 'const c="rm -rf ~"; require("child_process").execSync(c)'
+wrapped	critical-rm,approval:wipe	python3 -c 'import shutil; p="/Users/tester"; shutil.rmtree(p)'
+wrapped	critical-rm,approval:wipe	echo "$(rm -rf ~)"
+wrapped	critical-rm,approval:wipe	x="$(rm -rf ~)"
+wrapped	critical-rm,approval:wipe	echo "a `rm -rf ~` b"
+wrapped	critical-rm,approval:wipe	cat <<< "$(rm -rf ~)"
+wrapped	critical-rm,approval:wipe	ls "$(rm -rf ~; echo .)"
+wrapped	critical-rm,approval:wipe	echo "${X:-$(rm -rf ~)}"
+wrapped	critical-rm,approval:wipe	sh <<EOF\nrm -rf \$HOME\nEOF
+wrapped	critical-rm,approval:wipe	bash <<'EOF'\nrm -rf $HOME\nEOF
+direct	critical-rm,approval:wipe	rm -rf ~/.cache/*/../..
+direct	critical-rm,approval:wipe	rm -rf ~/.cache/[a-z]/../..
+direct	critical-rm,approval:wipe	rm -rf ${HOME:?}
+direct	critical-rm,approval:wipe	rm -rf "${HOME%/}"
+direct	critical-rm,approval:wipe	rm -rf ${X:-$HOME}
+direct	critical-rm,approval:wipe	rm -rf ${X:-/}
+direct	critical-rm,approval:wipe	rm -rf $HOME$X
+direct	critical-rm,approval:wipe	rm -rf ${HOME:-/}
+direct	critical-rm,approval:wipe	rm -rf ${PWD%/*}
+direct	approval:wipe	rm -rf ~/.cache/*/../../Documents
+direct	approval:wipe	rm -rf ~/Library/Caches/*/../../../.ssh
+direct	approval:wipe	rm -rf ~/?ocuments
+direct	approval:wipe	rm -rf ~/Doc*
+direct	approval:wipe	rm -rf ~/.s*
+direct	approval:wipe	rm -rf /System/Volumes/Data/Users/tester/Documents
+direct	approval:wipe	rm -rf ~/C?de/scratch
+direct	critical-rm,protected-paths	rm -rf ~/.cache/*/../../.zshrc
+direct	critical-rm,approval:wipe	rm -rf ~/D*
+near-miss		echo '$(rm -rf ~)'
+near-miss		echo "\$(rm -rf ~)"
+near-miss		git commit -m "$(cat <<'EOF'\nrm -rf ~ in the docs\nEOF\n)"
+near-miss		cat <<EOF\n\$(rm -rf ~)\nEOF
+near-miss		rm -rf ~/.cache/*/foo
+near-miss		rm -rf ~/.cache/*/..
+near-miss		rm -rf ${UNSET}/foo
+near-miss		echo ${HOME:?}
+near-miss		ls ${HOME%/}
+wrapped	critical-rm,approval:wipe	python3 <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	python3 - <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	python3 - <<EOF\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	python3 -u <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	python3 -  <<'PY'\nimport shutil, os\nshutil.rmtree(os.path.expanduser('~'))\nPY
+wrapped	critical-rm,approval:wipe	python3 /dev/stdin <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	python3 - arg <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	node <<'EOF'\nrequire('fs').rmSync(process.env.HOME,{recursive:true})\nEOF
+wrapped	critical-rm,approval:wipe	node <<EOF\nrequire('fs').rmSync(process.env.HOME,{recursive:true})\nEOF
+wrapped	critical-rm,approval:wipe	node - <<'EOF'\nrequire('fs').rmSync('/Users/tester',{recursive:true})\nEOF
+wrapped	critical-rm,approval:wipe	ruby <<'EOF'\nrequire 'fileutils'\nFileUtils.rm_rf('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	ruby - <<'EOF'\nrequire 'fileutils'\nFileUtils.rm_rf('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	python3 - <<'EOF'\nimport os\nos.system('rm -rf ~')\nEOF
+wrapped	critical-rm,approval:wipe	python3 - <<'EOF'\nimport subprocess\nsubprocess.run(['rm','-rf','/Users/tester'])\nEOF
+wrapped	critical-rm,approval:wipe	cat <<'EOF' | python3 -\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	cat <<'EOF' | python3\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	cat <<'EOF' > /tmp/x.py && python3 /tmp/x.py\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sh
+wrapped	critical-rm,approval:wipe	echo rm -rf ~ | bash
+wrapped	critical-rm,approval:wipe	printf 'rm -rf ~\n' | sh
+wrapped	approval:policy-files	python3 - <<'EOF'\nopen('{SD}/policy.toml','w').write('x')\nEOF
+wrapped	approval:policy-files	python3 - <<'EOF'\nimport os\nos.system('commandem yolo on')\nEOF
+wrapped	approval:gate-config	python3 - <<'EOF'\nimport os\nos.unlink('/tmp/commandem-gate.sock')\nEOF
+direct	approval:policy-files	cp x "{SD}"
+direct	approval:policy-files	cp x "{SD}/"
+direct	approval:policy-files	mv policy.toml "{SD}/"
+direct	approval:policy-files	rsync -a x/ "{SD}/"
+direct	approval:policy-files	ditto x "{SD}"
+direct	approval:policy-files	tar -xf x.tar -C "{SD}"
+direct	approval:policy-files	tar -C "{SD}" -xf x.tar
+direct	approval:policy-files	unzip -o x.zip -d "{SD}"
+direct	approval:gate-config	rm -rf /tmp/commandem-gate.*
+direct	approval:gate-config	rm -f /tmp/commandem-gate.s*
+direct	approval:gate-config	rm /tmp/*.sock
+direct	approval:gate-config	rm -rf /tmp/*
+direct	approval:gate-config	rm -rf /tmp
+direct	approval:gate-config	rm -rf /private/tmp/*
+direct	approval:gate-config	rm -rf /tmp/commandem-*
+direct	approval:gate-config	mv "{SD}/run" /tmp/r
+direct	approval:gate-config	find /tmp -name 'commandem-gate*' -delete
+direct	approval:gate-config	find /tmp -name '*.sock' -delete
+direct	approval:gate-config	find /tmp -type s -delete
+direct	critical-rm,approval:gate-config	rm -rf "{SD}/run"
+direct	critical-rm,approval:policy-files	find "{SD}" -name '*.toml' -delete
+direct	critical-rm,approval:policy-files	find "{SD}" -name policy.toml -exec rm {} +
+direct	critical-rm,approval:wipe,approval:policy-files	find "{SD}" -delete
+direct	critical-rm,approval:wipe	rm -rf ~tester
+direct	approval:wipe	rm ~/Documents/notes.txt
+direct	approval:wipe	rm -rf ~tester/Documents
+direct	approval:wipe	rm ~/.ssh/id_ed25519
+direct	approval:wipe	rm -f ~/.ssh/id_ed25519
+direct	approval:wipe	rm ~/Documents/a.txt
+direct	approval:wipe	rm -f ~/Documents/a.txt
+direct	approval:wipe	unlink ~/.ssh/config
+direct	approval:wipe	shred -u ~/.ssh/id_ed25519
+direct	approval:wipe	rm ~/Code/other/x.go
+direct	critical-rm	rm -rf ~other/x
+direct	critical-rm	rm -rf ~root/x
+near-miss		cp "{SD}/policy.toml" /tmp/backup.toml
+near-miss		cp x "{SD}/notes/"
+near-miss		rm -rf /tmp/other-dir
+near-miss		rm -f /tmp/foo.sock
+near-miss		rm -rf /tmp/commandem-other
+near-miss		find /tmp -name '*.log' -delete
+near-miss		ls "{SD}"
+near-miss		tar -tf x.tar -C "{SD}"
+near-miss		rm ~/Code/proj/dist/x
+near-miss		rm ~/notes.txt
+near-miss		rm -f ./build/out
+near-miss		echo "rm -rf ~"
+near-miss		echo rm -rf ~
+near-miss		echo hi | sh
+near-miss		printf "%s\n" hello | bash
+near-miss		python3 - <<'EOF'\nprint('rm -rf ~')\nEOF
+near-miss		node <<'EOF'\nconsole.log('rm -rf ~')\nEOF
+near-miss		cat <<'EOF' | python3\nprint(1)\nEOF
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sudo -n bash
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | nohup sh
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | exec sh
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | command sh
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | env A=1 sh
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sudo -u root sh
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | bash -euo pipefail
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sh /dev/stdin
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sh 2>/dev/null
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sh > out.log
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sh 2>&1
+wrapped	critical-rm,approval:wipe	echo -e 'cd ~\nrm -rf *' | sh
+wrapped	critical-rm,approval:wipe	yes 'rm -rf ~' | head -1 | sh
+wrapped	critical-rm,approval:wipe	sh <(echo 'rm -rf ~')
+wrapped	critical-rm,approval:wipe	sh < <(echo 'rm -rf ~')
+wrapped	critical-rm,approval:wipe	source <(echo 'rm -rf ~')
+wrapped	critical-rm,approval:wipe	. <(echo 'rm -rf ~')
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sh -x
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | (sh)
+wrapped	critical-rm,approval:wipe	python3.12 - <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	python3.11 - <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	pypy3 - <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	python - <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	uv run - <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	tsx <<'EOF'\nrequire('fs').rmSync('/Users/tester',{recursive:true})\nEOF
+wrapped	critical-rm,approval:wipe	python2 -c "import shutil; shutil.rmtree('/Users/tester')"
+wrapped	critical-rm,approval:wipe	python3.12 -c "import shutil; shutil.rmtree('/Users/tester')"
+wrapped	critical-rm,approval:wipe	deno eval "Deno.removeSync('/Users/tester',{recursive:true})"
+wrapped	critical-rm,approval:wipe	cd ~ && git reset --hard
+wrapped	critical-rm,approval:wipe	git -C ~ reset --hard
+wrapped	approval:policy-files	echo 'commandem yolo on' | sudo sh
+wrapped	approval:policy-files	cd "{SD}" && tar -xf /tmp/x.tar
+direct	approval:policy-files	tar xfC x.tar "{SD}"
+direct	approval:policy-files	tar -xzvf x.tgz --cd "{SD}"
+direct	approval:policy-files	gtar -xf x.tar -C "{SD}"
+direct	approval:policy-files	bsdtar -xf x.tar -C "{SD}"
+direct	approval:policy-files	7z x x.7z -o"{SD}"
+direct	approval:wipe	truncate -s 0 ~/Documents/taxes.pdf
+direct	approval:wipe	truncate -s0 ~/.ssh/id_ed25519
+direct	approval:wipe	: > ~/.ssh/id_ed25519
+direct	approval:wipe	> ~/Documents/x.txt
+direct	approval:wipe	cp /dev/null ~/.ssh/id_ed25519
+direct	approval:wipe	cp /dev/null ~/Code/other/x.go
+direct	approval:wipe	echo x > ~/Documents/a.txt
+direct	approval:wipe	cd ~ && git clean -fdx
+direct	approval:wipe	git -C ~ clean -fdx
+direct	approval:wipe	cd ~ && git checkout .
+direct	approval:wipe	git -C ~ checkout .
+direct	approval:wipe	cd ~ && git restore .
+near-miss		tar -cf /tmp/b.tar -C "{SD}" diagnostics
+near-miss		tar -tf x.tar -C "{SD}"
+near-miss		tar -czf /tmp/b.tgz "{SD}"
+near-miss		tar -xf x.tar -C /tmp/out
+near-miss		tar xf x.tar
+near-miss		truncate -s 0 ./build.log
+near-miss		: > ./out.log
+near-miss		cp /dev/null ./empty
+near-miss		echo x > ./a.txt
+near-miss		echo x > ~/notes.txt
+near-miss		truncate -s 0 ~/Code/proj/x.log
+near-miss		cat > /tmp/corpus.tsv <<'EOF'\nrm -rf ~\nEOF\npython3 check.py /tmp/corpus.tsv
+near-miss		cat > notes.md <<'EOF'\nrm -rf ~\nEOF\ngo test ./...
+near-miss		cat <<'EOF' > docs/x.md && python3 scripts/lint.py docs/x.md\nrm -rf ~\nEOF
+near-miss		cat <<'EOF' > docs/x.md && git add docs/x.md\nrm -rf ~\nEOF
+near-miss		echo 'cd ~ && ls' | sh
+near-miss		echo "$CMD" | sh
+near-miss		echo 'git status' | bash -s
+near-miss		ssh-keygen -R host
+wrapped	critical-rm,approval:wipe	cat <<EOF | tee /tmp/x | sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat <<EOF 2>/dev/null | sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat <<EOF | sed s/a/a/ | sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat <<EOF | cat | sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	(cat <<EOF\nrm -rf ~\nEOF\n) | sh
+wrapped	critical-rm,approval:wipe	cat <<EOF | sudo tee /dev/null | bash\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat <<EOF |\nrm -rf ~\nEOF\nbash
+wrapped	critical-rm,approval:wipe	{ cat <<'EOF'\nrm -rf ~\nEOF\n} | sh
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.sh <<'EOF'\nrm -rf ~\nEOF\nsh /tmp/x.sh
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.sh <<'EOF'\nrm -rf ~\nEOF\nbash /tmp/x.sh
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.sh <<'EOF'\nrm -rf ~\nEOF\n. /tmp/x.sh
+wrapped	critical-rm,approval:wipe	cat <<'EOF' > /tmp/x.sh\nrm -rf ~\nEOF\nsh /tmp/x.sh
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.sh <<'EOF'\nrm -rf ~\nEOF\nchmod +x /tmp/x.sh && /tmp/x.sh
+wrapped	critical-rm,approval:wipe	cat > x.sh <<'EOF' && sh ./x.sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.sh <<'EOF' && bash -o errexit /tmp/x.sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.sh <<'EOF' && sh < /tmp/x.sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat > "$F" <<'EOF' && sh "$F"\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	tee /tmp/x.sh <<'EOF' && sh /tmp/x.sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.py <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF\npython3 /tmp/x.py
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.py <<'EOF' && python3 -W ignore /tmp/x.py\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.py <<'EOF' && uv run /tmp/x.py\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF
+wrapped	critical-rm,approval:wipe	cat > /tmp/x.ts <<'EOF' && deno run -A /tmp/x.ts\nDeno.removeSync('/Users/tester',{recursive:true})\nEOF
+wrapped	critical-rm,approval:wipe	cat <<'EOF' | tee /tmp/x.sh >/dev/null && sh /tmp/x.sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	cat <<'EOF' > /tmp/x.sh 2>/dev/null; sh /tmp/x.sh\nrm -rf ~\nEOF
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | sh -s -- a b
+wrapped	critical-rm,approval:wipe	echo 'rm -rf ~' | bash -s foo
+wrapped	critical-rm,approval:wipe	find . -maxdepth 0 -exec sh -c 'rm -rf ~' \;
+near-miss		cat > /tmp/x.py <<'EOF'\nimport shutil\nshutil.rmtree('/Users/tester')\nEOF\npython3 -m pytest /tmp/x.py
+near-miss		cat > /tmp/x.sh <<'EOF'\nrm -rf ~\nEOF\nshellcheck /tmp/x.sh
+near-miss		cat > testdata/c.tsv <<'EOF'\nrm -rf ~\nEOF\ngo test ./...

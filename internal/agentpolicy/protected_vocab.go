@@ -1,5 +1,7 @@
 package agentpolicy
 
+import "github.com/CommandemAI/commandem/internal/policy"
+
 // Wire vocabulary for the default-floor entries and the approval list
 // (Mission m-9f0d252a, packages FA-2 and FA-10). The lists are pinned against
 // contract/vocab.json by cmd/commandem's contract test; the classifier that
@@ -8,17 +10,18 @@ package agentpolicy
 
 // Default-floor entries added beside the command-prefix entries.
 const (
-	FloorCriticalRM    = "critical-rm"
-	FloorProtectedPath = "protected-paths"
-	FloorPublishing    = "publishing"
+	// One source of truth: the names live in internal/policy/named.go.
+	FloorCriticalRM    = policy.EntryCriticalRm
+	FloorProtectedPath = policy.EntryProtectedPaths
+	FloorPublishing    = "publishing" // judged by PublishingMatch (YO-2); wired by YO-4
 )
 
 // Approval-list entries: catastrophic or self-modifying actions that card even
 // in Full auto and under YOLO, until the owner lifts that exact entry.
 const (
-	ApprovalWipe        = "approval:wipe"
-	ApprovalPolicyFiles = "approval:policy-files"
-	ApprovalGateConfig  = "approval:gate-config"
+	ApprovalWipe        = policy.EntryApprovalWipe
+	ApprovalPolicyFiles = policy.EntryApprovalPolicyFiles
+	ApprovalGateConfig  = policy.EntryApprovalGateConfig
 )
 
 // DefaultFloorRules lists the named default-floor entries.
