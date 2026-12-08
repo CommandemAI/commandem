@@ -38,6 +38,25 @@ final class ClaudeAccountReadingsTests: XCTestCase {
         XCTAssertEqual(winner.real?.fiveHour?.usedPercentage, 70)
     }
 
+    private func unstamped(five: Double) throws -> CommandemUsage.Report {
+        let raw = #"{"total":{},"projects":[],"claude":{"five_hour":{"used_percentage":\#(five)},"seven_day":{"used_percentage":31}}}"#
+        return try JSONDecoder().decode(CommandemUsage.Report.self, from: Data(raw.utf8))
+    }
+
+    func testStoreUnstampedReportBeatsIdlePaneStampedOne() throws {
+        let store = ClaudeAccountReadings()
+        store.offer(account: "w", report: try unstamped(five: 70))
+        let idleLocal = try report(five: 52, seven: 30, ageSeconds: 600)
+        XCTAssertEqual(store.freshest(account: "w", local: idleLocal)?.real?.fiveHour?.usedPercentage, 70)
+    }
+
+    func testLaterUnstampedOfferReplacesEarlierUnstamped() throws {
+        let store = ClaudeAccountReadings()
+        store.offer(account: "w", report: try unstamped(five: 40))
+        store.offer(account: "w", report: try unstamped(five: 55))
+        XCTAssertEqual(store.freshest(account: "w", local: nil)?.real?.fiveHour?.usedPercentage, 55)
+    }
+
     func testOlderOfferNeverReplacesNewerAndAccountsStaySeparate() throws {
         let store = ClaudeAccountReadings()
         let old = try report(five: 52, seven: 30, ageSeconds: 3600)
