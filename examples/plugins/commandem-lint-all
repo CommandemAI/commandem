@@ -4,7 +4,7 @@
 # capabilities: network=true read_project=true exec=go,npx
 # Reports pass/fail per project.
 
-PROJECTS=$($COMMANDEM_BIN projects --json | jq -r '.[].working_dir')
+PROJECTS=$($COMMANDEM_BIN projects --json | jq -r '.projects[].WorkingDir')
 PASS=0
 FAIL=0
 for dir in $PROJECTS; do
