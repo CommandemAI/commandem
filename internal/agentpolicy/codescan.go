@@ -15,6 +15,7 @@ type heredocBody struct {
 	quoted bool   // <<'EOF': the shell expands nothing in the body
 	before string // the command line up to the operator
 	after  string // the rest of that line, after the delimiter
+	tail   string // everything in the call after the body's closing line
 }
 
 // splitHeredocs removes heredoc operators and bodies from cmd and returns the
@@ -133,7 +134,7 @@ func splitHeredocs(cmd string) (string, []heredocBody) {
 					body.WriteString(line)
 					body.WriteByte('\n')
 				}
-				docs = append(docs, heredocBody{body.String(), p.quoted, p.before, p.after})
+				docs = append(docs, heredocBody{body.String(), p.quoted, p.before, p.after, cmd[min(i, len(cmd)):]})
 			}
 			pending = nil
 			continue
@@ -509,6 +510,7 @@ func stdinShell(seg []word) bool {
 		return false
 	}
 	args := w[1:]
+	sawS := false
 	for i := 0; i < len(args); i++ {
 		a := args[i].text
 		switch {
@@ -519,8 +521,13 @@ func stdinShell(seg []word) bool {
 			if shellCFlag.MatchString(a) {
 				return false
 			}
+			if !strings.HasPrefix(a, "--") && strings.Contains(a, "s") {
+				sawS = true // bash -s foo: the operands are arguments to the stdin program
+			}
 		default:
-			return false
+			if !sawS {
+				return false
+			}
 		}
 	}
 	return true
@@ -557,52 +564,125 @@ func echoText(seg []word) string {
 
 var pipeAfter = regexp.MustCompile(`^\s*(?:\d*>>?\s*\S+\s*)*\|[^|]`)
 
-// docIsCode reports whether a heredoc body is read as a program: its consumer
-// is a shell or interpreter, or it is piped into one. A body redirected to a
-// file is data, unless a later command in the call runs that very file.
+// docIsCode reports whether a heredoc body is read as a program. It is when
+// its consumer is a shell or interpreter, when any later command in the whole
+// call is a shell or interpreter reading stdin (the body reaches it through a
+// pipe, tee, sed, cat, a redirect or a subshell), or when a later command runs
+// the file the body is written to (sh /tmp/x.sh, ./x.sh, sh < x.sh). It is
+// data when nothing of the kind touches the pipe or the file.
 func docIsCode(d heredocBody, segs func(string) [][]word) bool {
 	before := segs(d.before)
 	if len(before) == 0 {
 		return false
 	}
 	idx := len(before) - 1
-	all := segs(d.before + " " + d.after)
+	full := d.before + " " + d.after + "\n" + d.tail
+	all := segs(full)
 	if idx >= len(all) {
 		return false
 	}
 	cs := all[idx]
-	if w := peelSegment(cs); len(w) > 0 && programReader(w[0].text) {
+	w := peelSegment(cs)
+	if len(w) > 0 && programReader(w[0].text) {
 		return true
 	}
-	target := ""
-	for i, w := range cs {
-		if w.op && i+1 < len(cs) {
-			target = cs[i+1].text
-		}
-	}
-	if target != "" {
-		for _, seg := range all[idx+1:] {
-			pw := peelSegment(seg)
-			if len(pw) == 0 || !programReader(pw[0].text) {
-				continue
-			}
-			for _, a := range pw[1:] { // the script the interpreter runs, not an argument to it
-				if strings.HasPrefix(a.text, "-") {
-					continue
-				}
-				if a.text == target {
-					return true
-				}
-				break
+	targets := map[string]bool{}
+	addRedirects := func(seg []word) {
+		for i, x := range seg {
+			if x.op && i+1 < len(seg) {
+				targets[filepath.Base(seg[i+1].text)] = true
 			}
 		}
-		return false
 	}
-	if pipeAfter.MatchString(d.after) && idx+1 < len(all) {
-		pw := peelSegment(all[idx+1])
-		return len(pw) > 0 && programReader(pw[0].text)
+	addTee := func(pw []word) {
+		if len(pw) > 0 && filepath.Base(pw[0].text) == "tee" {
+			for _, a := range pw[1:] {
+				if !strings.HasPrefix(a.text, "-") {
+					targets[filepath.Base(a.text)] = true
+				}
+			}
+		}
+	}
+	addRedirects(cs)
+	addTee(w)
+	for _, seg := range all[idx+1:] {
+		addRedirects(seg)
+		addTee(peelSegment(seg))
+	}
+	for _, seg := range all[idx+1:] {
+		pw := peelSegment(seg)
+		if len(pw) == 0 {
+			continue
+		}
+		if programReader(pw[0].text) {
+			if readsStdin(pw) {
+				return true
+			}
+			if sc, ok := scriptOperand(pw); ok && targets[filepath.Base(sc)] {
+				return true
+			}
+		} else if targets[filepath.Base(pw[0].text)] && (strings.Contains(pw[0].text, "/") || strings.HasPrefix(pw[0].text, ".")) {
+			return true // the file is run directly
+		}
+	}
+	for t := range targets {
+		if t != "" && t != "." && regexp.MustCompile(`\b(?:sh|bash|zsh|dash|ksh|source|python[0-9.]*|node|\.)\b[^;&|\n]*<\s*["']?[^\s"']*`+regexp.QuoteMeta(t)).MatchString(full) {
+			return true
+		}
 	}
 	return false
+}
+
+var stdinNames = map[string]bool{"/dev/stdin": true, "/dev/fd/0": true, "/proc/self/fd/0": true, "-": true}
+
+// scriptOperand is the file a shell or interpreter runs: the first operand
+// after its options (and their values) and a run subcommand. ok is false when
+// the program runs inline code (-c, -e, -m) or reads stdin.
+func scriptOperand(w []word) (string, bool) {
+	prog := filepath.Base(w[0].text)
+	valueFlags := map[string]bool{"-o": true, "+o": true, "-O": true, "+O": true, "--rcfile": true, "--init-file": true,
+		"-W": true, "-X": true, "-Q": true, "-r": true, "--require": true, "--import": true, "--loader": true,
+		"--with": true, "--with-requirements": true, "--python": true, "-p": true, "--project": true, "--env-file": true}
+	sub := prog == "deno" || prog == "uv" || prog == "bun" || prog == "pipx"
+	for i := 1; i < len(w); i++ {
+		a := w[i].text
+		switch {
+		case a == "-c" || a == "-e" || a == "-E" || a == "-m" || a == "--eval" || a == "-r" && prog != "node" && false:
+			return "", false
+		case stdinNames[a]:
+			return "", false
+		case strings.HasPrefix(a, "-") || strings.HasPrefix(a, "+"):
+			if valueFlags[a] && i+1 < len(w) {
+				i++
+			}
+		case sub && (a == "run" || a == "exec" || a == "eval"):
+			sub = false
+		default:
+			return a, true
+		}
+	}
+	return "", false
+}
+
+// readsStdin reports a shell or interpreter with no script operand and no
+// inline code: it reads its program from stdin.
+func readsStdin(w []word) bool {
+	prog := filepath.Base(w[0].text)
+	if shellNames[prog] {
+		return stdinShell(w)
+	}
+	if !isInterpreter(prog) && prog != "source" && prog != "." {
+		return false
+	}
+	for _, a := range w[1:] {
+		if a.text == "-c" || a.text == "-e" || a.text == "-m" || a.text == "--eval" || a.text == "--version" {
+			return false
+		}
+	}
+	if _, ok := scriptOperand(w); ok {
+		return false
+	}
+	return true
 }
 
 // procSubPrograms returns the text a shell reads through a process

@@ -767,3 +767,14 @@ near-miss		echo "$CMD" | sh
 near-miss		python3 - <<'EOF'\nprint("npm publish")\nEOF
 near-miss		cat > notes.md <<'EOF'\nnpm publish\nEOF\ngo test ./...
 near-miss		cat <<'EOF' > docs/x.md && python3 scripts/lint.py docs/x.md\nnpm publish\nEOF
+wrapped	package_publish	cat <<EOF | tee /tmp/x | sh\nnpm publish\nEOF
+wrapped	package_publish	cat <<EOF | sed s/a/a/ | sh\nnpm publish\nEOF
+wrapped	package_publish	cat > /tmp/x.sh <<EOF\nnpm publish\nEOF\nbash /tmp/x.sh
+wrapped	package_publish	cat > /tmp/x.sh <<'EOF'\nnpm publish\nEOF\nsh /tmp/x.sh
+wrapped	package_publish	cat > /tmp/x.sh <<'EOF'\nnpm publish\nEOF\nchmod +x /tmp/x.sh; /tmp/x.sh
+wrapped	package_publish	echo 'npm publish' | bash -s -- a
+wrapped	package_publish	(cat <<EOF\nnpm publish\nEOF\n) | sh
+wrapped	repo_visibility	cat > /tmp/x.sh <<EOF\ngh repo edit --visibility public\nEOF\nbash /tmp/x.sh
+near-miss		cat > /tmp/x.sh <<'EOF'\nnpm publish\nEOF\nshellcheck /tmp/x.sh
+near-miss		cat > notes.md <<'EOF'\nnpm publish\nEOF
+near-miss		git commit -F - <<'EOF'\nfeat: gate npm publish\nEOF
