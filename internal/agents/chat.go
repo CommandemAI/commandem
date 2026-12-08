@@ -2177,6 +2177,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 			g.conversation = opts.approvalConversation
 			g.provider, g.account, g.session = "claude", opts.Account, opts.ResumeID
 			g.fullOrdinaryAuto = opts.Mode == "bypassPermissions" && opts.Autonomy == AutonomyFull
+			g.yolo = newChatYOLOState(opts, support.Dir()) // off until the owner's stdin line
 			g.autoApproveDefault = opts.Mode == "acceptEdits" ||
 				opts.Mode == "bypassPermissions" || powerMode
 			g.policy = eff
@@ -3054,6 +3055,9 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		}
 		line := strings.TrimSpace(sc.Text())
 		if line == "" {
+			continue
+		}
+		if handleYOLOLine([]byte(line), opts, gate, emit) {
 			continue
 		}
 		var d decisionLine
