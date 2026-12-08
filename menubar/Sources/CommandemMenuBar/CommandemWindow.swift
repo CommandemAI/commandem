@@ -4236,6 +4236,7 @@ struct CommandemWindowView: View {
             ChatTabCycleController.shared.start(model: model)
             if ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil {
                 DesktopMiddleGestureController.shared.start()
+                DesktopMiddleGestureController.right.syncWithProfile()
                 DesktopExtraButtonController.shared.start()
             }
             LiveSnapshot.run(model: model) // COMMANDEM_LIVE_SNAPSHOT: drive + capture the real window, then quit
