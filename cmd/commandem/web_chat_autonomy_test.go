@@ -168,6 +168,9 @@ func TestWebChatRejectsUnwatchedModeBeforeProviderStarts(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", w.Code)
 	}
+	if !strings.Contains(w.Body.String(), "bypassPermissions") {
+		t.Errorf("refusal did not name the mode: %s", w.Body.String())
+	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatalf("provider must not run, stat = %v", err)
 	}
@@ -184,6 +187,11 @@ func TestRemoteChatPostureValidation(t *testing.T) {
 		{"gemini", "plan", http.StatusBadRequest},
 		{"codex", "", 0},
 		{"gemini", "default", 0},
+		{"api:custom", "", 0},
+		{"acp:custom", "default", 0},
+		{"api:custom", "acceptEdits", http.StatusBadRequest},
+		{"acp:custom", "bypassPermissions", http.StatusBadRequest},
+		{"unknown-provider", "default", http.StatusBadRequest},
 	} {
 		t.Run(tc.agent+"/"+tc.mode, func(t *testing.T) {
 			_, status := remoteChatAutonomy(contract.ChatTurnRequest{Mode: tc.mode}, tc.agent)

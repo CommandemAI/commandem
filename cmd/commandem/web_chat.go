@@ -1428,12 +1428,12 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.Mode != "" && !agents.ValidModes[req.Mode] {
-		http.Error(w, `{"error":"unsupported permission mode"}`, http.StatusBadRequest)
+		writeRemoteChatModeRefusal(w, req.Mode, http.StatusBadRequest)
 		return
 	}
 	autonomy, status := remoteChatAutonomy(req, agentName)
 	if status != 0 {
-		http.Error(w, `{"error":"requested autonomy is unavailable for this chat"}`, status)
+		writeRemoteChatModeRefusal(w, req.Mode, status)
 		return
 	}
 	effort := strings.TrimSpace(req.Effort)
