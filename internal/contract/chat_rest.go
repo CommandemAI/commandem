@@ -100,6 +100,15 @@ type SessionMessagesResponse struct {
 	Truncated  bool          `json:"truncated,omitempty"`
 }
 
+// ChatProviderMode describes an available or unavailable picker row.
+type ChatProviderMode struct {
+	ID        string `json:"id"`
+	LabelKey  string `json:"label_key,omitempty"`
+	Available bool   `json:"available"`
+	Default   bool   `json:"default"`
+	Reason    string `json:"reason,omitempty"`
+}
+
 // ChatProviderOption is relocated from webChatProviderOption with the existing wire fields unchanged.
 type ChatProviderOption struct {
 	ID             string              `json:"id"`
@@ -110,6 +119,7 @@ type ChatProviderOption struct {
 	DefaultModel   string              `json:"default_model"`
 	DefaultEffort  string              `json:"default_effort"`
 	IsDefault      bool                `json:"is_default,omitempty"`
+	Modes          []ChatProviderMode  `json:"modes,omitempty"`
 }
 
 // ChatTurnRequest is relocated from webChatRequest with the existing wire fields unchanged.
@@ -118,7 +128,8 @@ type ChatTurnRequest struct {
 	Agent          string `json:"agent"`
 	Resume         string `json:"resume"` // session id to continue; "" starts fresh
 	Message        string `json:"message"`
-	Mode           string `json:"mode"`  // "" -> default
+	Mode           string `json:"mode"` // "" -> default
+	Autonomy       string `json:"autonomy,omitempty"`
 	Model          string `json:"model"` // "" -> claude default
 	Effort         string `json:"effort"`
 	IdempotencyKey string `json:"idempotency_key"`
@@ -154,4 +165,18 @@ type ChatDecisionRequest struct {
 	Scope     string `json:"scope,omitempty"`
 	Pattern   string `json:"pattern,omitempty"` // Accepted for legacy clients; never forwarded.
 	Source    string `json:"source,omitempty"`
+}
+
+// ChatModeState is the effective mode recorded by the running chat's launcher.
+// Optional fields distinguish older launchers from an explicit choice.
+type ChatModeState struct {
+	Mode         string  `json:"mode"`
+	Autonomy     *string `json:"autonomy"`
+	Preset       *string `json:"preset"`
+	PresetEdited *bool   `json:"preset_edited"`
+	YOLO         *bool   `json:"yolo"`
+}
+
+type ChatStateResponse struct {
+	ChatState ChatModeState `json:"chat_state"`
 }

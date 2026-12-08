@@ -60,7 +60,12 @@ type Entry struct {
 	// Account is the provider account the chat was started on, as the app
 	// recorded it. A ledger written before the field existed leaves it null:
 	// unknown is never read as the default account.
-	Account *string `json:"account"`
+	Account      *string `json:"account"`
+	Mode         *string `json:"mode,omitempty"`
+	Autonomy     *string `json:"autonomy,omitempty"`
+	Preset       *string `json:"preset,omitempty"`
+	PresetEdited *bool   `json:"preset_edited,omitempty"`
+	YOLO         *bool   `json:"yolo,omitempty"`
 	// Names is projected by the CLI from its separate trusted name registry.
 	// Read never accepts an input ledger's names field as authority.
 	Names []string `json:"names,omitempty"`
@@ -171,6 +176,12 @@ func Read(path string) (Snapshot, error) {
 			entry.Address = nil
 		}
 		entry.SessionID = result.text(fields, index, "session_id")
+		entry.Mode = result.text(fields, index, "mode")
+		entry.Autonomy = result.text(fields, index, "autonomy")
+		entry.Preset = result.text(fields, index, "preset")
+		entry.PresetEdited = result.boolean(fields, index, "preset_edited")
+		entry.YOLO = result.boolean(fields, index, "yolo")
+
 		if state := result.text(fields, index, "state"); state != nil {
 			switch *state {
 			case StateBusy, StateIdle, StateAwaitingApproval:
@@ -282,4 +293,17 @@ func (s *Snapshot) integer(fields map[string]json.RawMessage, index int, field s
 		return nil
 	}
 	return &value
+}
+
+func (s *Snapshot) boolean(fields map[string]json.RawMessage, index int, field string) *bool {
+	raw, ok := rawValue(fields, field)
+	if !ok {
+		return nil
+	}
+	var value *bool
+	if err := json.Unmarshal(raw, &value); err != nil {
+		s.warn(index, field, "invalid_type")
+		return nil
+	}
+	return value
 }
