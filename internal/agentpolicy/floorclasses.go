@@ -60,8 +60,10 @@ type ProtectedQuery struct {
 
 var (
 	policyPinEnv = "COMMANDEM_POLICY_PIN_SHA256"
-	gateEnvNames = []string{"COMMANDEM_ANTIGRAVITY_APPROVAL_SOCK", "COMMANDEM_CHAT_PERMGATE_SOCK_FILE", "COMMANDEM_CAP_SOCK", "COMMANDEM_GATE_CONTROL"}
-	gateEnvPref  = "COMMANDEM_APPROVAL_SOCK"
+	// projectPolicyPinEnv carries a run's project pins (internal/policy).
+	projectPolicyPinEnv = "COMMANDEM_PROJECT_POLICY_PINS"
+	gateEnvNames        = []string{"COMMANDEM_ANTIGRAVITY_APPROVAL_SOCK", "COMMANDEM_CHAT_PERMGATE_SOCK_FILE", "COMMANDEM_CAP_SOCK", "COMMANDEM_GATE_CONTROL"}
+	gateEnvPref         = "COMMANDEM_APPROVAL_SOCK"
 )
 
 const (
@@ -792,7 +794,7 @@ func (c *classifier) joinCwd(cwd, p string) string {
 func (c *classifier) envName(w string) {
 	name, _, _ := strings.Cut(w, "=")
 	switch {
-	case name == policyPinEnv:
+	case name == policyPinEnv || name == projectPolicyPinEnv:
 		c.add(policy.EntryApprovalPolicyFiles, name, "sets or clears the policy pin environment")
 	case strings.HasPrefix(name, gateEnvPref):
 		c.add(policy.EntryApprovalGateConfig, name, "sets or clears a gate environment variable")
