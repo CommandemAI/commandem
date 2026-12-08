@@ -1772,7 +1772,8 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 			if launcherConfined {
 				reads = profile.readDenials
 			}
-			name, argv, wrapErr = sandbox.WrapWithApprovedPaths(name, argv, nil, writableRoots, files, protected, false, reads...)
+			loopbackOnly := launcherConfined && profile.proxyAddr != ""
+			name, argv, wrapErr = sandbox.WrapWithApprovedPaths(name, argv, nil, writableRoots, files, protected, loopbackOnly, reads...)
 			if wrapErr != nil {
 				return nil, nil, nil, false, fmt.Errorf("chat: Claude write confinement: %w", wrapErr)
 			}
@@ -1782,6 +1783,14 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 		c.Env = append(claudebin.CleanEnvAt(opts.AgentHome), tierEnv...) // strip nested-session markers and select account
 		if launcherConfined {
 			c.Env = withEnvVar(c.Env, "TMPDIR", profile.temp)
+			if profile.proxyAddr != "" {
+				px := "http://" + profile.proxyAddr
+				for _, key := range []string{"HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "https_proxy", "http_proxy", "all_proxy"} {
+					c.Env = withEnvVar(c.Env, key, px)
+				}
+				c.Env = withEnvVar(c.Env, "NO_PROXY", "")
+				c.Env = withEnvVar(c.Env, "no_proxy", "")
+			}
 			if profile.goCache != "" {
 				c.Env = withEnvVar(c.Env, "GOCACHE", profile.goCache)
 				c.Env = withEnvVar(c.Env, "GOMODCACHE", profile.goModCache)
@@ -2320,8 +2329,11 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 			}
 			disclosure := claudeSandboxDisclosure(mode, roots, gate != nil)
 			text := disclosure.Notice() + " Network egress is not confined by this profile."
-			if profile, ok := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox); ok && len(profile.notes) > 0 {
-				text += " Go caches: " + strings.Join(profile.notes, "; ") + "."
+			if profile, ok := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox); ok {
+				text = disclosure.Notice() + " " + claudeChatNetworkNotice(profile)
+				if len(profile.notes) > 0 {
+					text += " Go caches: " + strings.Join(profile.notes, "; ") + "."
+				}
 			}
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text})
 		}

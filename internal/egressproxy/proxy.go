@@ -44,7 +44,11 @@ type Proxy struct {
 // New starts a proxy listening on 127.0.0.1:0 (an ephemeral loopback port) that
 // permits only the given hosts (exact host, or a leading ".suffix" that matches
 // any subdomain). Returns the proxy; call Addr() for the HTTPS_PROXY value.
-func New(allowHosts []string) (*Proxy, error) {
+func New(allowHosts []string) (*Proxy, error) { return NewWithDenyHook(allowHosts, nil) }
+
+// NewWithDenyHook is New plus a callback run (on the connection's goroutine)
+// with the host of every refused request, so a refusal can be audited.
+func NewWithDenyHook(allowHosts []string, onDeny func(host string)) (*Proxy, error) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, fmt.Errorf("egress proxy listen: %w", err)
@@ -53,6 +57,7 @@ func New(allowHosts []string) (*Proxy, error) {
 		ln:     ln,
 		allow:  normalizeHosts(allowHosts),
 		dialer: net.Dialer{Timeout: 10 * time.Second},
+		onDeny: onDeny,
 	}
 	p.upstream = func(network, addr string) (net.Conn, error) { return p.dialer.Dial(network, addr) }
 	p.wg.Add(1)

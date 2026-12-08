@@ -41,3 +41,30 @@ func TestClaudeSandboxSetting(t *testing.T) {
 		})
 	}
 }
+
+func TestClaudeSandboxNetworkSetting(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	project, _ := filepath.EvalSymlinks(t.TempDir())
+	write := func(body string) {
+		if err := os.WriteFile(GlobalPath(), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("")
+	if got := SnapshotClaudeSandbox(project); got.Network != "off" || len(got.AllowHosts) != 0 {
+		t.Fatalf("default network must be off, got %+v", got)
+	}
+	write("[claude_sandbox]\nnetwork = \"allowlist\"\nallow_hosts = [\"github.com\", \".npmjs.org\", \"*\", \"https://x\"]\n")
+	got := SnapshotClaudeSandbox(project)
+	if got.Network != "allowlist" || len(got.AllowHosts) != 2 || got.Note == "" {
+		t.Fatalf("allowlist with two valid hosts and a note for the invalid ones, got %+v", got)
+	}
+	write("[claude_sandbox]\nnetwork = \"open\"\n[claude_sandbox.projects.\"" + project + "\"]\nnetwork = \"off\"\n")
+	if got := SnapshotClaudeSandbox(project); got.Network != "off" {
+		t.Fatalf("project override must win, got %+v", got)
+	}
+	write("[claude_sandbox]\nnetwork = \"wide\"\n")
+	if got := SnapshotClaudeSandbox(project); got.Network != "off" || got.Note == "" {
+		t.Fatalf("junk network must fail closed with a note, got %+v", got)
+	}
+}

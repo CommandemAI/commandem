@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 
+	"github.com/CommandemAI/commandem/internal/egressproxy"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/sandbox"
@@ -28,10 +30,43 @@ type claudeChatSandbox struct {
 	readDenials []string
 	// notes are extra facts for the spawn notice (cache fallbacks).
 	notes []string
+	// network is the pinned owner setting ("off", "allowlist", "open");
+	// proxyAddr is the per-chat egress proxy ("" when network is open) and
+	// allowHosts the hosts it admits.
+	network    string
+	proxyAddr  string
+	allowHosts []string
 	// lifted: the owner turned the sandbox off (global policy.toml, pinned
 	// when the chat spawned). The launch is unconfined and says so.
 	lifted  bool
 	setting policy.ClaudeSandbox
+}
+
+// claudeModelHosts are the hosts the claude process itself needs: the model
+// API, sign-in and token refresh, plus a custom ANTHROPIC_BASE_URL host.
+func claudeModelHosts() []string {
+	hosts := []string{"api.anthropic.com", ".anthropic.com", ".claude.com", ".claude.ai"}
+	if bu := os.Getenv("ANTHROPIC_BASE_URL"); bu != "" {
+		if u, err := url.Parse(bu); err == nil && u.Hostname() != "" {
+			hosts = append(hosts, u.Hostname())
+		}
+	}
+	return hosts
+}
+
+// claudeChatNetworkNotice describes the pinned network posture for the spawn
+// notice. The limits are stated, not implied: loopback ports stay reachable and
+// name resolution still goes through the system resolver.
+func claudeChatNetworkNotice(p claudeChatSandbox) string {
+	switch p.network {
+	case "open":
+		return "Network egress is not confined by this profile (owner network=open)."
+	case "allowlist":
+		return "Network: model API hosts plus the owner allow list (" + strings.Join(p.allowHosts, ", ") +
+			") through a per-chat proxy; other outbound connections are refused. Loopback ports stay reachable, DNS uses the system resolver, ssh and tools that ignore HTTPS_PROXY fail."
+	}
+	return "Network: only the model API hosts, through a per-chat proxy; other outbound connections are refused. " +
+		"Loopback ports stay reachable, DNS uses the system resolver, ssh and tools that ignore HTTPS_PROXY fail."
 }
 
 // claudeChatLiftNotice is the spawn notice for an owner-lifted sandbox.
@@ -117,7 +152,7 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 		cleanup()
 		return ctx, nil, errors.New("Claude Plan requires scratch outside the workspace")
 	}
-	prepared := claudeChatSandbox{roots: []string{profile, resolved}, temp: resolved, setting: setting}
+	prepared := claudeChatSandbox{roots: []string{profile, resolved}, temp: resolved, setting: setting, network: setting.Network}
 	if opts.Mode != "plan" {
 		prepared.roots = append(prepared.roots, workspace)
 		prepared.readDenials = laneReadDenials(home, profile)
@@ -129,6 +164,33 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 	if err := sandbox.ValidateApprovedRoots(prepared.roots); err != nil {
 		cleanup()
 		return ctx, nil, err
+	}
+	if prepared.network != "open" {
+		prepared.allowHosts = append([]string(nil), setting.AllowHosts...)
+		hosts := claudeModelHosts()
+		if prepared.network == "allowlist" {
+			hosts = append(hosts, prepared.allowHosts...)
+		} else {
+			prepared.allowHosts = nil
+		}
+		proxy, err := egressproxy.NewWithDenyHook(hosts, func(host string) {
+			_ = appendAuditStrict(auditEntry{
+				Project: opts.WorkingDir, Tool: "claude_chat_network", Kind: "sandbox", Decision: "refused",
+				Agent: "claude", Mode: opts.Mode, Reason: "egress refused: " + host,
+			})
+		})
+		if err != nil {
+			cleanup()
+			return ctx, nil, fmt.Errorf("start Claude chat egress proxy: %w", err)
+		}
+		prepared.proxyAddr = proxy.Addr()
+		inner := cleanup
+		cleanup = func() { _ = proxy.Close(); inner() }
+	} else {
+		_ = appendAuditStrict(auditEntry{
+			Project: opts.WorkingDir, Tool: "claude_chat_network", Kind: "sandbox", Decision: "lifted",
+			Agent: "claude", Mode: opts.Mode, Reason: "owner network=open: " + setting.Source,
+		})
 	}
 	return context.WithValue(ctx, claudeChatSandboxKey{}, prepared), cleanup, nil
 }
