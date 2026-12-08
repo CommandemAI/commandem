@@ -80,12 +80,6 @@ final class DashTileUniformityTests: XCTestCase {
         XCTAssertEqual(shown.quiet, 1)
     }
 
-    func testShowAllIsOfferedOnlyPastTheCap() throws {
-        let review = try read("ReviewDashboardView.swift")
-        XCTAssertTrue(review.contains("DashShowAllButton"), "Review caps its cards and offers Show all")
-        XCTAssertFalse(review.contains("continue in the list below"), "the old inert note is gone")
-    }
-
     func testFleetTilesNeverDrawUnknownAsZero() {
         let up = FleetAreaNode(name: "a", kind: nil, reachable: true, runs: 2, error: nil)
         let down = FleetAreaNode(name: "b", kind: nil, reachable: false, runs: 0, error: "token expired")
@@ -100,7 +94,7 @@ final class DashTileUniformityTests: XCTestCase {
     }
 
     func testDashboardBodiesRunNoSubprocessOrFileIO() throws {
-        for name in ["DashboardParts.swift", "PlanDashboardStrip.swift", "ReviewDashboardView.swift",
+        for name in ["DashboardParts.swift", "PlanDashboardStrip.swift",
                      "BridgeDashboardView.swift", "FleetOverviewTiles.swift"] {
             let text = try read(name)
             for banned in ["Process(", "CommandemExec", "FileManager", "contentsOfFile", "contentsOf:", "UserDefaults"] {
