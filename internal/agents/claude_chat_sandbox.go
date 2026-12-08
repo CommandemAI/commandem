@@ -2,6 +2,8 @@ package agents
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -38,6 +40,7 @@ type claudeChatSandbox struct {
 	// allowHosts the hosts it admits.
 	network    string
 	proxyAddr  string
+	proxyCred  string // per-chat Basic proxy credential
 	allowHosts []string
 	// lifted: the owner turned the sandbox off (global policy.toml, pinned
 	// when the chat spawned). The launch is unconfined and says so.
@@ -92,10 +95,14 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 	// confined agent cannot write, once per spawn. A lift is audited here.
 	setting := policy.SnapshotClaudeSandbox(opts.WorkingDir)
 	if setting.Lifted() {
-		_ = appendAuditStrict(auditEntry{
+		// A lift nobody can audit is refused: the sandbox stays the owner's
+		// decision only while that decision is on the record.
+		if err := appendAuditStrict(auditEntry{
 			Project: opts.WorkingDir, Tool: "claude_chat_sandbox", Kind: "sandbox", Decision: "lifted",
 			Agent: "claude", Mode: opts.Mode, Reason: "owner lift: " + setting.Source,
-		})
+		}); err != nil {
+			return ctx, nil, fmt.Errorf("Claude chat sandbox lift refused: cannot write the policy audit row: %w", err)
+		}
 		return context.WithValue(ctx, claudeChatSandboxKey{}, claudeChatSandbox{lifted: true, setting: setting}), func() {}, nil
 	}
 	if !claudeSandboxAvailable() {
@@ -187,12 +194,18 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 		} else {
 			prepared.allowHosts = nil
 		}
-		proxy, err := egressproxy.NewWithDenyHook(hosts, func(host string) {
-			_ = appendAuditStrict(auditEntry{
+		secret := make([]byte, 24)
+		if _, err := rand.Read(secret); err != nil {
+			cleanup()
+			return ctx, nil, fmt.Errorf("create Claude chat proxy credential: %w", err)
+		}
+		prepared.proxyCred = hex.EncodeToString(secret)
+		proxy, err := egressproxy.NewWithOptions(egressproxy.Options{Allow: hosts, Credential: prepared.proxyCred, OnDeny: func(host string) {
+			auditSandbox(auditEntry{
 				Project: opts.WorkingDir, Tool: "claude_chat_network", Kind: "sandbox", Decision: "refused",
 				Agent: "claude", Mode: opts.Mode, Reason: "egress refused: " + host,
 			})
-		})
+		}})
 		if err != nil {
 			cleanup()
 			return ctx, nil, fmt.Errorf("start Claude chat egress proxy: %w", err)
@@ -201,10 +214,13 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 		inner := cleanup
 		cleanup = func() { _ = proxy.Close(); inner() }
 	} else {
-		_ = appendAuditStrict(auditEntry{
+		if err := appendAuditStrict(auditEntry{
 			Project: opts.WorkingDir, Tool: "claude_chat_network", Kind: "sandbox", Decision: "lifted",
 			Agent: "claude", Mode: opts.Mode, Reason: "owner network=open: " + setting.Source,
-		})
+		}); err != nil {
+			cleanup()
+			return ctx, nil, fmt.Errorf("Claude chat network lift refused: cannot write the policy audit row: %w", err)
+		}
 	}
 	return context.WithValue(ctx, claudeChatSandboxKey{}, prepared), cleanup, nil
 }
@@ -346,4 +362,12 @@ func ensureClaudeChatDirectory(path string) error {
 		return err
 	}
 	return sandbox.ValidateApprovedRoots([]string{path})
+}
+
+// auditSandbox records a sandbox decision that cannot stop the request it
+// describes (a refused egress). A failed write is reported, never dropped.
+func auditSandbox(e auditEntry) {
+	if err := appendAuditStrict(e); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: warning: could not write the policy audit row for %s: %v\n", e.Reason, err)
+	}
 }

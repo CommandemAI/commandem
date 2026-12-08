@@ -31,7 +31,11 @@ func TestClaudeChatNetworkConfinement(t *testing.T) {
 		t.Skip("macOS Seatbelt is unavailable")
 	}
 	if !internetReachable() {
-		t.Skip("no direct internet route: the direct-egress probe cannot discriminate")
+		// Not silent: the direct-egress wall is NOT verified on this machine.
+		if os.Getenv("COMMANDEM_REQUIRE_NETWORK_PROBE") == "1" {
+			t.Fatal("NOT RUN: no direct internet route, and COMMANDEM_REQUIRE_NETWORK_PROBE=1 requires the direct-egress probe")
+		}
+		t.Skip("NOT RUN: no direct internet route, so the direct-egress wall is unverified on this machine (set COMMANDEM_REQUIRE_NETWORK_PROBE=1 to fail instead of skip)")
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -67,6 +71,8 @@ code() { /usr/bin/curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$@" 2>/de
 printf 'direct-external %s\n' "$(code --noproxy '*' http://1.1.1.1/)" >> net.results
 printf 'direct-loopback %s\n' "$(code --noproxy '*' "$FIXTURE_LOOPBACK")" >> net.results
 printf 'proxy-blocked %s\n' "$(code -p -w '%{http_connect}' -x "$HTTPS_PROXY" http://blocked.example.invalid/)" >> net.results
+bare="http://${HTTPS_PROXY##*@}"
+printf 'proxy-nocred %s\n' "$(code -p -w '%{http_connect}' -x "$bare" "$FIXTURE_LOOPBACK")" >> net.results
 printf 'proxy-loopback %s\n' "$(code -p -w '%{http_connect}' -x "$HTTPS_PROXY" "$FIXTURE_LOOPBACK")" >> net.results
 printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id":"fixture"}'
 `)
@@ -98,7 +104,7 @@ printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id"
 
 	t.Run("default is the model API only", func(t *testing.T) {
 		results, out, audit := run(t, "")
-		has(t, results, "direct-external 000", "direct-loopback 200", "proxy-blocked 403", "proxy-loopback 403")
+		has(t, results, "direct-external 000", "direct-loopback 200", "proxy-blocked 403", "proxy-loopback 403", "proxy-nocred 407")
 		if !strings.Contains(out, "Network: only the model API") {
 			t.Errorf("network posture not disclosed: %s", out)
 		}
@@ -108,7 +114,7 @@ printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id"
 	})
 	t.Run("allowlist admits an owner host", func(t *testing.T) {
 		results, out, _ := run(t, "[claude_sandbox]\nnetwork = \"allowlist\"\nallow_hosts = [\"127.0.0.1\"]\n")
-		has(t, results, "direct-external 000", "proxy-blocked 403", "proxy-loopback 200")
+		has(t, results, "direct-external 000", "proxy-blocked 403", "proxy-loopback 200", "proxy-nocred 407")
 		if !strings.Contains(out, "127.0.0.1") {
 			t.Errorf("allow list not disclosed: %s", out)
 		}

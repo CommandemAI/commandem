@@ -197,6 +197,7 @@ func TestClaudeConfinedLaneVerbsAndReads(t *testing.T) {
 	writeF(t, fake, `#!/bin/sh
 case "$1" in --version) echo fixture; exit 0;; esac
 IFS= read -r request || exit 2
+export COMMANDEM_SLOT_MAX_LOAD=off COMMANDEM_SLOT_MAX_WAIT=30s
 check() {
     label="$1"; shift
     if "$@" >> probe.log 2>&1; then printf '%s pass\n' "$label" >> probe.results; else printf '%s fail\n' "$label" >> probe.results; fi
