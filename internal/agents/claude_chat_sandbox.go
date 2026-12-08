@@ -160,7 +160,14 @@ func (p *claudeChatSandbox) addLanePaths(repoPath, workspace, home, supportRoot 
 			}
 		}
 	} else {
-		p.protected = append(p.protected, filepath.Join(workspace, ".git"))
+		// An ordinary repository: the workspace grant already covers .git, so
+		// commits work. Keep the paths that run code or redirect it outside
+		// the agent's reach: hooks, config and the packed ref file (and the
+		// lock files git renames over them).
+		git := filepath.Join(workspace, ".git")
+		for _, name := range []string{"hooks", "config", "config.lock", "packed-refs", "packed-refs.lock"} {
+			p.protected = append(p.protected, filepath.Join(git, name))
+		}
 	}
 
 	buildBase := filepath.Join(home, "Library", "Caches")
