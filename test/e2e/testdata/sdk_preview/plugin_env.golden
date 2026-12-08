@@ -1,0 +1,9 @@
+# Whole SDK Preview environment from a scrubbed HOME/PATH invocation.
+# The managed control additionally passes one manifest-declared variable.
+COMMANDEM_BIN=<BIN>
+COMMANDEM_PLUGIN=1
+COMMANDEM_PLUGIN_API=1
+COMMANDEM_REGISTRY_DIR=<SUPPORT>/projects
+COMMANDEM_SUPPORT_DIR=<SUPPORT>
+HOME=<HOME>
+PATH=<PATH>
