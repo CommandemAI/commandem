@@ -193,12 +193,15 @@ type permGate struct {
 	// session (policy.LoadGlobalPinned). Mission m-9f0d252a.
 	globalPin policy.GlobalSnapshot
 
-	// projectPin is the project commandem.toml [policy] as this session first
-	// decided a call. The agent can write that file, so a rule it adds
-	// mid-session must not take effect until a new session. It is taken lazily
-	// (workingDir is set after construction) at the first decision, which
-	// precedes any edit the agent makes through this gate. projectPinMu guards
-	// it. Mission m-9f0d252a.
+	// projectPin is the project commandem.toml [policy] as it stood when this
+	// session spawned (bindWorkingDir). The agent can write that file, so
+	// DELETING a deny or ask rule there must not loosen this session; the pin
+	// keeps every start-time deny/ask. (An added allow is already inert:
+	// policy.effective ignores repository allow.) Taking it at spawn matters
+	// because in Full/bypass tiers only Bash is gated, so "Edit the file, then
+	// Bash" would otherwise reach its first gated decision on an already loosened
+	// file. pinnedProject takes it lazily only for a gate nobody bound.
+	// projectPinMu guards it. Mission m-9f0d252a.
 	projectPinMu sync.Mutex
 	projectPin   policy.ProjectSnapshot
 
@@ -2231,8 +2234,17 @@ func makePermGateDir() (string, error) {
 	return dir, nil
 }
 
+// bindWorkingDir sets the gate's project directory and pins that project's
+// policy at the same moment (session spawn).
+func (g *permGate) bindWorkingDir(dir string) {
+	g.workingDir = dir
+	g.projectPinMu.Lock()
+	g.projectPin = policy.SnapshotProject(dir)
+	g.projectPinMu.Unlock()
+}
+
 // pinnedProject returns this session's project policy snapshot, taking it on
-// first use (or when the working directory changed).
+// first use only when bindWorkingDir never ran (or the directory changed).
 func (g *permGate) pinnedProject() policy.ProjectSnapshot {
 	g.projectPinMu.Lock()
 	defer g.projectPinMu.Unlock()

@@ -464,14 +464,20 @@ func (s GlobalSnapshot) Load() Policy {
 }
 
 // ProjectSnapshot is the project's commandem.toml [policy] as one chat
-// session found it at start. The repository file is writable by the agent
-// itself, so without a pin an allow rule it appended mid-session would
-// auto-approve its next call. It mirrors GlobalSnapshot.Load exactly: deny and
-// ask rules are the union of the start and the current file (an edit may
-// tighten this session at once, never loosen it), allow and unsafe_allow are
-// the intersection (an addition waits for the next session; a removal applies
-// at once), and a policy that was unreadable at start stays failed for the
-// whole session. Mission m-9f0d252a.
+// session found it at spawn. The repository file is writable by the agent
+// itself, so without a pin it could DELETE a deny or ask rule mid-session and
+// loosen its own next call. (An allow it adds is already inert: effective()
+// ignores repository allow.) Load follows GlobalSnapshot.Load (deny and ask are
+// the union of start and now, allow and unsafe_allow the intersection) with
+// three differences: there is no start/now digest shortcut (the union and
+// intersection are idempotent on an unchanged file); there is no floor_mode
+// handling (retired, and a repository can never lift the floor); and a
+// current read error returns the current file as is (the live error already
+// fails the decision closed). A policy unreadable at start stays failed for
+// the session, as for the global pin. Because repository allow is inert, the
+// allow/unsafe_allow intersections currently change no decision; they are kept
+// so the pin stays correct if repository allow ever gains authority.
+// Mission m-9f0d252a.
 type ProjectSnapshot struct {
 	dir string
 	pol Policy
