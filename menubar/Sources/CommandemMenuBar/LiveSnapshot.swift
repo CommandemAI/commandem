@@ -3024,7 +3024,7 @@ enum LiveSnapshot {
     /// The three website clickable-window screens (Chat, Bridge, Review) through
     /// the real entry points: the project Chat tab and the hosted work panes.
     @MainActor
-    private static func captureClickWindow(model: CommandemModel) async {
+    private static func captureClickWindow(model: CommandemModel) async -> Bool {
         func settle(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
         // Midnight, dark, set explicitly on the prefs and on the window itself
         // (the earlier run rendered light content inside dark chrome).
@@ -3033,6 +3033,19 @@ enum LiveSnapshot {
         HarnessPrefs.store.set("midnight", forKey: ThemePrefs.presetKey)
         HarnessPrefs.store.set("dark", forKey: ThemePrefs.modeKey)
         ClickWindowCapture.install()
+        let priorReviewDiff = ClickWindowCapture.reviewDiff
+        let priorBlankReview = ReviewDiffPaneDocs.plantBlankDocument
+        defer {
+            ClickWindowCapture.reviewDiff = priorReviewDiff
+            ReviewDiffPaneDocs.plantBlankDocument = priorBlankReview
+        }
+        // Review's preview input suppresses live diff loading. Without a
+        // matching preview diff the selected receipt stays on “Reading the diff”.
+        ClickWindowCapture.reviewDiff = .ready(ReviewDiffSnapshotCatalog.diff)
+        ReviewDiffPaneDocs.plantBlankDocument = planted("review-blank")
+        if ReviewDiffPaneDocs.plantBlankDocument {
+            log("PLANTED review-blank -- the Review capture must refuse an empty diff")
+        }
         if let w = mainWindow() {
             // App-wide too: the VM is in Light mode, and AppKit text views (the Plan list) took it.
             NSApp.appearance = NSAppearance(named: .darkAqua)
@@ -3061,7 +3074,7 @@ enum LiveSnapshot {
         model.queueWindowCommand("overview", because: "snapshot-capture")
         await settle(2.0)
         let name = model.projects.first(where: { $0.name == "Harbor Desk" })?.name ?? model.projects.first?.name
-        guard let name else { log("clickwindow: no project loaded"); return }
+        guard let name else { log("clickwindow: no project loaded"); return false }
         model.navigate(to: name)
         model.pendingWindowCommand = "clickwindowCapture:single"   // one pane, one toolbar
         await settle(1.5)
@@ -3138,8 +3151,9 @@ enum LiveSnapshot {
             await settle(3.0)
             capture(ClickWindowCapture.expandSquadron ? "cw-squadron-detail" : "cw-bridge-expanded")
             model.pendingWindowCommand = WorkPane.closeCommand
-            return
+            return true
         }
+        var reviewOK = true
         // Dual pane is the default view; the single-pane captures stay as variants. Each combination
         // of sidebar (collapsed, expanded) and panes (dual, single) is one capture per screen.
         for (command, sbSuffix) in (ClickWindowCapture.onlyStates ? [] : [("sidebar:compact", ""), ("sidebar:expanded", "-expanded")]) {
@@ -3199,7 +3213,25 @@ enum LiveSnapshot {
                 await settle(1.0)
                 model.pendingWindowCommand = WorkPane.review.command
                 await settle(3.0)
-                capture("cw-review" + suffix)
+                let reviewName = "cw-review" + suffix
+                if let window = mainWindow(), let root = window.contentView,
+                   let nodes = try? setupNodes(root) {
+                    let hasDiff = nodes.contains { node in
+                        let nativeText = (node as? NSTextView)?.string ?? ""
+                        return nativeText.contains("@@ -40,7") || setupTexts(node).contains { $0.contains("@@ -40,7") }
+                    }
+                    let actions = Set(nodes.filter { setupRole($0) == .button }.flatMap { setupTexts($0) })
+                    if hasDiff && actions.contains("Merge") && actions.contains("Reject") {
+                        capture(reviewName, window: window)
+                        log("Review evidence: \(reviewName) displays the diff and Merge/Reject actions")
+                    } else {
+                        log("FAILING: Review scene \(reviewName): diff=\(hasDiff) merge=\(actions.contains("Merge")) reject=\(actions.contains("Reject"))")
+                        reviewOK = false
+                    }
+                } else {
+                    log("FAILING: Review scene \(reviewName): could not inspect the assembled window")
+                    reviewOK = false
+                }
                 model.pendingWindowCommand = WorkPane.closeCommand
                 await settle(0.5)
             }
@@ -3209,6 +3241,7 @@ enum LiveSnapshot {
                                      resetChats: resetChats, arrange: { await arrange(dual: $0, left: $1, right: $2) })
         }
         model.pendingWindowCommand = "clickwindowCapture:single"
+        return reviewOK
     }
 
     /// Composites every window this process has on screen over the main window (menus, popovers and
@@ -3957,7 +3990,7 @@ enum LiveSnapshot {
             // Website clickable window: only the Chat, Bridge and Review captures,
             // at the fixed window size, with fixture projects. Harness-only.
             if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "clickwindow" {
-                await captureClickWindow(model: model)
+                guard await captureClickWindow(model: model) else { exit(2) }
                 NSApp.terminate(nil)
                 return
             }
