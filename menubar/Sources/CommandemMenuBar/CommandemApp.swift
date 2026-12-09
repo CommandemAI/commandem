@@ -1490,6 +1490,7 @@ struct CommandemApp: App {
         }
         // commandem://chat/open?lane=<@name|lane key|provider@UUID> -- select the
         // lane's project and focus its chat tab; a gone lane flashes "not found".
+        if CLIChatOpenRoute.handle(url, model: model) { return }
         if ChatOpenRoute.isChatOpen(url) {
             if let ref = ChatOpenRoute.laneRef(url) {
                 ChatOpenRoute.open(ref: ref, model: model)

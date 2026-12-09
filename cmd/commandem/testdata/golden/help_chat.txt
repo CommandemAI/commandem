@@ -5,6 +5,7 @@ Usage:
   commandem chat [command]
 
 Available Commands:
+  open           Open a visible tab in the running macOS app from the owner Terminal.
   switch-account Move one live chat lane to another account: the app restarts its proxy on that account and resumes the session, without relaunching.
 
 Flags:
