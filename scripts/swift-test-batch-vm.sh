@@ -68,6 +68,10 @@ echo "commandem: swift-test-batch-vm run took $((SECONDS - start))s (guest exit 
 sum="$out/summary.txt"
 if [ ! -f "$sum" ]; then echo "commandem: swift-test-batch-vm FAILED (harness): no summary.txt came back from the VM (see the vm-run message above)" >&2; exit 70; fi
 cat "$sum"
+# Slow-test budget (roadmap 1305.49): list Swift tests over 10 s from the
+# fetched cohort logs and keep the run's list beside them. Never changes the
+# batch result.
+python3 "$repo/scripts/swift-slow-tests.py" --log-dir "$out" "$out"/*.log || true
 line="$(grep '^swift-test-batch-vm:' "$sum" | tail -1)"
 green=1
 for c in ${BATCH_COHORTS:-ordinary relaunch snapshot}; do
