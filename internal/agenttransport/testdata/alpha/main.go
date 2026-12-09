@@ -145,6 +145,9 @@ func main() {
 		case "fixture/late":
 			late = &request
 		case "fixture/hang":
+		case "fixture/reply-and-exit":
+			answer(request.ID, request.Params)
+			os.Exit(42)
 		case "fixture/exit":
 			os.Exit(42)
 		case "fixture/badframe":
