@@ -472,6 +472,10 @@ type ChatOpts struct {
 	// direct library callers never inherit this display capability implicitly.
 	PagedHistoryDisplay bool
 	Fork                bool // with ResumeID: branch into a NEW session (--fork-session)
+	// FallbackModel is the model (or comma-separated list) Claude falls back to
+	// when the chat's model is overloaded (--fallback-model). Empty leaves the
+	// owner's policy.toml preference in charge; default off. Disclosed at spawn.
+	FallbackModel string
 	// Persona is the agent definition applied to this tab (claude only; see
 	// ChatPersona). nil = the exact prior argv.
 	Persona *ChatPersona
@@ -1782,6 +1786,8 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 			argv = append(argv, "--no-session-persistence")
 		}
 		argv = append(argv, personaArgs(opts.Persona)...)
+		extraArgs, _ := claudeSessionExtras(opts)
+		argv = append(argv, extraArgs...)
 		argv, hookErr := watermarkChatArgs(opts, TierHookArgs(argv, tierCommand))
 		if hookErr != nil {
 			return nil, nil, nil, false, hookErr
@@ -2362,6 +2368,10 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 	// So: skip the peek entirely for a fresh session, and bound it with a
 	// read deadline when resuming.
 	discloseClaudeSandbox := func() {
+		_, extraNotices := claudeSessionExtras(opts)
+		for _, text := range extraNotices {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text})
+		}
 		for _, text := range claudeSandboxSpawnNotices(ctx, opts, gate != nil) {
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text})
 		}
