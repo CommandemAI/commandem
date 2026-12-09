@@ -36,7 +36,9 @@ import (
 // Schema 12 fences older writers that do not understand pending report claims
 // and relaunch delivery records. Restamping preserves both records as written.
 // Schema 13 fences writers that do not enforce the durable member lane route.
-const CurrentSchemaVersion = 13
+// Schema 14 fences writers that would drop Member.ReadyReport (added
+// additively in 875aa98d6 without a stamp).
+const CurrentSchemaVersion = 14
 
 // BaseSchemaVersion identifies pre-handoff records.
 const BaseSchemaVersion = 3
