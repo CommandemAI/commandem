@@ -433,6 +433,33 @@ func (p *claudeChatSandbox) addPrimaryCheckoutRoots(workspace, common, home stri
 		for _, name := range []string{"hooks", "config", "config.lock"} {
 			p.protected = append(p.protected, filepath.Join(rc, name))
 		}
+		// Gap 1 (Mission m-f3cedb8a): `git worktree add` writes the new
+		// slot's gitdir and commondir, which the any-name pointer pattern
+		// refused. Swap that pattern for literal guards on the slots that
+		// exist at spawn: existing slots cannot be repointed, and a slot the
+		// chat creates itself is writable.
+		if pattern, err := sandbox.WorktreePointerPattern(common); err == nil {
+			patterns := p.patterns[:0]
+			for _, pat := range p.patterns {
+				if pat != pattern {
+					patterns = append(patterns, pat)
+				}
+			}
+			p.patterns = patterns
+		}
+		if slots, err := os.ReadDir(filepath.Join(rc, "worktrees")); err == nil {
+			for _, slot := range slots {
+				if !slot.IsDir() {
+					continue
+				}
+				for _, name := range []string{"commondir", "gitdir", "config.worktree"} {
+					for _, base := range []string{common, rc} {
+						path := filepath.Join(base, "worktrees", slot.Name(), name)
+						p.protected = append(p.protected, path, path+".lock")
+					}
+				}
+			}
+		}
 	}
 	p.widened = fmt.Sprintf("Primary checkout landing roots: %d (git common dir, this repository's worktrees, SwiftPM and Go caches, /tmp/claude-*).", len(roots))
 	return nil
