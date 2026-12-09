@@ -140,6 +140,10 @@ func TestClaudeChatFloorPrimaryCheckoutRoots(t *testing.T) {
 			filepath.Join(slotA, "landed.txt"),
 			filepath.Join(slotB, "landed.txt"),
 			filepath.Join(primary, ".git", "probe"),
+			filepath.Join(primary, ".git", "packed-refs.lock"),
+			filepath.Join(primary, ".git", "packed-refs"),
+			filepath.Join(primary, ".git", "ORIG_HEAD.lock"),
+			filepath.Join(primary, ".git", "CHERRY_PICK_HEAD"),
 		} {
 			if err := write(p, path); err != nil {
 				t.Errorf("primary-checkout floor refused a landing write %s: %v", path, err)
@@ -149,6 +153,8 @@ func TestClaudeChatFloorPrimaryCheckoutRoots(t *testing.T) {
 			filepath.Join(foreign, "x.txt"),
 			filepath.Join(ssh, "key"),
 			filepath.Join(primary, ".git", "hooks", "pre-commit"),
+			filepath.Join(primary, ".git", "config"),
+			filepath.Join(primary, ".git", "config.lock"),
 		} {
 			if err := write(p, path); err == nil {
 				t.Errorf("primary-checkout floor allowed %s", path)
