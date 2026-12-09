@@ -27,7 +27,7 @@ struct RunMonitorView: View {
         let _ = RenderWatch.tick("RunMonitorView", context: renderContext)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Label("Agent Runs", systemImage: "gauge.with.dots.needle.67percent")
+                Label("Agent Work", systemImage: "gauge.with.dots.needle.67percent")
                     .font(.title2).bold()
                 if !inFlight.isEmpty {
                     Text("\(inFlight.count) running")
@@ -160,7 +160,7 @@ struct RunMonitorView: View {
 
     private func killAll() async {
         _ = await RunBrake.stopAll(model: model)
-        model.flash("Stopped all runs (halt between turns)")
+        model.flash("Stopped all work (halt between turns)")
         await load()
     }
 }

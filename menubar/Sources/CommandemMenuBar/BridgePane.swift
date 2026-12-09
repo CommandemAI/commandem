@@ -454,7 +454,7 @@ struct BridgePaneView: View {
         busy = true
         Task {
             let r = await RunBrake.stopAll(model: model)
-            model.flash(r.ok ? "Stopping all runs" : "Stop all runs failed: \(String(r.combined.prefix(160)))")
+            model.flash(r.ok ? "Stopping all work" : "Stop all runs failed: \(String(r.combined.prefix(160)))")
             busy = false
             await reload()
         }
@@ -464,7 +464,7 @@ struct BridgePaneView: View {
         busy = true
         Task {
             let r = await RunBrake.allowAgain(model: model)
-            model.flash(r.ok ? "Runs are allowed again" : "Allow runs again failed: \(String(r.combined.prefix(160)))")
+            model.flash(r.ok ? "Work is allowed again" : "Allow runs again failed: \(String(r.combined.prefix(160)))")
             busy = false
             await reload()
         }

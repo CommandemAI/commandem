@@ -242,8 +242,8 @@ struct SidebarAgentRunsPanel: View {
                 Button { Task { await refresh() } } label: {
                     Image(systemName: "arrow.clockwise")
                 }
-                .buttonStyle(.borderless).help("Refresh agent runs")
-                .accessibilityLabel("Refresh agent runs")
+                .buttonStyle(.borderless).help("Refresh agent work")
+                .accessibilityLabel("Refresh agent work")
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             .themedSurface(.surface, fallback: .bar)
@@ -259,7 +259,7 @@ struct SidebarAgentRunsPanel: View {
             }
             if ordered.isEmpty && !loading {
                 ContentUnavailableCompat(
-                    title: queue.error == nil ? "No agent runs" : "Agent runs unavailable", systemImage: "tray",
+                    title: queue.error == nil ? "No agent work" : "Agent work unavailable", systemImage: "tray",
                     description: queue.error ?? "Queued and active work will appear here.")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

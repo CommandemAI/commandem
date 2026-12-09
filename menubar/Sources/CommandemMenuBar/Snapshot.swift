@@ -4656,7 +4656,7 @@ enum Snapshot {
             CommandPaletteView(model: m, selection: .constant(nil), appCommands: [
                 PaletteCommand(title: "Peer review inbox") {},
                 PaletteCommand(title: "Plan") {},
-                PaletteCommand(title: "Agent runs") {},
+                PaletteCommand(title: "Agent work") {},
                 PaletteCommand(title: "Engineering health") {},
             ])
         }

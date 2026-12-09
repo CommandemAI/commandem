@@ -1853,7 +1853,7 @@ struct HomeFleetFeed: View {
     }
     private func killAll() async {
         _ = await RunBrake.stopAll(model: model)
-        model.flash("Stopped all runs (halt between turns)"); await pollFast()
+        model.flash("Stopped all work (halt between turns)"); await pollFast()
     }
 }
 

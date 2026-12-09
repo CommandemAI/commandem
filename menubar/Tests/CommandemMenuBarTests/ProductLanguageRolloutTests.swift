@@ -85,6 +85,8 @@ final class ProductLanguageRolloutTests: XCTestCase {
     /// and iOS apps.
     struct BannedLabelConfig: Decodable {
         let phrases: [String]
+        /// Phrases the Swift scan adds (Go and Kotlin help text still says "agent runs" in places).
+        let swift_phrases: [String]?
         let account_words: String
         let allowlist: [String]
         let exemptions: [Exemption]?
@@ -123,7 +125,7 @@ final class ProductLanguageRolloutTests: XCTestCase {
     /// never do.
     static func bannedLabelHits(in source: String, config: BannedLabelConfig) -> [(line: Int, text: String)] {
         func re(_ p: String) -> NSRegularExpression? { try? NSRegularExpression(pattern: p, options: .caseInsensitive) }
-        let phrases = config.phrases.compactMap { re($0.replacingOccurrences(of: " ", with: "\\s+")) }
+        let phrases = (config.phrases + (config.swift_phrases ?? [])).compactMap { re($0.replacingOccurrences(of: " ", with: "\\s+")) }
         let profile = re(#"\bprofiles?\b"#)
         let account = re(config.account_words)
         // The fleet orchestrator is the Admiral; the old name Commander is a hidden alias and a stored

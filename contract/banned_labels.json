@@ -11,6 +11,12 @@
     "\"stop runs\"",
     "Gemini \\(API key, legacy\\)"
   ],
+  "swift_phrases": [
+    "\"(no )?agent runs( unavailable)?\"",
+    "\"refresh agent runs\"",
+    "\"(stopping|stopped) all runs",
+    "\"runs are allowed again\""
+  ],
   "account_words": "\\b(accounts?|sign[- ]?in|sign[- ]?out|log ?in|provider)\\b",
   "allowlist": [],
   "exemptions": [

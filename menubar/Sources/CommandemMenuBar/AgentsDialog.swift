@@ -46,7 +46,7 @@ struct AgentsView: View {
             HStack {
                 if !inPane {
                     Image(systemName: "brain").font(.title2)
-                    Text("Agent runs").font(.title2).bold()
+                    Text("Agent work").font(.title2).bold()
                 }
                 Spacer()
                 if loading || working {
@@ -56,7 +56,7 @@ struct AgentsView: View {
                     Task { await refresh() }
                 } label: { Image(systemName: "arrow.clockwise") }
                 .buttonStyle(.borderless).help("Refresh")
-                .accessibilityLabel("Refresh agent runs")
+                .accessibilityLabel("Refresh agent work")
                 .keyboardShortcut("r", modifiers: .command)
                 if !inPane {
                     Button("Close") { dismiss() }
@@ -86,13 +86,13 @@ struct AgentsView: View {
                 }
                 .disabled(awaiting.isEmpty || working)
                 Button(role: .destructive) {
-                    Task { await runVerb(RunBrake.stopAllArguments, "Stopping all runs") }
+                    Task { await runVerb(RunBrake.stopAllArguments, "Stopping all work") }
                 } label: {
                     Label(RunBrake.stopAllTitle, systemImage: "stop.fill")
                 }
                 .disabled(working)
                 Button {
-                    Task { await runVerb(RunBrake.allowAgainArguments, "Runs are allowed again") }
+                    Task { await runVerb(RunBrake.allowAgainArguments, "Work is allowed again") }
                 } label: {
                     Label(RunBrake.allowAgainTitle, systemImage: "arrow.uturn.left")
                 }
@@ -111,7 +111,7 @@ struct AgentsView: View {
             // Live runs feed.
             if runs.isEmpty && !loading {
                 ContentUnavailableCompat(
-                    title: queue.error == nil ? "No agent runs" : "Agent runs unavailable",
+                    title: queue.error == nil ? "No agent work" : "Agent work unavailable",
                     systemImage: "tray",
                     description: queue.error ?? "Enqueue work with `commandem enqueue <project> \"<task>\"` to populate this view.")
                     .frame(maxHeight: .infinity)
