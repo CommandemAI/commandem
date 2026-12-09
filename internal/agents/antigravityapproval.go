@@ -432,7 +432,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 				// a reason; no hit runs as an ordinary Full call, disclosed
 				// below.
 				note, hits := namedStopFor(eff, g.workingDir, "Bash", "", cmd, false, false)
-				if note == "" && classifierBlind(cmd) {
+				if note == "" && !provablyReadOnlyNamed(cmd) {
 					note = "cannot resolve the target near a protected path"
 				}
 				if note != "" {

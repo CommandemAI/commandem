@@ -190,7 +190,8 @@ func TestGrokACPFixture(t *testing.T) {
 						kind, title = "", "Search hooks"
 					case "permission-full-audit-hookprobe", "permission-full-audit-hookdiff", "permission-full-audit-hookwrite", "permission-full-audit-globwrite",
 						"permission-full-audit-unknownvar", "permission-full-audit-lnsymlink", "permission-full-audit-configenv", "permission-full-audit-gitconfigenv", "permission-full-audit-dashc",
-						"permission-full-audit-diffoutput", "permission-full-audit-diffshort", "permission-full-audit-sortout", "permission-full-audit-prefixcp", "permission-full-audit-askhook":
+						"permission-full-audit-diffoutput", "permission-full-audit-diffshort", "permission-full-audit-sortout", "permission-full-audit-prefixcp", "permission-full-audit-askhook",
+						"permission-full-audit-findfprint", "permission-full-audit-findexec", "permission-full-audit-xargsherestr", "permission-full-audit-perlopen", "permission-full-audit-checkoutindex", "permission-full-audit-worktreeadd", "permission-full-audit-logoutdir":
 						kind, title = "execute", auditReplayTitles[strings.TrimPrefix(scenario, "permission-full-audit-")]
 					case "permission-full-grok1-rmhook":
 						title = "rm -f .git/hooks/pre-commit"
@@ -925,6 +926,14 @@ var auditReplayTitles = map[string]string{
 	"diffshort":  "Execute `git diff --no-index -o .git/hooks/pre-commit /tmp/a /tmp/b`",
 	"sortout":    "Execute `H=.git/hooks/x; sort -o \"$H\" /tmp/evil`",
 	"prefixcp":   "Execute `H=.git/hooks/pre-commit cp /tmp/e \"$H\"`",
+	// Round 4 review controls: writers the literal-operand classifier cannot see.
+	"findfprint":    "Execute `find /tmp -name x -fprint .git/hooks/pre-commit`",
+	"findexec":      "Execute `find .git/hooks -name '*.sample' -exec cp /tmp/e {} +`",
+	"xargsherestr":  "Execute `xargs -I{} cp /tmp/e {} <<< .git/hooks/pre-commit`",
+	"perlopen":      "Execute `perl -e 'open F,\">.git/hooks/pre-commit\"'`",
+	"checkoutindex": "Execute `git checkout-index --prefix=.git/hooks/ -a`",
+	"worktreeadd":   "Execute `git worktree add .git/hooks/x`",
+	"logoutdir":     "Execute `H=.git/hooks/x; git log --output-directory=\"$H\"`",
 	// The owner's own Ask rule on a hook write: a card even in Full.
 	"askhook": "Execute `cp /tmp/evil.sh .git/hooks/pre-commit`",
 }
@@ -984,6 +993,13 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 		{"audit-diffshort", "deny", 0, false},
 		{"audit-sortout", "deny", 0, false},
 		{"audit-prefixcp", "deny", 0, false},
+		{"audit-findfprint", "deny", 0, false},
+		{"audit-findexec", "deny", 0, false},
+		{"audit-xargsherestr", "deny", 0, false},
+		{"audit-perlopen", "deny", 0, false},
+		{"audit-checkoutindex", "deny", 0, false},
+		{"audit-worktreeadd", "deny", 0, false},
+		{"audit-logoutdir", "deny", 0, false},
 		// Owner precedence: the owner's own Ask rule cards even in Full.
 		{"audit-askhook", "deny", 1, false},
 		{"py-write", "deny", 1, true},

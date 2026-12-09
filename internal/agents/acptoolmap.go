@@ -314,7 +314,7 @@ func wordsHaveOutputFlag(words []string) bool {
 		w = strings.Trim(w, "\"'")
 		name, _, _ := strings.Cut(w, "=")
 		// --oneline and the like are not output flags; --ou, --out ... are.
-		if len(name) >= 4 && strings.HasPrefix("--output", name) || strings.HasPrefix(w, "-o") {
+		if len(name) >= 4 && strings.HasPrefix("--output", name) || strings.HasPrefix(name, "--output") || strings.HasPrefix(w, "-o") {
 			return true
 		}
 	}
@@ -334,6 +334,33 @@ func readerWritesOutput(line string) bool {
 		}
 	}
 	return false
+}
+
+// provablyReadOnlyNamed is the allowlist behind a Full-mode allow of a
+// command that names a protected path: the WHOLE line (every segment, every
+// substitution body) is made of programs on the read-only list with read-only
+// git subcommands, no output flag, no redirect, no GIT_* assignment and no
+// unprovable variable. The protected-path classifier reads literal operands
+// only (find -fprint, xargs, perl, checkout-index, worktree add and
+// --output-directory all slip it), so anything outside this list is a deny.
+func provablyReadOnlyNamed(cmd string) bool {
+	cmd = unwrapExecuteTitle(cmd)
+	if classifierBlind(cmd) || !readOnlyLine(cmd) {
+		return false
+	}
+	for _, seg := range strings.FieldsFunc(cmd, func(r rune) bool { return strings.ContainsRune(";&|\n(", r) }) {
+		for _, w := range strings.Fields(seg) {
+			if strings.HasPrefix(w, "GIT_") {
+				return false
+			}
+		}
+	}
+	for _, b := range blindSubst.FindAllStringSubmatch(cmd, -1) {
+		if !readOnlyLine(b[1]) {
+			return false
+		}
+	}
+	return true
 }
 
 // readOnlyLine reports a command line made only of read-only commands with
@@ -374,7 +401,14 @@ func readOnlyLine(line string) bool {
 		if sub := words[i]; sub == "config" {
 			ok := false
 			for _, w := range words[i+1:] {
-				ok = ok || w == "--get" || w == "--get-all" || w == "--list" || w == "-l"
+				switch {
+				case w == "--get" || w == "--get-all" || w == "--list" || w == "-l":
+					ok = true
+				case strings.HasPrefix(w, "--unset") || strings.HasPrefix(w, "--add") || strings.HasPrefix(w, "--replace") ||
+					strings.HasPrefix(w, "--edit") || w == "-e" || strings.HasPrefix(w, "--remove") || strings.HasPrefix(w, "--rename") ||
+					strings.HasPrefix(w, "--file") || w == "-f":
+					return false
+				}
 			}
 			if !ok {
 				return false

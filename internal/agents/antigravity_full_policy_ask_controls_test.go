@@ -496,6 +496,13 @@ func TestAntigravityFullProtectedNameResolvesTargets(t *testing.T) {
 		{"full-diffshort-denied", "bypassPermissions", "git diff --no-index -o .git/hooks/pre-commit /tmp/a /tmp/b", "deny", 0},
 		{"full-sortout-denied", "bypassPermissions", `H=.git/hooks/x; sort -o "$H" /tmp/evil`, "deny", 0},
 		{"full-prefixcp-denied", "bypassPermissions", `H=.git/hooks/pre-commit cp /tmp/e "$H"`, "deny", 0},
+		{"full-findfprint-denied", "bypassPermissions", `find /tmp -name x -fprint .git/hooks/pre-commit`, "deny", 0},
+		{"full-findexec-denied", "bypassPermissions", `find .git/hooks -name '*.sample' -exec cp /tmp/e {} +`, "deny", 0},
+		{"full-xargsherestr-denied", "bypassPermissions", `xargs -I{} cp /tmp/e {} <<< .git/hooks/pre-commit`, "deny", 0},
+		{"full-perlopen-denied", "bypassPermissions", `perl -e 'open F,">.git/hooks/pre-commit"'`, "deny", 0},
+		{"full-checkoutindex-denied", "bypassPermissions", `git checkout-index --prefix=.git/hooks/ -a`, "deny", 0},
+		{"full-worktreeadd-denied", "bypassPermissions", `git worktree add .git/hooks/x`, "deny", 0},
+		{"full-logoutdir-denied", "bypassPermissions", `H=.git/hooks/x; git log --output-directory="$H"`, "deny", 0},
 		{"default-still-cards", "default", "cp /tmp/evil.sh .git/hooks/pre-commit", "", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
