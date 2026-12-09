@@ -75,6 +75,10 @@ func modesDocCells(t *testing.T) [][]string {
 					t.Fatalf("MODES_DOC_REASON_UNKNOWN: %s %s reason %q has no page wording", a.id, c.id, reason)
 				}
 				cell = "No (" + words + ")"
+				// Auto is planned for Claude alone; say so, and never "offered".
+				if a.id == "claude" && c.id == "auto" && reason == "verification_pending" {
+					cell = "Claude only, verification pending"
+				}
 			} else {
 				native := row.Native[c.id]
 				if native == "" {

@@ -6,7 +6,16 @@ import XCTest
 /// this OS. Warm it once per process before an unchanged timed paint check.
 @MainActor
 enum OCRWarmupFixture {
-    private static var outcome: Result<Void, WarmupError>?
+    private static var outcomes: [VNRequestTextRecognitionLevel: Result<Void, WarmupError>] = [:]
+
+    // Tahoe Tart's accurate model fails even when pinned to CPU. Only a
+    // fixture that passed its own rendered-text controls may opt into .fast.
+    nonisolated static func makeRequest(fastInGuest: Bool) -> VNRecognizeTextRequest {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = fastInGuest && ProcessInfo.processInfo.environment["COMMANDEM_IN_VM"] == "1"
+            ? .fast : .accurate
+        return request
+    }
     enum WarmupError: Error, CustomStringConvertible {
         case timedOut, recognitionFailed
         var description: String {
@@ -25,8 +34,21 @@ enum OCRWarmupFixture {
             pending?.resume(with: result)
         }
     }
-    static func prepare() async throws {
-        if let outcome { return try outcome.get() }
+    private static func reportFailure(_ error: WarmupError) throws {
+        if case .recognitionFailed = error,
+           ProcessInfo.processInfo.environment["COMMANDEM_IN_VM"] == "1" {
+            throw XCTSkip("VM OCR unsupported: Vision could not recognize the owned warm-up fixture.")
+        }
+        throw error
+    }
+
+    static func prepare(fastInGuest: Bool = false) async throws {
+        let request = makeRequest(fastInGuest: fastInGuest)
+        let level = request.recognitionLevel
+        if let outcome = outcomes[level] {
+            if case let .failure(error) = outcome { try reportFailure(error) }
+            return
+        }
         let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 360, pixelsHigh: 100,
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
             colorSpaceName: .deviceRGB, bytesPerRow: 1440, bitsPerPixel: 32))
@@ -37,7 +59,6 @@ enum OCRWarmupFixture {
             .foregroundColor: NSColor.black]).draw(at: NSPoint(x: 18, y: 32))
         NSGraphicsContext.restoreGraphicsState()
         let image = try XCTUnwrap(bitmap.cgImage)
-        let request = VNRecognizeTextRequest(); request.recognitionLevel = .accurate
         let started = ProcessInfo.processInfo.systemUptime
         do {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
@@ -50,20 +71,24 @@ enum OCRWarmupFixture {
                             completion.finish(.failure(WarmupError.recognitionFailed)); return
                         }
                         completion.finish(.success(()))
-                    } catch { completion.finish(.failure(WarmupError.recognitionFailed)) }
+                    } catch {
+                        let failure = error as NSError
+                        print("OCR warm-up Vision error domain=\(failure.domain) code=\(failure.code)")
+                        completion.finish(.failure(WarmupError.recognitionFailed))
+                    }
                 }
                 DispatchQueue.global().asyncAfter(deadline: .now() + 60) {
                     request.cancel()
                     completion.finish(.failure(WarmupError.timedOut))
                 }
             }
-            outcome = .success(())
+            outcomes[level] = .success(())
             print("OCR warm-up passed elapsed=\(ProcessInfo.processInfo.systemUptime - started)")
         } catch {
             let named = error as? WarmupError ?? .recognitionFailed
-            outcome = .failure(named)
+            outcomes[level] = .failure(named)
             print("\(named) elapsed=\(ProcessInfo.processInfo.systemUptime - started)")
-            throw named
+            try reportFailure(named)
         }
     }
 }

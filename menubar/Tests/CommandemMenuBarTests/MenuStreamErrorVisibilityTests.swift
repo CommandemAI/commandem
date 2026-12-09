@@ -6,7 +6,10 @@ import XCTest
 
 @MainActor
 final class MenuStreamErrorVisibilityTests: XCTestCase {
-    func testSourceErrorStaysVisibleWhileTransportIsConnected() throws {
+    func testSourceErrorStaysVisibleWhileTransportIsConnected() async throws {
+        if ProcessInfo.processInfo.environment["COMMANDEM_IN_VM"] == "1" {
+            try await OCRWarmupFixture.prepare(fastInGuest: true)
+        }
         _ = NSApplication.shared
         let suite = "commandem-audit-menu-" + UUID().uuidString
         let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
@@ -49,8 +52,7 @@ final class MenuStreamErrorVisibilityTests: XCTestCase {
                 try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(
                     to: root.appendingPathComponent(connected ? "connected.png" : "disconnected.png"))
             }
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
+            let request = OCRWarmupFixture.makeRequest(fastInGuest: true)
             try VNImageRequestHandler(cgImage: image).perform([request])
             let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
             XCTAssertTrue(text.contains(message), "Source error hidden with connected=\(connected); captured text: \(text)")
