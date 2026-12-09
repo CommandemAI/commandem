@@ -7,7 +7,11 @@ final class ChatHeaderMenuTests: XCTestCase {
     func testHeaderMenuKeepsEveryActionReachable() {
         let items = ChatHeaderMenu.items(browseAvailable: true, browsing: false,
                                          hasCheckScope: false, checksDisabled: false)
-        XCTAssertEqual(items.map(\.id), ["browse", "checks"])
+        XCTAssertEqual(items.map(\.id), ["browse", "checks", "raw"])
+        XCTAssertEqual(items.last?.title, "Show raw stream")
+        XCTAssertEqual(ChatHeaderMenu.items(browseAvailable: true, browsing: false, hasCheckScope: false,
+                                            checksDisabled: false, rawShown: true).last?.title,
+                       "Show formatted chat")
         XCTAssertTrue(items.allSatisfy(\.enabled))
         let scoped = ChatHeaderMenu.items(browseAvailable: false, browsing: false,
                                           hasCheckScope: true, checksDisabled: true)

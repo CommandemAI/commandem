@@ -8,10 +8,12 @@ enum ChatHeaderMenu {
     struct Item: Equatable { let id: String; let title: String; let enabled: Bool }
 
     static func items(browseAvailable: Bool, browsing: Bool,
-                      hasCheckScope: Bool, checksDisabled: Bool) -> [Item] {
+                      hasCheckScope: Bool, checksDisabled: Bool,
+                      rawShown: Bool = false) -> [Item] {
         [Item(id: "browse", title: "Browse saved history", enabled: browseAvailable && !browsing),
          Item(id: "checks",
               title: hasCheckScope ? "Mission checks and Debrief\u{2026}" : "Mission checks\u{2026}",
-              enabled: !checksDisabled)]
+              enabled: !checksDisabled),
+         Item(id: "raw", title: rawShown ? "Show formatted chat" : "Show raw stream", enabled: true)]
     }
 }
