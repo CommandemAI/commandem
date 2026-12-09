@@ -203,6 +203,8 @@ struct AdmiralToolbarButton: View {
     @ObservedObject var store: AdmiralStatusStore = .shared
     @ObservedObject var panel: AdmiralPanelState
     @ObservedObject private var greeting = AdmiralLaunchGreetingStore.shared
+    /// Observed so the tooltip follows a remapped global shortcut.
+    @ObservedObject private var shortcuts = AdmiralShortcutSettings.shared
 
     var body: some View {
         icon
@@ -231,7 +233,7 @@ struct AdmiralToolbarButton: View {
         .buttonStyle(.borderless)
         .foregroundStyle(panel.isOpen ? Color.accentColor : .secondary)
         .accessibilityIdentifier("commandcenter.toolbar.admiral")
-        .help("\(AdmiralBranding.name): the master orchestrator. Cmd-Shift-.")
+        .help(AdmiralHotkeyHelp.toolbar(global: shortcuts.selection))
     }
 }
 
@@ -259,6 +261,8 @@ struct AdmiralPanelSurface<Chat: View>: View {
     let isPinned: Bool
     let setPinned: (Bool) -> Void
     let close: () -> Void
+    /// Reloads the Admiral chat tab in place (nil hides the button, e.g. no host chat yet).
+    var reload: (() -> Void)? = nil
     @ViewBuilder let chat: () -> Chat
 
     var body: some View {
@@ -317,10 +321,16 @@ struct AdmiralPanelSurface<Chat: View>: View {
             .foregroundStyle(isPinned ? Color.accentColor : .secondary)
             .accessibilityIdentifier("admiral.panel.pin")
             .help(isPinned ? "Unpin: Escape steps the panel down again" : "Pin: keep the panel open while you work")
+            if let reload {
+                Button(action: reload) { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.borderless).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("admiral.panel.reload")
+                    .help(AdmiralHotkeyHelp.reload)
+            }
             Button(action: close) { Image(systemName: "xmark") }
                 .buttonStyle(.borderless).foregroundStyle(.secondary)
                 .accessibilityIdentifier("admiral.panel.close")
-                .help("Close (Cmd-Shift-.)")
+                .help(AdmiralHotkeyHelp.close)
         }
         .padding(.horizontal, Space.md).padding(.top, Space.sm)
     }
@@ -394,7 +404,8 @@ struct AdmiralPanelHost<Content: View>: View {
                         registry.chat(project: h, key: ns, agent: registry.viewState(project: h, key: ns).chatAgent).pendingDraft = text
                     }
                 },
-                isPinned: panel.isPinned, setPinned: { panel.setPinned($0) }, close: { panel.close() }) {
+                isPinned: panel.isPinned, setPinned: { panel.setPinned($0) }, close: { panel.close() },
+                reload: host.flatMap { h in AdmiralTab.storedNamespace.map { ns in { AdmiralReload.request(registry.viewState(project: h, key: ns)) } } }) {
                 if let h = host, let ns = AdmiralTab.storedNamespace {
                     ChatTabHost(project: h, model: model, paneChat: nil,
                                 chatState: registry.viewState(project: h, key: ns),

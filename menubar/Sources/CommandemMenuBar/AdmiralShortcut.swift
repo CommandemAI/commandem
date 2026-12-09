@@ -125,6 +125,29 @@ struct AdmiralShortcutSettingsRow: View {
     }
 }
 
+/// Tooltip text for the Admiral controls. The global shortcut is an input, never
+/// a literal, so a remap shows up the next time the view re-renders.
+enum AdmiralHotkeyHelp {
+    static let inWindowToggle = "Cmd-Shift-."
+
+    static func toolbar(global: AdmiralShortcutChord?) -> String {
+        var text = "\(AdmiralBranding.name): the master orchestrator. \(inWindowToggle)"
+        if let global { text += " (\(global.label) from anywhere)" }
+        return text
+    }
+
+    /// The close button names only the in-window toggle; the global chord opens.
+    static let close = "Close (\(inWindowToggle))"
+
+    static let reload = "Reload Tab: restart the Admiral chat view"
+}
+
+/// Reload Tab: bumps the chat tab's reload nonce, which remounts the chat pane.
+/// A counter bump only; no preference write, no I/O on the render path.
+enum AdmiralReload {
+    @MainActor static func request(_ state: ProjectViewState) { state.chatReloadNonce &+= 1 }
+}
+
 struct AdmiralMenuItemLabel: View {
     let unread: Int
     let shortcut: AdmiralShortcutChord?
