@@ -1,0 +1,14 @@
+CoordinatorBinding: lane_key, member_id
+Event: at, detail, kind, member, origin_move, seq
+GateRegression: at, diff_stat, head
+Handoff: at, from, to
+Member: account, agent, blocked_reason, branch, brief_id, build_label, chat_address, claims, cost_usd, departure_head, dismissed, enrolled_by, fail_first_claimed, first_beat_at, gate_regression, heartbeat_at, id, in_process, joined_at, lane_key, last_pass_gate_revision, last_pass_head, leader, leave_reason, left_at, loadout, model, owner_wait_started_at, paths, pid, pid_started, pool_reason, prior_status, ready_at, ready_head, ready_report, relaunch_delivery, role, run_id, session_id, status, stop_requested_at, stopped_at, stopped_reason, subagent_key, subagent_task_id, task, task_ref, tokens, track, workbench_dir
+OriginChatMove: from_address, from_tab, to_label, to_tab
+PendingReport: address, created_at, items, note_id, project, text
+PlannedTask: attempts, board_state, check, claimed_at, claimed_by, done_at, holder, holder_address, mission_task_ref, ref, result, state, task_id, title, unassigned
+RelaunchDelivery: attempt, chat_address, launch_id, session_id, staged, task_ref
+ReportBatch: at, id, keys, lines
+ReportItem: at, key, kind, member, text
+Span: from, status, to
+Squadron: closed_at, coordinator, coordinator_binding, created_at, events, finished_at, handle, handoffs, id, members, mission_ref, origin_chat, origin_chat_tab, pending_report, planned_tasks, project, queue, report_batches, reported, schema_version, staff_seat_lanes, standing, swarm_id, title, trusted_member_lanes
+TaskQueue: consecutive_failures, enabled, finished_at, pause_reason, paused_at
