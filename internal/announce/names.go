@@ -211,6 +211,8 @@ func setNameWithTrace(b NameBinding, trace *mailboxLockTrace, rebind bool) (Name
 	if b.LaneKey == "" {
 		b.LaneKey = b.PreferenceKey
 	}
+	// Writers emit the unique-lane form: a pane key is its tab 0.
+	b.PreferenceKey, b.LaneKey = CanonicalLaneKey(b.PreferenceKey), CanonicalLaneKey(b.LaneKey)
 	if b.CreatedAt.IsZero() {
 		b.CreatedAt = time.Now().UTC()
 	}
@@ -307,8 +309,12 @@ func readNames(path string) ([]NameBinding, error) {
 		// session address or live process can change that binding.
 		if b.LaneKey == "" {
 			b.LaneKey = b.PreferenceKey
-			registry.Bindings[i] = b
 		}
+		// Additive migration on read: an older file that stored the bare
+		// pane key reads as that pane's tab 0, and the next write persists
+		// the new form. No field is renamed or repurposed.
+		b.PreferenceKey, b.LaneKey = CanonicalLaneKey(b.PreferenceKey), CanonicalLaneKey(b.LaneKey)
+		registry.Bindings[i] = b
 		if !validBinding(b) || seen[b.Name] {
 			return nil, errors.New("announce: invalid or duplicate lane name binding")
 		}
@@ -511,7 +517,7 @@ func NameForPreferenceKey(preferenceKey string) string {
 	}
 	best := ""
 	for _, b := range bindings {
-		if b.AliasFor == "" && b.PreferenceKey == preferenceKey && (best == "" || b.Name < best) {
+		if b.AliasFor == "" && SameLaneKey(b.PreferenceKey, preferenceKey) && (best == "" || b.Name < best) {
 			best = b.Name
 		}
 	}
