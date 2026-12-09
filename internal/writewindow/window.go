@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -212,11 +213,20 @@ func (s Store) access(project string, next State, reason string, opts HoldOption
 	}
 
 	unlock, err := lock(p)
+	readOnly := false
 	if err != nil {
-		return Lease{}, err
+		// A sandboxed chat may not create the lease's .lck file (write-windows/
+		// is not one of its lane stores). A read then runs without the lock:
+		// it never writes, and a corrupt lease is reported, not quarantined.
+		// Transitions keep the lock requirement.
+		if writing || !errors.Is(err, fs.ErrPermission) {
+			return Lease{}, err
+		}
+		readOnly = true
+		unlock = func() {}
 	}
 	defer unlock()
-	current, err := load(p, project, writing)
+	current, err := load(p, project, writing, readOnly)
 	if err != nil {
 		return current, err
 	}
@@ -272,7 +282,7 @@ func (s Store) access(project string, next State, reason string, opts HoldOption
 	return want, nil
 }
 
-func load(path, project string, writing bool) (Lease, error) {
+func load(path, project string, writing, readOnly bool) (Lease, error) {
 	fi, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return Lease{}, nil
@@ -291,6 +301,9 @@ func load(path, project string, writing bool) (Lease, error) {
 		SchemaVersion int `json:"schema_version"`
 	}
 	if err := json.Unmarshal(data, &header); err != nil {
+		if readOnly {
+			return Lease{}, fmt.Errorf("corrupt write window %s (read without a lock): %w", path, err)
+		}
 		return quarantine(path, err)
 	}
 	newer := header.SchemaVersion > schemaVersion
@@ -308,6 +321,9 @@ func load(path, project string, writing bool) (Lease, error) {
 	}
 	if newer {
 		return Lease{}, fmt.Errorf("%w (schema %d): %v", ErrNewerSchema, header.SchemaVersion, err)
+	}
+	if readOnly {
+		return Lease{}, fmt.Errorf("corrupt write window %s (read without a lock): %w", path, err)
 	}
 	return quarantine(path, err)
 }
