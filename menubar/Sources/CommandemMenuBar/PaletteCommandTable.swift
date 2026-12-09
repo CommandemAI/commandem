@@ -68,7 +68,7 @@ enum PaletteTable {
     /// Work panes with no palette row of their own, each with the reason.
     static let paneExemptions: [WorkPane: String] = [
         .agents: "alias: the command routes to the Bridge, which has a row",
-        .usage: "reached from Provider usage (Monitor > Providers > Usage details)",
+        .usage: "reached from Provider usage (Bridge > Providers > Usage details)",
         .branchReview: "replaced by Review; the frozen reviewMerge command is for deep links",
         .replay: "needs a run id; opened from a run, never bare",
         .context: "needs a run id; opened from a run, never bare",
