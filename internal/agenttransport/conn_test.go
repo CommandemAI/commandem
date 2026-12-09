@@ -558,3 +558,27 @@ func TestCallReplyDuringWriterShutdown(t *testing.T) {
 		})
 	}
 }
+
+func TestTwoFixturesReplySurvivesChildExit(t *testing.T) {
+	for _, p := range fixturePins {
+		t.Run(p.name, func(t *testing.T) {
+			f := startFixture(t, p, context.Background(), Limits{}, "normal")
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			const method = "fixture/reply-and-exit"
+			params := json.RawMessage(`{"reply":"before exit"}`)
+			reply, err := f.conn.Call(ctx, method, params)
+			if err != nil || string(reply) != string(params) {
+				t.Fatalf("expected final reply %s, got %s, %v", params, reply, err)
+			}
+			awaitDone(t, f.conn)
+			var exit *exec.ExitError
+			if err := f.conn.Err(); !errors.Is(err, ErrChildExit) || !errors.As(err, &exit) || exit.ExitCode() != 42 {
+				t.Fatalf("expected subsequent child exit 42, got %v", err)
+			}
+			if !hasFixtureMethod(readFixtureRecords(t, f.log), "recv", method) {
+				t.Fatal("final request was never delivered")
+			}
+		})
+	}
+}
