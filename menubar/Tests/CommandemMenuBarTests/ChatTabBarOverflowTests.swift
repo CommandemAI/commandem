@@ -179,7 +179,7 @@ final class ChatTabBarOverflowTests: XCTestCase {
         XCTAssertFalse(container.overflowButtonHiddenForTesting)
         let searchFrame = container.overflowButtonFrameForTesting
         XCTAssertGreaterThan(searchFrame.width, 0)
-        XCTAssertEqual(container.scrollViewFrameForTesting.maxX + ChatTabBarContainerView.searchLeadGap, searchFrame.minX, accuracy: 0.5)
+        XCTAssertLessThanOrEqual(container.scrollViewFrameForTesting.maxX + ChatTabBarContainerView.searchLeadGap, searchFrame.minX + 0.5)
         let addFrame = container.addButtonFrameForTesting
         XCTAssertEqual(searchFrame.maxX, addFrame.minX - 2, accuracy: 0.5)
         XCTAssertTrue(container.bounds.contains(addFrame))
@@ -197,15 +197,17 @@ final class ChatTabBarOverflowTests: XCTestCase {
         XCTAssertFalse(container.overflowButtonHiddenForTesting)
         let searchFrame = container.overflowButtonFrameForTesting
         let addFrame = container.addButtonFrameForTesting
+        let strip = container.scrollViewFrameForTesting
 
         let crowded = ChatTabSearchSnapshotCatalog.items()
         apply(container, items: crowded, selected: crowded[0].id)
         container.layoutSubtreeIfNeeded()
         XCTAssertTrue(container.overflowing)
         XCTAssertFalse(container.overflowButtonHiddenForTesting)
-        XCTAssertEqual(container.overflowButtonFrameForTesting, searchFrame)
+        XCTAssertEqual(container.overflowButtonFrameForTesting.maxX, searchFrame.maxX, accuracy: 0.5)
+        XCTAssertGreaterThanOrEqual(container.overflowButtonFrameForTesting.width, searchFrame.width, "a count widens the chip leftward")
         XCTAssertEqual(container.addButtonFrameForTesting, addFrame)
-        XCTAssertEqual(container.scrollViewFrameForTesting.maxX + ChatTabBarContainerView.searchLeadGap, searchFrame.minX, accuracy: 0.5)
+        XCTAssertEqual(container.scrollViewFrameForTesting, strip, "the reserved slot keeps the strip still")
     }
 
     /// The search chip matches the strip's chrome: the same height as a tab chip, vertically
@@ -262,6 +264,24 @@ final class ChatTabBarOverflowTests: XCTestCase {
         XCTAssertTrue(container.overflowButtonHiddenForTesting)
         XCTAssertFalse(container.addButtonHiddenForTesting)
         XCTAssertTrue(container.bounds.contains(container.addButtonFrameForTesting))
+    }
+
+    /// Owner screenshot 2026-12-09: with every tab visible the search chip drew a
+    /// wide empty capsule (width reserved for a "999+" count it was not showing)
+    /// that read as a blank tab. With no count it hugs its chevron; the reserved
+    /// slot, the strip and "+" do not move.
+    func testSearchChipWithNoHiddenTabsHugsItsChevron() {
+        let container = ChatTabBarContainerView()
+        let window = mount(container, width: 1200)
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        apply(container, items: ownerScreenshotItems(), selected: 0)
+        container.layoutSubtreeIfNeeded()
+        XCTAssertFalse(container.overflowing)
+        XCTAssertEqual(container.overflowButtonTitleForTesting, "")
+        let chip = container.overflowButtonFrameForTesting
+        XCTAssertEqual(chip.width, ChatTabBarContainerView.overflowButtonWidth, accuracy: 0.5,
+                       "no count, so no empty space beside the chevron")
+        XCTAssertEqual(chip.maxX, container.addButtonFrameForTesting.minX - 2, accuracy: 0.5)
     }
     func testOverflowControlNamesTheNumberOfHiddenTabs() throws {
         let container = ChatTabBarContainerView()
