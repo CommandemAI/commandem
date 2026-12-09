@@ -1,0 +1,87 @@
+// Package autogate decides one tool call for a Claude chat running in its own
+// Auto permission mode (owner scope, 2026-12-08). Commandem answers only where
+// the owner's rules say something; everything else is left to Claude's own
+// classifier.
+package autogate
+
+import (
+	"github.com/CommandemAI/commandem/internal/agentpolicy"
+	"github.com/CommandemAI/commandem/internal/policy"
+)
+
+// Answer is the hook's reply.
+type Answer string
+
+const (
+	Allow Answer = "allow"
+	Deny  Answer = "deny"
+	Ask   Answer = "ask"
+	// Defer returns no decision, so Claude's Auto classifier decides.
+	Defer Answer = "defer"
+)
+
+// Decision is an answer and the rule behind it.
+type Decision struct {
+	Answer Answer
+	Rule   string // the deciding entry; empty for Defer
+	Source string // floor, global, project, named, publishing; empty for Defer
+}
+
+// Decide answers one call, in this order: an unlifted floor-tier named entry,
+// a policy Deny that is hard (below) and recognized publishing deny; an
+// unlifted approval-tier named entry and a policy Ask ask; an explicit owner
+// or project Allow allows; anything else defers to Claude's classifier.
+//
+// "Hard" is the floor Full mode keeps: every Deny from the owner or a project,
+// a ProtectedFloor entry, the code-level floor checks (hook bypass, a nested
+// commandem agent) and an unreadable policy. The liftable floor entries Full
+// allows (git push, gh, curl, wget, WebFetch) defer instead.
+func Decide(eff policy.Effective, q agentpolicy.ProtectedQuery) Decision {
+	named, hit := agentpolicy.NamedVerdict(eff, q)
+	if named == "deny" {
+		return Decision{Answer: Deny, Rule: hit.Entry, Source: "named"}
+	}
+	verdict, rule := "", policy.Rule{}
+	switch {
+	case q.Tool == "Bash" && q.Command != "":
+		verdict, rule = eff.Test(q.Command)
+	case q.Tool == "WebFetch":
+		verdict, rule = eff.Test("WebFetch")
+	}
+	if verdict == "deny" && hardDeny(rule) {
+		return Decision{Answer: Deny, Rule: rule.Entry, Source: rule.Source}
+	}
+	if q.Tool == "Bash" {
+		if hits := agentpolicy.PublishingMatch("Bash", q.Command); len(hits) > 0 {
+			return Decision{Answer: Deny, Rule: hits[0].Name, Source: "publishing"}
+		}
+	}
+	if named == "ask" {
+		return Decision{Answer: Ask, Rule: hit.Entry, Source: "named"}
+	}
+	if verdict == "ask" {
+		return Decision{Answer: Ask, Rule: rule.Entry, Source: rule.Source}
+	}
+	if verdict == "allow" && rule.Entry != "" && (rule.Source == "global" || rule.Source == "project") {
+		return Decision{Answer: Allow, Rule: rule.Entry, Source: rule.Source}
+	}
+	return Decision{Answer: Defer}
+}
+
+var liftableFloor = func() map[string]bool {
+	protected := map[string]bool{}
+	for _, e := range policy.ProtectedFloor() {
+		protected[e] = true
+	}
+	out := map[string]bool{}
+	for _, e := range policy.DefaultFloor() {
+		if !protected[e] {
+			out[e] = true
+		}
+	}
+	return out
+}()
+
+func hardDeny(r policy.Rule) bool {
+	return r.Source != "floor" || !liftableFloor[r.Entry]
+}
