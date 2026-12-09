@@ -233,7 +233,7 @@ struct BridgePaneView: View {
         let _ = RenderWatch.tick("BridgeView", context: renderContext.inPane("bridge"))
         let result = fixedInput.map { BridgeLive.Result(input: $0, runProjects: [:]) } ?? loaded
         VStack(alignment: .leading, spacing: 0) {
-            if fixedInput == nil, scope == .all, model.projects.isEmpty, model.projectFeedIssue == nil {
+            if fixedInput == nil, scope == .all, model.showsFirstRunSetup {
                 FirstRunSetupWizard(commandemPath: model.commandemPath) {
                     model.queueWindowCommand("add", because: "first-run setup")
                 }
