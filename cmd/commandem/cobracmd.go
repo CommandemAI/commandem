@@ -1212,7 +1212,7 @@ func subcommands() []*cobra.Command {
 				fs.String("mission", "", "Link a Mission (Project@m-id or m-id) with new or link, making its open tasks available to --task-ref. With beat, update the matching workbench lease's Mission.")
 				fs.String("chat", "", "With link: move the squadron to a stable chat tab identity in the same project.")
 				fs.String("chat-label", "", "With link --chat: the destination tab's display name for the move notice.")
-				fs.String("swarm", "", "With new: link a launched swarm by id.")
+				fs.String("swarm", "", "With new: link a launched squadron by id.")
 				fs.String("to", "", "With handoff or bind: the live member who becomes the coordinator (recorded additively; Lookout follows it).")
 				fs.String("lane-key", "", "With bind: independently verified live lane key for the selected member.")
 				fs.String("confirm", "", "With bind: confirm the exact coordinator change from a matching preview.")
@@ -1283,7 +1283,7 @@ func subcommands() []*cobra.Command {
 		leafCobra("evidence <run-id>", "Export one run's lifecycle, receipt, diffstat, policy decisions, and A2A events as a reviewable JSON bundle.",
 			func(fs *pflag.FlagSet) {
 				fs.String("output", "", "Atomically write the JSON bundle to this path with mode 0600 (default: stdout).")
-				fs.String("swarm", "", "Export one swarm instead of a run: its record, report and per-worker run bundles (id, id prefix or name).")
+				fs.String("swarm", "", "Export one squadron instead of a run: its record, report and per-worker run bundles (id, id prefix or name).")
 				fs.String("mission", "", "List captures from this exact Mission ID in the given project.")
 				fs.String("attach", "", "With --mission, import a finalized PNG or MP4 into the private Mission store.")
 				fs.Bool("json", false, "With --mission, emit Mission capture metadata as JSON.")
@@ -1293,7 +1293,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("all", false, "Stop everything (default when no pattern given).")
 				fs.String("run", "", "Kill exactly this run id.")
 				fs.Bool("clear", false, "Remove the stop sentinel (kills nothing).")
-				fs.String("swarm", "", "Stop one swarm: request its stop and kill its in-flight workers (id, id prefix, or name).")
+				fs.String("swarm", "", "Stop one squadron: request its stop and kill its in-flight workers (id, id prefix, or name).")
 			}, cmdKill)),
 		leafCobra("node", "Run the Outpost: this binary headless on your own always-on box (VPS/home server) -- hosts web + runner, clones repos, BYO subscription. Works with your Mac closed.",
 			func(fs *pflag.FlagSet) {

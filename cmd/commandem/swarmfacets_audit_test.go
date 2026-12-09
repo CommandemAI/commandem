@@ -11,7 +11,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/swarm"
 )
 
-// TestFleetListSurvivesUnreadableRunStore: the Active swarms section is
+// TestFleetListSurvivesUnreadableRunStore: the Active squadrons section is
 // display-only. An agent store that cannot be read must cost that section,
 // never the node listing itself.
 func TestFleetListSurvivesUnreadableRunStore(t *testing.T) {

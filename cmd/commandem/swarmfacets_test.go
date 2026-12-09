@@ -209,7 +209,7 @@ func TestSwarmFacetsFleetOutput(t *testing.T) {
 		t.Fatalf("roster counted as active: %s", out)
 	}
 	code, out = execVerb(t, "fleet")
-	if code != 0 || strings.Contains(out, "Active swarms") {
+	if code != 0 || strings.Contains(out, "Active squadrons") {
 		t.Fatalf("empty section: %d %s", code, out)
 	}
 	facetRun(t, agents.AgentRun{RunID: "live", SwarmID: s.ID, Phase: agents.Executing})
@@ -226,7 +226,7 @@ func TestSwarmFacetsFleetOutput(t *testing.T) {
 		t.Fatalf("capacity: %+v", result.Active)
 	}
 	code, out = execVerb(t, "fleet")
-	if code != 0 || !strings.Contains(out, "Active swarms:") || !strings.Contains(out, "capacity ("+s.ID+"): 1 executing worker") {
+	if code != 0 || !strings.Contains(out, "Active squadrons:") || !strings.Contains(out, "capacity ("+s.ID+"): 1 executing worker") {
 		t.Fatalf("text fleet: %d %s", code, out)
 	}
 }

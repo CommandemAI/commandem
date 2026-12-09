@@ -69,7 +69,7 @@ func TestFirstRunGuideNonProviderSteps(t *testing.T) {
 	}
 
 	// Verbs that need a signed-in agent, the app, or a long-lived process.
-	skip := regexp.MustCompile(`^commandem (runner|approve|autopilot|chat)\b|--help`)
+	skip := regexp.MustCompile(`^commandem (runner|approve|autopilot|chat|account)\b|--help`)
 	// The guide's placeholders map to the fixtures above.
 	replace := strings.NewReplacer("<path>", other, "my-project", "my-project")
 
@@ -106,7 +106,7 @@ func TestFirstRunGuideNonProviderSteps(t *testing.T) {
 			}
 		}
 	}
-	for _, verb := range []string{"scan", "init", "add", "status", "enqueue", "queue", "debrief", "evidence"} {
+	for _, verb := range []string{"scan", "init", "add", "status", "roadmap", "enqueue", "queue", "debrief", "evidence"} {
 		if !ran[verb] {
 			t.Errorf("the guide no longer exercises `commandem %s` (or it was skipped)", verb)
 		}

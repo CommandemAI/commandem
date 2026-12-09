@@ -67,9 +67,9 @@ func maybeDetach(cmd *cobra.Command, verb string) (handled bool, code int) {
 	}
 	fmt.Printf("commandem: %s detached (pid %d) -- it survives this terminal and the menubar app quitting.\n", verb, pid)
 	fmt.Printf("  log:     %s\n", logPath)
-	fmt.Printf("  monitor: commandem queue --watch   (or tail the log)\n")
+	fmt.Printf("  watch:   commandem queue --watch   (or tail the log)\n")
 	if swarmID != "" {
-		fmt.Printf("  swarm:   %s\n", swarmID)
+		fmt.Printf("  squadron: %s\n", swarmID)
 		fmt.Printf("  stop:    commandem kill --swarm %s\n", swarmID)
 	} else {
 		fmt.Printf("  stop:    commandem kill --all\n")

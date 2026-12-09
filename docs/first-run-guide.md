@@ -49,7 +49,20 @@ command takes the project as a positional pattern, for example
 `commandem status my-project`. With nothing running yet, `status` reports the
 project as idle, and says gh data is unavailable if `gh` is not logged in.
 
-## 3. First chat
+## 3. Sign in to one agent
+
+Commandem drives your own agent CLIs under your own accounts. Sign in to one:
+
+```bash
+commandem account login --agent claude   # opens the provider's own sign-in
+commandem account status                 # which accounts are signed in
+```
+
+Use `--agent codex`, `gemini` or `antigravity` for another provider. Sign-in
+happens in the provider's flow; Commandem never sees your password. The app's
+Settings > Accounts shows the same state.
+
+## 4. First chat
 
 Chat is the main way to work. Open the Commandem app, pick the project in the
 sidebar, and use its chat tab. Choose the agent in the picker (Claude, Codex,
@@ -59,7 +72,7 @@ and approve its tool calls as they come.
 `commandem chat <project>` is the same session as a line-delimited JSON stream,
 meant for scripts and the app, not for typing into.
 
-## 4. First queued job with a check
+## 5. First queued job with a check
 
 A queued job runs later, under your rules. The check is the command that must
 pass before the work counts as done. Without one, the receipt says
@@ -98,7 +111,21 @@ commandem autopilot my-project "fix the flaky retry test" \
 only as good as the check you wrote: if it also passes on the unchanged code,
 a pass proves little. Review the branch diff before you merge it.
 
-## 5. Where the evidence shows
+## 6. First Mission
+
+A Mission is the page that holds one piece of work: why it exists, its tasks,
+and how it is known to be done. Add one to the project's roadmap, then link
+the queued job to it:
+
+```bash
+commandem roadmap my-project --add "Retry path has a test"
+commandem roadmap my-project           # lists Missions with their numbers
+```
+
+Pass `--mission <id>` to `enqueue` (step 5) instead of `--no-mission` and the
+run's receipt links back to the Mission, so "done" always says how it is known.
+
+## 7. Where the evidence shows
 
 ```bash
 commandem queue --receipts           # finished runs: cost, duration, reason, branch
@@ -117,11 +144,11 @@ branch is the thing to review and merge. Commandem does not push anything.
 
 ## What this guide was checked against
 
-Steps 1 (CLI half), 2, and the `enqueue`, `queue`, `debrief` and `evidence`
-commands in steps 4 and 5 were run end to end in a scratch home with a sample
+Steps 1 (CLI half), 2, 6 (the roadmap commands), and the `enqueue`, `queue`, `debrief` and `evidence`
+commands in steps 5 and 7 were run end to end in a scratch home with a sample
 repo, and `test/e2e/first_run_guide_test.go` replays them on every e2e run.
 These steps need a signed-in agent (and so a paid or real provider) and were
-not run by that check: the app chat in step 3, `runner`, `approve`, `autopilot`,
+not run by that check: `account login` and the app chat in steps 3 and 4, `runner`, `approve`, `autopilot`,
 and a receipt with a real check result.
 
 ## Next

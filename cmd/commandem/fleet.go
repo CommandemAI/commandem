@@ -107,7 +107,7 @@ func printActiveSwarms(rows []activeSwarm) {
 	if len(rows) == 0 {
 		return
 	}
-	fmt.Println("\nActive swarms:")
+	fmt.Println("\nActive squadrons:")
 	for _, r := range rows {
 		label := r.SwarmID
 		if r.Name != "" {
@@ -173,7 +173,7 @@ func fleetList(jsonOut bool) int {
 	// never the node listing (fleet stays offline-tolerant).
 	live := make([]agents.AgentRun, 0)
 	if local, err := agents.LoadStore(); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: active swarms unavailable: %v\n", err)
+		fmt.Fprintf(os.Stderr, "commandem: active squadrons unavailable: %v\n", err)
 	} else {
 		for _, r := range local.ListRuns() {
 			if r != nil {
