@@ -84,6 +84,26 @@ final class AccountHeadroomRuleTests: XCTestCase {
         XCTAssertTrue(out.allSatisfy(\.reportsUsage))
     }
 
+    func testAccountsSharingTheCurrentSignInAreNeverCandidates() {
+        let rows = [Fx.row("antigravity", "example-account"), Fx.row("antigravity", "other")]
+        let accounts = ["default", "example-account", "other"]
+        let run = { (same: [[String]]) in
+            AccountHeadroom.candidates(provider: "antigravity", current: "default", left: [], rows: rows,
+                                       accounts: accounts, isExcluded: { _, _ in false },
+                                       sameSignIn: same, now: Fx.now).map(\.account)
+        }
+        XCTAssertEqual(run([]), ["other", "example-account"])
+        XCTAssertEqual(run([["default", "example-account"]]), ["other"], "same sign-in shares the limit")
+        XCTAssertEqual(run([["other", "example-account"]]), ["other", "example-account"], "a group without the current account is irrelevant")
+    }
+
+    func testNoticeNamesTheAccountTheProviderRefusedNotTheTabLabel() {
+        let named = "Antigravity quota reached for example-account, resets in 109h20m49s"
+        XCTAssertEqual(AccountLimitSwitchNotice.limitedAccount(reason: named, tabAccount: "default"), "example-account")
+        XCTAssertEqual(AccountLimitSwitchNotice.limitedAccount(reason: "Individual quota reached.", tabAccount: "default"), "default")
+        XCTAssertEqual(AccountLimitSwitchNotice.limitedAccount(reason: "Antigravity quota reached for x.", tabAccount: "default"), "x")
+    }
+
     func testNoRowsAtAllOffersNothingForAReportingProvider() {
         XCTAssertEqual(candidates(nil, accounts: ["default", "work"]), [])
         XCTAssertEqual(candidates([], accounts: ["default", "work"]), [])
