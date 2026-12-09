@@ -26,11 +26,17 @@ func CoordinatorLaneRoots(home, gitCommon string) (roots, allows []string, err e
 const AdmiralAppBundle = "/Applications/Commandem.app"
 
 // AdmiralInstallRoots returns the extra write reach for the Admiral lane
-// only (owner decision 2026-12-09, Mission m-f3cedb8a): the Go install dir
-// (GOBIN, else the first GOPATH entry's bin, else ~/go/bin) as a root, and a
-// regex allow for /Applications/Commandem.app plus build.sh's atomic-swap
-// path Commandem.app.old.<pid>. Nothing else in /Applications is reachable.
-func AdmiralInstallRoots(home string) (gobin string, roots, allows []string, err error) {
+// only (owner decision 2026-12-09, Mission m-f3cedb8a). From the Go install
+// dir (GOBIN, else the first GOPATH entry's bin, else ~/go/bin) only the
+// installed CLI <gobin>/commandem is an exact writable file, plus a regex
+// allow for the installer's staging folders <gobin>/.commandem-install-*
+// (scripts/cli-install-receipt.py builds there and os.replace()s onto the
+// CLI). The rest of GOBIN stays unwritable: a binary planted there would run
+// unconfined from the owner's PATH (sandbox review 2026-12-09, finding 7).
+// The app allow covers /Applications/Commandem.app plus build.sh's
+// atomic-swap path Commandem.app.old.<pid>. Nothing else in /Applications is
+// reachable.
+func AdmiralInstallRoots(home string) (gobin string, files, allows []string, err error) {
 	gobin = os.Getenv("GOBIN")
 	if gobin == "" {
 		if gp := filepath.SplitList(os.Getenv("GOPATH")); len(gp) > 0 && gp[0] != "" {
@@ -49,8 +55,18 @@ func AdmiralInstallRoots(home string) (gobin string, roots, allows []string, err
 	if rhome, herr := filepath.EvalSymlinks(home); herr == nil && (rp == rhome || strings.HasPrefix(rhome, rp+string(filepath.Separator))) {
 		return "", nil, nil, fmt.Errorf("Go install dir %s contains the home directory", rp)
 	}
-	allows = []string{"^" + regexp.QuoteMeta(AdmiralAppBundle) + `(\.old\.[0-9]+)?(/|$)`}
-	return gobin, []string{rp}, allows, nil
+	allows = []string{
+		"^" + regexp.QuoteMeta(AdmiralAppBundle) + `(\.old\.[0-9]+)?(/|$)`,
+		"^" + regexp.QuoteMeta(rp) + `/\.commandem-install-[^/]+(/|$)`,
+	}
+	cli := filepath.Join(rp, "commandem")
+	if info, err := os.Lstat(cli); err == nil && !info.Mode().IsRegular() {
+		// An exact-file grant must be a regular file; a symlinked CLI is not
+		// granted (the install then fails with EPERM) rather than stopping
+		// the chat from starting.
+		return rp, nil, allows, nil
+	}
+	return rp, []string{cli}, allows, nil
 }
 
 // PrimaryCheckoutRoots returns the landing roots for a Claude chat whose

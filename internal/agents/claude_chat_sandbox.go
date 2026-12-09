@@ -50,6 +50,12 @@ type claudeChatSandbox struct {
 	widened string
 	// notes are extra facts for the spawn notice (cache fallbacks).
 	notes []string
+	// gitNote discloses the slot's packed-refs grant or why it is withheld.
+	gitNote string
+	// supportStores names the support-folder stores the floor grants.
+	supportStores []string
+	// netDenied reports refused egress hosts into the chat.
+	netDenied *netDenialSink
 	// network is the pinned owner setting ("off", "allowlist", "open");
 	// proxyAddr is the per-chat egress proxy ("" when network is open) and
 	// allowHosts the hosts it admits.
@@ -218,17 +224,22 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 		return ctx, nil, fmt.Errorf("Claude task output directory: %w", err)
 	}
 	prepared.roots = append(prepared.roots, taskOutput...)
-	// Owner decision 2026-12-08 (Mission m-f3cedb8a): the app's own TMPDIR and
-	// the Commandem support folder are writable too. policy.toml stays
-	// write-protected so a chat cannot lift its own floor before its next
-	// spawn. In Plan a root that contains the workspace is skipped, so the
-	// project stays read-only.
+	// Owner decision 2026-12-08 (Mission m-f3cedb8a): the app's own TMPDIR is
+	// writable too. In Plan a root that contains the workspace is skipped, so
+	// the project stays read-only.
+	//
+	// The Commandem support folder is NOT a root (sandbox review 2026-12-09,
+	// owner approved): granting it let a chat plant settings or hooks in
+	// another account's home under agent-accounts/ (they run when that
+	// account's chat starts) and edit agent-accounts.toml, approvals and
+	// settings.toml. Only the lane stores in addLanePaths are writable there;
+	// policy.toml stays protected as well, in case a later root covers it.
 	parentTemp, err := filepath.EvalSymlinks(os.TempDir())
 	if err != nil {
 		cleanup()
 		return ctx, nil, fmt.Errorf("canonicalize the app TMPDIR: %w", err)
 	}
-	for _, root := range []string{parentTemp, supportRoot} {
+	for _, root := range []string{parentTemp} {
 		if opts.Mode == "plan" && contains(root, workspace) {
 			continue
 		}
@@ -291,11 +302,13 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 			return ctx, nil, fmt.Errorf("create Claude chat proxy credential: %w", err)
 		}
 		prepared.proxyCred = hex.EncodeToString(secret)
+		prepared.netDenied = newNetDenialSink()
 		proxy, err := egressproxy.NewWithOptions(egressproxy.Options{Allow: hosts, Credential: prepared.proxyCred, OnDeny: func(host string) {
 			auditSandbox(auditEntry{
 				Project: opts.WorkingDir, Tool: "claude_chat_network", Kind: "sandbox", Decision: "refused",
 				Agent: "claude", Mode: opts.Mode, Reason: "egress refused: " + host,
 			})
+			prepared.netDenied.deny(host)
 		}})
 		if err != nil {
 			cleanup()
@@ -346,13 +359,14 @@ func (p *claudeChatSandbox) addCoordinatorRoots(workspace, home string) error {
 // addAdmiralInstallRoots lets the Admiral lane install the CLI and app
 // (owner decision 2026-12-09) and discloses the exact paths at spawn.
 func (p *claudeChatSandbox) addAdmiralInstallRoots(home string) error {
-	gobin, roots, allows, err := sandbox.AdmiralInstallRoots(home)
+	gobin, files, allows, err := sandbox.AdmiralInstallRoots(home)
 	if err != nil {
 		return fmt.Errorf("admiral install floor: %w", err)
 	}
-	p.roots = append(p.roots, roots...)
+	p.files = append(p.files, files...)
 	p.allows = append(p.allows, allows...)
-	p.widened = strings.TrimSpace(p.widened + fmt.Sprintf(" Admiral install roots: %s and %s (plus its .old.<pid> swap path).", gobin, sandbox.AdmiralAppBundle))
+	p.widened = strings.TrimSpace(p.widened + fmt.Sprintf(" Admiral install paths: %s (plus %s/.commandem-install-* staging; nothing else in %s) and %s (plus its .old.<pid> swap path).",
+		filepath.Join(gobin, "commandem"), gobin, gobin, sandbox.AdmiralAppBundle))
 	return nil
 }
 
@@ -491,6 +505,25 @@ func (p *claudeChatSandbox) addLanePaths(repoPath, workspace, home, supportRoot 
 	}
 	p.roots = append(p.roots, stores.Dirs...)
 	p.files = append(p.files, stores.Files...)
+	// Name what the support grant exposes for the spawn notice (finding 6).
+	p.supportStores = nil
+	for _, path := range append(append([]string{evidence, filepath.Join(lockDir, filepath.Base(lock)) + ".lck"}, stores.Dirs...), stores.Files...) {
+		if strings.HasSuffix(path, ".lck") && !strings.HasPrefix(path, lockDir) {
+			continue
+		}
+		if rel, err := filepath.Rel(supportRoot, path); err == nil && filepath.IsLocal(rel) {
+			p.supportStores = append(p.supportStores, rel)
+		}
+	}
+	// SwiftPM caches (finding 4): a worker slot builds the app too, and only
+	// coordinator and primary-checkout chats had them. Created if missing,
+	// refused if redirected.
+	for _, dir := range []string{filepath.Join(home, "Library", "Caches", "org.swift.swiftpm"), filepath.Join(home, "Library", "org.swift.swiftpm")} {
+		if err := ensureClaudeChatDirectory(dir); err != nil {
+			return fmt.Errorf("SwiftPM cache: %w", err)
+		}
+		p.roots = append(p.roots, dir)
+	}
 
 	if err := p.addGitGuards(workspace); err != nil {
 		return err
@@ -644,33 +677,18 @@ func (p *claudeChatSandbox) addGitGuards(workspace string) error {
 	common := dotGit
 	if gitDir, linked, ok := linkedWorktree(workspace); ok {
 		common = linked
-		head, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
-		if err != nil {
+		if err := p.addSlotGit(workspace, gitDir, common); err != nil {
 			return err
-		}
-		branch, found := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: refs/heads/agent/")
-		if found && gitBenchName.MatchString(branch) {
-			p.roots = append(p.roots, gitDir, filepath.Join(common, "objects"))
-			p.protected = append(p.protected, filepath.Join(gitDir, "config.worktree"), filepath.Join(gitDir, "config.worktree.lock"))
-			// git takes packed-refs.lock to read a consistent ref snapshot when
-			// it commits. Only the lock is granted; packed-refs itself stays
-			// unwritable, so a rename of the lock over it is refused.
-			p.files = append(p.files, filepath.Join(common, "packed-refs.lock"))
-			for _, base := range []string{"refs", filepath.Join("logs", "refs")} {
-				dir := filepath.Join(common, base, "heads", "agent")
-				if err := ensureClaudeChatDirectory(dir); err != nil {
-					return err
-				}
-				ref := filepath.Join(dir, branch)
-				p.files = append(p.files, ref, ref+".lock")
-			}
 		}
 	} else if info.IsDir() {
 		// An ordinary repository: the workspace grant already covers .git, so
 		// commits work. Keep the paths that run code or redirect it outside
-		// the agent's reach: hooks, config and the packed ref file (and the
-		// lock files git renames over them).
-		for _, name := range []string{"hooks", "config", "config.lock", "packed-refs", "packed-refs.lock", "commondir", "gitdir", "config.worktree"} {
+		// the agent's reach: hooks, config and the pointer files (and the
+		// lock files git renames over them). packed-refs is not protected:
+		// every loose ref here is already writable, so it adds no reach, and
+		// protecting it broke branch -d and cherry-pick --quit (review
+		// 2026-12-09, finding 3).
+		for _, name := range []string{"hooks", "config", "config.lock", "commondir", "gitdir", "config.worktree"} {
 			p.protected = append(p.protected, filepath.Join(dotGit, name))
 		}
 		// Moving .git aside and writing a .git file would redirect git entirely.
@@ -726,12 +744,15 @@ func claudeSandboxSpawnNotices(ctx context.Context, opts ChatOpts, gateLive bool
 	disclosure := claudeSandboxDisclosure(mode, roots, gateLive)
 	text := disclosure.Notice() + " Network egress is not confined by this profile."
 	if hasLauncher && !launcher.lifted {
-		text = disclosure.Notice() + " " + claudeChatNetworkNotice(launcher) + " " + claudeChatScopeNotice(launcher)
+		text = disclosure.Notice() + " " + claudeChatNetworkNotice(launcher) + " " + claudeChatScopeNotice(launcher) + " " + claudeChatSupportNotice(launcher)
 		if len(launcher.notes) > 0 {
 			text += " Go caches: " + strings.Join(launcher.notes, "; ") + "."
 		}
 		if launcher.widened != "" {
 			text += " " + launcher.widened
+		}
+		if launcher.gitNote != "" {
+			text += " " + launcher.gitNote
 		}
 	}
 	return append(notices, text)
