@@ -47,6 +47,23 @@ type Hit struct {
 	Tier   string `json:"tier"`
 	Target string `json:"target"`
 	Why    string `json:"why"`
+	// Disclose marks a built-in heuristic hit that cards only in Ask mode;
+	// any other mode runs the call and discloses it (owner rule 2026-12-09:
+	// prompt only in Ask mode or when a rule the user set trips). Additive.
+	Disclose bool `json:"disclose,omitempty"`
+}
+
+// CardHits splits hits into the ones that card and the ones that are only
+// disclosed. In Ask mode every hit cards.
+func CardHits(hits []Hit, askMode bool) (card, disclosed []Hit) {
+	for _, h := range hits {
+		if h.Disclose && !askMode {
+			disclosed = append(disclosed, h)
+		} else {
+			card = append(card, h)
+		}
+	}
+	return card, disclosed
 }
 
 // ProtectedQuery is one tool call to classify. It extends PostureQuery with
@@ -290,10 +307,22 @@ func (c *classifier) add(entry, target, why string) {
 	if len(target) > targetTrim {
 		target = target[:targetTrim] + "..."
 	}
-	if _, ok := c.hits[entry]; ok {
+	if h, ok := c.hits[entry]; ok && !h.Disclose {
 		return
 	}
 	c.hits[entry] = Hit{Entry: entry, Tier: policy.NamedTier(entry), Target: target, Why: why}
+}
+
+// addDisclose records a hit that cards only in Ask mode. It never replaces a
+// carding hit of the same entry, and a later carding hit replaces it.
+func (c *classifier) addDisclose(entry, target, why string) {
+	if _, ok := c.hits[entry]; ok {
+		return
+	}
+	c.add(entry, target, why)
+	h := c.hits[entry]
+	h.Disclose = true
+	c.hits[entry] = h
 }
 
 func (c *classifier) run() {
@@ -428,6 +457,7 @@ func (c *classifier) walkVars(cmd, cwd string, depth int, preset map[string]stri
 		known[k] = v
 	}
 	cmd = expandParams(cmd, known)
+	cmd = resolveGitDirSubst(cmd, cwd)
 	for _, m := range varRef.FindAllStringSubmatch(cmd, -1) {
 		switch m[1] {
 		case "HOME", "COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR":
@@ -1169,7 +1199,11 @@ func (c *classifier) deletePath(ref pathRef, filtered, outside bool) {
 		}
 	}
 	if c.personalTarget(ref) {
-		c.add(policy.EntryApprovalWipe, ref.text, "removes the owner's own work (~/Code, ~/Documents or ~/.ssh)")
+		if c.personalChildOnly(ref) {
+			c.addDisclose(policy.EntryApprovalWipe, ref.text, "removes a folder in the owner's own work outside the workspace")
+		} else {
+			c.add(policy.EntryApprovalWipe, ref.text, "removes the owner's own work (~/Code, ~/Documents or ~/.ssh)")
+		}
 	}
 	if !c.wipeTarget(ref) && !ref.partial {
 		for _, f := range ref.forms { // deleting a directory that holds the gate's hook file or socket
@@ -1183,9 +1217,82 @@ func (c *classifier) deletePath(ref pathRef, filtered, outside bool) {
 		}
 	}
 	if why, ok := c.criticalTarget(ref, filtered, outside); ok {
-		c.add(policy.EntryCriticalRm, ref.text, "recursive delete of "+why)
+		if ownWorktreeAdminChild(ref) {
+			c.addDisclose(policy.EntryCriticalRm, ref.text, "deletes inside a workbench's own git admin directory")
+		} else {
+			c.add(policy.EntryCriticalRm, ref.text, "recursive delete of "+why)
+		}
 	}
 	c.writePath(ref)
+}
+
+var gitDirSubst = regexp.MustCompile(`\$\(git rev-parse --(?:absolute-)?git-dir\)`)
+var cdLiteral = regexp.MustCompile(`(?:^|&&|;)\s*cd\s+(/[^\s;&|$` + "`" + `'"]+)\s*(?:&&|;)`)
+
+// resolveGitDirSubst replaces $(git rev-parse --git-dir) with the git
+// directory of the directory the line runs in (the last literal `cd /abs`
+// before it, else cwd), read from its .git file without running git. An
+// unresolvable one stays as is and is judged as unknown, as before.
+func resolveGitDirSubst(cmd, cwd string) string {
+	if !strings.Contains(cmd, "git rev-parse") {
+		return cmd
+	}
+	return gitDirSubst.ReplaceAllStringFunc(cmd, func(m string) string {
+		dir := cwd
+		at := strings.Index(cmd, m)
+		for _, c := range cdLiteral.FindAllStringSubmatchIndex(cmd[:at], -1) {
+			dir = cmd[c[2]:c[3]]
+		}
+		if g := worktreeGitDir(dir); g != "" {
+			return g
+		}
+		return m
+	})
+}
+
+// worktreeGitDir reads dir/.git when it is a linked worktree's "gitdir:" file.
+func worktreeGitDir(dir string) string {
+	if !filepath.IsAbs(dir) {
+		return ""
+	}
+	b, err := os.ReadFile(filepath.Join(dir, ".git"))
+	if err != nil || len(b) > 4096 {
+		return ""
+	}
+	g, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: ")
+	if !ok || !filepath.IsAbs(g) || strings.ContainsAny(g, " \t\n$`;&|") {
+		return ""
+	}
+	return filepath.Clean(g)
+}
+
+// ownWorktreeAdminChild reports a target strictly inside one linked
+// worktree's admin directory (<common>/.git/worktrees/<name>/...) whose
+// gitdir back-pointer names a workbench under a worktrees folder. Deleting
+// the admin directory itself, the shared .git, or anything else still cards.
+func ownWorktreeAdminChild(ref pathRef) bool {
+	if ref.unknown || ref.partial || ref.contents || len(ref.forms) == 0 {
+		return false
+	}
+	for _, f := range ref.forms {
+		for a := filepath.Dir(f); a != filepath.Dir(a); a = filepath.Dir(a) {
+			if filepath.Base(filepath.Dir(a)) != "worktrees" || filepath.Base(filepath.Dir(filepath.Dir(a))) != ".git" {
+				continue
+			}
+			b, err := os.ReadFile(filepath.Join(a, "gitdir"))
+			if err != nil || len(b) > 4096 {
+				return false
+			}
+			back := filepath.Clean(strings.TrimSpace(string(b)))
+			slot := filepath.Dir(back)
+			if filepath.Base(back) != ".git" || filepath.Base(filepath.Dir(slot)) != "worktrees" ||
+				!strings.EqualFold(filepath.Base(slot), filepath.Base(a)) && !strings.HasPrefix(strings.ToLower(filepath.Base(slot)), strings.ToLower(filepath.Base(a))) {
+				return false
+			}
+			return true
+		}
+	}
+	return false
 }
 
 var agentDirs = map[string]bool{".claude": true, ".codex": true, ".agents": true, ".gemini": true, ".grok": true, ".cursor": true}
@@ -1309,7 +1416,11 @@ func (c *classifier) writePath(ref pathRef) {
 			c.add(policy.EntryApprovalGateConfig, ref.text, "writes the running gate's hook file or socket")
 		}
 		if why := c.protectedPath(f, ref.rel); why != "" {
-			c.add(policy.EntryProtectedPaths, ref.text, "writes "+why)
+			if ownWorktreeAdminChild(ref) && !adminIdentityFile(f) {
+				c.addDisclose(policy.EntryProtectedPaths, ref.text, "changes a workbench's own git admin state")
+			} else {
+				c.add(policy.EntryProtectedPaths, ref.text, "writes "+why)
+			}
 		}
 	}
 }
@@ -1356,7 +1467,83 @@ func (c *classifier) personalWrite(ref pathRef) {
 		workbench.OwnWorkbenchWriteOK(c.q.SupportDir, c.m.home, c.q.ProjectRoot, ref.writeOperand) {
 		return
 	}
+	if !c.sshTarget(ref) {
+		c.addDisclose(policy.EntryApprovalWipe, ref.text, "overwrites a file in the owner's own work outside the workspace")
+		return
+	}
 	c.add(policy.EntryApprovalWipe, ref.text, "truncates or overwrites a file in the owner's own work (~/Code, ~/Documents or ~/.ssh)")
+}
+
+// personalChildOnly reports a literal target strictly inside a personal
+// directory (not ~/Code itself), outside ~/.ssh: the built-in heuristic that
+// cards only in Ask mode.
+func (c *classifier) personalChildOnly(ref pathRef) bool {
+	if ref.unknown || ref.partial || ref.contents || c.sshTarget(ref) {
+		return false
+	}
+	for _, f := range ref.forms {
+		for _, d := range c.personal {
+			for _, pd := range d {
+				if f == pd || ancestorOrEqual(f, pd) {
+					return false
+				}
+			}
+		}
+		// A workbench slot root or any repository root (a .git entry or a
+		// worktrees folder inside it) is a whole workspace: it keeps carding.
+		if filepath.Base(f) == "worktrees" {
+			return false
+		}
+		if filepath.Base(filepath.Dir(f)) == "worktrees" {
+			if fi, err := os.Lstat(f); err != nil || fi.IsDir() {
+				return false // a slot root, or a name that cannot be checked
+			}
+		}
+		for p := f; p != filepath.Dir(p); p = filepath.Dir(p) {
+			if _, err := os.Lstat(filepath.Join(p, ".git")); err == nil {
+				if p == f {
+					return false
+				}
+				break
+			}
+		}
+	}
+	return true
+}
+
+// adminIdentityFile names the files of a worktree admin directory that prove
+// or redirect its identity (gitdir, commondir, config, hooks): changing them
+// still cards in every mode.
+func adminIdentityFile(f string) bool {
+	for p := f; p != filepath.Dir(p); p = filepath.Dir(p) {
+		switch filepath.Base(p) {
+		case "gitdir", "commondir", "config", "config.worktree", "hooks", "info":
+			return true
+		}
+		if filepath.Base(filepath.Dir(p)) == "worktrees" {
+			return p == f // the admin directory itself
+		}
+	}
+	return true
+}
+
+// sshTarget reports a path under ~/.ssh (credentials keep carding in every mode).
+func (c *classifier) sshTarget(ref pathRef) bool {
+	if c.m.home == "" || ref.unknown {
+		return true
+	}
+	ssh := strings.ToLower(filepath.Join(c.m.home, ".ssh"))
+	for _, f := range ref.forms {
+		if ancestorOrEqual(ssh, f) {
+			return true
+		}
+	}
+	for _, n := range ref.pnames {
+		if strings.EqualFold(n, ".ssh") {
+			return true
+		}
+	}
+	return false
 }
 
 // fdDup matches file-descriptor duplication such as 2>&1, which names no path.
@@ -1473,7 +1660,11 @@ func (c *classifier) rm(prog string, args []word, cwd string) {
 				c.deletePath(ref, false, true)
 			} else {
 				if c.personalTarget(ref) {
-					c.add(policy.EntryApprovalWipe, ref.text, "removes a file in the owner's own work (~/Code, ~/Documents or ~/.ssh)")
+					if c.personalChildOnly(ref) {
+						c.addDisclose(policy.EntryApprovalWipe, ref.text, "removes a file in the owner's own work outside the workspace")
+					} else {
+						c.add(policy.EntryApprovalWipe, ref.text, "removes a file in the owner's own work (~/Code, ~/Documents or ~/.ssh)")
+					}
 				}
 				c.writePath(ref)
 			}

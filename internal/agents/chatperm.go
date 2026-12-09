@@ -621,8 +621,16 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// erase, a production deploy and writes to .git/hooks or ~/.zshrc.
 	namedNote := ""
 	if p.ToolName == "Bash" || namedWriteTools[p.ToolName] {
-		namedNote = fullNamedStop(currentPolicy, g.workingDir, p.ToolName, toolFilePath(p.ToolName, p.ToolInput),
-			bashCommand(p.ToolName, p.ToolInput), len(postureFiles) > 0)
+		var disclosed []agentpolicy.Hit
+		namedNote, disclosed = namedStopFor(currentPolicy, g.workingDir, p.ToolName, toolFilePath(p.ToolName, p.ToolInput),
+			bashCommand(p.ToolName, p.ToolInput), len(postureFiles) > 0, g.askMode())
+		for _, h := range disclosed {
+			g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339), Project: g.project, Tool: p.ToolName,
+				Preview: policyQuery, Kind: "disclose", Decision: "allow",
+				Reason: "built-in " + h.Entry + " check, no card outside Ask mode: " + h.Why})
+			g.emit(ChatEvent{Event: "notice", Ts: nowRFC(),
+				Text: "Ran without a card (not in Ask mode): " + h.Why + " (" + h.Entry + ")"})
+		}
 	}
 	namedStop := namedNote != ""
 	// The ordinary Full path does not need a saved grant. Respect every
@@ -1939,6 +1947,15 @@ func explicitPolicyView(eff policy.Effective) policy.Effective {
 // edit and journals it for the Bridge (Mission m-f3cedb8a), and that path
 // already caught this call. Any other entry in the same command still stops.
 func fullNamedStop(eff policy.Effective, workingDir, tool, filePath, command string, postureHandled bool) string {
+	note, _ := namedStopFor(eff, workingDir, tool, filePath, command, postureHandled, true)
+	return note
+}
+
+// namedStopFor is fullNamedStop with the chat mode: outside Ask mode a
+// built-in heuristic hit marked Disclose does not card; it is returned so the
+// gate can log and show it (owner rule 2026-12-09: prompt only in Ask mode or
+// when a rule the user set trips).
+func namedStopFor(eff policy.Effective, workingDir, tool, filePath, command string, postureHandled, askMode bool) (string, []agentpolicy.Hit) {
 	home, _ := os.UserHomeDir()
 	q := agentpolicy.ProtectedQuery{
 		PostureQuery: agentpolicy.PostureQuery{
@@ -1946,19 +1963,26 @@ func fullNamedStop(eff policy.Effective, workingDir, tool, filePath, command str
 		},
 		ProjectRoot: workingDir,
 	}
-	for _, h := range agentpolicy.UnliftedHits(eff, agentpolicy.ClassifyProtected(q)) {
+	card, disclosed := agentpolicy.CardHits(agentpolicy.UnliftedHits(eff, agentpolicy.ClassifyProtected(q)), askMode)
+	for _, h := range card {
 		if postureHandled && h.Entry == policy.EntryApprovalPolicyFiles {
 			continue
 		}
-		return "protected entry " + h.Entry + " (see `commandem policy ls`)"
+		return "protected entry " + h.Entry + " (see `commandem policy ls`)", disclosed
 	}
 	if tool != "Bash" {
-		return ""
+		return "", disclosed
 	}
 	if hits := agentpolicy.PublishingMatch("Bash", command); len(hits) > 0 {
-		return "going public: " + hits[0].Name
+		return "going public: " + hits[0].Name, disclosed
 	}
-	return ""
+	return "", disclosed
+}
+
+// askMode reports the chat's Ask mode (Claude default or plan): no auto flag
+// is armed, so the owner asked to see every protected call.
+func (g *permGate) askMode() bool {
+	return !(g.autoApproveDefault || g.claudeAuto || g.fullOrdinaryAuto || g.approveAll)
 }
 
 // namedWriteTools are the file tools the named-entry classifier checks.

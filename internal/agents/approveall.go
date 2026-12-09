@@ -100,7 +100,7 @@ func approveAllEngineBlock(command string, paths []string, workingDir string) st
 func approveAllNamedBlock(command string, paths []string, workingDir string) string {
 	eff := policyEffectiveFor(workingDir)
 	if command != "" {
-		if note := fullNamedStop(eff, workingDir, "Bash", "", command, false); note != "" {
+		if note, _ := namedStopFor(eff, workingDir, "Bash", "", command, false, false); note != "" {
 			return note
 		}
 	}
@@ -108,7 +108,7 @@ func approveAllNamedBlock(command string, paths []string, workingDir string) str
 		if strings.TrimSpace(path) == "" {
 			continue
 		}
-		if note := fullNamedStop(eff, workingDir, "Edit", path, "", false); note != "" {
+		if note, _ := namedStopFor(eff, workingDir, "Edit", path, "", false, false); note != "" {
 			return note
 		}
 	}
