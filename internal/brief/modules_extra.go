@@ -28,10 +28,21 @@ type extraModule struct {
 	Heading   string // "## " heading text; also the duplicate-detection key
 	DefaultOn bool   // on for a fresh install
 	Body      string
-	get       func(*ModuleConfig) *Toggle
+	// ChatBody, when set, replaces Body in the chat-facing text (chat
+	// directives are read every turn, so a long rule gets a short form there).
+	ChatBody string
+	get      func(*ModuleConfig) *Toggle
 }
 
 func (m extraModule) render() string { return "## " + m.Heading + "\n\n" + m.Body }
+
+// renderChat is the form delivered into a chat: ChatBody when the module has one.
+func (m extraModule) renderChat() string {
+	if m.ChatBody == "" {
+		return m.render()
+	}
+	return "## " + m.Heading + "\n\n" + m.ChatBody
+}
 
 // extraModules is the display/render order. IDs and headings are a contract:
 // the heading is matched against directives.md headings (case-insensitive).
@@ -171,6 +182,40 @@ var extraModules = []extraModule{
 			"ordinary sentences, so the format has to come from the agent.",
 	},
 	{
+		ID: "name-subagents-by-role", Heading: "Name sub-agents by their role", DefaultOn: true,
+		get: func(c *ModuleConfig) *Toggle { return &c.NameSubagents },
+		Body: "When you mention a sub-agent, helper or lane to the owner, name it by the job it does (the " +
+			"lander, the floor fixer, the reviewer), not by an id, a tab address or a model name. Say what " +
+			"you asked it to do and what came back. Speak in the first person about work you did yourself; " +
+			"do not narrate it as if someone else did it.\n\n" +
+			"Why: ids and addresses change when the app relaunches, and the owner cannot tell which helper " +
+			"a bare id refers to.",
+	},
+	{
+		ID: "name-things-not-ids", Heading: "Name things by what they are, not by their id", DefaultOn: true,
+		get: func(c *ModuleConfig) *Toggle { return &c.NameThings },
+		Body: "When you mention a Mission, Campaign, task, branch, commit, batch or lane to the owner, lead " +
+			"with its name or a few words saying what it does (\"the account-switch fix\", \"Mission: Chat " +
+			"never starts blind\"). An id such as `m-ee802714` or `1675c7b15` may follow in backticks as a " +
+			"reference, never stand alone. Ids stay fine inside commands, commit trailers, agent briefs and " +
+			"machine output.\n\n" +
+			"Why: the owner asked \"why do you keep showing mission ids instead of mission names?\" after a " +
+			"status report listed Missions and heads only by id, which cannot be read at a glance.",
+	},
+	{
+		ID: "scannable-replies", Heading: "Structure replies so they can be scanned", DefaultOn: true,
+		get: func(c *ModuleConfig) *Toggle { return &c.ScannableReplies },
+		Body: "The owner reads replies in a themed chat that colors # and ## headings, list bullets, code " +
+			"and status words. A reply written as one plain paragraph gets none of that. When a reply has " +
+			"more than one point:\n\n" +
+			"- Start with one plain sentence giving the outcome.\n" +
+			"- Use a short `##` heading per topic when there are two or more topics.\n" +
+			"- Use a bullet per item, each opening with a short **bold** lead-in.\n" +
+			"- Put commit ids, file paths, commands and identifiers in `backticks`.\n" +
+			"- Use a small table for results across several items.\n\n" +
+			"Do not pad: structure is for scanning, not length. A one-line answer stays one line.",
+	},
+	{
 		ID: "fan-out", Heading: "Fan out by default: dispatch parallel work without being asked", DefaultOn: true,
 		get: func(c *ModuleConfig) *Toggle { return &c.FanOut },
 		Body: "When you hold 2 or more file-disjoint tasks, dispatch them to Sonnet or Codex lanes in one " +
@@ -189,7 +234,11 @@ var extraModules = []extraModule{
 			"agent to fan out, so agents defaulted to serial work.",
 	},
 	{
-		ID: "causal", Heading: "Causal design: every change explains itself",
+		ID: "causal", Heading: "Causal design: every change explains itself", DefaultOn: true,
+		ChatBody: "In chat, keep the causal chain short: what prompted the work, what you observed, what you " +
+			"changed, and how sure you are, in a few plain sentences. Fix only what the evidence convicts, " +
+			"and say which claims are proven and which are only suggested. Put the long form in the commit " +
+			"body or the roadmap, not the chat.",
 		get: func(c *ModuleConfig) *Toggle { return &c.Causal },
 		Body: "Work here is causal: design, code and process changes carry a reconstructable chain -- " +
 			"trigger (what prompted this), evidence (what was observed or measured), mechanism (the named " +

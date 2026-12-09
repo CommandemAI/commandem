@@ -61,7 +61,8 @@ func TestReplyHeadingsTextStaysClean(t *testing.T) {
 func TestReplyHeadingsOffForExistingInstallUntilEnabled(t *testing.T) {
 	isolate(t)
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
-	old := "[privacy]\nenabled = true\n[secrets]\nenabled = true\n[finish_honestly]\nenabled = true\ntests = \"local\"\n[commit_hygiene]\nenabled = false\n"
+	// Already past chat-rules-2026-12-08 (which would turn it on once).
+	old := "migrations = \"chat-rules-2026-12-08\"\n[privacy]\nenabled = true\n[secrets]\nenabled = true\n[finish_honestly]\nenabled = true\ntests = \"local\"\n[commit_hygiene]\nenabled = false\n"
 	if err := os.MkdirAll(filepath.Dir(ModuleConfigPath()), 0o755); err != nil {
 		t.Fatal(err)
 	}

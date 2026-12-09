@@ -98,3 +98,27 @@ func TestCommanderTemplateCarriesTheAdmiralDefinition(t *testing.T) {
 		t.Errorf("commander.toml system differs from .claude/agents/admiral.md: two definitions")
 	}
 }
+
+// The Admiral and the Coordinator are two roles. Every copy of the Admiral
+// persona (the agent file, the alias and the shipped template) says so in the
+// same words, so no surface teaches the Admiral that it is also the Coordinator.
+const coordinatorRoleWant = "The Coordinator is a separate role. One lane holds it at a time, and it moves by handoff. " +
+	"Do not merge the Coordinator into the Admiral: you stay above the work (owner decisions, approvals, the fleet view)."
+
+func TestAdmiralCopiesAgreeOnTheCoordinatorRole(t *testing.T) {
+	_, _, admiral := agentFile(t, "admiral.md")
+	_, _, alias := agentFile(t, "commander.md")
+	doc, err := Store().LoadTemplate("commander")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{
+		"admiral.md":     admiral,
+		"commander.md":   alias,
+		"commander.toml": doc.Definition.System,
+	} {
+		if !strings.Contains(strings.Join(strings.Fields(text), " "), coordinatorRoleWant) {
+			t.Errorf("%s does not carry the Coordinator role statement", name)
+		}
+	}
+}
