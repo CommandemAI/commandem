@@ -364,8 +364,11 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			// string above would be a lie for this tier ("network restricted
 			// until explicitly approved" when nothing is ever actually
 			// restricted), so it gets its own honest disclosure.
+			// 2026-12-09: Full keeps the workspace sandbox; a request to widen
+			// it (network, outside-project root) is auto-approved only with
+			// the owner's explicit [claude_sandbox] lift, otherwise it is declined.
 			if agents.ParseAutonomyTier(autonomy) == agents.AutonomyFull && mode == "bypassPermissions" {
-				posture = "Codex workspace sandbox on the watched transport for mid-turn steering; Full autonomy auto-approves every request including native sandbox/network expansions (no prompts, your explicit deny/ask policy rules still apply)"
+				posture = "Codex workspace sandbox on the watched transport for mid-turn steering; Full autonomy auto-approves requests inside the sandbox, and a request to widen it (network, outside the project) is declined unless the owner lifted the sandbox ([claude_sandbox] mode = \"off\"); your explicit deny/ask policy rules still apply"
 			}
 		}
 		if agentName == "gemini" && agents.GeminiApprovalEnabled(agents.ChatOpts{InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1", Mode: mode, Autonomy: agents.ParseAutonomyTier(autonomy)}) {

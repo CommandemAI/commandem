@@ -55,7 +55,7 @@ const turnRetryContinuationPrompt = "The model was temporarily unavailable. Plea
 // explicit admission evidence. Other transports and uncertain start outcomes
 // retain their existing one-attempt behavior rather than assume idempotency.
 func runAgentTurnWithRetry(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
-	if agent.Name() != "codex" || !CodexApprovalEnabled(opts) {
+	if agent.Name() != "codex" || !codexWatchedTransport(opts) {
 		return runAgentTurnPersona(ctx, agent, opts, resumeID, text, emit)
 	}
 	policy := reconnectPolicyFromEnv()

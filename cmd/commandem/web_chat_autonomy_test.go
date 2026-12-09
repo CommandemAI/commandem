@@ -85,7 +85,7 @@ printf '%s\n' '{"type":"thread.started","thread_id":"xp-codex-thread"}' '{"type"
 		return string(data)
 	}
 	desktopPolicy := readPolicy()
-	if desktopPolicy != "untrusted danger-full-access" {
+	if desktopPolicy != "untrusted workspace-write" { // Full keeps the sandbox without the explicit lift (owner 2026-12-05)
 		t.Fatalf("desktop watched policy = %q", desktopPolicy)
 	}
 	s := newTestWebServer(t)

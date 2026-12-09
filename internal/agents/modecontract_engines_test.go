@@ -747,7 +747,7 @@ func mcCodexObserve(w *mcWorld) map[mcStep]mcObservation {
 	out := map[mcStep]mcObservation{}
 	if w.mode == mcPlan {
 		// Plan is Codex's native read-only sandbox on the plain transport.
-		sandboxFlag := codexSandbox(mcPlan)
+		sandboxFlag := codexSandbox(mcPlan, w.root)
 		for _, step := range mcPolicySteps {
 			if sandboxFlag != "read-only" {
 				out[step] = mcObservation{mcRefuse, "plan did not map to a read-only sandbox: " + sandboxFlag}
