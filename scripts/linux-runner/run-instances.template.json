@@ -1,0 +1,55 @@
+{
+  "ImageId": "{{AMI_ID}}",
+  "InstanceType": "c7g.4xlarge",
+  "MinCount": 1,
+  "MaxCount": 1,
+  "NetworkInterfaces": [
+    {
+      "DeviceIndex": 0,
+      "SubnetId": "{{SUBNET_ID}}",
+      "Groups": [
+        "{{SECURITY_GROUP_ID}}"
+      ],
+      "AssociatePublicIpAddress": false,
+      "Ipv6AddressCount": 1,
+      "DeleteOnTermination": true
+    }
+  ],
+  "IamInstanceProfile": {
+    "Name": "commandem-build-runner"
+  },
+  "BlockDeviceMappings": [
+    {
+      "DeviceName": "/dev/xvda",
+      "Ebs": {
+        "VolumeSize": 60,
+        "VolumeType": "gp3",
+        "DeleteOnTermination": true
+      }
+    }
+  ],
+  "MetadataOptions": {
+    "HttpTokens": "required",
+    "HttpPutResponseHopLimit": 2,
+    "HttpEndpoint": "enabled"
+  },
+  "TagSpecifications": [
+    {
+      "ResourceType": "instance",
+      "Tags": [
+        {
+          "Key": "project",
+          "Value": "commandem"
+        },
+        {
+          "Key": "purpose",
+          "Value": "build-runner"
+        },
+        {
+          "Key": "Name",
+          "Value": "commandem-build-runner-v6"
+        }
+      ]
+    }
+  ]
+}
