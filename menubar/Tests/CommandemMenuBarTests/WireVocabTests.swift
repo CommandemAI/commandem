@@ -41,6 +41,7 @@ final class WireVocabTests: XCTestCase {
         let inbox_kinds: [String]
         let needs_you_categories: [String]
         let owner_step_kinds: [String]
+        let owner_step_labels: [String: String]
         // Agent Builder (Mission m-ad137ec2) additions.
         let agentdef_engines: [String]
         let agentdef_permission_modes: [String]
@@ -263,6 +264,7 @@ extension WireVocabTests {
         assertSetForExtension("inbox_kinds", InboxKindVocab.allCases.map(\.rawValue), v.inbox_kinds)
         assertSetForExtension("needs_you_categories", NeedsYouCategoryVocab.allCases.map(\.rawValue), v.needs_you_categories)
         assertSetForExtension("owner_step_kinds", OwnerStepKindVocab.allCases.map(\.rawValue), v.owner_step_kinds)
+        XCTAssertEqual(OwnerStepLabelVocab.all, v.owner_step_labels)
     }
 
     // Agent Builder (Mission m-ad137ec2 task t-04075665, U1): the

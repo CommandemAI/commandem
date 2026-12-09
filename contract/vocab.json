@@ -388,6 +388,7 @@
   "needs_you_categories": [
     "your_steps"
   ],
+  "owner_step_labels": {"your_steps": "Your steps", "admiral": "Admiral"},
   "owner_step_kinds": [
     "decision",
     "task"

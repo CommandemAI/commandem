@@ -37,8 +37,13 @@ import app.commandem.android.data.CommandemApi
 import app.commandem.android.data.MutationAccess
 import app.commandem.android.data.QueueDefaults
 import app.commandem.android.data.fold
-import app.commandem.android.model.ApprovalsResponse
+import app.commandem.android.model.AdmiralLane
 import app.commandem.android.model.ChatMessage
+import app.commandem.android.model.ApprovalsResponse
+import app.commandem.android.model.OwnerStep
+import app.commandem.android.model.OwnerStepsResponse
+import app.commandem.android.data.AdmiralComposer
+import app.commandem.android.data.OwnerStepOutcome
 import app.commandem.android.model.ChatSession
 import app.commandem.android.model.ChatSessionsResponse
 import app.commandem.android.model.InboxResponse
@@ -150,6 +155,8 @@ fun NeedsYouScreenHost(
     modifier: Modifier = Modifier,
     ownerGate: OwnerGate = rememberUnavailableOwnerGate(),
     onOpenProject: (String) -> Unit = {},
+    onOpenSteps: (() -> Unit)? = null,
+    onOpenAdmiral: (() -> Unit)? = null,
 ) {
     val access = rememberMutationAccess(api)
     var state by remember(api) { mutableStateOf<LoadState<List<NeedsYouRow>>>(LoadState.Loading) }
@@ -202,6 +209,8 @@ fun NeedsYouScreenHost(
                 if (action == ProjectAction.OPEN) onOpenProject(project)
                 else act("project:$project", "Could not ${action.verb} this project.") { runProjectAction(api, action, project); null }
             },
+            onOpenSteps = onOpenSteps,
+            onOpenAdmiral = onOpenAdmiral,
         )
     }
 }
@@ -741,6 +750,141 @@ fun ChatScreenHost(
             sessionUnlocked = checkRequired && unlocked,
             onLockNow = { ownerGate.session.lockNow() },
             onOpenSettings = onOpenSettings,
+        )
+    }
+}
+
+/** Loads Your steps and sends answers and Done through the server's own record path. */
+@Composable
+fun YourStepsScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
+    val access = rememberMutationAccess(api)
+    var state by remember(api) { mutableStateOf<LoadState<OwnerStepsResponse>>(LoadState.Loading) }
+    var busyId by remember(api) { mutableStateOf<String?>(null) }
+    var notice by remember(api) { mutableStateOf<String?>(null) }
+    var error by remember(api) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    suspend fun load() {
+        state = try {
+            LoadState.Loaded(api.ownerSteps())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LoadState.Error(e.userMessage("Could not load your steps."))
+        }
+    }
+    var retryToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(retryToken, api) { load() }
+
+    fun send(step: OwnerStep, fallback: String, block: suspend () -> String) {
+        if (busyId != null) return
+        error = null
+        notice = null
+        busyId = step.id
+        scope.launch {
+            try {
+                notice = block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.userMessage(fallback)
+            } finally {
+                busyId = null
+            }
+            // A conflict or a stale list is fixed by reading the steps again.
+            load()
+        }
+    }
+
+    ProvideReadRetry(onRetry = { retryToken++ }) {
+        YourStepsScreen(
+            state = state,
+            modifier = modifier,
+            onBack = onBack,
+            mutationAccess = access,
+            busyId = busyId,
+            notice = notice,
+            error = error,
+            onAnswer = { step, index ->
+                send(step, "Could not record that answer.") {
+                    OwnerStepOutcome.answered(api.answerOwnerStep(step.id, index, step.optionsHash))
+                }
+            },
+            onDone = { step ->
+                send(step, "Could not mark that done.") {
+                    api.markOwnerStepDone(step.id)
+                    OwnerStepOutcome.DONE
+                }
+            },
+        )
+    }
+}
+
+/** Reads where the Admiral stands and stages one note at a time for it. */
+@Composable
+fun AdmiralScreenHost(api: CommandemApi, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
+    val access = rememberMutationAccess(api)
+    var state by remember(api) { mutableStateOf<LoadState<AdmiralLane>>(LoadState.Loading) }
+    var sending by remember(api) { mutableStateOf(false) }
+    val composer = remember(api) { AdmiralComposer(api) { e -> e.userMessage("Could not send that note.") } }
+    var draft by remember(api) { mutableStateOf("") }
+    var error by remember(api) { mutableStateOf<String?>(null) }
+    var sent by remember(api) { mutableStateOf(listOf<String>()) }
+    var messages by remember(api) { mutableStateOf(listOf<ChatMessage>()) }
+    val scope = rememberCoroutineScope()
+
+    suspend fun load() {
+        state = try {
+            val lane = api.admiral()
+            // The replies are a read of their own: if they fail, the state and
+            // the note box still work, so the failure is dropped here.
+            messages = try {
+                api.admiralTranscript(lane)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                messages
+            }
+            LoadState.Loaded(lane)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LoadState.Error(e.userMessage("Could not reach the Admiral."))
+        }
+    }
+    var retryToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(retryToken, api) { load() }
+
+    ProvideReadRetry(onRetry = { retryToken++ }) {
+        AdmiralScreen(
+            state = state,
+            sent = sent,
+            messages = messages,
+            modifier = modifier,
+            onBack = onBack,
+            mutationAccess = access,
+            draft = draft,
+            onDraftChange = { draft = it },
+            sending = sending,
+            error = error,
+            onSay = {
+                if (!sending) {
+                    sending = true
+                    composer.draft = draft
+                    scope.launch {
+                        try {
+                            composer.send()
+                            // The draft is cleared only when the note was staged.
+                            draft = composer.draft
+                            error = composer.error
+                            sent = composer.sent.toList()
+                        } finally {
+                            sending = false
+                        }
+                        load()
+                    }
+                }
+            },
         )
     }
 }

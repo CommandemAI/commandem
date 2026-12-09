@@ -4,7 +4,11 @@ import app.commandem.android.contract.approval_decision_request.ApprovalDecision
 import app.commandem.android.contract.approval_decision_response.ApprovalDecisionResponse as WireApprovalDecisionResponse
 import app.commandem.android.contract.chat_turn_request.ChatTurnRequest as WireChatTurnRequest
 import app.commandem.android.contract.health.Health as WireHealth
+import app.commandem.android.model.AdmiralLane
 import app.commandem.android.model.ApprovalsResponse
+import app.commandem.android.model.ChatMessage
+import app.commandem.android.model.OwnerStepActionResult
+import app.commandem.android.model.OwnerStepsResponse
 import app.commandem.android.model.ChatOptionsResponse
 import app.commandem.android.model.ChatSessionTranscript
 import app.commandem.android.model.ChatSessionsResponse
@@ -162,6 +166,47 @@ interface CommandemApi {
 
     /** GET /api/pair/devices: the read-only paired-device roster (never a token). */
     suspend fun pairDevices(): PairDevicesResponse
+
+    /** GET /api/steps: the open owner steps (Your steps). Read-only. */
+    suspend fun ownerSteps(): OwnerStepsResponse =
+        throw ApiException("Your steps are not available here.")
+
+    /**
+     * POST /api/steps/answer: answer a decision by the 1-based [optionIndex]
+     * into the step's own options, echoing the [optionsHash] it was shown
+     * with. Never sends option text. Needs dispatch scope.
+     */
+    suspend fun answerOwnerStep(id: String, optionIndex: Int, optionsHash: String): OwnerStepActionResult =
+        throw ApiException("Your steps are not available here.")
+
+    /** POST /api/steps/done: mark a task step done. Needs dispatch scope. */
+    suspend fun markOwnerStepDone(id: String): OwnerStepActionResult =
+        throw ApiException("Your steps are not available here.")
+
+    /** GET /api/admiral: where the Admiral chat stands (no transcript). */
+    suspend fun admiral(): AdmiralLane =
+        throw ApiException("The Admiral is not available here.")
+
+    /**
+     * POST /api/admiral/say: stage one note for the Admiral. The server frames
+     * it as a paired-device note, never as the owner's own words. Returns the
+     * staged note id.
+     */
+    suspend fun admiralSay(text: String): String =
+        throw ApiException("The Admiral is not available here.")
+
+    /**
+     * The Admiral's thread, read through the ordinary session route using the
+     * lane's `project` and `session_id` (GET /api/admiral names both). Empty
+     * when either is unknown, such as an older server or a lane with no
+     * session yet; nothing is requested in that case.
+     */
+    suspend fun admiralTranscript(lane: AdmiralLane): List<ChatMessage> {
+        val project = lane.project
+        val session = lane.sessionId
+        if (project.isNullOrBlank() || session.isNullOrBlank()) return emptyList()
+        return sessionMessages(project, session).messages
+    }
 }
 
 /** `?limit=N` defaults/ceiling for GET /api/queue, mirroring the server's
@@ -246,6 +291,11 @@ internal fun approvalsUrl(base: String): String = "${normalizeBaseUrl(base)}/api
 internal fun approvalDecisionUrl(base: String): String = "${normalizeBaseUrl(base)}/api/approvals/decision"
 internal fun roadmapUrl(base: String): String = "${normalizeBaseUrl(base)}/api/roadmap"
 internal fun pairDevicesUrl(base: String): String = "${normalizeBaseUrl(base)}/api/pair/devices"
+internal fun stepsUrl(base: String): String = "${normalizeBaseUrl(base)}/api/steps"
+internal fun stepAnswerUrl(base: String): String = "${normalizeBaseUrl(base)}/api/steps/answer"
+internal fun stepDoneUrl(base: String): String = "${normalizeBaseUrl(base)}/api/steps/done"
+internal fun admiralUrl(base: String): String = "${normalizeBaseUrl(base)}/api/admiral"
+internal fun admiralSayUrl(base: String): String = "${normalizeBaseUrl(base)}/api/admiral/say"
 internal fun pairUrl(base: String): String = "${normalizeBaseUrl(base)}/api/pair"
 
 /**
@@ -325,7 +375,9 @@ private fun HttpURLConnection.readErrorMessage(): String? {
         lenientApiJson.decodeFromString(WireDispatchResponse.serializer(), body).error
             ?.takeIf { it.isNotBlank() }
     } catch (_: Exception) {
-        body.takeIf { it.isNotBlank() }
+        // A body that is not the server's own JSON error (a crash dump, a proxy
+        // page, a path) is never shown; the caller falls back to plain words.
+        null
     }
 }
 
@@ -487,6 +539,41 @@ class HttpCommandemApi(internal val connection: Connection) : CommandemApi {
 
     override suspend fun pairDevices(): PairDevicesResponse =
         get(pairDevicesUrl(connection.baseUrl), PairDevicesDecoder::decode)
+
+    override suspend fun ownerSteps(): OwnerStepsResponse =
+        get(stepsUrl(connection.baseUrl), OwnerStepsDecoder::decode)
+
+    override suspend fun answerOwnerStep(id: String, optionIndex: Int, optionsHash: String): OwnerStepActionResult {
+        requireMutationAccess()
+        val body = lenientApiJson.encodeToString(
+            WireOwnerStepAnswerRequest.serializer(),
+            WireOwnerStepAnswerRequest(id = id, option_index = optionIndex, options_hash = optionsHash),
+        )
+        return OwnerStepsDecoder.decodeAction(post(stepAnswerUrl(connection.baseUrl), body))
+    }
+
+    override suspend fun markOwnerStepDone(id: String): OwnerStepActionResult {
+        requireMutationAccess()
+        val body = lenientApiJson.encodeToString(WireOwnerStepDoneRequest.serializer(), WireOwnerStepDoneRequest(id))
+        return OwnerStepsDecoder.decodeAction(post(stepDoneUrl(connection.baseUrl), body))
+    }
+
+    override suspend fun admiral(): AdmiralLane =
+        get(admiralUrl(connection.baseUrl)) { raw ->
+            try {
+                AdmiralDecoder.decodeLane(raw)
+            } catch (_: Exception) {
+                throw ApiException("Unexpected response from the server.")
+            }
+        }
+
+    override suspend fun admiralSay(text: String): String {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) throw ApiException("Write a note first.")
+        requireMutationAccess()
+        val body = lenientApiJson.encodeToString(WireAdmiralSayRequest.serializer(), WireAdmiralSayRequest(trimmed))
+        return AdmiralDecoder.decodeSay(post(admiralSayUrl(connection.baseUrl), body))
+    }
 
     private suspend fun <T> get(address: String, decode: (String) -> T): T = withContext(Dispatchers.IO) {
         withCommandemConnection(address, connection.pin) { connectionAttempt ->

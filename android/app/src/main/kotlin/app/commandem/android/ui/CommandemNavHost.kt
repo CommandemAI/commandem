@@ -197,6 +197,8 @@ private fun CommandemNavigation(
                 NeedsYouScreenHost(
                     api = currentApi,
                     ownerGate = ownerGate,
+                    onOpenSteps = { navController.navigate(Routes.YOUR_STEPS) },
+                    onOpenAdmiral = { navController.navigate(Routes.ADMIRAL) },
                     onOpenProject = { name -> navController.navigate(Routes.projectDetail(name)) },
                 )
             }
@@ -254,6 +256,18 @@ private fun CommandemNavigation(
             val currentApi = api
             if (currentApi != null) {
                 QueueScreenHost(api = currentApi, onBack = { navController.popBackStack() })
+            }
+        }
+        composable(Routes.YOUR_STEPS) {
+            val currentApi = api
+            if (currentApi != null) {
+                YourStepsScreenHost(api = currentApi, onBack = { navController.popBackStack() })
+            }
+        }
+        composable(Routes.ADMIRAL) {
+            val currentApi = api
+            if (currentApi != null) {
+                AdmiralScreenHost(api = currentApi, onBack = { navController.popBackStack() })
             }
         }
         composable(Routes.APPROVALS) {
@@ -417,6 +431,8 @@ internal object Routes {
     const val INBOX = "inbox"
     const val QUEUE = "queue"
     const val APPROVALS = "approvals"
+    const val YOUR_STEPS = "your_steps"
+    const val ADMIRAL = "admiral"
     const val ROADMAP = "roadmap"
     const val SETTINGS = "settings"
 

@@ -750,6 +750,26 @@ func TestOwnerStepKindsMatchContract(t *testing.T) {
 	assertSetEqual(t, "owner_step_kinds", []string{rules.StepKindDecision, rules.StepKindTask}, v.Kinds)
 }
 
+// TestOwnerStepLabelsMatchContract pins the two words every client shows for the
+// owner-step list and the Admiral entry (Mission m-5ff993a5). Swift
+// (WireVocabTests) and Android (OwnerStepLabelsTest) assert the same values.
+func TestOwnerStepLabelsMatchContract(t *testing.T) {
+	var v struct {
+		Labels map[string]string `json:"owner_step_labels"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"your_steps": "Your steps", "admiral": "Admiral"}
+	if !reflect.DeepEqual(v.Labels, want) {
+		t.Errorf("owner_step_labels = %v, want %v", v.Labels, want)
+	}
+}
+
 func TestChatErrorClassesMatchContract(t *testing.T) {
 	var vocab struct {
 		ChatErrorClasses []string `json:"chat_error_classes"`
