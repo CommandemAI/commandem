@@ -217,9 +217,10 @@ var (
 	blindSpecialVar = regexp.MustCompile(`\$[^({A-Za-z_]|\$$`)
 	blindSubst      = regexp.MustCompile(`\$\(([^()]*)\)`)
 	blindAssign     = regexp.MustCompile("(?:^|[\\s;&|(])([A-Za-z_][A-Za-z0-9_]*)=(?:\"[^\"$`]*\"|'[^']*'|[^\\s\"'$`;&|]*)")
+	blindLeadAssign = regexp.MustCompile("^([A-Za-z_][A-Za-z0-9_]*)=(?:\"[^\"$`]*\"|'[^']*'|[^\\s\"'$`;&|]*)")
 	blindStripOK    = strings.NewReplacer("2>&1", " ", ">/dev/null", " ", "2>/dev/null", " ", "&>/dev/null", " ")
 	blindReadWords  = map[string]bool{"echo": true, "printf": true, "wc": true, "diff": true, "cmp": true, "head": true, "tail": true,
-		"cat": true, "ls": true, "true": true, "false": true, "grep": true, "stat": true, "sort": true, "file": true, "pwd": true, "test": true, "git": true}
+		"cat": true, "ls": true, "true": true, "false": true, "grep": true, "stat": true, "file": true, "pwd": true, "test": true, "git": true}
 	blindGitRead = map[string]bool{"rev-parse": true, "log": true, "diff": true, "show": true, "status": true, "ls-files": true,
 		"rev-list": true, "describe": true, "cat-file": true, "ls-tree": true}
 )
@@ -264,9 +265,29 @@ func classifierBlind(cmd string) bool {
 	if strings.Contains(outer, "$(") {
 		return true
 	}
+	// Only a standalone assignment statement makes a name known. A name
+	// assigned only as a command prefix (X=v cmd "$X") is expanded by bash
+	// from the OUTER value, so it stays unknown.
 	assigned := map[string]bool{}
-	for _, m := range blindAssign.FindAllStringSubmatch(cmd, -1) {
-		assigned[m[1]] = true
+	for _, seg := range strings.FieldsFunc(cmd, func(r rune) bool { return strings.ContainsRune(";&|\n(", r) }) {
+		rest := strings.TrimSpace(seg)
+		var names []string
+		for {
+			loc := blindLeadAssign.FindStringSubmatchIndex(rest)
+			if loc == nil {
+				break
+			}
+			names = append(names, rest[loc[2]:loc[3]])
+			rest = strings.TrimSpace(rest[loc[1]:])
+		}
+		// A prefix on a read-only program stays known: with output flags
+		// refused it cannot write through the name. Any other prefixed
+		// program (cp, tee, ...) leaves the name unknown.
+		if rest == "" || len(names) > 0 && blindReadWords[filepath.Base(strings.Fields(rest)[0])] {
+			for _, n := range names {
+				assigned[n] = true
+			}
+		}
 	}
 	refs := 0
 	for _, m := range blindVarRef.FindAllStringSubmatch(cmd, -1) {
@@ -276,7 +297,7 @@ func classifierBlind(cmd string) bool {
 		refs++
 	}
 	if refs == 0 && len(bodies) == 0 {
-		return false
+		return readerWritesOutput(outer)
 	}
 	for _, b := range bodies {
 		if !readOnlyLine(b[1]) {
@@ -284,6 +305,35 @@ func classifierBlind(cmd string) bool {
 		}
 	}
 	return !readOnlyLine(outer)
+}
+
+// wordsHaveOutputFlag reports an output flag, which turns a reader into a
+// writer (git diff --output=F, -o F, -oF, abbreviations such as --out).
+func wordsHaveOutputFlag(words []string) bool {
+	for _, w := range words {
+		w = strings.Trim(w, "\"'")
+		name, _, _ := strings.Cut(w, "=")
+		// --oneline and the like are not output flags; --ou, --out ... are.
+		if len(name) >= 4 && strings.HasPrefix("--output", name) || strings.HasPrefix(w, "-o") {
+			return true
+		}
+	}
+	return false
+}
+
+// readerWritesOutput reports a read-only program in the line given an output
+// flag, which the protected-path classifier does not judge.
+func readerWritesOutput(line string) bool {
+	for _, seg := range strings.FieldsFunc(line, func(r rune) bool { return strings.ContainsRune(";&|\n(", r) }) {
+		words := strings.Fields(seg)
+		for len(words) > 0 && blindAssign.MatchString(" "+words[0]) {
+			words = words[1:]
+		}
+		if len(words) > 0 && blindReadWords[filepath.Base(words[0])] && wordsHaveOutputFlag(words[1:]) {
+			return true
+		}
+	}
+	return false
 }
 
 // readOnlyLine reports a command line made only of read-only commands with
@@ -303,6 +353,9 @@ func readOnlyLine(line string) bool {
 		}
 		prog := filepath.Base(words[0])
 		if !blindReadWords[prog] {
+			return false
+		}
+		if wordsHaveOutputFlag(words[1:]) {
 			return false
 		}
 		if prog != "git" {

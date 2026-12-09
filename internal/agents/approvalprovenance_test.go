@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/interactionevents"
 	"github.com/CommandemAI/commandem/internal/mcpelicitation"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -144,6 +145,41 @@ func TestApprovalProvenancePublishedForAntigravityGateControl(t *testing.T) {
 	}
 	if _, err := io.Copy(io.Discard, conn); err != nil {
 		t.Fatalf("gate has not finished writing terminal evidence: %v", err)
+	}
+}
+
+// Full mode denies the same protected-gate call with no card (owner rule
+// 2026-12-09); the audit row for that deny names the built-in check as cause.
+func TestApprovalProvenanceAntigravityGateControlFullDeny(t *testing.T) {
+	f := newAGYFullPolicyFixture(t, "bypassPermissions", "")
+	command := "git -C " + strconv.Quote(f.gate.workingDir) + " -c core.hooksPath=x commit -m fixture"
+	r := f.callRaw(t, command, "deny")
+	if len(r.confirms) != 0 || r.reply.Decision != "deny" || !strings.Contains(r.reply.Reason, "protected path") {
+		t.Fatalf("Full did not deny without a card: reply=%+v cards=%d", r.reply, len(r.confirms))
+	}
+	interactionevents.FlushApprovalJournal()
+	data, err := os.ReadFile(support.Path("policy_audit.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, line := range strings.Split(string(data), "\n") {
+		var row struct {
+			Decision string `json:"decision"`
+			Cause    string `json:"cause"`
+			Reason   string `json:"reason"`
+			Preview  string `json:"preview"`
+		}
+		if json.Unmarshal([]byte(line), &row) != nil || !strings.Contains(row.Preview, "core.hooksPath=x") {
+			continue
+		}
+		found = true
+		if row.Decision != "deny" || row.Cause != CauseBuiltinCheck || !strings.Contains(row.Reason, "protected path") {
+			t.Errorf("deny provenance = %+v, want deny by %s naming the protected path", row, CauseBuiltinCheck)
+		}
+	}
+	if !found {
+		t.Error("the Full deny left no audit row")
 	}
 }
 
