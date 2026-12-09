@@ -42,6 +42,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/sources/gemini"
 	"github.com/CommandemAI/commandem/internal/sources/grok"
 	"github.com/CommandemAI/commandem/internal/stashguard"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // historicalDisplayEvent removes only Commandem's complete, leading
@@ -625,6 +626,15 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	var cancelTurn context.CancelFunc
 	var approvalBridge *providerApprovalBridge
 	var pending [][]byte
+	var queued atomic.Int32
+	if steering {
+		if prefs, err := support.LoadPreferencesReadOnly(); err == nil {
+			opts.codexCompaction = &codexCompaction{
+				tracker:   newCompactTracker(compactPolicyFromPrefs(prefs)),
+				hasQueued: func() bool { return queued.Load() > 0 },
+			}
+		}
+	}
 	var steers chan codexSteerRequest
 	var inFlightSteer *codexSteerRequest
 	steerDeferred := false // a rejected/ineligible head must keep FIFO order
@@ -634,6 +644,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		pendingBytes -= len(pending[0])
 		pending[0] = nil
 		pending = pending[1:]
+		queued.Store(int32(len(pending)))
 	}
 	finishSteer := func(result codexSteerResult) {
 		request := inFlightSteer
@@ -659,9 +670,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	for lines != nil || cancelTurn != nil || len(pending) > 0 {
 		if cancelTurn == nil && len(pending) > 0 {
 			line := pending[0]
-			pendingBytes -= len(line)
-			pending[0] = nil
-			pending = pending[1:]
+			popPending()
 			var msg userTurn
 			if err := json.Unmarshal(line, &msg); err != nil {
 				emit(ChatEvent{Event: "error", Ts: nowRFC(), ErrorClass: chatErrorBlockedSend, Message: agent.Name() + ": invalid chat input; expected a JSON text message"})
@@ -985,6 +994,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 					return fmt.Errorf("%s: pending chat input limit reached (64 messages or 16 MiB); reconnect before sending more", agent.Name())
 				}
 				pending = append(pending, line)
+				queued.Store(int32(len(pending)))
 				pendingBytes += len(line)
 			}
 		}
