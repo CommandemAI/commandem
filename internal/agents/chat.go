@@ -1552,8 +1552,18 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 			ModelUsage map[string]struct {
 				ContextWindow int `json:"contextWindow"`
 			} `json:"modelUsage"`
+			PermissionDenials []struct {
+				ToolName  string          `json:"tool_name"`
+				ToolInput json.RawMessage `json:"tool_input"`
+			} `json:"permission_denials"`
 		}
 		_ = json.Unmarshal(raw, &r) // partial decode; zero values are safe defaults
+		// One line per turn naming what claude blocked. It precedes the
+		// result/error event so the turn terminator stays last.
+		var denialNote []ChatEvent
+		if note := permissionDenialsNote(r.PermissionDenials); note != "" {
+			denialNote = []ChatEvent{{Event: "message", Role: "system", Ts: ts, Text: note}}
+		}
 		if r.IsError {
 			// Prefer claude's own diagnostic. On a failed --resume the
 			// `result` field is empty and the real reason lives in
@@ -1566,7 +1576,7 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 			if msg == "" {
 				msg = "claude reported an error result"
 			}
-			return []ChatEvent{{Event: "error", Ts: ts, Message: msg}}
+			return append(denialNote, ChatEvent{Event: "error", Ts: ts, Message: msg})
 		}
 		// Prompt size = the whole context sent this turn (fresh input +
 		// cached prefix). contextWindow is the model's max; together they
@@ -1578,13 +1588,13 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 				ctxWindow = mu.ContextWindow
 			}
 		}
-		return []ChatEvent{{
+		return append(denialNote, ChatEvent{
 			Event: "result", Ts: ts, CostUSD: r.TotalCostUSD, Session: head.Session,
 			PromptTokens: promptTokens, OutputTokens: r.Usage.Output, ContextWindow: ctxWindow,
 			// "refusal" is claude's stop_reason for a safety-flagged/declined
 			// turn (external contract, pinned here; re-verify on upgrade).
 			Flagged: r.StopReason == claudeStopRefusal, StopReason: r.StopReason,
-		}}
+		})
 
 	case "tool_progress":
 		// Incremental progress for an in-flight tool (claude 2.1.2xx+). Not
