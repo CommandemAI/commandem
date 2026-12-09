@@ -152,7 +152,7 @@ func TestAnnounceNamedOfflineRefusesStaging(t *testing.T) {
 	namedBaselineLedger(t, f, "")
 	r := chatLanesRun(t, false, "announce", "--to", "@alpha", "--from", "claude",
 		"--yes", "--json", namedBaselineProject, "SYNTHETIC_OFFLINE_NOTE")
-	if r.code == 0 || !strings.Contains(r.stderr, "offline or ambiguous") {
+	if r.code == 0 || !strings.Contains(r.stderr, "is offline") {
 		t.Fatalf("offline named send must fail explicitly: exit=%d stderr=%q", r.code, r.stderr)
 	}
 	if records, err := announce.ListNamed(); err != nil || len(records) != 0 {

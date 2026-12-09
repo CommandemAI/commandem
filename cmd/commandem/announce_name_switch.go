@@ -106,10 +106,10 @@ func cmdAnnounceNameSwitch(cmd *cobra.Command, args []string) int {
 	for _, b := range bindings {
 		used[b.Name] = true
 		if b.AliasFor == "" && b.Project == project {
-			active[b.PreferenceKey] = b.Name
+			active[announce.CanonicalLaneKey(b.PreferenceKey)] = b.Name
 		}
 	}
-	old, ok := active[key]
+	old, ok := active[announce.CanonicalLaneKey(key)]
 	if !ok {
 		result.Reason = "this tab has no name"
 		return emit(0)
@@ -123,10 +123,10 @@ func cmdAnnounceNameSwitch(cmd *cobra.Command, args []string) int {
 	result.Renamed, result.Old, result.New = true, old, next
 	seen := map[string]bool{}
 	for _, lane := range announceLiveLanes() {
-		if lane.Project != project || lane.PreferenceKey == key {
+		if lane.Project != project || announce.SameLaneKey(lane.PreferenceKey, key) {
 			continue
 		}
-		if name, named := active[lane.PreferenceKey]; named && !seen[name] {
+		if name, named := active[announce.CanonicalLaneKey(lane.PreferenceKey)]; named && !seen[name] {
 			seen[name] = true
 			result.Notified = append(result.Notified, name)
 		}

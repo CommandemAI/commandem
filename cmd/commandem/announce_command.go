@@ -48,7 +48,7 @@ func liveAddressForLaneName(name string) (string, error) {
 	found := ""
 	for _, lane := range snap.Lanes {
 		if lane.PreferenceKey == nil || lane.Address == nil ||
-			laneid.NormalizeKey(*lane.PreferenceKey) != laneid.NormalizeKey(binding.PreferenceKey) {
+			!announce.SameLaneKey(laneid.NormalizeKey(*lane.PreferenceKey), laneid.NormalizeKey(binding.PreferenceKey)) {
 			continue
 		}
 		if found != "" && found != *lane.Address {

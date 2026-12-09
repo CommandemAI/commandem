@@ -53,7 +53,7 @@ func readAdmiralLaneState() contract.AdmiralLaneResponse {
 		return out
 	}
 	for _, l := range snap.Lanes {
-		if l.Project == nil || l.PreferenceKey == nil || *l.Project != b.Project || *l.PreferenceKey != b.PreferenceKey {
+		if l.Project == nil || l.PreferenceKey == nil || *l.Project != b.Project || !announce.SameLaneKey(*l.PreferenceKey, b.PreferenceKey) {
 			continue
 		}
 		out.Live = true
