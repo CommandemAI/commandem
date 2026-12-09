@@ -17,10 +17,10 @@ var defaultOnHeadings = []string{
 	"Renaming a project folder: migrate its chat history",
 	"Use American spelling",
 	"Format longer replies with headings",
+	"Causal design: every change explains itself",
 }
 
 var defaultOffHeadings = []string{
-	"Causal design: every change explains itself",
 	"Validate an experiment on a sample before the full run",
 	"Coordinating lanes: a silent lane is a usage problem until proven otherwise",
 }
@@ -116,13 +116,16 @@ func TestExistingConfigStaysUnchanged(t *testing.T) {
 		t.Fatalf("original keys not honored: %+v", c)
 	}
 	for _, s := range c.States()[4:] {
-		if s.Enabled {
+		if s.Enabled && !isChatRule(s.ID) { // the chat-rules migration turns those on
 			t.Errorf("bundled module %s turned on for an existing install", s.ID)
 		}
 	}
 	want := ModuleConfig{Privacy: c.Privacy, FinishHonestly: c.FinishHonestly, CommitHygiene: c.CommitHygiene}
+	for _, id := range ChatFacingModuleIDs {
+		_ = want.SetEnabled(id, true)
+	}
 	if c.Render() != want.Render() {
-		t.Errorf("existing install render changed")
+		t.Errorf("existing install render changed beyond the chat rules")
 	}
 	// Opting in through onboard (save) persists and then wins over defaults.
 	_ = c.SetEnabled("workbench", true)
@@ -130,14 +133,23 @@ func TestExistingConfigStaysUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	c2 := LoadModuleConfig()
-	if !c2.Workbench.Enabled || c2.AskOptions.Enabled {
-		t.Errorf("saved config not honored: workbench=%v ask=%v", c2.Workbench.Enabled, c2.AskOptions.Enabled)
+	if !c2.Workbench.Enabled || c2.Lanes.Enabled {
+		t.Errorf("saved config not honored: workbench=%v lanes=%v", c2.Workbench.Enabled, c2.Lanes.Enabled)
 	}
 	// A corrupt file falls back to the fresh-install defaults.
 	_ = os.WriteFile(ModuleConfigPath(), []byte("[[[not toml"), 0o644)
 	if !LoadModuleConfig().AskOptions.Enabled {
 		t.Errorf("corrupt config should fall back to defaults")
 	}
+}
+
+func isChatRule(id string) bool {
+	for _, c := range ChatFacingModuleIDs {
+		if c == id {
+			return true
+		}
+	}
+	return false
 }
 
 func TestPersonaCoreIgnoresBundled(t *testing.T) {
