@@ -144,7 +144,7 @@ func TestArgvPrefixSeamWrapsTheShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.Close(ctx, "P", work, s.ID)
-	attached := attachCapture(t, m, "P", work, s.ID, 24, 80, 2*time.Second, nil)
+	attached := attachCapture(t, m, "P", work, s.ID, 24, 80, 2*time.Second, "", nil)
 	// The wrapper writes the marker asynchronously; under load it can land
 	// after the 2s capture window, so wait for it (bounded) before judging.
 	var got []byte
