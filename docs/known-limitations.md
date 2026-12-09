@@ -838,7 +838,7 @@ Generated from `docs/known-issues.json` (40 entries, as of 2026-12-09). A **know
   saved after 2026-12-04 (the token counts the model server reported, with no
   dollar figure; earlier local turns and servers that report no usage stay
   unknown, not zero). Aider, copilot, goose, grok and antigravity keep no
-  usable record, so the pane names them as "not read" (unknown, not zero). Usage from a directory that is no registered
+  usable record, so the pane names them as "not read" (unknown, not zero). The fleet row is a separate reading: on macOS, `commandem usage --fleet` can show Grok's weekly plan percent from the CLI's `/usage` panel, and a panel that cannot be read stays unknown. That percent is not a transcript total and is not added to the all-agents figure. Usage from a directory that is no registered
   project is shown as a separate figure and is in no total. Only the Claude
   dollar figure exists (list price); Codex and Gemini dollars are unknown, and
   no blended total is given. The per-Mission and per-run tables come from
@@ -1322,3 +1322,15 @@ in Fable's review of the approve-all fixes (Mission m-9f0d252a, 2026-12-08):
   and a relative `.zshrc` written from the home folder.
 
 An owner who needs certainty keeps a Deny rule, which no mode overrides.
+
+## Sandbox, Muse, usage, and CLI lag notes (2026-12-09)
+
+These are the limits behind the behavior in `docs/agent-runtime.md`. The
+generated list above is unchanged.
+
+- **Codex Full stays in Codex's workspace-write sandbox unless the owner sets `[claude_sandbox] mode = "off"`.** Network and writes outside the project are blocked by that sandbox. An unattended watched turn ignores the lift. A widening request on a sandboxed Full thread is declined with a notice and no card. `GrantRoot` is accepted only while the lift is on. With the lift, file writes and network are not confined; Deny rules still apply on the watched transport. The exec transport does not enforce those Deny rules. The checks use fake app-servers and direct gate calls. A live Codex Full turn has not been run. The generated KI-014 symptom still says Full auto runs another agent's command-line tool, or `ssh`, without asking. The Full path now runs the named classifier, and the parity test covers `ssh`, editing an ssh file, and editing `policy.toml`. Spellings the classifier misses stay in the named-entries section above. KI-014's generated text was not rewritten.
+- **Codex account carry can start a fresh chat.** Privacy, carry mode `never`, an unverified rollout, two different copies, a copy failure, digest mode, and an over-limit carry all leave the original thread under the departing account. The seeded digest is at most six clipped exchanges, with secrets redacted. The copy-and-resume check used a local app-server and a scratch `CODEX_HOME`, with no model turn and no signed-in account switch.
+- **Codex automatic compaction confirms before it claims success.** The chat says the conversation is retained when the server does not confirm. A queued turn, a low-context turn, and a turn the provider already compacted do not send `thread/compact/start`. The check is a synthetic app-server. A live compaction has not been run.
+- **Muse Ask still writes without a card.** KI-035 stays open. The spawn notice and the "Muse ran <name> without asking Commandem" line disclose and report a completed tool that skipped the gate. They do not prevent the write. `read_file` is the one tool left unreported. Proven against a fake `muse serve` fixture, not a signed-in Muse account.
+- **The Grok fleet meter is a panel reading, not transcript usage.** The Usage pane still names grok "not read". `usage --fleet` can fill a weekly plan percent from the `/usage` panel on macOS. There is still no verified account-level `grok usage` command: the JSON verb needs a background leader that is not running here. A failed read, an ambiguous frame, and a cache from before the reset stay unknown, and the previous percent is not reused. The live pty probe was not verified on the landing machine. The reset clock is assumed to be local time. Other platforms leave the percent unknown.
+- **`agent_cli_behind` measures observed lag, not every missed release.** Daily samples can skip releases between checks, and the first sample cannot say how long the CLI was already behind. Pinned CLIs, unknown versions, a channel change, and observations older than 48 hours stay quiet. Muse has no verified release channel. The settings are `lookout_cli_release_threshold` and `lookout_cli_pins`.
