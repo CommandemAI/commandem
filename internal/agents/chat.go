@@ -2212,7 +2212,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 	// instead of only the argv wall (Mission m-f3cedb8a).
 	watchedFullFloor := codexFullAuto(opts)
 	if opts.InteractiveApproval &&
-		(opts.Mode == "default" || opts.Mode == "acceptEdits" || watchedFullAsk || watchedFullFloor ||
+		(opts.Mode == "default" || opts.Mode == "acceptEdits" || opts.Mode == "auto" || watchedFullAsk || watchedFullFloor ||
 			((powerMode || opts.AllowOverride) && opts.Mode == "bypassPermissions")) {
 		if exe, err := os.Executable(); err != nil {
 			return failClosedNoGate(emit, "cannot resolve commandem path")
@@ -2224,6 +2224,9 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 			g.conversation = opts.approvalConversation
 			g.provider, g.account, g.session = "claude", opts.Account, opts.ResumeID
 			g.fullOrdinaryAuto = opts.Mode == "bypassPermissions" && opts.Autonomy == AutonomyFull
+			// Claude Auto: the gate answers owner rules and the hard floor and
+			// defers the rest to Claude's classifier (autogate.Decide).
+			g.claudeAuto = opts.Mode == "auto"
 			g.yolo = newChatYOLOState(opts, support.Dir()) // off until the owner's stdin line
 			defer g.yolo.endChat()
 			g.autoApproveDefault = opts.Mode == "acceptEdits" ||
