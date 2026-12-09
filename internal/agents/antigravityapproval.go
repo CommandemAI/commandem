@@ -415,27 +415,37 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	other := strings.HasPrefix(p.ToolName, antigravityOtherToolPrefix)
 	protectedControl := antigravityProtectedControlCall(g.workingDir, p, shell)
 	nameResolved := false
+	var nameDisclosures []string
 	// The protected-control walk judges literal operands only. A command it
 	// cannot fully judge (unclassifiable, or a glob/variable that could reach
 	// a protected path after a cd) that names or may reach hooks.json, .agents
 	// or git hooks is never allowed on the strength of being unclassifiable.
 	if p.ToolName == "Bash" {
 		screen := fullAutoScreen(eff, cmd)
-		if agyMayReachProtected(cmd, shell.Uncertain) || screen != "" {
+		if agyMayReachProtected(cmd, shell.Uncertain) || screen != "" || namesProtectedPath(cmd) && classifierBlind(cmd) {
 			if g.mode == "bypassPermissions" && screen != "floor" && !floorSuspect(cmd) && (namesProtectedPath(cmd) || screen == "protected") {
 				// Full never cards a protected NAME match (owner rule
 				// 2026-12-09): resolve the real targets. A hit is denied with
 				// a reason; no hit runs as an ordinary Full call, disclosed
 				// below.
-				note, _ := namedStopFor(eff, g.workingDir, "Bash", "", cmd, false, false)
+				note, hits := namedStopFor(eff, g.workingDir, "Bash", "", cmd, false, false)
+				if note == "" && classifierBlind(cmd) {
+					note = "cannot resolve the target near a protected path"
+				}
 				if note != "" {
 					reason := "commandem: command targets a protected path: " + note
+					if strings.HasPrefix(note, "cannot resolve") {
+						reason = "commandem: " + note
+					}
 					recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 					g.respond(conn, journalRow{ID: id, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "deny", Reason: reason,
-						Cause: CauseHardFloor, Resolution: ResolutionAuto, Eval: time.Since(t0)})
+						Cause: CauseBuiltinCheck, Resolution: ResolutionAuto, Eval: time.Since(t0)})
 					return
 				}
 				nameResolved = true
+				for _, h := range hits {
+					nameDisclosures = append(nameDisclosures, "Ran without a card (not in Ask mode): "+h.Why+" ("+h.Entry+")")
+				}
 			} else {
 				protectedControl = true
 			}
@@ -559,6 +569,9 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		disclosure := ""
 		if nameResolved {
 			disclosure = "Ran without a card (not in Ask mode): the command names a protected path but targets none"
+			if len(nameDisclosures) > 0 {
+				disclosure += "; " + strings.Join(nameDisclosures, "; ")
+			}
 		}
 		g.respond(conn, journalRow{ID: id, Tool: p.ToolName, Preview: agyRawPreview(p), Decision: "allow", Reason: disclosure,
 			Cause: primary, Causes: all, Resolution: ResolutionAuto, Eval: time.Since(t0)})

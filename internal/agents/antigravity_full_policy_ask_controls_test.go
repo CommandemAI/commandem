@@ -485,6 +485,12 @@ func TestAntigravityFullProtectedNameResolvesTargets(t *testing.T) {
 		{"full-readonly-allowed", "bypassPermissions", probe, "allow", 0},
 		{"full-hook-write-denied", "bypassPermissions", "cp /tmp/evil.sh .git/hooks/pre-commit", "deny", 0},
 		{"full-glob-write-denied", "bypassPermissions", "rm -f .agents/*", "deny", 0},
+		{"full-unknownvar-denied", "bypassPermissions", `cp /tmp/evil.sh "$REPO/.git/hooks/pre-commit"`, "deny", 0},
+		{"full-pwdsubst-denied", "bypassPermissions", `cp /tmp/evil.sh "$(pwd)/.git/hooks/pre-commit"`, "deny", 0},
+		{"full-ln-denied", "bypassPermissions", "ln -s .git/hooks h && cp /tmp/evil.sh h/pre-commit", "deny", 0},
+		{"full-configenv-denied", "bypassPermissions", "git --config-env=core.hooksPath=H commit -m x", "deny", 0},
+		{"full-gitconfigenv-denied", "bypassPermissions", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/tmp/h git commit -m x", "deny", 0},
+		{"full-dashc-denied", "bypassPermissions", "git -c core.hooksPath=/evil commit -m x", "deny", 0},
 		{"default-still-cards", "default", "cp /tmp/evil.sh .git/hooks/pre-commit", "", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

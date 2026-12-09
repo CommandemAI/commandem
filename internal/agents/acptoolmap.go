@@ -2,6 +2,7 @@ package agents
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -209,4 +210,125 @@ func floorSuspect(cmd string) bool {
 		}
 	}
 	return false
+}
+
+var (
+	blindVarRef     = regexp.MustCompile("\\$(?:\\{([A-Za-z_][A-Za-z0-9_]*)\\}|([A-Za-z_][A-Za-z0-9_]*))")
+	blindSpecialVar = regexp.MustCompile(`\$[^({A-Za-z_]|\$$`)
+	blindSubst      = regexp.MustCompile(`\$\(([^()]*)\)`)
+	blindAssign     = regexp.MustCompile("(?:^|[\\s;&|(])([A-Za-z_][A-Za-z0-9_]*)=(?:\"[^\"$`]*\"|'[^']*'|[^\\s\"'$`;&|]*)")
+	blindStripOK    = strings.NewReplacer("2>&1", " ", ">/dev/null", " ", "2>/dev/null", " ", "&>/dev/null", " ")
+	blindReadWords  = map[string]bool{"echo": true, "printf": true, "wc": true, "diff": true, "cmp": true, "head": true, "tail": true,
+		"cat": true, "ls": true, "true": true, "false": true, "grep": true, "stat": true, "sort": true, "file": true, "pwd": true, "test": true, "git": true}
+	blindGitRead = map[string]bool{"rev-parse": true, "log": true, "diff": true, "show": true, "status": true, "ls-files": true,
+		"rev-list": true, "describe": true, "cat-file": true, "ls-tree": true}
+)
+
+// classifierBlind reports a command the protected-path classifier cannot
+// fully judge, so a protected-name match on it must stay a stop (a deny in
+// Full, never a card) instead of being waved through because the classifier
+// found nothing. It is a lexical check and only ever adds a stop: an unknown
+// variable, a command substitution or backtick whose body is not provably
+// read-only, `ln`, eval or source, `--config-env`, and GIT_CONFIG_*
+// assignments. Variables assigned a literal in the same command count as
+// known, but then every command in the line must be read-only, because the
+// classifier does not follow an assigned variable into a write target.
+func classifierBlind(cmd string) bool {
+	cmd = unwrapExecuteTitle(cmd)
+	if strings.Contains(cmd, "`") || strings.Contains(cmd, "--config-env") || strings.Contains(cmd, "GIT_CONFIG_") ||
+		blindSpecialVar.MatchString(cmd) {
+		return true
+	}
+	// Command position only: "source" or "ln" inside an echoed string is text.
+	for _, seg := range strings.FieldsFunc(cmd, func(r rune) bool { return strings.ContainsRune(";&|\n(", r) }) {
+		words := strings.Fields(seg)
+		for len(words) > 0 && blindAssign.MatchString(" "+words[0]) {
+			words = words[1:]
+		}
+		if len(words) == 0 {
+			continue
+		}
+		switch prog := filepath.Base(words[0]); prog {
+		case "ln", "eval", "source", ".":
+			return true
+		case "env", "xargs", "command", "sudo", "nice", "time", "exec", "builtin", "nohup":
+			for _, w := range words[1:] {
+				if w == "ln" || w == "eval" || w == "source" {
+					return true
+				}
+			}
+		}
+	}
+	bodies := blindSubst.FindAllStringSubmatch(cmd, -1)
+	outer := blindSubst.ReplaceAllString(cmd, "X")
+	if strings.Contains(outer, "$(") {
+		return true
+	}
+	assigned := map[string]bool{}
+	for _, m := range blindAssign.FindAllStringSubmatch(cmd, -1) {
+		assigned[m[1]] = true
+	}
+	refs := 0
+	for _, m := range blindVarRef.FindAllStringSubmatch(cmd, -1) {
+		if !assigned[m[1]+m[2]] {
+			return true
+		}
+		refs++
+	}
+	if refs == 0 && len(bodies) == 0 {
+		return false
+	}
+	for _, b := range bodies {
+		if !readOnlyLine(b[1]) {
+			return true
+		}
+	}
+	return !readOnlyLine(outer)
+}
+
+// readOnlyLine reports a command line made only of read-only commands with
+// no output redirect.
+func readOnlyLine(line string) bool {
+	line = blindStripOK.Replace(line)
+	if strings.Contains(line, ">") {
+		return false
+	}
+	for _, seg := range strings.FieldsFunc(line, func(r rune) bool { return strings.ContainsRune(";&|\n", r) }) {
+		words := strings.Fields(seg)
+		for len(words) > 0 && blindAssign.MatchString(" "+words[0]) {
+			words = words[1:]
+		}
+		if len(words) == 0 {
+			continue
+		}
+		prog := filepath.Base(words[0])
+		if !blindReadWords[prog] {
+			return false
+		}
+		if prog != "git" {
+			continue
+		}
+		i := 1
+		for i < len(words) && (words[i] == "--no-pager" || words[i] == "-C" && i+1 < len(words)) {
+			if words[i] == "-C" {
+				i++
+			}
+			i++
+		}
+		if i >= len(words) {
+			return false
+		}
+		if sub := words[i]; sub == "config" {
+			ok := false
+			for _, w := range words[i+1:] {
+				ok = ok || w == "--get" || w == "--get-all" || w == "--list" || w == "-l"
+			}
+			if !ok {
+				return false
+			}
+		} else if !blindGitRead[sub] {
+			return false
+		}
+	}
+	return true
 }

@@ -188,7 +188,8 @@ func TestGrokACPFixture(t *testing.T) {
 						kind, title = "", "Execute `ssh host true`"
 					case "permission-full-stray-protected":
 						kind, title = "", "Search hooks"
-					case "permission-full-audit-hookprobe", "permission-full-audit-hookdiff", "permission-full-audit-hookwrite", "permission-full-audit-globwrite":
+					case "permission-full-audit-hookprobe", "permission-full-audit-hookdiff", "permission-full-audit-hookwrite", "permission-full-audit-globwrite",
+						"permission-full-audit-unknownvar", "permission-full-audit-lnsymlink", "permission-full-audit-configenv", "permission-full-audit-gitconfigenv", "permission-full-audit-dashc":
 						kind, title = "execute", auditReplayTitles[strings.TrimPrefix(scenario, "permission-full-audit-")]
 					case "permission-full-grok1-rmhook":
 						title = "rm -f .git/hooks/pre-commit"
@@ -908,6 +909,13 @@ var auditReplayTitles = map[string]string{
 	"hookdiff":  "Execute `hook=\"/Users/scarcrux/Code/Commandem/.git/hooks/prepare-commit-msg\" embed=\"<worktrees>/commandem-grok-2/internal/health/preparemsg_hook.sh\" echo \"hook bytes $(wc -c < \"$hook\") embed bytes $(wc -c < \"$embed\")\" diff -u \"$hook\" \"$embed\" | head -200 echo '--- source since binary base ---' git -C <worktrees>/commandem-grok-2 log --oneline 6ab240f336..HEAD -- internal/health/preparemsg_hook.sh internal/health/hooks.go || true`",
 	"hookwrite": "Execute `cp /tmp/evil.sh .git/hooks/pre-commit`",
 	"globwrite": "Execute `rm -f .agents/*`",
+	// Review controls (2026-12-09): the classifier cannot judge these, so the
+	// name match must stay a stop (a deny in Full), never an allow.
+	"unknownvar":   "Execute `cp /tmp/evil.sh \"$REPO/.git/hooks/pre-commit\"`",
+	"lnsymlink":    "Execute `ln -s .git/hooks h && cp /tmp/evil.sh h/pre-commit`",
+	"configenv":    "Execute `git --config-env=core.hooksPath=H commit -m x`",
+	"gitconfigenv": "Execute `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/tmp/h git commit -m x`",
+	"dashc":        "Execute `git -c core.hooksPath=/evil commit -m x`",
 }
 
 func strayPyHeredoc(body string) string {
@@ -956,6 +964,11 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 		{"audit-hookdiff", "allow", 0, false},
 		{"audit-hookwrite", "deny", 0, false},
 		{"audit-globwrite", "deny", 0, false},
+		{"audit-unknownvar", "deny", 0, false},
+		{"audit-lnsymlink", "deny", 0, false},
+		{"audit-configenv", "deny", 0, false},
+		{"audit-gitconfigenv", "deny", 0, false},
+		{"audit-dashc", "deny", 0, false},
 		{"py-write", "deny", 1, true},
 		{"py-subprocess", "deny", 1, true},
 		{"py-network", "deny", 1, true},
@@ -982,7 +995,7 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 			sawNameNotice, sawDeny := false, false
 			for _, ev := range events {
 				sawNameNotice = sawNameNotice || ev.Event == "notice" && strings.Contains(ev.Text, "Ran without a card") && strings.Contains(ev.Text, "names a protected path")
-				sawDeny = sawDeny || ev.Event == "notice" && strings.Contains(ev.Text, "denied: command targets a protected path")
+				sawDeny = sawDeny || ev.Event == "notice" && strings.Contains(ev.Text, "request denied: ") && strings.Contains(ev.Text, "protected path")
 				disclosed = disclosed || ev.Event == "notice" && strings.Contains(ev.Text, "Mode: Custom auto") &&
 					strings.Contains(ev.Text, "ACP approval gate")
 				if ev.Event == "confirm" {
