@@ -545,14 +545,69 @@ enum AppUpdateWatch {
         return f.sha.isEmpty ? nil : f
     }
 
-    /// One small read, off any render path (called on activate + at start).
+    /// The commit stamped in the installed bundle, or nil.
+    nonisolated static func installedBundleCommit(
+        plist: String = "/Applications/Commandem.app/Contents/Info.plist"
+    ) -> String? {
+        guard let d = NSDictionary(contentsOfFile: plist),
+              let c = d["CommandemGitCommit"] as? String, !c.isEmpty else { return nil }
+        return c
+    }
+
+    /// Pure; unit-tested. True when a recorded build failure no longer means
+    /// "installed app is behind": the installed commit equals the failed sha
+    /// (either may be abbreviated) or the failed sha is an ancestor of it.
+    nonisolated static func hookFailureSuperseded(
+        failedSHA: String, installedCommit: String?, isAncestor: (String, String) -> Bool
+    ) -> Bool {
+        guard let installed = installedCommit, !installed.isEmpty, !failedSHA.isEmpty else { return false }
+        if installed.hasPrefix(failedSHA) || failedSHA.hasPrefix(installed) { return true }
+        return isAncestor(failedSHA, installed)
+    }
+
+    /// `git merge-base --is-ancestor`; spawns a subprocess, so call off the main actor only.
+    nonisolated static func gitIsAncestor(_ a: String, _ b: String) -> Bool {
+        let env = ProcessInfo.processInfo.environment
+        let home = NSHomeDirectory()
+        for dir in [env["COMMANDEM_REPO_DIR"], home + "/Code/Commandem"].compactMap({ $0 }) {
+            guard FileManager.default.fileExists(atPath: dir + "/.git") else { continue }
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            p.arguments = ["-C", dir, "merge-base", "--is-ancestor", a, b]
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            do { try p.run() } catch { continue }
+            p.waitUntilExit()
+            return p.terminationStatus == 0
+        }
+        return false
+    }
+
+    /// Reads the failure marker and drops it when the installed bundle already
+    /// carries (or descends from) the failed sha. Not for the main thread.
+    nonisolated static func loadActiveHookFailure(
+        path: String, installedCommit: String?,
+        isAncestor: (String, String) -> Bool = gitIsAncestor
+    ) -> HookBuildFailure? {
+        guard let f = (try? String(contentsOfFile: path, encoding: .utf8)).flatMap(parseHookBuildFailure)
+        else { return nil }
+        return hookFailureSuperseded(failedSHA: f.sha, installedCommit: installedCommit,
+                                     isAncestor: isAncestor) ? nil : f
+    }
+
+    /// Off-main read (file, plist, git), result applied on the main actor
+    /// (called on activate + at start).
     @MainActor
     static func recheckHookBuild(_ model: CommandemModel) {
-        let current = (try? String(contentsOfFile: hookBuildFailurePath, encoding: .utf8))
-            .flatMap(parseHookBuildFailure)
-        guard current != model.hookBuildFailure else { return }
-        if let current { note("hook build FAILED at \(current.shortSHA): \(current.reason)") }
-        model.hookBuildFailure = current
+        let path = hookBuildFailurePath
+        Task.detached(priority: .utility) {
+            let current = loadActiveHookFailure(path: path, installedCommit: installedBundleCommit())
+            await MainActor.run {
+                guard current != model.hookBuildFailure else { return }
+                if let current { note("hook build FAILED at \(current.shortSHA): \(current.reason)") }
+                model.hookBuildFailure = current
+            }
+        }
     }
 
     @MainActor
