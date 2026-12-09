@@ -217,10 +217,12 @@ func recordWorkbenchLandingReview(project string, state workbench.State, lease *
 		if err != nil {
 			warn("previous READY could not be used: %v", err)
 		}
-		// A beat stores the report on the member. Land, outside the chat
-		// sandbox, is what publishes it. A rebased head does not reuse a
-		// source report: the member head has to be this result.
-		if report == nil && err == nil && readyFile == "" {
+		// A beat stores the report on the member. Publish it only when
+		// workbenchReadyMission already resolved this landing's Mission.
+		// The squadron file is lane-writable, so a stored report must not
+		// choose the Mission. A rebased head does not reuse a source
+		// report: the member head has to be this result.
+		if report == nil && err == nil && readyFile == "" && mission != "" {
 			report, err = readyReportFromSquadron(project, state, result, mission)
 			if err != nil {
 				warn("previous READY could not be used: %v", err)
@@ -231,9 +233,6 @@ func recordWorkbenchLandingReview(project string, state workbench.State, lease *
 				}
 			}
 		}
-	}
-	if report != nil && mission == "" {
-		mission = report.Mission
 	}
 	if mission == "" {
 		warn("review receipt missing for landing head %s. No durable Mission could be resolved for this landing.", result.Head)

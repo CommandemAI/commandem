@@ -13,6 +13,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/missionevidence"
 	"github.com/CommandemAI/commandem/internal/readyreport"
 	"github.com/CommandemAI/commandem/internal/reviewreceipt"
+	"github.com/CommandemAI/commandem/internal/squadron"
 	"github.com/CommandemAI/commandem/internal/verifier"
 )
 
@@ -221,6 +222,81 @@ func TestCoordinationReadyBeatExactOwnerAndReplay(t *testing.T) {
 	r := readReviewFixture(t, store, report.Head)
 	if r.Source != reviewreceipt.SourceReady {
 		t.Fatalf("land did not publish the READY the beat recorded on the member: %+v", r)
+	}
+}
+
+func TestCoordinationReadyLandRefusesForgedSquadronMission(t *testing.T) {
+	// The squadron file is lane-writable. A report planted there must not
+	// choose the Mission when the lease and the commit name none.
+	const forged = "m-aaaaaaaa"
+	if forged == fixtureReadyMission {
+		t.Fatal("forged Mission must differ from the fixture Mission")
+	}
+	f := newSquadronWorkbenchFixtureUnobserved(t)
+	writeF(t, filepath.Join(f.wt, "ready-proof.txt"), "completed\n")
+	gitIn(t, f.wt, "add", "ready-proof.txt")
+	gitIn(t, f.wt, "commit", "-m", "delivery")
+	head := keepGit(t, f.wt, "rev-parse", "HEAD")
+	body := keepGit(t, f.wt, "log", "-1", "--format=%B")
+	if strings.Contains(body, "Mission:") {
+		t.Fatalf("commit resolved a Mission on its own: %s", body)
+	}
+	report := readyreport.Report{
+		Schema: readyreport.Schema, Branch: "agent/codex-1",
+		Head: head, MergeBase: keepGit(t, f.repo, "rev-parse", "HEAD"),
+		Files: []string{"ready-proof.txt"}, Mission: forged,
+		RedThenGreen: readyreport.RedThenGreen{RedLog: "red.log", GreenLog: "green.log"},
+		RedKind:      readyreport.RedCompileOnly, TestCommand: "test -f ready-proof.txt",
+	}
+	rendered, err := readyreport.Render(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, lease := f.readLease(t); lease.Mission != "" {
+		t.Fatalf("lease already names a Mission: %q", lease.Mission)
+	}
+	err = squadron.OpenAt(filepath.Join(f.state, "squadrons")).Update(f.id, func(sq *squadron.Squadron) error {
+		for i := range sq.Members {
+			if sq.Members[i].ID != "builder" {
+				continue
+			}
+			sq.Members[i].ReadyHead = head
+			sq.Members[i].ReadyReport = string(rendered)
+			return nil
+		}
+		return errors.New("builder missing")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(f.state, "squadrons", f.id+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"ready_report"`) || !strings.Contains(string(raw), forged) {
+		t.Fatalf("forged report was not stored in the squadron file: %s", raw)
+	}
+	out, stderr, code := f.run(t, "", nil, "workbench", "land", "codex-1", "lease-fixture")
+	if code != 0 || keepGit(t, f.repo, "rev-parse", "HEAD") != head {
+		t.Fatalf("land %d: %s%s", code, out, stderr)
+	}
+	if strings.Contains(stderr, "does not match") {
+		t.Fatalf("forged report did not identify this landing, so this is not the Mission gate:\n%s", stderr)
+	}
+	store := missionevidence.New(f.state)
+	for _, mission := range []string{forged, fixtureReadyMission} {
+		for _, name := range []string{"ready-" + head + ".json", "review-" + head + ".json"} {
+			link, err := missionevidence.Link(mission, name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.Read(link); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("land published %s for Mission %s (%v):\n%s", name, mission, err, stderr)
+			}
+		}
+	}
+	if !strings.Contains(stderr, "No durable Mission could be resolved") {
+		t.Fatalf("land did not skip the forged report:\n%s", stderr)
 	}
 }
 
