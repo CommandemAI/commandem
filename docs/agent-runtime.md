@@ -517,3 +517,61 @@ changes count as public deploys too (owner decision 2026-12-08): `cdk deploy`,
 publish. The labeled corpus is
 `internal/agentpolicy/testdata/publishing_corpus.tsv`; nothing consumes the
 matcher yet (YO-4 wires it).
+
+## Claude chat sandbox (macOS)
+
+Every interactive Claude chat on macOS runs the whole `claude` process under
+one seatbelt profile (`internal/agents/claude_chat_sandbox.go`). It is a write
+guard plus a network wall, not a full OS boundary.
+
+**Owner setting.** Read once at spawn from the GLOBAL `policy.toml` only (the
+confined agent cannot write it; a project `commandem.toml` is never consulted),
+pinned for the chat, disclosed in the spawn notice and audited in
+`policy_audit.jsonl` (`claude_chat_sandbox` for a lift, `claude_chat_network`
+for each refused host or an open lift). Junk values stay on.
+
+```toml
+[claude_sandbox]
+mode = "on"                 # on (default) | off
+network = "off"             # off (default: model API only) | allowlist | open
+allow_hosts = ["github.com", ".npmjs.org"]   # used with network = "allowlist"
+[claude_sandbox.projects."/abs/path"]        # per-project override, longest path wins
+mode = "off"
+```
+
+**Writes.** Provider state, a private scratch directory, the workspace (not in
+Plan), the evidence directory, the roadmap lock, the shared lane stores
+(`lane_store_grants.go`: announce, acks, named, squadrons, slots,
+workbench-reservations, workbenches, board, receipts), Go caches (a cache outside
+`~/Library/Caches` falls back to a private per-chat directory), and in a
+workbench its own git directory, shared objects and its branch ref. In an
+ordinary repository `.git` is writable except `hooks`, `config` and
+`packed-refs`. Provider `settings.json`, `settings.local.json`, `hooks/`, `scripts/`,
+`CLAUDE.md`, `agents/` and `.claude.json` are protected, and so are the files
+that choose which git config and hooks run (`.git/commondir`, `.git/gitdir`,
+the worktree `.git` file, and the `.git` directory entry itself).
+
+**Reads.** Open in every mode (Plan included), except terminal-session
+records, `~/.ssh`, `~/.codex/auth.json`, `~/.aws/credentials`,
+`~/.config/gh/hosts.yml`, `agent-accounts.toml` and every other managed account
+home. The spawn notice lists the denied and protected paths.
+
+**Network.** The claude process may connect only to loopback; a per-chat
+`internal/egressproxy` admits CONNECT to the model API hosts (and the owner
+allow list) and requires a per-chat Basic credential (carried in `HTTPS_PROXY`),
+so another process cannot borrow the chat's allow list. Known limits: every
+loopback port stays reachable; ssh git remotes and tools that ignore
+`HTTPS_PROXY` fail; name lookups from inside the profile failed in a
+`curl` probe, but DNS is not claimed as a confined channel; plain-http proxying is refused; `npx` MCP servers and the
+auto-updater need `allowlist` or `open`.
+
+**Known limits.** A confined process cannot start a nested `sandbox-exec`
+(`sandbox_apply: Operation not permitted`), so SwiftPM (`swift package
+dump-package`, `swift build`, `menubar/build.sh`) and nested confined agents
+(`commandem chat --agent claude`, `autopilot --sandbox`) fail inside it. Run
+those with `swift ... --disable-sandbox`, or lift the sandbox for that project.
+`workbench take` creates a worktree directory outside the sandbox and is
+denied. `(allow default)` leaves mach and launchd IPC open, so a helper outside
+the tree can still be asked to write. Project `.claude/settings*.json` is not
+protected. The real `claude` binary under this profile (fresh, resumed, MCP,
+updater) has not been verified.

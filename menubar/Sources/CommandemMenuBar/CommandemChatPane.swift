@@ -484,24 +484,27 @@ struct ChatPaneView: View {
     // Refreshed on identity changes and whenever that live chat reports a
     // rate-limit event.
     @State var usageLocal: CommandemUsage.Report?
-    /// Every chat on one Account shows the same freshest reading: panes offer
-    /// each report they fetch to the shared store and read it back, so an idle
-    /// tab never keeps an older capture than its sibling. Memory-only read.
+    @State private var usageLocalAccount: String?
+    /// A cached report from the account being left must never paint under
+    /// the new account while its request is in flight.
     var usage: CommandemUsage.Report? {
-        get { ClaudeAccountReadings.shared.freshest(account: meterAccount, local: usageLocal) }
-        nonmutating set {
-            usageLocal = newValue
-            if let r = newValue { ClaudeAccountReadings.shared.offer(account: meterAccount, report: r) }
-        }
+        let local = ComposerMeterAccount.scopedReading(
+            usageLocal, fetchedFor: usageLocalAccount ?? "default", displaying: meterAccount)
+        return ClaudeAccountReadings.shared.freshest(account: meterAccount, local: local)
     }
-    /// Bumped when the default account changes so the meter re-resolves (see `meterAccount`).
-    @State var meterNonce = 0
-    /// The account the usage meter shows: the selected default, not this tab's pinned account.
-    /// The account string the fetch task ids carry (the displayed account).
-    var meterAccountKeyInput: String { meterAccount }
+
+    func storeComposerUsage(_ report: CommandemUsage.Report?, for account: String) {
+        guard meterAccount == account, chatAgent == "claude" else { return }
+        usageLocalAccount = account
+        usageLocal = report
+        if let report { ClaudeAccountReadings.shared.offer(account: account, report: report) }
+    }
+
     var meterAccount: String {
-        _ = meterNonce
-        return ComposerMeterAccount.displayed(agent: chatAgent, tabAccount: agentAccount)
+        let live = chat.composerProcessAccount
+        let tabAccount = live?.project == project && live?.agent == chatAgent
+            ? live?.account ?? "default" : agentAccount
+        return ComposerMeterAccount.displayed(tabAccount: tabAccount)
     }
     // In-flight handle for the rate-limit-driven usage refresh, so a new
     // fetch cancels the previous one (no last-writer-wins on stale data).
@@ -520,7 +523,11 @@ struct ChatPaneView: View {
     // than requiring a click first. CodexQuotaIndicator keeps its OWN copy +
     // its own 30s poll while its popover is open; this is a second, lighter
     // subscriber to the SAME cached actor, not a fork of its fetch logic.
-    @State var codexQuota: CodexQuotaReport?
+    @State var codexQuotaReading: (account: String, report: CodexQuotaReport?)?
+    var codexQuota: CodexQuotaReport? {
+        ComposerMeterAccount.scopedReading(
+            codexQuotaReading?.report, fetchedFor: codexQuotaReading?.account, displaying: meterAccount)
+    }
     // Which tool rows are expanded (by message id) - collapsed by
     // default so big tool output never floods the transcript. Stays
     // pane-owned @State (the project-switch reset below clears it);
@@ -1286,8 +1293,6 @@ struct ChatPaneView: View {
                             ComposerWeeklyQuotaMeter(chat: chat, agent: chatAgent,
                                                      claudeUsage: usage, codexQuota: codexQuota,
                                                      account: meterAccount,
-                                                     otherTabAccount: ComposerMeterAccount.tabNote(
-                                                         agent: chatAgent, tabAccount: agentAccount),
                                                      claudeDetail: { AnyView(usageDetailPopover) },
                                                      model: model)
                         }
@@ -1327,7 +1332,7 @@ struct ChatPaneView: View {
             CodexQuotaIndicator(commandemPath: model.commandemPath,
                                 inputTokens: chat.promptTokens, outputTokens: chat.outputTokens,
                                 tokensReported: chat.tokenUsageReported,
-                                account: agentAccount, model: model)
+                                account: meterAccount, model: model)
         } else {
             Text(ChatHeaderTelemetry.otherAgentTokenLine(agent: chatAgent, input: chat.promptTokens,
                                                          output: chat.outputTokens, reported: chat.tokenUsageReported))
@@ -2479,15 +2484,12 @@ struct ChatPaneView: View {
             await refreshWorkbench()
         }
         .task(id: ComposerMeterAccount.fetchKey(kind: "usage", project: project, agent: chatAgent,
-                                              tabAccount: meterAccountKeyInput)) {
-            guard chatAgent == "claude" else { usage = nil; return }
-            usage = nil
-            // Seed the composer usage ring (estimate). The live color
-            // escalation comes from chat.rateLimit, refreshed below.
-            let report = await CommandemUsage.fetch(commandemPath: model.commandemPath,
-                                                     account: meterAccount)
+                                              tabAccount: meterAccount)) {
+            guard chatAgent == "claude" else { return }
+            let account = meterAccount
+            let report = await CommandemUsage.fetch(commandemPath: model.commandemPath, account: account)
             guard !Task.isCancelled else { return }
-            usage = report
+            storeComposerUsage(report, for: account)
         }
         // Codex's quota mirror of the `usage` task above: loads once on
         // mount/identity change so the strip's hover tooltip (compactGlyph
@@ -2497,12 +2499,12 @@ struct ChatPaneView: View {
         // task dedup means this never doubles the actual `commandem usage`
         // spawn count when the popover is also open.
         .task(id: ComposerMeterAccount.fetchKey(kind: "codexQuota", project: project, agent: chatAgent,
-                                              tabAccount: meterAccountKeyInput)) {
-            guard chatAgent == "codex" else { codexQuota = nil; return }
-            codexQuota = nil
-            let report = await CodexQuotaReader.shared.fetch(path: model.commandemPath, account: meterAccount)
-            guard !Task.isCancelled else { return }
-            codexQuota = report
+                                              tabAccount: meterAccount)) {
+            guard chatAgent == "codex" else { return }
+            let account = meterAccount
+            let report = await CodexQuotaReader.shared.fetch(path: model.commandemPath, account: account)
+            guard !Task.isCancelled, chatAgent == "codex", meterAccount == account else { return }
+            codexQuotaReading = (account, report)
         }
         .onChange(of: chat.rateLimit) { _ in
             guard chatAgent == "claude" else { return }
@@ -2511,12 +2513,13 @@ struct ChatPaneView: View {
             // in-flight fetch first so two rapid distinct events can't
             // resolve out of order and write stale data.
             usageFetchTask?.cancel()
+            let account = meterAccount
             usageFetchTask = Task {
                 // Usage actually moved -> bypass the TTL cache.
                 let report = await CommandemUsage.fetch(commandemPath: model.commandemPath,
-                                                         account: meterAccount, force: true)
+                                                         account: account, force: true)
                 guard !Task.isCancelled else { return }
-                usage = report
+                storeComposerUsage(report, for: account)
             }
         }
         .onChange(of: chat.flaggedTurn) { newValue in
@@ -2732,11 +2735,8 @@ struct ChatPaneView: View {
             activeWorkModeID = WorkModeStore.activeID(project: newProject, paneKey: key) ?? ""
             privacyMode = nextPrivacyMode
         }
-        .onReceive(NotificationCenter.default.publisher(for: .commandemAgentAccountChanged)) { note in
+        .onReceive(NotificationCenter.default.publisher(for: .commandemAgentAccountChanged)) { _ in
             guard AgentAccountPrefs.supports(chatAgent) else { return }
-            if ComposerMeterAccount.refetchesOnAccountChange(changedAgent: note.object as? String, paneAgent: chatAgent) {
-                meterNonce += 1
-            }
             pendingAgentAccount = nil
             pendingAgentAccountClearsOverride = false
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey

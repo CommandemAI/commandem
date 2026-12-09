@@ -1,0 +1,518 @@
+package agents
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+
+	"github.com/CommandemAI/commandem/internal/egressproxy"
+	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/sandbox"
+	"github.com/CommandemAI/commandem/internal/support"
+)
+
+type claudeChatSandboxKey struct{}
+
+// gateSockPattern finds the approval gate socket the PreToolUse hook command
+// dials (`__chat-permission-hook --sock '<path>'`).
+var gateSockPattern = regexp.MustCompile(`--sock '([^'\\]+)'`)
+
+// claudeSandboxAvailable is the backend probe; tests replace it to prove the
+// launcher refuses to start rather than run unconfined.
+var claudeSandboxAvailable = sandbox.Available
+
+type claudeChatSandbox struct {
+	roots, files, protected   []string
+	temp, goCache, goModCache string
+	// readDenials are private paths the confined agent may not read.
+	readDenials []string
+	// entries are paths whose own directory entry is immutable (see
+	// sandbox.WrapWithApprovedEntries), such as a repository's .git.
+	entries []string
+	// patterns are sandbox regex denials for paths that may not exist yet
+	// (git worktree pointer files).
+	patterns []string
+	// notes are extra facts for the spawn notice (cache fallbacks).
+	notes []string
+	// network is the pinned owner setting ("off", "allowlist", "open");
+	// proxyAddr is the per-chat egress proxy ("" when network is open) and
+	// allowHosts the hosts it admits.
+	network    string
+	proxyAddr  string
+	proxyCred  string // per-chat Basic proxy credential
+	allowHosts []string
+	// lifted: the owner turned the sandbox off (global policy.toml, pinned
+	// when the chat spawned). The launch is unconfined and says so.
+	lifted  bool
+	setting policy.ClaudeSandbox
+}
+
+// claudeModelHosts are the hosts the claude process itself needs: the model
+// API, sign-in and token refresh, plus a custom ANTHROPIC_BASE_URL host.
+func claudeModelHosts() []string {
+	hosts := []string{"api.anthropic.com", ".anthropic.com", ".claude.com", ".claude.ai"}
+	if bu := os.Getenv("ANTHROPIC_BASE_URL"); bu != "" {
+		if u, err := url.Parse(bu); err == nil && u.Hostname() != "" {
+			hosts = append(hosts, u.Hostname())
+		}
+	}
+	return hosts
+}
+
+// claudeChatNetworkNotice describes the pinned network posture for the spawn
+// notice. The limits are stated, not implied: loopback ports stay reachable and
+// name resolution still goes through the system resolver.
+func claudeChatNetworkNotice(p claudeChatSandbox) string {
+	switch p.network {
+	case "open":
+		return "Network egress is not confined by this profile (owner network=open)."
+	case "allowlist":
+		return "Network: model API hosts plus the owner allow list (" + strings.Join(p.allowHosts, ", ") +
+			") through a per-chat authenticated proxy; direct outbound connections to other hosts are refused by the sandbox. Loopback ports stay reachable; ssh and tools that ignore HTTPS_PROXY fail."
+	}
+	return "Network: only the model API hosts, through a per-chat authenticated proxy; direct outbound connections to other hosts are refused by the sandbox. " +
+		"Loopback ports stay reachable; ssh and tools that ignore HTTPS_PROXY fail."
+}
+
+// claudeChatScopeNotice lists what the profile hides and protects, so the
+// disclosure states the read scope and protected paths and not only the roots.
+func claudeChatScopeNotice(p claudeChatSandbox) string {
+	text := "Reads are otherwise open."
+	if len(p.readDenials) > 0 {
+		text += " Read denied: " + strings.Join(p.readDenials, ", ") + "."
+	}
+	if len(p.protected)+len(p.entries) > 0 {
+		text += " Write-protected inside writable roots: " + strings.Join(append(append([]string(nil), p.protected...), p.entries...), ", ") + "."
+	}
+	return text
+}
+
+// claudeChatLiftNotice is the spawn notice for an owner-lifted sandbox.
+func claudeChatLiftNotice(setting policy.ClaudeSandbox) string {
+	text := "Claude chat sandbox lifted by the owner (" + setting.Source + "): file writes and network are NOT confined for this chat."
+	if setting.Note != "" {
+		text += " " + setting.Note + "."
+	}
+	return text
+}
+
+// PrepareClaudeChatSandbox sets the macOS interactive launcher posture for this
+// chat, including any later provider respawn. Its caller owns the scratch
+// directory until Chat returns.
+func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Context, func(), error) {
+	if runtime.GOOS != "darwin" {
+		return ctx, func() {}, nil
+	}
+	// The owner's setting is read from the global policy file, which the
+	// confined agent cannot write, once per spawn. A lift is audited here.
+	setting := policy.SnapshotClaudeSandbox(opts.WorkingDir)
+	if setting.Lifted() {
+		// A lift nobody can audit is refused: the sandbox stays the owner's
+		// decision only while that decision is on the record.
+		if err := appendAuditStrict(auditEntry{
+			Project: opts.WorkingDir, Tool: "claude_chat_sandbox", Kind: "sandbox", Decision: "lifted",
+			Agent: "claude", Mode: opts.Mode, Reason: "owner lift: " + setting.Source,
+		}); err != nil {
+			return ctx, nil, fmt.Errorf("Claude chat sandbox lift refused: cannot write the policy audit row: %w", err)
+		}
+		return context.WithValue(ctx, claudeChatSandboxKey{}, claudeChatSandbox{lifted: true, setting: setting}), func() {}, nil
+	}
+	if !claudeSandboxAvailable() {
+		return ctx, nil, errors.New("Claude chat requires macOS Seatbelt (sandbox-exec)")
+	}
+	workspace, err := filepath.EvalSymlinks(opts.WorkingDir)
+	if err != nil {
+		return ctx, nil, fmt.Errorf("resolve Claude workspace: %w", err)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ctx, nil, fmt.Errorf("resolve Claude user home: %w", err)
+	}
+	home, err = filepath.EvalSymlinks(home)
+	if err != nil {
+		return ctx, nil, fmt.Errorf("canonicalize Claude user home: %w", err)
+	}
+	profile := opts.AgentHome
+	if profile == "" {
+		profile = filepath.Join(home, ".claude")
+	}
+	// A provider state directory that does not exist yet (a fresh default, or
+	// a CLAUDE_CONFIG_DIR claude will create) is made private here; an existing
+	// symlink is still refused below.
+	if _, err := os.Lstat(profile); os.IsNotExist(err) {
+		if err := os.Mkdir(profile, 0700); err != nil && !os.IsExist(err) {
+			return ctx, nil, fmt.Errorf("create Claude provider state: %w", err)
+		}
+	}
+	// A profile symlink must never silently widen the writable root.
+	if info, err := os.Lstat(profile); err != nil || !info.IsDir() {
+		return ctx, nil, errors.New("Claude provider state must be a real directory")
+	}
+	profile, err = filepath.EvalSymlinks(profile)
+	if err != nil {
+		return ctx, nil, fmt.Errorf("canonicalize Claude provider state: %w", err)
+	}
+	supportRoot, err := filepath.EvalSymlinks(support.Dir())
+	if err != nil {
+		return ctx, nil, fmt.Errorf("canonicalize Commandem support directory: %w", err)
+	}
+	contains := func(root, path string) bool {
+		rel, err := filepath.Rel(root, path)
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	}
+	if contains(workspace, home) || contains(workspace, supportRoot) ||
+		contains(profile, home) || contains(profile, supportRoot) ||
+		contains(profile, workspace) || contains(workspace, profile) {
+		return ctx, nil, errors.New("Claude chat requires separate workspace, provider state, and Commandem support roots")
+	}
+	temp, err := os.MkdirTemp("", "commandem-claude-chat-")
+	if err != nil {
+		return ctx, nil, fmt.Errorf("create Claude chat scratch: %w", err)
+	}
+	cleanup := func() { _ = os.RemoveAll(temp) }
+	resolved, err := filepath.EvalSymlinks(temp)
+	if err != nil {
+		cleanup()
+		return ctx, nil, fmt.Errorf("canonicalize Claude chat scratch: %w", err)
+	}
+	// The provider state is writable (transcripts, sessions) but its settings
+	// and hooks run code in the owner's own unconfined terminal claude, so the
+	// confined agent may not plant or edit them.
+	hooks := filepath.Join(profile, "hooks")
+	if err := os.MkdirAll(hooks, 0o700); err != nil {
+		return ctx, nil, fmt.Errorf("create Claude hooks directory: %w", err)
+	}
+	if opts.Mode == "plan" && contains(workspace, resolved) {
+		cleanup()
+		return ctx, nil, errors.New("Claude Plan requires scratch outside the workspace")
+	}
+	prepared := claudeChatSandbox{roots: []string{profile, resolved}, temp: resolved, setting: setting, network: setting.Network}
+	for _, name := range []string{"settings.json", "settings.local.json", "hooks", "scripts", "CLAUDE.md", "agents", ".claude.json"} {
+		prepared.protected = append(prepared.protected, filepath.Join(profile, name))
+	}
+	// Read denials apply in every mode, Plan included.
+	prepared.readDenials = laneReadDenials(home, profile)
+	if opts.Mode != "plan" {
+		prepared.roots = append(prepared.roots, workspace)
+		if err := prepared.addLanePaths(opts.WorkingDir, workspace, home, supportRoot); err != nil {
+			cleanup()
+			return ctx, nil, err
+		}
+	}
+	prepared.addRenameGuards()
+	if err := sandbox.ValidateApprovedRoots(prepared.roots); err != nil {
+		cleanup()
+		return ctx, nil, err
+	}
+	if prepared.network != "open" {
+		prepared.allowHosts = append([]string(nil), setting.AllowHosts...)
+		hosts := claudeModelHosts()
+		if prepared.network == "allowlist" {
+			hosts = append(hosts, prepared.allowHosts...)
+		} else {
+			prepared.allowHosts = nil
+		}
+		secret := make([]byte, 24)
+		if _, err := rand.Read(secret); err != nil {
+			cleanup()
+			return ctx, nil, fmt.Errorf("create Claude chat proxy credential: %w", err)
+		}
+		prepared.proxyCred = hex.EncodeToString(secret)
+		proxy, err := egressproxy.NewWithOptions(egressproxy.Options{Allow: hosts, Credential: prepared.proxyCred, OnDeny: func(host string) {
+			auditSandbox(auditEntry{
+				Project: opts.WorkingDir, Tool: "claude_chat_network", Kind: "sandbox", Decision: "refused",
+				Agent: "claude", Mode: opts.Mode, Reason: "egress refused: " + host,
+			})
+		}})
+		if err != nil {
+			cleanup()
+			return ctx, nil, fmt.Errorf("start Claude chat egress proxy: %w", err)
+		}
+		prepared.proxyAddr = proxy.Addr()
+		inner := cleanup
+		cleanup = func() { _ = proxy.Close(); inner() }
+	} else {
+		if err := appendAuditStrict(auditEntry{
+			Project: opts.WorkingDir, Tool: "claude_chat_network", Kind: "sandbox", Decision: "lifted",
+			Agent: "claude", Mode: opts.Mode, Reason: "owner network=open: " + setting.Source,
+		}); err != nil {
+			cleanup()
+			return ctx, nil, fmt.Errorf("Claude chat network lift refused: cannot write the policy audit row: %w", err)
+		}
+	}
+	return context.WithValue(ctx, claudeChatSandboxKey{}, prepared), cleanup, nil
+}
+
+func (p *claudeChatSandbox) addLanePaths(repoPath, workspace, home, supportRoot string) error {
+	// Keep support grants on the two reviewed subpaths. The roadmap writer
+	// hashes the original registered manifest spelling, so use the same key.
+	lock, err := registry.RoadmapLockTarget(repoPath)
+	if err != nil {
+		return err
+	}
+	lockDir := filepath.Join(supportRoot, "roadmap_locks")
+	evidence := filepath.Join(supportRoot, "orchestration", "evidence")
+	for _, dir := range []string{lockDir, evidence} {
+		if err := ensureClaudeChatDirectory(dir); err != nil {
+			return err
+		}
+	}
+	p.roots = append(p.roots, evidence)
+	p.files = append(p.files, filepath.Join(lockDir, filepath.Base(lock))+".lck")
+	stores, err := laneStoreGrantList()
+	if err != nil {
+		return err
+	}
+	p.roots = append(p.roots, stores.Dirs...)
+	p.files = append(p.files, stores.Files...)
+
+	if err := p.addGitGuards(workspace); err != nil {
+		return err
+	}
+
+	buildBase := filepath.Join(home, "Library", "Caches")
+	modBase := filepath.Join(home, "go", "pkg")
+	// A cache setting must never stop a chat from starting. A cache that is
+	// not under the standard cache base falls back to a private directory in
+	// this chat's scratch (already writable, removed with the chat); the
+	// shared cache stays unwritable, and the fallback is disclosed.
+	p.goCache, err = claudeChatCache("GOCACHE", buildBase, "go-build")
+	if err != nil {
+		if p.goCache, err = p.privateCache("go-build", err); err != nil {
+			return err
+		}
+	} else {
+		p.roots = append(p.roots, p.goCache)
+	}
+	p.goModCache, err = claudeChatCache("GOMODCACHE", modBase, "mod")
+	if err != nil {
+		if p.goModCache, err = p.privateCache("go-mod", err); err != nil {
+			return err
+		}
+	} else {
+		p.roots = append(p.roots, p.goModCache)
+	}
+	return nil
+}
+
+// privateCache makes a per-chat cache directory inside the scratch root.
+func (p *claudeChatSandbox) privateCache(leaf string, cause error) (string, error) {
+	dir := filepath.Join(p.temp, leaf)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("create private Claude chat cache: %w", err)
+	}
+	p.notes = append(p.notes, fmt.Sprintf("%s uses a private per-chat directory (%v)", leaf, cause))
+	return dir, nil
+}
+
+func claudeChatCache(key, base, leaf string) (string, error) {
+	path := os.Getenv(key)
+	if path == "" {
+		path = filepath.Join(base, leaf)
+	}
+	path = filepath.Clean(path)
+	// macOS exposes /var and /tmp as aliases under /private. Normalize
+	// only these system aliases; directory validation still rejects other
+	// redirects before authorizing a write path.
+	for _, alias := range []string{"/var/", "/tmp/"} {
+		if strings.HasPrefix(path, alias) {
+			path = "/private" + path
+			break
+		}
+	}
+	rel, err := filepath.Rel(base, path)
+	if err != nil || rel == "." || !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("Claude chat %s must name a cache directory below %s", key, base)
+	}
+	if err := ensureClaudeChatDirectory(path); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+func ensureClaudeChatDirectory(path string) error {
+	// Check the nearest existing ancestor before creating a missing path.
+	for parent := path; ; parent = filepath.Dir(parent) {
+		resolved, err := filepath.EvalSymlinks(parent)
+		if err == nil {
+			if resolved != parent {
+				return fmt.Errorf("Claude chat write directory is redirected: %s", parent)
+			}
+			break
+		}
+		if !os.IsNotExist(err) || filepath.Dir(parent) == parent {
+			return fmt.Errorf("resolve Claude chat write directory: %w", err)
+		}
+	}
+	if err := os.MkdirAll(path, 0700); err != nil {
+		return err
+	}
+	return sandbox.ValidateApprovedRoots([]string{path})
+}
+
+// auditSandbox records a sandbox decision that cannot stop the request it
+// describes (a refused egress). A failed write is reported, never dropped.
+func auditSandbox(e auditEntry) {
+	if err := appendAuditStrict(e); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: warning: could not write the policy audit row for %s: %v\n", e.Reason, err)
+	}
+}
+
+// addRenameGuards makes every writable root that holds a protected path, and
+// every existing directory between that root and the protected path, immune to
+// rename and unlink. Seatbelt denials are path based: without this, moving the
+// root (or an intermediate directory) aside lets the agent edit the protected
+// file at its new path and then move everything back.
+func (p *claudeChatSandbox) addRenameGuards() {
+	seen := map[string]bool{}
+	for _, entry := range p.entries {
+		seen[entry] = true
+	}
+	guard := func(dir string) {
+		if info, err := os.Lstat(dir); err == nil && info.IsDir() && !seen[dir] {
+			seen[dir] = true
+			p.entries = append(p.entries, dir)
+		}
+	}
+	protected := append(append([]string(nil), p.protected...), p.files...)
+	for _, root := range p.roots {
+		for _, path := range protected {
+			rel, err := filepath.Rel(root, path)
+			if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				continue
+			}
+			for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+				guard(dir)
+				if dir == root || dir == filepath.Dir(dir) {
+					break
+				}
+			}
+		}
+	}
+}
+
+// addGitGuards protects the git state that redirects or runs code, for every
+// kind of workspace and whatever its branch is called. A plain-name guard (only
+// the agent/ branches) left a worktree on any other branch, a detached one and
+// the primary checkout able to repoint git at an attacker's directory, which
+// the owner's own unconfined git then trusts.
+//
+//   - The workspace .git entry: a .git FILE names the gitdir and is protected
+//     as a file; a .git DIRECTORY keeps commits working but its hooks, config
+//     and pointer files are protected and the directory entry cannot be moved
+//     aside.
+//   - Every <common>/worktrees/*/{commondir,gitdir,config.worktree} file (and the
+//     lock files git renames over them), by pattern, so a worktree created
+//     later is covered too. The worktrees directory itself cannot be renamed.
+//   - A linked worktree on an agent/ branch additionally gets its own gitdir,
+//     the object store and its own branch ref, so it can commit.
+func (p *claudeChatSandbox) addGitGuards(workspace string) error {
+	dotGit := filepath.Join(workspace, ".git")
+	info, err := os.Lstat(dotGit)
+	if err != nil {
+		return nil // not a repository root: nothing to redirect
+	}
+	if !info.IsDir() {
+		p.protected = append(p.protected, dotGit)
+	}
+	common := dotGit
+	if gitDir, linked, ok := linkedWorktree(workspace); ok {
+		common = linked
+		head, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
+		if err != nil {
+			return err
+		}
+		branch, found := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: refs/heads/agent/")
+		if found && gitBenchName.MatchString(branch) {
+			p.roots = append(p.roots, gitDir, filepath.Join(common, "objects"))
+			p.protected = append(p.protected, filepath.Join(gitDir, "config.worktree"), filepath.Join(gitDir, "config.worktree.lock"))
+			// git takes packed-refs.lock to read a consistent ref snapshot when
+			// it commits. Only the lock is granted; packed-refs itself stays
+			// unwritable, so a rename of the lock over it is refused.
+			p.files = append(p.files, filepath.Join(common, "packed-refs.lock"))
+			for _, base := range []string{"refs", filepath.Join("logs", "refs")} {
+				dir := filepath.Join(common, base, "heads", "agent")
+				if err := ensureClaudeChatDirectory(dir); err != nil {
+					return err
+				}
+				ref := filepath.Join(dir, branch)
+				p.files = append(p.files, ref, ref+".lock")
+			}
+		}
+	} else if info.IsDir() {
+		// An ordinary repository: the workspace grant already covers .git, so
+		// commits work. Keep the paths that run code or redirect it outside
+		// the agent's reach: hooks, config and the packed ref file (and the
+		// lock files git renames over them).
+		for _, name := range []string{"hooks", "config", "config.lock", "packed-refs", "packed-refs.lock", "commondir", "gitdir", "config.worktree"} {
+			p.protected = append(p.protected, filepath.Join(dotGit, name))
+		}
+		// Moving .git aside and writing a .git file would redirect git entirely.
+		p.entries = append(p.entries, dotGit)
+	} else {
+		return nil // a .git file we cannot resolve: protected above, nothing more to grant
+	}
+	pattern, err := sandbox.WorktreePointerPattern(common)
+	if err != nil {
+		return err
+	}
+	p.patterns = append(p.patterns, pattern)
+	wt := filepath.Join(common, "worktrees")
+	if info, err := os.Lstat(wt); err == nil && info.IsDir() {
+		p.entries = append(p.entries, wt)
+	}
+	return nil
+}
+
+// claudeSandboxSpawnNotices are the spawn notices for one Claude launch, in
+// order: the Custom auto notice (naming the sandbox that is really in force,
+// seatbelt for a confined launch from either source and none when the owner
+// lifted it), then either the owner-lift notice or the confinement disclosure.
+// A launcher-confined chat (the Claude chat sandbox) carries no approved
+// handoff in the context, so both sources count as confined.
+func claudeSandboxSpawnNotices(ctx context.Context, opts ChatOpts, gateLive bool) []string {
+	roots, approved := sandbox.ApprovedSpawnRoots(ctx)
+	launcher, hasLauncher := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox)
+	lifted := hasLauncher && launcher.lifted && !approved
+	confined := approved || (hasLauncher && !launcher.lifted)
+	if !approved && confined {
+		roots = append(append([]string(nil), launcher.roots...), launcher.files...)
+	}
+	var notices []string
+	if opts.Autonomy == AutonomyFull && gateLive {
+		// Custom auto: say what it lifts at spawn (blocker 5).
+		profile := sandbox.NoSandbox
+		if confined {
+			profile = "seatbelt"
+		}
+		notices = append(notices, sandbox.SpawnDisclosure{Profile: profile}.CustomAutoNotice(customAutoLifted()))
+	}
+	if lifted {
+		return append(notices, claudeChatLiftNotice(launcher.setting))
+	}
+	if !confined {
+		return notices
+	}
+	mode := opts.Mode
+	if mode == "" {
+		mode = "default"
+	}
+	disclosure := claudeSandboxDisclosure(mode, roots, gateLive)
+	text := disclosure.Notice() + " Network egress is not confined by this profile."
+	if hasLauncher && !launcher.lifted {
+		text = disclosure.Notice() + " " + claudeChatNetworkNotice(launcher) + " " + claudeChatScopeNotice(launcher)
+		if len(launcher.notes) > 0 {
+			text += " Go caches: " + strings.Join(launcher.notes, "; ") + "."
+		}
+	}
+	return append(notices, text)
+}
