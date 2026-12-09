@@ -47,7 +47,22 @@ func renderIcon(_ size: Int) -> NSBitmapImageRep {
     }
 
     // Apple geometry: 824-in-1024 squircle, baked drop shadow.
-    let inset = s * (100.0 / 1024.0)
+    // Small renditions (<= 64 px: the 16/32 pt slots Finder, System Settings and
+    // the Dock list use) are hand-tuned, not a proportional shrink: a thinner
+    // plate margin, the robot head scaled up to fill the plate, wider full-open
+    // eyes and no fine detail, so the white head against the dark plate and the
+    // teal eyes survive at 16 px. Larger sizes are unchanged.
+    let small = size <= 64
+    let m: CGFloat = small ? 1.55 : 1.0
+    let mcy: CGFloat = 556          // vertical centre of the antenna+shell group
+    let plateMid: CGFloat = small ? 500 : 556
+    func MP(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+        CGPoint(x: (512 + (x - 512) * m) * k, y: (plateMid + (y - mcy) * m) * k)
+    }
+    func MR(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect {
+        let o = MP(x, y); return CGRect(x: o.x, y: o.y, width: w * m * k, height: h * m * k)
+    }
+    let inset = s * ((small ? 44.0 : 100.0) / 1024.0)
     let side = s - 2 * inset
     let box = CGRect(x: inset, y: inset, width: side, height: side)
     let squircle = CGPath(roundedRect: box, cornerWidth: side * 0.225,
@@ -99,43 +114,51 @@ func renderIcon(_ size: Int) -> NSBitmapImageRep {
 
     // Antenna (mint, resting state).
     ctx.setStrokeColor(NSColor.white.cgColor)
-    ctx.setLineWidth(16 * k); ctx.setLineCap(.round)
-    ctx.move(to: P(512, 712)); ctx.addLine(to: P(512, 786)); ctx.strokePath()
+    ctx.setLineWidth((small ? 34 : 16) * m * k); ctx.setLineCap(.round)
+    ctx.move(to: MP(512, 712)); ctx.addLine(to: MP(512, 786)); ctx.strokePath()
     ctx.saveGState()
     ctx.setShadow(offset: .zero, blur: 22 * k, color: MINT.withAlphaComponent(0.9).cgColor)
     ctx.setFillColor(MINT.cgColor)
-    ctx.fillEllipse(in: Rr(489, 774, 46, 46))
+    ctx.fillEllipse(in: MR(small ? 476 : 489, small ? 761 : 774, small ? 72 : 46, small ? 72 : 46))
     ctx.restoreGState()
 
     // Shell.
     ctx.saveGState()
     ctx.setShadow(offset: CGSize(width: 0, height: -12 * k), blur: 22 * k, color: rgb(0x080422, 0.6).cgColor)
-    let shell = CGPath(roundedRect: Rr(282, 292, 460, 420), cornerWidth: 205 * k, cornerHeight: 205 * k, transform: nil)
+    let shell = CGPath(roundedRect: MR(282, 292, 460, 420), cornerWidth: 205 * m * k, cornerHeight: 205 * m * k, transform: nil)
     ctx.saveGState(); ctx.addPath(shell); ctx.clip()
     let sg = CGGradient(colorsSpace: cs, colors: [rgb(0xC9C1EC).cgColor, NSColor.white.cgColor] as CFArray, locations: [0, 1])!
-    ctx.drawLinearGradient(sg, start: P(512, 292), end: P(512, 712), options: [])
+    ctx.drawLinearGradient(sg, start: MP(512, 292), end: MP(512, 712), options: [])
     ctx.restoreGState()
     ctx.restoreGState()
 
     // Faceplate window.
     ctx.setFillColor(PLATEHUE.cgColor)
-    ctx.addPath(CGPath(roundedRect: Rr(338, 352, 348, 260), cornerWidth: 128 * k, cornerHeight: 128 * k, transform: nil))
+    ctx.addPath(CGPath(roundedRect: MR(338, 352, 348, 260), cornerWidth: 128 * m * k, cornerHeight: 128 * m * k, transform: nil))
     ctx.fillPath()
 
     // Resting face: half-lidded teal eyes (flat-topped ovals).
-    for ex in [404.0, 546.0] as [CGFloat] {
+    let eyeXs: [CGFloat] = small ? [388, 538] : [404, 546]
+    let eyeW: CGFloat = small ? 98 : 74
+    for ex in eyeXs {
         ctx.saveGState()
-        ctx.clip(to: Rr(ex, 448, 74, 56))
-        ctx.setShadow(offset: .zero, blur: 24 * k, color: FACE.withAlphaComponent(0.9).cgColor)
-        ctx.setFillColor(FACE.cgColor)
-        ctx.fillEllipse(in: Rr(ex, 448, 74, 82))
+        if small {
+            // Full-open eyes: legible, and no half-lid sliver at 16 px.
+            ctx.setFillColor(FACE.cgColor)
+            ctx.fillEllipse(in: MR(ex, 440, eyeW, 110))
+        } else {
+            ctx.clip(to: MR(ex, 448, 74, 56))
+            ctx.setShadow(offset: .zero, blur: 24 * k, color: FACE.withAlphaComponent(0.9).cgColor)
+            ctx.setFillColor(FACE.cgColor)
+            ctx.fillEllipse(in: MR(ex, 448, 74, 82))
+        }
         ctx.restoreGState()
     }
     // Soft blush (drops out at small sizes where it would just muddy).
     if size > 64 {
         ctx.setFillColor(BLUSH.withAlphaComponent(0.6).cgColor)
-        ctx.fillEllipse(in: Rr(358, 398, 44, 26))
-        ctx.fillEllipse(in: Rr(622, 398, 44, 26))
+        ctx.fillEllipse(in: MR(358, 398, 44, 26))
+        ctx.fillEllipse(in: MR(622, 398, 44, 26))
     }
 
     // Glass sheen across the top.
