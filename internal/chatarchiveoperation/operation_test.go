@@ -242,6 +242,27 @@ func TestOperationRevokedGrantIsDenied(t *testing.T) {
 	requireBlocked(t, page, err)
 }
 
+func TestOperationRechecksExpirationOnContinuation(t *testing.T) {
+	f := makeFixture(t)
+	ctx := context.Background()
+	expires := f.now.Add(time.Hour)
+
+	first, err := f.op.ReadPage(ctx, f.request())
+	if err != nil || first.OlderCursor == "" {
+		t.Fatalf("first page did not produce a cursor: %v", err)
+	}
+	req := setCursor(f.request(), first.OlderCursor)
+	f.now = expires.Add(-time.Nanosecond)
+	page, err := f.op.ReadPage(ctx, req)
+	if err != nil || len(page.Messages) != 1 || page.Messages[0].Text != "A-second" {
+		t.Fatalf("valid continuation before expiry failed: %v", err)
+	}
+
+	f.now = expires
+	page, err = f.op.ReadPage(ctx, req)
+	requireBlocked(t, page, err)
+}
+
 func setCursor(r PageRequest, cursor string) PageRequest {
 	r.Cursor = cursor
 	return r
