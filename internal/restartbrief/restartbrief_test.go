@@ -40,6 +40,7 @@ func TestBriefDropsTheStandingRuleTitles(t *testing.T) {
 
 func TestBriefDedupesTheSameStepFromWorkbenchCopies(t *testing.T) {
 	in := sample()
+	in.Project = "AgenticBot"
 	in.OpenSteps = nil
 	for i := 0; i < 3; i++ { // base project plus two copies, already mapped to the base by the caller
 		in.OpenSteps = append(in.OpenSteps, Step{Project: "AgenticBot", Text: "Owner: verify audible playback"})
@@ -49,22 +50,20 @@ func TestBriefDedupesTheSameStepFromWorkbenchCopies(t *testing.T) {
 	}
 }
 
-func TestBriefRanksThisProjectFirstAndPointsAtInbox(t *testing.T) {
+func TestBriefOnlyListsCurrentProjectStepsAndCountsTheRest(t *testing.T) {
 	in := sample()
 	in.OpenSteps = nil
-	for i := 0; i < 6; i++ {
-		in.OpenSteps = append(in.OpenSteps, Step{Project: "Other", Text: fmt.Sprintf("other step %d", i)})
+	for i := 0; i < StepsMax+2; i++ {
+		in.OpenSteps = append(in.OpenSteps,
+			Step{Project: "Other", Text: fmt.Sprintf("foreign step %d", i)},
+			Step{Project: in.Project, Text: fmt.Sprintf("local step %d", i)})
 	}
-	in.OpenSteps = append(in.OpenSteps, Step{Project: "Commandem", Text: "OUR STEP"})
 	out := Build(in)
-	if strings.Index(out, "OUR STEP") < 0 || strings.Index(out, "OUR STEP") > strings.Index(out, "other step 0") {
-		t.Fatalf("this chat's project must rank first:\n%s", out)
+	if strings.Contains(out, "foreign step") || !strings.Contains(out, "local step 0") {
+		t.Fatalf("expected only current-project steps:\n%s", out)
 	}
-	if strings.Count(out, "- [") > StepsMax {
-		t.Fatalf("at most %d steps listed:\n%s", StepsMax, out)
-	}
-	if !strings.Contains(out, "3 more: run `commandem inbox`") {
-		t.Fatalf("the rest must be counted and pointed at the inbox:\n%s", out)
+	if strings.Count(out, "- [") != StepsMax || !strings.Contains(out, "2 more: run `commandem inbox`") {
+		t.Fatalf("expected other current-project steps counted at the cap:\n%s", out)
 	}
 }
 

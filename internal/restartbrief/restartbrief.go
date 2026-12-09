@@ -238,31 +238,29 @@ func Build(in Input) string {
 		sections = append(sections, b.String())
 	}
 
-	// Owner steps: deduped, this chat's project first, then the caller's order
-	// (most recent first). Workbench copies must already be mapped to their base.
+	// Owner steps are scoped to this lane by the source. Also filter here
+	// so mixed or unscoped input cannot surface fleet steps in the brief.
 	seen := map[string]bool{}
-	var mine, rest []Step
+	var steps []Step
 	for _, st := range in.OpenSteps {
+		if in.Project == "" || st.Project != in.Project {
+			continue
+		}
 		k := stepKey(st)
 		if seen[k] {
 			continue
 		}
 		seen[k] = true
-		if in.Project != "" && st.Project == in.Project {
-			mine = append(mine, st)
-		} else {
-			rest = append(rest, st)
-		}
+		steps = append(steps, st)
 	}
-	ranked := append(mine, rest...)
 	var sb strings.Builder
 	sb.WriteString("Open owner steps:\n")
-	if len(ranked) == 0 {
+	if len(steps) == 0 {
 		sb.WriteString("- none\n")
 	}
-	for i, st := range ranked {
+	for i, st := range steps {
 		if i >= StepsMax {
-			fmt.Fprintf(&sb, "- %d more: run `commandem inbox`\n", len(ranked)-StepsMax)
+			fmt.Fprintf(&sb, "- %d more: run `commandem inbox`\n", len(steps)-StepsMax)
 			break
 		}
 		line := fmt.Sprintf("- [%s] %s", clip(st.Project, 60), clip(st.Text, LineRunesMax))
