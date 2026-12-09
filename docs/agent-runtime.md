@@ -355,6 +355,23 @@ from Grok's own help is in `docs/provider-mode-contract.md` (commit
 - **Unverified:** a live permission round trip against a signed-in Grok
   session has not been run; behavior claims rest on a fake ACP peer.
 
+**Fleet usage meter (2026-12-09, `7b18ff9f4`).** This is the fleet row from
+`commandem usage --fleet`, separate from the chat binding above and from the
+Usage pane. `grok usage --json` exits 1 because it needs a background leader,
+and `grok leader list` finds none even while the TUI is running, so that verb
+is not the source. On macOS the reader drives `grok --no-alt-screen` in a pty,
+types `/usage`, replays the painted frame, and parses `Weekly limit (<plan>)`,
+the percent bar, and `Resets:`. No prompt is sent, so the probe makes no model
+call and reads no secret. The cache is ten minutes, written with
+`store.WriteAtomic` before the spawn, so a crash or a second command does not
+start the CLI again inside that window. A cached-only read never starts the
+CLI. A mismatch, a failed read, or a cache from before its weekly reset stays
+unknown. The row's window is `weekly`, with the plan name, reset time, and
+source `grok /usage panel`. Other platforms report that the panel reader is
+only supported on macOS, and the percent stays unknown. The parser and cache
+are proven from a captured frame. A live pty run was not verified on the
+landing machine, and the panel clock is taken as the machine's local time.
+
 ## Antigravity
 
 **Model and effort per turn (2026-12-06).** Antigravity spawns a new `agy`
@@ -594,3 +611,110 @@ engine's own fragment from `EngineAdapter.Disclosure`.
 - **No wall.** With no Commandem floor in the launch, or when an adapter reports the seatbelt unavailable (Codex then runs its own workspace-write sandbox), the line is `sandbox: none (...)` with the reason, and the engine fragment states the real posture.
 - **Modes.** plan, ask, auto, custom-auto and yolo all use the same line; only the `mode:` segment differs. The engine fragment says how its own gate runs.
 - **Wire words.** The segment names and network modes live in `contract/vocab.json` (`launcher_disclosure_segments`, `launcher_network_modes`), asserted by `internal/launcher/disclosure_test.go` and `WireVocabTests.swift`.
+
+## Codex sandbox in Full (2026-12-09)
+
+The launch-floor line above says Codex runs its own workspace-write sandbox
+when Commandem's seatbelt is not in the launch. Full's sandbox mode is chosen
+on top of that (`c99f65c6c`). The one lift is `[claude_sandbox] mode = "off"`
+in the global `policy.toml`, the same setting the Claude seatbelt reads. An
+unattended watched turn never honors the lift.
+
+**Watched Full.** The app-server thread starts as `workspace-write` with
+network off, and the approval policy is `untrusted`, so commands outside
+Codex's own safe set still reach the request handler. With the lift, the
+thread starts as `danger-full-access`. The spawn notice is once per project,
+thread, and lift state:
+
+- Sandboxed: "Codex runs in its workspace-write sandbox: writes outside the project and network are blocked, and a request to widen it is declined. To run it unsandboxed, set [claude_sandbox] mode = "off" in Commandem's global policy.toml."
+- Lifted: "Codex sandbox lifted by the owner (<source>): Codex runs with danger-full-access; file writes and network are NOT confined. Your Deny rules still apply on the watched transport."
+
+**Widening.** On a sandboxed Full thread, a request that adds network, an
+environment, a lasting root (`GrantRoot`), or a folder outside the project is
+declined with a notice and no card: "Codex asked to widen its sandbox (network
+or a folder outside the project); declined because Full keeps the sandbox. To
+allow it, set [claude_sandbox] mode = "off" in Commandem's global
+policy.toml." The check runs before saved grants, legacy allows, sub-agent
+accepts, and approve-all. `GrantRoot` is accepted only while the lift is on.
+
+**Exec transport.** `codexSandbox` maps `bypassPermissions` to
+`workspace-write` unless that lift is on, then `danger-full-access`. Plan
+stays `read-only`. The exec argv first rewrites an unattended
+`bypassPermissions` to `acceptEdits` when `COMMANDEM_AGENT_RUN=1`, so that
+process stays on workspace-write. The exec spawn notice uses the same text,
+once per conversation and lift state.
+
+**Protected names.** On the Full branch the named classifier runs for the
+command and for each file-change path, with Ask mode off. A hit other than
+Disclose stops the request. A Disclose hit runs, and the chat says it ran
+without a card. A sub-agent file change with no announced diff is declined.
+
+**What is proven.** The behavior is pinned against fake app-servers and direct
+gate calls, including the exec spawn notice. A live Codex Full turn has not
+been run. The boundary is Codex's own sandbox, separate from the Claude
+seatbelt.
+
+## Codex account carry and automatic compaction (2026-12-09)
+
+**Account carry (`4a166640a`).** Switching the Codex account forwards the live
+thread id and the departing account. Carry and full modes copy a verified
+private rollout into the destination and do not overwrite a different copy
+already there. The success notice says the same thread is available under the
+new account and the original stays under the departing account as a backup.
+A non-standard privacy setting, and carry mode `never`, start a fresh chat
+and say the conversation stays under the departing account. Digest mode, and
+carry mode when the rollout exceeds the message limit or `carryOverMaxBytes`,
+start a fresh chat and may seed the last few exchanges: at most six, each a
+role plus 240 clipped runes, passed through `secrets.Apply`. An unverified
+destination, two different copies, or a failed copy starts a fresh chat and
+says why. `TestCodexAccountCarryModes` covers those branches. A local
+app-server with a scratch `CODEX_HOME` rejected the thread until the verified
+rollout was copied, then resumed the same id without a model turn. A signed-in
+account switch is not part of that check.
+
+**Automatic compaction (`56f263d56`).** A watched Codex lane keeps the same
+context tracker used for other engines. Between turns, if the tracker decides
+to compact and nothing is queued, Commandem calls `thread/compact/start` and
+waits up to 45 seconds for a `contextCompaction` item on a new turn that
+completes. On that confirmation the chat shows the tracker's line
+(`Auto-compacting: ...`). If the server declines or the wait ends without
+that confirmation, the ordinary result is kept and the chat says "Codex did
+not confirm automatic compaction. The current conversation is retained." A
+low-context turn and a turn the provider already compacted do not send the
+request. A queued next turn skips it and shows no compaction line. A canceled
+caller stays quiet. Proven against a synthetic app-server. A live Codex
+compaction has not been run.
+
+## Meta Muse Ask disclosure (2026-12-09)
+
+Ask mode is Muse's `promptUnmatched`. Muse can settle a write its own rules
+match without sending `approval/requested`, which is the event Commandem's
+gate cards. No stricter mode is verified: the test schema offers
+`promptUnmatched` and `denyUnmatched`, and `onRequest` asks less.
+
+When Ask is confirmed for a session, Commandem shows this notice once:
+"Meta Muse can approve file writes inside the project by its own rules in Ask
+mode, with no approval card. Commandem reports each completed tool call Muse
+runs without asking it."
+
+After the turn, every completed `toolCall` that never reached the gate is
+reported as "Muse ran <name> without asking Commandem", including an empty
+tool name. The one exception is `read_file`. The report does not undo the
+write, and it does not stop the next one. KI-035 stays open. Proven against
+a fake `muse serve` fixture (`b1992831a`). A signed-in Muse account has not
+been checked.
+
+## Lookout when an agent CLI is behind (2026-12-09)
+
+The daily `commandem clis --notify` check records installed and latest
+versions. Lookout's `agent_cli_behind` trigger (`375edfb82`) wakes once per
+CLI while that lag episode stays open. Each wake names the installed version,
+the latest version, and the channel. By default it takes three distinct newer
+releases observed on the same channel, or more than 14 days since the first
+observation of lag for the installed version. Unknown versions and
+observations older than 48 hours stay quiet. The first sample cannot say how
+long a CLI was already behind. Muse has no verified public release channel,
+so it does not qualify. Set `lookout_cli_release_threshold` to change the
+release count (0 keeps the default of 3). Set `lookout_cli_pins` to a
+comma-separated list of CLI ids to keep quiet. The same rules are in
+`docs/cli-updates.md` under "Lookout release lag".
