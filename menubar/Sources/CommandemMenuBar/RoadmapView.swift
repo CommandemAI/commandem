@@ -4486,8 +4486,8 @@ struct RoadmapView: View {
     // relativeStamp renders an RFC3339 comment time as a short "3h ago"/"2d
     // ago" (falls back to the date on a parse miss).
     private func relativeStamp(_ iso: String) -> String {
-        let f = ISO8601DateFormatter()
-        guard let d = f.date(from: iso) else { return iso }
+        if !iso.isEmpty, !GoTime.hasRealYear(iso) { return "never" }
+        guard let d = ISODateCache.parse(iso) else { return iso }
         let rel = RelativeDateTimeFormatter()
         rel.unitsStyle = .abbreviated
         return rel.localizedString(for: d, relativeTo: Date())
