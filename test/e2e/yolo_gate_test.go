@@ -138,7 +138,14 @@ func disclosed(e yoloEngine, r spawnRecord) bool {
 	case "codex", "gemini":
 		return strings.Contains(r.stderr, "FULL access")
 	case "antigravity":
-		return strings.Contains(r.stderr, "Full access") || strings.Contains(r.stdout, "Full access")
+		// 899b8cfa8f renamed the Antigravity notice from "Full access" to
+		// "native bypass mode"; accept either wording.
+		for _, w := range []string{"Full access", "native bypass mode"} {
+			if strings.Contains(r.stderr, w) || strings.Contains(r.stdout, w) {
+				return true
+			}
+		}
+		return false
 	}
 	return false
 }
@@ -170,6 +177,7 @@ func applyPlant(plant string, e yoloEngine, mode string, r spawnRecord) spawnRec
 		r.stderr = ""
 		r.stdout = strings.ReplaceAll(r.stdout, "bypassPermissions", "default")
 		r.stdout = strings.ReplaceAll(r.stdout, "Full access", "")
+		r.stdout = strings.ReplaceAll(r.stdout, "native bypass mode", "")
 	}
 	return r
 }
