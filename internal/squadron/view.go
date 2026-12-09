@@ -151,6 +151,10 @@ type MemberView struct {
 	SilentSeconds int       `json:"silent_seconds"`
 	// Why is the self-describing line a surface shows ("silent 22m, last: ...").
 	Why string `json:"why,omitempty"`
+	// NeedsOwner is true when a live member waits on the owner, is blocked, or
+	// has gone stale or dead without finishing. Shells filter on it ("Needs me")
+	// and never decide it themselves. Additive.
+	NeedsOwner bool `json:"needs_owner,omitempty"`
 
 	WaitPosition  int      `json:"wait_position,omitempty"`
 	WaitOf        int      `json:"wait_of,omitempty"`
@@ -443,6 +447,7 @@ func deriveMember(m Member, now time.Time, thr time.Duration, d Deps) MemberView
 		mv.Status = StatusStopped
 	}
 	mv.Why = why(m, mv.Staleness, now)
+	mv.NeedsOwner = memberNeedsOwner(m, mv.Staleness)
 	if mv.Restarted {
 		mv.Why = fmt.Sprintf("restarted: process %d replaced %d, same session", mv.NewPID, m.PID)
 		if mv.Staleness == StalenessStale {
@@ -657,4 +662,20 @@ func overlapFiles(ms []MemberView, pairs []Overlap) []OverlapFile {
 		return out[i].Path < out[j].Path
 	})
 	return out
+}
+
+// memberNeedsOwner is the one definition of "needs me" for a member: it has not
+// left and was not dismissed, and it is waiting on the owner, blocked, or stale
+// or dead without having finished (done or stopped on its own).
+func memberNeedsOwner(m Member, st Staleness) bool {
+	if m.LeftAt != nil || m.Dismissed {
+		return false
+	}
+	switch m.Status {
+	case StatusWaitingOwner, StatusBlocked:
+		return true
+	case StatusDone, StatusStopped:
+		return false
+	}
+	return st == StalenessStale || st == StalenessDead
 }
