@@ -207,6 +207,28 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 		return ctx, nil, fmt.Errorf("Claude task output directory: %w", err)
 	}
 	prepared.roots = append(prepared.roots, taskOutput...)
+	// Owner decision 2026-12-08 (Mission m-f3cedb8a): the app's own TMPDIR and
+	// the Commandem support folder are writable too. policy.toml stays
+	// write-protected so a chat cannot lift its own floor before its next
+	// spawn. In Plan a root that contains the workspace is skipped, so the
+	// project stays read-only.
+	parentTemp, err := filepath.EvalSymlinks(os.TempDir())
+	if err != nil {
+		cleanup()
+		return ctx, nil, fmt.Errorf("canonicalize the app TMPDIR: %w", err)
+	}
+	for _, root := range []string{parentTemp, supportRoot} {
+		if opts.Mode == "plan" && contains(root, workspace) {
+			continue
+		}
+		// A root holding the user home would be refused as too broad and stop
+		// the chat; skip it instead (only an unusual TMPDIR does this).
+		if contains(root, home) {
+			continue
+		}
+		prepared.roots = append(prepared.roots, root)
+	}
+	prepared.protected = append(prepared.protected, filepath.Join(supportRoot, "policy.toml"))
 	for _, name := range []string{"settings.json", "settings.local.json", "hooks", "scripts", "CLAUDE.md", "agents", ".claude.json"} {
 		prepared.protected = append(prepared.protected, filepath.Join(profile, name))
 	}

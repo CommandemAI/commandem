@@ -30,6 +30,7 @@ func TestClaudeChatFloorAllowsTaskOutput(t *testing.T) {
 		return r
 	}
 	home, support, work, tmpBase := resolve(t.TempDir()), resolve(t.TempDir()), resolve(t.TempDir()), resolve(t.TempDir())
+	t.Setenv("TMPDIR", resolve(t.TempDir())) // the app TMPDIR stand-in, separate from HOME
 	t.Setenv("HOME", home)
 	t.Setenv("COMMANDEM_HOME", support)
 	t.Setenv("COMMANDEM_SUPPORT_DIR", support)
@@ -72,6 +73,9 @@ func TestClaudeChatFloorAllowsTaskOutput(t *testing.T) {
 	for _, path := range []string{
 		filepath.Join(ownTasks, "1.output"),
 		filepath.Join(claudeHome, "projects", "s.jsonl"),
+		filepath.Join(support, "board", "note.json"),
+		filepath.Join(support, "new-store.json"),
+		filepath.Join(os.TempDir(), fmt.Sprintf("floor-%d.tmp", os.Getpid())),
 	} {
 		if err := write(path); err != nil {
 			t.Errorf("floor refused a write Claude needs, %s: %v", path, err)
@@ -80,6 +84,7 @@ func TestClaudeChatFloorAllowsTaskOutput(t *testing.T) {
 	for _, path := range []string{
 		filepath.Join(claudeHome, "settings.json"),
 		filepath.Join(otherTasks, "1.output"),
+		filepath.Join(support, "policy.toml"),
 	} {
 		if err := write(path); err == nil {
 			t.Errorf("floor allowed a write it must refuse: %s", path)
