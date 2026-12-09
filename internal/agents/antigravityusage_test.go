@@ -166,3 +166,63 @@ func TestParseAntigravityUsage_RealTableEveryBucket(t *testing.T) {
 		t.Fatalf("Claude/GPT 5h = %+v, want epoch reset as not applicable", c5)
 	}
 }
+
+const agyUsageRealJSON = `{"conversation_id":"","status":"SUCCESS","response":"x","command":{"name":"usage","data":{"groups":[` +
+	`{"name":"Gemini Models","buckets":[{"window":"weekly","remaining_fraction":0,"reset_time":"2026-12-13T06:55:20Z"},{"window":"5h","disabled":true,"remaining_fraction":1}]},` +
+	`{"name":"Claude and GPT models","buckets":[{"window":"weekly","remaining_fraction":0.5,"reset_time":"2026-12-13T12:39:25Z"},{"window":"5h","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"}]}]}}}`
+
+func TestParseAntigravityUsage_JSONEnvelope(t *testing.T) {
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	rep := ParseAntigravityUsage(agyUsageRealJSON, now)
+	if rep.Gemini.Weekly == nil || *rep.Gemini.Weekly.UsedPct != 100 || rep.Gemini.Weekly.ResetsAt != "2026-12-13T06:55:20Z" {
+		t.Fatalf("gemini weekly = %+v", rep.Gemini.Weekly)
+	}
+	if rep.Gemini.FiveHour == nil || !rep.Gemini.FiveHour.Disabled {
+		t.Fatalf("gemini 5h = %+v", rep.Gemini.FiveHour)
+	}
+	if rep.ClaudeGPT.Weekly == nil || *rep.ClaudeGPT.Weekly.RemainingPct != 50 {
+		t.Fatalf("claude weekly = %+v", rep.ClaudeGPT.Weekly)
+	}
+	if rep.ClaudeGPT.FiveHour == nil || !rep.ClaudeGPT.FiveHour.NotApplicable {
+		t.Fatalf("claude 5h = %+v", rep.ClaudeGPT.FiveHour)
+	}
+	if a, b := rep.Fingerprint(), ParseAntigravityUsage(agyUsageRealTable, now).Fingerprint(); a == "" || a != b {
+		t.Fatalf("JSON and table are one quota; fingerprints differ: %q vs %q", a, b)
+	}
+	if hit, w, _ := rep.FamilyExhausted(AntigravityFamilyGemini); !hit || w != "weekly" {
+		t.Fatal("gemini must read as exhausted")
+	}
+	if hit, _, _ := rep.FamilyExhausted(AntigravityFamilyClaudeGPT); hit {
+		t.Fatal("claude/gpt has 50% left")
+	}
+}
+
+func TestAntigravityUsageIsKeyedPerAccountAndKeepsLastGood(t *testing.T) {
+	lim := newAntigravityUsageLimiter()
+	t0 := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	calls := map[string]int{}
+	fail := map[string]bool{}
+	run := func(_ context.Context, home string) (string, error) {
+		calls[home]++
+		if fail[home] {
+			return "", errors.New("exit status 1")
+		}
+		return agyUsageRealJSON, nil
+	}
+	for _, h := range []string{"/h/default", "/h/gmail"} {
+		if rep, err := lim.readOrStale(context.Background(), h, t0, run); err != nil || !rep.HasAnyWindow() {
+			t.Fatalf("%s: %v", h, err)
+		}
+	}
+	if calls["/h/default"] != 1 || calls["/h/gmail"] != 1 {
+		t.Fatalf("each account is polled with its own home: %v", calls)
+	}
+	fail["/h/gmail"] = true
+	rep, err := lim.readOrStale(context.Background(), "/h/gmail", t0.Add(3*time.Minute), run)
+	if err != nil || !rep.HasAnyWindow() || rep.Gap == "" {
+		t.Fatalf("failed refresh should serve the last good report with a gap: %+v %v", rep, err)
+	}
+	if rep, err := lim.readOrStale(context.Background(), "/h/default", t0.Add(3*time.Minute), run); err != nil || rep.Gap != "" {
+		t.Fatalf("default unaffected: %+v %v", rep, err)
+	}
+}
