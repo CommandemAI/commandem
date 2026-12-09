@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -326,5 +327,65 @@ func TestAnEmittedRestartKeepsTheCountReset(t *testing.T) {
 	bashCall(tr, "3", "git commit -m c", false)
 	if d := turnEnd(tr, 300000); !d.Send || d.Action != compactActionCompact {
 		t.Fatalf("after an emitted restart the next decision compacts again: %+v", d)
+	}
+}
+
+func bgLaunchLine(toolID string, ctx int) []byte {
+	return []byte(fmt.Sprintf(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":%q,"name":"Agent","input":{"run_in_background":true,"description":"audit"}}],"usage":{"input_tokens":1,"cache_read_input_tokens":%d,"cache_creation_input_tokens":0}}}`, toolID, ctx))
+}
+
+func bgDoneLine(taskID, toolID string) []byte {
+	return []byte(fmt.Sprintf(`{"type":"user","message":{"content":"<task-notification><task-id>%s</task-id><tool-use-id>%s</tool-use-id><status>completed</status><summary>done</summary></task-notification>"}}`, taskID, toolID))
+}
+
+// A second boundary since the last compaction restarts the chat. It must not
+// do so while a background sub-agent is still running (its result arrives
+// after the turn's own), only at the next turn end after it finishes.
+func TestRestartWaitsForBackgroundTask(t *testing.T) {
+	tr := newCompactTracker(testPolicy())
+	bashCall(tr, "1", "git commit -m a", false)
+	if d := turnEnd(tr, 300000); !d.Send || d.Action != compactActionCompact {
+		t.Fatalf("first boundary compacts: %+v", d)
+	}
+	turnEnd(tr, 300000) // our own /compact turn
+
+	bashCall(tr, "2", "git commit -m b", false)
+	tr.ObserveRaw(bgLaunchLine("tu1", 300000))
+	if d := turnEnd(tr, 300000); d.Send {
+		t.Fatalf("background task outstanding: must not restart or compact: %+v", d)
+	}
+	tr.ObserveRaw(bgDoneLine("a1", "tu1"))
+	d := turnEnd(tr, 300000)
+	if !d.Send || d.Action != compactActionRestart {
+		t.Fatalf("after the task finished the remembered boundary must restart: %+v", d)
+	}
+}
+
+func TestIdleWaitsForBackgroundTask(t *testing.T) {
+	tr := newCompactTracker(testPolicy())
+	turnEnd(tr, 300000)
+	epoch, _, ok := tr.IdleDue()
+	if !ok {
+		t.Fatal("idle should be due past the boundary")
+	}
+	tr.ObserveRaw(bgLaunchLine("tu1", 300000))
+	if d := tr.IdleFired(epoch); d.Send {
+		t.Fatalf("idle must not fire with a background task outstanding: %+v", d)
+	}
+	tr.ObserveRaw(bgDoneLine("a1", "tu1"))
+	if d := tr.IdleFired(epoch); !d.Send {
+		t.Fatalf("idle fires once the task finished: %+v", d)
+	}
+}
+
+// The result's usage sums every API call in the turn. Three 300k calls are a
+// 300k context, not 900k.
+func TestContextSizeIsLastCallNotTurnSum(t *testing.T) {
+	tr := newCompactTracker(compactPolicy{Boundary: 500000, Ceiling: 500000, Idle: time.Minute})
+	for i := 0; i < 3; i++ {
+		tr.ObserveRaw([]byte(`{"type":"assistant","message":{"content":[{"type":"text","text":"x"}],"usage":{"input_tokens":10,"cache_read_input_tokens":299990,"cache_creation_input_tokens":0}}}`))
+	}
+	if d := turnEnd(tr, 900000); d.Send {
+		t.Fatalf("3 calls of 300k are a 300k context: %+v", d)
 	}
 }
