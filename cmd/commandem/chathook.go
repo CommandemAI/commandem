@@ -172,6 +172,10 @@ func askProxyWithFallback(sock string, payload []byte, fallback func() (string, 
 	if json.Unmarshal(line, &d) != nil {
 		return "deny", "commandem: unreadable decision"
 	}
+	// Claude Auto: the proxy names no decision, so Claude's classifier decides.
+	if d.Decision == "defer" {
+		return "defer", ""
+	}
 	if d.Decision != "allow" { // fail-closed: only explicit allow allows
 		if d.Reason == "" {
 			d.Reason = "commandem: denied"
@@ -183,7 +187,12 @@ func askProxyWithFallback(sock string, payload []byte, fallback func() (string, 
 
 // emitHookDecision writes the one JSON object claude expects on the
 // hook's stdout for a PreToolUse decision.
+// "defer" prints nothing: a PreToolUse hook with no output leaves the call to
+// Claude's own permission mode (its Auto classifier).
 func emitHookDecision(decision, reason string) {
+	if decision == "defer" {
+		return
+	}
 	out := map[string]any{
 		"hookSpecificOutput": map[string]any{
 			"hookEventName":            "PreToolUse",

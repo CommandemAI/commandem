@@ -47,6 +47,7 @@ import (
 	"encoding/hex"
 	"github.com/CommandemAI/commandem/internal/agentpolicy"
 	"github.com/CommandemAI/commandem/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/autogate"
 	"github.com/CommandemAI/commandem/internal/chattransport"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/store"
@@ -144,6 +145,10 @@ type permGate struct {
 	// anything". Presence counts means the INTERESTING calls reach you,
 	// not that everything stops.
 	autoApproveDefault bool
+	// claudeAuto: the chat runs in Claude's own Auto permission mode. The
+	// gate answers through autogate.Decide and replies "defer" (no decision,
+	// so Claude's classifier decides) where the owner's rules say nothing.
+	claudeAuto bool
 	// approveAll is the explicit per-session approve-all opt-in (m-84150be4):
 	// a call that would raise a card auto-approves, except the protected set
 	// (approveAllProtected). Never persisted; a new session starts off.
@@ -483,6 +488,35 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		g.journalPosture(id, project, provider, p, postureFiles, "deny", reason)
 		writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
 		return
+	}
+	// CLAUDE AUTO (owner scope, 2026-12-08): answer only where the owner's
+	// rules or the hard floor say something, and defer the rest to Claude's
+	// classifier. A posture-file call, an unreadable policy and an Ask fall
+	// through to the full gate below, which cards or refuses them.
+	if g.claudeAuto && len(postureFiles) == 0 {
+		if eff := policy.EffectiveMerge(g.globalPin.Load(), g.pinnedProject().Load()); eff.ApprovalSourceError() == nil {
+			home, _ := os.UserHomeDir()
+			d := autogate.Decide(eff, agentpolicy.ProtectedQuery{
+				PostureQuery: agentpolicy.PostureQuery{SupportDir: support.Dir(), Home: home, Cwd: g.workingDir,
+					Tool: p.ToolName, Command: bashCommand(p.ToolName, p.ToolInput), FilePath: toolFilePath(p.ToolName, p.ToolInput)},
+				ProjectRoot: g.workingDir,
+			})
+			switch d.Answer {
+			case autogate.Deny:
+				reason := "commandem: blocked by " + d.Source + " rule " + d.Rule
+				recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+				writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
+				return
+			case autogate.Allow:
+				recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
+				writeDecision(conn, permDecision{Decision: "allow", Reason: "commandem: allowed by " + d.Source + " rule " + d.Rule, source: "policy"})
+				return
+			case autogate.Defer:
+				recordApproval(evidence, "resolved", "defer", "provider", "", "provider")
+				writeDecision(conn, permDecision{Decision: "defer"})
+				return
+			}
+		}
 	}
 
 	actions := sharedActions(g.workingDir, p)
