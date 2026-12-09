@@ -772,8 +772,19 @@ enum Snapshot {
     /// Normal split, first pane maximized, second pane maximized: each folds the
     /// other to the thin restore strip (light and dark).
     static func renderPaneMaximizeSamples(into dir: String) {
+        // Each pane has a header row; the maximize button is a regular control
+        // at its trailing end (PaneMaximizeButton), never an overlay on the body.
         func pane(_ title: String, _ color: Color) -> some View {
-            ZStack { color.opacity(0.25); Text(title).font(.title3) }
+            VStack(spacing: 0) {
+                HStack(spacing: Space.sm) {
+                    Text(title).font(.headline)
+                    Spacer()
+                    PaneMaximizeButton()
+                }
+                .padding(.horizontal, Space.md).frame(height: 32)
+                Divider()
+                ZStack { color.opacity(0.25); Text(title).font(.title3) }
+            }
         }
         for (suffix, dark) in [("light", false), ("dark", true)] {
             withAppearancePref(dark: dark) {
@@ -786,8 +797,10 @@ enum Snapshot {
                     shot("pane-maximize-\(name)-\(suffix)", into: dir, size: CGSize(width: 640, height: 280)) {
                         DraggableSplit(fraction: .constant(0.5), layout: layout) {
                             pane("Chat", .blue)
+                                .environment(\.paneMaximize, PaneMaximizeContext(slot: .first, layout: layout))
                         } second: {
                             pane("Roadmap", .green)
+                                .environment(\.paneMaximize, PaneMaximizeContext(slot: .second, layout: layout))
                         }
                         .preferredColorScheme(dark ? .dark : .light)
                     }
