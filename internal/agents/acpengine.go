@@ -1068,7 +1068,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				}
 				if card.Tool == "Bash" && !unliftedFloor && screen != "floor" && (namesProtectedPath(cmdText) || screen == "protected") && !floorSuspect(cmdText) {
 					note, disclosedHits := namedStopFor(eff, opts.WorkingDir, "Bash", "", cmdText, false, false)
-					if note == "" && classifierBlind(cmdText) {
+					if note == "" && !provablyReadOnlyNamed(cmdText) {
 						// The classifier found nothing, but it cannot judge this
 						// command (unknown variable, ln, --config-env ...): keep
 						// the stop, as a deny in Full.
