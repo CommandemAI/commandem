@@ -62,7 +62,7 @@ enum TranscriptLookPrefs {
     /// control hit areas). This one only scales transcript message gaps.
     enum Density: String, CaseIterable, Equatable {
         case compact, regular, relaxed
-        static let `default`: Density = .regular
+        static let `default`: Density = .relaxed
         var scale: CGFloat {
             switch self {
             case .compact: return 0.75
