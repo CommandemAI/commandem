@@ -85,8 +85,8 @@ func grokWatchedMode(opts ChatOpts) string {
 
 func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), error) {
 	// Live lanes select the named coordination profile: write access to the
-	// seven coordination stores only (announce, acks, named notes, squadrons,
-	// slots, workbench reservations, slot leases), never posture or the rest of the support directory. Proven on
+	// eight coordination stores only (announce, acks, named notes, squadrons,
+	// slots, workbench reservations, slot leases, roadmap locks), never posture or the rest of the support directory. Proven on
 	// the real grok binary with an offline fake API (2026-12-06): under
 	// "workspace" both an ack write and a posture write fail; under the named
 	// profile the ack write succeeds and the posture write still fails. With
@@ -97,6 +97,14 @@ func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), erro
 	// (see linkedWorktreeGitRoots), under a per-bench profile name.
 	roots := grokCoordinationRoots()
 	if len(roots) > 0 {
+		// The workbench pool root (~/Code/worktrees), where `workbench take`
+		// creates checkouts. The profile replaces the plain workspace roots,
+		// so name it here. A workbench's .git is a file there; the shared git
+		// hooks and config live in the common git dir, which stays ungranted
+		// (see linkedWorktreeGitRoots: only objects and the lane's own refs).
+		if pool := grokWorktreePoolRoot(); pool != "" {
+			roots = append(roots, pool)
+		}
 		git := linkedWorktreeGitRoots(opts.WorkingDir)
 		if len(git) > 0 {
 			roots = append(roots, git...)
@@ -107,9 +115,10 @@ func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), erro
 	return grokACPCommandWithProfile(ctx, opts, nil)
 }
 
-// grokCoordinationStores names the seven support subdirectories a Grok lane may
+// grokCoordinationStores names the eight support subdirectories a Grok lane may
 // write. Five are the mailbox, squadron and build-slot stores. The last two let
-// the lane run `workbench take` and `workbench land` itself: take writes the
+// the lane run `workbench take` and `workbench land` itself (roadmap_locks is
+// the eighth, for the roadmap writer's lock): take writes the
 // per-project reservation file and its .lck lock under workbench-reservations,
 // and take, land and release write slot leases under workbenches (wblease).
 // Not granted: projects (the registry, written only when a workbench is
@@ -119,6 +128,10 @@ func grokCoordinationStores() []string {
 	return []string{
 		announce.Dir(), announce.AckDir(), announce.NamedDir(), squadron.DefaultDir(), buildslot.Dir(),
 		support.Path("workbench-reservations"), support.Path("workbenches"),
+		// The roadmap writer's per-manifest lock files (Grok trial check 6:
+		// `workbench take` also writes the roadmap). Only this directory, not
+		// the registry or the support root.
+		support.Path("roadmap_locks"),
 	}
 }
 
@@ -213,14 +226,28 @@ func grokWorkspaceDirectories() []string {
 	default:
 		dirs = append(dirs, stateDir)
 	}
-	if resolvedHome != "" {
-		worktrees := filepath.Join(resolvedHome, "Code", workbenchlane.DirName)
-		// A redirected workbench directory must not add the target root.
-		if worktrees != stateDir && grokWorkspaceDirectory(worktrees) == worktrees {
-			dirs = append(dirs, worktrees)
-		}
+	if pool := grokWorktreePoolRoot(); pool != "" && pool != stateDir {
+		dirs = append(dirs, pool)
 	}
 	return dirs
+}
+
+// grokWorktreePoolRoot is the canonical ~/Code/worktrees directory, created
+// first so the profile is the same on every spawn (a root added after the
+// first start would change the profile). A redirected (symlinked) directory
+// yields "" so the target is never granted.
+func grokWorktreePoolRoot() string {
+	home, _ := os.UserHomeDir()
+	resolvedHome := grokWorkspaceDirectory(home)
+	if resolvedHome == "" {
+		return ""
+	}
+	worktrees := filepath.Join(resolvedHome, "Code", workbenchlane.DirName)
+	_ = os.MkdirAll(worktrees, 0o755)
+	if grokWorkspaceDirectory(worktrees) == worktrees {
+		return worktrees
+	}
+	return ""
 }
 
 func grokWorkspaceDirectory(path string) string {

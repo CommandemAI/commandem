@@ -175,3 +175,51 @@ func TestGrokLiveLaneProfileCoversWorkbenchTakeAndLand(t *testing.T) {
 		}
 	}
 }
+
+// Grok trial check 6 (2026-12-08): a lane could not take a workbench because
+// the named profile lacked the workbench pool root (~/Code/worktrees, where
+// take creates the checkout) and the roadmap_locks directory (the roadmap
+// writer's lock files). Both must be granted; the registry and the rest of the
+// support directory must not be.
+func TestGrokLiveLaneProfileCoversWorktreePoolAndRoadmapLocks(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(root, "home")
+	state := filepath.Join(root, "support")
+	workspace := filepath.Join(root, "project")
+	pool := filepath.Join(home, "Code", "worktrees")
+	for _, dir := range []string{pool, filepath.Join(state, "announce"), filepath.Join(state, "roadmap_locks"), filepath.Join(state, "projects"), workspace} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bin := filepath.Join(root, "grok")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", state)
+	t.Setenv("COMMANDEM_GROK_BIN", bin)
+	agentHome := filepath.Join(root, "provider")
+	_, cleanup, err := grokACPCommand(context.Background(), ChatOpts{AgentHome: agentHome, WorkingDir: workspace})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	raw, err := os.ReadFile(filepath.Join(agentHome, "sandbox.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{pool, filepath.Join(state, "roadmap_locks")} {
+		if !strings.Contains(string(raw), "\""+want+"\"") {
+			t.Errorf("profile lacks write root %s:\n%s", want, raw)
+		}
+	}
+	for _, bad := range []string{filepath.Join(state, "projects"), "\"" + filepath.Join(home, "Code") + "\"", "\"" + home + "\""} {
+		if strings.Contains(string(raw), bad) {
+			t.Errorf("profile grants too much (%s):\n%s", bad, raw)
+		}
+	}
+}
