@@ -962,9 +962,9 @@ Governed agent-to-agent bus (phase 388): stage Tier-1 advisories, ask Tier-2 rea
 | `--from-run` | a2a send: label the sending run id (default = --from). |
 | `--lines` | a2a log: number of recent ledger entries. |
 
-### `commandem admiral [status|pause|resume|wakes|ack|deliver|mute|tick|steps|asked|relay|register|alerts] [<arg>]`
+### `commandem admiral [status|pause|resume|wakes|ack|resolve|deliver|mute|tick|steps|asked|relay|register|alerts] [<arg>]`
 
-The master orchestrator and its Lookout watch: status shows escalations firing now (T1 to T13), watch state and sources read; pause and resume stop and restart wakes; wakes lists them; ack <seq> records a wake as delivered to the Admiral chat; deliver [on|off] shows or sets whether the app delivers wakes automatically; mute silences one trigger for a while; tick --once runs one watch tick; steps lists the owner steps the Admiral asks you, one at a time; asked <step> records that it asked one; relay sends answered steps back to the lane that raised them; register binds @admiral to the Admiral chat.
+The master orchestrator and its Lookout watch: status shows escalations firing now (T1 to T13), watch state and sources read; pause and resume stop and restart wakes; wakes lists them; ack <seq> records a wake as delivered to the Admiral chat; resolve <seq> acted|dismissed records how a wake was handled, so the Lookout false-positive rate is measured; deliver [on|off] shows or sets whether the app delivers wakes automatically; mute silences one trigger for a while; tick --once runs one watch tick; steps lists the owner steps the Admiral asks you, one at a time; asked <step> records that it asked one; relay sends answered steps back to the lane that raised them; register binds @admiral to the Admiral chat.
 
 | flag | meaning |
 |---|---|
@@ -975,7 +975,7 @@ The master orchestrator and its Lookout watch: status shows escalations firing n
 | `--for` | With mute: how long to silence the trigger (a Go duration such as 2h; at most 30 days). With alerts --snooze: 15m, 1h, or tomorrow. |
 | `--handled` | With relay: a step id whose answer was delivered out of band; records it as delivered and clears its T11. Needs --note. |
 | `--hidden` | With alerts: list dismissed and snoozed alerts. |
-| `--json` | Emit a named JSON object: status {"admiral": {state, generated_at, last_tick, next_wake, landed_today, escalations, sources}}; pause/resume {"admiral_control"}; wakes {"wakes"}; ack {"admiral_ack"}; deliver {"admiral_deliver"}; mute {"mute"}; tick {"tick"}; steps {"admiral_steps"}; asked {"admiral_asked"}; relay {"admiral_relay"} or, with --handled, {"admiral_relay_handled"}; register {"admiral_register"}; alerts {"admiral_alerts": {hidden_count, alerts}} or, after --dismiss, --snooze, or --restore, {"admiral_alerts": {id, state, until}}. |
+| `--json` | Emit a named JSON object: status {"admiral": {state, generated_at, last_tick, next_wake, landed_today, escalations, sources}}; pause/resume {"admiral_control"}; wakes {"wakes"}; ack {"admiral_ack"}; resolve {"admiral_resolve": {seq, outcome, by, dismissed, resolved}}; deliver {"admiral_deliver"}; mute {"mute"}; tick {"tick"}; steps {"admiral_steps"}; asked {"admiral_asked"}; relay {"admiral_relay"} or, with --handled, {"admiral_relay_handled"}; register {"admiral_register"}; alerts {"admiral_alerts": {hidden_count, alerts}} or, after --dismiss, --snooze, or --restore, {"admiral_alerts": {id, state, until}}. |
 | `--note` | With relay --handled: how the lane was told. |
 | `--once` | With tick: run one watch tick in the foreground (the loop itself runs in the daemon). |
 | `--restore` | With alerts: show a dismissed or snoozed alert again. |
