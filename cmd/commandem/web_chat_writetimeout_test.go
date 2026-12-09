@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/testleak"
 )
 
 // slowClaudeScript emits a complete turn (init -> delta -> assistant -> result)
@@ -67,7 +68,9 @@ func TestWebChatSurvivesServerWriteTimeout(t *testing.T) {
 	if _, err := registry.Register(registry.ProjectConfig{Name: "acme-slow", WorkingDir: repo}); err != nil {
 		t.Fatalf("register: %v", err)
 	}
-	t.Setenv("COMMANDEM_CLAUDE_BIN", writeSlowFakeClaude(t))
+	slow := writeSlowFakeClaude(t)
+	testleak.WaitForGroupExit(t, slow) // children may still write under HOME when the body returns
+	t.Setenv("COMMANDEM_CLAUDE_BIN", slow)
 
 	srv := newWebServer(webConfig{
 		Token: "test-web-token", BinPath: "/usr/bin/true",
