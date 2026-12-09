@@ -144,14 +144,24 @@ func buildStatusSummaryJSON(projects []project.Project, state *State, now time.T
 // (history.jsonl) and finished agent runs (receipts.jsonl) -- as a chronological
 // feed (newest first). It's the cheap, free "what changed since I last looked"
 // view: no AI, no snapshot fetch, just the durable logs.
-func statusSince(dur time.Duration, jsonOut bool) int {
+func statusSince(dur time.Duration, jsonOut, includeWorkbenches bool) int {
+	// History and receipts bypass the snapshot's workbench filter.
+	var hidden map[string]bool
+	if !includeWorkbenches {
+		configs, err := registry.Load()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: load registry: %v\n", err)
+			return 1
+		}
+		hidden = laneConfigNames(configs)
+	}
 	cutoff := time.Now().Add(-dur)
 	var changes []statusChange
 
 	if h, err := checks.OpenHistory(); err == nil {
 		if entries, err := h.Tail(5000); err == nil {
 			for _, e := range entries {
-				if e.TS.Before(cutoff) {
+				if hidden[e.Project] || e.TS.Before(cutoff) {
 					continue
 				}
 				changes = append(changes, statusChange{e.TS, e.Project, "check", humanHistoryEvent(e.Event)})
@@ -160,7 +170,7 @@ func statusSince(dur time.Duration, jsonOut bool) int {
 	}
 	if receipts, err := agents.RecentReceipts(500); err == nil {
 		for _, r := range receipts {
-			if r.FinishedAt.Before(cutoff) {
+			if hidden[r.Project] || r.FinishedAt.Before(cutoff) {
 				continue
 			}
 			changes = append(changes, statusChange{r.FinishedAt, r.Project, "run", humanReceipt(r)})
@@ -247,7 +257,7 @@ func cmdStatus(cmd *cobra.Command, args []string) int {
 
 	// --since switches from the current snapshot to a "what changed" feed.
 	if since > 0 {
-		return statusSince(since, jsonOut)
+		return statusSince(since, jsonOut, includeWB)
 	}
 
 	ctx := context.Background()
