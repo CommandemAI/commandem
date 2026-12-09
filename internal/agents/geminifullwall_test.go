@@ -47,6 +47,37 @@ func TestGeminiFullDisclosureNamesLiftsAndAsks(t *testing.T) {
 	}
 }
 
+// Pin: the wall file keeps its rule shape (shell tool, priority above the
+// native allow rules, floor entries plus the owner deny) and the launch keeps
+// handing it to Gemini as --policy beside --yolo. Written before the wall
+// became a secondary wall behind the launcher floor, so the move cannot
+// change it unseen.
+func TestGeminiFullWallPinsRuleShapeAndPolicyArg(t *testing.T) {
+	ctx, root := geminiFullPolicyFixture(t, "deny = ['synthetic-alpha']\n")
+	eff := effectiveChatSessionPolicy(ctx, root)
+	wall := geminiFullWallPolicy(eff)
+	for _, want := range []string{`toolName = "run_shell_command"`, `decision = "deny"`, "priority = 900", "commandRegex = "} {
+		if !strings.Contains(wall, want) {
+			t.Errorf("wall missing %q:\n%s", want, wall)
+		}
+	}
+	if n := strings.Count(wall, "[[rule]]"); n < 2 {
+		t.Errorf("want floor entries plus the owner deny, got %d rules:\n%s", n, wall)
+	}
+	args := geminiFullWallArgs(eff)
+	if len(args) != 2 || args[0] != "--policy" || !strings.HasSuffix(args[1], ".toml") {
+		t.Fatalf("policy args %v", args)
+	}
+	if b, err := os.ReadFile(args[1]); err != nil || string(b) != wall {
+		t.Errorf("policy file does not match the rendered wall (err %v)", err)
+	}
+	cmd := (geminiAgent{}).Command(ctx, root, "", "fixture", "", "bypassPermissions", "")
+	joined := " " + strings.Join(cmd.Args, " ") + " "
+	if !strings.Contains(joined, " --yolo ") || strings.Contains(joined, " -s ") || !strings.Contains(joined, " --policy ") {
+		t.Errorf("Full launch args %q", joined)
+	}
+}
+
 // The Full launch itself prints the disclosure on stderr.
 func TestGeminiFullCommandDisclosesOnStderr(t *testing.T) {
 	ctx, root := geminiFullPolicyFixture(t, "unsafe_allow = ['ssh']\nask = ['synthetic-beta']\n")

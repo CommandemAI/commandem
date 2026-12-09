@@ -2,13 +2,16 @@ package agents
 
 // Gemini Full access runs the native --yolo transport with no Commandem
 // approval gate (GeminiApprovalEnabled excludes Full on purpose: native Allow
-// rules can skip the ACP request, and ACP adds sandbox and egress confinement
-// that Full does not have). The protected floor entries are therefore walled
-// the way Gemini enforces any hard rule: a per-launch --policy file of deny
-// rules. A deny rule outranks --yolo (verified against the installed 0.66.0
-// policy engine) and Gemini checks every sub-command of a compound line.
-// An entry the owner lifted in their own policy is left out; a repository
-// lift never counts (Mission m-f3cedb8a).
+// rules can skip the ACP request). The floor is not this file: the launcher
+// (internal/launcher, GeminiAdapter) runs --yolo inside Commandem's seatbelt,
+// which is the one kernel wall. This file is a SECONDARY wall: a per-launch
+// --policy file of deny and ask_user rules for the protected floor entries and
+// the owner's own rules, so a command the policy refuses is refused by Gemini
+// itself and an ask is surfaced instead of waved through. A deny rule outranks
+// --yolo (verified against the installed 0.66.0 policy engine) and Gemini
+// checks every sub-command of a compound line. An entry the owner lifted in
+// their own policy is left out; a repository lift never counts (Mission
+// m-f3cedb8a).
 
 import (
 	"crypto/sha256"
