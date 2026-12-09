@@ -94,8 +94,12 @@ func claudeChatNetworkNotice(p claudeChatSandbox) string {
 // disclosure states the read scope and protected paths and not only the roots.
 func claudeChatScopeNotice(p claudeChatSandbox) string {
 	text := "Reads are otherwise open."
-	if len(p.readDenials) > 0 {
-		text += " Read denied: " + strings.Join(p.readDenials, ", ") + "."
+	denials, reallows := sandbox.SplitReadReallows(p.readDenials)
+	if len(denials) > 0 {
+		text += " Read denied: " + strings.Join(denials, ", ") + "."
+	}
+	if len(reallows) > 0 {
+		text += " Transcripts re-allowed: " + strings.Join(reallows, ", ") + "."
 	}
 	if len(p.protected)+len(p.entries) > 0 {
 		text += " Write-protected inside writable roots: " + strings.Join(append(append([]string(nil), p.protected...), p.entries...), ", ") + "."

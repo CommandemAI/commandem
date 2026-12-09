@@ -8,6 +8,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/buildslot"
+	"github.com/CommandemAI/commandem/internal/sandbox"
 	"github.com/CommandemAI/commandem/internal/squadron"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -59,7 +60,8 @@ func laneStoreGrantList() (laneStoreGrants, error) {
 
 // laneReadDenials are the private paths a sandboxed lane agent must not read:
 // the terminal-session records Antigravity already hides, the owner's ssh
-// keys and cloud/CLI credentials (codex, aws, gh), and every OTHER managed account home (its credentials). own is the
+// keys and cloud/CLI credentials (codex, aws, gh), and every OTHER managed account home (its credentials), re-allowing only
+// that home's transcript folders (accountTranscriptSubpaths). own is the
 // agent's own provider home, which stays readable.
 func laneReadDenials(home, own string) []string {
 	denials := terminalSandboxReadDenials()
@@ -93,7 +95,20 @@ func laneReadDenials(home, own string) []string {
 				continue
 			}
 			denials = append(denials, path)
+			for _, sub := range accountTranscriptSubpaths[provider.Name()] {
+				denials = append(denials, sandbox.ReadReallowPrefix+filepath.Join(path, sub))
+			}
 		}
 	}
 	return denials
+}
+
+// accountTranscriptSubpaths are the only folders re-allowed inside ANOTHER
+// account's denied home: its chat transcripts, so a lane can read the previous
+// account's chat after an account switch. Credentials (.credentials.json,
+// auth.json, oauth_creds.json), settings and everything else stay denied.
+// Owner decision 2026-12-09.
+var accountTranscriptSubpaths = map[string][]string{
+	"claude": {"projects"},
+	"codex":  {"sessions", "archived_sessions"},
 }
