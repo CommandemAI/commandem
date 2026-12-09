@@ -33,7 +33,16 @@ class GradeReport(unittest.TestCase):
                 "x": {"answered": True, "answered_at": "2026-12-08T12:00:00Z"},
                 "y": {"answered": True, "answered_at": "2026-12-09T12:00:00Z"},
                 "z": {"anchor": "a"}}}))
-            out = subprocess.run([sys.executable, str(SCRIPT), "--support", tmp, "--week", "2026-W50", "--save"],
+            repo = s / "repo"
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            hook = repo / ".git/commandem-hook"
+            hook.mkdir(parents=True)
+            row = lambda start, secs, ex, hookname="pre-push": f"{start}\t-\t{secs}\t{hookname}\t-\t{ex}\t/w\n"
+            (hook / "hook-timing.log").write_text(
+                row("2026-12-08T10:00:00Z", 0, 0) + row("2026-12-08T11:00:00Z", 600, 0)
+                + row("2026-12-08T12:00:00Z", 1200, 0) + row("2026-12-08T13:00:00Z", 900, 1)
+                + row("2026-12-08T14:00:00Z", 50, 0, "swift-test-menubar") + row("2026-11-01T10:00:00Z", 9999, 0))
+            out = subprocess.run([sys.executable, str(SCRIPT), "--support", tmp, "--repo", str(repo), "--week", "2026-W50", "--save"],
                                  capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stderr)
             r = json.loads((s / "grade/2026-W50.json").read_text())
@@ -46,16 +55,21 @@ class GradeReport(unittest.TestCase):
             self.assertEqual(r["owner"]["decisions"], 2)
             self.assertEqual(r["owner"]["records_with_answered_at"], 2)
             self.assertEqual(r["owner"]["records_total"], 3)
-            self.assertIn("no source", r["push"]["median_minutes"])
+            # Successful pre-push rows of the week only: 0, 600, 1200 s.
+            self.assertEqual(r["push"]["pushes"], 3)
+            self.assertEqual(r["push"]["median_minutes"], 10.0)
+            self.assertEqual(r["push"]["pushes_that_ran_checks"], 2)
+            self.assertEqual(r["push"]["median_minutes_when_checks_ran"], 15.0)
 
     def test_missing_sources_say_so(self):
         with tempfile.TemporaryDirectory() as tmp:
-            out = subprocess.run([sys.executable, str(SCRIPT), "--support", tmp, "--week", "2026-W50"],
+            out = subprocess.run([sys.executable, str(SCRIPT), "--support", tmp, "--repo", tmp, "--week", "2026-W50"],
                                  capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stderr)
             r = json.loads(out.stdout)["grade"]
             self.assertEqual(r["lookout"]["false_positive_rate"], "no resolved wakes")
             self.assertEqual(r["slots"]["queue_wait_p95_seconds"], "no runs")
+            self.assertIn("no source", r["push"]["median_minutes"])
 
 
 if __name__ == "__main__":

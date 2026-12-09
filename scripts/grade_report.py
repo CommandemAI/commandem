@@ -13,9 +13,11 @@ Sources:
   slots     slots/runs.jsonl (finished_at, wait_seconds), slots/jobs/*.json
             (state gone, ended_at, stopped_by, launcher_alive)
   owner     owner_step_answers.json answers with answered_at
-  push      no per-push duration record exists yet
+  push      <git common dir>/commandem-hook/hook-timing.log rows the
+            pre-push hook writes (start, end, seconds, hook, tree, exit,
+            worktree); successful pre-push runs only
 
-Usage: grade_report.py [--support DIR] [--week YYYY-Www] [--save]
+Usage: grade_report.py [--support DIR] [--repo DIR] [--week YYYY-Www] [--save]
 """
 import argparse
 import datetime as dt
@@ -23,6 +25,7 @@ import json
 import math
 import os
 from pathlib import Path
+import subprocess
 import sys
 
 
@@ -131,7 +134,36 @@ def owner(support, start, end):
     }
 
 
-def report(support, week):
+def median(values):
+    ordered = sorted(values)
+    n = len(ordered)
+    return ordered[n // 2] if n % 2 else (ordered[n // 2 - 1] + ordered[n // 2]) / 2
+
+
+def push(repo, start, end):
+    """Pre-push hook durations for the week, from the hook's own timing log."""
+    try:
+        common = Path(subprocess.check_output(["git", "-C", str(repo), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                              text=True, stderr=subprocess.DEVNULL).strip())
+        lines = (common / "commandem-hook/hook-timing.log").read_text(encoding="utf-8").splitlines()
+    except (OSError, subprocess.CalledProcessError):
+        return {"median_minutes": "no source: hook-timing.log not found", "target": "push median under 10 min"}
+    seconds = []
+    for line in lines:
+        f = line.split("\t")
+        if len(f) >= 6 and f[3] == "pre-push" and f[5] == "0" and in_week(f[0], start, end) and f[2].isdigit():
+            seconds.append(int(f[2]))
+    tested = [x for x in seconds if x > 0]
+    return {
+        "pushes": len(seconds),
+        "median_minutes": round(median(seconds) / 60, 1) if seconds else "no successful pushes this week",
+        "pushes_that_ran_checks": len(tested),
+        "median_minutes_when_checks_ran": round(median(tested) / 60, 1) if tested else "none",
+        "target": "push median under 10 min",
+    }
+
+
+def report(support, week, repo):
     start, end = week_bounds(week)
     return {
         "week": week,
@@ -141,20 +173,20 @@ def report(support, week):
         "lookout": lookout(support, start, end),
         "slots": slots(support, start, end),
         "owner": owner(support, start, end),
-        "push": {"median_minutes": "no source: no per-push duration record exists yet",
-                 "target": "push median under 10 min"},
+        "push": push(repo, start, end),
     }
 
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--support", type=Path, default=default_support())
+    parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent.parent)
     today = dt.date.today().isocalendar()
     parser.add_argument("--week", default=f"{today[0]}-W{today[1]:02d}")
     parser.add_argument("--save", action="store_true")
     args = parser.parse_args(argv)
     try:
-        grade = report(args.support, args.week)
+        grade = report(args.support, args.week, args.repo)
     except ValueError as error:
         print(f"commandem: grade_report: bad --week {args.week!r}: {error}", file=sys.stderr)
         return 2
