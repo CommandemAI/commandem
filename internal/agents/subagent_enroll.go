@@ -20,16 +20,21 @@ type pumpEnroller = squadron.SubagentEnroller
 // several open squadrons nothing is guessed: the chat gets a notice that the
 // sub-agent is outside.
 func newSubagentEnroller(opts ChatOpts, emit func(ChatEvent), session func() string) *pumpEnroller {
+	return newProviderSubagentEnroller(opts, "claude", emit, session)
+}
+
+func newProviderSubagentEnroller(opts ChatOpts, provider string, emit func(ChatEvent), session func() string) *pumpEnroller {
 	if opts.Incognito || ChatPrivacy(opts) != PrivacyStandard || opts.Project == "" ||
 		os.Getenv("COMMANDEM_NO_SUBAGENT_ENROLL") != "" {
 		return nil
 	}
 	return &squadron.SubagentEnroller{
 		Project:   opts.Project,
+		Provider:  provider,
 		SessionID: session,
 		Parent: func() (string, string) {
 			id, ok := laneid.AuthenticatedChatProcess()
-			if !ok || id.Agent != "claude" {
+			if !ok || id.Agent != provider {
 				return "", ""
 			}
 			return id.LaneKey, id.Address

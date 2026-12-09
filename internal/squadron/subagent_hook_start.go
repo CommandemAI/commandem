@@ -31,7 +31,7 @@ func HookSubagentStart(st *Store, sessionID, agentID, agentType string, now time
 		}
 		var dup, parent bool
 		for _, m := range sq.Members {
-			if m.SessionID != sessionID || m.LeftAt != nil {
+			if (m.Agent != "" && m.Agent != "claude") || m.SessionID != sessionID || m.LeftAt != nil {
 				continue
 			}
 			switch {
