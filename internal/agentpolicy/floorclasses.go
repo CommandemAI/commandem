@@ -1351,12 +1351,49 @@ func (c *classifier) personalWrite(ref pathRef) {
 	// $? $# $$ $! name no path, so the common `echo exit=$?` after a build
 	// does not withdraw the exemption; any other expansion still does.
 	command = statusParamReplacer.Replace(command)
-	if !strings.ContainsAny(command, "$`") && !strings.Contains(command, "..") &&
+	if ownWriteShape(command) && !strings.ContainsAny(command, "$`") && !strings.Contains(command, "..") &&
 		!ref.partial && !ref.contents && ref.writeOperand != "" &&
 		workbench.OwnWorkbenchWriteOK(c.q.SupportDir, c.m.home, c.q.ProjectRoot, ref.writeOperand) {
 		return
 	}
 	c.add(policy.EntryApprovalWipe, ref.text, "truncates or overwrites a file in the owner's own work (~/Code, ~/Documents or ~/.ssh)")
+}
+
+// fdDup matches file-descriptor duplication such as 2>&1, which names no path.
+var fdDup = regexp.MustCompile(`[0-9]*>&[0-9]+`)
+
+// ownWriteShape accepts one writing command, optionally after a single leading
+// `cd <dir> &&` and inside one outer ( ), followed only by plain `echo`
+// segments (the `; echo exit=$?` idiom). Any other segment could create or
+// retarget the path between the provenance check and the write (a link made
+// earlier in the same line, review 2026-12-08), so such a line keeps the card.
+func ownWriteShape(command string) bool {
+	rest := strings.TrimSpace(command)
+	if i := strings.Index(rest, "&&"); i >= 0 {
+		f := strings.Fields(rest[:i])
+		if len(f) != 2 || f[0] != "cd" {
+			return false
+		}
+		rest = strings.TrimSpace(rest[i+2:])
+	}
+	if strings.HasPrefix(rest, "(") && strings.HasSuffix(rest, ")") {
+		rest = rest[1 : len(rest)-1]
+	}
+	rest = fdDup.ReplaceAllString(rest, "")
+	if strings.ContainsAny(rest, "|&\n(){}") {
+		return false
+	}
+	segs := strings.Split(rest, ";")
+	for _, s := range segs[1:] {
+		f := strings.Fields(s)
+		if len(f) == 0 {
+			continue
+		}
+		if f[0] != "echo" || strings.ContainsAny(s, "<>") {
+			return false
+		}
+	}
+	return true
 }
 
 // devicePath flags a write to a raw disk device.

@@ -95,6 +95,12 @@ func TestRegisteredWorkbenchProofIsLimitedToLiteralWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("cd "+shellQuoteForFixture(unproven)+" && cat > site/assets/gallery.css <<'EOF'\nbody{}\nEOF", "ask")
+	// Review 2026-12-08: a segment that creates or retargets the path before
+	// the write runs after the provenance check, so the line keeps the card.
+	victim := filepath.Join(home, "Code", "unproven", "keep.go")
+	check("ln -s "+shellQuoteForFixture(victim)+" "+shellQuoteForFixture(filepath.Join(slot, "f"))+
+		" && printf x > "+shellQuoteForFixture(filepath.Join(slot, "f")), "ask")
+	check("cd "+shellQuoteForFixture(slot)+" && ln -s "+shellQuoteForFixture(victim)+" f; printf x > f", "ask")
 	check("cd "+shellQuoteForFixture(slot)+" && cat > ../fixture/site/assets/gallery.css <<'EOF'\nbody{}\nEOF", "ask")
 	check("rm -f "+shellQuoteForFixture(filepath.Join(slot, "note.txt")), "ask")
 	check("printf fixture > "+shellQuoteForFixture(filepath.Join(home, "Documents", "note.txt")), "ask")
