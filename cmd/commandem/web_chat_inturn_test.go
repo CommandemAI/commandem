@@ -17,6 +17,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/testleak"
 )
 
 func TestWebChatInTurnApprovalWithFakeClaude(t *testing.T) {
@@ -39,6 +40,9 @@ func TestWebChatInTurnApprovalWithFakeClaude(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
+			// Fake-Claude children may still be writing (handoff notes) when
+			// the body returns; wait before TempDir removal (LIFO cleanup).
+			testleak.WaitForGroupExit(t, fake)
 			project := filepath.Join(t.TempDir(), "fixture-project")
 			if err := os.Mkdir(project, 0o700); err != nil {
 				t.Fatal(err)
