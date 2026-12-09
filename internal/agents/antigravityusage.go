@@ -156,20 +156,107 @@ func (l *antigravityUsageLimiter) read(
 	return rep, nil
 }
 
-// ReadAntigravityUsage shells out to `agy usage` under the given profile home
-// (never the cloudcode-pa API and never extracting credentials), subject to
-// per-account rate limiting and exponential backoff on failure.
+// ReadAntigravityUsage shells out to `agy usage --json` under the given profile
+// home (never the cloudcode-pa API and never extracting credentials), subject
+// to per-account rate limiting and exponential backoff on failure. The cache,
+// cooldown and backoff are keyed by home, so every account (the default and
+// each managed profile) is polled on its own. Only stdout is parsed: the
+// spinner `agy` draws on stderr is not part of the answer. When a refresh
+// fails, the account's last good report (at most an hour old) is returned with
+// Gap set, so a transient failure does not demote its rows to a stale limit
+// record.
 func ReadAntigravityUsage(ctx context.Context, home string, now time.Time) (*AntigravityQuotaReport, error) {
-	return defaultAntigravityUsageLimiter.read(ctx, home, now, func(ctx context.Context, home string) (string, error) {
+	return defaultAntigravityUsageLimiter.readOrStale(ctx, home, now, func(ctx context.Context, home string) (string, error) {
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		cmd := antigravitybin.CommandAt(ctx, home, "usage")
-		out, err := cmd.CombinedOutput()
+		cmd := antigravitybin.CommandAt(ctx, home, "usage", "--json")
+		out, err := cmd.Output()
 		if err != nil {
 			return "", err
 		}
 		return string(out), nil
 	})
+}
+
+const antigravityUsageStaleFor = time.Hour
+
+func (l *antigravityUsageLimiter) readOrStale(ctx context.Context, home string, now time.Time,
+	run func(ctx context.Context, home string) (string, error)) (*AntigravityQuotaReport, error) {
+	rep, err := l.read(ctx, home, now, run)
+	if err == nil {
+		return rep, nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if ent := l.entries[home]; ent != nil && ent.report != nil && ent.report.HasAnyWindow() && now.Sub(ent.fetchedAt) < antigravityUsageStaleFor {
+		cp := *ent.report
+		cp.Gap = "last good agy usage read " + ent.fetchedAt.UTC().Format(time.RFC3339) + "; refresh failed: " + err.Error()
+		return &cp, nil
+	}
+	return nil, err
+}
+
+// Fingerprint is a stable signature of the report's buckets: each window's
+// remaining fraction, disabled flag and reset time. Two accounts with the same
+// non-empty fingerprint report identical quota to the second and are very
+// likely one sign-in.
+func (r *AntigravityQuotaReport) Fingerprint() string {
+	if !r.HasAnyWindow() {
+		return ""
+	}
+	var b strings.Builder
+	for _, w := range []*AntigravityQuotaWindow{r.Gemini.Weekly, r.Gemini.FiveHour, r.ClaudeGPT.Weekly, r.ClaudeGPT.FiveHour} {
+		switch {
+		case w == nil:
+			b.WriteString("-")
+		case w.Disabled:
+			b.WriteString("disabled")
+		case w.NotApplicable:
+			b.WriteString("na")
+		case w.UsedPct != nil:
+			fmt.Fprintf(&b, "%g@%s", *w.UsedPct, w.ResetsAt)
+		default:
+			b.WriteString("?")
+		}
+		b.WriteString("|")
+	}
+	return b.String()
+}
+
+// AntigravityModelFamily maps a model id to the quota family it draws from:
+// AntigravityFamilyGemini, AntigravityFamilyClaudeGPT, or "" when the model is
+// unnamed or unknown (the default model).
+func AntigravityModelFamily(model string) string {
+	m := strings.ToLower(model)
+	switch {
+	case strings.Contains(m, "gemini"):
+		return AntigravityFamilyGemini
+	case strings.Contains(m, "claude"), strings.Contains(m, "gpt"), strings.Contains(m, "opus"), strings.Contains(m, "sonnet"):
+		return AntigravityFamilyClaudeGPT
+	}
+	return ""
+}
+
+// FamilyExhausted reports whether an active (not disabled, not inactive)
+// window of the family has nothing remaining, with that window's name and
+// reset. It is false when the report says nothing about the family.
+func (r *AntigravityQuotaReport) FamilyExhausted(family string) (bool, string, string) {
+	if r == nil {
+		return false, "", ""
+	}
+	b := r.Gemini
+	if family == AntigravityFamilyClaudeGPT {
+		b = r.ClaudeGPT
+	}
+	for _, c := range []struct {
+		name string
+		w    *AntigravityQuotaWindow
+	}{{"weekly", b.Weekly}, {"5h", b.FiveHour}} {
+		if c.w != nil && !c.w.Disabled && !c.w.NotApplicable && c.w.UsedPct != nil && *c.w.UsedPct >= 100 {
+			return true, c.name, c.w.ResetsAt
+		}
+	}
+	return false, "", ""
 }
 
 var (
@@ -198,6 +285,9 @@ func ParseAntigravityUsage(raw string, now time.Time) *AntigravityQuotaReport {
 		return rep
 	}
 	if strings.HasPrefix(trimmed, "{") {
+		if parseAntigravityUsageEnvelope(trimmed, asOf, rep) {
+			return rep
+		}
 		if parseAntigravityUsageJSON(trimmed, asOf, rep) {
 			return rep
 		}
@@ -291,6 +381,70 @@ func setAntigravityWindow(rep *AntigravityQuotaReport, family string, weekly boo
 	} else {
 		b.FiveHour = win
 	}
+}
+
+// parseAntigravityUsageEnvelope reads `agy usage --json`:
+// command.data.groups[].buckets[] with window, remaining_fraction, reset_time
+// and disabled. If the groups are absent it falls back to the tab-separated
+// table in the envelope's "response" field.
+func parseAntigravityUsageEnvelope(raw, asOf string, rep *AntigravityQuotaReport) bool {
+	var doc struct {
+		Response string `json:"response"`
+		Command  struct {
+			Data struct {
+				Groups []struct {
+					Name    string `json:"name"`
+					Buckets []struct {
+						Window            string   `json:"window"`
+						RemainingFraction *float64 `json:"remaining_fraction"`
+						ResetTime         string   `json:"reset_time"`
+						Disabled          bool     `json:"disabled"`
+					} `json:"buckets"`
+				} `json:"groups"`
+			} `json:"data"`
+		} `json:"command"`
+	}
+	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+		return false
+	}
+	for _, g := range doc.Command.Data.Groups {
+		family := AntigravityModelFamily(g.Name)
+		if family == "" {
+			continue
+		}
+		for _, bk := range g.Buckets {
+			weekly := bk.Window == "weekly"
+			if !weekly && bk.Window != "5h" {
+				continue
+			}
+			var win *AntigravityQuotaWindow
+			switch reset := strings.TrimSpace(bk.ResetTime); {
+			case bk.Disabled:
+				win = &AntigravityQuotaWindow{Disabled: true, Source: AntigravityUsageSource, AsOf: asOf}
+			case bk.RemainingFraction == nil:
+				continue
+			case reset != "" && isEpochZeroString(reset):
+				win = &AntigravityQuotaWindow{ResetsAt: "--", NotApplicable: true, Source: AntigravityUsageSource, AsOf: asOf}
+			default:
+				left := *bk.RemainingFraction * 100
+				used := 100 - left
+				win = &AntigravityQuotaWindow{UsedPct: &used, RemainingPct: &left, ResetsAt: reset, Source: AntigravityUsageSource, AsOf: asOf}
+			}
+			setAntigravityWindow(rep, family, weekly, win)
+		}
+	}
+	if rep.HasAnyWindow() {
+		return true
+	}
+	if doc.Response != "" {
+		sub := ParseAntigravityUsage(doc.Response, time.Now())
+		if sub.HasAnyWindow() {
+			*rep = *sub
+			rep.AsOf = asOf
+			return true
+		}
+	}
+	return false
 }
 
 func parseAntigravityUsageJSON(raw, asOf string, rep *AntigravityQuotaReport) bool {
