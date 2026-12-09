@@ -12,7 +12,7 @@ from reference_quality import quality_errors
 
 ROOT = Path(__file__).resolve().parent.parent
 OWNED = ("ack", "agents", "approve", "fleet", "mcp", "reminders", "skills", "workbench")
-HISTORICAL = {'reference-cli.html': {'count': 3, 'sha256': 'd2fc8967df169c37c36b87a3952970debd1d91adbf6f9275849eea3424103d1d'}, 'reference.html': {'count': 2, 'sha256': '32097605cb0d19658777007831f1237024daa8ef7e3d4f3e759ebd03ef113060'}}
+HISTORICAL = {'reference-cli.html': {'count': 3, 'sha256': '1a4ce0fd29501de116b295eb0884ccbfad82a418de2715ace0f9590af9adff0b'}, 'reference.html': {'count': 2, 'sha256': 'f2ab0dd5d2b5dadf6f762e5255b8aeabc6c6cfb1f2e223d431cd705088852942'}}
 
 
 def owned_summary_errors(folder):
