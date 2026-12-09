@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,6 +23,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/sysmon"
 	"github.com/CommandemAI/commandem/internal/usagefleet"
+	"github.com/CommandemAI/commandem/internal/vmowner"
 	"github.com/CommandemAI/commandem/internal/writewindow"
 )
 
@@ -282,6 +284,7 @@ func admiralSources(recordOps bool) admiral.Sources {
 		IdleLanes:       admiralIdleLanes(lanes, boards, slotSessions),
 		ReadyWork:       admiralReadyWork,
 		IdleLaneMinutes: admiralIdleLaneMinutes(prefs.IdleLaneMinutes),
+		DeadOwnerVMs:    admiralDeadOwnerVMs,
 		GateRegressions: func() ([]rules.AdmGateRegression, error) {
 			all, err := boards()
 			return admiral.GateRegressions(all), err
@@ -383,4 +386,25 @@ func admiralAccountAtLimit(r usagefleet.Row, now time.Time) bool {
 		return false
 	}
 	return true
+}
+
+// admiralDeadOwnerVMs feeds the Lookout's vm_dead_owner trigger from the same
+// bounded tart listing and owner records the capacity view uses. A failed
+// listing is an error (shown as a failed source), never an empty fleet.
+func admiralDeadOwnerVMs() ([]rules.AdmDeadOwnerVM, error) {
+	vms, err := planCapacityVMs(context.Background(), support.InspectionPath())
+	if err != nil {
+		return nil, err
+	}
+	dead := map[string]bool{}
+	for _, name := range vmowner.DeadOwnerVMs(vms) {
+		dead[name] = true
+	}
+	var out []rules.AdmDeadOwnerVM
+	for _, v := range vms {
+		if dead[v.VM] {
+			out = append(out, rules.AdmDeadOwnerVM{VM: v.VM, Label: v.Label})
+		}
+	}
+	return out, nil
 }
