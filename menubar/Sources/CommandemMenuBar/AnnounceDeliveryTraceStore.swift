@@ -378,11 +378,13 @@ struct AnnounceDeliveryObservation: Sendable {
     typealias Store = AnnounceDeliveryTraceStore
     private let id: String, lane: String
     var noteID: String { id }
+    let requestsActedAck: Bool
     private let store: Store
     private let selected: Date
-    init?(id: String, lane: String, store: Store = .active) {
+    init?(id: String, lane: String, store: Store = .active, requestsActedAck: Bool = false) {
         guard Store.validID(id), NamedAnnounceRecord.validAddress(lane) else { return nil }
         self.id = id; self.lane = lane; self.store = store; selected = store.selectedTime()
+        self.requestsActedAck = requestsActedAck
         store.record(id: id, lane: lane, selected: selected, stage: .laneSelected)
     }
     func bound(bubbleID: UUID, generation: Int, acknowledgement: Store.Acknowledgement) -> Bound {
