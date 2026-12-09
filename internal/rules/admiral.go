@@ -262,8 +262,6 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 			}
 		}
 		coordinatorWaiting := false
-		leadBusy := q.Coordinator != "" && (q.CoordinatorBuildSlot || q.CoordinatorActivity.Live(s.Now, liveWindow) ||
-			time.Duration(q.CoordinatorSilentSeconds)*time.Second <= stale)
 		for _, m := range q.Members {
 			if !m.Live {
 				continue
@@ -274,9 +272,11 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 			if len(m.Claims) > 0 && (m.Staleness == "stale" || m.Staleness == "dead") && silent > stale && !m.WaitingBuildSlot && m.Status != "waiting_build_slot" {
 				add("T3", 0, q.Project, m.ID, fmt.Sprintf("%s for %s holding %s (threshold %s)", m.Staleness, dur(silent), strings.Join(m.Claims, ","), dur(stale)), s.Now.Add(-silent), mref)
 			} else if len(m.Claims) == 0 && m.NeverBeat && m.ID != q.Coordinator && silent > stale && m.Status != "done" && m.Status != "stopped" &&
-				!(m.SubAgent && leadBusy) {
-				// An in-process sub-agent of a busy lead is covered by the
-				// lead's own activity: it wakes only once the lead is silent too.
+				!m.SubAgent {
+				// An in-process sub-agent cannot send beats, so "never beat"
+				// says nothing about it; its parent's silence is T7's job (the
+				// coordinator) or the parent's own T3 (Admiral, 2026-12-09:
+				// one T3 per sub-agent flooded the Lookout).
 				// A member that joined and never beat holds no claim to show it
 				// is working; it wakes on the same clock.
 				add("T3", 0, q.Project, m.ID, fmt.Sprintf("joined %s ago and never beat (threshold %s)", dur(silent), dur(stale)), s.Now.Add(-silent), mref)
