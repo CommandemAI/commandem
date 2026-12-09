@@ -105,6 +105,9 @@ type Sources struct {
 	IdleLanes       func() ([]rules.AdmIdleLane, error)
 	ReadyWork       func() ([]rules.AdmReadyWork, error)
 	IdleLaneMinutes int
+	// DeadOwnerVMs lists running VMs whose every recorded owner is gone
+	// (internal/vmowner); it feeds TriggerVMDeadOwner. Optional.
+	DeadOwnerVMs func() ([]rules.AdmDeadOwnerVM, error)
 	// Unavailable names why a source cannot be read yet (Name -> reason),
 	// used for sources whose backing store does not exist in this slice.
 	Unavailable map[string]string
@@ -236,6 +239,13 @@ func Gather(src Sources) Status {
 			st.Escalations = append(st.Escalations, rules.IdleLaneTriggers(now, src.IdleLaneMinutes, lanes, work)...)
 		}
 		note("idle_lane_ready_work", err)
+	}
+	if src.DeadOwnerVMs != nil {
+		vms, err := src.DeadOwnerVMs()
+		if err == nil {
+			st.Escalations = append(st.Escalations, rules.DeadOwnerVMTriggers(now, vms)...)
+		}
+		note("vm_dead_owner", err)
 	}
 	if st.Escalations == nil {
 		st.Escalations = []Escalation{}
