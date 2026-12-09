@@ -139,4 +139,28 @@ final class PaneMaximizeTests: XCTestCase {
             }
         }
     }
+
+    // MARK: placement
+
+    /// The hover button must never sit over a pane header (top band) or the
+    /// composer (bottom band), at any pane size the split allows.
+    func testMaximizeButtonNeverCoversHeaderOrComposer() {
+        let headerBand: CGFloat = 48, composerBand: CGFloat = 96
+        for size in [CGSize(width: 320, height: 300), CGSize(width: 520, height: 700), CGSize(width: 1200, height: 900)] {
+            let header = CGRect(x: 0, y: 0, width: size.width, height: headerBand)
+            let composer = CGRect(x: 0, y: size.height - composerBand, width: size.width, height: composerBand)
+            let r = PaneMaximizePlacement.buttonRect(in: size)
+            XCTAssertFalse(r.intersects(header), "button covers the header at \(size)")
+            XCTAssertFalse(r.intersects(composer), "button covers the composer at \(size)")
+            XCTAssertTrue(CGRect(origin: .zero, size: size).contains(r), "button leaves the pane at \(size)")
+        }
+    }
+
+    /// Control: the old top-trailing placement DOES hit the header band, so the
+    /// check above can fail.
+    func testLegacyTopTrailingPlacementOverlappedTheHeader() {
+        let size = CGSize(width: 520, height: 700)
+        let header = CGRect(x: 0, y: 0, width: size.width, height: 48)
+        XCTAssertTrue(PaneMaximizePlacement.legacyTopTrailingRect(in: size).intersects(header))
+    }
 }

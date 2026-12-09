@@ -183,4 +183,12 @@ final class AdmiralPanelSizeTests: XCTestCase {
         XCTAssertFalse(s.apply(sizeCommand: "admiralSize:huge"))
         XCTAssertFalse(s.apply(sizeCommand: "overview"))
     }
+
+    /// The dock control uses sidebar glyphs: arrows to the edge read as "slide away" (owner, 2026-12-08).
+    func testDockSideUsesSidebarGlyphsAndKeepsTitles() {
+        XCTAssertEqual(AdmiralPanelSide.right.systemImage, "sidebar.right")
+        XCTAssertEqual(AdmiralPanelSide.left.systemImage, "sidebar.left")
+        XCTAssertEqual(AdmiralPanelSide.right.title, "Dock right")
+        XCTAssertEqual(AdmiralPanelSide.left.title, "Dock left")
+    }
 }

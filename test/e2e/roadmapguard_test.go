@@ -279,3 +279,60 @@ func TestRoadmapGuardReadsSplitBlobsInOneBatch(t *testing.T) {
 		t.Fatalf("expected one batch and zero show calls, got:\n%s", calls)
 	}
 }
+
+// runGuardWith runs the guard with an explicit python candidate list and
+// path argument, so a test can force an interpreter without tomllib.
+func runGuardWith(t *testing.T, home, work, arg, pythons string) (string, int) {
+	t.Helper()
+	cmd := exec.Command("sh", guardHookSource(t), arg)
+	cmd.Dir = work
+	cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1",
+		"TMPDIR=" + t.TempDir(), "COMMANDEM_GUARD_PYTHONS=" + pythons}
+	out, err := cmd.CombinedOutput()
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		code = ee.ExitCode()
+	} else if err != nil {
+		t.Fatalf("roadmap-guard.sh: %v", err)
+	}
+	return string(out), code
+}
+
+// oldPython returns a python3 without tomllib (macOS system 3.9), or skips.
+func oldPython(t *testing.T) string {
+	t.Helper()
+	p := "/usr/bin/python3"
+	if _, err := os.Stat(p); err != nil || exec.Command(p, "-c", "import tomllib").Run() == nil {
+		t.Skip("no python3 without tomllib on this machine")
+	}
+	return p
+}
+
+// TestRoadmapGuardUnrelatedCommitNeedsNoTomllib: a commit that stages no
+// roadmap file must pass on a python without tomllib (the import used to
+// run at startup and failed every commit on macOS system python3 3.9).
+func TestRoadmapGuardUnrelatedCommitNeedsNoTomllib(t *testing.T) {
+	t.Parallel()
+	py := oldPython(t)
+	home := t.TempDir()
+	work := newGuardRepo(t, home, "guardproj3", guardFixture)
+	stageFile(t, home, work, "main.go", "package main\n")
+	out, code := runGuardWith(t, home, work, "main.go", py)
+	if code != 0 || strings.Contains(out, "Traceback") {
+		t.Fatalf("unrelated commit failed (exit %d): %s", code, out)
+	}
+}
+
+// TestRoadmapGuardDegradesWithoutTomllib: a staged roadmap with no tomllib
+// python must not block the commit; it says why the check was skipped.
+func TestRoadmapGuardDegradesWithoutTomllib(t *testing.T) {
+	t.Parallel()
+	py := oldPython(t)
+	home := t.TempDir()
+	work := newGuardRepo(t, home, "guardproj4", guardFixture)
+	stageFile(t, home, work, "commandem.toml", guardFixture+"# edit\n")
+	out, code := runGuardWith(t, home, work, "commandem.toml", py)
+	if code != 0 || !strings.Contains(out, "SKIPPED") || strings.Contains(out, "Traceback") {
+		t.Fatalf("expected a clear skip, exit 0; got exit %d: %s", code, out)
+	}
+}
