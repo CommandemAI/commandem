@@ -124,6 +124,12 @@ func runCLITrackingAndUpdates(cmd *cobra.Command, args []string, tracking cliTra
 			covered[attempt.Plan.Name] = true
 		}
 		var drift []string
+		if tracking.RecordLag != nil {
+			if err := tracking.RecordLag(reports, covered); err != nil {
+				fmt.Fprintln(diagnostics, "commandem: could not record CLI lag for Lookout:", err)
+			}
+		}
+
 		for _, report := range reports {
 			if covered[report.Name] {
 				continue

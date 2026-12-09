@@ -44,6 +44,8 @@ var knownPrefs = []struct {
 }{
 	{Key: "require_mission", Desc: "Refuse a run launched with neither --mission nor --no-mission (default off: such a launch warns and proceeds)", Valid: []string{"true", "false"}},
 	{Key: "cli_auto_update", Desc: "Opt in to unattended CLI updates (off by default; never sends model prompts)", Valid: []string{"true", "false"}},
+	{Key: "lookout_cli_pins", Desc: "Comma-separated CLI IDs intentionally pinned and quiet in Lookout"},
+	{Key: "lookout_cli_release_threshold", Desc: "Newer releases Lookout must observe before alerting (0 uses the default of 3)"},
 	{Key: "cli_auto_update_agents", Desc: "Exact comma-separated standalone CLI target IDs; empty means all eligible targets only when cli_auto_update is true"},
 	{Key: "fresh_chat_context", Desc: "Start a fresh chat with capped project memory and recent sessions (default true)", Valid: []string{"true", "false"}},
 	{Key: "carry_over_mode", Desc: "What a chat does with a session recorded under another Claude account: carry_over (default; copy it and fork, or resume from its summary above carry_over_limit), full (always copy and fork), digest (never copy; start from a digest), never (copy and seed nothing across accounts)", Valid: support.CarryOverModes},
@@ -778,6 +780,13 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 			return "true"
 		}
 		return ""
+	case "lookout_cli_pins":
+		return prefs.LookoutCLIPins
+	case "lookout_cli_release_threshold":
+		if prefs.LookoutCLIReleaseThreshold == 0 {
+			return ""
+		}
+		return strconv.Itoa(prefs.LookoutCLIReleaseThreshold)
 	case "lookout_nudge_disabled":
 		if prefs.LookoutNudgeDisabled {
 			return "true"
@@ -1021,6 +1030,17 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 			return fmt.Errorf("invalid value %q for %s (must be a whole number of minutes from 1 to %d)", value, key, support.IdleLaneMinutesLimit)
 		}
 		prefs.IdleLaneMinutes = n
+	case "lookout_cli_pins":
+		if _, err := support.ParseCLIAutoUpdateAgents(value); err != nil {
+			return fmt.Errorf("invalid %s: use unique exact standalone CLI IDs separated by commas", key)
+		}
+		prefs.LookoutCLIPins = value
+	case "lookout_cli_release_threshold":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 0 {
+			return fmt.Errorf("invalid %s: use a non-negative integer", key)
+		}
+		prefs.LookoutCLIReleaseThreshold = n
 	case "cli_auto_update":
 		prefs.CLIAutoUpdate = value == "true"
 	case "cli_auto_update_agents":
@@ -1329,6 +1349,10 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.ChatAllowOverride = false
 	case "stash_guard_disabled":
 		prefs.StashGuardDisabled = false
+	case "lookout_cli_pins":
+		prefs.LookoutCLIPins = ""
+	case "lookout_cli_release_threshold":
+		prefs.LookoutCLIReleaseThreshold = 0
 	case "lookout_nudge_disabled":
 		prefs.LookoutNudgeDisabled = false
 	case "dev_mode":

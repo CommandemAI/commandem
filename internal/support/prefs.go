@@ -28,6 +28,11 @@ import (
 // `omitzero` omits 0 but NOT empty strings. So strings use omitempty and ints
 // use omitzero -- each with the option that actually drops its zero value.
 type Preferences struct {
+	// LookoutCLIPins lists intentionally pinned standalone CLI IDs.
+	LookoutCLIPins string `json:"lookout_cli_pins,omitempty" toml:"lookout_cli_pins,omitempty"`
+	// LookoutCLIReleaseThreshold defaults to three observed releases.
+	LookoutCLIReleaseThreshold int `json:"lookout_cli_release_threshold,omitempty" toml:"lookout_cli_release_threshold,omitempty"`
+
 	RolesSuperFloor   string `json:"roles_super_floor,omitempty" toml:"roles_super_floor,omitempty"`
 	RolesEnforceEdits string `json:"roles_enforce_edits,omitempty" toml:"roles_enforce_edits,omitempty"`
 	RolesReadCapLines int    `json:"roles_read_cap_lines,omitempty" toml:"roles_read_cap_lines,omitempty"`
@@ -1135,6 +1140,8 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("snooze_duration", p.SnoozeDuration, cur.SnoozeDuration)
 	setStr("usage_refresh_interval", p.UsageRefreshInterval, cur.UsageRefreshInterval)
 	setStr("cli_auto_update_agents", p.CLIAutoUpdateAgents, cur.CLIAutoUpdateAgents)
+	setStr("lookout_cli_pins", p.LookoutCLIPins, cur.LookoutCLIPins)
+	setInt("lookout_cli_release_threshold", p.LookoutCLIReleaseThreshold, cur.LookoutCLIReleaseThreshold)
 	// Tri-state list: nil means "key absent" (RemoveKey), a non-nil slice --
 	// empty or not -- is written verbatim, mirroring Limits.Failover's own
 	// array-literal encoding below but at the ROOT (plain SetKey/RemoveKey,

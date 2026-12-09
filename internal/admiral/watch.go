@@ -26,7 +26,7 @@ var triggerRE = regexp.MustCompile(`^T([1-9]|1[0-3])$`)
 
 // ValidTrigger reports whether s names a Lookout trigger.
 func ValidTrigger(s string) bool {
-	return triggerRE.MatchString(s) || s == rules.TriggerRegressedAfterPass || s == rules.TriggerDoneWithoutReceipt || s == rules.TriggerIdleLaneReadyWork
+	return triggerRE.MatchString(s) || s == rules.TriggerRegressedAfterPass || s == rules.TriggerDoneWithoutReceipt || s == rules.TriggerIdleLaneReadyWork || s == rules.TriggerCLIBehind
 }
 
 // Watch is the Lookout. Sources and Now are injected for tests.

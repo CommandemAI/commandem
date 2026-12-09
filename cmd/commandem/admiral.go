@@ -258,8 +258,14 @@ func admiralSources(recordOps bool) admiral.Sources {
 		n, _ := resolveBuildSlots()
 		return buildslot.ActiveSessions(n)
 	})
-	prefs, _ := support.LoadPreferencesReadOnly()
+	prefs, prefsErr := support.LoadPreferencesReadOnly()
 	return admiral.Sources{
+		CLIBehind: func(now time.Time) ([]rules.AdmCLIBehind, error) {
+			if prefsErr != nil {
+				return nil, prefsErr
+			}
+			return admiralCLIReleaseLag(now, prefs)
+		},
 		WriteWindows:    writewindow.New(support.InspectionPath("write-windows")).ActiveLeases,
 		ChatLanes:       lanes,
 		ProcessMatches:  admiralProcessMatches,
