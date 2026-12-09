@@ -6782,11 +6782,15 @@ final class CommandemChat {
     struct AccountHeadroomInputs {
         var rows: [FleetUsageRow]?
         var accounts: [String]
+        /// Groups of this provider's accounts signed in as one account.
+        var sameSignIn: [[String]] = []
     }
     /// Rows and known accounts for a provider. Injectable so tests never read usage.
     @ObservationIgnored var accountHeadroomSource: @MainActor (_ agent: String) -> AccountHeadroomInputs = { agent in
         AccountHeadroomInputs(rows: AccountUsageStore.shared.rows,
-                              accounts: AgentAccountProfiles.accounts(for: agent).map(\.name))
+                              accounts: AgentAccountProfiles.accounts(for: agent).map(\.name),
+                              sameSignIn: AccountUsageStore.shared.snapshot?.sameAccount
+                                  .filter { $0.provider == agent }.map(\.accounts) ?? [])
     }
     @ObservationIgnored var accountSwitchExclusion: (_ provider: String, _ account: String) -> Bool = {
         AccountSwitchExclusion.isExcluded(provider: $0, account: $1)
@@ -6821,7 +6825,8 @@ final class CommandemChat {
         let left = accountSwitchEpisode.agent == agent ? accountSwitchEpisode.left : []
         return ChatQuotaHoldNotice.offer(hold: hold, agent: agent, account: account, rows: inputs.rows,
                                          accounts: inputs.accounts, left: left,
-                                         isExcluded: accountSwitchExclusion, now: now)
+                                         isExcluded: accountSwitchExclusion,
+                                         sameSignIn: inputs.sameSignIn, now: now)
     }
 
     /// A new account-wide usage hold began. Switches only when the setting is
@@ -6873,9 +6878,11 @@ final class CommandemChat {
         accountSwitchTask?.cancel()
         accountSwitchTask = nil
         let until = ChatUsageLimitPresentation.statedReset(hold) ?? ChatUsageLimitPresentation.absoluteResetHint(in: hold.reason)
-        let old = hold.agent.isEmpty ? current : hold.account
+        let old = AccountLimitSwitchNotice.limitedAccount(
+            reason: hold.reason, tabAccount: hold.agent.isEmpty ? current : hold.account)
         if accountSwitchEpisode.agent != args.agent { accountSwitchEpisode = .init(agent: args.agent) }
         accountSwitchEpisode.left.insert(current)
+        accountSwitchEpisode.left.insert(old)
         if automatic { accountSwitchEpisode.automaticSwitches += 1 }
         // The turn the limit cut off is resent once; queued messages ride the
         // held-send path below, exactly as a "Fail over to agent" does.
