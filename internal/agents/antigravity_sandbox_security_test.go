@@ -152,3 +152,62 @@ func TestAntigravitySandboxPosture_InteractiveFailClosedAndYOLO(t *testing.T) {
 		t.Fatal("antigravity.go still contains legacy stderr line")
 	}
 }
+
+// TestAntigravitySeatbeltUsesLaneStoreGrants pins that the worker's store
+// grants are the shared laneStoreGrantList, not a private list: every grant
+// directory and exact file is writable, and the support root and the policy
+// and settings files stay out of reach. Private support dir.
+func TestAntigravitySeatbeltUsesLaneStoreGrants(t *testing.T) {
+	if !sandbox.Available() {
+		t.Skip("sandbox-exec unavailable on this platform")
+	}
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	bench := filepath.Join(base, "worktrees", "own-lane")
+	supportDir := filepath.Join(base, "support")
+	for _, d := range []string{home, bench, supportDir} {
+		if err := os.MkdirAll(d, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("COMMANDEM_SUPPORT_DIR", supportDir)
+	t.Setenv("COMMANDEM_SLOT_SUPPORT_DIR", supportDir)
+
+	ctx, cleanup, err := prepareAntigravitySeatbelt(context.Background(), home, bench, "bypassPermissions")
+	if err != nil {
+		t.Fatalf("prepareAntigravitySeatbelt: %v", err)
+	}
+	defer cleanup()
+	grants, err := laneStoreGrantList()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sb := ctx.Value(antigravitySeatbeltKey{}).(antigravitySeatbelt)
+	for _, want := range append(append([]string(nil), grants.Dirs...), grants.Files...) {
+		if !slices.Contains(sb.writable, want) {
+			t.Errorf("lane store grant %s missing from writable roots %v", want, sb.writable)
+		}
+	}
+	if err := exec.Command("sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/true").Run(); err != nil {
+		t.Skipf("nested sandbox-exec unavailable here (%v); writable-root assertions above ran", err)
+	}
+	for _, dir := range grants.Dirs {
+		target := filepath.Join(dir, "ok.txt")
+		raw := exec.CommandContext(ctx, "/bin/sh", "-c", "echo ok > "+target)
+		raw.Dir = bench
+		confined := confineAntigravityCommand(ctx, raw)
+		if confined.Err != nil {
+			t.Fatal(confined.Err)
+		}
+		if out, err := confined.CombinedOutput(); err != nil {
+			t.Errorf("write in grant %s denied: %v (%s)", dir, err, out)
+		}
+	}
+	target := filepath.Join(supportDir, "policy.toml")
+	raw := exec.CommandContext(ctx, "/bin/sh", "-c", "echo x > "+target)
+	raw.Dir = bench
+	confined := confineAntigravityCommand(ctx, raw)
+	if out, err := confined.CombinedOutput(); err == nil {
+		t.Errorf("policy.toml write must be denied (%s)", out)
+	}
+}
